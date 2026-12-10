@@ -73,8 +73,9 @@ const releases = () =>
     .readdirSync(path.join(source, 'summaries'))
     .flatMap((file) => [readVsDataRelease(source, path.basename(file, '.json'))].filter((release) => release !== null))
 
+// A test that reads a release or construction file cold takes a cold-load budget: the 30s default can run out on CI.
 describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen Game Datacards IDs', () => {
-  it('lead every saved mission card, battlefield and twist to the current pack', () => {
+  it('lead every saved mission card, battlefield and twist to the current pack', { timeout: 180_000 }, () => {
     const pack = readVsDataRelease(source)!.missionPacks.flatMap((entry) => [
       ...entry.primaries,
       ...entry.secondaries,
@@ -86,12 +87,12 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen Game Dat
     expect(Object.values(missions.ids).filter((id) => !members.has(id))).toEqual([])
   })
 
-  it('lead every saved Stratagem to one a pinned release types', () => {
+  it('lead every saved Stratagem to one a pinned release types', { timeout: 180_000 }, () => {
     const typed = new Set(releases().flatMap((release) => release.stratagems.map((stratagem) => stratagem.id)))
     expect(Object.values(stratagems.ids).filter((id) => !typed.has(id) && !RETIRED_STRATAGEMS.has(id))).toEqual([])
   })
 
-  it('lead every per-datasheet BSData entry to a record its rules version summarizes', () => {
+  it('lead every per-datasheet BSData entry to a record its rules version summarizes', { timeout: 180_000 }, () => {
     const carried = new Set(readCatalogueComposition(source)!.editions.map((entry) => entry.edition.id))
     const summarized = new Map<string, Set<string>>()
     const missing = Object.entries(bsdataRecords.ids).filter(([key, record]) => {
@@ -125,15 +126,16 @@ describe.skipIf(!process.env.CI && !fs.existsSync(path.join(source, 'summaries')
       })
 
       it('leave only the known keys no datasheet of their rules version is named for', { timeout: 300_000 }, () => {
-        // The 85 profile keys only rules versions before MFM 1.6 named.
-        expect(ruled().unnamed).toHaveLength(85)
+        // In each of MFM 1.7 and MFM 1.6: the 85 profile keys only rules versions before MFM 1.6 named, and the key of
+        // the VS-only Captain on Bike [Legends], which no BSData datasheet is.
+        expect(ruled().unnamed).toHaveLength(172)
       })
     })
   },
 )
 
 describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData datasheet IDs', () => {
-  it('read every datasheet as the unit its rules version’s release aliases it on', () => {
+  it('read every datasheet as the unit its rules version’s release aliases it on', { timeout: 180_000 }, () => {
     const disagreements = fs
       .readdirSync(path.join(source, 'summaries'))
       .filter((file) => file.endsWith('.construction.json'))
@@ -165,7 +167,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
     expect(disagreements).toEqual([])
   })
 
-  it('give every implied allegiance as one its unit must take in each rules version', () => {
+  it('give every implied allegiance as one its unit must take in each rules version', { timeout: 180_000 }, () => {
     const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
     const wrong = fs
       .readdirSync(path.join(source, 'summaries'))
@@ -188,47 +190,51 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
     expect(wrong).toEqual([])
   })
 
-  it('read a datasheet under a book only as a unit an ally entry offers that book’s faction, as that faction’s own unit of its name, or as its own unit', () => {
-    const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
-    const wrong = fs
-      .readdirSync(path.join(source, 'summaries'))
-      .filter((file) => file.endsWith('.construction.json'))
-      .flatMap((file) => {
-        const edition = path.basename(file, '.construction.json')
-        const definitions = vsDataDefinitions(
-          vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(path.join(source, 'summaries', file), 'utf8'))),
-        )
-        const read = edition === base ? null : edition
-        const factionOf = idsIn(books.ids, read)
-        const unitOf = idsIn(units.ids, read)
-        return [...unitOf].flatMap(([key, unit]) => {
-          // A rules version that reads the datasheet as its own unit in the book says so under its own book key.
-          if (!key.includes('/') || unitOf.get(key.slice(key.indexOf('/') + 1)) === unit) return []
-          const bookFaction = factionOf.get(key.slice(0, key.indexOf('/'))) ?? ''
-          const faction = definitions.get('faction', bookFaction)
-          // A datasheet the book links from another faction's catalogue reads as the unit `ownUnitInBook` gives it: the
-          // book faction's own unit of its name, as the Deathwatch book's Watch Master does.
-          const own = unitOf.get(key.slice(key.indexOf('/') + 1))
-          const ownDefinition = own ? definitions.get('unit', own) : undefined
-          if (
-            ownDefinition &&
-            ownUnitInBook(
-              { faction: bookFaction, parent: faction?.data.parent },
-              {
-                id: ownDefinition.id,
-                name: ownDefinition.name,
-                legends: ownDefinition.data.legends,
-                crucible: ownDefinition.data.crucible,
-              },
-              definitions.all('unit'),
-            ) === unit
+  it(
+    'read a datasheet under a book only as a unit an ally entry offers that book’s faction, as that faction’s own unit of its name, or as its own unit',
+    { timeout: 180_000 },
+    () => {
+      const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
+      const wrong = fs
+        .readdirSync(path.join(source, 'summaries'))
+        .filter((file) => file.endsWith('.construction.json'))
+        .flatMap((file) => {
+          const edition = path.basename(file, '.construction.json')
+          const definitions = vsDataDefinitions(
+            vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(path.join(source, 'summaries', file), 'utf8'))),
           )
-            return []
-          return faction?.data.allies?.some((ally) => ally.units.includes(unit)) ? [] : [`${edition} ${key}: ${unit}`]
+          const read = edition === base ? null : edition
+          const factionOf = idsIn(books.ids, read)
+          const unitOf = idsIn(units.ids, read)
+          return [...unitOf].flatMap(([key, unit]) => {
+            // A rules version that reads the datasheet as its own unit in the book says so under its own book key.
+            if (!key.includes('/') || unitOf.get(key.slice(key.indexOf('/') + 1)) === unit) return []
+            const bookFaction = factionOf.get(key.slice(0, key.indexOf('/'))) ?? ''
+            const faction = definitions.get('faction', bookFaction)
+            // A datasheet the book links from another faction's catalogue reads as the unit `ownUnitInBook` gives it: the
+            // book faction's own unit of its name, as the Deathwatch book's Watch Master does.
+            const own = unitOf.get(key.slice(key.indexOf('/') + 1))
+            const ownDefinition = own ? definitions.get('unit', own) : undefined
+            if (
+              ownDefinition &&
+              ownUnitInBook(
+                { faction: bookFaction, parent: faction?.data.parent },
+                {
+                  id: ownDefinition.id,
+                  name: ownDefinition.name,
+                  legends: ownDefinition.data.legends,
+                  crucible: ownDefinition.data.crucible,
+                },
+                definitions.all('unit'),
+              ) === unit
+            )
+              return []
+            return faction?.data.allies?.some((ally) => ally.units.includes(unit)) ? [] : [`${edition} ${key}: ${unit}`]
+          })
         })
-      })
-    expect(wrong).toEqual([])
-  })
+      expect(wrong).toEqual([])
+    },
+  )
 })
 
 describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data IDs', () => {
@@ -259,26 +265,38 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
     })
   }
 
-  it('lead every saved book to a faction its rules version defines', () => {
+  it('lead every saved book to a faction its rules version defines', { timeout: 180_000 }, () => {
     expect(unresolved('books', 'faction', books.ids)).toEqual([])
   })
 
-  it('lead every saved datasheet, under its book or alone, to a unit its rules version defines or retires it to', () => {
-    expect(unresolved('units', 'unit', units.ids)).toEqual([])
-  })
+  it(
+    'lead every saved datasheet, under its book or alone, to a unit its rules version defines or retires it to',
+    { timeout: 180_000 },
+    () => {
+      expect(unresolved('units', 'unit', units.ids)).toEqual([])
+    },
+  )
 
-  it('lead every saved Detachment to one its rules version defines', () => {
+  it('lead every saved Detachment to one its rules version defines', { timeout: 180_000 }, () => {
     expect(unresolved('detachments', 'detachment', detachments.ids)).toEqual([])
   })
 
-  it('lead every saved Enhancement to one its rules version defines', () => {
+  it('lead every saved Enhancement to one its rules version defines', { timeout: 180_000 }, () => {
     expect(unresolved('enhancements', 'enhancement', enhancements.ids)).toEqual([])
   })
 
-  it('lead every saved choice to selections the current rules version defines', () => {
+  it('lead every saved choice, set and slot to selections the current rules version defines', { timeout: 180_000 }, () => {
     const definitions = releaseOf(readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id)
     const wrong = Object.entries(legacyOptionsSchema.parse(rawOptions).units).flatMap(([key, entry]) => {
-      const named = [entry.base, ...Object.values(entry.choices)].flatMap((choice): [DefinitionKind, string][] => {
+      // A group read whole names its selections in its sets' rows and its slots.
+      const rows = Object.values(entry.sets ?? {}).flatMap((sets) => sets.map(({ options }) => ({ options })))
+      const slotted = Object.values(entry.slots ?? {}).flatMap((slots) =>
+        slots.flatMap(({ option, takes }): [DefinitionKind, string][] => [
+          ['roster-option', option],
+          ...Object.values(takes).map((id): [DefinitionKind, string] => ['wargear', id]),
+        ]),
+      )
+      const named = [entry.base, ...Object.values(entry.choices), ...rows].flatMap((choice): [DefinitionKind, string][] => {
         if (!choice || choice === 'unmatched') return []
         if ('allegiance' in choice) return [['allegiance', choice.allegiance]]
         return Object.entries(choice.options).flatMap(([option, wargear]): [DefinitionKind, string][] => [
@@ -286,14 +304,14 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
           ...Object.keys(wargear).map((id): [DefinitionKind, string] => ['wargear', id]),
         ])
       })
-      return [['unit', entry.unit] satisfies [DefinitionKind, string], ...named].flatMap(([kind, id]) =>
+      return [['unit', entry.unit] satisfies [DefinitionKind, string], ...named, ...slotted].flatMap(([kind, id]) =>
         resolves(definitions, kind, id) ? [] : [`options ${key}: ${kind} ${id}`],
       )
     })
     expect(wrong).toEqual([])
   })
 
-  it("place every frozen model kind on a model of its datasheet's unit in the current rules version", () => {
+  it("place every frozen model kind on a model of its datasheet's unit in the current rules version", { timeout: 180_000 }, () => {
     const definitions = releaseOf(readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id)
     const choices = legacyOptionsSchema.parse(rawOptions).units
     const wrong = Object.entries(legacyModelsSchema.parse(rawModels).units).flatMap(([key, entry]) => [

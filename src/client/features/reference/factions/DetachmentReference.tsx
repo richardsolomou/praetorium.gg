@@ -8,7 +8,8 @@ import type { KeywordRule } from '../../../components/Keyword'
 import { stratagemWindowsLabel } from '../../../../core/reminders'
 import { DatasheetUnit, detachmentRulesOwner, useVsDataSummaries } from '../../../components/UnitFromVsData'
 import { dispositionTag } from '../../../components/rosterSetup'
-import { FactionMark, factionColour, type FactionPresentation } from '../../../components/FactionMark'
+import { FactionMark, type FactionPresentation } from '../../../components/FactionMark'
+import { factionColour } from '../../../../core/factionColours'
 import { FavouriteDetachmentToggle } from './FavouriteDetachmentToggle'
 import { PageState } from '../../../components/PageState'
 import { PageContent, PageHeader } from '../../../components/Page'
@@ -56,7 +57,9 @@ export function DetachmentReference({
       />
     )
 
-  const owner = faction ? detachmentRulesOwner(catalogueId, faction.slug, slug, detachment.vsDataId) : null
+  // The detachment's own VS Data record names its rules' owner wherever it is known, as on a list's page for another book's
+  // detachment, which shows no faction; else the faction's slug and the detachment's name do.
+  const owner = detachment.vsDataId || faction ? detachmentRulesOwner(catalogueId, faction?.slug ?? '', slug, detachment.vsDataId) : null
   return (
     <DatasheetUnit.Provider value={owner}>
       <div id="summary">
@@ -201,9 +204,9 @@ function Unavailable() {
 
 /**
  * A detachment card's VS Data summary, by its VS Data id; a rule only BSData prints has none, and shows the record its
- * BSData id is, else the one its text prints.
+ * BSData id is, else the one its text prints, as does a card whose record the rules version does not publish.
  */
-function CardSummary({
+export function CardSummary({
   card,
   catalogueId,
   rules,
@@ -212,6 +215,14 @@ function CardSummary({
   catalogueId: string
   rules: KeywordRule[]
 }) {
-  if (card.vsDataId) return <SummaryById catalogueId={catalogueId} id={card.vsDataId} fallback={<Unavailable />} />
-  return card.description ? <RuleText text={card.description} rules={rules} name={card.name} abilityId={card.bsdataId} /> : <Unavailable />
+  const worded = card.description ? (
+    <RuleText text={card.description} rules={rules} name={card.name} abilityId={card.bsdataId} />
+  ) : (
+    <Unavailable />
+  )
+  return card.vsDataId ? (
+    <SummaryById catalogueId={catalogueId} id={card.vsDataId} fallback={<Unavailable />} unpublished={worded} />
+  ) : (
+    worded
+  )
 }

@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 const slotSchema = z.object({ archetypeA: z.string(), archetypeB: z.string(), slotIndex: z.number().int().min(1).max(3) })
 const objectiveCode = z.enum(['c', 'c1', 'c2', 'n', 'hb', 'hr', 'hl', 'ht'])
+export type BattlemasterObjectiveCode = z.infer<typeof objectiveCode>
 const finite = z.number()
 const liteSchema = z.object({
   format: z.literal('battlemaster.tts.chapter-approved-layout-lite'),
@@ -50,6 +51,14 @@ const detailSchema = z.object({
 })
 
 export function battlemasterObjectiveHosts(rawDetail: unknown, raw: unknown, id: string) {
+  return battlemasterCodedObjectiveHosts(rawDetail, raw, id).map((host) => {
+    if (!host) return null
+    const { code: _, ...objective } = host
+    return objective
+  })
+}
+
+export function battlemasterCodedObjectiveHosts(rawDetail: unknown, raw: unknown, id: string) {
   const detail = detailSchema.parse(rawDetail)
   const lite = liteSchema.parse(raw)
   const slot = detail.layout.chapterApprovedSlot
@@ -77,6 +86,7 @@ export function battlemasterObjectiveHosts(rawDetail: unknown, raw: unknown, id:
     if (Math.hypot(x - centre.x, y - centre.y) > 0.01 || Math.min(rotationDifference, 360 - rotationDifference) > 0.01) {
       throw new Error(`objective terrain ${index + 1} does not match ${id}`)
     }
-    return code ? { position: { x: x + 30, y: 22 - y }, group: code === 'c1' || code === 'c2' ? 'center' : null } : null
+    const paired = code === 'c1' || code === 'c2'
+    return code ? { code, position: { x: x + 30, y: 22 - y }, group: paired ? 'center' : null, central: code === 'c' || paired } : null
   })
 }

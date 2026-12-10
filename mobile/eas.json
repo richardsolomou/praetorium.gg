@@ -23,13 +23,10 @@
     "canary-android": {
       "autoIncrement": true,
       "channel": "canary",
-      "distribution": "internal",
       "environment": "preview",
       "env": {
+        "MOBILE_UPDATE_CHANNEL": "canary",
         "POSTHOG_CLI_DRY_RUN": "true"
-      },
-      "android": {
-        "buildType": "apk"
       }
     },
     "production": {

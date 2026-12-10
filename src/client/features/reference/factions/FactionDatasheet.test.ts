@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Abilities, ProfileTable, Relationships, TransportReference } from './FactionDatasheet'
 import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
-import { ruleUnitsQuery } from '../../../queries/references'
+import { ruleSummariesQuery, ruleUnitsQuery } from '../../../queries/references'
 import type { VsDataInvulnerableSave, VsDataUnits } from '../../../../shared/vsData'
 
 // Summaries link to the core rules they name.
@@ -147,6 +147,179 @@ it('shows VS Data’s summary of a Transport ability whose capacity it cannot ty
   )
 
   expect(markup).toContain('It carries three loads at once.')
+})
+
+/** The reference transport section of a unit VS Data types as carrying 12 HOST INFANTRY, with this Transport summary. */
+function transportMarkup(summary: string | null) {
+  const client = new QueryClient()
+  const units: VsDataUnits = {
+    units: {
+      blackstar: {
+        id: 'host.blackstar',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 12, count: 'models', selectors: ['HOST INFANTRY'] }]] },
+      },
+    },
+    abilities: summary ? { 'host.blackstar.transport': { blocks: [{ paragraph: [{ text: summary }] }], questions: [] } } : {},
+    aliases: {},
+  }
+  client.setQueryData(ruleUnitsQuery(null).queryKey, units)
+  return renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'blackstar') },
+        createElement(TransportReference, {
+          transport: 'Carries twelve models.',
+          profiles: [],
+          abilities: [],
+          catalogueId: 'cat',
+          entryId: 'blackstar',
+        }),
+      ),
+    ),
+  ).replaceAll(/<[^>]+>/g, '')
+}
+
+describe('a transport VS Data both types the capacity of and summarises', () => {
+  const shown = transportMarkup('This model can carry 12 HOST INFANTRY models.')
+
+  it('states the capacity once, by the Transport ability’s summary', () => {
+    expect(shown.match(/This model can carry 12 HOST INFANTRY models\./g)).toHaveLength(1)
+  })
+
+  it('leaves out the typed capacity the summary already states', () => {
+    expect(shown).not.toContain('Carries 12 HOST INFANTRY models.')
+  })
+})
+
+it('states the typed capacity of a transport VS Data has no Transport summary for', () => {
+  expect(transportMarkup(null)).toContain('Carries 12 HOST INFANTRY models.')
+})
+
+it('keeps the passenger limit beside a Transport ability card VS Data has no summary for', () => {
+  // As a Razorback [Legends] offline under an older downloaded rules copy: the card prints its title, and no summary.
+  const client = new QueryClient()
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {
+      razorback: {
+        id: 'host.razorback',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 6, count: 'models', selectors: ['HOST INFANTRY'] }]] },
+      },
+    },
+    abilities: {},
+    aliases: {},
+  } satisfies VsDataUnits)
+  client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
+  const abilities = [{ id: 'transport', kind: 'datasheet' as const, name: 'Transport', description: '⟦2df30069:plain:47ec78527ac7a330⟧' }]
+  const shown = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'razorback') },
+        createElement(Abilities, { abilities, rules: [] }),
+        createElement(TransportReference, { transport: 'Transport', profiles: [], abilities, catalogueId: 'cat', entryId: 'razorback' }),
+      ),
+    ),
+  ).replaceAll(/<[^>]+>/g, '')
+  expect(shown).toContain('Carries 6 HOST INFANTRY models.')
+})
+
+it('reads a datasheet’s VS Data unit by its own id where the answer keys it under another entry', () => {
+  const client = new QueryClient()
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {
+      'aa11-bb22': {
+        id: 'host.gunship',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 6, count: 'models', selectors: ['HOST INFANTRY'] }]] },
+      },
+    },
+    abilities: {},
+    aliases: {},
+  } satisfies VsDataUnits)
+  const shown = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'gunship') },
+        createElement(TransportReference, {
+          transport: null,
+          profiles: [],
+          abilities: [],
+          catalogueId: 'cat',
+          entryId: 'gunship',
+          vsUnitId: 'host.gunship',
+        }),
+      ),
+    ),
+  ).replaceAll(/<[^>]+>/g, '')
+  expect(shown).toContain('Carries 6 HOST INFANTRY models.')
+})
+
+it('shows VS Data’s summary of an ability the catalogue prints no text for, by its VS Data id', () => {
+  const client = new QueryClient()
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {},
+    abilities: { 'host.gunship.strafing-run': { blocks: [{ paragraph: [{ text: 'It strafes as it moves.' }] }], questions: [] } },
+    aliases: {},
+  } satisfies VsDataUnits)
+  const abilities = [
+    { id: 'vs-strafing', kind: 'datasheet' as const, name: 'Strafing Run', description: null, vsDataId: 'host.gunship.strafing-run' },
+  ]
+  const shown = renderToStaticMarkup(
+    createElement(QueryClientProvider, { client }, createElement(Abilities, { abilities, rules: [], catalogueId: 'cat' })),
+  )
+  expect(shown).toContain('It strafes as it moves.')
+})
+
+it('leaves the typed capacity to a Transport card that shows VS Data’s summary', () => {
+  const client = new QueryClient()
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {
+      gunship: {
+        id: 'host.gunship',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 6, count: 'models', selectors: ['HOST INFANTRY'] }]] },
+      },
+    },
+    abilities: { 'host.gunship.transport': { blocks: [{ paragraph: [{ text: 'It carries 6 HOST INFANTRY models.' }] }], questions: [] } },
+    aliases: {},
+  } satisfies VsDataUnits)
+  const abilities = [
+    { id: 'transport', kind: 'datasheet' as const, name: 'Transport', description: null, vsDataId: 'host.gunship.transport' },
+  ]
+  const shown = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'gunship') },
+        createElement(Abilities, { abilities, rules: [], catalogueId: 'cat' }),
+        createElement(TransportReference, { transport: 'Transport', profiles: [], abilities, catalogueId: 'cat', entryId: 'gunship' }),
+      ),
+    ),
+  ).replaceAll(/<[^>]+>/g, '')
+  expect({ card: shown.includes('It carries 6 HOST INFANTRY models.'), typed: shown.includes('Carries 6 HOST INFANTRY models.') }).toEqual({
+    card: true,
+    typed: false,
+  })
 })
 
 it('shows which attacks and model an invulnerable save is for, and its condition', () => {

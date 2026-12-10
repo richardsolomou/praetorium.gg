@@ -46,7 +46,7 @@ import { BattleChoices, useBattleChoices } from './BattleChoices'
 import { detachmentRuleOwners } from './useDetachmentRules'
 import type { ReminderControls } from '../ReminderButton'
 import { Problem } from '../../../components/Problem'
-import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
+import { usePickBases, type PickBases } from './BaseSizes'
 
 type Props = {
   catalogueId: string
@@ -56,6 +56,8 @@ type Props = {
   loading?: boolean
   detachmentIds: readonly string[]
   picks: readonly RosterPick[]
+  /** The picks in-battle choices are kept against, where they differ from `picks`, as a battle's do once a unit falls. */
+  choicePicks?: readonly RosterPick[]
   pickIndex: number | null
   onChoose: (key: string, optionId: string) => void
   onSpread: (key: string, update: SpreadUpdate) => void
@@ -79,12 +81,17 @@ type Props = {
   header?: ReactNode
   /** Shown below everything else the pane holds. */
   footer?: ReactNode
+  /** Told the bases the selected pick needs, for the model count beside the pane's title to show. */
+  onBases?: (bases: PickBases | null) => void
   /** Whose in-battle picks the pane offers, as a list or an army in a battle, showing the profiles as each leaves them. */
   battleChoices?: string
   /** What a battle's survivors still carry, so wargear nobody standing holds reads as gone. */
   standing?: StandingWargear
   /** Whether a read loadout says the places its weapons were taken for; a battle's, counting survivors, does not. */
   slotLabels?: boolean
+  rosterEditor?: boolean
+  /** Whose rules each detachment's are, where the caller knows them better than `catalogueId`'s faction does: a frozen army's. */
+  detachmentRuleOwners?: Readonly<Record<string, string>>
 }
 
 /**
@@ -103,6 +110,7 @@ export function Loadout({
   loading = false,
   detachmentIds,
   picks,
+  choicePicks,
   pickIndex,
   onChoose,
   onSpread,
@@ -116,26 +124,29 @@ export function Loadout({
   fielded = false,
   unavailable,
   reminders,
+  onBases,
   optionNote,
   header,
   footer,
   battleChoices,
   standing,
   slotLabels = true,
+  rosterEditor = false,
+  detachmentRuleOwners: givenRuleOwners,
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
   // Only once the player stops changing the list, so a held stepper asks once.
   const detachments = useSettled(detachmentIds)
-  const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) })
-  const ruleOwners = useMemo(() => detachmentRuleOwners(catalogueId, faction), [catalogueId, faction])
+  const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) && !givenRuleOwners })
+  const ruleOwners = useMemo(() => givenRuleOwners ?? detachmentRuleOwners(catalogueId, faction), [givenRuleOwners, catalogueId, faction])
   const settledPicks = useSettled(picks)
 
   // A pane that swapped units keeps nothing from the last one; one that only had a
   // count changed keeps what it was showing, so the profiles do not blink.
   const forSameUnit = (previousQuery?: { queryKey: readonly unknown[] }) => previousQuery?.queryKey[2] === unit?.entryId
-  // A unit only VS Data defines has no catalogue datasheet to load.
-  const vsOnly = Boolean(unit && isVsOnlyEntry(unit.entryId))
+  // A pick with no catalogue datasheet, as a unit only VS Data defines, is asked for too: the server reads its views from
+  // its VS build alone (`vsOnlyLoadout`), and `unavailable` stands in only where that read has none.
   const request = loadoutDatasheetsQuery(
     catalogueId,
     unit?.entryId ?? '',
@@ -151,9 +162,10 @@ export function Loadout({
     dataUpdatedAt,
     isError,
     isPending,
+    isPlaceholderData,
   } = useQuery({
     ...request,
-    enabled: request.enabled && !vsOnly && (pickIndex === null || settledPicks[pickIndex]?.entryId === unit?.entryId),
+    enabled: request.enabled && (pickIndex === null || settledPicks[pickIndex]?.entryId === unit?.entryId),
     placeholderData: (previous, previousQuery) => (forSameUnit(previousQuery) ? previous : undefined),
   })
   useEffect(() => {
@@ -166,22 +178,34 @@ export function Loadout({
         request_duration_ms: Math.round(measured.request),
         render_duration_ms: Math.round(performance.now() - measured.resolvedAt),
         editable,
-        datacard_join: sheets.datacardJoin,
       })
     })
     return () => cancelAnimationFrame(frame)
   }, [dataUpdatedAt, editable, picks.length, posthog, sheets])
   const { sheet: battleSheet, ...battle } = useBattleChoices({
     scope: battleChoices,
-    catalogueId,
+    // The simulator reads a unit's choices from its list's Detachments and rules, so it asks with the list's book, as an
+    // allied unit's sheet is read with its own (`catalogueId`).
+    catalogueId: listCatalogueId ?? catalogueId,
     entryId: unit?.entryId,
     detachmentIds: detachments,
     picks: settledPicks,
+    choicePicks: choicePicks ?? settledPicks,
     pickIndex,
     fielded,
   })
   const sheet = useMemo(() => battleSheet(sheets?.selected), [battleSheet, sheets?.selected])
-  const unitOptions = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))?.options
+  const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))
+  const unitOptions = vsUnit?.options
+  // A placeholder's carriers are the pick's before its last change, as while a resized pick's datasheet loads.
+  usePickBases(
+    onBases,
+    unit,
+    pickIndex,
+    vsUnit?.bases,
+    isPlaceholderData ? undefined : sheets,
+    Boolean(pickIndex !== null && settledPicks[pickIndex]?.vs),
+  )
   // Every weapon the unit could take, priced and modified as this list would have
   // it: an enhancement that adds to a weapon's Attacks is part of the choice, so it
   // has to be visible before the choice is made rather than after.
@@ -196,7 +220,7 @@ export function Loadout({
     )
   }
   if (!sheet || !availableSheet) {
-    return isError || !isPending || vsOnly ? (
+    return isError || !isPending ? (
       (unavailable ?? <Problem className="p-3 text-xs">This loadout could not be loaded. Try again shortly.</Problem>)
     ) : (
       <LoadoutLoading />
@@ -364,6 +388,7 @@ export function Loadout({
                             editable={editable}
                             controlsDisabled={controlsDisabled}
                             optionNote={optionNote}
+                            rosterEditor={rosterEditor}
                           />
                         ) : (
                           <ModelCard

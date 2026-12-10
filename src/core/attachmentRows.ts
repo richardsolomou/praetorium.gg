@@ -1,7 +1,7 @@
-import type { Attachment } from './attach'
+import type { Attachment, HostRole } from './attach'
 
 type KeyedPick = { key: number; attachedTo?: number }
-type AttachableUnit = { name: string; attachment: Attachment | null }
+type AttachableUnit = { name: string; attachment: Attachment | null; joinRole?: HostRole }
 
 export type AttachmentRow = { label: string; name: string; action: string; detach: number }
 
@@ -19,6 +19,13 @@ export const ATTACHMENT_LABELS = {
 export const joiningKind = (label: string): Attachment['kind'] | undefined =>
   label === ATTACHMENT_LABELS.leader.joining ? 'leader' : label === ATTACHMENT_LABELS.support.joining ? 'support' : undefined
 
+/**
+ * The words for the place a unit takes in the unit it joins (`roleOn`, a priced unit's `joinRole`), else for its own role;
+ * a unit joined as part of another reads as its Support.
+ */
+export const attachmentLabels = (unit: { attachment?: Attachment | null; joinRole?: HostRole }) =>
+  ATTACHMENT_LABELS[(unit.joinRole ?? unit.attachment?.kind) === 'leader' ? 'leader' : 'support']
+
 export function attachmentRows(
   picks: readonly KeyedPick[],
   units: readonly (AttachableUnit | undefined)[],
@@ -33,7 +40,7 @@ export function attachmentRows(
     const host = units[picks.findIndex((candidate) => candidate.key === pick.attachedTo)]
     if (host) {
       rows.push({
-        label: ATTACHMENT_LABELS[unit.attachment?.kind ?? 'support'].joining,
+        label: attachmentLabels(unit).joining,
         name: host.name,
         action: 'Remove',
         detach: index,
@@ -45,7 +52,7 @@ export function attachmentRows(
     const attached = units[at]
     if (candidate.attachedTo !== pick.key || !attached) continue
     rows.push({
-      label: ATTACHMENT_LABELS[attached.attachment?.kind ?? 'support'].hosting,
+      label: attachmentLabels(attached).hosting,
       name: attached.name,
       action: 'Detach',
       detach: at,

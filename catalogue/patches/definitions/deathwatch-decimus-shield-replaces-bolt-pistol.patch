@@ -1,0 +1,38 @@
+diff --git a/definitions/Imperium - Space Marines.json b/definitions/Imperium - Space Marines.json
+index 999629acb..223960dc7 100644
+--- a/definitions/Imperium - Space Marines.json	
++++ b/definitions/Imperium - Space Marines.json	
+@@ -80247,16 +80247,2 @@
+         "categoryLinks": [{"name": "Tacticus", "id": "664a-4654-cf2d-2dba", "hidden": false, "primary": false, "targetId": "5179-8ede-45e3-49a2"}],
+-        "entryLinks": [
+-          {
+-            "name": "Bolt pistol",
+-            "id": "48cf-b425-da09-cdb5",
+-            "hidden": false,
+-            "import": true,
+-            "targetId": "18b0-8c2-173f-5",
+-            "type": "selectionEntry",
+-            "constraints": [
+-              {"id": "d092-b2eb-3982-22d4-min", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "min", "value": 1},
+-              {"id": "d092-b2eb-3982-22d4-max", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "max", "value": 1}
+-            ]
+-          }
+-        ],
+         "infoLinks": [{"name": "Deathwatch Veteran", "id": "9f53-c0ec-02db-a4df", "hidden": false, "targetId": "8cfe-ed9f-bf3e-4335", "type": "profile"}],
+@@ -80328,2 +80314,16 @@
+                 "type": "upgrade",
++                "entryLinks": [
++                  {
++                    "name": "Bolt pistol",
++                    "id": "48cf-b425-da09-cdb5",
++                    "hidden": false,
++                    "import": true,
++                    "targetId": "18b0-8c2-173f-5",
++                    "type": "selectionEntry",
++                    "constraints": [
++                      {"id": "d092-b2eb-3982-22d4-min", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "min", "value": 1},
++                      {"id": "d092-b2eb-3982-22d4-max", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "max", "value": 1}
++                    ]
++                  }
++                ],
+                 "infoLinks": [{"name": "Devastating Wounds", "id": "bd64-dd0e-b976-0626", "hidden": false, "targetId": "be1e-ac8e-1e2c-3528", "type": "rule"}],

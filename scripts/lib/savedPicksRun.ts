@@ -8,6 +8,8 @@ import { savedPickTranslations, savedPicksPinSchema, savedPicksSchema } from '..
  */
 export const savedPicksRunSchema = z.strictObject({
   copiedAt: savedPicksPinSchema.shape.copiedAt,
+  /** The base rules version, which the copy's lists on a plain book ID keyed their picks in. */
+  rulesVersion: savedPicksPinSchema.shape.rulesVersion,
   live: z.array(z.string().regex(/^[0-9a-f]{16}$/)),
   /** Keys two of the copy's picks translate differently, frozen for none and left for the final publication to settle. */
   disputed: z.array(z.string().regex(/^[0-9a-f]{16}$/)),

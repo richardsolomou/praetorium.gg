@@ -13,6 +13,16 @@ it('reads a BSData id through the VS Data alias that writes it with dots', () =>
   )
 })
 
+it('reads a profile aliased on a retired ability as its one successor, never over an active alias', () => {
+  const redirects = {
+    'bsdata.2547.8479.5963.9153': 'ability:necrons.imotekh-the-stormlord.tactical-leader',
+    'bsdata.6b1e.4f2.9c0d.a11': 'ability:chaos-daemons.soul-grinder.scuttling-walker',
+  }
+  const records = bsdataRecords(entries, {}, null, redirects)
+  expect(vsDataRecordOfBsdata(records, '2547-8479-5963-9153')).toBe('ability:necrons.imotekh-the-stormlord.tactical-leader')
+  expect(vsDataRecordOfBsdata(records, '6b1e-4f2-9c0d-a11')).toBe('ability:adeptus-mechanicus.onager-dunecrawler.scuttling-walker')
+})
+
 it('reads a profile several datasheets share as the record its own datasheet has', () => {
   const records = bsdataRecords(entries, { 'grinder/6b1e-4f2-9c0d-a11': 'ability:chaos-daemons.soul-grinder.scuttling-walker' }, null)
   expect(vsDataRecordOfBsdata(records, '6b1e-4f2-9c0d-a11', 'grinder')).toBe('ability:chaos-daemons.soul-grinder.scuttling-walker')

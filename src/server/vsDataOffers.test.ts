@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildIndex, type Catalogue, type CatalogueFile } from '../core/catalogue'
 import { unitsIn } from '../shared/cataloguePicker'
 import { detachmentsOf } from '../shared/catalogueIndex'
-import { calculateRosterPrice } from '../shared/pricing'
+import { calculateRosterPrice, calculateRosterTotals } from '../shared/pricing'
 import { boughtDetachmentIds } from '../shared/rosterDetachments'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
@@ -187,6 +187,11 @@ describe('the Detachments a book offers under VS Data', () => {
       current,
       null,
     )!
+    const both = calculateRosterPrice(
+      { ...list, catalogueId: 'cat-1', detachmentIds: ['tide'], borrowedDetachmentId: 'tide' },
+      current,
+      null,
+    )!
     const refusals = (price: typeof held) =>
       [price.detachmentError, ...price.errors.map((error) => error.message)].filter((message) => message?.includes('take'))
     expect([
@@ -194,14 +199,24 @@ describe('the Detachments a book offers under VS Data', () => {
       refusals(held),
       refusals(borrowed),
       refusals(unplaced),
+      refusals(both),
       earlier.detachments.map((detachment) => detachment.id),
     ]).toEqual([
       [],
       ['takes no Detachment'],
       ['takes no Detachment'],
       ['This roster has a detachment, which this army cannot take.'],
+      ['This roster has detachments, which this army cannot take.'],
       ['storm'],
     ])
+  })
+
+  it('names a Titan list by its book, not by a Detachment it holds but does not buy, on the current rules version', () => {
+    const list = { catalogueId: 'cat-2', detachmentIds: ['storm'], disposition: null, limit: 2000, units: [] }
+    expect([
+      calculateRosterTotals(list, { ...loaded, vs: vsCurrentOf(vsRoster, 'test') }, null)?.label,
+      calculateRosterTotals(list, loaded, null)?.label,
+    ]).toEqual(['Book 2 2K', 'Storm 2K'])
   })
 
   it('buys only the Detachments a current book offers, never another book’s', () => {

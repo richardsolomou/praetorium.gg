@@ -1,4 +1,4 @@
-import { rosterLoadoutDatasheets, rosterDatasheet } from '../../shared/rosterReads'
+import { rosterLoadoutDatasheets, rosterDatasheet, savedPickRead } from '../../shared/rosterReads'
 import { z } from 'zod'
 import { rosterDatasheetLoadedProperties } from '../../shared/rosterTelemetry'
 import { createServerFn } from '@tanstack/react-start'
@@ -28,10 +28,12 @@ import { summariesOfFile } from '../vsDataSummaries'
 import { selectedBattleDetachmentData } from '../../shared/battleDetachmentData'
 import { detachmentReference } from '../../shared/detachmentReference'
 import { referenceDatasheetBySlug, referenceFactionDatasheets, referenceRuleIndex, referenceRuleSection } from '../referenceCatalogue'
+import { referenceDatasheetHome } from '../referenceApi'
 import {
   combatLoadoutSchema,
   datasheetOfferedBySchema,
   datasheetSchema,
+  freezeStatus,
   datasheetSlugSchema,
   detachmentRulesSchema,
   detachmentDetailSchema,
@@ -49,10 +51,7 @@ import {
 
 /** A reference read, cached against the snapshot's ETag when fetched directly. */
 function snapshotRpc<T>(work: () => Promise<T>) {
-  return rpc(() => {
-    cacheUntilSnapshotChanges()
-    return work()
-  })
+  return rpc(() => cacheUntilSnapshotChanges(work))
 }
 
 export const factionIndex = createServerFn({ method: 'GET' }).handler(() => snapshotRpc(async () => app().factionIndexFor()))
@@ -180,7 +179,7 @@ export const loadoutDatasheets = createServerFn({ method: 'POST' })
           distinctId: userId,
           event: 'roster_datasheet_loaded',
           properties: {
-            ...rosterDatasheetLoadedProperties(data, result, false),
+            ...rosterDatasheetLoadedProperties(data, false),
             duration_ms: Math.round(performance.now() - startedAt),
           },
         })
@@ -189,16 +188,23 @@ export const loadoutDatasheets = createServerFn({ method: 'POST' })
   )
 
 export const combatantDatasheet = createServerFn({ method: 'POST' })
-  .validator(datasheetSchema.extend({ inactivePicks: z.array(z.int().min(0).max(99)).max(100).default([]) }))
+  .validator(datasheetSchema.extend({ inactivePicks: z.array(z.int().min(0).max(99)).max(100).default([]), freezeStatus }))
   .handler(({ data }) =>
     mutationRpc(async () => {
       const loaded = await app().catalogueFor(data.catalogueId)
       // A battle's unit reads as the battle froze it, with the weapon abilities its sheet explains from today's catalogue.
       const pickIndices = data.pickIndex === null ? [] : [data.pickIndex]
-      const frozen = (await frozenBattleCombatants(await currentUserId(), { ...data, pickIndices }))?.[0]
-      if (frozen !== undefined) return frozen && { ...frozen, ...(loaded ? { weaponAbilityRules: weaponAbilityRulesIn(loaded) } : {}) }
-      const combatant = loaded && datasheetCombatant(loaded, await app().rulesFor(data.catalogueId), data)
-      return combatant && withVsDataSaves(combatant, await servedVsDataUnits(data.catalogueId))
+      const read = await frozenBattleCombatants(await currentUserId(), { ...data, pickIndices })
+      const frozen = read === 'pending' ? undefined : read?.[0]
+      // While the battle's freeze is still to come, the answer says so apart from the unit, to a tab that asks, so its
+      // simulator reads it again; an older tab reads the unit bare, as before.
+      const answer = async () => {
+        if (frozen !== undefined) return frozen && { ...frozen, ...(loaded ? { weaponAbilityRules: weaponAbilityRulesIn(loaded) } : {}) }
+        const combatant = loaded && datasheetCombatant(loaded, await app().rulesFor(data.catalogueId), data)
+        return combatant && withVsDataSaves(combatant, await servedVsDataUnits(data.catalogueId))
+      }
+      const combatant = await answer()
+      return data.freezeStatus ? { combatant, ...(read === 'pending' ? { pending: true as const } : {}) } : combatant
     }),
   )
 
@@ -220,26 +226,16 @@ export const savedRosterLoadoutDatasheets = createServerFn({ method: 'GET' })
       const startedAt = performance.now()
       const userId = await currentUserId()
       const roster = await app().service.rosterService.sharedRoster(data.id, userId)
-      const pick = roster?.picks[data.pickIndex]
+      const read = roster && savedPickRead(roster, data.pickIndex)
       const loaded = await app().catalogueFor(roster?.catalogueId ?? '')
-      if (!roster || !pick || !loaded) return null
-      const result = rosterLoadoutDatasheets(
-        loaded,
-        {
-          catalogueId: roster.catalogueId,
-          entryId: pick.entryId,
-          detachmentIds: roster.detachmentIds,
-          picks: roster.picks,
-          pickIndex: data.pickIndex,
-        },
-        await app().rulesFor(roster.catalogueId),
-      )
+      if (!roster || !read || !loaded) return null
+      const result = rosterLoadoutDatasheets(loaded, read, await app().rulesFor(roster.catalogueId))
       if (userId)
         app().telemetry.posthog.capture({
           distinctId: userId,
           event: 'roster_datasheet_loaded',
           properties: {
-            ...rosterDatasheetLoadedProperties(roster, result, true),
+            ...rosterDatasheetLoadedProperties(roster, true),
             duration_ms: Math.round(performance.now() - startedAt),
           },
         })
@@ -276,8 +272,14 @@ export const datasheetBySlug = createServerFn({ method: 'GET' })
     }),
   )
 
+/** Where a faction's address for a unit leads when another faction's catalogue holds its page; null when it has no page. */
+export const datasheetHome = createServerFn({ method: 'GET' })
+  .validator(datasheetSlugSchema)
+  .handler(({ data }) => snapshotRpc(() => referenceDatasheetHome(data.catalogueId, data.slug)))
+
 /**
- * The stratagems a detachment brings, and the words printed on them.
+ * The stratagems a detachment brings, and the words printed on them: each bought Detachment's VS Data record's, which
+ * `selectedBattleDetachmentData` reads by the list's stored selections where the request carries them.
  *
  * Only what is actually per army. The mission cards are the instance's and travel
  * with the game references instead: asked for here, a 2v1 fetched the whole deck
@@ -291,7 +293,7 @@ export const detachmentRules = createServerFn({ method: 'GET' })
   .handler(({ data }) =>
     snapshotRpc(async () => {
       const selected = await app().battleDetachmentDataFor(data.catalogueId)
-      return selected ? selectedBattleDetachmentData(selected, data.detachmentNames) : null
+      return selected ? selectedBattleDetachmentData(selected, data.detachmentNames, data.detachmentIds) : null
     }),
   )
 

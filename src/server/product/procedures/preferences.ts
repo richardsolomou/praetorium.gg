@@ -9,9 +9,8 @@ import {
 } from '../../../core/notificationConfig'
 import { noticeRecipients, type NoticeSubject, noticeSubjectSchema, type StoredNotice } from '../../../core/notifications'
 import { rosterPointsMarksSchema } from '../../../core/rosterPointsMarks'
-import { rosterConversionsSchema, rosterIdRewritesSchema } from '../../../core/rosterConversions'
+import { loadoutConversionsSchema, rosterConversionsSchema, rosterIdRewritesSchema } from '../../../core/rosterConversions'
 import { DEFAULT_PLAYER_DEFAULTS } from '../../../core/playerDefaults'
-import { NO_ROSTER_FOLDERS } from '../../../core/rosterFolders'
 import { LIST_FILTER_SCOPES, LIST_PREFERENCES_MAX_LENGTH, listPreferencesSchema } from '../../../core/listFilter'
 import {
   BATTLE_CHOICE_PICKS_MAX_LENGTH,
@@ -37,7 +36,7 @@ import {
   addFavouriteDetachmentIn,
   addFavouriteFactionIn,
   byJoined,
-  changeRosterFoldersIn,
+  changeRosterTagsIn,
   decodePayload,
   eventHost,
   eventTitle,
@@ -57,6 +56,7 @@ import {
   removeFavouriteFactionIn,
   setPlayerDefaultsIn,
   setPushEnabledIn,
+  storedRosterTags,
   timestampArg,
   touchBorrowers,
   touchProduct,
@@ -102,9 +102,9 @@ export const rememberMatchup = procedure(
   },
 )
 
-export const forgetMatchup = procedure({ userId: t.string(), pairing: t.string() }, async (ctx, input) => {
-  await forgetMatchupIn(ctx, [input.userId, input.pairing])
-})
+export const forgetMatchup = procedure({ userId: t.string(), pairing: t.string() }, (ctx, input) =>
+  forgetMatchupIn(ctx, [input.userId, input.pairing]),
+)
 
 export const abilityRemindersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await tx.db.abilityReminders.userId.filter(userId))
@@ -284,13 +284,16 @@ export const playerDefaults = readProcedure({ userId: t.string() }, async (tx, {
   return row ? { rosterVisibility: row.rosterVisibility, battleSize: row.battleSize } : DEFAULT_PLAYER_DEFAULTS
 })
 
+/** The folders saved before tags, as an app opened before them reads them; nothing changes them any more. */
 export const rosterFoldersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   const stored = await tx.db.rosterFolders.userId.find(userId)
-  return stored ? (JSON.parse(stored.folders) as unknown) : NO_ROSTER_FOLDERS
+  return stored ? (JSON.parse(stored.folders) as unknown) : { folders: [], filed: {} }
 })
 
-export const changeRosterFolders = procedure({ userId: t.string(), change: t.string(), now: t.u64() }, (tx, input) =>
-  changeRosterFoldersIn(tx, [input.userId, input.change, input.now]),
+export const rosterTagsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => storedRosterTags(tx, userId))
+
+export const changeRosterTags = procedure({ userId: t.string(), change: t.string(), now: t.u64() }, (tx, input) =>
+  changeRosterTagsIn(tx, [input.userId, input.change, input.now]),
 )
 
 export const setPlayerDefaults = procedure(
@@ -498,6 +501,43 @@ export const convertRetiredRosters = procedure({ rows: t.string() }, async (tx, 
     await touchProduct(tx, row.userId, 'rosters')
     await touchBorrowers(tx, row.rosterId)
     if (current.visibility !== 'private') await touchPublic(tx, 'rosters')
+    converted++
+  }
+  return { converted, skipped: rows.length - converted }
+})
+
+/**
+ * Writes saved unit loadouts a script moved from a retired rules version to the current one, as every list a read applies
+ * them to already moved them, for an operator alone. A loadout changed or deleted since the script read it is skipped, for
+ * a later run to move as it is then. It keeps its name and save date, records no conversion and tells no one, since what a
+ * read of it gives does not change; a batch commits as one transaction, so one sent again moves nothing.
+ */
+export const convertRetiredLoadouts = procedure({ rows: t.string() }, async (tx, input) => {
+  const rows = decodePayload(loadoutConversionsSchema, input.rows, 'Invalid loadout conversions')
+  let converted = 0
+  for (const row of rows) {
+    const current = await tx.db.unitLoadouts.id.find(row.loadoutId)
+    if (
+      current?.userId !== row.userId ||
+      current.catalogueId !== row.read.catalogueId ||
+      current.pick !== row.read.pick ||
+      (current.joined ?? null) !== row.read.joined
+    )
+      continue
+    // The moved loadout must be one a save could store, so its reads and the next save of it take it as they take any.
+    const loadout = unitLoadoutSchema.strict().safeParse({
+      name: current.name,
+      catalogueId: row.catalogueId,
+      pick: decodePayload(z.unknown(), row.pick, 'Invalid loadout conversions'),
+      ...(row.joined === null ? {} : { joined: decodePayload(z.unknown(), row.joined, 'Invalid loadout conversions') }),
+    })
+    if (!loadout.success) throw new SenderError('Invalid loadout conversions')
+    await tx.db.unitLoadouts.id.update({
+      ...current,
+      catalogueId: loadout.data.catalogueId,
+      pick: JSON.stringify(loadout.data.pick),
+      joined: loadout.data.joined && JSON.stringify(loadout.data.joined),
+    })
     converted++
   }
   return { converted, skipped: rows.length - converted }

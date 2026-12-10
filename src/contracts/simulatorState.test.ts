@@ -30,6 +30,10 @@ describe('simulator links', () => {
   it('restores the matchup they were made from', () => {
     expect(decodeSimulatorState(encodeSimulatorState(state))).toEqual(state)
   })
+  it('keep a rule with every one of five options switched on, its 31st choice', () => {
+    const all: SimulatorState = { ...state, sides: [{ ...state.sides[0]!, rules: { drugs: 31 } }, state.sides[1]] }
+    expect(decodeSimulatorState(encodeSimulatorState(all))).toEqual(all)
+  })
   it('stay safe to put in a URL', () => {
     expect(encodeSimulatorState(state)).toMatch(/^[\w-]+$/)
   })

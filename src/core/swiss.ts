@@ -19,6 +19,15 @@ export type SwissMatch = {
   vp: readonly [number, number]
 }
 
+/**
+ * A paired table as an export reports it: how far its battle got, `unavailable` when the read of the event's battles left
+ * it out. Only a finished table has an outcome.
+ */
+export type SwissTable = Omit<SwissMatch, 'outcome'> & { table: number } & (
+    | { status: 'finished'; outcome: 'a' | 'b' | 'draw' }
+    | { status: 'playing' | 'setup' | 'not-started' | 'unavailable'; outcome: null }
+  )
+
 type SwissRow = {
   userId: string
   played: number
@@ -84,11 +93,22 @@ export function swissStandings(
   )
 }
 
+/**
+ * Who an unfinished table a player dropped out of goes to as a bye: the other player, or nobody when both left. Null when
+ * no drop settles the table; a finished result stands whoever drops later.
+ */
+export function swissForfeit(match: Pick<SwissMatch, 'a' | 'b' | 'outcome'>, dropped: ReadonlySet<string>): { to: string | null } | null {
+  if (match.b === null || match.outcome !== null) return null
+  const [aLeft, bLeft] = [dropped.has(match.a), dropped.has(match.b)]
+  if (!aLeft && !bLeft) return null
+  return { to: aLeft && bLeft ? null : aLeft ? match.b : match.a }
+}
+
 /** Turns an unfinished table one side dropped out of into a bye for the other; one both left counts for neither. */
 function withForfeits(matches: readonly SwissMatch[], dropped: ReadonlySet<string>): SwissMatch[] {
   return matches.map((match) => {
-    if (match.b === null || match.outcome !== null || dropped.has(match.a) === dropped.has(match.b)) return match
-    return { ...match, a: dropped.has(match.a) ? match.b : match.a, b: null, vp: [0, 0] }
+    const to = swissForfeit(match, dropped)?.to
+    return to ? { ...match, a: to, b: null, vp: [0, 0] } : match
   })
 }
 

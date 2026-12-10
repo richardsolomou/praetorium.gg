@@ -7,8 +7,10 @@ import { parseArgs } from 'node:util'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
 import { currentRosterIds } from '../src/core/retiredCatalogueIds'
 import type { RosterPick } from '../src/core/roster'
+import type { LoadoutConversions } from '../src/core/rosterConversions'
 import { savedPicksPinSchema, savedPickTranslations, translatesSavedAt, withVsPicks } from '../src/core/savedPicks'
 import { migrateStoredRoster } from '../src/core/savedRosterMigrations'
+import type { UnitLoadout } from '../src/core/unitLoadouts'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { rosterFromRow } from '../src/server/rosterPersistence'
@@ -21,8 +23,10 @@ import { vsDefinitionsIn } from './lib/savedPickTranslation'
 import { unavailablePickBreached, unavailablePickOn } from './lib/rosterIdRewrite'
 import {
   carriedDefaults,
+  convertedLoadout,
   convertRetiredList,
   type RosterConversions,
+  sendLoadoutConversions,
   sendRosterConversions,
   type StoredList,
   unitPointsAddUp,
@@ -31,10 +35,10 @@ import {
 
 /**
  * Moves every saved roster, variant and archived list on a rules version before the current one to the current rules,
- * through `convertRetiredList`. `--copy` converts a local production copy (`scripts/fetchProductionCopy.ts`) in memory
+ * through `convertRetiredList`, and every saved unit loadout on one through `convertedLoadout`. `--copy` converts a local production copy (`scripts/fetchProductionCopy.ts`) in memory
  * and prints counts only, never a list, player or ID, as the gate before a production run. `--send` then writes the
- * conversions to `DATABASE_URL`, 20 lists a transaction; a list saved since the copy was taken is skipped
- * and keeps its retired rules version. `--translations` is the saved-pick translations file the server serves
+ * conversions to `DATABASE_URL`, 20 lists or loadouts a transaction; one saved or changed since the copy was taken is
+ * skipped and keeps its retired rules version. `--translations` is the saved-pick translations file the server serves
  * (`saved-picks/<sha256>.json`, or `scripts/translateSavedPicks.ts`'s `data-dev/saved-picks.json` for a gate); sending
  * takes only the pinned one:
  *
@@ -77,6 +81,7 @@ const retired = (catalogueId: string) => editions.catalogueFor(catalogueId)?.edi
 const unloaded = (catalogueId: string) => Boolean(catalogueEditionId(catalogueId)) && !editions.catalogueFor(catalogueId)
 
 const conversions: RosterConversions = []
+const loadoutConversions: LoadoutConversions = []
 const counts = new Map<string, number>()
 const count = (label: string, by = 1) => counts.set(label, (counts.get(label) ?? 0) + by)
 
@@ -86,10 +91,33 @@ for await (const line of lines) {
   const entry = JSON.parse(line) as { product?: string; rows?: Record<string, unknown>[] }
   for (const row of entry.rows ?? []) {
     if (entry.product === 'unitLoadouts') {
-      const picks = [JSON.parse(row.pick as string) as RosterPick]
-      const read = currentRosterIds({ catalogueId: row.catalogueId as string, detachmentIds: [], picks, updatedAt: u64(row.createdAt) })
-      if (retired(read.catalogueId)) count('loadouts on a retired rules version')
+      const createdAt = u64(row.createdAt)
+      const joined = row.joined ? (JSON.parse(row.joined as string) as RosterPick[]) : undefined
+      const stored = [JSON.parse(row.pick as string) as RosterPick, ...(joined ?? [])]
+      // Read as a loadout is served (`servedLoadout`), so it moves from what its owner sees.
+      const read = currentRosterIds({ catalogueId: row.catalogueId as string, detachmentIds: [], picks: stored, updatedAt: createdAt })
       if (unloaded(read.catalogueId)) count('UNLOADED: loadout on a book that does not load')
+      if (!retired(read.catalogueId)) continue
+      count(`loadouts: ${catalogueEditionId(read.catalogueId)!}`)
+      try {
+        const [pick, ...rest] = read.picks
+        const converted = convertedLoadout(
+          { catalogueId: read.catalogueId, pick: pick!, ...(joined ? { joined: rest as NonNullable<UnitLoadout['joined']> } : {}) },
+          translatesSavedAt(savedPicksPin.copiedAt, createdAt) ? translationOf : undefined,
+        )
+        const moved = [converted.pick, ...(converted.joined ?? [])]
+        count('loadout units given their served translation', moved.filter((unit, at) => unit.vs && !stored[at]!.vs).length)
+        loadoutConversions.push({
+          loadoutId: row.id as string,
+          userId: row.userId as string,
+          read: { catalogueId: row.catalogueId as string, pick: row.pick as string, joined: (row.joined as string | null) ?? null },
+          catalogueId: converted.catalogueId,
+          pick: JSON.stringify(converted.pick),
+          joined: converted.joined ? JSON.stringify(converted.joined) : null,
+        })
+      } catch {
+        count('EXCEPTION: loadout did not convert')
+      }
       continue
     }
     if (entry.product !== 'rosters') continue
@@ -215,12 +243,18 @@ console.log(`translations: ${pinnedTranslations ? 'pinned' : 'not the pinned fil
 console.log(`seconds: ${Math.round((Date.now() - started) / 1000)}`)
 
 if (values.send) {
-  // Saved unit loadouts have no conversion of their own, and a list that did not convert cleanly, or whose notice would
-  // name unit points that do not add up to its total, is not sent half-done.
-  const blocking = [...counts.keys()].filter((label) => /^(BREACH|EXCEPTION|MISMATCH|UNLOADED|loadouts on a retired)/.test(label))
+  // A list or loadout that did not convert cleanly, or a list whose notice would name unit points that do not add up to
+  // its total, is not sent half-done.
+  const blocking = [...counts.keys()].filter((label) => /^(BREACH|EXCEPTION|MISMATCH|UNLOADED)/.test(label))
   if (blocking.length) throw new Error(`Not sending: ${blocking.join(', ')}`)
   const database = connect(databaseUrl())
-  const totals = await sendRosterConversions(database, conversions).finally(() => database.$client.end({ timeout: 5 }))
-  console.log(`sent: ${totals.converted} converted, ${totals.skipped} skipped as saved since the copy`)
+  try {
+    const totals = await sendRosterConversions(database, conversions)
+    console.log(`sent: ${totals.converted} converted, ${totals.skipped} skipped as saved since the copy`)
+    const loadouts = await sendLoadoutConversions(database, loadoutConversions)
+    console.log(`sent loadouts: ${loadouts.converted} converted, ${loadouts.skipped} skipped as changed since the copy`)
+  } finally {
+    await database.$client.end({ timeout: 5 })
+  }
   console.log(`seconds with sending: ${Math.round((Date.now() - started) / 1000)}`)
 }

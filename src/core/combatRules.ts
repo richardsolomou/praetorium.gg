@@ -39,6 +39,11 @@ export type CombatRule = {
   appliedDefences?: DatasheetCharacteristicKind[]
   /** Other names the catalogue credits this rule's projected modifiers to, as a detachment's own name or one of its enhancements. */
   appliedAs?: string[]
+  /**
+   * The rule is one of the unit's own abilities, which a leader's leading ability stays once its scope is `attached`; a
+   * rule placed without it is the unit's own where its scope is `unit`.
+   */
+  own?: true
   models?: number
   keywords?: readonly string[]
   /** The keywords only some of the unit's models have, which `keywords` also lists. */
@@ -49,6 +54,11 @@ export type CombatRule = {
   heldBy?: string
   /** The VS Data rule whose summary a rule without words of its own shows, as a Detachment's aura no card prints. */
   vsDataId?: string
+  /**
+   * The VS Data record an ability's summary shows, where the datasheet holding this copy holds it or VS Data froze it for
+   * its profile there. Display alone: unlike `vsDataId`, no key of combat (`combatRuleKey`, `activeKey`) reads it.
+   */
+  summaryVsDataId?: string
   /**
    * The other units of the list that bring the rule, set only for a battle's frozen projection
    * (`src/shared/frozenCombat.ts`), which leaves it out once none of them stands, as a live read leaves their units out.
@@ -102,6 +112,8 @@ export type CombatRuleEffect = {
     divide?: number
   }
   weapon?: string
+  /** Weapons the effect leaves out, by name. */
+  excludedWeapons?: string[]
   requiresWeaponKeyword?: string
   /** The effect applies only to weapons without this ability. */
   lacksWeaponKeyword?: string
@@ -174,9 +186,13 @@ export type CombatRuleChoice = {
 /** `source` names the unit whose ability it is, so a combined estimate can end it when that unit is destroyed (19.04). */
 export type ActiveCombatRule = {
   name: string
+  /** The VS Data record the rule is, which keeps it apart from a namesake that is another record or none. */
+  vsDataId?: string
   source?: string
   appliedAs?: readonly string[]
   heldBy?: string
+  /** The rule is one of the unit's own abilities, a change of which the catalogue may credit to the unit's name (`combatRuleProfiles`). */
+  own?: true
   effects: CombatRuleEffect[]
 }
 
@@ -190,7 +206,16 @@ export const combatRuleProjected = (rule: Pick<ActiveCombatRule, 'name' | 'appli
 }
 const creditKey = (name: string) => plainQuotes(name).toLowerCase()
 
-export const combatRuleKey = (rule: CombatRule) => `${rule.source}:${rule.name}`
+/**
+ * A rule once by its source and name, and by its VS Data record where it is one: two Detachments' Stratagems of one
+ * name and cost are two records, chosen apart.
+ */
+export const combatRuleKey = (rule: CombatRule) => `${rule.source}:${rule.name}${rule.vsDataId ? `:${rule.vsDataId}` : ''}`
+/**
+ * A rule active once by its name, and by its VS Data record where it is one, so an active namesake, as a unit's own copy
+ * of an army rule, never stands for the army's record of it.
+ */
+const activeKey = (rule: Pick<ActiveCombatRule, 'name' | 'vsDataId'>) => (rule.vsDataId ? `${rule.name}:${rule.vsDataId}` : rule.name)
 
 export function activeCombatRules(rules: readonly CombatRule[], choices: Readonly<Record<string, number>>) {
   const chosen = rules.map((rule) => ({
@@ -208,7 +233,20 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
       chosen.flatMap(({ rule, options, at }) => {
         const effects = (together.length ? effectsTogether(options, at, together) : undefined) ?? options[at]?.effects
         return effects
-          ? [[rule.name, { name: rule.name, source: rule.source, appliedAs: rule.appliedAs, heldBy: rule.heldBy, effects }] as const]
+          ? [
+              [
+                activeKey(rule),
+                {
+                  name: rule.name,
+                  ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
+                  source: rule.source,
+                  appliedAs: rule.appliedAs,
+                  heldBy: rule.heldBy,
+                  ...((rule.own ?? rule.scope === 'unit') ? { own: true as const } : {}),
+                  effects,
+                },
+              ] as const,
+            ]
           : []
       }),
     ).values(),
@@ -268,9 +306,10 @@ export function combatRuleRecord(members: readonly (readonly CombatRule[])[], ch
   // Each member's rules are active as the measured snapshot makes them, so two members' same-named rules both count.
   const active = new Map<string, CombatRuleEffect[]>()
   for (const member of members)
-    for (const rule of activeCombatRules(member, choices)) active.set(rule.name, [...(active.get(rule.name) ?? []), ...rule.effects])
+    for (const rule of activeCombatRules(member, choices))
+      active.set(activeKey(rule), [...(active.get(activeKey(rule)) ?? []), ...rule.effects])
   for (const rule of rules) {
-    const effects = active.get(rule.name)
+    const effects = active.get(activeKey(rule))
     const leaveOff = (why: string) => off.set(`${rule.name} (${why})`, rule.name)
     if (rule.included || rule.appliedDefences?.length || effects) applied.add(rule.name)
     else if (combatRuleChoices(rule).length) leaveOff(offBecause(rule))
@@ -389,27 +428,40 @@ export const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? combatRule
 
 // Which choices are named options matters only to a datasheet, so the simulator's choices leave it out. A rule whose
 // player applies several options together has each combination after them as one choice, which a calculation applying
-// one choice at a time can then apply.
+// one choice at a time can then apply. Combinations go up to every option, beyond the count VS Data records, as other
+// rules let an army take more Blessings of Khorne than two; the larger ones come last, so a saved choice keeps its number.
 export const combatRuleChoices = (rule: CombatRule) => {
   const choices = ruleChoices(rule, compiledRule(rule)).map(({ label, effects }) => ({ label, effects }))
-  return rule.reading?.picks ? [...choices, ...pickedTogether(choices, rule.reading.picks)] : choices
+  if (!rule.reading?.picks) return choices
+  return optionPicks(choices.length).map((picked) =>
+    picked.length === 1
+      ? choices[picked[0]!]!
+      : {
+          label: picked.map((at) => choices[at]!.label).join(' and '),
+          effects: picked.flatMap((at) => choices[at]!.effects),
+        },
+  )
 }
 
 /**
- * Every combination of two to `max` of the choices, the smaller first and each in their order, as one choice applying all
- * their effects.
+ * The options each of a rule's `combatRuleChoices` applies, by their place among the first ones, for a rule whose player
+ * applies several options together; null for any other.
  */
-function pickedTogether<Choice extends { label: string; effects: CombatRuleEffect[] }>(choices: readonly Choice[], max: number) {
-  const together: { label: string; effects: CombatRuleEffect[] }[] = []
-  const extend = (size: number, from: number, picked: readonly Choice[]) => {
+export const combatRuleOptionPicks = (rule: CombatRule) =>
+  rule.reading?.picks ? optionPicks(ruleChoices(rule, compiledRule(rule)).length) : null
+
+/** Each option alone, then every combination of two or more of them, the smaller first and each in their order. */
+function optionPicks(count: number) {
+  const picks = Array.from({ length: count }, (_, at) => [at])
+  const extend = (size: number, from: number, picked: readonly number[]) => {
     if (picked.length === size) {
-      together.push({ label: picked.map((choice) => choice.label).join(' and '), effects: picked.flatMap((choice) => choice.effects) })
+      picks.push([...picked])
       return
     }
-    for (let at = from; at < choices.length; at++) extend(size, at + 1, [...picked, choices[at]!])
+    for (let at = from; at < count; at++) extend(size, at + 1, [...picked, at])
   }
-  for (let size = 2; size <= max; size++) extend(size, 0, [])
-  return together
+  for (let size = 2; size <= count; size++) extend(size, 0, [])
+  return picks
 }
 
 /** The choices with the weapon abilities that change no roll, as [ASSAULT], for a datasheet that shows all a rule gives. */
@@ -644,7 +696,7 @@ export function judgedCombatRule(
     else if (judging.recipient) scope = 'nearby'
     else return null
   }
-  const judged = read({ ...rule, scope, keywords: judge.keywords })
+  const judged = read({ ...rule, scope, keywords: judge.keywords, ...(judge.origin === 'own' ? { own: true as const } : {}) })
   const eligible =
     combatTargetAdmits(judging.target, scope === 'stratagem' ? judge.unitKeywords : judge.keywords) ||
     (scope === 'stratagem' &&
@@ -700,10 +752,19 @@ export function combatRuleProfiles(
   targetKeywords: readonly string[] = [],
   opposingRules: readonly ActiveCombatRule[] = [],
 ): Datasheet {
-  const scoped = [
+  const scoped: { rule: ActiveCombatRule; role: CombatRuleEffect['role']; keywords: readonly string[] }[] = [
     ...rules.map((rule) => ({ rule, role, keywords: targetKeywords })),
-    ...opposingRules.map((rule) => ({ rule, role: role === 'attacker' ? 'defender' : 'attacker', keywords: sheet.keywords })),
+    ...opposingRules.map((rule) => ({
+      rule,
+      role: role === 'attacker' ? ('defender' as const) : ('attacker' as const),
+      keywords: sheet.keywords,
+    })),
   ]
+  // The catalogue credits a change the unit's own entry makes to the unit's name rather than the ability's, as Ezekiel's
+  // Attacks credit Ezekiel for the Book of Salvation. Such a credit stands for no ability in particular, so the unit's own
+  // rules read as already applied by it only as far as the printed change goes, and a second ability's bonus still applies.
+  const unitCredited = (value: Characteristic | undefined): value is Characteristic & { baseValue: string } =>
+    value?.baseValue !== undefined && Boolean(value.modifiers?.some((source) => creditKey(source) === creditKey(sheet.name)))
   return {
     ...sheet,
     profiles: sheet.profiles.map((profile) => {
@@ -716,25 +777,72 @@ export function combatRuleProfiles(
         ),
       )
       const adjustments = new Map<DatasheetCharacteristicKind, Adjustment>()
+      const reaches = (effect: CombatRuleEffect, effectRole: CombatRuleEffect['role'], keywords: readonly string[]) =>
+        effect.role === effectRole &&
+        effect.phases.includes(phase) &&
+        !effect.condition &&
+        !(effect.requiresWeaponKeyword && !weaponKinds.has(combatKeywordKind(effect.requiresWeaponKeyword))) &&
+        !(effect.lacksWeaponKeyword && weaponKinds.has(combatKeywordKind(effect.lacksWeaponKeyword))) &&
+        matchesEffectTarget(effect, keywords) &&
+        reachesWeapon(effect, profile.name)
+      const originalOf = (kind: DatasheetCharacteristicKind) =>
+        profile.values.find((value) => datasheetCharacteristicKind(value.name) === kind)
+      // What is left of each characteristic's printed change for the unit's own rules to spend, once the rules the
+      // catalogue credits by their own names take their share: a credit to the unit's name may share a change with them.
+      const unitChange = new Map<DatasheetCharacteristicKind, number | undefined>()
+      for (const { rule, role: effectRole, keywords } of scoped)
+        for (const effect of rule.effects) {
+          const added = plainAdd(effect.characteristic)
+          if (added === undefined || effectRole !== role || !reaches(effect, effectRole, keywords)) continue
+          const original = originalOf(effect.characteristic!.kind)
+          if (!unitCredited(original) || !combatRuleProjected(rule, original.modifiers)) continue
+          const kind = effect.characteristic!.kind
+          const left = unitChange.has(kind) ? unitChange.get(kind) : printedChange(original)
+          unitChange.set(kind, left === undefined ? undefined : left - added)
+        }
+      // Each credit to the unit's name stands for one rule, so it covers no more of the unit's own rules than it is listed,
+      // even where a rule credited by its own name is switched off and leaves its share in the printed change.
+      const unitSpends = new Map<DatasheetCharacteristicKind, number>()
+      const spendsUnitCredit = (rule: ActiveCombatRule, modifier: NonNullable<CombatRuleEffect['characteristic']>) => {
+        const original = originalOf(modifier.kind)
+        const add = plainAdd(modifier)
+        if (!rule.own || !unitCredited(original) || add === undefined) return false
+        const spent = unitSpends.get(modifier.kind) ?? 0
+        if (spent >= (original.modifiers?.filter((source) => creditKey(source) === creditKey(sheet.name)).length ?? 0)) return false
+        const left = unitChange.has(modifier.kind) ? unitChange.get(modifier.kind) : printedChange(original)
+        if (left === undefined || (add > 0 ? left < add : left > add)) return false
+        unitChange.set(modifier.kind, left - add)
+        unitSpends.set(modifier.kind, spent + 1)
+        return true
+      }
+      // A weapon keyword the catalogue adds under the unit's name, not printed before it, that holds the one the rule
+      // grants: of its kind, limited to the same targets if to any, as a Lethal Hits for non-MONSTER/VEHICLE targets holds
+      // only a grant the rule makes against those, and where both are numbered, as strong at the least as the grant at its most.
+      const unitAddedKeyword = (rule: ActiveCombatRule, effect: CombatRuleEffect, printed: Characteristic | undefined) => {
+        const keyword = effect.keyword!
+        if (!rule.own || !unitCredited(printed)) return false
+        const before = new Set(splitWeaponKeywords(printed.baseValue).map(combatTextKey))
+        const granted = combatKeyword(keyword)
+        const grantedTarget = granted?.target ?? effectTarget(effect)
+        return splitWeaponKeywords(printed.value).some((value) => {
+          if (combatKeywordKind(value) !== combatKeywordKind(keyword) || before.has(combatTextKey(value))) return false
+          const held = combatKeyword(value)
+          if (held?.target && !(grantedTarget && sameTarget(held.target, grantedTarget))) return false
+          if (held?.critical !== undefined && granted?.critical !== undefined && held.critical > granted.critical) return false
+          if (granted?.amount === undefined || held?.amount === undefined) return true
+          return amountBounds(held.amount)[0] >= amountBounds(granted.amount)[1]
+        })
+      }
       const lost: { kind: string; source: string }[] = []
       for (const { rule, role: effectRole, keywords } of scoped)
         for (const effect of rule.effects) {
-          if (
-            effect.role !== effectRole ||
-            !effect.phases.includes(phase) ||
-            effect.condition ||
-            (effect.requiresWeaponKeyword && !weaponKinds.has(combatKeywordKind(effect.requiresWeaponKeyword))) ||
-            (effect.lacksWeaponKeyword && weaponKinds.has(combatKeywordKind(effect.lacksWeaponKeyword))) ||
-            !matchesEffectTarget(effect, keywords) ||
-            (effect.weapon && weaponKey(effect.weapon) !== weaponKey(profile.name))
-          )
-            continue
+          if (!reaches(effect, effectRole, keywords)) continue
           const lostKind = effect.lostKeyword && combatKeywordKind(effect.lostKeyword)
           if (lostKind) lost.push({ kind: lostKind, source: rule.name })
           if (effect.characteristic) {
             const modifier = effect.characteristic
-            const original = profile.values.find((value) => datasheetCharacteristicKind(value.name) === modifier.kind)
-            if (effectRole !== role || !combatRuleProjected(rule, original?.modifiers)) {
+            const original = originalOf(modifier.kind)
+            if (effectRole !== role || !(combatRuleProjected(rule, original?.modifiers) || spendsUnitCredit(rule, modifier))) {
               const adjustment = adjustments.get(modifier.kind) ?? { positive: 0, negative: 0, exclusive: 0, dice: [], sources: [] }
               const add = modifier.add ?? 0
               if (modifier.set !== undefined) adjustment.set = modifier.set
@@ -756,28 +864,28 @@ export function combatRuleProfiles(
             // The catalogue may print a granted keyword in its own words, so one it credits to this rule counts by kind.
             if (
               effectRole === role &&
-              combatRuleProjected(rule, printed?.modifiers) &&
-              splitWeaponKeywords(printed?.value).some((value) => combatKeywordKind(value) === combatKeywordKind(keyword))
+              ((combatRuleProjected(rule, printed?.modifiers) &&
+                splitWeaponKeywords(printed?.value).some((value) => combatKeywordKind(value) === combatKeywordKind(keyword))) ||
+                unitAddedKeyword(rule, effect, printed))
             )
               continue
             const numbered = combatKeyword(keyword)
             if (held.some((value) => combatTextKey(value) === combatTextKey(keyword))) continue
             if (numbered?.amount !== undefined && !numbered.target) {
-              const bounds = (amount: NonNullable<typeof numbered.amount>) =>
-                typeof amount === 'number' ? [amount, amount] : [amount.dice + amount.bonus, amount.dice * amount.sides + amount.bonus]
-              const [low, high] = bounds(numbered.amount)
+              const [low, high] = amountBounds(numbered.amount)
+              // One held for some targets alone never makes a grant for every target needless, but one it outdoes is gone.
               const previous = held.flatMap((value) => {
                 const parsed = combatKeyword(value)
-                return parsed?.kind === numbered.kind && parsed.amount !== undefined && !parsed.target
-                  ? [{ value, bounds: bounds(parsed.amount) }]
+                return parsed?.kind === numbered.kind && parsed.amount !== undefined
+                  ? [{ value, bounds: amountBounds(parsed.amount), targeted: Boolean(parsed.target) }]
                   : []
               })
-              if (previous.some(({ bounds: [minimum] }) => minimum! >= high!)) continue
+              if (previous.some(({ bounds: [minimum], targeted }) => !targeted && minimum >= high)) continue
               for (const {
                 value,
                 bounds: [, maximum],
               } of previous)
-                if (low! >= maximum!) held.splice(held.indexOf(value), 1)
+                if (low >= maximum) held.splice(held.indexOf(value), 1)
             }
             const next = {
               name: existing?.name ?? 'Keywords',
@@ -821,6 +929,40 @@ type Adjustment = {
   divide?: number
   dice: DiceExpression[]
   sources: string[]
+}
+
+/** The least and most a numbered weapon ability's amount can be, by which a stronger instance of it replaces a weaker one. */
+function amountBounds(amount: number | DiceExpression): [number, number] {
+  return typeof amount === 'number' ? [amount, amount] : [amount.dice + amount.bonus, amount.dice * amount.sides + amount.bonus]
+}
+
+type KeywordTarget = { keywords: readonly string[]; excluded: boolean }
+/** The targets an effect alone limits itself to, as a weapon keyword's own targets are written, or undefined for any or both. */
+function effectTarget({ targetKeywords, excludedTargetKeywords }: CombatRuleEffect): KeywordTarget | undefined {
+  if (targetKeywords && !excludedTargetKeywords) return { keywords: targetKeywords, excluded: false }
+  if (excludedTargetKeywords && !targetKeywords) return { keywords: excludedTargetKeywords, excluded: true }
+  return undefined
+}
+const sameTarget = (left: KeywordTarget, right: KeywordTarget) => {
+  const keys = (target: KeywordTarget) => [...new Set(target.keywords.map(combatTextKey))].toSorted((a, b) => a.localeCompare(b)).join('/')
+  return left.excluded === right.excluded && keys(left) === keys(right)
+}
+
+/** A characteristic change that only adds a number to it, as a credit to the unit's name can stand for, or undefined. */
+function plainAdd(modifier: CombatRuleEffect['characteristic']) {
+  if (!modifier || typeof modifier.add !== 'number' || !modifier.add) return undefined
+  return modifier.set === undefined && modifier.multiply === undefined && modifier.divide === undefined ? modifier.add : undefined
+}
+
+/** How far the catalogue moved a characteristic from its printed value, where both are plain numbers or rolls of the same dice. */
+function printedChange({ value, baseValue }: Characteristic & { baseValue: string }) {
+  const plain = /^(-?\d+)[+"]?$/
+  const [now, before] = [plain.exec(value), plain.exec(baseValue)]
+  if (now && before) return Number(now[1]) - Number(before[1])
+  const [rolled, printed] = [diceExpression(value), diceExpression(baseValue)]
+  return rolled && printed && rolled.dice === printed.dice && (!rolled.dice || rolled.sides === printed.sides)
+    ? rolled.bonus - printed.bonus
+    : undefined
 }
 
 const diceText = ({ dice, sides, bonus }: DiceExpression) =>
@@ -906,7 +1048,15 @@ export function adjustedCharacteristic(
 }
 
 /** Whether an effect holds for some weapons alone, so its roll options go on those weapons rather than the whole attack. */
-const weaponScoped = (effect: CombatRuleEffect) => Boolean(effect.weapon || effect.requiresWeaponKeyword || effect.lacksWeaponKeyword)
+const weaponScoped = (effect: CombatRuleEffect) =>
+  Boolean(effect.weapon || effect.excludedWeapons || effect.requiresWeaponKeyword || effect.lacksWeaponKeyword)
+
+/** Whether an effect reaches the weapon of that name: the one it names, where it names one, and none it leaves out. */
+const reachesWeapon = (effect: CombatRuleEffect, name: string) =>
+  (!effect.weapon || weaponKey(effect.weapon) === weaponKey(name)) &&
+  !effect.excludedWeapons?.some((excluded) => weaponKey(excluded) === weaponKey(name))
+
+const STEALTH = /^stealth$/i
 
 export function combatRuleOptions(
   rules: readonly ActiveCombatRule[],
@@ -924,7 +1074,11 @@ export function combatRuleOptions(
           result.singleRerolls = [...(result.singleRerolls ?? []), ...effect.options.singleRerolls]
         continue
       }
-      if (effect.options.cover) result.cover = true
+      if (effect.options.cover) {
+        result.cover = true
+        // Stealth, the unit's own or one a rule gives it, is cover that [Ignores Cover] leaves in place (Core Rules 24.18).
+        if (STEALTH.test(effect.ability ?? '') || STEALTH.test(rule.name)) result.stealth = true
+      }
       for (const field of ['hitModifier', 'woundModifier'] as const) result[field] = (result[field] ?? 0) + (effect.options[field] ?? 0)
       result.positiveWoundModifier = (result.positiveWoundModifier ?? 0) + Math.max(0, effect.options.woundModifier ?? 0)
       result.psychicHitModifier = (result.psychicHitModifier ?? 0) + Math.max(0, effect.options.hitModifier ?? 0)
@@ -977,7 +1131,7 @@ export function combatRuleDefences(
             effects.reduce(
               (roll, effect) =>
                 effect.improveSave ? Math.min(roll, Math.max(effect.improveSave.best, roll - effect.improveSave.by)) : roll,
-              effects.reduce((roll, effect) => (effect.save === undefined ? roll : Math.min(roll, effect.save)), group.save),
+              setSave(effects, group.save),
             ) + attacks.reduce((total, effect) => total + (effect.targetSaveModifier ?? 0), 0),
           ),
         ),
@@ -1005,6 +1159,15 @@ const setStat = (effects: readonly CombatRuleEffect[], kind: 'toughness' | 'woun
     (value, effect) => (effect.unitStat?.kind === kind && effect.unitStat.set !== undefined ? effect.unitStat.set : value),
     printed,
   )
+
+/**
+ * A Save characteristic a rule sets replaces the printed one, even when it is worse, as a 5+ set on a 3+ model. Where
+ * several rules set it, the defender applies the best of them.
+ */
+const setSave = (effects: readonly CombatRuleEffect[], printed: number) => {
+  const set = effects.flatMap((effect) => (effect.save === undefined ? [] : [effect.save]))
+  return set.length ? Math.min(...set) : printed
+}
 
 /** The best re-roll of saving throws the unit's rules give it. */
 function saveRerollOf(rules: readonly ActiveCombatRule[], printed: CombatInput['target']['saveReroll']) {
@@ -1079,7 +1242,7 @@ export function combatRuleMortalSources(
         effect.role !== 'attacker' ||
         !effect.phases.includes(phase) ||
         !matchesEffectTarget(effect, targetKeywords) ||
-        (effect.weapon && !weapons.some(({ profile }) => weaponKey(profile.name) === weaponKey(effect.weapon!))) ||
+        ((effect.weapon || effect.excludedWeapons) && !weapons.some(({ profile }) => reachesWeapon(effect, profile.name))) ||
         !mortals ||
         (mortals.perToughness && !toughness)
       )
@@ -1183,7 +1346,7 @@ export function withModelAttacks<Member extends CarriedMember>(member: Member): 
     }
     if (free.weapon) return onlyReached(free.weapon) ? [free] : []
     return uniqueBy(weapons, (profile) => weaponKey(profile.name)).flatMap((profile) =>
-      onlyReached(profile.name) ? [{ ...free, weapon: profile.name }] : [],
+      reachesWeapon(free, profile.name) && onlyReached(profile.name) ? [{ ...free, weapon: profile.name }] : [],
     )
   }
   return {
@@ -1217,7 +1380,7 @@ export function combatRuleWeapons(
       effect.role === role &&
       effect.phases.includes(phase) &&
       matchesEffectTarget(effect, targetKeywords) &&
-      (!effect.weapon || weaponKey(effect.weapon) === weaponKey(profile.name))
+      reachesWeapon(effect, profile.name)
     for (const rule of rules)
       for (const effect of rule.effects) {
         if (!applies(effect)) continue

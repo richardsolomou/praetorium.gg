@@ -50,6 +50,35 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
     expect(imported().units[0]!.vs).toBeUndefined()
   })
 
+  // A Legends unit only VS Data defines, which the picker offers an Orks list by its `vs:` entry, its klaw swapped for a killsaw.
+  const megaDread = (maps?: ReturnType<typeof importVsMaps>) => {
+    const unit = ['Mega Dread (225 Points)', '  • 2x Boombits', '  • 1x Dread killsaw', '  • 1x Killkannon', '  • 1x Stompy feet'].join(
+      '\n',
+    )
+    const list = `Test (225 Points)\n\nOrks\nWar Horde\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n`
+    return importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, maps)
+  }
+
+  it('comes in as a VS pick of the unit only VS Data defines that the picker offers, on the current server', () => {
+    const dread = 'orks.mega-dread'
+    const read = megaDread(importVsMaps())
+    expect({
+      units: read.units.map((unit) => [unit.entryId, unit.vs?.options]),
+      currentPoints: read.currentPoints,
+      unknown: read.unknown.map((entry) => entry.name),
+      unplaced: read.unplaced,
+    }).toEqual({
+      units: [[`vs:${dread}`, { [`${dread}.mega-dread-dread-rippa-klaw`]: { [`${dread}.dread-killsaw`]: 1 } }]],
+      currentPoints: 225,
+      unknown: [],
+      unplaced: [],
+    })
+  })
+
+  it('reads the unit only VS Data defines as unknown where the frozen maps are not held, as on a device', () => {
+    expect(megaDread().unknown.map((entry) => entry.name)).toContain('Mega Dread')
+  })
+
   // BSData lists a drone's weapon beside the drone, where VS Data files it as a profile of the drone.
   const carried = (unit: string) =>
     importRosterFile(
@@ -189,7 +218,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
   })
 
   // Spellings only a datasheet's profiles read (`PROFILE_SPELLINGS`) never reach an import, which reads `SPELLINGS` alone.
-  const listed = (army: string, detachment: string, unit: string) =>
+  const listed = (army: string, detachment: string, unit: string, maps: ReturnType<typeof importVsMaps> | null = importVsMaps()) =>
     importRosterFile(
       {
         file: `Test (2,000 Points)\n\n${army}\n${detachment}\nPriority Assets\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n`,
@@ -199,22 +228,10 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
       rules,
       undefined,
       undefined,
-      importVsMaps(),
+      maps ?? undefined,
     )
 
-  it('stays a catalogue pick where the list prints a spelling only profiles read, as a Defiler’s Pyraflux magma cutter or a Knight’s Icarus autocannons', () => {
-    const defiler = listed(
-      'Thousand Sons',
-      'Grand Coven (3 Detachment Points)',
-      [
-        'Defiler (310 Points)',
-        '  • 1x Ectoplasma destructor',
-        '  • 2x Pyraflux magma cutter',
-        '  • 1x Heavy reaper autocannon',
-        '  • 1x Heavy reaper autocannon',
-        '  • 1x Shearing claws',
-      ].join('\n'),
-    )
+  it('stays a catalogue pick where the list prints a spelling only profiles read, as a Knight’s Icarus autocannons', () => {
     const preceptor = listed(
       'Imperial Knights',
       'Valourstrike Lance (3 Detachment Points)',
@@ -226,12 +243,24 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
         '  • 1x Thunderstrike gauntlet',
       ].join('\n'),
     )
-    const cutters = calculateRosterPrice(
-      { catalogueId: defiler.catalogueId!, detachmentIds: [], disposition: null, limit: 2000, units: defiler.units },
-      loaded,
-      rules,
-    )?.units[0]?.wargear.find((piece) => piece.name === 'Pyraflux magma cutter')
-    expect([defiler.units[0]!.vs, preceptor.units[0]!.vs, cutters?.count]).toEqual([undefined, undefined, 2])
+    expect(preceptor.units[0]!.vs).toBeUndefined()
+  })
+
+  it('comes in as a VS pick at the catalogue pick’s points where `SPELLINGS` folds its swap, as a Defiler’s Pyraflux magma cutter', () => {
+    const unit = [
+      'Defiler (310 Points)',
+      '  • 1x Ectoplasma destructor',
+      '  • 2x Pyraflux magma cutter',
+      '  • 1x Heavy reaper autocannon',
+      '  • 1x Heavy reaper autocannon',
+      '  • 1x Shearing claws',
+    ].join('\n')
+    const defiler = listed('Thousand Sons', 'Grand Coven (3 Detachment Points)', unit)
+    const points = (units: typeof defiler.units) =>
+      calculateRosterPrice({ catalogueId: defiler.catalogueId!, detachmentIds: [], disposition: null, limit: 2000, units }, loaded, rules)
+        ?.units[0]?.points
+    const plain = listed('Thousand Sons', 'Grand Coven (3 Detachment Points)', unit, null)
+    expect([Boolean(defiler.units[0]!.vs), points(defiler.units)]).toEqual([true, points(plain.units)])
   })
 
   it('still reports a piece only a profile spelling names, as a Cultist Champion’s Novitiate autopistol', () => {

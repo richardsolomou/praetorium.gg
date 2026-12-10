@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
@@ -12,14 +12,20 @@ import { ListBuilder } from './ListBuilder'
 import { NO_PREP } from './rosterDraft'
 import { openWinningImport } from './winningListImport'
 import { placingLabel } from '../../text'
+import { useHydrated } from '../../useClientValue'
 import type { DiscoverSearch, RostersSearch } from './rosterSearch'
 
 /** A winning list read in the roster screen before anyone imports it, with the way to import it. */
 export function WinningListRoster({ id }: { id: string }) {
   const navigate = useNavigate()
   const router = useRouter()
-  const fromList = useRouterState({ select: (state) => Boolean((state.location.state as { fromWinningLists?: boolean }).fromWinningLists) })
-  const fromDiscover = useRouterState({ select: (state) => (state.location.state as { discoverySearch?: DiscoverSearch }).discoverySearch })
+  // History state is the browser's alone, and a reload keeps it, so the first render reads none, as the server did.
+  const hydrated = useHydrated()
+  const openedFrom = useLocation({
+    select: (location) => (hydrated ? (location.state as { fromWinningLists?: boolean; discoverySearch?: DiscoverSearch }) : undefined),
+  })
+  const fromList = Boolean(openedFrom?.fromWinningLists)
+  const fromDiscover = openedFrom?.discoverySearch
   const discovery: RostersSearch = { view: 'discover', ...(fromDiscover ?? { source: 'tournament' }) }
   const result = useQuery(winningListQuery(id))
   const found = result.data

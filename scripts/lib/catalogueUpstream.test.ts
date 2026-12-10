@@ -39,10 +39,11 @@ beforeEach(() => {
   vi.mocked(battlemasterCatalogue).mockReset().mockResolvedValue({ catalogs: [], revision: terrain })
 })
 
-it('resolves all root sources and active rules while retaining historical pins', async () => {
+it('resolves all root sources and active rules while retaining historical pins and the terrain pin', async () => {
   const before = composition()
   const historical = structuredClone(before.editions[2])
-  const next = await resolveCatalogueUpstream(catalogueSources, before)
+  const report = vi.fn()
+  const next = await resolveCatalogueUpstream(catalogueSources, before, report)
 
   expect({
     definitions: next.sources.definitions.revision,
@@ -56,7 +57,7 @@ it('resolves all root sources and active rules while retaining historical pins',
     definitions: latest,
     points: latest,
     datacards: latest,
-    terrain,
+    terrain: catalogueSources.battlemaster.revision,
     overlays: [latest, latest],
     active: [
       [latest, latest],
@@ -64,6 +65,7 @@ it('resolves all root sources and active rules while retaining historical pins',
     ],
     retired: historical,
   })
+  expect(report).toHaveBeenCalledWith(expect.stringContaining(`upstream serves ${terrain}`))
 })
 
 it('resolves a shared branch once so every file uses the same commit', async () => {
@@ -79,11 +81,16 @@ it('resolves a shared branch once so every file uses the same commit', async () 
 })
 
 it('does not query historical source branches', async () => {
-  await resolveCatalogueUpstream(catalogueSources, composition())
+  vi.mocked(execFileSync).mockImplementation((_command, args) => {
+    if ((args as string[]).some((arg) => arg.includes('approved/retired'))) throw new Error('historical branch queried')
+    return `${latest}\t${(args as string[]).at(-1)}`
+  })
+  const before = composition()
+  const historical = structuredClone(before.editions[2])
 
-  expect(vi.mocked(execFileSync).mock.calls.some(([, args]) => (args as string[]).some((arg) => arg.includes('approved/retired')))).toBe(
-    false,
-  )
+  const next = await resolveCatalogueUpstream(catalogueSources, before)
+
+  expect(next.composition!.editions[2]).toEqual(historical)
 })
 
 it('rejects branch names returned instead of commit identities', async () => {

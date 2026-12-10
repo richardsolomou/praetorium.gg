@@ -12,10 +12,12 @@ The picker shows every datasheet your faction and detachments allow, as the offi
 - The box shows only datasheets in your [collection](/collection), including those your models can also be. It needs an account.
 - The trophy shows only the units it marks.
 
+A filter that would leave no units beside your search and the other filters is greyed out, and tapping it says why. A filter that's on can always be turned off.
+
 ![The unit picker with its search box, filter chips and Space Marines characters.](screenshot:build-an-army-picker 'The filter row: Points fit, Unit limit, favourites, collection, top four, Legends and Crucible')
 
 ## Legends and Crucible
 
-Turn on **Legends** or **Crucible** to show those datasheets. The builder doesn't check whether your event allows them, and they have no printed composition or default loadout.
+Turn on **Legends** or **Crucible** to show those datasheets in unit pickers and attachment lists, including in the simulator. The setting is shared with **Datasheets** on this device. Global search always includes both kinds. The builder doesn't check whether your event allows them, and they have no printed composition or default loadout. A list holds at most three Crucible units in all, whichever datasheets they come from.
 
 A few Legends and Crucible datasheets aren't offered yet, because Praetorium can't build them exactly. A list that already holds one shows it as no longer available, so you can choose another unit. A unit the current rules don't have at all keeps the name it had when the list was saved, or shows as a retired unit where Praetorium no longer knows that name.

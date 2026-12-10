@@ -1,0 +1,42 @@
+diff --git a/definitions/Imperium - Space Wolves.json b/definitions/Imperium - Space Wolves.json
+index 6996db4de..67cda7b0f 100644
+--- a/definitions/Imperium - Space Wolves.json	
++++ b/definitions/Imperium - Space Wolves.json	
+@@ -19836,2 +19836,5 @@
+             ],
++            "modifiers": [
++              {"field": "0000-718a-b01f-ba17", "type": "set", "value": 6, "conditions": [{"childId": "98a0-3e57-241e-8135", "field": "selections", "includeChildSelections": true, "scope": "d4ef-1ddc-1ed5-5156", "shared": true, "type": "atLeast", "value": 4}]}
++            ],
+             "entryLinks": [
+@@ -19872,3 +19875,11 @@
+                 "type": "selectionEntry",
+-                "constraints": [{"id": "0ec6-70b8-1081-e369", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "max", "value": 6}],
++                "constraints": [
++                  {"id": "0ec6-70b8-1081-e369", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "max", "value": 6},
++                  {"id": "e0da-7b94-e61a-7228", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "min", "value": 0}
++                ],
++                "modifiers": [
++                  {"field": "0ec6-70b8-1081-e369", "type": "set", "value": 3, "conditions": [{"childId": "98a0-3e57-241e-8135", "field": "selections", "includeChildSelections": true, "scope": "d4ef-1ddc-1ed5-5156", "shared": true, "type": "lessThan", "value": 4}]},
++                  {"field": "e0da-7b94-e61a-7228", "type": "set", "value": 3, "conditions": [{"childId": "2097-c650-2684-5972", "field": "selections", "includeChildSelections": true, "scope": "d4ef-1ddc-1ed5-5156", "shared": true, "type": "atLeast", "value": 1}]},
++                  {"field": "e0da-7b94-e61a-7228", "type": "set", "value": 6, "conditions": [{"childId": "2097-c650-2684-5972", "field": "selections", "includeChildSelections": true, "scope": "d4ef-1ddc-1ed5-5156", "shared": true, "type": "atLeast", "value": 1}, {"childId": "98a0-3e57-241e-8135", "field": "selections", "includeChildSelections": true, "scope": "d4ef-1ddc-1ed5-5156", "shared": true, "type": "atLeast", "value": 4}]}
++                ],
+                 "profiles": [
+@@ -20608,2 +20619,5 @@
+                 ],
++                "modifiers": [
++                  {"field": "b4b7-8876-ab39-d293", "type": "set", "value": 6, "conditions": [{"childId": "4cfb-ae14-1ab1-fa7d", "field": "selections", "includeChildSelections": true, "scope": "0f93-6850-8f14-a351", "shared": true, "type": "atLeast", "value": 4}]}
++                ],
+                 "entryLinks": [
+@@ -20794,3 +20808,11 @@
+                     "type": "selectionEntry",
+-                    "constraints": [{"id": "effc-8d33-e8e1-1d48", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "max", "value": 6}],
++                    "constraints": [
++                      {"id": "effc-8d33-e8e1-1d48", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "max", "value": 6},
++                      {"id": "4cf9-3a3a-a274-e3e0", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "min", "value": 0}
++                    ],
++                    "modifiers": [
++                      {"field": "effc-8d33-e8e1-1d48", "type": "set", "value": 3, "conditions": [{"childId": "4cfb-ae14-1ab1-fa7d", "field": "selections", "includeChildSelections": true, "scope": "0f93-6850-8f14-a351", "shared": true, "type": "lessThan", "value": 4}]},
++                      {"field": "4cf9-3a3a-a274-e3e0", "type": "set", "value": 3, "conditions": [{"childId": "2097-c650-2684-5972", "field": "selections", "includeChildSelections": true, "scope": "0f93-6850-8f14-a351", "shared": true, "type": "atLeast", "value": 1}]},
++                      {"field": "4cf9-3a3a-a274-e3e0", "type": "set", "value": 6, "conditions": [{"childId": "2097-c650-2684-5972", "field": "selections", "includeChildSelections": true, "scope": "0f93-6850-8f14-a351", "shared": true, "type": "atLeast", "value": 1}, {"childId": "4cfb-ae14-1ab1-fa7d", "field": "selections", "includeChildSelections": true, "scope": "0f93-6850-8f14-a351", "shared": true, "type": "atLeast", "value": 4}]}
++                    ],
+                     "profiles": [

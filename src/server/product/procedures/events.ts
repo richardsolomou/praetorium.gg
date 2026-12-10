@@ -39,6 +39,7 @@ import {
   GROUP_LEAGUE_SEED_MAX,
   leagueDeadlineReminderDue,
   leagueDraw,
+  leagueComplete,
   leagueFixtureStatus,
   leagueFixtureUnfinished,
 } from '../../../core/groupLeague'
@@ -1122,6 +1123,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
         deadlines: undefined,
         remindedDeadlines: undefined,
         clockLimitMinutes: undefined,
+        completionNotice: undefined,
       })
     await touchGroup(tx, group.id)
     return 'drawn'
@@ -1159,7 +1161,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
           bId: bId ?? undefined,
           battleId: undefined,
         })
-    await tx.db.groupLeagues.id.update({ ...league, publishedAt: BigInt(input.now) })
+    await tx.db.groupLeagues.id.update({ ...league, publishedAt: BigInt(input.now), completionNotice: 'pending' })
     await touchGroup(tx, group.id)
     return 'published'
   }
@@ -1210,6 +1212,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
       deadlines: undefined,
       remindedDeadlines: undefined,
       clockLimitMinutes: league.clockLimitMinutes,
+      completionNotice: undefined,
     })
     // A league that sealed lists seals again on the same terms, and its players join by sealing new ones.
     if (sealed && input.eventId !== undefined && input.eventToken !== undefined) {
@@ -1293,6 +1296,35 @@ export const claimLeagueDeadlineReminders = procedure({}, async (tx, _input) => 
     })
   }
   return reminders
+})
+
+/**
+ * Takes every league that has become complete since it was last seen unfinished and records it as announced in the same
+ * transaction, so each is announced once however many servers ask. Answers who to tell in each: its players who didn't
+ * withdraw.
+ */
+export const claimCompleteLeagues = procedure({}, async (tx, _input) => {
+  const announcements: { groupToken: string; recipientIds: string[] }[] = []
+  for (const league of await tx.db.groupLeagues.iter()) {
+    if (league.publishedAt === undefined || league.completionNotice === 'sent') continue
+    const playing = new Set((await leaguePlayers(tx, league.id)).flatMap((row) => (row.withdrawn ? [] : [row.userId])))
+    const fixtures = []
+    for (const fixture of await roundPairings(tx, league.id)) {
+      const battle =
+        fixture.battleId === undefined ? null : ({ status: (await pairingFinished(tx, fixture)) ? 'finished' : 'playing' } as const)
+      fixtures.push({
+        status: leagueFixtureStatus({ aId: fixture.aId, bId: fixture.bId ?? null, battle }, (userId) => playing.has(userId)),
+      })
+    }
+    if (!leagueComplete(fixtures)) {
+      if (league.completionNotice === undefined) await tx.db.groupLeagues.id.update({ ...league, completionNotice: 'pending' })
+      continue
+    }
+    const group = await tx.db.groups.id.find(league.groupId)
+    if (group && league.completionNotice === 'pending') announcements.push({ groupToken: group.token, recipientIds: [...playing] })
+    await tx.db.groupLeagues.id.update({ ...league, completionNotice: 'sent' })
+  }
+  return announcements
 })
 
 export const groupByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {

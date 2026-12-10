@@ -1,9 +1,11 @@
-import { CancelledError, hashKey } from '@tanstack/react-query'
+import { CancelledError, hashKey, queryOptions } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { useSyncExternalStore } from 'react'
 import { isFetchNetworkFailure } from '../networkErrors'
 import { localClient, localEngine, localOwner } from './localRuntime'
 import { OfflineRefusal } from './offlineRefusal'
+import type { LocalState } from '../../contracts/localState'
+import { localWorkKey } from '../queries/queryKeys'
 
 /** A read finished for the account that just left: dropped like a cancelled read, so the screen loads again for the new one. */
 export const accountChanged = () => new CancelledError({ revert: true, silent: true })
@@ -65,6 +67,31 @@ export const useSavedCopy = (key: readonly unknown[]) =>
   )
 
 export const isOffline = () => typeof window !== 'undefined' && typeof navigator.onLine === 'boolean' && !navigator.onLine
+
+const subscribeOnline = (changed: () => void) => {
+  window.addEventListener('online', changed)
+  window.addEventListener('offline', changed)
+  return () => {
+    window.removeEventListener('online', changed)
+    window.removeEventListener('offline', changed)
+  }
+}
+
+/** The work this device holds for its account, kept current by the runtime as each change lands or syncs. */
+export const localWorkQuery = () =>
+  queryOptions<LocalState | null>({
+    queryKey: localWorkKey(),
+    queryFn: async () => (await localEngine()?.storage.read()) ?? null,
+    staleTime: Infinity,
+  })
+
+/** Whether the browser says it is online, following each change; true while rendering on the server. */
+export const useOnline = () =>
+  useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  )
 
 export async function cachedRead<T>(
   key: readonly unknown[],

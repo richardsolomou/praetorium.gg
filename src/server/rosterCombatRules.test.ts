@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { battleChoices } from '../core/battleChoices'
 import { combatRuleAppliesTo, combatRuleChoices } from '../core/combatRules'
 import { bookOf, bookWithFacts, categories } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { datasheetAbilitiesIn, datasheetIn } from '../shared/catalogue'
-import { rosterCombatant } from '../shared/rosterCombatRules'
+import { datasheetCombatant, rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
+import { textFactsOfVsData } from '../shared/vsDataEffects'
+import { vsRosterData } from '../shared/vsDataLegality'
 
 const aura =
   'While a friendly **ARMY** unit (excluding **MONSTER** and **TITANIC** units) is within 6" of this model, each time a model in that unit makes an attack, if that model has the **CULT** keyword or that enemy unit is the closest eligible target, that attack has the [SUSTAINED HITS 1] ability.'
@@ -194,6 +197,38 @@ describe('an enhancement from a shared list', () => {
     ).toEqual(['Keen Eye']))
 })
 
+describe("a unit's own Feel No Pain", () => {
+  const text = 'Each time a model in this unit would lose a wound, roll one D6.'
+  const combat = {
+    readings: [{ choices: [{ effects: [{ role: 'defender', attacks: ['ranged', 'melee'], feelNoPain: 5 }] }], default: 0 }],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+  }
+  const ruleNamed = (name: string) =>
+    rosterCombatant(
+      bookWithFacts(
+        {
+          sharedRules: [{ id: 'fnp', name: 'Feel No Pain', description: text }],
+          selectionEntries: [
+            {
+              id: 'brute',
+              name: 'Brute',
+              type: 'model',
+              infoGroups: [{ id: 'core', name: 'Core', infoLinks: [{ id: 'fnp-link', targetId: 'fnp', type: 'rule', name }] }],
+            },
+          ],
+        },
+        { [text]: { combat } },
+      ),
+      null,
+      { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'brute' }], pickIndex: 0 },
+    )?.rules.find((rule) => rule.name === name)
+
+  // The simulator applies it however the book cases or brackets its name, so it offers no switch for it as well.
+  it('counts it as projected whatever case or brackets its name prints', () =>
+    expect([ruleNamed('Feel No Pain 5+')?.included, ruleNamed('[FEEL NO PAIN 5+]')?.included]).toEqual([true, true]))
+})
+
 describe('a Feel No Pain a rule gives models only under one of its options', () => {
   const text = 'Pick Shield Wall: **^^Officer^^** models in this unit have the Feel No Pain 4+ ability'
   const combat = {
@@ -238,4 +273,136 @@ describe('a Feel No Pain a rule gives models only under one of its options', () 
     expect(stances({ ...grant, option: 'Shield Wall' })?.included).toBe(false))
 
   it('still counts a conditional grant with no option as projected', () => expect(stances(grant)?.included).toBe(true))
+})
+
+describe('the options a bought Detachment rule offers by its VS Data record', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  // A unit's own ability lets it take one more Contract, as Warrior Elite lets a unit take one more Order.
+  const ambitious = 'This unit can be under one more Contract at once.'
+  const cartelBook = bookWithFacts(
+    {
+      sharedSelectionEntries: [
+        {
+          id: 'detachment',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'cartel', name: 'Cartel', type: 'upgrade' }] },
+          ],
+        },
+      ],
+      selectionEntries: [
+        {
+          id: 'warrior',
+          name: 'Warrior',
+          type: 'model',
+          categoryLinks: categories('Faction: Host', 'Infantry'),
+          profiles: [
+            { id: 'ambitious', name: 'Ambitious', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: ambitious }] },
+          ],
+        },
+      ],
+    },
+    { [ambitious]: { options: { allowances: [{ options: 'Contracts', extra: 1 }] } } },
+  )
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        // The book's own datasheets print HOST, its lists' one Army Faction.
+        unit: { 'host.sentinel': record('Sentinel', { faction: 'host', factionKeywords: ['HOST'], keywords: [], sizes: [1] }) },
+        detachment: { 'host.cartel': record('Cartel', { faction: 'host', rules: ['host.cartel.agenda'] }) },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { cartel: 'host.cartel' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  // Each Contract counts only for a unit that charged this turn, as Exquisite Swordsmanship's weapon abilities do.
+  const contract = (option: string, weaponAbility: string) => ({
+    option,
+    conditions: [{ kind: 'option' }, { kind: 'charged' }],
+    effects: [{ role: 'attacker', attacks: ['melee'], weaponAbility }],
+  })
+  const agenda = (armyFaction?: string) =>
+    textFactsOfVsData({
+      options: { offered: ['Contracts'] },
+      ...(armyFaction ? { armyFaction } : {}),
+      combat: {
+        applies: { reachesAttached: true },
+        readings: [{ choices: [contract('Strength', 'LETHAL HITS'), contract('Terror', 'PRECISION')], default: 0 }],
+        trees: [[{ reading: 0 }]],
+        contexts: { 'army.one.known': 0, 'army.one.unknown': 0, 'army.many.known': 0, 'army.many.unknown': 0 },
+      },
+    })
+  const rules = {
+    factionKeys: new Map(),
+    byDetachment: new Map(),
+    detachmentDetails: new Map(),
+    core: [],
+    coreDetails: [],
+  } as Partial<LoadedRules> as LoadedRules
+  // The Detachment's rule, which holds no words of its own: its card shows VS Data's summary.
+  // `onSheet` is the record the profile is on the Warrior's own datasheet, where its id names another elsewhere.
+  const cartelOf = (
+    armyFaction?: string,
+    ambitiousRecord?: ReturnType<typeof textFactsOfVsData>,
+    onSheet?: ReturnType<typeof textFactsOfVsData>,
+  ) => {
+    const loaded = {
+      ...cartelBook,
+      vsRoster: {
+        ...vsRoster,
+        facts: {
+          'ability:host.cartel.agenda': agenda(armyFaction),
+          ...(ambitiousRecord ? { 'ability:host.global.ambitious': ambitiousRecord } : {}),
+          ...(onSheet ? { 'ability:host.warrior.ambitious': onSheet } : {}),
+        },
+        abilities: {
+          records: {
+            byId: ambitiousRecord ? { ambitious: 'ability:host.global.ambitious' } : {},
+            bySheet: onSheet ? { 'warrior/ambitious': 'ability:host.warrior.ambitious' } : {},
+          },
+          names: { 'host.cartel.agenda': 'Agenda' },
+        },
+      },
+    } as typeof cartelBook
+    return datasheetCombatant(loaded, rules, {
+      catalogueId: 'cat',
+      detachmentIds: ['cartel'],
+      picks: [{ entryId: 'warrior' }],
+      pickIndex: 0,
+    })!
+  }
+
+  it('lets an allowance for its options widen its choice, which keeps the condition each option holds under', () => {
+    const combatant = cartelOf()
+    expect(combatant.battleChoiceAllowances).toEqual([{ options: 'Contracts', extra: 1, rules: ['Agenda'] }])
+    const choice = battleChoices(combatant.rules, combatant.battleChoiceAllowances).find(({ rule }) => rule.name === 'Agenda')
+    expect([choice?.rule.id, choice?.limit, choice?.options.map(({ label }) => label)]).toEqual([
+      'detachment:cartel:Agenda',
+      2,
+      ['Strength', 'Terror'],
+    ])
+    expect(combatRuleChoices(choice!.rule).every(({ label }) => label.includes('Charged this turn'))).toBe(true)
+  })
+
+  it('offers nothing from a rule held under another Army Faction', () =>
+    expect(cartelOf('Other Host').battleChoiceAllowances).toEqual([{ options: 'Contracts', extra: 1, rules: [] }]))
+
+  it("reads a unit ability's allowance from its own VS Data record over its words", () =>
+    expect(
+      cartelOf(undefined, textFactsOfVsData({ options: { allowances: [{ options: 'Contracts', extra: 2 }] } })).battleChoiceAllowances,
+    ).toEqual([{ options: 'Contracts', extra: 2, rules: ['Agenda'] }]))
+
+  it('reads the record the ability is on its own datasheet over the one its id names', () => {
+    const allowing = (extra: number) => textFactsOfVsData({ options: { allowances: [{ options: 'Contracts', extra }] } })
+    expect(cartelOf(undefined, allowing(2), allowing(3)).battleChoiceAllowances).toEqual([
+      { options: 'Contracts', extra: 3, rules: ['Agenda'] },
+    ])
+  })
 })

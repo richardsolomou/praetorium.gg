@@ -12,6 +12,7 @@ import { PageState } from '../../components/PageState'
 import { SectionHeading } from '../../components/SectionHeading'
 import { SignInRequired } from '../../components/SignInRequired'
 import { UnitPicker } from '../../components/UnitPicker'
+import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import {
   collectionCountsQuery,
   collectionCountsAsQuery,
@@ -50,6 +51,7 @@ export function CollectionPage() {
   const countsAs = useQuery({ ...collectionCountsAsQuery(), enabled: Boolean(me) })
   const fielded = useQuery({ ...fieldedDatasheetsQuery(), enabled: Boolean(me) })
   const units = useQuery(combatUnitsQuery())
+  const hidden = useHiddenDatasheetSources()
   const factions = useQuery(factionIndexQuery())
   const { mutate: setOwned } = useCollectionMutation()
   const [removing, setRemoving] = useState<Datasheet | null>(null)
@@ -80,7 +82,7 @@ export function CollectionPage() {
   const usable = usableDatasheets(owned, countsAs.data ?? {})
   const suggestions = (fielded.data ?? []).flatMap(({ entryId, battles }) => {
     const sheet = datasheets.get(entryId)
-    return sheet && !usable.has(entryId) ? [{ ...sheet, battles }] : []
+    return sheet && showsOptionalDatasheet(sheet, hidden) && !usable.has(entryId) ? [{ ...sheet, battles }] : []
   })
   const shelved = (entryIds: readonly string[]) =>
     entryIds.reduce(
@@ -176,7 +178,8 @@ export function CollectionPage() {
               searchPlaceholder="Search datasheets…"
               loading={units.isPending}
               onUnitChange={(_, entryId) => add(entryId)}
-              index={(units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !owned.has(unit.id)) }))}
+              // A unit only VS Data defines (`vs`) is the simulator's alone; a collection holds datasheets.
+              index={(units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !unit.vs && !owned.has(unit.id)) }))}
             />
           </div>
         </div>
@@ -210,27 +213,37 @@ export function CollectionPage() {
                   totals={shelved(sheets.map((sheet) => sheet.id))}
                   pending={counts.isPending || progress.isPending}
                 />
-                {/* Each datasheet leads with the player's photo. Three columns at most, so a column stays wide enough for
-                    the owned, built and painted counters to sit side by side rather than stack. */}
-                <ul className="grid grid-cols-1 gap-x-6 @xl/army:grid-cols-2 @3xl/army:grid-cols-3">
+                {/* Each datasheet sits beside a square of the player's photo. A column needs room for the photo, a caption
+                    and a counter side by side, so columns start at a wider shelf than a card alone would need; three fit only
+                    the page at its widest. Where a card is too narrow for both, as on the smallest phones or with large
+                    text, its details wrap under the photo. */}
+                <ul className="grid grid-cols-1 gap-x-6 @2xl/army:grid-cols-2 @[61rem]/army:grid-cols-3">
                   {sheets.map((sheet) => (
-                    <li key={sheet.id} data-unit={sheet.name} className="flex flex-col gap-3 border-b border-edge pt-2 pb-6 @xl/army:pt-4">
-                      <CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} large />
-                      <div className="flex items-start gap-2">
-                        <FactionReferenceLink
-                          to="/factions/$catalogueId/datasheets/$entryId"
-                          params={{ catalogueId: sheet.catalogueId, entryId: sheet.slug }}
-                          className="min-w-0 flex-1 break-words text-base font-semibold text-bone underline-offset-4 hover:text-info hover:underline"
-                        >
-                          {sheet.name}
-                        </FactionReferenceLink>
-                        <EntryMenu name={sheet.name} onCountsAs={() => setLinking(sheet)} onRemove={() => setRemoving(sheet)} />
+                    <li
+                      key={sheet.id}
+                      data-unit={sheet.name}
+                      className="@container/card flex flex-wrap items-start gap-3 border-b border-edge py-4"
+                    >
+                      <div className="contents">
+                        <CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} large />
                       </div>
-                      {counts.isPending || progress.isPending ? null : (
-                        <ShelfLine owned={countOf(sheet.id)} {...(progress.data?.[sheet.id] ?? { built: 0, painted: 0 })} />
-                      )}
-                      <CollectionEntryCounts entryId={sheet.id} name={sheet.name} />
-                      <CollectionCountsAs entryId={sheet.id} candidates={armySheets.get(sheet.catalogueId) ?? []} />
+                      <div className="flex min-w-0 grow basis-54 flex-col gap-2.5">
+                        <div className="flex items-start gap-2">
+                          <FactionReferenceLink
+                            to="/factions/$catalogueId/datasheets/$entryId"
+                            params={{ catalogueId: sheet.catalogueId, entryId: sheet.slug }}
+                            className="min-w-0 flex-1 break-words text-base font-semibold text-bone underline-offset-4 hover:text-info hover:underline"
+                          >
+                            {sheet.name}
+                          </FactionReferenceLink>
+                          <EntryMenu name={sheet.name} onCountsAs={() => setLinking(sheet)} onRemove={() => setRemoving(sheet)} />
+                        </div>
+                        {counts.isPending || progress.isPending ? null : (
+                          <ShelfLine owned={countOf(sheet.id)} {...(progress.data?.[sheet.id] ?? { built: 0, painted: 0 })} />
+                        )}
+                        <CollectionEntryCounts entryId={sheet.id} name={sheet.name} />
+                        <CollectionCountsAs entryId={sheet.id} candidates={armySheets.get(sheet.catalogueId) ?? []} />
+                      </div>
                     </li>
                   ))}
                 </ul>

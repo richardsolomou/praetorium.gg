@@ -2,11 +2,13 @@ import type { ReactNode } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, LoadoutOption, SpreadUpdate, WeaponProfileData } from './loadoutModel'
+import { countBy } from '../../../../core/collections'
 import { modelCount, weaponProfilesFor } from './loadoutModel'
 import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, WargearRow } from './LoadoutControls'
 import {
   bare,
   type CapLine,
+  type CardEntry,
   type ChoiceBox,
   type ChoiceGroup,
   choiceCard,
@@ -16,6 +18,8 @@ import {
   oneAdded,
   oneLess,
   oneMore,
+  type Orb,
+  overlordWeapons,
   putBackSteps,
   type Special,
   type SquadLoadout,
@@ -23,6 +27,8 @@ import {
   type Standing,
   stepsFor,
   twinNotes,
+  type WeaponSlot,
+  weaponSlots,
   wholeSquad,
   wholeSquadDown,
 } from './loadoutChoices'
@@ -47,6 +53,7 @@ export function ChoiceCard({
   controlsDisabled = false,
   optionNote,
   named,
+  rosterEditor = false,
 }: {
   model: LoadoutModel
   choices: LoadoutChoice[]
@@ -65,9 +72,13 @@ export function ChoiceCard({
   optionNote?: OptionNote
   /** Whether the card names its kind of model and how many there are, which only a unit of several kinds needs. */
   named: boolean
+  rosterEditor?: boolean
 }) {
   const bodies = modelCount(model, choices)
   const card = choiceCard(model, choices)
+  // A lone model's weapons and optional wargear are slots; what's left, as a squad's counted swaps, stays boxed.
+  // The simulator's odds compare every option side by side, so where they are shown the card keeps its boxes.
+  const { slots, rest } = optionNote ? { slots: [], rest: card } : weaponSlots(card, bodies, { orb: rosterEditor })
   const twins = twinNotes(card)
   const squad = squadLoadout(card, bodies, (option) => optionAbilities(option, abilities).length > 0)
   const described = { weapons, abilities, rules }
@@ -204,7 +215,55 @@ export function ChoiceCard({
     )
   }
 
+  /** The Overlord's Resurrection Orb, taken on its own beside a weapon VS Data stores it with. */
+  const orbBox = (key: string, { taken, points, steps }: Orb) => (
+    <OneOf key={`${key}/orb`} id={`${key}/orb`} header={<Cap line={bare('Optional')} />}>
+      <WargearRow
+        name="Resurrection Orb"
+        count={taken ? 1 : 0}
+        points={points}
+        each={false}
+        optional
+        muted={!steps}
+        annotation={<span className="font-rules text-2xs text-faint">Available with Staff of light or Voidscythe</span>}
+        onSelect={editable && steps ? give(steps) : undefined}
+        pressed={taken}
+        control={<TakenMark optional taken={taken} count={1} />}
+        {...described}
+      />
+    </OneOf>
+  )
+
   const box = ({ key, line, standing, groups: inside, replacedBy }: ChoiceBox) => {
+    const [firstGroup] = inside
+    const overlord = rosterEditor && inside.length === 1 && firstGroup ? overlordWeapons(firstGroup.choice) : undefined
+    if (overlord && firstGroup) {
+      const { pairs, hasOrb } = overlord
+      const select = (id: string) => (editable ? give([[firstGroup.choice.key, id]]) : undefined)
+      return [
+        <OneOf key={key} id={key} header={<Cap line={line} />}>
+          {standing.map((one) => standingRow(one, true))}
+          {pairs.map(({ weapon, withOrb }) => {
+            const taken = weapon.count + withOrb.count
+            const answer = hasOrb ? withOrb : weapon
+            return (
+              <WargearRow
+                key={weapon.id}
+                name={weapon.name}
+                pieces={weapon.pieces}
+                count={taken}
+                points={weapon.points || undefined}
+                each={false}
+                onSelect={taken ? undefined : select(answer.id)}
+                control={<TakenMark optional={false} taken={taken > 0} count={taken} />}
+                {...described}
+              />
+            )
+          })}
+        </OneOf>,
+        orbBox(key, overlord.orb),
+      ]
+    }
     const lone = key === 'optional'
     const whole = inside.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))
     // A rule several rows carry, as a Lieutenant's Storm Shield, is said once under them rather than under each.
@@ -263,6 +322,7 @@ export function ChoiceCard({
                 <WeaponPick
                   label={`${option.name} swap`}
                   value={option.id}
+                  each
                   disabled={!editable || controlsDisabled}
                   items={offered.map(({ option: candidate }) => ({
                     option: candidate,
@@ -288,6 +348,7 @@ export function ChoiceCard({
             <WeaponPick
               label={`Swap a ${weapon.name}`}
               placeholder={`+ Swap a ${weapon.name}`}
+              each
               value={null}
               disabled={controlsDisabled || !adds.some(({ take }) => take)}
               items={adds}
@@ -389,6 +450,61 @@ export function ChoiceCard({
     )
   }
 
+  /** What a lone model holds in one place, changed from a dropdown of what may take its place. */
+  const slotRow = ({ key, held, replaces, line, label: place, offers }: WeaponSlot, menuLabel: string) => {
+    const name = held?.name ?? 'None'
+    const count = held?.count ?? 0
+    const note = replaces ? `In place of ${listed(replaces)}` : line
+    return (
+      <WargearRow
+        key={key}
+        name={name}
+        pieces={held?.pieces}
+        split
+        count={count}
+        points={held?.points || undefined}
+        each={false}
+        highlightSelection={Boolean(held)}
+        annotation={
+          note || place ? (
+            <span className="block font-rules text-2xs text-faint">
+              {place ? <span className="font-semibold text-bone">{place}</span> : null}
+              {place && note ? ' · ' : null}
+              {note}
+            </span>
+          ) : undefined
+        }
+        title={
+          editable && offers.length ? (
+            <WeaponPick
+              label={menuLabel}
+              value="held"
+              disabled={controlsDisabled}
+              unavailable="Not available"
+              items={[
+                { option: { id: 'held', name }, take: undefined },
+                ...offers.map((offer) => ({
+                  // An option offered both on top of the weapons and in place of one says which this is.
+                  option: { id: offer.key, name: offer.name, note: offer.note ?? twins.get(offer.key)?.form, points: offer.points },
+                  take: give(offer.steps),
+                })),
+              ]}
+            />
+          ) : undefined
+        }
+        // Two of the same weapon held in one place, as a Nob's pair of pistols, say how many; one says nothing.
+        control={count > 1 ? undefined : <span />}
+        {...described}
+      />
+    )
+  }
+  /** Each slot's dropdown named for what it holds, numbered where two would read the same. */
+  const slotNames = slots.map(({ held, line, label: place }) => (held ? `Change ${held.name}` : `Choose ${place ?? line ?? 'None'}`))
+  const slotCounts = countBy(slotNames, (name) => name)
+  const slotLabels = slotNames.map((name, at) =>
+    slotCounts.get(name)! > 1 ? `${name} ${slotNames.slice(0, at + 1).filter((other) => other === name).length}` : name,
+  )
+
   const specialists = ({ key, specials, weapon, specialsLabel }: SquadLoadout) => (
     <OneOf
       key={`${key}/specialists`}
@@ -398,6 +514,27 @@ export function ChoiceCard({
       {specials.map((special) => specialRow(special, weapon.name, specialsLabel ? undefined : special.label))}
     </OneOf>
   )
+
+  // What the model always holds comes first, then its slots, then the boxes left.
+  const draw = (entry: CardEntry) =>
+    entry.kind === 'box' ? (
+      squad && entry.box.key === squad.key ? (
+        [squadWeapons(squad), specialists(squad)]
+      ) : squad?.addOns.includes(entry.box.key) ? null : (
+        box(entry.box)
+      )
+    ) : entry.kind === 'standing' ? (
+      standingRow(entry.standing, false)
+    ) : (
+      <WargearRow
+        key={`carried/${entry.name}`}
+        name={entry.name}
+        count={entry.count}
+        // A weapon nothing replaces is carried, not chosen, so it is not drawn as a selection.
+        highlightSelection={false}
+        {...described}
+      />
+    )
 
   return (
     <section>
@@ -410,26 +547,14 @@ export function ChoiceCard({
         </p>
       ) : null}
       <ul className="space-y-3">
-        {card.map((entry) =>
-          entry.kind === 'box' ? (
-            squad && entry.box.key === squad.key ? (
-              [squadWeapons(squad), specialists(squad)]
-            ) : squad?.addOns.includes(entry.box.key) ? null : (
-              box(entry.box)
-            )
-          ) : entry.kind === 'standing' ? (
-            standingRow(entry.standing, false)
-          ) : (
-            <WargearRow
-              key={`carried/${entry.name}`}
-              name={entry.name}
-              count={entry.count}
-              // A weapon nothing replaces is carried, not chosen, so it is not drawn as a selection.
-              highlightSelection={false}
-              {...described}
-            />
-          ),
-        )}
+        {rest.filter((entry) => entry.kind !== 'box').map(draw)}
+        {slots.length ? (
+          <OneOf key="wargear" id="wargear" header={<Cap line={bare('Wargear')} />}>
+            {slots.map((slot, at) => slotRow(slot, slotLabels[at]!))}
+          </OneOf>
+        ) : null}
+        {slots.flatMap((slot) => (slot.orb ? [orbBox(slot.key, slot.orb)] : []))}
+        {rest.filter((entry) => entry.kind === 'box').map(draw)}
       </ul>
     </section>
   )
@@ -513,12 +638,19 @@ function WeaponPick({
   value,
   disabled,
   items,
+  unavailable = 'At its limit',
+  each = false,
 }: {
   label: string
   placeholder?: string
   value: string | null
   disabled: boolean
-  items: readonly { option: LoadoutOption; take: (() => void) | undefined }[]
+  /** Each answer, with what else it does where that needs saying, as a set's other weapons. */
+  items: readonly { option: Pick<LoadoutOption, 'id' | 'name'> & { note?: string; points?: number }; take: (() => void) | undefined }[]
+  /** Why an answer the unit refuses can't be picked. */
+  unavailable?: string
+  /** Whether a price is per model taking it. */
+  each?: boolean
 }) {
   return (
     <Select
@@ -529,8 +661,10 @@ function WeaponPick({
     >
       <SelectTrigger
         aria-label={label}
-        className={`h-8 min-w-0 rounded-md border-runner bg-panel text-sm font-semibold text-bone ${
-          placeholder ? 'w-full justify-center border-dashed font-normal text-dim' : 'w-fit max-w-full'
+        className={`min-w-0 rounded-md border-runner bg-panel text-sm font-semibold text-bone ${
+          placeholder
+            ? 'h-8 w-full justify-center border-dashed font-normal text-dim'
+            : 'h-auto min-h-8 w-fit max-w-full py-1 text-left whitespace-normal'
         }`}
       >
         <SelectValue placeholder={placeholder} />
@@ -538,8 +672,16 @@ function WeaponPick({
       <SelectContent align="start" alignItemWithTrigger={false} className="min-w-56">
         {items.map(({ option, take }) => (
           <SelectItem key={option.id} value={option.id} disabled={option.id !== value && !take}>
-            {option.name}
-            {option.id !== value && !take ? <span className="ml-auto shrink-0 font-rules text-2xs">At its limit</span> : null}
+            <span className="flex min-w-0 flex-col">
+              <span>{option.name}</span>
+              {option.note ? <span className="font-rules text-2xs text-faint">{option.note}</span> : null}
+              {option.id !== value && !take ? <span className="font-rules text-2xs">{unavailable}</span> : null}
+            </span>
+            {option.points ? (
+              <span className="readout ml-auto shrink-0 text-2xs text-info">
+                +{option.points} {each ? 'each' : 'pts'}
+              </span>
+            ) : null}
           </SelectItem>
         ))}
       </SelectContent>

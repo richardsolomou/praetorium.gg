@@ -11,6 +11,7 @@ import {
   vsDataCitationSchema,
   vsDataSourceSchema,
   vsDataMissionPackSchema,
+  vsDataObjectiveSetupSchema,
   vsDataTerrainSchema,
   type VsDataCoreRule,
   type VsDataDetachment,
@@ -101,6 +102,15 @@ const packRecordSchema = z.object({
   rulesVersion: z.object({ update: z.string() }),
   data: vsDataMissionPackSchema,
 })
+const objectiveLayoutSetupSchema = vsDataObjectiveSetupSchema.omit({ source: true }).extend({ page: z.string() })
+const objectiveSetupRecordSchema = z.object({
+  formatVersion: z.literal(1),
+  kind: z.literal('mission-objective-setup'),
+  id: z.string(),
+  rulesVersion: z.object({ edition: z.string(), update: z.string() }),
+  source: vsDataSourceSchema,
+  data: z.object({ layouts: z.record(z.string(), objectiveLayoutSetupSchema.optional().catch(undefined)) }),
+})
 const terrainRecordSchema = z.object({ rulesVersion: z.object({ update: z.string() }), data: vsDataTerrainSchema })
 
 /** A record with words of its own to show: not one VS Data holds back as `{ "unresolved": … }`, nor one, such as a mission card, complete without its own text. */
@@ -110,6 +120,7 @@ const MANIFEST = 'manifest.json'
 /** The categories whose records are rule summaries; others, such as datasheets, hold data Praetorium reads elsewhere. */
 const SUMMARY_CATEGORIES = new Set(['rules-reference', 'mission-rules'])
 const MISSION_PACKS = 'mission-packs'
+const MISSION_OBJECTIVES = 'mission-objectives'
 const TERRAIN = 'terrain'
 const STRATAGEM_RULE_TYPES = new Set(['stratagem', 'core-stratagem'])
 const KEYWORD_KINDS = new Set(['weapon-ability', 'core-ability'])
@@ -622,6 +633,27 @@ const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${upda
  * Each record's effect blocks by `kind:id`, summarized or not, its rules named by the names the rules print, which is how
  * Praetorium finds them. A record whose facts are in the unversioned format has no typed blocks.
  */
+const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award'])
+const keywordSchema = z.string().min(1)
+/**
+ * The two conditions a record states only in its `detail`, which compaction otherwise drops: the Army Faction its rule
+ * holds under alone (`armyFaction`, or `condition.armyFaction` as the Towering Example records state it), and the Faction
+ * keyword it gives units in place of their own (`replace`'s keys, `replacementFactionKeyword`), as Cults of the Dark Gods.
+ */
+function detailConditionsOf(detail: unknown) {
+  if (!detail || typeof detail !== 'object') return {}
+  const fields = detail as Record<string, unknown>
+  const condition = fields.condition && typeof fields.condition === 'object' ? (fields.condition as Record<string, unknown>) : {}
+  const armyFaction = keywordSchema.safeParse(fields.armyFaction ?? condition.armyFaction)
+  const replaced = z.record(keywordSchema, z.unknown()).safeParse(fields.replace)
+  const keyword = keywordSchema.safeParse(fields.replacementFactionKeyword)
+  return {
+    ...(armyFaction.success ? { armyFaction: armyFaction.data } : {}),
+    ...(replaced.success && keyword.success && Object.keys(replaced.data).length
+      ? { factionReplacement: { units: Object.keys(replaced.data), keyword: keyword.data } }
+      : {}),
+  }
+}
 function effectsOf(released: readonly unknown[], update: string, identity: readonly z.infer<typeof identitySchema>['entries'][number][]) {
   const names = new Map(identity.flatMap((entry) => (entry.name ? [[vsDataKey(entry), entry.name] as const] : [])))
   const effects: VsDataEffectsFile['effects'] = {}
@@ -631,9 +663,17 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       .safeParse(record)
     const facts = parsed.success && parsed.data.rulesVersion.update === update ? effectFactsSchema.safeParse(parsed.data.data.facts) : null
     if (!facts?.success) continue
-    const blocks = Object.fromEntries(
+    const blocks: Record<string, unknown> = Object.fromEntries(
       EFFECT_BLOCKS.flatMap((block) => (block in facts.data.fields ? [[block, facts.data.fields[block]]] : [])),
     )
+    // A field Praetorium does not know is kept as a marker rather than dropped, so a rule that also states, say, a
+    // reserves block is not read as acting only outside a fight (`actsOutsideCombat`). `detail` is its summary's words,
+    // and `stratagem`, `enhancement` and `award` type the record itself, which other readers take, never an effect.
+    const unread = Object.keys(facts.data.fields).filter(
+      (field) => !RECORD_FIELDS.has(field) && !(EFFECT_BLOCKS as readonly string[]).includes(field),
+    )
+    if (unread.length) blocks.unread = unread
+    Object.assign(blocks, detailConditionsOf(facts.data.fields.detail))
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
@@ -712,12 +752,48 @@ export function compactVsDataRelease(directory: string, file: string) {
       for (const reference of entry.references ?? [])
         if (reference.kind === 'unit' && units[reference.id])
           units[reference.id]!.shared = [...(units[reference.id]!.shared ?? []), entry.id]
+  const setups = new Map(
+    manifest.categories
+      .filter((category) => category.name === MISSION_OBJECTIVES)
+      .flatMap((category) => category.records)
+      .flatMap((entry) => {
+        if (entry.kind !== 'mission-objective-setup') return []
+        try {
+          const parsed = objectiveSetupRecordSchema.safeParse(read(entry.path))
+          return [
+            [
+              entry.id,
+              parsed.success &&
+              parsed.data.id === entry.id &&
+              parsed.data.rulesVersion.edition === manifest.rulesVersion.edition &&
+              parsed.data.rulesVersion.update === manifest.rulesVersion.update
+                ? parsed.data
+                : null,
+            ] as const,
+          ]
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error
+          return [[entry.id, null] as const]
+        }
+      }),
+  )
   const missionPacks = manifest.categories
     .filter((category) => category.name === MISSION_PACKS)
     .flatMap((category) => category.records)
     .map((entry) => packRecordSchema.parse(read(entry.path)))
     .filter((record) => record.rulesVersion.update === manifest.rulesVersion.update)
-    .map((record) => record.data)
+    .map(({ data: pack }) => {
+      const setup = setups.get(pack.id)
+      if (setup === undefined) return pack
+      if (setup === null) return { ...pack, hasObjectiveSetups: true as const }
+      const layouts = pack.layouts.map((layout) => {
+        const entry = setup.data.layouts[layout.id]
+        if (!entry) return layout
+        const { page, ...roles } = entry
+        return { ...layout, objectiveSetup: { ...roles, source: { ...setup.source, page } } }
+      })
+      return { ...pack, hasObjectiveSetups: true as const, layouts }
+    })
   const names = namesOf(
     manifest,
     read,
@@ -728,8 +804,9 @@ export function compactVsDataRelease(directory: string, file: string) {
   const current = identity.filter((entry) => !entry.retired)
   const entries = current.filter((entry) => wanted.has(vsDataKey(entry)))
   // A record VS Data retires into exactly one successor the release keeps reads as that successor where a summary is looked
-  // up (`summariesByKey`): its key, id and aliases redirect there in a map of their own, never among the entries that
-  // effects, card joins and the offline bundle read. A name an active record holds is never redirected.
+  // up (`summariesByKey`), and where a BSData profile its `bsdata.*` alias names joins an ability (`bsdataRecords`): its
+  // key, id and aliases redirect there in a map of their own, never among the entries. A name an active record holds is
+  // never redirected.
   const keptKeys = new Set(entries.map((entry) => vsDataKey(entry)))
   const active = new Set(entries.flatMap((entry) => [vsDataKey(entry), ...(entry.aliases ?? [])]))
   const redirects: Record<string, string> = {}

@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
-import { factionQuery, setupPriceQuery } from '../../queries'
+import { setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
 import { normalisePicks } from '../rosters/rosterPicks'
 import { DatasheetPanel } from '../rosters/builder/DatasheetPanel'
@@ -13,20 +13,33 @@ import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 import { isVsOnlyEntry } from '../../../shared/vsDataPoints'
 import type { StandingWargear } from '../rosters/builder/LoadoutControls'
 import { sameWargear } from '../../../core/wargearNames'
+import { frozenRulesBook } from '../../../shared/frozenArmyRules'
+import { useArmyFaction } from './sideRules'
+import { standingAttachments } from '../../../core/attachedUnits'
+import type { RosterPick } from '../../../core/roster'
 
-/** `seek` is the model line a player pressed, renewed on every press so pressing it again scrolls back to it. */
+/**
+ * `seek` is the model line a player pressed, renewed on every press so pressing it again scrolls back to it. `army.units`
+ * is the army as the Units list shows it, with casualties pressed but not yet recorded.
+ */
 export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState; seek?: { line: number; press: number } }) {
   const built = army.roster!.built!
   const picks = normalisePicks(built.picks ?? [])
   const detachmentIds = built.detachmentIds ?? []
   const fielded = { at: army.roster!.fieldedAt }
+  // Priced as fielded, so each battle unit keeps the priced unit it was frozen from.
   const { data: priced, error, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
   const selected = priced?.units[army.units.findIndex((candidate) => candidate.key === unit.key)]
+  const standing = standingLoadoutPicks(picks, army.units, priced?.units ?? [])
   const matches = selected?.entryId === unit.entryId
   const catalogueId = selected ? (picks[selected.key]?.catalogueId ?? built.catalogueId) : built.catalogueId
-  const { data: faction } = useQuery(factionQuery(built.catalogueId))
-  const detachmentRules = useDetachmentRules(built.catalogueId, faction?.detachments, detachmentIds)
-  const ruleOwners = detachmentRuleOwners(built.catalogueId, faction)
+  const frozen = Boolean(army.roster!.frozenRules)
+  const faction = useArmyFaction(army.roster)
+  // A frozen army's Detachments are the ones it froze, read on the base rules version, so their rules never wait on the
+  // version it was fielded on, which leaves the snapshot.
+  const rulesBook = frozen ? frozenRulesBook(built.catalogueId) : built.catalogueId
+  const detachmentRules = useDetachmentRules(rulesBook, faction?.detachments, detachmentIds)
+  const ruleOwners = useMemo(() => detachmentRuleOwners(rulesBook, faction), [rulesBook, faction])
   const pane = useRef<HTMLDivElement>(null)
   const vsOnly = Boolean(unit.entryId && isVsOnlyEntry(unit.entryId))
   const failed = Boolean(error) && !(error instanceof RetiredRulesVersion)
@@ -57,7 +70,9 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             unit={matches ? selected! : null}
             loading={!priced}
             detachmentIds={detachmentIds}
-            picks={picks}
+            picks={standing}
+            // A pick made for an attached unit is kept under the unit as fielded, so it outlasts the unit's losses.
+            choicePicks={picks}
             pickIndex={selected?.key ?? null}
             onChoose={ignoreEdit}
             onSpread={ignoreEdit}
@@ -65,6 +80,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             embedded
             showOptions={false}
             fielded={fielded}
+            {...(frozen ? { detachmentRuleOwners: ruleOwners } : {})}
             // The list's key, so a pick reads the same here, on its roster page and in the builder.
             battleChoices={army.rosterId ? `roster:${army.rosterId}` : `battle:${army.playerId}:${army.roster!.fieldedAt}`}
             standing={standingWargear(unit, seek?.line)}
@@ -78,7 +94,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
                 listCatalogueId={built.catalogueId}
                 entryId={unit.entryId ?? null}
                 detachmentIds={detachmentIds}
-                picks={picks}
+                picks={standing}
                 pickIndex={selected?.key ?? null}
                 embedded
                 detachmentRules={detachmentRules}
@@ -94,6 +110,20 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
 }
 
 const ignoreEdit = () => undefined
+
+/**
+ * The list's picks as the battle stands: an attachment holds only while both units stand, so a destroyed leader no longer
+ * lends its unit its abilities. Battle units follow the priced units in order, each naming its pick by `key`; a unit whose
+ * datasheet differs from the one priced at its place is left standing rather than guessed at.
+ */
+export function standingLoadoutPicks(
+  picks: readonly RosterPick[],
+  units: readonly Pick<UnitState, 'entryId' | 'destroyed'>[],
+  priced: readonly { key: number; entryId: string }[],
+): RosterPick[] {
+  const fallen = new Set(priced.flatMap(({ key, entryId }, at) => (units[at]?.destroyed && units[at].entryId === entryId ? [key] : [])))
+  return standingAttachments(picks, (index) => !fallen.has(index))
+}
 
 /**
  * A row is gone when some piece it carries is held only by fallen models, and sought when it carries what

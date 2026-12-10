@@ -16,8 +16,6 @@ import type { UnitSummary } from '../contracts/catalogue'
 import { datasheetConstructionFactsIn, datasheetSearchFieldsIn } from './catalogue'
 import { datasheetSlug, datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type DatasheetSearchFields, searchDatasheetEntries } from '../core/datasheetSearch'
-import { datacardOf } from './datasheetJoin'
-import { factionContentOf } from './factionNames'
 import { rosterDetachments } from './rosterDetachments'
 import { vsDataDetachmentsOffering, vsRosterDefinitions } from './vsDataLegality'
 import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
@@ -25,6 +23,7 @@ import { vsDataCheck, vsDataChecks } from './vsDataLegality'
 import { type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsShelfKeywords } from '../core/vsDataShelf'
+import { vsOnlySearchFields } from './vsOnlySheet'
 import { isNonMatchedPlayIn, isOfferedDatasheet, listPriceOf, nonMatchedPlayKindIn, rosterPrices, seedListPrice } from './catalogueUnit'
 import { completeSteps, type Steps, type Stepwise, stepwise } from './steps'
 
@@ -128,18 +127,14 @@ export function unitsIn(loaded: LoadedCatalogue, catalogueId: string, query: str
   )
 }
 
-/** What search reads of a datasheet, and of a unit only VS Data defines, which has its name and keywords to read. */
+/** What search reads of a datasheet, and of a unit only VS Data defines, by its records (`vsOnlySearchFields`). */
 export function searchFieldsOf(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
   effects = false,
 ): DatasheetSearchFields | null {
-  const fields = datasheetSearchFieldsIn(loaded, catalogueId, entryId, effects)
-  const unit = !fields && vsOnlyUnitOf(loaded, catalogueId, entryId)
-  return unit
-    ? { name: vsUnitName(unit), keywords: unit.data.keywords, abilities: [], weapons: [], weaponKeywords: [], wargear: [] }
-    : fields
+  return datasheetSearchFieldsIn(loaded, catalogueId, entryId, effects) ?? vsOnlySearchFields(loaded, catalogueId, entryId)
 }
 
 export type UnitListOptions = {
@@ -151,20 +146,9 @@ export type UnitListOptions = {
   nonMatchedPlay?: boolean
 }
 
-/** Whether a faction page narrows the book to its own faction: where VS Data places the book, or else where it has cards. */
-function narrowsToFaction(loaded: LoadedCatalogue, catalogueId: string, factionCards = false) {
-  const book = loaded.index.catalogues.get(catalogueId)
-  return Boolean(factionCards && book && (vsDataOffer(loaded, catalogueId) || factionContentOf(loaded, book.name)))
-}
-
-/**
- * Whether a faction page lists a matched-play datasheet: one VS Data files under the book's own faction where it places
- * the book, so an ally such as an Imperial Knight is left to the builder's allies; else one whose card is in the book's
- * file or its ally source's.
- */
-function isFactionDatasheet(loaded: LoadedCatalogue, catalogueId: string, entryId: string, offer: ReturnType<typeof vsDataOffer>) {
-  return offer ? offer.allies.get(entryId) === null : Boolean(datacardOf(loaded, catalogueId, entryId)?.own)
-}
+/** Whether a faction page narrows the book to its own faction, which VS Data's records say wherever it places the book. */
+const narrowsToFaction = (loaded: LoadedCatalogue, catalogueId: string, factionCards = false) =>
+  Boolean(factionCards && vsDataOffer(loaded, catalogueId))
 
 /** The datasheets a book's list holds before pricing, so a count of them matches the list. */
 export function listedDatasheets(
@@ -181,8 +165,9 @@ export function listedDatasheets(
     const name = nameOf(entry, loaded.index.definitions)
     const marked = isNonMatchedPlayIn(loaded, catalogueId, id, name)
     if (!isOfferedDatasheet(loaded.index, entry, nonMatchedPlay, marked)) return []
-    // Legends and Crucible datasheets stay listed: no Game Datacards export prints their cards.
-    if (included && !marked && !isFactionDatasheet(loaded, catalogueId, id, offer)) return []
+    // A faction page lists the datasheets VS Data files under the book's own faction, so an ally such as an Imperial
+    // Knight is left to the builder's allies. Legends and Crucible datasheets stay listed.
+    if (included && !marked && offer?.allies.get(id) !== null) return []
     // Unaligned Forces is the shared shelf for Legends fortifications and
     // mission-only battlefield assets. A few assets (including Sentry Gun) lack
     // the suffix even though they are not matched-play roster choices.
@@ -196,7 +181,8 @@ const detachmentOffers = new WeakMap<LoadedCatalogue, Map<string, string[] | nul
 
 /**
  * The detachments that would offer a datasheet the roster's own detachments hide, or null when they offer it: the ones
- * VS Data's ally entries name where VS Data places the list and reads the datasheet, else the catalogue's visibility rules.
+ * VS Data's ally entries name where VS Data places the list and reads the datasheet, as its checker reads them
+ * (`vsDataDetachmentsOffering`), else the catalogue's visibility rules.
  */
 export function detachmentsUnlocking(
   loaded: LoadedCatalogue,
@@ -211,12 +197,12 @@ export function detachmentsUnlocking(
     { catalogueId, detachmentIds: taken.ids },
     { entryId, name: entry.name ?? '' },
   )
-  // Where VS Data offers the unit, the catalogue's visibility rules may still hide it, so an ally entry that names no
-  // Detachment never opens the picker on its own.
   if (offering)
     return (loaded.detachments.get(catalogueId)?.options ?? []).flatMap((option) =>
       offering.includes(loaded.vsRoster?.detachments[option.id] ?? '') ? [option.name] : [],
     )
+  // An ally entry that names no Detachment leaves the lock to the catalogue's rules, which agree with VS Data's records
+  // wherever both name one. A download from before VS Data named Deathwatch Support keeps its lock that way.
   const options = { primaryCatalogueId: catalogueId, mustering: true }
   const roster = taken.selections
   if (!hiddenByRules(entry, loaded.index, { ...options, roster })) return null

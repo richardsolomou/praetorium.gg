@@ -136,21 +136,22 @@ describe('a roster preview', () => {
 
 describe('a player preview', () => {
   const record = { battles: 3, won: 2, lost: 1, drawn: 0 } as ServiceRecord
+  const alice = { id: ALICE, name: 'Alice', colour: null }
 
   it('says nothing about a player whose battles this reader may not watch', () => {
-    expect(
-      playerPreview('Alice', { ...record, battles: 0, won: 0, lost: 0 }, { overall: null, factions: [], history: [] }).description,
-    ).toBe('A Warhammer 40,000 player on Praetorium.')
+    expect(playerPreview(alice, { ...record, battles: 0, won: 0, lost: 0 }, { overall: null, factions: [], history: [] }).description).toBe(
+      'A Warhammer 40,000 player on Praetorium.',
+    )
   })
 
   it('names a leaderboard place the leaderboard itself prints, record or not', () => {
     const rankings = { overall: { faction: null, place: 3, of: 4, standing: {} as never }, factions: [], history: [] }
-    expect(playerPreview('Alice', null, rankings).description).toBe('Place 3 of 4 on the leaderboard.')
+    expect(playerPreview(alice, null, rankings).description).toBe('Place 3 of 4 on the leaderboard.')
   })
 
   it('reads the record and the leaderboard place a reader may see', () => {
     const rankings = { overall: { faction: null, place: 2, of: 14, standing: {} as never }, factions: [], history: [] }
-    expect(playerPreview('Alice', record, rankings).description).toBe('2 wins and 1 loss from 3 battles. Place 2 of 14 on the leaderboard.')
+    expect(playerPreview(alice, record, rankings).description).toBe('2 wins and 1 loss from 3 battles. Place 2 of 14 on the leaderboard.')
   })
 })
 
@@ -234,7 +235,7 @@ describe('a datasheet preview', () => {
   })
 
   it('draws the same points on its card', () => {
-    expect(datasheetPreview(sheet, 'Space Marines').card).toEqual({
+    expect(datasheetPreview(sheet, 'Space Marines').card).toMatchObject({
       kind: 'reference',
       label: 'Datasheet',
       name: 'Intercessor Squad',

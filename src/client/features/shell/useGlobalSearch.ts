@@ -2,19 +2,12 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { OWN_SEARCH_BATTLES, SEARCH_MIN_LENGTH } from '../../../core/referenceSearch'
 import { currentReference, decodedSearch, loadSearch, searchDownload, subscribeReference } from '../../offline/runtime'
+import { useOnline } from '../../offline/reads'
 import { battlesQuery, factionIndexQuery, globalSearchQuery, meQuery, savedRosterSummariesQuery } from '../../queries'
 import { useSettled } from '../../useSettled'
 
 const downloadIsCurrent = () => Boolean(currentReference())
 const searchIsDecoded = () => Boolean(currentReference() && decodedSearch())
-const subscribeOnline = (changed: () => void) => {
-  window.addEventListener('online', changed)
-  window.addEventListener('offline', changed)
-  return () => {
-    window.removeEventListener('online', changed)
-    window.removeEventListener('offline', changed)
-  }
-}
 
 /**
  * Global search results for what the player typed. A download the service still publishes answers on
@@ -24,11 +17,7 @@ const subscribeOnline = (changed: () => void) => {
  */
 export function useGlobalSearch(trimmed: string, open = true) {
   const current = useSyncExternalStore(subscribeReference, downloadIsCurrent, () => false)
-  const online = useSyncExternalStore(
-    subscribeOnline,
-    () => navigator.onLine,
-    () => true,
-  )
+  const online = useOnline()
   const downloaded = useSyncExternalStore(subscribeReference, searchIsDecoded, () => false)
   // The search index is decoded only once a player searches: it covers every faction.
   useEffect(() => {

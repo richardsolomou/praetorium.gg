@@ -4,10 +4,15 @@ import rawBooks from '../../catalogue/legacy-ids/books.json' with { type: 'json'
 import rawDetachments from '../../catalogue/legacy-ids/detachments.json' with { type: 'json' }
 import rawEnhancements from '../../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
 import rawOptions from '../../catalogue/legacy-ids/options.json' with { type: 'json' }
+import rawShared from '../../catalogue/legacy-ids/options-shared.json' with { type: 'json' }
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
-import { legacyIdsSchema, legacyOptionsSchema } from '../core/legacyIds'
+import type { CatalogueEdition } from '../core/catalogueEdition'
+import { remember } from '../core/collections'
+import { legacyIdsSchema, legacyOptionsSchema, legacySharedOptionsSchema } from '../core/legacyIds'
 import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
+import { frozenNameOf } from '../shared/frozenNames'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { type VsProfilesIndex, vsProfilesIndex } from '../shared/vsDataProfiles'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
@@ -99,15 +104,24 @@ export type EntryName = (entryId: string) => string | undefined
  * base version's, in its newest spelling.
  */
 export function frozenNameIn(rulesVersion: string | undefined): EntryName {
-  const { datasheetNames, entryNames } = legacyImportIds
-  const defined = rulesVersion ? definedEntries.get(rulesVersion) : undefined
-  const newest = (key: string) => (datasheetNames.get(key) ?? entryNames.get(key))?.at(-1)
-  return (entryId) => (defined?.has(entryId) ? (newest(`${rulesVersion}~${entryId}`) ?? newest(entryId)) : undefined)
+  return frozenNameOf(legacyImportIds, rulesVersion ? definedEntries.get(rulesVersion) : undefined, rulesVersion)
 }
 
 /** The ID of the base rules version of the snapshot `directory` is. */
-export const baseRulesVersionIn = (directory: string) =>
-  readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition.id
+export const baseRulesVersionIn = (directory: string) => baseEditionIn(directory)?.id
+
+/** The base rules version of the snapshot `directory` is, which its plain book IDs read as. */
+export const baseEditionIn = (directory: string) => readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition
+
+/**
+ * The rules version a catalogue loaded from the snapshot `directory` is named for: its own `edition`, else the base one
+ * its plain book IDs read as, where the snapshot names one.
+ */
+export function loadedEditionIn(directory: string, edition?: CatalogueEdition): Pick<LoadedCatalogue, 'edition' | 'servedEdition'> {
+  if (edition) return { edition }
+  const base = baseEditionIn(directory)
+  return base ? { servedEdition: { id: base.id, name: base.name } } : {}
+}
 
 /**
  * A rules version's own construction file, or with `folded` the one of the release VS Data folded it into, read from the
@@ -134,7 +148,19 @@ function constructionIn(
   return { entry, construction }
 }
 
-let shell: ReturnType<typeof vsShellOf> | undefined
+// The shell reads the construction file only through its shared takers, so a snapshot with the same ones shares it.
+const shells = new Map<string, ReturnType<typeof vsShellOf>>()
+
+const sharedOptions = legacySharedOptionsSchema.parse(rawShared).options
+
+/** The VS Data options `options-shared.json` lists for each choice they take, under which `vsShellOf` also files it. */
+function takersIn(construction: VsDataConstruction) {
+  const takers: Record<string, string[]> = {}
+  for (const [option, { data }] of Object.entries(construction.definitions['roster-option'] ?? {}))
+    for (const choice of (data.choices ?? []) as string[]) if (sharedOptions[option]?.includes(choice)) (takers[choice] ??= []).push(option)
+  return takers
+}
+
 const legacyAllegiances = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
 
 /**
@@ -148,11 +174,16 @@ export function vsRosterDefinitionsIn(directory: string, nameOf: EntryName, edit
   const edition = found.entry.base ? null : found.entry.edition.id
   const data = vsRosterData(found.construction, ids, edition, nameOf)
   const allegiances = vsSwornDatasheets(Object.fromEntries(idsIn(ids.units, edition)), legacyAllegiances)
-  if (found.entry.base) shell ??= vsShellOf(legacyOptionsSchema.parse(rawOptions).units)
+  const takers = found.entry.base ? takersIn(found.construction) : undefined
+  const shell =
+    takers &&
+    remember(shells, JSON.stringify(takers), () =>
+      vsShellOf(legacyOptionsSchema.parse(rawOptions).units, takers, (optionId) => legacyImportIds.entryNames.get(optionId)?.at(-1)),
+    )
   return {
     ...data,
     rulesVersion: found.entry.edition.id,
-    ...(found.entry.base ? shell : {}),
+    ...shell,
     ...(Object.keys(allegiances).length ? { allegiances } : {}),
   }
 }

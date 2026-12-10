@@ -4,7 +4,7 @@ import { cachedRead, cachedPage, filteredPage, isOffline } from './offline/reads
 import { battleFilterActive, matchesBattle, type BattleFilter } from '../core/battleFilter'
 import type { BattlesCursor } from '../contracts/battles'
 import * as server from '../server/functions'
-import { loadSavedQuery, referenceData } from './offline/runtime'
+import { referenceRead } from './offline/runtime'
 import {
   catalogueChangesKey,
   combatUnitsKey,
@@ -126,6 +126,7 @@ export const replayBattleBatch = battles('replayBattleBatch')
 export const createBattle = battles('createBattle')
 export const createSealedEventBattle = battles('createSealedEventBattle')
 export const myBattles = battles('myBattles')
+export const battleFeedCounts = battles('battleFeedCounts')
 
 export const collection = actions('collection')
 export const collectionCounts = actions('collectionCounts')
@@ -137,7 +138,7 @@ export const wishlistSuggestions = actions('wishlistSuggestions')
 export const updateOnboardingProgress = actions('updateOnboardingProgress')
 export const recentMatchups = actions('recentMatchups')
 export const playerDefaults = actions('playerDefaults')
-export const rosterFolders = actions('rosterFolders')
+export const rosterTags = actions('rosterTags')
 export const friendships = actions('friendships')
 export const opponents = actions('opponents')
 export const listSealedEvents = actions('listSealedEvents')
@@ -179,7 +180,7 @@ export const abilityReminders = actions('abilityReminders')
 export const setAbilityReminder = actions('setAbilityReminder')
 export const removeAbilityReminder = actions('removeAbilityReminder')
 export const setPlayerDefaults = actions('setPlayerDefaults')
-export const changeRosterFolders = actions('changeRosterFolders')
+export const changeRosterTags = actions('changeRosterTags')
 export const createFriendInvite = actions('createFriendInvite')
 export const cancelFriendInvite = actions('cancelFriendInvite')
 export const createSealedEvent = actions('createSealedEvent')
@@ -189,10 +190,7 @@ export const notificationSettings = () => cachedRead(notificationSettingsKey(), 
 
 export const me = (args?: Parameters<typeof server.me>[0]) => cachedRead(meKey(), () => server.me(args))
 
-export const combatUnits = async () => {
-  const saved = await loadSavedQuery<Awaited<ReturnType<typeof server.combatUnits>>>(referenceData(), combatUnitsKey())
-  return saved ?? server.combatUnits()
-}
+export const combatUnits = () => referenceRead(combatUnitsKey(), () => server.combatUnits())
 
 /** `perspective` is whose seat a result is read from when it is not the device owner's, as on a profile. */
 const filteredBattles = <T extends Parameters<typeof matchesBattle>[0] & { lastActivity: number }>(

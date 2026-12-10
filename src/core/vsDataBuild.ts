@@ -58,7 +58,8 @@ export const vsPickedUnit = (unitId: string, pick: VsPick): VsRosterUnit => ({
  * The unit a VS pick fields. Each selection goes to one model of its option's carrier, taken from the largest group still
  * holding what it replaces, so "two of ten swap their bolter for a plasma gun" is two models apart from eight; a
  * selection no model can take, as a second piece one model holds, stays on its carrier's first group. An option without
- * a carrier belongs to the unit's only model, else to the model holding what it replaces, else to the unit.
+ * a carrier belongs to the unit's only model where it fields one, else to the model holding what it replaces, else to the
+ * unit. What the unit holds stands on no model (`models: 0`), as the catalogue's unit equipment does.
  */
 export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick: VsPick): VsBuiltUnit {
   const unit = definitions.get('unit', unitId)
@@ -72,8 +73,9 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
   const unitWide = leaves(definitions, unit?.data.wargear ?? {})
   for (const option of definitions.optionsOf(unitId)) {
     const lost = leaves(definitions, option.data.replaces ?? {})
-    const carrier =
-      option.data.carrier ?? (models.length === 1 ? models[0]!.id : lines.find((line) => lost.size > 0 && holds(line.each, lost))?.model)
+    // One kind of model is not one model: Plasmacyte belongs to the unit, not a split-off Destroyer.
+    const only = models.length === 1 && lines.length === 1 && lines[0]!.models === 1 ? lines[0]!.model : undefined
+    const carrier = option.data.carrier ?? only ?? lines.find((line) => lost.size > 0 && holds(line.each, lost))?.model
     for (const [choice, n] of Object.entries(pick.options[option.id] ?? {})) {
       if (!(n > 0)) continue
       const gained = leaves(definitions, { [choice]: 1 })
@@ -140,7 +142,7 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
       ...abilitiesOf(totalOf(line), (id, n) => ((line.each.get(id) ?? 0) > 0 ? line.models : Math.min(n, line.models))),
     })),
     ...(unitWide.size
-      ? [{ name: unit?.name ?? unitId, models: 1, weapons: armed(unitWide), ...abilitiesOf(unitWide, () => 1), unitWide: true }]
+      ? [{ name: unit?.name ?? unitId, models: 0, weapons: armed(unitWide), ...abilitiesOf(unitWide, () => 1), unitWide: true }]
       : []),
   ]
   const held = new Map([...carried(definitions, picked)].filter(([id]) => !bundled(definitions, id)))

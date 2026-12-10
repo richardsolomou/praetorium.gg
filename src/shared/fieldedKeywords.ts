@@ -1,10 +1,13 @@
 import { remember } from '../core/collections'
 import type { RosterPick } from '../core/roster'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
+import { detachmentKeywordsOf } from '../core/vsDataRoster'
 import { normalizedName, withoutFactionPrefix } from '../core/name'
+import { routeSlug } from '../core/slug'
+import { keywordName } from '../core/text'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { boughtDetachmentIds } from './rosterDetachments'
-import { catalogueWarlordModel } from './vsDataLegality'
+import { catalogueWarlordModel, vsRosterDefinitions } from './vsDataLegality'
 
 /** A keyword as a catalogue category and a VS Data record both spell it, for comparing the two. */
 export const keywordKey = (name: string) => withoutFactionPrefix(normalizedName(name))
@@ -70,6 +73,42 @@ export function conditionalKeywordsUnmetIn(
   }
 }
 
+/**
+ * `names` with the keywords the Detachments a list buys give a unit holding them, read from their rules' VS Data records by
+ * ID as a VS pick's are (`detachmentKeywordsOf`), as Abhuman Auxiliaries makes Ratlings ABHUMAN: a catalogue pick, or a
+ * datasheet the picker offers, then holds them whether or not the catalogue's walk of the Detachment gives them, and one it
+ * gives too is held once. `names` as they are where the rules version holds no VS Data for the list's Detachments.
+ */
+export function detachmentKeywordsIn(
+  loaded: LoadedCatalogue,
+  list: { catalogueId: string; detachmentIds: readonly string[] },
+): (names: string[]) => string[] {
+  const data = loaded.vsRoster
+  const detachments = data
+    ? boughtDetachmentIds(loaded, list.catalogueId, list.detachmentIds).flatMap((id) => data.detachments[id] ?? [])
+    : []
+  if (!data || !detachments.length) return (names) => names
+  const definitions = vsRosterDefinitions(data)
+  return (names) => withKeywords(names, detachmentKeywordsOf(definitions, detachments, names.map(withoutFactionPrefix)).map(keywordName))
+}
+
+/** `names` with each of `added` they don't already hold, in any case or faction prefix; `names` itself where none is new. */
+export function withKeywords(names: string[], added: readonly string[]): string[] {
+  const held = new Set(names.map(keywordKey))
+  const given = added.filter((name) => !held.has(keywordKey(name)))
+  return given.length ? [...names, ...given] : names
+}
+
+/**
+ * A VS pick's keywords, with the catalogue's keyword naming its own datasheet where VS Data gives none, as rules and
+ * attachments still name units by it until VS Data settles whether the app prints them.
+ */
+export function vsKeywordsWithName(unit: { name: string }, vs: string[] | null, catalogue: string[]) {
+  if (!vs) return catalogue
+  const named = catalogue.filter((keyword) => routeSlug(keyword) === routeSlug(unit.name))
+  return [...vs, ...named.filter((keyword) => !vs.some((held) => routeSlug(held) === routeSlug(keyword)))]
+}
+
 /** `names` without those `unmet` holds, as `conditionalKeywordsUnmetIn` reads them. */
 export const withoutUnmet = (names: string[], unmet: ReadonlySet<string>) =>
   unmet.size ? names.filter((name) => !unmet.has(keywordKey(name))) : names
@@ -103,14 +142,19 @@ export function unmetKeywordsAt(
   return pick ? unmetIn({ entryId: pick.entryId, catalogueId: pick.catalogueId ?? data.catalogueId }) : new Set()
 }
 
-/** A catalogue pick's sheet without the keywords its list doesn't meet the grants of, model keywords included. */
-export function withoutUnmetOnSheet<Sheet extends { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }>(
+/**
+ * A catalogue pick's sheet as its list fields it: without the keywords its list doesn't meet the grants of, model keywords
+ * included, and with those the list's Detachments give the unit (`detachmentKeywordsIn`).
+ */
+export function fieldedSheet<Sheet extends { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }>(
   sheet: Sheet,
   unmet: ReadonlySet<string>,
+  given: (names: string[]) => string[] = (names) => names,
 ): Sheet {
-  if (!unmet.size) return sheet
+  const keywords = given(withoutUnmet(sheet.keywords, unmet))
+  if (!unmet.size && keywords === sheet.keywords) return sheet
   const modelKeywords = sheet.modelKeywords
     ?.map((entry) => ({ ...entry, keywords: withoutUnmet(entry.keywords, unmet) }))
     .filter((entry) => entry.keywords.length)
-  return { ...sheet, keywords: withoutUnmet(sheet.keywords, unmet), ...(modelKeywords ? { modelKeywords } : {}) }
+  return { ...sheet, keywords, ...(modelKeywords ? { modelKeywords } : {}) }
 }

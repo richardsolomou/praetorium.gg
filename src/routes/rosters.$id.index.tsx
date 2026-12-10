@@ -62,10 +62,15 @@ export const Route = createFileRoute('/rosters/$id/')({
 })
 
 function RosterRoute() {
-  const { id } = Route.useParams()
-  const { battle, sealedEvent, event, print, add } = Route.useSearch()
-  const { editable, snapshot, sealedEvent: sealedEventSnapshot, onDevice, guestDraft } = Route.useLoaderData()
-  const requested = useRequestedDatasheet(add)
+  // The match can leave before the page does. A navigation that lands while the page is still hydrating, such as a back
+  // press during a reload, clears it from the router, and React can still draw this page once from the cleared match.
+  const id = Route.useParams({ shouldThrow: false, select: (params) => params.id })
+  const search = Route.useSearch({ shouldThrow: false })
+  const loaded = Route.useMatch({ shouldThrow: false, select: (match) => match.loaderData })
+  const requested = useRequestedDatasheet(search?.add)
+  if (!id || !search || !loaded) return null
+  const { battle, sealedEvent, event, print } = search
+  const { editable, snapshot, sealedEvent: sealedEventSnapshot, onDevice, guestDraft } = loaded
   if (guestDraft) return <GuestDraftRoster print={print} requested={requested} />
   if (onDevice) return <DeviceRoster />
   return (

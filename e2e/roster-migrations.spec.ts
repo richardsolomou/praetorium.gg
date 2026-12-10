@@ -6,7 +6,7 @@ test('resets a saved choice the current rules no longer offer', async ({ page })
   const { email } = await signUp(page, 'Stale choice')
   const { id, operator } = await seedRoster(email, {
     name: 'Stale Scouts',
-    catalogueId: 'mfm-1-6~470a-6daa-9014-12df',
+    catalogueId: 'mfm-1-7~470a-6daa-9014-12df',
     detachmentId: JSON.stringify(['9d23-833a-17cb-2d7d']),
     disposition: 'priority-assets',
     limit: 1000,

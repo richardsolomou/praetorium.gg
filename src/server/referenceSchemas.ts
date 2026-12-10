@@ -134,6 +134,10 @@ export const unitSummarySchema = z.object({
   alliedFaction: z.string().nullable(),
   points: z.number().nullable(),
   limit: z.number().int().nonnegative().nullable(),
+  nonMatchedPlay: z
+    .enum(['legends', 'crucible'])
+    .optional()
+    .describe('Set on a Legends or Crucible datasheet, listed only when nonMatchedPlay is asked for.'),
   keywords: z.array(z.string()),
   composition: z.array(z.string()),
   costs: z.array(
@@ -162,6 +166,20 @@ const matchupSideSchema = z.object({
   mission: citationSchema.loose().describe('The primary mission: its card, caps, and deployments it allows, with the page that cites it.'),
 })
 
+const objectiveLocation = z.object({ id: z.string(), position: z.object({ x: z.number(), y: z.number() }) })
+const objectiveMarkers = z
+  .array(
+    z.discriminatedUnion('type', [
+      objectiveLocation.extend({ type: z.literal('central') }),
+      objectiveLocation.extend({ type: z.enum(['home', 'expansion']), player: z.enum(['attacker', 'defender']) }),
+    ]),
+  )
+  .nullable()
+  .describe(
+    'Scoring markers in board inches from the top left. The player role identifies the marker on the map. All markers start uncontrolled. Null means the objective setup could not be verified.',
+  )
+const objectiveSource = z.object({ title: z.string(), url: z.string().optional(), page: z.string().optional() })
+
 export const missionMatchupSchema = z.object({
   pack: citationSchema,
   url: z.string(),
@@ -175,9 +193,18 @@ export const missionMatchupSchema = z.object({
       deploymentId: z.string().nullable(),
       referenceId: z.string(),
       url: z.string().nullable(),
+      objectives: objectiveMarkers.optional(),
+      objectiveSource: objectiveSource.optional(),
     }),
   ),
-  deployments: z.array(z.object({ id: z.string(), name: z.string(), referenceId: z.string(), url: z.string().nullable() })),
+  deployments: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      referenceId: z.string(),
+      url: z.string().nullable(),
+    }),
+  ),
   revisions: revisionsSchema,
   attribution: attributionSchema,
 })

@@ -1,82 +1,71 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { notFound, redirect } from '@tanstack/react-router'
-import { currentRulesFor } from '../../../../core/currentRules'
 import { factionReferenceHref } from '../../../../core/factionReferenceRoute'
-import { datasheetPreview, detachmentPreview, pageHead, previewImage } from '../../../linkPreview'
+import { datasheetPreview, detachmentPreview, factionPreview, pageHead, previewImage, referencePageHead } from '../../../linkPreview'
 import {
+  datasheetHomeQuery,
   datasheetSlugQuery,
   detachmentDetailQuery,
   favouriteDetachmentsQuery,
   favouriteFactionsQuery,
-  factionIndexQuery,
-  factionQuery,
   loadReferenceFaction,
   referenceChangesQuery,
   factionDatasheetsQuery,
 } from '../../../queries'
+import { isOffline } from '../../../offline/reads'
 
-type Faction = NonNullable<Awaited<ReturnType<typeof loadReferenceFaction>>>
-
-/**
- * The current rules' copy of a superseded rules version's faction, so its pages name the current page as canonical
- * instead of splitting search ranking across versions; a preview is upcoming rules rather than an older copy, so it keeps its own.
- */
-async function currentFactionFor(queryClient: QueryClient, faction: Faction) {
-  const index = await queryClient.query({ ...factionIndexQuery(), staleTime: 'static' })
-  const current = currentRulesFor(faction.id, index?.factions ?? [])
-  return current ? queryClient.query({ ...factionQuery(current.id), staleTime: 'static' }) : null
-}
-
-export async function loadFactionPage(queryClient: QueryClient, catalogueId: string, rules?: string) {
+export async function loadFactionPage(queryClient: QueryClient, catalogueId: string) {
   const [faction] = await Promise.all([
-    loadReferenceFaction(queryClient, catalogueId, rules),
+    loadReferenceFaction(queryClient, catalogueId),
     queryClient.query({ ...favouriteFactionsQuery(), staleTime: 'static' }),
     queryClient.query({ ...favouriteDetachmentsQuery(), staleTime: 'static' }),
   ])
   if (!faction) throw notFound()
-  return { faction, canonical: (await currentFactionFor(queryClient, faction)) ?? faction }
+  return { faction }
 }
 
 export function factionPageHead(loaderData: Awaited<ReturnType<typeof loadFactionPage>> | undefined, origin: string) {
   if (!loaderData) return {}
-  const { faction, canonical } = loaderData
-  return pageHead(origin, {
-    title: faction.displayName,
-    description: `${faction.displayName} army rules, detachments, datasheets, loadouts and points.`,
-    path: factionReferenceHref(canonical),
-  })
+  const { faction } = loaderData
+  return referencePageHead(origin, factionPreview(faction.displayName), { path: factionReferenceHref(faction) })
 }
 
-export async function loadFactionDatasheets(queryClient: QueryClient, catalogueId: string, rules?: string) {
-  const faction = await loadReferenceFaction(queryClient, catalogueId, rules)
+export async function loadFactionDatasheets(queryClient: QueryClient, catalogueId: string) {
+  const faction = await loadReferenceFaction(queryClient, catalogueId)
   if (!faction) throw notFound()
-  const [canonical] = await Promise.all([
-    currentFactionFor(queryClient, faction),
-    queryClient.query({ ...factionDatasheetsQuery(faction.id, ''), staleTime: 'static' }),
-  ])
-  return { faction, canonical: canonical ?? faction }
+  await queryClient.query({ ...factionDatasheetsQuery(faction.id, ''), staleTime: 'static' })
+  return { faction }
 }
 
 export function factionDatasheetsHead(loaderData: Awaited<ReturnType<typeof loadFactionDatasheets>> | undefined, origin: string) {
   if (!loaderData) return {}
-  const { faction, canonical } = loaderData
+  const { faction } = loaderData
   return pageHead(origin, {
     title: `${faction.displayName} datasheets`,
     description: `${faction.displayName} datasheets, unit profiles, weapons, wargear and points.`,
-    path: factionReferenceHref(canonical, '/datasheets'),
+    path: factionReferenceHref(faction, '/datasheets'),
     breadcrumbs: [
       { name: 'Factions', path: '/factions' },
-      { name: canonical.displayName, path: factionReferenceHref(canonical) },
-      { name: 'Datasheets', path: factionReferenceHref(canonical, '/datasheets') },
+      { name: faction.displayName, path: factionReferenceHref(faction) },
+      { name: 'Datasheets', path: factionReferenceHref(faction, '/datasheets') },
     ],
   })
 }
 
-export async function loadFactionDatasheet(queryClient: QueryClient, catalogueId: string, entryId: string, rules?: string) {
-  const faction = await loadReferenceFaction(queryClient, catalogueId, rules)
+export async function loadFactionDatasheet(queryClient: QueryClient, catalogueId: string, entryId: string) {
+  const faction = await loadReferenceFaction(queryClient, catalogueId)
   if (!faction) throw notFound()
   const sheet = await queryClient.query({ ...datasheetSlugQuery(faction.id, entryId), staleTime: 'static' })
-  if (!sheet) throw notFound()
+  if (!sheet) {
+    // A chapter or an army with allies fields units whose page another faction holds, so its address for one opens that page.
+    // A failed lookup stays an error: as a 404 it could be cached past a catalogue refresh that answers it.
+    // Offline the lookup is skipped, not answered, so reconnecting still asks the server.
+    if (isOffline()) throw notFound()
+    const home = await queryClient.query({ ...datasheetHomeQuery(faction.id, entryId), staleTime: 'static' })
+    if (home && home !== factionReferenceHref(faction, `/datasheets/${entryId}`))
+      throw redirect({ href: home, statusCode: 307, headers: { 'Cache-Control': 'no-store' } })
+    throw notFound()
+  }
   // A slug gains and loses its id suffix between catalogue updates, so a cached permanent redirect from one form could bounce back from the other.
   if (sheet.slug !== entryId)
     throw redirect({
@@ -85,25 +74,17 @@ export async function loadFactionDatasheet(queryClient: QueryClient, catalogueId
         ? { statusCode: 301, headers: { 'Cache-Control': 'public, max-age=3600' } }
         : { statusCode: 307, headers: { 'Cache-Control': 'no-store' } }),
     })
-  const [current] = await Promise.all([
-    currentFactionFor(queryClient, faction),
-    queryClient.query({
-      ...referenceChangesQuery({ kind: 'datasheet', faction: faction.slug, slug: sheet.slug }),
-      staleTime: 'static',
-    }),
-  ])
-  const currentSheet = current && (await queryClient.query({ ...datasheetSlugQuery(current.id, sheet.slug), staleTime: 'static' }))
-  return {
-    faction,
-    sheet,
-    canonical: current && currentSheet ? { faction: current, slug: currentSheet.slug } : { faction, slug: sheet.slug },
-  }
+  await queryClient.query({
+    ...referenceChangesQuery({ kind: 'datasheet', faction: faction.slug, slug: sheet.slug }),
+    staleTime: 'static',
+  })
+  return { faction, sheet }
 }
 
 export function factionDatasheetHead(loaderData: Awaited<ReturnType<typeof loadFactionDatasheet>> | undefined, origin: string) {
   if (!loaderData) return {}
-  const { faction, sheet, canonical } = loaderData
-  const path = factionReferenceHref(canonical.faction, `/datasheets/${canonical.slug}`)
+  const { faction, sheet } = loaderData
+  const path = factionReferenceHref(faction, `/datasheets/${sheet.slug}`)
   const { title, description } = datasheetPreview(sheet, faction.displayName)
   return pageHead(origin, {
     title,
@@ -111,18 +92,18 @@ export function factionDatasheetHead(loaderData: Awaited<ReturnType<typeof loadF
     path,
     article: true,
     image: previewImage(`/datasheets/${faction.slug}/${sheet.slug}`, title),
-    markdown: `/api/reference/v1/datasheets/${canonical.faction.id}/${canonical.slug}`,
+    markdown: `/api/reference/v1/datasheets/${faction.id}/${sheet.slug}`,
     breadcrumbs: [
       { name: 'Factions', path: '/factions' },
-      { name: canonical.faction.displayName, path: factionReferenceHref(canonical.faction) },
+      { name: faction.displayName, path: factionReferenceHref(faction) },
       { name: sheet.name, path },
     ],
   })
 }
 
-export async function loadFactionDetachment(queryClient: QueryClient, catalogueId: string, detachmentId: string, rules?: string) {
+export async function loadFactionDetachment(queryClient: QueryClient, catalogueId: string, detachmentId: string) {
   const [faction] = await Promise.all([
-    loadReferenceFaction(queryClient, catalogueId, rules),
+    loadReferenceFaction(queryClient, catalogueId),
     queryClient.query({ ...favouriteDetachmentsQuery(), staleTime: 'static' }),
   ])
   if (!faction) throw notFound()
@@ -133,15 +114,9 @@ export async function loadFactionDetachment(queryClient: QueryClient, catalogueI
       params: { catalogueId: route.catalogueId, detachmentId: route.slug },
       replace: true,
     })
-  const [detachment, current] = await Promise.all([
-    queryClient.query({ ...detachmentDetailQuery(faction.id, detachmentId), staleTime: 'static' }),
-    currentFactionFor(queryClient, faction),
-  ])
+  const detachment = await queryClient.query({ ...detachmentDetailQuery(faction.id, detachmentId), staleTime: 'static' })
   if (!detachment) throw notFound()
-  const published = current?.detachments.some(
-    ({ referenceRoute }) => referenceRoute?.catalogueId === current.slug && referenceRoute.slug === detachmentId,
-  )
-  return { detachment, faction, canonical: current && published ? current : faction }
+  return { detachment, faction }
 }
 
 export function factionDetachmentHead(
@@ -150,8 +125,8 @@ export function factionDetachmentHead(
   detachmentId: string,
 ) {
   if (!loaderData) return {}
-  const { detachment, faction, canonical } = loaderData
-  const path = factionReferenceHref(canonical, `/detachments/${detachmentId}`)
+  const { detachment, faction } = loaderData
+  const path = factionReferenceHref(faction, `/detachments/${detachmentId}`)
   const { title, description } = detachmentPreview(detachment.name, faction.displayName)
   return pageHead(origin, {
     title,
@@ -159,10 +134,10 @@ export function factionDetachmentHead(
     path,
     article: true,
     image: previewImage(`/detachments/${faction.slug}/${detachmentId}`, title),
-    markdown: `/api/reference/v1/detachments/${canonical.id}/${detachmentId}`,
+    markdown: `/api/reference/v1/detachments/${faction.id}/${detachmentId}`,
     breadcrumbs: [
       { name: 'Factions', path: '/factions' },
-      { name: canonical.displayName, path: factionReferenceHref(canonical) },
+      { name: faction.displayName, path: factionReferenceHref(faction) },
       { name: detachment.name, path },
     ],
   })

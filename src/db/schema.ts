@@ -146,9 +146,17 @@ export const battleChoices = pgTable(
   (table) => [index('battle_choices_user_id_idx').on(table.userId)],
 )
 
+/** Folders saved before tags. A player's first tag read takes their tags from it; nothing writes it any more. */
 export const rosterFolders = pgTable('roster_folders', {
   userId: text('user_id').primaryKey(),
   folders: text('folders').notNull(),
+  at: bigint('at', { mode: 'bigint' }).notNull(),
+})
+
+/** A player's roster tags: `{ tagged }`, the names each variant group carries (`src/core/rosterTags.ts`). */
+export const rosterTags = pgTable('roster_tags', {
+  userId: text('user_id').primaryKey(),
+  tags: text('tags').notNull(),
   at: bigint('at', { mode: 'bigint' }).notNull(),
 })
 
@@ -265,6 +273,62 @@ export const rosterPointsMarks = pgTable(
     points: integer('points').notNull(),
   },
   (table) => [index('roster_points_marks_user_id_idx').on(table.userId)],
+)
+
+/**
+ * What the simulator reads of a fielded army whose fielding command holds no freeze (`frozenCombatIn`), written after the
+ * command is appended, off the player's click. A derived cache beside the log for the simulator's battle read alone
+ * (`fieldedCombat`): no fold reads it, it holds no score, phase, round or mission, and the command's own `frozenCombat`
+ * always wins over it. The append writes a `pending` row in its own transaction; the background freeze turns it
+ * `stored`, with its body, or `refused` for good. The database deletes a row with its battle or its command, whichever
+ * code deletes them, so no cached army outlives either.
+ */
+export const battleCombatFreezes = pgTable(
+  'battle_combat_freezes',
+  {
+    /** The fielding command's key, `[battleId, rosterSeq]`. */
+    key: text('key')
+      .primaryKey()
+      .references(() => commands.key, { onDelete: 'cascade' }),
+    battleId: text('battle_id')
+      .notNull()
+      .references(() => battles.id, { onDelete: 'cascade' }),
+    rosterSeq: integer('roster_seq').notNull(),
+    /** `pending` until the background freeze stores it or refuses it for good. */
+    status: text('status', { enum: ['pending', 'stored', 'refused'] }).notNull(),
+    /** The `FrozenCombat`, serialized, once `stored`. */
+    body: text('body'),
+    /** How often a worker put it off because the catalogue it serves isn't the one the list was fielded on. */
+    attempts: integer('attempts').notNull().default(0),
+    /** When a worker first put it off so; refused for good a day later (`deferCombatFreeze`). */
+    deferredSince: bigint('deferred_since', { mode: 'number' }),
+  },
+  (table) => [
+    index('battle_combat_freezes_battle_id_idx').on(table.battleId),
+    index('battle_combat_freezes_status_key_idx').on(table.status, table.key),
+  ],
+)
+
+/**
+ * Each saved roster's points and legality as last priced (`src/server/storedRosterPrices.ts`), so a display reads them
+ * rather than pricing the list. A row answers only while `updatedAt` is the roster's version and `revision` what its
+ * rules version prices from now (`priceRevisionFor`); any other row counts as unpriced.
+ */
+export const rosterPrices = pgTable(
+  'roster_prices',
+  {
+    rosterId: text('roster_id').primaryKey(),
+    userId: text('user_id').notNull(),
+    updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
+    /** The catalogue it priced on: the saved list's own. */
+    catalogueId: text('catalogue_id').notNull(),
+    /** `pricingFingerprint` of what it priced, since keeping a list's translations rewrites its picks at the same version. */
+    input: text('input').notNull(),
+    revision: text('revision').notNull(),
+    points: integer('points'),
+    problem: text('problem'),
+  },
+  (table) => [index('roster_prices_user_id_idx').on(table.userId)],
 )
 
 /** What Discover and the Played tab show of a public list or a finished battle's army (`src/core/armySummaries.ts`). */
@@ -567,6 +631,8 @@ export const groupLeagues = pgTable('group_leagues', {
   deadlines: text('deadlines'),
   remindedDeadlines: text('reminded_deadlines'),
   clockLimitMinutes: integer('clock_limit_minutes'),
+  /** `pending` until its completion is announced, then `sent`; absent on a league published before announcements, which is announced only if seen unfinished first. */
+  completionNotice: text('completion_notice'),
 })
 
 export const groupLeaguePlayers = pgTable(

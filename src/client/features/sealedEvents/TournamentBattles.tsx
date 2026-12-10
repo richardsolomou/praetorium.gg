@@ -45,7 +45,7 @@ export function TournamentBattles({
       <div className="space-y-4">
         {battles.length || filtered || order ? (
           <BattleFilters
-            view="tournament"
+            feed={{ view: 'tournament', token, eventToken: sealedEvent.eventToken }}
             search={search}
             onChange={(next) => onChange(next, order)}
             order={order}

@@ -78,7 +78,9 @@ describe('nextSavedPicks', () => {
 
 describe('savedPicksPinSchema', () => {
   it('refuses a pin that does not say when its copy’s backup was taken', () => {
-    expect(() => savedPicksPinSchema.parse({ format: 'praetorium.saved-picks-pin.v1', sha256: '0'.repeat(64) })).toThrow()
+    expect(() =>
+      savedPicksPinSchema.parse({ format: 'praetorium.saved-picks-pin.v1', sha256: '0'.repeat(64), rulesVersion: 'mfm-1-6' }),
+    ).toThrow()
   })
 })
 

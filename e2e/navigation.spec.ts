@@ -198,7 +198,7 @@ document.addEventListener('DOMContentLoaded', () => { document.documentElement.d
   await expect(page.locator('a[href="/missions/chapter-approved-2026-2027/matchups/take-and-hold/disruption"]')).toContainText(
     'Determined Acquisition',
   )
-  await expect(page.locator('a[href="/factions/necrons/rules/mfm-1-6/detachments/awakened-dynasty"]')).toHaveCount(1)
+  await expect(page.locator('a[href="/factions/necrons/detachments/awakened-dynasty"]')).toHaveCount(1)
   await expect(page).toHaveTitle(/Take and Hold force disposition — Praetorium/)
   await expectCanonical(page, '/force-dispositions/take-and-hold')
   await page.setViewportSize(PHONE)
@@ -250,7 +250,7 @@ document.addEventListener('DOMContentLoaded', () => { document.documentElement.d
     .getByRole('option', { name: /Overlord/ })
     .first()
     .click()
-  await expect(page).toHaveURL('/factions/necrons/rules/mfm-1-6/datasheets/overlord')
+  await expect(page).toHaveURL('/factions/necrons/datasheets/overlord')
 
   await more.click()
   await expect(page).toHaveURL('/more')
@@ -339,7 +339,7 @@ test('public reference data renders without client JavaScript', async ({ browser
   await page.goto('/factions')
   await expect(page.locator('[data-faction="Chaos Daemons"]')).toBeVisible()
   await page.goto('/factions/necrons')
-  await expect(page.locator('a[href="/factions/necrons/rules/mfm-1-6/detachments/awakened-dynasty"]')).toHaveCount(1)
+  await expect(page.locator('a[href="/factions/necrons/detachments/awakened-dynasty"]')).toHaveCount(1)
   await page.goto('/missions')
   await expect(page).toHaveURL(/\/missions\/.+/)
   await expect(page.getByRole('heading', { name: 'Chapter Approved 2026-2027' })).toBeVisible()
@@ -401,13 +401,13 @@ test('public reference data renders without client JavaScript', async ({ browser
 
   await page.goto('/factions/necrons/datasheets/overlord')
   await expect(page.getByRole('heading', { name: 'Overlord', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'My Will Be Done' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tactical Leader' })).toBeVisible()
   await expect(page).toHaveTitle(/^Overlord datasheet \(\d+ pts\) — Necrons — Praetorium$/)
   await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
     'content',
     /^Overlord datasheet for Necrons\. 1 model for \d+ pts\..*Profiles, weapons, abilities and wargear/,
   )
-  await expectCanonical(page, '/factions/necrons/rules/mfm-1-6/datasheets/overlord')
+  await expectCanonical(page, '/factions/necrons/datasheets/overlord')
   await expect(page.locator('link[rel="alternate"][type="text/markdown"]')).toHaveAttribute(
     'href',
     /\/api\/reference\/v1\/datasheets\/[^/]+\/overlord\?format=markdown$/,
@@ -418,7 +418,7 @@ test('public reference data renders without client JavaScript', async ({ browser
   await expect(page.getByRole('heading', { name: 'Technosorcerous Augmentations' })).toBeVisible()
   await expect(page).toHaveTitle(/Cryptek Conclave detachment — Necrons — Praetorium/)
   await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /Cryptek Conclave rules, enhancements/)
-  await expectCanonical(page, '/factions/necrons/rules/mfm-1-6/detachments/cryptek-conclave')
+  await expectCanonical(page, '/factions/necrons/detachments/cryptek-conclave')
 
   await page.goto('/rules/core-rules/movement-phase')
   await expect(page.getByRole('heading', { name: 'Movement Phase', exact: true })).toBeVisible()
@@ -797,7 +797,7 @@ test('a mission opens while its terrain layouts load', async ({ page }) => {
   const { promise: started, resolve: terrainStarted } = Promise.withResolvers<void>()
   await page.route('**/_serverFn/**', async (route) => {
     const url = decodeURIComponent(route.request().url())
-    if (url.includes('"matchupIds"') && url.includes('"geometryVersion"')) {
+    if (url.includes('"matchupIds"')) {
       terrainStarted()
       await terrainHeld
     }
@@ -853,9 +853,10 @@ test('a player can enter through the roster library and browse the product', asy
     page.getByText("Build one from your faction's datasheets, or bring in a list you already made in another app."),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Battle size', exact: true }).click()
-  await page.getByRole('button', { name: /^Incursion/ }).click()
-  await expect(page).toHaveURL('/rosters?limit=1000')
+  // With no lists yet, no size would find one, so each is refused.
+  await expect(page.getByRole('button', { name: /^Incursion/ })).toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('Escape')
+  await page.goto('/rosters?limit=1000')
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await expect(page).toHaveURL('/rosters')
   await page.getByRole('button', { name: /^Sort:/ }).click()
@@ -1002,7 +1003,7 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(page.getByText('Gladius Task Force', { exact: true })).toHaveCount(0)
   await screenshot(page, 'dark-angels-faction-content.png', { fullPage: true })
   await darkAngelsDatasheets.click()
-  await expect(page.locator('main > header [data-faction-mark="mfm-1-6~470a-6daa-9014-12df"]')).toBeVisible()
+  await expect(page.locator('main > header [data-faction-mark="mfm-1-7~470a-6daa-9014-12df"]')).toBeVisible()
   await expect(page.getByText('Epic heroes', { exact: true }).locator('..')).toContainText(/Epic heroes\s*\d+/)
   await expect(page.getByText('Infantry', { exact: true }).locator('..')).toContainText(/Infantry\s*\d+/)
   await expect(page.getByText('Vehicles', { exact: true }).locator('..')).toContainText(/Vehicles\s*\d+/)
@@ -1045,7 +1046,7 @@ test('a player can enter through the roster library and browse the product', asy
   await page.keyboard.press('Escape')
   await reference.getByRole('link', { name: 'Factions' }).click()
   await necrons.getByRole('link').click()
-  await expect(page).toHaveURL('/factions/necrons/rules/mfm-1-6')
+  await expect(page).toHaveURL('/factions/necrons')
   await expect(page.getByRole('link', { name: /Datasheets/ })).toBeVisible()
   const reanimationProtocols = page.locator('details').filter({ has: page.getByRole('heading', { name: 'Reanimation Protocols' }) })
   await expect(reanimationProtocols).toContainText('Command phase')
@@ -1069,7 +1070,7 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await page.getByRole('link', { name: 'Necrons' }).click()
   await page.getByRole('link', { name: /Cryptek Conclave/ }).click()
-  await expect(page).toHaveURL('/factions/necrons/rules/mfm-1-6/detachments/cryptek-conclave')
+  await expect(page).toHaveURL('/factions/necrons/detachments/cryptek-conclave')
   await expect(page.locator('main [data-faction-mark="necrons"]').first()).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Cryptek Conclave', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Technosorcerous Augmentations' })).toBeVisible()
@@ -1109,7 +1110,7 @@ test('a player can enter through the roster library and browse the product', asy
     .getByRole('link', { name: /Overlord/ })
     .first()
     .click()
-  await expect(page).toHaveURL('/factions/necrons/rules/mfm-1-6/datasheets/overlord')
+  await expect(page).toHaveURL('/factions/necrons/datasheets/overlord')
   await expect(page.getByRole('heading', { name: 'Overlord', exact: true })).toBeVisible()
   await expect(page.getByText('90 pts').first()).toBeVisible()
   await expect(page.getByRole('heading', { name: /Ranged weapons/ })).toBeVisible()
@@ -1117,7 +1118,7 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(page.getByRole('heading', { name: /Faction abilities/ })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Datasheet abilities/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Reanimation Protocols' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'My Will Be Done' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tactical Leader' })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Wargear abilities/ })).toBeVisible()
   await expect(page.getByText('1 model', { exact: true }).first()).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Unit configuration' })).toBeVisible()
@@ -1265,13 +1266,13 @@ test('each application tab returns to where it was left', async ({ browser }) =>
   await expect(page).toHaveURL('/battles')
 
   await sections.getByRole('link', { name: 'Factions' }).click()
-  await expect(page).toHaveURL('/factions/dark-angels/rules/mfm-1-6/datasheets/deathwing-terminator-squad')
+  await expect(page).toHaveURL('/factions/dark-angels/datasheets/deathwing-terminator-squad')
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(factionScroll)
   // Going back climbs the reopened tab instead of returning to the tab left.
   await page.goBack()
-  await expect(page).toHaveURL('/factions/dark-angels/rules/mfm-1-6/datasheets')
+  await expect(page).toHaveURL('/factions/dark-angels/datasheets')
   await page.goForward()
-  await expect(page).toHaveURL('/factions/dark-angels/rules/mfm-1-6/datasheets/deathwing-terminator-squad')
+  await expect(page).toHaveURL('/factions/dark-angels/datasheets/deathwing-terminator-squad')
 
   // The section you are already in has one obvious destination left: its top.
   await sections.getByRole('link', { name: 'Factions' }).click()

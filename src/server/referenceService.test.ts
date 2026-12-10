@@ -62,7 +62,7 @@ it('returns roster-planning facts for a whole detachment in one read', () => {
     kind: 'datasheet' as const,
     title: 'Captain',
     faction: 'Test Faction',
-    url: '/factions/test-faction/rules/mfm-1-6/datasheets/captain',
+    url: '/factions/test-faction/datasheets/captain',
     sections: [],
     revisions: {},
     attribution: [],
@@ -91,7 +91,7 @@ it('returns roster-planning facts for a whole detachment in one read', () => {
         canBeLedBy: [],
         canBeSupportedBy: ['Ancient'],
         referenceId: 'datasheet:test-faction:captain',
-        url: '/factions/test-faction/rules/mfm-1-6/datasheets/captain',
+        url: '/factions/test-faction/datasheets/captain',
       }),
     ]),
   })
@@ -137,6 +137,24 @@ const lords = bookOf({
 
 it('leaves Legends datasheets out of a planning list unless asked for them', () => {
   expect(referenceUnits(lordsCorpus(), lords, 'cat')?.units.map((unit) => unit.name)).toEqual(['Immortals', 'Overlord'])
+})
+
+it('states the cap Crucible datasheets share wherever it lists one', () => {
+  const crucibles = bookOf({
+    selectionEntries: [
+      { id: 'overlord', name: 'Overlord', type: 'unit', costs: points(85) },
+      { id: 'champion', name: 'Champion [Crucible]', type: 'unit', costs: points(60) },
+    ],
+  })
+  expect(referenceUnits(lordsCorpus(), crucibles, 'cat')?.crucibleUnitLimit).toBeNull()
+  expect(referenceUnits(lordsCorpus(), crucibles, 'cat', { nonMatchedPlay: true })).toMatchObject({
+    crucibleUnitLimit: 3,
+    units: expect.arrayContaining([expect.objectContaining({ name: 'Champion [Crucible]', nonMatchedPlay: 'crucible' })]),
+  })
+  expect(referenceUnits(lordsCorpus(), crucibles, 'cat', { nonMatchedPlay: true, query: 'overlord' })).toMatchObject({
+    crucibleUnitLimit: null,
+    units: [expect.objectContaining({ name: 'Overlord' })],
+  })
 })
 
 it('names only the leaders a matched play list can take', () => {

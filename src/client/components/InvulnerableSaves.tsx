@@ -46,11 +46,14 @@ export function shownSaves(
   ]
 }
 
-/** The saves of the datasheet inside `DatasheetUnit`, the catalogue's figure showing until VS Data's load in its place. */
-export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'profiles' | 'bearerSaves'>) {
+/**
+ * The saves of the datasheet inside `DatasheetUnit`, the catalogue's figure showing until VS Data's load in its place, read
+ * by the sheet's own VS Data unit where its entry names none.
+ */
+export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves'>) {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const entryId = subject && !subject.startsWith('@') ? subject : sheet.id
-  return shownSaves(sheet, useVsDataUnit(catalogueId, entryId, Boolean(catalogueId))?.invulnerableSaves)
+  return shownSaves(sheet, useVsDataUnit(catalogueId, entryId, Boolean(catalogueId), sheet.vsUnitId)?.invulnerableSaves)
 }
 
 const LOOKS = {
@@ -123,7 +126,7 @@ export function DatasheetSaves({
   sheet,
   look,
 }: {
-  sheet: Pick<Datasheet, 'id' | 'profiles' | 'bearerSaves'>
+  sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves'>
   look?: keyof typeof LOOKS | 'print'
 }) {
   const saves = useInvulnerableSaves(sheet)

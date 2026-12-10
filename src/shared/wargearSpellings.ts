@@ -36,8 +36,10 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'goliath-wheels': 'armoured-hull',
   'grav-chute': 'grav-chutes',
   hellspear: 'helspear',
+  'hellstrike-missile-array': 'hellstrike-missile-battery',
   'hellstrike-missiles': 'hellstrike-missile',
   'improvised-weapons': 'improvised-weapon',
+  'kheres-assault-cannon': 'kheres-pattern-assault-cannon',
   'kratos-battlecannon': 'kratos-battle-cannon',
   'lancer-laser-destroyer': 'laser-destroyer',
   'laservolley-cannon': 'laser-volley-cannon',
@@ -49,12 +51,15 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'massive-scything-talons': 'massive-scything-sickle-talons',
   'master-crafted-power-weapon': 'master-crafted-power-sword',
   'missile-pod': 'missile-drone',
+  'multi-laser': 'militarum-multi-laser',
   'multiple-rocket-pods': 'multiple-rocket-pod',
   'novitiate-autogun': 'autogun',
+  'novitiate-melee-weapon': 'novitiate-melee-weapons',
   'nuncio-aquila': 'nuncio-acquila',
   'outcasts-blades': 'outcasts-weapons',
   'pan-spectral-scanner': 'panspectral-scanner',
   'preceptor-multi-laser': 'questoris-multi-laser',
+  'pyraflux-magma-cutter': 'pyraflux-magma-cutters',
   'relic-great-axe': 'relic-greataxe',
   'scout-sniper-rifle': 'sniper-rifle',
   'seeker-tongues': 'exalted-seeker-tongues',
@@ -80,6 +85,32 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'twin-pulse-carbine': 'gun-drone',
   'vertus-hurricane-bolter': 'hurricane-bolter',
   'zealots-vindicator': 'zealots-vindictor',
+}
+
+/**
+ * Reviewed spellings that hold on one VS Data unit alone, by unit, as `SPELLINGS` reads them: BSData's name is an item of
+ * its own on other units, so only a reader that knows the unit applies them (`vsSpellingsOf`).
+ */
+export const UNIT_SPELLINGS: Record<string, Record<string, string>> = {
+  // VS Data and the app give the hammer Veteran's swap a storm shield. BSData calls it an Astartes shield, which a Command
+  // Squad, a Proteus Kill Team and a Veteran Bike Squad hold in VS Data as an Astartes shield.
+  'deathwatch.decimus-kill-team': { 'astartes-shield': 'storm-shield' },
+  // The app (build 995) prints these Death Guard characters' claws as "lighting" claws, which VS Data keeps.
+  'death-guard.death-guard-chaos-lord': { 'twin-lightning-claws': 'twin-lighting-claws' },
+  'death-guard.death-guard-chaos-lord-in-terminator-armour': { 'twin-lightning-claws': 'twin-lighting-claws' },
+  'death-guard.death-guard-sorcerer-in-terminator-armour': { 'twin-lightning-claws': 'twin-lighting-claws' },
+  // The Grotesques' liquifier swap takes a singular monstrous weapon on the app's card.
+  'drukhari.grotesques': { 'monstrous-weapons': 'monstrous-weapon' },
+  // The card spells the fists both singular and plural; VS Data keeps the singular.
+  'blood-angels.furioso-dreadnought': { 'twin-furioso-fists': 'twin-furioso-fist' },
+  // The app (build 995) and the Game Datacards card name one launcher per model.
+  'space-marines.centurion-assault-squad': { 'centurion-assault-launchers': 'centurion-assault-launcher' },
+}
+
+/** VS Data's reviewed spellings of a BSData `wargearKey`, `unit`'s own first. */
+function vsSpellingsOf(bsdataKey: string, unit?: string) {
+  const own = unit !== undefined && Object.hasOwn(UNIT_SPELLINGS, unit) ? UNIT_SPELLINGS[unit]![bsdataKey] : undefined
+  return [own ?? [], SPELLINGS[bsdataKey] ?? []].flat()
 }
 
 /** Reviewed weapons BSData lists beside the wargear that carries them, where VS Data files the weapon as a profile of its carrier: weapon → carrier, both as `wargearKey`s. */
@@ -135,13 +166,16 @@ export const bsdataSpellings = (name: string) => {
 /** A leading article BSData prints on a named weapon and VS Data does not, as in The Emperor's Sword. */
 export const ARTICLE = /^the-/
 
-/** A BSData name as VS Data spells it, where the unit's VS Data wargear lacks BSData's spelling. */
-export const vsSpelling = (name: string, vsKeys: ReadonlySet<string>) => vsKeySpelling(wargearKey(name), vsKeys)
+/**
+ * A BSData name as VS Data spells it, where the unit's VS Data wargear lacks BSData's spelling; `unit`, the VS Data unit
+ * `vsKeys` belong to, adds its own reviewed spellings (`UNIT_SPELLINGS`).
+ */
+export const vsSpelling = (name: string, vsKeys: ReadonlySet<string>, unit?: string) => vsKeySpelling(wargearKey(name), vsKeys, unit)
 
 /** A BSData `wargearKey` as VS Data spells it, as `vsSpelling` reads a name. */
-export function vsKeySpelling(bsdataKey: string, vsKeys: ReadonlySet<string>) {
+export function vsKeySpelling(bsdataKey: string, vsKeys: ReadonlySet<string>, unit?: string) {
   const key = bsdataKey.replace(ARTICLE, '')
-  return vsKeys.has(key) ? key : ([SPELLINGS[key] ?? []].flat().find((spelling) => vsKeys.has(spelling)) ?? key)
+  return vsKeys.has(key) ? key : (vsSpellingsOf(key, unit).find((spelling) => vsKeys.has(spelling)) ?? key)
 }
 
 /** A VS Data weapon's key, which `vsSpelledKey` matches a BSData weapon against; each source prints articles the other omits. */

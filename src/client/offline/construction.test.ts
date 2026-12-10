@@ -3,7 +3,7 @@ import { system, bookOf, points, card, withCards } from '../../server/catalogue.
 import { packRuntimeData } from '../../contracts/runtimeData'
 import { catalogueEditionSchema } from '../../core/catalogueEdition'
 import type { OfflineConstructionBase, OfflineConstructionSource } from '../../contracts/offlineReference'
-import { calculateRosterAssessment } from '../../shared/pricing'
+import { calculateRosterAssessment, calculateRosterPrice } from '../../shared/pricing'
 import { battleRules, constructionRead, loadLocalRules, localConstruction } from './construction'
 import { buildConstruction } from './constructionSource'
 import { RetiredRulesVersion } from './offlineRefusal'
@@ -12,16 +12,19 @@ import { datacardOf } from '../../shared/datasheetJoin'
 import { datasheetIn } from '../../shared/catalogue'
 import { attachmentErrors } from '../../core/attach'
 import { vsRosterData } from '../../shared/vsDataLegality'
+import { vsCurrentOf } from '../../shared/vsCurrent'
+import { textFactsOfVsData } from '../../shared/vsDataEffects'
+import type { LoadedCatalogue } from '../../shared/catalogueIndex'
+import type { RosterPick } from '../../core/roster'
 import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
 import type { RuntimeData } from '../../contracts/runtimeData'
 import type { TerrainLayout } from '../../contracts/terrain'
-import { TERRAIN_GEOMETRY_VERSION } from '../../contracts/terrainReference'
 import type { BattleState } from '../../core/battle'
 
-const mocks = vi.hoisted(() => ({ reference: vi.fn(), device: vi.fn(), query: vi.fn(), parts: new Map<string, unknown>(), read: vi.fn() }))
-vi.mock('./runtime', () => ({
+const mocks = vi.hoisted(() => ({ reference: vi.fn(), device: vi.fn(), parts: new Map<string, unknown>(), read: vi.fn() }))
+vi.mock('./runtime', async (original) => ({
+  ...(await original<typeof import('./runtime')>()),
   referenceData: mocks.reference,
-  loadSavedQuery: mocks.query,
   partsReachable: () => false,
   subscribeReference: () => () => {},
 }))
@@ -52,7 +55,14 @@ function saveDownload(base: OfflineConstructionSource, editions: (OfflineConstru
   for (const edition of editions)
     if (!('base' in edition)) mocks.parts.set((named[edition.edition!.id] = `/${revision}/${edition.edition!.id}`), edition)
   mocks.reference.mockReturnValue({
-    download: { revision, construction: { catalogue: `/${revision}/catalogue`, rules: `/${revision}/rules`, editions: named } },
+    version: 2,
+    savedAt: 1,
+    appRevision: 'app',
+    download: {
+      revision,
+      construction: { catalogue: `/${revision}/catalogue`, rules: `/${revision}/rules`, editions: named },
+      reference: { core: `/${revision}/core`, search: `/${revision}/search`, parts: {} },
+    },
     editions: Object.keys(named),
   })
 }
@@ -184,10 +194,24 @@ it('builds nothing from a shared source whose base reference is missing', async 
   expect(await localConstruction('codex~cat')).toBeNull()
 })
 
-it('validates battles with the rules part alone and the terrain of their own matchup', async () => {
+it.each([8, 9])('loads terrain version %i for the offline battle’s matchup', async (version) => {
   saveDownload(source(80))
-  const layout = { id: 'layout-a', matchupId: 'purge-vs-take' } as TerrainLayout
-  mocks.query.mockResolvedValue({ layouts: [layout], templates: [] })
+  const layout: TerrainLayout = {
+    id: 'layout-a',
+    name: 'Layout A',
+    description: null,
+    matchupId: 'purge-vs-take',
+    variant: 1,
+    deploymentId: 'deployment',
+    pieces: [],
+    geometry: { board: { width: 60, height: 44 }, areas: [] },
+  }
+  const download = mocks.reference().download
+  const asset = `/${download.revision}/terrain`
+  download.reference.parts['terrain:purge-vs-take,take-vs-purge'] = asset
+  mocks.parts.set(asset, [
+    { key: ['terrain-references', version, 'purge-vs-take', 'take-vs-purge'], data: { layouts: [layout], templates: [] } },
+  ])
   const state = {
     players: [
       { id: 'one', side: 0, roster: { built: { disposition: 'purge' } } },
@@ -198,13 +222,9 @@ it('validates battles with the rules part alone and the terrain of their own mat
   } as unknown as BattleState
   const loaded = await battleRules(state)
   expect({
-    read: mocks.read.mock.calls.map(([asset]) => asset),
-    terrain: mocks.query.mock.calls[0]?.[1],
     layouts: loaded?.rules.terrainLayouts,
     revision: loaded?.revision,
   }).toEqual({
-    read: [mocks.reference().download.construction.rules],
-    terrain: ['terrain-references', TERRAIN_GEOMETRY_VERSION, 'purge-vs-take', 'take-vs-purge'],
     layouts: [layout],
     revision: 'base-revision',
   })
@@ -290,10 +310,13 @@ it('stops waiting for the device when the read is cancelled', async () => {
 it('does not ask the server for a cancelled read the device failed', async () => {
   connect()
   const controller = new AbortController()
-  mocks.device.mockReturnValue(Promise.reject(new Error('worker failed')))
-  controller.abort(new Error('left the page'))
+  const failed = Promise.reject(new Error('worker failed'))
+  mocks.device.mockReturnValue(failed)
   const online = vi.fn()
-  await expect(details(online, controller.signal)).rejects.toThrow('left the page')
+  const answer = details(online, controller.signal)
+  // The failure settles the read first; the page leaves before the read falls back to the server.
+  void failed.catch(() => controller.abort(new Error('left the page')))
+  await expect(answer).rejects.toThrow('left the page')
   expect(online).not.toHaveBeenCalled()
 })
 
@@ -363,6 +386,108 @@ it('lets a unit join the hosts VS Data gives it, as the server does', () => {
   )
   const { catalogue } = buildConstruction({ ...saved, vsRoster: packRuntimeData(vsRoster) })
   expect(attachmentErrors([{ entryId: 'lord', attachedTo: 1 }, { entryId: 'squad' }], catalogue.index)).toEqual([])
+})
+
+it("judges a list's attachments and the place each unit takes in the unit it joins as the server does", () => {
+  // A Chronomancer leads by its record, and Murdermind's fact names the Destroyers' Support role, which the device reads
+  // from the facts its download holds, as the server reads them from its release.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const units: Record<string, [string, string[]]> = {
+    'host.lord': ['Lord', ['CHARACTER', 'INFANTRY']],
+    'host.chronomancer': ['Chronomancer', ['CHARACTER', 'INFANTRY', 'CRYPTEK']],
+    'host.apothecary': ['Apothecary', ['CHARACTER', 'INFANTRY']],
+    'host.destroyers': ['Lokhust Destroyers', ['INFANTRY']],
+    'host.warriors': ['Necron Warriors', ['INFANTRY']],
+  }
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: Object.fromEntries(
+          Object.entries(units).map(([id, [name, keywords]]) => [id, record(name, { faction: 'host', keywords, sizes: [1] })]),
+        ),
+        model: Object.fromEntries(
+          Object.entries(units).map(([id, [name]]) => [`${id}.model`, record(name, { unit: id, min: 1, max: 1, wargear: {} })]),
+        ),
+        detachment: { 'host.cursed-legion': record('Cursed Legion', { faction: 'host' }) },
+        attachment: {
+          'host.lord': record('Lord', { unit: 'host.lord', leads: ['host.destroyers'] }),
+          'host.chronomancer': record('Chronomancer', { unit: 'host.chronomancer', leads: ['host.warriors'] }),
+          'host.apothecary': record('Apothecary', { unit: 'host.apothecary', supports: ['host.destroyers'] }),
+        },
+        enhancement: {
+          'host.cursed-legion.murdermind': record('Murdermind', {
+            detachment: 'host.cursed-legion',
+            type: 'model',
+            eligibility: { anyOf: [{ keywords: ['CRYPTEK'] }] },
+          }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { 'cursed-legion': 'host.cursed-legion' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const served = {
+    ...vsRoster,
+    rulesVersion: 'mfm-1-6',
+    facts: {
+      'ability:host.cursed-legion.murdermind': textFactsOfVsData({ attachment: { units: ['Lokhust Destroyers'], role: 'supports' } }),
+    },
+  }
+  const book = bookOf({})
+  const server: LoadedCatalogue = {
+    ...book,
+    index: { ...book.index, attachments: served.attachments, attachmentHosts: served.attachmentHosts },
+    vsRoster: served,
+    vs: vsCurrentOf(served, 'mfm-1-6'),
+  }
+  // The download as the device saves it: this rules version is the base one, released, as a published download names it.
+  const saved = { ...source(80), vsRoster: packRuntimeData(served) }
+  const edition = catalogueEditionSchema.parse({
+    id: 'mfm-1-6',
+    name: 'mfm-1-6',
+    status: 'released',
+    catalogueIds: ['cat'],
+    releases: [{ at: 1, status: 'released' }],
+  })
+  const { catalogue: device } = buildConstruction(saved, { ...saved, editions: [{ base: true, version: 1, revision: 'base', edition }] })
+  const picked = (unit: string, attachedTo?: number, enhancement?: string): RosterPick => ({
+    entryId: `vs:${unit}`,
+    ...(attachedTo === undefined ? {} : { attachedTo }),
+    vs: { models: { [`${unit}.model`]: 1 }, options: {}, ...(enhancement ? { enhancement } : {}) },
+  })
+  const mind = 'host.cursed-legion.murdermind'
+  const lists = [
+    [picked('host.destroyers'), picked('host.chronomancer', 0, mind), picked('host.apothecary', 0)],
+    [picked('host.destroyers'), picked('host.lord', 0), picked('host.chronomancer', 0, mind)],
+    [picked('host.destroyers'), picked('host.chronomancer', 0)],
+    [picked('host.warriors'), picked('host.chronomancer', 0)],
+  ]
+  const verdicts = (loaded: LoadedCatalogue) =>
+    lists.map((picks) => {
+      const priced = calculateRosterPrice(
+        { catalogueId: 'cat', detachmentIds: ['cursed-legion'], disposition: null, waivedRules: ['warlord'], limit: 2000, units: picks },
+        loaded,
+        null,
+      )
+      return {
+        errors: (priced?.errors ?? []).map((error) => error.message).filter((message) => /^(cannot|must be attached)/.test(message)),
+        roles: priced?.units.map((unit) => unit.joinRole ?? null),
+      }
+    })
+  const onServer = verdicts(server)
+  expect(onServer.map((verdict) => verdict.errors)).toEqual([
+    ['cannot support Lokhust Destroyers, which is already supported by Chronomancer'],
+    [],
+    ['cannot be attached to Lokhust Destroyers'],
+    [],
+  ])
+  expect(verdicts(device)).toEqual(onServer)
 })
 
 it('reads the current rules version by VS Data IDs, as the server does', () => {

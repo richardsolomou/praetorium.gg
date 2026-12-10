@@ -12,7 +12,6 @@ import { optionalRulesFrom, readerRosterFromRow, rosterFromRow, rosterRow, waive
 import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslations } from '../savedPicks'
 import { detachmentIds } from '../../core/savedRoster'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
-import { currentRosterIds } from '../../core/retiredCatalogueIds'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
@@ -31,25 +30,18 @@ function rosterSummaries(rows: readonly (SummaryRow | FullRow)[]) {
   return rows.map((row) => {
     const picks = 'picks' in row ? picksSchema.parse(JSON.parse(row.picks)) : undefined
     const unitCount = 'unitCount' in row ? row.unitCount : listUnitCount(picks!)
-    const identities = currentRosterIds({
-      catalogueId: row.catalogueId,
-      detachmentIds: detachmentIds(row.detachmentId),
-      borrowedDetachmentId: row.borrowedDetachmentId,
-      updatedAt: row.updatedAt,
-      ...(picks ? { picks } : {}),
-    })
     return {
       id: row.id,
       name: row.name,
       automaticName: row.automaticName,
-      catalogueId: identities.catalogueId,
-      detachmentIds: identities.detachmentIds,
+      catalogueId: row.catalogueId,
+      detachmentIds: detachmentIds(row.detachmentId),
       disposition: row.disposition,
       limit: row.limit,
       pointsBudget: row.pointsBudget ?? null,
       waivedRules: waivedRulesFrom(row.waivedRules),
       optionalRules: optionalRulesFrom(row.optionalRules),
-      borrowedDetachmentId: identities.borrowedDetachmentId,
+      borrowedDetachmentId: row.borrowedDetachmentId,
       baseRosterId: row.baseRosterId,
       locked: row.locked,
       archived: row.archived,
@@ -63,8 +55,11 @@ function rosterSummaries(rows: readonly (SummaryRow | FullRow)[]) {
   })
 }
 
-/** A variant's base can be private or unlisted, so another reader is never told which list it is. */
-const readerSummaries = (rows: readonly FullRow[]) =>
+/**
+ * A variant's base can be private or unlisted, so another reader, a borrower included, is never told which list it is.
+ * The owner's answer to sharing a list is theirs alone.
+ */
+const readerSummaries = (rows: Parameters<typeof rosterSummaries>[0]) =>
   rosterSummaries(rows).map((summary) => ({ ...summary, baseRosterId: null, sharingDeclined: false }))
 
 /**
@@ -321,10 +316,9 @@ export class RosterService {
     const rows = await this.repository.rostersLentTo(userId)
     const owners = await this.repository.namesByIds(rows.map((row) => row.ownerId))
     const lent = rows.filter((row) => owners.has(row.ownerId))
-    const summaries = rosterSummaries(lent)
+    const summaries = readerSummaries(lent)
     return lent.map((row, index) => ({
-      // The owner's answer to sharing it is theirs alone.
-      summary: { ...summaries[index]!, sharingDeclined: false },
+      summary: summaries[index]!,
       owner: owners.get(row.ownerId)!,
       lentAt: row.lentAt,
       priceable: rosterFromRow({ ...row, userId: row.ownerId, prep: null, tags: '[]', copiedFromRosterId: null }),
@@ -407,7 +401,7 @@ export class RosterService {
   }
 
   async saveUnitLoadout(userId: string, { id, ...loadout }: UnitLoadout & { id: string }) {
-    // A retired rules version's lists move to the current one by script, which converts no loadout.
+    // A retired rules version's lists and loadouts move to the current one by script, so none is saved onto it.
     if (await this.archived(loadout.catalogueId))
       throw new Response('That rules version is archived. Save this unit on the current rules.', { status: 409 })
     const outcome = await this.repository.saveUnitLoadout(id, userId, loadout, this.clock())

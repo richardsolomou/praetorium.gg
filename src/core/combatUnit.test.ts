@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_COMBAT_OPTIONS, calculateCombat, calculateCombatSequence, type CombatInput } from './combat'
+import type { CombatAdjustments } from './combatAdjustments'
 import { attackSequence, sampleCombat } from './combatReference.fixtures'
 import { combatUnitTarget, combatUnitSequenceError, type CombatMember } from './combatUnit'
-import { combatAttacks } from './combatScenario'
-import { combatMatchup, noExclusions } from './combatMatchup'
+import { attachedProfilePrefix, combatAttacks } from './combatScenario'
+import { namespaceCarriers, namespaceSheet } from './combatLoadouts'
+import { combatMatchup, noExclusions, resolveCombatRequest } from './combatMatchup'
 import { combatRuleChoices, combatRuleHasAppliedSharedDefence, withModelAttacks, type CombatRule } from './combatRules'
 import type { Datasheet } from './datasheet'
+import { normalizeCombatKeyword } from './combatKeywords'
 import { datasheetFixture } from './datasheet.fixtures'
 
-function member(name: string, models = 1): CombatMember {
+function member(name: string, models = 1, save = '7+'): CombatMember {
   const sheet: Datasheet = datasheetFixture({
     id: name,
     name,
@@ -19,7 +22,7 @@ function member(name: string, models = 1): CombatMember {
         id: `${name}:model`,
         name,
         type: 'Unit',
-        values: Object.entries({ T: '4', Sv: '7+', W: '2' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+        values: Object.entries({ T: '4', Sv: save, W: '2' }).map(([characteristic, value]) => ({ name: characteristic, value })),
       },
       {
         id: `${name}:weapon`,
@@ -263,6 +266,13 @@ it('refuses combined estimates when a shared defence already in a characteristic
   expect(combatUnitSequenceError(squad)).toMatch(/shared defensive ability/)
 })
 
+it('refuses two turns against an attached unit whose shared defence the sequence cannot end', () => {
+  const squad = member('Squad')
+  squad.companions = [{ ...member('Leader'), appliedDefenceSources: ['Squad'] }]
+  const matchup = combatMatchup(member('Attacker', 5), squad, { preferences: {}, excluded: noExclusions(), allocation: [] })
+  expect(resolveCombatRequest(matchup.sustainedRequest({}, ['ranged'], [])).sustained?.error).toMatch(/shared defensive ability/)
+})
+
 it('permits a shared defensive source allocated after every other member', () => {
   const squad = member('Squad')
   squad.appliedDefenceSources = ['Leader']
@@ -288,6 +298,16 @@ describe('a defence the bodyguards share with their leader', () => {
     expect(request.meleeAfterLosses?.map(({ units, input }) => [units, input.target.groups.at(-1)?.invulnerable])).toEqual([
       [['Squad'], null],
     ])
+  })
+
+  it('ends the shared save before the second turn’s shooting once the first destroys the bodyguards', () => {
+    // Two shots a turn, each landing 1/3 of the time: the bodyguards' two wounds come first, then their leader's. Turn
+    // one takes 2/3. In turn two, bodyguards that lost nothing (4/9) take 2/3 more. With one wound left (4/9) they take
+    // 5/9; when both shots land (1/9), the saves resolve lowest first (05.04), so the bodyguard takes the lower die and
+    // the leader, still behind its 2+ save this phase, fails only on a pair of 1s (1/36): 1/324. Destroyed in turn one
+    // (1/9), they leave the leader without the save, so it takes 2/3. In all, 937/729; keeping the save gives 892/729.
+    const matchup = combatMatchup(member('Attacker', 2), guarded(), { preferences: {}, excluded: noExclusions(), allocation: [] })
+    expect(resolveCombatRequest(matchup.sustainedRequest({}, ['ranged'], [])).sustained?.result?.meanDamage).toBeCloseTo(937 / 729, 6)
   })
 
   it('protects the leader until the attacks that destroy them resolve', () => {
@@ -583,51 +603,126 @@ describe('an effect for some models in a unit', () => {
   })
 })
 
-it('adds no Wounds a shield’s bearers already have in the profile the catalogue prints for them', () => {
-  const squad = member('Squad', 2)
-  squad.sheet.profiles.push({
-    id: 'Squad:shield',
-    name: 'Squad w/ Storm Shield',
-    type: 'Unit',
-    values: Object.entries({ T: '4', Sv: '7+', W: '3' }).map(([characteristic, value]) => ({ name: characteristic, value })),
-  })
-  squad.carriers = [
-    { name: 'Squad', models: 1, modelProfileIds: ['Squad:model'], weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }] },
-    { name: 'Squad', models: 1, modelProfileIds: ['Squad:shield'], weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }] },
-  ]
-  squad.rules = [{ name: 'Storm Shield', effects: [{ role: 'defender', phases: ['ranged'], wounds: 1 }] }]
-  expect(
+describe('a shield’s Wounds in the line the catalogue prints for its bearers', () => {
+  // A squad of two whose second model takes a storm shield and stands on a line printing its Wound.
+  function shielded(bearerLines?: Record<string, string[]>) {
+    const squad = member('Squad', 2)
+    squad.sheet.profiles.push({
+      id: 'Squad:shield',
+      name: 'Squad w/ Storm Shield',
+      type: 'Unit',
+      values: Object.entries({ T: '4', Sv: '7+', W: '3' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+    })
+    if (bearerLines) squad.sheet.bearerLines = bearerLines
+    squad.carriers = [
+      { name: 'Squad', models: 1, modelProfileIds: ['Squad:model'], weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }] },
+      {
+        name: 'Squad',
+        models: 1,
+        modelProfileIds: ['Squad:shield'],
+        abilities: { shield: 1 },
+        weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }],
+      },
+    ]
+    squad.rules = [
+      { name: 'Storm Shield', heldBy: 'shield', effects: [{ role: 'defender', phases: ['ranged'], bearerOnly: true, wounds: 1 }] },
+    ]
+    return squad
+  }
+  const wounds = (squad: CombatMember) =>
     combatUnitTarget(squad, 'ranged')
       .target!.groups.map((group) => group.wounds)
-      .toSorted((a, b) => a - b),
-  ).toEqual([2, 3])
+      .toSorted((a, b) => a - b)
+
+  // The line's name names the shield, but nothing records it as the shield bearers' line.
+  it('adds them to bearers on a line not recorded as theirs, whatever its name', () => {
+    expect(wounds(shielded())).toEqual([2, 4])
+  })
+
+  it('adds the printed Wounds back onto Wounds another rule sets', () => {
+    const squad = shielded({ shield: ['Squad:shield'] })
+    squad.rules = [
+      ...squad.rules!,
+      { name: 'Giant', effects: [{ role: 'defender', phases: ['ranged'], unitStat: { kind: 'wounds', set: 4 } }] },
+    ]
+    expect(wounds(squad)).toEqual([4, 5])
+  })
+
+  const credited = (squad: CombatMember) =>
+    (squad.sheet.profiles.find((profile) => profile.id === 'Squad:shield')!.values[2] = {
+      name: 'W',
+      value: '3',
+      baseValue: '2',
+      modifiers: ['Storm Shield'],
+    })
+
+  // Both models take a shield: one on the line printing its Wound, the other on the squad's own line.
+  const bothShielded = () => {
+    const squad = shielded()
+    squad.carriers = squad.carriers.map((carrier) => ({ ...carrier, abilities: { shield: 1 } }))
+    return squad
+  }
+
+  it('adds them to the bearers on another line than one the sheet records as the shield bearers’', () => {
+    const squad = bothShielded()
+    squad.sheet.bearerLines = { shield: ['Squad:shield'] }
+    expect(wounds(squad)).toEqual([3, 3])
+  })
+
+  // As a Deathwatch Terminator Squad's Sergeant's line credits his Storm Shield, which a Terminator on the squad's line also takes.
+  it('counts a change a line credits only for the bearers on that line', () => {
+    const squad = bothShielded()
+    credited(squad)
+    expect(wounds(squad)).toEqual([3, 3])
+  })
+
+  // The shield's line is recorded for its bearers, and its one bearer stands on it, found as the target finds it.
+  it.each([
+    { found: 'by its model', carrier: { name: 'Squad w/ Storm Shield' } },
+    {
+      found: 'by its characteristics, where the sheet kept an equal line’s ID',
+      carrier: {
+        modelProfileIds: ['Squad:merged'],
+        modelProfileStats: [JSON.stringify([normalizeCombatKeyword('Squad w/ Storm Shield'), '4', '7+', '3'])],
+      },
+    },
+  ])('reads them in a bearer’s line found $found', ({ carrier }) => {
+    const squad = shielded({ shield: ['Squad:shield'] })
+    squad.carriers = [
+      squad.carriers[0]!,
+      { name: 'Squad', models: 1, abilities: { shield: 1 }, weapons: squad.carriers[1]!.weapons, ...carrier },
+    ]
+    expect(wounds(squad)).toEqual([2, 3])
+  })
+
+  it('reads the line recorded for an attached member’s bearers under its own profile IDs', () => {
+    const prefix = attachedProfilePrefix(1)
+    const squad = shielded({ shield: ['Squad:shield'] })
+    const attached = { ...squad, sheet: namespaceSheet(squad.sheet, prefix), carriers: namespaceCarriers(squad.carriers, prefix) }
+    expect(wounds({ ...member('Host'), companions: [attached] })).toEqual([2, 2, 3])
+  })
 })
 
-it('adds a shield’s printed Wounds back onto Wounds another rule sets', () => {
-  const squad = member('Squad', 2)
-  squad.sheet.profiles.push({
-    id: 'Squad:shield',
-    name: 'Squad w/ Storm Shield',
-    type: 'Unit',
-    values: Object.entries({ T: '4', Sv: '7+', W: '3' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+describe('Command Re-rolls in a matchup', () => {
+  // A defender who can make its 4+ save, so a save re-roll changes the outcome.
+  const matchup = combatMatchup(member('Attacker', 5), member('Defender', 5, '4+'), {
+    preferences: {},
+    excluded: noExclusions(),
+    allocation: [],
   })
-  squad.carriers = [
-    { name: 'Squad', models: 1, modelProfileIds: ['Squad:model'], weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }] },
-    {
-      name: 'Squad',
-      models: 1,
-      modelProfileIds: ['Squad:shield'],
-      abilities: { 'Storm Shield': 1 },
-      weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }],
-    },
-  ]
-  squad.rules = [
-    { name: 'Storm Shield', heldBy: 'Storm Shield', effects: [{ role: 'defender', phases: ['ranged'], bearerOnly: true, wounds: 1 }] },
-    { name: 'Giant', effects: [{ role: 'defender', phases: ['ranged'], unitStat: { kind: 'wounds', set: 4 } }] },
-  ]
-  expect(
-    combatUnitTarget(squad, 'ranged')
-      .target!.groups.map((group) => group.wounds)
-      .toSorted((a, b) => a - b),
-  ).toEqual([4, 5])
+  const damage = (adjustments: CombatAdjustments) => calculateCombat(matchup.request(adjustments).ranged!).meanDamage
+
+  it("spends the defender's on a save beside the attacker's own", () => {
+    const both = damage({ ranged: { commandReroll: 'hit' }, target: { commandReroll: true } })
+    expect(both).toBeLessThan(damage({ ranged: { commandReroll: 'hit' } }))
+    expect(both).toBeGreaterThan(damage({ target: { commandReroll: true } }))
+  })
+
+  // Saved settings from before the save moved to the defender hold it among the attacker's choices.
+  it("spends a save chosen among the attacker's modifiers once, as the defender's", () => {
+    const defenders = damage({ target: { commandReroll: true } })
+    expect(defenders).toBeLessThan(damage({}))
+    expect(damage({ ranged: { commandReroll: 'save' } })).toBe(defenders)
+    expect(damage({ ranged: { commandReroll: 'save' }, target: { commandReroll: true } })).toBe(defenders)
+  })
 })

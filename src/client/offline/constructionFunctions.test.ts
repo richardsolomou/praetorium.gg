@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { combatantDatasheets } from './constructionFunctions'
+import { combatantDatasheets, combatantDatasheetsRead } from './constructionFunctions'
 
 const mocks = vi.hoisted(() => ({ device: vi.fn(), server: vi.fn(), units: vi.fn() }))
 vi.mock('../../server/functions', () => ({ combatantDatasheets: mocks.server, ruleUnits: mocks.units }))
@@ -51,4 +51,22 @@ it('reads a battle’s army from the server, with the save it froze, though this
   expect(mocks.device).not.toHaveBeenCalled()
   // Outside a battle the device answers, and the save is this device's VS Data's.
   expect(saveOf(await read())).toEqual(['4+'])
+})
+
+it('asks the server whether a battle army’s freeze is still to come, and reads a server too old to say as settled', async () => {
+  vi.stubGlobal('navigator', { onLine: true })
+  const data = {
+    catalogueId: 'cat',
+    detachmentIds: [],
+    picks: [{ entryId: 'squad' }],
+    pickIndices: [0],
+    battle: { token: 'token', playerId: 'bob', rosterSeq: 3 },
+  }
+  mocks.server.mockResolvedValueOnce({ combatants: [null], pending: true }).mockResolvedValueOnce([unit('5+')])
+  const [waiting, older] = [await combatantDatasheetsRead({ data }), await combatantDatasheetsRead({ data })]
+  expect({
+    asked: mocks.server.mock.calls.map(([args]) => args.data.freezeStatus),
+    waiting: [waiting.answer, waiting.pending],
+    older: [saveOf(older.answer), older.pending],
+  }).toEqual({ asked: [true, true], waiting: [[null], true], older: [['5+'], false] })
 })

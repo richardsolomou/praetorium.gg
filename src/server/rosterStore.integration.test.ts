@@ -5,6 +5,10 @@ import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
 import { callProduct } from './product/dispatch'
 import { LOCKED_ROSTER_MESSAGE } from '../core/rosterLock'
+import { eq } from 'drizzle-orm'
+import { rosterPrices, rosters } from '../db/schema'
+import { pricingFingerprint } from './pricingFingerprint'
+import { rosterFromRow } from './rosterPersistence'
 
 describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -172,6 +176,160 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.setRosterVisibility(id, userId, 'public', now + 4)
     await store.deleteRoster(id, userId)
     expect(await discovered()).toEqual([])
+  })
+
+  /** One player's lists on a catalogue of their own, saved at `now`, and the stored prices to write for them. */
+  const pricedLists = () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const catalogueId = `catalogue-${randomUUID()}`
+    const now = Date.now()
+    // What each saved list prices from, which a stored price must carry to be kept.
+    const inputs = new Map<string, string>()
+    const save = async (id: string, at = now, rest: { limit?: number; pointsBudget?: number; visibility?: 'public' | 'private' } = {}) => {
+      await store.saveRoster({
+        id,
+        userId,
+        name: id,
+        catalogueId,
+        detachmentId: null,
+        disposition: null,
+        limit: rest.limit ?? 1_000,
+        pointsBudget: rest.pointsBudget,
+        picks: '[]',
+        prep: null,
+        tags: '[]',
+        waivedRules: '[]',
+        optionalRules: '[]',
+        borrowedDetachmentId: null,
+        visibility: rest.visibility ?? 'public',
+        source: 'editable',
+        now: at,
+      })
+      inputs.set(id, pricingFingerprint(rosterFromRow((await store.roster(id))!), null))
+      return id
+    }
+    const price = (rosterId: string, points: number | null, revision = 'current') => ({
+      rosterId,
+      userId,
+      updatedAt: now,
+      catalogueId,
+      input: inputs.get(rosterId) ?? 'never saved',
+      revision,
+      points,
+      problem: null,
+    })
+    return { store, userId, catalogueId, now, save, price }
+  }
+
+  it('leaves a public list out of the points range only by a stored price at its version under its catalogue revision', async () => {
+    const { store, catalogueId, now, save, price } = pricedLists()
+    const suffix = randomUUID()
+    const named = (name: string) => `${name}-${suffix}`
+    for (const name of ['short', 'floor', 'ceiling', 'over', 'unpriceable', 'budget', 'stale', 'unpriced', 'resaved', 'repicked'].map(
+      named,
+    ))
+      await save(name, now, name === named('budget') ? { limit: 2_000, pointsBudget: 1_500 } : {})
+    await store.storeRosterPrices([
+      price(named('short'), 899),
+      price(named('floor'), 900),
+      price(named('ceiling'), 1_100),
+      price(named('over'), 1_101),
+      price(named('unpriceable'), null),
+      // In range of its 2,000-point size, but not of the 1,500 points it may spend.
+      price(named('budget'), 2_000),
+      price(named('stale'), 10, 'earlier'),
+      price(named('resaved'), 10),
+      price(named('repicked'), 10),
+    ])
+    await save(named('resaved'), now + 1)
+    // A release without this table rewrites a roster's picks at the same version, as its translations do.
+    await fresh.database
+      .update(rosters)
+      .set({ picks: JSON.stringify([{ entryId: 'translated-entry' }]) })
+      .where(eq(rosters.id, named('repicked')))
+    const discovered = async (inPointsRangeUnder?: Record<string, string>) =>
+      (
+        await store.discoverRosters({
+          audience: 'public',
+          viewerId: null,
+          sort: 'updated-desc',
+          catalogueIds: [catalogueId],
+          detachmentIds: null,
+          before: null,
+          limit: 50,
+          inPointsRangeUnder,
+        })
+      ).rows
+        .map((row) => row.id)
+        .sort()
+    expect(await discovered({ [catalogueId]: 'current' })).toEqual(
+      ['ceiling', 'floor', 'repicked', 'resaved', 'stale', 'unpriced'].map(named).sort(),
+    )
+    expect(await discovered({})).toHaveLength(10)
+    expect(await discovered()).toHaveLength(10)
+  })
+
+  it("reads a stored price only at its roster's version, and a private roster's only for its owner", async () => {
+    const { store, userId, now, save, price } = pricedLists()
+    const [open, hidden, resaved] = await Promise.all([
+      save(randomUUID()),
+      save(randomUUID(), now, { visibility: 'private' }),
+      save(randomUUID()),
+    ])
+    await store.storeRosterPrices([price(open, 1_000), price(hidden, 1_000), price(resaved, 1_000)])
+    await save(resaved, now + 1)
+    const read = async (viewerId: string | null) =>
+      (await store.rosterPrices({ ids: [open, hidden, resaved], viewerId })).map((row) => row.rosterId).sort()
+    expect(await read(null)).toEqual([open])
+    expect(await read(randomUUID())).toEqual([open])
+    expect(await read(userId)).toEqual([open, hidden].sort())
+  })
+
+  it("stores no price for another player's roster, other picks, or a deleted roster, and deletes a roster's price with it", async () => {
+    const { store, save, price } = pricedLists()
+    const id = await save(randomUUID())
+    const kept = async () => (await fresh.database.select().from(rosterPrices).where(eq(rosterPrices.rosterId, id))).length
+    await store.storeRosterPrices([{ ...price(id, 1_000), userId: randomUUID() }])
+    expect(await kept()).toBe(0)
+    // As a price of the picks before keepRosterTranslations rewrote them at the same version would arrive.
+    await store.storeRosterPrices([{ ...price(id, 1_000), input: 'picks before their translations' }])
+    expect(await kept()).toBe(0)
+    await store.storeRosterPrices([price(id, 1_000)])
+    expect(await kept()).toBe(1)
+    await store.deleteRoster(id, price(id, 0).userId)
+    expect(await kept()).toBe(0)
+    await store.storeRosterPrices([price(id, 1_000)])
+    expect(await kept()).toBe(0)
+  })
+
+  it('deletes only the stored prices whose roster is gone', async () => {
+    const { store, save, price } = pricedLists()
+    const id = await save(randomUUID())
+    const orphan = randomUUID()
+    await store.storeRosterPrices([price(id, 1_000)])
+    // As a release without this table's cleanup leaves a row when it deletes the roster.
+    await fresh.database.insert(rosterPrices).values({ ...price(orphan, 1_000), updatedAt: 1n })
+    const held = async (rosterId: string) =>
+      (await fresh.database.select().from(rosterPrices).where(eq(rosterPrices.rosterId, rosterId))).length
+    expect(await store.deleteOrphanRosterPrices()).toBeGreaterThanOrEqual(1)
+    expect([await held(id), await held(orphan)]).toEqual([1, 0])
+  })
+
+  it('walks the rosters whose stored price is missing, moved, or on a catalogue the revisions no longer name', async () => {
+    const { store, catalogueId, save, price } = pricedLists()
+    // Sorted after every other test's roster, so one walk from the prefix reads only these.
+    const prefix = `zzzz-${randomUUID()}`
+    const named = (name: string) => `${prefix}-${name}`
+    for (const name of ['current', 'missing', 'moved', 'folded']) await save(named(name))
+    await store.storeRosterPrices([
+      price(named('current'), 1_000),
+      price(named('moved'), 1_000, 'older'),
+      { ...price(named('folded'), 1_000), catalogueId: 'folded-book' },
+    ])
+    const walked = await store.unpricedRosters({ revisions: { [catalogueId]: 'current' }, publicOnly: true, after: prefix, limit: 100 })
+    // Walked in ID order.
+    expect(walked.rows.map((row) => row.id)).toEqual(['folded', 'missing', 'moved'].map(named))
   })
 
   it('keeps roster variants in one flat group owned by one player', async () => {
@@ -445,11 +603,18 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       now: Date.now(),
     }
     const saved = await store.saveRoster(input)
-    const afterSave = published.splice(0).map((signals) => signals.public.has('rosters'))
+    // Read before the counts are taken, since a read publishes its own empty signals.
+    const read = (await store.roster(id))!
+    const afterSave = published.splice(0).flatMap((signals) => (signals.public.size ? [signals.public.has('rosters')] : []))
+    // Keeping translations can move a public list into Discover's points range at the same version.
+    const translated = [{ entryId: 'unit-proof', vs: { models: { 'host.unit-proof': 1 }, options: {} } }]
+    await store.keepRosterTranslations(id, userId, translated, read)
+    const afterTranslations = published.splice(0).map((signals) => signals.public.has('rosters'))
     await store.deleteRoster(id, userId)
-    expect({ saved, afterSave, afterDelete: published.map((signals) => signals.public.has('rosters')) }).toEqual({
+    expect({ saved, afterSave, afterTranslations, afterDelete: published.map((signals) => signals.public.has('rosters')) }).toEqual({
       saved: 'inserted',
       afterSave: [true],
+      afterTranslations: [true],
       afterDelete: [true],
     })
   })
@@ -482,6 +647,33 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.removeFavouriteDetachment(userId, catalogueId, detachmentId)
     await store.removeFavouriteDatasheet(userId, entryId)
     expect(await store.collectionByUser(userId)).toEqual([])
+  })
+
+  it('moves a saved loadout off a retired rules version only while it stores what the conversion read', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const [kept, moved] = [randomUUID(), randomUUID()]
+    const loadout = { name: 'Plasma squad', catalogueId: 'retired~cat', pick: { entryId: 'squad', models: 10 } }
+    await store.saveUnitLoadout(kept, userId, loadout, 1)
+    await store.saveUnitLoadout(moved, userId, loadout, 1)
+    const row = (loadoutId: string, pick: string) => ({
+      loadoutId,
+      userId,
+      read: { catalogueId: 'retired~cat', pick, joined: null },
+      catalogueId: 'cat',
+      pick: '{"entryId":"squad","models":10,"rulesVersion":"retired"}',
+      joined: null,
+    })
+    const batch = JSON.stringify([row(kept, '{"entryId":"saved-since"}'), row(moved, JSON.stringify(loadout.pick))])
+    const send = () => callProduct(fresh.database, () => {}, 'convert_retired_loadouts', [batch])
+    expect({ first: await send(), again: await send(), stored: await store.unitLoadoutsByUser(userId) }).toEqual({
+      first: { converted: 1, skipped: 1 },
+      again: { converted: 0, skipped: 2 },
+      stored: expect.arrayContaining([
+        { id: kept, ...loadout, createdAt: 1 },
+        { id: moved, ...loadout, catalogueId: 'cat', pick: { ...loadout.pick, rulesVersion: 'retired' }, createdAt: 1 },
+      ]),
+    })
   })
 
   it('keeps saved loadouts to their owner and removes them with the account', async () => {
@@ -551,6 +743,70 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       current.picks,
     ])
   })
+
+  it('stores a save on a folded rules version with the IDs the maps give, as stored rosters read as stored', async () => {
+    // An older device's MFM 1.5 Ultramarines list: its book folds into a retired book ID the retired-ID map moves again.
+    const store = new ProductOperator(fresh.database)
+    const model = 'space-marines.captain-on-bike-legends.captain-on-bike'
+    const vs = { models: { [model]: 1 }, options: {}, warlord: model }
+    const input = {
+      ...lockedInput(randomUUID()),
+      catalogueId: 'legacy-profiles~a603-5039-f08d-e841',
+      // Blade of Ultramar, and Assault Brethren as the borrowed Detachment.
+      detachmentId: '["profile-detachment-option-a603-5039-f08d-e841-4699-0367-67ff-7a60"]',
+      borrowedDetachmentId: 'profile-detachment-option-a603-5039-f08d-e841-f261-3980-2765-e3be',
+      // A retired datasheet, and Captain on Bike [Legends] by the VS Data ID it was offered under, with its VS loadout.
+      picks: JSON.stringify([
+        { entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff', note: 'Kept' },
+        { entryId: 'vs:space-marines.captain-on-bike-legends', vs },
+      ]),
+    }
+    await store.saveRoster(input)
+    const stored = await store.roster(input.id)
+    expect({
+      catalogueId: stored?.catalogueId,
+      detachmentId: stored?.detachmentId,
+      borrowedDetachmentId: stored?.borrowedDetachmentId,
+      picks: stored && JSON.parse(stored.picks),
+    }).toEqual({
+      catalogueId: '4029-9237-e8db-af55',
+      detachmentId: '["6d9d-6462-1738-6bb3"]',
+      borrowedDetachmentId: '549e-86b2-b786-c802',
+      picks: [
+        { entryId: '287a-5c60-5a7e-80a8', note: 'Kept' },
+        { entryId: '3497-256c-f286-a424', vs },
+      ],
+    })
+  })
+  it('refuses a save whose mapped picks would not read, and still deletes and replays the same list by sync', async () => {
+    // The Kill Tank's old rokkit launcha choice, which roster-migrations.json counts as two of an option the pick already
+    // holds 60 of: mapped, the spread passes the 60 the reader takes.
+    const store = new ProductOperator(fresh.database)
+    const key = 'bede-984a-c688-c3ca/db6a-f4c0-ff50-0154'
+    const input = lockedInput(randomUUID())
+    const overflowing = {
+      ...input,
+      picks: JSON.stringify([
+        { entryId: '331d-9059-d87-480', choices: { [key]: '5113-76ee-1ef7-8ade' }, spreads: { [key]: { 'f2d6-b5c8-52d4-ed95': 60 } } },
+      ]),
+      now: input.now + 1,
+    }
+    const operationId = randomUUID()
+    const sync = (deleted: boolean, expectedVersion: number) =>
+      store.syncRoster({ row: JSON.stringify(overflowing), operationId, fingerprint: 'd'.repeat(64), expectedVersion, deleted })
+    await store.saveRoster(input)
+    const version = (await store.roster(input.id))!.updatedAt
+    await expect(store.saveRoster(overflowing)).rejects.toThrow('Invalid roster')
+    const kept = (await store.roster(input.id))?.picks
+    const deleted = await sync(true, version)
+    expect({ kept, deleted, replayed: await sync(true, version), stored: await store.roster(input.id) }).toEqual({
+      kept: input.picks,
+      deleted: { outcome: 'applied', version: overflowing.now, deleted: true, lifecycle: 'deleted' },
+      replayed: { outcome: 'applied', version: overflowing.now, deleted: true, lifecycle: null },
+      stored: undefined,
+    })
+  })
+
   /**
    * A stored roster on a retired book, and what `rewrite_roster_ids` answered each time its rewrite to current IDs was
    * sent, with what it published. `read` is the picks the rewrite says it read; `between` runs after the read and before
@@ -664,5 +920,48 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       { rewritten: 1, sealed: 0, skipped: 0 },
       { rewritten: 0, sealed: 0, skipped: 1 },
     ])
+  })
+  const taggedInput = (userId: string, id: string, baseRosterId: string | null, now: number) => ({
+    id,
+    userId,
+    name: 'Tagged roster',
+    catalogueId: 'catalogue-proof',
+    detachmentId: null,
+    disposition: null,
+    limit: 1_000,
+    picks: '[]',
+    prep: null,
+    tags: '[]',
+    waivedRules: '[]',
+    optionalRules: '[]',
+    borrowedDetachmentId: null,
+    baseRosterId,
+    visibility: 'private' as const,
+    source: 'editable' as const,
+    now,
+  })
+
+  it('tags a variant group by the id of its deleted base', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const [base, variant] = [randomUUID(), randomUUID()]
+    const now = Date.now()
+    await store.saveRoster(taggedInput(userId, base, null, now + 1))
+    await store.saveRoster(taggedInput(userId, variant, base, now + 2))
+    await store.deleteRoster(base, userId)
+    // The variant keeps the deleted base's id as its group, which the library's pickers send.
+    await store.changeRosterTags(userId, { kind: 'add', rosterIds: [base], names: ['GT'] }, now + 3)
+    expect((await store.rosterTags(userId)).tagged).toEqual({ [base]: ['GT'] })
+  })
+
+  it('refuses a tag on a roster the player does not have', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const roster = randomUUID()
+    await store.saveRoster(taggedInput(userId, roster, null, Date.now()))
+    await expect(store.changeRosterTags(userId, { kind: 'add', rosterIds: [randomUUID()], names: ['GT'] }, Date.now())).rejects.toThrow(
+      'That roster is not yours, or was deleted.',
+    )
+    expect((await store.rosterTags(userId)).tagged).toEqual({})
   })
 })

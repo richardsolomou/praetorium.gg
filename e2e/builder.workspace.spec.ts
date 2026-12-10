@@ -20,6 +20,7 @@ import {
   expectVerticalPanOnly,
   openBuilder,
   add,
+  attach,
   closePicker,
 } from './builder.harness'
 
@@ -159,7 +160,7 @@ test('the roster header fits its facts on a desktop, fades whichever end it hide
   )
   await expect(page.getByRole('link', { name: /^Awakened Dynasty/ })).toHaveAttribute(
     'href',
-    '/factions/necrons/rules/mfm-1-6/detachments/awakened-dynasty',
+    '/factions/necrons/detachments/awakened-dynasty',
   )
 })
 
@@ -386,7 +387,7 @@ test('datasheet metadata is searchable in the picker and global search', async (
 
   await page.getByRole('button', { name: 'Search Praetorium' }).click()
   await page.getByRole('combobox').fill('cryptek')
-  await expect(page.getByRole('option', { name: 'Technomancer Necrons Matches Cryptek keyword' })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Chronomancer Necrons Matches Cryptek keyword' })).toBeVisible()
   await page.getByRole('combobox').fill('cryptek staff')
   await expect(page.getByRole('option', { name: 'Technomancer Necrons Matches Cryptek keyword · Staff of light weapon' })).toBeVisible()
   await page.getByRole('combobox').fill('destroyer cult')
@@ -462,6 +463,37 @@ test('the roster workspace preserves picker and read-only state', async ({ page 
   await expect(page.getByLabel('Add a unit')).toBeVisible()
   await expect(page.getByRole('button', { name: /Unit actions for Immortals/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /More models in Immortals/ })).toBeVisible()
+})
+
+test('the compact roster offers card actions for every unit in an attachment', async ({ page }) => {
+  await openBuilder(page)
+  await addUnit(page, 'Immortals')
+  await addUnit(page, 'Overlord')
+  await waitForRosterSave(page, () => attach(page, 'Overlord', 'Immortals'))
+  await page.setViewportSize(PHONE)
+  await page.getByRole('button', { name: 'Roster actions' }).click()
+  const listLayout = page.getByRole('menuitemcheckbox', { name: 'Show as list' })
+  await expect(listLayout).toHaveAttribute('aria-checked', 'false')
+  await listLayout.click()
+  await page.reload()
+
+  const row = page.locator('[data-roster-row="Immortals"]')
+  await expect(row.getByRole('button', { name: /Overlord$/ })).toBeVisible()
+  await row.getByRole('button', { name: 'Unit actions for Immortals' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Duplicate Immortals', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Save attached unit', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Detach Overlord from unit', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Something wrong with Overlord?', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await row.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Duplicate Immortals', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Detach Overlord from unit', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await row.getByRole('button', { name: 'Unit actions for Immortals' }).click()
+  await waitForRosterSave(page, () => page.getByRole('menuitem', { name: 'Delete Overlord', exact: true }).click())
+  await page.reload()
+  await expect(row).toBeVisible()
+  await expect(page.locator('[data-roster-row]').getByRole('button', { name: /Overlord$/ })).toHaveCount(0)
 })
 
 test('adding or deleting a unit keeps the rest of the roster visible while pricing catches up', async ({ page }) => {

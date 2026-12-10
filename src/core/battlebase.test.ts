@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromBattleBaseText } from './battlebase'
+import { fromBattleBaseText, isPraetoriumFamilyText } from './battlebase'
 import { warmindOfficial } from './rosterText.fixtures'
 import { kriegGermanOfficial } from './rosterText.krieg.fixture'
 import { necronsOfficial } from './rosterText.necrons.fixture'
@@ -73,6 +73,33 @@ describe('BattleBase text import', () => {
 
     it('stays unread for the other layouts that try this reader first', () => {
       expect(fromBattleBaseText(cut)).toBeNull()
+    })
+
+    // A list typed by hand under its own section headings is no export, even with its setup optional: read as one, it
+    // has no faction line, and the import fails on an unnamed faction instead of reaching the reader for plain lists.
+    it('leaves a hand-typed list with dashed units to its own reader', () => {
+      const typed = `DÉTACHEMENT
+Pantheon of Woe
+Force de frappe – Take and Hold
+
+PERSONNAGES
+- Lokhust Lord (Seigneur de guerre) – 80 pts
+  - Amélioration : Demanding Leader – 10 pts
+
+BATTLELINE
+- Immortals (10) – 140 pts
+
+AUTRES UNITÉS
+- Tomb Blades (5) – 125 pts
+  - 4 Particle beamers`
+      expect(fromBattleBaseText(typed, { setupOptional: true })).toBeNull()
+    })
+
+    it('keeps reading a headless app paste with a dashed note under a unit', () => {
+      const noted = "CHARACTERS\n\nLokhust Lord (80 Points)\n• 1x Lord's blade\n  - Proxy: spare model – 10 Points"
+      expect(fromBattleBaseText(noted, { setupOptional: true })?.units).toMatchObject([
+        { name: 'Lokhust Lord', points: 80, unread: ['- Proxy: spare model – 10 Points'] },
+      ])
     })
   })
 
@@ -281,6 +308,110 @@ describe('BattleBase text import', () => {
     expect([parsed?.units.flatMap((unit) => unit.unread ?? []), parsed?.units[0]?.attachedToEntry]).toEqual([[], 1])
   })
 
+  describe('an official-app list pasted through an app that writes its bullets as asterisks', () => {
+    // "*" for each top-level bullet, "◦" nested under it, no blank lines, and no brackets or space before a unit's points.
+    const pasted = necronsOfficial
+      .replace(/ \((\d+) Points\)$/gm, '$1 Points')
+      .replace(/^ {5}• /gm, '◦ ')
+      .replace(/^ *• /gm, '* ')
+      .replaceAll('\n\n', '\n')
+
+    // An uncounted "*" line can't be told from a heading the player marked, so the Warlord's is reported, not read.
+    it('reads every model and piece of wargear as the export does, and reports the "*" Warlord line', () => {
+      const parsed = fromBattleBaseText(pasted)
+      expect(parsed).toEqual(fromBattleBaseText(necronsOfficial.replace('• Warlord', '* Warlord')))
+      expect(parsed?.units[0]?.unread).toEqual(['* Warlord'])
+    })
+
+    it.each([
+      ['a heading the player marked under a unit', (list: string) => list.replace('\nCHARACTERS', '\n* Reserves\nCHARACTERS')],
+      ['a marked attached-unit heading', (list: string) => list.replace('Attached Unit 2', '* Attached Unit 2')],
+      ['a marked heading over another', (list: string) => list.replace('Attached Unit 2', '* Reserves\n* Attached Unit 2')],
+      ['a marked heading inside a unit', (list: string) => list.replace(/^\* 1x Unmaker Gauntlet$/m, '* Reserves\n1x Unmaker Gauntlet')],
+    ])('reads %s as a heading, not a bullet', (_, marked) => {
+      const list = pasted.replace('* Warlord\n', '')
+      const parsed = fromBattleBaseText(marked(list))
+      expect(parsed?.units.map(({ warlord, attachedToEntry }) => ({ warlord, attachedToEntry }))).toEqual(
+        fromBattleBaseText(list)?.units.map(({ warlord, attachedToEntry }) => ({ warlord, attachedToEntry })),
+      )
+    })
+
+    it('splits a "*" line only before a counted piece, so no uncounted one is read as the Warlord', () => {
+      const parsed = fromBattleBaseText(
+        pasted.replace('* 6x Lokhust Destroyer\n◦ 6x Close combat weapon\n◦ 6x Gauss cannon', '* 6x Lokhust Destroyer     • Gauss cannon'),
+      )
+      expect(parsed?.units.map((unit) => unit.warlord)).toEqual(fromBattleBaseText(pasted)?.units.map((unit) => unit.warlord))
+    })
+
+    it('keeps a keyword footnote out of the marked unit', () => {
+      const parsed = fromBattleBaseText(
+        pasted
+          .replace('Nekrosor Ammentar195 Points', 'Nekrosor Ammentar195 Points*')
+          .replace('Exported with', '* This Datasheet also has the Battleline keyword\nExported with'),
+      )
+      expect(parsed?.units.at(-1)?.selections.map((selection) => selection.name)).toEqual([
+        'Blade tail and whip coils',
+        'Enmitic disintegrators',
+        'Nullstone Field Generator (Aura)',
+        'Unmaker Gauntlet',
+      ])
+    })
+
+    it("reads a model's first piece of wargear printed on the model's own line, and the deeper pieces after it", () => {
+      const parsed = fromBattleBaseText(
+        exportText.replace(
+          '    • 6x Close combat weapon\n    • 6x Gauss cannon',
+          '    * 6x Lokhust Destroyer     * 6x Gauss cannon\n        * 6x Close combat weapon',
+        ),
+      )
+      expect(parsed?.units[1]?.selections).toEqual([
+        { name: 'Lokhust Destroyer', count: 6 },
+        { name: 'Gauss cannon', count: 6, model: 'Lokhust Destroyer' },
+        { name: 'Close combat weapon', count: 6, model: 'Lokhust Destroyer' },
+      ])
+    })
+
+    // Without a declared Warlord, the one uncounted line is read as the Warlord, so a cut piece must never become one.
+    const noWarlord = exportText.replace('    • Warlord\n', '')
+    it.each([
+      ['after a model on its line', '    * 6x Lokhust Destroyer     * 6x ', undefined],
+      ['alone on its line', '    * 6x Lokhust Destroyer\n    * 1x ', ['• 1x']],
+    ])('appoints no Warlord from a piece cut off after its count %s, and reports a cut line', (_, cut, unread) => {
+      const parsed = fromBattleBaseText(noWarlord.replace('    • 6x Close combat weapon\n    • 6x Gauss cannon', cut))
+      expect(parsed?.units.map((unit) => unit.warlord)).toEqual([false, false])
+      expect(parsed?.units[1]?.unread).toEqual(unread)
+    })
+
+    const cutModel = '* 1x Lokhust Destroyer\n◦ 1x Gauss cannon\n* 5x\n◦ 5x Close combat weapon'
+    const indented = cutModel.replace(/^\*/gm, '    *').replace(/^◦/gm, '        ◦')
+    it.each([
+      ['indented', exportText, indented],
+      ['with no indent at all', exportText.replace(/^ +/gm, ''), cutModel.replaceAll('◦', '*')],
+      ['in a paste marking a footnote', exportText.replace('(170 Points)', '(170 Points)*'), indented],
+    ])('ends the model above a model line cut off after its count, %s', (_, list, cut) => {
+      const parsed = fromBattleBaseText(list.replace(/^ *• 6x Close combat weapon\n *• 6x Gauss cannon/m, cut))
+      expect(parsed?.units[1]?.selections.find((selection) => selection.name === 'Close combat weapon')).toEqual({
+        name: 'Close combat weapon',
+        count: 5,
+      })
+    })
+
+    it('keeps the model over a piece cut off after its count', () => {
+      const parsed = fromBattleBaseText(
+        exportText.replace(
+          '    • 6x Close combat weapon\n    • 6x Gauss cannon',
+          '    • 6x Lokhust Destroyer\n        * 6x\n        * 6x Gauss cannon',
+        ),
+      )
+      expect(parsed?.units[1]?.selections.at(-1)).toEqual({ name: 'Gauss cannon', count: 6, model: 'Lokhust Destroyer' })
+    })
+
+    it('reads no other "*" line as a bullet because of a cut one', () => {
+      const parsed = fromBattleBaseText(noWarlord.replace('    • 6x Gauss cannon', '    * 1x\n    • 6x Gauss cannon\n* Reserves'))
+      expect(parsed?.units.map((unit) => unit.warlord)).toEqual([false, false])
+    })
+  })
+
   it('reads an attachment whose bullet was typed as a full stop', () => {
     const parsed = fromBattleBaseText(necronsOfficial.replace('• Attached as: Leader', '. Attached as: Leader'))
     expect(parsed?.units.flatMap((unit) => unit.unread ?? [])).toEqual([])
@@ -340,6 +471,13 @@ describe('BattleBase text import', () => {
 
     it('reads the Warlord', () => {
       expect(parsed?.units.filter((unit) => unit.warlord).map((unit) => unit.name)).toEqual(['Lord Marshal Dreir'])
+    })
+
+    it('reads the Warlord beside a keyword footnote right under the last unit', () => {
+      const lines = kriegGermanOfficial.split('\n')
+      lines.splice(lines.findLastIndex((line) => /^\s*[•◦]/.test(line)) + 1, 0, '* Diese Datenkarte hat auch das Schlüsselwort Battleline')
+      const footnoted = fromBattleBaseText(lines.join('\n'))
+      expect(footnoted?.units.filter((unit) => unit.warlord).map((unit) => unit.name)).toEqual(['Lord Marshal Dreir'])
     })
 
     it('reads an enhancement under its translated label', () => {
@@ -442,6 +580,168 @@ TOTAL ARMY POINTS: 600pts`
         disposition: 'Purge the Foe',
         limit: 2000,
       })
+    })
+  })
+})
+
+describe("Praetorium's copy in the official app's layout", () => {
+  const copy = `Blood Tithe (920 Points)
+
+Chaos Space Marines
+Veterans of the Long War (2 Detachment Points)
+Force Disposition: Reconnaissance
+Borrowed detachment: Pactbound Zealots
+Strike Force (2,000 Points, budget 1,750)
+
+CHARACTERS
+
+Chaos Lord (90 Points)
+  • Leading: Legionaries
+  • Enhancement: Talisman of Burning Blood
+  • 1x Plasma pistol
+
+Cultist Firebrand (50 Points)
+  • Joining: Chaos Lord
+
+BATTLELINE
+
+Legionaries (180 Points)
+  • Leader: Chaos Lord
+  • Mark of Khorne
+  • 9x Legionary
+     ◦ 9x Boltgun
+
+OTHER DATASHEETS
+
+Daemon Prince (340 Points)
+  • Allegiance: Khorne
+
+ALLIED UNITS
+
+Bloodletters (110 Points)
+  • Allied from: Chaos Daemons
+
+Exported with Praetorium.gg v1.0.0
+`
+
+  it('reads the facts the official app has no line for', () => {
+    expect(fromBattleBaseText(copy)).toMatchObject({
+      detachment: 'Veterans of the Long War',
+      disposition: 'Reconnaissance',
+      borrowedDetachment: 'Pactbound Zealots',
+      limit: 1750,
+      sizeName: 'Strike Force',
+      native: true,
+      units: [
+        { name: 'Chaos Lord', attachedToEntry: 3, selections: [{ name: 'Enhancements: Talisman of Burning Blood' }, {}] },
+        { name: 'Cultist Firebrand', attachedToEntry: 1 },
+        { name: 'Legionaries', selections: [{ name: 'Upgrade: Mark of Khorne', count: 1 }, {}, {}] },
+        { name: 'Daemon Prince', allegiance: 'Khorne' },
+        { name: 'Bloodletters', alliedFaction: 'Chaos Daemons' },
+      ],
+    })
+  })
+
+  it('joins each unit a host names as its Leader or Support, and keeps a colon in an upgrade', () => {
+    const joined = fromBattleBaseText(`Escort (300 Points)
+
+Necrons
+No detachment
+Strike Force (2,000 Points)
+
+CHARACTERS
+
+Overlord (85 Points)
+
+Cryptek (70 Points)
+
+Plasmancer (55 Points)
+  • Supporting: Immortals
+
+OTHER DATASHEETS
+
+Immortals (100 Points)
+  • Leader: Overlord
+  • Support: Cryptek
+  • Sigil: Eternal Dynasty
+
+Exported with Praetorium.gg vtest
+`)
+    expect(joined?.units.map((unit) => [unit.name, unit.attachedToEntry, unit.leader ?? null])).toEqual([
+      ['Overlord', 4, null],
+      ['Cryptek', 4, null],
+      ['Plasmancer', 4, null],
+      ['Immortals', undefined, null],
+    ])
+    expect(joined?.units[3]?.selections).toMatchObject([{ name: 'Upgrade: Sigil: Eternal Dynasty', count: 1 }])
+  })
+
+  it('leaves the copies Praetorium wrote before it, with the same footer, to the readers of their layouts', () => {
+    expect(isPraetoriumFamilyText(`${copy}Ruleset: chaos-space-marines\n`)).toBe(false)
+    expect(isPraetoriumFamilyText(copy.replaceAll('  • ', '    • '))).toBe(false)
+    expect(isPraetoriumFamilyText(`+++\n+ FACTION KEYWORD: Chaos Space Marines\n+++\n\nExported with Praetorium.gg v1.0.0\n`)).toBe(false)
+    expect(isPraetoriumFamilyText(`Lord (150 Points)\n${'─'.repeat(30)}\nFaction: Necrons\n\nExported with Praetorium.gg v1.0.0\n`)).toBe(
+      false,
+    )
+  })
+
+  it("keeps an earlier copy's numbered entries when its bullets were pasted de-indented", () => {
+    const earlier = fromBattleBaseText(`Escort (285 Points)
+
+Necrons
+No detachment
+Strike Force (2,000 Points)
+
+CHARACTERS
+
+Overlord (85 Points)
+  • Leading: Immortals
+  • Roster entry: 3
+  • Attached to entry: 2
+
+BATTLELINE
+
+Immortals (100 Points)
+  • Roster entry: 1
+
+Immortals (100 Points)
+  • Roster entry: 2
+
+Exported with Praetorium.gg v0.200.0
+`)
+    const [leader, , second] = earlier?.units ?? []
+    expect(earlier?.units.find((unit) => unit.entry === leader?.attachedToEntry)).toBe(second)
+  })
+
+  it('reads a copy saved with Windows line endings, or titled like a setup line or a rule', () => {
+    expect(fromBattleBaseText(copy.replaceAll('\n', '\r\n'))).toMatchObject({ borrowedDetachment: 'Pactbound Zealots', native: true })
+    expect(isPraetoriumFamilyText(copy.replace('Blood Tithe', '+ Blood Tithe'))).toBe(true)
+    expect(isPraetoriumFamilyText(copy.replace('Blood Tithe', '─ Blood Tithe'))).toBe(true)
+    expect(fromBattleBaseText(copy.replace('Blood Tithe', 'Codex: Borrowed detachment: Blood Tithe'))).toMatchObject({
+      name: 'Codex: Borrowed detachment: Blood Tithe',
+      borrowedDetachment: 'Pactbound Zealots',
+      native: true,
+    })
+  })
+
+  it('keeps the setup of a list with no units, though its Detachments outnumber its other priced lines', () => {
+    const empty = `Waiting room (0 Points)
+
+World Eaters
+Berzerker Warband (2 Detachment Points)
+Brazen Engines (1 Detachment Point)
+Butchers of Khorne (1 Detachment Point)
+Force Disposition: Purge the Foe
+Incursion (1,000 Points)
+
+Exported with Praetorium.gg vtest
+`
+    expect(fromBattleBaseText(empty)).toMatchObject({
+      faction: 'World Eaters',
+      detachment: 'Berzerker Warband, Brazen Engines, Butchers of Khorne',
+      disposition: 'Purge the Foe',
+      limit: 1000,
+      units: [],
     })
   })
 })

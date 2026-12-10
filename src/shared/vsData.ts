@@ -96,6 +96,13 @@ const awardSchema = z.object({
 })
 const capSchema = orUnresolved(z.object({ perRound: z.number().int().optional(), perBattle: z.number().int().optional() }))
 const memberSchema = z.object({ id: z.string(), name: z.string(), aliases: z.array(z.string()).default([]) })
+const objectivePlayers = z.array(z.enum(['attacker', 'defender']))
+export const vsDataObjectiveSetupSchema = z.object({
+  home: objectivePlayers,
+  expansion: objectivePlayers,
+  central: z.number().int().nonnegative(),
+  source: vsDataSourceSchema,
+})
 
 const actionSchema = memberSchema.extend({
   card: z.string(),
@@ -114,7 +121,10 @@ export const vsDataMissionPackSchema = z.object({
   caps: z.object({ primary: capSchema, secondary: capSchema, fixedSecondaryPerCard: capSchema }),
   dispositions: z.array(memberSchema),
   deployments: z.array(memberSchema),
-  layouts: z.array(memberSchema.extend({ deployments: z.array(z.string()) })),
+  hasObjectiveSetups: z.literal(true).optional(),
+  layouts: z.array(
+    memberSchema.extend({ deployments: z.array(z.string()), objectiveSetup: vsDataObjectiveSetupSchema.optional().catch(undefined) }),
+  ),
   primaries: z.array(
     memberSchema.extend({
       pairings: z
@@ -229,11 +239,13 @@ export const isUnresolved = (value: unknown): value is { unresolved: string } =>
   Boolean(value && typeof value === 'object' && 'unresolved' in value)
 const countedSchema = z.array(z.tuple([z.string(), z.number().int()]))
 
+// A named flying base comes first: a union takes its first match and drops unknown keys, so a flying base with VS
+// Data's own `diameter` would otherwise read as a plain round base.
 const plainBaseSchema = z.union([
   z.enum(['hull', 'unique']),
+  z.object({ flyingBase: z.enum(['large', 'small']), diameter: z.number().optional() }),
   z.object({ diameter: z.number(), approximate: z.literal(true).optional(), flying: z.literal(true).optional() }),
   z.object({ length: z.number(), width: z.number(), approximate: z.literal(true).optional(), flying: z.literal(true).optional() }),
-  z.object({ flyingBase: z.enum(['large', 'small']) }),
 ])
 const singleBaseSchema = z.union([plainBaseSchema, z.object({ alternatives: z.array(plainBaseSchema).min(1) })])
 /**
@@ -413,8 +425,9 @@ export const vsDataSummariesSchema = z.object({
   dataBuild: z.number().int().optional(),
   entries: z.record(z.string(), z.array(z.string())),
   /**
-   * The record a retired record's key, id or alias reads as, where VS Data names exactly one successor, for summary
-   * lookups alone; never an entry, so effects, card joins and the offline bundle don't take it.
+   * The record a retired record's key, id or alias reads as, where VS Data names exactly one successor; never an entry.
+   * Summary lookups read it, and a retired record's `bsdata.*` alias makes its BSData profile the successor ability
+   * (`bsdataRecords`), so the datasheet that still prints Grand Strategist shows and joins Tactical Leader.
    */
   redirects: z.record(z.string(), z.string()).optional(),
   attributions: z.array(vsDataAttributionSchema).default([]),
@@ -493,15 +506,24 @@ export function vsDataIndex(entries: Readonly<Record<string, readonly string[]>>
 /** `bySheet` holds a pair frozen as having no record as null, which the id's alias must not stand in for. */
 export type BsdataRecords = { byId: Readonly<Record<string, string>>; bySheet: Readonly<Record<string, string | null>> }
 
-/** A rules version's `BsdataRecords`: its release's identity entries and the frozen map, read as `idsIn` reads one. */
+/**
+ * A rules version's `BsdataRecords`: its release's identity entries and the frozen map, read as `idsIn` reads one. A
+ * BSData profile whose ability the release retires into exactly one successor (`redirects`) is that successor, as an
+ * erratum replacing Imotekh's Grand Strategist with Tactical Leader leaves BSData's profile aliased on the retired record.
+ */
 export function bsdataRecords(
   entries: Readonly<Record<string, readonly string[]>>,
   frozen: Readonly<Record<string, string | null>>,
   edition: string | null,
+  redirects: Readonly<Record<string, string>> = {},
 ): BsdataRecords {
   const byId: Record<string, string> = {}
+  const idOf = (alias: string) => alias.slice('bsdata.'.length).replaceAll('.', '-')
   for (const [key, aliases] of Object.entries(entries))
-    for (const alias of aliases) if (alias.startsWith('bsdata.')) byId[alias.slice('bsdata.'.length).replaceAll('.', '-')] = key
+    for (const alias of aliases) if (alias.startsWith('bsdata.')) byId[idOf(alias)] = key
+  // Compaction never redirects a name an active record holds, so a successor never displaces a current alias.
+  for (const [alias, key] of Object.entries(redirects))
+    if (alias.startsWith('bsdata.') && key.startsWith('ability:')) byId[idOf(alias)] ??= key
   return { byId, bySheet: Object.fromEntries(idsIn(frozen, edition)) }
 }
 

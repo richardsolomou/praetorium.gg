@@ -24,7 +24,8 @@ export type TerrainGeometry = {
     name: string
     points: Point[]
     markers: { label: string; position: Point }[]
-    objective: { position: Point; group: string | null } | null
+    /** The layout may classify an objective as central independently of whether it shares a marker. */
+    objective: { position: Point; group: string | null; central?: boolean } | null
     /** Footprints sharing a group form one terrain area; null when the footprint is a terrain area on its own. */
     group: string | null
     measurements: { from: Point; to: Point; approximate?: boolean }[]
@@ -48,6 +49,12 @@ export type Deployment = {
   objectives: Point[]
 }
 
+export type ObjectivePlayer = 'attacker' | 'defender'
+export type MissionObjective = { id: string; position: Point } & (
+  | { type: 'home' | 'expansion'; player: ObjectivePlayer }
+  | { type: 'central' }
+)
+
 export type TerrainLayout = {
   id: string
   name: string
@@ -57,6 +64,9 @@ export type TerrainLayout = {
   deploymentId: string | null
   pieces: TerrainPiece[]
   geometry: TerrainGeometry | null
+  /** Confirmed scoring markers for this layout. Null means its setup could not be verified. */
+  objectives?: MissionObjective[] | null
+  objectiveSource?: { title: string; page?: string; url?: string }
   publisherObjectiveUrl?: string
   publisherTerrainUrl?: string
   publisherUrl?: string

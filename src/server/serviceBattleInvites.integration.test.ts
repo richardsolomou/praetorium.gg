@@ -1,0 +1,206 @@
+import { randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Command } from '../core/battle'
+import { builtRoster } from '../core/battle.fixtures'
+import { scoringMoment } from '../core/scoringDraft'
+import { user } from '../db/authSchema'
+import { freshDatabase } from '../db/testDatabase'
+import { AccountRepository } from './accountRepository'
+import { ProductOperator } from './productOperator'
+import { ProductRepository } from './productRepository'
+import { PraetoriumService } from './service'
+import { foldHistory } from './services/battleHistory'
+
+/** The status and words of a refusal the service throws as a `Response`. */
+const refusal = (pending: Promise<unknown>) =>
+  pending.then(
+    () => null,
+    async (thrown: Response) => ({ status: thrown.status, text: await thrown.text() }),
+  )
+
+describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', () => {
+  let fresh: Awaited<ReturnType<typeof freshDatabase>>
+  beforeAll(async () => {
+    fresh = await freshDatabase()
+  })
+  afterAll(() => fresh?.close())
+
+  /** Alice's 2000-point draft for two, with Bob, Carol and Dan holding accounts and Alice's accepted `friends` among them. */
+  async function aliceDraft({ friends = ['Bob', 'Dan'] } = {}) {
+    const operator = new ProductOperator(fresh.database)
+    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
+    const notices: unknown[] = []
+    const service = new PraetoriumService(
+      repository,
+      () => Date.now(),
+      () => 0,
+      { notify: (sent: readonly unknown[]) => void notices.push(...sent) },
+    )
+    const ids = { Alice: randomUUID(), Bob: randomUUID(), Carol: randomUUID(), Dan: randomUUID() }
+    const now = new Date()
+    await fresh.database.insert(user).values(
+      Object.entries(ids).map(([name, id]) => ({
+        id,
+        name,
+        email: `${id}@example.com`,
+        emailVerified: true,
+        image: name === 'Alice' ? 'alice.png' : null,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    )
+    for (const name of friends) {
+      await operator.requestFriend(ids.Alice, ids[name as keyof typeof ids], Date.now())
+      await operator.acceptFriend(ids.Alice, ids[name as keyof typeof ids], Date.now())
+    }
+    const configure: Command = {
+      kind: 'configure-battle',
+      limit: 2000,
+      missionPackId: null,
+      terrainLayoutId: null,
+      twistId: null,
+      teamBattle: false,
+      playerCount: 2,
+      places: [1, 1],
+      clockLimitMinutes: null,
+    }
+    const { battle } = await operator.createBattle({
+      id: randomUUID(),
+      token: randomUUID(),
+      userId: ids.Alice,
+      draft: true,
+      initialCommands: [configure],
+      now: Date.now(),
+    })
+    const send = async (by: string, command: Command) => {
+      const { log } = await operator.battleForOperator(battle.id)
+      const { result } = await operator.submit({ battleId: battle.id, userId: by, expectedSeq: log.length, command, now: Date.now() })
+      expect(result.outcome).toBe('appended')
+    }
+    /** Alice and Bob choose their armies and Alice begins. */
+    const begin = async () => {
+      await send(ids.Alice, builtRoster('Necrons', ['Warriors']))
+      await send(ids.Bob, builtRoster('Orks', ['Boyz']))
+      await send(ids.Alice, { kind: 'begin-battle', firstPlayerId: ids.Alice })
+    }
+    return { service, operator, repository, notices, ids, battleId: battle.id, token: battle.token, send, begin }
+  }
+
+  it('shows a stranger the table a link joins, then seats them on the side they chose', async () => {
+    const { service, ids, battleId, token } = await aliceDraft()
+    const { invite } = await service.shareBattle(token, ids.Alice)
+    expect(await service.battleInvitation(invite, ids.Bob)).toEqual({
+      token: null,
+      hostName: 'Alice',
+      sides: [[{ name: 'Alice', image: 'alice.png', colour: null, army: null }], []],
+      limit: 2000,
+      armyPoints: 2000,
+      open: [0, 1],
+      started: false,
+    })
+    expect(await service.joinBattle(invite, ids.Bob, 1)).toEqual({ battleId, token, joined: true })
+    expect(await service.battleInvitation(invite, ids.Bob)).toMatchObject({
+      token,
+      sides: [[{ name: 'Alice' }], [{ name: 'Bob', army: null }]],
+      open: [0, 0],
+    })
+    // Opening the link again answers with the battle, so a second tap is no new join.
+    expect(await service.joinBattle(invite, ids.Bob, 1)).toEqual({ battleId, token, joined: false })
+  })
+
+  it('names each chosen army with its points', async () => {
+    const { service, ids, token, send } = await aliceDraft()
+    const { invite } = await service.shareBattle(token, ids.Alice)
+    await send(ids.Alice, builtRoster('Necrons', ['Warriors', 'Overlord']))
+    await service.joinBattle(invite, ids.Bob, 1)
+    expect(await service.battleInvitation(invite, null)).toMatchObject({
+      sides: [[{ name: 'Alice', army: { name: 'Necrons', points: 200 } }], [{ name: 'Bob', army: null }]],
+    })
+  })
+
+  it('refuses a link that no longer joins and a place already taken, in words the player can act on', async () => {
+    const { service, ids, token } = await aliceDraft()
+    const { invite } = await service.shareBattle(token, ids.Alice)
+    expect(await service.battleInvitation(randomUUID(), ids.Bob)).toBeNull()
+    expect(await refusal(service.joinBattle(randomUUID(), ids.Bob, 1))).toEqual({ status: 404, text: 'this link no longer joins a battle' })
+    expect(await refusal(service.joinBattle(invite, ids.Bob, 0))).toEqual({ status: 409, text: 'everyone has already joined this battle' })
+    await service.joinBattle(invite, ids.Bob, 1)
+    expect(await refusal(service.joinBattle(invite, ids.Carol, 1))).toEqual({
+      status: 409,
+      text: 'everyone has already joined this battle',
+    })
+  })
+
+  it('shows a link shared after the battle began as started, and joins nobody through it', async () => {
+    const { service, ids, token, begin } = await aliceDraft()
+    await service.joinBattle((await service.shareBattle(token, ids.Alice)).invite, ids.Bob, 1)
+    await begin()
+    // Choosing the last army retired the first link, so this is a new one.
+    const { invite } = await service.shareBattle(token, ids.Alice)
+    expect(await service.battleInvitation(invite, ids.Carol)).toMatchObject({ token: null, open: [0, 0], started: true })
+    expect(await refusal(service.joinBattle(invite, ids.Carol, 1))).toEqual({ status: 409, text: 'this battle has already started' })
+  })
+
+  it('sends a friend the battle’s link and lists them as invited until they join', async () => {
+    const { service, operator, notices, ids, token } = await aliceDraft()
+    const { invite } = await service.inviteToBattle(token, ids.Alice, ids.Bob)
+    expect(notices).toEqual([
+      { kind: 'battle-created', actorId: ids.Alice, recipientIds: [ids.Bob], battleToken: token, sealedEvent: false, invite },
+    ])
+    // The link a friend gets is the battle's one link, not a second one.
+    expect((await service.inviteToBattle(token, ids.Alice, ids.Dan)).invite).toBe(invite)
+    expect((await service.shareBattle(token, ids.Alice)).invite).toBe(invite)
+    // An invited account deleted since keeps its invitation row but leaves the list.
+    await operator.deleteUserData(ids.Dan)
+    await fresh.database.delete(user).where(eq(user.id, ids.Dan))
+    expect(await service.battleDraft(token, ids.Alice)).toEqual({
+      draft: true,
+      invite: { invite, invited: [{ id: ids.Bob, name: 'Bob' }] },
+    })
+    // Only a seated player sees the link and who it went to.
+    expect(await service.battleDraft(token, ids.Carol)).toEqual({ draft: true, invite: null })
+    expect(await service.battleDraft(token, null)).toEqual({ draft: true, invite: null })
+    await service.joinBattle(invite, ids.Bob, 1)
+    // Bob has no army yet, so the battle stays a draft and keeps its link.
+    expect(await service.battleDraft(token, ids.Alice)).toEqual({ draft: true, invite: { invite, invited: [] } })
+    expect(await refusal(service.battleDraft(randomUUID(), ids.Alice))).toEqual({ status: 404, text: 'no such battle' })
+  })
+
+  it('invites only a friend who is not at the table yet, and only from a seat in the battle', async () => {
+    const { service, operator, notices, ids, token } = await aliceDraft({ friends: ['Bob'] })
+    await operator.requestFriend(ids.Alice, ids.Carol, Date.now())
+    const refused = (by: string, friend: string, at = token) => refusal(service.inviteToBattle(at, by, friend))
+    expect(await refused(ids.Alice, ids.Carol)).toEqual({ status: 403, text: 'invite one of your friends' })
+    expect(await refused(ids.Bob, ids.Alice)).toEqual({ status: 403, text: 'you are not in this battle' })
+    expect(await refused(ids.Alice, ids.Bob, randomUUID())).toEqual({ status: 404, text: 'no such battle' })
+    await service.joinBattle((await service.shareBattle(token, ids.Alice)).invite, ids.Bob, 1)
+    expect(await refused(ids.Alice, ids.Bob)).toEqual({ status: 409, text: 'they are already in this battle' })
+    expect(notices).toEqual([])
+  })
+
+  it('stops a link joining once a seated player stops sharing it, and lets nobody else stop it', async () => {
+    const { service, ids, battleId, token } = await aliceDraft()
+    const { invite } = await service.shareBattle(token, ids.Alice)
+    expect(await refusal(service.stopSharingBattle(token, ids.Bob))).toEqual({ status: 403, text: 'you are not in this battle' })
+    expect(await service.battleInvitation(invite, ids.Bob)).toMatchObject({ open: [0, 1] })
+    expect(await service.stopSharingBattle(token, ids.Alice)).toEqual({ battleId })
+    expect(await service.battleInvitation(invite, ids.Bob)).toBeNull()
+    expect(await refusal(service.joinBattle(invite, ids.Bob, 1))).toEqual({ status: 404, text: 'this link no longer joins a battle' })
+    expect(await service.battleDraft(token, ids.Alice)).toEqual({ draft: true, invite: null })
+  })
+
+  it('keeps a seated player’s unconfirmed scoring answers for the table, and refuses anyone else', async () => {
+    const { service, repository, ids, token, begin } = await aliceDraft()
+    await service.joinBattle((await service.shareBattle(token, ids.Alice)).invite, ids.Bob, 1)
+    await begin()
+    const moment = scoringMoment(foldHistory((await repository.battleHistoryByToken(token))!))!
+    const draft = { moment, playerId: ids.Alice, answers: { 'card-1': [1] } }
+    expect(await service.saveScoringDraft(token, ids.Alice, draft)).toEqual({ outcome: 'saved', updatedAt: expect.any(Number) })
+    expect(await service.scoringDrafts(token, ids.Bob)).toEqual([{ ...draft, updatedAt: expect.any(Number) }])
+    const outsider = { ...draft, playerId: ids.Carol }
+    expect(await refusal(service.saveScoringDraft(token, ids.Carol, outsider))).toEqual({ status: 403, text: 'you are not in this battle' })
+    expect(await refusal(service.scoringDrafts(token, ids.Carol))).toEqual({ status: 403, text: 'you are not in this battle' })
+    expect(await refusal(service.scoringDrafts(randomUUID(), ids.Alice))).toEqual({ status: 404, text: 'no such battle' })
+  })
+})

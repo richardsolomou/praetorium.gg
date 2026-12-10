@@ -7,7 +7,7 @@ import { ModelCard } from './ModelCard'
 import { EitherChoice, WargearRow } from './LoadoutControls'
 import { WeaponSummary } from '../../../components/DatasheetProfiles'
 import type { Datasheet } from '../../../../contracts/catalogue'
-import { loadoutDatasheetsQuery } from '../../../queries'
+import { combatantDatasheetQuery, loadoutDatasheetsQuery } from '../../../queries'
 import type { LoadoutUnit } from './loadoutModel'
 import type { loadoutDatasheets } from '../../../../server/functions'
 import { datasheetFixture } from '../../../../core/datasheet.fixtures'
@@ -33,7 +33,6 @@ function loadoutMarkup(
       selected: { ...sheet, detachments: [], attribution: null },
       available: { ...sheet, detachments: [], attribution: null },
       carriers: [],
-      datacardJoin: 'missing',
     }
     queryClient.setQueryData(loadoutDatasheetsQuery('catalogue', unit.entryId, [], picks, 0).queryKey, data)
   }
@@ -369,4 +368,113 @@ it('counts a carried weapon once when it has alternate profiles', () => {
     }),
   )
   expect(markup).toContain('<span class="readout text-faint">2</span>')
+})
+
+it("reads an allied unit's battle choices with its list's book, as the simulator reads the list", () => {
+  // An ally is read with its own book, and the list's names the Detachments and rules its choices come from.
+  const queryClient = new QueryClient()
+  const unit: LoadoutUnit = {
+    entryId: 'ally',
+    name: 'Ally',
+    points: 60,
+    size: { min: 1, max: 1, models: 1, resizable: false },
+    toggles: [],
+    models: [],
+    choices: [],
+  }
+  const picks = [{ entryId: 'ally', catalogueId: 'ally-book' }]
+  const sheet = datasheetFixture({ id: 'ally', slug: 'ally', name: 'Ally', points: 60, profiles: [] })
+  const sheets: NonNullable<Awaited<ReturnType<typeof loadoutDatasheets>>> = {
+    selected: { ...sheet, detachments: [], attribution: null },
+    available: { ...sheet, detachments: [], attribution: null },
+    carriers: [],
+  }
+  queryClient.setQueryData(loadoutDatasheetsQuery('ally-book', 'ally', [], picks, 0, undefined, false, 'list-book').queryKey, sheets)
+  const stances = {
+    id: 'army:stances',
+    name: 'Battle Stances',
+    source: 'Army rule',
+    scope: 'unit',
+    description:
+      'At the start of the battle round, you can select one of the Battle Stances below. Until the end of the battle round, that Battle Stance is active for your army, and all units from your army that have the Battle Stances ability gain the relevant abilities shown below.\n\n### HOLD STANCE\n\n■ Ranged weapons equipped by models in this unit have the **[HEAVY]** ability.\n\n### ADVANCE STANCE\n\n■ Ranged weapons equipped by models in this unit have the **[ASSAULT]** ability.',
+  }
+  queryClient.setQueryData(combatantDatasheetQuery('list-book', 'ally', [], picks, 0).queryKey, {
+    rules: [stances],
+    battleChoiceAllowances: [],
+  } as never)
+  const markup = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(Loadout, {
+        catalogueId: 'ally-book',
+        listCatalogueId: 'list-book',
+        battleChoices: 'roster:list',
+        unit,
+        detachmentIds: [],
+        picks,
+        pickIndex: 0,
+        onChoose: () => undefined,
+        onSpread: () => undefined,
+      }),
+    ),
+  )
+  expect([markup.includes('aria-label="In battle"'), markup.includes('Battle Stances')]).toEqual([true, true])
+})
+
+describe('a pick no catalogue datasheet stands for', () => {
+  const unit: LoadoutUnit = {
+    entryId: 'vs:armiger',
+    name: 'Armiger',
+    points: 140,
+    size: { min: 1, max: 1, models: 1, resizable: false },
+    toggles: [],
+    models: [],
+    choices: [],
+  }
+  const picks = [{ entryId: unit.entryId, catalogueId: 'ally-book' }]
+  const markup = (queryClient: QueryClient) =>
+    renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(Loadout, {
+          catalogueId: 'ally-book',
+          listCatalogueId: 'list-book',
+          unit,
+          detachmentIds: [],
+          picks,
+          pickIndex: 0,
+          onChoose: () => undefined,
+          onSpread: () => undefined,
+          unavailable: createElement('p', null, 'No loadout read'),
+        }),
+      ),
+    )
+
+  it('asks for its loadout rather than standing in for it before any answer', () => {
+    const shown = markup(new QueryClient())
+    expect([shown.includes('aria-label="Loading loadout"'), shown.includes('No loadout read')]).toEqual([true, false])
+  })
+
+  it('shows the loadout read from its VS build, with its own book and its list’s', () => {
+    const queryClient = new QueryClient()
+    const sheet = datasheetFixture({
+      id: unit.entryId,
+      slug: '',
+      name: unit.name,
+      points: null,
+      profiles: [{ id: 'cannon', name: 'Test Cannon', type: 'Ranged Weapons', count: 1, values: [{ name: 'A', value: '2' }] }],
+    })
+    const sheets: NonNullable<Awaited<ReturnType<typeof loadoutDatasheets>>> = {
+      selected: { ...sheet, detachments: [], attribution: null },
+      available: { ...sheet, detachments: [], attribution: null },
+      carriers: [],
+    }
+    queryClient.setQueryData(
+      loadoutDatasheetsQuery('ally-book', unit.entryId, [], picks, 0, undefined, false, 'list-book').queryKey,
+      sheets,
+    )
+    expect(markup(queryClient)).toContain('aria-label="Test Cannon"')
+  })
 })

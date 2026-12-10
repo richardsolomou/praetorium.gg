@@ -10,7 +10,7 @@ import type * as Server from '../../server/functions'
 import * as server from '../../server/functions'
 import { battleWorkspace } from '../../server/functions/offline'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
-import type { LocalState } from '../../contracts/localState'
+import { holdsBattleWork, type LocalState } from '../../contracts/localState'
 import { commandSchema } from '../../core/commands'
 import { createBattleSchema, rosterContentSchema, submitSchema } from '../../contracts/schemas'
 import { appendLocalCommand, resolveLocalDraw, localBattleState } from '../../core/offlineBattle'
@@ -25,6 +25,7 @@ import { rosterUseError } from '../../core/rosterLegality'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
 import type { LoadedRules } from '../../shared/rules'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
+import { withFrozenCpGains } from '../../shared/abilityCpGains'
 import {
   hydrateAuthoritativeAwards,
   resolvedMissionForSide,
@@ -189,6 +190,8 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   if (!local) throw new OfflineRefusal('Connect to download the rules before playing offline.')
   const { rules, revision } = local
   let command = submitSchema.parse(args.data).command
+  // Only the server builds an army from its faction alone, checking who sends it first.
+  if (command.kind === 'attach-army-only') throw new OfflineRefusal('Connect to field an army from its faction and detachment.')
   let capturedRoster: LocalRoster | undefined
   if (command.kind === 'attach-saved-roster' || (command.kind === 'attach-roster' && command.roster.built)) {
     const id = command.kind === 'attach-saved-roster' ? command.rosterId : command.roster.id
@@ -220,7 +223,9 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
         capturedRoster.picks.map((pick) => pick.entryId),
       ),
     )
-    const roster = forPlayer ? rosterWithoutUnitNotes(fielded) : fielded
+    // The service freezes them again as it syncs; frozen here too, the device's own fold offers them while offline.
+    const withGains = withFrozenCpGains(fielded, catalogue)
+    const roster = forPlayer ? rosterWithoutUnitNotes(withGains) : withGains
     command =
       command.kind === 'attach-saved-roster'
         ? { kind: 'attach-roster', roster, prep: null, painted: true, ...(command.playerId ? { playerId: command.playerId } : {}) }
@@ -477,6 +482,17 @@ export async function createSealedEventBattle(
     args.data.allyId,
     args.data.secondOpponentId,
   )
+  // Each sealed list freezes its typed CP gains on this device where it holds the list's army data, as the service does
+  // when the battle syncs, so the device's own fold offers them meanwhile.
+  const initialCommands = await Promise.all(
+    prepared.initialCommands.map(async (command) => {
+      const construction =
+        command.kind === 'attach-roster' && command.roster.built && (await localConstruction(command.roster.built.catalogueId))
+      return construction && command.kind === 'attach-roster'
+        ? { ...command, roster: withFrozenCpGains(command.roster, construction.catalogue) }
+        : command
+    }),
+  )
   const ids = [owner.id, ...prepared.allyIds, ...prepared.opponentIds]
   const players = ids.map((id) => {
     const entry = entries.find((candidate) => candidate.userId === id)!
@@ -488,7 +504,7 @@ export async function createSealedEventBattle(
     players,
     serverSeq: 0,
     serverNow: now,
-    log: prepared.initialCommands.map((command, index) => ({ seq: index + 1, command, at: now, by: owner.id })),
+    log: initialCommands.map((command, index) => ({ seq: index + 1, command, at: now, by: owner.id })),
   }
   await queueLocal('createSealedEventBattle', { input: args.data, identifiers }, `battle:${identifiers.battleToken}`, {
     data: workspace,
@@ -496,6 +512,28 @@ export async function createSealedEventBattle(
     owner: owner.id,
   })
   return { token: identifiers.battleToken }
+}
+
+/** When the service last found a feed's period too large to count, by account, feed and period. */
+const uncounted = new Map<string, number>()
+const UNCOUNTED_MS = 60_000
+
+/**
+ * Counts come only from the service, which knows nothing this device has not synced, so with battle work still waiting
+ * the answer is null and the bar shows no numbers rather than refuse a value the device's own battles would find.
+ * Whether a feed is too large to count depends on its period alone, so once it is, other filters in that period skip
+ * the walk for a minute.
+ */
+export async function battleFeedCounts(args: Parameters<typeof server.battleFeedCounts>[0]): ReturnType<typeof server.battleFeedCounts> {
+  if (holdsBattleWork(await localEngine()?.storage.read())) return null
+  const { period, from, to } = args.data.filter ?? {}
+  const walk = JSON.stringify([localOwner()?.id ?? null, args.data.feed, period ?? null, from ?? null, to ?? null])
+  if (Date.now() - (uncounted.get(walk) ?? -Infinity) < UNCOUNTED_MS) return null
+  const counts = await server.battleFeedCounts(args)
+  for (const [key, at] of uncounted) if (Date.now() - at >= UNCOUNTED_MS) uncounted.delete(key)
+  if (counts) uncounted.delete(walk)
+  else uncounted.set(walk, Date.now())
+  return counts
 }
 
 export async function myBattles(args: Parameters<typeof server.myBattles>[0]): ReturnType<typeof server.myBattles> {

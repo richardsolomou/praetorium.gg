@@ -52,6 +52,12 @@ export const builtRoster = (name: string, units: string[], each: { models?: numb
   },
 })
 
+/** A faction-only army as `factionOnlyArmy` fields it: a built list with no saved ID and no units, its text the header alone. */
+export const factionOnly = (name: string): Extract<Command, { kind: 'attach-roster' }> => {
+  const army = builtRoster(name, []) as Extract<Command, { kind: 'attach-roster' }>
+  return { ...army, roster: { ...army.roster, text: '0 / 2000 pts\nPrimary detachment: Flyblown Host (1 DP)\n' } }
+}
+
 /**
  * A bodyguard unit and the character who joined it, which the game plays as one unit.
  *

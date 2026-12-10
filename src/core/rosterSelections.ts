@@ -21,6 +21,11 @@ export function unavailableRosterSelections(
     toggles: readonly { key: string }[]
   }[],
   resolveOption?: (pickIndex: number, key: string, optionId: string) => { key: string; optionId: string } | null,
+  /**
+   * Whether the unit fields a saved choice's option where the choice put it, though it no longer offers the choice: a
+   * group left with one option it must take, as the Thunderhawk's Hellstrike missile battery, is no choice to make.
+   */
+  fielded?: (pickIndex: number, key: string, optionId: string) => boolean,
 ): UnavailableSelection[] {
   const byKey = new Map(units.map((unit) => [unit.key, unit]))
   return picks.flatMap((pick, pickIndex) => {
@@ -42,7 +47,9 @@ export function unavailableRosterSelections(
     const applied = <V>(entries: Record<string, V> | undefined) =>
       Object.entries(entries ?? {}).filter(([key]) => !rememberedUnderAnotherOption(key, unit.choices))
     return [
-      ...applied(pick.choices).flatMap(([key, id]) => (id === '' || hasOption(key, id) ? [] : [problem('choice', key, id)])),
+      ...applied(pick.choices).flatMap(([key, id]) =>
+        id === '' || hasOption(key, id) || (!choices.has(key) && fielded?.(pickIndex, key, id)) ? [] : [problem('choice', key, id)],
+      ),
       ...applied(pick.spreads).flatMap(([key, counts]) =>
         Object.entries(counts).flatMap(([id, count]) => (count === 0 || hasOption(key, id) ? [] : [problem('spread', key, id)])),
       ),

@@ -20,7 +20,7 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { same } from '../src/shared/vsDataModelNames'
-import { ARTICLE, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src/shared/wargearSpellings'
+import { ARTICLE, vsKnownWargear, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src/shared/wargearSpellings'
 import { pricedModelCount } from '../src/shared/importedVsPicks'
 import { wargearKey } from '../src/core/wargearNames'
 
@@ -78,7 +78,7 @@ function factsOf(unit: Priced, vsKeys: ReadonlySet<string>, vs: boolean, unitId:
   }
   const wargear = new Map<string, number>()
   for (const piece of unit.wargear) {
-    const key = vs ? wargearKey(piece.name).replace(ARTICLE, '') : vsSpelling(piece.name, vsKeys)
+    const key = vs ? wargearKey(piece.name).replace(ARTICLE, '') : vsSpelling(piece.name, vsKeys, unitId)
     wargear.set(key, (wargear.get(key) ?? 0) + piece.count)
   }
   if (!vs) {
@@ -149,7 +149,9 @@ for (const [entryId, entry] of Object.entries(map).slice(0, values.limit ? Numbe
     continue
   }
   datasheets++
-  const vsKeys = new Set(definitions.all('wargear').map((wargear) => wargearKey(wargear.name).replace(ARTICLE, '')))
+  // The unit's own VS Data wargear, as the other readers spell against: another unit's item of BSData's name, as a Command
+  // Squad's Astartes shield, would keep a Decimus Kill Team's from reading as its storm shield.
+  const vsKeys = vsKnownWargear(definitions, unitId)
   const bsFacts = factsOf(bsdataDefault, vsKeys, false, unitId)
 
   const first = vsFirstFielding(definitions, unitId)

@@ -1,19 +1,35 @@
 {
-  "mfm-1-6": {
-    "stratagem": 1203,
-    "enhancement": 817,
+  "mfm-1-7": {
+    "stratagem": 1200,
+    "enhancement": 815,
     "army rule": 43,
     "detachment rule": 272,
-    "unit ability": 2137,
+    "unit ability": 2171,
     "core rule": 421,
     "core rule clarification": 112,
     "core stratagem": 11,
-    "FAQ": 665,
+    "FAQ": 660,
     "keyword": 57,
     "mission card": 18,
     "mission award": 201,
     "mission action": 15,
     "mission twist": 6,
     "weapon keyword": 39
+  },
+  "mfm-1-6": {
+    "stratagem": 1203,
+    "enhancement": 817,
+    "army rule": 43,
+    "detachment rule": 272,
+    "unit ability": 2204,
+    "core rule": 421,
+    "core rule clarification": 112,
+    "core stratagem": 11,
+    "FAQ": 666,
+    "keyword": 57,
+    "mission card": 18,
+    "mission award": 201,
+    "mission action": 15,
+    "mission twist": 6
   }
 }

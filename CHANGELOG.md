@@ -1,5 +1,889 @@
 # praetorium
 
+## 0.320.7 (2026-12-10)
+
+### Patch Changes
+
+- d1d2b05: [reference] Datasheets now show the abilities the latest rules update renames, replaces or adds, such as Tactical Leader in place of Grand Strategist and Strategic Commander on the characters that gain it.
+- d6e727d: [rosters] A variant's comparison with its base now names a unit that is no longer available instead of showing a code.
+
+## 0.320.6 (2026-12-10)
+
+### Patch Changes
+
+- 723baf8: [reference] Search finds a datasheet by what its Leader, Support or Damaged ability does wherever VS Data gives its unit that ability, even when its sheet shows it only as a core rule.
+
+## 0.320.5 (2026-12-10)
+
+### Patch Changes
+
+- ab7a210: [rosters] A Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes list moved to MFM 1.7 shows its army, emblem and Detachment again on your rosters, the home page and wherever you choose a list.
+
+## 0.320.4 (2026-12-10)
+
+### Patch Changes
+
+- 160a09b: [rosters] A unit whose Enhancement or ability lets it support a unit takes a Support place there, so its list card and print pack say Support, and its list errors name the Support place it takes.
+
+## 0.320.3 (2026-12-10)
+
+### Patch Changes
+
+- 8963d32: [battles] A unit's datasheet in a battle played on an archived rules version shows its army's Detachment rules again.
+
+## 0.320.2 (2026-12-10)
+
+### Patch Changes
+
+- 44fb0e9: [reference] A faction page counts each Detachment's Enhancements and Upgrades once, as many as the Detachment's own page lists.
+- 44fb0e9: [reference] Detachment pages now list every rule and Upgrade the current rules give a Detachment, including those its printed cards left out.
+
+## 0.320.1 (2026-12-10)
+
+### Patch Changes
+
+- 047e369: [battles] A unit that gains a command point ability from its Detachment, such as Nekrosor Ammentar's Strategic Commander in the Cursed Legion, now offers that command point during the battle.
+- 047e369: [battles] A Warlord with Strategic Commander as its own faction ability, such as Imotekh the Stormlord, now offers its command point as each battle round begins.
+
+## 0.320.0 (2026-12-10)
+
+### Minor Changes
+
+- ecc2658: [rosters] MFM 1.7 replaces MFM 1.6 as the rules version every saved list uses, with its points and rules, while played battles keep the rules they were played with.
+
+### Patch Changes
+
+- 1f29499: [simulator] Weapons that ignore cover no longer take cover away from a unit with Stealth, as MFM 1.7 rules.
+
+## 0.319.6 (2026-12-10)
+
+### Patch Changes
+
+- f476069: [rosters] Exported and copied lists are now laid out like the official app's, and still import back with every join, transport, ally and enhancement.
+
+## 0.319.5 (2026-12-10)
+
+### Patch Changes
+
+- 85156e1: [app] The Apps links beside your games sit on the page without a panel or a hide button, with the ChatGPT and Claude buttons black like the store badges.
+- 2889a48: [events] Your events on Home show three lines, like your rosters and opponents beside them.
+- ab3fcd8: [battles] Your record, win rate, rating, leaderboard place, form and most-played army now sit in a compact strip in the welcome band at the top of Home.
+- 85156e1: [rosters] Your three latest rosters on Home show as small cards like the ones in your roster library.
+- 43aee15: [rosters] Roster and battle cards have a slightly softer army-coloured edge.
+
+## 0.319.4 (2026-12-10)
+
+### Patch Changes
+
+- 3f33a1c: [reference] Space Marines and their chapters are listed under their own Space Marines heading, on the Factions page and in every faction picker, with each heading's factions in A to Z order.
+
+## 0.319.3 (2026-12-10)
+
+### Patch Changes
+
+- 2a68a58: [rosters] A shared tournament list link now previews its placing, tournament, army and points, and the army list views preview their own card instead of the site's.
+
+## 0.319.2 (2026-12-10)
+
+### Patch Changes
+
+- c3944ad: [battles] Battle cards show each side's force disposition and the battlefield as soon as they appear, instead of shifting when those load a moment later.
+
+## 0.319.1 (2026-12-10)
+
+### Patch Changes
+
+- 464affb: [rosters] Roster lists show each roster as a card edged in its faction's colour, a roster's variants sit inside its card, and on phones a long roster name wraps under its faction mark and points instead of squeezing into a narrow column.
+
+## 0.319.0 (2026-12-10)
+
+### Minor Changes
+
+- 432a1ab: [reference] Datasheets and the army builder's loadout pane now have a Model photos button that searches for pictures of the unit's models in a new tab.
+
+## 0.318.4 (2026-12-10)
+
+### Patch Changes
+
+- 678694d: [rosters] Ynnari Reavers saved or imported with a blaster or heat lance now keep that weapon when they build from the current datasheet.
+
+## 0.318.3 (2026-12-10)
+
+### Patch Changes
+
+- 7a7f175: [battles] Battle cards show each player's name in their own colour again, the same on every card, the force disposition tag sits on the army line on phones, the card's border takes on both armies' faction colours, the footer sits centred under the score, and home shows up to three full battle cards per section.
+
+## 0.318.2 (2026-12-10)
+
+### Patch Changes
+
+- ecbcf73: [reference] Faction, datasheet and detachment pages now keep one address that always shows the current rules, and older links that named a rules version open it.
+
+## 0.318.1 (2026-12-10)
+
+### Patch Changes
+
+- ea401bc: [battles] Battle cards are calmer: each side shows its force disposition, the footer spreads what the game was played at across the card with the actions menu in its corner, short lists use a compact card, and on phones a card stacks like a scoreboard; on home, games in progress now sit under your stats.
+
+## 0.318.0 (2026-12-10)
+
+### Minor Changes
+
+- 099aa0a: [rosters] On Friends, Public and Played, each filter value says how many lists it would show beside your search and other filters, and one that would show none is greyed out.
+
+## 0.317.1 (2026-12-10)
+
+### Patch Changes
+
+- a1eb383: [events] A revealed list copied from a hidden-list game or tournament now uses the same readable text as a roster export and imports back with its attachments and embarked units, keeping each model's loadout for lists sealed from this release and each unit's wargear as a whole for lists sealed before.
+
+## 0.317.0 (2026-12-10)
+
+### Minor Changes
+
+- d18b09d: [battles] Battle cards now set the two sides against each other in their faction colours, with each side's primary mission and detachments, how long ago the game was played, and whether it is live, unfinished, final, ended early or conceded, and in which round.
+
+## 0.316.0 (2026-12-10)
+
+### Minor Changes
+
+- 004e069: [battles] On every battle list, each filter value says how many battles it would show beside your search and other filters, and one that would show none is greyed out.
+
+## 0.315.0 (2026-12-10)
+
+### Minor Changes
+
+- da27575: [reference] On a faction's datasheets, each keyword says how many datasheets it would leave beside your search and other filters, and a keyword or filter that would leave none is greyed out.
+- da27575: [rosters] In the roster builder's unit list, a filter that would leave no units beside your search and other filters is greyed out.
+
+### Patch Changes
+
+- da27575: [app] A datasheet or unit filter that is on can always be turned off, even after the list changes so that it would show nothing.
+
+## 0.314.0 (2026-12-09)
+
+### Minor Changes
+
+- a000298: [rosters] On Tournament lists, a player's profile rosters and the roster choice for a battle or sealed event, each filter value says how many lists it would show beside your search and other filters, and one that would show none is greyed out.
+
+## 0.313.2 (2026-12-09)
+
+### Patch Changes
+
+- 0243300: [battles] Once a leader is marked destroyed, the unit it led no longer shows that leader's abilities in the Units dialog, such as the Feel No Pain 5+ a Technomancer gives Canoptek Wraiths.
+
+## 0.313.1 (2026-12-09)
+
+### Patch Changes
+
+- 025033b: [battles] Ophydian Destroyers and Skorpekh Destroyers with Plasmacytes no longer split a Destroyer into a separate Plasmacyte wound row in battle tracking.
+
+## 0.313.0 (2026-12-09)
+
+### Minor Changes
+
+- c1405c3: [rosters] A roster's text export now lists each model with its own wargear, nests attached units under the unit they join, and shows embarked units, allies, upgrades, allegiances and a borrowed Force Disposition, and importing that text back rebuilds all of them.
+
+## 0.312.0 (2026-12-09)
+
+### Minor Changes
+
+- 8835bec: [rosters] On Mine, each filter value and tag says how many of your lists it would show beside your search and other filters, and one that would show none is greyed out.
+
+### Patch Changes
+
+- 7e03822: [rosters] On Discover, a filter value you ruled out now says how many lists choosing it would show, and can be chosen, instead of showing 0 and greyed out.
+
+## 0.311.6 (2026-12-09)
+
+### Patch Changes
+
+- e390ff3: [app] A filter's name stays on one line when you choose a long value, such as a named battle size, and more of the value shows before it is cut short.
+- e390ff3: [app] The **Views** button is gone from the filter bars; **Customise** still keeps which filters show for each tab.
+
+## 0.311.5 (2026-12-09)
+
+### Patch Changes
+
+- 8699782: [rosters] Neophyte Hybrids saved or imported with a cult icon or Neophyte Leader wargear now keep it when they build from the current datasheet.
+
+## 0.311.4 (2026-12-09)
+
+### Patch Changes
+
+- 07403ff: [rosters] Decimus Kill Teams saved or imported with a storm shield on the hammer Veteran, and Cthonian Earthshakers saved or imported with Tremor shells, now keep that wargear when they build from the current datasheet.
+
+## 0.311.3 (2026-12-09)
+
+### Patch Changes
+
+- 2365ce6: [simulator] A rule that sets a model's Save, such as the Kinhost Commander's Cthonian Augmentations, now gives that Save in the simulator even when it is worse than the model's own.
+- 13b2976: [rosters] Forty-two more Crucible of Champions and Warhammer Legends datasheets, among them the Kinhost Commander, the Magos, the Skathach Wraithknight and the Storm Eagle Gunship, now build straight from their current wargear options.
+
+## 0.311.2 (2026-12-09)
+
+### Patch Changes
+
+- 7dac766: [rosters] Crucible upgrades on 41 more datasheets show the abilities they grant and the profile changes they make, and Enhanced Augurs in the Cohort Acquisitus Detachment applies to RECON AUGURY units.
+
+## 0.311.1 (2026-12-09)
+
+### Patch Changes
+
+- 616c423: [events] A finished league no longer keeps a line on the group's overview; its winner and final table stay on the League tab.
+- 616c423: [events] A group's overview now keeps its most recent past hidden-list game, and the Battles tab shows the latest five battles before the past games, with the rest a click away.
+- 616c423: [events] League players now get a notification when the league's last game is played, and a finished league stays under Up next for you only for organizers, who start the next one.
+- 616c423: [events] Past hidden-list games now show their lists without a click, each game set apart under its own heading.
+- 616c423: [events] A hidden-list game without a date no longer moves to past games at midnight after its lists are revealed; it stays on the group's overview until someone starts a new game.
+
+## 0.311.0 (2026-12-09)
+
+### Minor Changes
+
+- ef3c443: [battles] In a guided battle, a Detachment rule that gains CP when something happens, such as Heroes of Legend when you complete an Oath's Deed, can now be claimed by name from the menu beside **+1 CP**, and the battle report credits the rule.
+
+## 0.310.34 (2026-12-09)
+
+### Patch Changes
+
+- 382d86e: [rosters] Corsair Voidscarred saved or imported with a shredder, or with a blaster in its place, now keep that weapon when they build from the current datasheet.
+
+## 0.310.33 (2026-12-09)
+
+### Patch Changes
+
+- bd78464: [rosters] More Warhammer Legends units, such as the Sicaran, the Chaos Thunderhawk and the Death Guard Chaos Lord, now use their printed datasheet sizes, keywords and wargear when added to a list, and so do Legends units the unit picker no longer offers, such as the Bike Squad or the Command Squad, when an imported loadout fits the printed datasheet; an import with wargear the printed datasheet doesn't list, as a Land Raider Achilles can carry, keeps the loadout it came with, as does a list already saved with one.
+
+## 0.310.32 (2026-12-09)
+
+### Patch Changes
+
+- 394406e: [rosters] Importing a list that holds a Warhammer Legends unit the unit picker no longer offers, such as Chaplain Cassius or a Relic Contemptor Dreadnought, or adding one to a list anew, now uses its printed datasheet sizes, weapon counts and wargear; a list already saved with one keeps the loadout it was saved with.
+
+## 0.310.31 (2026-12-09)
+
+### Patch Changes
+
+- e6b1ced: [rosters] The Crucible Magos, Cohort Commander and Ironstrider Alpha's power weapon now shows a Weapon Skill of 3+ instead of 3.
+
+## 0.310.30 (2026-12-09)
+
+### Patch Changes
+
+- e5746c8: [rosters] Comparing a variant with its base now names every added, removed or changed unit as the current rules data names it, including units that have no older datasheet.
+
+## 0.310.29 (2026-12-09)
+
+### Patch Changes
+
+- 75da586: [rosters] Pasted lists now bring in units the unit picker offers that have no older datasheet, such as the Mega Dread, instead of leaving them out as unknown.
+
+## 0.310.28 (2026-12-09)
+
+### Patch Changes
+
+- 3f306b7: [reference] Angron's Overwhelming Wrath (Aura), Be'lakor's Wreathed in Shadows and Pall of Despair, and Magnus the Red's Time Flux now show their descriptions on the datasheet and in the list editor.
+
+## 0.310.27 (2026-12-09)
+
+### Patch Changes
+
+- c3b59d4: [rosters] Warhammer Legends, promotional and Crucible of Champions units now use their printed datasheet sizes, weapon counts and wargear when added to a list.
+
+## 0.310.26 (2026-12-09)
+
+### Patch Changes
+
+- f1a6fde: [rosters] Twenty-two more datasheets, among them Allarus Custodians, Shining Spears, the Decimus Kill Team and Thunderwolf Cavalry, now build straight from the current datasheet's wargear options, and lists saved with them open with the same picks.
+
+## 0.310.25 (2026-12-09)
+
+### Patch Changes
+
+- cb2038c: [app] When search can't load on a dropped connection, it now says so with a Retry button instead of replacing the whole app with an error page.
+
+## 0.310.24 (2026-12-09)
+
+### Patch Changes
+
+- 5b7b012: [rosters] Opening a winning list or saved roster with a transport no longer sometimes shows an error page.
+
+## 0.310.23 (2026-12-09)
+
+### Patch Changes
+
+- 93c38a3: [rosters] Printed packs now summarise abilities and weapon keywords only the official app's data describes, and Tabletop Simulator files read each unit's ability summaries from its own army, an allied unit's included.
+
+## 0.310.22 (2026-12-09)
+
+### Patch Changes
+
+- 19710fe: [reference] Army rules a faction takes from its parent faction, and detachment rules on a datasheet, now show the official app's summary for that exact rule.
+
+## 0.310.21 (2026-12-09)
+
+### Patch Changes
+
+- 0c30430: [rosters] Einhyr Hearthguard now count the Hesyr's EtaCarn plasma gun on their unit card, so a five-model unit shows five plasma guns instead of four.
+- 0c30430: [rosters] Resizing a squad such as Reavers or Neophyte Hybrids now adds its ordinary models instead of a special weapon or Cult Icon you didn't ask for.
+
+## 0.310.20 (2026-12-09)
+
+### Patch Changes
+
+- 43b1f18: [battles] A battle offers the stratagems of every detachment an army bought, including one it borrowed from another faction, such as a Titan Legion's Agents of the Imperium detachment.
+- f202cbf: [rosters] A list now flags a fourth Crucible unit, and the picker stops offering one, since a list holds at most three across all Crucible datasheets.
+- 63c3813: [rosters] The list builder now shows the loadout of a unit with no datasheet of its own, such as a newly added or retired one, with the weapons it carries and every weapon it can take.
+
+## 0.310.19 (2026-12-09)
+
+### Patch Changes
+
+- 89ca384: [rosters] Paladin Squads can arm every Paladin with a heavy weapon with a psycannon or psilencer, up to four at ten models, instead of only one.
+- 6ca5602: [rosters] A weapon keyword now explains itself on hover wherever the official app's data has its rule, even when the datasheet prints no rule for it.
+
+## 0.310.18 (2026-12-09)
+
+### Patch Changes
+
+- 60290d1: [rosters] Several Space Marine, Dark Angels, Space Wolves and T'au units gain their missing wargear options and weapon profiles, Crucible upgrades show the abilities they grant, and Captain on Bike [Legends] takes at most one relic shield.
+
+## 0.310.17 (2026-12-09)
+
+### Patch Changes
+
+- ede2b3c: [battles] Detachment rule alerts in a battle now show the rule's summary on your phone and watch, even for rules whose cards print no words, and only for the Detachment your army actually takes.
+
+## 0.310.16 (2026-12-09)
+
+### Patch Changes
+
+- 8b75e7a: [simulator] Hovering a unit's ability in the simulator or in its battle choices shows the ability's rules for more units, where it said no description was available.
+
+## 0.310.15 (2026-12-09)
+
+### Patch Changes
+
+- 5d02005: [rosters] An alert you set for a rule VS Data gives a unit's wargear now suggests when that rule acts.
+
+## 0.310.14 (2026-12-08)
+
+### Patch Changes
+
+- 8d9b389: [rosters] Searching the unit picker by an ability, weapon or wargear name now also finds units the catalogue doesn't have a datasheet for yet.
+
+## 0.310.13 (2026-12-08)
+
+### Patch Changes
+
+- 1626dff: [rosters] A new Cadian Command Squad’s Veteran Guardsman now starts with a laspistol instead of a bolt pistol.
+- 1626dff: [rosters] A Decimus Kill Team Veteran who takes the shield now gives up their bolt pistol along with the heavy thunder hammer.
+- aaeebbb: [rosters] A list no longer asks you to reselect a unit’s options when it saved a pick the unit now always carries, such as the Thunderhawk Gunship’s Hellstrike missile battery.
+- 33f8dfe: [reference] Searching for what an ability, Detachment rule, Enhancement or Stratagem does now finds it by the same rule summary its reference page shows.
+- 1626dff: [rosters] The Novitiate Superior in a Sisters Novitiate Squad now carries a close combat weapon.
+- 1626dff: [rosters] The Thunderhawk Gunship now lists Thunderhawk Cluster Bombs as an ability and always carries its Hellstrike missile battery, so a list that picked the bombs asks you to reselect its weapons.
+- 1626dff: [rosters] Wolf Guard Headtakers now only field 3 or 6 Headtakers with no Hunting Wolves or one wolf per Headtaker.
+
+## 0.310.12 (2026-12-08)
+
+### Patch Changes
+
+- ce3c2d8: [rosters] A wargear option's rule in the list builder now shows its own VS Data summary, not another rule's of the same name.
+
+## 0.310.11 (2026-12-08)
+
+### Patch Changes
+
+- caf9243: [rosters] Your tags sit above your lists again, where folders were, so you can open one or make a new tag and pick its lists in one go.
+
+## 0.310.10 (2026-12-08)
+
+### Patch Changes
+
+- ee4941b: [rosters] A unit's datasheet now shows the abilities its list's Detachment rules give it, as Stealth for a Skitarii Hunter Cohort's Skitarii Infantry, and marks with an asterisk any that holds only under its rule's condition.
+
+## 0.310.9 (2026-12-08)
+
+### Patch Changes
+
+- 4fabfd5: [rosters] An imported list that prints a Sisters Novitiate Squad's novitiate melee weapons or a Decimus Kill Team's storm shield now gives the unit that wargear.
+- 2d97177: [simulator] A model that takes a Storm Shield now gains its Wound even when another model in the unit, such as its Sergeant, has a profile that already prints the shield's Wound.
+
+## 0.310.8 (2026-12-08)
+
+### Patch Changes
+
+- faeae88: [simulator] When several models in a unit take wargear such as a Storm Shield, the simulator and roster grades now give its benefit to each of them instead of only one.
+
+## 0.310.7 (2026-12-08)
+
+### Patch Changes
+
+- 1bd4a67: [rosters] Roster grades and the simulator's roster comparison now count the extra Wounds that wargear such as a Storm Shield gives its bearers, and grades now rate how well units such as Terminator Assault Squads and Saint Celestine survive, which they could not before.
+
+## 0.310.6 (2026-12-08)
+
+### Patch Changes
+
+- 15ec6cc: [rosters] Triumph of Saint Katherine, Belisarius Cawl, Lion El'Jonson and Fulgrim show the abilities one of their choices gives as held only while that choice is picked.
+- 15ec6cc: [rosters] Ravenwing Command Squads show the extra Objective Control their Astartes Banner gives.
+- 15ec6cc: [simulator] The combat simulator no longer gives Triumph of Saint Katherine Feel No Pain 6+ before you pick the icon that grants it.
+
+## 0.310.5 (2026-12-08)
+
+### Patch Changes
+
+- 01525d8: [app] The Google Play badge opens Praetorium's store page now that the Android app is out of beta.
+
+## 0.310.4 (2026-12-08)
+
+### Patch Changes
+
+- e00dde0: [app] Kasrkin and other units whose abilities let them be under an extra Order can now pick that extra Order in their battle choices.
+
+## 0.310.3 (2026-12-08)
+
+### Patch Changes
+
+- eaeebf1: [battles] Battle setup now offers a Detachment rule's pick of units for a deployment ability, such as Infiltrators, even when its card text is missing.
+
+## 0.310.2 (2026-12-08)
+
+### Patch Changes
+
+- a070691: [rosters] A Captain in Gravis Armour with a boltstorm gauntlet, or a Lieutenant with a neo-volkite pistol and master-crafted power weapon, now shows and fights with that wargear instead of its default weapons. A squad that keeps a special weapon on one model and swaps it on another, as a Dominion Squad with a storm bolter and a meltagun, now fields both models.
+
+## 0.310.1 (2026-12-08)
+
+### Patch Changes
+
+- a115f9a: [rosters] Units now hold the keywords their Detachment's rules give them, such as ABHUMAN for Ratlings in Abhuman Auxiliaries, on their datasheets, in search, and in list checks.
+
+## 0.310.0 (2026-12-08)
+
+### Minor Changes
+
+- 22e8c0c: [rosters] A character, a squad's sergeant or a vehicle now lists the wargear it holds in one Wargear box, each weapon changed from a menu like a squad's swaps, with multi-weapon sets offered from every weapon they replace.
+
+## 0.309.3 (2026-12-08)
+
+### Patch Changes
+
+- a9114ae: [rosters] A unit's datasheet now shows the right Move, Save, Wounds and invulnerable save for models whose wargear changes them, as a Mortifier's Anchorite Sarcophagus, and puts the models carrying it on a line of their own when only some do, as Bullgryn with a Brute Shield or one Crisis Shas'ui with a Shield Drone.
+- db74214: [simulator] Wargear that protects only the models carrying it, as a Brute Shield or Shieldvanes, now protects only those models when the unit is picked through VS Data.
+- cbe2a89: [rosters] A Detachment that needs a particular Warlord, such as Devoted of Ynnead with Yvraine, no longer shows an error once that unit is your Warlord.
+- 11a2bd2: [reference] Opening a Space Marines datasheet under a chapter, or an allied unit under the army that fields it, now shows its page instead of saying it is not in the current data.
+- 614d3cc: [battles] The menu for gaining extra command points now sits to the left of the +1 CP button, like the stratagem menus below it, and lists its choices without a heading.
+
+## 0.309.2 (2026-12-08)
+
+### Patch Changes
+
+- 82fbda5: [rosters] A unit that keeps its default weapons, such as a Falcon with its scatter laser, now shows, prices and fights with those weapons instead of a different default.
+
+## 0.309.1 (2026-12-08)
+
+### Patch Changes
+
+- cf22913: [reference] The Imperial Agents Sisters of Battle Squad now lists the Simulacrum Imperialis among its wargear, and on a list only once a Sister carries it.
+- 5a7752d: [reference] The Vanguard Veteran Squad with Jump Packs now shows a combat shield's 5+ invulnerable save only on the model that takes one.
+
+## 0.309.0 (2026-12-08)
+
+### Minor Changes
+
+- 686fa9f: [battles] Guided battles can now record command points that a rule says don't count towards the one extra point a round, up to 3 at a time, now or as a missed action.
+
+## 0.308.6 (2026-12-08)
+
+### Patch Changes
+
+- 15c32f4: [simulator] The combat simulator offers Bondsman buffs on eligible Armigers and leaves them off until you choose them.
+
+## 0.308.5 (2026-12-08)
+
+### Patch Changes
+
+- 2699f75: [app] An allied unit's datasheet in the list builder now shows the invulnerable saves and weapon abilities your list's Detachment gives it.
+
+## 0.308.4 (2026-12-08)
+
+### Patch Changes
+
+- 53e1970: [rosters] The AI roster assessment fits more lists by giving each army rule's summary once and by listing unit rules by name before refusing a list as too large.
+
+## 0.308.3 (2026-12-08)
+
+### Patch Changes
+
+- 3d35921: [rosters] A Detachment rule that keeps some units out of the Strategic Reserves points cap now applies even when its card text is missing.
+
+## 0.308.2 (2026-12-08)
+
+### Patch Changes
+
+- f8b20f5: [reference] A datasheet now lists an ability once when the catalogue words it two ways, as the Captain's Relic Shield or the Warbringer Nemesis Titan's Titanic Fire Support.
+
+## 0.308.1 (2026-12-08)
+
+### Patch Changes
+
+- 420131b: [rosters] An imported list whose printed points total differs from the total Praetorium works out now shows that total as a warning instead of a clean match.
+
+## 0.308.0 (2026-12-08)
+
+### Minor Changes
+
+- 5906c1e: [events] Tournament organizers and players can export every Swiss round's tables and scores as a spreadsheet, and copy any one revealed list from its roster row.
+
+## 0.307.2 (2026-12-08)
+
+### Patch Changes
+
+- b73baab: [reference] Fabius Bile now has the Heretic Astartes keyword, so Heretic Astartes Stratagems can target him.
+- 85e463f: [app] Leaving a page that doesn't exist no longer briefly shows the next page as missing while it loads.
+- a8215eb: [rosters] Tapping the Your collection heading or its summary on a roster now opens and closes the section, not only the arrow.
+
+## 0.307.1 (2026-12-08)
+
+### Patch Changes
+
+- abe7bd7: [simulator] A unit whose own ability improves its weapons, as a Keeper of Secrets or High Marshal Helbrecht, no longer counts that bonus twice in the simulator.
+
+## 0.307.0 (2026-12-08)
+
+### Minor Changes
+
+- c0aae44: [battles] You can now import your finished Warhammer 40,000 tournament games from Best Coast Pairings, with both factions and the final scores, dated when the round was paired, else when its result was last entered, else on the event's date.
+
+## 0.306.4 (2026-12-08)
+
+### Patch Changes
+
+- 462b233: [app] Long links in a feedback conversation now wrap inside their message instead of pushing it off screen, and a simulator matchup an assistant reported opens from a short link.
+
+## 0.306.3 (2026-12-08)
+
+### Patch Changes
+
+- a0368b4: [simulator] Models whose VS Data name differs from the catalogue's, such as Corsair Voidscarred, now keep the catalogue's weapon order instead of the datasheet's, so they fight with the right weapon first.
+
+## 0.306.2 (2026-12-08)
+
+### Patch Changes
+
+- b559287: [assistant] Combat simulation now lists Command Re-roll and Insane Bravery as not calculated.
+
+## 0.306.1 (2026-12-08)
+
+### Patch Changes
+
+- 6ad2453: [battles] Battle setup now asks each side to choose its Force Disposition, with clear buttons and a note on what waits for it, instead of saying the matchup has no mission.
+
+## 0.306.0 (2026-12-08)
+
+### Minor Changes
+
+- 6922384: [battles] Play both sides is now Track on this device, where either army can be a faction and detachment only, the picker asks for the battle size when nothing has set it yet, and a battle with no lists on either side skips the unit steps of setup.
+
+## 0.305.3 (2026-12-08)
+
+### Patch Changes
+
+- 904544f: [reference] The Silent King's Relentless March (Aura) now shows its description on the datasheet and in the list editor.
+- 904544f: [battles] Alerts for Enhancements and unit upgrades, such as Recursive Reanimation on Tomb Blades, now show the rule's description.
+
+## 0.305.2 (2026-12-08)
+
+### Patch Changes
+
+- 1673f5a: [rosters] Units where one choice covers several weapons, like a Hekaton's two twin ion beamers or a Chaos Rhino's combi weapon and havoc launcher, now show those weapons.
+
+## 0.305.1 (2026-12-08)
+
+### Patch Changes
+
+- 05b5843: [rosters] Saving or copying a list whose units, wargear or Detachment a rules update replaced now keeps the current ones, so the list opens the same everywhere.
+
+## 0.305.0 (2026-12-08)
+
+### Minor Changes
+
+- 28d301e: [battles] When an ability such as Grand Strategist gains you CP, the battle asks you whether to take it, instead of adding it on its own.
+
+## 0.304.4 (2026-12-08)
+
+### Patch Changes
+
+- d25d083: [rosters] The Caladius Grav-tank and Coronus Grav-carrier now show the 170x109mm oval base the Event Companion prints, instead of 150x95mm.
+- 074de42: [rosters] Units such as Ork Boyz now show one base size for each model, a Boy's 32mm and a Nob's 40mm, instead of a choice of two.
+
+## 0.304.3 (2026-12-08)
+
+### Patch Changes
+
+- d1b196b: [simulator] Units only the official app's data has, such as Nobz on Warbikes and the Custodian Guard Sodalities, can now be picked and simulated, alone or with a Leader joined to them.
+
+## 0.304.2 (2026-12-08)
+
+### Patch Changes
+
+- 4325263: [rosters] Saved Furies, Giant Chaos Spawn and Spined Chaos Beasts that serve Khorne keep that allegiance.
+- 847396b: [battles] Battle setup now asks for your opponent before tracking, and each side's army card is tidier, with its Change and remove buttons beside the army name and clearer buttons to choose an army, add an ally or invite a player instead.
+
+## 0.304.1 (2026-12-07)
+
+### Patch Changes
+
+- 83592ae: [rosters] Lists typed by hand in English or French under the official app's section headings now import, units, enhancements and wargear included.
+
+## 0.304.0 (2026-12-07)
+
+### Minor Changes
+
+- d378c42: [battles] Guided battles add the CP that abilities such as Grand Strategist and Transhuman Strategist gain at a fixed moment, within your extra CP for the round, and the battle report names the ability.
+
+## 0.303.3 (2026-12-07)
+
+### Patch Changes
+
+- 6d1ee45: [simulator] Khorne Berzerkers, Noise Marines, Plague Marines and Rubric Marines in a Chaos Space Marines army now list Dark Pacts in the simulator.
+- 6d1ee45: [simulator] Chaos Knights allied into a Titanicus Traitoris army no longer fight with Harbingers of Dread.
+
+## 0.303.2 (2026-12-07)
+
+### Patch Changes
+
+- 3b4c495: [battles] Battle setup now shows each player with their own army, lines both sides up the same way, and stacks them on phones so they are easier to read.
+
+## 0.303.1 (2026-12-07)
+
+### Patch Changes
+
+- c799b67: [rosters] Titans, Moirax and other units that swap one weapon on each arm now show the weapons you picked on each arm, not their default loadout.
+
+## 0.303.0 (2026-12-07)
+
+### Minor Changes
+
+- 43687bc: [reference] The Legends Assault Squad with Jump Packs and Land Speeder Tornado now show Hammer of Wrath and Strafing Enfilade, and the simulator calculates them.
+- 43687bc: [simulator] The simulator now calculates Doom Inescapable, Fields of Fire, Desperate Pledge, Autoreactive Camouflage, Flare Shields and Leader-beasts.
+
+### Patch Changes
+
+- 43687bc: [rosters] Crucible characters can no longer take Enhancements.
+- 43687bc: [rosters] Furies, Giant Chaos Spawn and Spined Chaos Beast now ask you to choose a Daemonic Allegiance.
+- 43687bc: [simulator] The simulator now calculates the Outrider Squad's Full-throttle Assault, giving the Thunder Hammer its own bonus.
+- 43687bc: [rosters] Some Legends and Forge World vehicles and fortifications, such as the Kannonwagon and Barracuda, can now take their full number of extra weapons.
+- 43687bc: [simulator] The simulator no longer applies Mobile Sensor Relays in the Brandfast Oathband, since it can't yet check which units it reaches.
+- 43687bc: [simulator] The simulator no longer lists rules that don't change attacks, such as Reanimation Protocols and Battle Focus, as not calculated.
+- 43687bc: [assistant] Your assistant can again say where to place each objective for your mission layout.
+
+## 0.302.0 (2026-12-07)
+
+### Minor Changes
+
+- 6e7a94c: [battles] When you play both sides, field your opponent's army from just its faction and detachment, without building them a list.
+- 4273a98: [rosters] Tag your lists, several each, and filter the library by tag; your folders become tags.
+
+## 0.301.9 (2026-12-07)
+
+### Patch Changes
+
+- d6e644a: [rosters] A Chaos Titan in another Chaos army's list is checked with the carapace weapon you picked, and a Ministorum Priest in an Astra Militarum or Adepta Sororitas list and a Corvus Blackstar in a Deathwatch list with the wargear you picked, as long as the app can match each choice.
+
+## 0.301.8 (2026-12-07)
+
+### Patch Changes
+
+- 596056e: [simulator] The simulator takes army rules, Detachment rules and Detachment Stratagems from VS Data, calculates several more of them, and lists the ones it can't calculate yet instead of leaving them out.
+
+## 0.301.7 (2026-12-07)
+
+### Patch Changes
+
+- 4c8f558: [rosters] The Legends Captain on Bike's datasheet shows its own Rites of Battle and Relic Shield instead of the current Captain on Bike's Strategic Acumen.
+- 3e9635d: [rosters] A Legends Captain on Bike added to a list in the last day stays in the list as the same unit.
+- 5329d9f: [rosters] A unit whose wargear choice can't be matched yet no longer shows the weapon that choice replaces on its datasheet.
+
+## 0.301.6 (2026-12-07)
+
+### Patch Changes
+
+- 9541a28: [simulator] Rules that the combat simulator applied from their card text are applied again, after a rules data update had marked them as not calculated.
+
+## 0.301.5 (2026-12-07)
+
+### Patch Changes
+
+- 48bf297: [app] Achievement messages now have a close button, so you can dismiss one without opening your achievements.
+- 5681b3f: [app] Collection cards are much shorter: your photo sits beside each datasheet, and its owned, built and painted counters stack in lined-up rows.
+- 48bf297: [app] Collection photos now show your whole model instead of cutting off its top or bottom.
+
+## 0.301.4 (2026-12-07)
+
+### Patch Changes
+
+- bffbb58: [assistant] Ask your assistant where to place each home, expansion and central objective for your mission layout.
+
+## 0.301.3 (2026-12-06)
+
+### Patch Changes
+
+- 121069e: [app] Shared links to lists, datasheets, detachments and faction pages now show the faction's icon and colour in their preview picture, and battle previews show each army's faction icon beside its name and large behind its side.
+- c485136: [reference] T'au Empire marks and page headers now show their blue instead of grey.
+
+## 0.301.2 (2026-12-06)
+
+### Patch Changes
+
+- 416f426: [rosters] Choose an Overlord's weapon and Resurrection Orb separately.
+
+## 0.301.1 (2026-12-06)
+
+### Patch Changes
+
+- b4393c2: [app] Lone Operative shows the granting ability's conditions in the reference and roster builder when that summary is available.
+
+## 0.301.0 (2026-12-06)
+
+### Minor Changes
+
+- b913ece: [rosters] A roster's menu and the selection bar now list your folders under Move to folder, so you can file lists in one click.
+
+## 0.300.7 (2026-12-06)
+
+### Patch Changes
+
+- 77f27f2: [rosters] Saved lists' stored points and Discover's points range now update when a release changes the names a datasheet or Enhancement is priced by.
+- 227e6c7: [rosters] The roster grades window no longer says your connection dropped once your grades have loaded, and no longer offers to try again on a roster too large to assess.
+- d9d57b9: [battles] Read the full names of selected guards in Burden of Trust, with player names shown in team games.
+
+## 0.300.6 (2026-12-06)
+
+### Patch Changes
+
+- f4efe74: [battles] Choosing a roster during setup no longer asks you to choose it again when your opponent ticks their own setup at the same moment.
+
+## 0.300.5 (2026-12-06)
+
+### Patch Changes
+
+- 236d9da: [simulator] The "Praetorium has been updated" notice now waits until you close the combat simulator, so its Refresh button can't wipe a simulation you're setting up.
+
+## 0.300.4 (2026-12-06)
+
+### Patch Changes
+
+- dcee8ba: [app] Search now closes when you move to another page without picking a result, such as through a guide step's link or the back button.
+
+## 0.300.3 (2026-12-06)
+
+### Patch Changes
+
+- 5887284: [reference] On a faction's Datasheets page, a filter or heart pressed right after the page opens now sticks instead of being undone as the page finishes loading.
+- 3df87e8: [app] Opening your collection, a league's or sealed event's results, or its revealed rosters in the iOS app no longer triggers a page error from the export button, and a tap right after the page loads copies instead of doing nothing.
+
+## 0.300.2 (2026-12-06)
+
+### Patch Changes
+
+- b8bd518: [simulator] The Command Re-roll on a save now sits with the defender's modifiers and can be used alongside the attacker's own.
+
+## 0.300.1 (2026-12-06)
+
+### Patch Changes
+
+- 904ba4c: [reference] A transport's datasheet, on its reference page and in the army builder, states how many models it carries once, such as the Corvus Blackstar's.
+
+## 0.300.0 (2026-12-06)
+
+### Minor Changes
+
+- b4d4d0c: [rosters] Hover or press a unit's model count in the roster editor to see the bases its models need as loaded out, such as a Skitarii Ranger's oval base for a Transuranic arquebus.
+
+## 0.299.0 (2026-12-06)
+
+### Minor Changes
+
+- cb2dc29: [simulator] Blessings of Khorne and other rules whose options you pick several of now have a switch for each option, so you can turn on all three blessings at once.
+
+## 0.298.1 (2026-12-05)
+
+### Patch Changes
+
+- 8d920fc: [battles] Destroying an attached unit's bodyguard now crosses it off in place, so the leaders and support characters who joined it stay where they were in **Units** instead of looking destroyed, and the unit count beside the army counts them as the one unit they joined.
+
+## 0.298.0 (2026-12-05)
+
+### Minor Changes
+
+- fd03460: [rosters] Roster grades now measure durability over two turns of shooting and a charging melee unit, with each unit's healing and returned models between the turns, and credit a Reanimator's beam to the unit it helps most.
+
+## 0.297.5 (2026-12-05)
+
+### Patch Changes
+
+- bd6a348: [rosters] An official-app list pasted with "*" bullets now imports every unit's models and wargear at their printed points.
+- ae50f63: [rosters] Changing a list's battle size or Detachment from the roster library no longer fails with "This roster changed after your review" on a list saved before its units moved onto VS Data.
+- 750aeae: [rosters] The battle reference pack now prints the weapons it left out for some units, such as a Relic Razorback's twin assault cannon or a Dire Avenger Exarch's diresword and shuriken pistol.
+
+## 0.297.4 (2026-12-05)
+
+### Patch Changes
+
+- 43ef802: [rosters] Pasting a Listhammer link into import now tells you to copy the list text from Listhammer instead.
+
+## 0.297.3 (2026-12-05)
+
+### Patch Changes
+
+- 39417b7: [rosters] After a reload, a tournament list opened from Discover keeps your search and filters on its way back.
+
+## 0.297.2 (2026-12-05)
+
+### Patch Changes
+
+- 56a2e44: [battles] Very large armies now keep the stats, weapons and rules they were fielded with in a battle's simulator, like every other army.
+
+## 0.297.1 (2026-12-05)
+
+### Patch Changes
+
+- 26d90ca: [battles] Record mission markers, sweeps, and consecrations directly with clearer objective choices.
+  [battles] Use the battlefield’s centre markers and player-relative objective names in mission prompts.
+  [battles] Keep previously downloaded battlefields available offline while their reference data refreshes.
+- 549c9d5: [rosters] Use the same unit actions in the list and card menus, including actions for each member of an attached unit.
+- 6b0454b: [rosters] Unit previews show copy and points warnings together.
+- af9ba42: [app] Tooltips appear as soon as you hover over an icon in the collapsed navigation.
+- cf8e2af: [battles] Hide for and Dismiss are the same height in battle reminders on phones.
+- cf8e2af: [battles] Model and wound controls stay inside attached unit cards on narrow screens.
+- 6b0454b: [app] Legends and Crucible choices carry between Datasheets and unit pickers, including the simulator, while global search still shows both.
+
+## 0.297.0 (2026-12-05)
+
+### Minor Changes
+
+- cdd6d1c: [battles] Turn times now sit beside the battle log while you play, and Battle options are beside Battle details.
+
+## 0.296.2 (2026-12-05)
+
+### Patch Changes
+
+- 05ef8d3: [rosters] An allied unit's in-battle choices in the builder now come from its list's Detachment and rules.
+
+## 0.296.1 (2026-12-04)
+
+### Patch Changes
+
+- 1fa6dd4: [rosters] Your rosters, your profile and Discover show each list's points and legality faster, and a list whose points an update brings back within its battle size shows on Discover straight away.
+
+## 0.296.0 (2026-12-04)
+
+### Minor Changes
+
+- 032dbef: [app] Shared links to battles, lists, players and reference pages now show a bolder preview picture: battles and players in their own colours, and rules, missions, docs and faction pages with their own title instead of the general site card.
+
 ## 0.295.7 (2026-12-04)
 
 ### Patch Changes
@@ -1578,436 +2462,3 @@
 - 8b59bac: [app] Small labels across the app read in sentence case instead of spaced capitals.
 - babf6ad: [simulator] On a phone, the lists for choosing what attacks and what defends open across the screen, so roster names are no longer cut short.
 - 311697e: [rosters] The tournament lists page stays quick to scroll however many lists it shows.
-
-## 0.279.2 (2026-11-26)
-
-### Patch Changes
-
-- 4a7436d: [battles] On a phone, each battle in the list gives the players' names the full width and says whether you won or lost beside the mission and date.
-
-## 0.279.1 (2026-11-26)
-
-### Patch Changes
-
-- 4fb62fc: [reference] Psychic powers now appear with the other abilities on a datasheet.
-- 4fb62fc: [simulator] Psychic powers printed on a Psyker's datasheet, such as the Librarian in Phobos Armour's Soul Sight, can now be chosen in the simulator.
-- 7eeeb88: [simulator] Favoured Ka’tah: Rendax in Emperor’s Chosen is listed as not calculated again, instead of quietly adding no mortal wounds.
-- 7eeeb88: [simulator] Other rules the simulator can't yet work out, such as a vehicle's damaged profile, are listed as not calculated again instead of being left out.
-- 7eeeb88: [simulator] Vanguard Assault on a Vanguard Veteran Squad with Jump Packs is listed as not calculated again, instead of quietly adding no attacks.
-
-## 0.279.0 (2026-11-26)
-
-### Minor Changes
-
-- ec72ba5: [app] A new look across the app: plain rows instead of boxed cards, sentence-case headings, every collapsible section marked with an arrow before its name, and links that look like links.
-- 86a472c: [assistant] A connected assistant can send feedback to the team as you, such as a rule the simulator doesn't calculate yet, and check your earlier conversations first; replies arrive on your Support page.
-- ec72ba5: [battles] The opponent's side of a battle shows what they can still play, without your controls for gaining their command points or their missions' round-by-round scores.
-- ec72ba5: [battles] The battle page puts what each phase needs first: stratagems lead outside the command phase with your command points beside them, and the battle details sit above an event log grouped by round and phase.
-- ec72ba5: [events] A group's overview shows what's next, the league standing, the latest results and its members, with the full leaderboard, battles and league on their own tabs.
-- ec72ba5: [events] A league table shows each player's sealed list under their name, with the organizer's Unseal button beside it, instead of a separate section to open.
-
-### Patch Changes
-
-- ec72ba5: [app] Signing in no longer gets stuck on an error page while the next page loads.
-- ec72ba5: [battles] On a phone, the battle log scrolls with the page and the turn bar no longer hides the end of the page or the shorter scoreboard above it.
-- ec72ba5: [events] A group's most played factions no longer list the same army twice.
-- 8e9c501: [rosters] Pasted lists now read a unit's labelled lines whose bullet was typed as a full stop or a middle dot, as ". Attached as: Leader (Character)".
-- ec72ba5: [reference] Weapons with several profiles show their name as the datasheet spells it, with its capital letters.
-- 1af53e1: [rosters] Giving a squad member special wargear, such as a Cthonian Beserk's twin concussion gauntlet or mole grenade launcher, no longer leaves one weapon too many on the rest of the squad.
-- 1af53e1: [rosters] Cthonian Beserks with mole grenade launchers now keep their heavy plasma axe or concussion maul, so the unit lists every model's melee weapon.
-
-## 0.278.0 (2026-11-26)
-
-### Minor Changes
-
-- 5d7e405: [assistant] Assistants connected to Praetorium now read the same plain-language rule summaries its pages show for abilities, Stratagems, Enhancements, Detachment rules, mission cards and core rules, and answer rules questions from them.
-
-## 0.277.18 (2026-11-26)
-
-### Patch Changes
-
-- 1235c3f: [simulator] An ability that helps only some models in a unit, such as Overseer of Redemption for a Repentia Squad's Sisters Repentia, now improves only those models' attacks or saves in the simulator, and a datasheet shows such an ability as only those models'.
-- 1235c3f: [simulator] The simulator gives a piece of wargear's protection only to the models carrying it, so an Imperial Navy Breachers squad with one Endurant shield no longer gets a 4+ invulnerable save for every model.
-
-## 0.277.17 (2026-11-26)
-
-### Patch Changes
-
-- 42a1f54: [battles] Ophydian and Skorpekh Destroyers with a Plasmacyte now track their casualties as one group of models, instead of treating the Plasmacyte as a separate model with its own wounds.
-
-## 0.277.16 (2026-11-26)
-
-### Patch Changes
-
-- 2450526: [rosters] When a list exported from older app data doesn't fully import, the review now names the app data version the rules come from.
-
-## 0.277.15 (2026-11-26)
-
-### Patch Changes
-
-- c318640: [reference] A detachment page shows each Enhancement and upgrade once, with its summary, where the sources spell its name differently, such as Deathwatch's The Thief of Secrets.
-
-## 0.277.14 (2026-11-26)
-
-### Patch Changes
-
-- 4545ddb: [simulator] Keep a leader's abilities that only improve its own weapons or reduce the damage it takes, as Siege Captain or Refuse to Yield, to the leader instead of the whole unit it leads.
-- 4545ddb: [rosters] Recalibrate roster grades against recent tournament lists, measured with the abilities the simulator now calculates.
-- 700e3c6: [simulator] Work out what each ability, Stratagem and Enhancement does from the official app's rules, so many abilities the simulator couldn't calculate before now count, and some that read wrongly now follow the rules as printed.
-
-## 0.277.13 (2026-11-26)
-
-### Patch Changes
-
-- d04fbe0: [rosters] A list without a Detachment now says it needs one, as in the official app.
-
-## 0.277.12 (2026-11-26)
-
-### Patch Changes
-
-- 6746271: [rosters] An army holds at most the allied Characters and Retinue units the official app allows for its battle size.
-- 6746271: [rosters] Lists now follow the official app's army rules: Boyz and other squads field only the sizes the app allows, and two Detachments with the same tag cannot be taken together.
-- 6746271: [rosters] Epic Heroes cannot take upgrades, and units that are not Characters cannot take Enhancements meant for Characters, as in the official app.
-- 6746271: [rosters] A Daemon Prince, and any unit the official app requires to, must take a Mark of Chaos or allegiance.
-
-## 0.277.11 (2026-11-26)
-
-### Patch Changes
-
-- 97b175c: [rosters] Lists on the Space Marines codex rules versions cost what the official app charged then, such as an Intercessor Squad at 85 points.
-
-## 0.277.10 (2026-11-26)
-
-### Patch Changes
-
-- cd5a904: [rosters] An Ironstrider Ballistarius with a twin cognis lascannon costs 10 points more, not 20.
-
-## 0.277.9 (2026-11-26)
-
-### Patch Changes
-
-- bdc4819: [reference] 230 rule summaries that misstated their rule, such as Flip Belt giving its unit a benefit only its bearer gets and several aircraft errata leaving out the OC change, now say what the official text says.
-
-## 0.277.8 (2026-11-25)
-
-### Patch Changes
-
-- d3469f0: [battles] Bring It Down and A Grievous Blow are discarded again when no enemy model or unit is big enough to score them, as the cards say, instead of going back into the deck.
-- d3469f0: [reference] Soul Sight's summary now says every friendly unit shooting at the chosen enemy gets Ignores Cover, not just the Librarian's unit.
-- d3469f0: [reference] 37 Stratagem summaries that misstated their card, such as Vengeful Surge's re-roll and On My Position's 3D3 mortal wounds, now say what the card says.
-
-## 0.277.7 (2026-11-25)
-
-### Patch Changes
-
-- c1105c1: [simulator] A weapon with a Hunter profile, such as the Eradicators' melta rifle, now fires one profile per model: the Hunter profile against a MONSTER or VEHICLE, the standard one otherwise.
-
-## 0.277.6 (2026-11-25)
-
-### Patch Changes
-
-- d37e45f: [groups] Sealing a list for a league or tournament while online no longer fails with "This roster or its army data changed" when the device holds an older copy of the list or army data.
-
-## 0.277.5 (2026-11-25)
-
-### Patch Changes
-
-- 767c82e: [reference] Datasheets show each model's base size as the official app and Games Workshop's Base Size Guide print it, including flying bases and the bases some wargear changes.
-
-## 0.277.4 (2026-11-25)
-
-### Patch Changes
-
-- ab3326c: [rosters] A detachment your army can never add alongside another now says so, rather than pointing at its detachment points.
-- 1473dc6: [rosters] An Onslaught list with more than one detachment can now spend at most 3 detachment points, as in the official app, unless you switch that restriction off.
-- ab3326c: [battles] A list whose detachment points restriction is switched off can now join a battle even when its detachments cost more than the battle size allows.
-
-## 0.277.3 (2026-11-25)
-
-### Patch Changes
-
-- 3df1468: [rosters] Exported list text names your Warlord when it's a character that must lead the army.
-
-## 0.277.2 (2026-11-25)
-
-### Patch Changes
-
-- b53f74f: [reference] The core rules' Torrent clarification shows its printed number, 24.37.01, and has a link of its own.
-
-## 0.277.1 (2026-11-25)
-
-### Patch Changes
-
-- 7a1781d: [rosters] Importing a list the official app exported in another language now reads more of its units and wargear.
-- 7a1781d: [rosters] Enhancements and upgrades in a list exported in another language now come in by their translated names.
-- 7a1781d: [rosters] Squads in a list exported in another language now come in with the number of models the list gives.
-
-## 0.277.0 (2026-11-25)
-
-### Minor Changes
-
-- b333858: [rosters] Export a roster for Tabletop Simulator: download its file and load it there with Yellowscribe.
-
-## 0.276.3 (2026-11-25)
-
-### Patch Changes
-
-- f1c3972: [rosters] Import an official app list that is over its points without reporting the app's error lines.
-- f1c3972: [rosters] Import a Battle Sisters Squad with a Ministorum flamer beside its heavy weapon.
-- f1c3972: [rosters] Import a Militarum Tempestus Command Squad marked Warlord from a New Recruit share link.
-- 7dd5ca7: [reference] Show the rules summaries on the core rules, Chapter Approved, Combat Patrol and Event Companion pages again.
-
-## 0.276.2 (2026-11-25)
-
-### Patch Changes
-
-- 61b0701: [simulator] Calculate abilities that give ranged attacks a weapon ability against targets within a distance of the unit, as the Land Raider Redeemer's Wrath of the Machine Spirit.
-
-## 0.276.1 (2026-11-25)
-
-### Patch Changes
-
-- a6f08ad: [reference] Name the Sternguard Veteran Squad's hit re-roll ability Veteran Marksmen, as the codex does.
-
-## 0.276.0 (2026-11-25)
-
-### Minor Changes
-
-- 696a331: [simulator] Use Crushing Impact when a monster or vehicle charges, adding its mortal wounds before the fight.
-- 696a331: [simulator] Set how far away the target is, so weapons that can't reach it stay out and each weapon gets its half-range abilities by its own range.
-
-### Patch Changes
-
-- 696a331: [simulator] Offer stratagems for units named with a slash, such as Relics of the Dark Age for Infantry/Mounted units.
-
-## 0.275.0 (2026-11-25)
-
-### Minor Changes
-
-- c9ee2ff: [reference] Rules no longer offer to load their official wording from community sources; each one shows its plain-language summary, or its name and numbers where it has none.
-- c9ee2ff: [reference] Rosters and pages on an earlier rules version now show plain-language summaries written for that version.
-- 2d07da1: [reference] Stratagems, enhancements, abilities, core rules and mission cards now show a plain-language summary, online and offline.
-- a81c328: [reference] Datasheets show their composition, loadout, wargear options and transport again, from VS Data, and more abilities show a summary.
-
-### Patch Changes
-
-- 3cf0df3: [reference] Weapon and core abilities named in a rule's summary show their own summary on hover or tap.
-- 02dc2ba: [reference] An earlier rules version's datasheets no longer list abilities that version doesn't print.
-- cdabf44: [reference] A detachment rule an earlier rules version doesn't print no longer shows under that detachment, on its page or in the builder.
-- eddbbee: [rosters] New units of 18 datasheets, including the Captain, Redemptor Dreadnought and Lokhust Heavy Destroyers, start with the default wargear the official app gives them.
-- 2b215d9: [reference] Stratagems and Enhancements only the app printed show their summaries on the detachment page and in battle.
-- 3eb74c8: [reference] A weapon ability a summary names in brackets, such as [LANCE], opens its own summary from the whole bracketed name, bold where the summary bolds it.
-- 39f1537: [battles] Bring It Down and A Grievous Blow are now put back and redrawn, instead of discarded, when no enemy model or unit is big enough to score them.
-- a6abec5: [reference] Datasheet abilities whose only text is BSData's, fortifications' included, show a summary.
-- 90d61e1: [rosters] A detachment rule on a datasheet in the builder explains itself as the detachment's page does.
-- aa8d439: [rosters] An enhancement or upgrade in the list builder shows its detachment's summary, even where the catalogue prints no text for it or spells it differently.
-- 5e5523c: [reference] The Adeptus Custodes Venerable Contemptor Dreadnought's melee weapon is called the Contemptor Fist, as in the official app, and lists that name it either way still import.
-- 9552ef5: [reference] A core rules clarification shows its plain-language summary under its title where one exists.
-- 106ba46: [reference] A Crucible or Legends datasheet's army rule shows its summary.
-- 3dad17c: [reference] The Crusader Squad no longer lists Attached Unit, an ability its datasheet doesn't have.
-- a28f3ee: [reference] The retired Custodes codex rules version shows VS Data summaries again, from MFM 1.6's release that it was folded into.
-- bdf4bfb: [rosters] Fortis and Indomitor Kill Teams no longer give a bolt pistol to models whose card has none.
-- 07883ab: [reference] Deathwatch Support's rules, such as Beacon Angelis, show their summaries in rules versions that still name it "Deathwatch Support (ITS NOT READY)".
-- bdf4bfb: [rosters] A new Decimus Kill Team's Gravis Veteran starts with the Infernus heavy bolter, as on its card.
-- 145b07b: [rosters] A Decimus Kill Team's carbine Veteran no longer offers a combat knife its card doesn't list.
-- e6db69d: [battles] Defend Stronghold no longer asks for a score in the first battle round, since it only scores from round 2.
-- e9e1517: [rosters] A Desolation Sergeant can take, and starts with, a Superfrag Rocket Launcher.
-- 0fca35a: [reference] Detachment rules and enhancements that only the community catalogue prints, such as Shroud of Obfuscation, show their summaries on the detachment page.
-- 041e343: [rosters] An ability a list's detachment gives a unit, such as Possessed Slaughterband's Brazen Fury on Eightbound, shows the detachment rule's summary.
-- 12c7218: [reference] Faction ability chips such as Reanimation Protocols show the ability's summary when you hover or tap them.
-- d2b6f0d: [reference] A faction page's abilities, such as the Orks' Waaagh!, show their summaries.
-- 786c18b: [reference] Fulgrim no longer lists Serpentine, an ability his datasheet doesn't have.
-- 2bebbb1: [reference] An ability another wargear or unit grants, such as Benefit of Cover, explains itself on hover or tap.
-- cc648a0: [rosters] Where a wargear option's instruction disagrees with a model's own choices, the loadout says what that model can take instead.
-- e6db69d: [battles] Custodes armies using Might of the Moritoi can now play Honoured Interred in battles.
-- 77e6f92: [reference] Every ability of a Crucible or Legends datasheet that VS Data summarizes shows its summary, Proteus Kill Team's shields included.
-- f272c9e: [reference] A datasheet's invulnerable save says which attacks or model it is for, and summarizes its condition.
-- 2801afd: [rosters] The builder's datasheet panel and a printed roster show a unit's invulnerable save as its datasheet does, with the attacks, model and condition it is for.
-- 3f653bb: [reference] A datasheet, the builder and a printed roster no longer list a unit's invulnerable save a second time as an ability.
-- c1085ce: [reference] Lazarus no longer lists Keeper of the Unseen Ritual, an ability his datasheet doesn't have.
-- 6f91e6c: [reference] Thirteen Legends datasheets whose cards show their invulnerable save as a graphic now have it typed, on the models it belongs to.
-- 284bf92: [reference] The Manta's datasheet says what it can carry again.
-- 3ea1bb8: [reference] The Miasmic Malignifier no longer lists Deployment, an ability its datasheet doesn't have.
-- b0661d0: [reference] A mission card award scored at two moments now shows once, under both.
-- ab7a6cb: [reference] Mission awards, actions and twists now show a loading placeholder until their summary arrives, instead of a stand-in like "As the card describes."
-- c056efc: [reference] Nightforged Battery shows as a Darkflight Pursuit Upgrade on earlier rules versions, not as an Enhancement.
-- 145b07b: [rosters] Nobz take each special weapon once for every 5 models, as on their card.
-- c1f978c: [battles] Battles and ability alerts saved before a data update still show each rule's summary.
-- e9e1517: [rosters] New Death Guard Chaos Rhinos, Ynnari Wyches and Einhyr Hearthguard start with the combi-bolter, splinter pistol and concussion gauntlet their cards print.
-- d0c4ad1: [rosters] Units that can take more than one Order, such as Kasrkin, a unit led by Ursula Creed or a Tempestor Prime with a Command Rod, offer that many picks again.
-- 2f91d45: [reference] A datasheet ability shows its own summary, never another unit's ability that only shares its card's words, as Karanak's Pack Leader showed Warptime.
-- c66de55: [reference] On the 2 September rules, a Space Marines character's Support shows its own summary instead of the core rule's.
-- e9e1517: [rosters] A new unit starts with the wargear its card prints even where it costs points, such as a Leman Russ's lascannon or an Achilles Ridgerunner's heavy mining laser; saved units and battles keep their wargear and points, except three Desolation Squads whose sergeant now shows the Superfrag Rocket Launcher its card prints, at the same points.
-- 2629420: [reference] Psyker abilities such as Chief Librarian and core abilities that take a value such as Feel No Pain 5+ show their summaries on datasheets.
-- a868117: [simulator] A model VS Data names otherwise than its datasheet, as Kill Team Cassius's Terminator, keeps its invulnerable save.
-- a096200: [reference] Detachments the 2 September 2026 app didn't have no longer show on those rules.
-- 22e9461: [battles] On the 2 September 2026 rules, every Stratagem and Enhancement that version of the app printed can be played.
-- 62d8dfc: [battles] On the 2 September 2026 rules, Armour of Contempt plays as the Space Marines card, not the Ordo Xenos one.
-- 3f61213: [reference] Detachments on the 2 September 2026 rules now list the Stratagems and Enhancements that version of the app printed, naming the ones without a summary yet.
-- 9b66144: [battles] Ironstorm Spearhead on the 2 September 2026 rules now offers the Stratagems that version of the app did: Ancient Fury, Power of the Machine Spirit, Unbowed Conviction and Vengeful Animus.
-- e6db69d: [battles] Lists on the 2 September 2026 rules now pay 1 CP for From Beyond the Veil and 2 CP for Priority Strike and Only in Death Does Duty End, as the official app did then.
-- 9b66144: [battles] Stratagems on the 2 September 2026 rules now carry that version's names, such as Only in Death Does Duty End for A Worthy Death.
-- 39f1537: [battles] Lists on the 2 September 2026 rules now use Wind-Swift Evasion in your opponent's Movement phase, Augmented Targeting in your Shooting phase, Stand to the End in either Fight phase and Feint and Thrust in your Movement phase, as the official app did then.
-- 42bb43a: [reference] An ability printed in the same words as another unit's differently named ability, such as the Deathwing Strikemaster's Storm Shield on earlier rules versions, shows the summary of the ability of its own name.
-- 39f1537: [battles] Secure Positions can now also be used at the end of your turn.
-- 3cf0df3: [simulator] Stratagems and detachment rules such as Armour of Contempt apply in the simulator without loading rules text.
-- 2e54a92: [simulator] A unit whose invulnerable save holds only against ranged or melee attacks, only under a condition, or only for one of its models can be simulated as a defender.
-- e6db69d: [battles] Scriptural Prognosis and Rapturous Agony are now used in your opponent's Shooting phase or either player's Fight phase, as the official app shows.
-- e6db69d: [battles] In Auramite Clad, Vigil Unending, Selfless Bodyguard, Overwhelming Excess and Storm of Darkness can now be used in either player's Fight phase as well as your opponent's Shooting phase, as the official app allows.
-- 39f1537: [battles] Scouting Outriders, Move Out and The Realm of Chaos are now used at the end of your opponent's turn instead of in their Fight phase.
-- 39f1537: [battles] Stratagems used in the Shooting or Fight phase now offer the Shooting phase only on the turn their card names, as the official app shows.
-- 39f1537: [battles] Overloaded Safeguards and Trail of Destruction are now used in your Movement phase, and Built To Last in your opponent's Shooting phase, as the official app shows.
-- 39f1537: [battles] Stun Grenades can no longer be used in the Command phase, as the official app shows.
-- 5858438: [reference] A weapon ability a summary names inside a tooltip links to its core rule, and bold links in summaries look like links.
-- e717380: [reference] Rule summaries show their paragraphs and lists, and a rule shows a loading bar in place of its summary until it arrives.
-- 985dcd7: [reference] The Swarmlord no longer lists Lord of Deceit, an ability BSData links to it hidden.
-- 145b07b: [rosters] Tempestus Scions take no special weapon twice unless the unit has 10 models, as on their card.
-- 8638e36: [reference] A datasheet whose model lines don't add up to its unit's size, such as the Brotherhood Terminator Squad's, also gives that size.
-- 39f1537: [battles] Unstoppable can now also be used in your Charge phase on earlier rules versions.
-- 25dbf69: [reference] More abilities and detachment upgrades show their summaries, including Legends abilities VS Data knows by their catalogue entry.
-- 052d7f5: [reference] Rule summaries name units, keywords and rules exactly as the game does.
-- 778d782: [reference] A datasheet says which wargear its models start with where they differ, as on the Servitor Battleclade, Imperial Navy Breachers and Hyperadapted Raveners.
-- f71680b: [rosters] A limit on wargear across a unit counts it on every model carrying it, so Neophyte Hybrids take each heavy and special weapon once for every 10 models.
-- ed7c033: [rosters] Each wargear option in a unit's loadout says again what the option allows, above the model that can take it.
-- 6b32b83: [battles] Alerts and objectives sent to your watch, and a secondary you may swap when drawn, describe the rule in plain words again.
-- d689935: [reference] A Legends datasheet whose catalogue gives its invulnerable save only as an ability shows the save again, on the model that has it.
-- 9c5a282: [reference] An ability no longer shows the summary of another unit's or detachment's rule of a different name, such as a Legends Assault Squad's Hammer of Wrath.
-- bdf4bfb: [rosters] New Wulfen with Storm Shields start with Stormfrag Auto-launchers, as on their card.
-
-## 0.274.16 (2026-11-24)
-
-### Patch Changes
-
-- 9a7d595: [battles] Choose who concedes from one battle menu action, with yourself selected by default.
-- 9a7d595: [battles] Keep Shooting-phase mission reminders such as Cleanse in the phase where the action starts.
-- 9a7d595: [battles] Show embarked units under their transports in the deployment checklist.
-- 9a7d595: [rosters] Let Fireknife Battlesuits keep two weapons and up to two different drones per suit.
-
-## 0.274.15 (2026-11-24)
-
-### Patch Changes
-
-- e7e431b: [battles] Players appear on the leaderboard with a place from their first battle, instead of after five.
-- 9fe0e79: [rosters] The unit picker's top-four trophy is bronze, silver or gold by how many of the faction's top-four lists take the unit.
-
-## 0.274.14 (2026-11-23)
-
-### Patch Changes
-
-- a972d48: [reference] The four Pantheon of Woe stratagems no longer show a community summary.
-
-## 0.274.13 (2026-11-22)
-
-### Patch Changes
-
-- 8d1bd9d: [rosters] New Recruit lists copied without their headings now import instead of being rejected as an unsupported export.
-
-## 0.274.12 (2026-11-22)
-
-### Patch Changes
-
-- c2e254e: [simulator] Detachment rules that improve friendly units' attacks, such as Ironstorm Auto-targeters, Get Stuck In and Relentless Rage, now count in the odds.
-- c2e254e: [simulator] Rules that list re-rolling one hit, wound or damage roll as bullets, such as Power of the Machine Spirit and Aquilon Optics, now count in the odds.
-
-## 0.274.11 (2026-11-21)
-
-### Patch Changes
-
-- 1b4c353: [rosters] A wargear option such as a Redemptor's heavy onslaught gatling cannon no longer also shows a shorter weapon whose name sits inside its own.
-
-## 0.274.10 (2026-11-21)
-
-### Patch Changes
-
-- b64e6af: [rosters] A datasheet opened from the unit picker lists every weapon the unit can take as its weapon options, not only its default loadout.
-
-## 0.274.9 (2026-11-21)
-
-### Patch Changes
-
-- 04dc34a: [battles] A unit's wargear counts drop as its models fall, so losing the omnispex bearer leaves nine radium carbines, not ten.
-
-## 0.274.8 (2026-11-21)
-
-### Patch Changes
-
-- bd02070: [rosters] Importing a list with no detachment line now takes the detachments its enhancements belong to, so those enhancements are kept.
-
-## 0.274.7 (2026-11-21)
-
-### Patch Changes
-
-- 84172b3: [battles] A unit's datasheet in battle strikes through the weapons of fallen models again, and pressing a model scrolls to its weapons.
-
-## 0.274.6 (2026-11-21)
-
-### Patch Changes
-
-- ecfc84e: [battles] Ending a tactical turn no longer asks you to discard secondaries once your side has gained its extra CP for the round.
-
-## 0.274.5 (2026-11-21)
-
-### Patch Changes
-
-- 9eba3bb: [battles] A model carrying an enhanced data-tether is named for it in full, rather than as a data-tether.
-- e5ecf9f: [battles] A battle in a group or tournament records casualties by kind of model for lists sealed before that was possible.
-
-## 0.274.4 (2026-11-21)
-
-### Patch Changes
-
-- bdea78e: [rosters] The Sternguard Veteran Sergeant carries a Chainsword by default, as the datasheet prints.
-
-## 0.274.3 (2026-11-21)
-
-### Patch Changes
-
-- d62cc1f: [rosters] A unit's equipped weapons no longer leave out a weapon that another of its options also offers, such as a Legionary's Astartes chainsword.
-
-## 0.274.2 (2026-11-21)
-
-### Patch Changes
-
-- 70aabcb: [rosters] View mode and battles list a unit's ranged and melee weapons separately, and group melee weapons by model where a model has to choose which one to fight with.
-
-## 0.274.1 (2026-11-21)
-
-### Patch Changes
-
-- 373e734: [rosters] Orders, Doctrina Imperatives and Overrides you pick on a unit stay picked after a reload, with your account when you're signed in.
-- 373e734: [battles] An Order or Imperative picked for a unit shows the same in the army builder, on the list's page and in a battle's units.
-- fbadc44: [rosters] Rules you pick an option of, such as Combat Doctrines, Hyper-adaptations and Martial Ka'tah, now show on unit datasheets even when the option changes no characteristic, so you can keep track of your pick.
-
-## 0.274.0 (2026-11-21)
-
-### Minor Changes
-
-- 20ec11a: [battles] A unit with more than one kind of model, such as a sergeant, a plasma gunner and troopers, lists each kind in the battle, so you remove the model that actually fell and track its wounds on its own row; Simulate then fields exactly the models still standing.
-- 2c73d5c: [battles] Pressing a model's row in a unit opens its datasheet at that model's wargear, and wargear no surviving model carries is struck through.
-
-## 0.273.9 (2026-11-21)
-
-### Patch Changes
-
-- 5dff606: [battles] Reminders in a battle started before a data update show their rule's text again wherever its wording is unchanged.
-
-## 0.273.8 (2026-11-21)
-
-### Patch Changes
-
-- 9eeaaf2: [battles] Battle reminders show their rule's current text again instead of a row of dashes after a data update.
-
-## 0.273.7 (2026-11-21)
-
-### Patch Changes
-
-- 39562b1: [rosters] Duplicating a unit no longer hides the units after it for a moment and scrolls the roster.
-- 39562b1: [rosters] Changing a unit's wargear no longer makes the battle choices above it, such as Orders or Doctrina Imperatives, blink and scroll the loadout.
-- a9e0235: [rosters] Noospheric Transference now only changes the units you pick an Override on, instead of every unit in the army.
-- 39562b1: [rosters] Adding a unit's first copy, or removing its last, no longer shifts the rows of the unit picker.
-
-## 0.273.6 (2026-11-21)
-
-### Patch Changes
-
-- 02b7b28: [reference] Four Pantheon of Woe stratagems and enhancements now show a plain-language summary on the detachment page, online and offline, without turning on rules text.

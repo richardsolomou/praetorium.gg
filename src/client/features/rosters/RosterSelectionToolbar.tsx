@@ -1,16 +1,4 @@
-import {
-  Archive,
-  ArchiveRestore,
-  ChevronDown,
-  EllipsisVertical,
-  Eye,
-  FolderInput,
-  Lock,
-  LockOpen,
-  type LucideIcon,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, EllipsisVertical, Eye, Lock, LockOpen, Tags, type LucideIcon, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -39,7 +27,7 @@ export function RosterSelectionToolbar({
   error,
   onChange,
   onDelete,
-  onMove,
+  onEditTags,
   allSelected,
   onSelectAll,
   onDone,
@@ -49,11 +37,13 @@ export function RosterSelectionToolbar({
   error: unknown
   onChange: (action: RosterBatchAction, ids: string[]) => void
   onDelete: () => void
-  onMove: () => void
+  /** Opens the tags of every selected list together. */
+  onEditTags: () => void
   allSelected: boolean
   onSelectAll: (all: boolean) => void
   onDone: () => void
 }) {
+  // The phone's menu closes as Tags… opens, so its picker opens beside the bar.
   const ids = (applies: (roster: SavedRoster) => boolean) => selected.filter(applies).map((roster) => roster.id)
   const choices = (
     [
@@ -113,8 +103,8 @@ export function RosterSelectionToolbar({
                 <choice.icon /> {label(choice)}
               </Button>
             ))}
-            <Button size="sm" variant="outline" disabled={pending} onClick={onMove}>
-              <FolderInput /> Move to folder
+            <Button size="sm" variant="outline" disabled={pending} onClick={onEditTags}>
+              <Tags /> Tags…
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={pending} />}>
@@ -138,8 +128,8 @@ export function RosterSelectionToolbar({
                   <choice.icon /> {label(choice)}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuItem onClick={onMove}>
-                <FolderInput /> Move to folder
+              <DropdownMenuItem onClick={onEditTags}>
+                <Tags /> Tags…
               </DropdownMenuItem>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>

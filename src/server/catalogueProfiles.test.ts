@@ -531,6 +531,73 @@ describe('the profile modifiers on a datasheet', () => {
     )
   })
 
+  it('gives a combat shield’s save only to the model that takes it, as the Vanguard Veteran Squad’s patch reads it', () => {
+    const shieldSave = {
+      type: 'set' as const,
+      field: 'invulnerable-save',
+      value: '5+',
+      conditions: [
+        { type: 'atLeast' as const, value: 1, field: 'selections', scope: 'self', childId: 'shield', includeChildSelections: true },
+      ],
+    }
+    const line = (id: string, name: string, shielded = false) => ({
+      id,
+      name,
+      typeName: 'Unit',
+      characteristics: [
+        { name: 'Sv', typeId: 'save', $text: '3+' },
+        { name: 'InSv', typeId: 'invulnerable-save', $text: '' },
+      ],
+      ...(shielded ? { modifiers: [shieldSave] } : {}),
+    })
+    const shield = (id: string) => ({ id, name: 'Combat Shield', type: 'selectionEntry' as const, targetId: 'shield' })
+    const book = bookOf({
+      sharedSelectionEntries: [{ id: 'shield', name: 'Combat Shield', type: 'upgrade' }],
+      selectionEntries: [
+        {
+          id: 'squad',
+          name: 'Squad',
+          type: 'unit',
+          selectionEntries: [
+            {
+              id: 'sergeant',
+              name: 'Sergeant',
+              type: 'model',
+              profiles: [line('sergeant-line', 'Sergeant', true)],
+              entryLinks: [shield('sergeant-shield')],
+            },
+            { id: 'veteran', name: 'Veteran', type: 'model', profiles: [line('veteran-line', 'Veteran')] },
+            {
+              id: 'shield-veteran',
+              name: 'Veteran with Shield',
+              type: 'model',
+              profiles: [line('shield-veteran-line', 'Veteran', true)],
+              entryLinks: [shield('veteran-shield')],
+            },
+          ],
+        },
+      ],
+    })
+    const savesWith = (models: { id: string; selections?: { id: string }[] }[]) =>
+      datasheetIn(book, 'cat', 'squad', { selections: [{ id: 'squad', selections: models }], unitSelectionIndex: 0 })?.profiles.map(
+        (profile) => [profile.name, profile.values.find((value) => value.name === 'InSv')?.value],
+      )
+
+    expect(savesWith([{ id: 'sergeant' }, { id: 'veteran' }])).toEqual([
+      ['Sergeant', undefined],
+      ['Veteran', undefined],
+    ])
+    expect(savesWith([{ id: 'sergeant' }, { id: 'veteran' }, { id: 'shield-veteran', selections: [{ id: 'veteran-shield' }] }])).toEqual([
+      ['Sergeant', undefined],
+      ['Veteran', undefined],
+      ['Veteran', '5+'],
+    ])
+    expect(savesWith([{ id: 'sergeant', selections: [{ id: 'sergeant-shield' }] }, { id: 'veteran' }])).toEqual([
+      ['Sergeant', '5+'],
+      ['Veteran', undefined],
+    ])
+  })
+
   it('applies modifiers declared on a linked profile', () => {
     const book = bookOf({
       sharedProfiles: [
@@ -1127,6 +1194,41 @@ describe('the profile modifiers on a datasheet', () => {
         expect.objectContaining({ name: 'Feel No Pain 4+' }),
       )
     })
+  })
+
+  it('gives each ability a joined model’s grant splits into its own chip', () => {
+    const text = '**^^Officer^^** models in this unit have the Deep Strike and Scouts 6" abilities'
+    const book = bookWithFacts(
+      {
+        categoryEntries: [{ id: 'officer', name: 'Officer' }],
+        selectionEntries: [
+          {
+            id: 'protector',
+            name: 'Protector',
+            type: 'model',
+            profiles: [
+              { id: 'vanguard', name: 'Vanguard', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: text }] },
+            ],
+          },
+          {
+            id: 'command',
+            name: 'Command Squad',
+            type: 'unit',
+            categoryLinks: [{ id: 'command-officer', targetId: 'officer', name: 'Officer' }],
+          },
+        ],
+      },
+      { [text]: { grants: { abilities: [{ ability: 'deep strike and scouts 6"', to: 'models', models: 'OFFICER', named: true }] } } },
+    )
+    const granted = datasheetIn(book, 'cat', 'command', {
+      selections: [{ id: 'command' }, { id: 'protector' }],
+      unitSelectionIndex: 0,
+      companions: [1],
+    })?.abilities.filter((ability) => ability.source === 'Vanguard')
+    expect([granted?.map((ability) => ability.name).toSorted(), new Set(granted?.map((ability) => ability.id)).size]).toEqual([
+      ['Deep Strike', 'Scouts 6"'],
+      2,
+    ])
   })
 
   it('marks a Feel No Pain a joined model gives only under one of its rule’s options as not always held', () => {

@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
-import { detachmentToRepick, lostEnhancementsOf } from './retiredRosterConversion'
+import { loadoutPicks } from '../../src/core/rosterCopies'
+import { withVsLoadout } from '../../src/core/savedPicks'
+import { convertedLoadout, detachmentToRepick, lostEnhancementsOf } from './retiredRosterConversion'
 
 type PricedUnit = Parameters<typeof lostEnhancementsOf>[1]
 // Only what naming a lost Enhancement reads: the names the price gave it, and the unit's options by ID and name.
@@ -26,4 +28,23 @@ it('stores no name for an Enhancement or Detachment the price could name only by
     { id: 'shield-host' },
     { id: 'shield-host', name: 'Shield Host' },
   ])
+})
+
+// The conversion only moves where a loadout is stored: added to a list on the current rules, it gives what it gave before,
+// its served translation and the version its wargear was chosen on included.
+it('moves a retired loadout to the current book so that a list it is added to gets the same units', () => {
+  const stored = {
+    catalogueId: 'retired~book',
+    pick: { entryId: 'squad', models: 5, choices: { weapon: 'plasma' }, nickname: 'Red' },
+    joined: [{ entryId: 'leader', attachedTo: 0, vs: { models: { 'host.leader': 1 }, options: {} } }],
+  }
+  const served = { models: { 'host.squad': 5 }, options: { 'host.squad.gun': { 'host.squad.plasma': 1 } } }
+  const translationOf = () => served
+  const converted = convertedLoadout(stored, translationOf)
+  expect(converted).toMatchObject({
+    catalogueId: 'book',
+    pick: { vs: served, rulesVersion: 'retired' },
+    joined: [{ attachedTo: 0, rulesVersion: 'retired' }],
+  })
+  expect(loadoutPicks(converted, 'book')).toEqual(loadoutPicks(withVsLoadout(stored, 'retired', translationOf), 'book'))
 })

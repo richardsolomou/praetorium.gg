@@ -1,6 +1,11 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
+import { ruleUnitsQuery } from '../queries/references'
 import { vsDataUnitSchema } from '../../shared/vsData'
-import { unitOption, unitTransport } from './UnitFromVsData'
+import { SummaryById } from './RuleText'
+import { unitOption, unitTransport, useVsDataSummaries } from './UnitFromVsData'
 
 it('bolds the keywords a transport carries, as BSData prints them', () => {
   expect(
@@ -63,6 +68,17 @@ it('names the Wounds above which a model takes more space', () => {
     transport: { space: [{ moreWoundsThan: 1, size: 3 }] },
   })
   expect(unitTransport(unit)).toEqual([[{ text: 'Each model with more than 1 Wound takes the space of 3 models.' }]])
+})
+
+it('leaves a transport’s Firing Deck to its core ability', () => {
+  expect(
+    unitTransport({
+      sizes: [],
+      models: [],
+      options: [],
+      transport: { loads: [[{ count: 'models', limit: 6, selectors: ['ASTRA MILITARUM INFANTRY'] }]], firingDeck: 12 },
+    }),
+  ).toEqual([[{ text: 'Carries 6 ' }, { text: 'ASTRA MILITARUM INFANTRY', bold: true }, { text: ' models.' }]])
 })
 
 it('counts one model of an allowance in the singular', () => {
@@ -139,4 +155,30 @@ it('says a model takes a choice it must make', () => {
   expect(unitOption({ carrier: 'Gun Servitor', choose: { min: 1, max: 1 }, choices: ['Heavy bolter', 'Heavy arc rifle'] })[0]).toEqual({
     paragraph: [{ text: 'Each Gun Servitor takes Heavy bolter or Heavy arc rifle.' }],
   })
+})
+
+it('reads the current release’s summary where a rules version failed to load, which an older reading is never shown for', () => {
+  // Not retried on mount, so the failed read shows as failed rather than as asked again.
+  const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
+  const id = 'world-eaters.berzerker-warband.blood-tithe'
+  const failed = client.getQueryCache().build(client, { queryKey: ruleUnitsQuery('old').queryKey })
+  failed.setState({ ...failed.state, status: 'error', error: new Error('offline'), errorUpdateCount: 1, fetchStatus: 'idle' })
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {},
+    aliases: {},
+    abilities: { [id]: { blocks: [{ paragraph: [{ text: 'Gain a Blood Tithe point.' }] }], questions: [] } },
+  })
+  function Alert() {
+    const summary = useVsDataSummaries('old~cat', [id])(id)
+    return createElement('p', null, summary === undefined ? 'asked' : summary ? 'current release' : 'none')
+  }
+  const markup = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(Alert),
+      createElement(SummaryById, { catalogueId: 'old~cat', id, fallback: 'unread', unpublished: 'older reading' }),
+    ),
+  )
+  expect(markup).toBe('<p>current release</p>unread')
 })

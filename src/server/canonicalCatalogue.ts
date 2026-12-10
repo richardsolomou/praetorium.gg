@@ -36,10 +36,9 @@ import { readRevisions } from './catalogueSources'
 import { mfmUnitFor, vsDataPriced } from '../shared/unitPoints'
 import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
-import { vsDetachmentRecord, type VsDetachmentRecord } from '../shared/detachmentRecords'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 61 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 68 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -69,6 +68,7 @@ const characteristicSchema = z.object({
 
 const relationshipSchema = z.object({
   kind: z.enum(['leader', 'support']).optional(),
+  nonMatchedPlay: z.enum(['legends', 'crucible']).nullable().optional(),
   name: z.string(),
   entryId: z.string().nullable(),
   route: z.object({ catalogueId: z.string(), slug: z.string() }).nullable(),
@@ -85,6 +85,8 @@ const canonicalDatasheetSchema = z.object({
   faction: z.string(),
   attribution: z.string().nullable(),
   id: z.string(),
+  /** The VS Data unit the sheet is (`Datasheet.vsUnitId`), which the reference page reads VS Data by. */
+  vsUnitId: z.string().optional(),
   slug: z.string(),
   referenceRoute: z.object({ catalogueId: z.string(), slug: z.string() }).nullable(),
   name: z.string(),
@@ -109,6 +111,8 @@ const canonicalDatasheetSchema = z.object({
       source: z.string().optional(),
       description: z.string().nullable(),
       kind: z.enum(['core', 'faction', 'datasheet', 'rule', 'upgrade', 'wargear']),
+      // The VS Data ability a sheet holds that the catalogue prints no text for, whose summary agents and the page read by it.
+      vsDataId: z.string().optional(),
       models: z.string().optional(),
       condition: z.string().optional(),
     }),
@@ -248,6 +252,13 @@ const canonicalCatalogueSchema = z.object({
     z.literal(14),
     z.literal(15),
     z.literal(16),
+    z.literal(61),
+    z.literal(62),
+    z.literal(63),
+    z.literal(64),
+    z.literal(65),
+    z.literal(66),
+    z.literal(67),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -256,66 +267,6 @@ const canonicalCatalogueSchema = z.object({
   ruleDocuments: z.array(ruleDocumentSchema),
   issues: z.array(issueSchema),
 })
-
-type DetachmentLists = Pick<CanonicalDetachment, 'rules' | 'enhancements' | 'upgrades' | 'stratagems'>
-/** A rule's name as matched across sources: its apostrophes, spacing and case, and an "(Upgrade)" or "(Aura)" mark, aside. */
-const nameKey = (name: string) =>
-  name
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/\s*\((?:upgrade|aura)\)\s*$/, '')
-    .replaceAll(/[’']/g, "'")
-    .replaceAll(/[^a-z0-9']+/g, ' ')
-    .trim()
-
-/**
- * A Detachment's rules, Enhancements and Stratagems by its VS Data record (`vsDetachmentRecord`): which it has, and their ids
- * and names, with each card's text, points and type where a card prints it. A card the record does not list stays, so
- * nothing an agent read before goes until VS Data's record says so; the upgrades VS Data lists among its Enhancements stay
- * the cards' upgrades.
- */
-export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, record: VsDetachmentRecord | null): T {
-  if (!record) return detail
-  // Until the display names settle (P12b), a name VS Data spells in other letter case or apostrophes only, as "KEYWORDS" or
-  // "THE STAR CHILDREN’S BLESSINGS", keeps the card's.
-  const spelling = (name: string) => name.toLowerCase().replaceAll('’', "'")
-  const named = (card: { name: string } | undefined, ref: { name: string }) =>
-    card && spelling(card.name) === spelling(ref.name) ? card.name : ref.name
-  const claimed = new Set<object>()
-  const claim = <Card extends { name: string; vsDataId?: string }>(cards: readonly Card[], ref: { id: string; name: string }) => {
-    const card = cards.find((candidate) =>
-      claimed.has(candidate) ? false : candidate.vsDataId ? candidate.vsDataId === ref.id : nameKey(candidate.name) === nameKey(ref.name),
-    )
-    if (card) claimed.add(card)
-    return card
-  }
-  const unclaimed = <Card extends object>(cards: readonly Card[]) => cards.filter((card) => !claimed.has(card))
-  const rules = record.rules.map((ref) => {
-    const card = claim(detail.rules, ref)
-    return card ? { ...card, name: named(card, ref), vsDataId: ref.id } : { name: ref.name, description: null, vsDataId: ref.id }
-  })
-  const upgrade = (ref: { id: string; name: string }) => Boolean(claim(detail.upgrades, ref))
-  const enhancements = record.enhancements.flatMap((ref) => {
-    if (upgrade(ref)) return []
-    const card = claim(detail.enhancements, ref)
-    return [
-      card ? { ...card, name: named(card, ref), vsDataId: ref.id } : { name: ref.name, points: null, description: null, vsDataId: ref.id },
-    ]
-  })
-  const stratagems = record.stratagems.map((ref) => {
-    const card = detail.stratagems.find((candidate) => candidate.id === ref.id)
-    if (card) claimed.add(card)
-    return card
-      ? { ...card, name: named(card, ref) }
-      : { id: ref.id, name: ref.name, cp: ref.cp ?? null, type: null, phases: ref.phases ?? [], turn: ref.turn ?? null, description: null }
-  })
-  return {
-    ...detail,
-    rules: [...rules, ...unclaimed(detail.rules)],
-    enhancements: [...enhancements, ...unclaimed(detail.enhancements)].toSorted((left, right) => left.name.localeCompare(right.name)),
-    stratagems: [...stratagems, ...unclaimed(detail.stratagems)],
-  }
-}
 
 export function compileCanonicalDetachments(
   loaded: LoadedCatalogue,
@@ -329,11 +280,9 @@ export function compileCanonicalDetachments(
         if (!faction.referenceDetachmentIds.includes(detachment.id)) return []
         const reference = detachmentReference(loaded, rules, faction.id, detachment.slug)
         if (!reference) return []
-        // Agents read which rules, Enhancements and Stratagems the Detachment has from VS Data's record, by id.
-        const detail = withVsDetachmentRecord(reference, vsDetachmentRecord(loaded, rules, detachment.id))
         return [
           {
-            ...detail,
+            ...reference,
             catalogueId: faction.id,
             faction: faction.displayName,
             factionSlug: faction.slug,

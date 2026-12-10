@@ -4,6 +4,8 @@ import { Route as rosterImage } from '../routes/api/previews/rosters.$id'
 import { Route as playerImage } from '../routes/api/previews/users.$userId'
 import { Route as datasheetImage } from '../routes/api/previews/datasheets.$catalogueId.$slug'
 import { Route as detachmentImage } from '../routes/api/previews/detachments.$catalogueId.$slug'
+import { Route as pageImage } from '../routes/api/previews/pages.$'
+import { PRODUCT_DOCS } from '../contracts/productDocs'
 
 const { service } = vi.hoisted(() => ({
   service: {
@@ -103,7 +105,7 @@ describe('reference preview images', () => {
 
   it('draws a datasheet with its points', async () => {
     expect(await (await fetchImage(datasheetImage, { catalogueId: 'necrons', slug: 'warriors' })).json()).toMatchObject({
-      card: { kind: 'reference', name: 'Necron Warriors', faction: 'Necrons', points: '90 pts' },
+      card: { kind: 'reference', name: 'Necron Warriors', faction: 'Necrons', points: '90 pts', mark: { colour: '#3dff7a', icon: null } },
     })
   })
 
@@ -123,5 +125,29 @@ describe('reference preview images', () => {
 
   it('does not draw a detachment the faction does not offer', async () => {
     expect((await fetchImage(detachmentImage, { catalogueId: 'necrons', slug: 'gladius' })).status).toBe(404)
+  })
+})
+
+describe('reference page preview images', () => {
+  it('draws a docs page in its own words', async () => {
+    const [doc] = PRODUCT_DOCS
+    expect(await (await fetchImage(pageImage, { _splat: `docs/${doc.slug}` })).json()).toMatchObject({
+      card: { kind: 'page', section: 'Docs', title: doc.title, description: doc.description },
+    })
+  })
+
+  it('draws a faction page by its slug', async () => {
+    expect(await (await fetchImage(pageImage, { _splat: 'factions/necrons' })).json()).toMatchObject({
+      card: { kind: 'page', section: 'Faction', title: 'Necrons' },
+    })
+  })
+
+  it('draws nothing for an address that names no reference page', async () => {
+    const statuses = await Promise.all(
+      ['docs/<script>alert(1)</script>', 'factions/squats', 'factions/necrons/datasheets', 'privacy', ''].map(
+        async (_splat) => (await fetchImage(pageImage, { _splat })).status,
+      ),
+    )
+    expect(statuses).toEqual([404, 404, 404, 404, 404])
   })
 })

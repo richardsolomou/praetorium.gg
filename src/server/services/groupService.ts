@@ -140,6 +140,12 @@ export class GroupService {
       this.notifier.notify([{ kind: 'group-league-deadline-reminder', actorId: '', recipientIds, groupToken, round }])
   }
 
+  /** Tells each player of a league that has just become complete that its final table is in. */
+  async announceCompleteLeagues() {
+    for (const { groupToken, recipientIds } of await this.repository.claimCompleteLeagues())
+      this.notifier.notify([{ kind: 'group-league-complete', actorId: '', recipientIds, groupToken }])
+  }
+
   /** Ends a complete league and opens a draft for the next, which keeps its players who are still in the group. */
   async nextLeague(token: string, actorId: string) {
     const result = await this.repository.nextGroupLeague(token, actorId, {

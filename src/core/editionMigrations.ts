@@ -9,7 +9,8 @@ const migrations = Object.values(
       z.string(),
       z.object({
         from: z.array(z.string()).min(1),
-        /** The route slugs those versions were published under, whose links now open the rules they folded into. */
+        /** The route slugs those versions were published under. Unread since every versioned reference address opens the
+         * base rules, but kept: the pricing fingerprint hashes this file, so dropping them would reprice every battle. */
         slugs: z.array(z.string()),
         /** `null` is the current rules, which a roster follows through later releases of the same MFM version. */
         to: z.string().nullable(),
@@ -35,9 +36,6 @@ export function migratedEditionId(catalogueId: string) {
   return migration.to ? editionCatalogueId(migration.to, book) : book
 }
 
-/** Whether a rules version path names a version that folded into another, by edition ID or published slug. */
-export const foldedRulesVersion = (rules: string) => migrations.some((migration) => [...migration.from, ...migration.slugs].includes(rules))
-
 /** Whether a saved ID belongs to a book that folded into another rules version. */
 export const onFoldedEdition = (catalogueId: string) => Boolean(migrationOf(catalogueId))
 
@@ -49,10 +47,3 @@ export function migratedEditionPick<T extends RosterPick>(pick: T, catalogueId: 
   if (!migrationOf(catalogueId) || !pick.catalogueId) return pick
   return { ...pick, catalogueId: migratedEditionId(pick.catalogueId) }
 }
-
-/** The saved IDs on folded rules versions that read as this one. */
-export const foldedEditionIds = (catalogueId: string) =>
-  folds
-    .filter(({ migration }) => migration.catalogueIds.includes(editionFamilyId(catalogueId)))
-    .map(({ edition }) => editionCatalogueId(edition, editionFamilyId(catalogueId)))
-    .filter((id) => migratedEditionId(id) === catalogueId)

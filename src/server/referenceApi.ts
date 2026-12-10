@@ -9,6 +9,7 @@ import {
   referenceDocument,
   referenceDocumentMarkdown,
   type ReferenceCorpus,
+  versionRecords,
 } from './referenceCorpus'
 import {
   REFERENCE_FILTER_MAX_LENGTH,
@@ -20,6 +21,8 @@ import {
   type ReferenceSearchInput,
 } from './referenceSearch'
 import {
+  datasheetCitation,
+  factionDatasheets,
   factionDetachmentNames,
   missionMatchup,
   type MissionMatchupQuery,
@@ -37,8 +40,11 @@ import { ifNoneMatch } from './ifNoneMatch'
 import { fixedWindowRateLimit } from './rateLimit'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
+import { unitsIn } from '../shared/cataloguePicker'
 import { currentFactionIdsOf } from '../shared/factionReferences'
 import { answerRuleSummary } from './servedVsData'
+import { GLOBAL_SEARCH_INDEX_VERSION } from './globalSearch'
+import { RecentlyUsed } from '../core/collections'
 import { datasheetWithSummaries, detachmentWithSummaries, sectionWithSummaries } from './referenceSummaries'
 
 export const referenceRateLimit = fixedWindowRateLimit('too many reference requests', 120)
@@ -67,7 +73,8 @@ export async function activeReferenceCorpus(catalogueId?: string) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const instance = app()
     if (instance.sync().status !== 'ready') return null
-    const { catalogueGeneration, catalogue, rules, canonicalCatalogue, catalogueFor, rulesFor, canonicalCatalogueFor } = instance
+    const { catalogueGeneration, catalogue, rules, canonicalCatalogue, fullCanonicalCatalogue, versionReference } = instance
+    const { catalogueFor, rulesFor, canonicalCatalogueFor } = instance
     const edition = catalogueId && catalogueEditionId(catalogueId) ? catalogueId : null
     const [textLocations, factions, summaries, editionReads] = await Promise.all([
       instance.textLocations(),
@@ -77,8 +84,13 @@ export async function activeReferenceCorpus(catalogueId?: string) {
     ])
     if (app().catalogueGeneration !== catalogueGeneration) continue
     const reads = editionReads
-      ? { catalogue: () => editionReads[0], rules: () => editionReads[1], canonicalCatalogue: () => editionReads[2] }
-      : { catalogue, rules, canonicalCatalogue }
+      ? {
+          catalogue: () => editionReads[0],
+          rules: () => editionReads[1],
+          canonicalCatalogue: () => editionReads[2],
+          baseCatalogue: canonicalCatalogue,
+        }
+      : { catalogue, rules, canonicalCatalogue, fullCatalogue: fullCanonicalCatalogue, versionReference }
     return referenceCorpusCooperatively({ ...reads, textLocations, factions, summaries })
   }
   return null
@@ -103,6 +115,57 @@ export async function referenceUnitsFor(faction: string, query: ReferenceUnitsQu
     detachments: selected ? factionDetachmentNames(loaded, selected.id) : [],
     units: referenceUnits(corpus, loaded, faction, query, await currentFactionIds()),
   }
+}
+
+const datasheetHomes = new WeakMap<ReferenceCorpus, RecentlyUsed<string, Promise<string | null>>>()
+/** A read a catalogue refresh overtook: never kept, and each caller turns it into its own 503. */
+const overtaken = new Error('a catalogue refresh overtook the read')
+const datasheetHomeUnavailable = () => new Response('Reference data is unavailable. Try again shortly.', { status: 503 })
+
+/**
+ * The page of a unit a faction fields from another faction's catalogue, by its slug under the faction, as `list_units` cites
+ * it: a chapter's Incursor Squad reads on the Space Marines page. Null when the faction fields no such unit or the unit has
+ * no page elsewhere. Throws 503 while no snapshot can answer, so a read during a catalogue refresh is never kept as "no page".
+ * Each caller checks the corpus itself and gets its own 503: a memoized refusal would hand every waiting caller the one
+ * `Response`, whose body only the first could read.
+ */
+export async function referenceDatasheetHome(catalogueId: string, slug: string) {
+  // Noted before the corpus is read: the corpus, the catalogue and the factions read after it must come from one snapshot,
+  // so an answer a refresh overtook anywhere between them is refused rather than kept.
+  const generation = app().catalogueGeneration
+  const corpus = await corpusFor(catalogueId)
+  if (corpus === 'unavailable') throw datasheetHomeUnavailable()
+  if (corpus === 'no book') return null
+  // Keyed to the corpus the answer was read from: a snapshot swapping while the corpus builds can't file an old answer under
+  // the new revision, and the answers go with the corpus they came from.
+  let homes = datasheetHomes.get(corpus)
+  if (!homes) datasheetHomes.set(corpus, (homes = new RecentlyUsed(300)))
+  const key = `${catalogueId}\0${slug}`
+  let pending = homes.get(key)
+  if (!pending) {
+    const read: Promise<string | null> = datasheetHomeIn(corpus, catalogueId, slug)
+      .then((home) => {
+        if (app().catalogueGeneration !== generation) throw overtaken
+        return home
+      })
+      .catch((error: unknown) => {
+        // Only this read's own entry: a newer read may hold the key by now.
+        if (homes.get(key) === read) homes.delete(key)
+        throw error
+      })
+    homes.set(key, (pending = read))
+  }
+  return pending.catch((error: unknown) => {
+    throw error === overtaken ? datasheetHomeUnavailable() : error
+  })
+}
+
+async function datasheetHomeIn(corpus: ReferenceCorpus, catalogueId: string, slug: string) {
+  const loaded = await app().catalogueFor(catalogueId)
+  if (!loaded) return null
+  const unit = datasheetPageBySlug(unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }), slug)
+  const sheet = unit && factionDatasheets(corpus, loaded, catalogueId, await currentFactionIds()).get(unit.id)
+  return sheet && sheet.catalogueId !== catalogueId ? datasheetCitation(corpus, sheet).url : null
 }
 
 /** The structured record behind a reference id, with the corpus it came from; null while no snapshot can answer. */
@@ -139,7 +202,8 @@ export const referenceSearchResponse = rateLimited(async (request: Request) => {
         `## [${entry.title}](${entry.section.url})\n\n${[entry.faction, entry.kind, entry.section.title].filter(Boolean).join(' · ')}\n\n${entry.excerpt}`,
     ),
   ].join('\n\n')
-  return referenceResponse(request, corpus.revision, `search:${JSON.stringify(parsed)}`, result, markdown)
+  // The corpus revision moves with the data; the index version moves with what search reads and how it ranks.
+  return referenceResponse(request, corpus.revision, `search:${GLOBAL_SEARCH_INDEX_VERSION}:${JSON.stringify(parsed)}`, result, markdown)
 })
 
 export const referenceFactionsResponse = rateLimited(async (request: Request) => {
@@ -201,6 +265,9 @@ export const referenceUnitsResponse = rateLimited(async (request: Request, catal
     `# ${data.faction.name} roster planning`,
     data.detachment ? `Detachment: ${data.detachment.name}` : null,
     data.battleSize ? `Battle size: ${data.battleSize} points` : null,
+    data.crucibleUnitLimit === null
+      ? null
+      : `A list holds at most ${data.crucibleUnitLimit} Crucible units across all Crucible datasheets.`,
     ...(data.detachments ?? []).map(
       (option) =>
         `- Detachment ${option.name}: ${option.points ?? '?'} DP · ${option.dispositions.join(', ') || 'no Force disposition'} · rules ${option.rules.join(', ') || 'none'} · enhancements ${option.enhancements.map((enhancement) => `${enhancement.name} (${enhancement.points ?? '?'} pts)`).join(', ') || 'none'}`,
@@ -230,10 +297,12 @@ export const referenceRecordResponse = rateLimited(async (request: Request, id: 
 })
 
 export const referenceDatasheetResponse = rateLimited(async (request: Request, catalogueId: string, slug: string) => {
-  const corpus = await activeReferenceCorpus(catalogueId)
-  if (!corpus) return referenceUnavailable()
+  const corpus = await corpusOrProblem(catalogueId, 'datasheet not found')
+  if (corpus instanceof Response) return corpus
   const data = datasheetPageBySlug(
-    corpus.catalogue.datasheets.filter((sheet) => sheet.catalogueId === catalogueId || sheet.referenceRoute?.catalogueId === catalogueId),
+    versionRecords(corpus, catalogueId).datasheets.filter(
+      (sheet) => sheet.catalogueId === catalogueId || sheet.referenceRoute?.catalogueId === catalogueId,
+    ),
     slug,
   )
   if (!data) return problem('datasheet not found', 404)
@@ -249,9 +318,9 @@ export const referenceDatasheetResponse = rateLimited(async (request: Request, c
 })
 
 export const referenceDetachmentResponse = rateLimited(async (request: Request, catalogueId: string, slug: string) => {
-  const corpus = await activeReferenceCorpus(catalogueId)
-  if (!corpus) return referenceUnavailable()
-  const data = corpus.catalogue.detachments.find(
+  const corpus = await corpusOrProblem(catalogueId, 'detachment not found')
+  if (corpus instanceof Response) return corpus
+  const data = versionRecords(corpus, catalogueId).detachments.find(
     (detachment) => detachment.slug === slug && (detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId),
   )
   if (!data) return problem('detachment not found', 404)
@@ -361,6 +430,29 @@ async function referenceResponse(request: Request, revision: string, key: string
 }
 
 const referenceUnavailable = () => problem('reference data is unavailable', 503)
+
+/**
+ * The corpus a catalogue ID reads, `'no book'` when the ID names none, or `'unavailable'` while no snapshot can answer. On a
+ * ready server, an edition-qualified book that does not exist reads as null (an unconfigured edition, or a book the edition
+ * does not hold), while a failed edition load throws, so that null names no book. A catalogue refresh during the read may
+ * be why it gave up: that stays unavailable. Only a qualified ID notes the generation first, because each `app()` reads the
+ * live catalogue's pointer from disk.
+ */
+async function corpusFor(catalogueId: string): Promise<ReferenceCorpus | 'no book' | 'unavailable'> {
+  const generation = catalogueEditionId(catalogueId) ? app().catalogueGeneration : null
+  const corpus = await activeReferenceCorpus(catalogueId)
+  if (corpus) return corpus
+  if (generation === null) return 'unavailable'
+  const instance = app()
+  return instance.sync().status === 'ready' && instance.catalogueGeneration === generation ? 'no book' : 'unavailable'
+}
+
+/** The corpus a catalogue ID reads, or the problem that answers in its place: 404 for no such book, else 503. */
+async function corpusOrProblem(catalogueId: string, notFound: string) {
+  const corpus = await corpusFor(catalogueId)
+  if (corpus === 'no book') return problem(notFound, 404)
+  return corpus === 'unavailable' ? referenceUnavailable() : corpus
+}
 
 const filterParam = (url: URL, name: string) => url.searchParams.get(name)?.trim() || undefined
 

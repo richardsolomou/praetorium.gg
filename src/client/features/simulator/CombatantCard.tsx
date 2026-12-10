@@ -1,6 +1,6 @@
 import { PICKER_POPUP } from './CombatControls'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, Plus, ScrollText, Settings, WandSparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -9,10 +9,13 @@ import { MAX_COMBAT_MODELS } from '../../../core/combat'
 import { modelCountChoices } from '../../../core/unitSize'
 import { FactionLabel, FactionMark } from '../../components/FactionMark'
 import { factionFor } from '../../factions'
+import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { combatLoadoutsQuery, combatUnitsQuery, factionIndexQuery, factionQuery, loadoutDatasheetsQuery } from '../../queries'
 import { useBattleSizes } from '../../components/battleSizes'
 import { Loadout } from '../rosters/builder/Loadout'
+import { detachmentRuleOwners } from '../rosters/builder/useDetachmentRules'
+import { frozenRulesBook } from '../../../shared/frozenArmyRules'
 import { Stepper } from '../../components/Stepper'
 import { CombatSurvivorControls } from './CombatSurvivorControls'
 import { LoadoutOddsContext, LoadoutOddsStatus, LoadoutOptimizationContext, useOptionNote, useProfileNote } from './LoadoutOdds'
@@ -51,6 +54,8 @@ export function CombatantCard({
   const queryClient = useQueryClient()
   const factions = useQuery(factionIndexQuery())
   const catalogueUnits = useQuery({ ...combatUnitsQuery(), enabled: !combatant.roster || Boolean(rosters) })
+  const hidden = useHiddenDatasheetSources()
+  const attachmentOptions = combatant.sheets.data?.attachmentOptions.filter((option) => showsOptionalDatasheet(option, hidden)) ?? []
   const { unit, picks, edit, ready, pick, pickIndex, battleUnit } = combatant
   const companionSurvivors = combatant.companionSurvivors.find((member) => member.pickIndex === survivorIndex)
   const members = [pickIndex, ...attachedUnit(picks.positioned, pickIndex)]
@@ -172,7 +177,7 @@ export function CombatantCard({
             <ControlTooltip
               label={
                 busy ??
-                (combatant.sheets.data?.attachmentOptions.length
+                (attachmentOptions.length
                   ? 'Add a leader, bodyguard squad or support unit'
                   : `Nothing can lead, join or support ${unit?.name ?? 'this unit'}`)
               }
@@ -182,20 +187,19 @@ export function CombatantCard({
                 placeholder="Add member"
                 searchPlaceholder="Search unit members…"
                 value=""
-                disabled={Boolean(busy) || !combatant.sheets.data?.attachmentOptions.length}
+                disabled={Boolean(busy) || !attachmentOptions.length}
                 trigger={<Plus className="size-4" aria-hidden />}
                 className="size-7 shrink-0 justify-center p-0 text-primary"
                 onValueChange={combatant.addAttachment}
                 groups={(['bodyguard', 'leader', 'support'] as const).map((kind) => ({
                   label: kind === 'bodyguard' ? 'Squads' : kind === 'leader' ? 'Leaders' : 'Support',
-                  items:
-                    combatant.sheets.data?.attachmentOptions
-                      .filter((option) => option.kind === kind)
-                      .map((option) => ({
-                        value: option.entryId,
-                        label: option.name,
-                        icon: factionIcon(option.factionSlug ?? option.catalogueId),
-                      })) ?? [],
+                  items: attachmentOptions
+                    .filter((option) => option.kind === kind)
+                    .map((option) => ({
+                      value: option.entryId,
+                      label: option.name,
+                      icon: factionIcon(option.factionSlug ?? option.catalogueId),
+                    })),
                 }))}
               />
             </ControlTooltip>
@@ -308,11 +312,13 @@ export function CombatantCard({
                     groups={[
                       {
                         label: 'Unit members',
-                        items: combatant.sheets.data?.attachmentReplacements?.[member.index]?.map((option) => ({
-                          value: option.entryId,
-                          label: option.name,
-                          icon: factionIcon(option.factionSlug ?? option.catalogueId),
-                        })) ?? [
+                        items: combatant.sheets.data?.attachmentReplacements?.[member.index]
+                          ?.filter((option) => showsOptionalDatasheet(option, hidden))
+                          .map((option) => ({
+                            value: option.entryId,
+                            label: option.name,
+                            icon: factionIcon(option.factionSlug ?? option.catalogueId),
+                          })) ?? [
                           {
                             value: picks.positioned[member.index]?.entryId ?? '',
                             label: member.name,
@@ -639,6 +645,12 @@ function CombatMemberLoadoutEditor({
   const optionNote = useOptionNote()
   const profileNote = useProfileNote(prefix)
   const unit = combatant.price.data?.units[index]
+  const { frozenFaction, catalogueId } = combatant
+  // A frozen army's Detachments are the ones its battle froze, read on the base rules version (see `ArmyLoadout`).
+  const frozenRuleOwners = useMemo(
+    () => (frozenFaction ? detachmentRuleOwners(frozenRulesBook(catalogueId), frozenFaction) : undefined),
+    [frozenFaction, catalogueId],
+  )
   return (
     <WeaponProfileNote.Provider value={profileNote}>
       <LoadoutOddsStatus />
@@ -654,6 +666,7 @@ function CombatMemberLoadoutEditor({
         onChoose={(key, id) => combatant.edit.choose(index, key, id)}
         onSpread={(key, update) => combatant.edit.spread(index, key, update)}
         optionNote={optionNote}
+        {...(frozenRuleOwners ? { detachmentRuleOwners: frozenRuleOwners } : {})}
       />
     </WeaponProfileNote.Provider>
   )

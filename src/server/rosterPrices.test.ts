@@ -17,6 +17,7 @@ const reads = vi.hoisted(() => ({
   catalogueFor: vi.fn(),
   rulesFor: vi.fn(),
   pricesRevision: () => 'prices',
+  everyPricesRevision: () => 'every',
   rulesVersionLoaded: () => true,
   repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn() },
 }))
@@ -65,6 +66,14 @@ it('loads one faction catalogue for several saved roster totals', async () => {
     points: [0, 0],
     reads: 1,
   })
+})
+
+it('keeps no assessment priced while a live catalogue refresh moved the revision its key names', async () => {
+  // The refresh lands after the key is read and before pricing finishes.
+  reads.factionIndexFor.mockResolvedValueOnce({ revision: 'before-refresh' }).mockResolvedValue({ revision: 'after-refresh' })
+  await cachedRosterAssessmentsFor([priceable('refreshed')])
+  reads.factionIndexFor.mockResolvedValue({ revision: 'before-refresh' })
+  expect(await heldRosterAssessments([priceable('refreshed')])).toEqual([undefined])
 })
 
 it('reuses current totals without loading the faction again', async () => {

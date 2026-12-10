@@ -1,22 +1,12 @@
 import type { FactionDatasheet } from '../../../../contracts/catalogue'
 import { countBy } from '../../../../core/collections'
-import { z } from 'zod'
-import { NON_MATCHED_PLAY_KINDS, type NonMatchedPlayKind } from '../../../../core/name'
-
-export type DatasheetSource = 'matched' | NonMatchedPlayKind
+import type { DatasheetSource } from '../../../datasheetSources'
 
 export const DATASHEET_SOURCES: { id: DatasheetSource; label: string; hint: string }[] = [
   { id: 'matched', label: 'Matched play', hint: 'Show matched play datasheets' },
   { id: 'legends', label: 'Legends', hint: 'Show Legends datasheets' },
   { id: 'crucible', label: 'Crucible', hint: 'Show Crucible datasheets' },
 ]
-
-/** Most lists never want Legends or Crucible datasheets, so they stay hidden until asked for, as in the builder's picker. */
-export const DEFAULT_HIDDEN_SOURCES: ReadonlySet<DatasheetSource> = new Set(['legends', 'crucible'])
-
-/** One choice for every faction, since a player who wants Legends in one wants them in all. */
-export const HIDDEN_SOURCES_KEY = 'praetorium:hidden-datasheet-sources'
-export const hiddenSourcesSchema = z.array(z.enum(['matched', ...NON_MATCHED_PLAY_KINDS]))
 
 export const sourceOf = (unit: Pick<FactionDatasheet, 'nonMatchedPlay'>): DatasheetSource => unit.nonMatchedPlay ?? 'matched'
 
@@ -49,4 +39,31 @@ export function filterDatasheets<T extends FactionDatasheet>(
       [...keywords].every((keyword) => unit.keywords.includes(keyword)) &&
       only.every((ids) => ids.has(unit.id)),
   )
+}
+
+/** Why a datasheet filter that is off cannot be turned on. */
+export const NO_DATASHEETS_BESIDE_FILTERS = 'No datasheets match this beside your search and other filters.'
+
+/**
+ * What each filter would leave of the searched datasheets beside the others, as `filterDatasheets` reads them: a source
+ * counts its own datasheets, and a keyword or an account set counts what is left once it narrows the list too.
+ */
+export function datasheetChoiceCounts<K extends string>(
+  units: readonly FactionDatasheet[],
+  filters: Parameters<typeof filterDatasheets>[1],
+  sets: Readonly<Record<K, ReadonlySet<string>>>,
+) {
+  const anySource = filterDatasheets(units, { ...filters, hidden: new Set() })
+  const left = anySource.filter((unit) => !filters.hidden.has(sourceOf(unit)))
+  const bySource = countBy(anySource, sourceOf)
+  return {
+    sources: Object.fromEntries(DATASHEET_SOURCES.map(({ id }) => [id, bySource.get(id) ?? 0])) as Record<DatasheetSource, number>,
+    keywords: countBy(
+      left.flatMap((unit) => [...new Set(unit.keywords)]),
+      (keyword) => keyword,
+    ) as ReadonlyMap<string, number>,
+    account: Object.fromEntries(
+      Object.entries<ReadonlySet<string>>(sets).map(([key, ids]) => [key, left.filter((unit) => ids.has(unit.id)).length]),
+    ) as Record<K, number>,
+  }
 }

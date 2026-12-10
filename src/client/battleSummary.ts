@@ -1,18 +1,6 @@
-import { sameMissionId } from '../core/legacyIds'
 import type { StandingFaction } from '../core/standings'
-import { routeSlug } from '../core/slug'
 
-export function deploymentFor<T extends { id: string; name: string }>(id: string | null, deployments: readonly T[] = []): T | null {
-  return (
-    deployments.find((deployment) => sameMissionId(deployment.id, id)) ??
-    deployments.find((deployment) => routeSlug(deployment.name) === id) ??
-    null
-  )
-}
-
-export function deploymentName(id: string | null, deployments: readonly { id: string; name: string }[] = []): string | null {
-  return deploymentFor(id, deployments)?.name ?? null
-}
+export { deploymentFor, deploymentName } from '../core/deploymentName'
 
 type BattleSummary = {
   players: readonly string[]
@@ -20,6 +8,12 @@ type BattleSummary = {
   armies: readonly (string | null)[]
   factions?: readonly (StandingFaction | null)[]
   detachments: readonly string[][]
+  /** Each seat's primary mission by name; a feed answer cached before it was added has none. */
+  missions?: readonly (string | null)[]
+  /** Each seat's force disposition by id; a feed answer cached before it was added has none. */
+  dispositions?: readonly (string | null)[]
+  /** The same dispositions by name, from a read that had the rules; absent, the reader names them from the game references. */
+  dispositionNames?: readonly (string | null)[]
   scores: readonly number[]
   sides: readonly number[]
   /** How far the battle moved each player's leaderboard rating, by player id. */
@@ -36,6 +30,12 @@ export type SummarySide = {
     army: string | null
     faction: StandingFaction | null
     detachments: string[]
+    /** The primary mission this seat plays, which differs between the two sides of a matchup. */
+    mission: string | null
+    /** The id of the force disposition this seat's side plays. */
+    disposition: string | null
+    /** Its name, when the battle came with it; `undefined` leaves the reader to look it up. */
+    dispositionName?: string | null
     /** How far this battle moved the player's leaderboard rating; null when it did not count or the list does not say. */
     ratingChange: number | null
   }[]
@@ -66,6 +66,9 @@ export function summarySides(battle: BattleSummary): SummarySide[] {
             army: battle.armies[at] ?? null,
             faction: battle.factions?.[at] ?? null,
             detachments: [...(battle.detachments[at] ?? [])],
+            mission: battle.missions?.[at] ?? null,
+            disposition: battle.dispositions?.[at] ?? null,
+            ...(battle.dispositionNames ? { dispositionName: battle.dispositionNames[at] ?? null } : {}),
             ratingChange: (player && battle.ratingChanges?.[player.id]) ?? null,
           },
         ]

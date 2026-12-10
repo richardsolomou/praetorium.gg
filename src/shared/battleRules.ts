@@ -16,6 +16,7 @@ import {
   pointsRound,
   FIXED_SECONDARIES,
   isKotcLimit,
+  rosterlessDuel,
 } from '../core/battle'
 import { KOTC_BATTLEFIELD_MATCHUP_IDS } from '../contracts/terrain'
 import { terrainMatchupIds } from '../contracts/terrainReference'
@@ -99,7 +100,7 @@ export function resolvedMissionForSide(state: BattleState, rules: BattleMissionR
 }
 
 /** What the battle's twist puts in place of the primaries, if it is one that does. */
-export function primaryReplacement(state: BattleState, rules: Pick<BattleMissionRules, 'missionTwists'>) {
+export function primaryReplacement(state: Pick<BattleState, 'settings'>, rules: Pick<BattleMissionRules, 'missionTwists'>) {
   if (state.settings.manual || !state.settings.twistId || !state.settings.twistPrimaries) return null
   return (
     rules.missionTwists?.get(state.settings.missionPackId ?? '')?.find((twist) => sameMissionId(twist.id, state.settings.twistId))
@@ -158,6 +159,9 @@ export function setupReferenceError(state: ReturnType<typeof reduceBattle>, rule
   })
   if (!prepared) return refuse('mission-cards-unprepared', 'every side must prepare its mission cards')
   const deploymentId = state.deploymentId
+  // A practice battle whose every army is a faction alone has no units to deploy, so it may skip the battlefield; one it
+  // chose is checked as any other.
+  if (!deploymentId && !state.settings.terrainLayoutId && rosterlessDuel(state)) return null
   if (!deploymentId) return refuse('missing-deployment', 'choose a deployment')
   if (!rules.deployments.some((deployment) => sameMissionId(deployment.id, deploymentId)))
     return refuse('unknown-deployment', 'that deployment is not available')

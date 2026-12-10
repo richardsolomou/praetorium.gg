@@ -1,23 +1,26 @@
-Select a unit card to open its loadout. Use the minus and plus buttons to change the **Model count**, or pick from the number between them. Only sizes the datasheet allows are listed. At the largest size, the most it allows shows under the plus button. **Simulate combat** opens the [simulator](/docs/set-up-a-matchup) with this unit and never changes the list.
+Select a unit card to open its loadout. Use the minus and plus buttons to change the **Model count**, or pick from the number between them. Only sizes the datasheet allows are listed. At the largest size, the most it allows shows under the plus button. Hover or press the word **models** to see the bases they need as loaded out: how many of each size, and which models or wargear take it, such as a Skitarii Ranger's oval base for a Transuranic arquebus. Where the sources don't say which models take a base, the size shows without a count. **Simulate combat** opens the [simulator](/docs/set-up-a-matchup) with this unit and never changes the list. The camera button searches for photos of the unit's models in a new tab.
 
 ![An Intercessor Squad loadout with its points, model count and buttons along the top.](screenshot:build-an-army-loadout 'The loadout header: points, model count, Simulate combat and the full datasheet link')
 
 ## Wargear and enhancements
 
-Under **Loadout**, a unit lists the weapons it always carries and, in its own box headed by what it allows, each choice it can make. A unit with more than one kind of model, such as a sergeant and troopers, has a card for each, named with how many there are.
+Under **Loadout**, a unit lists the weapons it always carries and then the choices it can make. A unit with more than one kind of model, such as a sergeant and troopers, has a card for each, named with how many there are.
 
-- **One of these**: the model holds exactly one, such as an Impulsor's Storm Bolters or Fragstorm Grenade Launchers. The weapon it starts with is one of the rows; press another to take it instead.
-- **Up to one of these**: at most one, or none, such as an Impulsor's four arrays. Press the one taken again to take it off.
+A single model, such as a Lieutenant, a squad's sergeant or an Impulsor, has a **Wargear** box with a row for each weapon it holds. Pick another weapon from the row's menu to take it instead; the menu also lists the weapon it replaced, to put it back. Wargear the model may take or leave, such as an Impulsor's four arrays, starts on **None**, and **None** in its menu takes it off.
+
 - **Optional**: wargear that only adds, such as a Hunter-killer missile, each taken or not on its own, with a dashed edge and a square tick.
+- **One of these**: a choice the whole squad makes together, such as Lychguard's weapons; its box is tagged **Whole squad**.
 - **One of these each** and **Up to one of these each**: every model in a squad holds one, or may. Use the minus and plus buttons to say how many take each. Where only some can swap, the line adds the limit, such as one of each per 5 models, and a meter counts them as you go. Once it's full, the rest are dimmed and their plus is disabled until you remove one.
 
-Where a choice fills a named place on the model or role in the squad, such as a tank's sponsons, its heading starts with that name, as in **Sponsons · Up to one of these**, and a read loadout names it after each weapon taken there, as in **3× Heavy bolter · Hull weapon, Sponsons**. A box whose choices fill different places names none of them, a weapon is named only when every one of it was taken through a named choice, weapons a model starts with aren't named yet, and a battle's loadout names none.
+Where a choice fills a named place on the model or role in the squad, such as a tank's sponsons, its heading, or the row of a single model's **Wargear** box, starts with that name, as in **Sponsons · Up to one of these**, and a read loadout names it after each weapon taken there, as in **3× Heavy bolter · Hull weapon, Sponsons**. A box whose choices fill different places names none of them, a weapon is named only when every one of it was taken through a named choice, weapons a model starts with aren't named yet, and a battle's loadout names none.
 
-Each option shows what it costs beside its name, as an Enhancement does. Weapons nothing can replace are listed with their count and nothing to press. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once, and its box is tagged **Whole squad**. A rule several options share, such as a Storm Shield's, is said once at the foot of their box.
+Each option shows what it costs beside its name, in a menu too, as an Enhancement does. Weapons nothing can replace are listed with their count and nothing to press. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once, and its box is tagged **Whole squad**. A rule several options share, such as a Storm Shield's, is said once at the foot of their box.
 
-A weapon that can take the place of either of two, such as a Lieutenant's Power Fist for his Ceramite Fists or his Master-crafted Bolter, is a row in each of their boxes. Options that replace several weapons at once, such as his Neo-volkite Pistol sets, have a box of their own headed with what they replace. Taking one empties the boxes of the weapons it replaced, which say what replaced them; taking anything in those boxes puts the set down again. Weapons a choice only ever replaces together, such as a Boltgun and Close combat weapon, share one row. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
+A weapon that can take the place of either of two, such as a Lieutenant's Power Fist for his Ceramite Fists or his Master-crafted Bolter, is in both their menus. Options that replace several weapons at once, such as his Neo-volkite Pistol sets, are in the menu of each weapon they replace, which says what else they replace. Once taken, a set holds one row in place of those weapons, and its menu gives them back; taking another weapon for one of them puts the set down first. Weapons a choice only ever replaces together, such as a Boltgun and Close combat weapon, share one row. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
 
 Wargear offered both on top of a model's weapons and in place of one says under each row whether it keeps that weapon or goes without it. Its rules are said once. While one form is taken, a row of another form that can't be pressed says which form holds it.
+
+The Overlord's **Resurrection Orb** has its own tick. It stays taken when you switch between the Staff of light and Voidscythe. Returning to the blade and Tachyon arrow removes the Orb.
 
 In a squad where each model takes either a weapon swap or one piece of wargear, such as a Tempestus Command Squad, Plague Marines or Deathwing Terminators, the box headed **In place of** the squad's weapon counts the models still holding it, then shows a row for each group that swapped it: pick that group's weapon from its menu, and use the minus and plus buttons to say how many hold it. **+ Swap a** followed by the weapon's name picks a weapon for one more model, and a weapon at its limit can't be picked. The heading says how many swaps the squad allows and what counts toward them, such as a Cyclone Missile Launcher counting among a Deathwing squad's heavy weapons, and a meter counts them as you go. **Specialists, one model each** lists the wargear that takes a model of its own, such as a Master Vox or an Icon of Despair, ticked on its own or counted where the squad's size allows more than one, and says whether its bearer keeps the squad's weapon. A Medi-pack that can come with or without the Hot-shot lasgun has a **Keeps Hot-shot lasgun** tick.
 
@@ -47,7 +50,7 @@ A unit with characters attached also offers **Save attached unit**. It gets its 
 
 ## Attach Leaders and Support units
 
-You attach from the roster cards, not the picker.
+You attach from the roster cards, not the picker. The Legends and Crucible filters in **Add units** also control which units appear in the editor’s attachment lists. Those choices are shared with **Datasheets** on this device.
 
 1. On a Leader or Support unit, choose **Attach to unit**. On a Bodyguard unit, choose **Attach unit**.
 2. Pick a unit under **In this roster**, or use **Add a new unit** to add the datasheet and attach it in one step.
@@ -60,7 +63,7 @@ To undo it, use **Remove** on the card showing **Leading** or **Supporting**, or
 
 An attached unit sits on its Bodyguard's shelf, which counts it as one unit. To put each card back on its role shelf, untick **Group attached units** under **Display** in the roster's menu. That's saved on this device for every roster.
 
-To read a long list at a glance, tick **Show as list** under **Display** in the roster's menu. Each unit, or each attached unit, takes one line: its model count, name, any enhancement or upgrade, the transport it starts in, and its points. Choose a name to open its loadout. Untick it to see wargear or attach and embark units. The choice is saved on this device for every roster.
+To read a long list at a glance, tick **Show as list** under **Display** in the roster's menu. Each unit, or each attached unit, takes one line: its model count, name, any enhancement or upgrade, the transport it starts in, and its points. Choose a name to open its loadout. Open the row's **⋮** menu or right-click for the same actions as the unit card. When a row shows attached units, the menu names the unit each action affects. Untick **Show as list** to see wargear or attach and embark units. The choice is saved on this device for every roster.
 
 Supported unit-wide weapon grants appear on the attached unit's weapon profiles automatically, including Alpha Warrior's **Sustained Hits 1**. Detaching the source removes its grant from the Bodyguard's profiles.
 
@@ -90,6 +93,6 @@ A choice the whole army shares, like a Doctrina Imperative, follows you from uni
 
 Press the bell beside an ability, rule or chosen enhancement, then choose when the alert appears, such as the start of your Shooting phase. The alert suggests when the rule acts, for you to check.
 
-An alert covers every unit with that ability in all your rosters, and in battle one reminder names them all. You can keep up to 200. Signed in, your account keeps them. Otherwise this browser does, and saving your list to an account brings them along.
+An alert covers every unit with that ability in all your rosters, and in battle one reminder names them all. An alert for an army rule that gains CP only through your Warlord, such as Transhuman Strategist, follows your Warlord instead, so it stops once your Warlord is destroyed. You can keep up to 200. Signed in, your account keeps them. Otherwise this browser does, and saving your list to an account brings them along.
 
 A battle keeps the alerts its armies started with, so changing one later doesn't change a battle under way. Sealing a list doesn't seal your alerts, so a tournament or group battle uses the alerts you have when it starts. Alerts for phases that pass while the battle isn't open show when you return to it on the same device. An alert due while you're scoring, drawing secondaries or answering another prompt waits until you've finished it. An ability that differs between rules versions may need its alert set again.

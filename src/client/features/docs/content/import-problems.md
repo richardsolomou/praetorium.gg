@@ -42,12 +42,12 @@ Ask the sender to move the roster onto a current rules version, or to send its *
 
 ### The import says the exported codex version isn't available
 
-The Praetorium text names a rules version that's no longer offered. Ask for an exchange code, or delete the `Ruleset:` line at the end to import onto the current rules.
+An older Praetorium export names a rules version that's no longer offered. Ask for an exchange code, or import it onto the current rules: delete the `Ruleset:` line at the end of the text.
 
 ## Limits
 
 - A list can't have more than 100 entries.
-- Text exports don't carry rule waivers, optional rules or allied detachments. Set those in the builder.
+- Text exports don't carry rule waivers, optional rules or allied detachments, except a borrowed Force Disposition in Praetorium's own text. Set those in the builder.
 - Nothing is guessed. A unit or choice that doesn't match is reported, never swapped for a similar one.
 - Your notes, preparation and reminders don't transfer in either direction. The one exception is unit notes in a 40k.app export, which become your private unit notes.
 - When an import fails or needs review, its text is sent to Praetorium automatically, and kept with your account in its error tracking, so the importer can be fixed.

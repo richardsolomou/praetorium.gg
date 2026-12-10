@@ -19,7 +19,7 @@ on:
       edition:
         description: Rules version
         required: true
-        default: mfm-1-6
+        default: mfm-1-7
       catalogue-from:
         description: Full commit SHA, branch or tag whose catalogue.json pin both runs sync (default ref)
         required: false

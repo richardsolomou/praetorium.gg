@@ -261,7 +261,7 @@ export const PRODUCT_DOCS = [
     slug: 'filter-lists',
     section: 'Account and app',
     title: 'Filter battles and rosters',
-    description: 'Search, combine filters, rule things out and save the views you use.',
+    description: 'Search, combine filters, rule things out and choose which filters stay in the bar.',
   },
   {
     slug: 'search',

@@ -138,7 +138,7 @@ function compare(saved: Listed, loadout: boolean) {
         const id = combined.get(wargearKey(name))
         if (id) leaves(definitions, id, n, bsBag)
         else {
-          const item = vsSpelling(name, known)
+          const item = vsSpelling(name, known, vsUnit.unit)
           bsBag.set(item, (bsBag.get(item) ?? 0) + n)
         }
       }

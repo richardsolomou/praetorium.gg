@@ -126,6 +126,29 @@ describe('combat survivors', () => {
       combatSurvivors([...squad, { name: 'Unit equipment', models: 0, unitWide: true, weapons: [{ name: 'Grenade', count: 1 }] }], 3),
     ).toBeNull()
   })
+  describe('a uniform squad holding unit-level wargear', () => {
+    const destroyers = { name: 'Destroyer', models: 3, weapons: [{ name: 'Glaive', count: 3 }] }
+    const plasmacyte = { name: 'Destroyers', models: 0, unitWide: true, weapons: [{ name: 'Plasmacyte', count: 1 }] }
+    const sheet = (...weapons: string[]): Datasheet =>
+      datasheetFixture({
+        profiles: weapons.map((name) => ({ id: name, name, type: 'Melee Weapons', count: name === 'Glaive' ? 3 : 1, values: [] })),
+      })
+    it('reduces its models and keeps wargear that is no weapon, as a Plasmacyte', () => {
+      const live = combatAtHealth(
+        { sheet: sheet('Glaive'), models: 3, carriers: [destroyers, plasmacyte] },
+        { models: 2, startingModels: 3, damage: 0 },
+      )
+      expect({ allocationRequired: live.allocationRequired, carriers: live.carriers, glaives: live.sheet.profiles[0]!.count }).toEqual({
+        allocationRequired: false,
+        carriers: [{ ...destroyers, models: 2, weapons: [{ name: 'Glaive', count: 2 }] }, plasmacyte],
+        glaives: 2,
+      })
+    })
+    it('requires an explicit decision when that wargear is a weapon', () => {
+      const grenade = { ...plasmacyte, weapons: [{ name: 'Grenade', count: 1 }] }
+      expect(combatSurvivors([destroyers, grenade], 2, sheet('Glaive', 'Grenade'))).toBeNull()
+    })
+  })
   it('rejects surviving equipment linked to a different source profile', () => {
     const carriers = [{ name: 'Troopers', models: 4, weapons: [{ name: 'Rifle', count: 4, profileIds: ['rifle'] }] }]
     expect(

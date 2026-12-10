@@ -6,14 +6,24 @@ import { type Command, NOTE_MAX_LENGTH } from '../../../core/battle'
 
 /**
  * A line of the table's own record, added to the battle events every reader of the battle sees.
- *
- * Notes are rare, so the box opens from the battle's options rather than sitting above the log all game.
  */
-export function BattleNote({ onClose, pending, send }: { onClose: () => void; pending: boolean; send: (command: Command) => void }) {
+export function BattleNote({
+  focusRequest,
+  onClose,
+  pending,
+  send,
+}: {
+  focusRequest: number
+  onClose: () => void
+  pending: boolean
+  send: (command: Command) => void
+}) {
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
-  // Opened to write, so the cursor goes straight into the box.
-  useEffect(() => box.current?.focus(), [])
+  // The draft stays mounted when the table switches tabs. Focus it whenever the pencil reveals it.
+  useEffect(() => {
+    if (focusRequest > 0) box.current?.focus()
+  }, [focusRequest])
   return (
     <form
       className="space-y-1.5"
