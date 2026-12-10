@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import type { CombatantSnapshot } from '../core/combatMatchup'
+import type { UnitGeneration } from '../core/rosterGrades'
 import { factsKey, type TextFactsByKey } from '../core/textFacts'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
 import { bookWithFacts, categories, fixtureToken } from '../server/catalogue.fixtures'
@@ -108,11 +109,16 @@ describe("a unit's movement by its abilities' VS Data records", () => {
     },
     { [swift]: { roster: { movement: ['surge-after-enemy-shooting'] } } },
   )
-  // A fixed Advance is read from the words alone, as the catalogue index keeps it beside VS Data's facts.
+  // A fixed Advance is read from the words alone, as the catalogue index keeps it beside VS Data's facts. The words
+  // also add a unit the record does not, so the record must win the units it adds.
   const key = factsKey(fixtureToken(swift))
+  const wordedUnit: UnitGeneration = { unit: 'WORDED', trigger: 'kill', shared: false }
+  const recordedUnit: UnitGeneration = { unit: 'RECORDED', trigger: 'shooting', shared: true }
   const textFacts: TextFactsByKey = {
     get: (at) =>
-      at === key ? { ...worded.index.textFacts?.get(key), fixedAdvance: { inches: 6, of: 'unit' } } : worded.index.textFacts?.get(at),
+      at === key
+        ? { ...worded.index.textFacts?.get(key), unitGeneration: [wordedUnit], fixedAdvance: { inches: 6, of: 'unit' } }
+        : worded.index.textFacts?.get(at),
   }
   const vsRoster = vsRosterData(
     { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
@@ -125,19 +131,28 @@ describe("a unit's movement by its abilities' VS Data records", () => {
     index: { ...worded.index, textFacts },
     vsRoster: {
       ...vsRoster,
-      facts: { 'ability:host.runner.swift': { movementTools: [ADVANCE_AND_CHARGE] } },
+      facts: { 'ability:host.runner.swift': { movementTools: [ADVANCE_AND_CHARGE], unitGeneration: [recordedUnit] } },
       abilities: { records: { byId: { swift: 'ability:host.runner.swift' }, bySheet: {} }, names: {} },
     },
   }
 
+  const measured = async () =>
+    (
+      await measureRosterUnits({
+        loaded,
+        rules: null,
+        data: { catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2000, units: [{ entryId: 'runner' }] },
+        references: { targets: {}, attackers: [] },
+        calculate: async () => [],
+      })
+    )[0]
+
   it('moves it as its record says over its words, and still by the fixed Advance its words give', async () => {
-    const [unit] = await measureRosterUnits({
-      loaded,
-      rules: null,
-      data: { catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2000, units: [{ entryId: 'runner' }] },
-      references: { targets: {}, attackers: [] },
-      calculate: async () => [],
-    })
+    const unit = await measured()
     expect([unit?.movementTools, unit?.advanceAndCharge, unit?.fixedAdvance]).toEqual([[ADVANCE_AND_CHARGE], true, 6])
+  })
+
+  it('adds the units its record says, not the ones its words give', async () => {
+    expect((await measured())?.unitGeneration).toEqual([recordedUnit])
   })
 })

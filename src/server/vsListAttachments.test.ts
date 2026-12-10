@@ -78,7 +78,8 @@ const vsRoster = vsRosterData(
       ),
       detachment: {
         'host.bridgehead': record('Bridgehead', { faction: 'host' }),
-        'host.cursed-legion': record('Cursed Legion', { faction: 'host' }),
+        // Vanguard gives a Leader of INFANTRY Infiltrators; only a shelf whose book fields the Detachment buys it (`vanguard`).
+        'host.cursed-legion': record('Cursed Legion', { faction: 'host', rules: ['host.cursed-legion.vanguard'] }),
       },
       'transport-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', capacity: rhinoCapacity }) },
       'unit-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', toughness: 9, save: 3, wounds: 10 }) },
@@ -117,31 +118,55 @@ const vsRoster = vsRosterData(
   null,
   catalogueName,
 )
-const book = bookOf({
-  selectionEntries: [
-    { id: 'guard', name: 'Guard', type: 'unit' as const },
-    { id: 'sanctifiers', name: 'Sanctifiers', type: 'unit' as const },
-    { id: 'agents-sanctifiers', name: 'Sanctifiers', type: 'unit' as const },
-  ],
-})
-const loaded = {
-  ...book,
-  index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
-  vsRoster: {
-    ...vsRoster,
-    abilities: { records: {}, names: { 'host.rhino.transport': 'Transport' } },
-    // Murdermind's rule lets its bearer join Lokhust Destroyers, as its v0.18.29 record's `attachment` fact says.
-    facts: {
-      'ability:host.cursed-legion.murdermind': textFactsOfVsData({ attachment: { units: ['Lokhust Destroyers'], role: 'supports' } }),
+const selectionEntries = [
+  { id: 'guard', name: 'Guard', type: 'unit' as const },
+  { id: 'sanctifiers', name: 'Sanctifiers', type: 'unit' as const },
+  { id: 'agents-sanctifiers', name: 'Sanctifiers', type: 'unit' as const },
+]
+const shelfOf = (book: ReturnType<typeof bookOf>, facts: Record<string, unknown> = {}, names: Record<string, string> = {}) =>
+  ({
+    ...book,
+    index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+    vsRoster: {
+      ...vsRoster,
+      abilities: { records: {}, names: { 'host.rhino.transport': 'Transport', ...names } },
+      // Murdermind's rule lets its bearer join Lokhust Destroyers, as its v0.18.29 record's `attachment` fact says.
+      facts: {
+        'ability:host.cursed-legion.murdermind': textFactsOfVsData({ attachment: { units: ['Lokhust Destroyers'], role: 'supports' } }),
+        ...facts,
+      },
     },
+    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
+    // The stat lines and transports the loader reads (`vsProfilesIndex`), which a unit only VS Data defines has none of.
+    vsProfiles: {
+      ...vsProfilesIndex(vsRosterDefinitions(vsRoster), vsIds.units, null, [], catalogueName),
+      transports: vsTransportsIndex(vsRosterDefinitions(vsRoster), vsIds.units, null),
+    },
+  }) as unknown as LoadedCatalogue
+const loaded = shelfOf(bookOf({ selectionEntries }))
+// The book fielding Cursed Legion as a Detachment, so a list buying it holds its rules' grants (`abilitiesFromDetachments`).
+const vanguard = shelfOf(
+  bookOf({
+    sharedSelectionEntries: [
+      {
+        id: 'detachment',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'cursed-legion', name: 'Cursed Legion', type: 'upgrade' }] },
+        ],
+      },
+    ],
+    selectionEntries,
+  }),
+  {
+    'ability:host.cursed-legion.vanguard': textFactsOfVsData({
+      grants: { abilities: [{ ability: 'Infiltrators', recipientKeywords: ['INFANTRY'], to: 'leader', named: true, whileAttached: true }] },
+      combat: null,
+    }),
   },
-  vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
-  // The stat lines and transports the loader reads (`vsProfilesIndex`), which a unit only VS Data defines has none of.
-  vsProfiles: {
-    ...vsProfilesIndex(vsRosterDefinitions(vsRoster), vsIds.units, null, [], catalogueName),
-    transports: vsTransportsIndex(vsRosterDefinitions(vsRoster), vsIds.units, null),
-  },
-} as unknown as LoadedCatalogue
+  { 'host.cursed-legion.vanguard': 'Vanguard' },
+)
 const picked = (unit: string, attachedTo?: number, enhancement?: string): RosterPick => ({
   entryId: `vs:${unit}`,
   ...(attachedTo === undefined ? {} : { attachedTo }),
@@ -212,6 +237,30 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
       null,
     )!
     expect(priced.units[2]?.joinRole).toBe('leader')
+  })
+
+  it("gives a Leader's Detachment grant to a Cryptek leading Warriors, and not to one Murdermind makes support Lokhust Destroyers", () => {
+    // Both join INFANTRY by the Chronomancer's Leader record, but in the Destroyers it takes the Support place, so a whole
+    // list reads its deployment by that place, as its card does, and Vanguard's Infiltrators stay the Leader's.
+    const prebattle = (picks: RosterPick[]) =>
+      calculateRosterPrice(
+        { catalogueId: 'cat', detachmentIds: ['cursed-legion'], disposition: null, waivedRules: ['warlord'], limit: 2000, units: picks },
+        vanguard,
+        null,
+      )?.units.map((unit) => [unit.joinRole ?? null, unit.prebattleRules])
+    expect([
+      prebattle([picked('host.warriors'), picked('host.chronomancer', 0)]),
+      prebattle([picked('host.destroyers'), picked('host.chronomancer', 0, 'host.cursed-legion.murdermind')]),
+    ]).toEqual([
+      [
+        [null, []],
+        ['leader', ['infiltrators']],
+      ],
+      [
+        [null, []],
+        ['support', []],
+      ],
+    ])
   })
 
   it('lets a keyword Leader join a unit only where the list gives it that keyword, and not elsewhere', () => {
