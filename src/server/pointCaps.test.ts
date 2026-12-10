@@ -22,16 +22,12 @@ const book = (catalogued: number, priced: number) => {
       },
     ],
   })
-  loaded.mfm = new Map([
-    [
-      'test-catalogue',
-      {
-        slug: 'test-catalogue',
-        version: '1.6',
-        units: [{ name: 'Veteran', pricing: [{ range: '[1,)', costs: [{ models: 1, points: priced }] }] }],
-      },
-    ],
-  ])
+  loaded.vsPoints = {
+    books: {},
+    factions: {},
+    units: { veteran: { faction: 'test', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: priced }] }], wargear: [] } },
+    detachments: {},
+  }
   return loaded
 }
 

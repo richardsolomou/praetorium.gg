@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  abilityRecordFacts,
   vsDataChecks,
   vsDataDetachmentsOffering,
   vsRosterData,
@@ -701,4 +702,34 @@ describe('vsRuleCombatOf', () => {
       unknown: true,
     })
   })
+})
+
+describe('abilityRecordFacts', () => {
+  const facts = (extra: number) => textFactsOfVsData({ options: { allowances: [{ options: 'Contracts', extra }] } })
+  const loaded = {
+    vsRoster: {
+      ...data,
+      facts: { 'ability:host.own': facts(1), 'ability:host.sheet': facts(2), 'ability:host.alias': facts(3) },
+      abilities: {
+        records: {
+          byId: { ambitious: 'ability:host.alias' },
+          bySheet: { 'warrior/ambitious': 'ability:host.sheet', 'guard/ambitious': null },
+        },
+        names: {},
+      },
+    },
+  }
+  it.each([
+    {
+      case: 'its own VS Data id, over any record its profile is',
+      ability: { id: 'ambitious', vsDataId: 'host.own' },
+      sheet: 'warrior',
+      held: 'ability:host.own',
+    },
+    { case: 'the record its profile is on this datasheet', ability: { id: 'ambitious' }, sheet: 'warrior', held: 'ability:host.sheet' },
+    { case: 'the record its profile is elsewhere', ability: { id: 'ambitious' }, sheet: 'scout', held: 'ability:host.alias' },
+    { case: 'no record where this datasheet holds none', ability: { id: 'ambitious' }, sheet: 'guard', held: undefined },
+  ] as const)('reads $case', ({ ability, sheet, held }) =>
+    expect(abilityRecordFacts(loaded, ability, sheet)).toBe(held && loaded.vsRoster.facts[held]),
+  )
 })

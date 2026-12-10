@@ -217,9 +217,14 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
 
   const currentIds = currentFactionIdsOf(factions?.factions ?? [])
   const factionOwner = faction && { catalogueId: input.catalogueId, subject: `@${routeSlug(faction.displayName)}` }
-  const armyRules = (faction?.armyRules ?? []).map(({ name, description }) => ({
+  // A rule only its VS Data record lists has no words, and a chapter inherits it from its parent's record, so its id is
+  // what finds it.
+  const armyRules = (faction?.armyRules ?? []).map(({ name, description, vsDataId }) => ({
     name,
-    summary: summaryText(corpus.summaries.rule(description, { name, owner: factionOwner ?? undefined })),
+    summary: summaryText(
+      (!description && vsDataId && corpus.summaries.byId(input.catalogueId, vsDataId)) ||
+        corpus.summaries.rule(description, { name, owner: factionOwner ?? undefined }),
+    ),
   }))
   // Filtered to the Detachments the list buys once, so each unit's projection reuses the selections prepared from it.
   const fielded = foughtList(loaded, { catalogueId: input.catalogueId, detachmentIds: input.detachmentIds, picks: units })
