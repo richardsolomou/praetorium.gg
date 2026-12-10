@@ -7,7 +7,7 @@ import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals,
 import { unitPointAdjustment, vsDataUnitPoints } from '../shared/unitPoints'
 import { mfmWargearOptionPoints } from '../shared/mfm'
 import { vsRosterData } from '../shared/vsDataLegality'
-import { vsMfmDetachment, vsPointsIndex } from '../shared/vsDataPoints'
+import { type VsPointsIndex, vsMfmDetachment, vsPointsIndex } from '../shared/vsDataPoints'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import native from '../shared/vsNativeUnits.json' with { type: 'json' }
 
@@ -41,6 +41,13 @@ loaded.factionContents.set(
     ]),
   ),
 )
+/** VS Data's prices for one datasheet, as a rules version without VS Data's definitions reads them (`vsMfmUnit`). */
+const vsPriced = (
+  entryId: string,
+  tiers: NonNullable<VsPointsIndex['units'][string]>['tiers'],
+  wargear: NonNullable<VsPointsIndex['units'][string]>['wargear'] = [],
+): VsPointsIndex => ({ books: {}, factions: {}, units: { [entryId]: { faction: 'test', tiers, wargear } }, detachments: {} })
+
 const input = {
   catalogueId: 'cat',
   detachmentIds: [],
@@ -111,7 +118,7 @@ it('retains the price of selected catalogue upgrades above the card price', () =
   expect({ unit: priced?.units[0]?.points, roster: priced?.points }).toEqual({ unit: 435, roster: 435 })
 })
 
-it('prices first, second, and third copies from MFM without retaining BSData copy surcharges', () => {
+it('prices first, second, and third copies from VS Data without retaining BSData copy surcharges', () => {
   const catalogue = bookOf({
     selectionEntries: [
       {
@@ -156,23 +163,9 @@ it('prices first, second, and third copies from MFM without retaining BSData cop
       new Map([['Squad', card({ points: [{ models: '1', cost: '100', keyword: null, faction: null, detachment: null }] })]]),
     ),
   )
-  catalogue.mfm = new Map([
-    [
-      'test-catalogue',
-      {
-        slug: 'test-catalogue',
-        version: '1.5',
-        units: [
-          {
-            name: 'Squad',
-            pricing: [
-              { range: '[1,2]', costs: [{ models: 1, points: 90 }] },
-              { range: '[3,)', costs: [{ models: 1, points: 105 }] },
-            ],
-          },
-        ],
-      },
-    ],
+  catalogue.vsPoints = vsPriced('squad', [
+    { copies: { from: 1, to: 2 }, costs: [{ models: 1, points: 90 }] },
+    { copies: { from: 3 }, costs: [{ models: 1, points: 105 }] },
   ])
   const saved = {
     catalogueId: 'cat',
@@ -193,7 +186,7 @@ it('prices first, second, and third copies from MFM without retaining BSData cop
   }).toEqual({ picker: 90, pickerLaterCopies: [90, 105, 105, 105, 105], units: [90, 90, 105], assessment: 285, total: 285 })
 })
 
-it.each([3, 4, 5, 6])('prices saved %i-model squads from MFM across copy tiers and roster summaries', (models) => {
+it.each([3, 4, 5, 6])('prices saved %i-model squads from VS Data across copy tiers and roster summaries', (models) => {
   const catalogue = bookOf({
     selectionEntries: [
       {
@@ -215,35 +208,21 @@ it.each([3, 4, 5, 6])('prices saved %i-model squads from MFM across copy tiers a
       },
     ],
   })
-  catalogue.mfm = new Map([
-    [
-      'test-catalogue',
-      {
-        slug: 'test-catalogue',
-        version: '1.5',
-        units: [
-          {
-            name: 'Squad',
-            pricing: [
-              {
-                range: '[1,2]',
-                costs: [
-                  { models: 3, points: 100 },
-                  { models: 6, points: 215 },
-                ],
-              },
-              {
-                range: '[3,)',
-                costs: [
-                  { models: 3, points: 130 },
-                  { models: 6, points: 245 },
-                ],
-              },
-            ],
-          },
-        ],
-      },
-    ],
+  catalogue.vsPoints = vsPriced('squad', [
+    {
+      copies: { from: 1, to: 2 },
+      costs: [
+        { models: 3, points: 100 },
+        { models: 6, points: 215 },
+      ],
+    },
+    {
+      copies: { from: 3 },
+      costs: [
+        { models: 3, points: 130 },
+        { models: 6, points: 245 },
+      ],
+    },
   ])
   const saved = savedRosterPriceInput({
     catalogueId: 'cat',
@@ -261,7 +240,7 @@ it.each([3, 4, 5, 6])('prices saved %i-model squads from MFM across copy tiers a
   )
 })
 
-it('uses MFM wargear prices after a selected option is saved and reloaded', () => {
+it('uses VS Data wargear prices after a selected option is saved and reloaded', () => {
   const catalogue = bookOf({
     selectionEntries: [
       {
@@ -280,22 +259,11 @@ it('uses MFM wargear prices after a selected option is saved and reloaded', () =
       },
     ],
   })
-  catalogue.mfm = new Map([
-    [
-      'test-catalogue',
-      {
-        slug: 'test-catalogue',
-        version: '1.5',
-        units: [
-          {
-            name: 'Tank',
-            pricing: [{ range: '[1,)', costs: [{ models: 1, points: 95 }] }],
-            wargear: [{ item: 'Multi-melta', points: 10 }],
-          },
-        ],
-      },
-    ],
-  ])
+  catalogue.vsPoints = vsPriced(
+    'tank',
+    [{ copies: { from: 1 }, costs: [{ models: 1, points: 95 }] }],
+    [{ item: 'Multi-melta', points: 10 }],
+  )
   const saved = JSON.parse(
     JSON.stringify({
       catalogueId: 'cat',
@@ -318,7 +286,7 @@ it('uses MFM wargear prices after a selected option is saved and reloaded', () =
   }).toEqual({ picker: 95, option: 10, unit: 105, roster: 105, assessment: 105, total: 105 })
 })
 
-it('charges MFM once for an option whose catalogue cost sits on its weapons', () => {
+it('charges VS Data once for an option whose catalogue cost sits on its weapons', () => {
   const catalogue = bookOf({
     selectionEntries: [
       {
@@ -355,22 +323,7 @@ it('charges MFM once for an option whose catalogue cost sits on its weapons', ()
       },
     ],
   })
-  catalogue.mfm = new Map([
-    [
-      'test-catalogue',
-      {
-        slug: 'test-catalogue',
-        version: '1.5',
-        units: [
-          {
-            name: 'Tank',
-            pricing: [{ range: '[1,)', costs: [{ models: 1, points: 95 }] }],
-            wargear: [{ item: 'Multi-melta', points: 5 }],
-          },
-        ],
-      },
-    ],
-  ])
+  catalogue.vsPoints = vsPriced('tank', [{ copies: { from: 1 }, costs: [{ models: 1, points: 95 }] }], [{ item: 'Multi-melta', points: 5 }])
   const roster = {
     catalogueId: 'cat',
     detachmentIds: [],
@@ -438,22 +391,11 @@ it('prices an option taken by several identical models per model', () => {
       },
     ],
   })
-  catalogue.mfm = new Map([
-    [
-      'test-catalogue',
-      {
-        slug: 'test-catalogue',
-        version: '1.5',
-        units: [
-          {
-            name: 'Squad',
-            pricing: [{ range: '[1,)', costs: [{ models: 4, points: 100 }] }],
-            wargear: [{ item: 'Storm shield', points: 5 }],
-          },
-        ],
-      },
-    ],
-  ])
+  catalogue.vsPoints = vsPriced(
+    'squad',
+    [{ copies: { from: 1 }, costs: [{ models: 4, points: 100 }] }],
+    [{ item: 'Storm shield', points: 5 }],
+  )
   const roster = {
     catalogueId: 'cat',
     detachmentIds: [],
@@ -513,22 +455,11 @@ it('leaves a weapon chosen inside a model option to that choice', () => {
       },
     ],
   })
-  catalogue.mfm = new Map([
-    [
-      'test-catalogue',
-      {
-        slug: 'test-catalogue',
-        version: '1.5',
-        units: [
-          {
-            name: 'Squad',
-            pricing: [{ range: '[1,)', costs: [{ models: 5, points: 100 }] }],
-            wargear: [{ item: 'Cyclone missile launcher', points: 10 }],
-          },
-        ],
-      },
-    ],
-  ])
+  catalogue.vsPoints = vsPriced(
+    'squad',
+    [{ copies: { from: 1 }, costs: [{ models: 5, points: 100 }] }],
+    [{ item: 'Cyclone missile launcher', points: 10 }],
+  )
   const roster = {
     catalogueId: 'cat',
     detachmentIds: [],
@@ -540,7 +471,7 @@ it('leaves a weapon chosen inside a model option to that choice', () => {
   expect(calculateRosterPrice(roster, catalogue, null)?.units[0]?.points).toBe(110)
 })
 
-it('charges MFM only for the optional copy of required wargear', () => {
+it('charges VS Data only for the copy of required wargear the unit does not carry free', () => {
   const catalogue = bookOf({
     selectionEntries: [
       {
@@ -575,22 +506,11 @@ it('charges MFM only for the optional copy of required wargear', () => {
       },
     ],
   })
-  catalogue.mfm = new Map([
-    [
-      'test-catalogue',
-      {
-        slug: 'test-catalogue',
-        version: '1.5',
-        units: [
-          {
-            name: 'Tank',
-            pricing: [{ range: '[1,)', costs: [{ models: 1, points: 95 }] }],
-            wargear: [{ item: 'Multi-melta', points: 10 }],
-          },
-        ],
-      },
-    ],
-  ])
+  catalogue.vsPoints = vsPriced(
+    'tank',
+    [{ copies: { from: 1 }, costs: [{ models: 1, points: 95 }] }],
+    [{ item: 'Multi-melta', points: 10, free: 2 }],
+  )
   const saved = JSON.parse(
     JSON.stringify({
       catalogueId: 'cat',
@@ -638,7 +558,7 @@ it('joins a singular MFM wargear name to its plural catalogue option', () => {
   expect(mfmWargearOptionPoints(unit, 'Twin Haywire Blasters', [])).toBe(5)
 })
 
-it('prices a Legends datasheet from the field manual entry that names it without the suffix', () => {
+it('keeps the catalogue price of a datasheet VS Data does not price, though the field manual prices it', () => {
   const catalogue = bookOf({ selectionEntries: [{ id: 'shroud', name: 'Night Shroud [Legends]', type: 'model', costs: points(150) }] })
   catalogue.mfm = new Map([
     [
@@ -650,7 +570,7 @@ it('prices a Legends datasheet from the field manual entry that names it without
       },
     ],
   ])
-  expect(priceOf(catalogue, 'cat', 'shroud')).toBe(140)
+  expect(priceOf(catalogue, 'cat', 'shroud')).toBe(150)
 })
 
 it('prices a datasheet whose models are all optional from the unit it lists', () => {
@@ -672,16 +592,7 @@ it('prices a datasheet whose models are all optional from the unit it lists', ()
       },
     ],
   })
-  catalogue.mfm = new Map([
-    [
-      'test-catalogue',
-      {
-        slug: 'test-catalogue',
-        version: '1.6',
-        units: [{ name: 'Sentry Battery', pricing: [{ range: '[1,)', costs: [{ models: 1, points: 30 }] }] }],
-      },
-    ],
-  ])
+  catalogue.vsPoints = vsPriced('battery', [{ copies: { from: 1 }, costs: [{ models: 1, points: 30 }] }])
 
   expect(priceOf(catalogue, 'cat', 'battery')).toBe(30)
 })
