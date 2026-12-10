@@ -440,23 +440,22 @@ it("judges a list's attachments and the place each unit takes in the unit it joi
     },
   }
   const book = bookOf({})
-  const server = {
+  const server: LoadedCatalogue = {
     ...book,
     index: { ...book.index, attachments: served.attachments, attachmentHosts: served.attachmentHosts },
     vsRoster: served,
     vs: vsCurrentOf(served, 'mfm-1-6'),
-  } as unknown as LoadedCatalogue
-  const base = {
-    editions: [
-      {
-        base: true,
-        version: 1,
-        revision: 'base',
-        edition: { id: 'mfm-1-6', name: 'mfm-1-6', status: 'released', default: false, catalogueIds: [], releases: [] },
-      },
-    ],
-  } as never
-  const { catalogue: device } = buildConstruction({ ...source(80), vsRoster: packRuntimeData(served) }, base)
+  }
+  // The download as the device saves it: this rules version is the base one, released, as a published download names it.
+  const saved = { ...source(80), vsRoster: packRuntimeData(served) }
+  const edition = catalogueEditionSchema.parse({
+    id: 'mfm-1-6',
+    name: 'mfm-1-6',
+    status: 'released',
+    catalogueIds: ['cat'],
+    releases: [{ at: 1, status: 'released' }],
+  })
+  const { catalogue: device } = buildConstruction(saved, { ...saved, editions: [{ base: true, version: 1, revision: 'base', edition }] })
   const picked = (unit: string, attachedTo?: number, enhancement?: string): RosterPick => ({
     entryId: `vs:${unit}`,
     ...(attachedTo === undefined ? {} : { attachedTo }),
