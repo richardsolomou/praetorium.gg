@@ -20,6 +20,7 @@ import { ROSTER_DISCOVERY_MAX_PAGE_SIZE } from '../../core/rosterDiscovery'
 import { discoveryCounts, discoveryScope, inDiscoveryScope, type DiscoveryCounts } from '../../core/rosterDiscoveryScope'
 import { detachmentIds } from '../../core/savedRoster'
 import { rosterFaction } from '../../shared/rosterFaction'
+import { listFaction } from '../../shared/listFaction'
 import { variantDifferences } from '../rosterDifferences'
 import { variantGroupComparison } from '../variantComparison'
 import type { RosterService } from '../services/rosterService'
@@ -106,8 +107,12 @@ export const homeRosters = createServerFn({ method: 'GET' }).handler(() =>
       ])
       const totals = await shownTotals(priceable, prices)
       const factions = byId(factionIndex?.factions ?? [])
+      const found = await Promise.all(
+        priceable.map(async (roster) => (factions.has(roster.catalogueId) ? null : instance.factionFor(roster.catalogueId))),
+      )
       const rosters = priceable.map((roster, index) => {
-        const faction = factions.get(roster.catalogueId)
+        // A list on a book the index leaves out, such as a base edition's bare book ID, is named as its own page names it.
+        const faction = listFaction(factions, roster.catalogueId, found[index]) ?? found[index] ?? undefined
         return {
           roster: summaries[index]!,
           faction: faction && rosterFaction(faction),
