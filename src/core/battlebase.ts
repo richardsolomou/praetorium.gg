@@ -40,8 +40,9 @@ export function isPraetoriumFamilyText(text: string) {
     // A compact layout's title is its "+++" rule, which names no points.
     /^.* \(\d[\d,]* Points\)$/.test(title) &&
     !lines.slice(footer + 1).some((line) => /^(?:Ruleset|Codex):/.test(line)) &&
-    // Warmind's layout titles a list by its bare name, which can itself end in points, so its "─" rule tells it apart.
-    !lines.some((line) => /^ {4}•|^─/.test(line))
+    // Warmind's layout titles a list by its bare name, which can itself end in points, so its rule, a line of "─" alone,
+    // tells it apart; a list name that merely starts with one is still this layout's.
+    !lines.some((line) => /^ {4}•/.test(line) || /^─{3,}$/.test(line.trim()))
   )
 }
 /** The headings Praetorium writes its units under; the army's setup is everything above the first. */
@@ -134,7 +135,9 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     prices.flatMap((priced) => (priced ? [priced.unit] : [])),
     (unit) => unit,
   )
-  const pointsWord = [...tally].reduce((best, next) => (next[1] > best[1] ? next : best), ['points', 0])[0]
+  // Praetorium writes "Points" alone, so in its own copy a list with no units, whose Detachments' "Detachment Points" can
+  // outnumber the title and battle size, keeps its setup.
+  const pointsWord = own ? 'point' : [...tally].reduce((best, next) => (next[1] > best[1] ? next : best), ['points', 0])[0]
   const inPoints = (at: number) => prices[at]?.unit === pointsWord
   // No app writes a unit on a "- " bullet or its bare price after a dash, as "- Immortals (10) – 140 pts": that is a list
   // typed by hand, which its own reader takes.

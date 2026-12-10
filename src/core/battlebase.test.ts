@@ -685,13 +685,35 @@ Exported with Praetorium.gg vtest
     )
   })
 
-  it('reads a copy saved with Windows line endings, or titled like a setup line', () => {
+  it('reads a copy saved with Windows line endings, or titled like a setup line or a rule', () => {
     expect(fromBattleBaseText(copy.replaceAll('\n', '\r\n'))).toMatchObject({ borrowedDetachment: 'Pactbound Zealots', native: true })
     expect(isPraetoriumFamilyText(copy.replace('Blood Tithe', '+ Blood Tithe'))).toBe(true)
+    expect(isPraetoriumFamilyText(copy.replace('Blood Tithe', '─ Blood Tithe'))).toBe(true)
     expect(fromBattleBaseText(copy.replace('Blood Tithe', 'Codex: Borrowed detachment: Blood Tithe'))).toMatchObject({
       name: 'Codex: Borrowed detachment: Blood Tithe',
       borrowedDetachment: 'Pactbound Zealots',
       native: true,
+    })
+  })
+
+  it('keeps the setup of a list with no units, though its Detachments outnumber its other priced lines', () => {
+    const empty = `Waiting room (0 Points)
+
+World Eaters
+Berzerker Warband (2 Detachment Points)
+Brazen Engines (1 Detachment Point)
+Butchers of Khorne (1 Detachment Point)
+Force Disposition: Purge the Foe
+Incursion (1,000 Points)
+
+Exported with Praetorium.gg vtest
+`
+    expect(fromBattleBaseText(empty)).toMatchObject({
+      faction: 'World Eaters',
+      detachment: 'Berzerker Warband, Brazen Engines, Butchers of Khorne',
+      disposition: 'Purge the Foe',
+      limit: 1000,
+      units: [],
     })
   })
 })

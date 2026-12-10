@@ -2477,6 +2477,16 @@ describe("Praetorium's copy in the official app's layout", () => {
     ])
   })
 
+  it('counts a model once where its line lists a piece named as the model', () => {
+    const team = (rail: string) =>
+      importRosterFile(
+        { file: copy(`OTHER DATASHEETS\n\nPathfinder Team (90 Points)\n  • 8x Pathfinders w/ pulse carbine\n${rail}`) },
+        loaded,
+      ).units
+    const single = '  • 1x Pathfinders w/ rail rifle\n'
+    expect(team(`${single}     ◦ 1x Pathfinders w/ rail rifle\n`)).toEqual(team(single))
+  })
+
   it('reads its custom budget against the battle size', () => {
     const budgeted = copy('OTHER DATASHEETS\n\nImmortals (100 Points)\n').replace('(2,000 Points)', '(2,000 Points, budget 1,750)')
     expect(importRosterFile({ file: budgeted }, loaded)).toMatchObject({ limit: 2000, pointsBudget: 1750, unknown: [] })
