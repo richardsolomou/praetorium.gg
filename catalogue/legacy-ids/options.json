@@ -49136,84 +49136,28 @@
     "de04-7058-de9d-d8b8": {
       "base": "unmatched",
       "choices": {
-        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2341-fd2-154d-6572": {
-          "options": {
-            "imperial-agents.damned-legionnaires.legionnaire-sergeant-boltgun": {
-              "imperial-agents.damned-legionnaires.plasma-pistol-and-astartes-chainsword": 1
-            }
-          }
-        },
         "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2705-4fa7-f47b-63bf": {
           "options": {}
-        },
-        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|a072-e586-9c5a-21f7": {
-          "options": {
-            "imperial-agents.damned-legionnaires.legionnaire-sergeant-boltgun": {
-              "imperial-agents.damned-legionnaires.bolt-pistol-and-astartes-chainsword": 1
-            }
-          }
-        },
-        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|b10e-bba6-649b-bcc": {
-          "options": {
-            "imperial-agents.damned-legionnaires.legionnaire-sergeant-boltgun": {
-              "imperial-agents.damned-legionnaires.plasma-pistol-and-power-weapon": 1
-            }
-          }
-        },
-        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|c9d1-f41-1405-84cc": {
-          "options": {
-            "imperial-agents.damned-legionnaires.legionnaire-sergeant-boltgun": {
-              "imperial-agents.damned-legionnaires.bolt-pistol-and-power-weapon": 1
-            }
-          }
-        },
-        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|33b5-fc90-f3e7-25fc": {
-          "options": {
-            "imperial-agents.damned-legionnaires.legionnaires-boltgun-2": {
-              "imperial-agents.damned-legionnaires.meltagun": 1,
-              "imperial-agents.damned-legionnaires.plasma-gun": -1
-            }
-          }
-        },
-        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|cfa1-e18a-98f3-40e8": {
-          "options": {
-            "imperial-agents.damned-legionnaires.legionnaires-boltgun-2": {
-              "imperial-agents.damned-legionnaires.flamer": 1,
-              "imperial-agents.damned-legionnaires.plasma-gun": -1
-            }
-          }
         },
         "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|ff52-c5d-6739-f1e1": {
           "options": {}
         },
         "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|0325-ea4d-6f67-d7e0": {
           "options": {}
-        },
-        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|9dc7-4a25-5da9-02fc": {
-          "options": {
-            "imperial-agents.damned-legionnaires.legionnaires-boltgun": {
-              "imperial-agents.damned-legionnaires.heavy-flamer": 1,
-              "imperial-agents.damned-legionnaires.multi-melta": -1
-            }
-          }
-        },
-        "971e-e52f-255e-4cb|2149-1376-5cea-acbd": {
-          "options": {
-            "imperial-agents.damned-legionnaires.legionnaires-boltgun-2": {
-              "imperial-agents.damned-legionnaires.plasma-gun": 1
-            }
-          }
-        },
-        "971e-e52f-255e-4cb|2d15-f4e1-3d0f-d226": {
-          "options": {
-            "imperial-agents.damned-legionnaires.legionnaires-boltgun": {
-              "imperial-agents.damned-legionnaires.multi-melta": 1
-            }
-          }
         }
       },
       "unit": "imperial-agents.damned-legionnaires",
-      "unmatched": []
+      "unmatched": [
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2341-fd2-154d-6572",
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|a072-e586-9c5a-21f7",
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|b10e-bba6-649b-bcc",
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|c9d1-f41-1405-84cc",
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|33b5-fc90-f3e7-25fc",
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|cfa1-e18a-98f3-40e8",
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|9dc7-4a25-5da9-02fc",
+        "971e-e52f-255e-4cb|2149-1376-5cea-acbd",
+        "971e-e52f-255e-4cb|2d15-f4e1-3d0f-d226"
+      ]
     },
     "de34-bdb3-28fa-532a": {
       "choices": {
