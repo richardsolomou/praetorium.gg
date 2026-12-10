@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.320.4 (2026-12-10)
+
+### Patch Changes
+
+- 160a09b: [rosters] A unit whose Enhancement or ability lets it support a unit takes a Support place there, so its list card and print pack say Support, and its list errors name the Support place it takes.
+
 ## 0.320.3 (2026-12-10)
 
 ### Patch Changes
