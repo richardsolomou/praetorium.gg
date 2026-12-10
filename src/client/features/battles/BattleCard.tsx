@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { pointsLabel } from '../../../core/battle'
+import { factionColour } from '../../../core/factionColours'
 import { battleColours, type SideColour } from '../../../core/playerColours'
 import { battleStage, sideLost, sideWon, viewerStage } from '../../battleStage'
 import { deploymentName, summarySides, type SummarySide } from '../../battleSummary'
@@ -71,6 +72,12 @@ export function useBattleWhen(battle: Battle) {
   }
 }
 
+/** A side's rim on its card: its first army's faction colour, softened into the card's edge, or the plain edge without one. */
+function rim(side?: SummarySide) {
+  const faction = side?.seats.find((seat) => seat.faction)?.faction
+  return faction ? `color-mix(in oklab, ${factionColour(faction.slug, faction.displayName)} 55%, var(--color-edge))` : 'var(--color-edge)'
+}
+
 /** The battle's sides with the reader's first, so a game they sat in always reads from their side. */
 export function readerSides(battle: Battle, viewerId?: string) {
   const sides = summarySides(battle)
@@ -121,7 +128,14 @@ export function BattleCard({
     <article
       ref={ref}
       data-gate={battle.status === 'playing' ? 'current' : battle.status === 'setup' ? 'pending' : undefined}
-      className="group relative min-w-0 overflow-hidden rounded-lg border border-edge bg-void transition-colors hover:bg-raised"
+      // The border is the two armies' colours meeting in the edge between them; the fill under it keeps the hover.
+      className="group relative min-w-0 overflow-hidden rounded-lg border border-transparent [--card-fill:var(--color-void)] transition-colors hover:[--card-fill:var(--color-raised)]"
+      style={{
+        background: [
+          'linear-gradient(var(--card-fill), var(--card-fill)) padding-box',
+          `linear-gradient(105deg, ${rim(ours)}, var(--color-edge) 45% 55%, ${rim(theirs)}) border-box`,
+        ].join(', '),
+      }}
     >
       <Link
         to="/battles/$token"
