@@ -685,6 +685,34 @@ Exported with Praetorium.gg vtest
     )
   })
 
+  it("keeps an earlier copy's numbered entries when its bullets were pasted de-indented", () => {
+    const earlier = fromBattleBaseText(`Escort (285 Points)
+
+Necrons
+No detachment
+Strike Force (2,000 Points)
+
+CHARACTERS
+
+Overlord (85 Points)
+  • Leading: Immortals
+  • Roster entry: 3
+  • Attached to entry: 2
+
+BATTLELINE
+
+Immortals (100 Points)
+  • Roster entry: 1
+
+Immortals (100 Points)
+  • Roster entry: 2
+
+Exported with Praetorium.gg v0.200.0
+`)
+    const [leader, , second] = earlier?.units ?? []
+    expect(earlier?.units.find((unit) => unit.entry === leader?.attachedToEntry)).toBe(second)
+  })
+
   it('reads a copy saved with Windows line endings, or titled like a setup line or a rule', () => {
     expect(fromBattleBaseText(copy.replaceAll('\n', '\r\n'))).toMatchObject({ borrowedDetachment: 'Pactbound Zealots', native: true })
     expect(isPraetoriumFamilyText(copy.replace('Blood Tithe', '+ Blood Tithe'))).toBe(true)
