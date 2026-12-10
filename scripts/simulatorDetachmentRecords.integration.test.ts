@@ -10,6 +10,7 @@ import type { TextFacts } from '../src/core/textFacts'
 import { textFactsOfVsData } from '../src/shared/vsDataEffects'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { detachmentReference } from '../src/shared/detachmentReference'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -211,5 +212,39 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     const takesDarkPacts = (unit: string) =>
       (combatantOf(marines, [], unit, cults)?.rules ?? []).some((rule) => rule.id.startsWith('army:') && rule.name === 'Dark Pacts')
     expect(['Khorne Berzerkers', 'Plague Marines'].map(takesDarkPacts)).toEqual([true, true])
+  })
+
+  // An Attached unit is one unit with every member's keywords: Illuminor Szeras's aura for NECRONS BATTLELINE units reaches
+  // the Plasmancer and Royal Warden leading Immortals as it reaches the Immortals, and leaves them once they stand alone.
+  it('reaches every member of an Attached unit with a rule for the unit, only while they stand attached', { timeout: 60_000 }, () => {
+    const necrons = book('Xenos - Necrons')
+    const detachmentIds = [option(necrons, 'Cursed Legion')]
+    const units = pickerUnitsFor(loaded, rules, necrons, '')
+    const pick = (name: string, attachedTo?: number) => {
+      const entryId = units.find((candidate) => candidate.name === name)!.id
+      const vs = vsFirstPickOf(loaded, { catalogueId: necrons, detachmentIds }, entryId)
+      return { entryId, ...(vs ? { vs } : {}), ...(attachedTo === undefined ? {} : { attachedTo }) }
+    }
+    const augmented = (attachedTo?: number) => {
+      const picks = [pick('Immortals'), pick('Plasmancer', attachedTo), pick('Royal Warden', attachedTo), pick('Illuminor Szeras')]
+      return rosterCombatants(loaded, rules, { catalogueId: necrons, detachmentIds, picks, pickIndices: [0, 1, 2], inactivePicks: [] }).map(
+        (combatant) => (combatant?.rules ?? []).some((rule) => rule.name.startsWith('Mechanical Augmentation')),
+      )
+    }
+    expect([augmented(0), augmented()]).toEqual([
+      [true, true, true],
+      [true, false, false],
+    ])
+  })
+
+  // Cold Fervour's second part holds for the whole army once a DESTROYER CULT unit destroys a unit, so it is one switch
+  // the list shows once rather than on each unit's datasheet.
+  it('names a Detachment rule that is one switch for the whole army', { timeout: 60_000 }, () => {
+    const necrons = book('Xenos - Necrons')
+    const switches = (slug: string) =>
+      (detachmentReference(loaded, rules!, necrons, slug)?.rules ?? []).flatMap((rule) =>
+        'armySwitch' in rule && rule.armySwitch ? [rule.armySwitch.name] : [],
+      )
+    expect(switches('cursed-legion')).toEqual(['Cold Fervour'])
   })
 })
