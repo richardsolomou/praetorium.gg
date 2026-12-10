@@ -213,12 +213,6 @@ export async function freezeFieldedRoster(roster: Roster): Promise<Roster> {
 export const unheldRulesVersion = async (catalogueId: string) =>
   Boolean(catalogueEditionId(catalogueId)) && !(await app().catalogueFor(catalogueId))
 
-/** Whether no save may store a list on this catalogue ID: its rules version is retired, or no longer held, as lists move to the latest. */
-export const retiredRulesVersion = async (catalogueId: string) => {
-  const catalogue = await app().catalogueFor(catalogueId)
-  return catalogue ? catalogue.edition?.status === 'retired' : Boolean(catalogueEditionId(catalogueId))
-}
-
 /**
  * A sealed list as a battle fields it: with its player's alerts, and with the model lines a list sealed before
  * units were split into them lacks. A list the catalogue no longer prices into its sealed units gains neither.

@@ -23,7 +23,7 @@ import { recordRosterEngagement } from '../trendingRosters'
 import { rosterRow } from '../rosterPersistence'
 import { withKeptTranslations } from '../savedPicks'
 import { keepServedTranslations } from '../services/rosterService'
-import { retiredRulesVersion, withFrozenCombat } from '../rosterUsage'
+import { unheldRulesVersion, withFrozenCombat } from '../rosterUsage'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 
 type SyncKind = OfflineActionKind | 'roster' | 'battle-command'
@@ -83,8 +83,7 @@ export const syncRoster = createServerFn({ method: 'POST' })
   .handler(({ data }) =>
     mutationRpc(async () => {
       const player = await requireOwner(data.owner)
-      // As online saves: a list on a retired version stays on the device for review rather than undoing its move to the latest.
-      if (!data.deleted && (await retiredRulesVersion(data.roster.catalogueId)))
+      if (!data.deleted && (await unheldRulesVersion(data.roster.catalogueId)))
         return unsynced(player.id, 'roster', { outcome: 'refused' as const, message: RETIRED_RULES_VERSION }, 'retired-rules-version')
       const instance = app()
       const automaticName = !data.roster.name
