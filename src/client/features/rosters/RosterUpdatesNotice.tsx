@@ -17,9 +17,7 @@ export function RosterUpdatesNotice({ count, linked = true }: { count: number; l
   const queryClient = useQueryClient()
   const notice = useRef<HTMLDivElement>(null)
   const clear = useMutation({
-    // The server clears only the updates this count was read against.
-    mutationFn: () =>
-      clearRosterUpdates({ data: { countedAt: queryClient.getQueryState(savedRosterChangedIdsKey())?.dataUpdatedAt ?? 0 } }),
+    mutationFn: () => clearRosterUpdates(),
     onSuccess: async () => {
       // The notice leaves with the focused button, so focus moves to the page rather than falling to the document.
       const page = notice.current?.contains(document.activeElement) ? notice.current.closest('main') : null

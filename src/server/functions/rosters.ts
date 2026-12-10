@@ -48,7 +48,6 @@ import {
   rosterComparisonSchema,
   rosterDiscoverySchema,
   rosterIdsSchema,
-  clearRosterUpdatesSchema,
   rosterArchiveSchema,
   rosterSplitSchema,
   rosterBatchSchema,
@@ -404,22 +403,19 @@ export const savedRosterChangedIds = createServerFn({ method: 'GET' }).handler((
 )
 
 /**
- * Clears the data update notice for every one of the player's lists at once, without touching a list. It clears only
- * the updates recorded by the time the player's count was read, so one recorded while the notice sat open still shows;
- * the player's other devices are told to read the count again.
+ * Clears the data update notice for every one of the player's lists at once, up to the newest recorded update, without
+ * touching a list; the player's other devices are told to read the count again. It comes back only when a later update
+ * changes one of them.
  */
-export const clearRosterUpdates = createServerFn({ method: 'POST' })
-  .validator(clearRosterUpdatesSchema)
-  .handler(({ data }) =>
-    mutationRpc(async () => {
-      const userId = await requireUserId()
-      const instance = app()
-      const seen = (await instance.catalogueHistoryFor())?.findLast((set) => set.recordedAt <= data.countedAt)?.recordedAt
-      if (seen === undefined) return null
-      await instance.repository.clearRosterUpdates(userId, seen)
-      return null
-    }),
-  )
+export const clearRosterUpdates = createServerFn({ method: 'POST' }).handler(() =>
+  mutationRpc(async () => {
+    const userId = await requireUserId()
+    const instance = app()
+    const newest = (await instance.catalogueHistoryFor())?.at(-1)?.recordedAt
+    if (newest !== undefined) await instance.repository.clearRosterUpdates(userId, newest)
+    return null
+  }),
+)
 
 /** The recorded data updates since a list was saved that reached something it holds. */
 async function changesSinceSaved(

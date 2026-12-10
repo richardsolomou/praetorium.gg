@@ -347,26 +347,27 @@ describe('the data update notice', () => {
     waivedRules: [],
   })
   const changed = savedRosterChangedIds as unknown as () => Promise<string[]>
-  const clear = clearRosterUpdates as unknown as (input: { data: { countedAt: number } }) => Promise<null>
+  const clear = clearRosterUpdates as unknown as () => Promise<null>
 
-  it('clears only the updates its count was read against, and comes back for the next one', async () => {
+  it('clears every update so far, and comes back for the next one that changes a list', async () => {
     mocks.viewerId = 'player'
     mocks.seenAt = null
     mocks.savedRosters.mockResolvedValue([list('saved-early', 100), list('saved-late', 500)])
     // Counted from the save, the second update undoes the first, so the list reads unchanged until a clear splits them.
-    mocks.history = [squadPriced(200, 70, 80), squadPriced(300, 80, 70)]
+    mocks.history = [squadPriced(200, 70, 80)]
     const uncleared = await changed()
-    await clear({ data: { countedAt: 250 } })
-    const afterFirst = await changed()
-    await clear({ data: { countedAt: 350 } })
-    const afterBoth = await changed()
+    await clear()
+    const cleared = await changed()
+    mocks.history = [...mocks.history, squadPriced(300, 80, 70)]
+    const undone = await changed()
+    await clear()
     mocks.history = [...mocks.history, squadPriced(400, 70, 75)]
     const nextUpdate = await changed()
 
-    expect({ uncleared, afterFirst, afterBoth, nextUpdate, seenAt: mocks.seenAt }).toEqual({
-      uncleared: [],
-      afterFirst: ['saved-early'],
-      afterBoth: [],
+    expect({ uncleared, cleared, undone, nextUpdate, seenAt: mocks.seenAt }).toEqual({
+      uncleared: ['saved-early'],
+      cleared: [],
+      undone: ['saved-early'],
       nextUpdate: ['saved-early'],
       seenAt: 300,
     })

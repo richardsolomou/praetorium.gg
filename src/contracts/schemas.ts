@@ -695,9 +695,6 @@ export const rosterComparisonSchema = z.object({ id, against: id.optional() })
 export const copyRosterSchema = z
   .object({ id, variant: z.boolean(), setup: saveRosterSchema.optional() })
   .refine((data) => !data.setup || data.variant, 'Only a variant can take a converted setup.')
-/** When the player's changed-lists count was read, so clearing its notice leaves a later update showing. */
-export const clearRosterUpdatesSchema = z.object({ countedAt: z.number().int().nonnegative() })
-
 export const rosterIdsSchema = z.object({
   ids: z
     .array(id)
