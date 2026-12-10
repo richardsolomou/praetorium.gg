@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Roster } from './battle'
 import { parseRosterSnapshot } from './commands'
-import { fromPraetoriumText } from './praetoriumText'
+import { fromBattleBaseText } from './battlebase'
 import { sealedEventRosterBundle, sealedRosterText, SEALED_COPIES_NOTICE } from './sealedEventRosterBundle'
 
 const plasmaPistol = { name: 'Plasma pistol', count: 1 }
@@ -154,34 +154,59 @@ describe('sealedEvent roster bundle', () => {
   it('writes a sealed list as readable text from every field its stored snapshot keeps', () => {
     expect(sealedRosterText(sealed, 'Chaos Space Marines', dispositionName, '1.0.0')).toBe(
       [
-        'Blood Tithe — 920 / 2,000 pts (budget: 1,750 pts)',
-        'Chaos Space Marines · Strike Force',
-        'Detachment: Veterans of the Long War (2 DP)',
-        'Force Disposition: Reconnaissance · Borrowed detachment: Pactbound Zealots',
+        'Blood Tithe (920 Points)',
+        '',
+        'Chaos Space Marines',
+        'Veterans of the Long War (2 Detachment Points)',
+        'Force Disposition: Reconnaissance',
+        'Borrowed detachment: Pactbound Zealots',
+        'Strike Force (2,000 Points, budget 1,750)',
+        '',
+        'CHARACTERS',
+        '',
+        'Chaos Lord (90 Points)',
+        '  • Warlord',
+        '  • Leading: Legionaries',
+        '  • Enhancement: Talisman of Burning Blood',
+        '  • 1x Plasma pistol',
+        '  • 1x Power fist',
+        '',
+        'Cultist Firebrand (50 Points)',
+        '  • Joining: Chaos Lord',
         '',
         'BATTLELINE',
-        'Legionaries (10 models, 180 pts) · Upgrade: Mark of Khorne — embarked in Chaos Rhino #2',
-        '  • 1× Aspiring Champion — Plasma pistol',
-        '  • 9× Legionary — Boltgun',
-        '  Unit: Balefire tome',
-        '  + Chaos Lord [Leader, Warlord] (90 pts) · Enhancement: Talisman of Burning Blood',
-        '    Plasma pistol, Power fist',
-        '    + Cultist Firebrand [Joins] (50 pts)',
+        '',
+        'Legionaries (180 Points)',
+        '  • Embarked in: Chaos Rhino (2)',
+        '  • Leader: Chaos Lord',
+        '  • Mark of Khorne',
+        '  • 1x Balefire tome',
+        '  • 1x Aspiring Champion',
+        '     ◦ 1x Plasma pistol',
+        '  • 9x Legionary',
+        '     ◦ 9x Boltgun',
         '',
         'DEDICATED TRANSPORTS',
-        'Chaos Rhino #1 (75 pts)',
         '',
-        'Chaos Rhino #2 "Second Wind" (75 pts)',
+        'Chaos Rhino (75 Points)',
+        '',
+        'Chaos Rhino (75 Points)',
+        '  • Custom name: Second Wind',
         '',
         'OTHER DATASHEETS',
-        'Daemon Prince (340 pts) · Allegiance: Khorne',
-        '  Hellforged weapons',
         '',
-        'ALLIED UNITS · Chaos Daemons',
-        'Bloodletters (10 models, 110 pts)',
-        '  10× Bloodletter — Hellblade',
+        'Daemon Prince (340 Points)',
+        '  • Allegiance: Khorne',
+        '  • 1x Hellforged weapons',
         '',
-        'Praetorium.gg · v1.0.0 · Codex 2026 · Ruleset: chaos-space-marines',
+        'ALLIED UNITS',
+        '',
+        'Bloodletters (110 Points)',
+        '  • Allied from: Chaos Daemons',
+        '  • 10x Bloodletter',
+        '     ◦ 10x Hellblade',
+        '',
+        'Exported with Praetorium.gg v1.0.0',
         '',
       ].join('\n'),
     )
@@ -194,40 +219,61 @@ describe('sealedEvent roster bundle', () => {
       { player: 'Ben', absent: 'No list sealed.' },
     ])
     const section = file.split('===== Ana =====\n')[1]!.split('\n=====')[0]!
-    const read = [alone, section].map((text) => fromPraetoriumText(text))
+    const read = [alone, section].map((text) => fromBattleBaseText(text))
     expect(read[1]).toEqual(read[0])
+    // Written in section order: the Lord, the Firebrand, the Legionaries, both Rhinos, the Prince, then the ally.
     expect(read[0]).toMatchObject({
       faction: 'Chaos Space Marines',
+      detachment: 'Veterans of the Long War',
+      disposition: 'Reconnaissance',
       limit: 1_750,
-      ruleset: 'chaos-space-marines',
+      sizeName: 'Strike Force',
       borrowedDetachment: 'Pactbound Zealots',
-      units: expect.arrayContaining([
-        expect.objectContaining({ name: 'Cultist Firebrand', attachedToEntry: 2 }),
-        expect.objectContaining({ name: 'Bloodletters', alliedFaction: 'Chaos Daemons' }),
-        expect.objectContaining({ name: 'Daemon Prince', allegiance: 'Khorne' }),
-      ]),
+      native: true,
+      units: [
+        { name: 'Chaos Lord', warlord: true, attachedToEntry: 3 },
+        { name: 'Cultist Firebrand', attachedToEntry: 1 },
+        { name: 'Legionaries', embarkTarget: 5 },
+        { name: 'Chaos Rhino', entry: 4 },
+        { name: 'Chaos Rhino', entry: 5, nickname: 'Second Wind' },
+        { name: 'Daemon Prince', allegiance: 'Khorne' },
+        { name: 'Bloodletters', alliedFaction: 'Chaos Daemons' },
+      ],
     })
+    expect(read[0]!.units.flatMap((unit) => unit.unread ?? [])).toEqual([])
     expect(read[0]).not.toHaveProperty('unread')
   })
 
   it('writes a list sealed before the readable text from its words and whole wargear', () => {
     expect(sealedRosterText(legacy, 'Space Marines', dispositionName, '1.0.0')).toBe(
       [
-        'Iron Tide — 450 / 2,000 pts',
-        'Space Marines · Strike Force',
-        'Detachment: Gladius Task Force (2 DP)',
+        'Iron Tide (450 Points)',
+        '',
+        'Space Marines',
+        'Gladius Task Force (2 Detachment Points)',
         'Force Disposition: Reconnaissance',
+        'Strike Force (2,000 Points)',
+        '',
+        'CHARACTERS',
+        '',
+        'Captain (80 Points)',
+        '  • Warlord',
+        '  • Leading: Intercessor Squad',
+        '  • Enhancement: Artificer Armour',
+        '  • 1x Master-crafted bolt rifle',
         '',
         'BATTLELINE',
-        'Intercessor Squad (10 models, 160 pts)',
-        '  • 9× Bolt rifle',
-        '  + Captain [Leader, Warlord] (80 pts) · Enhancement: Artificer Armour',
-        '    • 1× Master-crafted bolt rifle',
+        '',
+        'Intercessor Squad (160 Points)',
+        '  • Leader: Captain',
+        '  • 10 models',
+        '  • 9x Bolt rifle',
         '',
         'OTHER DATASHEETS',
-        'Redemptor Dreadnought (210 pts)',
         '',
-        'Praetorium.gg · v1.0.0 · Codex 2026 · Ruleset: space-marines',
+        'Redemptor Dreadnought (210 Points)',
+        '',
+        'Exported with Praetorium.gg v1.0.0',
         '',
       ].join('\n'),
     )
@@ -237,7 +283,7 @@ describe('sealedEvent roster bundle', () => {
     const base = { catalogueId: 'necrons', revision: 'r', limit: 2_000, detachment: null, disposition: null }
     const copied = (built: NonNullable<Roster['built']>) => {
       const text = sealedRosterText({ name: 'Old Guard', text: '', built }, 'Necrons', dispositionName, '1.0.0')
-      return { text, units: fromPraetoriumText(text)?.units ?? [] }
+      return { text, units: fromBattleBaseText(text)?.units ?? [] }
     }
     const entryOf = (units: ReturnType<typeof copied>['units'], name: string, models?: number) =>
       units.find((unit) => unit.name === name && (models === undefined || unit.models === models))?.entry
@@ -286,8 +332,8 @@ describe('sealedEvent roster bundle', () => {
           },
         ],
       })
-      expect(text).toContain('Immortals (10 models, 140 pts)\n  + Overlord [Leader] (85 pts)\n')
-      expect(text).not.toContain('+ Cryptek')
+      expect(text).toContain('Overlord (85 Points)\n  • Leading: Immortals (2)\n')
+      expect(text).not.toContain('Leading: Ghost Ark')
       expect(units).toEqual(
         expect.arrayContaining([expect.objectContaining({ name: 'Overlord', attachedToEntry: entryOf(units, 'Immortals', 10) })]),
       )
@@ -297,7 +343,7 @@ describe('sealedEvent roster bundle', () => {
 
   it('names a Force Disposition by its ID until the reference data names it', () => {
     expect(sealedRosterText(sealed, 'Chaos Space Marines', () => undefined, '1.0.0')).toContain(
-      '\nForce Disposition: recon · Borrowed detachment: Pactbound Zealots\n',
+      '\nForce Disposition: recon\nBorrowed detachment: Pactbound Zealots\n',
     )
   })
 
