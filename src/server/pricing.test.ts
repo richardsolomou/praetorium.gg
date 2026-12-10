@@ -2216,7 +2216,8 @@ describe('catalogue-backed deployment rules', () => {
     })
   })
 
-  // The Detachment's own Enhancement prices, as VS Data files them, and the field manual's for one it leaves out.
+  // The Detachment's own Enhancement prices, as VS Data files them, beside a field manual price lists no longer read:
+  // an Enhancement VS Data leaves out keeps the catalogue's 20.
   const flyboyzPriced = (vsData: number | null, fieldManual: number | null) => {
     const loaded = detachmentBook({
       id: 'warboss',

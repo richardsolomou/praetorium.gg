@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm'
 import { rosterPrices, rosters } from '../db/schema'
 import { pricingFingerprint } from './pricingFingerprint'
 import { rosterFromRow } from './rosterPersistence'
+import { encodeSimulatorState, simulatorPairing } from '../contracts/simulatorState'
 
 describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -647,6 +648,45 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.removeFavouriteDetachment(userId, catalogueId, detachmentId)
     await store.removeFavouriteDatasheet(userId, entryId)
     expect(await store.collectionByUser(userId)).toEqual([])
+  })
+
+  it('replaces and removes favourites and recent pairings saved under an earlier rules version’s IDs by the current ones they read as', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const now = Date.now()
+    // Space Marines and its Gladius Task Force, saved on MFM 1.6, which players see as the current book.
+    const [earlier, current, detachmentId] = ['mfm-1-6~e0af-67df-9d63-8fb7', 'e0af-67df-9d63-8fb7', 'd2dc-693e-b491-b16d']
+    const side = (catalogueId: string) => ({ catalogueId, pick: { entryId: 'unit' }, rules: {} })
+    const link = (catalogueId: string) =>
+      encodeSimulatorState({ v: 1, sides: [side(catalogueId), side('private-faction')], swapped: false })
+    await store.addFavouriteFaction({ userId, catalogueId: earlier, now })
+    await store.addFavouriteDetachment({ userId, catalogueId: earlier, detachmentId, now })
+    await store.rememberMatchup({
+      userId,
+      pairing: simulatorPairing(link(earlier))!,
+      shared: link(earlier),
+      attacker: 'A',
+      defender: 'D',
+      now,
+    })
+    // Reopened, it's remembered under the current IDs in place of the earlier row, not beside it.
+    await store.rememberMatchup({
+      userId,
+      pairing: simulatorPairing(link(`mfm-1-7~${current}`))!,
+      shared: link(`mfm-1-7~${current}`),
+      attacker: 'A',
+      defender: 'D',
+      now: now + 1,
+    })
+    expect((await store.recentMatchupsByUser(userId)).map((row) => row.shared)).toEqual([link(`mfm-1-7~${current}`)])
+    await store.removeFavouriteFaction(userId, current)
+    await store.removeFavouriteDetachment(userId, current, detachmentId)
+    expect(await store.forgetMatchup(userId, simulatorPairing(link(current))!)).toBe(true)
+    expect([
+      await store.favouriteFactionsByUser(userId),
+      await store.favouriteDetachmentsByUser(userId),
+      await store.recentMatchupsByUser(userId),
+    ]).toEqual([[], [], []])
   })
 
   it('moves a saved loadout off a retired rules version only while it stores what the conversion read', async () => {

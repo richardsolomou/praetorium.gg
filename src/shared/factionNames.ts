@@ -31,6 +31,13 @@ export function factionDisplayName(catalogueName: string, names?: ReadonlyMap<st
   return names?.get(routeSlug(name)) ?? name
 }
 
+/**
+ * A book's full name as its rules version's books give it (`LoadedCatalogue.factions`), as "Imperium - Adeptus Astartes -
+ * Space Marines": the catalogue's while it holds BSData books, then the frozen name BSData last gave it (`vsOnlyBooks`).
+ */
+export const bookNameIn = (loaded: Pick<LoadedCatalogue, 'factions'>, catalogueId: string) =>
+  loaded.factions.find((book) => book.id === catalogueId)?.name
+
 /** The VS Data faction a book plays, through the frozen book map, by its ID and English name; none without a VS Data release. */
 export function vsFactionOf(loaded: Pick<LoadedCatalogue, 'vsPoints'>, catalogueId: string): { id: string; name: string } | null {
   const id = loaded.vsPoints?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]

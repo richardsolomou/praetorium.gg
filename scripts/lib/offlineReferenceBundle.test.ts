@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib'
 import { expect, it } from 'vitest'
-import { constructionFilesForEdition, encodeOfflinePart, sharedEdition } from './offlineReferenceBundle'
+import { constructionFilesForEdition, encodeOfflinePart, sharedEdition, unofferedFactionQueries } from './offlineReferenceBundle'
 import type { CatalogueFile } from '../../src/core/catalogue'
 import { catalogueEditionSchema } from '../../src/core/catalogueEdition'
 import { decodeReferencePart, isConstructionData } from '../../src/contracts/offlineReference'
@@ -28,6 +28,21 @@ it('includes the selected army, transitive imports and system without unrelated 
 
 it('keeps the complete base construction catalogue', () => {
   expect(constructionFilesForEdition(files)).toEqual(files)
+})
+
+it('holds the Detachment details of a faction no offered faction carries under its plain ID', () => {
+  const factions = [
+    { id: 'current~army', detachments: [{ slug: 'gladius' }] },
+    { id: 'army', detachments: [{ slug: 'gladius' }, { slug: 'unreleased' }] },
+  ]
+  const queries = unofferedFactionQueries(factions, new Set(['current~army']), {
+    faction: (faction) => faction.id,
+    detachment: (faction, slug) => (slug === 'unreleased' ? null : `${faction.id}/${slug}`),
+  })
+  expect(queries).toEqual([
+    { key: ['faction', 'army'], data: 'army' },
+    { key: ['detachment-detail', 'army', 'gladius'], data: 'army/gladius' },
+  ])
 })
 
 it('refuses a version whose transitive import is missing', () => {

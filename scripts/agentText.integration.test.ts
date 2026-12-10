@@ -100,8 +100,15 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
     const { activeReferenceCorpus } = await import('../src/server/referenceApi')
     const corpus = (await activeReferenceCorpus())!
     // Words a datasheet section's published summary says, read from the corpus rather than from the index under test,
-    // that neither the reference's own names and section text nor an index without summaries answer: only the index
-    // built from summaries finds that datasheet, and at that very section, within one page of results.
+    // that neither the reference's own names and section text nor an index without summaries answer: the reference
+    // finds that datasheet by its sections' summaries alone, and at that very section, within one page of results.
+    const unsummarised: typeof corpus = {
+      ...corpus,
+      documents: corpus.documents.map((document) => ({
+        ...document,
+        sections: document.sections.map(({ ruleSummary: _summary, ...section }) => section),
+      })),
+    }
     const candidate = corpus.documents
       .filter((document) => document.kind === 'datasheet')
       .flatMap((document) =>
@@ -114,9 +121,9 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
       .find(({ document, section, query }) => {
         if (query.length < 2 || query.length > REFERENCE_QUERY_MAX_LENGTH) return false
         const input = { query, kinds: [document.kind], limit: REFERENCE_RESULT_MAX }
-        const hit = (catalogueIndex?: GlobalSearchIndex) =>
-          searchReference(corpus, input, catalogueIndex).results.find((result) => result.id === document.id)
-        return !hit() && hit(searchIndex)?.section.id === section.id && !hit(withoutSummaries)
+        const hit = (searched: typeof corpus, catalogueIndex?: GlobalSearchIndex) =>
+          searchReference(searched, input, catalogueIndex).results.find((result) => result.id === document.id)
+        return hit(corpus)?.section.id === section.id && !hit(unsummarised, withoutSummaries)
       })
     if (candidate) {
       const input = { query: candidate.query, kinds: [candidate.document.kind], limit: REFERENCE_RESULT_MAX }

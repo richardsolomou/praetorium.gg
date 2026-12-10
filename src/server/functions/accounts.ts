@@ -46,6 +46,10 @@ import {
 } from '../../contracts/schemas'
 import { onboardingAnswer } from '../../contracts/onboarding'
 import { NATIVE_USER_AGENT_PRODUCT } from '../../contracts/nativeBridge'
+import { servedFactionIds } from '../preferenceIds'
+
+/** Favourites and remembered pairings under the IDs the faction index advertises (`servedFactionIds`). */
+const servedFactions = async () => servedFactionIds((await app().factionsFor())?.factions ?? [])
 
 export const me = createServerFn({ method: 'GET' }).handler(() =>
   rpc(async () => {
@@ -427,7 +431,7 @@ export const reportCollectionPhoto = createServerFn({ method: 'POST' })
   )
 
 export const favouriteFactions = createServerFn({ method: 'GET' }).handler(() =>
-  rpc(() => forSignedIn([], (id) => app().service.rosterService.favouriteFactions(id))),
+  rpc(() => forSignedIn([], async (id) => app().service.rosterService.favouriteFactions(id, await servedFactions()))),
 )
 
 export const setFavouriteFaction = createServerFn({ method: 'POST' })
@@ -443,7 +447,7 @@ export const setFavouriteDatasheet = createServerFn({ method: 'POST' })
   .handler(({ data }) => signedInAction(productActions.setFavouriteDatasheet, data))
 
 export const favouriteDetachments = createServerFn({ method: 'GET' }).handler(() =>
-  rpc(() => forSignedIn([], (id) => app().service.rosterService.favouriteDetachments(id))),
+  rpc(() => forSignedIn([], async (id) => app().service.rosterService.favouriteDetachments(id, await servedFactions()))),
 )
 
 export const setFavouriteDetachment = createServerFn({ method: 'POST' })
