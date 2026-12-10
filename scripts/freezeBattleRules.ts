@@ -1,10 +1,9 @@
 import path from 'node:path'
-import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import { builtDetachments } from '../src/core/battle'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
 import { currentBattleDetachmentIds } from '../src/core/retiredCatalogueIds'
-import { commandSchema, frozenArmyRulesSchema } from '../src/core/commands'
+import { commandSchema, frozenArmyRulesSchema, rosterSnapshotOrNull } from '../src/core/commands'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
@@ -13,25 +12,20 @@ import { battleDetachmentData, selectedBattleDetachmentData } from '../src/share
 import { fieldedArmyVersion, frozenArmyRules } from '../src/shared/frozenArmyRules'
 import { completeSteps } from '../src/shared/steps'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
-import { eq } from 'drizzle-orm'
+import { and, eq, like, lt } from 'drizzle-orm'
 import { connect, databaseUrl } from '../src/db/database'
-import { battles, commands } from '../src/db/schema'
+import { battles, commands, sealedEventEntries } from '../src/db/schema'
 
 /**
  * Freezes onto every army a battle fielded on a retired rules version what the battle reads of that version, so it
  * opens as played once the version's catalogue is gone. Run it on the last snapshot that still holds those versions;
  * an army already frozen is left alone, so it can run again. Prints counts per rules version only, and exits non-zero
- * while any army is on a rules version the snapshot doesn't know or lacks its catalogue. Once a new base replaced a
- * version, `--base-live-at` takes when the deploy that serves it finished (milliseconds since the epoch): an army on a
- * plain book ID fielded before then, on any catalogue but this snapshot's, played the version it replaced. Run it on the
- * snapshot that deploy serves, before another catalogue is published.
+ * while any army is on a rules version the snapshot doesn't know or lacks its catalogue.
  *
- *   DATABASE_URL=… pnpm exec tsx scripts/freezeBattleRules.ts <catalogue directory> [--base-live-at <ms>]
+ *   DATABASE_URL=… pnpm exec tsx scripts/freezeBattleRules.ts <catalogue directory>
  */
-const usage = 'Usage: DATABASE_URL=… freezeBattleRules.ts <catalogue directory> [--base-live-at <ms>]'
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { 'base-live-at': { type: 'string' } } })
-const [directory] = positionals
-if (positionals.length !== 1 || !directory) throw new Error(usage)
+const [directory] = process.argv.slice(2)
+if (process.argv.length !== 3 || !directory) throw new Error('Usage: DATABASE_URL=… freezeBattleRules.ts <catalogue directory>')
 const database = connect(databaseUrl())
 
 const composition = readCatalogueComposition(path.resolve(directory))
@@ -46,10 +40,36 @@ const baseReleased = composition.editions.find((entry) => entry.base)?.edition.r
 const replacedEdition = composition.editions.find(
   ({ edition }) => edition.status === 'retired' && baseReleased !== undefined && edition.releases.at(-1)?.at === baseReleased,
 )?.edition
-const baseLiveAt = values['base-live-at'] === undefined ? undefined : Number(values['base-live-at'])
-// The release time is set at merge, before the deploy serves the new base, so only the deploy's end bounds the old one.
-if (replacedEdition && !(baseLiveAt !== undefined && Number.isSafeInteger(baseLiveAt) && baseLiveAt >= baseReleased!))
-  throw new Error(`${usage}: ${replacedEdition.id} was replaced, so pass when the deploy serving the new base finished`)
+/**
+ * The catalogue revisions the replaced version was served on: every one an army or a sealed list recorded before the new
+ * base's release, which no server of the new base produces. An old server still running through the deploy, and a list
+ * sealed then and fielded later, record one of them.
+ */
+async function replacedRevisions(until: number) {
+  const revisions = new Set<string>()
+  const attached = await database
+    .select({ body: commands.body })
+    .from(commands)
+    .where(and(lt(commands.at, BigInt(until)), like(commands.body, '%"attach-roster"%')))
+  for (const { body } of attached) {
+    const parsed = commandSchema.safeParse(JSON.parse(body))
+    if (parsed.success && parsed.data.kind === 'attach-roster' && parsed.data.roster.built) revisions.add(parsed.data.roster.built.revision)
+  }
+  const sealed = await database
+    .select({ snapshot: sealedEventEntries.rosterSnapshot })
+    .from(sealedEventEntries)
+    .where(lt(sealedEventEntries.submittedAt, BigInt(until)))
+  for (const { snapshot } of sealed) {
+    const revision = rosterSnapshotOrNull(snapshot)?.built?.revision
+    if (revision) revisions.add(revision)
+  }
+  return revisions
+}
+const replaced = replacedEdition && {
+  edition: replacedEdition.id,
+  until: baseReleased!,
+  revisions: await replacedRevisions(baseReleased!),
+}
 type Counts = { frozen: number; plainFrozen: number; alreadyFrozen: number; unresolved: number; current: number }
 const byEdition = new Map<string, Counts>()
 const count = (edition: string, key: keyof Counts) => {
@@ -79,12 +99,6 @@ for (const { id } of await database.select({ id: battles.id }).from(battles)) {
     if (!parsed.success || parsed.data.kind !== 'attach-roster') continue
     const { built, frozenRules } = parsed.data.roster
     if (!built) continue
-    // The new base's revision as this snapshot's servers price the book, which an army they fielded records.
-    const replaced = replacedEdition && {
-      edition: replacedEdition.id,
-      until: baseLiveAt!,
-      revision: (await editions.forRequest(built.catalogueId)).catalogue?.index.revision ?? '',
-    }
     const version = fieldedArmyVersion(built, at, editionStatus, replaced)
     if (version.kind !== 'retired') {
       const named = catalogueEditionId(built.catalogueId) ?? defaultEdition

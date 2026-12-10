@@ -104,34 +104,38 @@ const EDITIONS = new Map([
 ] as const)
 
 it('leaves an army fielded on the current rules version under its version’s own ID unfrozen', () => {
-  expect(fieldedArmyVersion({ catalogueId: 'mfm-1-6~1f19-6509-d906-ca10' }, 1_792_067_002_000, EDITIONS)).toEqual({ kind: 'current' })
+  expect(fieldedArmyVersion({ catalogueId: 'mfm-1-6~1f19-6509-d906-ca10', revision: 'r' }, 1_792_067_002_000, EDITIONS)).toEqual({
+    kind: 'current',
+  })
 })
 
 it('freezes an army fielded on a retired rules version, on that version', () => {
-  expect(fieldedArmyVersion({ catalogueId: 'retired~470a-6daa-9014-12df' }, 1_790_941_627_279, EDITIONS)).toEqual({
+  expect(fieldedArmyVersion({ catalogueId: 'retired~470a-6daa-9014-12df', revision: 'r' }, 1_790_941_627_279, EDITIONS)).toEqual({
     kind: 'retired',
     catalogueId: 'retired~470a-6daa-9014-12df',
   })
 })
 
 it('refuses to guess at an army on a rules version the snapshot does not know', () => {
-  expect(fieldedArmyVersion({ catalogueId: 'gone~470a-6daa-9014-12df' }, 1_790_941_627_279, EDITIONS)).toEqual({ kind: 'unknown' })
+  expect(fieldedArmyVersion({ catalogueId: 'gone~470a-6daa-9014-12df', revision: 'r' }, 1_790_941_627_279, EDITIONS)).toEqual({
+    kind: 'unknown',
+  })
 })
 
 describe('an army on a plain book ID, once a new base replaced the version it named', () => {
-  const replaced = { edition: 'retired', until: 1_796_810_400_000, revision: 'new-base' }
+  const replaced = { edition: 'retired', until: 1_796_810_400_000, revisions: new Set(['old-base']) }
   const plain = (fieldedAt: number, revision: string) =>
     fieldedArmyVersion({ catalogueId: '5108-f98-63c2-53cb', revision }, fieldedAt, EDITIONS, replaced)
 
   it('freezes one fielded before the new base on the version it replaced', () => {
-    expect(plain(replaced.until - 1, 'old-base')).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
+    expect(plain(replaced.until - 1, 'unrecorded')).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
   })
 
-  it('leaves one priced on the new base unfrozen, even while old servers still ran or its device recorded it earlier', () => {
-    expect(plain(replaced.until - 1, replaced.revision)).toEqual({ kind: 'current' })
+  it('freezes one priced on the replaced version later, by an old server or as a list sealed before', () => {
+    expect(plain(replaced.until, 'old-base')).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
   })
 
-  it('leaves one fielded once the new base served everywhere unfrozen', () => {
-    expect(plain(replaced.until, 'later-catalogue')).toEqual({ kind: 'current' })
+  it('leaves one priced on the new base unfrozen', () => {
+    expect(plain(replaced.until, 'new-base')).toEqual({ kind: 'current' })
   })
 })
