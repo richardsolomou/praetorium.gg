@@ -111,7 +111,9 @@ test('unit upgrades stay separate from character enhancements', async ({ page })
 
   await chooseRosterAction(page, 'Export')
   const exportDialog = page.getByRole('dialog', { name: 'Export roster' })
-  await expect(exportDialog).toContainText('· Upgrade: Deepening Madness')
+  // The export writes an upgrade on a bullet of its own, as the official app does, never as an Enhancement.
+  await expect(exportDialog.locator('pre')).toContainText(/\nLokhust Destroyers \([^)]*\)\n {2}• Deepening Madness\n/)
+  await expect(exportDialog.locator('pre')).not.toContainText('Enhancement: Deepening Madness')
   await shot(exportDialog, 'deepening-madness-export.png')
   await exportDialog.getByRole('button', { name: 'Close' }).click()
 
