@@ -401,7 +401,7 @@ export class RosterService {
   }
 
   async saveUnitLoadout(userId: string, { id, ...loadout }: UnitLoadout & { id: string }) {
-    // A retired rules version's lists move to the current one by script, which converts no loadout.
+    // A retired rules version's lists and loadouts move to the current one by script, so none is saved onto it.
     if (await this.archived(loadout.catalogueId))
       throw new Response('That rules version is archived. Save this unit on the current rules.', { status: 409 })
     const outcome = await this.repository.saveUnitLoadout(id, userId, loadout, this.clock())

@@ -62,6 +62,28 @@ export const rosterConversionsSchema = z
   .max(ROSTER_CONVERSIONS_MAX)
 
 /**
+ * Saved unit loadouts a script moves off a retired rules version (`scripts/convertRetiredRosters.ts`): each written only
+ * while its row still stores the book, unit and joined units the script read (`read`).
+ */
+export const loadoutConversionsSchema = z
+  .array(
+    z.object({
+      loadoutId: z.string().min(1).max(200),
+      userId: z.string().min(1).max(200),
+      read: z.object({
+        catalogueId: z.string().min(1).max(200),
+        pick: z.string().max(100_000),
+        joined: z.string().max(100_000).nullable(),
+      }),
+      catalogueId: z.string().min(1).max(200),
+      pick: z.string().max(100_000),
+      joined: z.string().max(100_000).nullable(),
+    }),
+  )
+  .max(ROSTER_CONVERSIONS_MAX)
+export type LoadoutConversions = z.input<typeof loadoutConversionsSchema>
+
+/**
  * Stored rosters a script rewrites to the IDs every read of them already gives (`scripts/rewriteRosterIds.ts`): each
  * written only while its row still stores, at the version `updatedAt` names, the book, Detachments, borrowed Detachment
  * and picks the script read (`read`).

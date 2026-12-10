@@ -36,6 +36,12 @@ describe('loadoutOf', () => {
     expect(alone({ vs: { ...vs, enhancement: 'host.guard.relic', warlord: 'host.captain.captain' } })?.pick.vs).toEqual(vs)
   })
 
+  // A converted list's unit reads its VS Data wargear on the version it was chosen on, and so must a loadout saved from it.
+  it('keeps the earlier rules version a unit’s VS Data wargear was chosen on', () => {
+    const vs = { models: { 'host.captain.captain': 1 }, options: {} }
+    expect(alone({ vs, rulesVersion: 'mfm-1-6' })?.pick).toMatchObject({ vs, rulesVersion: 'mfm-1-6' })
+  })
+
   it('records the book of an allied unit rather than the roster it stood in', () => {
     expect(alone({ catalogueId: 'knights' })?.catalogueId).toBe('knights')
   })
