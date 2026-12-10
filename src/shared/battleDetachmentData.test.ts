@@ -30,7 +30,7 @@ const data: BattleDetachmentData = {
   ]),
   details: new Map(),
   core: [],
-  coreTypes: [],
+  coreDetails: [],
   keywordRules: {},
   dataslate: null,
 }

@@ -148,7 +148,7 @@ const commandRules = {
   factionRules: new Map(),
   detachmentDetails: new Map(),
   core: [{ key: 'core.command-re-roll', name: 'Command Re-roll', cp: 1, limit: 'phase', phases: ['command'] }],
-  coreTypes: [],
+  coreDetails: [],
 } as Partial<LoadedRules> as LoadedRules
 
 it('fights a core Stratagem in the phases its VS Data record reaches, whatever phase its card is used in', () => {
@@ -359,7 +359,7 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
     byDetachment: new Map(),
     detachmentDetails: new Map(),
     core: [],
-    coreTypes: [],
+    coreDetails: [],
   } as Partial<LoadedRules> as LoadedRules
   // The Detachment's rule, which holds no words of its own: its card shows VS Data's summary.
   // `onSheet` is the record the profile is on the Warrior's own datasheet, where its id names another elsewhere.

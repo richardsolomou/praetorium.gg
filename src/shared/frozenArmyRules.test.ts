@@ -69,7 +69,7 @@ it('freezes a bought borrowed Detachment’s recorded Stratagems as they played,
     live: new Map(),
     details: new Map(),
     core: [reroll],
-    coreTypes: [],
+    coreDetails: [],
     keywordRules: {},
     dataslate: null,
   }
@@ -92,7 +92,7 @@ it('freezes the VS Data ID of a recorded Stratagem no rules card writes', () => 
     live: new Map(),
     details: new Map(),
     core: [],
-    coreTypes: [],
+    coreDetails: [],
     keywordRules: {},
     dataslate: null,
   }

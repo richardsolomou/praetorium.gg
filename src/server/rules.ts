@@ -177,7 +177,7 @@ export function* loadRulesSteps(
     factionRules: factions.factionRules,
     supplementalArmyRules,
     core: core.map(({ type: _type, ...card }) => card),
-    coreTypes: core.map((card) => ({ id: card.key, type: card.type })),
+    coreDetails: core.map((card) => ({ id: card.key, type: card.type })),
     ruleDocuments: vsDataRuleDocuments(
       releases[0]?.coreRules ?? [],
       // The rules version's own CP wins over the base release's, as later entries of the map do.

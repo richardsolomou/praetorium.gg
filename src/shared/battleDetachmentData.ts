@@ -23,7 +23,7 @@ export type BattleDetachmentData = {
   live: NonNullable<ReturnType<LoadedRules['byDetachment']['get']>>
   details: NonNullable<ReturnType<LoadedRules['detachmentDetails']['get']>>
   core: LoadedRules['core']
-  coreTypes: LoadedRules['coreTypes']
+  coreDetails: LoadedRules['coreDetails']
   /** The rules each Stratagem's VS Data record references, by the Stratagem's ID, as a printed list links them. */
   keywordRules: Record<string, { name: string; description: string }[]>
   dataslate: string | null
@@ -45,10 +45,8 @@ export function battleDetachmentData(
     }),
   )
   const details: BattleDetachmentData['details'] = rules.detachmentDetails.get(rulesId) ?? new Map()
-  // A download published before core Stratagems' types were named so carries them as `coreDetails`, of the same IDs and types.
-  const coreTypes = rules.coreTypes ?? (rules as { coreDetails?: LoadedRules['coreTypes'] }).coreDetails ?? []
   const ids = new Set([
-    ...coreTypes.map((card) => card.id),
+    ...rules.coreDetails.map((card) => card.id),
     ...Object.values(records).flatMap((record) => record.written.map((card) => card.id)),
     ...[...details.values()].flatMap((detail) => detail.stratagems.map((card) => card.id)),
   ])
@@ -58,7 +56,8 @@ export function battleDetachmentData(
     live: rules.byDetachment.get(rulesId) ?? new Map(),
     details,
     core: rules.core,
-    coreTypes: coreTypes.map(({ id, type }) => ({ id, type })),
+    // A download published before Stratagems read their records also carries each core Stratagem's card words; drop them.
+    coreDetails: rules.coreDetails.map(({ id, type }) => ({ id, type })),
     keywordRules: Object.fromEntries(
       [...ids].map((id) => [id, rulesNamed(loaded, vsRecordFactsOf(loaded, `ability:${currentStratagemId(id)}`)?.references ?? [])]),
     ),
@@ -86,7 +85,7 @@ export function selectedBattleDetachmentData(data: BattleDetachmentData, names: 
       written: [...record.written, ...carded.written.filter((card) => !written.has(currentStratagemId(card.id)))],
     }
   })
-  const written = [...selected.flatMap((detachment) => detachment.written), ...data.coreTypes]
+  const written = [...selected.flatMap((detachment) => detachment.written), ...data.coreDetails]
   return {
     dataslate: data.dataslate,
     stratagems: selected.flatMap((detachment) => detachment.live),

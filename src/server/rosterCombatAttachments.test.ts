@@ -151,7 +151,7 @@ const characterRules = {
   factionRules: new Map(),
   detachmentDetails: new Map(),
   core: [{ key: 'core.epic-challenge', name: 'Epic Challenge', cp: 1, limit: 'phase' }],
-  coreTypes: [],
+  coreDetails: [],
 } as Partial<LoadedRules> as LoadedRules
 // A core Stratagem reads its VS Data record, as a Detachment's does; this one admits a CHARACTER unit alone.
 const epicChallenge: { combat: CombatFacts } = {
