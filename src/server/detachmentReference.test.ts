@@ -179,15 +179,16 @@ it('shows unit upgrade eligibility when the catalogue only describes the effect'
     dispositions: new Map(),
   } as Partial<LoadedRules> as LoadedRules
 
+  // VS Data prices neither, so neither shows points.
   expect(detachmentReference(loaded, rules, 'cat', 'skyshroud-spearhead')?.upgrades).toEqual([
     {
       name: 'Deepening Madness',
-      points: 20,
+      points: null,
       description: '**Destroyer Cult Mounted** unit only. This unit’s ranged attacks have [ASSAULT].',
     },
     {
       name: 'Recursive Reanimation',
-      points: 5,
+      points: null,
       description: '**Tomb Blades** unit only. When this unit reanimates, +1 to the roll.',
     },
   ])

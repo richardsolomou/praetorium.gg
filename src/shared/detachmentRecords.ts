@@ -5,6 +5,7 @@ import { currentStratagemId } from '../core/legacyStratagemIds'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { vsDefinitionsOf } from './vsDataBuild'
+import { sameRuleName } from './catalogueDescriptions'
 
 // The single builder of a rules version's Detachments and army rules from VS Data's records, by VS Data id: the rules
 // reference reads it, and reminders (P17) and the simulator (P18) move onto it before the card-built
@@ -195,11 +196,15 @@ const nameKey = (name: string) =>
     .trim()
 
 /**
- * A Detachment's rules, Enhancements and Stratagems by its VS Data record (`vsDetachmentRecord`): which it has, and their ids
- * and names, with each card's text, points and type where a card prints it. The reference page, its counts on the faction
- * page and the agents' catalogue all list a Detachment's rows through this one join. A card the record does not list
- * stays, so nothing a player read before goes until VS Data's record says so. An Enhancement the record types an Upgrade,
- * or a card prints as one, is an Upgrade, under the card's name where one prints it.
+ * A Detachment's rules, Enhancements, Upgrades and Stratagems by its VS Data record (`vsDetachmentRecord`): which it has,
+ * and their ids and names, with each card's text, points and type where a card prints it. The reference page, its counts on
+ * the faction page and the agents' catalogue all list a Detachment's rows through this one join. A card the record does not
+ * list stays, so nothing a player read before goes until VS Data's record says so. An Enhancement the record types an
+ * Upgrade, or a card prints as one, is an Upgrade, under the card's name where one prints it.
+ *
+ * A rule card claims its record as a fielded rule's alert freezes it (`detachmentRuleRecords`): by the ID it names, then by
+ * the same name, then by a near name only where a single unclaimed record is that near. It keeps its own name, which keys
+ * the alerts players save for it.
  */
 export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, record: VsDetachmentRecord | null): T {
   if (!record) return detail
@@ -217,13 +222,36 @@ export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, rec
     return card
   }
   const unclaimed = <Card extends object>(cards: readonly Card[]) => cards.filter((card) => !claimed.has(card))
+  const ruleCards = new Map<string, T['rules'][number]>()
+  const rulePass = (pick: (card: T['rules'][number], open: VsRuleRef[]) => VsRuleRef | undefined) => {
+    for (const card of detail.rules) {
+      if (claimed.has(card)) continue
+      const ref = pick(
+        card,
+        record.rules.filter((rule) => !ruleCards.has(rule.id)),
+      )
+      if (!ref) continue
+      ruleCards.set(ref.id, card)
+      claimed.add(card)
+    }
+  }
+  rulePass((card, open) => (card.vsDataId ? open.find((rule) => rule.id === card.vsDataId) : undefined))
+  // A card that names a record never falls back to its name.
+  rulePass((card, open) => (card.vsDataId ? undefined : open.find((rule) => nameKey(rule.name) === nameKey(card.name))))
+  rulePass((card, open) => {
+    const near = card.vsDataId ? [] : open.filter((rule) => sameRuleName(card.name, rule.name))
+    return near.length === 1 ? near[0] : undefined
+  })
   const rules = record.rules.map((ref) => {
-    const card = claim(detail.rules, ref)
-    return card ? { ...card, name: named(card, ref), vsDataId: ref.id } : { name: ref.name, description: null, vsDataId: ref.id }
+    const card = ruleCards.get(ref.id)
+    return card ? { ...card, vsDataId: ref.id } : { name: ref.name, description: null, vsDataId: ref.id }
   })
   const upgrades = record.enhancements.flatMap((ref) => {
     const card = claim(detail.upgrades, ref)
     if (card) return [{ ...card, vsDataId: ref.id }]
+    // A card printed among the Enhancements of an item the record types an Upgrade lends that Upgrade its text.
+    const enhancement = ref.upgrade ? claim(detail.enhancements, ref) : undefined
+    if (enhancement) return [{ name: enhancement.name, points: enhancement.points, description: enhancement.description, vsDataId: ref.id }]
     return ref.upgrade ? [{ name: ref.name.replace(/\s*\(upgrade\)$/i, ''), points: null, description: null, vsDataId: ref.id }] : []
   })
   const enhancements = record.enhancements.flatMap((ref) => {

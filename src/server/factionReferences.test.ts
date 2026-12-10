@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bookOf, withCards } from './catalogue.fixtures'
 import { detachmentNamed, detachmentsOffering, factionIndexFor, factionsFor, isReferenceDetachment } from '../shared/factionReferences'
 import type { LoadedRules } from '../shared/rules'
+import { vsRosterData } from '../shared/vsDataLegality'
 import { referenceFactionDatasheets } from './referenceCatalogue'
 
 describe('joining catalogue detachments to their rules reference', () => {
@@ -211,9 +212,11 @@ describe('joining catalogue detachments to their rules reference', () => {
   })
 })
 
-it('counts each Enhancement and Upgrade a Detachment page lists once, though VS Data prices it under another name', () => {
-  const loaded = bookOf({
+it('counts each Enhancement and Upgrade a Detachment page lists once, as its VS Data record lists them', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const book = bookOf({
     name: 'Deathwatch',
+    selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
     sharedSelectionEntries: [
       {
         id: 'wrapper',
@@ -229,8 +232,37 @@ it('counts each Enhancement and Upgrade a Detachment page lists once, though VS 
       },
     ],
   })
-  const thief = 'deathwatch.black-spear-task-force.the-thief-of-secrets'
-  const eye = 'deathwatch.black-spear-task-force.assassins-eye'
+  const thief = 'deathwatch.black-spear.thief-of-secrets'
+  const eye = 'deathwatch.black-spear.assassins-eye'
+  const vigil = 'deathwatch.black-spear.vigil'
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { deathwatch: record('Deathwatch', {}) },
+        detachment: {
+          'deathwatch.black-spear': record('Black Spear Task Force', {
+            faction: 'deathwatch',
+            rules: [],
+            enhancements: [thief, eye, vigil],
+          }),
+        },
+        enhancement: {
+          [thief]: record('Thief of Secrets', { detachment: 'deathwatch.black-spear', type: 'model', eligibility: { anyOf: [] } }),
+          [eye]: record('Assassins’ Eye (Upgrade)', { detachment: 'deathwatch.black-spear', type: 'upgrade', eligibility: { anyOf: [] } }),
+          [vigil]: record('Vigil (Upgrade)', { detachment: 'deathwatch.black-spear', type: 'upgrade', eligibility: { anyOf: [] } }),
+        },
+      },
+    },
+    { books: { cat: 'deathwatch' }, detachments: { 'black-spear': 'deathwatch.black-spear' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const loaded = { ...book, vsRoster }
+  // VS Data prices the card's "The Thief of Secrets" and "Assassins’ Eye" under its own names.
   loaded.vsPoints = {
     books: {},
     factions: {},
@@ -270,7 +302,8 @@ it('counts each Enhancement and Upgrade a Detachment page lists once, though VS 
     dispositions: new Map(),
   } as Partial<LoadedRules> as LoadedRules
 
-  expect(factionsFor(loaded, rules).factions[0]?.detachments[0]?.reference).toMatchObject({ enhancements: 1, upgrades: 1, stratagems: 0 })
+  // The page lists The Thief of Secrets, Assassins’ Eye, and the Vigil Upgrade only the record lists.
+  expect(factionsFor(loaded, rules).factions[0]?.detachments[0]?.reference).toMatchObject({ enhancements: 1, upgrades: 2, stratagems: 0 })
 })
 
 describe('detachments offering a force disposition', () => {

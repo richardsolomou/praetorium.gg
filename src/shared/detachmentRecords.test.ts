@@ -119,7 +119,11 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
       { name: 'Combat Doctrines', description: 'card words', vsDataId: 'sm.gladius.combat-doctrines' },
       { name: 'Corsairs and Travelling Players', description: 'card words' },
     ],
-    enhancements: [{ name: "A'rgath, the King of Blades", points: 25, description: 'card words', vsDataId: 'sm.gladius.argath' }],
+    enhancements: [
+      { name: "A'rgath, the King of Blades", points: 25, description: 'card words', vsDataId: 'sm.gladius.argath' },
+      // A card printed among the Enhancements of an item its record types an Upgrade.
+      { name: 'Vigil', points: 15, description: 'card words' },
+    ],
     upgrades: [{ name: 'Assassins’ Eye', points: 10, description: null }],
     stratagems: [
       {
@@ -144,7 +148,7 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
     enhancements: [
       { id: 'sm.gladius.argath', name: 'A’rgath, The King of Blades' },
       { id: 'sm.gladius.assassins-eye', name: 'Assassins’ Eye (Upgrade)' },
-      // An Upgrade no card prints, which its record types as one.
+      // An Upgrade its record types as one, which the card prints as an Enhancement.
       { id: 'sm.gladius.vigil', name: 'Vigil (Upgrade)', upgrade: true as const },
     ],
     stratagems: [
@@ -162,7 +166,7 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
   expect({
     rules: read.rules.map((rule) => [rule.name, rule.vsDataId ?? null, rule.description]),
     enhancements: read.enhancements.map((enhancement) => [enhancement.name, enhancement.points]),
-    upgrades: read.upgrades.map((upgrade) => [upgrade.name, upgrade.vsDataId ?? null]),
+    upgrades: read.upgrades.map((upgrade) => [upgrade.name, 'vsDataId' in upgrade ? upgrade.vsDataId : null, upgrade.description]),
     stratagems: read.stratagems.map((stratagem) => [stratagem.id, stratagem.type, stratagem.description]),
   }).toEqual({
     rules: [
@@ -172,9 +176,10 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
     ],
     // VS Data's spelling differs from the card's only by case and apostrophe, so the card's stays.
     enhancements: [["A'rgath, the King of Blades", 25]],
+    // Listed once, as an Upgrade with its card's words.
     upgrades: [
-      ['Assassins’ Eye', 'sm.gladius.assassins-eye'],
-      ['Vigil', 'sm.gladius.vigil'],
+      ['Assassins’ Eye', 'sm.gladius.assassins-eye', null],
+      ['Vigil', 'sm.gladius.vigil', 'card words'],
     ],
     stratagems: [
       ['sm.gladius.armour-of-contempt', 'Battle Tactic', 'card words'],

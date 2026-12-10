@@ -257,6 +257,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(63),
     z.literal(64),
     z.literal(65),
+    z.literal(66),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
