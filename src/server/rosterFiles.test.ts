@@ -2455,6 +2455,55 @@ describe('Praetorium roster import', () => {
   })
 })
 
+describe("Praetorium's copy in the official app's layout", () => {
+  const copy = (units: string) =>
+    `Twin hulls (600 Points)\n\nNecrons\nNo detachment\nStrike Force (2,000 Points)\n\n${units}\nExported with Praetorium.gg vtest\n`
+
+  it('joins and embarks the numbered one of same-named units, from either side of a join', () => {
+    const imported = importRosterFile(
+      {
+        file: copy(
+          [
+            'CHARACTERS\n\nLokhust Lord (70 Points)\n  • Leading: Immortals (2)\n',
+            'OTHER DATASHEETS\n\nImmortals (100 Points)\n  • Embarked in: Battle Tank (2)\n',
+            'Immortals (100 Points)\n',
+            'Lokhust Lord (70 Points)\n',
+            'Immortals (100 Points)\n  • Leader: Lokhust Lord (2)\n',
+            'Battle Tank (150 Points)\n',
+            'Battle Tank (150 Points)\n',
+          ].join('\n'),
+        ),
+      },
+      loaded,
+    )
+    expect(imported).toMatchObject({ source: 'praetorium', unknown: [] })
+    expect(imported.units.map((unit) => [unit.entryId, unit.attachedTo, unit.embarkedIn])).toEqual([
+      ['lord', 2, undefined],
+      ['immortals', undefined, 6],
+      ['immortals', undefined, undefined],
+      ['lord', 4, undefined],
+      ['immortals', undefined, undefined],
+      ['battle-tank', undefined, undefined],
+      ['battle-tank', undefined, undefined],
+    ])
+  })
+
+  it('counts a model once where its line lists a piece named as the model', () => {
+    const team = (rail: string) =>
+      importRosterFile(
+        { file: copy(`OTHER DATASHEETS\n\nPathfinder Team (90 Points)\n  • 8x Pathfinders w/ pulse carbine\n${rail}`) },
+        loaded,
+      ).units
+    const single = '  • 1x Pathfinders w/ rail rifle\n'
+    expect(team(`${single}     ◦ 1x Pathfinders w/ rail rifle\n`)).toEqual(team(single))
+  })
+
+  it('reads its custom budget against the battle size', () => {
+    const budgeted = copy('OTHER DATASHEETS\n\nImmortals (100 Points)\n').replace('(2,000 Points)', '(2,000 Points, budget 1,750)')
+    expect(importRosterFile({ file: budgeted }, loaded)).toMatchObject({ limit: 2000, pointsBudget: 1750, unknown: [] })
+  })
+})
+
 describe('NewRecruit roster import', () => {
   it('matches a compound loadout by its uniquely exported weapon', () => {
     const imported = importRosterFile(
@@ -3880,6 +3929,33 @@ describe('a squad whose models are named for their loadouts', () => {
       { name: 'Power fist', count: 3 },
       { name: 'Reaper autocannon', count: 1 },
     ])
+  })
+
+  it('fields a model from a piece scoped to it where the list prints no model lines', () => {
+    const imported = importParsedRoster(
+      {
+        name: 'Iron Warriors',
+        faction: 'Chaos Space Marines',
+        detachment: null,
+        disposition: null,
+        limit: 2000,
+        units: [
+          {
+            name: 'Chaos Terminator Squad',
+            selections: [{ name: 'Paired accursed weapons', count: 1, model: 'Paired accursed weapons' }],
+            leading: null,
+            models: 5,
+            warlord: false,
+          },
+        ],
+      },
+      'newrecruit',
+      chaos,
+    )
+    const pick = imported.units[0]!
+    const built = buildUnit(pick.entryId, chaos.index, pick.models, pick.choices, { spreads: pick.spreads })!
+    expect(imported.unplaced).toEqual([])
+    expect(wargearOf(built.selection, chaos.index)).toContainEqual({ name: 'Paired accursed weapons', count: 1 })
   })
 })
 

@@ -3,7 +3,7 @@ import { version } from '../../package.json'
 import { admitsHost, referenceAttachmentOf, type Attachment, vsDecidesHost } from '../core/attach'
 import { vsDecidesUnitHost } from './vsAttachmentView'
 import { attachmentRows } from '../core/attachmentRows'
-import { fromBattleBaseText } from '../core/battlebase'
+import { fromBattleBaseText, isPraetoriumFamilyText } from '../core/battlebase'
 import { type Definition, type Modifier, nameOf, resolve } from '../core/catalogue'
 import { childrenOf, eachDefinition, isRosterToggle, maximumCount, modelProfileOf } from '../core/definitions'
 import { detachmentNameVariants } from '../core/detachmentName'
@@ -191,6 +191,12 @@ function readImport(file: string): { parsed: TextRoster; format: RosterTextForma
   if (isPraetoriumText(file)) {
     const native = fromPraetoriumText(file)
     return native && { parsed: native, format: 'praetorium' }
+  }
+  // Praetorium's copy in the official app's layout is read by that layout's reader alone: New Recruit's would take its
+  // army block and find no units under it.
+  if (isPraetoriumFamilyText(file)) {
+    const own = fromBattleBaseText(file)
+    return own && { parsed: own, format: 'praetorium' }
   }
   const praetorium = /Exported with Praetorium\.gg/i.test(file)
   const newRecruit = fromNewRecruitText(file)
@@ -1715,11 +1721,19 @@ function textRosterPick(
     appSpelled(label, enhancement) ??
     normalized(printedAs(label)[0]?.[0] ?? vsSpelled(label) ?? label)
   const unitEnhancements = new Map<string, number>()
+  const countedLines = new Set(
+    unit.selections.flatMap((selection) => (!selection.model && selection.count > 0 ? [normalized(selection.name)] : [])),
+  )
   for (const selection of unit.selections) {
     const enhancement = /^(?:Enhancements?|Upgrade):/i.test(selection.name)
     const label = selection.name.replace(/^(?:Enhancements?|Upgrade):\s*(.+)$/i, (_, name: string) => upgradeName(name)).trim()
     const name = nameFor(label, enhancement)
-    stated.set(name, (stated.get(name) ?? 0) + selection.count)
+    // A piece named as the model line it sits under, as a Chaos Terminator's "Paired accursed weapons", is that model's
+    // own wargear, which its line already counts: counted again, it would read as one more model of that kind. A list
+    // that scopes pieces to models without printing the model lines, as Battlebase's, has no such line, so its piece counts.
+    const ownLine =
+      Boolean(selection.model) && normalized(label) === normalized(selection.model!) && countedLines.has(normalized(selection.model!))
+    if (!ownLine) stated.set(name, (stated.get(name) ?? 0) + selection.count)
     if (!selection.model) statedLines.set(name, (statedLines.get(name) ?? 0) + selection.count)
     if (!labels.has(name)) labels.set(name, label)
     // A model's lines are kept under the name its line resolved to where that is one model's, so they scope it:
