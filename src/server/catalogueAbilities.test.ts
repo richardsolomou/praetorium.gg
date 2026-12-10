@@ -1854,6 +1854,22 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
     expect([insv('mob', 0), insv('herald', 1)]).toEqual(['4+', '4+'])
   })
 
+  it('keeps a leader standing alone on its own save, not the one its rule gives only while it leads', () => {
+    const alone: List = {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      picks: [{ entryId: 'herald', vs: { models: { 'host.herald.herald': 1 }, options: {} } }],
+    }
+    const sheet = datasheetIn(loaded, 'cat', 'herald', rosterDatasheetContext(loaded, { ...alone, pickIndex: 0 }))
+    expect(sheet?.profiles[0]?.values.find((value) => value.name === 'InSv')?.value).toBe('5+')
+  })
+
+  // The simulator applies the Lion Helm's save from the rule's combat reading, so the sheet it fields carries none.
+  it('leaves the save a leader brings the unit it leads off the sheet the simulator fields', () => {
+    const context = { ...rosterDatasheetContext(loaded, { ...led, pickIndex: 0 }), forCombat: true as const }
+    expect(datasheetIn(loaded, 'cat', 'guard', context)?.profiles[0]?.values.map((value) => value.name)).toEqual(['T'])
+  })
+
   it('answers whether every model holds a keyword by every model the characters standing together field', () => {
     const alone: List = { catalogueId: 'cat', detachmentIds: [], picks: [led.picks[1]!] }
     const keywordsOf = (list: List, pickIndex: number, entryId: string, weapon: string) =>
