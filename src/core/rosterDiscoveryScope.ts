@@ -34,7 +34,9 @@ export function discoveryScope(filter: ArmyFilter, factions: readonly IndexedFac
 
 /**
  * The saved IDs of every faction and detachment whose name holds the whole search, for the product database, which
- * holds no names. A faction named under one rules version is found under all of them, as the Faction filter finds it.
+ * holds no names. A faction named under one rules version is found under all of them, as the Faction filter finds it,
+ * and under its family's bare book ID: the index leaves out a base edition's bare IDs, which a list moved off a retired
+ * rules version keeps (`listFaction`).
  */
 export function namedArmyIds(
   q: string,
@@ -44,7 +46,7 @@ export function namedArmyIds(
   })[],
 ) {
   const families = new Set(factions.filter((faction) => matchesSearch(faction.displayName, q)).map(({ id }) => editionFamilyId(id)))
-  const catalogueIds = factions.filter(({ id }) => families.has(editionFamilyId(id))).map(({ id }) => id)
+  const catalogueIds = [...new Set([...factions.filter(({ id }) => families.has(editionFamilyId(id))).map(({ id }) => id), ...families])]
   const detachmentIds = [
     ...new Set(factions.flatMap((faction) => faction.detachments.filter(({ name }) => matchesSearch(name, q)).map(({ id }) => id))),
   ]

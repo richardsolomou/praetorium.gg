@@ -16,6 +16,7 @@ import { app } from './app'
 import { armySummariesFor, storedPlayedSummaries, type SummaryReading } from './armySummaries'
 import { matchesTournamentSearch } from './tournamentDiscoveryPage'
 import { HeldRead } from './heldRead'
+import { listFactionsFor } from './listFactions'
 import { reportServerFailure } from './serverTelemetry'
 
 /** How long one read of every public roster serves every reader's counts; a roster saved meanwhile counts after it. */
@@ -38,10 +39,10 @@ let communityRead: CommunityRead | null = null
 /** When the read in `communityRead` started, so a slower read never replaces a newer one. */
 let communityReadAt = 0
 
-const named = (faction: Faction | undefined, detachmentIds: readonly string[]) => [
-  faction?.displayName,
-  ...(faction?.detachments.filter(({ id }) => detachmentIds.includes(id)).map(({ name }) => name) ?? []),
-]
+const named = (
+  faction: { displayName: string; detachments: readonly { id: string; name: string }[] } | undefined,
+  detachmentIds: readonly string[],
+) => [faction?.displayName, ...(faction?.detachments.filter(({ id }) => detachmentIds.includes(id)).map(({ name }) => name) ?? [])]
 
 async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: SummaryReading): Promise<CommunityRead | null> {
   const rows: CommunityRow[] = []
@@ -65,6 +66,10 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: Sum
       })),
       reading,
     )
+    const factionOf = await listFactionsFor(
+      indexed,
+      rosters.map(({ summary }) => summary.catalogueId),
+    )
     for (const [index, { summary, owner }] of rosters.entries()) {
       // A list a warm-up left unpriced counts from the first read a reader makes.
       const priced = summaries[index]
@@ -73,7 +78,7 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: Sum
         continue
       }
       const { points, problem, fielded: built } = priced
-      const words = [summary.name, owner.name, ...named(indexed.get(summary.catalogueId), summary.detachmentIds)]
+      const words = [summary.name, owner.name, ...named(factionOf(summary.catalogueId), summary.detachmentIds)]
       rows.push({
         source: 'community',
         ownerId: owner.id,
@@ -140,9 +145,13 @@ async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
   // practice opponent, could otherwise outlive into this read's minute.
   for await (const { armies: walked } of instance.service.battleFeedService.playedArmyPages(await instance.battleFactionsFor(), false)) {
     const summaries = await storedPlayedSummaries(walked.map(({ army }) => army))
+    const factionOf = await listFactionsFor(
+      indexed,
+      walked.flatMap(({ army }) => [army.catalogueId, army.copied.catalogueId]),
+    )
     for (const [index, { army, seated }] of walked.entries()) {
       const summary = summaries[index]
-      const faction = indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId)
+      const faction = factionOf(army.catalogueId) ?? factionOf(army.copied.catalogueId)
       rows.push({
         source: 'played',
         catalogueId: army.copied.catalogueId,
