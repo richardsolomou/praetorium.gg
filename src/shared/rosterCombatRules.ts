@@ -117,9 +117,22 @@ export function readableCombatant<T extends { rules: CombatRule[]; companions: {
 }
 
 /**
+ * The facts of the VS Data record an ability row is: by its VS Data id, else by the record its catalogue profile is on the
+ * datasheet `sheet` (`vsHeldRuleFactsOf`), never by its words. Undefined where it is no record VS Data has read, which
+ * leaves the row to its words' facts.
+ */
+export const abilityRecordFacts = (
+  loaded: Pick<LoadedCatalogue, 'vsRoster'>,
+  ability: Pick<Datasheet['abilities'][number], 'id' | 'vsDataId'>,
+  sheet: string,
+): TextFacts | undefined =>
+  ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : vsHeldRuleFactsOf(loaded, ability.id, sheet)
+
+/**
  * What a combatant's abilities and enhancements, and those of the units leading it, allow the battle choices of its rules,
- * as a second Order, each matched to the rules it widens by name: read from the facts recorded for their tokens, so a
- * device holding no words answers as the server does. A rule the list's VS Data records bring, as a Detachment's or the
+ * as a second Order, each matched to the rules it widens by name: read from each ability's own VS Data record where it is
+ * one (`abilityRecordFacts`), else from the facts recorded for its words' tokens, so a device holding no words answers as
+ * the server does. A rule the list's VS Data records bring, as a Detachment's or the
  * army's, holds no words, so the options it offers are its record's (`options.offered`), read by its ID.
  */
 function battleChoiceAllowancesFor(
@@ -128,7 +141,11 @@ function battleChoiceAllowancesFor(
 ): BattleChoiceAllowance[] {
   const facts = loaded.index.textFacts
   const stated = [combatant.selected, ...combatant.companions.map((member) => member.selected)].flatMap((sheet) =>
-    [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap(({ description }) => (description ? allowancesIn(description, facts) : [])),
+    [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap((ability) => {
+      const recorded = abilityRecordFacts(loaded, ability, sheet.id)
+      if (recorded) return recorded.battleChoiceAllowances ?? []
+      return ability.description ? allowancesIn(ability.description, facts) : []
+    }),
   )
   const offered = combatant.rules.map((rule) => ({
     name: rule.name,

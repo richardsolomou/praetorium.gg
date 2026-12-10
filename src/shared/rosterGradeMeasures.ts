@@ -27,7 +27,7 @@ import { freeWargear, withFreeWargear } from './combatLoadouts'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { calculateRosterPrice } from './pricing'
 import { foughtList, type FoughtList } from './rosterDetachments'
-import { foughtCombatant, type rosterCombatant, rosterProjectionCache } from './rosterCombatRules'
+import { abilityRecordFacts, foughtCombatant, type rosterCombatant, rosterProjectionCache } from './rosterCombatRules'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import type { LoadedRules } from './rules'
 import { gradeReadingsIn } from './textFacts'
@@ -644,10 +644,19 @@ export async function measureRosterUnits({
     })
     const scouts = formed?.prebattleRules.includes('scouts') ? Math.min(...scoutsMoves.filter(Boolean)) : 0
     // An Enhancement such as the Cursed Circlet moves its bearer's unit as its abilities do.
+    // An ability's own VS Data record says what it adds and how it moves the unit; its words only where it is no record,
+    // and for a fixed Advance, which no record types.
     const readings = members.flatMap(({ sheet }) =>
-      [...sheet.abilities, ...(sheet.enhancements ?? [])].map((ability) =>
-        gradeReadingsIn(ability.description ?? '', loaded.index.textFacts),
-      ),
+      [...sheet.abilities, ...(sheet.enhancements ?? [])].map((ability) => {
+        const worded = gradeReadingsIn(ability.description ?? '', loaded.index.textFacts)
+        const recorded = abilityRecordFacts(loaded, ability, sheet.id)
+        if (!recorded) return worded
+        return {
+          unitGeneration: recorded.unitGeneration ?? [],
+          movementTools: recorded.movementTools ?? [],
+          ...(worded.fixedAdvance ? { fixedAdvance: worded.fixedAdvance } : {}),
+        }
+      }),
     )
     // A unit only VS picks make also moves and adds units by every ability it holds, by VS Data's facts for each, as a
     // Watch Master's Strategic Knowledge the catalogue prints no profile for.
