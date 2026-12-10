@@ -232,6 +232,40 @@ it('scores a repeated normalized term once', () => {
   )
 })
 
+describe("a section found by what its VS Data summary says", () => {
+  const summarised: ReferenceDocument = {
+    id: 'datasheet:marines:captain',
+    kind: 'datasheet',
+    title: 'Captain',
+    faction: 'Space Marines',
+    url: '/factions/space-marines/datasheets/captain',
+    sections: [
+      { id: 'summary', title: 'Summary', text: 'Captain.', url: '/factions/space-marines/datasheets/captain' },
+      {
+        id: 'ability-rites-of-battle',
+        title: 'Rites of Battle',
+        text: 'Rites of Battle.',
+        url: '/factions/space-marines/datasheets/captain#ability-rites-of-battle',
+        ruleSummary: { text: 'Once per battle round, one Stratagem used on this unit costs **0CP**.' },
+      },
+    ],
+    revisions: { definitions: 'definitions-revision' },
+    attribution: ['Catalogue source'],
+  }
+  const withSummary: ReferenceCorpus = {
+    ...corpus,
+    documents: [...documents, summarised],
+    byId: new Map([...documents, summarised].map((document) => [document.id, document])),
+  }
+
+  it('finds it without the catalogue index, at the section the summary belongs to', () => {
+    expect(searchReference(withSummary, { query: 'stratagem used on this unit costs 0cp' }).results[0]).toMatchObject({
+      id: 'datasheet:marines:captain',
+      section: { id: 'ability-rites-of-battle', ruleSummary: { text: expect.stringContaining('0CP') } },
+    })
+  })
+})
+
 describe('a record found by what its ability says', () => {
   const index = {
     factions: [],
