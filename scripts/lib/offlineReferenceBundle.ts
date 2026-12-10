@@ -13,6 +13,8 @@ import { shareRuntimeData } from '../../src/contracts/sharedRuntimeData'
 import { referenceCatalogue } from '../../src/server/canonicalCatalogue'
 import { detachmentsOffering } from '../../src/shared/factionReferences'
 import { detachmentReference } from '../../src/shared/detachmentReference'
+import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
+import type { LoadedRules } from '../../src/shared/rules'
 import {
   referenceDatasheetBySlug,
   referenceFactionDatasheets,
@@ -109,26 +111,43 @@ export function sharedEdition(source: OfflineConstructionSource, base: OfflineCo
   }
 }
 
+/** The catalogue and rules the service reads a faction ID in, as `catalogueEditionLoaders` resolves them. */
+type DetachmentSources = {
+  catalogueFor: (catalogueId: string) => LoadedCatalogue | null | undefined
+  rulesFor: (catalogueId: string) => LoadedRules | null | undefined
+}
+
+/**
+ * The Detachment details a download holds under a faction ID: each of its Detachments as the service answers it for that
+ * ID, whichever faction's reference page publishes it, since the builder and the print pack read a list's Detachments under
+ * the list's own ID. A Detachment the service has no details for has none here.
+ */
+export function heldDetachmentDetails(
+  versions: DetachmentSources,
+  faction: { id: string; detachments: readonly { slug: string }[] },
+): ReferenceQuery[] {
+  const catalogue = versions.catalogueFor(faction.id)
+  const rules = versions.rulesFor(faction.id)
+  if (!catalogue || !rules) return []
+  return faction.detachments.flatMap(({ slug }) => {
+    const data = detachmentReference(catalogue, rules, faction.id, slug)
+    return data ? [{ key: ['detachment-detail', faction.id, slug], data }] : []
+  })
+}
+
 /**
  * What a download holds for a battle faction no offered faction carries (not in `offered`), as a plain ID the current
  * rules version offers under its own: the service answers it, so the download holds its answer too, with its Detachments'
- * details, which a list saved on that plain ID opens by it. A Detachment the service has no details for has none here.
+ * details, which a list saved on that plain ID opens by it.
  */
 export function unofferedFactionQueries<F extends { id: string; detachments: readonly { slug: string }[] }>(
   factions: readonly F[],
   offered: ReadonlySet<string>,
-  answer: { faction: (faction: F) => unknown; detachment: (faction: F, slug: string) => unknown },
+  versions: DetachmentSources,
+  answer: (faction: F) => unknown,
 ): ReferenceQuery[] {
   return factions.flatMap((faction) =>
-    offered.has(faction.id)
-      ? []
-      : [
-          { key: ['faction', faction.id], data: answer.faction(faction) },
-          ...faction.detachments.flatMap(({ slug }) => {
-            const data = answer.detachment(faction, slug)
-            return data ? [{ key: ['detachment-detail', faction.id, slug], data }] : []
-          }),
-        ],
+    offered.has(faction.id) ? [] : [{ key: ['faction', faction.id], data: answer(faction) }, ...heldDetachmentDetails(versions, faction)],
   )
 }
 
@@ -201,23 +220,19 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
       for (const relationship of [...(sheet?.attachments ?? []), ...(sheet?.leaders ?? []), ...(sheet?.supporters ?? [])])
         if (relationship.route) queueReference(relationship.route.catalogueId)
     }
+    const held = heldDetachmentDetails(versions, faction)
+    for (const { key, data } of held) put(key, data)
     for (const detachment of faction.detachments) {
       if (detachment.referenceRoute) queueReference(detachment.referenceRoute.catalogueId)
-      if (detachment.referenceRoute?.catalogueId === faction.slug)
-        put(
-          ['detachment-detail', faction.id, detachment.slug],
-          detachmentReference(selectedCatalogue, selectedRules, faction.id, detachment.slug),
-        )
+      // The faction's own reference page lists each Detachment it publishes, so each needs its details.
+      if (detachment.referenceRoute?.catalogueId === faction.slug && !held.some(({ key }) => key[2] === detachment.slug))
+        throw new Error(`Offline reference is incomplete: detachment-detail/${faction.id}/${detachment.slug}`)
     }
   }
-  for (const { key, data } of unofferedFactionQueries(versions.battleFactions(), queued, {
-    faction: (faction) => ({ ...faction, icon: rules.factionIcons.get(routeSlug(faction.displayName)) ?? null }),
-    detachment: (faction, slug) => {
-      const selectedCatalogue = versions.catalogueFor(faction.id)
-      const selectedRules = versions.rulesFor(faction.id)
-      return selectedCatalogue && selectedRules ? detachmentReference(selectedCatalogue, selectedRules, faction.id, slug) : null
-    },
-  }))
+  for (const { key, data } of unofferedFactionQueries(versions.battleFactions(), queued, versions, (faction) => ({
+    ...faction,
+    icon: rules.factionIcons.get(routeSlug(faction.displayName)) ?? null,
+  })))
     put(key, data)
   const textFiles = textSourceFiles(directory, readCatalogueComposition(directory))
   const summaries = completeSteps(vsDataSummariesSteps(directory, canonical.ruleDocuments))

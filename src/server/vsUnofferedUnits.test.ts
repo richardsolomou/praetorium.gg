@@ -37,7 +37,7 @@ const rosterOf = (unavailable: string[] = []) => ({
     null,
     (id) => ({ skyclaws: 'Skyclaws [Legends]', grenadiers: 'Death Korps Grenadier Squad [Legends]' })[id],
   ),
-  rulesVersion: 'mfm-1-6',
+  rulesVersion: 'mfm-1-7',
 })
 const vsRoster = rosterOf()
 const loaded = {
@@ -48,7 +48,7 @@ const loaded = {
     ],
   }),
   vsRoster,
-  vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
 }
 const listed = pickerUnitsFor(loaded, null, 'cat', '').map(({ id }) => id)
 
@@ -67,7 +67,7 @@ it('gates as before where the rules version is read without its read model, from
 
 it('gates no datasheet whose unit the release holds unavailable, as before', () => {
   const held = rosterOf([SKYCLAWS])
-  expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-6') }, 'cat', 'skyclaws')).toBe(true)
+  expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-7') }, 'cat', 'skyclaws')).toBe(true)
 })
 
 it('keeps such a datasheet on the reference pages', () => {

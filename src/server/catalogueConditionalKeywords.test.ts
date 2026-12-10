@@ -128,7 +128,7 @@ const loaded = {
   ...shelf,
   index: { ...shelf.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
   vsRoster,
-  vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
 } as unknown as LoadedCatalogue
 
 const priced = (units: RosterPick[], detachmentIds: string[], catalogueId = 'cat') =>

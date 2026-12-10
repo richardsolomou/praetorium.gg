@@ -2344,18 +2344,27 @@ function vsSheetAbilities(
 
 /**
  * The rules VS Data gives the wargear a VS pick's unit could take, each once, that no ability already on the sheet is named
- * for: the catalogue prints some wargear's rules, VS Data all of them.
+ * for or stands for by its record: the catalogue prints some wargear's rules, VS Data all of them, and the catalogue can
+ * print one under a tag, as an Impulsor's Orbital Comms Array [Aura].
  */
 function vsOfferedAbilities(
   loaded: LoadedCatalogue,
-  context: Pick<DatasheetContext, 'vsAtSelection'>,
+  context: Pick<DatasheetContext, 'selections' | 'vsAtSelection'>,
   at: number,
   abilities: Datasheet['abilities'],
 ): Datasheet['abilities'] {
   const picked = context.vsAtSelection?.[at]
   const definitions = picked ? vsDefinitionsOf(loaded) : null
-  const names = loaded.vsRoster?.abilities?.names
-  if (!picked || !definitions || !names) return []
+  const links = loaded.vsRoster?.abilities
+  if (!picked || !definitions || !links) return []
+  const { names } = links
+  const sheet = context.selections[at]?.id
+  const standing = new Set(
+    abilities.flatMap((ability) => {
+      const record = vsDataRecordOfBsdata(links.records, ability.id, sheet)
+      return record?.startsWith('ability:') ? [record.slice('ability:'.length)] : []
+    }),
+  )
   const pieces = new Set([
     ...definitions.modelsOf(picked.unit).flatMap((model) => Object.keys(model.data.wargear)),
     ...definitions.optionsOf(picked.unit).flatMap((option) => option.data.choices),
@@ -2366,7 +2375,7 @@ function vsOfferedAbilities(
   const rules = [...new Set([...pieces].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))]
   return rules.flatMap((ability) => {
     const name = names[ability] ?? ability
-    if (named.has(key(name))) return []
+    if (standing.has(ability) || named.has(key(name))) return []
     named.add(key(name))
     return [{ id: vsAbilityId(ability), name, description: null, kind: 'wargear' as const, vsDataId: ability }]
   })
