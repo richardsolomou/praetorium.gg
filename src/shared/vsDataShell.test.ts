@@ -366,6 +366,23 @@ describe('a set group', () => {
     expect(reavers.shell.reavers?.[reaverWargear]?.['grav-talon']?.[0]).toEqual(['bikes', 'talon'])
     expect(reavers.shell.reavers?.[reaverWargear]?.['cluster-caltrops']?.[0]).toEqual(['bikes', 'caltrops'])
   })
+
+  it('files a choice only rows mixing options give under the first such row, whatever its size', () => {
+    const mixed = vsShellOf({
+      mixed: {
+        unit: 'mixed',
+        choices: {},
+        unmatched: [],
+        sets: {
+          bikes: [
+            { held: { a: 1, b: 1, c: 1 }, options: { [reaverWargear]: { shared: 1 } } },
+            { held: { d: 1, e: 1 }, options: { [reaverWargear]: { shared: 1 } } },
+          ],
+        },
+      },
+    })
+    expect(mixed.shell.mixed?.[reaverWargear]?.shared?.[0]).toEqual(['bikes', 'a'])
+  })
 })
 
 describe('vsSwornDatasheets', () => {

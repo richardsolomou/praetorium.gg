@@ -183,7 +183,7 @@ export function factionPointsChanges(
     if (entry.changes.omitted) incomplete.push(entry.recordedAt)
     for (const { catalogueId, faction, changes } of entry.changes.factions)
       if (current(catalogueId) && changes.some((change) => change.kind.endsWith('-points'))) {
-        // A rules version's copy of a book names its version after the faction, as "Space Marines · MFM 1.6".
+        // A rules version's copy of a book names its version after the faction, as "Space Marines · MFM 1.7".
         const name = catalogueEditionId(catalogueId) === null ? faction : faction.split(' · ')[0]!
         latest.set(name, Math.max(latest.get(name) ?? 0, entry.recordedAt))
       }

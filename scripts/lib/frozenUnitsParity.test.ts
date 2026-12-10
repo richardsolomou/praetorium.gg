@@ -133,7 +133,7 @@ const vsProfiles = {
   ...vsProfilesIndex(vsRosterDefinitions(vsRoster), {}, null, [], () => undefined),
   transports: vsTransportsIndex(vsRosterDefinitions(vsRoster), {}, null),
 }
-const loaded = { ...bookOf({}), vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6'), vsProfiles } as unknown as LoadedCatalogue
+const loaded = { ...bookOf({}), vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7'), vsProfiles } as unknown as LoadedCatalogue
 const squiggoth = { entryId: 'vs:orks.squiggoth', vs: { models: { 'orks.squiggoth.squiggoth': 1 }, options: {} } }
 const list: SavedList = {
   kind: 'roster',

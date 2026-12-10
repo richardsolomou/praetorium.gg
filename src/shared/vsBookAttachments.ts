@@ -25,7 +25,7 @@ export function attachmentIndexFor(loaded: LoadedCatalogue, catalogueId: string)
   const definitions = loaded.vs?.definitions
   const bookId = bookOf(catalogueId)
   // A book the catalogue doesn't hold reads the served index, built for no ID a request makes up, so none is cached. The
-  // index may hold a book under its rules version's prefix (`mfm-1-6~<book>`) or bare, and a list names it either way.
+  // index may hold a book under its rules version's prefix (`mfm-1-7~<book>`) or bare, and a list names it either way.
   if (!roster || !definitions || !booksIn(loaded.index).has(bookId)) return loaded.index
   return cachedIn(bookIndexes, loaded, bookId, () => {
     const book = `${bookId}/`

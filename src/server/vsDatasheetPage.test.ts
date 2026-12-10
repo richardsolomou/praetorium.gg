@@ -66,7 +66,7 @@ const loaded = {
   ...book,
   index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
   vsRoster,
-  vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
 } as unknown as LoadedCatalogue
 
 describe("a datasheet page's attachments and transport, read by the VS Data unit its book names", () => {
@@ -177,7 +177,7 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
     ...shelf,
     index: { ...shelf.index, attachments: hostsRoster.attachments, attachmentHosts: hostsRoster.attachmentHosts },
     vsRoster: hostsRoster,
-    vs: vsCurrentOf(hostsRoster, 'mfm-1-6'),
+    vs: vsCurrentOf(hostsRoster, 'mfm-1-7'),
   } as unknown as LoadedCatalogue
 
   it("drops a Legends host the catalogue names where the unit's complete VS Data record leaves it out, as its list does", () => {

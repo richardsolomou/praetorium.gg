@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { rulesVersionChoices } from './rulesVersionChoices'
 
 const book = '470a-6daa-9014-12df'
-const retired = { id: `mfm-1-6~${book}`, edition: { status: 'retired' as const } }
+const retired = { id: `older~${book}`, edition: { status: 'retired' as const } }
 const current = { id: book, edition: { status: 'released' as const }, isDefault: true }
 const folded = { id: `mfm-1-4-2026-09-30~${book}`, edition: { status: 'retired' as const } }
 const otherArmy = { id: 'e0af-67df-9d63-8fb7', edition: { status: 'released' as const }, isDefault: true }
