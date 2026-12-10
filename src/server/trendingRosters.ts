@@ -9,6 +9,7 @@ import { againstFamilies, inDiscoveryScope, namedArmyIds } from '../core/rosterD
 import { discoverListKey, ROSTER_ACTIVITY_BATCH_SIZE, type DiscoverList, type trendingPageSchema } from '../core/rosterTrending'
 import { matchesSearch } from '../core/text'
 import { app } from './app'
+import { listFactionsFor } from './listFactions'
 import { saveRosterEngagement, signRosterActivityKey } from './rosterEngagement'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
@@ -100,13 +101,12 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           !fieldsUnits(
             playedFilter.unit,
             found.copy.picks.map((pick) => pick.entryId),
-          ) ||
-          !matchesPlayedArmy(
-            found,
-            playedFilter,
-            now,
-            (indexed.get(found.catalogueId) ?? indexed.get(found.copied.catalogueId))?.displayName,
           )
+        )
+          return null
+        const factionOf = await listFactionsFor(indexed, [found.catalogueId, found.copied.catalogueId])
+        if (
+          !matchesPlayedArmy(found, playedFilter, now, (factionOf(found.catalogueId) ?? factionOf(found.copied.catalogueId))?.displayName)
         )
           return null
         const { points, verdict, fielded } = (
