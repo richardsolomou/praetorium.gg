@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.320.3 (2026-12-10)
+
+### Patch Changes
+
+- 8963d32: [battles] A unit's datasheet in a battle played on an archived rules version shows its army's Detachment rules again.
+
 ## 0.320.2 (2026-12-10)
 
 ### Patch Changes
