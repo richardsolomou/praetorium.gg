@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bookOf } from '../server/catalogue.fixtures'
+import { gladiusList, vsOnlyCatalogue } from '../server/vsOnly.fixtures'
 import type { LoadedRules } from './rules'
 import { rosterTelemetryProperties } from './rosterTelemetry'
 
@@ -113,14 +114,11 @@ describe('roster telemetry properties', () => {
     })
   })
 
-  it('names the faction from the rules version books once the catalogue holds no BSData books', () => {
-    const vsOnly = {
-      ...loaded,
-      index: { ...loaded.index, catalogues: new Map() },
-      factions: [{ id: 'cat', name: 'Chaos - Death Guard', references: [] }],
-    }
-    expect(rosterTelemetryProperties({ catalogueId: 'cat', detachmentIds: [], limit: 1_000 }, vsOnly, rules)).toMatchObject({
-      faction: 'death-guard',
+  it('names the faction and Detachment of a catalogue that holds no BSData books', () => {
+    expect(rosterTelemetryProperties(gladiusList, vsOnlyCatalogue(), rules)).toMatchObject({
+      faction: 'space-marines',
+      detachment: 'gladius-task-force',
+      detachment_count: 1,
     })
   })
 

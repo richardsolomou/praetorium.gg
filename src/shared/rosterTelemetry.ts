@@ -14,8 +14,6 @@ type RosterTelemetryInput = {
 export function rosterTelemetryProperties(data: RosterTelemetryInput, loaded: LoadedCatalogue | null, rules: LoadedRules | null) {
   if (!loaded) return { limit: data.limit }
 
-  // Named from the rules version's books, which VS Data's records fill once the catalogue holds no BSData books
-  // (`vsOnlyBooks`), as `loaded.detachments` names the Detachments.
   const catalogueName = bookNameIn(loaded, data.catalogueId)
   const { chosen } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
   const faction = catalogueName ? routeSlug(factionDisplayName(catalogueName, rules?.factionNames)) : null
