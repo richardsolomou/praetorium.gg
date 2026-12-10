@@ -10871,13 +10871,6 @@
         "5a7a-ab2e-34a5-5652|3ff0-5b1b-69c7-0f50": {
           "options": {}
         },
-        "5a7a-ab2e-34a5-5652|45d5-f2bd-6d33-f0a0": {
-          "options": {
-            "grey-knights.venerable-daemon-slayer.ability-zealous-path": {
-              "grey-knights.venerable-daemon-slayer.warrior-strategist": 1
-            }
-          }
-        },
         "5a7a-ab2e-34a5-5652|5d2f-fb7f-fa81-89a1": {
           "options": {
             "grey-knights.venerable-daemon-slayer.ability-zealous-path": {
@@ -11034,7 +11027,7 @@
         }
       },
       "unit": "grey-knights.venerable-daemon-slayer",
-      "unmatched": ["6af2-c1ff-4028-9fb4/85eb-333e-06b4-4578|0ce1-2050-1791-047c"]
+      "unmatched": ["5a7a-ab2e-34a5-5652|45d5-f2bd-6d33-f0a0", "6af2-c1ff-4028-9fb4/85eb-333e-06b4-4578|0ce1-2050-1791-047c"]
     },
     "3699-199d-4c96-62f3": {
       "choices": {},
@@ -11874,13 +11867,6 @@
             }
           }
         },
-        "e701-af25-4961-37d8/247d-78d8-5da9-98e2|1645-6e4c-7b6b-aa0b": {
-          "options": {
-            "necrons.triarchal-overseer.shared-abilties-adaptive-strategy": {
-              "necrons.triarchal-overseer.my-will-be-done": 1
-            }
-          }
-        },
         "e701-af25-4961-37d8/247d-78d8-5da9-98e2|31ff-f473-d945-6395": {
           "options": {
             "necrons.triarchal-overseer.shared-abilties-adaptive-strategy": {
@@ -11905,7 +11891,8 @@
         "bcd2-ddbf-37f2-2021/120a-43fa-2838-ff57|762f-c689-905a-63bd",
         "bcd2-ddbf-37f2-2021/120a-43fa-2838-ff57|9fb7-d44f-92cd-4db3",
         "bcd2-ddbf-37f2-2021/9a29-ed2c-0706-97fa|5a9d-f67d-dfff-3beb",
-        "bcd2-ddbf-37f2-2021/9a29-ed2c-0706-97fa|9ed6-39c8-d130-0c03"
+        "bcd2-ddbf-37f2-2021/9a29-ed2c-0706-97fa|9ed6-39c8-d130-0c03",
+        "e701-af25-4961-37d8/247d-78d8-5da9-98e2|1645-6e4c-7b6b-aa0b"
       ]
     },
     "390c-50ca-b035-6ef8": {
@@ -20045,13 +20032,6 @@
         "98cb-f9b9-cbd6-01be|3ff0-5b1b-69c7-0f50": {
           "options": {}
         },
-        "98cb-f9b9-cbd6-01be|45d5-f2bd-6d33-f0a0": {
-          "options": {
-            "grey-knights.dreadknight-champion.ability-zealous-path": {
-              "grey-knights.dreadknight-champion.warrior-strategist": 1
-            }
-          }
-        },
         "98cb-f9b9-cbd6-01be|5d2f-fb7f-fa81-89a1": {
           "options": {
             "grey-knights.dreadknight-champion.ability-zealous-path": {
@@ -20089,7 +20069,7 @@
         }
       },
       "unit": "grey-knights.dreadknight-champion",
-      "unmatched": ["7297-951c-77d4-968f/85eb-333e-06b4-4578|0ce1-2050-1791-047c"]
+      "unmatched": ["7297-951c-77d4-968f/85eb-333e-06b4-4578|0ce1-2050-1791-047c", "98cb-f9b9-cbd6-01be|45d5-f2bd-6d33-f0a0"]
     },
     "5a7d-3c49-87f-7a49": {
       "choices": {
@@ -37749,13 +37729,6 @@
         "cb5b-e3d8-b76a-faa4|3ff0-5b1b-69c7-0f50": {
           "options": {}
         },
-        "cb5b-e3d8-b76a-faa4|45d5-f2bd-6d33-f0a0": {
-          "options": {
-            "grey-knights.champion-of-titan.ability-zealous-path": {
-              "grey-knights.champion-of-titan.warrior-strategist": 1
-            }
-          }
-        },
         "cb5b-e3d8-b76a-faa4|5d2f-fb7f-fa81-89a1": {
           "options": {
             "grey-knights.champion-of-titan.ability-zealous-path": {
@@ -37800,7 +37773,7 @@
         }
       },
       "unit": "grey-knights.champion-of-titan",
-      "unmatched": ["bfbc-da42-f6d4-6973/85eb-333e-06b4-4578|0ce1-2050-1791-047c"]
+      "unmatched": ["bfbc-da42-f6d4-6973/85eb-333e-06b4-4578|0ce1-2050-1791-047c", "cb5b-e3d8-b76a-faa4|45d5-f2bd-6d33-f0a0"]
     },
     "affe-d1e3-0377-f6f5": {
       "choices": {
@@ -42694,13 +42667,6 @@
     },
     "c7ae-a16f-ed19-c25a": {
       "choices": {
-        "4585-eab0-20ee-5cbc/247d-78d8-5da9-98e2|1645-6e4c-7b6b-aa0b": {
-          "options": {
-            "necrons.dynastic-conqueror.shared-abilties-adaptive-strategy": {
-              "necrons.dynastic-conqueror.my-will-be-done": 1
-            }
-          }
-        },
         "4585-eab0-20ee-5cbc/247d-78d8-5da9-98e2|31ff-f473-d945-6395": {
           "options": {
             "necrons.dynastic-conqueror.shared-abilties-adaptive-strategy": {
@@ -42875,6 +42841,7 @@
       },
       "unit": "necrons.dynastic-conqueror",
       "unmatched": [
+        "4585-eab0-20ee-5cbc/247d-78d8-5da9-98e2|1645-6e4c-7b6b-aa0b",
         "9d7f-a1db-66f2-d5aa/120a-43fa-2838-ff57|11de-f0cf-17fa-a10c",
         "9d7f-a1db-66f2-d5aa/120a-43fa-2838-ff57|762f-c689-905a-63bd",
         "9d7f-a1db-66f2-d5aa/120a-43fa-2838-ff57|9fb7-d44f-92cd-4db3",
