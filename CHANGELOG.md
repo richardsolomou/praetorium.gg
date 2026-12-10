@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.321.7 (2026-12-10)
+
+### Patch Changes
+
+- b9aa9c8: [battles] Wargear that gives its unit Deep Strike, Infiltrators or Scouts, such as a Pathfinder Team's Recon Drone or a Crucible Craftworld Warleader's Cameleoline Cloak, now offers that deployment in battle setup.
+
 ## 0.321.6 (2026-12-10)
 
 ### Patch Changes
