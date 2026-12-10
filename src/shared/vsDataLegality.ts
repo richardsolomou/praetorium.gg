@@ -44,8 +44,15 @@ export type VsRosterData = {
 /**
  * The ability record each BSData profile is (`vsDataRecordOfBsdata`), so a reader holding a profile knows which VS Data
  * ability it stands for, and each ability's English name by VS Data id, which a rule read by its record is shown by.
+ * `successors` are the abilities the release retires another into, whose name a datasheet shows in place of the retired
+ * one's, and `unitRules` the shared rules it gives each unit by VS Data id, as Strategic Commander (`vsReleasedAbilities`).
  */
-export type VsAbilityLinks = { records: BsdataRecords; names: Readonly<Record<string, string>> }
+export type VsAbilityLinks = {
+  records: BsdataRecords
+  names: Readonly<Record<string, string>>
+  successors?: readonly string[]
+  unitRules?: Readonly<Record<string, readonly string[]>>
+}
 
 /** The loaded rules version's definitions, with the keywords each ability takes away and gives by its VS Data facts. */
 export const vsRosterDefinitions = (data: VsRosterData): VsDataDefinitions =>

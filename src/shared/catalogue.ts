@@ -1228,26 +1228,70 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles, savedOn, landedApart),
     // A core ability's value, as a Feel No Pain roll, is VS Data's where it types the unit's core abilities, from the
     // current rules version on; a retired one reads as it was played, as its datasheets printed it.
-    abilities: withVsCoreValues(
-      uniqueAbilities(
-        withGrantsOverLinks(ownAbilities, [
-          ...grantedAbilities,
-          ...unheldGrants(
-            detachmentGrants.filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
-            [...ownAbilities, ...grantedAbilities],
-          ),
-        ]),
-        (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
-        // A roster pick's sheet lists the wargear its models hold, which combat finds each piece's bearers by (`heldBy`);
-        // the view of every option, which the reference page reads, holds none.
-        !context || Boolean(context.everyWargearAbility),
+    abilities: vsReleasedAbilities(
+      loaded,
+      catalogueId,
+      entryId,
+      withVsCoreValues(
+        uniqueAbilities(
+          withGrantsOverLinks(ownAbilities, [
+            ...grantedAbilities,
+            ...unheldGrants(
+              detachmentGrants.filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
+              [...ownAbilities, ...grantedAbilities],
+            ),
+          ]),
+          (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
+          // A roster pick's sheet lists the wargear its models hold, which combat finds each piece's bearers by (`heldBy`);
+          // the view of every option, which the reference page reads, holds none.
+          !context || Boolean(context.everyWargearAbility),
+        ),
+        loaded.edition?.status === 'retired' ? undefined : vsCoreAbilitiesOf(loaded, catalogueId, entryId),
+        (ability) => removedAbilities.has(abilityKey(ability)),
       ),
-      loaded.edition?.status === 'retired' ? undefined : vsCoreAbilitiesOf(loaded, catalogueId, entryId),
       (ability) => removedAbilities.has(abilityKey(ability)),
     ),
     enhancements: [...enhancements.values()],
     keywordRules: [...keywordRules.values(), ...vsKeywordRules(loaded, vsLines, [...keywordRules.values()])],
   }
+}
+
+/**
+ * The sheet's abilities as its rules version's VS Data release has them where it replaces or adds one, VS Data being
+ * the authority for rules and BSData for structure. An ability standing for a record the release retired another into
+ * shows that successor's name, keyed by it (`vsDataId`): BSData's Grand Strategist on Imotekh, aliased on its retired
+ * record, and Overlord's My Will Be Done, already joined to the new record, both read as Tactical Leader. Each shared
+ * rule the release gives the datasheet's unit that no ability stands for is added as a faction ability, as Strategic
+ * Commander. A retired rules version keeps the abilities its battles were played with.
+ */
+function vsReleasedAbilities(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  abilities: Datasheet['abilities'],
+  removed: (name: string) => boolean,
+): Datasheet['abilities'] {
+  const roster = loaded.vsRoster
+  const links = roster?.abilities
+  if (!roster || !links || loaded.edition?.status === 'retired') return abilities
+  const successors = new Set(links.successors ?? [])
+  const stood = new Set<string>()
+  const renamed = abilities.map((ability) => {
+    if (ability.kind === 'core') return ability
+    const record = ability.vsDataId ?? vsDataAbilityIdOf(loaded, catalogueId, entryId, ability.id)
+    if (record) stood.add(record)
+    const name = record && successors.has(record) ? links.names[record] : undefined
+    return name && record && abilityKey(name) !== abilityKey(ability.name) ? { ...ability, name, vsDataId: record } : ability
+  })
+  const unit = inBook(roster.units, catalogueId, entryId)
+  const named = new Set(renamed.map((ability) => abilityKey(ability.name)))
+  const added = (unit ? (links.unitRules?.[unit] ?? []) : []).flatMap((id): Datasheet['abilities'] => {
+    const name = links.names[id]
+    return name && !stood.has(id) && !named.has(abilityKey(name)) && !removed(name)
+      ? [{ id: vsAbilityId(id), name, description: null, kind: 'faction', vsDataId: id }]
+      : []
+  })
+  return [...renamed, ...added]
 }
 
 /** The rule of each weapon keyword a VS Data stat line prints that none of the catalogue's linked rules explains. */

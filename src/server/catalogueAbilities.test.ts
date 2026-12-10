@@ -988,6 +988,45 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
     ]))
 })
 
+describe('the abilities a rules version’s VS Data release replaces or adds', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const successor = 'host.lord.tactical-leader'
+  const commander = 'shared.strategic-commander'
+  const book = {
+    ...bookOf({ selectionEntries: [{ id: 'lord', name: 'Lord', type: 'unit', profiles: [ability('grand', 'Grand Strategist')] }] }),
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            unit: { 'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { lord: 'host.lord' }, enhancements: {} },
+        null,
+        () => 'Lord',
+      ),
+      // BSData's Grand Strategist is aliased on the record the release retires into Tactical Leader.
+      abilities: {
+        records: { byId: { grand: `ability:${successor}` }, bySheet: {} },
+        names: { [successor]: 'Tactical Leader', [commander]: 'Strategic Commander' },
+        successors: [successor],
+        unitRules: { 'host.lord': [commander] },
+      },
+    },
+  }
+
+  it('shows a replaced ability under its successor’s name, read by its record, and adds a shared rule as a faction ability', () =>
+    expect(datasheetIn(book, 'cat', 'lord')?.abilities.map(({ id, name, kind, vsDataId }) => ({ id, name, kind, vsDataId }))).toEqual([
+      { id: 'grand', name: 'Tactical Leader', kind: 'datasheet', vsDataId: successor },
+      { id: `vs:${commander}`, name: 'Strategic Commander', kind: 'faction', vsDataId: commander },
+    ]))
+})
+
 describe('the characteristics a VS pick’s wargear changes', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const shield = 'host.captain.relic-shield'

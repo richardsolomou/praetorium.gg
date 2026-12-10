@@ -66,7 +66,7 @@ export function vsDataTextFacts(
       }
     }
   // The record each BSData rule, profile or entry is, by VS Data's alias of it or the frozen map, on the datasheet it is one.
-  const records = bsdataRecordsIn(release.entries, entry.base ? null : entry.edition.id)
+  const records = bsdataRecordsIn(release, entry.base ? null : entry.edition.id)
   // The one reading candidates give, those VS Data has read first, as a record without blocks has not been read: the
   // candidate holding every block any of them holds, as each other reads it. VS Data leaves `reachesAttached` off the
   // rule of a unit no Leader joins, where it reaches nothing, so the reading with it serves both.
@@ -139,7 +139,20 @@ export function vsDataTextFacts(
         Object.fromEntries(Object.entries(map).filter(([, key]) => kept(key)))
       // A datasheet's profile filed as a core keyword rule, as a Damaged bracket, stays, since it stands for the unit's own record of it.
       const bySheet = only(records.bySheet, (key) => ability(key) || Boolean(key?.startsWith('core-ability:')))
-      return { records: { byId: only(records.byId, ability), bySheet }, names: release.names?.abilities ?? {} }
+      const names = release.names?.abilities ?? {}
+      // A shared rule no unit owns (`shared.<rule>`, as Strategic Commander), each unit it is given to by VS Data id; a
+      // `shared.<unit>.<rule>` record is one unit's card rule its copies in other books print alike, as the catalogue does.
+      const unitRules: Record<string, string[]> = {}
+      for (const [unit, { shared }] of Object.entries(release.units))
+        for (const id of shared ?? []) if (id.split('.').length === 2 && names[id]) (unitRules[unit] ??= []).push(id)
+      return {
+        records: { byId: only(records.byId, ability), bySheet },
+        names,
+        successors: [...new Set(Object.values(release.redirects ?? {}).filter((key) => key.startsWith('ability:')))]
+          .map((key) => key.slice('ability:'.length))
+          .toSorted(),
+        unitRules,
+      }
     },
     printed: (key) => (WHOLE_STRING.has(key.slice(0, key.indexOf(':'))) ? (printed.get(key.slice(key.indexOf(':') + 1)) ?? []) : []),
     get: (key) => {

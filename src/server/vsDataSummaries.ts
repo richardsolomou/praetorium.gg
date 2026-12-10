@@ -160,7 +160,7 @@ export function* vsDataSummariesSteps(
       const abilities = new Set(file.records.flatMap((record) => (ABILITY_KINDS.includes(record.kind) ? [vsDataKey(record)] : [])))
       const summaries = new Map(file.records.map((record) => [vsDataKey(record), summaryOf(record, link, abilities)]))
       const abilitySummaries = [...summaries].filter(([key]) => key.startsWith('ability:'))
-      const bsdata = bsdataRecordsIn(file.entries, baseOf(edition) ? null : edition)
+      const bsdata = bsdataRecordsIn(file, baseOf(edition) ? null : edition)
       // Every ability by its VS Data id, which a unit's own abilities and its faction's start with, and by each former
       // VS Data id it is aliased under, as Cogbound Alliance is by the Mechanicus Allies the detachment prints.
       const abilitiesBy = <T>(value: (ability: (typeof abilitySummaries)[number]) => T) =>

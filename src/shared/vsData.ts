@@ -505,15 +505,24 @@ export function vsDataIndex(entries: Readonly<Record<string, readonly string[]>>
 /** `bySheet` holds a pair frozen as having no record as null, which the id's alias must not stand in for. */
 export type BsdataRecords = { byId: Readonly<Record<string, string>>; bySheet: Readonly<Record<string, string | null>> }
 
-/** A rules version's `BsdataRecords`: its release's identity entries and the frozen map, read as `idsIn` reads one. */
+/**
+ * A rules version's `BsdataRecords`: its release's identity entries and the frozen map, read as `idsIn` reads one. A
+ * BSData profile whose ability the release retires into exactly one successor (`redirects`) is that successor, as an
+ * erratum replacing Imotekh's Grand Strategist with Tactical Leader leaves BSData's profile aliased on the retired record.
+ */
 export function bsdataRecords(
   entries: Readonly<Record<string, readonly string[]>>,
   frozen: Readonly<Record<string, string | null>>,
   edition: string | null,
+  redirects: Readonly<Record<string, string>> = {},
 ): BsdataRecords {
   const byId: Record<string, string> = {}
+  const idOf = (alias: string) => alias.slice('bsdata.'.length).replaceAll('.', '-')
   for (const [key, aliases] of Object.entries(entries))
-    for (const alias of aliases) if (alias.startsWith('bsdata.')) byId[alias.slice('bsdata.'.length).replaceAll('.', '-')] = key
+    for (const alias of aliases) if (alias.startsWith('bsdata.')) byId[idOf(alias)] = key
+  // Compaction never redirects a name an active record holds, so a successor never displaces a current alias.
+  for (const [alias, key] of Object.entries(redirects))
+    if (alias.startsWith('bsdata.') && key.startsWith('ability:')) byId[idOf(alias)] ??= key
   return { byId, bySheet: Object.fromEntries(idsIn(frozen, edition)) }
 }
 
