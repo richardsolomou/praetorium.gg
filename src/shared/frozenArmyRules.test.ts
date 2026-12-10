@@ -33,6 +33,7 @@ const selected: Arguments[1] = {
   stratagems: [cloud],
   core: [reroll],
   written: [{ key: cloud.key, type: 'Battle Tactic' }],
+  keywordRules: [],
 }
 const frozen = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selected))
 
@@ -69,6 +70,7 @@ it('freezes a bought borrowed Detachment’s recorded Stratagems as they played,
     details: new Map(),
     core: [reroll],
     coreTypes: [],
+    keywordRules: {},
     dataslate: null,
   }
   const borrowed = frozenArmyRulesSchema.parse(
@@ -91,6 +93,7 @@ it('freezes the VS Data ID of a recorded Stratagem no rules card writes', () => 
     details: new Map(),
     core: [],
     coreTypes: [],
+    keywordRules: {},
     dataslate: null,
   }
   const rules = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selectedBattleDetachmentData(data, ['Flyblown Host'], ['d1'])))
