@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.320.5 (2026-12-10)
+
+### Patch Changes
+
+- ab7a210: [rosters] A Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes list moved to MFM 1.7 shows its army, emblem and Detachment again on your rosters, the home page and wherever you choose a list.
+
 ## 0.320.4 (2026-12-10)
 
 ### Patch Changes
