@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[reference] Datasheets that showed no base size in some armies, such as a Tech-Priest Dominus or Trygon, now show it in every army that fields them.
+[reference] Datasheets an army shares with another, such as a Tech-Priest Dominus in Imperial Knights or a Trygon in Genestealer Cults, now show their base size there too.
