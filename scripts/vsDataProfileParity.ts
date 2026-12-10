@@ -187,6 +187,14 @@ for (const entry of composition.editions) {
           )
           continue
         }
+        // A characteristic the matched line leaves out still reads the catalogue's, as a skill of 7 or keywords holding rules
+        // words. Base sizes and invulnerable saves have their own VS Data reads, the base listed above.
+        for (const value of profile.values) {
+          const characteristic = datasheetCharacteristicKind(value.name)
+          if (characteristic === 'base-size' || characteristic === 'invulnerable-save') continue
+          if (value.value && line[characteristic] === undefined)
+            fallback(`${weapon ? 'weapon' : 'unit'}: its VS Data line leaves out ${characteristic}`, profile)
+        }
         if (!first) continue
         counts[weapon ? 'weaponMatched' : 'unitMatched']++
         let same = true
