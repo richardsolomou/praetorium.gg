@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.318.3 (2026-12-10)
+
+### Patch Changes
+
+- 7a7f175: [battles] Battle cards show each player's name in their own colour again, the same on every card, the force disposition tag sits on the army line on phones, the card's border takes on both armies' faction colours, the footer sits centred under the score, and home shows up to three full battle cards per section.
+
 ## 0.318.2 (2026-12-10)
 
 ### Patch Changes

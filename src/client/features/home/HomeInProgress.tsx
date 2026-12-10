@@ -85,7 +85,7 @@ export function HomeInProgress({
         <div>
           {others.length ? (
             <div data-battle-shelf="Your other games">
-              <BattleLines battles={others.slice(0, GAMES_SHOWN - 1)} viewerId={viewerId} />
+              <BattleLines battles={others.slice(0, GAMES_SHOWN - 1)} viewerId={viewerId} full />
               {moreGames ? (
                 <Link to="/battles" className={`mt-2.5 border-y border-edge ${ROW}`}>
                   <Row icon={<Layers className="size-4 text-parchment" aria-hidden />} detail="On your battles page">

@@ -30398,6 +30398,20 @@
         "3a09-983a-42fc-5656/d0d6-4170-a69d-1196/c125-0ef3-a75f-653c|a4f8-4e2c-cea5-7d31": {
           "options": {}
         },
+        "3a09-983a-42fc-5656/d0d6-4170-a69d-1196/c125-0ef3-a75f-653c|dec1-2aa4-aa44-1fab": {
+          "options": {
+            "aeldari.ynnari-reavers.arena-champion-splinter-rifle": {
+              "aeldari.ynnari-reavers.blaster": 1
+            }
+          }
+        },
+        "3a09-983a-42fc-5656/d0d6-4170-a69d-1196/c125-0ef3-a75f-653c|f0a6-39b0-cb9a-3d50": {
+          "options": {
+            "aeldari.ynnari-reavers.arena-champion-splinter-rifle": {
+              "aeldari.ynnari-reavers.heat-lance": 1
+            }
+          }
+        },
         "c749-f83a-7a81-8c41/26bf-b7d3-80f0-2ab7/1709-6be9-30e0-9cd4|0777-ae0e-9a5b-3b29": {
           "options": {
             "aeldari.ynnari-reavers.reaver-wargear": {
@@ -30426,8 +30440,22 @@
             }
           }
         },
+        "c749-f83a-7a81-8c41|26bf-b7d3-80f0-2ab7": {
+          "options": {
+            "aeldari.ynnari-reavers.reaver-splinter-rifle": {
+              "aeldari.ynnari-reavers.blaster": 1
+            }
+          }
+        },
         "c749-f83a-7a81-8c41|783f-9571-8ec0-7614": {
           "options": {}
+        },
+        "c749-f83a-7a81-8c41|f427-9992-bcb2-4836": {
+          "options": {
+            "aeldari.ynnari-reavers.reaver-splinter-rifle": {
+              "aeldari.ynnari-reavers.heat-lance": 1
+            }
+          }
         }
       },
       "sets": {
@@ -30491,12 +30519,7 @@
         ]
       },
       "unit": "aeldari.ynnari-reavers",
-      "unmatched": [
-        "3a09-983a-42fc-5656/d0d6-4170-a69d-1196/c125-0ef3-a75f-653c|dec1-2aa4-aa44-1fab",
-        "3a09-983a-42fc-5656/d0d6-4170-a69d-1196/c125-0ef3-a75f-653c|f0a6-39b0-cb9a-3d50",
-        "c749-f83a-7a81-8c41|26bf-b7d3-80f0-2ab7",
-        "c749-f83a-7a81-8c41|f427-9992-bcb2-4836"
-      ]
+      "unmatched": []
     },
     "8e01-6763-69a8-a25a": {
       "choices": {},
