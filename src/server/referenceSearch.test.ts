@@ -232,7 +232,7 @@ it('scores a repeated normalized term once', () => {
   )
 })
 
-describe("a section found by what its VS Data summary says", () => {
+describe('a section found by what its VS Data summary says', () => {
   const summarised: ReferenceDocument = {
     id: 'datasheet:marines:captain',
     kind: 'datasheet',
