@@ -64,12 +64,12 @@ describe.skipIf(!fs.existsSync(source))('genuine exports from other army builder
       5,
       '2015 for 2000',
     ],
-    ['listForgeDetailed', listForgeDetailed, 'listforge', 'Xenos - Drukhari', 2, '6 of 6', 2, '500 for 510'],
-    ['listForgeWtc', listForgeWtc, 'listforge-wtc', 'Xenos - Drukhari', 2, '6 of 6', 2, '500 for 510'],
+    ['listForgeDetailed', listForgeDetailed, 'listforge', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
+    ['listForgeWtc', listForgeWtc, 'listforge-wtc', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
     ['listForgeAllies', listForgeAllies, 'listforge', 'Imperium - Grey Knights', 1, '2 of 2', 0, '275 for 285'],
     ['listForgePiranhas', listForgePiranhas, 'listforge', "Xenos - T'au Empire", 2, '1 of 1', 0, '65 for 65'],
     ['listForgeWtcKeyword', listForgeWtcKeyword, 'listforge-wtc', 'Chaos - Chaos Daemons', 1, '2 of 2', 0, '675 for 685'],
-    ['warmind', warmind, 'warmind', 'Xenos - Drukhari', 2, '6 of 6', 2, '500 for 510'],
+    ['warmind', warmind, 'warmind', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
     // Warmind's ListForge and tournament texts do not say who leads whom.
     ['warmindListForge', warmindListForge, 'listforge', 'Xenos - Drukhari', 2, '4 of 4', 0, '340 for 350'],
     ['warmindWtc', warmindWtc, 'wtc', 'Xenos - Drukhari', 2, '4 of 4', 0, '340 for 350'],
@@ -256,7 +256,8 @@ Warboss - Warlord (100 pts)
   })
 
   it('gives each of two characters the enhancement of that name from a different detachment', () => {
-    const file = `List (2000 points)\n\nDrukhari\nExhibition of Slaughter and Spectacle of Spite (3 Detachment Points)\nPurge the Foe\nStrike Force (2000 points)\n\nCHARACTERS\n\nSuccubus (70 points)\n  • Warlord\n  • 1x Archite glaive and agoniser\n  • Enhancement: Periapt of Torments\n\nSuccubus (75 points)\n  • 1x Archite glaive and agoniser\n  • Enhancement: Periapt of Torments\n`
+    // MFM 1.7 files Towering Arrogance under both Kabalite Cartel and Kabalite Agonysts.
+    const file = `List (2000 points)\n\nDrukhari\nKabalite Cartel and Kabalite Agonysts (3 Detachment Points)\nPurge the Foe\nStrike Force (2000 points)\n\nCHARACTERS\n\nArchon (110 points)\n  • Warlord\n  • 1x Huskblade\n  • 1x Soul Trap\n  • Enhancement: Towering Arrogance\n\nArchon (110 points)\n  • 1x Huskblade\n  • 1x Soul Trap\n  • Enhancement: Towering Arrogance\n`
     expect(priced(file)?.errors).toEqual([])
   })
 
