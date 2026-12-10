@@ -386,9 +386,10 @@ export function vsEnhancementGrantsOf(loaded: LoadedCatalogue, picked: VsRosterU
 
 /**
  * What the wargear a VS pick carries gives its own unit outright by VS Data's facts, as a Marker Drone's Markerlight, which
- * its catalogue tree holds no profile for. Only a grant it gives outright counts (`grantedOutright`).
+ * its catalogue tree holds no profile for, and which pricing reads for its deployment abilities, as a Crucible
+ * Craftworld Warleader's Cameleoline Cloak gives Infiltrators. Only a grant it gives outright counts (`grantedOutright`).
  */
-function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): Datasheet['abilities'] {
+export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): Datasheet['abilities'] {
   const definitions = vsDefinitionsOf(loaded)
   if (!definitions) return []
   const names = loaded.vsRoster?.abilities?.names
