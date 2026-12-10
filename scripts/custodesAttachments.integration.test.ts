@@ -180,7 +180,7 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
   it.each([
     ['Aleya [Legends]', ['Prosecutor Squad', 'Vigilator Squad', 'Witchseeker Squad']],
     ['Valerian [Legends]', ['Custodian Guard Sodality', 'Custodian Wardens', 'Sentinel Guard Sodality']],
-  ])('lets %s lead the codex units MFM 1.6 lists', (name, targets) => {
+  ])('lets %s lead the codex units the current rules list', (name, targets) => {
     expect(attachmentOf(unit(name), loaded.index)?.targets).toEqual(targets)
   })
 

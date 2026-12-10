@@ -11,6 +11,8 @@ Points, datasheets and the app itself change often. Your rosters follow the late
 
 Played battles, and lists sealed for a tournament or hidden-list game, stay exactly as they were played: the same units, points and rules version, whatever changes later.
 
+Once a rules version retires, a battle played on it keeps its Stratagems, faction and Detachments as played. Opening one of its units shows that unit's datasheet on the current rules, and its army's summary shows current points.
+
 ## Links and codes
 
 - Links to rosters, battles, groups, leagues, tournaments, invites and stream overlays keep working unless their owner makes them private or deletes them. If a page moves, its old link takes you to the new one. A battle nobody else has joined is removed after 14 days without changes, together with its invite link.

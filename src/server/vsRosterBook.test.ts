@@ -93,7 +93,7 @@ const loaded = {
     ...vsRoster,
     abilities: { records: {}, names: { 'host.corvus.transport': 'Transport', 'other.corvus.transport': 'Transport' } },
   },
-  vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
   vsProfiles: {
     ...vsProfilesIndex(definitions, ids.units, null, [], catalogueName),
     transports: vsTransportsIndex(definitions, ids.units, null),
@@ -128,16 +128,16 @@ describe("a datasheet another army's book defines, as this book's list reads it"
   })
 
   it("reads the book's own records for its ID as the index holds it, prefixed or bare, and the served ones for a book it doesn't hold", () => {
-    // The same books as a rules version's files name them, `mfm-1-6~cat`, as an index built from them holds them.
+    // The same books as a rules version's files name them, `mfm-1-7~cat`, as an index built from them holds them.
     const prefixed = shelfOf(
-      { id: 'mfm-1-6~cat', selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' }] },
-      { id: 'mfm-1-6~cat-1', selectionEntries: [{ id: 'priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') }] },
+      { id: 'mfm-1-7~cat', selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' }] },
+      { id: 'mfm-1-7~cat-1', selectionEntries: [{ id: 'priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') }] },
     )
     const versioned = {
       ...loaded,
       index: { ...prefixed.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
     }
     const priestIn = (catalogueId: string) => attachmentIndexFor(versioned, catalogueId).attachments?.priest?.kind
-    expect([priestIn('mfm-1-6~cat'), priestIn('cat'), priestIn('made-up')]).toEqual(['leader', 'leader', 'support'])
+    expect([priestIn('mfm-1-7~cat'), priestIn('cat'), priestIn('made-up')]).toEqual(['leader', 'leader', 'support'])
   })
 })
