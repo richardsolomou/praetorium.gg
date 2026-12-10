@@ -1723,7 +1723,16 @@ function abilitiesFromDetachments(
     named(recipients, keywords) || (attached && named(recipients, [...keywords, ...others().flatMap((unit) => unit.keywords)]))
   const found = new Map<
     string,
-    { name: string; models?: string; condition?: string; conditional?: true; option?: string; sources: Set<string>; ids: Set<string> }
+    {
+      name: string
+      models?: string
+      condition?: string
+      conditional?: true
+      option?: string
+      sources: Set<string>
+      ids: Set<string>
+      records: Set<string | undefined>
+    }
   >()
   for (const rule of granting) {
     const reaching = rule.grants.filter((grant) => {
@@ -1756,13 +1765,15 @@ function abilitiesFromDetachments(
         option: grant.option,
         sources: new Set(),
         ids: new Set(),
+        records: new Set(),
       }
       granted.sources.add(rule.name)
       granted.ids.add(rule.id)
+      granted.records.add(grant.record)
       found.set(key, granted)
     }
   }
-  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids }) => {
+  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids, records }) => {
     const rules = [...sources].toSorted()
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it.
     const stated = [condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
@@ -1777,6 +1788,8 @@ function abilitiesFromDetachments(
       source: rules.join(', '),
       description: null,
       kind: 'core' as const,
+      // The ability's own record, where every rule giving it links the same one, so its holder's CP gain reads it.
+      ...(records.size === 1 && [...records][0] ? { grantRecord: [...records][0] } : {}),
       ...(models ? { models } : {}),
       ...(stated ? { condition: stated } : {}),
     }

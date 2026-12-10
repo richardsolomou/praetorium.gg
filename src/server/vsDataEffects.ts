@@ -152,6 +152,9 @@ export function vsDataTextFacts(
           .map((key) => key.slice('ability:'.length))
           .toSorted(),
         unitRules,
+        shared: Object.fromEntries(
+          Object.entries(release.units).flatMap(([unit, held]) => (held.shared?.length ? [[unit, held.shared]] : [])),
+        ),
       }
     },
     printed: (key) => (WHOLE_STRING.has(key.slice(0, key.indexOf(':'))) ? (printed.get(key.slice(key.indexOf(':') + 1)) ?? []) : []),

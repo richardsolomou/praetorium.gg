@@ -52,6 +52,8 @@ export type VsAbilityLinks = {
   names: Readonly<Record<string, string>>
   successors?: readonly string[]
   unitRules?: Readonly<Record<string, readonly string[]>>
+  /** The `shared.*` abilities VS Data publishes once for several units, by each VS unit it names, as Strategic Commander. */
+  shared?: Readonly<Record<string, readonly string[]>>
 }
 
 /** The loaded rules version's definitions, with the keywords each ability takes away and gives by its VS Data facts. */
