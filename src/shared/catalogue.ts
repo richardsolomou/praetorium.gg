@@ -1262,7 +1262,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
  * shows that successor's name, keyed by it (`vsDataId`): BSData's Grand Strategist on Imotekh, aliased on its retired
  * record, and Overlord's My Will Be Done, already joined to the new record, both read as Tactical Leader. Each shared
  * rule the release gives the datasheet's unit that no ability stands for is added as a faction ability, as Strategic
- * Commander. A retired rules version keeps the abilities its battles were played with.
+ * Commander. Each rules version reads only its own release, so a retired one keeps the errata its battles were played
+ * with, as its ability joins (`bsdataRecordsIn`) do.
  */
 function vsReleasedAbilities(
   loaded: LoadedCatalogue,
@@ -1273,7 +1274,7 @@ function vsReleasedAbilities(
 ): Datasheet['abilities'] {
   const roster = loaded.vsRoster
   const links = roster?.abilities
-  if (!roster || !links || loaded.edition?.status === 'retired') return abilities
+  if (!roster || !links) return abilities
   const successors = new Set(links.successors ?? [])
   const stood = new Set<string>()
   const renamed = abilities.map((ability) => {

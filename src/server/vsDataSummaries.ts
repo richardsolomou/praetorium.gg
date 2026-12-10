@@ -110,7 +110,7 @@ type Version = {
   edition: string
   index: ReturnType<typeof vsDataIndex>
   summaries: Map<string, RuleSummary>
-  /** The record each retired key reads as (`redirects`), which only summary lookups by key consult. */
+  /** The record each retired key reads as (`redirects`), which summary lookups by key and BSData profile joins consult. */
   redirects: Readonly<Record<string, string>>
   units: VsDataUnits
   records: VsDataRecords

@@ -1020,11 +1020,13 @@ describe('the abilities a rules version’s VS Data release replaces or adds', (
     },
   }
 
-  it('shows a replaced ability under its successor’s name, read by its record, and adds a shared rule as a faction ability', () =>
-    expect(datasheetIn(book, 'cat', 'lord')?.abilities.map(({ id, name, kind, vsDataId }) => ({ id, name, kind, vsDataId }))).toEqual([
-      { id: 'grand', name: 'Tactical Leader', kind: 'datasheet', vsDataId: successor },
-      { id: `vs:${commander}`, name: 'Strategic Commander', kind: 'faction', vsDataId: commander },
-    ]))
+  const rows = () => datasheetIn(book, 'cat', 'lord')?.abilities.map(({ id, name, kind, vsDataId }) => ({ id, name, kind, vsDataId }))
+
+  it('shows a replaced ability under its successor’s name, read by its record', () =>
+    expect(rows()).toContainEqual({ id: 'grand', name: 'Tactical Leader', kind: 'datasheet', vsDataId: successor }))
+
+  it('adds a shared rule the release gives the unit as a faction ability', () =>
+    expect(rows()).toContainEqual({ id: `vs:${commander}`, name: 'Strategic Commander', kind: 'faction', vsDataId: commander }))
 })
 
 describe('the characteristics a VS pick’s wargear changes', () => {

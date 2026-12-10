@@ -425,8 +425,9 @@ export const vsDataSummariesSchema = z.object({
   dataBuild: z.number().int().optional(),
   entries: z.record(z.string(), z.array(z.string())),
   /**
-   * The record a retired record's key, id or alias reads as, where VS Data names exactly one successor, for summary
-   * lookups alone; never an entry, so effects, card joins and the offline bundle don't take it.
+   * The record a retired record's key, id or alias reads as, where VS Data names exactly one successor; never an entry.
+   * Summary lookups read it, and a retired record's `bsdata.*` alias makes its BSData profile the successor ability
+   * (`bsdataRecords`), so the datasheet that still prints Grand Strategist shows and joins Tactical Leader.
    */
   redirects: z.record(z.string(), z.string()).optional(),
   attributions: z.array(vsDataAttributionSchema).default([]),
