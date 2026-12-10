@@ -77,8 +77,10 @@ it('keeps listing a unit that every detachment hides alike', () => {
   expect(listed(['gladius'])).toContain('Relic')
 })
 
-it('keeps hiding a unit its detachment unlocks where VS Data offers it under any detachment, even one the book doesn’t offer', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+
+/** The book read with VS Data's records, whose Chapter allies Veteran as `allies` says, as Deathwatch allies a chapter. */
+function withVsData(allies: Record<string, unknown>[]) {
   const vsRoster = vsRosterData(
     {
       release: 'test',
@@ -86,8 +88,11 @@ it('keeps hiding a unit its detachment unlocks where VS Data offers it under any
       unavailable: [],
       points: [],
       definitions: {
-        faction: { chapter: record('Chapter', { allies: [{ units: ['watch.veteran'] }] }), watch: record('Watch', {}) },
-        detachment: { 'chapter.gladius': record('Gladius Task Force', { faction: 'chapter' }) },
+        faction: { chapter: record('Chapter', { allies }), watch: record('Watch', {}) },
+        detachment: {
+          'chapter.gladius': record('Gladius Task Force', { faction: 'chapter' }),
+          'chapter.support': record('Veteran Support', { faction: 'chapter' }),
+        },
         unit: {
           'chapter.marine': record('Marine', { faction: 'chapter', keywords: [], sizes: [1] }),
           'watch.veteran': record('Veteran', { faction: 'watch', keywords: [], sizes: [1] }),
@@ -96,7 +101,7 @@ it('keeps hiding a unit its detachment unlocks where VS Data offers it under any
     },
     {
       books: { cat: 'chapter' },
-      detachments: { gladius: 'chapter.gladius' },
+      detachments: { gladius: 'chapter.gladius', support: 'chapter.support' },
       units: { marine: 'chapter.marine', veteran: 'watch.veteran' },
       enhancements: {},
     },
@@ -104,13 +109,33 @@ it('keeps hiding a unit its detachment unlocks where VS Data offers it under any
     (id) => ({ marine: 'Marine', veteran: 'Veteran' })[id],
   )
   const read = { ...loaded, vsRoster }
-  // The release has no record of Veteran Support, so the current rules version's book doesn't offer it; what a
-  // Detachment would unlock is still the catalogue's to say.
-  expect(
-    [read, { ...read, vs: vsCurrentOf(vsRoster, 'test') }].map((from) =>
-      unitsIn(from, 'cat', '', { detachmentIds: ['gladius'] }).some((unit) => unit.name === 'Veteran'),
-    ),
-  ).toEqual([false, false])
+  return [read, { ...read, vs: vsCurrentOf(vsRoster, 'test') }]
+}
+
+/** What the picker and the list check say of Veteran under each read: whether it is offered, and the lock it reports. */
+const verdicts = (reads: ReturnType<typeof withVsData>, detachmentIds: string[]) =>
+  reads.map((from) => ({
+    offered: unitsIn(from, 'cat', '', { detachmentIds }).some((unit) => unit.name === 'Veteran'),
+    locks: calculateRosterPrice(
+      { catalogueId: 'cat', detachmentIds, disposition: null, limit: 2000, units: [{ entryId: 'veteran' }] },
+      from,
+      null,
+    )!.errors.flatMap((error) => (error.message.includes(' needs the ') ? [`${error.entryName}: ${error.message}`] : [])),
+  }))
+
+it('locks a unit behind the Detachment VS Data allies it under, in the picker and the list check alike', () => {
+  const reads = withVsData([{ units: ['watch.veteran'], detachments: ['chapter.support'] }])
+  const locked = { offered: false, locks: ['Veteran: needs the Veteran Support detachment'] }
+  expect(verdicts(reads, ['gladius'])).toEqual([locked, locked])
+  expect(verdicts(reads, ['support'])).toEqual([
+    { offered: true, locks: [] },
+    { offered: true, locks: [] },
+  ])
+})
+
+it('offers a unit VS Data allies under any Detachment, as its checker takes it, whatever the catalogue hides', () => {
+  const offered = { offered: true, locks: [] }
+  expect(verdicts(withVsData([{ units: ['watch.veteran'] }]), ['gladius'])).toEqual([offered, offered])
 })
 
 it('reports a unit held without the detachment that unlocks it', () => {
