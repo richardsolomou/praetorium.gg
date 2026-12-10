@@ -22,8 +22,9 @@ export type PickCpGains = { gains: FrozenCpGain[]; warlordArmyRules: string[]; w
 /**
  * Each pick's typed CP gains, by its place in the list: the `cpGain` of every VS Data record a pick holds. A pick holds a
  * record when its datasheet, as the list fields it, shows a rule or profile VS Data aliases to that record, or shows an
- * ability by its VS Data ID; a pick only VS Data defines holds the abilities VS Data's links give it (`vsHeldAbilities`).
- * Words never decide it, and a pick no typed link proves holds nothing. Each record freezes once a pick.
+ * ability by its VS Data ID, as one a bought Detachment rule gives it outright by the record its grant links; a pick only
+ * VS Data defines holds the abilities VS Data's links give it (`vsHeldAbilities`). Words never decide it, and a pick no
+ * typed link proves holds nothing. Each record freezes once a pick.
  */
 export const pickCpGains = (loaded: LoadedCatalogue, roster: GainRoster): Map<number, PickCpGains> => readCpGains(loaded, roster).found
 
@@ -51,6 +52,8 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
       const context = rosterDatasheetContext(loaded, { ...data, pickIndex: unit.pickIndex }, prepared)
       const sheet = context && datasheetAbilitiesIn(loaded, pick.catalogueId ?? data.catalogueId, pick.entryId, context)
       for (const ability of sheet ? [...sheet.abilities, ...(sheet.enhancements ?? [])] : []) {
+        // A Detachment's grant holds outright only without a condition; a starred one waits on what its rule's summary says.
+        if (ability.id.startsWith('granted:') && ability.condition) continue
         const record = ability.vsDataId ? `ability:${ability.vsDataId}` : vsDataRecordOfBsdata(links.records, ability.id, pick.entryId)
         if (record) held.push({ record, name: ability.name, kind: ability.kind })
       }
