@@ -53,6 +53,11 @@ const summaryCitationsSchema = z
 const summaryProvisionalSchema = z
   .literal(true)
   .describe('Present where VS Data has not checked the summary against an official source yet.')
+const summaryRecordSchema = z
+  .object({ kind: z.string(), id: z.string() })
+  .describe(
+    'The VS Data record the summary is, by its kind and id, where Praetorium found the summary by its record rather than by the words a rule prints.',
+  )
 
 export const ruleSummarySchema = z
   .object({
@@ -71,10 +76,12 @@ export const ruleSummarySchema = z
           source: summarySourceSchema.optional(),
           citations: summaryCitationsSchema.optional(),
           provisional: summaryProvisionalSchema.optional(),
+          record: summaryRecordSchema.optional(),
         }),
       )
       .optional()
       .describe('For a summary grouping several rules, what each was checked against, by the rule’s name.'),
+    record: summaryRecordSchema.optional(),
   })
   .describe(
     'Praetorium’s own wording of the rule, in Markdown: a summary written for Praetorium, not the official text. A Stratagem’s summary written in parts also gives its when, target, effect and restrictions apart. Credit it by its source and citations.',
