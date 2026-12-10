@@ -4,12 +4,10 @@ import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { pointsLabel } from '../../../core/battle'
-import { factionColour } from '../../../core/factionColours'
 import { battleStage, sideLost, sideWon, viewerStage } from '../../battleStage'
 import { deploymentName, summarySides, type SummarySide } from '../../battleSummary'
 import { formatAgo, useDateFormatting } from '../../dates'
 import { deploymentsQuery } from '../../queries'
-import { buttonClass } from '../../components/buttonClass'
 import { FactionMark } from '../../components/FactionMark'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RatingChange } from '../../components/RatingChange'
@@ -49,41 +47,60 @@ const useMinuteClock = () =>
     () => null,
   )
 
-const MISSION_TINTS = ['text-mission-1', 'text-mission-2', 'text-mission-3', 'text-mission-4', 'text-mission-5', 'text-mission-6']
+const TINTS = ['text-mission-1', 'text-mission-2', 'text-mission-3', 'text-mission-4', 'text-mission-5', 'text-mission-6']
 
-/** A primary mission's hue, from its name, so the same mission reads the same on every card. */
-function missionTint(name: string) {
+/** A force disposition's hue, from its name, so the same disposition reads the same on every card. */
+function dispositionTint(name: string) {
   let hash = 0
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  return MISSION_TINTS[hash % MISSION_TINTS.length]
+  return TINTS[hash % TINTS.length]
 }
-
-/** A side's colour, its first army's faction, washing its half of the card. */
-const sideColour = (side?: SummarySide) => {
-  const faction = side?.seats.find((seat) => seat.faction)?.faction
-  return faction ? factionColour(faction.slug, faction.displayName) : null
-}
-
-const wash = (colour: string | null, strength: number) =>
-  colour ? `color-mix(in oklab, ${colour} ${strength}%, var(--color-void))` : 'var(--color-void)'
-
-const rim = (colour: string | null) => (colour ? `color-mix(in oklab, ${colour} 55%, var(--color-edge))` : 'var(--color-edge)')
 
 /**
- * One battle as a card: each side's players facing the other across the score, each half washed in its faction's
- * colour with the two faction emblems meeting in the middle, and under each side its army, primary mission and
- * detachments. A footer says what it was played for, when, at what size and on which battlefield.
+ * When a battle was last played, relative to the reader's clock, and whether a game in progress has gone quiet long
+ * enough to call unfinished rather than live. The server's frame dates it plainly and calls nothing unfinished.
+ */
+export function useBattleWhen(battle: Battle) {
+  const now = useMinuteClock()
+  const { date } = useDateFormatting()
+  const idle = now !== null && battle.status === 'playing' && now - battle.lastActivity >= UNFINISHED_AFTER
+  const text = now !== null ? formatAgo(battle.lastActivity, now) : date(battle.lastActivity)
+  return {
+    idle,
+    when: idle ? (
+      <span data-battle-idle className="text-discarded">
+        {text}
+      </span>
+    ) : (
+      text
+    ),
+  }
+}
+
+/** The battle's sides with the reader's first, so a game they sat in always reads from their side. */
+export function readerSides(battle: Battle, viewerId?: string) {
+  const sides = summarySides(battle)
+  return sides[1]?.seats.some(({ player }) => player.id === viewerId) ? [sides[1], sides[0]] : sides
+}
+
+/**
+ * One battle as a card: each side's players and armies facing the other across the score, the faction emblems faint
+ * behind them, and under each army its detachments and the force disposition it plays. A footer says what it was played
+ * for, when, at what size and on which battlefield.
  *
  * A battle the viewer sat in reads from their side, and once finished says how it went for them before how it ended.
  *
  * `children` sits beside the link, for the actions menu a list puts on its own battles; without it the card shows a
- * chevron. `lead` is the home page's plate: the same card larger, with the way back into the game.
+ * chevron. `lead` is the home page's game waiting on the reader: the same card with the phase it stands in. `compact` is
+ * the short form for lists that only point at battles: no detachments, dispositions or footer, and when it was played under
+ * the status.
  */
 export function BattleCard({
   battle,
   viewerId,
   label,
   lead = false,
+  compact = false,
   ref,
   children,
 }: {
@@ -92,32 +109,19 @@ export function BattleCard({
   /** What the battle was played for, leading the footer, where a list holds battles of more than one kind. */
   label?: string
   lead?: boolean
+  /** The short form for lists that only point at a battle: players and factions, the score, and when it was played. */
+  compact?: boolean
   ref?: Ref<HTMLElement>
   children?: ReactNode
 }) {
-  const now = useMinuteClock()
-  const { date } = useDateFormatting()
+  const { idle, when } = useBattleWhen(battle)
   const { data: deployments } = useQuery({ ...deploymentsQuery(), enabled: battle.deploymentId !== null })
-  const sides = summarySides(battle)
-  const [ours, theirs] = sides[1]?.seats.some(({ player }) => player.id === viewerId) ? [sides[1], sides[0]] : sides
-  // Relative time and the unfinished cut-off both need the reader's clock, so the server's frame dates the card plainly.
-  const idle = now !== null && battle.status === 'playing' && now - battle.lastActivity >= UNFINISHED_AFTER
-  const when = now !== null ? formatAgo(battle.lastActivity, now) : date(battle.lastActivity)
-  const [left, right] = [sideColour(ours), sideColour(theirs)]
+  const [ours, theirs] = readerSides(battle, viewerId)
   const lost = (side?: SummarySide) => side !== undefined && sideLost(battle, side.index)
   const footer = (
     [
       ['label', label],
-      [
-        'when',
-        idle ? (
-          <span data-battle-idle className="text-discarded">
-            {when}
-          </span>
-        ) : (
-          when
-        ),
-      ],
+      ['when', when],
       ['size', battle.settings.manual ? 'Manual tracking' : battle.settings.limit ? pointsLabel(battle.settings.limit) : null],
       ['battlefield', deploymentName(battle.deploymentId, deployments)],
     ] satisfies [string, ReactNode][]
@@ -126,82 +130,98 @@ export function BattleCard({
     <article
       ref={ref}
       data-gate={battle.status === 'playing' ? 'current' : battle.status === 'setup' ? 'pending' : undefined}
-      className="group relative min-w-0 overflow-hidden rounded-[10px] border border-transparent transition-[filter] hover:brightness-110"
-      style={{
-        background: [
-          `linear-gradient(105deg, ${wash(left, 16)} 0%, var(--color-void) 47% 53%, ${wash(right, 16)} 100%) padding-box`,
-          `linear-gradient(105deg, ${rim(left)}, var(--color-edge) 45% 55%, ${rim(right)}) border-box`,
-        ].join(', '),
-      }}
+      className="group relative min-w-0 overflow-hidden rounded-lg border border-edge bg-void transition-colors hover:bg-raised"
     >
       <Link
         to="/battles/$token"
         params={{ token: battle.token }}
         data-battle-status={battle.status}
-        // The right padding clears the chevron or actions button, so it follows every other padding class here.
-        className={cn('@container relative block min-w-0', lead ? 'pt-4 pb-3 pl-4 @lg:pl-5' : 'pt-3 pb-2.5 pl-3.5', 'pr-9')}
+        // A compact card's right padding clears the chevron beside it; a full card keeps its chevron or actions button
+        // in the footer's corner, so only the footer makes room for it.
+        className={cn('@container relative block min-w-0 pl-3 @lg:pl-3.5', compact ? 'py-2 pr-9' : 'pt-2.5 pr-3 pb-2 @lg:pr-3.5')}
       >
-        {/* The seam the two halves meet at, slanted like their washes. */}
+        {/*
+         * Narrow, as on a phone, the card reads like a scoreboard: where the game stands on top, then a row per side
+         * with its score at the end. From @md the sides face each other across the score. The middle's wrappers are
+         * `contents` while narrow, so the score's numbers and the status land in the grid's own cells.
+         */}
         <span
-          aria-hidden
-          className="absolute -inset-y-4 left-1/2 w-px rotate-[15deg] bg-linear-to-b from-transparent via-edge to-transparent"
-        />
-        <span className="relative z-[2] grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-1.5 @lg:gap-3">
-          <Players side={ours} viewerId={viewerId} lead={lead} />
-          <span className={cn('flex flex-col items-center gap-0.5', lead ? 'min-w-28 @lg:min-w-40' : 'min-w-21 @lg:min-w-28')}>
+          className={cn(
+            "relative z-[2] grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 [grid-template-areas:'st_st'_'a_sa'_'b_sb']",
+            "@md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:items-start @md:gap-y-0 @md:[grid-template-areas:'a_mid_b'] @lg:gap-x-3",
+          )}
+        >
+          <Side side={ours} viewerId={viewerId} compact={compact} className="[grid-area:a]" />
+          <span
+            className={cn(
+              'contents @md:flex @md:flex-col @md:items-center @md:gap-0.5 @md:self-center @md:[grid-area:mid]',
+              !compact && '@md:min-w-19 @lg:min-w-24',
+            )}
+          >
             {battle.status === 'setup' ? (
-              <span
-                className={cn('figure leading-none text-faint', lead ? 'pt-2 text-3xl @lg:text-4xl' : 'pt-1 text-xl @lg:text-[1.375rem]')}
-              >
+              <span className={cn('figure hidden leading-none text-faint @md:inline', compact ? 'text-base' : 'text-lg @lg:text-xl')}>
                 vs
               </span>
             ) : (
               <span
                 className={cn(
-                  'figure leading-none whitespace-nowrap',
-                  lead ? 'text-4xl @lg:text-[3.25rem]' : 'text-[1.625rem] @lg:text-[2rem]',
+                  'figure contents leading-none whitespace-nowrap @md:block',
+                  compact ? 'text-lg @md:text-xl' : 'text-xl @md:text-[1.375rem] @lg:text-[1.625rem]',
                 )}
               >
-                <span className={cn(lost(ours) && 'text-faint')}>{ours?.score ?? 0}</span>
-                <span className="px-1.5 align-[0.25em] text-[0.6em] text-faint">–</span>
-                <span className={cn(lost(theirs) && 'text-faint')}>{theirs?.score ?? 0}</span>
+                <span className={cn('text-right [grid-area:sa]', lost(ours) && 'text-faint')}>{ours?.score ?? 0}</span>
+                <span className="hidden px-1 align-[0.2em] text-[0.65em] text-faint @md:inline">–</span>
+                <span className={cn('text-right [grid-area:sb]', lost(theirs) && 'text-faint')}>{theirs?.score ?? 0}</span>
               </span>
             )}
-            <Status battle={battle} viewerId={viewerId} idle={idle} sides={[ours, theirs]} />
-            {lead && battle.status === 'playing' ? (
-              <span className="text-xs text-dim">
-                {battle.phase.charAt(0).toUpperCase()}
-                {battle.phase.slice(1)} phase
-              </span>
-            ) : null}
-          </span>
-          <Players side={theirs} viewerId={viewerId} lead={lead} mirrored />
-        </span>
-        <span className="relative z-[2] mt-2 grid grid-cols-2 gap-2.5 @lg:gap-4">
-          <Forces side={ours} />
-          <Forces side={theirs} mirrored />
-        </span>
-        <span className="relative z-[2] mt-2.5 block border-t border-edge pt-2 text-2xs text-faint">
-          {footer.map(([key, item], index) => (
-            <span key={key}>
-              {index ? <span className="px-1 text-runner-hi">·</span> : null}
-              {item}
-            </span>
-          ))}
-        </span>
-        {lead && battle.status !== 'finished' ? (
-          <span className="relative z-[2] mt-3 flex justify-center">
-            <span className={buttonClass({ className: 'w-full @lg:w-auto' })}>
-              {battle.status === 'playing' ? 'Resume battle' : 'Continue setup'}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 [grid-area:st] @md:flex-col @md:gap-0.5">
+              <Status battle={battle} viewerId={viewerId} idle={idle} sides={[ours, theirs]} />
+              {lead && battle.status === 'playing' ? (
+                <span className="text-2xs text-dim">
+                  {battle.phase.charAt(0).toUpperCase()}
+                  {battle.phase.slice(1)} phase
+                </span>
+              ) : null}
+              {compact ? (
+                <span className="truncate text-2xs text-faint">
+                  {label ? (
+                    <>
+                      {label}
+                      <span className="px-1 text-runner-hi">·</span>
+                    </>
+                  ) : null}
+                  {when}
+                </span>
+              ) : null}
             </span>
           </span>
-        ) : null}
+          <Side side={theirs} viewerId={viewerId} compact={compact} mirrored className="[grid-area:b]" />
+        </span>
+        {compact ? null : (
+          // Spread across the card, so each fact stands on its own rather than running together.
+          <span className="relative z-[2] mt-2 flex flex-wrap justify-between gap-x-4 border-t border-edge pt-1.5 pr-8 text-2xs text-faint">
+            {footer.map(([key, item]) => (
+              <span key={key}>{item}</span>
+            ))}
+          </span>
+        )}
         {/* After the content, so a lookup for a side's mark finds the small one beside its army first. */}
-        <Emblem side={ours} className="right-[calc(50%+1.875rem)] @lg:right-[calc(50%+2.625rem)]" />
-        <Emblem side={theirs} className="left-[calc(50%+1.875rem)] @lg:left-[calc(50%+2.625rem)]" />
+        <Emblem
+          side={ours}
+          compact={compact}
+          className="top-[40%] right-8 @md:top-1/2 @md:right-[calc(50%+4rem)] @lg:right-[calc(50%+6rem)]"
+        />
+        <Emblem
+          side={theirs}
+          compact={compact}
+          className="top-[75%] right-8 @md:top-1/2 @md:right-auto @md:left-[calc(50%+4rem)] @lg:left-[calc(50%+6rem)]"
+        />
       </Link>
       {children ?? (
-        <ChevronRight aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 size-4.5 -translate-y-1/2 text-faint" />
+        <ChevronRight
+          aria-hidden
+          className={cn('pointer-events-none absolute right-2.5 size-4.5 text-faint', compact ? 'top-1/2 -translate-y-1/2' : 'bottom-2')}
+        />
       )}
     </article>
   )
@@ -211,7 +231,7 @@ export function BattleCard({
  * Where the game stands, under the score: live or unfinished with its round, or for a finished one how it ended, led
  * for a player of it by how it went for them.
  */
-function Status({
+export function Status({
   battle,
   viewerId,
   idle,
@@ -264,71 +284,79 @@ function Status({
   )
 }
 
-/** One side's players, each behind their avatar, with the rating the game moved and which of them is the reader. */
-function Players({ side, viewerId, lead, mirrored = false }: { side?: SummarySide; viewerId?: string; lead: boolean; mirrored?: boolean }) {
+/**
+ * One side of a card: its players behind their avatars, with the rating the game moved and which is the reader, then
+ * each army behind its faction's mark with its detachments, and the force disposition the side plays in its hue.
+ */
+function Side({
+  side,
+  viewerId,
+  compact,
+  mirrored = false,
+  className,
+}: {
+  side?: SummarySide
+  viewerId?: string
+  compact: boolean
+  mirrored?: boolean
+  className: string
+}) {
   const seats = side?.seats ?? []
-  const avatar = lead ? 'size-8 text-xs @lg:size-10 @lg:text-sm' : 'size-7 text-xs'
-  const name = cn('truncate font-display font-bold uppercase', lead ? 'text-base @lg:text-[1.375rem]' : 'text-sm @lg:text-[1.0625rem]')
-  const player = cn(
-    'flex min-w-0 max-w-full flex-col gap-1 @lg:flex-row @lg:items-center @lg:gap-2',
-    mirrored ? 'items-end @lg:flex-row-reverse' : 'items-start',
-  )
-  const line = cn('flex min-w-0 max-w-full items-center gap-1.5', mirrored && 'flex-row-reverse')
+  // Only a side facing the other across the score mirrors; stacked, as on a phone, both read from the left.
+  const frame = cn('flex min-w-0 flex-col gap-0.5', mirrored && '@md:items-end @md:text-right', className)
+  const line = cn('flex min-w-0 max-w-full items-center gap-1.5', mirrored && '@md:flex-row-reverse')
+  const avatar = 'size-5 text-3xs'
+  const name = 'truncate text-sm font-semibold @lg:text-[0.9375rem]'
   if (!seats.length)
     return (
-      <span className={cn('flex min-w-0 flex-col gap-1', mirrored && 'items-end')}>
-        <span className={player}>
+      <span className={frame}>
+        <span className={line}>
           <span className={cn('inline-grid shrink-0 place-items-center rounded-full bg-raised font-bold text-faint', avatar)}>?</span>
           <span className={cn(name, 'text-faint')}>Open seat</span>
         </span>
+        <span className="text-xs text-faint">Waiting for an opponent</span>
       </span>
     )
-  return (
-    <span className={cn('flex min-w-0 flex-col gap-1', mirrored && 'items-end')}>
-      {seats.map(({ player: { id, name: playerName, image }, ratingChange }) => (
-        <span key={id || playerName} className={player}>
-          <PlayerAvatar name={playerName} image={image} className={avatar} />
-          <span className={line}>
-            <span className={name}>{playerName}</span>
-            {ratingChange !== null ? <RatingChange change={ratingChange} /> : null}
-            {viewerId && id === viewerId ? <span className="shrink-0 text-3xs tracking-[0.1em] text-faint uppercase">You</span> : null}
-          </span>
-        </span>
-      ))}
-    </span>
-  )
-}
-
-/** What one side brought: each army behind its faction's mark, the primary it plays, and its detachments. */
-function Forces({ side, mirrored = false }: { side?: SummarySide; mirrored?: boolean }) {
-  const seats = side?.seats ?? []
-  const frame = cn('flex min-w-0 flex-col gap-px text-xs @lg:text-sm', mirrored && 'items-end text-right')
-  if (!seats.length) return <span className={cn(frame, 'text-faint')}>Waiting for an opponent</span>
-  const mission = seats.find((seat) => seat.mission)?.mission
-  const detachments = seats.flatMap((seat) => seat.detachments)
+  const disposition = seats.find((seat) => seat.disposition)?.disposition
+  // Teammates who brought the same army and detachments read as one line, not the same line twice.
+  const armies = [
+    ...new Map(
+      seats.map(({ army, faction, detachments }) => {
+        const text = [faction?.displayName ?? army ?? 'List not attached', ...(compact ? [] : detachments)].join(' · ')
+        return [text, { text, faction, listed: Boolean(faction || army) }]
+      }),
+    ).values(),
+  ]
   return (
     <span className={frame}>
-      {seats.map(({ player, army, faction }) => (
-        <span key={player.id || player.name} className={cn('flex min-w-0 max-w-full items-center gap-1.5', mirrored && 'flex-row-reverse')}>
-          {faction ? <FactionMark faction={faction} className="size-4" /> : null}
-          <span className={cn('truncate', faction || army ? 'text-bone' : 'text-faint')}>
-            {faction?.displayName ?? army ?? 'List not attached'}
-          </span>
+      {seats.map(({ player: { id, name: playerName, image }, ratingChange }) => (
+        <span key={id || playerName} className={line}>
+          <PlayerAvatar name={playerName} image={image} className={avatar} />
+          <span className={name}>{playerName}</span>
+          {ratingChange !== null ? <RatingChange change={ratingChange} /> : null}
+          {viewerId && id === viewerId ? <span className="shrink-0 text-3xs tracking-[0.1em] text-faint uppercase">You</span> : null}
         </span>
       ))}
-      {mission ? <span className={cn('text-2xs font-semibold tracking-label uppercase', missionTint(mission))}>{mission}</span> : null}
-      {detachments.length ? <span className="text-dim">{detachments.join(' · ')}</span> : null}
+      {armies.map(({ text, faction, listed }) => (
+        <span key={text} className={cn(line, 'text-xs @lg:text-[0.8125rem]', listed ? 'text-dim' : 'text-faint')}>
+          {faction ? <FactionMark faction={faction} className="size-3.5" /> : null}
+          <span className="truncate">{text}</span>
+        </span>
+      ))}
+      {disposition && !compact ? (
+        <span className={cn('text-3xs font-semibold tracking-label uppercase', dispositionTint(disposition))}>{disposition}</span>
+      ) : null}
     </span>
   )
 }
 
-/** A side's faction emblem, large and faint behind the card, facing the other side's across the score. */
-function Emblem({ side, className }: { side?: SummarySide; className: string }) {
+/** A side's faction emblem, faint behind the card, facing the other side's across the score. */
+function Emblem({ side, compact, className }: { side?: SummarySide; compact: boolean; className: string }) {
   const faction = side?.seats.find((seat) => seat.faction)?.faction
   if (!faction) return null
   return (
-    <span aria-hidden className={cn('pointer-events-none absolute top-1/2 z-[1] -translate-y-1/2 opacity-[0.09]', className)}>
-      <FactionMark faction={faction} edition={null} className="size-24 @lg:size-32" />
+    <span aria-hidden className={cn('pointer-events-none absolute top-1/2 z-[1] -translate-y-1/2 opacity-[0.05]', className)}>
+      <FactionMark faction={faction} edition={null} className={compact ? 'size-14 @lg:size-16' : 'size-16 @md:size-20 @lg:size-24'} />
     </span>
   )
 }

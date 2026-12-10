@@ -99,6 +99,9 @@ export function battleSummary(
         (rules && !primaryReplacement(digest, rules) ? matchupMission(rules, digest.settings, seat.matchup)?.name : null) ??
         null,
     ),
+    // Each seat's force disposition by name, which says plainly what the side set out to do where its primary's name
+    // doesn't. Optional for readers, as `missions` is.
+    dispositions: digest.seats.map((seat) => (seat.matchup.own ? (rules?.dispositions?.get(seat.matchup.own) ?? null) : null)),
     deploymentId: digest.deploymentId,
     settings: digest.settings,
     // Whether it counts for a group or tournament, without naming one a private group keeps to its players.

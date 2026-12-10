@@ -55,11 +55,11 @@ const plate = (overrides: Partial<Battle> = {}, loaded = true) => render(overrid
 
 describe('lead plate battlefield label', () => {
   it('shows the published name for a UUID', () => {
-    expect(plate()).toContain('1,000 points·Dawn Of War')
+    expect(plate()).toContain('1,000 pointsDawn Of War')
   })
 
   it('shows the published name for an older slug', () => {
-    expect(plate({ deploymentId: 'search-and-destroy' })).toContain('1,000 points·Search And Destroy')
+    expect(plate({ deploymentId: 'search-and-destroy' })).toContain('1,000 pointsSearch And Destroy')
   })
 
   it.each([
