@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.319.6 (2026-12-10)
+
+### Patch Changes
+
+- f476069: [rosters] Exported and copied lists are now laid out like the official app's, and still import back with every join, transport, ally and enhancement.
+
 ## 0.319.5 (2026-12-10)
 
 ### Patch Changes
