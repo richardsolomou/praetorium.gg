@@ -75,7 +75,7 @@ export function useBattleWhen(battle: Battle) {
 /** A side's rim on its card: its first army's faction colour, softened into the card's edge, or the plain edge without one. */
 function rim(side?: SummarySide) {
   const faction = side?.seats.find((seat) => seat.faction)?.faction
-  return faction ? `color-mix(in oklab, ${factionColour(faction.slug, faction.displayName)} 55%, var(--color-edge))` : 'var(--color-edge)'
+  return faction ? `color-mix(in oklab, ${factionColour(faction.slug, faction.displayName)} 45%, var(--color-edge))` : 'var(--color-edge)'
 }
 
 /** The battle's sides with the reader's first, so a game they sat in always reads from their side. */

@@ -42,7 +42,7 @@ export const ROSTER_CARD =
 /** A roster card's border, in its faction's colour at the left fading to the plain edge, as a battle card's is in its armies'. */
 export function rosterCardStyle(faction?: { slug: string; displayName: string }) {
   const rim = faction
-    ? `color-mix(in oklab, ${factionColour(faction.slug, faction.displayName)} 55%, var(--color-edge))`
+    ? `color-mix(in oklab, ${factionColour(faction.slug, faction.displayName)} 45%, var(--color-edge))`
     : 'var(--color-edge)'
   return {
     background: [
