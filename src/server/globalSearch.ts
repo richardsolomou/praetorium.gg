@@ -78,8 +78,9 @@ function ownCoreAbilityName(typed: CoreAbility) {
 /**
  * What each ability of a datasheet does, each read by its VS Data id: the record a reference sheet names it by
  * (`vsDataId`), as its page reads it, or the one replacing it, and the summary of each core ability VS Data types for the
- * unit that the sheet prints as its own (`coreSummaries`, by `core-ability:<id>`). An ability no record is found for says
- * nothing, whatever its source prints, save a core ability VS Data does not type for the unit yet (`untypedCore`).
+ * unit (`coreSummaries`, by `core-ability:<id>`) that the sheet prints as its own, by its typed name or its row's. An
+ * ability no record is found for says nothing, whatever its source prints, save a core ability VS Data does not type for
+ * the unit yet (`untypedCore`).
  */
 function abilityEffects(
   loaded: LoadedCatalogue,
@@ -96,22 +97,28 @@ function abilityEffects(
     const description = effectOf(finder.byId(catalogueId, ability.vsDataId, { followRetired: true }))
     return description ? [{ name: ability.name, description }] : []
   })
-  const typedCore = new Set<string>()
-  const core = (vsCoreAbilitiesOf(loaded, catalogueId, entryId) ?? []).flatMap((typed) => {
-    const name = ownCoreAbilityName(typed)
-    const description = name && effectOf(coreSummaries[`core-ability:${typed.ability}`] ?? null)
-    if (!name || !description) return []
-    typedCore.add(`core-ability:${typed.ability}`)
-    return [{ name, description }]
+  // The rows no VS Data id keys that name a core ability, as "Feel No Pain 5+", by its `core-ability:<id>` key.
+  const printedCore = new Map(
+    sheet.abilities.flatMap((ability) => {
+      if (!EFFECT_KINDS.has(ability.kind) || ability.vsDataId || !ability.description) return []
+      const key = abilityKeysNamed(ability.name).find((candidate) => candidate.startsWith('core-ability:') && coreSummaries[candidate])
+      return key ? [[key, ability.name] as const] : []
+    }),
+  )
+  const typed = vsCoreAbilitiesOf(loaded, catalogueId, entryId) ?? []
+  const core = typed.flatMap((ability) => {
+    const key = `core-ability:${ability.ability}`
+    const name = ownCoreAbilityName(ability) ?? printedCore.get(key)
+    const description = name && effectOf(coreSummaries[key] ?? null)
+    return name && description ? [{ name, description }] : []
   })
   // TODO(vs-data#274): delete once VS Data types every unit's core abilities. Until then a row no VS Data id keys that
   // names a core ability the unit's typed entries leave out, as a Legends vehicle's Damaged, reads that core ability's
   // summary by its name, so search keeps finding it; never a weapon ability, a core rule or the row's own words.
-  const untypedCore = sheet.abilities.flatMap((ability) => {
-    if (!EFFECT_KINDS.has(ability.kind) || ability.vsDataId || !ability.description) return []
-    const key = abilityKeysNamed(ability.name).find((candidate) => candidate.startsWith('core-ability:') && coreSummaries[candidate])
-    const description = key && !typedCore.has(key) ? effectOf(coreSummaries[key] ?? null) : null
-    return description ? [{ name: ability.name, description }] : []
+  const typedKeys = new Set(typed.map((ability) => `core-ability:${ability.ability}`))
+  const untypedCore = [...printedCore].flatMap(([key, name]) => {
+    const description = typedKeys.has(key) ? null : effectOf(coreSummaries[key] ?? null)
+    return description ? [{ name, description }] : []
   })
   // A unit's own record of a core ability, as a Support that names whom it joins, says more than the core rule's.
   return uniqueBy([...keyed, ...core, ...untypedCore], ({ name }) => name.toLowerCase())

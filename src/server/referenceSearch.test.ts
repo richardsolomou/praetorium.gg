@@ -3,7 +3,6 @@ import { ruleSummaryFinder, servedRuleSummary } from './referenceSummaries'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import type { ReferenceDocument } from '../contracts/reference'
 import type { RuleSummary } from '../contracts/rules'
-import type { VsDataUnits } from '../shared/vsData'
 import { vsRosterData } from '../shared/vsDataLegality'
 import type { ReferenceCorpus } from './referenceCorpus'
 import { finishReferenceSearch, rankReferencePart, searchReference } from './referenceSearch'
@@ -270,7 +269,6 @@ describe('a record found by what its ability says', () => {
 })
 
 describe("a record found by its ability's VS Data summary", () => {
-  const unit = (id: string) => ({ id }) as VsDataUnits['units'][string]
   const summary = (text: string): RuleSummary => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
   const oath = {
     wounds: summary('Re-roll wound rolls against the chosen target.'),
@@ -313,7 +311,7 @@ describe("a record found by its ability's VS Data summary", () => {
     holderOf: () => null,
     editionOfFile: () => null,
     unitsIn: () => ({
-      units: { sergeant: unit('marines-sergeant'), 'cat-1/sergeant-angels': unit('angels-sergeant') },
+      units: {},
       abilities: { 'marines-sergeant.battle-oath': oath.hits, 'angels-sergeant.battle-oath': oath.wounds },
       aliases: {},
     }),
