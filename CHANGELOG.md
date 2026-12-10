@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.320.1 (2026-12-10)
+
+### Patch Changes
+
+- 047e369: [battles] A unit that gains a command point ability from its Detachment, such as Nekrosor Ammentar's Strategic Commander in the Cursed Legion, now offers that command point during the battle.
+- 047e369: [battles] A Warlord with Strategic Commander as its own faction ability, such as Imotekh the Stormlord, now offers its command point as each battle round begins.
+
 ## 0.320.0 (2026-12-10)
 
 ### Minor Changes

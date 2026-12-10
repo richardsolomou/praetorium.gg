@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type Command, eventAbilityCpGains, reduceBattle, type Roster, validate } from '../core/battle'
 import { ALICE, BOB, log, NAMES, PLAYERS } from '../core/battle.fixtures'
 import { battleReport } from '../core/battleReport'
@@ -38,25 +38,26 @@ beforeEach(() => {
 })
 afterEach(() => fs.rmSync(parent, { recursive: true, force: true }))
 
+const rule = (id: string, name: string, fields: Record<string, unknown>, aliases: string[] = []) => ({
+  kind: 'ability',
+  id,
+  aliases,
+  summary: `${name} does something.`,
+  name,
+  data: { facts: { format: 'vs-data-facts', version: '1', fields } },
+})
+
 /**
  * Each record's facts and the BSData profiles its aliases make it, as the snapshot keeps them: the release compacted as
  * production compacts it, then read as the catalogue reads it. A profile no alias names is held by no record.
  */
-function compacted() {
+function compacted(
+  records = Object.entries(blocks).map(([profile, { name, cpGain }]) =>
+    rule(`host.test.${profile}`, name, { cpGain }, profile === 'unproven' ? [] : [`bsdata.${profile}`]),
+  ),
+) {
   const directory = path.join(parent, 'release')
-  writeFiles(
-    directory,
-    vsDataReleaseFiles(
-      Object.entries(blocks).map(([profile, { name, cpGain }]) => ({
-        kind: 'ability',
-        id: `host.test.${profile}`,
-        aliases: profile === 'unproven' ? [] : [`bsdata.${profile}`],
-        summary: `${name} gains CP.`,
-        name,
-        data: { facts: { format: 'vs-data-facts', version: '1', fields: { cpGain } } },
-      })),
-    ),
-  )
+  writeFiles(directory, vsDataReleaseFiles(records))
   const file = path.join(parent, 'release.json')
   compactVsDataRelease(directory, file)
   const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')) as { effects: Record<string, Record<string, unknown>> }
@@ -176,4 +177,112 @@ it('freezes a Detachment rule’s CP gain on an event by its ID, which its side 
     'a side can gain at most 1 additional command point per battle round',
   ])
   expect(battleReport(NAMES, battle([ALICE, claim])).at(-1)?.text).toBe('Alice gains 1 CP from Heroes of Legend')
+})
+
+describe('an ability a bought Detachment rule gives some models', () => {
+  const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  // As Cold Fervour gives NEKROSOR AMMENTAR models Strategic Commander, the shared record whose CP it gains.
+  const legion = (grant: Record<string, unknown>, shared: Record<string, string[]> = {}) => {
+    const { facts, records } = compacted([
+      rule('host.legion.fervour', 'Cold Fervour', { grants: { abilities: [grant] } }),
+      rule('shared.strategic-commander', 'Strategic Commander', {
+        cpGain: { timing: { at: 'phase-start', phase: 'command', turn: 'own' }, condition: 'warlord' },
+      }),
+    ])
+    return {
+      ...bookOf({
+        categoryEntries: [{ id: 'ammentar-keyword', name: 'Nekrosor Ammentar' }],
+        sharedSelectionEntries: [
+          {
+            id: 'detachment',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'legion', name: 'Legion', type: 'upgrade' }] },
+            ],
+          },
+        ],
+        selectionEntries: [
+          {
+            id: 'ammentar',
+            name: 'Ammentar',
+            type: 'model',
+            categoryLinks: [{ id: 'ammentar-link', targetId: 'ammentar-keyword', name: 'Nekrosor Ammentar', primary: true }],
+          },
+          { id: 'warrior', name: 'Warrior', type: 'model' },
+        ],
+      }),
+      vsRoster: {
+        ...vsRosterData(
+          {
+            release: 'test',
+            rulesVersion: { edition: '11th', update: 'test' },
+            unavailable: [],
+            points: [],
+            definitions: {
+              faction: { host: definition('Host', {}) },
+              detachment: { 'host.legion': definition('Legion', { faction: 'host', rules: ['host.legion.fervour'] }) },
+            },
+          },
+          { books: { cat: 'host' }, detachments: { legion: 'host.legion' }, units: {}, enhancements: {} },
+          null,
+          () => undefined,
+        ),
+        // The VS unit the Warrior's datasheet is, which VS Data names in the shared records the test gives it.
+        units: { warrior: 'host.warrior' },
+        facts,
+        abilities: {
+          records,
+          names: { 'host.legion.fervour': 'Cold Fervour', 'shared.strategic-commander': 'Strategic Commander' },
+          shared,
+        },
+      },
+    }
+  }
+  const fielded: Roster = {
+    name: 'Legion',
+    text: 'Ammentar\nWarrior',
+    built: {
+      catalogueId: 'cat',
+      revision: 'rev',
+      limit: 2000,
+      detachment: 'Legion',
+      disposition: null,
+      detachmentIds: ['legion'],
+      picks: [{ entryId: 'ammentar' }, { entryId: 'warrior' }],
+      printedDefaults: true,
+      units: [
+        { key: '0-ammentar', entryId: 'ammentar', name: 'Ammentar', points: 100, models: 1 },
+        { key: '1-warrior', entryId: 'warrior', name: 'Warrior', points: 100, models: 1 },
+      ],
+    },
+  }
+  const grant = {
+    ability: 'Strategic Commander',
+    to: 'models',
+    models: 'NEKROSOR AMMENTAR',
+    named: true,
+    record: 'shared.strategic-commander',
+  }
+  // Stored and read back as the log keeps it.
+  const gainsOf = (loaded: ReturnType<typeof legion>) => {
+    const command = commandSchema.parse(JSON.parse(JSON.stringify({ kind: 'attach-roster', roster: withFrozenCpGains(fielded, loaded) })))
+    return reduceBattle(['alice'], [{ seq: 1, by: 'alice', at: 0, command }]).players[0]!.units.map((unit) => unit.cpGains)
+  }
+
+  it('freezes its CP gain onto the models holding the keyword, by the record the grant links', () =>
+    expect(gainsOf(legion(grant))).toEqual([
+      [{ ability: 'Strategic Commander', timing: { moment: 'phase-start', phase: 'command', turn: 'your-turn' }, condition: 'warlord' }],
+      undefined,
+    ]))
+
+  it('freezes none where the grant holds only under a further condition', () =>
+    expect(gainsOf(legion({ ...grant, conditional: true }))).toEqual([undefined, undefined]))
+
+  // As Imotekh holds Strategic Commander as his own faction ability: VS Data names his unit in the shared record alone.
+  it('freezes a shared record’s CP gain onto a unit VS Data names in it, which its datasheet holds by no alias', () =>
+    expect(gainsOf(legion({ ...grant, conditional: true }, { 'host.warrior': ['shared.strategic-commander'] }))).toEqual([
+      undefined,
+      [{ ability: 'Strategic Commander', timing: { moment: 'phase-start', phase: 'command', turn: 'your-turn' }, condition: 'warlord' }],
+    ]))
 })

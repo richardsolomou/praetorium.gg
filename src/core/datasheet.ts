@@ -51,6 +51,11 @@ export type Datasheet = {
     models?: string
     /** When a granted ability holds, as "against Psychic Attacks", which its chip marks with an asterisk. */
     condition?: string
+    /**
+     * The VS Data ability a Detachment's grant links a granted chip to, which only its CP gain reads (`pickCpGains`): the
+     * simulator and summaries read no record for a chip, as its grant can hold for some models or under a condition alone.
+     */
+    grantRecord?: string
     /** What its text suggests for a reminder, recorded where the text is a token. */
     reminder?: ReminderSuggestion
     /**
