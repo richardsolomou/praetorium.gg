@@ -9,7 +9,7 @@ export function modelPhotosUrl(name: string) {
 
 /** Opens an image search for the unit's models in a new tab: a labelled button in a page header, an icon in a pane's tools. */
 export function ModelPhotosLink({ name, compact = false }: { name: string; compact?: boolean }) {
-  const label = `Search photos of ${name} models in a new tab`
+  const label = `Model photos of ${name}, opens in a new tab`
   if (!compact) {
     return (
       <a
@@ -19,7 +19,8 @@ export function ModelPhotosLink({ name, compact = false }: { name: string; compa
         aria-label={label}
         className={buttonClass({ variant: 'ghost', size: 'sm' })}
       >
-        <Camera /> Model photos
+        <Camera />
+        <span>Model photos</span>
       </a>
     )
   }

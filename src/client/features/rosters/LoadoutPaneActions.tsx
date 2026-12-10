@@ -169,7 +169,7 @@ export function LoadoutPaneTools({
           </TooltipContent>
         </Tooltip>
       ) : null}
-      {showReference && unitName ? <ModelPhotosLink name={unitName} compact /> : null}
+      {unitName ? <ModelPhotosLink name={unitName} compact /> : null}
       {showReference && referenceRoute !== null ? (
         referenceRoute ? (
           <FullDatasheetLink route={referenceRoute} />
