@@ -12,6 +12,7 @@ import { SearchField } from '../../../components/SearchField'
 import { FullPageState, PageState } from '../../../components/PageState'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { groupBy } from '../../../../core/collections'
+import { byShelfOrder, factionShelfName } from '../../../../shared/factionNames'
 import { countLabel, matchesSearch } from '../../../text'
 import { SectionHeading } from '../../../components/SectionHeading'
 
@@ -31,7 +32,7 @@ export function FactionIndexPage() {
 
   const matching = data.factions.filter((entry) => entry.isDefault && matchesSearch(`${entry.displayName} ${entry.name}`, factionQueryText))
   const favouriteFactions = matching.filter((entry) => favourites.has(entry.id))
-  const groups = groupBy(matching, (entry) => entry.name.split(' - ')[0] || 'Other')
+  const groups = groupBy(matching, (entry) => factionShelfName(entry.name))
 
   return (
     <main className="w-full">
@@ -64,7 +65,7 @@ export function FactionIndexPage() {
               <FactionShelf
                 key={title}
                 title={title}
-                entries={entries}
+                entries={entries.toSorted((left, right) => byShelfOrder(title)(left.displayName, right.displayName))}
                 favourites={favourites}
                 onFavourite={me ? toggleFavourite : undefined}
               />

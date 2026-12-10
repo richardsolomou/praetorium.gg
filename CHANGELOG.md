@@ -1,5 +1,21 @@
 # praetorium
 
+## 0.319.5 (2026-12-10)
+
+### Patch Changes
+
+- 85156e1: [app] The Apps links beside your games sit on the page without a panel or a hide button, with the ChatGPT and Claude buttons black like the store badges.
+- 2889a48: [events] Your events on Home show three lines, like your rosters and opponents beside them.
+- ab3fcd8: [battles] Your record, win rate, rating, leaderboard place, form and most-played army now sit in a compact strip in the welcome band at the top of Home.
+- 85156e1: [rosters] Your three latest rosters on Home show as small cards like the ones in your roster library.
+- 43aee15: [rosters] Roster and battle cards have a slightly softer army-coloured edge.
+
+## 0.319.4 (2026-12-10)
+
+### Patch Changes
+
+- 3f33a1c: [reference] Space Marines and their chapters are listed under their own Space Marines heading, on the Factions page and in every faction picker, with each heading's factions in A to Z order.
+
 ## 0.319.3 (2026-12-10)
 
 ### Patch Changes

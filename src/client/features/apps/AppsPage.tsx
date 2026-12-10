@@ -149,7 +149,7 @@ export function AppsPage() {
           />
         </section>
       </PageContent>
-      <HomeAppCredits dismissable={false} className="max-w-5xl px-3 sm:px-4" />
+      <HomeAppCredits className="max-w-5xl px-3 sm:px-4" />
     </main>
   )
 }

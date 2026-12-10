@@ -116,11 +116,11 @@ export function HomeView({
           name={me.name}
           returning={mine.length > 0 || rosterCount > 0}
           newBattle={rosterCount > 0 || mine.length > 0 ? newBattle : null}
+          stats={stats}
         />
         {notifications}
         <div className="mx-auto w-full max-w-6xl space-y-8 px-5 py-6 sm:px-6 sm:py-8">
-          {/* The player's standing heads the page; their games in progress lead the column under it. */}
-          {stats}
+          {/* The player's standing sits in the band above; their games in progress lead the column here. */}
           <Columns
             lead={
               inProgress || !battled ? (
@@ -170,7 +170,7 @@ export function HomeView({
             }
           />
         </div>
-        <HomeAppCredits dismissable stores={!me.usesApp} />
+        <HomeAppCredits stores={!me.usesApp} />
       </main>
     )
   }
@@ -190,7 +190,7 @@ export function HomeView({
         <HomeIntro />
       </div>
       <HomeClosing />
-      <HomeAppCredits dismissable={false} />
+      <HomeAppCredits />
     </main>
   )
 }
@@ -231,9 +231,10 @@ function AllMyBattles() {
 }
 
 /**
- * The signed-in greeting on the masthead band, sized like a page title, with the two ways to start something.
+ * The signed-in greeting on the masthead band, sized like a page title, with the two ways to start something
+ * and the player's standing under them.
  */
-function Welcome({ name, returning, newBattle }: { name: string; returning: boolean; newBattle?: ReactNode }) {
+function Welcome({ name, returning, newBattle, stats }: { name: string; returning: boolean; newBattle?: ReactNode; stats?: ReactNode }) {
   const firstName = name.trim().split(/\s+/)[0]
   const greeting = returning ? 'Welcome back' : 'Welcome'
   return (
@@ -257,6 +258,7 @@ function Welcome({ name, returning, newBattle }: { name: string; returning: bool
             {newBattle}
           </div>
         </div>
+        {stats ? <div className="mt-4">{stats}</div> : null}
       </div>
     </section>
   )

@@ -102,7 +102,7 @@ describe('home record', () => {
 
   it('reads the record, win rate, streak and leaderboard place', () => {
     expect(text(battled({ record: record({ place: 4, of: 31 }) }))).toContain(
-      'Record 7 – 1 – 4 Won 63% Streak 3 wins in a row Leaderboard #4 of 31',
+      'Record 7 – 1 – 4 Won 63 % Streak 3 wins in a row Leaderboard # 4 of 31',
     )
   })
 

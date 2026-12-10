@@ -184,6 +184,12 @@ function readImport(file: string): { parsed: TextRoster; format: RosterTextForma
     const own = fromBattleBaseText(file)
     return own && { parsed: own, format: 'praetorium' }
   }
+  // Praetorium's copy in the official app's layout is read by that layout's reader alone: New Recruit's would take its
+  // army block and find no units under it.
+  if (isPraetoriumFamilyText(file)) {
+    const own = fromBattleBaseText(file)
+    return own && { parsed: own, format: 'praetorium' }
+  }
   const praetorium = /Exported with Praetorium\.gg/i.test(file)
   const newRecruit = fromNewRecruitText(file)
   if (newRecruit && (newRecruit.units.length || praetorium)) return { parsed: newRecruit, format: praetorium ? 'praetorium' : 'newrecruit' }
