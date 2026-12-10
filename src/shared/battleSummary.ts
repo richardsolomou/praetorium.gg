@@ -2,9 +2,17 @@ import { type BattleState, builtDetachments } from '../core/battle'
 import type { BattleDigest } from '../core/battleDigest'
 import { isPracticeSeat, playedSeatName } from '../core/newBattle'
 import { matchupMission, primaryReplacement } from './battleRules'
-import type { BattleMissionRules } from './rules'
+import type { BattleMissionRules, LoadedRules } from './rules'
 import type { StandingFaction } from '../core/standings'
 import { historyFaction, historyFactionOf } from '../core/historyIds'
+import { deploymentName } from '../core/deploymentName'
+
+/** What a summary names its seats' dispositions and its battlefield from, besides what its mission reads. */
+type SummaryRules = BattleMissionRules & Partial<Pick<LoadedRules, 'dispositions' | 'dispositionDetails' | 'deployments'>>
+
+/** A disposition's name as the game references give it, so a card reads the same name either way. */
+const dispositionName = (rules: SummaryRules, id: string | null) =>
+  id ? (rules.dispositionDetails?.find((entry) => entry.id === id)?.name ?? rules.dispositions?.get(id) ?? null) : null
 
 export type BattleFaction = {
   id: string
@@ -51,7 +59,7 @@ export function battleSummary(
   },
   digest: BattleDigest,
   viewerId: string | null,
-  rules: BattleMissionRules | null | undefined,
+  rules: SummaryRules | null | undefined,
   factionsById: ReadonlyMap<string, BattleFaction>,
 ) {
   const viewerSeat = digest.seats.find((seat) => seat.id === viewerId) ?? digest.seats.find((seat) => seat.side === 0)
@@ -100,9 +108,13 @@ export function battleSummary(
         null,
     ),
     // Each seat's force disposition by id, which says plainly what the side set out to do where its primary's name
-    // doesn't. The reader names it from the game references, so a read without rules, as a group's is, still has it.
-    // Optional for readers, as `missions` is.
+    // doesn't. Optional for readers, as `missions` is.
     dispositions: digest.seats.map((seat) => seat.matchup.own),
+    // The same dispositions and the battlefield by name, so a card shows them with the rest of the battle rather than
+    // after a second request. A read without rules, as a group's is, has none, and the reader names them itself from
+    // the game references; so does a feed answer cached by an older release.
+    ...(rules?.dispositions ? { dispositionNames: digest.seats.map((seat) => dispositionName(rules, seat.matchup.own)) } : {}),
+    ...(rules?.deployments ? { battlefield: deploymentName(digest.deploymentId, rules.deployments) } : {}),
     deploymentId: digest.deploymentId,
     settings: digest.settings,
     // Whether it counts for a group or tournament, without naming one a private group keeps to its players.

@@ -7,6 +7,7 @@ import {
   matchupPreview,
   missionPackPreview,
   ruleDocumentPreview,
+  rosterLibraryPreview,
   ruleSectionPreview,
   secondaryMissionPreview,
   type LinkPreview,
@@ -75,6 +76,11 @@ async function referencePagePreview(path: string): Promise<LinkPreview | null> {
   if (area === 'rules') return rulesPage(rest)
   if (area === 'missions') return missionsPage(rest)
   if (area === 'factions') return factionPage(rest)
+  if (area === 'rosters') {
+    if (rest.length > 1) return null
+    const preview = rosterLibraryPreview(rest[0])
+    return preview.view === (rest[0] ?? null) ? preview : null
+  }
   if (rest.length !== 1) return null
   const [id] = rest as [string]
   if (area === 'docs') {

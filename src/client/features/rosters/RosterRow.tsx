@@ -30,6 +30,8 @@ import {
   type RosterSummaryFaction,
   type RosterUpdates,
   RosterVariantSummary,
+  ROSTER_CARD,
+  rosterCardStyle,
   rosterTitle,
 } from './RosterSummary'
 import { MenuSection } from '../../components/Menu'
@@ -43,14 +45,14 @@ type RosterRowSelection = { checked: boolean; disabled: boolean; onCheckedChange
 
 /** A list on its own is a card; a base shares its card with its variants, which are the slim rows beneath it. */
 export const rosterRowFrame: Record<RosterRowLayout, string> = {
-  card: 'hover:bg-raised',
+  card: '',
   base: 'hover:bg-raised',
   variant: 'border-t border-edge py-1.5 pl-3 hover:bg-raised',
 }
 
-/** The library rules its lists apart with hairlines, so a row is only its hover; a variant hangs off its base's line. */
+/** The library sets its lists apart as cards, so a grouped row is only its hover; a variant hangs off its base's line. */
 const libraryRowFrame: Record<RosterRowLayout, string> = {
-  card: 'py-1.5 hover:bg-raised',
+  card: 'py-1.5',
   base: 'py-1.5 hover:bg-raised',
   variant: 'py-0.5 hover:bg-raised',
 }
@@ -158,7 +160,13 @@ export function RosterRow({
           data-roster={title}
           data-variant={layout === 'variant' || undefined}
           data-selected={selection?.checked || undefined}
-          className={`relative flex items-center gap-1 px-1 ${libraryRowFrame[layout]} data-selected:bg-raised`}
+          // A list on its own is a card; a base and its variants share the card their group draws.
+          className={
+            layout === 'card'
+              ? `relative flex items-center gap-1 overflow-hidden px-1 ${libraryRowFrame[layout]} ${ROSTER_CARD}`
+              : `relative flex items-center gap-1 px-1 ${libraryRowFrame[layout]} data-selected:bg-raised`
+          }
+          style={layout === 'card' ? rosterCardStyle(faction) : undefined}
         />
       }
     >
