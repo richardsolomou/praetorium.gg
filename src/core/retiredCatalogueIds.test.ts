@@ -143,14 +143,20 @@ describe('retired catalogue ids', () => {
     expect(historyList({ catalogueId: 'custodes-11e~1f19-6509-d906-ca10', detachmentIds: [] }).catalogueId).toBe('1f19-6509-d906-ca10')
   })
 
-  it.each(['2261-79a5-19d9-1668', '470a-6daa-9014-12df', '4ef9-15ce-e3e6-36de', 'e0af-67df-9d63-8fb7', '1f19-6509-d906-ca10'])(
-    'reads a list, link or battle army on MFM 1.6 for book %s on the current rules',
-    (book) => {
-      expect(
-        [currentRosterIds, historyList].map((read) => read({ catalogueId: `mfm-1-6~${book}`, detachmentIds: [] }).catalogueId),
-      ).toEqual([book, book])
-    },
-  )
+  // The five books 1.6 advertised, and Agents of the Imperium, which it served only as an ally and whose units a battle opens alone.
+  it.each([
+    '2261-79a5-19d9-1668',
+    '470a-6daa-9014-12df',
+    '4ef9-15ce-e3e6-36de',
+    'e0af-67df-9d63-8fb7',
+    '1f19-6509-d906-ca10',
+    'b00-cd86-4b4c-97ba',
+  ])('reads a list, link or battle army on MFM 1.6 for book %s on the current rules', (book) => {
+    expect([currentRosterIds, historyList].map((read) => read({ catalogueId: `mfm-1-6~${book}`, detachmentIds: [] }).catalogueId)).toEqual([
+      book,
+      book,
+    ])
+  })
 
   it('moves an allied pick on MFM 1.6 with its roster, whether or not the fold names its book', () => {
     const roster = {
