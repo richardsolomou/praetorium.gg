@@ -24,6 +24,9 @@ export type HomeRoster = {
   problem: RosterProblem | null
 }
 
+/** How many of the latest lists the side column shows; the server sends a few more, and the library has the rest. */
+const ROSTERS_SHOWN = 3
+
 /**
  * The lists the player touched last, because between games the list is what they came back for.
  *
@@ -37,7 +40,7 @@ export function HomeRosters({ rosters, count, changed }: { rosters: readonly Hom
       <SectionHeading title="Your rosters" count={count} />
       {rosters.length ? (
         <ul className="space-y-2">
-          {rosters.map(({ roster, faction, points, label, problem }) => (
+          {rosters.slice(0, ROSTERS_SHOWN).map(({ roster, faction, points, label, problem }) => (
             <li key={roster.id}>
               <Link
                 to="/rosters/$id"
