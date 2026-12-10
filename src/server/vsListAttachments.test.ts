@@ -128,7 +128,7 @@ const loaded = {
       'ability:host.cursed-legion.murdermind': textFactsOfVsData({ attachment: { units: ['Lokhust Destroyers'], role: 'supports' } }),
     },
   },
-  vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
   // The stat lines and transports the loader reads (`vsProfilesIndex`), which a unit only VS Data defines has none of.
   vsProfiles: {
     ...vsProfilesIndex(vsRosterDefinitions(vsRoster), vsIds.units, null, [], catalogueName),

@@ -24,7 +24,7 @@ import { nameOf } from '../src/core/catalogue'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
-/** Custodes Stratagems only rules versions before MFM 1.6 printed: a battle that used one reads its frozen rules. */
+/** Stratagems only rules versions before MFM 1.7 printed: a battle that used one reads its frozen rules. */
 const RETIRED_STRATAGEMS = new Set([
   'adeptus-custodes.auric-champions.earning-of-a-name',
   'adeptus-custodes.auric-champions.shoulder-the-mantle',
@@ -67,6 +67,9 @@ const RETIRED_STRATAGEMS = new Set([
   'adeptus-custodes.tharanatoi-hammerblow.electroexorcist-saturation',
   'adeptus-custodes.tharanatoi-hammerblow.hardened-resolve',
   'adeptus-custodes.tharanatoi-hammerblow.unleash-the-lions',
+  'drukhari.exhibition-of-slaughter.acrobatic-display',
+  'drukhari.tools-of-torment.salting-the-wound',
+  'tyranids.crusher-stampede.massive-impact',
 ])
 const releases = () =>
   fs

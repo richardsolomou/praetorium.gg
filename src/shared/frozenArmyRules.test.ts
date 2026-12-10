@@ -102,11 +102,11 @@ it('freezes the VS Data ID of a recorded Stratagem no rules card writes', () => 
 
 const EDITIONS = new Map([
   ['retired', 'retired'],
-  ['mfm-1-6', 'served'],
+  ['mfm-1-7', 'served'],
 ] as const)
 
 it('leaves an army fielded on the current rules version under its version’s own ID unfrozen', () => {
-  expect(fieldedArmyVersion({ catalogueId: 'mfm-1-6~1f19-6509-d906-ca10', revision: 'r' }, 1_792_067_002_000, EDITIONS)).toEqual({
+  expect(fieldedArmyVersion({ catalogueId: 'mfm-1-7~1f19-6509-d906-ca10', revision: 'r' }, 1_792_067_002_000, EDITIONS)).toEqual({
     kind: 'current',
   })
 })

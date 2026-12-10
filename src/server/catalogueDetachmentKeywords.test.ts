@@ -67,7 +67,7 @@ const shelf = shelfOf({
     { id: 'ogryns', name: 'Ogryns', type: 'unit', categoryLinks: categoriesOf('Infantry') },
   ],
 })
-const loaded = { ...shelf, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') } as unknown as LoadedCatalogue
+const loaded = { ...shelf, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7') } as unknown as LoadedCatalogue
 
 const vsPick = (entryId: string): RosterPick => ({ entryId, vs: { models: { [`host.${entryId}.model`]: 1 }, options: {} } })
 const sheetKeywords = (pick: RosterPick, detachmentIds: string[]) =>

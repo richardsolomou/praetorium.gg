@@ -3160,7 +3160,7 @@ describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
         unavailable: [],
         points: [
           {
-            id: 'mfm-1-6',
+            id: 'mfm-1-7',
             factions: [
               {
                 id: 'necrons',
@@ -3182,9 +3182,9 @@ describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
       null,
       () => undefined,
     ),
-    rulesVersion: 'mfm-1-6',
+    rulesVersion: 'mfm-1-7',
   }
-  const fielded: LoadedCatalogue = { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') }
+  const fielded: LoadedCatalogue = { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7') }
 
   it('names the unit the file leaves out, and no unit the catalogue defines', () => {
     const data = {
@@ -3408,7 +3408,7 @@ Exported with BattleBase, Data Version: v20260812`
 })
 
 describe('why an import keeps a pick of a datasheet the builder adds by VS Data', () => {
-  // Tomb Blades are a datasheet the builder adds by VS Data in MFM 1.6 (`vsNativeUnits.json`); Piranhas are not.
+  // Tomb Blades are a datasheet the builder adds by VS Data in MFM 1.7 (`vsNativeUnits.json`); Piranhas are not.
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const id = (name: string) => `necrons.tomb-blades.${name}`
   /** The catalogue with VS Data's Tomb Blades, each model carrying `carried` beside its blaster, as the catalogue's does not. */
@@ -3452,9 +3452,9 @@ describe('why an import keeps a pick of a datasheet the builder adds by VS Data'
         null,
         (entryId) => (entryId === 'tomb-blades' ? 'Tomb Blades' : undefined),
       ),
-      rulesVersion: 'mfm-1-6',
+      rulesVersion: 'mfm-1-7',
     }
-    return { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') }
+    return { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7') }
   }
   /** The server's frozen maps, translating the Tomb Blades' choices as `choices` gives. */
   const mapsOf = (choices: ImportVsMaps['options'][string]['choices']): ImportVsMaps => ({
@@ -3560,7 +3560,7 @@ describe('a unit only VS Data defines that the picker offers beside BSData books
         unavailable: [],
         points: [
           {
-            id: 'mfm-1-6',
+            id: 'mfm-1-7',
             factions: [
               {
                 id: 'test',
@@ -3594,7 +3594,7 @@ describe('a unit only VS Data defines that the picker offers beside BSData books
       null,
       (id) => units[id]?.[1],
     ),
-    rulesVersion: 'mfm-1-6',
+    rulesVersion: 'mfm-1-7',
   }
   const necrons: LoadedCatalogue = {
     ...loaded,
@@ -3628,7 +3628,7 @@ describe('a unit only VS Data defines that the picker offers beside BSData books
     factions: [{ id: 'necrons', name: 'Xenos - Necrons', references: [] }],
     detachments: new Map(),
     vsRoster,
-    vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
   }
   /** The frozen maps the server passes, with no datasheet in them. */
   const emptyMaps: ImportVsMaps = { options: {}, allegiances: {}, models: new Set() }
@@ -4305,7 +4305,7 @@ it("doesn't count a group's unit as joining another of its own datasheet when it
     factions: [{ id: 'daemons', name: 'Chaos - Chaos Daemons', references: [] }],
     detachments: new Map(),
     vsRoster,
-    vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
   }
   const imported = importRosterFile(
     {
@@ -4402,7 +4402,7 @@ it("leaves a grouped unit unattached, and says so, where its list's loadout lets
     factions: [{ id: 'knights', name: 'Imperium - Grey Knights', references: [] }],
     detachments: new Map(),
     vsRoster,
-    vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
   }
   const imported = importRosterFile(
     {
@@ -4497,7 +4497,7 @@ describe('a group a list fields, judged together', () => {
       factions: [{ id: 'necrons', name: 'Xenos - Necrons', references: [] }],
       detachments: new Map(),
       vsRoster,
-      vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+      vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
     }
     const imported = importRosterFile(
       {
