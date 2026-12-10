@@ -13,6 +13,7 @@ import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslatio
 import { detachmentIds } from '../../core/savedRoster'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
+import { currentFavouriteDetachment, currentFavouriteFaction } from '../preferenceIds'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
 
@@ -386,9 +387,10 @@ export class RosterService {
     await this.repository.setCollectionModels({ userId, entryId, models, now: this.clock() })
   }
 
+  /** Each favourite on the faction it names today, whatever rules version's ID it was saved under (`preferenceIds`). */
   async favouriteFactions(userId: string) {
     const rows = await this.repository.favouriteFactionsByUser(userId)
-    return rows.map((row) => row.catalogueId)
+    return [...new Set(rows.map((row) => currentFavouriteFaction(row.catalogueId)))]
   }
 
   async setFavouriteFaction(userId: string, catalogueId: string, favourite: boolean) {
@@ -430,7 +432,8 @@ export class RosterService {
 
   async favouriteDetachments(userId: string) {
     const rows = await this.repository.favouriteDetachmentsByUser(userId)
-    return rows.map(({ catalogueId, detachmentId }) => ({ catalogueId, detachmentId }))
+    const read = rows.map(({ catalogueId, detachmentId }) => currentFavouriteDetachment(catalogueId, detachmentId))
+    return [...new Map(read.map((entry) => [JSON.stringify([entry.catalogueId, entry.detachmentId]), entry])).values()]
   }
 
   async setFavouriteDetachment(userId: string, catalogueId: string, detachmentId: string, favourite: boolean) {

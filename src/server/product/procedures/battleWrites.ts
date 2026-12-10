@@ -21,6 +21,8 @@ import {
   type RosterTags,
 } from '../../../core/rosterTags'
 import { matchupPairingSchema, RECENT_MATCHUP_LIMIT, recentMatchupSchema } from '../../../core/recentMatchups'
+import { simulatorPairing } from '../../../contracts/simulatorState'
+import { currentFavouriteDetachment, currentFavouriteFaction, currentMatchup } from '../../preferenceIds'
 import { onboardingTaskIds, tourTaskIds } from '../../../core/onboarding'
 import { alliedSealedEventRosterLimit } from '../../../core/sealedEvent'
 import { swissResultLocked } from '../../../core/swiss'
@@ -696,7 +698,12 @@ export async function addFavouriteFactionIn(ctx: Context, args: unknown[]) {
 
 export async function removeFavouriteFactionIn(ctx: Context, args: unknown[]) {
   const [userId, catalogueId] = z.tuple([textArg, textArg]).parse(args)
-  if (await ctx.db.favouriteFactions.key.delete(JSON.stringify([userId, catalogueId]))) await touchProduct(ctx, userId, 'favourites')
+  // Every row the player sees as this favourite (`currentFavouriteFaction`), one saved under an earlier ID included.
+  const rows = (await ctx.db.favouriteFactions.userId.filter(userId)).filter(
+    (row) => row.catalogueId === catalogueId || currentFavouriteFaction(row.catalogueId) === catalogueId,
+  )
+  for (const row of rows) await ctx.db.favouriteFactions.key.delete(row.key)
+  if (rows.length) await touchProduct(ctx, userId, 'favourites')
 }
 
 export async function addFavouriteDatasheetIn(ctx: Context, args: unknown[]) {
@@ -732,7 +739,13 @@ export async function rememberMatchupIn(ctx: Context, args: unknown[]) {
 
 export async function forgetMatchupIn(ctx: Context, args: unknown[]) {
   const [userId, pairing] = z.tuple([idInput, matchupPairingSchema]).parse(args)
-  const removed = await ctx.db.recentMatchups.key.delete(JSON.stringify([userId, pairing]))
+  const key = JSON.stringify([userId, pairing])
+  // Every row the player sees as this pairing (`currentMatchup`), one saved under earlier IDs included.
+  const rows = (await ctx.db.recentMatchups.userId.filter(userId)).filter(
+    (row) => row.key === key || simulatorPairing(currentMatchup(row.shared)) === pairing,
+  )
+  for (const row of rows) await ctx.db.recentMatchups.key.delete(row.key)
+  const removed = rows.length > 0
   if (removed) await touchProduct(ctx, userId, 'simulator')
   return { removed }
 }
@@ -748,8 +761,12 @@ export async function addFavouriteDetachmentIn(ctx: Context, args: unknown[]) {
 
 export async function removeFavouriteDetachmentIn(ctx: Context, args: unknown[]) {
   const [userId, catalogueId, detachmentId] = z.tuple([textArg, textArg, textArg]).parse(args)
-  if (await ctx.db.favouriteDetachments.key.delete(JSON.stringify([userId, catalogueId, detachmentId])))
-    await touchProduct(ctx, userId, 'favourites')
+  const rows = (await ctx.db.favouriteDetachments.userId.filter(userId)).filter((row) => {
+    const read = currentFavouriteDetachment(row.catalogueId, row.detachmentId)
+    return read.catalogueId === catalogueId && read.detachmentId === detachmentId
+  })
+  for (const row of rows) await ctx.db.favouriteDetachments.key.delete(row.key)
+  if (rows.length) await touchProduct(ctx, userId, 'favourites')
 }
 
 export async function setPushEnabledIn(tx: Context, args: unknown[]) {

@@ -4,6 +4,7 @@ import type { RecentMatchup } from '../../core/recentMatchups'
 import { ABILITY_REMINDERS_FULL, type AbilityReminder } from '../../core/reminders'
 import type { PushPlatform } from '../../core/notificationConfig'
 import { simulatorPairing } from '../../contracts/simulatorState'
+import { currentMatchup } from '../preferenceIds'
 import { describeNotices } from '../pushNotifier'
 import type { RepositoryPort } from '../productRepository'
 
@@ -41,7 +42,14 @@ export class PreferencesService {
 
   /** The standalone simulator pairings this player reopened most recently, newest first. */
   async recentMatchups(userId: string): Promise<RecentMatchup[]> {
-    return (await this.repository.recentMatchupsByUser(userId)).map(({ shared, attacker, defender }) => ({ shared, attacker, defender }))
+    const read = (await this.repository.recentMatchupsByUser(userId)).map(({ shared, attacker, defender }) => ({
+      shared: currentMatchup(shared),
+      attacker,
+      defender,
+    }))
+    // A pairing remembered under earlier IDs and again under current ones reads as one, its newest.
+    const pairings = read.map((entry) => simulatorPairing(entry.shared) ?? entry.shared)
+    return read.filter((_entry, at) => pairings.indexOf(pairings[at]!) === at)
   }
 
   rememberMatchup(userId: string, matchup: RecentMatchup) {
