@@ -56,7 +56,7 @@ function selectIcons(directory: string, source: CatalogueSourceConfig['icons']) 
  * Battlemaster's files from the published release `catalogue.json` locks, for a pin Battlemaster no longer serves.
  * `fetchBattlemasterInto` refuses them unless they are the pinned revision, so a pin newer than the release fails.
  */
-const pinnedBattlemasterCopy: PinnedBattlemasterCopy = async (liveRevision) => {
+export const pinnedBattlemasterCopy: PinnedBattlemasterCopy = async (liveRevision) => {
   console.warn(
     `Battlemaster now serves catalogue ${liveRevision}, not the pin; reading the pinned layouts from the published catalogue release`,
   )

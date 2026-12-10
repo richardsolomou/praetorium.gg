@@ -66,6 +66,13 @@ it('resolves all root sources and active rules while retaining historical pins',
   })
 })
 
+it('holds Battlemaster at its pin when asked, as its terrain corrections are written against that revision', async () => {
+  const next = await resolveCatalogueUpstream(catalogueSources, composition(), undefined, { holdBattlemaster: true })
+
+  expect(next.sources.battlemaster).toEqual(catalogueSources.battlemaster)
+  expect(battlemasterCatalogue).not.toHaveBeenCalled()
+})
+
 it('resolves a shared branch once so every file uses the same commit', async () => {
   let reads = 0
   vi.mocked(execFileSync).mockImplementation((_command, args) => {

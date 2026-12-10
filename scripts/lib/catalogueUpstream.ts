@@ -34,10 +34,16 @@ export async function cachedUpstream(repository: string, revision: string, sourc
   return sourcePath ? path.join(directory, sourcePath) : directory
 }
 
+/**
+ * The configured sources moved to their upstream heads. With `holdBattlemaster`, Battlemaster stays at its pin: the
+ * terrain corrections in `catalogue/patches/battlemaster` are written against one Battlemaster revision, so a
+ * catalogue built from any other fails, and only a reviewed change to the pin and its corrections can move it.
+ */
 export async function resolveCatalogueUpstream(
   sources: CatalogueSourceConfig,
   composition: CatalogueComposition | null,
   report: (message: string) => void = () => {},
+  { holdBattlemaster = false }: { holdBattlemaster?: boolean } = {},
 ) {
   const names: SourceName[] = ['definitions', 'points', 'datacards']
   for (const entry of composition?.editions ?? []) {
@@ -64,10 +70,12 @@ export async function resolveCatalogueUpstream(
     ...(sources.translations ? { translations: resolve(sources.translations, 'translations') } : {}),
     // A release is pinned by its archive and moves only when a new release is chosen.
     ...(sources.summaries ? { summaries: sources.summaries } : {}),
-    battlemaster: {
-      ...sources.battlemaster,
-      revision: revision('battlemaster', sources.battlemaster.revision, (await battlemasterCatalogue(sources.battlemaster)).revision),
-    },
+    battlemaster: holdBattlemaster
+      ? sources.battlemaster
+      : {
+          ...sources.battlemaster,
+          revision: revision('battlemaster', sources.battlemaster.revision, (await battlemasterCatalogue(sources.battlemaster)).revision),
+        },
   })
   const nextComposition = composition
     ? catalogueCompositionSchema.parse({

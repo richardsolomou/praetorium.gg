@@ -12,14 +12,14 @@ import {
   configuredCatalogueRevocations,
 } from '../../src/server/catalogueSnapshot'
 import { catalogueR2Client } from '../../src/server/r2Client'
-import { fetchInto } from '../../src/server/sync'
+import { fetchInto, type PinnedBattlemasterCopy } from '../../src/server/sync'
 import { loadMfm } from '../../src/server/mfm'
 import { mfmVersions } from '../../src/shared/mfm'
 import { catalogueChanges } from '../../src/core/catalogueChanges'
 import { appendHistory } from '../../src/core/catalogueHistory'
 import { CATALOGUE_HISTORY_FILE, loadCatalogueHistory, writeCatalogueHistory } from '../../src/server/catalogueHistory'
 import type { liveCatalogueRevision } from '../../src/server/liveCatalogue'
-import { materializeCatalogue } from './catalogueMaterialize'
+import { materializeCatalogue, pinnedBattlemasterCopy } from './catalogueMaterialize'
 import { resolveCatalogueUpstream } from './catalogueUpstream'
 import { prepareCatalogueOutputs } from './catalogueOutputs'
 import { compiledChangeSource } from './catalogueHistoryCompile'
@@ -35,6 +35,26 @@ export const liveRevisionId = (previousId: string | null, sourceKey: string) => 
 
 export const readLiveRevisionSources = (revision: string) =>
   JSON.parse(fs.readFileSync(path.join(revision, 'sources.json'), 'utf8')) as LiveRevisionSources
+
+/**
+ * The pinned Battlemaster files kept in `cache` from the previous live revision, else the published release's copy;
+ * `fetchBattlemasterInto` checks them against the pin either way.
+ */
+const cachedPinnedBattlemaster =
+  (cache: string): PinnedBattlemasterCopy =>
+  async (liveRevision) => {
+    if (!fs.existsSync(path.join(cache, 'catalog.json'))) return pinnedBattlemasterCopy(liveRevision)
+    console.warn(
+      `Battlemaster now serves catalogue ${liveRevision}, not the pin; reading the pinned layouts kept from the previous revision`,
+    )
+    const files = new Map<string, Uint8Array>()
+    for (const entry of fs.readdirSync(cache, { recursive: true, withFileTypes: true }))
+      if (entry.isFile()) {
+        const file = path.join(entry.parentPath, entry.name)
+        files.set(path.relative(cache, file).split(path.sep).join('/'), new Uint8Array(fs.readFileSync(file)))
+      }
+    return files
+  }
 
 type Options = {
   /** Copy a first catalogue instead of following upstream: the published archive, else `CATALOGUE_DIR`, else the pinned snapshot. */
@@ -55,7 +75,7 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
     const configured = readCatalogueComposition(path.resolve('catalogue'))
     let next = bootstrap
       ? { sources: catalogueSources, composition: configured }
-      : await resolveCatalogueUpstream(catalogueSources, configured, console.log)
+      : await resolveCatalogueUpstream(catalogueSources, configured, console.log, { holdBattlemaster: true })
     const privateStore =
       Boolean(process.env.SNAPSHOT_R2_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY_ID || process.env.R2_SECRET_ACCESS_KEY) &&
       Boolean(catalogueR2Client())
@@ -123,6 +143,7 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
         retainedDirectory: prior ?? undefined,
         patchesDirectory: path.resolve('catalogue/patches'),
         report: console.log,
+        pinnedBattlemaster: cachedPinnedBattlemaster(path.join(terrainCache, next.sources.battlemaster.revision)),
       })
     if (!prior && composition && configured) {
       const baseline = path.join(staging, 'mfm-baseline')

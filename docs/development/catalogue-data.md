@@ -2,7 +2,7 @@
 
 Pins live in `catalogue/composition.json`, `catalogue/sources.json`, and `catalogue.json`; corrections in [`catalogue/patches/`](../../catalogue/patches/README.md). [Running locally](running-locally.md#catalogue) covers setup.
 
-Battlemaster serves only its latest catalogue. Once it moves off `battlemaster.revision`, materializing reads the pinned layouts from the release `catalogue.json` locks (`fetchSnapshotFiles`, with the store's read key) and refuses them unless they hash to the pin, so moving the pin needs a catalogue Battlemaster still serves.
+Battlemaster serves only its latest catalogue. Once it moves off `battlemaster.revision`, materializing reads the pinned layouts from the release `catalogue.json` locks (`fetchSnapshotFiles`, with the store's read key) and refuses them unless they hash to the pin, so moving the pin needs a catalogue Battlemaster still serves. The live refresh never follows Battlemaster: its terrain corrections are written against the pin, so it keeps the pin and reads the pinned layouts from the previous live revision, and only a reviewed change to the pin and its corrections moves it.
 
 ## Rules text
 
