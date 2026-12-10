@@ -165,7 +165,9 @@ test('official and New Recruit rosters keep their units, choices and attachments
     'Flawless Bladework',
     'Memento Moritoi',
     'Augury Uplink',
-    joined('Custodian Guard Sodality', 'Shield.Captain', 'Leading'),
+    // The list has two Sodalities, so the join names the one it leads by its place among them.
+    joined('Custodian Guard Sodality \\(1\\)', 'Shield.Captain', 'Leading'),
+    /\nBATTLELINE\n\nCustodian Guard Sodality \([^)]*\)\n {2}• Leader: Shield.Captain\n/,
   ])
     await expect(custodes.locator('pre')).toContainText(line)
 

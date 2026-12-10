@@ -67,8 +67,8 @@ test(`repeated units keep their own custom names and private notes from the buil
 
   await chooseRosterAction(owner, 'Export')
   const exported = owner.getByRole('dialog', { name: 'Export roster' })
-  await expect(exported.locator('pre')).toContainText('"Rot Alpha" (')
-  await expect(exported.locator('pre')).toContainText('"Rot Bravo" (')
+  await expect(exported.locator('pre')).toContainText('• Custom name: Rot Alpha')
+  await expect(exported.locator('pre')).toContainText('• Custom name: Rot Bravo')
   await expect(exported.locator('pre')).not.toContainText(ALPHA_NOTE)
   await exported.getByRole('button', { name: 'Close' }).click()
 
