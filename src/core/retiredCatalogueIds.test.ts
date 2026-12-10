@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from './roster'
 import {
@@ -6,6 +7,7 @@ import {
   currentDetachmentId,
   currentEntryId,
   currentRosterIds,
+  migratedCatalogueIds,
   picksForRulesVersion,
 } from './retiredCatalogueIds'
 import { historyList } from './historyIds'
@@ -171,5 +173,19 @@ describe('retired catalogue ids', () => {
     expect(currentRosterIds({ catalogueId: 'marine-points-1013~1f19-6509-d906-ca10', detachmentIds: [] }).catalogueId).toBe(
       '1f19-6509-d906-ca10',
     )
+  })
+})
+
+describe('the frozen BSData ID maps', () => {
+  // `catalogue/retired-ids.json` and `catalogue/roster-migrations.json` are the permanent bridge for the BSData IDs that
+  // links, exchange codes, battle commands, sealed entries and unit loadouts still hold. The BSData pins no longer move, so
+  // no new BSData ID can need a move: an ID VS Data changes moves through its identity's `replacedBy`. Correcting where an
+  // existing ID moves stays possible; moving another ID is refused here.
+  it('moves no saved ID they did not already move', () => {
+    const ids = [...migratedCatalogueIds()].toSorted()
+    expect({ count: ids.length, ids: createHash('sha256').update(JSON.stringify(ids)).digest('hex') }).toEqual({
+      count: 463,
+      ids: 'd535f2163c1b0ea6500c092357f1b0d735f41247ce77dd0ee53f417109b323d2',
+    })
   })
 })
