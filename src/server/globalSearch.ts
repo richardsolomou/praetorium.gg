@@ -152,7 +152,7 @@ function globalSearchIndexFor(
       const owner = detachmentOwner({ catalogueId: faction.id, factionSlug: faction.slug, slug: detachment.slug })
       // A card's summary by the VS Data id its Detachment's record lists it under, else, for a rule only the catalogue
       // prints beside it, the record VS Data keeps its BSData id as an alias of; never by its words or name.
-      const card = (part: { vsDataId?: string; bsdataId?: string }) =>
+      const card = (part: { name: string; vsDataId?: string; bsdataId?: string }) =>
         effectOf(part.vsDataId ? finder.byId(faction.id, part.vsDataId) : datasheetAbilitySummary(units, owner.subject, part.bsdataId, []))
       detachments.push({
         search: detachment.name.toLowerCase(),
