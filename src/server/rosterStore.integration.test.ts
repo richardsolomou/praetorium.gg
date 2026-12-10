@@ -650,7 +650,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await store.collectionByUser(userId)).toEqual([])
   })
 
-  it('removes favourites and recent pairings saved under an earlier rules version’s IDs by the current ones they read as', async () => {
+  it('replaces and removes favourites and recent pairings saved under an earlier rules version’s IDs by the current ones they read as', async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const now = Date.now()
@@ -669,6 +669,16 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       defender: 'D',
       now,
     })
+    // Reopened, it's remembered under the current IDs in place of the earlier row, not beside it.
+    await store.rememberMatchup({
+      userId,
+      pairing: simulatorPairing(link(`mfm-1-7~${current}`))!,
+      shared: link(`mfm-1-7~${current}`),
+      attacker: 'A',
+      defender: 'D',
+      now: now + 1,
+    })
+    expect((await store.recentMatchupsByUser(userId)).map((row) => row.shared)).toEqual([link(`mfm-1-7~${current}`)])
     await store.removeFavouriteFaction(userId, current)
     await store.removeFavouriteDetachment(userId, current, detachmentId)
     expect(await store.forgetMatchup(userId, simulatorPairing(link(current))!)).toBe(true)

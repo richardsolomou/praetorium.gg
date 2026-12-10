@@ -725,6 +725,16 @@ export async function recentMatchupsOf(ctx: Context, userId: string) {
   return (await ctx.db.recentMatchups.userId.filter(userId)).sort((a, b) => (a.at === b.at ? 0 : a.at > b.at ? -1 : 1))
 }
 
+/** Every row the player sees as this pairing: those on its sides' faction families, whatever IDs saved them. */
+async function samePairingRows(ctx: Context, userId: string, pairing: string) {
+  const key = JSON.stringify([userId, pairing])
+  const family = pairingFamily(pairing)
+  return (await ctx.db.recentMatchups.userId.filter(userId)).filter((row) => {
+    const stored = simulatorPairing(row.shared)
+    return row.key === key || (stored !== null && pairingFamily(stored) === family)
+  })
+}
+
 export async function rememberMatchupIn(ctx: Context, args: unknown[]) {
   const { shape } = recentMatchupSchema
   const [userId, pairing, shared, attacker, defender, at] = z
@@ -732,6 +742,9 @@ export async function rememberMatchupIn(ctx: Context, args: unknown[]) {
     .parse(args)
   const key = JSON.stringify([userId, pairing])
   const row = { key, userId, shared, attacker, defender, at }
+  // A pairing saved under other IDs it reads as (`pairingFamily`), such as one reopened from an earlier rules version,
+  // gives way to this one, so it takes no second slot and trims no other pairing.
+  for (const same of await samePairingRows(ctx, userId, pairing)) if (same.key !== key) await ctx.db.recentMatchups.key.delete(same.key)
   if (await ctx.db.recentMatchups.key.find(key)) await ctx.db.recentMatchups.key.update(row)
   else await ctx.db.recentMatchups.insert(row)
   for (const old of (await recentMatchupsOf(ctx, userId)).slice(RECENT_MATCHUP_LIMIT)) await ctx.db.recentMatchups.key.delete(old.key)
@@ -740,13 +753,7 @@ export async function rememberMatchupIn(ctx: Context, args: unknown[]) {
 
 export async function forgetMatchupIn(ctx: Context, args: unknown[]) {
   const [userId, pairing] = z.tuple([idInput, matchupPairingSchema]).parse(args)
-  const key = JSON.stringify([userId, pairing])
-  // Every row the player sees as this pairing: those on its sides' faction families, whatever IDs saved them.
-  const family = pairingFamily(pairing)
-  const rows = (await ctx.db.recentMatchups.userId.filter(userId)).filter((row) => {
-    const stored = simulatorPairing(row.shared)
-    return row.key === key || (stored !== null && pairingFamily(stored) === family)
-  })
+  const rows = await samePairingRows(ctx, userId, pairing)
   for (const row of rows) await ctx.db.recentMatchups.key.delete(row.key)
   const removed = rows.length > 0
   if (removed) await touchProduct(ctx, userId, 'simulator')
