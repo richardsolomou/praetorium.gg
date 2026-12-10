@@ -26,7 +26,7 @@ async function named(base: Compared, variant: Compared): Promise<NamedRosterDiff
   const read = (list: Compared) => Promise.all([catalogueFor(list.catalogueId), rulesFor(list.catalogueId)])
   const [before, after] = await Promise.all([read(base), read(variant)])
   // Named from VS Data and the frozen names (`variantUnitName`): a datasheet nothing names any more reads as retired, never
-  // as its ID, and a list whose rules are gone says only that it was a unit.
+  // as its ID, and a list whose catalogue is gone says only that it was a unit.
   const name =
     ([loaded, rules]: Awaited<ReturnType<typeof read>>, list: Compared) =>
     (unit: RosterUnitChange) => ({

@@ -78,9 +78,8 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
       count: unit.count,
       name: variantUnitName(read?.catalogue, read?.rules, unit.catalogueId ?? list.catalogueId, unit.entryId),
     }))
-  // A device that has not built the list's rules has no names of its own, so the server's comparison stands where it has one.
   const differences =
-    raw && base && before && (built || !cached?.differences)
+    raw && base && before
       ? {
           ...raw,
           baseId: base.id,

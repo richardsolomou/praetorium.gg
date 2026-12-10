@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { RETIRED_DATASHEET_NAME } from '../shared/pricing'
+import { UNNAMED_UNIT } from '../shared/variantNames'
 import { app } from './app'
 import { variantDifferences } from './rosterDifferences'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
@@ -41,4 +42,10 @@ it('names a datasheet nothing defines any more as BSData last named it, else as 
     { name: 'Fixture Veterans', count: 1 },
     { name: RETIRED_DATASHEET_NAME, count: 1 },
   ])
+})
+
+it('names a unit only as a unit where the list has no catalogue, since that says nothing of whether it is retired', async () => {
+  vi.mocked(app).mockReturnValue({ catalogueFor: async () => null, rulesFor: async () => null } as never)
+  const differences = (await variantDifferences('alice', compared([{ entryId: intercessorSquad.entryId }]))).get('variant')
+  expect(differences?.removed).toEqual([{ name: UNNAMED_UNIT, count: 1 }])
 })
