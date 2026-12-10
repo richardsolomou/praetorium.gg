@@ -38,6 +38,9 @@ type IndexedSection = {
   headingWords: string[]
   text: string
   textWords: string[]
+  /** What the section's VS Data summary says, by its record's id, which ranks as its text does. */
+  summary: string
+  summaryWords: string[]
   searchableWords: string[]
 }
 
@@ -231,6 +234,8 @@ export function indexFor(corpus: ReferenceCorpus) {
           const headingWords = words(heading)
           const text = normalize(section.text)
           const textWords = words(text)
+          const summary = normalize(section.ruleSummary?.text ?? '')
+          const summaryWords = words(summary)
           return {
             section,
             id: sectionId,
@@ -239,7 +244,9 @@ export function indexFor(corpus: ReferenceCorpus) {
             headingWords,
             text,
             textWords,
-            searchableWords: [...idWords, ...sectionIdWords, ...titleWords, ...headingWords, ...textWords],
+            summary,
+            summaryWords,
+            searchableWords: [...idWords, ...sectionIdWords, ...titleWords, ...headingWords, ...textWords, ...summaryWords],
           }
         }),
       }
@@ -250,7 +257,7 @@ export function indexFor(corpus: ReferenceCorpus) {
 
 function bestSection(document: IndexedDocument, query: string, tokens: readonly string[]) {
   const candidates = document.sections.flatMap((indexed) => {
-    const { section, id, idWords, heading, headingWords, text, textWords, searchableWords } = indexed
+    const { section, id, idWords, heading, headingWords, text, textWords, summary, summaryWords, searchableWords } = indexed
     if (!tokens.every((token) => searchableWords.some((candidate) => wordMatches(candidate, token)))) return []
     let score = 0
     if (document.id === query) score += 30_000 + (section.url === document.document.url ? 5_000 : 0)
@@ -261,7 +268,7 @@ function bestSection(document: IndexedDocument, query: string, tokens: readonly 
     if (heading === query) score += 10_000
     else if (heading.startsWith(query)) score += 6_000
     else if (heading.includes(query)) score += 4_000
-    if (text.includes(query)) score += 2_000
+    if (text.includes(query) || summary.includes(query)) score += 2_000
     for (const token of tokens) {
       if (document.idWords.some((word) => word === token)) score += 1_200
       if (idWords.some((word) => word === token)) score += 1_000
@@ -269,7 +276,7 @@ function bestSection(document: IndexedDocument, query: string, tokens: readonly 
       else if (document.titleWords.some((word) => wordMatches(word, token))) score += 600
       if (headingWords.some((word) => word === token)) score += 400
       else if (headingWords.some((word) => wordMatches(word, token))) score += 300
-      score += Math.min(textWords.filter((word) => wordMatches(word, token)).length, 10) * 20
+      score += Math.min([...textWords, ...summaryWords].filter((word) => wordMatches(word, token)).length, 10) * 20
     }
     return [{ section, score }]
   })
