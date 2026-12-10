@@ -59,7 +59,8 @@ export function ArmyIdentity({
       </FactionReferenceLink>
     ) : null,
     ...detachmentNames.map((name) => {
-      const detachment = faction?.detachments.find((candidate) => candidate.name === name)
+      // A frozen army's Detachment left with its rules version: the current page of that name may read differently, or not exist.
+      const detachment = army.roster?.frozenRules ? undefined : faction?.detachments.find((candidate) => candidate.name === name)
       return detachment && detachment.referenceRoute !== null ? (
         <FactionReferenceLink
           key={name}
