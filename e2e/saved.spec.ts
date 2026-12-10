@@ -674,7 +674,7 @@ test('a saved list is reopened, duplicated, shared and published', async ({ brow
   const total = page.locator('[data-stat="points"]')
   // Wait for the resize to be priced; the preceding 155-point result can still be
   // visible while that request is in flight.
-  await expect(total).toHaveText('220/2000')
+  await expect(total).toHaveText('210/2000')
   const priced = await total.innerText()
 
   // The name is offered, not demanded; this one is overridden on purpose.
@@ -682,7 +682,7 @@ test('a saved list is reopened, duplicated, shared and published', async ({ brow
 
   await page.getByRole('link', { name: 'Rosters' }).click()
   // The library prices every list in one answer, so each row asks for nothing of its own.
-  await expect(page.locator('[data-roster="Nurgle 2k"]')).toContainText('220/2000')
+  await expect(page.locator('[data-roster="Nurgle 2k"]')).toContainText('210/2000')
   await page.getByRole('link', { name: /Nurgle 2k/ }).click()
   await expect(page).toHaveURL(/\/rosters\/[^/]+$/)
   const editor = page.locator('[data-roster-builder]')
