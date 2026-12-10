@@ -54,6 +54,7 @@ import { RosterImport } from './RosterImport'
 import { SectionHeading } from '../../components/SectionHeading'
 import {
   ROSTER_ROW,
+  rosterCardStyle,
   ROSTER_ROW_ACTIONS,
   ROSTER_ROW_FOOT,
   ROSTER_ROW_LINK,
@@ -967,7 +968,7 @@ function PlayedArmyRow({
       indexed.edition && army.edition ? { ...indexed.edition, name: army.edition.name, status: army.edition.status } : indexed.edition,
   }
   return (
-    <article data-played-army={army.name} className={ROSTER_ROW}>
+    <article data-played-army={army.name} className={ROSTER_ROW} style={rosterCardStyle(faction || undefined)}>
       <Link to="/rosters/$id" params={{ id: army.player.id }} search={{ battle: army.battle }} className={ROSTER_ROW_LINK} onClick={onOpen}>
         <RosterSummary
           roster={{ ...army, updatedAt: army.playedAt }}
@@ -1069,7 +1070,7 @@ function DiscoveredRoster({
   const { roster, owner } = entry
   const title = rosterTitle(roster, faction)
   return (
-    <article data-discovered-roster={title} className={ROSTER_ROW}>
+    <article data-discovered-roster={title} className={ROSTER_ROW} style={rosterCardStyle(faction)}>
       <Link to="/rosters/$id" params={{ id: roster.id }} className={ROSTER_ROW_LINK} onClick={onOpen}>
         <RosterSummary roster={roster} faction={faction} points={entry.points} problem={entry.problem} showLock={false} showLegality />
       </Link>
@@ -1092,7 +1093,7 @@ function DiscoveredRoster({
 /** Rows still to come, laid out as a roster row is, so the lists land where their placeholders stood. */
 function DiscoveredRosterSkeleton() {
   return Array.from({ length: SCREEN_ROWS }, (_, index) => (
-    <div key={index} className={ROSTER_ROW} aria-hidden>
+    <div key={index} className={ROSTER_ROW} style={rosterCardStyle()} aria-hidden>
       <div className={ROSTER_ROW_LINK}>
         <RosterSummarySkeleton />
       </div>
@@ -1123,7 +1124,7 @@ function MoreLists({ loading, onLoad, first }: { loading: boolean; onLoad: () =>
   useLoadNear(rows, loading, onLoad)
   return (
     // Below loaded rows they share the list's rule; on their own they draw the divider the first row would.
-    <div ref={setRows} aria-busy={loading} className={first ? ROSTER_ROWS : 'divide-y divide-edge border-b border-edge'}>
+    <div ref={setRows} aria-busy={loading} className={first ? ROSTER_ROWS : `mt-2 ${ROSTER_ROWS}`}>
       <output className="sr-only">{loading ? 'Loading more lists…' : 'More lists to load'}</output>
       <DiscoveredRosterSkeleton />
     </div>
