@@ -35,6 +35,7 @@ describe('roster telemetry properties', () => {
   it('covers both selected Genestealer Cults detachments across the verified source spelling difference', () => {
     const cults = bookOf({
       name: 'Genestealer Cults',
+      selectionEntries: [{ id: 'neophytes', name: 'Neophyte Hybrids', type: 'unit' }],
       sharedSelectionEntries: [
         {
           id: 'wrapper',
