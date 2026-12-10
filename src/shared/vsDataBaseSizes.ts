@@ -54,18 +54,32 @@ export function baseSizeText(bases: VsDataUnit['bases']): string | null {
   return shown.map(([label, text]) => (label ? `${label}: ${text}` : text)).join('\n')
 }
 
-/** Each unit's base size text from a compacted release, by the BSData entry ids VS Data aliases the unit by. */
-export function baseSizesByEntry(release: Pick<VsDataSummariesFile, 'units' | 'entries'>): Record<string, string> {
-  return Object.fromEntries(
+/**
+ * Each unit's base size text from a compacted release, by the BSData entry ids VS Data aliases the unit by, and by each
+ * datasheet the frozen units map (`units`, read as `idsIn` reads it) joins to the unit, as its stat lines are joined: a
+ * copy another book prints, or an entry no alias names. An alias decides an entry both name. A book's own key is left
+ * out, since a datasheet's base is read by its entry alone (`baseSizeOf`).
+ */
+export function baseSizesByEntry(
+  release: Pick<VsDataSummariesFile, 'units' | 'entries'>,
+  units: ReadonlyMap<string, string> = new Map(),
+): Record<string, string> {
+  const texts = new Map(
     Object.entries(release.units).flatMap(([id, unit]) => {
       const text = baseSizeText(unit.bases)
-      return text
-        ? (release.entries[`unit:${id}`] ?? []).flatMap((alias) =>
-            alias.startsWith('bsdata.') ? [[alias.slice('bsdata.'.length).replaceAll('.', '-'), text] as const] : [],
-          )
-        : []
+      return text ? [[id, text] as const] : []
     }),
   )
+  const joined = [...units].flatMap(([entryId, unit]) => {
+    const text = texts.get(unit)
+    return text && !entryId.includes('/') ? [[entryId, text] as const] : []
+  })
+  const aliased = [...texts].flatMap(([id, text]) =>
+    (release.entries[`unit:${id}`] ?? []).flatMap((alias) =>
+      alias.startsWith('bsdata.') ? [[alias.slice('bsdata.'.length).replaceAll('.', '-'), text] as const] : [],
+    ),
+  )
+  return Object.fromEntries([...joined, ...aliased])
 }
 
 /** The base size a datasheet shows: VS Data's for its unit, or null where VS Data gives it none. */

@@ -1,12 +1,11 @@
-import { type PrintedTransport, vsTransport, withPrintedWargear } from '../core/transport'
+import { type PrintedTransport, vsTransport } from '../core/transport'
 import { unitBattleDetailsIn as catalogueBattleDetailsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsUnitOf } from './vsDataProfiles'
 import { isVsOnlyEntry } from './vsDataPoints'
 
-type VsDetails = { wounds: number | null; transportCapacity?: PrintedTransport; transportAbility?: string; transportRule?: string }
+type VsDetails = { wounds: number | null; transportCapacity?: PrintedTransport; transportAbility?: string }
 /** What a battle freezes of a fielded datasheet, from VS Data or the catalogue. */
 type BattleDetails = {
   entryId: string
@@ -67,23 +66,11 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   // VS Data names the ability Transport on some units and TRANSPORT on others.
   const transportAbility = data.abilities?.find((id) => names?.[id]?.toLowerCase() === 'transport')
   if (transportCapacity && transportAbility) return { ...details, transportCapacity, transportAbility }
-  // A unit only VS Data defines has no catalogue datasheet whose reading could stand for it, so its wounds and capacity
-  // freeze without the Transport ability summary, which its record need not link, as the Squiggoth's doesn't.
-  if (isVsOnlyEntry(entryId)) return { ...details, ...(transportCapacity ? { transportCapacity } : {}) }
-  if (!transportCapacity) return undefined
-  // A catalogue datasheet's transport VS Data links no Transport ability to still freezes VS Data's wounds and capacity,
-  // which the embark checks read, with the printed rule's token standing for the summary the Reserves step shows. The
-  // capacity takes each load the printed rule gives wargear that VS Data's has none for, as `withPrintedWargear` adds it:
-  // a frozen typed capacity outranks the rule, so a load it lacks would leave that wargear carrying the default. The
-  // printed rule is read from the card itself, never the catalogue's capacity, which carries the defining book's VS Data
-  // loads: a datasheet another book shares (a Deathwatch Corvus Blackstar) keeps its own book's.
-  const owner = loaded.index.catalogueOf.get(entryId) ?? catalogueId
-  const card = (datacardOf(loaded, owner, entryId) ?? datacardOf(loaded, catalogueId, entryId))?.details
-  return {
-    ...details,
-    transportCapacity: withPrintedWargear(transportCapacity, card?.transportCapacity),
-    ...(card?.transport ? { transportRule: card.transport } : {}),
-  }
+  // A catalogue datasheet's transport VS Data has no capacity for keeps the catalogue's reading.
+  if (!transportCapacity && !isVsOnlyEntry(entryId)) return undefined
+  // A transport whose record links no Transport ability, as the Squiggoth's doesn't, freezes VS Data's wounds and
+  // capacity, which the embark checks read, without the ability's summary: no printed card stands in for it.
+  return { ...details, ...(transportCapacity ? { transportCapacity } : {}) }
 }
 
 /**
