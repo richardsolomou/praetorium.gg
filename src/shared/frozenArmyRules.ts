@@ -3,6 +3,7 @@ import { catalogueEditionId, editionCatalogueId } from '../core/catalogueEdition
 import { commandSchema, type FrozenArmyRules, rosterSnapshotOrNull } from '../core/commands'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { historyList } from '../core/historyIds'
+import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
 import type { RosterPick } from '../core/roster'
 import type { selectedBattleDetachmentData } from './battleDetachmentData'
 import type { factionsFor } from './factionReferences'
@@ -153,3 +154,9 @@ export const frozenFaction = (frozen: FrozenArmyRules) => ({
   ...frozen.faction,
   detachments: frozen.faction.detachments.map((detachment) => ({ ...detachment, referenceRoute: null })),
 })
+
+/**
+ * The book a frozen army's Detachment rules are read in: its book on the base rules version. The freeze keeps each
+ * Detachment by its ID, slug and VS Data ID, never its rule cards, and the version it froze from leaves the snapshot.
+ */
+export const frozenRulesBook = (catalogueId: string) => currentCatalogueFamilyId(catalogueId)

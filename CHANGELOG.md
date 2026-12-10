@@ -1,5 +1,30 @@
 # praetorium
 
+## 0.320.5 (2026-12-10)
+
+### Patch Changes
+
+- ab7a210: [rosters] A Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes list moved to MFM 1.7 shows its army, emblem and Detachment again on your rosters, the home page and wherever you choose a list.
+
+## 0.320.4 (2026-12-10)
+
+### Patch Changes
+
+- 160a09b: [rosters] A unit whose Enhancement or ability lets it support a unit takes a Support place there, so its list card and print pack say Support, and its list errors name the Support place it takes.
+
+## 0.320.3 (2026-12-10)
+
+### Patch Changes
+
+- 8963d32: [battles] A unit's datasheet in a battle played on an archived rules version shows its army's Detachment rules again.
+
+## 0.320.2 (2026-12-10)
+
+### Patch Changes
+
+- 44fb0e9: [reference] A faction page counts each Detachment's Enhancements and Upgrades once, as many as the Detachment's own page lists.
+- 44fb0e9: [reference] Detachment pages now list every rule and Upgrade the current rules give a Detachment, including those its printed cards left out.
+
 ## 0.320.1 (2026-12-10)
 
 ### Patch Changes
