@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.320.9 (2026-12-10)
+
+### Patch Changes
+
+- 86dc546: [rosters] Roster and battle cards have a fainter army-coloured edge that brightens on hover instead of the whole card lighting up.
+- 05715d7: [reference] Rules search finds an ability by what its summary says, and opens it at that ability.
+
 ## 0.320.8 (2026-12-10)
 
 ### Patch Changes
