@@ -344,14 +344,23 @@ function Side({
           {viewerId && id === viewerId ? <span className="shrink-0 text-3xs tracking-[0.1em] text-faint uppercase">You</span> : null}
         </span>
       ))}
-      {armies.map(({ text, faction, listed }) => (
-        <span key={text} className={cn(line, 'text-xs @lg:text-[0.8125rem]', listed ? 'text-dim' : 'text-faint')}>
-          {faction ? <FactionMark faction={faction} className="size-3.5" /> : null}
-          <span className="truncate">{text}</span>
-        </span>
-      ))}
-      {/* The disposition's own tag, in the colour it wears wherever it is chosen. */}
-      <DispositionChip disposition={disposition} className={cn('w-fit', compact ? 'mt-px' : 'mt-0.5')} />
+      {/*
+       * Narrow, a side with one army ends its line with the disposition's tag, so a stacked card stays short; the army
+       * gives way first. From @md the wrapper is `contents` and the tag sits on its own line under the army.
+       */}
+      <span className={cn('flex min-w-0 flex-col gap-0.5', armies.length === 1 && 'flex-row items-center gap-2', '@md:contents')}>
+        {armies.map(({ text, faction, listed }) => (
+          <span key={text} className={cn(line, 'text-xs @lg:text-[0.8125rem]', listed ? 'text-dim' : 'text-faint')}>
+            {faction ? <FactionMark faction={faction} className="size-3.5" /> : null}
+            <span className="truncate">{text}</span>
+          </span>
+        ))}
+        {/* The disposition's own tag, in the colour it wears wherever it is chosen. */}
+        <DispositionChip
+          disposition={disposition}
+          className={cn('w-fit shrink-0 whitespace-nowrap', compact ? '@md:mt-px' : '@md:mt-0.5', armies.length > 1 && 'mt-0.5')}
+        />
+      </span>
     </span>
   )
 }
