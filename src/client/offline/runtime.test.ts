@@ -121,7 +121,7 @@ it('reports missing saved data rather than hanging on a network request', async 
 })
 it('reads the current rules version’s units for a list that names that version, and no newer version’s', async () => {
   const edition = (id: string, current: boolean) => ({ id: `${id}~necrons`, edition: { id, default: current } })
-  mocks.parts.set(asset('units-core'), [{ key: ['faction-index'], data: { factions: [edition('mfm-2', true), edition('mfm-1', false)] } }])
+  mocks.parts.set(asset('units-index'), [{ key: ['faction-index'], data: { factions: [edition('mfm-2', true), edition('mfm-1', false)] } }])
   mocks.parts.set(asset('units-current'), [{ key: ['rule-units', null], data: 'current units' }])
   mocks.parts.set(asset('units-older'), [{ key: ['rule-units', 'mfm-1'], data: 'older units' }])
   const held = download('units')
@@ -132,7 +132,7 @@ it('reads the current rules version’s units for a list that names that version
         ...held.download,
         reference: {
           ...held.download.reference,
-          core: asset('units-core'),
+          core: asset('units-index'),
           parts: { 'rule-units:current': asset('units-current'), 'rule-units:mfm-1': asset('units-older') },
         },
       },
