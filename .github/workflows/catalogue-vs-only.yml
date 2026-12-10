@@ -74,8 +74,8 @@ jobs:
           set -euo pipefail
           pnpm catalogue:snapshot pack
           pnpm catalogue:snapshot verify
-          pnpm exec tsx scripts/checkVsOnlySnapshot.ts "$CATALOGUE_SNAPSHOT_FILE" "$CATALOGUE_SNAPSHOT_POINTER_FILE"
           unzip -p "$CATALOGUE_SNAPSHOT_FILE" manifest.json > build/vs-only/manifest.json
+          pnpm exec tsx scripts/checkVsOnlySnapshot.ts build/vs-only/manifest.json
       # Report only, for the cutover: each staged file the pinned snapshot holds otherwise or not at all.
       - name: Compare with the pinned snapshot
         run: |
