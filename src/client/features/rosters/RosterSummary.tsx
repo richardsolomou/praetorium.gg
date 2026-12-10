@@ -149,6 +149,17 @@ export function RosterSummary({
        * the card's width below them; a wider screen dissolves this box so the total and the name take their grid columns.
        */}
       <span className={SUMMARY_HEAD}>
+        {/*
+         * The name comes first, as a reader of the row hears it, so what it wraps around is an empty float as wide as a
+         * phone's total, which the total itself then covers.
+         */}
+        <span aria-hidden className="float-right ml-2 h-6 w-24 sm:hidden" />
+        {faction ? (
+          <FactionMark faction={faction} className="mr-2 inline-block size-6 align-[-0.3rem] sm:hidden" />
+        ) : factionLoading ? (
+          <Skeleton className="mr-2 inline-block size-6 align-middle sm:hidden" />
+        ) : null}
+        <span className={SUMMARY_TITLE}>{rosterTitle(roster, faction, label)}</span>
         <RosterStanding
           roster={roster}
           points={points}
@@ -157,14 +168,8 @@ export function RosterSummary({
           visibilityInDetails
           showVisibility={!showLegality}
           legal={showLegality && points != null && !problem}
-          className={`float-right ml-3 font-normal sm:float-none sm:col-start-3 sm:row-start-1 sm:ml-auto sm:self-center ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}
+          className={`absolute top-0 right-0 font-normal sm:static sm:col-start-3 sm:row-start-1 sm:self-center ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}
         />
-        {faction ? (
-          <FactionMark faction={faction} className="mr-2 inline-block size-6 align-[-0.3rem] sm:hidden" />
-        ) : factionLoading ? (
-          <Skeleton className="mr-2 inline-block size-6 align-middle sm:hidden" />
-        ) : null}
-        <span className={SUMMARY_TITLE}>{rosterTitle(roster, faction, label)}</span>
       </span>
       <span data-slot="roster-chips" className={SUMMARY_CHIPS}>
         {faction || detachments.length ? (
@@ -201,7 +206,8 @@ export function RosterSummary({
 
 const SUMMARY_GRID = 'grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 text-left'
 const SUMMARY_MARK = 'flex size-7 items-center justify-center sm:size-9 sm:self-center'
-const SUMMARY_HEAD = 'col-span-3 col-start-1 row-start-1 block min-w-0 text-base leading-tight font-bold break-words text-bone sm:contents'
+const SUMMARY_HEAD =
+  'relative col-span-3 col-start-1 row-start-1 block min-w-0 text-base leading-tight font-bold break-words text-bone sm:contents'
 const SUMMARY_TITLE = 'sm:col-start-2 sm:row-start-1 sm:min-w-0 sm:self-center sm:truncate'
 const SUMMARY_CHIPS =
   'col-span-3 col-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim sm:col-span-1 sm:col-start-2'
