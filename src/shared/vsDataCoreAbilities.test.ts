@@ -25,6 +25,13 @@ describe('withVsCoreValues', () => {
     expect(valued.map((ability) => ability.core)).toEqual(typed)
   })
 
+  it('keeps a name that already prints the typed value, and still holds the typed ability', () => {
+    const typed: CoreAbility[] = [{ ability: 'feel-no-pain', threshold: 5 }]
+    const valued = withVsCoreValues([core('Feel No Pain 5+')], typed)
+    expect(names(valued)).toEqual(['Feel No Pain 5+'])
+    expect(valued[0]?.core).toEqual(typed[0])
+  })
+
   it('adds a Feel No Pain VS Data gives the whole unit where the sheet prints none, with its typed roll', () => {
     const typed: CoreAbility[] = [{ ability: 'deep-strike' }, { ability: 'feel-no-pain', threshold: 5 }]
     const valued = withVsCoreValues([core('Deep Strike')], typed)
