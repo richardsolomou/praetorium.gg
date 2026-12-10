@@ -129,7 +129,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
       }
       case 'tournament': {
         const list = tournamentLists.get(target.id)
-        return tournament && list && tournamentDiscoveryPage([list], factions, { ...tournament, before: null }).lists.length
+        return tournament && list && tournamentDiscoveryPage([list], indexed, { ...tournament, before: null }).lists.length
           ? { source: 'tournament' as const, list }
           : null
       }
