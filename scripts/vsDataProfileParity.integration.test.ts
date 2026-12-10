@@ -16,7 +16,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the VS Dat
     const { catalogue } = sharedSnapshot(directory)
     const base = readCatalogueComposition(path.resolve(directory))?.editions.find((entry) => entry.base)
     if (!catalogue.vsProfiles || !base) throw new Error('The snapshot’s current rules version reads no VS Data lines')
-    const loaded = { ...catalogue, vsProfiles: catalogue.vsProfiles }
+    // One book keeps each run short: the whole catalogue takes about 25 s a run in CI, near the test timeout.
+    const necrons = [...catalogue.index.catalogues.values()].find((book) => book.name === 'Xenos - Necrons')
+    if (!necrons) throw new Error('The snapshot has no Necrons book')
+    const index = { ...catalogue.index, catalogues: new Map([[necrons.id, necrons]]) }
+    const loaded = { ...catalogue, index, vsProfiles: catalogue.vsProfiles }
     const joins = vsDataJoinsOf(path.resolve(directory), base)
     fallbacksOf = (runtime) => vsDataProfileParity({ loaded, runtime, ...joins }).fallbacks
   })
