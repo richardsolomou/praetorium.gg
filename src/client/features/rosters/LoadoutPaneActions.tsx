@@ -10,6 +10,7 @@ import type { useRosterEdits } from './useRosterEdits'
 import type { useRosterPrice } from './useRosterPrice'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
 import { BaseSizes, type PickBases } from './builder/BaseSizes'
+import { ModelPhotosLink } from '../../components/ModelPhotosLink'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -121,7 +122,7 @@ function UnitCost({ points }: { points: number }) {
   )
 }
 
-/** What the loadout pane offers about the unit rather than its loadout, beside its name: simulate it, or open its datasheet. */
+/** What the loadout pane offers about the unit rather than its loadout, beside its name: simulate it, see its models, or open its datasheet. */
 export function LoadoutPaneTools({
   frozen,
   preview,
@@ -130,6 +131,7 @@ export function LoadoutPaneTools({
   onCombat,
   showReference,
   referenceRoute,
+  unitName,
   extra,
 }: {
   frozen: boolean
@@ -139,6 +141,8 @@ export function LoadoutPaneTools({
   onCombat: (pickIndex: number) => void
   showReference: boolean
   referenceRoute: Datasheet['referenceRoute'] | undefined | null
+  /** The inspected unit's name, for its model photos. */
+  unitName?: string
   /** A tool about how the pane draws the unit, first among them. */
   extra?: ReactNode
 }) {
@@ -165,6 +169,7 @@ export function LoadoutPaneTools({
           </TooltipContent>
         </Tooltip>
       ) : null}
+      {showReference && unitName ? <ModelPhotosLink name={unitName} compact /> : null}
       {showReference && referenceRoute !== null ? (
         referenceRoute ? (
           <FullDatasheetLink route={referenceRoute} />
