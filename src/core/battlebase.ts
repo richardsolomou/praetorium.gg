@@ -40,7 +40,8 @@ export function isPraetoriumFamilyText(text: string) {
     // A compact layout's title is its "+++" rule, which names no points.
     /^.* \(\d[\d,]* Points\)$/.test(title) &&
     !lines.slice(footer + 1).some((line) => /^(?:Ruleset|Codex):/.test(line)) &&
-    !lines.some((line) => /^ {4}•/.test(line))
+    // Warmind's layout titles a list by its bare name, which can itself end in points, so its "─" rule tells it apart.
+    !lines.some((line) => /^ {4}•|^─/.test(line))
   )
 }
 /** The headings Praetorium writes its units under; the army's setup is everything above the first. */
