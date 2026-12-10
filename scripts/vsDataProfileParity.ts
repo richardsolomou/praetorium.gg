@@ -59,6 +59,9 @@ for (const entry of composition.editions) {
   const seen = new Set<string>()
   /** What still reads the catalogue's, by book: a datasheet, one of its profiles, its base size or its transport capacity. */
   const fallbacks: { book: string; datasheet: string; vsUnit: string | null; profile?: string; type?: string; reason: string }[] = []
+  // Only a rules version whose datasheets read VS Data's lines at runtime has a fallback list: on any other, such as a
+  // retired one, every datasheet reads the catalogue's, whatever the forced index above joins.
+  const listsFallbacks = Boolean(read?.vsProfiles)
   // Attachment pairs: who each datasheet may join, as the catalogue reads it and as VS Data's attachment records say.
   const construction = vsDataDefinitions(
     vsDataConstructionSchema.parse(
@@ -85,6 +88,7 @@ for (const entry of composition.editions) {
       if (first) counts.datasheets++
       const vsUnit = inBook(vsUnitOf, catalogue.id, entryId)
       const fallback = (reason: string, profile?: { name: string; type: string }) =>
+        listsFallbacks &&
         fallbacks.push({
           book: catalogue.name,
           datasheet: sheet.name,
@@ -213,7 +217,7 @@ for (const entry of composition.editions) {
     byCharacteristic,
     unjoined: [...unjoined].toSorted(),
     unmatched,
-    fallbacks,
+    fallbacks: listsFallbacks ? fallbacks : null,
     differences,
     attachments,
     attachmentDifferences,
@@ -224,7 +228,10 @@ for (const entry of composition.editions) {
     const kind = row.reason.slice(0, row.reason.indexOf(':'))
     reasons[kind] = (reasons[kind] ?? 0) + 1
   }
-  console.log(`${entry.edition.id} fallbacks:`, JSON.stringify(reasons))
+  console.log(
+    `${entry.edition.id} fallbacks:`,
+    listsFallbacks ? JSON.stringify(reasons) : 'none listed: its datasheets read no VS Data lines',
+  )
   if (values.list) for (const difference of differences) console.log('  ', Object.values(difference).join(' | '))
 }
 
