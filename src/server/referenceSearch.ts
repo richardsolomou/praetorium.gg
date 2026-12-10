@@ -18,6 +18,8 @@ export const REFERENCE_RESULT_MAX = 25
 export const REFERENCE_FILTER_MAX_LENGTH = 160
 /** Moves with how reference search ranks, so a cached answer revalidates when the ranking changes but the data does not. */
 export const REFERENCE_RANKING_VERSION = 'section-summary-phrases-1'
+/** The fewest words a query needs before a section's summary may match it, which is a phrase rather than a term. */
+const SUMMARY_PHRASE_MIN_WORDS = 3
 const EXCERPT_MAX_LENGTH = 320
 /** An excerpt cut from inside a section carries an ellipsis at each end. */
 export const REFERENCE_EXCERPT_MAX_LENGTH = EXCERPT_MAX_LENGTH + 2
@@ -41,8 +43,9 @@ type IndexedSection = {
   text: string
   textWords: string[]
   /**
-   * What the section's VS Data summary says, by its record's id. It ranks a section only where it holds the whole query:
-   * its words alone would match nearly every query a summary's common words touch and crowd out the rules it names.
+   * What the section's VS Data summary says, by its record's id. It ranks a section only where it holds a whole query of
+   * SUMMARY_PHRASE_MIN_WORDS words or more: a rule's name or a word or two appear in thousands of summaries, and would
+   * crowd out the rules they name.
    */
   summary: string
   searchableWords: string[]
@@ -261,7 +264,7 @@ export function indexFor(corpus: ReferenceCorpus) {
 function bestSection(document: IndexedDocument, query: string, tokens: readonly string[]) {
   const candidates = document.sections.flatMap((indexed) => {
     const { section, id, idWords, heading, headingWords, text, textWords, summary, searchableWords } = indexed
-    const summarised = summary.includes(query)
+    const summarised = tokens.length >= SUMMARY_PHRASE_MIN_WORDS && summary.includes(query)
     if (!summarised && !tokens.every((token) => searchableWords.some((candidate) => wordMatches(candidate, token)))) return []
     let score = 0
     if (document.id === query) score += 30_000 + (section.url === document.document.url ? 5_000 : 0)
