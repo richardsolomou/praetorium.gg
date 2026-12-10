@@ -724,12 +724,12 @@ describe('abilityRecordFacts', () => {
       case: 'its own VS Data id, over any record its profile is',
       ability: { id: 'ambitious', vsDataId: 'host.own' },
       sheet: 'warrior',
-      extra: 1,
+      held: 'ability:host.own',
     },
-    { case: 'the record its profile is on this datasheet', ability: { id: 'ambitious' }, sheet: 'warrior', extra: 2 },
-    { case: 'the record its profile is elsewhere', ability: { id: 'ambitious' }, sheet: 'scout', extra: 3 },
-    { case: 'no record where this datasheet holds none', ability: { id: 'ambitious' }, sheet: 'guard', extra: undefined },
-  ])('reads $case', ({ ability, sheet, extra }) =>
-    expect(abilityRecordFacts(loaded, ability, sheet)?.battleChoiceAllowances?.[0]?.extra).toBe(extra),
+    { case: 'the record its profile is on this datasheet', ability: { id: 'ambitious' }, sheet: 'warrior', held: 'ability:host.sheet' },
+    { case: 'the record its profile is elsewhere', ability: { id: 'ambitious' }, sheet: 'scout', held: 'ability:host.alias' },
+    { case: 'no record where this datasheet holds none', ability: { id: 'ambitious' }, sheet: 'guard', held: undefined },
+  ] as const)('reads $case', ({ ability, sheet, held }) =>
+    expect(abilityRecordFacts(loaded, ability, sheet)).toBe(held && loaded.vsRoster.facts[held]),
   )
 })

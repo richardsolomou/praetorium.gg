@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import type { CombatantSnapshot } from '../core/combatMatchup'
-import { factsKey, type TextFacts } from '../core/textFacts'
+import { factsKey, type TextFactsByKey } from '../core/textFacts'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
 import { bookWithFacts, categories, fixtureToken } from '../server/catalogue.fixtures'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -110,8 +110,10 @@ describe("a unit's movement by its abilities' VS Data records", () => {
   )
   // A fixed Advance is read from the words alone, as the catalogue index keeps it beside VS Data's facts.
   const key = factsKey(fixtureToken(swift))
-  const textFacts = new Map<string, TextFacts>(worded.index.textFacts ?? [])
-  textFacts.set(key, { ...textFacts.get(key), fixedAdvance: { inches: 6, of: 'unit' } })
+  const textFacts: TextFactsByKey = {
+    get: (at) =>
+      at === key ? { ...worded.index.textFacts?.get(key), fixedAdvance: { inches: 6, of: 'unit' } } : worded.index.textFacts?.get(at),
+  }
   const vsRoster = vsRosterData(
     { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
     { books: {}, detachments: {}, units: {}, enhancements: {} },
