@@ -12,7 +12,8 @@ import { deploymentsQuery } from '../../queries'
 import { FactionMark } from '../../components/FactionMark'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RatingChange } from '../../components/RatingChange'
-import { DispositionChip, useDispositionNames } from '../battle/setup/chrome'
+import { dispositionPill } from '../../components/rosterSetup'
+import { useDispositionNames } from '../battle/setup/chrome'
 import type { Battle } from './battle'
 
 /** How long a game in progress goes untouched before its card calls it unfinished rather than live. */
@@ -78,8 +79,8 @@ export function readerSides(battle: Battle, viewerId?: string) {
 
 /**
  * One battle as a card: each side's players and armies facing the other across the score, the faction emblems faint
- * behind them, and under each army its detachments and the force disposition it plays. A footer says what it was played
- * for, when, at what size and on which battlefield.
+ * behind them, and under each side its armies with their detachments, the last ending in the side's force disposition.
+ * A footer says what it was played for, when, at what size and on which battlefield.
  *
  * A battle the viewer sat in reads from their side, and once finished says how it went for them before how it ended.
  *
@@ -141,7 +142,7 @@ export function BattleCard({
             "@md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:items-start @md:gap-y-0 @md:[grid-template-areas:'a_mid_b'] @lg:gap-x-3",
           )}
         >
-          <Side side={ours} viewerId={viewerId} colours={colours?.players} compact={compact} className="[grid-area:a]" />
+          <Side side={ours} viewerId={viewerId} colours={colours?.players} className="[grid-area:a]" />
           <span
             className={cn(
               'contents @md:flex @md:flex-col @md:items-center @md:gap-0.5 @md:self-center @md:[grid-area:mid]',
@@ -185,7 +186,7 @@ export function BattleCard({
               ) : null}
             </span>
           </span>
-          <Side side={theirs} viewerId={viewerId} colours={colours?.players} compact={compact} mirrored className="[grid-area:b]" />
+          <Side side={theirs} viewerId={viewerId} colours={colours?.players} mirrored className="[grid-area:b]" />
         </span>
         {compact ? null : (
           /*
@@ -287,13 +288,12 @@ export function Status({
 
 /**
  * One side of a card: its players behind their avatars, with the rating the game moved and which is the reader, then
- * each army behind its faction's mark with its detachments, and the force disposition the side plays as its tag.
+ * each army behind its faction's mark with its detachments, the last ending in the side's force disposition.
  */
 function Side({
   side,
   viewerId,
   colours,
-  compact,
   mirrored = false,
   className,
 }: {
@@ -301,7 +301,6 @@ function Side({
   viewerId?: string
   /** Each seated player's colour, as the battle page paints it; none while a side is still open. */
   colours?: ReadonlyMap<string, SideColour>
-  compact: boolean
   mirrored?: boolean
   className: string
 }) {
@@ -344,23 +343,18 @@ function Side({
           {viewerId && id === viewerId ? <span className="shrink-0 text-3xs tracking-[0.1em] text-faint uppercase">You</span> : null}
         </span>
       ))}
-      {/*
-       * Narrow, a side with one army ends its line with the disposition's tag, so a stacked card stays short; the army
-       * gives way first. From @md the wrapper is `contents` and the tag sits on its own line under the army.
-       */}
-      <span className={cn('flex min-w-0 flex-col gap-0.5', armies.length === 1 && 'flex-row items-center gap-2', '@md:contents')}>
-        {armies.map(({ text, faction, listed }) => (
-          <span key={text} className={cn(line, 'text-xs @lg:text-[0.8125rem]', listed ? 'text-dim' : 'text-faint')}>
-            {faction ? <FactionMark faction={faction} className="size-3.5" /> : null}
-            <span className="truncate">{text}</span>
-          </span>
-        ))}
-        {/* The disposition's own tag, in the colour it wears wherever it is chosen. */}
-        <DispositionChip
-          disposition={disposition}
-          className={cn('w-fit shrink-0 whitespace-nowrap', compact ? '@md:mt-px' : '@md:mt-0.5', armies.length > 1 && 'mt-0.5')}
-        />
-      </span>
+      {armies.map(({ text, faction, listed }, index) => (
+        <span key={text} className={cn(line, 'text-xs @lg:text-[0.8125rem]', listed ? 'text-dim' : 'text-faint')}>
+          {faction ? <FactionMark faction={faction} className="size-3.5" /> : null}
+          <span className="truncate">{text}</span>
+          {/* The side's disposition ends its last army line, so it takes no row of its own; the army gives way first. */}
+          {disposition && index === armies.length - 1 ? (
+            <span data-disposition={disposition.id} className={dispositionPill(disposition.id)}>
+              {disposition.name}
+            </span>
+          ) : null}
+        </span>
+      ))}
     </span>
   )
 }
