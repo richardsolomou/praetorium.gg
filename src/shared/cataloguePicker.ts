@@ -197,12 +197,12 @@ export function detachmentsUnlocking(
     { catalogueId, detachmentIds: taken.ids },
     { entryId, name: entry.name ?? '' },
   )
-  if (offering !== undefined)
-    return offering
-      ? (loaded.detachments.get(catalogueId)?.options ?? []).flatMap((option) =>
-          offering.includes(loaded.vsRoster?.detachments[option.id] ?? '') ? [option.name] : [],
-        )
-      : null
+  if (offering)
+    return (loaded.detachments.get(catalogueId)?.options ?? []).flatMap((option) =>
+      offering.includes(loaded.vsRoster?.detachments[option.id] ?? '') ? [option.name] : [],
+    )
+  // An ally entry that names no Detachment leaves the lock to the catalogue's rules, which agree with VS Data's records
+  // wherever both name one. A download from before VS Data named Deathwatch Support keeps its lock that way.
   const options = { primaryCatalogueId: catalogueId, mustering: true }
   const roster = taken.selections
   if (!hiddenByRules(entry, loaded.index, { ...options, roster })) return null

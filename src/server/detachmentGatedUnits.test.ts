@@ -133,9 +133,10 @@ it('locks a unit behind the Detachment VS Data allies it under, in the picker an
   ])
 })
 
-it('offers a unit VS Data allies under any Detachment, as its checker takes it, whatever the catalogue hides', () => {
-  const offered = { offered: true, locks: [] }
-  expect(verdicts(withVsData([{ units: ['watch.veteran'] }]), ['gladius'])).toEqual([offered, offered])
+it('keeps the catalogue’s lock where VS Data’s ally entry names no Detachment, as a download from before Deathwatch Support was named does', () => {
+  const reads = withVsData([{ units: ['watch.veteran'] }])
+  expect(verdicts(reads, ['gladius']).map(({ offered }) => offered)).toEqual([false, false])
+  expect(verdicts(reads, ['support']).map(({ offered }) => offered)).toEqual([true, true])
 })
 
 it('reports a unit held without the detachment that unlocks it', () => {
