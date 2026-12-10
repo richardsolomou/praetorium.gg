@@ -390,14 +390,20 @@ describe('the enhancements an army may hold', () => {
       },
       loaded,
       rulesWithout,
-    )?.errors.map((error) => error.message)
+    )?.errors
+  // The builder shows it as "Enhancements: allow at most …", the army's and no unit's.
+  const overCap = (allowed: number, held: number) => ({
+    entryId: 'enhancements',
+    entryName: 'Enhancements',
+    message: `allow at most ${allowed} in an army, has ${held}`,
+  })
 
   it('is two in an Incursion army', () => {
-    expect([errorsFor(2, 1_000), errorsFor(3, 1_000)]).toEqual([[], ['allow at most 2 in an army, has 3']])
+    expect([errorsFor(2, 1_000), errorsFor(3, 1_000)]).toEqual([[], [overCap(2, 3)]])
   })
 
   it('is four in a Strike Force army', () => {
-    expect([errorsFor(4, 2_000), errorsFor(5, 2_000)]).toEqual([[], ['allow at most 4 in an army, has 5']])
+    expect([errorsFor(4, 2_000), errorsFor(5, 2_000)]).toEqual([[], [overCap(4, 5)]])
   })
 
   // The army limit's errors and King of the Colosseum's own Enhancement rule, whatever else either raises.
@@ -1518,11 +1524,17 @@ describe('catalogue-backed deployment rules', () => {
     })
   const flyboyzRules = (
     enhancements: { name: string; points: number; description: string; eligibility: { anyOf: string[][]; excluded: string[] } }[] = [],
+    upgrades: typeof enhancements = [],
   ) =>
     ({
       factionKeys: new Map([['orks', 'orks']]),
       detachmentReferences: new Map([
-        ['orks', new Map([['flyboyz', { enhancements: enhancements.length, upgrades: 0, stratagems: 0, points: 1, dispositions: [] }]])],
+        [
+          'orks',
+          new Map([
+            ['flyboyz', { enhancements: enhancements.length, upgrades: upgrades.length, stratagems: 0, points: 1, dispositions: [] }],
+          ]),
+        ],
       ]),
       detachmentDetails: new Map([
         [
@@ -1543,7 +1555,7 @@ describe('catalogue-backed deployment rules', () => {
                   },
                 ],
                 enhancements,
-                upgrades: [],
+                upgrades,
                 stratagems: [],
               },
             ],
@@ -2159,6 +2171,48 @@ describe('catalogue-backed deployment rules', () => {
 
     it('allows one enhancement in each of two units', () => {
       expect(errorsWith(undefined)).toEqual([])
+    })
+
+    it('counts an upgrade as an enhancement in the same attached unit', () => {
+      const withUpgrade = detachmentBook(character('warboss', 'Warboss'), {
+        id: 'nob',
+        name: 'Nob',
+        type: 'unit',
+        costs: pointsCost(40),
+        selectionEntryGroups: [
+          {
+            id: 'upgrades',
+            name: 'Flyboyz Upgrades',
+            constraints: [{ id: 'nob-upgrades-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
+            selectionEntries: [{ id: 'rokkit', name: 'Rokkit Pack', type: 'upgrade', costs: pointsCost(10) }],
+          },
+        ],
+      })
+      const [master, rokkit] = ['Master of Manoeuvre', 'Rokkit Pack'].map((name) => ({
+        name,
+        points: 10,
+        description: 'Test',
+        eligibility: { anyOf: [[]], excluded: [] },
+      }))
+      const price = calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: ['flyboyz'],
+          disposition: null,
+          waivedRules: ['warlord'],
+          limit: 2_000,
+          units: [
+            { entryId: 'nob', choices: { upgrades: 'rokkit' } },
+            { entryId: 'warboss', choices: { enhancements: 'master' }, attachedTo: 0 },
+          ],
+        },
+        withUpgrade,
+        flyboyzRules([master!], [rokkit!]),
+      )
+      expect([price?.units[0]?.upgrades, price?.errors.filter((error) => /enhancement/.test(error.message))]).toEqual([
+        ['Rokkit Pack'],
+        [{ entryId: 'nob', entryName: 'Nob', message: 'has 2 enhancements, but a unit, attached or not, can have only one' }],
+      ])
     })
   })
 
