@@ -6,7 +6,7 @@ const books = vi.hoisted(() => {
   // Dark Angels as the index advertises them: under each rules version's ID, never the base edition's bare book ID, which
   // a list moved off a retired rules version keeps.
   const darkAngels = '470a-6daa-9014-12df'
-  const current = { id: 'mfm-1-7', name: 'MFM 1.7', status: 'current' as const }
+  const current = { id: 'mfm-1-7', name: 'MFM 1.7', status: 'released' as const }
   const retired = { id: 'mfm-1-6', name: 'MFM 1.6', status: 'retired' as const }
   return {
     darkAngels,
