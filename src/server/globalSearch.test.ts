@@ -249,6 +249,37 @@ describe('global datasheet search', () => {
     // A core ability it shows as a core rule's chip says nothing of the unit.
     expect(await datasheets('set up in reserves')).toEqual([])
   })
+  it("reads a core ability from the unit's own VS Data record before the core rule VS Data types it under", async () => {
+    // The Overlord's Leader is keyed to its own record, which names whom it joins; VS Data types Leader for it too.
+    const catalogue = withVsData(
+      shelfOf({
+        name: 'Necrons',
+        selectionEntries: [
+          {
+            id: 'overlord',
+            name: 'Overlord',
+            type: 'model',
+            costs: points(60),
+            profiles: [ability('overlord-leader', 'Leader', fixtureToken('Printed words of the Overlord Leader.'))],
+          },
+        ],
+      }),
+      { overlord: { id: 'necrons.overlord', name: 'Overlord', coreAbilities: [{ ability: 'leader' }] } },
+      { 'overlord-leader': 'necrons.overlord.leader' },
+    )
+    const summaries = releaseOf(
+      { abilities: { 'necrons.overlord.leader': summary('This model can be attached to Lychguard.') } },
+      {},
+      { 'core-ability:leader': summary('At Muster Armies, this unit can pick a Bodyguard unit to attach to.') },
+    )
+    const index = compiledGlobalSearchIndex(catalogue, null, summaries)
+    const datasheets = async (query: string) =>
+      (await searchEverything(query, { catalogue: null, catalogueIndex: index, rules: null, own: async () => null }))
+        .filter((result) => result.group === 'Datasheets')
+        .map(({ label }) => label)
+    expect(await datasheets('attached to lychguard')).toEqual(['Overlord'])
+    expect(await datasheets('bodyguard unit to attach')).toEqual([])
+  })
   it('reads no effect from an ability VS Data has no summary for, whatever its source prints', async () => {
     const catalogue = shelfOf({
       name: 'Necrons',
