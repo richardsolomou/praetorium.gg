@@ -182,7 +182,7 @@ it('freezes a Detachment rule’s CP gain on an event by its ID, which its side 
 describe('an ability a bought Detachment rule gives some models', () => {
   const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   // As Cold Fervour gives NEKROSOR AMMENTAR models Strategic Commander, the shared record whose CP it gains.
-  const legion = (grant: Record<string, unknown>) => {
+  const legion = (grant: Record<string, unknown>, shared: Record<string, string[]> = {}) => {
     const { facts, records } = compacted([
       rule('host.legion.fervour', 'Cold Fervour', { grants: { abilities: [grant] } }),
       rule('shared.strategic-commander', 'Strategic Commander', {
@@ -224,12 +224,16 @@ describe('an ability a bought Detachment rule gives some models', () => {
               detachment: { 'host.legion': definition('Legion', { faction: 'host', rules: ['host.legion.fervour'] }) },
             },
           },
-          { books: { cat: 'host' }, detachments: { legion: 'host.legion' }, units: {}, enhancements: {} },
+          { books: { cat: 'host' }, detachments: { legion: 'host.legion' }, units: { warrior: 'host.warrior' }, enhancements: {} },
           null,
           () => undefined,
         ),
         facts,
-        abilities: { records, names: { 'host.legion.fervour': 'Cold Fervour', 'shared.strategic-commander': 'Strategic Commander' } },
+        abilities: {
+          records,
+          names: { 'host.legion.fervour': 'Cold Fervour', 'shared.strategic-commander': 'Strategic Commander' },
+          shared,
+        },
       },
     }
   }
@@ -272,4 +276,11 @@ describe('an ability a bought Detachment rule gives some models', () => {
 
   it('freezes none where the grant holds only under a further condition', () =>
     expect(gainsOf(legion({ ...grant, conditional: true }))).toEqual([undefined, undefined]))
+
+  // As Imotekh holds Strategic Commander as his own faction ability: VS Data names his unit in the shared record alone.
+  it('freezes a shared record’s CP gain onto a unit VS Data names in it, which its datasheet holds by no alias', () =>
+    expect(gainsOf(legion({ ...grant, conditional: true }, { 'host.warrior': ['shared.strategic-commander'] }))).toEqual([
+      undefined,
+      [{ ability: 'Strategic Commander', timing: { moment: 'phase-start', phase: 'command', turn: 'your-turn' }, condition: 'warlord' }],
+    ]))
 })
