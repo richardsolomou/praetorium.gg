@@ -1,18 +1,22 @@
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
-import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import { builtDetachments } from '../src/core/battle'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
 import { currentBattleDetachmentIds } from '../src/core/retiredCatalogueIds'
 import { commandSchema, frozenArmyRulesSchema } from '../src/core/commands'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
+import { loadCatalogueHistory } from '../src/server/catalogueHistory'
+import { catalogueRevision } from '../src/server/catalogueIndex'
+import { catalogueLock } from '../src/server/catalogueSnapshot'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { callProduct } from '../src/server/product/dispatch'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../src/shared/battleDetachmentData'
 import { fieldedArmyVersion, frozenArmyRules } from '../src/shared/frozenArmyRules'
 import { completeSteps } from '../src/shared/steps'
-import { replacedRulesVersionIn } from './lib/battleFreeze'
+import { compositionBase, replacedRulesVersionIn, servedRevisionsIn } from './lib/battleFreeze'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { eq } from 'drizzle-orm'
 import { connect, databaseUrl } from '../src/db/database'
@@ -22,19 +26,17 @@ import { battles, commands } from '../src/db/schema'
  * Freezes onto every army a battle fielded on a retired rules version what the battle reads of that version, so it
  * opens as played once the version's catalogue is gone. Run it on the last snapshot that still holds those versions;
  * an army already frozen is left alone, so it can run again. Prints counts per rules version only, and exits non-zero
- * while any army is on a rules version the snapshot doesn't know or lacks its catalogue.
+ * while any army is on a rules version the snapshot doesn't know or lacks its catalogue, or on a plain book ID priced on
+ * a catalogue revision it can't place.
  *
- * Each `--retired-revision` adds a catalogue revision the replaced version was served on that no army or sealed list
- * recorded before the new base's release: one an old server first served after it, while the deploy ran. Without it, an
- * army fielded on that revision on a plain book ID reads as the new base and stays unfrozen.
+ * Run it from a full checkout of the main-line commit production deploys, on production's live catalogue archive: an army
+ * on a plain book ID is dated by its catalogue revision, which each pin in that history records with the base it served,
+ * and which the archive's history ties to its pin for each refresh since (`servedRevisionsIn`).
  *
- *   DATABASE_URL=… pnpm exec tsx scripts/freezeBattleRules.ts [--retired-revision <revision>]… <catalogue directory>
+ *   DATABASE_URL=… pnpm exec tsx scripts/freezeBattleRules.ts <catalogue directory>
  */
-const { values, positionals } = parseArgs({ options: { 'retired-revision': { type: 'string', multiple: true } }, allowPositionals: true })
-const [directory] = positionals
-if (positionals.length !== 1 || !directory)
-  throw new Error('Usage: DATABASE_URL=… freezeBattleRules.ts [--retired-revision <revision>]… <catalogue directory>')
-const lateRevisions = values['retired-revision'] ?? []
+const [directory] = process.argv.slice(2)
+if (process.argv.length !== 3 || !directory) throw new Error('Usage: DATABASE_URL=… freezeBattleRules.ts <catalogue directory>')
 const database = connect(databaseUrl())
 
 const composition = readCatalogueComposition(path.resolve(directory))
@@ -44,9 +46,28 @@ const editionStatus = new Map(
   composition.editions.map(({ edition }) => [edition.id, edition.status === 'retired' && !edition.default ? 'retired' : 'served'] as const),
 )
 const defaultEdition = composition.editions.find(({ edition }) => edition.default)?.edition.id ?? 'current'
-// The version the base replaced, which an army on a plain book ID played if fielded before the base, or priced on it.
-const recorded = await replacedRulesVersionIn(database, composition.editions)
-if (lateRevisions.length && !recorded) throw new Error('--retired-revision needs a base that replaced a retired version')
+// The version the base replaced, and the revisions a server recorded before the release, a fallback for one no pin records.
+const replaced = await replacedRulesVersionIn(database, composition.editions)
+// Each pin's revision with the base it served, so an army on a plain book ID is dated by the catalogue it was priced on.
+const root = path.join(import.meta.dirname, '..')
+const checkoutBase = compositionBase(JSON.parse(fs.readFileSync(path.join(root, 'catalogue/composition.json'), 'utf8')))
+const directoryBase = composition.editions.find(({ base }) => base)?.edition.id ?? null
+// A base the snapshot doesn't hold reads as older than the one replaced, so a checkout ahead of the snapshot would misdate.
+if (checkoutBase !== directoryBase)
+  throw new Error(`The checkout's base is ${checkoutBase ?? 'unnamed'}, the catalogue directory's ${directoryBase ?? 'unnamed'}`)
+// A branch's first-parent line skips the pins main merged in, so run only on a commit of main's own first-parent line.
+const gitLines = (...args: string[]) =>
+  execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 << 20 })
+    .split('\n')
+    .filter(Boolean)
+if (!gitLines('rev-list', '--first-parent', 'origin/main').includes(gitLines('rev-parse', 'HEAD')[0] ?? ''))
+  throw new Error("Run the freeze from a commit on origin/main's first-parent line: fetch it, then check out the deployed commit")
+// A live catalogue's history holds the revisions it served before this one; an unchanged refresh records none.
+const history = loadCatalogueHistory(path.resolve(directory)) ?? []
+const served = servedRevisionsIn(
+  root,
+  history.map(({ revisions }) => revisions),
+)
 type Counts = { frozen: number; plainFrozen: number; alreadyFrozen: number; unresolved: number; current: number }
 const byEdition = new Map<string, Counts>()
 const count = (edition: string, key: keyof Counts) => {
@@ -55,12 +76,16 @@ const count = (edition: string, key: keyof Counts) => {
   byEdition.set(edition, counts)
 }
 const totals = { battles: 0, stratagems: 0, summarized: 0 }
+// The catalogue revisions of armies on a plain book ID that neither a pin nor a server-timed record places.
+const unplaced = new Set<string>()
 // The loaders alone, not the app, whose start sends reminders and notices from whatever database it is pointed at.
 const snapshot = loadSnapshot(path.resolve(directory))
-// The snapshot's own revision is the new base's, so naming it would freeze every army on a plain book ID.
-if (lateRevisions.includes(snapshot.catalogue.index.revision))
-  throw new Error(`--retired-revision ${snapshot.catalogue.index.revision} is the revision this snapshot serves`)
-const replaced = recorded && { ...recorded, revisions: new Set([...recorded.revisions, ...lateRevisions]) }
+// A directory built from no pin, such as a live catalogue, adds its own revision.
+const directoryRevision = snapshot.catalogue.index.revision
+if (!served.has(directoryRevision)) served.set(directoryRevision, directoryBase)
+console.log(
+  `catalogue directory ${path.resolve(directory)}: revision ${directoryRevision}, ${directoryRevision === catalogueRevision(catalogueLock.revisions) ? "this checkout's pin" : "not this checkout's pin"}; ${history.length} history entries; ${served.size} revisions placed`,
+)
 const editions = catalogueEditionLoaders(
   path.resolve(directory),
   () => snapshot.catalogue,
@@ -70,20 +95,17 @@ const editions = catalogueEditionLoaders(
 const lastingSummaries = completeSteps(vsDataSummariesSteps(path.resolve(directory), []))?.unitsIn(null).abilities ?? {}
 for (const { id } of await database.select({ id: battles.id }).from(battles)) {
   let froze = false
-  const log = await database
-    .select({ seq: commands.seq, at: commands.at, body: commands.body })
-    .from(commands)
-    .where(eq(commands.battleId, id))
-  for (const { seq, at: storedAt, body } of log) {
-    const at = Number(storedAt)
+  const log = await database.select({ seq: commands.seq, body: commands.body }).from(commands).where(eq(commands.battleId, id))
+  for (const { seq, body } of log) {
     const parsed = commandSchema.safeParse(JSON.parse(body))
     if (!parsed.success || parsed.data.kind !== 'attach-roster') continue
     const { built, frozenRules } = parsed.data.roster
     if (!built) continue
-    const version = fieldedArmyVersion(built, at, editionStatus, replaced)
+    const version = fieldedArmyVersion(built, editionStatus, replaced, served)
     if (version.kind !== 'retired') {
-      const named = catalogueEditionId(built.catalogueId) ?? defaultEdition
-      count(named, version.kind === 'current' ? 'current' : 'unresolved')
+      const named = catalogueEditionId(built.catalogueId)
+      if (version.kind === 'unknown' && !named) unplaced.add(built.revision)
+      count(named ?? defaultEdition, version.kind === 'current' ? 'current' : 'unresolved')
       continue
     }
     const fielded = version.catalogueId
@@ -120,6 +142,7 @@ for (const [edition, counts] of [...byEdition].sort(([left], [right]) => left.lo
 console.log(
   `${totals.battles} battles on a retired rules version; ${totals.summarized} of ${totals.stratagems} newly frozen Stratagems keep a summary after the drop`,
 )
+for (const revision of [...unplaced].sort()) console.log(`unplaced catalogue revision: ${revision}`)
 // An army left unfrozen loses its rules when its version leaves, so the run fails rather than letting the drop go ahead.
 if ([...byEdition.values()].some((counts) => counts.unresolved > 0)) process.exitCode = 1
 await database.$client.end({ timeout: 5 })
