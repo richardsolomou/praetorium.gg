@@ -33,13 +33,6 @@ export const OUTLINE_TAG = 'shrink-0 rounded-sm border px-1.5 text-2xs leading-5
 /** A force disposition as a small caps tag in its own colour, the same colour it wears wherever it is chosen. */
 export const dispositionTag = (id: string) => `${OUTLINE_TAG} ${dispositionTone(id)}`
 
-/** A force disposition as a soft pill in its colour, for a line with no room for the outlined tag, such as a battle card's. */
-export const dispositionPill = (id: string) =>
-  `shrink-0 rounded-sm bg-current/12 px-1 text-3xs leading-4 font-medium whitespace-nowrap ${dispositionTone(id)
-    .split(' ')
-    .filter((name) => name.startsWith('text-'))
-    .join(' ')}`
-
 export function dispositionTone(id: string, selected = false) {
   const key = routeSlug(id)
   const tone = dispositionTones[key]

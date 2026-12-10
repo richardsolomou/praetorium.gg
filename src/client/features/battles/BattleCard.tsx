@@ -13,7 +13,7 @@ import { deploymentsQuery } from '../../queries'
 import { FactionMark } from '../../components/FactionMark'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RatingChange } from '../../components/RatingChange'
-import { dispositionPill } from '../../components/rosterSetup'
+import { dispositionTag } from '../../components/rosterSetup'
 import { useDispositionNames } from '../battle/setup/chrome'
 import type { Battle } from './battle'
 
@@ -361,7 +361,7 @@ function Side({
           <span className="truncate">{text}</span>
           {/* Narrow, the side's disposition ends its last army line, so a stacked card stays short; the army gives way first. */}
           {disposition && index === armies.length - 1 ? (
-            <span data-disposition={disposition.id} className={cn(dispositionPill(disposition.id), '@md:hidden')}>
+            <span data-disposition={disposition.id} className={cn(dispositionTag(disposition.id), '@md:hidden')}>
               {disposition.name}
             </span>
           ) : null}
@@ -369,7 +369,7 @@ function Side({
       ))}
       {/* From @md the side has the room to give its disposition a line of its own. */}
       {disposition ? (
-        <span data-disposition={disposition.id} className={cn(dispositionPill(disposition.id), 'mt-0.5 hidden w-fit @md:block')}>
+        <span data-disposition={disposition.id} className={cn(dispositionTag(disposition.id), 'mt-0.5 hidden w-fit @md:block')}>
           {disposition.name}
         </span>
       ) : null}
