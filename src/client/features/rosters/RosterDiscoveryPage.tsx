@@ -44,9 +44,9 @@ import { errorMessage } from '../../queryClient'
 import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
-import { countedDimension, DiscoverSortMenu, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
+import { DiscoverSortMenu, NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
 import { factionFamilies } from './factionFamilies'
-import { FilterBar, type FilterDimension } from '../../components/FilterBar'
+import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { countLabel } from '../../text'
@@ -320,7 +320,11 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
   const counted = dimensions.map((dimension) => {
     const tally = counts?.[dimension.key]
     if (!tally) return dimension
-    return countedDimension(dimension, dimension.key === 'faction' || dimension.key === 'against' ? bySlug(tally) : tally)
+    return countedDimension(
+      dimension,
+      dimension.key === 'faction' || dimension.key === 'against' ? bySlug(tally) : tally,
+      NO_MATCHES_BESIDE_FILTERS,
+    )
   })
   const sort = search.sort ?? 'updated-desc'
   // Filters are read by unit ID and written back by slug.

@@ -166,11 +166,10 @@ test('the filters narrow the book to what is worth taking', async ({ browser, pa
   await page.locator('[data-unit="Lychguard"]').first().getByLabel('Unit actions for Lychguard').click()
   await expect(page.getByRole('menu').filter({ visible: true })).not.toContainText(/collection/i)
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Unit limit' }).click()
-  await expect(lychguard).toBeHidden()
+  // Unit limit would hide Lychguard, the search's only unit, so it is greyed rather than emptying the list.
+  await expect(page.getByRole('button', { name: 'Unit limit' })).toHaveAttribute('aria-disabled', 'true')
 
   // Points fit hides what will not go in the room that is left, and only that.
-  await page.getByRole('button', { name: 'Unit limit' }).click()
   const playAt = async (size: RegExp) => {
     const setup = await openRosterSetup(page)
     await chooseBattleSize(setup, size)
@@ -210,11 +209,13 @@ test('the filters narrow the book to what is worth taking', async ({ browser, pa
   await page.getByLabel('Add a unit').fill('Deceiver')
   const ctan = page.getByRole('button', { name: "Add C'tan Shard of the Deceiver", exact: true })
   await expect(ctan).toBeVisible()
-  await page.getByRole('button', { name: 'Points fit' }).click()
-  // The C'tan will not fit in the room that is left; Immortals still will.
-  await expect(ctan).toBeHidden()
+  // Points fit goes on where something still fits, so a search it would empty cannot grey it first.
   await page.getByLabel('Add a unit').fill('Immortals')
+  await page.getByRole('button', { name: 'Points fit' }).click()
+  // Immortals still fit in the room that is left; the C'tan will not.
   await expect(page.getByRole('button', { name: 'Add Immortals', exact: true })).toBeVisible()
+  await page.getByLabel('Add a unit').fill('Deceiver')
+  await expect(ctan).toBeHidden()
 })
 
 test('a character joins the unit it leads, and both cards say so', async ({ page }) => {

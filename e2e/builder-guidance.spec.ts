@@ -163,9 +163,8 @@ test('picker card height stays stable as the roster crosses the points budget', 
   expect(await settledHeight(monolith)).toBe(before)
   await expect(monolith).not.toContainText('over the remaining budget')
   await expect(monolith.getByRole('button', { name: 'Add Monolith', exact: true })).toBeEnabled()
-  await page.getByRole('button', { name: 'Points fit', exact: true }).click()
-  await expect(monolith).toHaveCount(0)
-  await page.getByRole('button', { name: 'Points fit', exact: true }).click()
+  // Points fit would hide the Monolith, the search's only unit, so it is greyed rather than emptying the list.
+  await expect(page.getByRole('button', { name: 'Points fit', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await waitForRosterSave(page, () => monolith.getByRole('button', { name: 'Add Monolith', exact: true }).click())
   await expect(page.locator('[data-stat="points"]')).toHaveText('1125/1000')
   await page.reload()

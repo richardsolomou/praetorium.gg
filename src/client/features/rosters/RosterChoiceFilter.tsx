@@ -6,14 +6,14 @@ import { type FacetAddress, facetMatches, facetText } from '../../../core/listFi
 import { matchesRosterAssessment, rosterAssessmentFilterActive, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { compareRosters, type RosterSort } from '../../../core/rosterSort'
 import { useFavouriteFactions } from '../../favouriteFactions'
-import { FilterBar, type FilterDimension } from '../../components/FilterBar'
+import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { ungrouped } from '../../components/SearchableSelect'
 import { factionIndexQuery } from '../../queries'
 import { facetsOf } from '../../searchParams'
 import { countLabel, matchesSearch } from '../../text'
 import type { LentRoster } from './LentRosters'
 import {
-  countedDimension,
+  NO_MATCHES_BESIDE_FILTERS,
   RosterSortMenu,
   ROSTER_ASSESSMENT_DIMENSIONS,
   rosterDetachmentDimension,
@@ -98,7 +98,7 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
       ),
     },
     ...ROSTER_ASSESSMENT_DIMENSIONS,
-  ].map((dimension) => countedDimension(dimension, counts[dimension.key as (typeof FACETS)[number]]))
+  ].map((dimension) => countedDimension(dimension, counts[dimension.key as (typeof FACETS)[number]], NO_MATCHES_BESIDE_FILTERS))
   const { sort: _sort, ...address } = search
   const count = shownRosters.length + shownLent.length
   return {

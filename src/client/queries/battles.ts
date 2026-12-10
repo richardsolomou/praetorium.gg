@@ -7,6 +7,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import {
+  battleFeedCounts,
   battleRatingChanges,
   battleReport,
   friendBattles,
@@ -30,6 +31,7 @@ import {
 } from '../functions'
 import { PLAYER_SEARCH_MAX_LENGTH, PLAYER_SEARCH_MIN_LENGTH } from '../../core/playerSearch'
 import type { BattlesCursor } from '../../contracts/battles'
+import type { BattleCountFeed } from '../../contracts/schemas'
 import { requirePage, SSR_STALE_TIME } from './shared'
 import { liveProductRefresh } from '../liveProductRefresh'
 import { uniqueBy } from '../../core/collections'
@@ -39,6 +41,7 @@ import {
   battleRatingChangesKey,
   newAchievementsKey,
   battleReplayKey,
+  battleCountsKey,
   battlesKey,
   friendBattlesKey,
   friendshipsKey,
@@ -125,6 +128,22 @@ export const friendBattlesQuery = (filter?: BattleFilter, order?: BattleOrder) =
     (before) => friendBattles({ data: { before, filter, order } }),
     battleFilterActive(filter) || order ? undefined : feedPoll,
   )
+
+/**
+ * How many battles of a feed each filter value would show beside the others, null when the feed is too large to count
+ * whole. Not under the feed's key: a public feed refreshes on every public battle's signal, and each count rereads up to
+ * 2,000 battles, so counts refresh once a minute while shown, on the reader's own battle, friendship and sync signals,
+ * and on a new filter. The last answer stays while the next loads.
+ */
+export const battleCountsQuery = (feed: BattleCountFeed, filter: BattleFilter) =>
+  queryOptions({
+    queryKey: battleCountsKey(feed, filter),
+    queryFn: () => battleFeedCounts({ data: { feed, filter } }),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: false,
+  })
 
 export type PlayerProfileFilter = {
   faction?: string
