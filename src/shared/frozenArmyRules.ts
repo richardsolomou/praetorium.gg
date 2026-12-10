@@ -87,7 +87,10 @@ export function replacedRulesVersion(
   if (until === undefined || !replaced) return undefined
   const revisions = new Set<string>()
   for (const { at, body } of attached) {
-    const parsed = at < until ? commandSchema.safeParse(JSON.parse(body)) : null
+    // An offline command keeps its device's time (`$sync`), so a clock set behind can date one before the release while
+    // the server checked it against the new base's revision: only a command the server timed shows an old revision.
+    const raw = at < until ? (JSON.parse(body) as object) : null
+    const parsed = raw && !('$sync' in raw) ? commandSchema.safeParse(raw) : null
     if (parsed?.success && parsed.data.kind === 'attach-roster' && parsed.data.roster.built)
       revisions.add(parsed.data.roster.built.revision)
   }

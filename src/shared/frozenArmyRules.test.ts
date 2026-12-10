@@ -157,11 +157,17 @@ describe('the rules version a new base replaced', () => {
   const sealed = (at: number, revision: string) => ({ at, snapshot: JSON.stringify(army(revision).roster) })
 
   // A base promoted from a preview replaced the version retired at its release, not at its preview.
-  it('is the one retired as the base was released, served on every revision recorded before then', () => {
+  it('is the one retired as the base was released, served on every revision the server recorded before then', () => {
     expect(
       replacedRulesVersion(
         editions,
-        [attached(99, 'fielded'), attached(100, 'new-base'), { at: 1, body: JSON.stringify({ kind: 'advance' }) }],
+        [
+          attached(99, 'fielded'),
+          attached(100, 'new-base'),
+          { at: 1, body: JSON.stringify({ kind: 'advance' }) },
+          // Synced from a device whose clock was behind: its time is the device's, its revision the new base's.
+          { at: 99, body: JSON.stringify({ ...army('device-clock'), $sync: { operationId: 'op', fingerprint: 'f', at: 99 } }) },
+        ],
         [sealed(99, 'sealed'), sealed(100, 'sealed-late'), { at: 1, snapshot: null }],
       ),
     ).toEqual({ edition: 'old', until: 100, revisions: new Set(['fielded', 'sealed']) })
