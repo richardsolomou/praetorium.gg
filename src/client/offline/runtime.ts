@@ -82,7 +82,9 @@ function remember(entries: Map<string, Loaded>, id: string, read: () => Promise<
     const loading: Loaded = { read: read() }
     loading.read.then(
       (value) => Object.assign(loading, { done: true, value }),
-      () => void (entries.get(id) === loading && entries.delete(id)),
+      () => {
+        if (entries.get(id) === loading) entries.delete(id)
+      },
     )
     entry = loading
   }
