@@ -15,10 +15,10 @@ import { frozenBookNames } from './importNames'
 import { type LoadedRules, rulesFaction } from './rules'
 import { joinKey } from '../core/text'
 import { exclusiveDetachments } from './rosterDetachments'
-import { isUpgrade, mfmDetachmentFor, mfmSlugs, mfmVersions } from './mfm'
+import { enhancementKey, mfmSlugs, mfmVersions } from './mfm'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { vsMfmDetachment } from './vsDataPoints'
-import { vsArmyRules, type VsRuleRef } from './detachmentRecords'
+import { vsArmyRules, vsDetachmentRecord, type VsRuleRef, withVsDetachmentRecord } from './detachmentRecords'
 
 export function isReferenceDetachment(
   loaded: LoadedCatalogue,
@@ -240,7 +240,16 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
             const detail = detachmentNamed(rules?.detachmentDetails?.get(rulesId), detachment.name)
             const forced = detachmentCatalogueDetail(loaded, faction.id, detachment.id, [])?.forcedEnhancements ?? []
             const points = vsMfmDetachment(loaded.vsPoints, detachment.id)?.dp ?? null
-            const mfmEnhancements = mfmDetachmentFor(loaded, faction.id, detachment)?.enhancements ?? []
+            // Counted as the Detachment's page lists them: its VS Data record's rows, each with the card that prints it.
+            const listed = withVsDetachmentRecord(
+              {
+                rules: [],
+                enhancements: detail?.enhancements ?? [],
+                upgrades: detail?.upgrades ?? [],
+                stratagems: detail?.stratagems ?? [],
+              },
+              vsDetachmentRecord(loaded, rules ?? null, detachment.id),
+            )
             const vsDataId = loaded.vsRoster?.detachments[detachment.id]
             const dispositions = detachmentDispositions(loaded, reference, detachment)
             return {
@@ -257,15 +266,9 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
                 ? {
                     ...reference,
                     points,
-                    enhancements: new Set([
-                      ...(detail?.enhancements.map((enhancement) => enhancement.name) ?? []),
-                      ...mfmEnhancements.filter((entry) => !isUpgrade(entry.name)).map((entry) => entry.name),
-                      ...forced.map((entry) => entry.name),
-                    ]).size,
-                    upgrades: new Set([
-                      ...(detail?.upgrades.map((upgrade) => upgrade.name) ?? []),
-                      ...mfmEnhancements.filter((entry) => isUpgrade(entry.name)).map((entry) => entry.name),
-                    ]).size,
+                    enhancements: new Set([...listed.enhancements, ...forced].map((entry) => enhancementKey(entry.name))).size,
+                    upgrades: listed.upgrades.length,
+                    stratagems: listed.stratagems.length,
                     dispositions: dispositions.map((disposition) => rules?.dispositions?.get(disposition) ?? disposition),
                   }
                 : null,

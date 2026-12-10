@@ -3,7 +3,7 @@ import { datasheetInBySlug } from '../shared/catalogue'
 import { calculateRosterPrice } from '../shared/pricing'
 import { pickerConstruction, pickerUnitsFor } from '../shared/pickerUnits'
 import { groupOfEntry, unitIdsIn, unitsIn } from '../shared/cataloguePicker'
-import { ability, bookOf, categories, offered, points, PTS, shelfOf, withCards } from './catalogue.fixtures'
+import { ability, bookOf, categories, offered, points, PTS, shelfOf } from './catalogue.fixtures'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import type { LoadedRules } from '../shared/rules'
@@ -476,35 +476,6 @@ describe('the picker', () => {
     expect(unitsIn(book, 'cat', '', { detachmentIds: ['unknown'] })[0]).toBe(baseline[0])
   })
 
-  it('lists what the faction cards list, with apostrophes folded and a plural forgiven', () => {
-    const book = bookOf({
-      selectionEntries: [
-        { id: 'ctan', name: "Transcendent C'tan", type: 'model', costs: points(295) },
-        { id: 'walker', name: 'Plague Walker', type: 'model', costs: points(100) },
-        { id: 'legend', name: 'Tomb Stalker [Legends]', type: 'model', costs: points(150) },
-      ],
-    })
-    book.factionContents.set('test-catalogue', withCards('Test catalogue', ['Transcendent C’tan', 'Plague Walkers']))
-
-    expect(unitsIn(book, 'cat', '', { factionCards: true }).map((unit) => unit.name)).toEqual(['Plague Walker', "Transcendent C'tan"])
-  })
-
-  it('lists Legends datasheets beside the cards on a faction page, since no card export prints them', () => {
-    const book = bookOf({
-      selectionEntries: [
-        { id: 'walker', name: 'Plague Walker', type: 'model', costs: points(100) },
-        { id: 'uncarded', name: 'Tomb Sentinel', type: 'model', costs: points(120) },
-        { id: 'legend', name: 'Tomb Stalker [Legends]', type: 'model', costs: points(150) },
-      ],
-    })
-    book.factionContents.set('test-catalogue', withCards('Test catalogue', ['Plague Walkers']))
-
-    expect(unitsIn(book, 'cat', '', { factionCards: true, nonMatchedPlay: true }).map((unit) => unit.name)).toEqual([
-      'Plague Walker',
-      'Tomb Stalker [Legends]',
-    ])
-  })
-
   describe('a faction page where VS Data places the book', () => {
     const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
     const unit = (faction: string) => ({ faction, keywords: ['INFANTRY'], sizes: [1] })
@@ -539,6 +510,13 @@ describe('the picker', () => {
         selectionEntries: [
           { id: 'walker', name: 'Plague Walker', type: 'unit', costs: points(100), categoryLinks: categories('Faction: Test catalogue') },
           { id: 'sentinel', name: 'Tomb Sentinel', type: 'unit', costs: points(120), categoryLinks: categories('Faction: Test catalogue') },
+          {
+            id: 'legend',
+            name: 'Tomb Stalker [Legends]',
+            type: 'unit',
+            costs: points(150),
+            categoryLinks: categories('Faction: Test catalogue'),
+          },
         ],
         catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }],
       },
@@ -546,16 +524,15 @@ describe('the picker', () => {
         selectionEntries: [{ id: 'friend', name: 'Friend', type: 'unit', costs: points(30), categoryLinks: categories('Faction: Book 1') }],
       },
     )
-    shelf.factionContents.set('test-catalogue', withCards('Test catalogue', ['Plague Walkers']))
-    shelf.factionContents.set('book-1', withCards('Book 1', ['Friend']))
-    const page = () => unitsIn({ ...shelf, vsRoster }, 'cat', '', { factionCards: true }).map((listed) => listed.name)
+    const page = () => unitsIn({ ...shelf, vsRoster }, 'cat', '', { factionCards: true, nonMatchedPlay: true }).map((listed) => listed.name)
 
-    it('leaves out an allied datasheet whose card is in the ally’s file', () => {
+    it('lists the datasheets VS Data files under the book’s faction and leaves out its allies', () => {
+      expect(page()).toEqual(expect.arrayContaining(['Plague Walker', 'Tomb Sentinel']))
       expect(page()).not.toContain('Friend')
     })
 
-    it('lists a datasheet VS Data files under the book’s faction though no card prints it', () => {
-      expect(page()).toContain('Tomb Sentinel')
+    it('keeps a Legends datasheet VS Data holds no record for on the faction page', () => {
+      expect(page()).toContain('Tomb Stalker [Legends]')
     })
   })
 

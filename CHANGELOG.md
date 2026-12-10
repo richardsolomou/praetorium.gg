@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.320.2 (2026-12-10)
+
+### Patch Changes
+
+- 44fb0e9: [reference] A faction page counts each Detachment's Enhancements and Upgrades once, as many as the Detachment's own page lists.
+- 44fb0e9: [reference] Detachment pages now list every rule and Upgrade the current rules give a Detachment, including those its printed cards left out.
+
 ## 0.320.1 (2026-12-10)
 
 ### Patch Changes
