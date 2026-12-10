@@ -38,14 +38,14 @@ import { RosterImport } from './RosterImport'
 import { RosterSetupDialog, type RosterSetup } from './RosterSetupDialog'
 import { rosterSetupOf } from './rosterDraft'
 import {
-  countedDimension,
+  NO_MATCHES_BESIDE_FILTERS,
   RosterGroupMenu,
   RosterSortMenu,
   ROSTER_ASSESSMENT_DIMENSIONS,
   rosterDetachmentDimension,
   rosterFactionDimension,
 } from './RosterFilters'
-import { FilterBar, type FilterDimension } from '../../components/FilterBar'
+import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { ungrouped } from '../../components/SearchableSelect'
 import { facetsOf, periodSearch } from '../../searchParams'
@@ -1075,7 +1075,7 @@ function RosterLibraryFilters({
     { key: 'played', label: 'Played', groups: PLAYED_GROUPS, pinned: true },
     { key: 'state', label: 'Status', groups: STATE_GROUPS },
     ...ROSTER_ASSESSMENT_DIMENSIONS,
-  ].map((dimension) => countedDimension(dimension, counts?.[dimension.key as (typeof LIBRARY_FACETS)[number]]))
+  ].map((dimension) => countedDimension(dimension, counts?.[dimension.key as (typeof LIBRARY_FACETS)[number]], NO_MATCHES_BESIDE_FILTERS))
   return (
     <FilterBar
       scope="rosters:mine"

@@ -39,14 +39,16 @@ export function FilterChip({
   unavailable?: string
 }) {
   const [open, setOpen] = useState(false)
+  // A chip that is on can always be turned off, whatever turning it on would now leave.
+  const refusal = pressed ? undefined : unavailable
   const chip = 'h-6 min-w-6 shrink-0 rounded-md border px-1.25 py-px text-2xs font-semibold transition-colors'
   return (
     // The trigger changes element when a chip becomes available, and a tooltip keeps hovering the first one it was given.
-    <Tooltip key={unavailable ? 'unavailable' : 'available'} open={open} onOpenChange={setOpen}>
+    <Tooltip key={refusal ? 'unavailable' : 'available'} open={open} onOpenChange={setOpen}>
       <TooltipTrigger
-        closeOnClick={!unavailable}
+        closeOnClick={!refusal}
         render={
-          unavailable ? (
+          refusal ? (
             <button
               type="button"
               aria-disabled="true"
@@ -73,7 +75,7 @@ export function FilterChip({
         {Icon ? <Icon className={`size-3 ${pressed && Icon === Heart ? 'fill-current' : ''}`} /> : label}
       </TooltipTrigger>
       <TooltipContent role="tooltip" side="bottom" className="max-w-60 text-xs">
-        {unavailable ?? hint}
+        {refusal ?? hint}
       </TooltipContent>
     </Tooltip>
   )

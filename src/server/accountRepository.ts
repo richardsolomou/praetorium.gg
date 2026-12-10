@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, exists, inArray, ne, not, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, inArray, ne, not, notInArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { AppDatabase } from '../db/database'
 import { account, githubSponsor, user } from '../db/authSchema'
 import { byId, remember } from '../core/collections'
 import { DAY_MS } from '../core/listFilter'
 import type { GithubSponsor } from './githubSponsors'
-import type { AdminUserCountSort, AdminUserSort, AdminUsersRequest } from '../admin'
+import { ADMIN_USER_ROLES, type AdminUser, type AdminUserCountSort, type AdminUserSort, type AdminUsersRequest } from '../admin'
 
 const APP_USE_WINDOW_MS = 30 * DAY_MS
 
@@ -149,6 +149,19 @@ export class AccountRepository {
       .where(adminUserWhere(input, practiceIds))
       .orderBy(desc(user.createdAt), desc(user.id))
     return rows.map((row) => row.id)
+  }
+
+  /** How many players each role holds under the search, whichever roles are chosen. */
+  async adminUserRoleCounts(input: AdminUserQuery, practiceIds: readonly string[]): Promise<Record<AdminUser['role'], number>> {
+    const rows = await this.database
+      .select({ role: user.role, players: count() })
+      .from(user)
+      .where(adminUserWhere({ ...input, role: undefined }, practiceIds))
+      .groupBy(user.role)
+    return Object.fromEntries(ADMIN_USER_ROLES.map((role) => [role, rows.find((row) => row.role === role)?.players ?? 0])) as Record<
+      AdminUser['role'],
+      number
+    >
   }
 
   /** The given players, in the given order. */

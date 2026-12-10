@@ -7,7 +7,6 @@ import { countLabel } from '../../text'
 import type { Battle } from '../battles/battle'
 import { BattleShelf } from '../battles/BattleShelf'
 import { BattleLines } from '../battles/BattleLines'
-import { useBattleDetail } from './HomeFeed'
 import { eventFullName, eventLink } from '../sealedEvents/sealedEvent'
 
 /** An event that has accepted the player and is still waiting for their list. */
@@ -52,7 +51,6 @@ export function HomeInProgress({
   friendRequests: number
 }) {
   const moment = useMoment()
-  const detail = useBattleDetail()
   // A game being played leads over one still being set up, whichever was touched last.
   const lead = games.find((game) => game.status === 'playing') ?? games[0]
   const others = games.filter((game) => game !== lead)
@@ -81,15 +79,15 @@ export function HomeInProgress({
   return (
     <section data-home-in-progress>
       <SectionHeading title="In progress" count={games.length + errands} />
-      {/* The games after the first, then the tasks, run on as one list of hairline rows under the plate. */}
+      {/* The games after the first as cards under the plate, then the tasks as one list of hairline rows. */}
       <div className="space-y-3">
         {lead ? <BattleShelf name="Your games" lead battles={[lead]} viewerId={viewerId} onDelete={onDelete} /> : null}
         <div>
           {others.length ? (
             <div data-battle-shelf="Your other games">
-              <BattleLines battles={others.slice(0, GAMES_SHOWN - 1)} detail={detail} viewerId={viewerId} />
+              <BattleLines battles={others.slice(0, GAMES_SHOWN - 1)} viewerId={viewerId} />
               {moreGames ? (
-                <Link to="/battles" className={`border-b border-edge ${ROW}`}>
+                <Link to="/battles" className={`mt-2.5 border-y border-edge ${ROW}`}>
                   <Row icon={<Layers className="size-4 text-parchment" aria-hidden />} detail="On your battles page">
                     {countLabel(moreGames, 'more game')} in progress
                   </Row>
@@ -98,7 +96,9 @@ export function HomeInProgress({
             </div>
           ) : null}
           {errands ? (
-            <ul className={`divide-y divide-edge border-b border-edge ${others.length ? '' : 'border-t'}`}>
+            <ul
+              className={`divide-y divide-edge border-b border-edge ${others.length && moreGames ? '' : 'border-t'} ${others.length && !moreGames ? 'mt-2.5' : ''}`}
+            >
               {leagueGames.filter((game) => game.overdue).map(league)}
               {rostersDue.map((sealedEvent) => (
                 <li key={sealedEvent.token}>

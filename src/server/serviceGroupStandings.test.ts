@@ -150,6 +150,18 @@ it('hides a private group’s battles from a non-member', async () => {
   expect(await listed(fixture(), 'stranger')).toEqual([])
 })
 
+const statusCounts = async (service: PraetoriumService, viewerId: string | null = ALICE) =>
+  (await service.groupResultsService.groupBattleCounts('group', viewerId, {}))?.status
+
+it('counts the group’s battles and none of another group’s', async () => {
+  expect(await statusCounts(fixture())).toEqual({ finished: 1 })
+  expect(await statusCounts(fixture({ counted: { kind: 'set-battle-group', groupId: 'another-group' } }))).toEqual({})
+})
+
+it('gives a non-member no counts of a private group’s battles', async () => {
+  expect(await fixture().groupResultsService.groupBattleCounts('group', 'stranger', {})).toBeNull()
+})
+
 const CAROL = 'carol'
 
 /** A published league of three where Alice's round 1 game against Bob has started and her round 2 game against Carol has not. */

@@ -17,7 +17,8 @@ import type { LoadedRules } from '../shared/rules'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { servedVsDataUnits, vsDataUnitsOf } from './servedVsData'
 import type { VsDataSummaries } from './vsDataSummaries'
-import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
+import { calculateRosterExportPrice, calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
+import { sealedTextFacts, sealedWithoutBooks, withAlliedBooks } from '../shared/rosterFiles'
 import { factionDisplayName } from '../shared/factionNames'
 import { vsDataDetachmentErrors } from '../shared/vsDataLegality'
 
@@ -76,7 +77,8 @@ async function frozenRoster(
   const catalogue = await requireCatalogue(saved.catalogueId)
   const rules = await app().rulesFor(saved.catalogueId)
   if (!rules) throw new Response('army rules data is not available', { status: 409 })
-  const priced = calculateRosterPrice(savedRosterPriceInput(saved), catalogue, rules)
+  // A sealed list is copied out as readable text, so it is priced as an export prices it, with its units' models by kind.
+  const priced = (options.sealing ? calculateRosterExportPrice : calculateRosterPrice)(savedRosterPriceInput(saved), catalogue, rules)
   if (!priced) throw new Response('army data is not available', { status: 409 })
   // An army known by its faction alone has no units to answer what asks for them, as a Warlord or two Infantry units do;
   // its faction, Detachments and points still answer theirs: VS Data's Detachment checks, and pricing's own Detachment
@@ -98,6 +100,8 @@ async function frozenRoster(
     },
     priced,
     details,
+    // A sealed list keeps what its readable copy writes, which no battle reads.
+    options.sealing ? sealedTextFacts(saved, priced, catalogue) : undefined,
   )
   // A sealed list is shown as sealed, so it takes its freeze only when a battle fields it (`freezeFieldedRoster`).
   return options.sealing ? snapshot : withFrozenCombat(snapshot, catalogue, rules)
@@ -207,6 +211,16 @@ export async function freezeFieldedRoster(roster: Roster): Promise<Roster> {
   if (!catalogueId) return roster
   const [catalogue, rules] = await Promise.all([app().catalogueFor(catalogueId), app().rulesFor(catalogueId)])
   return catalogue ? withFrozenCombat(roster, catalogue, rules) : roster
+}
+
+/**
+ * A revealed sealed list with each unit's book as the current rules name it where it was sealed before books were frozen
+ * (`withAlliedBooks`), so its readable copy still reads its allied units back; a list whose rules are gone keeps none.
+ */
+export async function withCurrentAlliedBooks(roster: Roster): Promise<Roster> {
+  if (!roster.built || !sealedWithoutBooks(roster)) return roster
+  const catalogue = await app().catalogueFor(roster.built.catalogueId)
+  return catalogue ? withAlliedBooks(roster, catalogue) : roster
 }
 
 /** Whether a list's catalogue ID names a rules version the snapshot no longer holds. */

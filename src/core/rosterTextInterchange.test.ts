@@ -1,50 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import { fromBattleBaseText } from './battlebase'
-import { toGwText, type GwTextRoster } from './gwText'
 import { fromNewRecruitText } from './newRecruit'
 
-const roster: GwTextRoster = {
-  name: 'Repeated squads',
-  faction: 'Test Faction',
-  detachments: [
-    { name: 'First', points: 1 },
-    { name: 'Second', points: 1 },
-  ],
-  dispositions: ['Take and Hold'],
-  size: 'Strike Force',
-  limit: 2000,
-  points: 190,
-  units: [
-    {
-      name: 'Test Squad',
-      points: 90,
-      group: 'other',
-      models: 5,
-      entry: 2,
-      warlord: false,
-      joined: [],
-      enhancements: [],
-      upgrades: [],
-      wargear: [
-        { name: 'First weapon', count: 3 },
-        { name: 'Second weapon', count: 2 },
-      ],
-    },
-    {
-      name: 'Test Leader',
-      points: 100,
-      group: 'character',
-      models: 1,
-      entry: 1,
-      attachedToEntry: 2,
-      warlord: true,
-      joined: [{ label: 'Leading', name: 'Test Squad' }],
-      enhancements: ['Test Relic'],
-      upgrades: [],
-      wargear: [{ name: 'Third weapon', count: 2 }],
-    },
-  ],
-}
+// The readable text Praetorium wrote before its own format, which imports still read as the official app's.
+const legacyText = `Repeated squads (190 Points)
+
+Test Faction
+First and Second (2 Detachment Points)
+Force Disposition: Take and Hold
+Strike Force (2,000 Points)
+
+CHARACTERS
+
+Test Leader (100 Points)
+    • Leading: Test Squad
+    • Warlord
+    • 2x Third weapon
+    • Enhancement: Test Relic
+    • Models: 1
+    • Roster entry: 1
+    • Attached to entry: 2
+
+OTHER DATASHEETS
+
+Test Squad (90 Points)
+    • 3x First weapon
+    • 2x Second weapon
+    • Models: 5
+    • Roster entry: 2
+
+Exported with Praetorium.gg vtest
+`
 
 const compactText = `+++++++++++++++++++++++++++++++++++++++++++++++
 + ROSTER NAME: Repeated squads
@@ -72,11 +58,11 @@ Exported with Praetorium.gg vtest
 
 describe('roster text interchange', () => {
   it('reads explicit model counts instead of inferring them from weapon counts', () => {
-    expect(fromBattleBaseText(toGwText(roster, 'test'))?.units.map((unit) => unit.models)).toEqual([1, 5])
+    expect(fromBattleBaseText(legacyText)?.units.map((unit) => unit.models)).toEqual([1, 5])
   })
 
   it('retains entry identity when sections reorder attached units', () => {
-    expect(fromBattleBaseText(toGwText(roster, 'test'))?.units.map((unit) => [unit.entry, unit.attachedToEntry])).toEqual([
+    expect(fromBattleBaseText(legacyText)?.units.map((unit) => [unit.entry, unit.attachedToEntry])).toEqual([
       [1, 2],
       [2, undefined],
     ])
@@ -104,7 +90,7 @@ describe('roster text interchange', () => {
   })
 
   it('reports an unread selection line instead of claiming a complete import', () => {
-    const text = toGwText(roster, 'test').replace('    • 3x First weapon', '    mysterious selected equipment')
+    const text = legacyText.replace('    • 3x First weapon', '    mysterious selected equipment')
     expect(fromBattleBaseText(text)?.units[1]?.unread).toEqual(['mysterious selected equipment'])
   })
 
@@ -114,12 +100,8 @@ describe('roster text interchange', () => {
     expect(fromBattleBaseText(text)?.detachment).toBe('First')
   })
 
-  it('writes a custom points budget beside the battle size in readable text', () => {
-    expect(toGwText({ ...roster, pointsBudget: 1500 }, 'test')).toContain('Strike Force (1,500 Points)')
-  })
-
   it('reads the battle size and its custom points budget back from readable text', () => {
-    const parsed = fromBattleBaseText(toGwText({ ...roster, pointsBudget: 1500 }, 'test'))
+    const parsed = fromBattleBaseText(legacyText.replace('Strike Force (2,000 Points)', 'Strike Force (1,500 Points)'))
     expect([parsed?.sizeName, parsed?.limit]).toEqual(['Strike Force', 1500])
   })
 

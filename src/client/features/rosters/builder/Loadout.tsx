@@ -56,6 +56,8 @@ type Props = {
   loading?: boolean
   detachmentIds: readonly string[]
   picks: readonly RosterPick[]
+  /** The picks in-battle choices are kept against, where they differ from `picks`, as a battle's do once a unit falls. */
+  choicePicks?: readonly RosterPick[]
   pickIndex: number | null
   onChoose: (key: string, optionId: string) => void
   onSpread: (key: string, update: SpreadUpdate) => void
@@ -106,6 +108,7 @@ export function Loadout({
   loading = false,
   detachmentIds,
   picks,
+  choicePicks,
   pickIndex,
   onChoose,
   onSpread,
@@ -184,6 +187,7 @@ export function Loadout({
     entryId: unit?.entryId,
     detachmentIds: detachments,
     picks: settledPicks,
+    choicePicks: choicePicks ?? settledPicks,
     pickIndex,
     fielded,
   })

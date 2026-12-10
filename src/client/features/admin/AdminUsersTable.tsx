@@ -123,6 +123,7 @@ export function AdminUsersTable({
   search,
   onSearch,
   roles,
+  roleCounts,
   onRoles,
   sorting,
   onSorting,
@@ -138,6 +139,8 @@ export function AdminUsersTable({
   search: string
   onSearch: (search: string) => void
   roles: AdminUser['role'][]
+  /** How many players each role would leave beside the search, or nothing while that is loading. */
+  roleCounts: Record<AdminUser['role'], number> | undefined
   onRoles: (roles: AdminUser['role'][]) => void
   sorting: SortingState
   onSorting: (sorting: SortingState) => void
@@ -174,7 +177,7 @@ export function AdminUsersTable({
           clearLabel="Empty the user search"
           maxLength={100}
         />
-        <RoleFilter selected={roles} onChange={onRoles} />
+        <RoleFilter selected={roles} counts={roleCounts} onChange={onRoles} />
         {roles.length ? (
           <Button variant="ghost" onClick={() => onRoles([])}>
             Reset
@@ -332,7 +335,16 @@ function numeric(column: Column<typeof features, AdminUser>) {
 
 const ROLE_NAMES: Record<AdminUser['role'], string> = { admin: 'Administrator', user: 'Player' }
 
-function RoleFilter({ selected, onChange }: { selected: AdminUser['role'][]; onChange: (roles: AdminUser['role'][]) => void }) {
+/** Each role says how many players it would leave beside the search; one leaving none cannot be chosen, though a chosen one can always be taken off. */
+function RoleFilter({
+  selected,
+  counts,
+  onChange,
+}: {
+  selected: AdminUser['role'][]
+  counts: Record<AdminUser['role'], number> | undefined
+  onChange: (roles: AdminUser['role'][]) => void
+}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" className="border-dashed" />}>
@@ -347,11 +359,13 @@ function RoleFilter({ selected, onChange }: { selected: AdminUser['role'][]; onC
             <DropdownMenuCheckboxItem
               key={role}
               checked={selected.includes(role)}
+              disabled={counts?.[role] === 0 && !selected.includes(role)}
               onCheckedChange={(checked) =>
                 onChange(ADMIN_USER_ROLES.filter((option) => (option === role ? checked : selected.includes(option))))
               }
             >
-              {ROLE_NAMES[role]}
+              <span className="min-w-0 flex-1">{ROLE_NAMES[role]}</span>
+              {counts ? <span className="readout text-2xs text-faint">{counts[role]}</span> : null}
             </DropdownMenuCheckboxItem>
           ))}
         </DropdownMenuGroup>
