@@ -64,15 +64,19 @@ function BattlesSkeleton() {
   return (
     <div aria-label="Loading battles">
       <Skeleton className="mb-3 h-5 w-24" />
-      <div className="divide-y divide-edge border-y border-edge">
+      <div className="grid gap-2.5">
         {Array.from({ length: 2 }, (_, index) => (
-          <div key={index} className="flex min-h-16 items-center gap-3 px-2 py-3" aria-hidden>
-            <Skeleton className="h-6 w-5.5 shrink-0" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-4 w-1/2" />
-              <Skeleton className="h-3 w-2/3" />
+          <div key={index} className="space-y-3 rounded-[10px] border border-edge px-3.5 pt-3 pb-2.5" aria-hidden>
+            <div className="flex items-center justify-between gap-3">
+              <Skeleton className="h-7 w-1/4" />
+              <Skeleton className="h-8 w-24" />
+              <Skeleton className="h-7 w-1/4" />
             </div>
-            <Skeleton className="h-7 w-16" />
+            <div className="flex justify-between gap-3">
+              <Skeleton className="h-10 w-1/3" />
+              <Skeleton className="h-10 w-1/3" />
+            </div>
+            <Skeleton className="h-3 w-1/2" />
           </div>
         ))}
       </div>

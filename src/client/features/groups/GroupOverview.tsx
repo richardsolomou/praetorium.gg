@@ -11,7 +11,7 @@ import { FactionMark } from '../../components/FactionMark'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RankFigure } from '../../components/RankFigure'
 import { SectionHeading } from '../../components/SectionHeading'
-import { useDateFormatting, useMoment } from '../../dates'
+import { useMoment } from '../../dates'
 import { nameColour } from '../../playerName'
 import type { groupLeagueQuery, groupStandingsQuery, QueryData } from '../../queries'
 import { countLabel } from '../../text'
@@ -263,7 +263,6 @@ export function RecentResults({
   label: (battle: Battle) => string
   onAll: () => void
 }) {
-  const { date } = useDateFormatting()
   if (!table.recent.length)
     return quiet && !table.active.length ? (
       <section>
@@ -279,10 +278,7 @@ export function RecentResults({
         title="Recent results"
         action={table.finished > RESULTS_SHOWN ? <AllLink onClick={onAll}>All battles</AllLink> : null}
       />
-      <BattleLines
-        battles={table.recent.slice(0, RESULTS_SHOWN)}
-        detail={(battle) => `${label(battle)}${table.games[battle.token] ? '' : ` · ${date(battle.lastActivity)}`}`}
-      />
+      <BattleLines battles={table.recent.slice(0, RESULTS_SHOWN)} label={label} />
     </section>
   )
 }

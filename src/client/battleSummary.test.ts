@@ -49,4 +49,13 @@ describe('summarySides', () => {
     const { seats: _seats, ...side } = sides[1]!
     expect(side).toEqual({ index: 1, players: ['Bob'], armies: [], detachments: [], score: 0 })
   })
+
+  // A feed answer cached by a release before `missions` existed still reads, with no mission on any seat.
+  it('gives each seat its own primary, and none from a summary that predates them', () => {
+    const summary = { players: ['Alice', 'Bob'], armies: [null, null], detachments: [[], []], scores: [0, 0], sides: [0, 1] }
+    const missions = (sides: ReturnType<typeof summarySides>) => sides.map((side) => side.seats[0]?.mission)
+
+    expect(missions(summarySides({ ...summary, missions: ['Take and Hold', 'Purge the Foe'] }))).toEqual(['Take and Hold', 'Purge the Foe'])
+    expect(missions(summarySides(summary))).toEqual([null, null])
+  })
 })

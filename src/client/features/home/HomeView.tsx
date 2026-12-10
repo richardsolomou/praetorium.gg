@@ -9,7 +9,7 @@ import { SectionHeading } from '../../components/SectionHeading'
 import type { OnboardingProgress } from '../../../core/onboarding'
 import type { Standing } from '../../../core/standings'
 import { AppCard, HomeAppCredits } from './HomeApps'
-import { FriendTables, LINES_SHOWN, PublicTables, useBattleDetail, watchedTables } from './HomeFeed'
+import { FriendTables, LINES_SHOWN, PublicTables, watchedTables } from './HomeFeed'
 import { HomeGetStarted } from './HomeGetStarted'
 import { type HomeGroup, HomeGroups, type HomeTournament } from './HomeGroups'
 import { HomeHero } from './HomeHero'
@@ -98,7 +98,6 @@ export function HomeView({
   const stale = mine.filter((battle) => battle.status !== 'finished' && battle.lastActivity <= since).length
   const finished = mine.filter((battle) => battle.status === 'finished' && !battle.playerDetails?.some(isPracticeSeat))
   const played = finished.slice(0, LINES_SHOWN)
-  const detail = useBattleDetail()
   // A visitor's hero is the most recent public battle, so the shelf below must not
   // print it again two inches further down.
   const hero = me ? undefined : open.find(live)
@@ -151,7 +150,7 @@ export function HomeView({
                 {played.length ? (
                   <section data-battle-shelf="Recent results">
                     <SectionHeading title="Recent results" />
-                    <BattleLines battles={played} detail={detail} viewerId={me.id} />
+                    <BattleLines battles={played} viewerId={me.id} />
                     <AllMyBattles />
                   </section>
                 ) : null}

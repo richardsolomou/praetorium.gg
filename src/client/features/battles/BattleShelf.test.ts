@@ -31,6 +31,7 @@ const battle: Battle = {
   secondaries: [0, 0],
   scores: [0, 0],
   mission: null,
+  missions: [null, null],
   deploymentId: dawnId,
   settings: { limit: 1_000, missionPackId: null, terrainLayoutId: null, twistId: null, teamBattle: false, playerCount: 2 },
   result: null,
@@ -49,16 +50,16 @@ function render(overrides: Partial<Battle> = {}, loaded = true, lead = false) {
   ).replaceAll(/<[^>]+>/g, '')
 }
 
-// The lead plate carries the game's full setting; a row keeps to where the game is.
+// The lead plate and a row share one card, footer and all.
 const plate = (overrides: Partial<Battle> = {}, loaded = true) => render(overrides, loaded, true)
 
 describe('lead plate battlefield label', () => {
   it('shows the published name for a UUID', () => {
-    expect(plate()).toContain('1,000 points · Dawn Of War')
+    expect(plate()).toContain('1,000 points·Dawn Of War')
   })
 
   it('shows the published name for an older slug', () => {
-    expect(plate({ deploymentId: 'search-and-destroy' })).toContain('1,000 points · Search And Destroy')
+    expect(plate({ deploymentId: 'search-and-destroy' })).toContain('1,000 points·Search And Destroy')
   })
 
   it.each([
@@ -71,15 +72,44 @@ describe('lead plate battlefield label', () => {
 })
 
 describe('battle row', () => {
-  it('names a live game in words', () => {
-    expect(render()).toMatch(/^Live/)
+  it('names a live game and its round in words', () => {
+    expect(render({ round: 3 })).toContain('Live · R3')
   })
 
-  it('leaves a concession to the result', () => {
-    expect(render({ status: 'finished', result: { concededBy: 'bob', reason: 'conceded' } })).not.toContain('Conceded')
+  it('names the round a game was conceded in', () => {
+    expect(render({ status: 'finished', round: 3, result: { concededBy: 'bob', reason: 'conceded' } })).toContain('Conceded R3')
   })
 
-  it('labels a battle finished early', () => {
-    expect(render({ status: 'finished', result: { concededBy: null, reason: 'finished-early' } })).toContain('Finished early')
+  it('names the round a game was ended early in', () => {
+    expect(render({ status: 'finished', round: 2, scores: [30, 20], result: { concededBy: null, reason: 'finished-early' } })).toContain(
+      'Ended R2',
+    )
+  })
+
+  it('calls a game played out Final, and a reported one Score reported', () => {
+    expect(render({ status: 'finished', round: 5, scores: [80, 60], result: { concededBy: null, reason: 'completed' } })).toContain('Final')
+    expect(render({ status: 'finished', round: 5, scores: [80, 60], result: { concededBy: null, reason: 'reported' } })).toContain(
+      'Score reported',
+    )
+  })
+
+  it("leads a player's own finished game with how it went for them", () => {
+    const shelf = (viewerId: string) =>
+      renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(BattleShelf, {
+            battles: [{ ...battle, status: 'finished', scores: [80, 60], result: { concededBy: null, reason: 'completed' } }],
+            viewerId,
+          }),
+        ),
+      ).replaceAll(/<[^>]+>/g, '')
+    expect(shelf('alice')).toContain('Won · Final')
+    expect(shelf('bob')).toContain('Lost · Final')
+  })
+
+  it('calls a finished game without a winner a draw', () => {
+    expect(render({ status: 'finished', round: 5, scores: [70, 70], result: { concededBy: null, reason: 'completed' } })).toContain('Draw')
   })
 })

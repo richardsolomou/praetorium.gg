@@ -1,7 +1,7 @@
 import { type BattleState, builtDetachments } from '../core/battle'
 import type { BattleDigest } from '../core/battleDigest'
 import { isPracticeSeat, playedSeatName } from '../core/newBattle'
-import { matchupMission } from './battleRules'
+import { matchupMission, primaryReplacement } from './battleRules'
 import type { BattleMissionRules } from './rules'
 import type { StandingFaction } from '../core/standings'
 import { historyFaction, historyFactionOf } from '../core/historyIds'
@@ -89,6 +89,16 @@ export function battleSummary(
     secondaries: digest.seats.map((seat) => seat.secondary),
     scores: digest.seats.map((seat) => seat.score),
     mission: rules && viewerSeat ? matchupMission(rules, digest.settings, viewerSeat.matchup) : null,
+    // Each seat's own primary, by name, since the two sides of a matchup play different ones. Once the game starts,
+    // the card the seat recorded, which a twist may have swapped or shared; in setup a disposition can still change
+    // after preparing, so the one its current matchup deals, or none under a twist that replaces primaries. Optional
+    // for readers: a feed answer cached by an older release has none.
+    missions: digest.seats.map(
+      (seat) =>
+        (digest.status === 'setup' ? null : seat.primaryCard?.name) ??
+        (rules && !primaryReplacement(digest, rules) ? matchupMission(rules, digest.settings, seat.matchup)?.name : null) ??
+        null,
+    ),
     deploymentId: digest.deploymentId,
     settings: digest.settings,
     // Whether it counts for a group or tournament, without naming one a private group keeps to its players.
