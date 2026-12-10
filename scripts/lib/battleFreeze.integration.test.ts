@@ -71,7 +71,7 @@ it('reads the revisions the replaced version was served on from recorded armies 
 })
 
 // Each pin is the base its pinning commit's composition names: a later commit that only moves the base serves the old pin.
-it('reads the base each pin on the main line served', () => {
+it('reads the base each pin and each refresh of one served', () => {
   const repository = fs.mkdtempSync(path.join(os.tmpdir(), 'served-revisions-'))
   const git = (...args: string[]) => execFileSync('git', ['-C', repository, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args])
   const commit = (lock: Record<string, string>, base?: string) => {
@@ -88,14 +88,20 @@ it('reads the base each pin on the main line served', () => {
   try {
     git('init', '-q')
     commit({ definitions: 'unnamed' })
-    commit({ definitions: 'old' }, 'old')
-    commit({ definitions: 'old' }, 'new')
-    commit({ definitions: 'new' }, 'new')
-    expect(servedRevisionsIn(repository)).toEqual(
+    commit({ definitions: 'old', summaries: 'shared' }, 'old')
+    commit({ definitions: 'old', summaries: 'shared' }, 'new')
+    commit({ definitions: 'new', summaries: 'new' }, 'new')
+    commit({ definitions: 'moved', summaries: 'shared' }, 'new')
+    // A live refresh moves upstream sources and keeps the pin's release: one base places it, two leave it out.
+    const refreshed = { definitions: 'upstream', summaries: 'new' }
+    const ambiguous = { definitions: 'upstream', summaries: 'shared' }
+    expect(servedRevisionsIn(repository, [refreshed, ambiguous])).toEqual(
       new Map([
-        [catalogueRevision({ definitions: 'new' }), 'new'],
-        [catalogueRevision({ definitions: 'old' }), 'old'],
+        [catalogueRevision({ definitions: 'moved', summaries: 'shared' }), 'new'],
+        [catalogueRevision({ definitions: 'new', summaries: 'new' }), 'new'],
+        [catalogueRevision({ definitions: 'old', summaries: 'shared' }), 'old'],
         [catalogueRevision({ definitions: 'unnamed' }), null],
+        [catalogueRevision(refreshed), 'new'],
       ]),
     )
   } finally {

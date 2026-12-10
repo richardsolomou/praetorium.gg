@@ -7,6 +7,7 @@ import { catalogueEditionId } from '../src/core/catalogueEdition'
 import { currentBattleDetachmentIds } from '../src/core/retiredCatalogueIds'
 import { commandSchema, frozenArmyRulesSchema } from '../src/core/commands'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
+import { loadCatalogueHistory } from '../src/server/catalogueHistory'
 import { catalogueRevision } from '../src/server/catalogueIndex'
 import { catalogueLock } from '../src/server/catalogueSnapshot'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
@@ -28,8 +29,9 @@ import { battles, commands } from '../src/db/schema'
  * while any army is on a rules version the snapshot doesn't know or lacks its catalogue, or on a plain book ID priced on
  * a catalogue revision it can't place.
  *
- * Run it from a full checkout of the main line the catalogue directory was built from: an army on a plain book ID is dated
- * by its catalogue revision, which each pin in that history records with the base it served (`servedRevisionsIn`).
+ * Run it from a full checkout of the main-line commit production deploys, on production's live catalogue archive: an army
+ * on a plain book ID is dated by its catalogue revision, which each pin in that history records with the base it served,
+ * and which the archive's history ties to its pin for each refresh since (`servedRevisionsIn`).
  *
  *   DATABASE_URL=… pnpm exec tsx scripts/freezeBattleRules.ts <catalogue directory>
  */
@@ -59,7 +61,12 @@ try {
 } catch {
   throw new Error('Run the freeze from a commit on origin/main: fetch it, then check out the deployed commit')
 }
-const served = servedRevisionsIn(root)
+// A live catalogue's history holds the revisions it served before this one; an unchanged refresh records none.
+const history = loadCatalogueHistory(path.resolve(directory)) ?? []
+const served = servedRevisionsIn(
+  root,
+  history.map(({ revisions }) => revisions),
+)
 type Counts = { frozen: number; plainFrozen: number; alreadyFrozen: number; unresolved: number; current: number }
 const byEdition = new Map<string, Counts>()
 const count = (edition: string, key: keyof Counts) => {
@@ -76,7 +83,7 @@ const snapshot = loadSnapshot(path.resolve(directory))
 const directoryRevision = snapshot.catalogue.index.revision
 if (!served.has(directoryRevision)) served.set(directoryRevision, directoryBase)
 console.log(
-  `catalogue directory ${path.resolve(directory)}: revision ${directoryRevision}, ${directoryRevision === catalogueRevision(catalogueLock.revisions) ? "this checkout's pin" : "not this checkout's pin"}; ${served.size} revisions placed`,
+  `catalogue directory ${path.resolve(directory)}: revision ${directoryRevision}, ${directoryRevision === catalogueRevision(catalogueLock.revisions) ? "this checkout's pin" : "not this checkout's pin"}; ${history.length} history entries; ${served.size} revisions placed`,
 )
 const editions = catalogueEditionLoaders(
   path.resolve(directory),
