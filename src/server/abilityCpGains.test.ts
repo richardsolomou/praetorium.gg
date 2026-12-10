@@ -224,10 +224,12 @@ describe('an ability a bought Detachment rule gives some models', () => {
               detachment: { 'host.legion': definition('Legion', { faction: 'host', rules: ['host.legion.fervour'] }) },
             },
           },
-          { books: { cat: 'host' }, detachments: { legion: 'host.legion' }, units: { warrior: 'host.warrior' }, enhancements: {} },
+          { books: { cat: 'host' }, detachments: { legion: 'host.legion' }, units: {}, enhancements: {} },
           null,
           () => undefined,
         ),
+        // The VS unit the Warrior's datasheet is, which VS Data names in the shared records the test gives it.
+        units: { warrior: 'host.warrior' },
         facts,
         abilities: {
           records,
