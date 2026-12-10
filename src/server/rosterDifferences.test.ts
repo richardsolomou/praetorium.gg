@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { RETIRED_DATASHEET_NAME } from '../shared/pricing'
 import { app } from './app'
 import { variantDifferences } from './rosterDifferences'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
@@ -12,10 +13,15 @@ const loaded = vsOnlyCatalogue(
     definitions: { unit: { [reivers]: { name: 'Fixture Reivers', data: { formatVersion: 2, faction: spaceMarines.faction } } } },
   }),
 )
+const list = { ...gladiusList, disposition: null, baseRosterId: null }
+const compared = (picks: readonly { entryId: string }[]) => {
+  const base = { ...list, id: 'base', name: 'Base', picks }
+  const variant = { ...list, id: 'variant', name: 'Variant', baseRosterId: 'base', picks: [] }
+  return [base, variant]
+}
 
 it('names the units a variant adds and removes from VS Data, where the catalogue defines none of them', async () => {
-  vi.mocked(app).mockReturnValue({ catalogueFor: async () => loaded } as never)
-  const list = { ...gladiusList, disposition: null, baseRosterId: null }
+  vi.mocked(app).mockReturnValue({ catalogueFor: async () => loaded, rulesFor: async () => null } as never)
   const base = { ...list, id: 'base', name: 'Base', picks: [{ entryId: intercessorSquad.entryId }] }
   const variant = { ...list, id: 'variant', name: 'Variant', baseRosterId: 'base', picks: [{ entryId: `vs:${reivers}` }] }
   const differences = (await variantDifferences('alice', [base, variant])).get('variant')
@@ -23,4 +29,16 @@ it('names the units a variant adds and removes from VS Data, where the catalogue
     added: [{ name: 'Fixture Reivers', count: 1 }],
     removed: [{ name: 'Intercessor Squad', count: 1 }],
   })
+})
+
+it('names a datasheet nothing defines any more as BSData last named it, else as retired, never by its ID', async () => {
+  const datasheetNames = new Map([['dead-beef-0001', ['Old Name', 'Fixture Veterans']]])
+  vi.mocked(app).mockReturnValue({ catalogueFor: async () => loaded, rulesFor: async () => ({ importNames: { datasheetNames } }) } as never)
+  const differences = (await variantDifferences('alice', compared([{ entryId: 'dead-beef-0001' }, { entryId: 'dead-beef-0002' }]))).get(
+    'variant',
+  )
+  expect(differences?.removed).toEqual([
+    { name: 'Fixture Veterans', count: 1 },
+    { name: RETIRED_DATASHEET_NAME, count: 1 },
+  ])
 })
