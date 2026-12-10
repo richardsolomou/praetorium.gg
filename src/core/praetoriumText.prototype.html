@@ -1,0 +1,372 @@
+<!doctype html>
+<!-- PROTOTYPE, throwaway: readable roster text layouts. Not shipped; delete once a layout is picked. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · export text layouts</title>
+<style>
+  :root { --ink:var(--foreground, #1d1d1b); --muted:var(--muted-foreground, #6b6a66); --line:var(--border, #e3e1dc); --accent:var(--primary, #8a5a14); }
+  body { margin:0; font:14px/1.45 var(--font-sans, system-ui, sans-serif); }
+  header { padding:0 0 8px; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  header p { margin:0; color:var(--muted); max-width:70em; }
+  .tabs { display:flex; gap:6px; padding:8px 0; flex-wrap:wrap; }
+  .tabs button { border:1px solid var(--line); background:var(--card, transparent); color:var(--ink); border-radius:999px; padding:4px 12px; cursor:pointer; font:inherit; }
+  .tabs button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:12px; padding:8px 0 0; }
+  .card { background:var(--card, transparent); border:1px solid var(--line); border-radius:10px; display:flex; flex-direction:column; }
+  .card h2 { font-size:13px; margin:0; padding:10px 12px 2px; }
+  .card .why { font-size:12px; color:var(--muted); padding:0 12px 8px; border-bottom:1px solid var(--line); min-height:3.2em; }
+  pre { margin:0; padding:12px; white-space:pre-wrap; font:12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow:auto; }
+  .prose pre { font-family:system-ui, sans-serif; font-size:13px; }
+  .card.today h2 { color:var(--muted); }
+  label.toggle { font-size:12px; color:var(--muted); padding:0; display:inline-flex; gap:6px; align-items:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PROTOTYPE · how a copied list could read</h1>
+  <p>Both new layouts follow the shape the official app, BattleBase and New Recruit share, and keep every fact the import reads apart from the ruleset id, which you asked to drop. An import then uses the current rules.</p>
+</header>
+<div class="tabs" id="lists"></div>
+<label class="toggle"><input type="checkbox" id="prose"> Show in a proportional font (as in a chat app)</label>
+<div class="grid" id="grid"></div>
+<script>
+const LISTS = {
+  marines: {
+    label: 'Space Marines (live-run list)',
+    today: `Sealed Proof Strike — 805 / 1,000 pts
+Space Marines · Incursion
+Detachment: Tactical Brethren (1 DP)
+Force Disposition: Priority Assets
+
+BATTLELINE
+Intercessor Squad (5 models, 85 pts)
+  • 4× Intercessor — Bolt Pistol, Bolt Rifle, Knives and Fists
+  • 1× Intercessor Sergeant — Bolt Pistol, Bolt Rifle, Knives and Fists
+  + Captain [Leader, Warlord] (90 pts)
+    Heavy Bolt Pistol, Master-crafted Bolter, Master-crafted Power Weapon
+  + Lieutenant [Support] (50 pts)
+    Bolt Pistol, Ceramite Fists, Master-crafted Bolter
+
+Assault Intercessor Squad (5 models, 85 pts) — embarked in Rhino
+  • 4× Assault Intercessor — Chainsword, Heavy Bolt Pistol
+  • 1× Assault Intercessor Sergeant — Chainsword, Heavy Bolt Pistol
+  + Ancient [Support] (40 pts)
+    Bolt Pistol, Bolt Rifle, Ceramite Fists
+
+DEDICATED TRANSPORTS
+Rhino (70 pts)
+  Armoured Tracks, Storm Bolter
+
+OTHER DATASHEETS
+Hellblaster Squad (5 models, 115 pts)
+  • 4× Hellblaster — Bolt Pistol, Ceramite Fists, Plasma Incinerator
+  • 1× Hellblaster Sergeant — Bolt Pistol, Ceramite Fists, Plasma Incinerator
+
+Redemptor Dreadnought (170 pts)
+  Fragstorm Grenade Launchers, Heavy Flamer, Heavy Onslaught Gatling Cannon, Redemptor Fist
+
+ALLIED UNITS · Agents of the Imperium
+Callidus Assassin (100 pts)
+  Neural shredder, Phase sword and poison blades
+
+Praetorium.gg · v0.312.0 · Ruleset: e0af-67df-9d63-8fb7`,
+    family: `Sealed Proof Strike (805 Points)
+
+Space Marines
+Tactical Brethren (1 Detachment Point)
+Force Disposition: Priority Assets
+Incursion (1,000 Points)
+
+CHARACTERS
+
+Captain (90 Points)
+  • Warlord
+  • Leading: Intercessor Squad
+  • 1x Heavy Bolt Pistol
+  • 1x Master-crafted Bolter
+  • 1x Master-crafted Power Weapon
+
+Lieutenant (50 Points)
+  • Supporting: Intercessor Squad
+  • 1x Bolt Pistol
+  • 1x Ceramite Fists
+  • 1x Master-crafted Bolter
+
+Ancient (40 Points)
+  • Supporting: Assault Intercessor Squad
+  • 1x Bolt Pistol
+  • 1x Bolt Rifle
+  • 1x Ceramite Fists
+
+BATTLELINE
+
+Intercessor Squad (85 Points)
+  • Leader: Captain
+  • Support: Lieutenant
+  • 1x Intercessor Sergeant
+     ◦ 1x Bolt Pistol
+     ◦ 1x Bolt Rifle
+     ◦ 1x Knives and Fists
+  • 4x Intercessor
+     ◦ 4x Bolt Pistol
+     ◦ 4x Bolt Rifle
+     ◦ 4x Knives and Fists
+
+Assault Intercessor Squad (85 Points)
+  • Embarked in: Rhino
+  • Support: Ancient
+  • 1x Assault Intercessor Sergeant
+     ◦ 1x Chainsword
+     ◦ 1x Heavy Bolt Pistol
+  • 4x Assault Intercessor
+     ◦ 4x Chainsword
+     ◦ 4x Heavy Bolt Pistol
+
+DEDICATED TRANSPORTS
+
+Rhino (70 Points)
+  • 1x Armoured Tracks
+  • 1x Storm Bolter
+
+OTHER DATASHEETS
+
+Hellblaster Squad (115 Points)
+  • 1x Hellblaster Sergeant
+     ◦ 1x Bolt Pistol
+     ◦ 1x Ceramite Fists
+     ◦ 1x Plasma Incinerator
+  • 4x Hellblaster
+     ◦ 4x Bolt Pistol
+     ◦ 4x Ceramite Fists
+     ◦ 4x Plasma Incinerator
+
+Redemptor Dreadnought (170 Points)
+  • 1x Fragstorm Grenade Launchers
+  • 1x Heavy Flamer
+  • 1x Heavy Onslaught Gatling Cannon
+  • 1x Redemptor Fist
+
+ALLIED UNITS
+
+Callidus Assassin (100 Points)
+  • Allied from: Agents of the Imperium
+  • 1x Neural shredder
+  • 1x Phase sword and poison blades
+
+Exported with Praetorium.gg v0.312.0`,
+    short: `Sealed Proof Strike (805 Points)
+
+Space Marines
+Tactical Brethren (1 Detachment Point)
+Force Disposition: Priority Assets
+Incursion (1,000 Points)
+
+CHARACTERS
+
+Captain (90 Points)
+  • Warlord
+  • Leading: Intercessor Squad
+  • Heavy Bolt Pistol, Master-crafted Bolter, Master-crafted Power Weapon
+
+Lieutenant (50 Points)
+  • Supporting: Intercessor Squad
+  • Bolt Pistol, Ceramite Fists, Master-crafted Bolter
+
+Ancient (40 Points)
+  • Supporting: Assault Intercessor Squad
+  • Bolt Pistol, Bolt Rifle, Ceramite Fists
+
+BATTLELINE
+
+Intercessor Squad (85 Points)
+  • 1x Intercessor Sergeant: Bolt Pistol, Bolt Rifle, Knives and Fists
+  • 4x Intercessor: Bolt Pistol, Bolt Rifle, Knives and Fists
+
+Assault Intercessor Squad (85 Points)
+  • Embarked in: Rhino
+  • 1x Assault Intercessor Sergeant: Chainsword, Heavy Bolt Pistol
+  • 4x Assault Intercessor: Chainsword, Heavy Bolt Pistol
+
+DEDICATED TRANSPORTS
+
+Rhino (70 Points)
+  • Armoured Tracks, Storm Bolter
+
+OTHER DATASHEETS
+
+Hellblaster Squad (115 Points)
+  • 1x Hellblaster Sergeant: Bolt Pistol, Ceramite Fists, Plasma Incinerator
+  • 4x Hellblaster: Bolt Pistol, Ceramite Fists, Plasma Incinerator
+
+Redemptor Dreadnought (170 Points)
+  • Fragstorm Grenade Launchers, Heavy Flamer, Heavy Onslaught Gatling Cannon, Redemptor Fist
+
+ALLIED UNITS
+
+Callidus Assassin (100 Points)
+  • Allied from: Agents of the Imperium
+  • Neural shredder, Phase sword and poison blades
+
+Exported with Praetorium.gg v0.312.0`,
+  },
+  chaos: {
+    label: 'Chaos (swaps, enhancement, allegiance, borrowed detachment)',
+    today: `Blood Tithe — 920 / 2,000 pts (budget: 1,750 pts)
+Chaos Space Marines · Strike Force
+Detachment: Veterans of the Long War (2 DP)
+Force Disposition: Reconnaissance · Borrowed detachment: Pactbound Zealots
+
+BATTLELINE
+Legionaries (10 models, 180 pts) · Upgrade: Mark of Khorne — embarked in Chaos Rhino #2
+  • 1× Aspiring Champion — Plasma pistol
+  • 9× Legionary — Boltgun
+  Unit: Balefire tome
+  + Chaos Lord [Leader, Warlord] (90 pts) · Enhancement: Talisman of Burning Blood
+    Plasma pistol, Power fist
+    + Cultist Firebrand [Joins] (50 pts)
+
+DEDICATED TRANSPORTS
+Chaos Rhino #1 (75 pts)
+
+Chaos Rhino #2 "Second Wind" (75 pts)
+
+OTHER DATASHEETS
+Daemon Prince (340 pts) · Allegiance: Khorne
+  Hellforged weapons
+
+ALLIED UNITS · Chaos Daemons
+Bloodletters (10 models, 110 pts)
+  10× Bloodletter — Hellblade
+
+Praetorium.gg · v1.0.0 · Codex 2026 · Ruleset: chaos-space-marines`,
+    family: `Blood Tithe (920 Points)
+
+Chaos Space Marines
+Veterans of the Long War (2 Detachment Points)
+Force Disposition: Reconnaissance
+Borrowed detachment: Pactbound Zealots
+Strike Force (2,000 Points, budget 1,750)
+
+CHARACTERS
+
+Chaos Lord (90 Points)
+  • Warlord
+  • Leading: Legionaries
+  • Enhancement: Talisman of Burning Blood
+  • 1x Plasma pistol
+  • 1x Power fist
+
+Cultist Firebrand (50 Points)
+  • Joining: Chaos Lord
+
+BATTLELINE
+
+Legionaries (180 Points)
+  • Embarked in: Second Wind
+  • Leader: Chaos Lord
+  • Mark of Khorne
+  • 1x Balefire tome
+  • 1x Aspiring Champion
+     ◦ 1x Plasma pistol
+  • 9x Legionary
+     ◦ 9x Boltgun
+
+DEDICATED TRANSPORTS
+
+Chaos Rhino (75 Points)
+
+Chaos Rhino (75 Points)
+  • Custom name: Second Wind
+
+OTHER DATASHEETS
+
+Daemon Prince (340 Points)
+  • Allegiance: Khorne
+  • 1x Hellforged weapons
+
+ALLIED UNITS
+
+Bloodletters (110 Points)
+  • Allied from: Chaos Daemons
+  • 10x Bloodletter
+     ◦ 10x Hellblade
+
+Exported with Praetorium.gg v1.0.0`,
+    short: `Blood Tithe (920 Points)
+
+Chaos Space Marines
+Veterans of the Long War (2 Detachment Points)
+Force Disposition: Reconnaissance
+Borrowed detachment: Pactbound Zealots
+Strike Force (2,000 Points, budget 1,750)
+
+CHARACTERS
+
+Chaos Lord (90 Points)
+  • Warlord
+  • Leading: Legionaries
+  • Enhancement: Talisman of Burning Blood
+  • Plasma pistol, Power fist
+
+Cultist Firebrand (50 Points)
+  • Joining: Chaos Lord
+
+BATTLELINE
+
+Legionaries (180 Points)
+  • Embarked in: Second Wind
+  • Mark of Khorne
+  • Whole unit: Balefire tome
+  • 1x Aspiring Champion: Plasma pistol
+  • 9x Legionary: Boltgun
+
+DEDICATED TRANSPORTS
+
+Chaos Rhino (75 Points)
+
+Chaos Rhino "Second Wind" (75 Points)
+
+OTHER DATASHEETS
+
+Daemon Prince (340 Points)
+  • Allegiance: Khorne
+  • Hellforged weapons
+
+ALLIED UNITS
+
+Bloodletters (110 Points)
+  • Allied from: Chaos Daemons
+  • 10x Bloodletter: Hellblade
+
+Exported with Praetorium.gg v1.0.0`,
+  },
+}
+const VARIANTS = [
+  ['today', 'Today', 'What a copy says now.'],
+  ['family', 'D · Like the official app, BattleBase and New Recruit', 'Their layout: "(805 Points)", the army block, characters in their own section with "Leading:" bullets, one bullet per piece of wargear with a "◦" line for each model kind. Facts they lack (support and joins, embarks, allies, allegiance, borrowed detachment, budget, custom names) are more bullets in the same style.'],
+  ['short', 'E · Same layout, wargear on one line', 'D with each model kind and its wargear on a single bullet, so a squad takes two lines instead of eight. Single-model units list their wargear on one bullet.'],
+]
+const tabs = document.getElementById('lists'), grid = document.getElementById('grid'), prose = document.getElementById('prose')
+let current = new URLSearchParams(location.search).get('list') || 'marines'
+function render() {
+  tabs.innerHTML = ''
+  for (const [key, list] of Object.entries(LISTS)) {
+    const b = document.createElement('button'); b.textContent = list.label; b.setAttribute('aria-pressed', key === current)
+    b.onclick = () => { current = key; render() }; tabs.append(b)
+  }
+  grid.className = 'grid' + (prose.checked ? ' prose' : '')
+  grid.innerHTML = ''
+  for (const [key, title, why] of VARIANTS) {
+    const card = document.createElement('div'); card.className = 'card' + (key === 'today' ? ' today' : '')
+    const text = LISTS[current][key]
+    card.innerHTML = `<h2>${title} <span style="font-weight:400;color:var(--muted)">· ${text.split('\n').length} lines</span></h2><div class="why">${why}</div>`
+    const pre = document.createElement('pre'); pre.textContent = text; card.append(pre); grid.append(card)
+  }
+}
+prose.onchange = render
+render()
+</script>
+</body>
+</html>
