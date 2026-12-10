@@ -1,6 +1,6 @@
 import { PICKER_POPUP } from './CombatControls'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, Plus, ScrollText, Settings, WandSparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -14,6 +14,8 @@ import { SearchableSelect } from '../../components/SearchableSelect'
 import { combatLoadoutsQuery, combatUnitsQuery, factionIndexQuery, factionQuery, loadoutDatasheetsQuery } from '../../queries'
 import { useBattleSizes } from '../../components/battleSizes'
 import { Loadout } from '../rosters/builder/Loadout'
+import { detachmentRuleOwners } from '../rosters/builder/useDetachmentRules'
+import { frozenRulesBook } from '../../../shared/frozenArmyRules'
 import { Stepper } from '../../components/Stepper'
 import { CombatSurvivorControls } from './CombatSurvivorControls'
 import { LoadoutOddsContext, LoadoutOddsStatus, LoadoutOptimizationContext, useOptionNote, useProfileNote } from './LoadoutOdds'
@@ -643,6 +645,12 @@ function CombatMemberLoadoutEditor({
   const optionNote = useOptionNote()
   const profileNote = useProfileNote(prefix)
   const unit = combatant.price.data?.units[index]
+  const { frozenFaction, catalogueId } = combatant
+  // A frozen army's Detachments are the ones its battle froze, read on the base rules version (see `ArmyLoadout`).
+  const frozenRuleOwners = useMemo(
+    () => (frozenFaction ? detachmentRuleOwners(frozenRulesBook(catalogueId), frozenFaction) : undefined),
+    [frozenFaction, catalogueId],
+  )
   return (
     <WeaponProfileNote.Provider value={profileNote}>
       <LoadoutOddsStatus />
@@ -658,6 +666,7 @@ function CombatMemberLoadoutEditor({
         onChoose={(key, id) => combatant.edit.choose(index, key, id)}
         onSpread={(key, update) => combatant.edit.spread(index, key, update)}
         optionNote={optionNote}
+        {...(frozenRuleOwners ? { detachmentRuleOwners: frozenRuleOwners } : {})}
       />
     </WeaponProfileNote.Provider>
   )

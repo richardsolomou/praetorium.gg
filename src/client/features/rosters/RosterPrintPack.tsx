@@ -2,7 +2,7 @@ import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { attachedUnitList } from '../../../core/attachedUnits'
-import { ATTACHMENT_LABELS } from '../../../core/attachmentRows'
+import { attachmentLabels } from '../../../core/attachmentRows'
 import { catalogueEditionId, rulesVersionLabel } from '../../../core/catalogueEdition'
 import type { RosterPick } from '../../../core/roster'
 import { frozenUnits } from '../../../core/rosterSnapshot'
@@ -220,6 +220,9 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
     ...pack.detachments.flatMap((detachment) =>
       detachment.rules.flatMap((rule) => (rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [])),
     ),
+    ...pack.faction.armyRules.flatMap((rule) =>
+      !rule.description && rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [],
+    ),
     ...[...pack.cards.core, ...pack.cards.stratagems].map((stratagem) => ({
       catalogueId: input.catalogueId,
       id: currentStratagemId(stratagem.key),
@@ -324,7 +327,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                   <p>
                     {countLabel(unit.size.models, 'model')} · {unit.points} pts
                     {hasWarlordToggle(unit.toggles) ? ' · Warlord' : ''}
-                    {unit === host ? '' : ` · ${ATTACHMENT_LABELS[unit.attachment?.kind ?? 'support'].joining} ${title(host)}`}
+                    {unit === host ? '' : ` · ${attachmentLabels(unit).joining} ${title(host)}`}
                   </p>
                 </header>
                 {unit === host && transport ? (
@@ -372,7 +375,17 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
               data.faction.armyRules.map((rule, at) => (
                 <section className="pack-rule" key={rule.name}>
                   <h3>{rule.name}</h3>
-                  <PrintedSummary summary={armyRuleSummaries[at]} />
+                  {/* A rule only its VS Data record lists, as Librarius is for every chapter, has no words to read. */}
+                  {!rule.description && rule.vsDataId ? (
+                    <SummaryById
+                      catalogueId={input.catalogueId}
+                      id={rule.vsDataId}
+                      className={PRINTED_RULE}
+                      fallback={<p>No description is available.</p>}
+                    />
+                  ) : (
+                    <PrintedSummary summary={armyRuleSummaries[at]} />
+                  )}
                 </section>
               ))
             ) : (

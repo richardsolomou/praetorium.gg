@@ -1,0 +1,94 @@
+name: Catalogue VS-only snapshot
+
+# Stages the snapshot the catalogue becomes once the BSData, Game Datacards and MFM pins go: the base rules version
+# built from VS Data and the other retained inputs alone, packed and verified by the same code as catalogue.yml's, and
+# checks its manifest. Nothing publishes, pins or serves it: catalogue-publish.yml follows only catalogue.yml, and reads
+# only the catalogue-release artifact.
+on:
+  pull_request:
+    paths:
+      - catalogue/**
+      - catalogue.json
+      - scripts/catalogueSnapshot.ts
+      - scripts/checkVsOnlySnapshot.ts
+      - scripts/materializeCatalogue.ts
+      - scripts/lib/catalogueComposition.ts
+      - scripts/lib/catalogueMaterialize.ts
+      - scripts/lib/cataloguePatches.ts
+      - src/server/catalogueComposition.ts
+      - src/server/catalogueSnapshot.ts
+      - src/server/catalogueSources.ts
+      - src/server/sync.ts
+      - src/server/vsDataRelease.ts
+      - src/server/vsDataSummaries.ts
+      - .github/workflows/catalogue-vs-only.yml
+  workflow_dispatch:
+
+concurrency:
+  group: catalogue-vs-only-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    # The read key below is a repository secret, which a fork's pull request does not receive.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CATALOGUE_DIR: ${{ github.workspace }}/build/vs-only/catalogue-data
+      CATALOGUE_SNAPSHOT_FILE: ${{ github.workspace }}/build/vs-only/snapshot.zip
+      CATALOGUE_SNAPSHOT_POINTER_FILE: ${{ github.workspace }}/build/vs-only/release.json
+      # Catalogue snapshots are private: the scripts read them with this read-only key.
+      R2_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read the Battlemaster pin
+        id: pins
+        run: echo "battlemaster=$(jq -r .battlemaster.revision catalogue/sources.json)" >> "$GITHUB_OUTPUT"
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - uses: actions/cache@v6
+        with:
+          path: build/battlemaster-cache
+          key: battlemaster-${{ steps.pins.outputs.battlemaster }}
+      # The snapshot the branch pins, with every source, still verifies with this code.
+      - name: Verify the pinned snapshot
+        env:
+          CATALOGUE_SNAPSHOT_FILE: ${{ github.workspace }}/build/pinned/snapshot.zip
+        run: mkdir -p build/pinned && pnpm catalogue:snapshot download
+      - name: Materialize without the BSData, Game Datacards and MFM sources
+        env:
+          CATALOGUE_DISABLED_SOURCES: definitions,points,datacards
+        run: CATALOGUE_BATTLEMASTER_CACHE=build/battlemaster-cache pnpm catalogue:materialize --base-only
+      # With the three sources disabled, verifying refuses a snapshot that names any of them.
+      - name: Pack, verify and check the manifest
+        env:
+          CATALOGUE_DISABLED_SOURCES: definitions,points,datacards
+        run: |
+          set -euo pipefail
+          pnpm catalogue:snapshot pack
+          pnpm catalogue:snapshot verify
+          unzip -p "$CATALOGUE_SNAPSHOT_FILE" manifest.json > build/vs-only/manifest.json
+          pnpm exec tsx scripts/checkVsOnlySnapshot.ts build/vs-only/manifest.json
+      # Report only, for the cutover: each staged file the pinned snapshot holds otherwise or not at all.
+      - name: Compare with the pinned snapshot
+        run: |
+          set -euo pipefail
+          unzip -p build/pinned/snapshot.zip manifest.json > build/pinned/manifest.json
+          jq -r --slurpfile pinned build/pinned/manifest.json \
+            '.files | to_entries[] | select($pinned[0].files[.key] != .value) | "- \(.key): \(if $pinned[0].files[.key] then "differs" else "not pinned" end)"' \
+            build/vs-only/manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+      # The manifest and pointer only, under a name catalogue-publish.yml never reads; the archive stays on the runner.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: catalogue-vs-only-manifest
+          path: |
+            build/vs-only/manifest.json
+            build/vs-only/release.json
+          retention-days: 3

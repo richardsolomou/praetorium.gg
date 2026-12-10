@@ -176,6 +176,14 @@ describe('combat profiles', () => {
     data.abilities = [{ id: 'fnp', name, kind: 'core', description: null }]
     expect(combatTarget(data, 5).target?.feelNoPain).toBe(4)
   })
+  it("reads VS Data's typed Feel No Pain roll from the row `withVsCoreValues` writes over the printed one", () => {
+    const data = sheet()
+    // The name prints a different roll, so only the typed value can give 5.
+    data.abilities = [
+      { id: 'fnp', name: 'Feel No Pain 6+', kind: 'core', description: null, core: { ability: 'feel-no-pain', threshold: 5 } },
+    ]
+    expect(combatTarget(data, 5).target?.feelNoPain).toBe(5)
+  })
   it('uses the best Feel No Pain roll without stacking multiple abilities', () => {
     const data = sheet()
     data.abilities = [6, 4].map((roll) => ({ id: `fnp-${roll}`, name: `Feel No Pain ${roll}+`, kind: 'core', description: null }))

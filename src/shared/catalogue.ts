@@ -1228,26 +1228,84 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles, savedOn, landedApart),
     // A core ability's value, as a Feel No Pain roll, is VS Data's where it types the unit's core abilities, from the
     // current rules version on; a retired one reads as it was played, as its datasheets printed it.
-    abilities: withVsCoreValues(
-      uniqueAbilities(
-        withGrantsOverLinks(ownAbilities, [
-          ...grantedAbilities,
-          ...unheldGrants(
-            detachmentGrants.filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
-            [...ownAbilities, ...grantedAbilities],
-          ),
-        ]),
-        (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
-        // A roster pick's sheet lists the wargear its models hold, which combat finds each piece's bearers by (`heldBy`);
-        // the view of every option, which the reference page reads, holds none.
-        !context || Boolean(context.everyWargearAbility),
+    abilities: vsReleasedAbilities(
+      loaded,
+      catalogueId,
+      entryId,
+      withVsCoreValues(
+        uniqueAbilities(
+          withGrantsOverLinks(ownAbilities, [
+            ...grantedAbilities,
+            ...unheldGrants(
+              detachmentGrants.filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
+              [...ownAbilities, ...grantedAbilities],
+            ),
+          ]),
+          (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
+          // A roster pick's sheet lists the wargear its models hold, which combat finds each piece's bearers by (`heldBy`);
+          // the view of every option, which the reference page reads, holds none.
+          !context || Boolean(context.everyWargearAbility),
+        ),
+        loaded.edition?.status === 'retired' ? undefined : vsCoreAbilitiesOf(loaded, catalogueId, entryId),
+        (ability) => removedAbilities.has(abilityKey(ability)),
       ),
-      loaded.edition?.status === 'retired' ? undefined : vsCoreAbilitiesOf(loaded, catalogueId, entryId),
       (ability) => removedAbilities.has(abilityKey(ability)),
     ),
     enhancements: [...enhancements.values()],
     keywordRules: [...keywordRules.values(), ...vsKeywordRules(loaded, vsLines, [...keywordRules.values()])],
   }
+}
+
+/**
+ * The sheet's abilities as its rules version's VS Data release has them where it replaces or adds one, VS Data being
+ * the authority for rules and BSData for structure. An ability standing for a record the release retired another into
+ * shows that successor's name, keyed by it (`vsDataId`): BSData's Grand Strategist on Imotekh, aliased on its retired
+ * record, and Overlord's My Will Be Done, already joined to the new record, both read as Tactical Leader. Each shared
+ * rule the release gives the datasheet's unit that no ability stands for is added as a faction ability, as Strategic
+ * Commander, and so is each of the unit's own records of a rule it retires others into that none stands for: Tactical
+ * Leader on the Overlord with Translocation Shroud, whose My Will Be Done VS Data keeps for an upgrade, so it stays as
+ * printed. Each rules version reads only its own release, so a retired one keeps the errata its battles were played
+ * with, as its ability joins (`bsdataRecordsIn`) do.
+ */
+function vsReleasedAbilities(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  abilities: Datasheet['abilities'],
+  removed: (name: string) => boolean,
+): Datasheet['abilities'] {
+  const roster = loaded.vsRoster
+  const links = roster?.abilities
+  if (!roster || !links) return abilities
+  const successors = new Set(links.successors ?? [])
+  const stood = new Set<string>()
+  const renamed = abilities.map((ability) => {
+    if (ability.kind === 'core') return ability
+    const record = ability.vsDataId ?? vsDataAbilityIdOf(loaded, catalogueId, entryId, ability.id)
+    if (record) stood.add(record)
+    const name = record && successors.has(record) ? links.names[record] : undefined
+    return name && record && abilityKey(name) !== abilityKey(ability.name) ? { ...ability, name, vsDataId: record } : ability
+  })
+  const unit = inBook(roster.units, catalogueId, entryId)
+  const named = new Set(renamed.map((ability) => abilityKey(ability.name)))
+  const addable = (id: string) => {
+    const name = links.names[id]
+    return name && !stood.has(id) && !named.has(abilityKey(name)) && !removed(name) ? name : null
+  }
+  // Only a successor's name marks an own record as one the release added: the others no ability joins are mostly
+  // printed under other words, as a Transport or Damaged rule.
+  const successorNames = new Set([...successors].map((id) => abilityKey(links.names[id] ?? '')))
+  const own = (unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.abilities ?? []) : []).flatMap((id): Datasheet['abilities'] => {
+    const name = addable(id)
+    return name && successorNames.has(abilityKey(name))
+      ? [{ id: vsAbilityId(id), name, description: null, kind: 'datasheet', vsDataId: id }]
+      : []
+  })
+  const shared = (unit ? (links.unitRules?.[unit] ?? []) : []).flatMap((id): Datasheet['abilities'] => {
+    const name = addable(id)
+    return name ? [{ id: vsAbilityId(id), name, description: null, kind: 'faction', vsDataId: id }] : []
+  })
+  return [...renamed, ...own, ...shared]
 }
 
 /** The rule of each weapon keyword a VS Data stat line prints that none of the catalogue's linked rules explains. */
@@ -1665,7 +1723,16 @@ function abilitiesFromDetachments(
     named(recipients, keywords) || (attached && named(recipients, [...keywords, ...others().flatMap((unit) => unit.keywords)]))
   const found = new Map<
     string,
-    { name: string; models?: string; condition?: string; conditional?: true; option?: string; sources: Set<string>; ids: Set<string> }
+    {
+      name: string
+      models?: string
+      condition?: string
+      conditional?: true
+      option?: string
+      sources: Set<string>
+      ids: Set<string>
+      records: Set<string | undefined>
+    }
   >()
   for (const rule of granting) {
     const reaching = rule.grants.filter((grant) => {
@@ -1698,13 +1765,15 @@ function abilitiesFromDetachments(
         option: grant.option,
         sources: new Set(),
         ids: new Set(),
+        records: new Set(),
       }
       granted.sources.add(rule.name)
       granted.ids.add(rule.id)
+      granted.records.add(grant.record)
       found.set(key, granted)
     }
   }
-  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids }) => {
+  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids, records }) => {
     const rules = [...sources].toSorted()
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it.
     const stated = [condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
@@ -1719,6 +1788,8 @@ function abilitiesFromDetachments(
       source: rules.join(', '),
       description: null,
       kind: 'core' as const,
+      // The ability's own record, where every rule giving it links the same one, so its holder's CP gain reads it.
+      ...(records.size === 1 && [...records][0] ? { grantRecord: [...records][0] } : {}),
       ...(models ? { models } : {}),
       ...(stated ? { condition: stated } : {}),
     }
