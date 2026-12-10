@@ -9,7 +9,7 @@ import { againstFamilies, inDiscoveryScope, namedArmyIds } from '../core/rosterD
 import { discoverListKey, ROSTER_ACTIVITY_BATCH_SIZE, type DiscoverList, type trendingPageSchema } from '../core/rosterTrending'
 import { matchesSearch } from '../core/text'
 import { app } from './app'
-import { listFactionsFor } from './listFactions'
+import { listedFactions, listFactionsFor } from './listFactions'
 import { saveRosterEngagement, signRosterActivityKey } from './rosterEngagement'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
@@ -48,7 +48,7 @@ export async function recordRosterEngagement(list: DiscoverList, reader: string,
 export async function trendingRosters({ before, ...filters }: z.output<typeof trendingPageSchema>, viewerId: string | null) {
   const instance = app()
   const factions = (await instance.factionIndexFor())?.factions ?? []
-  const indexed = byId(factions)
+  const indexed = await listedFactions(factions)
   const { community, played, tournament } = filters
   const tournamentLists = byId(tournament ? (instance.winningLists.lists().lists ?? []) : [])
   const named = community?.q ? namedArmyIds(community.q, factions) : null
