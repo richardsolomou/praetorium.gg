@@ -21,7 +21,7 @@ vi.mock('./app', () => ({ app: () => reads }))
 vi.mock('./rosterPrices', () => prices)
 
 const OLD = 'old~book'
-const CURRENT = 'mfm-1-6~1f19-6509-d906-ca10'
+const CURRENT = 'mfm-1-7~1f19-6509-d906-ca10'
 const PREVIEW = 'preview~book'
 const priced = { points: 1_000, problem: null, fielded: [] }
 const stored = { points: 990, problem: 'over-limit' as const, fielded: [] }
@@ -87,7 +87,7 @@ beforeEach(() => {
   reads.factionIndexFor.mockResolvedValue({
     factions: [
       { id: OLD, isDefault: false, edition: { id: 'old', status: 'retired' } },
-      { id: CURRENT, isDefault: true, edition: { id: 'mfm-1-6', status: 'released' } },
+      { id: CURRENT, isDefault: true, edition: { id: 'mfm-1-7', status: 'released' } },
       { id: PREVIEW, isDefault: false, edition: { id: 'preview', status: 'preview' } },
     ],
   })
