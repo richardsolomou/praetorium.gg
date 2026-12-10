@@ -214,3 +214,29 @@ it('serves a keyword rule the summary of the record its name reads as, as its ch
   const found = ruleSummaryFinder(summaries).keywordRule({ name: 'Anti-Infantry 4+', description: null })
   expect(found).toMatchObject({ blocks: [{ paragraph: [{ text: 'Wounds the keyword more easily.' }] }] })
 })
+
+// An agent can name the record a summary is, as a page links it: found by an id, the record holding that id, an aliased
+// id's active one; found by the words a rule prints, none, as nothing says which record that was.
+it('names the VS Data record a summary found by its record is', () => {
+  const { section, data } = agentAnswer('Your unit hits more often this phase.')
+  const { finder, text } = agentAnswer('Your unit hits more often this phase.', undefined, 'necrons.focused-fire')
+  const printed = finder.rule(text, { name: 'Unprinted Name', owner: { catalogueId: 'necrons', subject: 'necrons-unit' } })
+  const { summaries } = snapshot([
+    { kind: 'ability', id: 'necrons.unit.reassembly', aliases: ['necrons.unit.old-reassembly'], summary: 'Stands back up.' },
+    { kind: 'weapon-ability', id: 'anti', aliases: [], summary: 'Wounds the keyword more easily.' },
+  ])
+  const keyed = ruleSummaryFinder(summaries)
+  expect({
+    section: section.ruleSummary?.record,
+    record: (data.stratagems[0] as { ruleSummary?: { record?: unknown } }).ruleSummary?.record,
+    aliased: keyed.byId('necrons', 'necrons.unit.old-reassembly')?.record,
+    keyword: keyed.keywordRule({ name: 'Anti-Infantry 4+', description: null })?.record,
+    printed: { found: Boolean(printed), record: printed?.record },
+  }).toEqual({
+    section: { kind: 'ability', id: 'necrons.test.focused-fire' },
+    record: { kind: 'ability', id: 'necrons.test.focused-fire' },
+    aliased: { kind: 'ability', id: 'necrons.unit.reassembly' },
+    keyword: { kind: 'weapon-ability', id: 'anti' },
+    printed: { found: true, record: undefined },
+  })
+})

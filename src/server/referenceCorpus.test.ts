@@ -233,6 +233,53 @@ it('tells an agent reading Markdown what a summary was checked against, and that
   ]).toEqual([true, true])
 })
 
+// Markdown credits what JSON does: each publication a summary cites and the VS Data record it is, a grouped rule's by its name.
+it('tells an agent reading Markdown what a summary cites and which VS Data record it is', () => {
+  const markdown = referenceDocumentMarkdown({
+    id: 'detachment:test:test',
+    kind: 'detachment',
+    title: 'Test',
+    faction: null,
+    url: '/test',
+    revisions: {},
+    attribution: [],
+    sections: [
+      {
+        id: 'stratagem-focused-fire',
+        title: 'Focused Fire',
+        text: '1 CP',
+        url: '/test#stratagem-focused-fire',
+        ruleSummary: {
+          text: 'Hit more often.',
+          citations: [
+            { type: 'app', title: 'Warhammer 40,000 app', appVersion: '1.2', dataBuild: 456 },
+            { type: 'publisher', title: 'Faction Pack', page: '3', url: 'https://example.com/pack.pdf' },
+          ],
+          record: { kind: 'ability', id: 'necrons.test.focused-fire' },
+        },
+      },
+      {
+        id: 'keyword-rules',
+        title: 'Keyword rules',
+        text: '',
+        url: '/test#keyword-rules',
+        ruleSummary: {
+          text: 'Anti.',
+          grouped: [
+            { name: 'Anti', citations: [{ type: 'publisher', title: 'Core Rules' }], record: { kind: 'weapon-ability', id: 'anti' } },
+          ],
+        },
+      },
+    ],
+  })
+  expect(markdown.split('\n').filter((line) => /^(Cites|VS Data record)/.test(line))).toEqual([
+    'Cites: Warhammer 40,000 app (version 1.2, data build 456); Faction Pack, page 3 (https://example.com/pack.pdf)',
+    'VS Data record: ability necrons.test.focused-fire',
+    'Cites (Anti): Core Rules',
+    'VS Data record (Anti): weapon-ability anti',
+  ])
+})
+
 it('finds a rule by the id its former address gave it', () => {
   const corpus = referenceCorpusFor({ canonicalCatalogue: () => canonical('one', 'Move'), catalogue: () => null, rules: () => null })!
 
@@ -641,6 +688,7 @@ it('summarizes a datasheet ability by the VS Data record it carries, with no pri
   const summaries = {
     holderOf: () => null,
     unitsIn: () => ({ units: {}, abilities: { 'example.unit.signal': summary }, aliases: {} }),
+    recordsIn: () => null,
     summariesByKey: (_edition: string | null, keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, null])),
     abilities: () => ({}),
     coreRules: () => ({}),
