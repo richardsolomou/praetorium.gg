@@ -47,6 +47,7 @@ import {
   rosterIdSchema,
   rosterComparisonSchema,
   rosterDiscoverySchema,
+  clearRosterUpdatesSchema,
   rosterIdsSchema,
   rosterArchiveSchema,
   rosterSplitSchema,
@@ -360,62 +361,67 @@ export const savedRosterPlays = createServerFn({ method: 'GET' }).handler(() =>
 
 /** The player's lists a data update changed since their last save, leaving out the updates the player cleared from the notice. */
 export const savedRosterChangedIds = createServerFn({ method: 'GET' }).handler(() =>
-  rpc(() =>
-    forSignedIn([], async (id): Promise<string[]> => {
-      const instance = app()
-      const history = (await instance.catalogueHistoryFor()) ?? []
-      if (!history.length) return []
-      const [saved, clearedAt] = await Promise.all([
-        instance.service.rosterService.savedRosters(id),
-        instance.repository.rosterUpdatesSeenAt(id),
-      ])
-      if (!saved.length) return []
-      const sets = historySince(
-        history,
-        noticeHistoryFrom(
-          saved.map((roster) => roster.updatedAt),
-          clearedAt,
-        ),
-        CHANGE_SETS_READ,
-      )
-      if (!sets.length) return []
-      const latestChangeAt = sets.at(-1)!.recordedAt
-      const changed: string[] = []
-      for (const batch of chunks(saved, CHANGED_COUNT_BATCH_SIZE)) {
-        const uncertain: typeof batch = []
-        for (const roster of batch) {
-          if (roster.updatedAt >= latestChangeAt) continue
-          const result = rosterChangeWithoutPricing(roster, sets)
-          if (result === 'changed') changed.push(roster.id)
-          else if (result === 'needs-price') uncertain.push(roster)
-        }
-        if (uncertain.length) {
-          const verdicts = await cachedRosterVerdictsFor(uncertain)
-          changed.push(
-            ...uncertain.filter((roster, at) => rosterStatus(roster, verdicts[at]!, sets).changes > 0).map((roster) => roster.id),
-          )
-        }
-        await yieldToEventLoop()
-      }
-      return changed
-    }),
-  ),
+  rpc(() => forSignedIn([], async (id): Promise<string[]> => (await changedRosterIds(id)).ids)),
 )
 
 /**
- * Clears the data update notice for every one of the player's lists at once, up to the newest recorded update, without
- * touching a list; the player's other devices are told to read the count again. It comes back only when a later update
- * changes one of them.
+ * Clears the data update notice for every one of the player's lists at once, without touching a list; the player's other
+ * devices are told to read the count again. It comes back only when a later update changes one of them. `ids` are the
+ * lists the notice showed: an update recorded since the count was read can change others, so the notice is cleared only
+ * when it would point at no list the player has not been shown, and otherwise answers the lists to show instead.
  */
-export const clearRosterUpdates = createServerFn({ method: 'POST' }).handler(() =>
-  mutationRpc(async () => {
-    const userId = await requireUserId()
-    const instance = app()
-    const newest = (await instance.catalogueHistoryFor())?.at(-1)?.recordedAt
-    if (newest !== undefined) await instance.repository.clearRosterUpdates(userId, newest)
-    return null
-  }),
-)
+export const clearRosterUpdates = createServerFn({ method: 'POST' })
+  .validator(clearRosterUpdatesSchema)
+  .handler(({ data }) =>
+    mutationRpc(async (): Promise<string[]> => {
+      const userId = await requireUserId()
+      const { ids, newest } = await changedRosterIds(userId)
+      const shown = new Set(data.ids)
+      if (!ids.every((id) => shown.has(id))) return ids
+      // The newest update this read counted from, so one recorded after it still shows.
+      if (newest !== undefined) await app().repository.clearRosterUpdates(userId, newest)
+      return []
+    }),
+  )
+
+/** The player's changed lists, with when the newest update they were counted from was recorded. */
+async function changedRosterIds(userId: string): Promise<{ ids: string[]; newest?: number }> {
+  const instance = app()
+  const history = (await instance.catalogueHistoryFor()) ?? []
+  const newest = history.at(-1)?.recordedAt
+  if (newest === undefined) return { ids: [] }
+  const [saved, clearedAt] = await Promise.all([
+    instance.service.rosterService.savedRosters(userId),
+    instance.repository.rosterUpdatesSeenAt(userId),
+  ])
+  if (!saved.length) return { ids: [], newest }
+  const sets = historySince(
+    history,
+    noticeHistoryFrom(
+      saved.map((roster) => roster.updatedAt),
+      clearedAt,
+    ),
+    CHANGE_SETS_READ,
+  )
+  if (!sets.length) return { ids: [], newest }
+  const latestChangeAt = sets.at(-1)!.recordedAt
+  const changed: string[] = []
+  for (const batch of chunks(saved, CHANGED_COUNT_BATCH_SIZE)) {
+    const uncertain: typeof batch = []
+    for (const roster of batch) {
+      if (roster.updatedAt >= latestChangeAt) continue
+      const result = rosterChangeWithoutPricing(roster, sets)
+      if (result === 'changed') changed.push(roster.id)
+      else if (result === 'needs-price') uncertain.push(roster)
+    }
+    if (uncertain.length) {
+      const verdicts = await cachedRosterVerdictsFor(uncertain)
+      changed.push(...uncertain.filter((roster, at) => rosterStatus(roster, verdicts[at]!, sets).changes > 0).map((roster) => roster.id))
+    }
+    await yieldToEventLoop()
+  }
+  return { ids: changed, newest }
+}
 
 /** The recorded data updates since a list was saved that reached something it holds. */
 async function changesSinceSaved(

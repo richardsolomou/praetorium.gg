@@ -36,8 +36,8 @@ export type HomeData = {
   rosterCount: number
   rostersDue: readonly RosterDue[]
   friendRequests: number
-  /** How many saved lists a data update changed since they were saved, leaving out the updates the player cleared. */
-  changedRosters: number
+  /** The saved lists a data update changed since they were saved, leaving out the updates the player cleared. */
+  changedRosters: readonly string[]
   /** Absent until it has been folded, which happens after the page is drawn; null when it could not be. */
   record?: HomeRecordData | null
   /** The players this one has faced, most often first, from the same fold as `record`. */
@@ -120,9 +120,9 @@ export function HomeView({
           stats={stats}
         />
         {notifications}
-        {changedRosters ? (
+        {changedRosters.length ? (
           <section className="mx-auto max-w-6xl px-5 pt-6 sm:px-6" aria-label="Data updates">
-            <RosterUpdatesNotice count={changedRosters} />
+            <RosterUpdatesNotice ids={changedRosters} />
           </section>
         ) : null}
         <div className="mx-auto w-full max-w-6xl space-y-8 px-5 py-6 sm:px-6 sm:py-8">

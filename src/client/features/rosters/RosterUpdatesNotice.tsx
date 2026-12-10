@@ -11,24 +11,30 @@ import { savedRosterChangedIdsKey } from '../../queries/queryKeys'
 /**
  * One notice for every list a data update changed since it was saved, at the top of Home and the roster library.
  * Got it clears it for all of them on the server, so it stays gone on every device until a later update changes one;
- * no list is saved or rewritten. `linked` is false where Show them would open the page the player is already on.
+ * no list is saved or rewritten. It sends the lists it shows, and when an update since has changed others the server
+ * keeps the notice and answers them, so it shows them instead. `linked` is false where Show them would open the page the
+ * player is already on.
  */
-export function RosterUpdatesNotice({ count, linked = true }: { count: number; linked?: boolean }) {
+export function RosterUpdatesNotice({ ids, linked = true }: { ids: readonly string[]; linked?: boolean }) {
   const queryClient = useQueryClient()
   const notice = useRef<HTMLDivElement>(null)
+  // Noted on the press: the other devices' refetch can take the notice away before the answer arrives.
+  const returnFocusTo = useRef<HTMLElement | null>(null)
   const clear = useMutation({
-    mutationFn: () => clearRosterUpdates(),
-    onSuccess: async () => {
+    mutationFn: (shown: readonly string[]) => clearRosterUpdates({ data: { ids: [...shown] } }),
+    onSuccess: async (left) => {
+      queryClient.setQueryData(savedRosterChangedIdsKey(), left)
       // The notice leaves with the focused button, so focus moves to the page rather than falling to the document.
-      const page = notice.current?.contains(document.activeElement) ? notice.current.closest('main') : null
-      if (page) {
+      const page = returnFocusTo.current
+      returnFocusTo.current = null
+      if (page && !left.length) {
         page.tabIndex = -1
         page.focus({ preventScroll: true })
       }
-      queryClient.setQueryData(savedRosterChangedIdsKey(), [])
       await queryClient.invalidateQueries({ queryKey: savedRosterChangedIdsKey() })
     },
   })
+  const count = ids.length
   if (!count) return null
   return (
     <div
@@ -50,7 +56,15 @@ export function RosterUpdatesNotice({ count, linked = true }: { count: number; l
             Show them
           </Link>
         ) : null}
-        <Button size="sm" variant="ghost" disabled={clear.isPending} onClick={() => clear.mutate()}>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={clear.isPending}
+          onClick={() => {
+            returnFocusTo.current = notice.current?.contains(document.activeElement) ? notice.current.closest('main') : null
+            clear.mutate(ids)
+          }}
+        >
           Got it
         </Button>
       </span>
