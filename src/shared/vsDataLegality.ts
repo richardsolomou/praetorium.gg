@@ -97,6 +97,18 @@ export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: s
 }
 
 /**
+ * The facts of the VS Data record an ability row is: by its VS Data id, else by the record its catalogue profile is on the
+ * datasheet `sheet` (`vsHeldRuleFactsOf`), never by its words. Undefined where it is no record VS Data has read, which
+ * leaves the row to its words' facts.
+ */
+export const abilityRecordFacts = (
+  loaded: { vsRoster?: VsRosterData },
+  ability: { id: string; vsDataId?: string },
+  sheet: string,
+): TextFacts | undefined =>
+  ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : vsHeldRuleFactsOf(loaded, ability.id, sheet)
+
+/**
  * The combat of a rule the rules know by its VS Data record (`key`), as a Detachment card or an Enhancement option, read
  * as a datasheet's rule is (`heldRecordCombat`): its own record's combat block, else only the roles its words read, listed
  * as not calculated, never the calculation of another record its words join. A record the rules version's facts hold no

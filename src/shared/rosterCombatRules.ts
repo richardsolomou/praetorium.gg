@@ -10,7 +10,7 @@ import { hasTextTokens } from '../core/sourceText'
 import { readText, type TextFacts } from '../core/textFacts'
 import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
-import { vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
+import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 import { actsOutsideCombat, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
 import { COMBAT_PHASES } from '../core/combat'
 import { titleCaseAbility } from './catalogueAbilityGrants'
@@ -115,18 +115,6 @@ export function readableCombatant<T extends { rules: CombatRule[]; companions: {
     companions: combatant.companions.map((member) => ({ ...member, rules: readable(member.rules) })),
   }
 }
-
-/**
- * The facts of the VS Data record an ability row is: by its VS Data id, else by the record its catalogue profile is on the
- * datasheet `sheet` (`vsHeldRuleFactsOf`), never by its words. Undefined where it is no record VS Data has read, which
- * leaves the row to its words' facts.
- */
-export const abilityRecordFacts = (
-  loaded: Pick<LoadedCatalogue, 'vsRoster'>,
-  ability: Pick<Datasheet['abilities'][number], 'id' | 'vsDataId'>,
-  sheet: string,
-): TextFacts | undefined =>
-  ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : vsHeldRuleFactsOf(loaded, ability.id, sheet)
 
 /**
  * What a combatant's abilities and enhancements, and those of the units leading it, allow the battle choices of its rules,
