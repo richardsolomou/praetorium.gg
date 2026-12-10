@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.321.6 (2026-12-10)
+
+### Patch Changes
+
+- 66a2ade: [rosters] A unit's loadout no longer lists a wargear rule twice when the datasheet prints it under a tag, as the Impulsor's Orbital Comms Array did.
+
 ## 0.321.5 (2026-12-10)
 
 ### Patch Changes
