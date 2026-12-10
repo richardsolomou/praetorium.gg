@@ -804,8 +804,9 @@ export function compactVsDataRelease(directory: string, file: string) {
   const current = identity.filter((entry) => !entry.retired)
   const entries = current.filter((entry) => wanted.has(vsDataKey(entry)))
   // A record VS Data retires into exactly one successor the release keeps reads as that successor where a summary is looked
-  // up (`summariesByKey`): its key, id and aliases redirect there in a map of their own, never among the entries that
-  // effects, card joins and the offline bundle read. A name an active record holds is never redirected.
+  // up (`summariesByKey`), and where a BSData profile its `bsdata.*` alias names joins an ability (`bsdataRecords`): its
+  // key, id and aliases redirect there in a map of their own, never among the entries. A name an active record holds is
+  // never redirected.
   const keptKeys = new Set(entries.map((entry) => vsDataKey(entry)))
   const active = new Set(entries.flatMap((entry) => [vsDataKey(entry), ...(entry.aliases ?? [])]))
   const redirects: Record<string, string> = {}
