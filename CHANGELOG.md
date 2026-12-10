@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.318.2 (2026-12-10)
+
+### Patch Changes
+
+- ecbcf73: [reference] Faction, datasheet and detachment pages now keep one address that always shows the current rules, and older links that named a rules version open it.
+
 ## 0.318.1 (2026-12-10)
 
 ### Patch Changes
