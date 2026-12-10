@@ -1730,8 +1730,8 @@ function abilitiesFromDetachments(
       source: rules.join(', '),
       description: null,
       kind: 'core' as const,
-      // The ability's own record, where every rule giving it links the same one, so its holder reads that record's facts.
-      ...(records.size === 1 && [...records][0] ? { vsDataId: [...records][0] } : {}),
+      // The ability's own record, where every rule giving it links the same one, so its holder's CP gain reads it.
+      ...(records.size === 1 && [...records][0] ? { grantRecord: [...records][0] } : {}),
       ...(models ? { models } : {}),
       ...(stated ? { condition: stated } : {}),
     }

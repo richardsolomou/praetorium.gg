@@ -54,7 +54,8 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
       for (const ability of sheet ? [...sheet.abilities, ...(sheet.enhancements ?? [])] : []) {
         // A Detachment's grant holds outright only without a condition; a starred one waits on what its rule's summary says.
         if (ability.id.startsWith('granted:') && ability.condition) continue
-        const record = ability.vsDataId ? `ability:${ability.vsDataId}` : vsDataRecordOfBsdata(links.records, ability.id, pick.entryId)
+        const linked = ability.vsDataId ?? ability.grantRecord
+        const record = linked ? `ability:${linked}` : vsDataRecordOfBsdata(links.records, ability.id, pick.entryId)
         if (record) held.push({ record, name: ability.name, kind: ability.kind })
       }
     }
