@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.321.1 (2026-12-10)
+
+### Patch Changes
+
+- cb4acc0: [rosters] Offline, older lists of some armies show their Detachment rules and print their battle reference pack.
+
 ## 0.321.0 (2026-12-10)
 
 ### Minor Changes
