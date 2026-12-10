@@ -7,6 +7,7 @@ import { isCollectiveGroup } from '../src/core/collective'
 import { modelOwnerOf } from '../src/core/definitions'
 import { evaluate, type Selection } from '../src/core/evaluate'
 import { buildUnit, type CatalogueUnit } from '../src/core/roster'
+import { sizeOf } from '../src/core/unitSize'
 import { isUnitCompositionChoice, type UnitChoice } from '../src/core/unitChoices'
 import { wargearOf } from '../src/core/wargear'
 import {
@@ -1094,17 +1095,19 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           next = taking(at, next, choice, option)
         }
         const both = build(next, total)
-        // The build lets go of a choice another closes rather than reporting it, so a build no longer holding both keys
-        // as taken, at `total`, is no pick BSData accepts.
+        // The build lets go of a choice another closes rather than reporting it, and can trim a spread the other key leaves
+        // less room for, so a build no longer holding both keys as taken, at `total`, is no pick BSData accepts. A spread
+        // is compared count by count even where the group is left one place, and the size is read from the final tree,
+        // since a defaulted composition can add a model after `size` is read.
         const held = (choiceKey: string, optionId: string) => {
           const choice = both?.choices.find((offered) => offered.key === choiceKey)
           if (!choice) return false
           const spread = next.spreads[choiceKey]
-          return choice.room === 1 || !spread
-            ? choice.chosen === optionId
-            : Object.entries(spread).every(([id, n]) => (choice.options.find((option) => option.id === id)?.count ?? 0) === n)
+          return spread
+            ? Object.entries(spread).every(([id, n]) => (choice.options.find((option) => option.id === id)?.count ?? 0) === n)
+            : choice.chosen === optionId
         }
-        if (!both || both.size.models !== total) return false
+        if (!both || sizeOf(both.selection, index).models !== total) return false
         if (!keys.every(({ choice, key }) => held(choice, key.slice(choice.length + 1)))) return false
         const before = errorsOf(at)
         return [...errorsOf(both)].every((error) => before.has(error))
