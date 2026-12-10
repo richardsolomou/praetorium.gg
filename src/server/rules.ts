@@ -57,17 +57,28 @@ export function* loadRulesSteps(
   const releases = [rulesVersion ? readVsDataRelease(snapshotDirectory, rulesVersion) : null, vsData].filter((release) => release !== null)
   const pools = releases.map((release) => vsDataStratagems(release.stratagems, release.detachments))
   const indexes = releases.map((release) => vsDataIndex(release.entries))
-  const inDetachment = (name: string) => {
+  const inDetachment = (name: string, factions: readonly string[]) => {
     const [own, base] = pools
     const listing = own?.listing(name)
     if (listing?.absent) return { cards: [], unlisted: [], listing }
-    if (!own || !listing) return { cards: own?.inDetachment(name) ?? [], unlisted: [], listing: null }
+    // A Detachment the release does not list fills in from its namesake in the base release, until VS Data lists every
+    // Detachment the build carries.
+    const filed = [...(own?.inDetachment(name) ?? []), ...(base?.inDetachment(name) ?? [])]
+    if (!own || !listing) return { cards: uniqueBy(filed, (card) => card.key), unlisted: [], listing: null }
     const typed = (id: string) => own.byId(id) ?? base?.byId(id)
     const listed = listing.stratagems.flatMap((id) => typed(id) ?? [])
-    // A card the build prints that the release does not publish plays as the card of that name a release files under
-    // this Detachment; one no release files stays a name.
-    const filed = [...own.inDetachment(name), ...(base?.inDetachment(name) ?? [])]
-    const unlisted = listing.stratagemsUnlisted.map((card) => filed.find((typedCard) => joinKey(typedCard.name) === joinKey(card)) ?? card)
+    // A card the build prints that the release does not publish plays as a release's card of that name: the one this
+    // Detachment files first, then one its own faction's or parent's Detachment files, as another faction's card of the
+    // name can name its own units, then any; one no release types stays a name.
+    const unlisted = listing.stratagemsUnlisted.map((card) => {
+      const named = pools.flatMap((pool) => pool.named(card))
+      return (
+        filed.find((typedCard) => joinKey(typedCard.name) === joinKey(card)) ??
+        named.find((typedCard) => factions.some((faction) => typedCard.key.startsWith(`${faction}.`))) ??
+        named[0] ??
+        card
+      )
+    })
     return {
       cards: uniqueBy([...listed, ...unlisted.filter((card) => typeof card !== 'string')], (card) => card.key),
       unlisted: unlisted.filter((card) => typeof card === 'string'),
@@ -86,8 +97,8 @@ export function* loadRulesSteps(
   const factions = factionsFromDatacards(
     datacards,
     iconDirectory,
-    (name) => {
-      const { cards, unlisted, listing } = inDetachment(name)
+    (name, owners) => {
+      const { cards, unlisted, listing } = inDetachment(name, owners)
       if (listing?.absent) return { absent: true, stratagems: [] }
       return {
         stratagems: cards,

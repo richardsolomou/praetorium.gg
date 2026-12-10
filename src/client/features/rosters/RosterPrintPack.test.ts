@@ -101,7 +101,7 @@ it('enables printing only with every datasheet ability the pack shows read from 
   const pack = {
     faction: { displayName: 'Army', armyRules: [], detachments: [] },
     detachments: [],
-    cards: { core: [], stratagems: [], written: [] },
+    cards: { core: [], stratagems: [], written: [], keywordRules: [] },
     groups: [{ host: { ...unit, sheets: { selected: sheet }, specials: [] }, joined: [], transport: undefined }],
   }
   const client = new QueryClient()

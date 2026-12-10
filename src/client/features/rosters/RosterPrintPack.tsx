@@ -539,13 +539,14 @@ type PackUnit = { catalogueId: string; sheets: { selected?: Datasheet | null } }
 
 /**
  * Every shared rule the pack's units and cards name, each once by its record: the units' keyword rules, the weapon
- * keywords and core abilities VS Data has a record of, and their faction abilities, then the detachments' keyword rules,
- * which are the roster's book's (`catalogueId`). A core or faction ability with neither text nor record is
+ * keywords and core abilities VS Data has a record of, and their faction abilities, then the cards' and detachments'
+ * keyword rules, which are the roster's book's (`catalogueId`). A core or faction ability with neither text nor record is
  * left to its name on the datasheet.
  */
 function appendixRules(
   pack: {
     groups: readonly { host: PackUnit; joined: readonly PackUnit[] }[]
+    cards: { keywordRules: readonly { name: string; description: string }[] }
     detachments: readonly { keywordRules: readonly { name: string; description: string }[] }[]
   },
   catalogueId: string,
@@ -589,7 +590,8 @@ function appendixRules(
         }
       }
     }
-  for (const rule of pack.detachments.flatMap((detachment) => detachment.keywordRules)) keyword(catalogueId, rule)
+  for (const rule of [...pack.cards.keywordRules, ...pack.detachments.flatMap((detachment) => detachment.keywordRules)])
+    keyword(catalogueId, rule)
   return [...rules.values()]
 }
 

@@ -22,7 +22,11 @@ import type { VsStratagemCard } from './vsDataStratagems'
  * its release lists what the Detachment's build prints, the Stratagems it does not publish by name, the Game Datacards
  * IDs of the Enhancements it lists and those it does not publish by name.
  */
-export type DetachmentCards = (detachment: string) => {
+/** `factions` are the route slugs of the faction filing the Detachment, the one owning it, and its parent. */
+export type DetachmentCards = (
+  detachment: string,
+  factions: readonly string[],
+) => {
   /** The rules version's build has no such Detachment. */
   absent?: true
   stratagems: VsStratagemCard[]
@@ -67,10 +71,10 @@ export function factionsFromDatacards(
     const parent = content.parentName ? routeSlug(content.parentName) : null
     detachmentReferences.set(faction, detachmentReferences.get(faction) ?? new Map())
     for (const name of content.detachments) {
-      const listed = detachmentCards(name)
-      if (listed.absent) continue
       const ownerName = content.detachmentFactions?.get(name) ?? content.name
       const owner = routeSlug(ownerName)
+      const listed = detachmentCards(name, [owner, faction, ...(parent ? [parent] : [])])
+      if (listed.absent) continue
       for (const key of datacardsFactionKeys(ownerName)) factionKeys.set(key, owner)
       if (owner !== faction && !factionParents.has(owner)) factionParents.set(owner, faction)
       const references = detachmentReferences.get(owner) ?? new Map<string, DetachmentReference>()

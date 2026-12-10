@@ -943,7 +943,8 @@ describe('what a faction file publishes', () => {
   })
 
   it('publishes an army rule a reader can load the words of', () => {
-    expect(wordsFrom(directory!)(armyRule()!)).toContain('Your army cannot include any of the following units: Gretchin.')
+    const rule = armyRule()!
+    expect(wordsFrom(directory!)(rule)).toContain('Your army cannot include any of the following units: Gretchin.')
   })
 
   it('reads the units an army rule refuses from words it does not publish', () => {

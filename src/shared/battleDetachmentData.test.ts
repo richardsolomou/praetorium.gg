@@ -31,15 +31,14 @@ const data: BattleDetachmentData = {
   details: new Map(),
   core: [],
   coreTypes: [],
+  keywordRules: {},
   dataslate: null,
 }
 const offered = (names: string[], detachmentIds?: string[]) => selectedBattleDetachmentData(data, names, detachmentIds).stratagems
 
 it('plays a bought borrowed Detachment’s recorded Stratagems with their typed limits and windows', () => {
   expect(offered(['Blood Legion'], ['blood'])).toEqual([shroud, rage])
-  expect(selectedBattleDetachmentData(data, ['Blood Legion'], ['blood']).written).toEqual([
-    { key: shroud.key, type: 'Battle Tactic', description: null },
-  ])
+  expect(selectedBattleDetachmentData(data, ['Blood Legion'], ['blood']).written).toEqual([{ key: shroud.key, type: 'Battle Tactic' }])
 })
 
 it('offers nothing from a Detachment the list stores but did not buy', () => {

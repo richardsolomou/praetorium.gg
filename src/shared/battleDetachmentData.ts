@@ -1,11 +1,14 @@
+import { uniqueBy } from '../core/collections'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { routeSlug } from '../core/slug'
 import { joinKey } from '../core/text'
 import type { LoadedCatalogue } from './catalogueIndex'
+import { rulesNamed } from './catalogueRules'
 import { vsDetachmentPlayedStratagems } from './detachmentRecords'
 import { rulesFaction, type LoadedRules } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
+import { vsRecordFactsOf } from './vsDataLegality'
 
 type Recorded = NonNullable<ReturnType<typeof vsDetachmentPlayedStratagems>>
 
@@ -21,11 +24,13 @@ export type BattleDetachmentData = {
   details: NonNullable<ReturnType<LoadedRules['detachmentDetails']['get']>>
   core: LoadedRules['core']
   coreTypes: LoadedRules['coreTypes']
+  /** The rules each Stratagem's VS Data record references, by the Stratagem's ID, as a printed list links them. */
+  keywordRules: Record<string, { name: string; description: string }[]>
   dataslate: string | null
 }
 
 export function battleDetachmentData(
-  loaded: Pick<LoadedCatalogue, 'index' | 'detachments' | 'vsRoster'>,
+  loaded: Pick<LoadedCatalogue, 'index' | 'detachments' | 'vsRoster' | 'keywords'>,
   rules: LoadedRules,
   catalogueId: string,
 ): BattleDetachmentData | null {
@@ -33,18 +38,30 @@ export function battleDetachmentData(
   if (!book) return null
   const rulesId = rulesFaction(rules, routeSlug(book.name))
   const options = loaded.detachments.get(catalogueId)?.options ?? []
+  const records: BattleDetachmentData['records'] = Object.fromEntries(
+    options.flatMap((option) => {
+      const recorded = vsDetachmentPlayedStratagems(loaded, rules, option.id)
+      return recorded ? [[option.id, recorded] as const] : []
+    }),
+  )
+  const details: BattleDetachmentData['details'] = rules.detachmentDetails.get(rulesId) ?? new Map()
+  // A download published before core Stratagems' types were named so carries them as `coreDetails`, of the same IDs and types.
+  const coreTypes = rules.coreTypes ?? (rules as { coreDetails?: LoadedRules['coreTypes'] }).coreDetails ?? []
+  const ids = new Set([
+    ...coreTypes.map((card) => card.id),
+    ...Object.values(records).flatMap((record) => record.written.map((card) => card.id)),
+    ...[...details.values()].flatMap((detail) => detail.stratagems.map((card) => card.id)),
+  ])
   return {
     options: Object.fromEntries(options.map((option) => [option.id, option.name])),
-    records: Object.fromEntries(
-      options.flatMap((option) => {
-        const recorded = vsDetachmentPlayedStratagems(loaded, rules, option.id)
-        return recorded ? [[option.id, recorded] as const] : []
-      }),
-    ),
+    records,
     live: rules.byDetachment.get(rulesId) ?? new Map(),
-    details: rules.detachmentDetails.get(rulesId) ?? new Map(),
+    details,
     core: rules.core,
-    coreTypes: rules.coreTypes,
+    coreTypes: coreTypes.map(({ id, type }) => ({ id, type })),
+    keywordRules: Object.fromEntries(
+      [...ids].map((id) => [id, rulesNamed(loaded, vsRecordFactsOf(loaded, `ability:${currentStratagemId(id)}`)?.references ?? [])]),
+    ),
     dataslate: rules.dataslate,
   }
 }
@@ -75,6 +92,10 @@ export function selectedBattleDetachmentData(data: BattleDetachmentData, names: 
     stratagems: selected.flatMap((detachment) => detachment.live),
     core: data.core,
     written: written.map(({ id, type }) => ({ key: id, type })),
+    keywordRules: uniqueBy(
+      written.flatMap(({ id }) => (Object.hasOwn(data.keywordRules, id) ? data.keywordRules[id]! : [])),
+      (rule) => rule.name,
+    ),
   }
 }
 

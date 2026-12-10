@@ -96,8 +96,8 @@ it('plays a record-listed Stratagem no Detachment pool files, with every play fi
   ).toEqual({
     stratagems: [typed, unfiled],
     written: [
-      { id: typed.key, type: null, description: null },
-      { id: unfiled.key, type: null, description: null },
+      { id: typed.key, type: null },
+      { id: unfiled.key, type: null },
     ],
   })
 })
