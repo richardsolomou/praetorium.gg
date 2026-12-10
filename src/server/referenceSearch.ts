@@ -17,7 +17,7 @@ export const REFERENCE_QUERY_MAX_LENGTH = 120
 export const REFERENCE_RESULT_MAX = 25
 export const REFERENCE_FILTER_MAX_LENGTH = 160
 /** Moves with how reference search ranks, so a cached answer revalidates when the ranking changes but the data does not. */
-export const REFERENCE_RANKING_VERSION = 'section-summaries-1'
+export const REFERENCE_RANKING_VERSION = 'section-summary-phrases-1'
 const EXCERPT_MAX_LENGTH = 320
 /** An excerpt cut from inside a section carries an ellipsis at each end. */
 export const REFERENCE_EXCERPT_MAX_LENGTH = EXCERPT_MAX_LENGTH + 2
@@ -40,9 +40,11 @@ type IndexedSection = {
   headingWords: string[]
   text: string
   textWords: string[]
-  /** What the section's VS Data summary says, by its record's id, which ranks as its text does. */
+  /**
+   * What the section's VS Data summary says, by its record's id. It ranks a section only where it holds the whole query:
+   * its words alone would match nearly every query a summary's common words touch and crowd out the rules it names.
+   */
   summary: string
-  summaryWords: string[]
   searchableWords: string[]
 }
 
@@ -238,7 +240,6 @@ export function indexFor(corpus: ReferenceCorpus) {
           const text = normalize(section.text)
           const textWords = words(text)
           const summary = normalize(section.ruleSummary?.text ?? '')
-          const summaryWords = words(summary)
           return {
             section,
             id: sectionId,
@@ -248,8 +249,7 @@ export function indexFor(corpus: ReferenceCorpus) {
             text,
             textWords,
             summary,
-            summaryWords,
-            searchableWords: [...idWords, ...sectionIdWords, ...titleWords, ...headingWords, ...textWords, ...summaryWords],
+            searchableWords: [...idWords, ...sectionIdWords, ...titleWords, ...headingWords, ...textWords],
           }
         }),
       }
@@ -260,8 +260,9 @@ export function indexFor(corpus: ReferenceCorpus) {
 
 function bestSection(document: IndexedDocument, query: string, tokens: readonly string[]) {
   const candidates = document.sections.flatMap((indexed) => {
-    const { section, id, idWords, heading, headingWords, text, textWords, summary, summaryWords, searchableWords } = indexed
-    if (!tokens.every((token) => searchableWords.some((candidate) => wordMatches(candidate, token)))) return []
+    const { section, id, idWords, heading, headingWords, text, textWords, summary, searchableWords } = indexed
+    const summarised = summary.includes(query)
+    if (!summarised && !tokens.every((token) => searchableWords.some((candidate) => wordMatches(candidate, token)))) return []
     let score = 0
     if (document.id === query) score += 30_000 + (section.url === document.document.url ? 5_000 : 0)
     if (id === query) score += 25_000
@@ -271,7 +272,7 @@ function bestSection(document: IndexedDocument, query: string, tokens: readonly 
     if (heading === query) score += 10_000
     else if (heading.startsWith(query)) score += 6_000
     else if (heading.includes(query)) score += 4_000
-    if (text.includes(query) || summary.includes(query)) score += 2_000
+    if (text.includes(query) || summarised) score += 2_000
     for (const token of tokens) {
       if (document.idWords.some((word) => word === token)) score += 1_200
       if (idWords.some((word) => word === token)) score += 1_000
@@ -279,7 +280,7 @@ function bestSection(document: IndexedDocument, query: string, tokens: readonly 
       else if (document.titleWords.some((word) => wordMatches(word, token))) score += 600
       if (headingWords.some((word) => word === token)) score += 400
       else if (headingWords.some((word) => wordMatches(word, token))) score += 300
-      score += Math.min([...textWords, ...summaryWords].filter((word) => wordMatches(word, token)).length, 10) * 20
+      score += Math.min(textWords.filter((word) => wordMatches(word, token)).length, 10) * 20
     }
     return [{ section, score }]
   })
