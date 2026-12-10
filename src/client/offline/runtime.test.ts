@@ -121,11 +121,9 @@ it('reports missing saved data rather than hanging on a network request', async 
 })
 it('reads the current rules version’s units for a list that names that version, and no newer version’s', async () => {
   const edition = (id: string, current: boolean) => ({ id: `${id}~necrons`, edition: { id, default: current } })
-  mocks.parts.set(asset('units-core'), [
-    { key: ['faction-index'], data: { factions: [edition('current', true), edition('older', false)] } },
-  ])
+  mocks.parts.set(asset('units-core'), [{ key: ['faction-index'], data: { factions: [edition('mfm-2', true), edition('mfm-1', false)] } }])
   mocks.parts.set(asset('units-current'), [{ key: ['rule-units', null], data: 'current units' }])
-  mocks.parts.set(asset('units-older'), [{ key: ['rule-units', 'older'], data: 'older units' }])
+  mocks.parts.set(asset('units-older'), [{ key: ['rule-units', 'mfm-1'], data: 'older units' }])
   const held = download('units')
   vi.stubGlobal('window', {
     PraetoriumOffline: {
@@ -135,14 +133,14 @@ it('reads the current rules version’s units for a list that names that version
         reference: {
           ...held.download.reference,
           core: asset('units-core'),
-          parts: { 'rule-units:current': asset('units-current'), 'rule-units:older': asset('units-older') },
+          parts: { 'rule-units:current': asset('units-current'), 'rule-units:mfm-1': asset('units-older') },
         },
       },
     },
   })
   const read = (version: string) =>
     referenceRead(['rule-units', version], () => Promise.reject(new Error('Network unavailable'))).catch((error: Error) => error.message)
-  expect(await Promise.all(['current', 'older', 'newer'].map(read))).toEqual([
+  expect(await Promise.all(['mfm-2', 'mfm-1', 'mfm-3'].map(read))).toEqual([
     'current units',
     'older units',
     'This reference is unavailable in the saved download. Connect and refresh the reference.',
