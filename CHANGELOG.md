@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.321.3 (2026-12-10)
+
+### Patch Changes
+
+- 80f81c6: [simulator] Lion El'Jonson no longer offers The Watchers, a rule the current rules version retired.
+
 ## 0.321.2 (2026-12-10)
 
 ### Patch Changes
