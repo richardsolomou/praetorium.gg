@@ -79,7 +79,7 @@ export function readerSides(battle: Battle, viewerId?: string) {
 
 /**
  * One battle as a card: each side's players and armies facing the other across the score, the faction emblems faint
- * behind them, and under each side its armies with their detachments, the last ending in the side's force disposition.
+ * behind them, and under each side its armies with their detachments and the side's force disposition.
  * A footer says what it was played for, when, at what size and on which battlefield.
  *
  * A battle the viewer sat in reads from their side, and once finished says how it went for them before how it ended.
@@ -288,7 +288,7 @@ export function Status({
 
 /**
  * One side of a card: its players behind their avatars, with the rating the game moved and which is the reader, then
- * each army behind its faction's mark with its detachments, the last ending in the side's force disposition.
+ * each army behind its faction's mark with its detachments, and the side's force disposition: at the end of the last army's line when narrow, on its own line from @md.
  */
 function Side({
   side,
@@ -347,14 +347,20 @@ function Side({
         <span key={text} className={cn(line, 'text-xs @lg:text-[0.8125rem]', listed ? 'text-dim' : 'text-faint')}>
           {faction ? <FactionMark faction={faction} className="size-3.5" /> : null}
           <span className="truncate">{text}</span>
-          {/* The side's disposition ends its last army line, so it takes no row of its own; the army gives way first. */}
+          {/* Narrow, the side's disposition ends its last army line, so a stacked card stays short; the army gives way first. */}
           {disposition && index === armies.length - 1 ? (
-            <span data-disposition={disposition.id} className={dispositionPill(disposition.id)}>
+            <span data-disposition={disposition.id} className={cn(dispositionPill(disposition.id), '@md:hidden')}>
               {disposition.name}
             </span>
           ) : null}
         </span>
       ))}
+      {/* From @md the side has the room to give its disposition a line of its own. */}
+      {disposition ? (
+        <span data-disposition={disposition.id} className={cn(dispositionPill(disposition.id), 'mt-0.5 hidden w-fit @md:block')}>
+          {disposition.name}
+        </span>
+      ) : null}
     </span>
   )
 }

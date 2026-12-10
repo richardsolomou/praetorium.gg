@@ -21,9 +21,8 @@ export function ResultLetter({ outcome }: { outcome: BattleOutcome }) {
 }
 
 /**
- * Battles as a short list of compact cards (`BattleCard`) with no heading or menus of their own, for a section that
- * frames them: who played whom with which factions, the score, and when. Dispositions, detachments and the battlefield are
- * on the full cards a link away.
+ * Battles as a short list of cards (`BattleCard`) with no heading or menus of their own, for a section that frames them.
+ * They are compact unless `full`: who played whom with what, the score, and when, with the footer a link away.
  *
  * With `viewerId`, a battle the reader sat in reads from their side, and a finished one leads with how it went for them.
  */
@@ -31,17 +30,20 @@ export function BattleLines({
   battles,
   label,
   viewerId,
+  full = false,
 }: {
   battles: readonly Battle[]
   /** What the battle was played for, leading when it was played. */
   label?: (battle: Battle) => string
   viewerId?: string
+  /** Full cards with their footers, for a page with the room to show each battle in full. */
+  full?: boolean
 }) {
   return (
     <ul className="grid gap-2">
       {battles.map((battle) => (
         <li key={battle.token}>
-          <BattleCard battle={battle} viewerId={viewerId} label={label?.(battle)} compact />
+          <BattleCard battle={battle} viewerId={viewerId} label={label?.(battle)} compact={!full} />
         </li>
       ))}
     </ul>
