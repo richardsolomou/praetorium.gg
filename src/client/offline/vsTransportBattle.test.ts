@@ -71,7 +71,7 @@ const vsProfiles = {
 }
 const online = { ...bookOf({}), vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6'), vsProfiles } as unknown as LoadedCatalogue
 // The same data as a device downloads and builds it for an offline battle (`localConstruction`).
-const empty = { factions: new Map(), detachmentRules: new Map(), enhancements: new Map(), stratagemTexts: new Map(), armyRules: new Map() }
+const empty = { factions: new Map(), detachmentRules: new Map(), enhancements: new Map(), armyRules: new Map() }
 const offline = buildConstruction(
   {
     version: 1,

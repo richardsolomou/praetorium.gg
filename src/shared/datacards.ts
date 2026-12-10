@@ -88,10 +88,6 @@ export type FactionContent = {
   detachmentFactions?: ReadonlyMap<string, string>
   /** Unambiguous cards by their detachment's accent- and spacing-insensitive join key. */
   enhancements: ReadonlyMap<string, readonly ConstructionEnhancement[]>
-  /** Each Stratagem card's wording as tokens, by its Game Datacards ID, which the simulator and keyword links read. */
-  stratagemTexts: ReadonlyMap<string, string>
-  /** Each Stratagem card's Game Datacards ID with the name and Detachment it prints, so a card known only by name is found. */
-  stratagemCards?: readonly { id: string; name: string; detachment: string | null }[]
   detachmentRules: ReadonlyMap<string, readonly RuleCard[]>
   armyRules: RuleCard[]
   /** The army rules its datasheets print by name, whether or not the file carries the card. */
@@ -113,8 +109,6 @@ export type LoadedDatacards = {
   detachmentRules: ReadonlyMap<string, readonly RuleCard[]>
   /** By `descriptionKey`. */
   enhancements: ReadonlyMap<string, string>
-  /** Every Stratagem card's wording as tokens, core Stratagems included, by its Game Datacards ID. */
-  stratagemTexts: ReadonlyMap<string, string>
   /** Every army rule by its slug, where the files agree on what it says. */
   armyRules: ReadonlyMap<string, string>
   /** By detachment slug, retaining every exact-name candidate so conflicts fail closed. */
@@ -237,15 +231,6 @@ export function factionContent(
     const key = joinKey(candidate.detachment)
     enhancements.set(key, [...(enhancements.get(key) ?? []), resolved])
   }
-  const stratagemTexts = new Map<string, string>()
-  const stratagemCards: { id: string; name: string; detachment: string | null }[] = []
-  for (const entry of records(parsed, 'stratagems')) {
-    const id = stringField(entry, 'id')
-    const description = stratagemText(entry, texts)
-    if (id && description) stratagemTexts.set(id, description)
-    const stratagem = localizedField(entry, 'name')
-    if (id && stratagem) stratagemCards.push({ id, name: stratagem, detachment: stringField(entry, 'detachment') ?? null })
-  }
   const detachmentRules = new Map<string, Map<string, { descriptions: Set<string>; aliases: Set<string> }>>()
   for (const entry of detachmentRuleCards(parsed, name, sections, texts)) {
     const key = joinKey(entry.detachment)
@@ -281,8 +266,6 @@ export function factionContent(
       }),
     ),
     enhancements,
-    stratagemTexts,
-    stratagemCards,
     detachmentRules: new Map(
       [...detachmentRules].map(([detachment, rules]) => [
         detachment,
@@ -557,20 +540,6 @@ export function enhancementEligibility(
     ...(deepStrike ? { requiredAbilities: ['Deep Strike'] } : {}),
     ...(equipped ? { requiredWargear: [equipped[2]!] } : {}),
   }
-}
-/** A stratagem's card, section by section, in the order the card prints them. */
-export function stratagemText(card: Record<string, unknown>, texts: SourceTexts) {
-  const section = (label: string, field: string) => {
-    const text = localizedField(card, field)
-    return text ? `**${label}:** ${texts(text, 'prose')}` : null
-  }
-  const sections = [
-    section('When', 'when'),
-    section('Target', 'target'),
-    section('Effect', 'effect'),
-    section('Restrictions', 'restrictions'),
-  ].filter((part): part is string => Boolean(part))
-  return sections.length ? sections.join('\n\n') : null
 }
 type RestrictionSentence = { faction: string; sentence: string }
 

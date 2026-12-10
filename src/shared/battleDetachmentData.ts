@@ -3,7 +3,6 @@ import { currentStratagemId } from '../core/legacyStratagemIds'
 import { routeSlug } from '../core/slug'
 import { joinKey } from '../core/text'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { rulesReferencedIn } from './catalogueRules'
 import { vsDetachmentPlayedStratagems } from './detachmentRecords'
 import { rulesFaction, type LoadedRules } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
@@ -11,7 +10,6 @@ import { selectedDetachmentRules } from './selectedDetachmentRules'
 type Recorded = NonNullable<ReturnType<typeof vsDetachmentPlayedStratagems>>
 
 export type BattleDetachmentData = {
-  index: Pick<LoadedCatalogue['index'], 'rules'>
   /** The catalogue's name for each Detachment option the book holds, by option ID, recorded or not. */
   options: Record<string, string>
   /**
@@ -22,7 +20,7 @@ export type BattleDetachmentData = {
   live: NonNullable<ReturnType<LoadedRules['byDetachment']['get']>>
   details: NonNullable<ReturnType<LoadedRules['detachmentDetails']['get']>>
   core: LoadedRules['core']
-  coreDetails: LoadedRules['coreDetails']
+  coreTypes: LoadedRules['coreTypes']
   dataslate: string | null
 }
 
@@ -36,7 +34,6 @@ export function battleDetachmentData(
   const rulesId = rulesFaction(rules, routeSlug(book.name))
   const options = loaded.detachments.get(catalogueId)?.options ?? []
   return {
-    index: { rules: loaded.index.rules },
     options: Object.fromEntries(options.map((option) => [option.id, option.name])),
     records: Object.fromEntries(
       options.flatMap((option) => {
@@ -47,7 +44,7 @@ export function battleDetachmentData(
     live: rules.byDetachment.get(rulesId) ?? new Map(),
     details: rules.detachmentDetails.get(rulesId) ?? new Map(),
     core: rules.core,
-    coreDetails: rules.coreDetails,
+    coreTypes: rules.coreTypes,
     dataslate: rules.dataslate,
   }
 }
@@ -72,16 +69,12 @@ export function selectedBattleDetachmentData(data: BattleDetachmentData, names: 
       written: [...record.written, ...carded.written.filter((card) => !written.has(currentStratagemId(card.id)))],
     }
   })
-  const written = [...selected.flatMap((detachment) => detachment.written), ...data.coreDetails]
+  const written = [...selected.flatMap((detachment) => detachment.written), ...data.coreTypes]
   return {
     dataslate: data.dataslate,
     stratagems: selected.flatMap((detachment) => detachment.live),
     core: data.core,
-    written: written.map(({ id, type, description }) => ({ key: id, type, description })),
-    keywordRules: rulesReferencedIn(
-      data,
-      written.map((stratagem) => stratagem.description),
-    ),
+    written: written.map(({ id, type }) => ({ key: id, type })),
   }
 }
 

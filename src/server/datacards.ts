@@ -13,7 +13,6 @@ import {
   datacardsFactionKeys,
   factionContent,
   detachmentRuleCards,
-  stratagemText,
   localizedField,
   records,
   stringField,
@@ -115,7 +114,6 @@ export function* loadDatacardsSteps(
   const factions = new Map<string, FactionContent>()
   const detachmentRules = new Map<string, Map<string, Map<string, string>>>()
   const enhancements = new Map<string, Map<string, string>>()
-  const stratagemTexts = new Map<string, string>()
   const armyRules = new Map<string, Map<string, string>>()
   const constructionDetachments = new Map<string, ConstructionDetachment[]>()
   // Texts are compared by what they say: one card copied into two files publishes two tokens for one text.
@@ -131,7 +129,6 @@ export function* loadDatacardsSteps(
       factions,
       detachmentRules: new Map(),
       enhancements: new Map(),
-      stratagemTexts,
       armyRules: new Map(),
       constructionDetachments: new Map(),
       textFacts,
@@ -144,15 +141,6 @@ export function* loadDatacardsSteps(
     if (typeof parsed.name === 'string' && Array.isArray(parsed.datasheets) && Array.isArray(parsed.detachments))
       files.push({ ...(parsed as DatacardsFaction & { name: string }), texts: textsOf(file) })
     yield
-  }
-  const core = path.join(directory, 'core.json')
-  if (fs.existsSync(core)) {
-    const parsed = readSharedJson(core, strings) as { stratagems?: unknown }
-    for (const card of records(parsed, 'stratagems')) {
-      const id = stringField(card, 'id')
-      const description = stratagemText(card, textsOf(core))
-      if (id && description) stratagemTexts.set(id, description)
-    }
   }
   const datasheetNames = [
     ...new Set(files.flatMap((parsed) => records(parsed, 'datasheets').flatMap((entry) => localizedField(entry, 'name') ?? []))),
@@ -222,7 +210,6 @@ export function* loadDatacardsSteps(
       const description = localizedField(enhancement, 'description')
       if (name && detachment && description) remember(enhancements, descriptionKey(detachment, name), parsed.texts(description, 'prose'))
     }
-    for (const [id, description] of content.stratagemTexts) stratagemTexts.set(id, description)
   }
   const rulesByDetachment = new Map(
     [...detachmentRules].map(([detachment, rules]) => [
@@ -230,10 +217,8 @@ export function* loadDatacardsSteps(
       [...agreed(rules)].map(([name, description]) => ({ name, description })),
     ]),
   )
-  const stratagems = new Set(stratagemTexts.values())
   const ruleTexts = cardRuleTexts(
     [
-      ...stratagems,
       ...[...enhancements.values(), ...armyRules.values()].flatMap((texts) => [...texts.values()]),
       ...descriptionsIn([factions, rulesByDetachment]),
     ],
@@ -243,7 +228,6 @@ export function* loadDatacardsSteps(
     factions,
     detachmentRules: rulesByDetachment,
     enhancements: agreed(enhancements),
-    stratagemTexts,
     armyRules: agreed(armyRules),
     constructionDetachments,
     textFacts,

@@ -13,7 +13,6 @@ const anvil = card('space-marines.anvil-siege-force.wall')
 
 // A book whose own cards print Gladius and Anvil, and which holds two Detachments another faction's rules file.
 const data: BattleDetachmentData = {
-  index: { rules: new Map() },
   options: {
     blood: 'Blood Legion',
     plague: 'Plague Legion',
@@ -21,7 +20,7 @@ const data: BattleDetachmentData = {
     anvil: 'Anvil Siege Force',
   },
   records: {
-    blood: { stratagems: [shroud, rage], written: [{ id: shroud.key, type: 'Battle Tactic', description: null }] },
+    blood: { stratagems: [shroud, rage], written: [{ id: shroud.key, type: 'Battle Tactic' }] },
     plague: { stratagems: [rot], written: [] },
     gladius: { stratagems: [oath], written: [] },
   },
@@ -31,7 +30,7 @@ const data: BattleDetachmentData = {
   ]),
   details: new Map(),
   core: [],
-  coreDetails: [],
+  coreTypes: [],
   dataslate: null,
 }
 const offered = (names: string[], detachmentIds?: string[]) => selectedBattleDetachmentData(data, names, detachmentIds).stratagems

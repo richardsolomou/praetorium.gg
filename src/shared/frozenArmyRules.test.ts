@@ -32,8 +32,7 @@ const selected: Arguments[1] = {
   dataslate: null,
   stratagems: [cloud],
   core: [reroll],
-  written: [{ key: cloud.key, type: 'Battle Tactic', description: 'card words' }],
-  keywordRules: [{ name: 'Contagion', description: 'keyword words' }],
+  written: [{ key: cloud.key, type: 'Battle Tactic' }],
 }
 const frozen = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selected))
 
@@ -61,16 +60,15 @@ it('freezes a bought borrowed Detachment’s recorded Stratagems as they played,
   }
   const rot = { key: 'chaos-daemons.plague-legion.rot', name: 'Rot', cp: 1, limit: 'phase' as const }
   const data: BattleDetachmentData = {
-    index: { rules: new Map() },
     options: { blood: 'Blood Legion', plague: 'Plague Legion' },
     records: {
-      blood: { stratagems: [shroud], written: [{ id: shroud.key, type: 'Battle Tactic', description: null }] },
+      blood: { stratagems: [shroud], written: [{ id: shroud.key, type: 'Battle Tactic' }] },
       plague: { stratagems: [rot], written: [] },
     },
     live: new Map(),
     details: new Map(),
     core: [reroll],
-    coreDetails: [],
+    coreTypes: [],
     dataslate: null,
   }
   const borrowed = frozenArmyRulesSchema.parse(
@@ -87,13 +85,12 @@ it('freezes a bought borrowed Detachment’s recorded Stratagems as they played,
 it('freezes the VS Data ID of a recorded Stratagem no rules card writes', () => {
   const unfiled = { key: 'death-guard.flyblown-host.unfiled', name: 'Unfiled', cp: 2, limit: 'battle' as const }
   const data: BattleDetachmentData = {
-    index: { rules: new Map() },
     options: { d1: 'Flyblown Host' },
-    records: { d1: { stratagems: [unfiled], written: [{ id: unfiled.key, type: null, description: null }] } },
+    records: { d1: { stratagems: [unfiled], written: [{ id: unfiled.key, type: null }] } },
     live: new Map(),
     details: new Map(),
     core: [],
-    coreDetails: [],
+    coreTypes: [],
     dataslate: null,
   }
   const rules = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selectedBattleDetachmentData(data, ['Flyblown Host'], ['d1'])))

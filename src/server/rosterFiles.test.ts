@@ -845,7 +845,6 @@ const loaded: LoadedCatalogue = {
     factions: new Map(),
     detachmentRules: new Map(),
     enhancements: new Map(),
-    stratagemTexts: new Map(),
     armyRules: new Map(),
     constructionDetachments: new Map(),
   },

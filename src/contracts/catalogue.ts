@@ -101,7 +101,6 @@ export type CanonicalDetachment = {
     turn: string | null
     /** Each phase with its own turn, where they differ; then it decides over `phases` and `turn`. */
     windows?: StratagemWindow[]
-    description: string | null
   }[]
   keywordRules: { name: string; description: string }[]
   attribution: string

@@ -18,7 +18,6 @@ const { catalogue: loaded, rules } = loadSnapshotWithRules(directory)
 // The snapshot publishes rules text as tokens; the words are read back only for the judge to read.
 const words = snapshotWords(directory)
 const entries = new Map<string, InventoryRule>()
-const STRATAGEM_PHASES: NonNullable<CombatRule['phases']>[] = [['ranged'], ['melee'], ['ranged', 'melee']]
 function add(name: string, published: string | null, source: string, scope: CombatRule['scope']) {
   const description = published && (words(published) ?? published)
   if (!description || (values.faction && !source.toLowerCase().includes(values.faction.toLowerCase()))) return
@@ -28,12 +27,11 @@ function add(name: string, published: string | null, source: string, scope: Comb
     if (!existing.sources.includes(source)) existing.sources.push(source)
     if (existing.scopes.includes(scope)) return
   }
-  // What the simulator calculates is the reading the catalogue recorded for the text's VS Data record at this placement,
-  // and a Stratagem's is recorded for each set of phases the simulator gives one.
+  // What the simulator calculates is the reading the catalogue recorded for the text's VS Data record at this placement.
+  // A Stratagem reads its VS Data record, never words, so none is audited here.
   const placed: CombatRule = { id: key, name, description, source, scope, models: 1 }
   const facts = combatFactsIn(published, loaded.index.textFacts)
-  const placements = scope === 'stratagem' ? STRATAGEM_PHASES.map((phases) => ({ ...placed, phases })) : [placed]
-  const read = placements.flatMap((rule) => {
+  const read = [placed].flatMap((rule) => {
     const reading = facts === undefined ? null : combatReadingFor(facts, rule)
     return reading ? [{ ...rule, reading }] : []
   })
@@ -73,11 +71,8 @@ for (const [faction, detachments] of rules.detachmentDetails) {
     const source = `${rules.factionNames.get(faction) ?? faction} / ${detachment.name}`
     for (const rule of [...detachment.rules, ...detachment.enhancements, ...detachment.upgrades])
       add(rule.name, rule.description, source, 'detachment')
-    for (const rule of detachment.stratagems) add(rule.name, rule.description, source, 'stratagem')
   }
 }
-for (const stratagem of rules.core)
-  add(stratagem.name, rules.coreDetails.find((rule) => rule.id === stratagem.key)?.description ?? null, 'Core', 'stratagem')
 const rows = [...entries.values()]
 const combat = rows.filter((row) => row.roles.length)
 const calculated = combat.filter((row) => row.calculated)

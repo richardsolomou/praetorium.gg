@@ -18,14 +18,14 @@ import type { DetachmentReference, DetachmentRulesDetail, LoadedFactions } from 
 import type { VsStratagemCard } from './vsDataStratagems'
 
 /**
- * Whether a rules version's build has a Detachment at all, its Stratagems by its name, with each card's wording as tokens where Game Datacards prints it, and, where
+ * Whether a rules version's build has a Detachment at all, its Stratagems by its name, and, where
  * its release lists what the Detachment's build prints, the Stratagems it does not publish by name, the Game Datacards
  * IDs of the Enhancements it lists and those it does not publish by name.
  */
 export type DetachmentCards = (detachment: string) => {
   /** The rules version's build has no such Detachment. */
   absent?: true
-  stratagems: (VsStratagemCard & { description: string | null })[]
+  stratagems: VsStratagemCard[]
   stratagemsUnlisted?: readonly string[]
   enhancements?: ReadonlySet<string>
   enhancementsUnlisted?: readonly string[]
@@ -90,7 +90,7 @@ export function factionsFromDatacards(
       const upgrades = sourceEnhancements.filter((card) => isUpgrade(card.name))
       stratagems.set(
         id,
-        cards.map(({ type: _type, description: _description, ...stratagem }) => stratagem),
+        cards.map(({ type: _type, ...stratagem }) => stratagem),
       )
       references.set(id, {
         enhancements: enhancements.length,
@@ -130,7 +130,6 @@ export function factionsFromDatacards(
             phases: card.phases ?? [],
             turn: card.turn ?? null,
             ...(card.windows ? { windows: card.windows } : {}),
-            description: card.description,
           })),
           // Printed in this build but not yet published, so shown by name like any card without a summary.
           ...(listed.stratagemsUnlisted ?? []).map((unlisted) => ({
@@ -140,7 +139,6 @@ export function factionsFromDatacards(
             type: null,
             phases: [],
             turn: null,
-            description: null,
           })),
         ].sort((a, b) => compareText(a.name, b.name)),
       })
