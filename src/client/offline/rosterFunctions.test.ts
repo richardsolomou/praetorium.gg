@@ -14,6 +14,7 @@ import {
 } from '../functions'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
 import type { LoadedCatalogue } from '../../shared/catalogueIndex'
+import { NO_IMPORT_NAMES } from '../../shared/importNames'
 import type { LoadedRules } from '../../shared/rules'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from '../../server/vsOnly.fixtures'
 
@@ -139,7 +140,7 @@ it('names an offline variant’s units from VS Data, as the server does, where t
 it('names a unit an offline variant drops as BSData last named it, from the rules the device built', async () => {
   // A datasheet nothing defines any more, which only the device's frozen names hold.
   const datasheetNames = new Map([['dead-beef-0001', ['Old Name', 'Fixture Veterans']]])
-  mocks.built = { catalogue: vsOnlyCatalogue(), rules: { importNames: { datasheetNames } } as Pick<LoadedRules, 'importNames'> }
+  mocks.built = { catalogue: vsOnlyCatalogue(), rules: { importNames: { ...NO_IMPORT_NAMES, datasheetNames } } }
   const list = { ...roster, ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }
   const base = { ...list, id: 'base', picks: [{ entryId: 'dead-beef-0001' }] }
   const variant = { ...list, id: 'variant', baseRosterId: 'base', picks: [] }
