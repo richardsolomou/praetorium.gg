@@ -370,27 +370,30 @@ export const savedRosterChangedIds = createServerFn({ method: 'GET' }).handler((
         instance.repository.rosterUpdatesSeenAt(id),
       ])
       if (!saved.length) return []
-      const noticed = saved.map((roster) => sinceCleared(roster, clearedAt))
-      const sets = historySince(history, Math.min(...noticed.map((roster) => roster.updatedAt)), CHANGE_SETS_READ)
+      const sets = historySince(
+        history,
+        Math.max(clearedAt ?? -Infinity, Math.min(...saved.map((roster) => roster.updatedAt))),
+        CHANGE_SETS_READ,
+      )
       if (!sets.length) return []
       const latestChangeAt = sets.at(-1)!.recordedAt
       const changed: string[] = []
-      for (const batch of chunks(
-        saved.map((_, at) => at),
-        CHANGED_COUNT_BATCH_SIZE,
-      )) {
-        const uncertain: number[] = []
-        for (const at of batch) {
-          if (noticed[at]!.updatedAt >= latestChangeAt) continue
-          const result = rosterChangeWithoutPricing(noticed[at]!, sets)
-          if (result === 'changed') changed.push(saved[at]!.id)
-          else if (result === 'needs-price') uncertain.push(at)
+      for (const batch of chunks(saved, CHANGED_COUNT_BATCH_SIZE)) {
+        const uncertain: typeof batch = []
+        for (const roster of batch) {
+          const noticed = sinceCleared(roster, clearedAt)
+          if (noticed.updatedAt >= latestChangeAt) continue
+          const result = rosterChangeWithoutPricing(noticed, sets)
+          if (result === 'changed') changed.push(roster.id)
+          else if (result === 'needs-price') uncertain.push(roster)
         }
         if (uncertain.length) {
           // Priced as stored, since the stored price is keyed on the list's own save.
-          const verdicts = await cachedRosterVerdictsFor(uncertain.map((at) => saved[at]!))
+          const verdicts = await cachedRosterVerdictsFor(uncertain)
           changed.push(
-            ...uncertain.filter((at, index) => rosterStatus(noticed[at]!, verdicts[index]!, sets).changes > 0).map((at) => saved[at]!.id),
+            ...uncertain
+              .filter((roster, at) => rosterStatus(sinceCleared(roster, clearedAt), verdicts[at]!, sets).changes > 0)
+              .map((roster) => roster.id),
           )
         }
         await yieldToEventLoop()

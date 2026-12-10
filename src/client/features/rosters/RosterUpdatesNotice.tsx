@@ -12,7 +12,7 @@ import { savedRosterChangedIdsKey } from '../../queries/queryKeys'
  * Got it clears it for all of them on the server, so it stays gone on every device until a later update changes one;
  * no list is saved or rewritten.
  */
-export function RosterUpdatesNotice({ count, filtered = false }: { count: number; filtered?: boolean }) {
+export function RosterUpdatesNotice({ count }: { count: number }) {
   const queryClient = useQueryClient()
   const clear = useMutation({
     mutationFn: () => clearRosterUpdates(),
@@ -36,11 +36,9 @@ export function RosterUpdatesNotice({ count, filtered = false }: { count: number
         {clear.isError ? <Problem error={clear.error} className="mt-1" /> : null}
       </div>
       <span className="flex gap-2">
-        {filtered ? null : (
-          <Link to="/rosters" search={{ updates: 'changed' }} className={buttonClass({ variant: 'outline', size: 'sm' })}>
-            Show them
-          </Link>
-        )}
+        <Link to="/rosters" search={{ updates: 'changed' }} className={buttonClass({ variant: 'outline', size: 'sm' })}>
+          Show them
+        </Link>
         <Button size="sm" variant="ghost" disabled={clear.isPending} onClick={() => clear.mutate()}>
           Got it
         </Button>
