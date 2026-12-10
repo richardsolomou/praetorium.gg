@@ -1573,10 +1573,24 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
         { id: 'gitz', name: 'Flash Gitz', type: 'unit' },
         { id: 'warriors', name: 'Necron Warriors', type: 'unit' },
         { id: 'destroyers', name: 'Lokhust Destroyers', type: 'unit' },
+        { id: 'overlord', name: 'Overlord', type: 'model' },
+        { id: 'servitors', name: 'Servitors', type: 'unit' },
+        // A Support unit that joins only a unit with a Leader, by its catalogue text, as VS Data names no such need.
+        {
+          id: 'warden',
+          name: 'Royal Warden',
+          type: 'model',
+          profiles: [
+            ability('Royal Warden', 'This model can be attached to the following units (which already have a Leader):\n■ NECRON WARRIORS'),
+          ],
+        },
       ],
     }),
     attachments: {
       warboss: { kind: 'leader' as const, targets: ['Boyz'], named: ['Boyz'] },
+      overlord: { kind: 'leader' as const, targets: ['Necron Warriors'], named: ['Necron Warriors'] },
+      // A unit that joins Necron Warriors as part of them, outside the Leader and Support places.
+      servitors: { targets: [], named: [], joins: [{ targets: ['Necron Warriors'] }] },
       technomancer: { kind: 'support' as const, targets: ['Necron Warriors'], named: ['Necron Warriors'] },
       'lokhust-lord': { kind: 'leader' as const, targets: ['Lokhust Destroyers'], named: ['Lokhust Destroyers'] },
       // A Warboss that leads Boyz anywhere and Flash Gitz only in one Detachment, to which an Enhancement adds Flash Gitz too.
@@ -1627,20 +1641,44 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
     ]).toEqual([['cannot be attached to Flash Gitz'], []])
   })
 
-  it("joins them in the role the bearer's record gives it, whatever role the rule names (Murdermind)", () => {
-    // The Technomancer's record makes it a support unit, so Murdermind's Destroyers take it in a support place, beside the
-    // Lokhust Lord leading them; the rule's own role is not applied yet (#2700). Support is the catalogue's role today too.
-    const mind = holding('technomancer', [
-      { kind: 'support', claim: { names: ['Lokhust Destroyers'], kind: 'support' }, enhancement: true },
-    ])
+  it('joins the units a held rule names in the role it names, beside their Leader (Murdermind)', () => {
+    // The Lokhust Lord's record makes it a Leader; a rule naming its role lets it support Necron Warriors, as Murdermind's
+    // `supports` does, so it takes their Support place beside the Overlord leading them, and is refused as their Support.
+    const mind = holding('lokhust-lord', [{ kind: 'support', claim: { names: ['Necron Warriors'], kind: 'support' } }])
+    const beside = (entryId: string) => [{ entryId: 'warriors' }, { entryId, attachedTo: 0 }, { entryId: 'lokhust-lord', attachedTo: 0 }]
     expect([
-      errors([{ entryId: 'technomancer', attachedTo: 1 }, { entryId: 'destroyers' }], [mind]),
+      errors(beside('overlord'), [undefined, undefined, mind]),
+      errors(beside('technomancer'), [undefined, undefined, mind]),
+      errors([{ entryId: 'warriors' }, { entryId: 'lokhust-lord', attachedTo: 0 }], [undefined, holding('lokhust-lord', [])]),
+    ]).toEqual([
+      [],
+      ['cannot support Necron Warriors, which is already supported by Technomancer'],
+      ['cannot be attached to Necron Warriors'],
+    ])
+  })
+
+  it('counts a Support unit holding a rule that makes it Leader of the unit as the Leader another Support unit needs', () => {
+    const leading = holding('technomancer', [{ kind: 'leader', claim: { names: ['Necron Warriors'], kind: 'leader' } }])
+    const units = [{ entryId: 'warriors' }, { entryId: 'technomancer', attachedTo: 0 }, { entryId: 'warden', attachedTo: 0 }]
+    expect([errors(units, [undefined, leading]), errors(units, [undefined, holding('technomancer', [])])[0]]).toEqual([
+      [],
+      'cannot support Necron Warriors without an attached Leader',
+    ])
+  })
+
+  it('keeps the one-Leader limit for a joining unit holding a rule that makes it Leader of the unit', () => {
+    const leading = holding('servitors', [{ kind: 'leader', claim: { names: ['Necron Warriors'], kind: 'leader' } }])
+    expect([
       errors(
-        [{ entryId: 'lokhust-lord', attachedTo: 2 }, { entryId: 'technomancer', attachedTo: 2 }, { entryId: 'destroyers' }],
-        [undefined, mind],
+        [{ entryId: 'warriors' }, { entryId: 'overlord', attachedTo: 0 }, { entryId: 'servitors', attachedTo: 0 }],
+        [undefined, undefined, leading],
       ),
-      errors([{ entryId: 'technomancer', attachedTo: 1 }, { entryId: 'destroyers' }], [holding('technomancer', [])]),
-    ]).toEqual([[], [], ['cannot be attached to Lokhust Destroyers']])
+      errors([{ entryId: 'warriors' }, { entryId: 'servitors', attachedTo: 0 }], [undefined, leading]),
+      errors(
+        [{ entryId: 'warriors' }, { entryId: 'overlord', attachedTo: 0 }, { entryId: 'servitors', attachedTo: 0 }],
+        [undefined, undefined, holding('servitors', [])],
+      ),
+    ]).toEqual([['cannot lead Necron Warriors, which is already led by Overlord'], [], []])
   })
 })
 

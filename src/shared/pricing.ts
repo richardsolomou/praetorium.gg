@@ -1,5 +1,5 @@
 import { groupBy, RecentlyUsed, uniqueBy, remember } from '../core/collections'
-import { armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentErrors } from '../core/attach'
+import { armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentErrors, roleOn } from '../core/attach'
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
 import { joinKey } from '../core/text'
@@ -1514,6 +1514,16 @@ function calculateRoster(
       const vsUnit = loaded.vs?.saved.unit(data.catalogueId, unit.entryId)
       const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried), ...(vsUnit ? { vsUnit } : {}) }
       const hostPick = pickedByKey.get(host)
+      // The place it takes in the unit it joins, which its card, its frozen row and its abilities all read (`roleOn`), the
+      // host named and keyworded as the list's check reads it.
+      const joinRole =
+        hostPick && host !== unit.key && attachment.attachment
+          ? roleOn(attachment.attachment, {
+              name: loaded.index.definitions.get(hostPick.entryId)?.name ?? hostPick.name,
+              keywords: unitKeywordsOf(hostPick),
+              vsUnit: loaded.vs?.saved.unit(data.catalogueId, hostPick.entryId),
+            })
+          : undefined
       const hostSelectionIndex = hostPick ? placeOf(hostPick) : undefined
       const others = (attachedByHost.get(host) ?? []).filter((key) => key !== unit.key)
       const abilityContext = {
@@ -1522,7 +1532,7 @@ function calculateRoster(
         companions,
         ...(hostSelectionIndex === undefined ? {} : { host: hostSelectionIndex }),
         // It leads by the role the list's check gives it in this army, as the card shows it.
-        leads: () => host !== unit.key && attachment.attachment?.kind === 'leader' && !attachment.attachment.joins,
+        leads: () => joinRole === 'leader',
         // The units it stands with as the list reads them, a unit with no catalogue tree among them.
         ...(others.length
           ? {
@@ -1803,6 +1813,7 @@ function calculateRoster(
                 unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
               ),
         ...attachment,
+        ...(joinRole ? { joinRole } : {}),
         keywords: unitKeywords,
       }
     }),

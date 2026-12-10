@@ -2,7 +2,7 @@ import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { attachedUnitList } from '../../../core/attachedUnits'
-import { ATTACHMENT_LABELS } from '../../../core/attachmentRows'
+import { attachmentLabels } from '../../../core/attachmentRows'
 import { catalogueEditionId, rulesVersionLabel } from '../../../core/catalogueEdition'
 import type { RosterPick } from '../../../core/roster'
 import { frozenUnits } from '../../../core/rosterSnapshot'
@@ -324,7 +324,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                   <p>
                     {countLabel(unit.size.models, 'model')} · {unit.points} pts
                     {hasWarlordToggle(unit.toggles) ? ' · Warlord' : ''}
-                    {unit === host ? '' : ` · ${ATTACHMENT_LABELS[unit.attachment?.kind ?? 'support'].joining} ${title(host)}`}
+                    {unit === host ? '' : ` · ${attachmentLabels(unit).joining} ${title(host)}`}
                   </p>
                 </header>
                 {unit === host && transport ? (

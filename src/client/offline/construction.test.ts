@@ -3,7 +3,7 @@ import { system, bookOf, points, card, withCards } from '../../server/catalogue.
 import { packRuntimeData } from '../../contracts/runtimeData'
 import { catalogueEditionSchema } from '../../core/catalogueEdition'
 import type { OfflineConstructionBase, OfflineConstructionSource } from '../../contracts/offlineReference'
-import { calculateRosterAssessment } from '../../shared/pricing'
+import { calculateRosterAssessment, calculateRosterPrice } from '../../shared/pricing'
 import { battleRules, constructionRead, loadLocalRules, localConstruction } from './construction'
 import { buildConstruction } from './constructionSource'
 import { RetiredRulesVersion } from './offlineRefusal'
@@ -12,6 +12,10 @@ import { datacardOf } from '../../shared/datasheetJoin'
 import { datasheetIn } from '../../shared/catalogue'
 import { attachmentErrors } from '../../core/attach'
 import { vsRosterData } from '../../shared/vsDataLegality'
+import { vsCurrentOf } from '../../shared/vsCurrent'
+import { textFactsOfVsData } from '../../shared/vsDataEffects'
+import type { LoadedCatalogue } from '../../shared/catalogueIndex'
+import type { RosterPick } from '../../core/roster'
 import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
 import type { RuntimeData } from '../../contracts/runtimeData'
 import type { TerrainLayout } from '../../contracts/terrain'
@@ -382,6 +386,109 @@ it('lets a unit join the hosts VS Data gives it, as the server does', () => {
   )
   const { catalogue } = buildConstruction({ ...saved, vsRoster: packRuntimeData(vsRoster) })
   expect(attachmentErrors([{ entryId: 'lord', attachedTo: 1 }, { entryId: 'squad' }], catalogue.index)).toEqual([])
+})
+
+it("judges a list's attachments and the place each unit takes in the unit it joins as the server does", () => {
+  // A Chronomancer leads by its record, and Murdermind's fact names the Destroyers' Support role, which the device reads
+  // from the facts its download holds, as the server reads them from its release.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const units: Record<string, [string, string[]]> = {
+    'host.lord': ['Lord', ['CHARACTER', 'INFANTRY']],
+    'host.chronomancer': ['Chronomancer', ['CHARACTER', 'INFANTRY', 'CRYPTEK']],
+    'host.apothecary': ['Apothecary', ['CHARACTER', 'INFANTRY']],
+    'host.destroyers': ['Lokhust Destroyers', ['INFANTRY']],
+    'host.warriors': ['Necron Warriors', ['INFANTRY']],
+  }
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: Object.fromEntries(
+          Object.entries(units).map(([id, [name, keywords]]) => [id, record(name, { faction: 'host', keywords, sizes: [1] })]),
+        ),
+        model: Object.fromEntries(
+          Object.entries(units).map(([id, [name]]) => [`${id}.model`, record(name, { unit: id, min: 1, max: 1, wargear: {} })]),
+        ),
+        detachment: { 'host.cursed-legion': record('Cursed Legion', { faction: 'host' }) },
+        attachment: {
+          'host.lord': record('Lord', { unit: 'host.lord', leads: ['host.destroyers'] }),
+          'host.chronomancer': record('Chronomancer', { unit: 'host.chronomancer', leads: ['host.warriors'] }),
+          'host.apothecary': record('Apothecary', { unit: 'host.apothecary', supports: ['host.destroyers'] }),
+        },
+        enhancement: {
+          'host.cursed-legion.murdermind': record('Murdermind', {
+            detachment: 'host.cursed-legion',
+            type: 'model',
+            eligibility: { anyOf: [{ keywords: ['CRYPTEK'] }] },
+          }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { 'cursed-legion': 'host.cursed-legion' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const served = {
+    ...vsRoster,
+    rulesVersion: 'mfm-1-6',
+    facts: {
+      'ability:host.cursed-legion.murdermind': textFactsOfVsData({ attachment: { units: ['Lokhust Destroyers'], role: 'supports' } }),
+    },
+  }
+  const book = bookOf({})
+  const server = {
+    ...book,
+    index: { ...book.index, attachments: served.attachments, attachmentHosts: served.attachmentHosts },
+    vsRoster: served,
+    vs: vsCurrentOf(served, 'mfm-1-6'),
+  } as unknown as LoadedCatalogue
+  const base = {
+    editions: [
+      {
+        base: true,
+        version: 1,
+        revision: 'base',
+        edition: { id: 'mfm-1-6', name: 'mfm-1-6', status: 'released', default: false, catalogueIds: [], releases: [] },
+      },
+    ],
+  } as never
+  const { catalogue: device } = buildConstruction({ ...source(80), vsRoster: packRuntimeData(served) }, base)
+  const picked = (unit: string, attachedTo?: number, enhancement?: string): RosterPick => ({
+    entryId: `vs:${unit}`,
+    ...(attachedTo === undefined ? {} : { attachedTo }),
+    vs: { models: { [`${unit}.model`]: 1 }, options: {}, ...(enhancement ? { enhancement } : {}) },
+  })
+  const mind = 'host.cursed-legion.murdermind'
+  const lists = [
+    [picked('host.destroyers'), picked('host.chronomancer', 0, mind), picked('host.apothecary', 0)],
+    [picked('host.destroyers'), picked('host.lord', 0), picked('host.chronomancer', 0, mind)],
+    [picked('host.destroyers'), picked('host.chronomancer', 0)],
+    [picked('host.warriors'), picked('host.chronomancer', 0)],
+  ]
+  const verdicts = (loaded: LoadedCatalogue) =>
+    lists.map((picks) => {
+      const priced = calculateRosterPrice(
+        { catalogueId: 'cat', detachmentIds: ['cursed-legion'], disposition: null, waivedRules: ['warlord'], limit: 2000, units: picks },
+        loaded,
+        null,
+      )
+      return {
+        errors: (priced?.errors ?? []).map((error) => error.message).filter((message) => /^(cannot|must be attached)/.test(message)),
+        roles: priced?.units.map((unit) => unit.joinRole ?? null),
+      }
+    })
+  const onServer = verdicts(server)
+  expect(onServer.map((verdict) => verdict.errors)).toEqual([
+    ['cannot support Lokhust Destroyers, which is already supported by Chronomancer'],
+    [],
+    ['cannot be attached to Lokhust Destroyers'],
+    [],
+  ])
+  expect(verdicts(device)).toEqual(onServer)
 })
 
 it('reads the current rules version by VS Data IDs, as the server does', () => {
