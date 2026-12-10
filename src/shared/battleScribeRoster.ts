@@ -8,6 +8,7 @@ import { textNickname } from '../core/textRoster'
 import { selectedDatasheetIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
+import { bookNameIn } from './factionNames'
 import { placedUnits, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import { vsDataUnitXml } from './vsDataBattleScribeRoster'
 import { vsDefinitionsOf, vsListOf } from './vsDataBuild'
@@ -101,7 +102,7 @@ export function battleScribeRosterFile(
   const xml = rosterXml({
     name: data.name,
     catalogueId: data.catalogueId,
-    catalogueName: index.catalogues.get(data.catalogueId)?.name ?? '',
+    catalogueName: bookNameIn(loaded, data.catalogueId) ?? '',
     points: priced.points,
     units,
   })

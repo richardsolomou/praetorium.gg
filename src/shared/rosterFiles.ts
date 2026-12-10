@@ -54,7 +54,7 @@ import {
 } from '../core/battle'
 import { kindLinesSchema } from '../core/commands'
 import type { SealedTextFacts } from '../core/rosterSnapshot'
-import { catalogueFactionName, factionDisplayName, vsFactionOf } from './factionNames'
+import { bookNameIn, catalogueFactionName, factionDisplayName, vsFactionOf } from './factionNames'
 import { englishNames, NO_TRANSLATIONS, translationsOf, type CatalogueTranslations } from './catalogueTranslations'
 import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, type ImportNames } from './importNames'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
@@ -112,7 +112,8 @@ const reaches = new WeakMap<LoadedCatalogue, ImportReach<DetachmentOption>>()
 
 /**
  * What import reasons and faction inference read of a loaded rules version: the datasheets each book reaches, every entry
- * beneath them, and the catalogue's own names, which they read only where the rules carry no frozen names.
+ * beneath them, and names for where the rules carry no frozen names: an entry's from its definition, a book's from the
+ * loaded books (`bookNameIn`).
  */
 export const importReachOf = (loaded: LoadedCatalogue): ImportReach<DetachmentOption> =>
   remember(reaches, loaded, () => ({
@@ -128,7 +129,7 @@ export const importReachOf = (loaded: LoadedCatalogue): ImportReach<DetachmentOp
     },
     catalogueName: (id) => {
       const definition = loaded.index.definitions.get(id)
-      return definition ? nameOf(definition, loaded.index.definitions) : loaded.index.catalogues.get(id)?.name
+      return definition ? nameOf(definition, loaded.index.definitions) : bookNameIn(loaded, id)
     },
   }))
 
@@ -2901,9 +2902,7 @@ function listTextRoster(
   const borrowedFrom = borrowedDetachmentName(loaded, data, price)
   return {
     name: data.name,
-    faction:
-      vsFactionName(loaded, data.catalogueId) ??
-      factionDisplayName(loaded.index.catalogues.get(data.catalogueId)?.name ?? data.catalogueId),
+    faction: vsFactionName(loaded, data.catalogueId) ?? factionDisplayName(bookNameIn(loaded, data.catalogueId) ?? data.catalogueId),
     size: battleSizeTitle(data.limit),
     limit: data.limit,
     ...(data.pointsBudget ? { pointsBudget: data.pointsBudget } : {}),
@@ -3062,9 +3061,7 @@ export function readableRoster(
   })
   return {
     name: data.name,
-    faction:
-      vsFactionName(loaded, data.catalogueId) ??
-      factionDisplayName(loaded.index.catalogues.get(data.catalogueId)?.name ?? data.catalogueId),
+    faction: vsFactionName(loaded, data.catalogueId) ?? factionDisplayName(bookNameIn(loaded, data.catalogueId) ?? data.catalogueId),
     detachments: priced.detachments.map(({ name, points }) => ({ name, points })),
     dispositions: dispositionNames,
     size: battleSizeTitle(data.limit),
