@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { referenceFactionId } from '../src/core/factionReferenceRoute'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { detachmentReference } from '../src/shared/detachmentReference'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -50,14 +49,13 @@ describe.skipIf(!fs.existsSync(directory))('Marine detachment reference ownershi
   })
 
   it('keeps parent and chapter references separate', () => {
-    const version = 'mfm-1-6'
-    const factions = versions.factions()!.factions
     for (const [chapter, name, absent] of [
       ['salamanders', "Forgefather's Seekers", 'Gladius Task Force'],
       ['space-marines', 'Gladius Task Force', "Forgefather's Seekers"],
     ]) {
-      const id = referenceFactionId(factions, chapter!, version)!
-      const faction = versions.factionFor(id)!
+      // The reference shows the base rules only.
+      const faction = versions.factionFor(chapter!)!
+      const id = faction.id
       const offered = references(faction)
       const detachment = offered.find((candidate) => candidate.name === name)!
       expect(offered.map((candidate) => candidate.name)).not.toContain(absent)

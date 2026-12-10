@@ -50,8 +50,8 @@ it('links preview search results through the stable faction path', () => {
   }
   const index = compiledGlobalSearchIndex(catalogue, null)
   expect([...index.factions, ...index.datasheets].map((entry) => entry.result.href)).toEqual([
-    '/factions/adeptus-custodes/rules/custodes-codex',
-    '/factions/adeptus-custodes/rules/custodes-codex/datasheets/custodian-guard',
+    '/factions/adeptus-custodes',
+    '/factions/adeptus-custodes/datasheets/custodian-guard',
   ])
 })
 

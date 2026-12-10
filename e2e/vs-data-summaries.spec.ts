@@ -3,7 +3,7 @@ import { expect, test } from './test'
 
 test('stratagems show VS Data summaries online and offline without rules text', { tag: '@catalogue' }, async ({ page, context }) => {
   test.setTimeout(240_000)
-  const url = '/factions/necrons/rules/mfm-1-6/detachments/pantheon-of-woe'
+  const url = '/factions/necrons/detachments/pantheon-of-woe'
   const shown = async (reader: typeof page) => {
     const stratagems = reader.getByRole('region', { name: 'Stratagems' }).getByRole('article')
     await expect(stratagems.locator('[data-rule-summary]')).toHaveCount(6)

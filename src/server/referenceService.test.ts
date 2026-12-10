@@ -62,7 +62,7 @@ it('returns roster-planning facts for a whole detachment in one read', () => {
     kind: 'datasheet' as const,
     title: 'Captain',
     faction: 'Test Faction',
-    url: '/factions/test-faction/rules/mfm-1-6/datasheets/captain',
+    url: '/factions/test-faction/datasheets/captain',
     sections: [],
     revisions: {},
     attribution: [],
@@ -91,7 +91,7 @@ it('returns roster-planning facts for a whole detachment in one read', () => {
         canBeLedBy: [],
         canBeSupportedBy: ['Ancient'],
         referenceId: 'datasheet:test-faction:captain',
-        url: '/factions/test-faction/rules/mfm-1-6/datasheets/captain',
+        url: '/factions/test-faction/datasheets/captain',
       }),
     ]),
   })
