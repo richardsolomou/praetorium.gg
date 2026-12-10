@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.318.4 (2026-12-10)
+
+### Patch Changes
+
+- 678694d: [rosters] Ynnari Reavers saved or imported with a blaster or heat lance now keep that weapon when they build from the current datasheet.
+
 ## 0.318.3 (2026-12-10)
 
 ### Patch Changes
