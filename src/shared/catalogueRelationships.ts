@@ -1,11 +1,11 @@
 import { cachedIn, remember } from '../core/collections'
 import { attachmentRoles } from '../core/attach'
 import { nameOf } from '../core/catalogue'
-import { normalizedName } from '../core/name'
+import { nonMatchedPlayKind, normalizedName } from '../core/name'
 import { sameText } from '../core/text'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { datasheetsOf, isReferenceDatasheet, referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
-import { isOfferedDatasheetIn } from './catalogueUnit'
+import { isOfferedDatasheetIn, nonMatchedPlayKindIn } from './catalogueUnit'
 import { datasheetAttachmentOf } from './vsDatasheetReference'
 
 type RelatedDatasheet = { entryId: string; name: string }
@@ -32,9 +32,13 @@ export function relationshipFor(
       })
   const resolved = matches.length === 1 ? matches[0]! : null
   const entry = resolved ? loaded.index.definitions.get(resolved) : undefined
+  const relatedName = entry ? nameOf(entry, loaded.index.definitions) : name
+  const namedKind = nonMatchedPlayKind(relatedName)
+  const nonMatchedPlay = resolved ? nonMatchedPlayKindIn(loaded, catalogueId, resolved, relatedName) : namedKind
   return {
     ...(kind ? { kind } : {}),
-    name: entry ? nameOf(entry, loaded.index.definitions) : name,
+    ...(nonMatchedPlay !== namedKind ? { nonMatchedPlay } : {}),
+    name: relatedName,
     entryId: resolved,
     route: referenceDatasheetRoute(loaded, name, resolved ? { catalogueId, entryId: resolved } : undefined),
   }

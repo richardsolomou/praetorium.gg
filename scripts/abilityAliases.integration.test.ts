@@ -1,18 +1,32 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
+import { hasTextTokens } from '../src/core/sourceText'
+import { datasheetOwner, datasheetSummaries, ruleSummaryFinder } from '../src/server/referenceSummaries'
+import { type VsDataSummaries, vsDataSummariesSteps } from '../src/server/vsDataSummaries'
+import { datasheetIn } from '../src/shared/catalogue'
+import { datasheetsOf, isReferenceDatasheet } from '../src/shared/catalogueIndex'
+import { describeDatasheetAbilities } from '../src/shared/datasheetDescriptions'
 import { completeSteps } from '../src/shared/steps'
 import type { VsDataUnits } from '../src/shared/vsData'
-import { abilitySummaryIn } from '../src/shared/vsDataAbilities'
+import { abilitySummaryIn, datasheetAbilitySummary } from '../src/shared/vsDataAbilities'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 /** A rule only BSData prints finds its VS Data summary however VS Data names it, through the aliases VS Data gives it. */
 describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', () => {
+  let summaries: VsDataSummaries
   let units: VsDataUnits
+  let catalogue: ReturnType<typeof sharedSnapshot>['catalogue']
+  let rules: ReturnType<typeof sharedSnapshot>['rules']
 
+  // This suite runs isolated, so its worker loads the catalogue itself: a load inside a test can exceed the 30s test timeout.
   beforeAll(() => {
-    units = completeSteps(vsDataSummariesSteps(directory, []))!.unitsIn(null)
+    summaries = completeSteps(vsDataSummariesSteps(directory, []))!
+    units = summaries.unitsIn(null)
+    const snapshot = sharedSnapshot(directory)
+    catalogue = snapshot.catalogue
+    rules = snapshot.rules
   }, 180_000)
 
   it('finds a detachment upgrade VS Data names with its "(Upgrade)" suffix', () =>
@@ -23,4 +37,107 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
 
   it('finds an ability VS Data aliases to its BSData profile on a datasheet it has no unit for', () =>
     expect(abilitySummaryIn(units, 'c19c-2ff4-3765-b37f', 'Malus Codicium', '3aa6-2e1e-cf55-6803')).not.toBeNull())
+
+  it('finds The Silent King’s Relentless March by the profile its datasheet prints, through our frozen alias', () => {
+    const silentKing = datasheetIn(catalogue, 'b654-a18a-ea1-3bf2', '9bf2-9132-e24a-20cb')!
+    // BSData prints it as a "Triarch Abilities" profile, which the sheet keeps among its profiles rather than its abilities.
+    const relentlessMarch = silentKing.profiles.find((profile) => profile.name === 'Relentless March (Aura)')!
+    const summary = units.abilities['necrons.the-silent-king.relentless-march-aura']
+    expect(relentlessMarch).toBeDefined()
+    expect(summary).toBeDefined()
+    expect(abilitySummaryIn(units, silentKing.id, relentlessMarch.name, relentlessMarch.id)).toBe(summary)
+    expect(datasheetAbilitySummary(units, silentKing.id, relentlessMarch.id, [], relentlessMarch.name)).toBe(summary)
+  })
+
+  // Each is a profile of its own type under one of the unit's abilities, which VS Data aliases only by Game Datacards' id,
+  // and whose name, read without its "(Aura, Psychic)", names no record of the unit's: Angron's even reads "Overwhelmlng".
+  it.each([
+    {
+      unit: 'Angron',
+      book: 'df9a-59b2-f464-59ad',
+      entry: '37e4-799e-798f-19a8',
+      name: 'Overwhelming Wrath (Aura)',
+      record: 'world-eaters.angron.overwhelmlng-wrath-aura',
+    },
+    {
+      unit: 'Be’lakor',
+      book: 'd265-877b-e03d-30ca',
+      entry: 'dbc7-8a96-dbbc-7e29',
+      name: 'Wreathed in Shadows (Aura, Psychic)',
+      record: 'chaos-daemons.belakor.wreathed-in-shadows-aura-psychic',
+    },
+    {
+      unit: 'Be’lakor',
+      book: 'd265-877b-e03d-30ca',
+      entry: 'dbc7-8a96-dbbc-7e29',
+      name: 'Pall of Despair (Aura, Psychic)',
+      record: 'chaos-daemons.belakor.pall-of-despair-aura-psychic',
+    },
+    {
+      unit: 'Magnus the Red',
+      book: '1069-10ff-3ba9-873b',
+      entry: '87e5-234f-587c-b917',
+      name: 'Time Flux (Aura, Psychic)',
+      record: 'thousand-sons.magnus-the-red.time-flux-aura-psychic',
+    },
+  ])('finds $unit’s $name by the profile its datasheet prints, through our frozen alias', ({ book, entry, name, record }) => {
+    const sheet = datasheetIn(catalogue, book, entry)!
+    const profile = sheet.profiles.find((held) => held.name === name)!
+    const summary = units.abilities[record]
+    expect(profile).toBeDefined()
+    expect(summary).toBeDefined()
+    expect(abilitySummaryIn(units, sheet.id, profile.name, profile.id)).toEqual(summary)
+    expect(datasheetAbilitySummary(units, sheet.id, profile.id, [], profile.name)).toEqual(summary)
+  })
+
+  // A reference sheet keys each ability VS Data links by its record, so the summary an agent or search reads by that id is
+  // the page's: for a printed one, the same summary its words find; for one the catalogue prints no text for, the only way
+  // to it.
+  it('keys reference datasheet abilities by the VS Data records their summaries are', () => {
+    const finder = ruleSummaryFinder(summaries)
+    let compared = 0
+    for (const faction of catalogue.factions) {
+      for (const entryId of datasheetsOf(catalogue.index, faction.id)) {
+        if (!isReferenceDatasheet(catalogue, faction.id, entryId)) continue
+        const sheet = describeDatasheetAbilities(catalogue, faction.id, datasheetIn(catalogue, faction.id, entryId), rules, {
+          reference: true,
+        })
+        if (!sheet) continue
+        const keyed = { ...sheet, catalogueId: faction.id }
+        const found = datasheetSummaries(finder, keyed).abilities
+        sheet.abilities.forEach((ability, at) => {
+          if (!ability.vsDataId || ability.kind === 'core') return
+          if (!ability.description) {
+            expect(found[at], `${sheet.name}: ${ability.name}`).not.toBeNull()
+            return
+          }
+          if (!hasTextTokens(ability.description)) return
+          const byWords = finder.rule(ability.description, { name: ability.name, id: ability.id, owner: datasheetOwner(keyed) })
+          if (!byWords) return
+          expect(found[at], `${sheet.name}: ${ability.name}`).toEqual(byWords)
+          compared++
+        })
+        if (compared >= 200) break
+      }
+      if (compared >= 200) break
+    }
+    expect(compared).toBeGreaterThanOrEqual(200)
+  }, 120_000)
+
+  // Titanicus Traitoris's Reaver Titan shares the Imperial Reaver Titan's profile, whose VS Data record is the Imperial
+  // unit's: the sheet keys it by its own Chaos Reaver Titan's record, the one its words find.
+  it('keys a shared profile on a chaos Titan by its own unit’s record', () => {
+    const finder = ruleSummaryFinder(summaries)
+    const book = '880c-c7e-4a43-a0c1'
+    const sheet = describeDatasheetAbilities(catalogue, book, datasheetIn(catalogue, book, 'f1e5-9e28-9096-27be'), rules, {
+      reference: true,
+    })!
+    const keyed = { ...sheet, catalogueId: book }
+    const at = sheet.abilities.findIndex((ability) => ability.name === 'Striding Colossus')
+    const ability = sheet.abilities[at]!
+    expect(ability.vsDataId).toBe('chaos-titan-legions.chaos-reaver-titan.striding-colossus')
+    const byWords = finder.rule(ability.description, { name: ability.name, id: ability.id, owner: datasheetOwner(keyed) })
+    expect(byWords).not.toBeNull()
+    expect(datasheetSummaries(finder, keyed).abilities[at]).toEqual(byWords)
+  })
 })

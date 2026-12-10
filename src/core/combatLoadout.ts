@@ -105,17 +105,26 @@ function profileEquipment(profiles: readonly Profile[], count: number, name?: st
   }))
 }
 
-/** How many of a carrier's models hold each ability profile of the wargear selections they take. */
-function heldAbilities(nodes: readonly Selection[], index: CatalogueIndex, models: number): Pick<CombatCarrier, 'abilities'> {
+/**
+ * How many of a carrier's models hold each ability profile of the wargear selections its `holders` take, each holder
+ * standing for the carrier's `models`. A piece stored once per model is held by every model it is stored under.
+ */
+function heldAbilities(holders: readonly Selection[], index: CatalogueIndex, models: number): Pick<CombatCarrier, 'abilities'> {
   const found: Record<string, number> = {}
-  const walk = (node: Selection, count: number) => {
+  const walk = (node: Selection, carried: number, perStored: number) => {
     const definition = index.definitions.get(node.id)
-    if (!definition || count <= 0) return
-    for (const profile of definitionProfiles(definition, index))
-      if (datasheetProfileKind(profile.typeName ?? '') === 'rule') found[profile.id] = Math.min(models, (found[profile.id] ?? 0) + count)
-    node.selections?.forEach((child) => walk(child, Math.min(count, child.count ?? 1)))
+    if (!definition) return
+    const within = fieldedPerStored(definition, index, node.count ?? 1, carried, perStored)
+    for (const child of node.selections ?? []) {
+      const held = index.definitions.get(child.id)
+      const count = held ? fieldedCount(held, definition, index, child.count ?? 1, carried, within) : 0
+      if (!held || count <= 0) continue
+      for (const profile of definitionProfiles(held, index))
+        if (datasheetProfileKind(profile.typeName ?? '') === 'rule') found[profile.id] = Math.min(models, (found[profile.id] ?? 0) + count)
+      walk(child, count, within)
+    }
   }
-  for (const node of nodes) walk(node, Math.min(models, node.count ?? 1))
+  for (const holder of holders) walk(holder, models, 1)
   return Object.keys(found).length ? { abilities: found } : {}
 }
 
@@ -188,11 +197,15 @@ export function combatCarriers(selection: Selection, index: CatalogueIndex, opti
       const allocated = group?.selections?.filter((entry) => (entry.count ?? 1) > 0) ?? []
       const shared = { ...node, selections: node.selections?.filter((child) => child !== group) }
       const sharedWeapons = group ? equippedWeapons(shared, index, models) : []
-      // One exclusive choice fixes ownership; independent partial choices cannot be correlated.
+      const sharedAbilities = group ? Object.values(heldAbilities([shared], index, models).abilities ?? {}) : []
+      // One exclusive choice fixes ownership; independent partial choices cannot be correlated. Shared wargear, a weapon or
+      // one that only gives an ability, as a collective shield, splits across the choices only where every model holds as
+      // many, so no choice's models hold part of one.
       const separate =
         group &&
         allocated.reduce((total, entry) => total + (entry.count ?? 1), 0) === models &&
         sharedWeapons.every((weapon) => weapon.count % models === 0) &&
+        sharedAbilities.every((held) => held % models === 0) &&
         selectionCountBoundsAt(selection, [...path, group.id], index, options)?.maximum === 1
       if (separate)
         for (const entry of allocated) {
@@ -200,7 +213,7 @@ export function combatCarriers(selection: Selection, index: CatalogueIndex, opti
           found.push({
             name: target.name ?? node.id,
             ...identity,
-            ...heldAbilities([...(shared.selections ?? []), { ...entry, count }], index, count),
+            ...heldAbilities([shared, { ...group, selections: [entry] }], index, count),
             models: count,
             weapons: [
               ...sharedWeapons.map((weapon) => ({ ...weapon, count: (weapon.count / models) * count })),
@@ -212,7 +225,7 @@ export function combatCarriers(selection: Selection, index: CatalogueIndex, opti
         found.push({
           name: target.name ?? node.id,
           ...identity,
-          ...heldAbilities(node.selections ?? [], index, models),
+          ...heldAbilities([node], index, models),
           models,
           weapons: equippedWeapons(node, index, models),
         })

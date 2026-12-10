@@ -390,10 +390,10 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
   })
 
   it.each([
-    ['Skorpekh Lord', 'Crimson Harvest', 'Charged this turn · Target in Engagement Range', 'melee'],
-    ['Annihilation Barge', 'Malevolent Arcing', 'Active', 'ranged'],
-  ] as const)('%s adds %s mortal wounds to its %s', (name, rule, label, phase) => {
-    const attack = (choice: string | false) => fight(side('Necrons', [name], { rules: { [rule]: choice } }), marines())[phase]()
+    ['Skorpekh Lord', 'Crimson Harvest', 'Charged this turn · Target in Engagement Range', 'melee', 'Necrons'],
+    ['Knight Valiant', 'Thundershock', 'Active', 'ranged', 'Imperial Knights'],
+  ] as const)('%s adds %s mortal wounds to its %s', (name, rule, label, phase, faction) => {
+    const attack = (choice: string | false) => fight(side(faction, [name], { rules: { [rule]: choice } }), marines())[phase]()
     expect(attack(label)).toBeGreaterThan(attack(false))
   })
 

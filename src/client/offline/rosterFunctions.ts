@@ -25,8 +25,9 @@ import {
   type RosterInput,
 } from './localRuntime'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
-import { rosterLoadoutDatasheets } from '../../shared/rosterReads'
+import { rosterLoadoutDatasheets, savedPickRead } from '../../shared/rosterReads'
 import { rosterFaction } from '../../shared/rosterFaction'
+import { variantUnitName } from '../../shared/variantNames'
 import { listUnitCount } from '../../core/attachedUnits'
 import { rosterUseProblem } from '../../core/rosterLegality'
 import { loadSavedQuery, referenceData } from './runtime'
@@ -66,19 +67,26 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
   ).map(summaryFor)
   const base = members.find((entry) => entry.id === roster.baseRosterId)
   // Device documents keep the IDs they were saved with, so both sides read as the server reads a stored roster.
-  const raw = base ? rosterDifferences(currentRosterIds(base), currentRosterIds(roster)) : null
-  const catalogue = raw ? builtConstruction(roster.catalogueId)?.catalogue : undefined
-  const named = (changes: NonNullable<typeof raw>['added']) =>
-    changes.map((unit) => ({ count: unit.count, name: catalogue?.index.definitions.get(unit.entryId)?.name ?? unit.entryId }))
+  const before = base ? currentRosterIds(base) : undefined
+  const after = currentRosterIds(roster)
+  const raw = before ? rosterDifferences(before, after) : null
+  const built = raw ? builtConstruction(roster.catalogueId) : null
+  // Named as the server names them (`variantUnitName`); a removed unit by its base's book and, where it is already built,
+  // the base's rules version.
+  const named = (changes: NonNullable<typeof raw>['added'], list: { catalogueId: string }, read = built) =>
+    changes.map((unit) => ({
+      count: unit.count,
+      name: variantUnitName(read?.catalogue, read?.rules, unit.catalogueId ?? list.catalogueId, unit.entryId),
+    }))
   const differences =
-    raw && base
+    raw && base && before
       ? {
           ...raw,
           baseId: base.id,
           baseName: base.name,
-          added: named(raw.added),
-          removed: named(raw.removed),
-          changed: named(raw.changed),
+          added: named(raw.added, after),
+          removed: named(raw.removed, before, builtConstruction(before.catalogueId) ?? built),
+          changed: named(raw.changed, after),
         }
       : (cached?.differences ?? null)
   return {
@@ -570,16 +578,9 @@ export async function savedRosterLoadoutDatasheets(
   const resource = `roster:${args.data.id}`
   const local = await localDocument<LocalRoster | null>(resource)
   const inputFor = (roster: LocalRoster) => {
-    const pick = roster.picks[args.data.pickIndex]
-    if (!pick) throw new Error('This unit is no longer in the roster.')
-    return {
-      catalogueId: roster.catalogueId,
-      entryId: pick.entryId,
-      detachmentIds: roster.detachmentIds,
-      picks: roster.picks,
-      pickIndex: args.data.pickIndex,
-      everyWeapon: false,
-    }
+    const read = savedPickRead(roster, args.data.pickIndex)
+    if (!read) throw new Error('This unit is no longer in the roster.')
+    return { ...read, everyWeapon: false }
   }
   if (local && (isOffline() || (await hasLocalChanges(resource))))
     return checked(loadoutDatasheets({ data: inputFor(local), signal: args.signal }))

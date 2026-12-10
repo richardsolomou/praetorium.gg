@@ -8,11 +8,13 @@ export function CollectionCount({
   entryId,
   name,
   compact = false,
+  row = false,
   caption,
 }: {
   entryId: string
   name: string
   compact?: boolean
+  row?: boolean
   caption?: string
 }) {
   const { data: counts, isPending } = useQuery(collectionCountsQuery())
@@ -25,6 +27,7 @@ export function CollectionCount({
       max={MAX_COLLECTION_MODELS}
       blocked={`Up to ${MAX_COLLECTION_MODELS.toLocaleString()} models`}
       compact={compact}
+      row={row}
       caption={caption}
       onChange={(models) => mutation.mutateAsync({ entryId, models })}
     />

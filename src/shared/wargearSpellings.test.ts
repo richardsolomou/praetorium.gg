@@ -14,6 +14,20 @@ describe('vsSpelling', () => {
   it('keeps a weapon held inside a drone apart from the drone', () => {
     expect(vsSpelling('Drone burst cannon', new Set(['recon-drone']))).toBe('drone-burst-cannon')
   })
+
+  // A Decimus Kill Team's Astartes shield is VS Data's storm shield; elsewhere an Astartes shield is an item of its own.
+  const shields = new Set(['power-weapon', 'storm-shield'])
+
+  it('reads a Decimus Kill Team’s Astartes shield as the storm shield VS Data gives it', () => {
+    expect(vsSpelling('Astartes shield', shields, 'deathwatch.decimus-kill-team')).toBe('storm-shield')
+  })
+
+  it('keeps an Astartes shield apart from a storm shield on any other unit', () => {
+    expect([vsSpelling('Astartes shield', shields, 'space-marines.command-squad'), vsSpelling('Astartes shield', shields)]).toEqual([
+      'astartes-shield',
+      'astartes-shield',
+    ])
+  })
 })
 
 describe('withoutBsdataExtras', () => {

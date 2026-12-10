@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import { Search } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import {
@@ -10,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -25,10 +26,20 @@ import { rememberSearch } from './searchHistory'
 import { useGlobalSearch } from './useGlobalSearch'
 import { inSearchOrder, SEARCH_MIN_LENGTH } from '../../../core/referenceSearch'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '../../components/Dialog'
+import { ModuleLoadBoundary } from '../../components/ModuleLoadBoundary'
 
-// Shown only once search opens, so their datasheet and rules previews load then rather than with every page.
-const RecentSearches = lazy(() => import('./RecentSearches').then((module) => ({ default: module.RecentSearches })))
-const SearchResults = lazy(() => import('./SearchResults').then((module) => ({ default: module.SearchResults })))
+// Shown only once search opens, so their datasheet and rules previews load then rather than with every page. New ones
+// ask for the code again after a failed download, which a `lazy` component never does.
+const searchParts = () => ({
+  RecentSearches: lazy(() => import('./RecentSearches').then((module) => ({ default: module.RecentSearches }))),
+  SearchResults: lazy(() => import('./SearchResults').then((module) => ({ default: module.SearchResults }))),
+})
+
+/** Runs `onShown` once the rest of its Suspense boundary has rendered, since it commits with them. */
+function OnShown({ onShown }: { onShown: () => void }) {
+  useEffect(() => onShown(), [onShown])
+  return null
+}
 
 type GlobalSearchContextValue = {
   open: () => void
@@ -41,7 +52,11 @@ const GlobalSearchContext = createContext<GlobalSearchContextValue | null>(null)
 
 export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
+  const router = useRouter()
   const [open, setOpen] = useState(false)
+  const [{ RecentSearches, SearchResults }, setSearchParts] = useState(searchParts)
+  // From a failed download until retried results render, nothing they would show can be picked.
+  const [partsFailed, setPartsFailed] = useState(false)
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const listId = useId()
@@ -53,10 +68,16 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const reportedQuery = useRef<string | null>(null)
   const searchStarted = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Ahead of `open` until the next render, so picking a result, which closes search and then navigates, reports one close.
+  const isOpen = useRef(false)
+  // The path search opened on, which may still be loading, so leaving it closes search even before it resolves.
+  const openedOn = useRef('')
   const changeOpen = useCallback(
     (next: boolean, selected = false) => {
-      if (next === open) return
+      if (next === isOpen.current) return
+      isOpen.current = next
       if (next) {
+        openedOn.current = router.latestLocation.pathname
         reportedQuery.current = null
         searchStarted.current = false
         posthog.capture('global_search_opened')
@@ -74,7 +95,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
       }
       setOpen(next)
     },
-    [isError, isFetching, open, resultCount, settled, trimmed],
+    [isError, isFetching, resultCount, router, settled, trimmed],
   )
   const openSearch = useCallback(() => changeOpen(true), [changeOpen])
   const context = useMemo(() => ({ open: openSearch, shortcutModifier }), [openSearch, shortcutModifier])
@@ -96,6 +117,16 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [changeOpen, open])
+
+  // Links outside the dialog, such as an onboarding step's, and the back button can change the page while search is open.
+  const closeOnNavigation = useEffectEvent(() => changeOpen(false))
+  useEffect(
+    () =>
+      router.subscribe('onBeforeNavigate', ({ toLocation }) => {
+        if (toLocation.pathname !== openedOn.current) closeOnNavigation()
+      }),
+    [router],
+  )
 
   useEffect(() => {
     const openNativeSearch = () => changeOpen(true)
@@ -144,7 +175,9 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                 aria-expanded={open}
                 aria-controls={listId}
                 aria-autocomplete="list"
-                aria-activedescendant={results.length ? `${listId}-${Math.min(selectedIndex, results.length - 1)}` : undefined}
+                aria-activedescendant={
+                  results.length && !partsFailed ? `${listId}-${Math.min(selectedIndex, results.length - 1)}` : undefined
+                }
                 value={query}
                 maxLength={80}
                 onChange={(event) => {
@@ -157,7 +190,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                   }
                 }}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing || !results.length) return
+                  if (event.nativeEvent.isComposing || !results.length || partsFailed) return
                   const current = Math.min(selectedIndex, results.length - 1)
                   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault()
@@ -179,7 +212,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
             </div>
             <div className="flex min-h-0 flex-col p-1 sm:h-[min(60vh,30rem)]">
               {trimmed.length >= SEARCH_MIN_LENGTH && isFetching ? <output className="sr-only">Searching</output> : null}
-              {trimmed.length >= SEARCH_MIN_LENGTH && trimmed === settled && !isFetching && !results.length ? (
+              {trimmed.length >= SEARCH_MIN_LENGTH && trimmed === settled && !isFetching && !results.length && !partsFailed ? (
                 isError ? (
                   <p className="flex items-center justify-center gap-3 py-10 text-sm text-dim">
                     Search unavailable.
@@ -191,20 +224,40 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                   <p className="py-10 text-center text-sm text-dim">No results for “{trimmed}”.</p>
                 )
               ) : null}
-              <Suspense fallback={null}>
-                <SearchResults
-                  before={
-                    trimmed ? null : (
-                      <RecentSearches onOpen={(result) => void go(result, true)} onEmptied={() => inputRef.current?.focus()} />
-                    )
-                  }
-                  results={results}
-                  query={settled}
-                  listId={listId}
-                  selectedIndex={Math.min(selectedIndex, results.length - 1)}
-                  onSelect={(result) => void go(result)}
-                />
-              </Suspense>
+              <ModuleLoadBoundary
+                onFailure={() => setPartsFailed(true)}
+                renderFallback={(retry) => (
+                  <p className="flex items-center justify-center gap-3 py-10 text-sm text-dim">
+                    <span>Search could not load. Check your connection.</span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSearchParts(searchParts())
+                        retry()
+                      }}
+                    >
+                      Retry
+                    </Button>
+                  </p>
+                )}
+              >
+                <Suspense fallback={null}>
+                  <SearchResults
+                    before={
+                      trimmed ? null : (
+                        <RecentSearches onOpen={(result) => void go(result, true)} onEmptied={() => inputRef.current?.focus()} />
+                      )
+                    }
+                    results={results}
+                    query={settled}
+                    listId={listId}
+                    selectedIndex={Math.min(selectedIndex, results.length - 1)}
+                    onSelect={(result) => void go(result)}
+                  />
+                  {partsFailed ? <OnShown onShown={() => setPartsFailed(false)} /> : null}
+                </Suspense>
+              </ModuleLoadBoundary>
             </div>
             <div
               className="flex items-center justify-end gap-4 border-t border-edge bg-sunken px-3 py-2 text-3xs text-dim pointer-coarse:hidden"

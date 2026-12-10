@@ -8,9 +8,12 @@ export const UNIT_LOADOUT_NAME_MAX_LENGTH = 80
 export const UNIT_LOADOUTS_MAX = 100
 const UNIT_LOADOUT_JOINED_MAX = 4
 
-/** What a saved loadout keeps of a unit: its datasheet, squad size, wargear and nickname, by VS Data IDs where it has them. */
+/**
+ * What a saved loadout keeps of a unit: its datasheet, squad size, wargear and nickname, by VS Data IDs where it has them,
+ * read on the earlier rules version its wargear was chosen on where it moved from one.
+ */
 const unitLoadoutPickSchema = rosterPickSchema
-  .pick({ entryId: true, models: true, choices: true, spreads: true, nickname: true })
+  .pick({ entryId: true, models: true, choices: true, spreads: true, nickname: true, rulesVersion: true })
   .extend({ vs: vsPickSchema.pick({ models: true, options: true }).strict().optional() })
   .strict()
 
@@ -69,7 +72,7 @@ function savedPick(pick: RosterPick, unit: PricedUnit): UnitLoadoutPick {
     ...(choices && Object.keys(choices).length ? { choices } : {}),
     ...(pick.spreads ? { spreads: pick.spreads } : {}),
     // A loadout keeps a unit's models and wargear, never its Enhancement, allegiance or Warlord.
-    ...(vs ? { vs: { models: vs.models, options: vs.options } } : {}),
+    ...(vs ? { vs: { models: vs.models, options: vs.options }, ...(pick.rulesVersion ? { rulesVersion: pick.rulesVersion } : {}) } : {}),
     ...(pick.nickname ? { nickname: pick.nickname } : {}),
   }
 }

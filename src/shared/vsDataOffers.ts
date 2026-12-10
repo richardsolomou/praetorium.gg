@@ -2,6 +2,7 @@ import { remember } from '../core/collections'
 import { nameOf } from '../core/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { Definition } from '../core/vsDataConstruction'
+import type { TextFacts } from '../core/textFacts'
 import { unitCostRows } from '../core/vsDataPoints'
 import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments } from './vsDataLegality'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
@@ -197,6 +198,43 @@ export function alliedSource(loaded: LoadedCatalogue, catalogueId: string, entry
   if (!placed?.has(entryId)) return catalogue
   const source = placed.get(entryId)
   return source === null ? undefined : loaded.vs ? source : (catalogue ?? source)
+}
+
+/** A Faction keyword as records and datasheets spell it alike: TITANICUS TRAITORIS, thousand-sons, T’AU EMPIRE. */
+export const armyFactionKey = (keyword: string) => keyword.toUpperCase().replaceAll('-', ' ').replaceAll('’', "'")
+
+const armyFactions = new WeakMap<LoadedCatalogue, Map<string, ReadonlySet<string> | null>>()
+
+/**
+ * The Faction keywords a book's list can hold as its Army Faction (`armyFactionKey`): every one the datasheets of its own
+ * factions print, as ADEPTUS ASTARTES and BLOOD ANGELS for Blood Angels, and TITANICUS TRAITORIS alone for Titanicus
+ * Traitoris. Null where VS Data places no book.
+ */
+export function vsArmyFactionKeywords(loaded: LoadedCatalogue, catalogueId: string): ReadonlySet<string> | null {
+  const byBook = remember(armyFactions, loaded, () => new Map<string, ReadonlySet<string> | null>())
+  return remember(byBook, catalogueId, () => {
+    const placed = vsDataBook(loaded.vsRoster, catalogueId)
+    return (
+      placed &&
+      new Set(
+        placed.definitions
+          .all('unit')
+          .flatMap((unit) => (placed.own.has(unit.data.faction) ? (unit.data.factionKeywords ?? []).map(armyFactionKey) : [])),
+      )
+    )
+  })
+}
+
+/**
+ * Whether a rule's VS Data facts hold it under an Army Faction a book's list cannot hold (`vsArmyFactionKeywords`), as
+ * Brood Brothers Auxilia's rule holds only in a GENESTEALER CULTS army: the rule then does nothing in that list. A rule
+ * naming no Army Faction, or a book VS Data places nowhere, holds as it reads.
+ */
+export function outsideArmyFaction(loaded: LoadedCatalogue, catalogueId: string, facts: Pick<TextFacts, 'armyFaction'> | undefined) {
+  const armyFaction = facts?.armyFaction
+  if (!armyFaction) return false
+  const held = vsArmyFactionKeywords(loaded, catalogueId)
+  return Boolean(held && !held.has(armyFactionKey(armyFaction)))
 }
 
 /**

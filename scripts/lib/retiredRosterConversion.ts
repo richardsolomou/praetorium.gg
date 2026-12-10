@@ -5,10 +5,19 @@ import { catalogueEditionId } from '../../src/core/catalogueEdition'
 import { battleSizeSelection } from '../../src/core/evaluate'
 import { legacyIdsSchema } from '../../src/core/legacyIds'
 import { currentCatalogueFamilyId } from '../../src/core/retiredCatalogueIds'
+import { loadoutPicks } from '../../src/core/rosterCopies'
 import type { RosterPick, VsPick } from '../../src/core/roster'
-import { ROSTER_CONVERSIONS_MAX, type RosterConversionRecord, rosterConversionsSchema } from '../../src/core/rosterConversions'
+import {
+  type LoadoutConversions,
+  loadoutConversionsSchema,
+  ROSTER_CONVERSIONS_MAX,
+  type RosterConversionRecord,
+  rosterConversionsSchema,
+} from '../../src/core/rosterConversions'
 import { picksAfterSetupChange } from '../../src/core/rosterSetup'
+import { type SavedPickTranslations, withVsLoadout } from '../../src/core/savedPicks'
 import { hasWarlordToggle } from '../../src/core/unitChoices'
+import { type UnitLoadout, unitLoadoutSchema } from '../../src/core/unitLoadouts'
 import type { Counts, VsDataDefinitions } from '../../src/core/vsDataConstruction'
 import type { AppDatabase } from '../../src/db/database'
 import { callProduct } from '../../src/server/product/dispatch'
@@ -343,6 +352,37 @@ export async function sendRosterConversions(database: AppDatabase, conversions: 
     const rows = rosterConversionsSchema.parse(conversions.slice(offset, offset + ROSTER_CONVERSIONS_MAX))
     // A one-off operator run: open tabs pick the converted lists up on their next read rather than live.
     const sent = sentSchema.parse(await callProduct(database, () => {}, 'convert_retired_rosters', [JSON.stringify(rows)]))
+    totals.converted += sent.converted
+    totals.skipped += sent.skipped
+  }
+  return totals
+}
+
+type MovedLoadout = Pick<UnitLoadout, 'catalogueId' | 'pick' | 'joined'>
+const movedLoadoutSchema = unitLoadoutSchema.pick({ catalogueId: true, pick: true, joined: true }).strict()
+
+/**
+ * A saved unit loadout on a retired rules version moved to the current one as a list it is added to moves it
+ * (`loadoutPicks`), so what it adds does not change: its book becomes its family's current one, its IDs move through the
+ * maps, and a unit with VS Data wargear keeps the version it was chosen on. `translationOf`, for a loadout saved before the
+ * copy the translations read, gives each unit the translation its owner is served as its own `vs`, as a converted list's
+ * picks take theirs.
+ */
+export function convertedLoadout(loadout: MovedLoadout, translationOf?: SavedPickTranslations): MovedLoadout {
+  const rulesVersion = catalogueEditionId(loadout.catalogueId)
+  if (!rulesVersion) throw new Error('Only a loadout on a retired rules version converts')
+  const served = translationOf ? withVsLoadout(loadout, rulesVersion, translationOf) : loadout
+  const catalogueId = currentCatalogueFamilyId(loadout.catalogueId)
+  const [pick, ...joined] = (loadoutPicks(served, catalogueId) ?? []).map(({ catalogueId: _book, ...moved }) => moved)
+  return movedLoadoutSchema.parse({ catalogueId, pick, ...(loadout.joined ? { joined } : {}) })
+}
+
+/** Writes moved loadouts as the operator, 20 a transaction; a loadout changed since it was read is skipped and stays as it is. */
+export async function sendLoadoutConversions(database: AppDatabase, conversions: LoadoutConversions) {
+  const totals = { converted: 0, skipped: 0 }
+  for (let offset = 0; offset < conversions.length; offset += ROSTER_CONVERSIONS_MAX) {
+    const rows = loadoutConversionsSchema.parse(conversions.slice(offset, offset + ROSTER_CONVERSIONS_MAX))
+    const sent = sentSchema.parse(await callProduct(database, () => {}, 'convert_retired_loadouts', [JSON.stringify(rows)]))
     totals.converted += sent.converted
     totals.skipped += sent.skipped
   }

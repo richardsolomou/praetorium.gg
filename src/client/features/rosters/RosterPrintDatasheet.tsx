@@ -1,36 +1,125 @@
+import type { ReactNode } from 'react'
 import type { Datasheet } from '../../../contracts/catalogue'
+import { abilityRecordKey } from '../../../core/datasheet'
+import { splitWeaponKeywords } from '../../../core/ruleReference'
 import {
   datasheetCharacteristicKindOf,
   datasheetProfilesByKind,
   isWrittenInvulnerableSave,
   statlineValues,
 } from '../../../core/datasheetStructure'
-import { RuleText } from '../../components/RuleText'
+import type { RuleSummary } from '../../../contracts/rules'
+import { SummaryById } from '../../components/RuleText'
+import { RuleSummarySkeleton, RuleSummaryText } from '../../components/RuleSummaryText'
+import { datasheetUnit, type SourcedRule } from '../../components/UnitFromVsData'
+import { useAbilitySummary } from '../../ruleSummaries'
 import { InvulnerableSaves, useInvulnerableSaves } from '../../components/InvulnerableSaves'
 import { conditionalName, unitKeywordsText } from '../../components/Keyword'
 import { ruleProfileSections, weaponProfileGroups, weaponShapedProfile } from '../../datasheet'
 
 type Profile = Datasheet['profiles'][number]
+type Ability = Datasheet['abilities'][number]
+
+/** A rule's summary as the pack read it: undefined while asked for, null where there is none or its text names none. */
+export type PrintedSummaryOf = (rule: SourcedRule) => RuleSummary | null | undefined
+
+/** One rule's identity among those the pack reads, so the datasheet finds the summary the pack waited for. */
+export const printedRuleKey = (rule: SourcedRule) =>
+  JSON.stringify([rule.owner, rule.text, rule.name ?? null, rule.abilityId ?? null, rule.anyOwner ?? false])
+
+const abilityRule = (owner: string, ability: Ability): SourcedRule => ({
+  text: ability.description ?? '',
+  owner,
+  name: ability.name,
+  abilityId: ability.id,
+})
+const profileRule = (owner: string, profile: Profile, value: Profile['values'][number]): SourcedRule => ({
+  text: value.value,
+  owner,
+  name: profile.name,
+  abilityId: profile.id,
+})
+
+/**
+ * Every rule a datasheet prints by its text, under the unit `RuleText` would read it in: its own abilities with text and
+ * its rule profiles' values. The pack reads these once and passes their summaries back (`PrintedSummaryOf`).
+ */
+export function datasheetPrintedRules(catalogueId: string, sheet: Datasheet): SourcedRule[] {
+  const owner = datasheetUnit(catalogueId, sheet.id)
+  return [
+    ...sheet.abilities.flatMap((ability) =>
+      ability.kind !== 'core' && ability.kind !== 'faction' && ability.description ? [abilityRule(owner, ability)] : [],
+    ),
+    ...ruleProfileSections(sheet.profiles).flatMap((section) =>
+      section.profiles.flatMap((profile) =>
+        weaponShapedProfile(profile) ? [] : profile.values.map((value) => profileRule(owner, profile, value)),
+      ),
+    ),
+  ]
+}
+
+/** A summary the pack reads itself, at its size: a skeleton while asked for, `fallback` where there is none. */
+export function PrintedSummary({ summary, fallback = null }: { summary: RuleSummary | null | undefined; fallback?: ReactNode }) {
+  if (summary === undefined) return <RuleSummarySkeleton className={PRINTED_RULE} />
+  return summary ? <RuleSummaryText summary={summary} className={PRINTED_RULE} /> : fallback
+}
 
 /** Rules text at the pack's own size, since the screen's sets it larger and spaced for reading. */
 export const PRINTED_RULE = 'mt-0 space-y-1 text-[length:inherit] leading-[inherit]'
 
 const shownValue = (value: Profile['values'][number]) => value.value.trim() || '—'
-const keywordsOf = (profile: Profile) => {
-  const text = profile.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')?.value.trim()
-  return text && text !== '-' && text !== '—' ? text : ''
-}
+// Split as the keyword tooltips and the pack's appendix read them (`profileKeywords`), so each prints once by its own name.
+const keywordsOf = (profile: Profile) =>
+  splitWeaponKeywords(profile.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')?.value).join(', ')
 // Multi-profile weapons carry their mode in the name, after a leading marker the datacards use for indentation.
 const weaponName = (weapon: Profile) => weapon.name.replace(/^[^\p{L}\p{N}]+/u, '')
 const statsOf = (profile: Profile) => profile.values.filter((value) => datasheetCharacteristicKindOf(value) !== 'keywords')
 
+/** A VS Data weapon or core ability by its `kind:id`, at the pack's size: a skeleton while asked for, `fallback` where none. */
+export function RecordSummary({ record, fallback = null }: { record: string; fallback?: ReactNode }) {
+  const summary = useAbilitySummary({ key: record })
+  if (summary === undefined) return <RuleSummarySkeleton className={PRINTED_RULE} />
+  return summary ? <RuleSummaryText summary={summary} className={PRINTED_RULE} /> : fallback
+}
+
+/** What one of a unit's own abilities prints: its text's summary, else its VS Data record's, by id or `kind:id`. */
+function OwnAbilityRule({
+  ability,
+  catalogueId,
+  owner,
+  summaryOf,
+}: {
+  ability: Ability
+  catalogueId: string
+  owner: string
+  summaryOf: PrintedSummaryOf
+}) {
+  if (ability.description) return <PrintedSummary summary={summaryOf(abilityRule(owner, ability))} />
+  // An ability VS Data alone gives a pick, as its wargear's, has no text of the catalogue's but is read by its own record.
+  if (ability.vsDataId) return <SummaryById catalogueId={catalogueId} id={ability.vsDataId} className={PRINTED_RULE} />
+  const record = abilityRecordKey(ability)
+  return record ? <RecordSummary record={record} /> : null
+}
+
 /**
  * One datasheet as a printed table rather than the screen's cards: statlines, then every equipped weapon on one row
  * each, then the unit's own abilities. Core and faction abilities are only named, since the pack prints them once.
+ * `catalogueId` is the book the unit is in, whose rules version its VS Data abilities are read in. The rules it prints
+ * by their text show the summaries the pack read for `datasheetPrintedRules`, so it prints once each is in.
  */
-export function RosterPrintDatasheet({ sheet }: { sheet: Datasheet }) {
+export function RosterPrintDatasheet({
+  sheet,
+  catalogueId,
+  summaryOf,
+}: {
+  sheet: Datasheet
+  catalogueId: string
+  summaryOf: PrintedSummaryOf
+}) {
+  const owner = datasheetUnit(catalogueId, sheet.id)
   const { unit, ranged, melee } = datasheetProfilesByKind(sheet)
-  const saves = useInvulnerableSaves({ id: sheet.id, profiles: unit, bearerSaves: sheet.bearerSaves })
+  // VS Data's typed saves, by the sheet's own VS Data unit where its entry names none, as a unit only VS Data defines.
+  const saves = useInvulnerableSaves({ id: sheet.id, vsUnitId: sheet.vsUnitId, profiles: unit, bearerSaves: sheet.bearerSaves })
   // The printed save stands for the catalogue's ability writing it out.
   const listed = sheet.abilities.filter((ability) => !saves.length || !isWrittenInvulnerableSave(ability.name))
   const own = listed.filter((ability) => ability.kind !== 'core' && ability.kind !== 'faction')
@@ -67,9 +156,7 @@ export function RosterPrintDatasheet({ sheet }: { sheet: Datasheet }) {
                 {ability.source ? ` (${ability.source})` : ''}
               </dt>
               <dd>
-                {ability.description ? (
-                  <RuleText text={ability.description} className={PRINTED_RULE} name={ability.name} abilityId={ability.id} />
-                ) : null}
+                <OwnAbilityRule ability={ability} catalogueId={catalogueId} owner={owner} summaryOf={summaryOf} />
               </dd>
             </div>
           ))}
@@ -83,7 +170,7 @@ export function RosterPrintDatasheet({ sheet }: { sheet: Datasheet }) {
                         .map((value) => `${value.name} ${shownValue(value)}`)
                         .join(' · ')
                     : profile.values.map((value) => (
-                        <RuleText key={value.name} text={value.value} className={PRINTED_RULE} name={profile.name} abilityId={profile.id} />
+                        <PrintedSummary key={value.name} summary={summaryOf(profileRule(owner, profile, value))} />
                       ))}
                 </dd>
               </div>

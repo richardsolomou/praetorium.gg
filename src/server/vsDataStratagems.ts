@@ -58,4 +58,20 @@ export function vsDataStratagems(stratagems: readonly VsDataStratagem[], detachm
   }
 }
 
+/**
+ * The Detachment Stratagems the releases type that no Detachment's pool files (`filed`), by VS Data ID, each as the first
+ * release types it: the rules version's own, then the base's. A Detachment's VS Data record can list a card Game
+ * Datacards files under no Detachment, and a battle plays it by these.
+ */
+export function unfiledStratagems(releases: readonly (readonly VsDataStratagem[])[], filed: ReadonlySet<string>) {
+  const unfiled = new Map<string, Stratagem>()
+  for (const stratagems of releases)
+    for (const stratagem of stratagems) {
+      if (stratagem.detachment === null || filed.has(stratagem.id) || unfiled.has(stratagem.id)) continue
+      const { type: _type, ...card } = cardOf(stratagem)
+      unfiled.set(stratagem.id, card)
+    }
+  return unfiled
+}
+
 const slugOf = (name: string) => routeSlug(canonicalDetachmentName(name))

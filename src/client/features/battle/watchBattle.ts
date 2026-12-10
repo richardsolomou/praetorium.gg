@@ -58,7 +58,7 @@ export function watchBattleReminders(view: BattleView, missions: Missions, refer
  * What a watch shows of a battle. A watch holds no rules text, so a rule's words are its own where it has them and
  * otherwise plain text the phone gives it as a rule's summary, never a token cut short: a mission award or action by
  * `described`, given its summary's `kind:id`, and an alert by `describedReminder`, as its rule reads through the unit it
- * alerts for.
+ * alerts for, or, where it froze a VS Data record, by that record alone and never its words.
  */
 export function watchBattle(
   view: BattleView,
@@ -73,10 +73,12 @@ export function watchBattle(
 ): WatchBattle | null {
   if (view.status === 'setup') return null
   const { table, yours, objectives } = viewerObjectives(view, missions, referenceFor)
-  const reminderText = (reminder: RosterReminder) =>
-    reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX)
-      ? described(`mission-action:${reminder.description}`)
-      : (ownWords(reminder.description) ?? describedReminder(reminder))
+  // An alert frozen with its rule's VS Data record reads only that record's summary, as the phone's dialog does, so
+  // where none is found both show its name alone.
+  const reminderText = (reminder: RosterReminder) => {
+    if (reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX)) return described(`mission-action:${reminder.description}`)
+    return reminder.vsDataId ? describedReminder(reminder) : ownWords(reminder.description) || describedReminder(reminder)
+  }
   const reminders = (yours ? prompts : []).flatMap((prompt) =>
     prompt.reminders.map((reminder) => ({
       id: clip(JSON.stringify([prompt.context.round, prompt.context.activePlayerId, prompt.context.phase, reminder.key]), 500),

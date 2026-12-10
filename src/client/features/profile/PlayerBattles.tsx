@@ -33,7 +33,7 @@ export function PlayerBattles({
     <div className="space-y-4">
       {battles.length || filtered || order ? (
         <BattleFilters
-          view="player"
+          feed={{ view: 'player', userId }}
           search={search}
           onChange={(next) => onChange(next, order)}
           order={order}

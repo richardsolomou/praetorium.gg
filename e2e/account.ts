@@ -46,6 +46,8 @@ export async function signUpThroughForm(page: Page, name: string) {
     .getByRole('button', { name: `Account menu for ${name}`, includeHidden: true })
     .first()
     .waitFor({ state: 'attached' })
+  // Signing up loads the home page in full, and its server-drawn account menu ignores a press until the app hydrates.
+  await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
   return account
 }
 
@@ -194,6 +196,21 @@ export async function chooseLibraryAction(page: Page, roster: string, item: stri
   const choice = page.getByRole('menuitem', { name: item, exact: true })
   await retryUntilVisible(choice, () => page.getByRole('button', { name: `Actions for ${roster}`, exact: true }).click())
   await choice.click()
+}
+
+/** Adds `names` to a library row's tags through Tags…, each typed and entered, then closes the picker. */
+export async function tagLibraryRoster(page: Page, roster: string, names: readonly string[]) {
+  await chooseLibraryAction(page, roster, 'Tags…')
+  const search = page.getByLabel('Find or add a tag')
+  // The picker opens on its search, so typing needs no click.
+  await expect(search).toBeFocused()
+  for (const name of names) {
+    await page.keyboard.type(name)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('list', { name: 'Tags', exact: true }).getByText(name, { exact: false })).toBeVisible()
+  }
+  await page.keyboard.press('Escape')
+  await expect(search).toBeHidden()
 }
 
 /** Opens a library row's share dialog, which holds its visibility, link, export, exchange code and print. */
@@ -417,21 +434,21 @@ const ARMIES = {
     },
   },
   'Space Marines': {
-    catalogueId: 'mfm-1-6~e0af-67df-9d63-8fb7',
+    catalogueId: 'mfm-1-7~e0af-67df-9d63-8fb7',
     detachments: {
       'Gladius Task Force': ['d2dc-693e-b491-b16d', 'take-and-hold'],
       'Tactical Brethren': ['ec44-c977-f09b-3f28', 'priority-assets'],
     },
   },
   'Dark Angels': {
-    catalogueId: 'mfm-1-6~470a-6daa-9014-12df',
+    catalogueId: 'mfm-1-7~470a-6daa-9014-12df',
     detachments: {
       'Inner Circle Task Force': ['a141-49c8-fd84-4c6d', 'priority-assets'],
       'Wrath of the Rock': ['9d23-833a-17cb-2d7d', 'take-and-hold'],
     },
   },
   'Adeptus Custodes': {
-    catalogueId: 'mfm-1-6~1f19-6509-d906-ca10',
+    catalogueId: 'mfm-1-7~1f19-6509-d906-ca10',
     detachments: { 'Aquilan Shield': ['pc-a9d7919f28ff8531bbfa48e0', 'take-and-hold'] },
   },
   Aeldari: { catalogueId: '34a5-8c7e-f468-82d1', detachments: { Warhost: ['3c31-6fac-9914-827a', 'reconnaissance'] } },
@@ -524,7 +541,7 @@ export async function expandStep(page: Page, id: string) {
   if (await expand.isVisible()) await expand.click()
 }
 
-/** Sets the Tracking step, Guided from the start, and waits for the Opponent step to open. */
+/** Sets the Tracking step, Guided from the start, and waits until the Opponent step above it is open. */
 export async function chooseTracking(page: Page, tracking: 'Guided' | 'Manual' = 'Guided') {
   await expandStep(page, 'format')
   const choice = page.locator('#setup-format').getByRole('group', { name: 'How you track it' })
@@ -571,7 +588,7 @@ export async function joinBattle(page: Page, link: string, side: 0 | 1) {
 export async function addAllyPlace(page: Page, side: 0 | 1) {
   const card = page.locator(`[data-face-off-side="${side}"]`)
   const add = card.getByRole('button', { name: 'Add ally' })
-  const playingAll = await page.locator('[data-face-off-side="1"]').getByText('Played by you').first().isVisible()
+  const playingAll = await page.locator('[data-face-off-side="1"]').getByText('On this device').first().isVisible()
   // A side of two takes no more, so the button goes once the place is there, whoever fills it.
   await expect(async () => {
     if (!(await add.isVisible())) return
@@ -581,13 +598,13 @@ export async function addAllyPlace(page: Page, side: 0 | 1) {
   if (playingAll) await expect(card.locator('[data-open-place]')).toHaveCount(0, { timeout: 15_000 })
 }
 
-/** Has this player play every side themselves, which fills every open place with one of their own. */
+/** Has this player track every side on this device, which fills every open place with one of their own. */
 export async function playBothSides(page: Page) {
   const step = page.locator('#setup-opponent')
-  const seated = page.locator('[data-face-off-side="1"]').getByText('Played by you')
+  const seated = page.locator('[data-face-off-side="1"]').getByText('On this device')
   await expect(async () => {
     if (await seated.isVisible()) return
-    await step.getByRole('button', { name: /^Play both sides/ }).click({ timeout: 1_000 })
+    await step.getByRole('button', { name: /^Track on this device/ }).click({ timeout: 1_000 })
     await expect(seated).toBeVisible({ timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
 }
@@ -710,8 +727,12 @@ export async function attachRoster(page: Page, name: string, { forPlayer, side }
   const player = side === undefined ? (forPlayer ?? (await accountName(page))) : undefined
   const card =
     player === undefined ? page.locator(`[data-face-off-side="${side}"]`) : page.locator('[data-face-off-side]').filter({ hasText: player })
-  const named = player === undefined ? '.+’s army' : `${escapeRegExp(player)}’s army|Change roster for ${escapeRegExp(player)}`
-  const chooser = card.getByRole('button', { name: new RegExp(`^(Choose army|Choose ${named})$`) })
+  const chooser = card.getByRole('button', {
+    name:
+      player === undefined
+        ? /^Choose army( for .+)?$/
+        : new RegExp(`^(Choose army|Choose army for ${escapeRegExp(player)}|Change roster for ${escapeRegExp(player)})$`),
+  })
   const attached = card.getByText(name, { exact: true }).first()
   const dialog = page.getByRole('dialog', { name: /roster$/ })
   const choice = dialog.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}\\b`) })
@@ -842,6 +863,25 @@ export async function skipMissionChoices(page: Page) {
   }
 }
 
+const cpGainPrompt = (page: Page) => page.getByRole('dialog', { name: 'Command point ability', exact: true })
+
+/**
+ * Skips, for the rest of the battle, each ability CP gain the tracker asks about once the turn's other prompts close,
+ * which a list holding such an ability meets at the start of every command phase. Skipping writes no command and leaves
+ * CP untouched, so tests about something else keep their CP and command counts.
+ */
+async function skipCpGains(page: Page) {
+  const prompt = cpGainPrompt(page)
+  for (let guard = 0; guard < 4 && (await prompt.isVisible().catch(() => false)); guard += 1) {
+    // The description names the side when the table plays both, so it tells two sides' same ability apart.
+    const asked = await prompt.textContent()
+    await prompt.getByRole('button', { name: /^Skip .+ for a period$/ }).click()
+    await page.getByRole('menuitem', { name: 'This battle', exact: true }).click()
+    // A closing dialog still counts as visible, so wait for this one to go rather than for the prompt to hide.
+    await expect.poll(async () => (await prompt.isVisible().catch(() => false)) && (await prompt.textContent()) === asked).toBe(false)
+  }
+}
+
 export async function takeTheTurn(page: Page, { keepChoices = false }: { keepChoices?: boolean } = {}) {
   for (let guard = 0; guard < 3; guard += 1) {
     const seen = await Promise.race([
@@ -858,13 +898,24 @@ export async function takeTheTurn(page: Page, { keepChoices = false }: { keepCho
         .waitFor({ state: 'visible', timeout: 8_000 })
         .then(() =>
           advanceButton(page)
-            .or(page.getByRole('dialog', { name: /^Battle reminders?$| · choices$/ }))
+            .or(page.getByRole('dialog', { name: /^Battle reminders?$| · choices$|^Command point ability$/ }))
             .first()
             .waitFor({ state: 'visible', timeout: 8_000 }),
         )
         .then(() => 'board'),
     ]).catch(() => 'board')
-    if (seen === 'board') return keepChoices ? undefined : skipMissionChoices(page)
+    if (seen === 'board') {
+      if (keepChoices) return skipCpGains(page)
+      await skipMissionChoices(page)
+      // The CP prompt waits for every mission choice to close, so it can open only once the last one is skipped.
+      await advanceButton(page)
+        .or(cpGainPrompt(page))
+        .or(page.getByRole('dialog', { name: /^Battle reminders?$/ }))
+        .first()
+        .waitFor({ state: 'visible', timeout: 8_000 })
+        .catch(() => undefined)
+      return skipCpGains(page)
+    }
     const prompt = seen === 'owed' ? owedPrompt(page) : drawPrompt(page)
     if (seen === 'drawn') await clearDrawPrompt(prompt)
     else {
@@ -890,6 +941,7 @@ export async function advance(
   for (let guard = 0; guard < 3; guard += 1) {
     if (dismissReminders && (await dismissBattleReminder(page))) continue
     if (!keepChoices) await skipMissionChoices(page)
+    await skipCpGains(page)
     for (const [kind, prompt] of [
       ['owed', owedPrompt(page)],
       ['draw', drawPrompt(page)],
@@ -905,7 +957,7 @@ export async function advance(
     const before = await phase.textContent()
     // The button stays disabled until the last command lands, and a prompt opening instead hides it.
     const ready = advanceButton(page).and(page.locator(':enabled'))
-    await expect(ready.or(reminder).or(owedPrompt(page)).or(drawPrompt(page)).first()).toBeVisible()
+    await expect(ready.or(reminder).or(owedPrompt(page)).or(drawPrompt(page)).or(cpGainPrompt(page)).first()).toBeVisible()
     // A prompt opening as the turn starts can cover the button; giving up quickly lets the next pass answer it.
     const clicked =
       (await ready.isVisible()) &&
@@ -950,6 +1002,7 @@ export async function advance(
       }
       await expect.poll(() => phase.textContent()).not.toBe(before)
       if (!keepChoices) await skipMissionChoices(page)
+      await skipCpGains(page)
       break
     }
     if (guard === 2) throw new Error('Never reached the button that ends the phase')
@@ -1106,8 +1159,45 @@ export async function chooseOption(page: Page, control: string, name: string | R
   await retryUntilVisible(option, async () => {
     if ((await combobox.getAttribute('aria-expanded')) !== 'true') await combobox.click()
   })
-  await option.click()
-  await expect(option).toBeHidden()
+  // On a busy runner a press can reach a list the browser has not drawn yet and leave it open with the option only
+  // highlighted, so press it again until the list closes; a press that took closes it, and the option is not pressed twice.
+  await expect(async () => {
+    if (await option.isVisible()) await option.click()
+    await expect(option).toBeHidden({ timeout: 5_000 })
+  }).toPass({ timeout: 30_000 })
+}
+
+/**
+ * Takes a model's wargear: from whichever of the scope's dropdowns offers it, as a character's or a sergeant's weapon
+ * swap, or by pressing its row where it only adds, as a vehicle's hunter-killer missile.
+ */
+export async function takeWargear(scope: Locator, name: string | RegExp) {
+  const page = scope.page()
+  const listbox = page.getByRole('listbox')
+  // Only the loadout's own boxes: a unit's model count is a combobox too. They draw after the pane opens.
+  const boxes = scope.locator('[data-one-of]')
+  await expect(boxes.first()).toBeVisible()
+  for (const dropdown of await boxes.getByRole('combobox').all()) {
+    if (await dropdown.isDisabled()) continue
+    // A retry pressing a list that opened late would close it again.
+    await retryUntilVisible(listbox, async () => {
+      if ((await dropdown.getAttribute('aria-expanded')) !== 'true') await dropdown.click()
+    })
+    // The list's options arrive after it opens; counting them sooner would read an empty list.
+    await expect(listbox.getByRole('option').first()).toBeVisible()
+    // What the dropdown holds now, or can't take, is no answer: another dropdown may offer it.
+    const option = listbox
+      .locator('[role="option"]:not([aria-selected="true"]):not([aria-disabled="true"])')
+      .filter({ has: page.getByText(name, { exact: true }) })
+    if (await option.count()) {
+      await option.first().click()
+      await expect(listbox).toBeHidden()
+      return
+    }
+    await page.keyboard.press('Escape')
+    await expect(listbox).toBeHidden()
+  }
+  await scope.getByRole('button', { name, exact: true }).click()
 }
 
 export async function openRosterSetup(page: Page) {
@@ -1160,7 +1250,7 @@ const NECRON_UNITS = { Immortals: '821d-665-499f-e895', 'Lokhust Destroyers': 'd
 
 /**
  * A legal 1,000-point Necrons list that spends most of its points, as Discover asks of a community roster before it shows
- * it: 915 points and no Immortals, so a test can add a squad of them, as one row, and stay inside 90% to 110% of its limit.
+ * it: 935 points and no Immortals, so a test can add a squad of them, as one row, and stay inside 90% to 110% of its limit.
  */
 export async function discoverableRoster(page: Page, name: string) {
   const warriors = { entryId: '5c25-2188-d5fe-ef0d', models: 20 }
@@ -1176,7 +1266,7 @@ export async function discoverableRoster(page: Page, name: string) {
       warriors,
       doomsdayArk,
       doomsdayArk,
-      { entryId: NECRON_UNITS['Lokhust Destroyers'] },
+      { entryId: NECRON_UNITS['Lokhust Destroyers'], models: 3 },
     ],
   })
 }

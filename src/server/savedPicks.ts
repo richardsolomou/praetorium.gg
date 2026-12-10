@@ -17,9 +17,7 @@ import {
   withVsPicks,
 } from '../core/savedPicks'
 import { canonicalJson } from '../core/text'
-import { readCatalogueComposition } from './catalogueComposition'
 import { rosterFromRow } from './rosterPersistence'
-import { catalogueDirectory } from './catalogueIndex'
 import { privateR2Client, r2Objects } from './r2Client'
 
 /**
@@ -85,16 +83,11 @@ async function savedPicksForWrite(savedAt: number, waitMs: number) {
   return savedPicks()
 }
 
-const baseRulesVersions = new Map<string, string | undefined>()
-/** The rules version a list's picks are keyed in, as the translator read it: its own, else the snapshot's base one. */
-function rulesVersionOf(catalogueId: string) {
-  const own = catalogueEditionId(catalogueId)
-  if (own) return own
-  const directory = catalogueDirectory()
-  if (!baseRulesVersions.has(directory))
-    baseRulesVersions.set(directory, readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition.id)
-  return baseRulesVersions.get(directory)
-}
+/**
+ * The rules version a list's picks are keyed in, as the translator read it: its own, else the base the translator ran on,
+ * which a plain book ID named then even once a newer base has released.
+ */
+const rulesVersionOf = (catalogueId: string) => catalogueEditionId(catalogueId) ?? savedPicksPin.rulesVersion
 
 /** `picks` with, as `translatedVs`, the `vs` each of `translated` was given where the pick holds none of its own. */
 const withTranslationsFrom = <T extends RosterPick>(picks: readonly T[], translated: readonly RosterPick[]) =>
@@ -147,6 +140,8 @@ export function servedLoadout<T extends { catalogueId: string; pick: RosterPick;
 ): T {
   const translations = savedPicksFor(loadout.createdAt)
   if (!translations) return loadout
+  // Loadouts keep the maps: `scripts/rewriteRosterIds.ts` rewrites rosters only, so a loadout saved before a map change
+  // still holds the IDs it moved.
   const stored = [loadout.pick, ...(loadout.joined ?? [])]
   const read = currentRosterIds({ catalogueId: loadout.catalogueId, detachmentIds: [], picks: stored, updatedAt: loadout.createdAt })
   const rulesVersion = rulesVersionOf(read.catalogueId)

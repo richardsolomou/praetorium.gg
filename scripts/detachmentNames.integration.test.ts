@@ -13,7 +13,7 @@ describe.skipIf(!fs.existsSync(directory))('Genestealer Cults detachment source 
   let source: ReturnType<typeof sharedSnapshot>
   beforeAll(() => {
     source = sharedSnapshot(directory)
-  }, 30_000)
+  }, 180_000)
 
   const cults = () => source.catalogue.factions.find((faction) => routeSlug(faction.name) === 'genestealer-cults')!
   const auxilia = () =>

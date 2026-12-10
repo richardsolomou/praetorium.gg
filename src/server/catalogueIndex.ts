@@ -23,7 +23,15 @@ import { type FactionContent, type LoadedDatacards } from '../shared/datacards'
 import { remember } from '../core/collections'
 import { catalogueSections } from './catalogueSections'
 import { loadMfmSteps } from './mfm'
-import { baseRulesVersionIn, frozenNameIn, isCurrentRulesVersion, vsPointsIn, vsProfilesIn, vsRosterDefinitionsIn } from './vsDataPoints'
+import {
+  baseRulesVersionIn,
+  frozenNameIn,
+  isCurrentRulesVersion,
+  loadedEditionIn,
+  vsPointsIn,
+  vsProfilesIn,
+  vsRosterDefinitionsIn,
+} from './vsDataPoints'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { baseSizesByEntry } from '../shared/vsDataBaseSizes'
 import { readSharedJson } from './sharedJson'
@@ -134,7 +142,7 @@ export function* loadCatalogueSteps(
     keywords: Object.values(release?.keywords ?? {}),
     ...(release?.units ? { baseSizes: baseSizesByEntry({ units: release.units, entries: release.entries }) } : {}),
     ...(policy ? { datacardExcludedCatalogueIds: datacardExclusions(policy.datacardExcludedCatalogueIds, edition) } : {}),
-    ...(edition ? { edition } : {}),
+    ...loadedEditionIn(snapshotDirectory, edition),
   }
   // What every rule does is read from VS Data's effect blocks, where the snapshot keeps them; a text joining no record
   // VS Data has read takes no part in anything the rules read. A text's holders are those of the texts shown once the

@@ -1,0 +1,21 @@
+diff --git a/definitions/Imperium - Adepta Sororitas.json b/definitions/Imperium - Adepta Sororitas.json
+index d7a12275d..dd2ca966b 100644
+--- a/definitions/Imperium - Adepta Sororitas.json	
++++ b/definitions/Imperium - Adepta Sororitas.json	
+@@ -14516,2 +14516,16 @@
+             "infoLinks": [{"name": "Novitiate Superior", "id": "36c9-fc53-b6fe-87cd", "hidden": false, "targetId": "a257-76f8-199d-8379", "type": "profile"}],
++            "entryLinks": [
++              {
++                "name": "Close combat weapon",
++                "id": "bc14-5685-6264-7892",
++                "hidden": false,
++                "import": true,
++                "targetId": "f204-1361-eda8-9845",
++                "type": "selectionEntry",
++                "constraints": [
++                  {"id": "1887-2ba9-f354-0bb4", "field": "selections", "scope": "parent", "shared": true, "type": "min", "value": 1},
++                  {"id": "7bac-c788-0589-520d", "field": "selections", "scope": "parent", "shared": true, "type": "max", "value": 1}
++                ]
++              }
++            ],
+             "selectionEntryGroups": [

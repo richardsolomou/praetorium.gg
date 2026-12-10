@@ -13,6 +13,9 @@ import { bookOf, card, withCards } from './catalogue.fixtures'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { KOTC_MATCHUP_ID } from '../contracts/terrain'
+import { missionMatchup, referenceRecord } from './referenceService'
+import { missionMatchupSchema } from './referenceSchemas'
+import type { VsDataSummaries } from './vsDataSummaries'
 
 /** A faction whose detachments offer no force disposition. */
 const noDetachments = { icon: null, referenceDetachmentIds: [], detachments: [] }
@@ -54,29 +57,25 @@ function canonical(revision: string, text: string): CanonicalCatalogue {
   }
 }
 
-it.each([
-  { rulesSlug: 'mfm-1-6', edition: null, expected: 'mfm-1-6' },
-  {
-    rulesSlug: 'mfm-1-6',
-    edition: { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const },
-    expected: 'codex-2026-10-13',
+it.each([{ edition: null }, { edition: { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const } }])(
+  'publishes version-free datasheet URLs whatever the rules version (%o)',
+  ({ edition }) => {
+    const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
+    loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
+    const sources = {
+      canonicalCatalogue: () => compileCanonicalCatalogue(loaded, { definitions: 'one' }),
+      catalogue: () => loaded,
+      rules: () => null,
+      factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', edition, ...noDetachments }],
+    }
+
+    expect(referenceCorpusFor(sources)?.byId.get('datasheet:example-army:test-unit')?.url).toBe(
+      '/factions/example-army/datasheets/test-unit',
+    )
   },
-])('publishes datasheet URLs for the selected $expected rules', ({ rulesSlug, edition, expected }) => {
-  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
-  const sources = {
-    canonicalCatalogue: () => compileCanonicalCatalogue(loaded, { definitions: 'one' }),
-    catalogue: () => loaded,
-    rules: () => null,
-    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', rulesSlug, edition, ...noDetachments }],
-  }
+)
 
-  expect(referenceCorpusFor(sources)?.byId.get('datasheet:example-army:test-unit')?.url).toBe(
-    `/factions/example-army/rules/${expected}/datasheets/test-unit`,
-  )
-})
-
-it('invalidates cached citations when the faction rules route changes', () => {
+it('invalidates cached citations when the faction route changes', () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
   loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
   const source = compileCanonicalCatalogue(loaded, { definitions: 'one' })
@@ -84,10 +83,10 @@ it('invalidates cached citations when the faction rules route changes', () => {
     canonicalCatalogue: () => source,
     catalogue: () => loaded,
     rules: () => null,
-    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', rulesSlug: 'mfm-1-5', ...noDetachments }],
+    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', ...noDetachments }],
   }
   const before = referenceCorpusFor(sources)!
-  sources.factions = [{ ...sources.factions[0]!, rulesSlug: 'mfm-1-6' }]
+  sources.factions = [{ ...sources.factions[0]!, displayName: 'Renamed Army' }]
 
   expect(referenceCorpusFor(sources)!.revision).not.toBe(before.revision)
 })
@@ -377,6 +376,115 @@ function missionCorpus(rules = missionRules) {
   })!
 }
 
+function rulesWithObjectiveLayouts() {
+  const [layout] = missionRules.terrainLayouts
+  const mission = missionRules.missions.get('chapter-approved-2026-2027|disruption|take-and-hold')!
+  const marker = { id: 'center-ruin', type: 'central', position: { x: 30, y: 22 } } as const
+  const first = {
+    ...layout!,
+    name: 'Disruption / Take and Hold - Layout A',
+    objectives: [marker],
+    geometry: {
+      board: { width: 60, height: 44 },
+      areas: [
+        {
+          id: 'center-ruin',
+          name: 'Center ruin',
+          points: [
+            { x: 27, y: 19 },
+            { x: 33, y: 19 },
+            { x: 30, y: 25 },
+          ],
+          markers: [],
+          objective: { position: marker.position, group: null, central: true },
+          group: null,
+          measurements: [],
+          parts: [],
+        },
+      ],
+    },
+  }
+  const second = {
+    ...layout!,
+    id: 'layout-b',
+    name: 'Disruption / Disruption - Layout B',
+    matchupId: 'disruption-vs-disruption',
+    variant: 2,
+    geometry: null,
+    objectives: null,
+  }
+  return {
+    marker,
+    first,
+    second,
+    rules: {
+      ...missionRules,
+      missions: new Map([...missionRules.missions, ['chapter-approved-2026-2027|take-and-hold|disruption', mission]]),
+      terrainLayouts: [first, second],
+    },
+  }
+}
+
+it('serves the objective set of the selected layout and lists both sets on the shared deployment', () => {
+  const { marker, first, second, rules } = rulesWithObjectiveLayouts()
+  const corpus = missionCorpus(rules)
+  const result = missionMatchup(corpus, rules, {
+    yourDisposition: 'Disruption',
+    opponentDisposition: 'Take and Hold',
+    includeObjectives: true,
+  })
+  expect(missionMatchupSchema.parse('matchup' in result ? result.matchup : null)).toMatchObject({
+    terrain: [{ id: 'layout-a', deploymentId: 'hammer-and-anvil', objectives: [marker] }],
+    deployments: [{ id: 'hammer-and-anvil' }],
+  })
+  expect(referenceRecord(corpus, rules, 'terrain:layout-a')).toMatchObject({ data: { objectives: [marker] } })
+  expect(referenceRecord(corpus, rules, 'deployment:hammer-and-anvil')).toMatchObject({
+    data: {
+      objectiveSets: [
+        { terrainId: 'layout-a', matchupId: first.matchupId, objectives: [marker] },
+        { terrainId: 'layout-b', matchupId: second.matchupId, objectives: null },
+      ],
+    },
+  })
+  expect(referenceDocumentMarkdown(corpus.byId.get('terrain:layout-a')!)).toContain('Central at (30, 22) inches.')
+  const deploymentText = referenceDocumentMarkdown(corpus.byId.get('deployment:hammer-and-anvil')!)
+  expect(deploymentText).toContain(
+    '### Disruption / Take and Hold - Layout A\nObjective coordinates are measured from the top-left corner of the board.\n- Central at (30, 22) inches.',
+  )
+  expect(deploymentText).toContain('### Disruption / Disruption - Layout B\nLayout objective set unavailable.')
+})
+
+it.each([{}, { includeObjectives: false }])('keeps the default matchup terrain shape (%j)', (options) => {
+  const { rules } = rulesWithObjectiveLayouts()
+  const result = missionMatchup(missionCorpus(rules), rules, {
+    yourDisposition: 'Disruption',
+    opponentDisposition: 'Take and Hold',
+    ...options,
+  })
+  expect(result).toHaveProperty('matchup.terrain.0.id', 'layout-a')
+  expect(result).not.toHaveProperty('matchup.terrain.0.objectives')
+  expect(result).not.toHaveProperty('matchup.terrain.0.objectiveSource')
+})
+
+it.each([null, undefined])('reports an unavailable objective set in an opted-in matchup (%s)', (objectives) => {
+  const { first, rules } = rulesWithObjectiveLayouts()
+  const unavailable = { ...rules, terrainLayouts: [{ ...first, objectives }] }
+  const result = missionMatchup(missionCorpus(unavailable), unavailable, {
+    yourDisposition: 'Disruption',
+    opponentDisposition: 'Take and Hold',
+    includeObjectives: true,
+  })
+  expect(result).toHaveProperty('matchup.terrain.0.objectives', null)
+})
+
+it('credits Battlemaster on a primary mission that includes its objective placements', () => {
+  const { rules } = rulesWithObjectiveLayouts()
+  const corpus = missionCorpus(rules)
+  expect(referenceRecord(corpus, rules, 'mission:chapter-approved-2026-2027:death-trap')).toMatchObject({
+    document: { revisions: { battlemaster: 'one' }, attribution: expect.arrayContaining(['Terrain geometry provided by Battlemaster']) },
+  })
+})
+
 it('includes the force disposition matrix and primary mission scoring', () => {
   const corpus = missionCorpus()
   const document = corpus.byId.get('mission-pack:chapter-approved-2026-2027')!
@@ -515,45 +623,88 @@ it('keeps missing source descriptions explicit in bounded documents', () => {
   ])
 })
 
-it('publishes the selected rules route for detachment documents and sections', () => {
-  const source = canonical('one', 'Rule text.')
-  source.detachments.push({
-    catalogueId: 'previous~test',
-    faction: 'Test Faction',
-    factionSlug: 'previous~test',
-    id: 'detachment',
-    slug: 'detachment',
-    name: 'Detachment',
-    points: null,
-    dispositions: [],
-    rules: [{ name: 'Rule', description: null }],
-    enhancements: [],
-    upgrades: [],
-    stratagems: [],
-    keywordRules: [],
-    attribution: 'Community data',
-    provenance: { definitions: { revision: 'one', detachmentId: 'detachment' }, datacards: { revision: 'one' } },
-  })
-  const document = referenceCorpusFor({
-    canonicalCatalogue: () => source,
-    catalogue: () => null,
-    rules: () => null,
-    factions: [
-      {
-        id: 'previous~test',
-        slug: 'previous~test',
-        displayName: 'Test Faction',
-        edition: { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' },
-        ...noDetachments,
-      },
-    ],
-  })!.byId.get('detachment:previous~test:detachment')!
+// A VS pick's ability the catalogue prints no text for is still a rule its section summarizes, by the VS Data record it
+// carries, with no placeholder beside it; one whose record has no summary says its description is unavailable and serves none.
+it('summarizes a datasheet ability by the VS Data record it carries, with no printed text', () => {
+  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
+  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
+  const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
+  const keyed = (id: string, name: string, vsDataId: string) => ({ id, name, description: null, kind: 'wargear' as const, vsDataId })
+  const source = {
+    ...compiled,
+    datasheets: compiled.datasheets.map((sheet) => ({
+      ...sheet,
+      abilities: [keyed('vs-signal', 'Signal', 'example.unit.signal'), keyed('vs-missing', 'Missing', 'example.unit.missing')],
+    })),
+  }
+  const summary = { blocks: [{ paragraph: [{ text: 'Call in support.' }] }], questions: [] }
+  const summaries = {
+    holderOf: () => null,
+    unitsIn: () => ({ units: {}, abilities: { 'example.unit.signal': summary }, aliases: {} }),
+    summariesByKey: (_edition: string | null, keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, null])),
+    abilities: () => ({}),
+    coreRules: () => ({}),
+  } as unknown as VsDataSummaries
+  const document = referenceCorpusFor({ canonicalCatalogue: () => source, catalogue: () => null, rules: () => null, summaries })!.byId.get(
+    'datasheet:example-army:test-unit',
+  )!
 
-  expect([document.url, document.sections[0]?.url]).toEqual([
-    '/factions/test-faction/rules/codex-2026-10-13/detachments/detachment',
-    '/factions/test-faction/rules/codex-2026-10-13/detachments/detachment#summary',
+  expect(
+    document.sections
+      .filter((entry) => entry.id.startsWith('ability-'))
+      .map(({ id, text, ruleSummary }) => ({ id, text, summary: ruleSummary?.text })),
+  ).toEqual([
+    { id: 'ability-vs-signal', text: '', summary: 'Call in support.' },
+    { id: 'ability-vs-missing', text: 'Description unavailable.', summary: undefined },
   ])
 })
+
+it.each([
+  ['the combined reference', false],
+  ["an edition's own reference", true],
+])(
+  'opens a record of another rules version on the base page of that name, or its faction page where the base lacks it, from %s',
+  (_, editionRead) => {
+    const detachment = (factionSlug: string, slug: string) => ({
+      catalogueId: factionSlug,
+      faction: 'Test Faction',
+      factionSlug,
+      id: slug,
+      slug,
+      name: slug,
+      points: null,
+      dispositions: [],
+      rules: [{ name: 'Rule', description: null }],
+      enhancements: [],
+      upgrades: [],
+      stratagems: [],
+      keywordRules: [],
+      attribution: 'Community data',
+      provenance: { definitions: { revision: 'one', detachmentId: slug }, datacards: { revision: 'one' } },
+    })
+    const base = canonical('one', 'Rule text.')
+    base.detachments.push(detachment('test', 'kept'))
+    const source = editionRead ? canonical('one', 'Rule text.') : base
+    source.detachments.push(detachment('previous~test', 'kept'), detachment('previous~test', 'dropped'))
+    const edition = { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const }
+    const corpus = referenceCorpusFor({
+      canonicalCatalogue: () => source,
+      ...(editionRead ? { baseCatalogue: () => base } : {}),
+      catalogue: () => null,
+      rules: () => null,
+      factions: [
+        { id: 'test', slug: 'test', displayName: 'Test Faction', isDefault: true, ...noDetachments },
+        { id: 'previous~test', slug: 'previous~test', displayName: 'Test Faction', edition, isDefault: false, ...noDetachments },
+      ],
+    })!
+    const urls = (id: string) => [corpus.byId.get(id)!.url, corpus.byId.get(id)!.sections[0]?.url]
+
+    expect([urls('detachment:previous~test:kept'), urls('detachment:previous~test:dropped')]).toEqual([
+      ['/factions/test-faction/detachments/kept', '/factions/test-faction/detachments/kept#summary'],
+      ['/factions/test-faction', '/factions/test-faction#summary'],
+    ])
+  },
+)
 
 it('shares one build among concurrent reads of a corpus', async () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })

@@ -1,6 +1,6 @@
 import { useQueries } from '@tanstack/react-query'
 import { useCallback } from 'react'
-import { detachmentRuleSubject } from '../../../../core/reminders'
+import { detachmentRuleSubject, type ReminderSubject } from '../../../../core/reminders'
 import { detachmentDetailQuery } from '../../../queries'
 import { detachmentRulesOwner } from '../../../components/UnitFromVsData'
 
@@ -19,6 +19,22 @@ export const detachmentRuleOwners = (
     ]),
   )
 
+/**
+ * A detachment rule as a datasheet shows it: the detachment holding it (`detachmentId`), whose owner reads it, and the VS
+ * Data record it is (`vsDataId`) where the detachment's reference names one. Both are optional, as a caller may hold only
+ * the reminder subject, whose id starts with the detachment's.
+ */
+export type DetachmentRule = ReminderSubject & { detachmentId?: string; vsDataId?: string }
+
+type DetachmentRuleCard = Parameters<typeof detachmentRuleSubject>[1] & { vsDataId?: string }
+
+/** A detachment's rule card as the datasheet's ability summary names it, with the ids it is read by. */
+export const detachmentRule = (detachmentId: string, rule: DetachmentRuleCard) => ({
+  ...detachmentRuleSubject(detachmentId, rule),
+  detachmentId,
+  ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
+})
+
 /** The rules of a list's detachments, as the datasheet's ability summary names them. */
 export function useDetachmentRules(
   catalogueId: string,
@@ -30,8 +46,8 @@ export function useDetachmentRules(
       detachmentDetailQuery(catalogueId, detachments?.find((detachment) => detachment.id === id)?.slug ?? ''),
     ),
     combine: useCallback(
-      (details: { data?: { rules: Parameters<typeof detachmentRuleSubject>[1][] } | null }[]) =>
-        detachmentIds.flatMap((id, at) => details[at]?.data?.rules.map((rule) => detachmentRuleSubject(id, rule)) ?? []),
+      (details: { data?: { rules: DetachmentRuleCard[] } | null }[]) =>
+        detachmentIds.flatMap((id, at) => details[at]?.data?.rules.map((rule) => detachmentRule(id, rule)) ?? []),
       [detachmentIds],
     ),
   })

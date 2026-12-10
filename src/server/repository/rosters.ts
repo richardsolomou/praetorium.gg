@@ -47,4 +47,8 @@ export const withRosters = forwarding([
   'armySummaries',
   'storeArmySummaries',
   'armySummaryCount',
+  'rosterPrices',
+  'storeRosterPrices',
+  'unpricedRosters',
+  'deleteOrphanRosterPrices',
 ])

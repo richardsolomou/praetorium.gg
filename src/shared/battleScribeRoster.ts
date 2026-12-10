@@ -1,6 +1,6 @@
 import { type CatalogueIndex, type Definition, type Profile as CatalogueProfile, resolve } from '../core/catalogue'
 import { fieldedCount, fieldedPerStored } from '../core/collective'
-import type { Datasheet, DatasheetCharacteristicKind } from '../core/datasheet'
+import { abilityRecordKey, type Datasheet, type DatasheetCharacteristicKind } from '../core/datasheet'
 import { datasheetCharacteristicKindOf } from '../core/datasheetStructure'
 import type { Selection } from '../core/evaluate'
 import type { RosterPick } from '../core/roster'
@@ -11,8 +11,19 @@ import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { placedUnits, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import { vsDataUnitXml } from './vsDataBattleScribeRoster'
 import { vsDefinitionsOf, vsListOf } from './vsDataBuild'
+import { isVsOnlyEntry } from './vsDataPoints'
 import type { LoadedRules } from './rules'
-import { abilitiesXml, categoriesXml, costXml, profileXml, rosterXml, selectionXml } from './battleScribeXml'
+import {
+  abilitiesXml,
+  categoriesXml,
+  costXml,
+  describedOrder,
+  profileXml,
+  type RosterAbility,
+  type RosterFileDescription,
+  rosterXml,
+  selectionXml,
+} from './battleScribeXml'
 
 /**
  * A list as the BattleScribe `.ros` XML that New Recruit writes and Yellowscribe reads into Tabletop Simulator: each
@@ -20,9 +31,12 @@ import { abilitiesXml, categoriesXml, costXml, profileXml, rosterXml, selectionX
  * as categories, its model and weapon profiles as the builder evaluates them, and its abilities.
  *
  * Ability descriptions stay text tokens, so the file carries no rules text; the browser swaps each for its VS Data
- * summary before saving it.
+ * summary before saving it, by the record `battleScribeRosterFile` names for it at the same place in the file's order.
  */
-export function battleScribeRoster(
+export const battleScribeRoster = (...args: Parameters<typeof battleScribeRosterFile>) => battleScribeRosterFile(...args).xml
+
+/** `battleScribeRoster`'s XML, with the record each description in it stands for, in the order the file writes them. */
+export function battleScribeRosterFile(
   data: { name: string; catalogueId: string; detachmentIds: string[]; units: RosterPick[] },
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -32,8 +46,12 @@ export function battleScribeRoster(
   const roster = { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks: data.units }
   const prepared = rosterDatasheetSelections(loaded, roster)
   // A pick built as a VS Data pick is written from VS Data; any other from the catalogue's tree of it. A pick with no
-  // catalogue tree is left out of the file.
-  const placed = new Set(placedUnits(prepared.unitSelections).map((unit) => unit.pickIndex))
+  // catalogue tree is left out of the file, as is a unit only VS Data defines, which stands in the roster by its own ID.
+  const placed = new Set(
+    placedUnits(prepared.unitSelections).flatMap((unit) =>
+      isVsOnlyEntry(data.units[unit.pickIndex]?.entryId ?? '') ? [] : [unit.pickIndex],
+    ),
+  )
   const vsUnits = new Map(
     priced.units.flatMap((unit) => {
       const vs = prepared.vsUnits[unit.key]
@@ -42,11 +60,26 @@ export function battleScribeRoster(
   )
   const definitions = vsUnits.size ? vsDefinitionsOf(loaded) : null
   const list = vsListOf(loaded, data.catalogueId, data.detachmentIds)
-  const vsRoster = { faction: list.faction ?? '', detachments: list.detachments, units: [...vsUnits.values()] }
+  const vsRoster = { ...list, faction: list.faction ?? '', units: [...vsUnits.values()] }
+  const descriptions: RosterFileDescription[] = []
+  // Each unit written adds the records of its descriptions in the order its XML writes them.
+  const described = (catalogueId: string, owner: string, abilities: readonly RosterAbility[]) => {
+    for (const ability of describedOrder(abilities)) {
+      const record = abilityRecordKey(ability)
+      descriptions.push({
+        catalogueId,
+        owner,
+        id: ability.id,
+        name: ability.name,
+        ...(ability.vsDataId ? { vsDataId: ability.vsDataId } : {}),
+        ...(record ? { record } : {}),
+      })
+    }
+  }
   const units = priced.units.flatMap((unit) => {
     const pick = data.units[unit.key]
     const context = rosterDatasheetContext(loaded, { ...roster, pickIndex: unit.key }, prepared)
-    if (!pick || !context) return []
+    if (!pick || !context || !placed.has(unit.key)) return []
     const catalogueId = pick.catalogueId ?? data.catalogueId
     const sheet = describeDatasheetAbilities(loaded, catalogueId, selectedDatasheetIn(loaded, catalogueId, pick.entryId, context), rules)
     const nickname = textNickname(pick.nickname ?? '')
@@ -55,19 +88,24 @@ export function battleScribeRoster(
     if (picked && definitions) {
       const abilities = sheet ? [...sheet.abilities, ...(sheet.enhancements ?? [])] : []
       const xml = vsDataUnitXml({ picked, entryId: pick.entryId, points: unit.points, nickname, abilities }, vsRoster, definitions)
-      if (xml) return [xml]
+      if (xml) {
+        described(catalogueId, pick.entryId, abilities)
+        return [xml]
+      }
     }
     const selection = context.selections[context.unitSelectionIndex]
     if (!sheet || !selection) return []
+    described(catalogueId, selection.id, [...sheet.abilities, ...(sheet.enhancements ?? [])])
     return [unitXml(selection, sheet, unit.points, nickname, index)]
   })
-  return rosterXml({
+  const xml = rosterXml({
     name: data.name,
     catalogueId: data.catalogueId,
     catalogueName: index.catalogues.get(data.catalogueId)?.name ?? '',
     points: priced.points,
     units,
   })
+  return { xml, descriptions }
 }
 
 type Profile = Datasheet['profiles'][number]

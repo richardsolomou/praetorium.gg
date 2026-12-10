@@ -3,8 +3,10 @@ import { ADMIN_USER_ROLES, ADMIN_USER_SORTS } from '../admin'
 import { z } from 'zod'
 import { LIST_FILTER_SCOPES, listPreferencesSchema } from '../core/listFilter'
 import { BATTLE_ORDERS, battleFilterSchema } from '../core/battleFilter'
+import { BCP_ID } from '../core/bcpBattle'
 import { battleChoicePicksSchema, battleChoiceScopeSchema } from '../core/battleChoicePicks'
 import { REPLAY_BATCH_SIZE } from './battles'
+import { TERRAIN_GEOMETRY_VERSION } from './terrainReference'
 import { tourTaskIds } from '../core/onboarding'
 import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
 import { MAX_COLLECTION_DATASHEETS, MAX_COUNTS_AS } from '../core/collection'
@@ -38,11 +40,19 @@ import {
   rosterPickSchema,
   stratagemSchema,
 } from '../core/commands'
-import { currentCatalogueId, currentEntryId, currentRosterIds, sentRosterIds, withCurrentFamily } from '../core/retiredCatalogueIds'
+import {
+  currentBattleDetachmentIds,
+  currentCatalogueId,
+  currentEntryId,
+  currentRosterIds,
+  sentRosterIds,
+  withCurrentFamily,
+} from '../core/retiredCatalogueIds'
 import { historyList } from '../core/historyIds'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../core/savedRoster'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 import { playedArmyFilterSchema, ROSTER_AUDIENCES, rosterDiscoveryCursorSchema, rosterDiscoveryFilterSchema } from '../core/rosterDiscovery'
+import { ROSTER_PICKS_MAX } from '../core/roster'
 import { ROSTER_SORTS } from '../core/rosterSort'
 import { tournamentListIdSchema } from '../core/tournamentDiscovery'
 import { isPlayerDefaults } from '../core/playerDefaults'
@@ -383,6 +393,15 @@ export const battlesFeedSchema = battlesPageSchema.extend({
 export const playerBattlesSchema = battlesFeedSchema.extend({ userId: id })
 export const groupBattlesSchema = battlesFeedSchema.extend({ token })
 export const sealedEventBattlesSchema = battlesFeedSchema.extend({ token, eventToken: token })
+/** The battle feed a filter's counts read: one of the battles page's three, or a player's, group's or tournament's battles. */
+export const battleCountFeedSchema = z.discriminatedUnion('view', [
+  z.object({ view: z.enum(['mine', 'friends', 'public']) }),
+  z.object({ view: z.literal('player'), userId: id }),
+  z.object({ view: z.literal('group'), token }),
+  z.object({ view: z.literal('tournament'), token, eventToken: token }),
+])
+export type BattleCountFeed = z.infer<typeof battleCountFeedSchema>
+export const battleCountsSchema = z.object({ feed: battleCountFeedSchema, filter: battleFilterSchema.optional() })
 export const playerDefaultsSchema = z
   .object({ rosterVisibility: z.enum(ROSTER_VISIBILITIES), battleSize: z.number().int() })
   .refine(isPlayerDefaults, 'choose a supported battle size')
@@ -408,6 +427,14 @@ export const battlebaseUsernameSchema = z.object({
 })
 /** A BattleBase account to prove and import from, or none to import again from the one already linked. */
 export const battlebaseImportSchema = battlebaseUsernameSchema.partial()
+
+/**
+ * A Best Coast Pairings user, by the id its profile link names. The browser reads the id out of
+ * the link, so nothing else a pasted link carries reaches the server.
+ */
+export const bcpUserIdSchema = z.object({ bcpUserId: z.string().regex(BCP_ID) })
+/** A BCP account to prove and import from, or none to import again from the one already linked. */
+export const bcpImportSchema = bcpUserIdSchema.partial()
 
 /**
  * A player's profile, and what to narrow their record by.
@@ -455,7 +482,7 @@ export const adminUsersSchema = z.object({
 const waivedRules = z.array(z.enum(FORMAT_RULE_IDS)).max(FORMAT_RULE_IDS.length).optional()
 const optionalRules = z.array(z.enum(OPTIONAL_RULE_IDS)).max(OPTIONAL_RULE_IDS.length).optional()
 
-export const picksSchema = z.array(rosterPickSchema).max(100)
+export const picksSchema = z.array(rosterPickSchema).max(ROSTER_PICKS_MAX)
 
 /** Set for a list a battle or sealed event froze, which is read on the rules version it was fielded under rather than today's. */
 export const fielded = z.boolean().optional()
@@ -465,6 +492,11 @@ export const fieldedAt = z.number().int().nonnegative().optional()
  * The battle and seat whose fielded army a simulator read is for, and the attachment the reader shows (`rosterSeq`, the
  * seq of the command that fielded it), which the server answers from what the battle froze of it.
  */
+/**
+ * Whether a simulator read asks for its answer beside whether the battle's freeze of the army is still to come
+ * (`{ combatants, pending }`); a tab older than that reads the bare units, so the server answers it as before.
+ */
+export const freezeStatus = z.literal(true).optional()
 export const battleArmy = z.object({ token, playerId: id, rosterSeq: z.int().positive() }).optional()
 export const fieldedOrCurrentIds = <T extends Parameters<typeof currentRosterIds>[0] & { fielded?: boolean; fieldedAt?: number }>(
   roster: T,
@@ -523,7 +555,7 @@ export const combatLoadoutSchema = z
   .object({
     catalogueId: id,
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).default([]),
-    picks: z.array(rosterPickSchema).min(1).max(100),
+    picks: picksSchema.min(1),
     pickIndex: z.number().int().min(0).max(99),
     walk: z.object({ seed: z.number().int().min(0).max(2_147_483_647), steps: z.number().int().min(1).max(16) }).optional(),
     fielded,
@@ -595,13 +627,28 @@ export const saveRosterSchema = rosterContentSchema
 
 const attachSavedRosterSchema = z.object({ kind: z.literal('attach-saved-roster'), rosterId: id, playerId: id.optional() }).strict()
 /**
+ * An army for a place the battle's creator plays, from its faction and Detachments alone: the server builds it with no
+ * units and saves it nowhere (`factionOnlyArmy`). The table sets its size where it has one (`factionOnlyFormat`), else
+ * `limit` names it; the Mission step sets its Force Disposition.
+ */
+const attachArmyOnlySchema = z
+  .object({
+    kind: z.literal('attach-army-only'),
+    playerId: id,
+    catalogueId: id,
+    detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX),
+    limit: z.number().int().refine(isGameSize).optional(),
+  })
+  .strict()
+  .overwrite(sentRosterIds)
+/**
  * `expectedSeq` is the client's claim about the history it has already seen.
  * Sending it is what makes a command conditional on nothing having happened since.
  */
 export const submitSchema = z.object({
   token,
   expectedSeq: z.number().int().min(0),
-  command: z.union([commandSchema, attachSavedRosterSchema]),
+  command: z.union([commandSchema, attachSavedRosterSchema, attachArmyOnlySchema]),
 })
 
 /** A Praetorium, BattleBase or New Recruit text export, which no roster comes close to filling. */
@@ -613,10 +660,21 @@ export const importableRostersSchema = z.discriminatedUnion('source', [
 ])
 export type ImportRosterInput = z.infer<typeof importRosterSchema>
 
-export const detachmentRulesSchema = z.object({
-  catalogueId,
-  detachmentNames: z.array(z.string().min(1).max(120)).min(1).max(DETACHMENTS_MAX),
-})
+/**
+ * A battle army's Stratagem pool: the Detachments it bought, by the names it was fielded with, and the list's stored
+ * selections (`built.detachmentIds`, which can hold one it doesn't buy), read under the book's current IDs. An older
+ * client, and the print pack, name the Detachments alone.
+ */
+export const detachmentRulesSchema = z
+  .object({
+    catalogueId: id,
+    detachmentNames: z.array(z.string().min(1).max(120)).min(1).max(DETACHMENTS_MAX),
+    detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).optional(),
+  })
+  .overwrite(({ detachmentIds, ...data }) => {
+    const current = currentBattleDetachmentIds({ catalogueId: data.catalogueId, detachmentIds })
+    return { ...data, catalogueId: current.catalogueId, ...(detachmentIds ? { detachmentIds: current.detachmentIds } : {}) }
+  })
 export const detachmentDetailSchema = z.object({ catalogueId, slug })
 /** A source file as rules-text tokens name it. */
 export const TEXT_HOMES_MAX = 50
@@ -708,7 +766,9 @@ export const removeAbilityReminderSchema = abilityReminderSchema.pick({ key: tru
 export const favouriteDetachmentSchema = z.object({ catalogueId: id, detachmentId: detachmentIdSchema, favourite: z.boolean() })
 export const terrainReferencesSchema = z.object({
   matchupIds: z.array(slug).min(1).max(2),
-  geometryVersion: z.union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8)]).optional(),
+  geometryVersion: z
+    .union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8), z.literal(TERRAIN_GEOMETRY_VERSION)])
+    .optional(),
 })
 /** One section of one rules document, which is as much as a rules page reads. */
 export const ruleSectionSchema = z.object({ documentId: slug, sectionId: slug })

@@ -7,7 +7,7 @@ import { buildConstruction, constructionSource, loadConstructionData, retiredFro
 import { RetiredRulesVersion } from './offlineRefusal'
 import { MAX_REFERENCE_PART_BYTES, type OfflineConstructionRules, type OfflineReferenceData } from '../../contracts/offlineReference'
 import { unpackRuntimeData } from '../../contracts/runtimeData'
-import { TERRAIN_GEOMETRY_VERSION, terrainMatchupIds } from '../../contracts/terrainReference'
+import { PREVIOUS_TERRAIN_GEOMETRY_VERSION, terrainMatchupIds, terrainReferenceKey } from '../../contracts/terrainReference'
 import type { TerrainLayout, TerrainTemplate } from '../../contracts/terrain'
 import type { LoadedRules } from '../../shared/rules'
 import { sideDisposition, type BattleState } from '../../core/battle'
@@ -71,12 +71,11 @@ export async function battleRules(state: BattleState): Promise<LocalRules | null
   if (!loaded) return null
   const sides = [...new Set(state.players.map((player) => player.side))].toSorted((left, right) => left - right)
   const matchups = terrainMatchupIds(sides.flatMap((side) => sideDisposition(state, side) ?? []))
+  const saved = referenceData()
+  type Terrain = { layouts: TerrainLayout[]; templates: TerrainTemplate[] }
   const terrain = matchups.length
-    ? await loadSavedQuery<{ layouts: TerrainLayout[]; templates: TerrainTemplate[] }>(referenceData(), [
-        'terrain-references',
-        TERRAIN_GEOMETRY_VERSION,
-        ...matchups,
-      ])
+    ? ((await loadSavedQuery<Terrain>(saved, terrainReferenceKey(matchups))) ??
+      (await loadSavedQuery<Terrain>(saved, terrainReferenceKey(matchups, PREVIOUS_TERRAIN_GEOMETRY_VERSION))))
     : undefined
   return terrain ? { ...loaded, rules: { ...loaded.rules, terrainLayouts: terrain.layouts, terrainTemplates: terrain.templates } } : loaded
 }
@@ -163,7 +162,7 @@ export function constructionRead<K extends ConstructionReadName, T>(
       hasLocalConstruction() ? serverTimeoutMs : SERVER_ONLY_TIMEOUT_MS,
     )
   const device =
-    typeof window === 'undefined' || serverFirst || SERVER_READS.has(name) ? null : deviceConstructionRead(name, data, catalogueId)
+    typeof window === 'undefined' || serverFirst || SERVER_READS.has(name) ? null : deviceConstructionRead(name, data, catalogueId, signal)
   if (!device) return remote()
   return untilAborted(device as Promise<T>, signal).catch(() => {
     signal?.throwIfAborted()

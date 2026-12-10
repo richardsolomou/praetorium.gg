@@ -4,17 +4,18 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
 import { variantCards, variantGroups } from '../../../core/rosterVariants'
+import { useListFactions } from '../../listFactions'
 import { factionIndexQuery } from '../../queries'
 import { useDispositionNames } from '../battle/setup/chrome'
 import type { SavedRoster } from './rosterLibrary'
 import { useRosterPages } from './rosterPages'
 import { sortRosters, type RosterSort } from '../../../core/rosterSort'
 import { type RosterRowLayout, rosterRowFrame } from './RosterRow'
-import { type RosterProblem, RosterSummary, RosterVariantSummary, rosterTitle } from './RosterSummary'
+import { ROSTER_CARD, type RosterProblem, RosterSummary, RosterVariantSummary, rosterCardStyle, rosterTitle } from './RosterSummary'
 
 /**
  * Saved lists to choose one of, drawn the way the library draws them: each base on a
- * hairline row with its variants and what they change, and each list's points and legality,
+ * card with its variants and what they change, and each list's points and legality,
  * because two variants of one list are otherwise easy to mistake for each other.
  */
 export function RosterChoices({
@@ -33,16 +34,20 @@ export function RosterChoices({
   onSelect: (roster: SavedRoster, problem: RosterProblem | null) => void
 }) {
   const [shownCount, setShownCount] = useState(ROSTER_LIBRARY_BATCH_SIZE)
-  const { data: available, isPending: factionsLoading } = useQuery(factionIndexQuery())
+  const { data: available, isPending: indexLoading } = useQuery(factionIndexQuery())
   const nameDisposition = useDispositionNames()
   const shown = variantGroups(sortRosters(rosters, sort)).slice(0, shownCount)
+  const factions = useListFactions(
+    available,
+    shown.map(({ roster }) => roster.catalogueId),
+  )
   const pages = useRosterPages(
     shown.map(({ roster }) => roster.id),
     true,
   )
 
   const choice = ({ roster, index }: { roster: SavedRoster; index: number }, layout: RosterRowLayout, headVisibility: string) => {
-    const faction = available?.factions.find((entry) => entry.id === roster.catalogueId)
+    const faction = factions.factionOf(roster.catalogueId)
     const page = pages.byId.get(roster.id)
     const selected = roster.id === selectedId
     const summary = {
@@ -64,15 +69,17 @@ export function RosterChoices({
         data-variant={layout === 'variant' || undefined}
         disabled={disabled}
         onClick={() => onSelect(roster, summary.problem)}
-        className={`flex w-full items-center gap-2 p-2 text-left disabled:cursor-wait disabled:opacity-70 ${rosterRowFrame[layout]} ${
-          selected ? 'bg-parchment/5' : ''
+        data-selected={selected || undefined}
+        className={`relative flex w-full items-center gap-2 p-2 text-left disabled:cursor-wait disabled:opacity-70 ${rosterRowFrame[layout]} ${
+          layout === 'card' ? `overflow-hidden ${ROSTER_CARD}` : `hover:bg-raised ${selected ? 'bg-parchment/5' : ''}`
         }`}
+        style={layout === 'card' ? rosterCardStyle(faction) : undefined}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2 p-1">
           {layout === 'variant' ? (
             <RosterVariantSummary {...summary} showVisibility={roster.visibility !== headVisibility} />
           ) : (
-            <RosterSummary {...summary} factionLoading={factionsLoading} />
+            <RosterSummary {...summary} factionLoading={indexLoading || factions.pending(roster.catalogueId)} />
           )}
         </span>
         <CircleCheck className={`size-5 shrink-0 ${selected ? 'text-parchment' : 'text-transparent'}`} aria-hidden />
@@ -81,10 +88,15 @@ export function RosterChoices({
   }
 
   return (
-    <div className="divide-y divide-edge border-y border-edge">
+    <div className="grid gap-2">
       {variantCards(shown).map(({ head, variants }) =>
         variants.length ? (
-          <div key={head.roster.id} data-roster-group>
+          <div
+            key={head.roster.id}
+            data-roster-group
+            className={`relative overflow-hidden ${ROSTER_CARD} hover:[--card-fill:var(--color-void)]`}
+            style={rosterCardStyle(factions.factionOf(head.roster.catalogueId))}
+          >
             {choice(head, 'base', head.roster.visibility)}
             {variants.map((variant) => choice(variant, 'variant', head.roster.visibility))}
           </div>
@@ -95,7 +107,7 @@ export function RosterChoices({
       {shown.length < rosters.length ? (
         <Button
           variant="outline"
-          className="my-3"
+          className="my-1"
           disabled={pages.results.some((result) => !result.isSuccess)}
           onClick={() => setShownCount((count) => count + ROSTER_LIBRARY_BATCH_SIZE)}
         >

@@ -2,7 +2,7 @@ import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
-import type { RosterPick } from '../../../core/roster'
+import type { RosterPick, VsPick } from '../../../core/roster'
 import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
 import { combatDamageStateSelections, combatRuleSelections } from '../../../core/combatRules'
@@ -385,11 +385,13 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
       const host = picks.picks[pickIndex]
       if (roster || !ready || !option || !host || picks.picks.length >= 8) return
       const key = picks.allocateKey()
+      // A unit only VS Data defines joins by the VS pick its option carries, as no catalogue tree builds it.
+      const vs = option.vs ? { vs: option.vs } : {}
       if (option.kind === 'bodyguard') {
         picks.setPicks((current) =>
           current.length === 1 && current[0]?.key === host.key
             ? [
-                { entryId: attachmentId, catalogueId: option.catalogueId, key },
+                { entryId: attachmentId, catalogueId: option.catalogueId, ...vs, key },
                 { ...host, attachedTo: key },
               ]
             : current,
@@ -401,7 +403,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
         current.some((member) => member.entryId === attachmentId) ||
         !current.some((member) => member.key === host.key)
           ? current
-          : [...current, { entryId: attachmentId, catalogueId: option.catalogueId, attachedTo: host.key, key }],
+          : [...current, { entryId: attachmentId, catalogueId: option.catalogueId, ...vs, attachedTo: host.key, key }],
       )
     },
     replaceAttachment: (index: number, replacementId: string) => {
@@ -413,24 +415,28 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
       picks.setPicks((current) =>
         current.map((candidate) =>
           candidate.key === member.key
-            ? { entryId: replacementId, catalogueId: option.catalogueId, attachedTo: member.attachedTo, key }
+            ? {
+                entryId: replacementId,
+                catalogueId: option.catalogueId,
+                ...(option.vs ? { vs: option.vs } : {}),
+                attachedTo: member.attachedTo,
+                key,
+              }
             : candidate,
         ),
       )
     },
-    selectUnit: (catalogue: string, id: string) => {
+    /** `vs` is the pick a unit only VS Data defines is fielded by, as the simulator's shelf offers it. */
+    selectUnit: (catalogue: string, id: string, vs?: VsPick) => {
       setCatalogueId(catalogue)
       setSelectedRules({})
       const key = picks.allocateKey()
+      const chosen = { entryId: id, catalogueId: catalogue, ...(vs ? { vs } : {}), key }
       picks.setPicks((current) => {
         const host = current[pickIndex]
-        if (!host) return [{ entryId: id, catalogueId: catalogue, key }]
+        if (!host) return [chosen]
         return current.map((member) =>
-          member.key === host.key
-            ? { entryId: id, catalogueId: catalogue, key }
-            : member.attachedTo === host.key
-              ? { ...member, attachedTo: key }
-              : member,
+          member.key === host.key ? chosen : member.attachedTo === host.key ? { ...member, attachedTo: key } : member,
         )
       })
     },

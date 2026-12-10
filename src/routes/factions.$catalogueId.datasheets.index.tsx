@@ -3,8 +3,7 @@ import { FactionDatasheets } from '../client/features/reference/factions/Faction
 import { loadFactionDatasheets, factionDatasheetsHead } from '../client/features/reference/factions/referenceRouteData'
 
 export const Route = createFileRoute('/factions/$catalogueId/datasheets/')({
-  loaderDeps: ({ search }) => ({ rules: search.rules }),
-  loader: ({ context, params, deps }) => loadFactionDatasheets(context.queryClient, params.catalogueId, deps.rules),
+  loader: ({ context, params }) => loadFactionDatasheets(context.queryClient, params.catalogueId),
   head: ({ loaderData, match }) => factionDatasheetsHead(loaderData, match.context.origin),
   component: FactionDatasheets,
 })

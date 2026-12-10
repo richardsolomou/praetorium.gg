@@ -38,11 +38,19 @@ import { formatName, lostMissionCards, sideName, type Side, type SideMission, si
 import { asSecondary, battleSizeText } from '../../../core/battle'
 import type { BattleClock } from '../../../core/battleClock'
 import type { BattleView, MissionChoiceView } from '../../../core/battleView'
-import { remindersDueAt, reminderTimingLabel, roundReminderMoment, type ReminderTiming, type RosterReminder } from '../../../core/reminders'
+import {
+  phaseName,
+  remindersDueAt,
+  reminderTimingLabel,
+  roundReminderMoment,
+  type ReminderTiming,
+  type RosterReminder,
+} from '../../../core/reminders'
 import { useWatchBattle } from './useWatchBattle'
 import { BattleMenu } from './BattleMenu'
 import { type MissedActionDraft, MissedActionDialog } from './MissedActionDialog'
 import { ReminderDialog } from './ReminderDialog'
+import { CpGainDialog, cpGainDismissalKey } from './CpGainDialog'
 import { reminderSummarySource } from './reminderSummaries'
 import type { WhenDrawn } from '../../../contracts/missions'
 import { DrawDialog, type DrawSelection } from './DrawDialog'
@@ -59,7 +67,8 @@ import { SidePanel } from './SidePanel'
 import { TurnControl } from './TurnControl'
 import { StratagemDialog } from './StratagemDialog'
 import { primaryUnapplied, TwistName } from './MissionTwist'
-import { Report, reportPlayers } from './Report'
+import { reportPlayers } from './Report'
+import { BattleEvents } from './BattleEvents'
 import { SideDot } from './PlayerName'
 import { BattleMinimizeContext } from './BattlePromptDialog'
 import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, storedOnboardingFocus, type OnboardingFocus } from '../onboarding/onboarding'
@@ -141,7 +150,7 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
   }, [view.viewerId])
   const [combatSelection, setCombatSelection] = useState<BattleCombatSelection | null>(null)
   const [missedDraft, setMissedDraft] = useState<MissedActionDraft | null>(null)
-  const [noteOpen, setNoteOpen] = useState(false)
+  const [noteFocusRequest, setNoteFocusRequest] = useState<number | null>(null)
   const [reminderPrompts, setReminderPrompts] = useState<ReminderPrompt[]>([])
   // Dismissals and preferences live in browser storage, so reminders wait for the browser's first render.
   const dismissalsReady = useHydrated()
@@ -595,6 +604,27 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
     !summaryOpen
       ? reminderPrompt
       : null
+  // An ability's CP is asked about only once every other prompt and reminder has closed, for a side the viewer plays, the
+  // side in its turn first, and its first gain not skipped. Skips are kept with the reminders' dismissals, so a reload
+  // doesn't ask again.
+  const undismissedCpGain = (side: Side) =>
+    side.dueCpGains.find((gain) => !reminderDismissed(cpGainDismissalKey(side.index, gain.ability), reminderContext))
+  const cpGainSide =
+    dismissalsReady &&
+    !reminderPrompt &&
+    !combatSelection &&
+    !(missedDraft && missedMoments.length) &&
+    !activeScoringOpen &&
+    !owedScoringOpen &&
+    !discardOpen &&
+    !drawOpen &&
+    !missionChoiceOpen &&
+    !summaryOpen
+      ? table
+          .filter((side) => side.played && side.canGainCp && undismissedCpGain(side))
+          .toSorted((left, right) => Number(right.isActive) - Number(left.isActive))[0]
+      : undefined
+  const cpGainDue = cpGainSide && undismissedCpGain(cpGainSide)
 
   return (
     <BattleMinimizeContext.Provider value={registerMinimized}>
@@ -678,7 +708,25 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
 
             <section className={`space-y-5 ${focus === 'battle' ? '' : 'hidden lg:block'}`}>
               <div className="space-y-3">
-                <h2 className="text-base font-semibold text-bone">Battle details</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold text-bone">Battle details</h2>
+                  <BattleMenu
+                    canDelete={view.creatorId === view.viewerId}
+                    pending={pending || promptMinimized || remove.isPending}
+                    actionRemindersEnabled={actionRemindersEnabled}
+                    timerPaused={clock.paused}
+                    token={view.token}
+                    onTimerPausedChange={(paused) => sendAction({ kind: paused ? 'pause-clock' : 'resume-clock' })}
+                    players={view.players}
+                    onActionRemindersChange={view.settings.manual ? undefined : updateActionReminders}
+                    onRecordMissed={missedMoments.length ? () => setMissedDraft({}) : undefined}
+                    onConcede={(playerId) => sendAction({ kind: 'end-battle', reason: 'conceded', concededBy: playerId })}
+                    onFinishEarly={() => sendAction({ kind: 'end-battle', reason: 'finished-early' })}
+                    onDelete={() => {
+                      if (!promptMinimized) remove.mutate()
+                    }}
+                  />
+                </div>
                 <div className="space-y-3">
                   <div className="flex items-start gap-2">
                     <dl className="grid flex-1 grid-cols-2 gap-x-3 gap-y-2 text-xs">
@@ -723,32 +771,23 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
                 </div>
               </div>
               <div data-onboarding="battle-live-report">
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <p className="mr-auto shrink-0 text-base font-semibold text-bone">Battle events</p>
-                  <BattleMenu
-                    canDelete={view.creatorId === view.viewerId}
-                    pending={pending || promptMinimized || remove.isPending}
-                    actionRemindersEnabled={actionRemindersEnabled}
-                    timerPaused={clock.paused}
-                    token={view.token}
-                    onTimerPausedChange={(paused) => sendAction({ kind: paused ? 'pause-clock' : 'resume-clock' })}
-                    players={view.players}
-                    onActionRemindersChange={view.settings.manual ? undefined : updateActionReminders}
-                    onRecordMissed={missedMoments.length ? () => setMissedDraft({}) : undefined}
-                    onWriteNote={() => setNoteOpen(true)}
-                    onConcede={(playerId) => sendAction({ kind: 'end-battle', reason: 'conceded', concededBy: playerId })}
-                    onFinishEarly={() => sendAction({ kind: 'end-battle', reason: 'finished-early' })}
-                    onDelete={() => {
-                      if (!promptMinimized) remove.mutate()
-                    }}
-                  />
-                </div>
-                {noteOpen ? (
-                  <div className="mt-3">
-                    <BattleNote onClose={() => setNoteOpen(false)} pending={pending || promptMinimized} send={sendAction} />
-                  </div>
-                ) : null}
-                <Report token={view.token} players={reportPlayers(view.players)} sides={table} />
+                <BattleEvents
+                  token={view.token}
+                  players={reportPlayers(view.players)}
+                  sides={table}
+                  clock={clock}
+                  onWriteNote={() => setNoteFocusRequest((request) => (request ?? 0) + 1)}
+                  note={
+                    noteFocusRequest !== null ? (
+                      <BattleNote
+                        focusRequest={noteFocusRequest}
+                        onClose={() => setNoteFocusRequest(null)}
+                        pending={pending || promptMinimized}
+                        send={sendAction}
+                      />
+                    ) : null
+                  }
+                />
               </div>
 
               {emptySettlementRetryNeeded ? (
@@ -886,6 +925,20 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
               for (const reminder of reminderShown.reminders) rememberReminder(reminder.key, 'phase', reminderShown.context)
               if (reminderShown.advanceAfterDismissal && sameMoment(reminderShown.context, momentOf(view))) advanceNow()
             }}
+          />
+        ) : null}
+
+        {cpGainSide && cpGainDue ? (
+          <CpGainDialog
+            key={`${cpGainSide.index}:${cpGainDue.ability}`}
+            side={cpGainSide}
+            due={cpGainDue}
+            moment={`Round ${view.round} · ${phaseName(view.phase)} phase`}
+            // Playing more than one side, the player is told which side a gain goes to, as both may hold the same ability.
+            sideName={table.filter((side) => side.played).length > 1 ? sideName(cpGainSide) : undefined}
+            pending={pending}
+            send={send}
+            onSkip={(scope) => rememberReminder(cpGainDismissalKey(cpGainSide.index, cpGainDue.ability), scope, reminderContext)}
           />
         ) : null}
       </main>

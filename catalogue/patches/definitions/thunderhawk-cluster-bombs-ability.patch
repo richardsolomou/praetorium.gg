@@ -1,0 +1,143 @@
+diff --git a/definitions/Imperium - Space Marines.json b/definitions/Imperium - Space Marines.json
+index 999629acb..8c5a56087 100644
+--- a/definitions/Imperium - Space Marines.json	
++++ b/definitions/Imperium - Space Marines.json	
+@@ -59492,71 +59492,3 @@
+             ]
+-          }
+-        ],
+-        "selectionEntryGroups": [
+-          {
+-            "name": "Wargear",
+-            "id": "7442-0121-ac6c-6c78",
+-            "hidden": false,
+-            "sortIndex": 3,
+-            "entryLinks": [
+-              {
+-                "name": "Armoured hull",
+-                "id": "f8f-8a73-59d7-ae4",
+-                "hidden": false,
+-                "import": true,
+-                "targetId": "3fc0-1753-fefb-89b5",
+-                "type": "selectionEntry",
+-                "entryLinks": [
+-                  {"name": "Weapon Modifications", "id": "b38e-61b0-f20d-a246", "hidden": false, "import": true, "targetId": "f9da-852a-d7f0-92e9", "type": "selectionEntryGroup"}
+-                ]
+-              },
+-              {
+-                "name": "Lascannon",
+-                "id": "fbbc-ad9f-e5bd-c7f9",
+-                "hidden": false,
+-                "import": true,
+-                "targetId": "8676-2808-bf8f-a6af",
+-                "type": "selectionEntry",
+-                "constraints": [
+-                  {"id": "dc0e-323-91fb-67d", "field": "selections", "scope": "parent", "shared": true, "type": "min", "value": 2},
+-                  {"id": "6a1e-4f47-6196-c1a3", "field": "selections", "scope": "parent", "shared": true, "type": "max", "value": 2}
+-                ],
+-                "entryLinks": [
+-                  {"name": "Weapon Modifications", "id": "00c9-c72c-fe1f-5a9f", "hidden": false, "import": true, "targetId": "f9da-852a-d7f0-92e9", "type": "selectionEntryGroup"}
+-                ]
+-              },
+-              {
+-                "name": "Twin heavy bolter",
+-                "id": "597-fb0b-ca5a-8364",
+-                "hidden": false,
+-                "import": true,
+-                "targetId": "d107-1e89-9d3f-c9c7",
+-                "type": "selectionEntry",
+-                "constraints": [
+-                  {"id": "cac8-418b-1aee-3f64", "field": "selections", "scope": "parent", "shared": true, "type": "min", "value": 4},
+-                  {"id": "b7f6-e89e-136b-1f9c", "field": "selections", "scope": "parent", "shared": true, "type": "max", "value": 4}
+-                ],
+-                "entryLinks": [
+-                  {"name": "Weapon Modifications", "id": "689d-11da-f54f-7844", "hidden": false, "import": true, "targetId": "f9da-852a-d7f0-92e9", "type": "selectionEntryGroup"}
+-                ]
+-              }
+-            ],
+-            "selectionEntryGroups": [
+-              {
+-                "name": "Bombs or missiles",
+-                "id": "1e85-6e9e-8136-3c58",
+-                "defaultSelectionEntryId": "911b-cb8b-1963-81ac",
+-                "hidden": false,
+-                "constraints": [
+-                  {"id": "ad21-d8a3-e64d-dff5", "field": "selections", "scope": "parent", "shared": true, "type": "min", "value": 1},
+-                  {"id": "90c1-1d7-3161-2c2b", "field": "selections", "scope": "parent", "shared": true, "type": "max", "value": 1}
+-                ],
+-                "selectionEntries": [
+-                  {
+-                    "name": "Thunderhawk cluster bombs",
+-                    "id": "dab2-19b1-892f-7d1d",
+-                    "hidden": false,
+-                    "import": true,
+-                    "type": "upgrade",
+-                    "profiles": [
++          },
+                       {
+@@ -59575,4 +59507,63 @@
+                       }
+-                    ]
+-                  },
++        ],
++        "selectionEntryGroups": [
++          {
++            "name": "Wargear",
++            "id": "7442-0121-ac6c-6c78",
++            "hidden": false,
++            "sortIndex": 3,
++            "entryLinks": [
++              {
++                "name": "Armoured hull",
++                "id": "f8f-8a73-59d7-ae4",
++                "hidden": false,
++                "import": true,
++                "targetId": "3fc0-1753-fefb-89b5",
++                "type": "selectionEntry",
++                "entryLinks": [
++                  {"name": "Weapon Modifications", "id": "b38e-61b0-f20d-a246", "hidden": false, "import": true, "targetId": "f9da-852a-d7f0-92e9", "type": "selectionEntryGroup"}
++                ]
++              },
++              {
++                "name": "Lascannon",
++                "id": "fbbc-ad9f-e5bd-c7f9",
++                "hidden": false,
++                "import": true,
++                "targetId": "8676-2808-bf8f-a6af",
++                "type": "selectionEntry",
++                "constraints": [
++                  {"id": "dc0e-323-91fb-67d", "field": "selections", "scope": "parent", "shared": true, "type": "min", "value": 2},
++                  {"id": "6a1e-4f47-6196-c1a3", "field": "selections", "scope": "parent", "shared": true, "type": "max", "value": 2}
++                ],
++                "entryLinks": [
++                  {"name": "Weapon Modifications", "id": "00c9-c72c-fe1f-5a9f", "hidden": false, "import": true, "targetId": "f9da-852a-d7f0-92e9", "type": "selectionEntryGroup"}
++                ]
++              },
++              {
++                "name": "Twin heavy bolter",
++                "id": "597-fb0b-ca5a-8364",
++                "hidden": false,
++                "import": true,
++                "targetId": "d107-1e89-9d3f-c9c7",
++                "type": "selectionEntry",
++                "constraints": [
++                  {"id": "cac8-418b-1aee-3f64", "field": "selections", "scope": "parent", "shared": true, "type": "min", "value": 4},
++                  {"id": "b7f6-e89e-136b-1f9c", "field": "selections", "scope": "parent", "shared": true, "type": "max", "value": 4}
++                ],
++                "entryLinks": [
++                  {"name": "Weapon Modifications", "id": "689d-11da-f54f-7844", "hidden": false, "import": true, "targetId": "f9da-852a-d7f0-92e9", "type": "selectionEntryGroup"}
++                ]
++              }
++            ],
++            "selectionEntryGroups": [
++              {
++                "name": "Bombs or missiles",
++                "id": "1e85-6e9e-8136-3c58",
++                "defaultSelectionEntryId": "911b-cb8b-1963-81ac",
++                "hidden": false,
++                "constraints": [
++                  {"id": "ad21-d8a3-e64d-dff5", "field": "selections", "scope": "parent", "shared": true, "type": "min", "value": 1},
++                  {"id": "90c1-1d7-3161-2c2b", "field": "selections", "scope": "parent", "shared": true, "type": "max", "value": 1}
++                ],
++                "selectionEntries": [
+                   {

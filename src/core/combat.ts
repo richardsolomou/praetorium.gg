@@ -127,6 +127,8 @@ export const combatSchema = z.object({
   options: z.object({
     phase: z.enum(COMBAT_PHASES),
     cover: z.boolean(),
+    /** The target has Stealth, against which [Ignores Cover] has no effect (Core Rules 24.18), so its cover holds. */
+    stealth: z.boolean().optional(),
     indirectFire: z.enum(['direct', 'unobserved', 'spotted']).optional(),
     halfRange: z.boolean(),
     /** Inches to the target: weapons that cannot reach it stay out, and each weapon is within half range on its own Range. */
@@ -141,7 +143,7 @@ export const combatSchema = z.object({
     woundReroll: reroll,
     lethal: z.boolean(),
     commandReroll: z.enum(['attacks', 'hit', 'wound', 'save', 'damage']).optional(),
-    /** One hit, wound, damage or save roll each that either unit's rules let it re-roll this phase, spent like the Command Re-roll. */
+    /** One hit, wound, damage or save roll each that either unit's rules, or the defender's Command Re-roll, let it re-roll this phase. */
     singleRerolls: z
       .array(z.enum(['hit', 'wound', 'damage', 'save']))
       .max(12)
@@ -216,7 +218,8 @@ export const saveSucceeds = (value: number, critical: boolean, group: CombatTarg
 function hitRolls(weapon: CombatWeapon, options: CombatOptions) {
   const ranged = options.phase === 'ranged'
   const indirect = ranged && weapon.indirectFire === true && (options.indirectFire === 'unobserved' || options.indirectFire === 'spotted')
-  const cover = ranged && (options.cover || indirect) && !weapon.ignoresCover && !weapon.psychic
+  // [Ignores Cover] has no effect at all against a target with Stealth (Core Rules 24.18), whatever gives it cover.
+  const cover = ranged && (options.cover || indirect) && (!weapon.ignoresCover || options.stealth === true) && !weapon.psychic
   const skill =
     weapon.ignoreSkillModifiers || (ranged && weapon.psychic)
       ? Math.min(weapon.baseSkill ?? weapon.skill, weapon.skill)
@@ -1305,14 +1308,21 @@ const sameStart = (left: CombatInput['target'], right: CombatInput['target']) =>
   )
 
 /**
+ * What happens to the target between two phases, from the chance of each number of wounds it has lost by then, as
+ * allocation counts them, to that chance once it has happened, such as recovery between two turns.
+ */
+export type CombatBetweenPhases = (lost: number[]) => number[]
+
+/**
  * Resolve successive phases against the surviving models and their remaining wounds. `afterLosses[phase]` holds that
- * phase's attacks for each set of units an earlier phase can destroy first.
+ * phase's attacks for each set of units an earlier phase can destroy first, and `between[phase]` what happens to the
+ * target before that phase.
  */
 export function calculateCombatSequence(
   scenarios: readonly CombatInput[],
   maxWork = MAX_COMBAT_WORK,
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
-  { uncapped = true }: { uncapped?: boolean } = {},
+  { uncapped = true, between = [] }: { uncapped?: boolean; between?: readonly (CombatBetweenPhases | undefined)[] } = {},
 ): CombatResult {
   if (!scenarios.length) throw new Error('Select an attack to simulate.')
   const inputs = scenarios.map(checkedCombat)
@@ -1328,9 +1338,10 @@ export function calculateCombatSequence(
   const target = inputs[0]!.target
   if ([...inputs, ...variants.flatMap((phase) => phase?.map(({ input }) => input) ?? [])].some((input) => !sameStart(input.target, target)))
     throw new Error('Every phase must attack the same target with the same starting wounds.')
-  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants), target)
-  // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip.
-  return uncapped ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
+  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, between), target)
+  // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip, and
+  // which a step between phases, built for this target's allocation, cannot follow.
+  return uncapped && !between.some(Boolean) ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
 }
 
 /** `attackModels` is the target size Blast and Cleave count, before this sequence's losses. */
@@ -1339,12 +1350,15 @@ function resolveSequence(
   maxWork: number,
   attackModels = targetModels(inputs[0]!.target),
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
+  between: readonly (CombatBetweenPhases | undefined)[] = [],
 ) {
   const layout = allocation(inputs[0]!.target)
   let state: State = new Float64Array(layout.total + 1)
   state[0] = 1
   let work = 0
   for (const [phase, base] of inputs.entries()) {
+    const step = between[phase]
+    if (step) state = Float64Array.from(step([...state]))
     const variants = afterLosses[phase] ?? []
     const named = [...new Set(variants.flatMap(({ units }) => units))]
     const byModels = new Map<string, { models: number; input: CombatInput; state: State }>()

@@ -1,7 +1,7 @@
 {
   "account-recovery-codes": [1152, 836],
   "account-two-factor": [2048, 244],
-  "after-the-game-events": [700, 870],
+  "after-the-game-events": [700, 914],
   "after-the-game-timeline": [2120, 150],
   "assistant-connected-apps": [1282, 408],
   "assistant-consent": [1154, 1020],
@@ -40,11 +40,11 @@
   "tournament-rosters": [1346, 800],
   "tournament-round": [1346, 496],
   "tournament-round-tools": [824, 130],
-  "track-a-battle-battle-options": [398, 602],
-  "track-a-battle-new-battle": [2120, 1566],
+  "track-a-battle-battle-options": [506, 832],
+  "track-a-battle-new-battle": [2120, 1426],
   "track-a-battle-phase": [794, 276],
   "track-a-battle-scoring": [1728, 1632],
   "track-a-battle-setup-bar": [1440, 204],
   "track-a-battle-stratagems": [610, 1730],
-  "track-a-battle-tracking": [2048, 884]
+  "track-a-battle-tracking": [2048, 880]
 }

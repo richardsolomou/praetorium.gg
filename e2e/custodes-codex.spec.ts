@@ -29,13 +29,14 @@ test('Custodes codex presentation', async ({ page, context }) => {
   await add(page, 'Allarus Custodians')
   await page.getByRole('button', { name: 'Allarus Custodians', exact: true }).click()
   await expectLoadout(page)
-  await page.getByRole('button', { name: 'More Castellan Axe', exact: true }).click()
-  await page.getByRole('button', { name: 'More Castellan Axe', exact: true }).click()
+  // Allarus Custodians build from VS Data, which swaps the whole squad's spears for axes at once.
+  await page.getByRole('button', { name: 'Castellan Axe', exact: true }).click()
+  await expect(page.locator('[data-unit="Allarus Custodians"]')).toContainText('2x Castellan Axe')
   await page.getByRole('button', { name: 'More models in Allarus Custodians', exact: true }).click()
   await expect(page.locator('[data-unit="Allarus Custodians"]')).toContainText('3x Castellan Axe')
   await page.getByRole('button', { name: 'Fewer models in Allarus Custodians', exact: true }).click()
   await expect(page.locator('[data-unit="Allarus Custodians"]')).toContainText('2x Castellan Axe')
-  await page.getByRole('button', { name: 'Select Vexilla', exact: true }).click()
+  await page.getByRole('button', { name: 'More Vexilla', exact: true }).click()
   await expect(page.locator('[data-unit="Allarus Custodians"]')).toContainText('Vexilla')
   await expect(page.locator('[data-characteristic="OC"] .readout')).toHaveText('3')
   await expectNoHorizontalOverflow(page.locator('body'))
@@ -62,21 +63,21 @@ test('Custodes codex presentation', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Back to roster', exact: true }).click()
   await page.setViewportSize(desktopContext.viewport)
   await expect
-    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('praetorium.guest-draft') ?? 'null')?.draft.picks[0]?.models))
-    .toBe(2)
+    .poll(() => storedPick(page))
+    .toEqual({ models: { [ALLARUS]: 2 }, options: { [AXES]: { [AXE]: 2 }, [WARGEAR]: { [VEXILLA]: 1 } } })
 
   await page.reload()
   await expect(page.locator('[data-rules-version]')).toHaveCount(0)
   await expect(page.locator('[data-unit="Allarus Custodians"]')).toContainText('Vexilla')
   await page.goto('/factions/adeptus-custodes')
-  await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/mfm-1-6$/)
+  await expect(page).toHaveURL(/\/factions\/adeptus-custodes$/)
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
     await expect(page.locator('[data-faction-mark]')).toHaveCSS('background-color', 'rgb(191, 155, 48)')
     await expect(page.locator('main header [data-rules-version]')).toHaveCount(0)
     await screenshot(page, `custodes-reference-${viewport.width}.png`)
   }
-  await page.goto('/factions/adeptus-custodes/rules/mfm-1-6/datasheets/allarus-custodians')
+  await page.goto('/factions/adeptus-custodes/datasheets/allarus-custodians')
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
     await expect(page.locator('[data-rules-version]')).toHaveCount(0)
@@ -92,8 +93,7 @@ test('Custodes codex presentation', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Allarus Custodians', exact: true }).click()
   await page.getByRole('button', { name: 'More models in Allarus Custodians', exact: true }).click()
   await expect(page.locator('[data-unit="Allarus Custodians"]')).toContainText('3x Castellan Axe')
-  const storedModels = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem('praetorium.guest-draft') ?? 'null')?.draft.picks[0]?.models)
+  const storedModels = async () => (await storedPick(page))?.models[ALLARUS]
   await expect.poll(storedModels).toBe(3)
   await page.getByRole('button', { name: 'Fewer models in Allarus Custodians', exact: true }).click()
   await expect(page.locator('[data-unit="Allarus Custodians"]')).toContainText('2x Castellan Axe')
@@ -104,6 +104,22 @@ test('Custodes codex presentation', async ({ page, context }) => {
   await expect(page.locator('[data-unit="Allarus Custodians"]')).toContainText('2x Castellan Axe')
   await context.setOffline(false)
 })
+
+const UNIT = 'adeptus-custodes.allarus-custodians'
+const ALLARUS = `${UNIT}.allarus-custodians`
+const AXES = `${UNIT}.allarus-custodians-guardian-spear`
+const AXE = `${UNIT}.castellan-axe`
+const WARGEAR = `${UNIT}.allarus-custodians-wargear`
+const VEXILLA = `${UNIT}.vexilla`
+
+/** The guest draft's Allarus Custodians as the builder saved them: a VS pick's models and options. */
+const storedPick = (page: Page) =>
+  page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem('praetorium.guest-draft') ?? 'null')?.draft.picks[0]?.vs as
+        | { models: Record<string, number>; options: Record<string, Record<string, number>> }
+        | undefined,
+  )
 
 async function expectSetup(setup: Locator) {
   await expect(setup.locator('[data-faction-mark]')).toHaveCSS('background-color', 'rgb(191, 155, 48)')
@@ -124,10 +140,11 @@ test('faction index cards work with touch', async ({ browser }) => {
   await row.scrollIntoViewIfNeeded()
   await expect(row).not.toContainText('rules versions')
   await row.getByRole('link').first().tap()
-  await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/mfm-1-6$/)
+  await expect(page).toHaveURL(/\/factions\/adeptus-custodes$/)
   await expect(page.getByRole('combobox', { name: 'Rules version' })).toHaveCount(0)
   await expectNoHorizontalOverflow(page.locator('body'))
   await page.goto('/factions/adeptus-custodes/rules/unknown-version')
-  await expect(page.getByRole('heading', { name: 'Not in the current data', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/factions\/adeptus-custodes$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Adeptus Custodes', exact: true })).toBeVisible()
   await context.close()
 })

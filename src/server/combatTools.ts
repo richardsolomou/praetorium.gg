@@ -35,7 +35,7 @@ import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import type { UnavailableSelection } from '../core/rosterSelections'
 import { combatAtHealth } from '../core/combatSurvivors'
 import { combatTarget } from '../core/combatProfiles'
-import { encodeSimulatorState } from '../contracts/simulatorState'
+import { combatRuleChoiceSchema, encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
 import { fuzzyNameScore } from '../core/datasheetSearch'
 import type { ToolErrorType } from '../contracts/agentTools'
@@ -76,7 +76,7 @@ type Role = 'attacker' | 'defender'
 
 const name = z.string().trim().min(1).max(400)
 const ruleChoicesSchema = z
-  .record(z.string().max(400), z.int().min(0).max(20))
+  .record(z.string().max(400), combatRuleChoiceSchema)
   .refine((choices) => Object.keys(choices).length <= 60, 'Choose at most 60 rules.')
 const memberShape = {
   unit: name.describe('Unit id, slug, name, or referenceId from list_units.'),
@@ -151,7 +151,7 @@ const simulateCombatInputSchema = z.object({
   modifiers: combatAdjustmentsSchema
     .optional()
     .describe(
-      'Situational modifiers the simulator page offers, such as { "all": { "cover": true, "hitModifier": -1 } }, { "melee": { "charged": true } }, { "ranged": { "distance": 18 } }, or { "target": { "invulnerable": 4 } }. distance is the inches to the target: weapons that cannot reach it make no attacks and are marked outOfRange, and each weapon is within half range by its own Range. commandReroll spends one Command Re-roll per phase on the first failed hit, wound, or save roll, or the first single-die Attacks roll below its average; compare with a run without it to judge the CP.',
+      'Situational modifiers the simulator page offers, such as { "all": { "cover": true, "hitModifier": -1 } }, { "melee": { "charged": true } }, { "ranged": { "distance": 18 } }, or { "target": { "invulnerable": 4 } }. distance is the inches to the target: weapons that cannot reach it make no attacks and are marked outOfRange, and each weapon is within half range by its own Range. commandReroll spends the attacker\'s Command Re-roll each phase on the first failed hit or wound roll, or the first single-die Attacks roll below its average; { "target": { "commandReroll": true } } spends the defender\'s on the first failed save each phase, and the two stack; compare with a run without them to judge the CP.',
     ),
   weaponModes: z
     .record(z.string().max(400), z.string().max(200))

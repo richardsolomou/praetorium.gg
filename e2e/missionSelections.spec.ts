@@ -145,11 +145,11 @@ test('source matchup nominations survive undo and reload', async ({ page, browse
   await expect(guards).toBeVisible()
   const firstGuard = guards.getByRole('combobox', { name: /^Guard for / }).first()
   await firstGuard.click()
-  await page.getByRole('option', { name: / · Immortals$/ }).click()
+  await page.getByRole('option', { name: 'Immortals', exact: true }).click()
   const otherGuard = guards.getByRole('combobox', { name: /^Guard for / }).last()
   await otherGuard.click()
-  await page.getByRole('option', { name: / · Immortals$/ }).click()
-  await expect(otherGuard).toHaveText(/ · Immortals$/)
+  await page.getByRole('option', { name: 'Immortals', exact: true }).click()
+  await expect(otherGuard).toHaveText('Immortals')
   await guards
     .getByRole('button', { name: /^Clear guard for / })
     .last()
@@ -280,12 +280,8 @@ test('Consecrate records end-of-turn objectives that stay consecrated after a re
   await first.click()
   await page.getByRole('option', { name: `${name} · Immortals`, exact: true }).click()
   const record = consecrate.getByRole('button', { name: 'Record choice', exact: true })
-  await expect(record).toBeDisabled()
-  await consecrate
-    .getByRole('switch', {
-      name: 'Each unit destroyed a unit since it last consecrated, is within range of its objective, and none of these is my home objective',
-    })
-    .click()
+  await expect(consecrate.getByRole('combobox', { name: `Consecration unit for ${name}'s home`, exact: true })).toHaveCount(0)
+  await expect(record).toBeEnabled()
   await inspectDialog(page, consecrate)
   await record.click()
   await expect(consecrate).toBeHidden()
@@ -313,17 +309,12 @@ test('Smoke and Mirrors decoys stay decoyed after Surveil the Foe removes their 
   for (let phase = 0; phase < 5; phase++) await advance(page, { keepChoices: true })
   await expect(smoke).toBeVisible()
   const choices = smoke.getByRole('group', { name: 'Places with a new marker', exact: true })
-  await expect(choices.getByRole('button', { name: `${name}'s home`, exact: true })).toHaveCount(0)
-  const first = choices.getByRole('button').first()
-  const objective = await first.innerText()
-  await first.click()
+  await expect(choices.getByRole('checkbox', { name: `${name}'s home`, exact: true })).toHaveCount(0)
+  const first = choices.getByRole('checkbox').first()
+  const objective = await first.locator('..').innerText()
+  await first.check()
   const record = smoke.getByRole('button', { name: 'Record choice', exact: true })
-  await expect(record).toBeDisabled()
-  await smoke
-    .getByRole('switch', {
-      name: 'Each decoying unit controls its objective at the end of my turn, and none of these is my home objective',
-    })
-    .click()
+  await expect(record).toBeEnabled()
   await inspectDialog(page, smoke)
   await record.click()
   await expect(smoke).toBeHidden()
@@ -356,7 +347,7 @@ test('Smoke and Mirrors decoys stay decoyed after Surveil the Foe removes their 
   for (let phase = 0; phase < 5; phase++) await advance(page, { keepChoices: true })
   await expect(smoke).toBeVisible()
   await expect(smoke.getByText(`Already decoyed: ${objective}`, { exact: true })).toBeVisible()
-  await expect(choices.getByRole('button', { name: objective, exact: true })).toHaveCount(0)
+  await expect(choices.getByRole('checkbox', { name: objective, exact: true })).toHaveCount(0)
 })
 
 test('Locate and Deny markers are placed before the first turn and an Extract Relic sweep removes one', async ({ page }) => {
@@ -396,12 +387,10 @@ test('Locate and Deny markers are placed before the first turn and an Extract Re
   await relic.getByRole('button', { name: 'Record Sensor Sweep', exact: true }).click()
   const sweep = page.getByRole('dialog', { name: 'Extract Relic · choices', exact: true })
   await chooseOption(page, 'Operation marker to remove', `${name} · Ruin B`)
-  await expect(sweep.getByRole('button', { name: 'Record choice', exact: true })).toBeDisabled()
-  await sweep
-    .getByRole('switch', { name: 'The sweeping unit started within range of a central objective and controls it at the end of my turn' })
-    .click()
+  const recordSweep = sweep.getByRole('button', { name: 'Record sweep', exact: true })
+  await expect(recordSweep).toBeEnabled()
   await inspectDialog(page, sweep)
-  await sweep.getByRole('button', { name: 'Record choice', exact: true }).click()
+  await recordSweep.click()
   await expect(sweep).toBeHidden()
   await expect(relic.getByRole('button', { name: 'Record Sensor Sweep', exact: true })).toHaveCount(0)
   await expectWorkSynced(page)

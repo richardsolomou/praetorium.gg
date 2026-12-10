@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { ruleSummaryFinder } from './referenceSummaries'
+import { ruleSummaryFinder, servedRuleSummary } from './referenceSummaries'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import type { ReferenceDocument } from '../contracts/reference'
+import type { RuleSummary } from '../contracts/rules'
+import { vsRosterData } from '../shared/vsDataLegality'
 import type { ReferenceCorpus } from './referenceCorpus'
 import { finishReferenceSearch, rankReferencePart, searchReference } from './referenceSearch'
+import { fixtureToken, points, shelfOf } from './catalogue.fixtures'
+import { compiledGlobalSearchIndex } from './globalSearch'
+import type { VsDataSummaries } from './vsDataSummaries'
 
 const documents: ReferenceDocument[] = [
   {
@@ -261,4 +266,93 @@ describe('a record found by what its ability says', () => {
 
   it("points at the ability's section", () => expect(found()?.section.id).toBe('ability-infiltrators'))
   it('names the ability without its words', () => expect(found()?.excerpt).not.toContain('remains'))
+})
+
+describe("a record found by its ability's VS Data summary", () => {
+  const summary = (text: string): RuleSummary => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
+  const oath = {
+    wounds: summary('Re-roll wound rolls against the chosen target.'),
+    hits: summary('Re-roll hit rolls against the chosen target.'),
+  }
+  const sergeant = (id: string, profile: string) => ({
+    id,
+    name: 'Veteran Sergeant',
+    type: 'model' as const,
+    costs: points(20),
+    profiles: [
+      {
+        id: profile,
+        name: 'Battle Oath',
+        typeName: 'Abilities',
+        characteristics: [{ name: 'Description', $text: fixtureToken(`Printed words of ${profile}.`) }],
+      },
+    ],
+  })
+  const shelf = shelfOf(
+    { name: 'Space Marines', selectionEntries: [sergeant('sergeant', 'oath-marines')] },
+    { name: 'Dark Angels', selectionEntries: [sergeant('sergeant-angels', 'oath-angels')] },
+  )
+  // Each book's same-named ability is keyed to its own unit's VS Data record.
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {},
+    },
+    { books: {}, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const byId = { 'oath-marines': 'ability:marines-sergeant.battle-oath', 'oath-angels': 'ability:angels-sergeant.battle-oath' }
+  const loaded = { ...shelf, vsRoster: { ...vsRoster, abilities: { records: { byId, bySheet: {} }, names: {} } } }
+  const summaries = {
+    holderOf: () => null,
+    editionOfFile: () => null,
+    unitsIn: () => ({
+      units: {},
+      abilities: { 'marines-sergeant.battle-oath': oath.hits, 'angels-sergeant.battle-oath': oath.wounds },
+      aliases: {},
+    }),
+    summariesByKey: () => ({}),
+    abilities: () => ({}),
+    coreRules: () => ({}),
+    summariesIn: () => ({ records: {}, texts: {}, entries: {} }),
+  } as Partial<VsDataSummaries> as VsDataSummaries
+  const index = compiledGlobalSearchIndex(loaded, null, summaries)
+  // Each datasheet's reference page, at the address search links it by, its ability's section carrying the same summary.
+  const pages: ReferenceDocument[] = index.datasheets.map(({ result }) => ({
+    id: result.id,
+    kind: 'datasheet',
+    title: result.label,
+    faction: result.detail,
+    url: result.href,
+    sections: [
+      {
+        id: 'ability-battle-oath',
+        title: 'Battle Oath',
+        text: 'Battle Oath.',
+        url: `${result.href}#ability-battle-oath`,
+        ruleSummary: servedRuleSummary(result.detail === 'Dark Angels' ? oath.wounds : oath.hits),
+      },
+    ],
+    revisions: { definitions: 'definitions-revision' },
+    attribution: ['Catalogue source'],
+  }))
+  const summarized: ReferenceCorpus = { ...corpus, documents: pages, byId: new Map(pages.map((page) => [page.id, page])) }
+  const angels = pages.find((page) => page.faction === 'Dark Angels')!
+
+  it("points at the ability's section of the book whose record says it, with that summary", () => {
+    const { results } = searchReference(summarized, { query: 're-roll wound rolls' }, index)
+    expect(results.map(({ id, faction, url, section }) => ({ id, faction, url, section: section.url }))).toEqual([
+      { id: angels.id, faction: 'Dark Angels', url: angels.url, section: `${angels.url}#ability-battle-oath` },
+    ])
+    expect(results[0]?.section.ruleSummary?.text).toBe('Re-roll wound rolls against the chosen target.')
+    expect(results[0]?.excerpt).not.toContain('wound')
+  })
+  it('keeps to the faction and kinds asked for', () => {
+    expect(searchReference(summarized, { query: 're-roll wound rolls', faction: 'Space Marines' }, index).results).toEqual([])
+    expect(searchReference(summarized, { query: 're-roll wound rolls', kinds: ['detachment'] }, index).results).toEqual([])
+  })
 })

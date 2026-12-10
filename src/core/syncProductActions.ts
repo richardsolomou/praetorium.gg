@@ -28,7 +28,7 @@ export const SYNC_PRODUCT_ACTION_NAMES = [
   'delete_ability_reminder',
   'set_push_enabled',
   'set_player_defaults',
-  'change_roster_folders',
+  'change_roster_tags',
   'sealed_event_command',
 ] as const
 

@@ -8,6 +8,7 @@ import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
 import {
   carried,
   countedKeywordsOf,
+  givenKeywordsOf,
   keywordsOf,
   priceVsRoster,
   type VsRoster,
@@ -21,7 +22,7 @@ import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from '
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
-import { vsShellIn, vsShellLoadout, vsShellSpreads } from './vsDataShell'
+import { vsCarriedOnly, vsGroupsIn, vsPartlyUnmatched, vsShellIn, vsShellLoadout, vsShellSpreads, vsShellUnmapped } from './vsDataShell'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -79,9 +80,14 @@ export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: Vs
 /** The VS Data IDs a list of `catalogueId` with `detachmentIds` reads as, the IDs VS Data does not know left out. */
 export function vsListOf(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
   const data = loaded.vsRoster
+  const vsIds = (ids: readonly string[]) => ids.flatMap((id) => data?.detachments[id] ?? [])
+  // A stale list may store a Detachment its book doesn't offer, which VS Data's checker reports but whose rules give its
+  // units no keywords (`grantingDetachments`).
+  const bought = boughtDetachmentIds(loaded, catalogueId, detachmentIds)
   return {
     faction: data?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)],
-    detachments: detachmentIds.flatMap((id) => data?.detachments[id] ?? []),
+    detachments: vsIds(detachmentIds),
+    ...(bought === detachmentIds ? {} : { grantingDetachments: vsIds(bought) }),
   }
 }
 
@@ -93,13 +99,19 @@ export function vsListOf(loaded: LoadedCatalogue, catalogueId: string, detachmen
 export type VsTree = 'priced' | 'loadout'
 
 /**
+ * The list a pick is built in: its book and Detachments, which its Army Faction, Enhancements and Warlord are read by,
+ * and the book the pick's own entry ID is mapped in (`unitCatalogueId`), an allied pick's own, else the list's.
+ */
+type PickList = { catalogueId: string; detachmentIds: readonly string[]; unitCatalogueId?: string }
+
+/**
  * One pick built the way its roster builds it: a VS pick by VS Data's definitions beside the catalogue's tree of it
  * (`buildVsUnit`), any other pick, and a VS pick of a datasheet VS Data does not define here, by the catalogue alone.
  */
 export function buildPick(
   loaded: LoadedCatalogue,
   held: RosterPick,
-  list: { catalogueId: string; detachmentIds: readonly string[] },
+  list: PickList,
   context: ChoiceOptions,
   tree: VsTree,
 ): BuiltUnit | null {
@@ -123,7 +135,7 @@ export function buildPick(
     })
   const plain = offeredOnly(build(pick.models), bought, loaded.vsRoster)
   // BSData can size a unit by ranges whose sum spans sizes VS Data never fields, as 1-2 Nobz and 9-18 Boyz reach 15.
-  const sizes = vsSizesOf(loaded, list.catalogueId, pick.entryId)
+  const sizes = vsSizesOf(loaded, list.unitCatalogueId ?? list.catalogueId, pick.entryId)
   if (!plain || !sizes || plain.size.options || plain.size.min > sizes[0]! || plain.size.max < sizes.at(-1)!) return plain
   const wanted = plain.size.models
   const nearest = sizes.reduce((best, size) => (Math.abs(size - wanted) < Math.abs(best - wanted) ? size : best))
@@ -174,14 +186,15 @@ export function savedVersionOf(loaded: LoadedCatalogue, rulesVersion: string): L
 function builtVsPick(
   loaded: LoadedCatalogue,
   held: RosterPick,
-  list: { catalogueId: string; detachmentIds: readonly string[] },
+  list: PickList,
   context: ChoiceOptions,
   tree: VsTree,
   bought: BoughtEnhancements | null = null,
 ): BuiltUnit | null | undefined {
   // The pick's catalogue choices and spreads are read in this release, through its own maps.
   const pick = withBoughtChoices(bought, loaded.vsRoster, held)
-  const unit = pick.vs && vsUnitIdOf(loaded, list.catalogueId, pick.entryId)
+  const book = list.unitCatalogueId ?? list.catalogueId
+  const unit = pick.vs && vsUnitIdOf(loaded, book, pick.entryId)
   const definitions = unit ? vsDefinitionsOf(loaded) : null
   const found = pick.vs && definitions && unit ? vsPickIn(definitions, unit, pick.vs) : undefined
   // The release that builds the pick reads its Enhancement, and the list's bought Detachments through its own map.
@@ -189,7 +202,7 @@ function builtVsPick(
   const offered = bought && release ? (enhancement: string) => bought.vs(release, enhancement) : undefined
   const vs = found?.enhancement && offered && !offered(found.enhancement) ? withoutEnhancement(found) : found
   if (vs && definitions && unit) {
-    const { faction, detachments } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
+    const { faction, detachments, ...granting } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
     const filed = Object.entries(loaded.vsRoster?.enhancements ?? {}).find(
       ([key, id]) => id === vs.enhancement && detachments.includes(key.slice(0, key.indexOf('/'))),
     )
@@ -197,20 +210,26 @@ function builtVsPick(
     // the abilities, characteristics and keywords read from it are the loadout's, not the default's. A translated pick's
     // own catalogue choices arm it instead, as a spread only adds a choice and would leave the wargear it replaces selected.
     const own = Object.keys(pick.choices ?? {}).length > 0 || Object.keys(pick.spreads ?? {}).length > 0
-    const shell = vsShellIn(loaded, pick.entryId)
-    const spreads = own
-      ? null
-      : tree === 'priced'
-        ? vsShellSpreads(shell, vs.options)
-        : vsShellLoadout(shell, vs.options, {
-            replaces: (option) =>
-              Object.keys(definitions.optionsOf(unit).find((candidate) => candidate.id === option)?.data.replaces ?? {}).length > 0,
-            // Only a single slot is emptied: a group several models fill keeps its default for those the choice leaves.
-            optionsOf: (key) => {
-              const choice = slotChoicesOf(loaded, pick.entryId).find((candidate) => candidate.key === key)
-              return choice?.room === 1 ? choice.options.map((option) => option.id) : []
+    const shell = vsShellIn(loaded, book, pick.entryId)
+    const groups = vsGroupsIn(loaded, book, pick.entryId)
+    const loadout =
+      own || tree === 'priced'
+        ? null
+        : vsShellLoadout(
+            shell,
+            vs.options,
+            {
+              replaces: (option) =>
+                Object.keys(definitions.optionsOf(unit).find((candidate) => candidate.id === option)?.data.replaces ?? {}).length > 0,
+              // Only a single slot is emptied: a group several models fill keeps its default for those the choice leaves.
+              optionsOf: (key) => {
+                const choice = slotChoicesOf(loaded, pick.entryId).find((candidate) => candidate.key === key)
+                return choice?.room === 1 ? choice.options.map((option) => option.id) : []
+              },
             },
-          }).spreads
+            groups,
+          )
+    const spreads = own ? null : loadout ? loadout.spreads : vsShellSpreads(shell, vs.options, groups)
     const built = buildVsUnit(
       { ...pick, vs, ...(spreads ? { choices: {}, spreads } : {}) },
       loaded.index,
@@ -222,11 +241,20 @@ function builtVsPick(
       context,
     )
     if (!built?.vs) return built
+    // A re-pick of a partly unmatched entry can leave a default its unmapped choice gave up in a slot no kept choice empties.
+    const repicked =
+      tree === 'loadout' &&
+      !own &&
+      vsPartlyUnmatched(loaded, book, pick.entryId) &&
+      (loadout?.unmapped ?? vsShellUnmapped(shell, vs.options)).length > 0
+    const selection =
+      repicked && built.selection ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit) : built.selection
     // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's, not the catalogue tree's.
-    const roster = { roster: { faction: faction ?? '', detachments }, warlordElsewhere: context.warlordElsewhere, offered }
+    const roster = { roster: { faction: faction ?? '', detachments, ...granting }, warlordElsewhere: context.warlordElsewhere, offered }
     // A Warlord a datasheet must be, as Angron must, is VS Data's too (`warlord: 'required'`), so its toggle says so.
     return {
       ...built,
+      selection,
       choices: vsUnitChoices(definitions, built.vs.unit, roster),
       toggles: vsUnitToggles(definitions, built.vs.unit, roster),
     }
@@ -256,10 +284,10 @@ function vsSizesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string
 function vsRosterOf(
   loaded: LoadedCatalogue,
   definitions: VsDataDefinitions,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  list: { catalogueId: string; detachmentIds: readonly string[]; limit?: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
 ) {
-  const { faction, detachments } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
+  const { faction, ...listed } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
   const battleSize = definitions.all('battle-size').find((size) => size.data.points === list.limit)?.id
   // Where each unit sits in the VS roster; a unit VS Data does not know has no place, though it still counts in the list.
   const at = new Map<number, number>()
@@ -270,7 +298,7 @@ function vsRosterOf(
     at.set(position, read.length)
     read.push(unit.vs?.unit ?? { unit: id })
   })
-  const roster: VsRoster = { faction: faction ?? '', detachments, ...(battleSize ? { battleSize } : {}), units: read }
+  const roster: VsRoster = { faction: faction ?? '', ...listed, ...(battleSize ? { battleSize } : {}), units: read }
   return { roster, at }
 }
 
@@ -330,12 +358,40 @@ export function vsPickKeywords(
   return vsPickKeywordsFor(loaded, list, units)(position)
 }
 
-/** Reuses the VS Data roster when reading keywords for more than one pick. */
+/**
+ * Every keyword a VS pick's Detachments' rules give it in its list (`givenKeywordsOf`), as `vsPickKeywords` reads them:
+ * what a sheet drawn from its catalogue tree adds, each it lacks, to show the pick as VS Data fields it.
+ */
+export function vsPickGivenKeywords(
+  loaded: LoadedCatalogue,
+  list: { catalogueId: string; detachmentIds: readonly string[] },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+  position: number,
+): string[] | null {
+  return vsPickReadFor(loaded, list, units, givenKeywordsOf)(position)
+}
+
+/**
+ * Reuses the VS Data roster when reading keywords for more than one pick. Only the Detachments the list buys give a pick
+ * keywords (`boughtDetachmentIds`), as a catalogue pick's are read: a stale list may store one its book doesn't offer,
+ * which its legality still reports.
+ */
 export function vsPickKeywordsFor(
   loaded: LoadedCatalogue,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
 ): (position: number) => string[] | null {
+  return vsPickReadFor(loaded, stored, units, countedKeywordsOf)
+}
+
+/** One keyword `read` of each VS pick in a list under the Detachments it buys, reusing one VS Data roster. */
+function vsPickReadFor(
+  loaded: LoadedCatalogue,
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit?: number },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+  read: (definitions: VsDataDefinitions, roster: VsRoster, picked: VsRoster['units'][number]) => string[],
+): (position: number) => string[] | null {
+  const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }
   let definitions: VsDataDefinitions | null | undefined
   let roster: VsRoster | undefined
   return (position) => {
@@ -344,19 +400,57 @@ export function vsPickKeywordsFor(
     definitions ??= vsDefinitionsOf(loaded)
     if (!definitions?.get('unit', built.unit.unit)) return null
     roster ??= vsRosterOf(loaded, definitions, list, units).roster
-    return countedKeywordsOf(definitions, roster, built.unit).map(keywordName)
+    return read(definitions, roster, built.unit).map(keywordName)
   }
 }
 
 /**
  * What each VS pick in a list is shelved by: the release that built it, its unit there, and its own keywords in the
- * list, read in that release, as a pick kept in the rules version it was saved in is built and priced there.
+ * list, read in that release, as a pick kept in the rules version it was saved in is built and priced there. Its keywords
+ * are those the Detachments the list buys give it, as `vsPickKeywordsFor` reads them.
  */
 export function vsPickShelfReadFor(
   loaded: LoadedCatalogue,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
 ): (position: number) => { definitions: VsDataDefinitions; unit: string; keywords: string[] } | null {
+  const readAt = vsPickReleaseReadFor(loaded, stored, units)
+  return (position) => {
+    const read = readAt(position)
+    return (
+      read && { definitions: read.definitions, unit: read.picked.unit, keywords: keywordsOf(read.definitions, read.roster, read.picked) }
+    )
+  }
+}
+
+/**
+ * Each VS pick's keywords as it is fielded in the list, its models' among them (`countedKeywordsOf`), read in the release
+ * that built it, as `vsPickShelfReadFor` reads it: a pick kept in the rules version it was saved in reads its unit there.
+ */
+export function vsPickFieldedKeywordsFor(
+  loaded: LoadedCatalogue,
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+): (position: number) => string[] | null {
+  // A roster-level condition, as which model is the Warlord, reads every pick in the list, whichever release built it.
+  const readAt = vsPickReleaseReadFor(loaded, stored, units, { whole: true })
+  return (position) => {
+    const read = readAt(position)
+    return read && countedKeywordsOf(read.definitions, read.roster, read.picked).map(keywordName)
+  }
+}
+
+/**
+ * Each VS pick with the definitions and roster of the release that built it, one roster per release: of that release's
+ * picks alone, as `vsPickPrices` prices them, or of every pick in the list where `whole`.
+ */
+function vsPickReleaseReadFor(
+  loaded: LoadedCatalogue,
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+  { whole = false }: { whole?: boolean } = {},
+): (position: number) => { definitions: VsDataDefinitions; roster: VsRoster; picked: VsRoster['units'][number] } | null {
+  const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }
   const rosters = new Map<string, { definitions: VsDataDefinitions; roster: VsRoster } | null>()
   return (position) => {
     const built = units[position]?.vs
@@ -365,13 +459,12 @@ export function vsPickShelfReadFor(
     if (!rosters.has(version)) {
       const release = (built.rulesVersion && savedVersionOf(loaded, built.rulesVersion)) || loaded
       const definitions = vsDefinitionsOf(release)
-      // A pick read in another release is a roster of that release's picks alone, as `vsPickPrices` prices it.
-      const own = units.map((unit) => ((unit.vs?.rulesVersion ?? '') === version ? unit : { entryId: '' }))
+      const own = whole ? units : units.map((unit) => ((unit.vs?.rulesVersion ?? '') === version ? unit : { entryId: '' }))
       rosters.set(version, definitions ? { definitions, roster: vsRosterOf(release, definitions, list, own).roster } : null)
     }
     const read = rosters.get(version)
     if (!read?.definitions.get('unit', built.unit.unit)) return null
-    return { definitions: read.definitions, unit: built.unit.unit, keywords: keywordsOf(read.definitions, read.roster, built.unit) }
+    return { ...read, picked: built.unit }
   }
 }
 

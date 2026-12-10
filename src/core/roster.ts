@@ -13,6 +13,8 @@ import { withModelCount, withUnitChoice, withUnitSpread } from './unitSpread'
 import { type VsBuiltUnit, vsBuiltUnit } from './vsDataBuild'
 import type { VsDataDefinitions } from './vsDataConstruction'
 
+export const ROSTER_PICKS_MAX = 100
+
 /**
  * What a player picked, in the form a saved list keeps.
  */
@@ -515,6 +517,22 @@ function compositionRequest(
   return { key: path.join('/'), options: new Map(options) }
 }
 
+/**
+ * Whether a unit fields a saved choice's option where its key puts it, the key naming a path through the datasheet.
+ * The build files a saved choice under whatever path its key names, so a stale key is in the tree it made but not here.
+ * A lone upgrade's key already ends in the upgrade it saves. A model split across selections may carry it on any of them.
+ */
+export function fieldsSavedChoice(selection: Selection, key: string, optionId: string, index: CatalogueIndex) {
+  const steps = key.split('/')
+  const path = steps.at(-1) === optionId ? steps : [...steps, optionId]
+  let holder = index.definitions.get(selection.id)
+  for (const id of path) {
+    holder = holder && childrenOf(holder, index).find((child) => child.id === id)?.definition
+    if (!holder) return false
+  }
+  return allAt(selection, path).some((held) => (held.count ?? 1) > 0)
+}
+
 export function resolveUnitChoice(selection: Selection, key: string, optionId: string, index: CatalogueIndex) {
   const request = compositionRequest(selection, key, index)
   const replacement = request?.options.get(optionId)
@@ -601,20 +619,29 @@ function withModelComposition(
   explicit: ReadonlySet<string>,
   fit: (selection: Selection) => Selection,
   index: CatalogueIndex,
-  context?: ChoiceOptions,
+  context?: BuildContext,
 ): Selection {
   if (modelCountOf(selection, index) === models) return selection
   const scaled = withProportionalModels(selection, models, index)
   if (modelCountOf(scaled, index) === models) return scaled
-  const fitted = withOptionalModels(selection, models, index)
+  // Only a pick that saved neither choices nor spreads is resized afresh, growing its bodies first. One that saved choices
+  // is sized as it was when saved, with any spreads laid out after: a VS Data pick translated from saved choices, as
+  // Bullgryn with mauls, or Sword Brethren saved with an Upgrade beside their brothers' weapons, whose spreads hold no
+  // count for the brother with lightning claws they were saved with. Only one that saved spreads alone grows just the
+  // models those spreads hold.
+  const spreads = !explicit.size && Object.keys(context?.spreads ?? {}).length ? context?.spreads : undefined
+  const afresh = !explicit.size && !spreads
+  const fitted = withOptionalModels(selection, models, index, afresh, spreads)
   if (modelCountOf(fitted, index) === models) return fitted
   for (const choice of unitChoices(entryId, selection, index, context)) {
     if ((explicit.has(choice.key) && !isUnitCompositionChoice(choice)) || choice.room !== 1) continue
     const options = choice.bundlesModels ? nearestBundlesFirst(choice, index) : choice.options
     for (const option of options) {
+      // A saved pick takes no model it did not save, here as in `withOptionalModels`: its squad grows in its own resize.
+      if (unsavedModel(spreads, choice.key, option.id, index)) continue
       const candidate = fit(withChoice(selection, choice.key, option.id, index))
       if (modelCountOf(candidate, index) === models) return candidate
-      const completed = withOptionalModels(candidate, models, index)
+      const completed = withOptionalModels(candidate, models, index, afresh, spreads)
       if (modelCountOf(completed, index) === models) return completed
     }
   }
@@ -634,21 +661,46 @@ function withProportionalModels(selection: Selection, models: number, index: Cat
   return modelCountOf(scaled, index) === models ? scaled : selection
 }
 
-type ModelSlot = { path: string[]; definition: Definition; current: number; max: number }
+type ModelSlot = { path: string[]; definition: Definition; current: number; max: number; required: boolean }
 
-/** Fills bounded optional model slots when they are the exact remainder of a requested composition. */
-function withOptionalModels(selection: Selection, models: number, index: CatalogueIndex): Selection {
+/**
+ * Fills bounded model slots when they are the exact remainder of a requested composition.
+ *
+ * A squad grows its bodies here only when it is resized `afresh`. A saved pick leaves them to the squad's own resize once
+ * its choices and spreads are in place, and one with saved `spreads` grows only its groups' defaults and the models it
+ * saved. Grown here first, ten Intercessors saved with a grenade launcher
+ * filled with plain Intercessors and had no room left for it, and a Crisis team saved with a drone on one suit lost it.
+ * A model it did not save is never added, so a squad saved with its weapons alone takes no grenade launcher either.
+ */
+function withOptionalModels(
+  selection: Selection,
+  models: number,
+  index: CatalogueIndex,
+  afresh: boolean,
+  spreads?: Readonly<Record<string, Record<string, number>>>,
+): Selection {
   let remaining = models - modelCountOf(selection, index)
   if (remaining <= 0) return selection
 
-  // A squad grows by the model its group defaults to before it takes on another kind, because the MFM adjustment in
-  // `src/shared/unitPoints.ts` is measured against that default build.
-  const defaultFirst = (slot: ModelSlot) => {
+  // A squad grows by the model its group defaults to, then by the body its size is counted in, before it takes on a
+  // kind it may go without, because the MFM adjustment in `src/shared/unitPoints.ts` is measured against that default
+  // build. Four Reavers are three riders and their Champion, not two riders and a Blaster, and eleven Neophyte Hybrids
+  // carry another firearm, not the Cult Icon.
+  const growthOrder = (slot: ModelSlot) => {
     const parent = index.definitions.get(slot.path.at(-2) ?? '')
-    return parent && 'defaultSelectionEntryId' in parent && parent.defaultSelectionEntryId === slot.path.at(-1) ? 0 : 1
+    if (parent && 'defaultSelectionEntryId' in parent && parent.defaultSelectionEntryId === slot.path.at(-1)) return 0
+    return slot.required ? 1 : 2
   }
+  // A model offered on its own is its own choice, keyed by its path; one in a group is keyed by the group.
+  const asked = (slot: ModelSlot) => {
+    const id = slot.path.at(-1)!
+    return (spreads?.[slot.path.join('/')]?.[id] ?? spreads?.[slot.path.slice(0, -1).join('/')]?.[id] ?? 0) > 0
+  }
+  const slots = modelSlots(selection, afresh ? sizeOf(selection, index).path : [], index)
+    .filter((slot) => !spreads || growthOrder(slot) === 0 || asked(slot))
+    .toSorted((one, other) => growthOrder(one) - growthOrder(other))
   let result = selection
-  for (const slot of optionalModelSlots(selection, index).toSorted((one, other) => defaultFirst(one) - defaultFirst(other))) {
+  for (const slot of slots) {
     if (!remaining) break
     const parentPath = slot.path.slice(0, -1)
     const parent = index.definitions.get(parentPath.at(-1) ?? '')
@@ -658,14 +710,36 @@ function withOptionalModels(selection: Selection, models: number, index: Catalog
     const added = Math.min(remaining, slot.max - slot.current, room)
     if (added <= 0) continue
     const count = slot.current + added
-    const shallow = withCounts(result, [{ path: slot.path, count }])
-    result = updateSelection(shallow, slot.path, () => expand(slot.path.at(-1)!, slot.definition, index, MAX_DEPTH, count, new Set(), 1))
+    // A body the squad already fields keeps what it was given, as the squad's own resize keeps it.
+    if (slot.required) result = withModelCount(result, slot.path, count, index)
+    else {
+      const shallow = withCounts(result, [{ path: slot.path, count }])
+      result = updateSelection(shallow, slot.path, () => expand(slot.path.at(-1)!, slot.definition, index, MAX_DEPTH, count, new Set(), 1))
+    }
     remaining -= added
   }
   return remaining ? selection : result
 }
 
-function optionalModelSlots(selection: Selection, index: CatalogueIndex): ModelSlot[] {
+/** A model a saved pick's choice offers that the pick neither saved nor takes by default, so sizing must not add it. */
+function unsavedModel(
+  spreads: Readonly<Record<string, Record<string, number>>> | undefined,
+  key: string,
+  optionId: string,
+  index: CatalogueIndex,
+): boolean {
+  if (!spreads || (spreads[key]?.[optionId] ?? 0) > 0) return false
+  const option = index.definitions.get(optionId)
+  const group = index.definitions.get(key.split('/').at(-1) ?? '')
+  if (group && 'defaultSelectionEntryId' in group && group.defaultSelectionEntryId === optionId) return false
+  return option !== undefined && resolve(option, index).type === 'model'
+}
+
+/**
+ * The models a unit can field more of: those it may go without, and the body its size is counted in.
+ * Another model it must field, such as a second Nob, is the squad's companion and grows only with the squad.
+ */
+function modelSlots(selection: Selection, body: readonly string[], index: CatalogueIndex): ModelSlot[] {
   const found: ModelSlot[] = []
   const walk = (node: Selection, trail: string[], depth: number, seen: Set<string>) => {
     const definition = index.definitions.get(node.id)
@@ -681,9 +755,12 @@ function optionalModelSlots(selection: Selection, index: CatalogueIndex): ModelS
       const held = present.get(child.id)
       if (inner.type === 'model') {
         const min = requiredCount(child.definition, index)
-        const max = maximumCount(child.definition, index)
         const current = held?.count ?? 0
-        if (min === 0 && max !== null && max > current) found.push({ path: here, definition: child.definition, current, max })
+        const isBody = Boolean(held) && here.join('/') === body.join('/')
+        // A body often states only its minimum and leaves the maximum to its group, whose room then bounds it.
+        const max = maximumCount(child.definition, index) ?? (isBody && target.type === undefined ? maximumCount(definition, index) : null)
+        if ((min === 0 || isBody) && max !== null && max > current)
+          found.push({ path: here, definition: child.definition, current, max, required: min > 0 })
         continue
       }
       if (inner.type === undefined && !held) {
@@ -693,7 +770,7 @@ function optionalModelSlots(selection: Selection, index: CatalogueIndex): ModelS
           const min = requiredCount(model.definition, index)
           const max = maximumCount(model.definition, index)
           if (min === 0 && max !== null && max > 0) {
-            found.push({ path: [...here, model.id], definition: model.definition, current: 0, max })
+            found.push({ path: [...here, model.id], definition: model.definition, current: 0, max, required: false })
           }
         }
         continue

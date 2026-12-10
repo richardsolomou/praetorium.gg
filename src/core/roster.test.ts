@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildIndex, type Catalogue, type CatalogueFile, type SelectionEntry } from './catalogue'
 import { evaluate } from './evaluate'
 import { defaultSelection, withChoice } from './expand'
-import { buildUnit, resolveUnitChoice } from './roster'
+import { buildUnit, fieldsSavedChoice, resolveUnitChoice } from './roster'
 import { unitChoices } from './unitChoices'
 import { modelKindsOf } from './modelKinds'
 import { withUnitSpread } from './unitSpread'
@@ -2474,6 +2474,345 @@ describe('a squad grown past its minimum', () => {
   })
 })
 
+describe('a squad resized between its smallest and largest builds', () => {
+  const armed = (id: string, name: string, weapon: string, constraints: SelectionEntry['constraints']): SelectionEntry => ({
+    id,
+    name,
+    type: 'model',
+    constraints,
+    selectionEntries: [{ id: `${id}-weapon`, name: weapon, type: 'upgrade', constraints: mandatory(`${id}-weapon-min`) }],
+  })
+  const bounded = (id: string, min: number, max: number) => [
+    ...(min ? [{ id: `${id}-min`, type: 'min' as const, value: min, field: 'selections', scope: 'parent' }] : []),
+    { id: `${id}-max`, type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
+  ]
+  const leader = (id: string, weapon: string) => ({
+    id: `${id}-group`,
+    name: id,
+    selectionEntries: [armed(id, id, weapon, bounded(id, 1, 1))],
+  })
+  const carried = (unit: string, index: ReturnType<typeof indexOf>, models: number) => {
+    const built = buildUnit(unit, index, models)!
+    expect(evaluate([built.selection], index).errors).toEqual([])
+    return Object.fromEntries(wargearOf(built.selection, index).map((piece) => [piece.name, piece.count]))
+  }
+
+  // Reavers: two to five riders with no default, beside two kinds of rider with a special weapon the player may add.
+  it('grows the riders it must field rather than adding a special weapon', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'reavers',
+          name: 'Reavers',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'riders',
+              name: '2-5 Reavers',
+              constraints: bounded('riders', 2, 5),
+              selectionEntries: [
+                armed('rider', 'Reaver', 'Splinter rifle', bounded('rider', 2, 5)),
+                armed('blaster', 'Reaver with Blaster', 'Blaster', bounded('blaster', 0, 2)),
+                armed('lance', 'Reaver with Heat Lance', 'Heat lance', bounded('lance', 0, 2)),
+              ],
+            },
+            leader('champion', 'Champion rifle'),
+          ],
+        },
+      ],
+    })
+
+    for (const models of [4, 5, 6]) expect(carried('reavers', index, models)).toEqual({ 'Splinter rifle': models - 1, 'Champion rifle': 1 })
+  })
+
+  // The same riders stating only their minimum, so that the group alone caps them.
+  it('grows riders the group alone caps rather than adding a special weapon', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'reavers',
+          name: 'Reavers',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'riders',
+              name: '2-5 Reavers',
+              constraints: bounded('riders', 2, 5),
+              selectionEntries: [
+                armed('rider', 'Reaver', 'Splinter rifle', [
+                  { id: 'rider-min', type: 'min', value: 2, field: 'selections', scope: 'parent' },
+                ]),
+                armed('blaster', 'Reaver with Blaster', 'Blaster', bounded('blaster', 0, 2)),
+              ],
+            },
+            leader('champion', 'Champion rifle'),
+          ],
+        },
+      ],
+    })
+
+    for (const models of [4, 6]) expect(carried('reavers', index, models)).toEqual({ 'Splinter rifle': models - 1, 'Champion rifle': 1 })
+  })
+
+  // Neophyte Hybrids: the group defaults to a body it must field four of, listed beside an icon and heavy weapons.
+  it('grows the default body rather than adding an icon or a heavy weapon', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'neophytes',
+          name: 'Neophyte Hybrids',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'hybrids',
+              name: '9-19 Neophyte Hybrids',
+              defaultSelectionEntryId: 'firearm',
+              constraints: bounded('hybrids', 9, 19),
+              selectionEntries: [
+                armed('firearm', 'Neophyte Hybrid w/ Hybrid Firearm', 'Hybrid firearm', bounded('firearm', 4, 19)),
+                armed('icon', 'Neophyte Hybrid w/ Cult Icon', 'Cult Icon', bounded('icon', 0, 1)),
+                armed('heavy', 'Neophyte Hybrid w/ Heavy Weapon', 'Mining laser', bounded('heavy', 0, 4)),
+              ],
+            },
+            leader('neophyte-leader', 'Leader autopistol'),
+          ],
+        },
+      ],
+    })
+
+    for (const models of [11, 12, 15, 19, 20])
+      expect(carried('neophytes', index, models)).toEqual({ 'Hybrid firearm': models - 1, 'Leader autopistol': 1 })
+  })
+
+  // Squighog Boyz list their one-to-two Nobs first; a second Nob comes with the squad's size, not before its Boyz.
+  it('grows the squad before another model it must field', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'squighogs',
+          name: 'Squighog Boyz',
+          type: 'unit',
+          selectionEntryGroups: [
+            { id: 'nobs', name: '1-2 Nobs', selectionEntries: [armed('nob', 'Nob', 'Big choppa', bounded('nob', 1, 2))] },
+            { id: 'boyz', name: '3-6 Boyz', selectionEntries: [armed('boy', 'Boy', 'Stikka', bounded('boy', 3, 6))] },
+          ],
+        },
+      ],
+    })
+
+    expect(carried('squighogs', index, 5)).toEqual({ 'Big choppa': 1, Stikka: 4 })
+  })
+
+  // Intercessors saved at ten with a grenade launcher, and Bullgryn saved with mauls: the bodies grow around what the
+  // pick saved instead of filling the squad before its specialist and its weapons are laid out. A pick that saved only
+  // its weapons takes no specialist it never asked for.
+  it('keeps the specialist and the weapons a saved pick asked for, and adds none it did not', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'intercessors',
+          name: 'Intercessor Squad',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'squad',
+              name: 'Intercessors',
+              constraints: bounded('squad', 5, 10),
+              selectionEntries: [
+                armed('sergeant', 'Intercessor Sergeant', 'Sergeant pistol', bounded('sergeant', 1, 1)),
+                {
+                  id: 'trooper',
+                  name: 'Intercessor',
+                  type: 'model',
+                  constraints: bounded('trooper', 4, 9),
+                  selectionEntryGroups: [
+                    {
+                      id: 'arms',
+                      name: 'Weapon',
+                      defaultSelectionEntryId: 'rifle',
+                      constraints: bounded('arms', 1, 1),
+                      selectionEntries: [
+                        { id: 'rifle', name: 'Bolt rifle', type: 'upgrade' },
+                        { id: 'maul', name: 'Maul', type: 'upgrade' },
+                      ],
+                    },
+                  ],
+                },
+                armed('launcher', 'Intercessor w/ Grenade Launcher', 'Grenade launcher', bounded('launcher', 0, 2)),
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const saved = (spreads: Record<string, Record<string, number>>, models = 10) => {
+      const built = buildUnit('intercessors', index, models, undefined, { spreads })!
+      expect(evaluate([built.selection], index).errors).toEqual([])
+      return Object.fromEntries(wargearOf(built.selection, index).map((piece) => [piece.name, piece.count]))
+    }
+
+    expect(saved({ squad: { launcher: 1 } })).toEqual({ 'Sergeant pistol': 1, 'Bolt rifle': 8, 'Grenade launcher': 1 })
+    expect(saved({ squad: { launcher: 1 }, 'squad/trooper/arms': { rifle: 5, maul: 3 } })).toEqual({
+      'Sergeant pistol': 1,
+      'Bolt rifle': 5,
+      Maul: 3,
+      'Grenade launcher': 1,
+    })
+    expect(saved({ 'squad/trooper/arms': { rifle: 4, maul: 0 } }, 6)).toEqual({ 'Sergeant pistol': 1, 'Bolt rifle': 5 })
+  })
+
+  // The same, with the specialist in a group of its own that holds one: a choice offering only him is no way to size it.
+  it('adds no specialist from a choice of his own that a saved pick did not ask for', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'squad',
+          name: 'Squad',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'troopers',
+              name: '5-10 Troopers',
+              constraints: bounded('troopers', 5, 10),
+              selectionEntries: [
+                {
+                  id: 'trooper',
+                  name: 'Trooper',
+                  type: 'model',
+                  constraints: bounded('trooper', 5, 10),
+                  selectionEntryGroups: [
+                    {
+                      id: 'arms',
+                      name: 'Weapon',
+                      defaultSelectionEntryId: 'rifle',
+                      constraints: bounded('arms', 1, 1),
+                      selectionEntries: [
+                        { id: 'rifle', name: 'Rifle', type: 'upgrade' },
+                        { id: 'flamer', name: 'Flamer', type: 'upgrade' },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              id: 'special',
+              name: 'Gunner',
+              constraints: bounded('special', 0, 1),
+              selectionEntries: [armed('gunner', 'Gunner', 'Heavy gun', bounded('gunner', 0, 1))],
+            },
+          ],
+        },
+      ],
+    })
+    const built = buildUnit('squad', index, 6, undefined, { spreads: { 'troopers/trooper/arms': { rifle: 4, flamer: 1 } } })!
+
+    expect(evaluate([built.selection], index).errors).toEqual([])
+    expect(Object.fromEntries(wargearOf(built.selection, index).map((piece) => [piece.name, piece.count]))).toEqual({ Rifle: 5, Flamer: 1 })
+  })
+
+  // A pick that saved its choices alone, as a VS Data pick translated from its loadout does, is sized around them as it
+  // was when saved; only a pick that saved nothing grows its plain bodies first.
+  const chosen = (
+    unit: string,
+    index: ReturnType<typeof indexOf>,
+    models: number,
+    choices?: Record<string, string>,
+    spreads?: Record<string, Record<string, number>>,
+  ) => {
+    const built = buildUnit(unit, index, models, choices, spreads && { spreads })!
+    expect(evaluate([built.selection], index).errors).toEqual([])
+    return Object.fromEntries(wargearOf(built.selection, index).map((piece) => [piece.name, piece.count]))
+  }
+  const weapons = (id: string, kept: string, other: string) => ({
+    id,
+    name: 'Weapon',
+    defaultSelectionEntryId: kept,
+    constraints: bounded(id, 1, 1),
+    selectionEntries: [
+      { id: kept, name: kept, type: 'upgrade' as const },
+      { id: other, name: other, type: 'upgrade' as const },
+    ],
+  })
+
+  // Bullgryn: two to five bodies only their group caps, saved with mauls.
+  it('keeps the weapon a pick chose for the bodies it grows', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'bullgryns',
+          name: 'Bullgryn Squad',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'bodies',
+              name: '2-5 Bullgryns',
+              defaultSelectionEntryId: 'bullgryn',
+              constraints: bounded('bodies', 2, 5),
+              selectionEntries: [
+                { id: 'bullgryn', name: 'Bullgryn', type: 'model', selectionEntryGroups: [weapons('arms', 'Gauntlet', 'Maul')] },
+              ],
+            },
+            leader('bone-ead', 'Leader gauntlet'),
+          ],
+        },
+      ],
+    })
+
+    for (const models of [4, 6])
+      expect(chosen('bullgryns', index, models, { 'bodies/bullgryn/arms': 'Maul' })).toEqual({ Maul: models - 1, 'Leader gauntlet': 1 })
+  })
+
+  // Sword Brethren: four to ten brothers beside up to two with lightning claws, saved with power weapons, or with an
+  // Upgrade and their brothers' weapons, whose spreads hold no count for the brother with claws.
+  it('keeps the specialist a pick that saved choices was sized with', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'brethren',
+          name: 'Sword Brethren',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'brothers',
+              name: 'Sword Brethren',
+              constraints: bounded('brothers', 4, 10),
+              selectionEntries: [
+                {
+                  id: 'brother',
+                  name: 'Sword Brother',
+                  type: 'model',
+                  constraints: bounded('brother', 4, 10),
+                  selectionEntryGroups: [weapons('melee', 'Chainsword', 'Power weapon')],
+                },
+                armed('claws', 'Sword Brother w/ Lightning Claws', 'Lightning claws', [
+                  { id: 'claws-max', type: 'max', value: 2, field: 'selections', scope: 'parent' },
+                ]),
+              ],
+            },
+            {
+              id: 'upgrades',
+              name: 'Upgrades',
+              constraints: bounded('upgrades', 0, 1),
+              selectionEntries: [{ id: 'Heirloom', name: 'Heirloom', type: 'upgrade' }],
+            },
+          ],
+        },
+      ],
+    })
+    const weaponsSaved = { 'brothers/brother/melee': { Chainsword: 4, 'Power weapon': 0 } }
+
+    expect(chosen('brethren', index, 5, { 'brothers/brother/melee': 'Power weapon' })).toEqual({ 'Power weapon': 4, 'Lightning claws': 1 })
+    expect(chosen('brethren', index, 5, { upgrades: 'Heirloom' }, weaponsSaved)).toEqual({
+      Chainsword: 4,
+      'Lightning claws': 1,
+      Heirloom: 1,
+    })
+    expect(chosen('brethren', index, 5)).toEqual({ Chainsword: 5 })
+    expect(chosen('brethren', index, 5, undefined, weaponsSaved)).toEqual({ Chainsword: 5 })
+  })
+})
+
 describe('a specialist that lowers its squadmates’ minimum', () => {
   // An Intercessor with a grenade launcher stands in for one of the four Intercessors a
   // five-model squad must field: the data lowers their minimum once one is taken.
@@ -3590,4 +3929,58 @@ describe('a weapon spread on a squad grown to the size asked for', () => {
     })
     expect(counts(built)).toEqual({ Fists: 6, Cannon: 5, Melta: 1 })
   })
+})
+
+describe('a saved choice the unit still fields', () => {
+  const index = indexOf({
+    sharedSelectionEntries: [
+      {
+        id: 'squad',
+        name: 'Squad',
+        type: 'unit',
+        selectionEntries: [
+          {
+            id: 'veteran',
+            name: 'Veteran',
+            type: 'model',
+            selectionEntryGroups: [
+              {
+                id: 'pistol',
+                name: 'Pistol',
+                selectionEntries: [
+                  { id: 'laspistol', name: 'Laspistol', type: 'upgrade' },
+                  { id: 'bolt-pistol', name: 'Bolt pistol', type: 'upgrade' },
+                ],
+              },
+            ],
+          },
+          { id: 'banner', name: 'Banner', type: 'upgrade' },
+        ],
+      },
+    ],
+  })
+  const squad = {
+    id: 'squad',
+    selections: [
+      { id: 'veteran', count: 2, selections: [{ id: 'pistol', selections: [{ id: 'bolt-pistol', count: 2 }] }] },
+      { id: 'veteran', count: 1, selections: [{ id: 'pistol', selections: [{ id: 'laspistol', count: 1 }] }] },
+      { id: 'banner', count: 1 },
+    ],
+  }
+
+  it('finds an option only a later model of a split carries', () =>
+    expect(fieldsSavedChoice(squad, 'veteran/pistol', 'laspistol', index)).toBe(true))
+
+  it('reads a lone upgrade whose key ends in the upgrade itself', () =>
+    expect(fieldsSavedChoice(squad, 'banner', 'banner', index)).toBe(true))
+
+  it('refuses an option filed under a key the datasheet does not hold', () =>
+    expect(
+      fieldsSavedChoice(
+        { ...squad, selections: [...squad.selections, { id: 'pistol', selections: [{ id: 'laspistol' }] }] },
+        'pistol',
+        'laspistol',
+        index,
+      ),
+    ).toBe(false))
 })

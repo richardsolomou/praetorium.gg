@@ -3,7 +3,7 @@ import rawRetired from '../../catalogue/retired-ids.json' with { type: 'json' }
 import rawMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
 import type { RosterPick } from './roster'
 import { catalogueEditionId, editionCatalogueId, editionFamilyId, picksForCatalogueEdition } from './catalogueEdition'
-import { foldedEditionIds, migratedEditionId, migratedEditionPick, onFoldedEdition } from './editionMigrations'
+import { migratedEditionId, migratedEditionPick, onFoldedEdition } from './editionMigrations'
 
 const replacementSchema = z.object({ id: z.string() })
 /**
@@ -45,6 +45,9 @@ const migrations = Object.values(
 const migrationDatasheets = migrations.map((migration) => new Map(Object.entries(migration.datasheets)))
 const migrationCatalogues = migrations.map((migration) => new Map(Object.entries(migration.catalogues)))
 const migrationDetachments = migrations.map((migration) => new Map(Object.entries(migration.detachments)))
+
+/** Every saved datasheet ID a roster migration reads as another datasheet. */
+export const migratedDatasheetIds: ReadonlySet<string> = new Set(migrations.flatMap((migration) => Object.keys(migration.datasheets)))
 
 /**
  * Every saved ID one of the maps reads as something else: a book, detachment or datasheet, a saved option, or
@@ -120,24 +123,6 @@ export const currentDetachmentId = (id: string, catalogueId = '') =>
   catalogueEditionId(catalogueId)
     ? id
     : migrationDetachments.reduce((current, map) => map.get(current)?.id ?? current, detachments.get(id)?.id ?? id)
-/** These IDs, every retired one `currentCatalogueId` replaces with one of them, and those a fold reads as them. */
-export function savedCatalogueIds(current: readonly string[]) {
-  const wanted = new Set(current)
-  const saved = new Set(current)
-  for (const id of [...catalogues.keys(), ...migrationCatalogues.flatMap((map) => [...map.keys()])])
-    if (wanted.has(currentCatalogueId(id))) saved.add(id)
-  for (const id of [...saved].flatMap((book) => foldedEditionIds(book))) saved.add(id)
-  return [...saved]
-}
-
-/** Every saved detachment ID that `currentRosterIds` can read as one of these, the IDs themselves included. */
-export function savedDetachmentIds(current: readonly string[]) {
-  const wanted = new Set(current)
-  const saved = new Set(current)
-  for (const id of [...detachments.keys(), ...migrationDetachments.flatMap((map) => [...map.keys()])])
-    if (wanted.has(currentDetachmentId(id))) saved.add(id)
-  return [...saved]
-}
 export const currentEntryId = (id: string, catalogueId = '') =>
   catalogueEditionId(catalogueId)
     ? id
@@ -197,6 +182,26 @@ function mappedPick(pick: RosterPick, sheets: typeof datasheets): RosterPick {
   }
 }
 
+/**
+ * Whether the maps still move an ID a stored roster holds: one `scripts/rewriteRosterIds.ts` has not reached since a release
+ * changed them. It reads as stored, so its book may no longer name a unit it holds.
+ */
+export function holdsMovedIds(roster: {
+  catalogueId: string
+  detachmentIds: readonly string[]
+  borrowedDetachmentId?: string | null
+  picks: readonly RosterPick[]
+}) {
+  const ids = (read: typeof roster) =>
+    JSON.stringify([
+      read.catalogueId,
+      read.detachmentIds,
+      read.borrowedDetachmentId ?? null,
+      read.picks.map((pick) => [pick.catalogueId ?? null, pick.entryId, pick.choices ?? null, pick.spreads ?? null, pick.toggles ?? null]),
+    ])
+  return ids(currentRosterIds(roster)) !== ids(roster)
+}
+
 /** A saved list read against current IDs: a list on a folded rules version reads on the version it folded into. */
 export function currentRosterIds<
   T extends {
@@ -225,6 +230,17 @@ type RosterIds = Parameters<typeof currentRosterIds>[0]
  */
 export const sentRosterIds = <T extends RosterIds>(roster: T): T =>
   onFoldedEdition(roster.catalogueId) ? roster : currentRosterIds(roster)
+
+/**
+ * A battle army's book and stored Detachment selections under current IDs, the one read every reader of its Stratagem
+ * pool takes before it picks a catalogue and matches records: the browser's request, the offline read, MCP `sidePool`
+ * and the retirement freezer. A plain ID moves through the retired-ID maps; one qualified by its rules version is that
+ * version's own and stays. An edition fold never moves a Detachment ID, so the freezer's history read agrees on them.
+ */
+export function currentBattleDetachmentIds(built: { catalogueId: string; detachmentIds?: readonly string[] }) {
+  const { catalogueId, detachmentIds } = idsWithinRulesVersion({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [] })
+  return { catalogueId, detachmentIds: [...detachmentIds] }
+}
 
 function idsWithinRulesVersion<T extends RosterIds>(roster: T): T {
   return {

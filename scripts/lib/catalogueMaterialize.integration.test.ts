@@ -169,7 +169,13 @@ it('preserves the previous catalogue when the terrain no longer matches its pin'
   const config = sources()
   config.battlemaster.revision = '0'.repeat(64)
 
-  await expect(materializeCatalogue(directory, config, { patchesDirectory: path.join(root, 'patches') })).rejects.toThrow('pinned revision')
+  // Battlemaster's live catalogue is no longer the pin, and its published copy isn't either.
+  const pinnedBattlemaster = async () =>
+    new Map([['catalog.json', new TextEncoder().encode(JSON.stringify({ catalogKey, layouts: [{ id, owner, layoutKey: 'layout-key' }] }))]])
+
+  await expect(
+    materializeCatalogue(directory, config, { patchesDirectory: path.join(root, 'patches'), pinnedBattlemaster }),
+  ).rejects.toThrow('pinned Battlemaster copy does not match the pinned revision')
   expect(fs.readdirSync(directory)).toEqual(['previous.json'])
 })
 

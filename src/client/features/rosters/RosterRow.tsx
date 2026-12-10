@@ -6,7 +6,6 @@ import {
   ClipboardCheck,
   Copy,
   EllipsisVertical,
-  FolderInput,
   GitBranchPlus,
   HandHelping,
   Lock,
@@ -14,6 +13,7 @@ import {
   Pencil,
   Share2,
   Swords,
+  Tags,
   Trash2,
   Unlink,
 } from 'lucide-react'
@@ -30,11 +30,13 @@ import {
   type RosterSummaryFaction,
   type RosterUpdates,
   RosterVariantSummary,
+  ROSTER_CARD,
+  rosterCardStyle,
   rosterTitle,
 } from './RosterSummary'
 import { MenuSection } from '../../components/Menu'
 import { createRowMenus, type RowMenuParts } from '../../components/RowMenus'
-import { ROSTER_DRAG_TYPE, VARIANT_DRAG_TYPE } from './RosterFolders'
+import { VARIANT_DRAG_TYPE } from './useVariantDetach'
 
 export type RosterRowLayout = 'card' | 'base' | 'variant'
 
@@ -43,14 +45,14 @@ type RosterRowSelection = { checked: boolean; disabled: boolean; onCheckedChange
 
 /** A list on its own is a card; a base shares its card with its variants, which are the slim rows beneath it. */
 export const rosterRowFrame: Record<RosterRowLayout, string> = {
-  card: 'hover:bg-raised',
+  card: '',
   base: 'hover:bg-raised',
   variant: 'border-t border-edge py-1.5 pl-3 hover:bg-raised',
 }
 
-/** The library rules its lists apart with hairlines, so a row is only its hover; a variant hangs off its base's line. */
+/** The library sets its lists apart as cards, so a grouped row is only its hover; a variant hangs off its base's line. */
 const libraryRowFrame: Record<RosterRowLayout, string> = {
-  card: 'py-1.5 hover:bg-raised',
+  card: 'py-1.5',
   base: 'py-1.5 hover:bg-raised',
   variant: 'py-0.5 hover:bg-raised',
 }
@@ -92,11 +94,10 @@ export function RosterRow({
   showVisibility = true,
   onNeedsAccount,
   selection,
-  onMove,
-  dragId,
+  onEditTags,
   variantOf,
   variantHeading,
-  folder,
+  tags,
 }: {
   roster: SavedRoster
   layout?: RosterRowLayout
@@ -125,16 +126,14 @@ export function RosterRow({
   /** A visitor's list on this device, whose account-only actions ask them to sign up instead. */
   onNeedsAccount?: (reason: AccountReason) => void
   selection?: RosterRowSelection
-  /** Files the list, with its variants, in a folder; absent for a visitor's list on this device. */
-  onMove?: () => void
-  /** The roster a drag files: the list itself, or the base its variants follow. */
-  dragId?: string
+  /** Tags the list, with its variants, in a picker beside the row; absent for a visitor's list on this device. */
+  onEditTags?: () => void
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
   variantOf?: string
   /** A variant row's name as the Variants panel gives it: "Variant 2", or the list's own name once renamed. */
   variantHeading?: string
-  /** The folder the list is in, while the library shows more than that folder. */
-  folder?: string
+  /** The names of the list's tags. */
+  tags?: readonly string[]
 }) {
   const title = rosterTitle(roster, faction, label)
   const items: RosterActionRow = {
@@ -149,7 +148,7 @@ export function RosterRow({
     onGrade,
     onDelete,
     onNeedsAccount,
-    onMove,
+    onEditTags,
     legal: points != null && !pointsLoading && !problem,
   }
 
@@ -161,7 +160,13 @@ export function RosterRow({
           data-roster={title}
           data-variant={layout === 'variant' || undefined}
           data-selected={selection?.checked || undefined}
-          className={`relative flex items-center gap-1 px-1 ${libraryRowFrame[layout]} data-selected:bg-raised`}
+          // A list on its own is a card; a base and its variants share the card their group draws.
+          className={
+            layout === 'card'
+              ? `relative flex items-center gap-1 overflow-hidden px-1 ${libraryRowFrame[layout]} ${ROSTER_CARD}`
+              : `relative flex items-center gap-1 px-1 ${libraryRowFrame[layout]} data-selected:bg-raised`
+          }
+          style={layout === 'card' ? rosterCardStyle(faction) : undefined}
         />
       }
     >
@@ -169,12 +174,10 @@ export function RosterRow({
         to="/rosters/$id"
         params={{ id: roster.id }}
         className="flex min-w-0 flex-1 flex-wrap items-center gap-2 p-1"
-        // The card's link is what a pointer grabs, so it carries the roster to a folder.
+        // The link is what a pointer grabs, so a variant's carries it out of its card to stand on its own.
         onDragStart={(event) => {
-          if (!dragId || selection) return
-          // A variant on its own leaves its base behind; anything else carries its whole set.
-          if (variantOf) event.dataTransfer.setData(VARIANT_DRAG_TYPE, JSON.stringify({ id: roster.id, baseId: variantOf }))
-          else event.dataTransfer.setData(ROSTER_DRAG_TYPE, dragId)
+          if (!variantOf || selection) return
+          event.dataTransfer.setData(VARIANT_DRAG_TYPE, JSON.stringify({ id: roster.id, baseId: variantOf }))
           event.dataTransfer.effectAllowed = 'copyMove'
         }}
       >
@@ -204,7 +207,7 @@ export function RosterRow({
             problem={problem}
             differences={differences}
             updates={updates}
-            folder={folder}
+            tags={tags}
           />
         )}
       </Link>
@@ -248,7 +251,7 @@ function RosterActionItems({
   onGrade,
   onDelete,
   onNeedsAccount,
-  onMove,
+  onEditTags,
   legal,
 }: {
   Item: RowMenuParts['Item']
@@ -265,7 +268,7 @@ function RosterActionItems({
   onGrade: () => void
   onDelete: () => void
   onNeedsAccount?: (reason: AccountReason) => void
-  onMove?: () => void
+  onEditTags?: () => void
   /** Priced and fieldable under the current army data, so ready to take to the table. */
   legal: boolean
 }) {
@@ -286,9 +289,9 @@ function RosterActionItems({
         <Item disabled={roster.locked} onClick={onEdit}>
           <Pencil /> Edit roster setup
         </Item>
-        {onMove ? (
-          <Item onClick={onMove}>
-            <FolderInput /> Move to folder…
+        {onEditTags ? (
+          <Item onClick={onEditTags}>
+            <Tags /> Tags…
           </Item>
         ) : null}
         <Item

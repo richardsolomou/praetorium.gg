@@ -18,6 +18,7 @@ import { type Definition, type VsDataDefinitions, vsDataConstructionSchema, vsDa
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { idsIn } from '../src/shared/vsDataPoints'
 import {
+  builtAsVsPicks,
   type ChoiceParityResult,
   fitSections,
   headlineIn,
@@ -125,44 +126,94 @@ if (!current?.base) throw new Error(`${directory} keeps no VS Data release for i
 const takenUnits = (release: Release) =>
   release.definitions.all('unit').filter((unit) => !release.definitions.unavailable.has(unit.id) && unit.data.perRoster !== 0)
 const unitName = (unit: Definition<'unit'>) => (unit.data.legends ? `${unit.name} (Legends)` : unit.name)
+/** Whether matched-play lists may take the datasheet: VS Data flags neither Warhammer Legends nor a Crucible copy on it. */
+const inMatchedPlay = (unit: Definition<'unit'>) => !unit.data.legends && !unit.data.crucible
+/** The datasheets a matched-play list may take, by ID: a compared ID the release does not define is none of them. */
+const matchedPlayIds = (release: Release) =>
+  new Set(
+    takenUnits(release)
+      .filter(inMatchedPlay)
+      .map((unit) => unit.id),
+  )
 const factionName = (release: Release, faction: string) => release.definitions.get('faction', faction)?.name ?? faction
 const hasEffects = (release: Release, id: string) => Object.keys(release.effects[`ability:${id}`] ?? {}).length > 0
 /** The kinds of effect block a rule's VS Data record carries, `references` being links to other records rather than an effect. */
 const effectKinds = (release: Release, id: string) =>
   Object.keys(release.effects[`ability:${id}`] ?? {}).filter((kind) => kind !== 'references')
+/** The kinds of effect block a rule's VS Data record leaves `{ unresolved }`, which a reader by its ID has nothing to act on. */
+const unresolvedKinds = (release: Release, id: string) =>
+  Object.entries(release.effects[`ability:${id}`] ?? {}).flatMap(([kind, block]) =>
+    block && typeof block === 'object' && 'unresolved' in block ? [kind] : [],
+  )
 /**
  * The kinds of effect block players get from a Detachment's own `rules`, read by each rule's VS Data ID rather than its card's
  * text joined to facts: `weaponAbilities` by `weaponAbilitiesFromDetachments`, `combat` by `rosterCombatRules`,
- * `reminder` by `detachmentReference` and `invulnerableSave` by `invulnerableSavesWithDetachments`. A PR that moves another
- * kind adds it here.
+ * `reminder` by `detachmentReference`, `invulnerableSave` by `invulnerableSavesWithDetachments`, `reserves` by
+ * `calculateRoster`'s Strategic Reserves exemptions, `armyFaction` by `outsideArmyFaction`, which `vsDetachmentRules`
+ * and `rosterCombatRules` leave a rule out by, `options` by `battleChoiceAllowancesFor`, which matches the group a rule
+ * offers to the allowances that widen its battle choice, `movement` by `measureRosterUnits`, which grades the
+ * keyword-scoped moves `scopedMovementTools` reads, and `grants`: abilities by `abilitiesFromDetachments`, the units
+ * the player picks as the battle begins by `calculateRoster`, and keywords by `detachmentKeywordsOf`, and `cpGain` in
+ * its event form by `detachmentEventCpGains`, which freezes it with a fielded list for its side to claim by the rule's
+ * name; a gain at a fixed moment has no holder there, so `detachmentKinds` names that form apart and it stays unread. A PR that moves
+ * another kind adds it here.
  */
-const DETACHMENT_KINDS_READ_BY_ID = new Set(['weaponAbilities', 'combat', 'reminder', 'invulnerableSave'])
-
-/** Every datasheet VS Data defines and offers, done once the builder adds it as a VS pick, else why the parity tool keeps it back. */
-function datasheets(release: Release): Item[] {
-  const verdicts = new Map(release.choice?.units.map((verdict) => [verdict.unit, verdict]))
-  const built = new Set(native[release.id] ?? [])
-  return takenUnits(release).map((unit) => {
-    const verdict = verdicts.get(unit.id)
-    const reason = !release.choice
-      ? undefined
-      : !verdict
-        ? 'no catalogue datasheet stands for it'
-        : verdict.held
-          ? `held back: ${verdict.held}`
-          : (reasonOf(verdict.differences) ??
-            (unit.data.legends ? 'Warhammer Legends, not built as a VS pick yet' : 'not offered in matched play'))
-    return { name: unitName(unit), done: built.has(unit.id), reason }
+const DETACHMENT_KINDS_READ_BY_ID = new Set([
+  'weaponAbilities',
+  'combat',
+  'reminder',
+  'invulnerableSave',
+  'reserves',
+  'armyFaction',
+  'options',
+  'movement',
+  'grants',
+  'cpGain',
+])
+/** The kinds a Detachment rule's record carries, its `cpGain` at a fixed moment named apart, since only the event form is read. */
+const detachmentKinds = (release: Release, id: string) =>
+  effectKinds(release, id).map((kind) => {
+    const block = release.effects[`ability:${id}`]?.[kind]
+    return kind === 'cpGain' && block && typeof block === 'object' && 'timing' in block ? 'cpGain (at a fixed moment)' : kind
   })
+
+/**
+ * Every datasheet VS Data defines and offers, or only those `only` keeps, done once the builder adds it as a VS pick, else why
+ * the parity tool keeps it back. One that agrees on every check is kept back for being a Warhammer Legends or Crucible one
+ * the picker doesn't offer, which `vsDataChoiceParity.ts --write` leaves to the catalogue, or else is waiting for that run
+ * to promote it.
+ */
+function datasheets(release: Release, only: (unit: Definition<'unit'>) => boolean = () => true): Item[] {
+  const verdicts = new Map(release.choice?.units.map((verdict) => [verdict.unit, verdict]))
+  const built = builtAsVsPicks(native[release.id], release.choice)
+  return takenUnits(release)
+    .filter(only)
+    .map((unit) => {
+      const verdict = verdicts.get(unit.id)
+      const reason = !release.choice
+        ? undefined
+        : !verdict
+          ? 'no catalogue datasheet stands for it'
+          : verdict.held
+            ? `held back: ${verdict.held}`
+            : (reasonOf(verdict.differences) ??
+              (unit.data.legends
+                ? 'Warhammer Legends, not offered by the picker'
+                : unit.data.crucible
+                  ? 'Crucible, not offered by the picker'
+                  : 'agrees on every check, not promoted to a VS pick yet'))
+      return { name: unitName(unit), done: built.has(unit.id), reason }
+    })
 }
 
-/** The compared datasheets that agree on one of the parity tool's checks. */
-function agreeing(release: Release, check: string): Item[] | null {
+/** The compared datasheets, or only those whose IDs `only` holds, that agree on one of the parity tool's checks. */
+function agreeing(release: Release, check: string, only?: ReadonlySet<string>): Item[] | null {
   if (!release.choice) return null
-  return release.choice.units.map((verdict) => {
+  return release.choice.units.flatMap((verdict) => {
+    if (only && !only.has(verdict.unit)) return []
     const unit = release.definitions.get('unit', verdict.unit)
     const details = verdict.differences[check]
-    return { name: unit ? unitName(unit) : verdict.unit, done: !details, reason: details && reasonOf({ [check]: details }) }
+    return [{ name: unit ? unitName(unit) : verdict.unit, done: !details, reason: details && reasonOf({ [check]: details }) }]
   })
 }
 
@@ -184,15 +235,17 @@ function detachments(release: Release): Item[] {
 /**
  * Detachments whose rules reach players through VS Data: each rule carries effect blocks, and every kind of them is read by
  * the rule's own ID through the Detachment's `rules`, not by its card's text with the catalogue's reading to fall back on.
+ * A block VS Data leaves `{ unresolved }` states nothing for that reader, so its Detachment is not reached yet.
  */
 function detachmentsReached(release: Release): Item[] {
   const read = new Set(idsIn(detachmentIds, release.base ? null : release.id).values())
   return release.definitions.all('detachment').map((detachment) => {
     const rules = (detachment.data as { rules?: string[] }).rules ?? []
     const empty = rules.filter((rule) => !effectKinds(release, rule).length)
-    const unread = [...new Set(rules.flatMap((rule) => effectKinds(release, rule)))].filter(
+    const unread = [...new Set(rules.flatMap((rule) => detachmentKinds(release, rule)))].filter(
       (kind) => !DETACHMENT_KINDS_READ_BY_ID.has(kind),
     )
+    const unresolved = [...new Set(rules.flatMap((rule) => unresolvedKinds(release, rule)))]
     const reason = !read.has(detachment.id)
       ? 'no catalogue Detachment reads it yet'
       : !rules.length
@@ -201,7 +254,9 @@ function detachmentsReached(release: Release): Item[] {
           ? `no VS Data effect blocks for ${empty.join(', ')}`
           : unread.length
             ? `its ${unread.toSorted().join(', ')} still read from card text`
-            : undefined
+            : unresolved.length
+              ? `VS Data leaves its ${unresolved.toSorted().join(', ')} unresolved`
+              : undefined
     return { name: detachment.name, done: !reason, reason }
   })
 }
@@ -263,8 +318,17 @@ const transports = (release: Release): Row | null =>
 const corpus = values.corpus ? corpusSchema.parse(readJson(values.corpus)) : null
 const measures: { kind: string; of: (release: Release) => Row | null }[] = [
   { kind: 'Datasheets built as VS picks', of: (release) => rowOf('', datasheets(release)) },
+  { kind: 'Matched-play datasheets built as VS picks', of: (release) => rowOf('', datasheets(release, inMatchedPlay)) },
   { kind: 'Datasheets whose sheet matches', of: (release) => nullableRow(agreeing(release, 'datasheet')) },
+  {
+    kind: 'Matched-play datasheets whose sheet matches',
+    of: (release) => nullableRow(agreeing(release, 'datasheet', matchedPlayIds(release))),
+  },
   { kind: 'Datasheets the simulator fights alike', of: (release) => nullableRow(agreeing(release, 'simulator')) },
+  {
+    kind: 'Matched-play datasheets the simulator fights alike',
+    of: (release) => nullableRow(agreeing(release, 'simulator', matchedPlayIds(release))),
+  },
   { kind: 'Detachments whose rules VS Data types', of: (release) => rowOf('', detachments(release)) },
   { kind: 'Detachments whose rules reach players through VS Data', of: (release) => rowOf('', detachmentsReached(release)) },
   { kind: 'Enhancements priced and checked by VS Data', of: (release) => rowOf('', enhancements(release)) },
@@ -363,6 +427,7 @@ const vsBody = fitSections(
     `How much of list building reads VS Data alone, toward #2007. Each row is measured from the parity tools on each rules version that keeps a VS Data release; the checklists below are ${current.name}.`,
     headlineMarker(vsHeadline),
     table,
+    'Matched-play datasheets: those a matched-play list may take, leaving out the Warhammer Legends and Crucible datasheets VS Data flags. The datasheet rows above them count both, each unit once whether the picker offers it by a catalogue datasheet or by a unit only VS Data defines.',
     'Attachment pairs settled: a pair the catalogue alone and VS Data agree on, one only VS Data admits by its own reading, one VS Data admits only in some armies (the builder checks every condition it keeps), or one VS Data drops that is a ruled correction (`scripts/attachmentRulings.json`). What is left is work: hosts the catalogue reader misses, hosts with no VS Data unit, and drops not yet ruled. Attachment pairs that agree with the legacy catalogue: a pair the catalogue alone and VS Data agree on.',
     corpus ? '' : 'The tournament-list row is measured only on a local run, as the list corpus is not public.',
     footer,

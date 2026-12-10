@@ -49,7 +49,8 @@ type BattleReportReferences = {
 }
 
 export function battleReport(
-  players: readonly { id: PlayerId; name: string }[],
+  /** Each seat, `automated` where its creator plays it, which the fold reads as the live battle does. */
+  players: readonly { id: PlayerId; name: string; automated?: boolean }[],
   log: readonly LoggedCommand[],
   playerIds: readonly PlayerId[] = players.map((player) => player.id),
   playerSides?: readonly number[],
@@ -57,7 +58,11 @@ export function battleReport(
 ): ReportEntry[] {
   const named = new Map(players.map((player) => [player.id, player.name]))
   const deployments = new Map(references?.deployments.map((deployment) => [deployment.id, deployment.name]))
-  const state = emptyBattle(playerIds, playerSides)
+  const state = emptyBattle(
+    playerIds,
+    playerSides,
+    players.filter((player) => player.automated).map((player) => player.id),
+  )
   const entries: ReportEntry[] = []
   const elapsed = advanceTimes(playerIds, log, playerSides)
   let returned: { entry: ReportEntry; targetId: PlayerId; by: PlayerId } | null = null
@@ -201,7 +206,8 @@ function describe(
     case 'begin-battle': {
       const first = named.get(command.firstPlayerId) ?? 'someone'
       if (after.settings.manual) return `The battle begins, ${first} taking the first turn`
-      return `The battle begins, ${named.get(after.attackerId ?? command.firstPlayerId) ?? 'someone'} attacking and ${first} taking the first turn; both sides gain 1 CP`
+      if (!after.attackerId) return `The battle begins, ${first} taking the first turn; both sides gain 1 CP`
+      return `The battle begins, ${named.get(after.attackerId) ?? 'someone'} attacking and ${first} taking the first turn; both sides gain 1 CP`
     }
     case 'advance': {
       if (after.status === 'finished' || after.completionPending) {
@@ -219,9 +225,16 @@ function describe(
       }
       return `${who} ends the ${before.phase} phase${forTarget}`
     }
-    case 'adjust-cp':
-      if (targetId === by) return command.delta > 0 ? `${who} gains ${command.delta} CP` : `${who} spends ${Math.abs(command.delta)} CP`
-      return command.delta > 0 ? `${who} adds ${command.delta} CP${forTarget}` : `${who} spends ${Math.abs(command.delta)} CP${forTarget}`
+    case 'adjust-cp': {
+      // A gain claimed from an ability that gains CP at a fixed moment (`dueAbilityCpGains`) names it.
+      // A gain exempt from the round's additional-CP limit says so, before any late-recording note.
+      const from = command.delta > 0 && command.ability ? ` from ${command.ability}` : command.exempt ? ' (exempt)' : ''
+      if (targetId === by)
+        return command.delta > 0 ? `${who} gains ${command.delta} CP${from}` : `${who} spends ${Math.abs(command.delta)} CP`
+      return command.delta > 0
+        ? `${who} adds ${command.delta} CP${forTarget}${from}`
+        : `${who} spends ${Math.abs(command.delta)} CP${forTarget}`
+    }
     case 'resolve-tactical-hand': {
       const keys = command.keys ?? []
       if (!keys.length) return null

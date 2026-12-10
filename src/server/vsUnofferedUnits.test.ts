@@ -28,8 +28,8 @@ const rosterOf = (unavailable: string[] = []) => ({
         faction: { 'space-wolves': record('Space Wolves', {}) },
         unit: { [SKYCLAWS]: legends('Skyclaws'), [GRENADIERS]: legends('Death Korps Grenadier Squad') },
         model: {
-          [`${SKYCLAWS}.skyclaw`]: record('Skyclaw', { unit: SKYCLAWS, min: 5, max: 5 }),
-          [`${GRENADIERS}.grenadier`]: record('Grenadier', { unit: GRENADIERS, min: 5, max: 5 }),
+          [`${SKYCLAWS}.skyclaw`]: record('Skyclaw', { unit: SKYCLAWS, min: 5, max: 5, wargear: {} }),
+          [`${GRENADIERS}.grenadier`]: record('Grenadier', { unit: GRENADIERS, min: 5, max: 5, wargear: {} }),
         },
       },
     },

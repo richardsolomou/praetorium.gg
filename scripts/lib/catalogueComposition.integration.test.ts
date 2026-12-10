@@ -24,6 +24,7 @@ const reads = vi.hoisted(() => ({
   catalogueFor: vi.fn(),
   rulesFor: vi.fn(),
   pricesRevision: vi.fn(),
+  everyPricesRevision: vi.fn(),
   rulesVersionLoaded: vi.fn(),
 }))
 vi.mock('../../src/server/app', () => ({ app: () => reads }))
@@ -304,12 +305,24 @@ it('keeps explicitly pinned preview points and army-rule text out of the release
       loaded,
       null,
     )?.points
+  // The pinned field manual reaches the preview's reference data alone; lists price from VS Data or the catalogue on both.
+  const forkGuard = (loaded: typeof current) =>
+    loaded.mfm?.get('custodes')?.units.find((unit) => unit.name === 'Guard')?.pricing[0]?.costs[0]?.points ?? null
   expect({
     currentPoints: price(current, 'cat'),
     previewPoints: price(preview, 'custodes-codex~cat'),
+    currentFork: forkGuard(current),
+    previewFork: forkGuard(preview),
     currentText: current.datacards.armyRules.get('test-army-rule'),
     previewText: wordsFrom(directory)(preview.datacards.armyRules.get('test-army-rule') ?? ''),
-  }).toEqual({ currentPoints: 110, previewPoints: 135, currentText: undefined, previewText: 'Preview-only rule text.' })
+  }).toEqual({
+    currentPoints: 110,
+    previewPoints: 120,
+    currentFork: null,
+    previewFork: 135,
+    currentText: undefined,
+    previewText: 'Preview-only rule text.',
+  })
 })
 
 it('applies root overlays when materializing one source for patch verification', async () => {
@@ -651,6 +664,7 @@ it("leaves an earlier version's lists unpriced through an icons-only release, lo
       ],
     })
     reads.pricesRevision.mockImplementation((id: string) => versions.pricesRevision(id))
+    reads.everyPricesRevision.mockImplementation(() => versions.everyPricesRevision())
     reads.catalogueFor.mockImplementation(async (id: string) => versions.catalogueFor(id))
     reads.rulesVersionLoaded.mockImplementation((id: string) => versions.isLoaded(id))
     reads.rulesFor.mockImplementation(

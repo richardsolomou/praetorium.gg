@@ -36,7 +36,7 @@ A list leaves the tab when a points or datasheet update means it no longer impor
 
 ## What you can import
 
-- **Praetorium** text exports, exchange codes and QR links
+- **Praetorium** text exports, exchange codes and QR links. Text copied from Praetorium in its earlier compact layout, which ends with a `Praetorium.gg · v…` line, no longer imports: copy the list again. A revealed list from a hidden-list game or tournament, copied with **Copy list**, imports too. **Copy rosters** and **Export rosters** put every player's list in one text, which doesn't import as a whole: paste one player's list at a time, from its title down to its `Exported with Praetorium.gg v…` line.
 - **New Recruit** text exports, including WTC-style and Markdown, and share links
 - **ListForge** share links and Simple, Short, Detailed and WTC text. Simple Text imports with default loadouts. Use Short Text, Detailed Text or WTC Text to import your selected loadouts.
 - **BattleBase** text exports
@@ -48,7 +48,8 @@ A list leaves the tab when a points or datasheet update means it no longer impor
 - **40k.app** text and Markdown exports. Your notes on units become your private unit notes. Its list links can't be read, so copy the text instead.
 - Other WTC-style tournament text
 - **Mini Headquarters** lists, in its own layout and in the sectioned layout with a `### Détachements` heading that French events publish. Their French names match through the official app's translations, so a name Mini Headquarters translates its own way shows in the review to choose.
-- Links from other sites that send a list here, which open the same review
+- Lists typed by hand, in English or French, under the official app's section headings, such as **CHARACTERS** or **PERSONNAGES**. Write each unit on its own line, with its model count in brackets and its points after a dash if you like, as `- Immortals (10) – 140 pts`, and its enhancement and wargear on indented lines beneath it. Lines above the units can name the faction, the detachment and the battle size, as `Strike Force – 2000 Points`. Without a faction line, the army is worked out from its units.
+- Links from other sites that send a list here, which open the same review. A link to a list page on Listhammer itself can't be read, so copy the list text instead.
 
 If the lines above the units were cut from an official-app style export, the army is worked out from its units. Anything left above them shows in the review, and you choose the detachment in setup.
 

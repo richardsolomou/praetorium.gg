@@ -140,9 +140,13 @@ describe('placing a marker in a terrain area', () => {
   })
 
   it('gives connected objective terrain one shared marker at the source positions’ midpoint', () => {
-    const left = { ...openArea(square(20, 17, 5)), id: 'left', objective: { position: { x: 22, y: 20 }, group: 'center' } }
-    const right = { ...openArea(square(35, 22, 5)), id: 'right', objective: { position: { x: 38, y: 24 }, group: 'center' } }
-    expect(objectiveTerrainMarkers({ board, areas: [left, right] })).toEqual([{ key: 'group-center', position: { x: 30, y: 22 } }])
+    const left = { ...openArea(square(20, 17, 5)), id: 'left', objective: { position: { x: 22, y: 20 }, group: 'center', central: true } }
+    const right = { ...openArea(square(35, 22, 5)), id: 'right', objective: { position: { x: 38, y: 24 }, group: 'center', central: true } }
+    const flank = { ...openArea(square(10, 0, 5)), id: 'flank', objective: { position: { x: 10, y: 4 }, group: null, central: false } }
+    expect(objectiveTerrainMarkers({ board, areas: [left, right, flank] })).toEqual([
+      { key: 'group-center', position: { x: 30, y: 22 }, central: true },
+      { key: 'flank', position: { x: 10, y: 4 }, central: false },
+    ])
   })
 })
 

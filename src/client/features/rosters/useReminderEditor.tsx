@@ -6,13 +6,11 @@ import {
   reminderKey,
   reminderTimingCountsByUnit,
   savedAbilityReminder,
-  suggestReminderTimings,
-  suggestReminderWhileDestroyed,
   type ReminderSubject,
+  type ReminderSuggestion,
 } from '../../../core/reminders'
 import type { RosterPick } from '../../../core/roster'
 import { reminderAbilitiesQuery } from '../../queries'
-import { ownWords } from '../../../core/sourceText'
 import { ReminderEditorDialog, type ReminderDraft } from './ReminderEditorDialog'
 import type { useAbilityReminders } from './useAbilityReminders'
 import type { useRosterPrice } from './useRosterPrice'
@@ -42,11 +40,9 @@ export function useReminderEditor({
     active: (subject: ReminderSubject) => savedAbilityReminder(abilityAlerts.settings, reminderKey(subject)) !== undefined,
     onSelect: (subject: ReminderSubject, rule: ReactNode) => {
       const key = reminderKey(subject)
-      const description = ownWords(subject.description ?? '') ?? ''
-      const suggested = subject.reminder ?? {
-        timings: suggestReminderTimings(description),
-        ...(suggestReminderWhileDestroyed(description) ? { whileDestroyed: true as const } : {}),
-      }
+      // What the rule's producer suggests from its VS Data record or its text's facts (`reminderSuggestionOf`): an empty
+      // list it records stays empty, and the editor never reads the rule's words itself.
+      const suggested: ReminderSuggestion = subject.reminder ?? { timings: [] }
       resetAbilityAlert()
       const saved = savedAbilityReminder(abilityAlerts.settings, key)
       const draft: ReminderDraft = saved

@@ -1,9 +1,10 @@
-import { reminderIn } from './textFacts'
+import { readText, type TextFacts } from '../core/textFacts'
+import { suggestReminderTimings, suggestReminderWhileDestroyed, type ReminderSuggestion } from '../core/reminders'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { routeSlug } from '../core/slug'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { rulesNamed, rulesReferencedIn } from './catalogueRules'
-import { datasheetIn, detachmentAbilitiesIn } from './catalogue'
+import { datasheetIn, detachmentAbilitiesIn, vsDataAbilityIdOf } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { joinKey } from '../core/text'
@@ -17,6 +18,7 @@ import type { EnhancementEligibility } from '../contracts/factions'
 import { enhancementAdmits, keywordsOf } from '../core/vsDataRoster'
 import type { Definition } from '../core/vsDataConstruction'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
 
 /** The names, as route slugs, of the unit upgrades a faction's detachments offer. */
 export function detachmentUpgradeNames(loaded: LoadedCatalogue, catalogueId: string, loadedRules: LoadedRules | null | undefined) {
@@ -24,6 +26,28 @@ export function detachmentUpgradeNames(loaded: LoadedCatalogue, catalogueId: str
   const factionSlug = faction ? rulesFaction(loadedRules, routeSlug(faction.name)) : null
   const detachments = factionSlug ? [...(loadedRules?.detachmentDetails.get(factionSlug)?.values() ?? [])] : []
   return new Set(detachments.flatMap((detachment) => detachment.upgrades.map((upgrade) => cardName(upgrade.name))))
+}
+
+/**
+ * When an alert for a rule suggests the rule acts: as its VS Data record's facts say, an empty list included, else as its
+ * text's recorded facts say, else, for words the app states itself, as those words read. Undefined where none of them
+ * suggests anything. The alert editor reads only this, never a rule's words.
+ */
+export function reminderSuggestionOf(
+  loaded: Pick<LoadedCatalogue, 'index'>,
+  description: string | null,
+  vsFacts?: TextFacts,
+): ReminderSuggestion | undefined {
+  if (vsFacts?.reminder) return vsFacts.reminder
+  if (description === null) return undefined
+  return readText<ReminderSuggestion | undefined>(description, loaded.index.textFacts, ownWordsReminder, (found) => found.reminder)
+}
+
+function ownWordsReminder(words: string): ReminderSuggestion | undefined {
+  const timings = suggestReminderTimings(words)
+  const whileDestroyed = suggestReminderWhileDestroyed(words)
+  if (!timings.length && !whileDestroyed) return undefined
+  return { timings, ...(whileDestroyed ? { whileDestroyed: true as const } : {}) }
 }
 
 /** A datasheet shows wargear named after a detachment upgrade as that upgrade. */
@@ -59,8 +83,10 @@ export function describeDatasheetAbilitiesWithContributions(
   const upgradeNames = detachmentUpgradeNames(loaded, catalogueId, loadedRules)
   const referenceAbilities = options.reference ? detachmentAbilitiesIn(loaded, catalogueId, sheet.id) : null
   const sourceAbilities = referenceAbilities?.abilities ?? sheet.abilities
+  // A faction ability VS Data gives the unit by its record (`vsReleasedAbilities`), as Strategic Commander, is its own.
   const visibleAbilities = sourceAbilities.filter(
-    (ability) => ability.kind !== 'faction' || !factionAbilityNames || factionAbilityNames.has(routeSlug(ability.name)),
+    (ability) =>
+      ability.kind !== 'faction' || !factionAbilityNames || Boolean(ability.vsDataId) || factionAbilityNames.has(routeSlug(ability.name)),
   )
   const filteredFactionAbility = visibleAbilities.length !== sourceAbilities.length
   // An army rule is printed on the datasheet by name alone. Its own faction's card is
@@ -78,7 +104,11 @@ export function describeDatasheetAbilitiesWithContributions(
       (ability.kind === 'core' && ability.source
         ? rulesNamed(loaded, [ability.name]).toSorted((left, right) => right.name.length - left.name.length)[0]?.description || null
         : null)
-    const reminder = description === null ? undefined : reminderIn(description, loaded.index.textFacts)
+    // A VS Data ability the catalogue prints no text for is its record; a catalogue one is the record VS Data links on this sheet.
+    const vsFacts = ability.vsDataId
+      ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)
+      : vsHeldRuleFactsOf(loaded, ability.id, sheet.id)
+    const reminder = reminderSuggestionOf(loaded, description, vsFacts)
     return {
       ...ability,
       name: withoutUpgrade(ability.name),
@@ -87,7 +117,15 @@ export function describeDatasheetAbilitiesWithContributions(
       ...(reminder ? { reminder } : {}),
     }
   }
-  const abilities = visibleAbilities.map(describeAbility)
+  // A reference sheet keys each ability VS Data links by its record, so the page, search and an agent's summary read the
+  // one summary, its owner's where the profile's record is shared, whether or not the catalogue prints text for it.
+  // Reminder facts were read above, by the profile's own link, as a roster's sheet reads them.
+  const keyedByRecord = (ability: ReturnType<typeof describeAbility>) => {
+    if (!options.reference || ability.vsDataId || ability.kind === 'core') return ability
+    const vsDataId = vsDataAbilityIdOf(loaded, catalogueId, sheet.id, ability.id)
+    return vsDataId ? { ...ability, vsDataId } : ability
+  }
+  const abilities = visibleAbilities.map((ability) => keyedByRecord(describeAbility(ability)))
   const weaponAbilityNames = weaponKeywords(sheet.profiles)
   const takes = enhancementsTaken(loaded, catalogueId, sheet)
   const abilitiesByDetachment = new Map(

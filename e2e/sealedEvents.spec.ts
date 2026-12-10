@@ -1063,7 +1063,9 @@ test('the organizer unseals a revealed roster so its entrant can seal a correcte
   await expect(unseal).toHaveText('')
   await unseal.hover()
   await expect(owner.getByRole('tooltip')).toHaveText('Unseal roster')
-  await expect(entrantCard.getByRole('button').first()).toHaveAccessibleName(`Unseal ${entrantName}’s roster`)
+  // The row copies the revealed list first, then offers the organizer's unseal control.
+  await expect(entrantCard.getByRole('button').nth(0)).toHaveAccessibleName(`Copy ${entrantName}’s list`)
+  await expect(entrantCard.getByRole('button').nth(1)).toHaveAccessibleName(`Unseal ${entrantName}’s roster`)
   await unseal.click()
   const confirm = owner.getByRole('alertdialog', { name: `Unseal ${entrantName}’s roster?` })
   await expectWithinPage(owner, confirm)
@@ -1071,6 +1073,7 @@ test('the organizer unseals a revealed roster so its entrant can seal a correcte
 
   await expect(entrantCard.getByText(/^No roster yet/)).toBeVisible()
   await expect(viewRoster(owner, entrantName)).toHaveCount(0)
+  await expect(entrantCard.getByRole('button', { name: `Copy ${entrantName}’s list` })).toHaveCount(0)
 
   await entrant.reload()
   await expect(entrant.getByText('The organizer unsealed your roster.')).toBeVisible()
@@ -1196,7 +1199,7 @@ test('a revealed roster keeps its selected upgrades and reference metadata', asy
   await expect(header.getByRole('link', { name: 'Strike Force' })).toHaveCount(0)
   await expect(header.getByRole('link', { name: /Cursed Legion · \d DP/ })).toHaveAttribute(
     'href',
-    '/factions/necrons/rules/mfm-1-6/detachments/cursed-legion',
+    '/factions/necrons/detachments/cursed-legion',
   )
   await expect(header.getByRole('link', { name: 'Purge the Foe', exact: true })).toHaveAttribute(
     'href',

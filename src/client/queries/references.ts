@@ -1,14 +1,14 @@
-import { TERRAIN_GEOMETRY_VERSION } from '../../contracts/terrainReference'
+import { PREVIOUS_TERRAIN_GEOMETRY_VERSION, terrainReferenceKey } from '../../contracts/terrainReference'
 import { RULE_OUTLINE } from '../../contracts/rules'
 import { withTimeout } from '../abortSignals'
 export { terrainMatchupIds } from '../../contracts/terrainReference'
 import { loadSearch, offlineSearch } from '../offline/runtime'
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
-import { referenceFactionId } from '../../core/factionReferenceRoute'
 import { factionFor } from '../factions'
 import { SEARCH_MIN_LENGTH } from '../../core/referenceSearch'
 import {
   datasheetBySlug,
+  datasheetHome,
   deployments,
   detachmentDetail,
   detachmentRules,
@@ -49,11 +49,13 @@ export function cachedFaction(client: QueryClient, catalogueId: string) {
   return factionFor({ factions }, catalogueId)
 }
 
-export async function loadReferenceFaction(client: QueryClient, catalogueId: string, rules?: string) {
-  const index = await client.query({ ...factionIndexQuery(), staleTime: 'static' })
-  const selected = rules ? referenceFactionId(index?.factions ?? [], catalogueId, rules) : catalogueId
-  const loaded = selected ? await client.query({ ...factionQuery(selected), staleTime: 'static' }) : null
-  if (loaded && loaded.id !== selected) client.setQueryData(factionQuery(loaded.id).queryKey, loaded)
+export async function loadReferenceFaction(client: QueryClient, catalogueId: string) {
+  // The index comes along so a link the page renders to another faction, by its ID, finds that faction's path on the server too.
+  const [, loaded] = await Promise.all([
+    client.query({ ...factionIndexQuery(), staleTime: 'static' }),
+    client.query({ ...factionQuery(catalogueId), staleTime: 'static' }),
+  ])
+  if (loaded && loaded.id !== catalogueId) client.setQueryData(factionQuery(loaded.id).queryKey, loaded)
   return loaded
 }
 export const favouriteFactionsQuery = () =>
@@ -105,8 +107,11 @@ export const globalSearchQuery = (query: string) =>
 
 export const terrainReferencesQuery = (matchupIds: readonly string[]) =>
   queryOptions({
-    ...referenceQuery(['terrain-references', TERRAIN_GEOMETRY_VERSION, ...matchupIds], () =>
-      terrainReferences({ data: { matchupIds: [...matchupIds], geometryVersion: TERRAIN_GEOMETRY_VERSION } }),
+    ...referenceQuery(
+      terrainReferenceKey(matchupIds),
+      // The version belongs to the cached geometry; older servers can still answer the same request.
+      () => terrainReferences({ data: { matchupIds: [...matchupIds] } }),
+      terrainReferenceKey(matchupIds, PREVIOUS_TERRAIN_GEOMETRY_VERSION),
     ),
     enabled: Boolean(matchupIds.length),
   })
@@ -116,10 +121,28 @@ export const datasheetSlugQuery = (catalogueId: string, slug: string) =>
     ...referenceQuery(['datasheet-slug', catalogueId, slug], () => datasheetBySlug({ data: { catalogueId, slug } })),
     enabled: Boolean(catalogueId && slug),
   })
-export const detachmentRulesQuery = (catalogueId: string, detachmentNames: readonly string[]) =>
+/** Not saved for offline reading: the route skips it without a connection, so no offline miss is cached as the answer. */
+export const datasheetHomeQuery = (catalogueId: string, slug: string) =>
   queryOptions({
-    queryKey: ['detachment-rules', catalogueId, detachmentNames],
-    queryFn: ({ signal }) => detachmentRules({ data: { catalogueId, detachmentNames: [...detachmentNames] }, signal }),
+    queryKey: ['datasheet-home', catalogueId, slug],
+    queryFn: () => datasheetHome({ data: { catalogueId, slug } }),
+  })
+/**
+ * The Stratagems of the Detachments an army bought, by the names it was fielded with; a battle army also sends its list's
+ * stored selections (`built.detachmentIds`), which pick each one's VS Data record. The print pack names them alone.
+ */
+export const detachmentRulesQuery = (catalogueId: string, detachmentNames: readonly string[], detachmentIds: readonly string[] = []) =>
+  queryOptions({
+    queryKey: ['detachment-rules', catalogueId, detachmentNames, ...(detachmentIds.length ? [detachmentIds] : [])],
+    queryFn: ({ signal }) =>
+      detachmentRules({
+        data: {
+          catalogueId,
+          detachmentNames: [...detachmentNames],
+          ...(detachmentIds.length ? { detachmentIds: [...detachmentIds] } : {}),
+        },
+        signal,
+      }),
     enabled: Boolean(catalogueId && detachmentNames.length),
     staleTime: Infinity,
   })

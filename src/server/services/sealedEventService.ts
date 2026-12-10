@@ -53,6 +53,10 @@ export class SealedEventService {
     private readonly unheldRulesVersion: (catalogueId: string) => Promise<boolean> = async () => false,
     /** A fielded list with what the simulator reads of its units frozen into it (`freezeFieldedRoster`). */
     private readonly freezeFielded: (roster: Roster) => Promise<Roster> = async (roster) => roster,
+    /** Freezes, off the click, every army a battle fielded without a freeze (`freezeFieldedLater`). */
+    private readonly freezeLater: (battleId: string, rosterSeq?: number) => void = () => {},
+    /** A sealed list with its units' books, where it was sealed before they were frozen (`withCurrentAlliedBooks`). */
+    private readonly alliedBooks: (roster: Roster) => Promise<Roster> = async (roster) => roster,
   ) {}
 
   async createTournament(
@@ -487,11 +491,14 @@ export class SealedEventService {
   async revealedSealedEventRosters(token: string, eventToken?: string, viewerId: string | null = null) {
     const sealed = await this.repository.sealedRosters(token, eventToken, viewerId)
     if (!sealed || sealed.revealedAt === null) return []
-    // An unreadable list stays in as null, so the bundle says so rather than leaving its player out.
-    return sealed.rosters.map(({ userId, snapshot, submittedAt }) => {
-      const roster = rosterSnapshotOrNull(snapshot)
-      return { userId, roster: roster && readableSealedRoster(servedSealedRoster(roster, submittedAt)) }
-    })
+    // An unreadable list stays in as null, so the bundle says so rather than leaving its player out. Each is copied as
+    // readable text, which writes an allied unit under its book.
+    return Promise.all(
+      sealed.rosters.map(async ({ userId, snapshot, submittedAt }) => {
+        const roster = rosterSnapshotOrNull(snapshot)
+        return { userId, roster: roster && readableSealedRoster(servedSealedRoster(await this.alliedBooks(roster), submittedAt)) }
+      }),
+    )
   }
 
   friendSealedEventRosters(viewerId: string) {
@@ -755,6 +762,7 @@ export class SealedEventService {
       },
     )
     if (!result) throw new Response('no such event', { status: 404 })
+    this.freezeLater(id)
     if (!quiet)
       this.notifier.notify([
         { kind: 'battle-created', actorId: userId, recipientIds: result.participantIds, battleToken: token, sealedEvent: true },

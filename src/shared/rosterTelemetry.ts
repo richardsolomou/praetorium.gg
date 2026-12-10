@@ -58,12 +58,7 @@ export function rosterPricedProperties(
 }
 
 /** `roster_datasheet_loaded` for a roster's own loadout datasheets; the caller adds `duration_ms`. */
-export const rosterDatasheetLoadedProperties = (
-  data: { picks: readonly unknown[] },
-  result: { datacardJoin: string },
-  persisted: boolean,
-) => ({
+export const rosterDatasheetLoadedProperties = (data: { picks: readonly unknown[] }, persisted: boolean) => ({
   unit_count: data.picks.length,
   persisted,
-  datacard_join: result.datacardJoin,
 })

@@ -14,9 +14,10 @@ import { factionQuery, invalidateSavedRosters, playerDefaultsQuery } from '../..
 import { decodeImportLinkText, isRosterExchangeCode } from '../../../core/rosterExchange'
 import { isNewRecruitLink, newRecruitShareId } from '../../../core/newRecruit'
 import { isWarscribeLink } from '../../../core/warscribe'
+import { isListhammerLink } from '../../../core/listhammer'
 import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../../../core/listForge'
 import { structuredRosterFile, type StructuredRosterFile } from '../../../core/structuredRosterFile'
-import { importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
+import { importedReportedPoints, importPointsMismatch, importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
 import { battleSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
 import { openFeedback } from '../feedback/support'
 import { Problem } from '../../components/Problem'
@@ -82,11 +83,15 @@ function Shortfall({ title, rows }: { title: string; rows: readonly { key: strin
   )
 }
 
-function ReviewRow({ label, name, children }: { label: string; name: string; children: ReactNode }) {
+/** `warn` marks a figure that disagrees with Praetorium's own, in amber with a warning sign that screen readers name. */
+function ReviewRow({ label, name, warn, children }: { label: string; name: string; warn?: boolean; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-2">
-      <dt className="min-w-0 text-sm text-dim">{label}</dt>
-      <dd data-import-figure={name} className="figure shrink-0 text-sm whitespace-nowrap text-bone">
+      <dt className={`flex min-w-0 items-center gap-1.5 text-sm ${warn ? 'text-discarded' : 'text-dim'}`}>
+        {warn ? <TriangleAlert className="size-3.5 shrink-0" aria-label="Differs from the Praetorium total" /> : null}
+        {label}
+      </dt>
+      <dd data-import-figure={name} className={`figure shrink-0 text-sm whitespace-nowrap ${warn ? 'text-discarded' : 'text-bone'}`}>
         {children}
       </dd>
     </div>
@@ -191,6 +196,10 @@ export function RosterImport({
         posthog.capture('roster_import_failed', { reason: 'share_link', input: inputOf(file), format: 'warscribe' })
         throw new Error("Warscribe links can't be read. In Warscribe, open Share, copy the list as text, and paste that here.")
       }
+      if (isListhammerLink(file)) {
+        posthog.capture('roster_import_failed', { reason: 'share_link', input: inputOf(file), format: 'listhammer' })
+        throw new Error("Listhammer links can't be read. Open the list on Listhammer, copy its text, and paste that here.")
+      }
       const structured = structuredRosterFile(file)
       if (structured) throw refuseRosterFile(structured, 'text')
       const imported = await importRoster({ data: { file } }).catch((error: unknown) => {
@@ -245,6 +254,9 @@ export function RosterImport({
   }, [draftCatalogueId, queryClient])
   const fromCode = !picked && bring.variables !== undefined && isRosterExchangeCode(bring.variables.file)
   const matchedAll = Boolean(review) && !review?.unknown.length && !review?.unplaced.length
+  // Every entry can match while the prices still disagree with the export's, which is no clean import.
+  const pointsDiffer = review ? importPointsMismatch(review) : false
+  const reportedPoints = review ? importedReportedPoints(review) : null
   const fillPaste = !review && mode === 'paste'
   const working = bring.isPending || keep.isPending || keepAll.isPending || findingLists
   const failure = refusal ?? bring.error ?? keep.error ?? keepAll.error
@@ -367,9 +379,9 @@ export function RosterImport({
                         {review.units.length} of {review.sourceUnitCount} matched {review.units.length === 1 ? 'entry' : 'entries'}
                       </p>
                     </div>
-                    {matchedAll ? (
+                    {matchedAll && !pointsDiffer ? (
                       <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-achieved/30 bg-achieved/10 text-achieved">
-                        <Check className="size-5" aria-hidden />
+                        <Check className="size-5" aria-label="Everything matched" />
                       </span>
                     ) : null}
                   </div>
@@ -377,9 +389,9 @@ export function RosterImport({
                     <ReviewRow label="Praetorium total" name="current">
                       {review.currentPoints === null ? 'Points unavailable' : `${review.currentPoints} points`}
                     </ReviewRow>
-                    {review.reportedPoints !== null && review.reportedPoints !== review.currentPoints ? (
-                      <ReviewRow label="Export total" name="reported">
-                        {review.reportedPoints} points
+                    {reportedPoints !== null && reportedPoints !== review.currentPoints ? (
+                      <ReviewRow label="Export total" name="reported" warn={pointsDiffer}>
+                        {reportedPoints} points
                       </ReviewRow>
                     ) : null}
                     {'limit' in review && review.limit ? (

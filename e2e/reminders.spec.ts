@@ -13,6 +13,7 @@ import {
   takeTheTurn,
   uniqueName,
   waitForRosterSave,
+  takeWargear,
   makeWarlord,
   saveAlert,
   expectNoPageOverflow,
@@ -171,8 +172,13 @@ test('roster reminders cover selected rules and advances from another device', a
   await page.setViewportSize(PHONE)
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(reminder)
+  const hide = reminder.getByRole('button', { name: 'Hide Living Lightning for a period' })
+  const dismiss = reminder.getByRole('button', { name: 'Dismiss', exact: true })
+  await expect(hide).toBeVisible()
+  await expect(dismiss).toBeVisible()
+  expect((await hide.boundingBox())?.height).toBe((await dismiss.boundingBox())?.height)
   await page.setViewportSize(desktopContext.viewport)
-  await reminder.getByRole('button', { name: 'Hide Living Lightning for a period' }).click()
+  await hide.click()
   await page.getByRole('menuitem', { name: 'This turn' }).click()
   await reminder.getByRole('button', { name: 'Dismiss', exact: true }).click()
   await expect(reminder).toBeHidden()
@@ -322,7 +328,14 @@ test('a start-of-phase alert shows again after undoing back into its phase', asy
   await page.getByRole('button', { name: 'Undo latest action', exact: true }).click()
 
   await expect(reminder.getByRole('heading', { name: 'Living Lightning', exact: true })).toBeVisible()
-  await reminder.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await page.setViewportSize(PHONE)
+  const hide = reminder.getByRole('button', { name: 'Hide Living Lightning for a period' })
+  const dismiss = reminder.getByRole('button', { name: 'Dismiss', exact: true })
+  await expect(hide).toBeVisible()
+  await expect(dismiss).toBeVisible()
+  expect((await hide.boundingBox())?.height).toBe((await dismiss.boundingBox())?.height)
+  await dismiss.click()
+  await page.setViewportSize(desktopContext.viewport)
   await expect(page.getByRole('heading', { name: 'shooting phase' })).toBeVisible()
 })
 
@@ -355,10 +368,8 @@ test('an alert set in one roster follows the player into another and fires in ba
     const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name })
     await addUnit(page, unit)
     await page.locator(`[data-unit="${unit}"]`).getByRole('button', { name: unit, exact: true }).click()
-    // The barge's wargear reads on the swaps card, a row per piece.
-    await waitForRosterSave(page, () =>
-      page.locator('aside[aria-label="Loadout"] li[role="button"][aria-label="Resurrection orb" i]').click(),
-    )
+    // VS Data and the catalogue capitalise the orb differently, so it is taken by either spelling.
+    await waitForRosterSave(page, () => takeWargear(page.locator('aside[aria-label="Loadout"]'), /^Resurrection orb$/i))
     return roster
   }
   await addBarge('First alerts')

@@ -6,13 +6,10 @@ import { buttonClass } from '../../components/buttonClass'
 import type { Battle } from '../battles/battle'
 import { BattleShelf } from '../battles/BattleShelf'
 import { SectionHeading } from '../../components/SectionHeading'
-import { pointsLabel } from '../../../core/battle'
-import { battleStage } from '../../battleStage'
-import { useDateFormatting } from '../../dates'
 import { BattleLines } from '../battles/BattleLines'
 
-/** How many one-line games a signed-in summary shows: lines are short enough to show more than cards. */
-export const LINES_SHOWN = 4
+/** How many games each of a signed-in summary's shelves shows, as full cards. */
+export const LINES_SHOWN = 3
 
 /**
  * Friends' and public games with each battle named once.
@@ -37,12 +34,11 @@ export function watchedTables(friends: readonly Battle[], open: readonly Battle[
  * no friend games either, because every one of them already has this reader in it.
  */
 export function FriendTables({ battles }: { battles: readonly Battle[] }) {
-  const detail = useBattleDetail()
   if (battles.length) {
     return (
       <section data-battle-shelf="Friends' games">
         <SectionHeading title="Friends' games" />
-        <BattleLines battles={battles} detail={detail} />
+        <BattleLines battles={battles} full />
         <AllGames view="friends">All friends' games</AllGames>
       </section>
     )
@@ -62,7 +58,6 @@ export function FriendTables({ battles }: { battles: readonly Battle[] }) {
 
 /** Every battle anyone may watch, most recently active first. The server has already removed the reader's own. */
 export function PublicTables({ battles, signedIn }: { battles: readonly Battle[]; signedIn: boolean }) {
-  const detail = useBattleDetail()
   if (!battles.length) {
     return signedIn ? null : (
       <section data-public-empty>
@@ -76,7 +71,7 @@ export function PublicTables({ battles, signedIn }: { battles: readonly Battle[]
       {signedIn ? (
         <section data-battle-shelf="Public games">
           <SectionHeading title="Public games" />
-          <BattleLines battles={battles} detail={detail} />
+          <BattleLines battles={battles} full />
         </section>
       ) : (
         <BattleShelf title="Public games" battles={battles} />
@@ -87,18 +82,6 @@ export function PublicTables({ battles, signedIn }: { battles: readonly Battle[]
       </div>
     </div>
   )
-}
-
-/** A one-line battle's footer: how far a game still going has got, what it was played as, and when. */
-export function useBattleDetail() {
-  const { date } = useDateFormatting()
-  return (battle: Battle) =>
-    [
-      ...(battle.status === 'playing' ? [`Live · Round ${battle.round}`] : battle.status === 'setup' ? [battleStage('setup').name] : []),
-      // The battle size, not a mission: each side plays its own primary.
-      ...(!battle.settings.manual && battle.settings.limit ? [pointsLabel(battle.settings.limit)] : []),
-      date(battle.lastActivity),
-    ].join(' · ')
 }
 
 function AllGames({ view, children }: { view: 'friends' | 'public'; children: string }) {

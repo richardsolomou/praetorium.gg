@@ -19,7 +19,7 @@ import {
   referenceAttachmentOf,
   vsDecidesHost,
 } from '../src/core/attach'
-import { type CatalogueIndex, nameOf } from '../src/core/catalogue'
+import { type CatalogueIndex, nameOf, targetOf } from '../src/core/catalogue'
 import { defaultSelection } from '../src/core/expand'
 import { nonMatchedPlayKind, normalizedName } from '../src/core/name'
 import { type PrintedTransport, transportLoad, transportRule } from '../src/core/transport'
@@ -28,6 +28,7 @@ import { editionDirectory, readCatalogueComposition } from '../src/server/catalo
 import { loadCatalogue } from '../src/server/catalogueIndex'
 import { datasheetIn, keywordsIn, woundsOf } from '../src/shared/catalogue'
 import { datasheetsOf } from '../src/shared/catalogueIndex'
+import { unitIdsIn } from '../src/shared/cataloguePicker'
 
 const directory = path.resolve(process.argv[2] ?? 'catalogue-data')
 const version = process.argv[3]
@@ -53,6 +54,16 @@ const looseHost = (name: string) =>
     .replace(/ \[(legends|crucible)\]$/, '')
     .replace(/[^a-z0-9]/g, '')
     .replace(/s$/, '')
+/**
+ * The datasheets a book's picker offers with Legends and Crucible on, with no Detachment or any one of its Detachments,
+ * read only for books that hold a retired host.
+ */
+const offeredIn = (catalogueId: string) => {
+  const detachments = [[], ...(loaded.detachments.get(catalogueId)?.options ?? []).map((option) => [option.id])]
+  return new Set(detachments.flatMap((detachmentIds) => unitIdsIn(loaded, catalogueId, { nonMatchedPlay: true, detachmentIds })))
+}
+/** Retired hosts left out of the comparison, by book. */
+const retiredHosts: Record<string, string[]> = {}
 const attachments: Record<string, Pairs> = {}
 const pairCounts: Record<string, { same: number; lost: number; added: number; conditional: number; roleChanged: number }> = {}
 /** Units that join any unit a leader of theirs leads, which no list of hosts can say; and bodyguards whose limits changed. */
@@ -82,7 +93,20 @@ for (const catalogue of index.catalogues.values()) {
       sheet,
     }
   })
-  const hostKeywords = new Map(units.map((unit) => [unit.name, unit.keywords]))
+  // A retired datasheet the catalogue still holds hidden, which VS Data names no host and no picker offers, is no host a
+  // list can take, so every pair it would make is left out rather than counted as one VS Data adds or drops.
+  let offered: Set<string> | undefined
+  // An allied datasheet is both one of the book's own and one of its allies', so it is recorded as retired once.
+  const retired = new Set<string>()
+  const hosts = units.filter((host) => {
+    const definition = index.definitions.get(host.id)!
+    if (!(definition.hidden || targetOf(definition, index.definitions).hidden) || vsHosts.has(normalizedName(host.name))) return true
+    if ((offered ??= offeredIn(catalogue.id)).has(host.id)) return true
+    if (!retired.has(host.id)) retiredHosts[catalogue.name] = [...(retiredHosts[catalogue.name] ?? []), host.name]
+    retired.add(host.id)
+    return false
+  })
+  const hostKeywords = new Map(hosts.map((unit) => [unit.name, unit.keywords]))
   // Entries sharing a name in one book, as a codex and its allied copy, count once.
   const counted = new Set<string>()
   for (const joiner of units) {
@@ -108,7 +132,7 @@ for (const catalogue of index.catalogues.values()) {
     // Each host the unit may join, with the roles it takes there: a join counts as joining, whatever its role.
     const pairs = (attachment: typeof before) =>
       new Map(
-        units.flatMap((host) =>
+        hosts.flatMap((host) =>
           host.id !== joiner.id && attachment && admitsHost(attachment, host.name, host.keywords)
             ? [
                 [
@@ -215,7 +239,7 @@ for (const catalogue of index.catalogues.values()) {
 fs.mkdirSync('data-dev', { recursive: true })
 fs.writeFileSync(
   `data-dev/vs-data-attachment-parity${version ? `-${version}` : ''}.json`,
-  `${JSON.stringify({ pairCounts, pageCounts, transportCounts, printedTransports: [...printedTransports], joinsAnyLed, limits, attachments, pages, transports }, null, 2)}\n`,
+  `${JSON.stringify({ pairCounts, pageCounts, transportCounts, printedTransports: [...printedTransports], joinsAnyLed, retiredHosts, limits, attachments, pages, transports }, null, 2)}\n`,
 )
 console.log(
   JSON.stringify({
@@ -224,6 +248,7 @@ console.log(
     transportCounts,
     printedTransports: [...printedTransports],
     joinsAnyLed: joinsAnyLed.length,
+    retiredHosts: Object.values(retiredHosts).flat().length,
     limitChanges: Object.keys(limits).length,
   }),
 )

@@ -8,8 +8,9 @@ import { requireCatalogue } from '../requireCatalogue'
 import { currentUserId, forSignedIn, requireUserId } from '../playerSession'
 import { calculateRosterPrice } from '../../shared/pricing'
 import { cachedRosterAssessmentsFor, cachedRosterPrice, cachedRosterTotalsFor, cachedRosterVerdictsFor } from '../rosterPrices'
+import { type RosterPrice, rosterPricesFor } from '../storedRosterPrices'
 import { mutationRpc, rpc } from '../rpc'
-import { exportRosterFile, pricedDispositionNames } from '../../shared/rosterFiles'
+import { importPointsMismatch, pricedRosterExport } from '../../shared/rosterFiles'
 import { importRosterInput } from '../rosterImport'
 import { captureMutation } from '../mutationTelemetry'
 import { captureRosterCreated } from '../rosterTelemetry'
@@ -19,15 +20,16 @@ import { ROSTER_DISCOVERY_MAX_PAGE_SIZE } from '../../core/rosterDiscovery'
 import { discoveryCounts, discoveryScope, inDiscoveryScope, type DiscoveryCounts } from '../../core/rosterDiscoveryScope'
 import { detachmentIds } from '../../core/savedRoster'
 import { rosterFaction } from '../../shared/rosterFaction'
+import { listFaction } from '../../shared/listFaction'
 import { variantDifferences } from '../rosterDifferences'
 import { variantGroupComparison } from '../variantComparison'
 import type { RosterService } from '../services/rosterService'
 import { discoverRosterPage } from '../rosterDiscoveryPage'
-import { discoverCountsFor } from '../discoverIndex'
-import { discoverCountsSchema } from '../../core/discoverCounts'
+import { discoverCountsFor, rosterViewCountsFor } from '../discoverIndex'
+import { discoverCountsSchema, rosterViewCountsSchema } from '../../core/discoverCounts'
 import { saveOwnedRoster } from '../saveOwnedRoster'
 import { rosterActions } from '../rosterActions'
-import { currentCatalogueFamilyId, currentEntryId, currentRosterIds } from '../../core/retiredCatalogueIds'
+import { currentCatalogueFamilyId, currentEntryId } from '../../core/retiredCatalogueIds'
 import { byId, groupBy, chunks } from '../../core/collections'
 import type { RosterPick } from '../../core/roster'
 import { wishlistSuggestions as suggestFromRosters } from '../../core/wishlistSuggestions'
@@ -96,26 +98,46 @@ export const homeRosters = createServerFn({ method: 'GET' }).handler(() =>
       const instance = app()
       const { count, summaries, priceable } = await instance.service.rosterService.homeRosters(id)
       if (!priceable.length) return { count, rosters: [] }
-      const [totals, verdicts, factionIndex] = await Promise.all([
-        cachedRosterTotalsFor(priceable),
-        cachedRosterVerdictsFor(priceable),
+      const [prices, factionIndex] = await Promise.all([
+        rosterPricesFor(
+          priceable.map((roster) => ({ ...roster, userId: id })),
+          id,
+        ),
         instance.factionIndexFor(),
       ])
+      const totals = await shownTotals(priceable, prices)
       const factions = byId(factionIndex?.factions ?? [])
+      const found = await Promise.all(
+        priceable.map(async (roster) => (factions.has(roster.catalogueId) ? null : instance.factionFor(roster.catalogueId))),
+      )
       const rosters = priceable.map((roster, index) => {
-        const faction = factions.get(roster.catalogueId)
+        // A list on a book the index leaves out, such as a base edition's bare book ID, is named as its own page names it.
+        const faction = listFaction(factions, roster.catalogueId, found[index]) ?? found[index] ?? undefined
         return {
           roster: summaries[index]!,
           faction: faction && rosterFaction(faction),
-          points: totals[index]?.points ?? null,
-          label: totals[index]?.label ?? '',
-          problem: verdicts[index]!.problem,
+          ...totals[index]!,
+          problem: prices[index]!.problem,
         }
       })
       return { count, rosters }
     }),
   ),
 )
+
+/**
+ * Each list's total and label, by position: its price's total, or the catalogue's where pricing could not judge it, and
+ * its name, or for an unnamed one saved before names were required, the label its units give it.
+ */
+async function shownTotals(rosters: readonly Parameters<typeof cachedRosterTotalsFor>[0][number][], prices: readonly RosterPrice[]) {
+  const needing = rosters.filter((roster, index) => !roster.name || prices[index]!.points === null)
+  const totals = await cachedRosterTotalsFor(needing)
+  const needed = new Map(needing.map((roster, index) => [roster.id, totals[index]]))
+  return rosters.map((roster, index) => ({
+    points: prices[index]!.points ?? needed.get(roster.id)?.points ?? null,
+    label: roster.name || needed.get(roster.id)?.label || '',
+  }))
+}
 
 const WISHLIST_ARMIES = 3
 
@@ -180,19 +202,20 @@ export const playerRosters = createServerFn({ method: 'GET' })
   .handler(({ data }) =>
     rpc(async () => {
       const { summaries, priceable } = await app().service.rosterService.publicRosters(data.userId)
-      const values = await cachedRosterTotalsFor(priceable)
-      const totals = priceable.map((roster, index) => ({
-        id: roster.id,
-        points: values[index]?.points ?? null,
-        label: values[index]?.label ?? '',
-      }))
-      return { rosters: summaries, totals }
+      // Every list here is public, so its price is read as anybody's.
+      const prices = await rosterPricesFor(
+        priceable.map((roster) => ({ ...roster, userId: data.userId })),
+        null,
+      )
+      const shown = await shownTotals(priceable, prices)
+      return { rosters: summaries, totals: priceable.map((roster, index) => ({ id: roster.id, ...shown[index]! })) }
     }),
   )
 
 /**
  * How many lists a discovery tab holds under each value of its filters, over the whole tab, so a choice can say it finds
- * none before it is chosen. Null when the tab is too large to count whole.
+ * none before it is chosen. Null when the tab is too large to count whole. Only a page from before `rosterViewCounts`
+ * still asks, while a deploy rolls out or back.
  */
 export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
   .validator(discoveryCountsSchema)
@@ -209,7 +232,8 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
       const groups = await instance.service.rosterService.discoveryGroups(view, viewerId)
       return discoveryCounts(
         groups.map((group) => ({
-          ...currentRosterIds({ catalogueId: group.catalogueId, detachmentIds: detachmentIds(group.detachmentId) }),
+          catalogueId: group.catalogueId,
+          detachmentIds: detachmentIds(group.detachmentId),
           limit: group.limit,
           disposition: group.disposition,
           ownerId: group.ownerId ?? undefined,
@@ -219,6 +243,14 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
       )
     }),
   )
+
+/**
+ * How many lists the Friends, Public or Played tab holds under each value of its filters beside the others in use, or null
+ * while it cannot count them all.
+ */
+export const rosterViewCounts = createServerFn({ method: 'GET' })
+  .validator(rosterViewCountsSchema)
+  .handler(({ data }) => rpc(async () => rosterViewCountsFor(data, await currentUserId())))
 
 /** How many lists Discover holds under each value of its filters beside the others in use, or null while it is too large to count. */
 export const discoverCounts = createServerFn({ method: 'GET' })
@@ -282,21 +314,23 @@ export const savedRosterPage = createServerFn({ method: 'GET' })
         const instance = app()
         const saved = await instance.service.rosterService.savedRostersByIds(userId, data.ids)
         if (!saved.length) return []
-        const [assessments, history, differences] = await Promise.all([
-          cachedRosterAssessmentsFor(saved),
-          instance.catalogueHistoryFor(),
-          variantDifferences(userId, saved),
-        ])
-        const needingTotals = saved.filter((roster, index) => !roster.name || assessments[index]!.points === null)
-        const fallbackTotals = await cachedRosterTotalsFor(needingTotals)
-        const totalsById = new Map(needingTotals.map((roster, index) => [roster.id, fallbackTotals[index]]))
+        const [history, differences] = await Promise.all([instance.catalogueHistoryFor(), variantDifferences(userId, saved)])
         const sets = historySince(history ?? [], Math.min(...saved.map((roster) => roster.updatedAt)), CHANGE_SETS_READ)
-        return saved.map((roster, index) => ({
-          ...rosterStatus(roster, assessments[index]!.verdict, sets),
-          points: assessments[index]!.points ?? totalsById.get(roster.id)?.points ?? null,
-          label: roster.name || totalsById.get(roster.id)?.label || '',
-          differences: differences.get(roster.id) ?? null,
-        }))
+        // A stored price holds no list's contents, so a list a recorded data update may have reached is priced to say.
+        const prices = await rosterPricesFor(
+          saved.map((roster) => ({ ...roster, userId })),
+          userId,
+          (roster, stored) => !stored || rosterChangeWithoutPricing(roster, sets) !== 'unchanged',
+        )
+        const totals = await shownTotals(saved, prices)
+        return saved.map((roster, index) => {
+          const { problem, assessment } = prices[index]!
+          return {
+            ...(assessment ? rosterStatus(roster, assessment.verdict, sets) : { id: roster.id, problem, changes: 0 }),
+            ...totals[index]!,
+            differences: differences.get(roster.id) ?? null,
+          }
+        })
       }),
     ),
   )
@@ -617,6 +651,7 @@ export const importRoster = createServerFn({ method: 'POST' })
             input: isRosterExchangeCode(data.file) ? 'exchange-code' : 'text',
             missing_count: result.unknown.length,
             unplaced_count: result.unplaced.length,
+            points_mismatch: importPointsMismatch(result),
           },
         })
       }
@@ -631,15 +666,8 @@ export const exportRoster = createServerFn({ method: 'POST' })
       const instance = app()
       const loaded = await requireCatalogue(data.catalogueId)
       const rules = await instance.rulesFor(data.catalogueId)
-      const priced = calculateRosterPrice(data, loaded, rules)
-      if (!priced) throw new Response('army data is not available', { status: 409 })
-      const result = exportRosterFile(
-        data,
-        loaded,
-        { ...priced, disposition: priced.disposition ?? null },
-        pricedDispositionNames(priced, rules),
-        rules,
-      )
+      const exported = pricedRosterExport(data, loaded, rules)
+      if (!exported) throw new Response('army data is not available', { status: 409 })
       const userId = await currentUserId()
       if (userId)
         instance.telemetry.posthog.capture({
@@ -651,7 +679,7 @@ export const exportRoster = createServerFn({ method: 'POST' })
             unit_count: data.units.length,
           },
         })
-      return result
+      return exported.file
     }),
   )
 

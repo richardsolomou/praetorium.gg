@@ -1,9 +1,14 @@
+import type { NonMatchedPlayKind } from './name'
 import type { PrintedTransport } from './transport'
 import type { ReminderSuggestion } from './reminders'
+import type { CoreAbility } from './vsDataConstruction'
+import { splitWeaponKeywords } from './ruleReference'
 export type AbilityKind = 'core' | 'faction' | 'datasheet' | 'rule' | 'upgrade' | 'wargear'
 
 export type DatasheetRelationship = {
   kind?: 'leader' | 'support'
+  /** The catalogue's classification when it differs from the name's suffix. */
+  nonMatchedPlay?: NonMatchedPlayKind | null
   name: string
   entryId: string | null
   route: { catalogueId: string; slug: string } | null
@@ -11,6 +16,11 @@ export type DatasheetRelationship = {
 
 export type Datasheet = {
   id: string
+  /**
+   * The VS Data unit the sheet is, where the server knew it while the book and rules version were at hand. Optional, so an
+   * answer saved before it, as an offline download holds, still reads.
+   */
+  vsUnitId?: string
   slug: string
   referenceRoute: { catalogueId: string; slug: string } | null
   name: string
@@ -32,17 +42,48 @@ export type Datasheet = {
     source?: string
     description: string | null
     kind: AbilityKind
-    /** The VS Data ability a VS pick holds that the catalogue prints no text for, whose summary and facts it reads. */
+    /**
+     * The VS Data ability a VS pick holds that the catalogue prints no text for, whose summary and facts it reads; on a
+     * reference sheet, every ability VS Data links, whose summary the page and search read by it.
+     */
     vsDataId?: string
     /** The keyword a granted ability is limited to, when only some models in the unit have it. */
     models?: string
     /** When a granted ability holds, as "against Psychic Attacks", which its chip marks with an asterisk. */
     condition?: string
+    /**
+     * The VS Data ability a Detachment's grant links a granted chip to, which only its CP gain reads (`pickCpGains`): the
+     * simulator and summaries read no record for a chip, as its grant can hold for some models or under a condition alone.
+     */
+    grantRecord?: string
     /** What its text suggests for a reminder, recorded where the text is a token. */
     reminder?: ReminderSuggestion
+    /**
+     * VS Data's typed core ability the row stands for, which the whole unit holds, as a Feel No Pain and its roll
+     * (`withVsCoreValues`). Combat reads the value from it, and from the name only on a row without it, as on a sheet VS
+     * Data could not read, or one a battle froze before rows held it.
+     */
+    core?: CoreAbility
   }[]
   /** For a VS pick, VS Data's own stat lines its models defend on in place of the Unit profiles, which the sheet still shows. */
   defence?: Datasheet['profiles']
+  /**
+   * The catalogue's own lines for the bearers of each piece the unit takes, as "Wolf Guard Terminator w/ storm shield" for
+   * the storm shield's: each already prints the change. A VS pick keys them by the ability the piece brings
+   * (`vsAbilityId`), a catalogue pick by the catalogue ability's ID. Every sheet a battle freezes holds it, if empty.
+   */
+  bearerLines?: Record<string, string[]>
+  /**
+   * For a unit read from a battle frozen before its sheets held `bearerLines`, the rules whose Wounds change its lines
+   * already print for every model, as that battle read them when it was fielded (`frozenCombatants`).
+   */
+  frozenPrintedWounds?: string[]
+  /**
+   * How a Wounds credit a line holds reaches the unit's bearers: every sheet a battle freezes holds `'line'`, each bearer
+   * reading the credits of the line it stands on; a read of a freeze made before sets `'unit'`, so a credit any of its lines
+   * holds counts for every bearer, as that battle read it (`frozenCombatants`).
+   */
+  woundsCredits?: 'line' | 'unit'
   /** Invulnerable saves only the models bearing some wargear gain, by model, where no profile is those models' alone. */
   bearerSaves?: { model: string; bearers: number; value: string; source: string }[]
   /** The abilities of the enhancements the unit takes, which pages print with the choice instead of as abilities. */
@@ -112,3 +153,41 @@ export const costConditions = (cost: CostRow) =>
   [cost.keyword, cost.faction, cost.detachment, cost.allied ? `as ${cost.allied}` : null, cost.mix, cost.copies].filter(
     (condition): condition is string => Boolean(condition),
   )
+
+/** The kinds of VS Data record a weapon keyword or a core ability chip is, whose summary its tooltip shows. */
+export const KEYWORD_RECORD_KINDS = ['weapon-ability', 'core-ability'] as const
+
+/** A weapon keyword as a profile prints it, with the VS Data ability it is by `kind:id`, or null where VS Data has none. */
+export type ProfileKeyword = { key: string | null; label: string }
+
+const slugOf = (text: string) => text.replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '')
+
+/**
+ * The VS Data weapon or core ability a printed keyword is, by its `kind:id` among the records `has` holds, or null. A
+ * value it takes, as `SUSTAINED HITS D3`, `ANTI-INFANTRY 3+`, `Scouts 6"` or `Deadly Demise D6+2`, and a qualifier, as `LETHAL HITS:
+ * non-VEHICLE`, read as the ability itself; an Anti keyword is the one Anti ability where VS Data keeps no record of its
+ * own. The one place a printed keyword becomes a record, which tooltips, summaries and bracketed runs all read through.
+ */
+export function keywordRecordKey(printed: string, has: (key: string) => boolean): string | null {
+  const lower = printed
+    .replace(/^\[|\]$/g, '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .trim()
+  // A value is a roll, a dice expression or a distance in inches, as `Scouts 6"`.
+  const plain = (name: string) => name.replace(/(?:\s+(?:\d*d\d+(?:\+\d+)?|\d+(?:\+|["”″])?|x\+?))+$/, '')
+  const forms = [lower, lower.split(':')[0]!.trim()].flatMap((name) => [plain(name).replace(/^anti-.*/, 'anti'), plain(name), name])
+  const slugs = [...new Set(forms.map(slugOf).filter(Boolean))]
+  return slugs.flatMap((slug) => KEYWORD_RECORD_KINDS.map((kind) => `${kind}:${slug}`)).find(has) ?? null
+}
+
+/** Each keyword a weapon profile's Keywords characteristic prints, with the VS Data ability it is (`keywordRecordKey`). */
+export const profileKeywords = (value: string | undefined, has: (key: string) => boolean): ProfileKeyword[] =>
+  splitWeaponKeywords(value).map((label) => ({ key: keywordRecordKey(label, has), label }))
+
+/**
+ * The VS Data record an ability chip is by its own id, as a VS pick's core ability is `core-ability:feel-no-pain`, which
+ * its tooltip reads exactly rather than by its name; undefined for a catalogue ability.
+ */
+export const abilityRecordKey = (ability: Pick<Datasheet['abilities'][number], 'id'>) =>
+  KEYWORD_RECORD_KINDS.some((kind) => ability.id.startsWith(`${kind}:`)) ? ability.id : undefined

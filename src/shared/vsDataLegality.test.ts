@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  abilityRecordFacts,
   vsDataChecks,
   vsDataDetachmentsOffering,
   vsRosterData,
@@ -9,11 +10,12 @@ import {
   vsRosterDefinitions,
   vsRuleCombatOf,
   type CheckedUnit,
+  vsDataCheck,
 } from './vsDataLegality'
 import { factsKey } from '../core/textFacts'
 import { textToken } from '../core/sourceText'
 import { textFactsOfVsData } from './vsDataEffects'
-import { keywordsOf } from '../core/vsDataRoster'
+import { checkVsRoster, keywordsOf, vsUnitAllowance, type VsRoster } from '../core/vsDataRoster'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const data = vsRosterData(
@@ -88,6 +90,11 @@ const data = vsRosterData(
         'other.envoy': record('Envoy', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
         'other.warden': record('Warden', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
         'host.seer': record('Seer', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }),
+        // The army's own Crucible datasheets, which share no keyword; the Hermit also has a copy limit of its own.
+        'host.champion': record('Champion', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], crucible: true }),
+        'host.duelist': record('Duelist', { faction: 'host', keywords: ['MOUNTED'], sizes: [1], crucible: true }),
+        'host.hermit': record('Hermit', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], crucible: true, perRoster: 1 }),
+        'host.zealot': record('Zealot', { faction: 'host', keywords: ['BEASTS'], sizes: [1], crucible: true }),
         'other.scout': record('Scout', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
       },
       'roster-option': {
@@ -183,6 +190,10 @@ const data = vsRosterData(
       'bs-scout': 'other.scout',
       'bs-warden': 'other.warden',
       'bs-seer': 'host.seer',
+      'bs-champion': 'host.champion',
+      'bs-duelist': 'host.duelist',
+      'bs-hermit': 'host.hermit',
+      'bs-zealot': 'host.zealot',
     },
     enhancements: {
       'host.guard/bs-crown': 'host.guard.crown',
@@ -204,6 +215,10 @@ const data = vsRosterData(
       'bs-scout': 'Scout',
       'bs-warden': 'Warden',
       'bs-seer': 'Seer',
+      'bs-champion': 'Champion [Crucible]',
+      'bs-duelist': 'Duelist [Crucible]',
+      'bs-hermit': 'Hermit [Crucible]',
+      'bs-zealot': 'Zealot [Crucible]',
     })[id],
 )
 const unit = (over: Partial<CheckedUnit> & Pick<CheckedUnit, 'entryId'>): CheckedUnit => ({
@@ -303,6 +318,49 @@ describe('vsDataErrors', () => {
     expect(errors([unit({ entryId: 'bs-envoy', name: 'Envoy [Crucible]' })])).toEqual([
       { entryId: 'bs-envoy', entryName: 'Envoy [Crucible]', message: 'cannot be taken by this army' },
     ])
+  })
+
+  describe('Crucible units', () => {
+    const crucible = (...entryIds: string[]) => entryIds.map((entryId) => unit({ entryId }))
+    const cap = (entryId: string) => ({
+      entryId,
+      entryName: entryId,
+      message: 'a roster holds at most 3 Crucible units across all datasheets',
+    })
+
+    it('takes three from different Crucible datasheets', () => {
+      expect(errors(crucible('bs-champion', 'bs-duelist', 'bs-hermit'))).toEqual([])
+    })
+
+    it('refuses a fourth, whether from another Crucible datasheet or one already taken', () => {
+      expect(errors(crucible('bs-champion', 'bs-duelist', 'bs-hermit', 'bs-zealot'))).toEqual([cap('bs-zealot')])
+      expect(errors(crucible('bs-champion', 'bs-duelist', 'bs-zealot', 'bs-champion'))).toEqual([cap('bs-champion')])
+    })
+
+    it('counts only Crucible units towards the cap', () => {
+      // The Seer needs the Vigil Detachment, so the list takes it to field one legal non-Crucible unit.
+      expect(errors([...crucible('bs-champion', 'bs-duelist', 'bs-hermit'), unit({ entryId: 'bs-seer' })], ['bs-vigil'])).toEqual([])
+    })
+
+    it('keeps a Crucible datasheet’s own copy limit apart from the cap', () => {
+      expect(errors(crucible('bs-hermit', 'bs-hermit', 'bs-champion'))).toEqual([
+        { entryId: 'bs-hermit', entryName: 'bs-hermit', message: 'is limited to 1 per roster' },
+      ])
+    })
+
+    it('allows each Crucible datasheet as many copies in all as the cap leaves, its own held copies included', () => {
+      const list = { catalogueId: 'bs-host', detachmentIds: ['bs-guard'], limit: 1000 }
+      const checked = vsDataCheck(data, list, crucible('bs-champion', 'bs-duelist'))!
+      expect(vsUnitAllowance(checked.definitions, checked.roster, 'host.champion').limit).toBe(2)
+      expect(vsUnitAllowance(checked.definitions, checked.roster, 'host.zealot').limit).toBe(1)
+    })
+
+    it('offers no further Crucible unit once three are taken', () => {
+      const list = { catalogueId: 'bs-host', detachmentIds: ['bs-guard'], limit: 1000 }
+      const checked = vsDataCheck(data, list, crucible('bs-champion', 'bs-duelist', 'bs-hermit'))!
+      expect(vsUnitAllowance(checked.definitions, checked.roster, 'host.zealot').limit).toBe(0)
+      expect(vsUnitAllowance(checked.definitions, checked.roster, 'host.seer').limit).toBeNull()
+    })
   })
 
   it('leaves a list with another faction’s Detachment to the catalogue', () => {
@@ -484,6 +542,132 @@ describe('the keywords a rule a unit holds grants', () => {
   })
 })
 
+// A Detachment rule's keyword grants, read by the rule's VS Data ID from the effect blocks VS Data publishes for it.
+describe('the keywords a Detachment rule grants', () => {
+  const hostUnit = (name: string, fields: Record<string, unknown>) => record(name, { faction: 'host', sizes: [1], ...fields })
+  const construction = {
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [],
+    definitions: {
+      faction: { host: record('Host', {}) },
+      'battle-size': { 'strike-force': record('Strike Force', { points: 2000, duplicates: 3, enhancements: 4 }) },
+      detachment: {
+        'host.horde': record('Horde', { faction: 'host', rules: ['host.horde.mob-rule'] }),
+        'host.forge': record('Forge', { faction: 'host', rules: ['host.forge.boons'] }),
+        'host.court': record('Court', { faction: 'host', rules: ['host.court.chosen'] }),
+        'host.hammer': record('Hammer', { faction: 'host', rules: ['host.hammer.command'] }),
+        'host.plain': record('Plain', { faction: 'host' }),
+      },
+      allegiance: { 'host.hammer.character': record('Command tank', {}) },
+      unit: {
+        // Battleline in the Horde by its own conditional keyword too, as VS Data's units name it beside the rule.
+        'host.grunts': hostUnit('Grunts', {
+          keywords: ['INFANTRY', 'HOST', 'GRUNTS'],
+          conditionalKeywords: [{ keywords: ['BATTLELINE'], when: { detachment: 'host.horde' } }],
+          limits: [
+            { battleSize: 'strike-force', perRoster: 6, when: { detachment: 'host.horde' } },
+            { battleSize: 'strike-force', perRoster: 3 },
+          ],
+        }),
+        'host.brutes': hostUnit('Brutes', { keywords: ['INFANTRY', 'HOST', 'BRUTES'] }),
+        // A keyword VS Data spells in another case than the grant's.
+        'host.ogres': hostUnit('Ogres', { keywords: ['INFANTRY', 'HOST', 'OGRES', 'Battleline'] }),
+        'host.engine': hostUnit('Engine', { keywords: ['VEHICLE', 'HOST', 'ENGINE'] }),
+        'host.seer': hostUnit('Seer', {
+          keywords: ['INFANTRY', 'CHARACTER', 'HOST'],
+          conditionalKeywords: [{ keywords: ['CHOSEN'], when: { detachment: 'host.court' } }],
+        }),
+        'host.hero': hostUnit('Hero', { keywords: ['INFANTRY', 'CHARACTER', 'EPIC HERO', 'HOST'] }),
+        'host.tank': hostUnit('Tank', {
+          keywords: ['VEHICLE', 'TITANIC', 'HOST'],
+          allegiances: [{ detachment: 'host.hammer', choices: ['host.hammer.character'] }],
+          conditionalKeywords: [{ keywords: ['CHARACTER'], when: { allegiance: 'host.hammer.character' } }],
+        }),
+      },
+      model: Object.fromEntries(
+        ['grunts', 'brutes', 'ogres', 'engine', 'seer', 'hero', 'tank'].map((name) => [
+          `host.${name}.${name}`,
+          record(name, { unit: `host.${name}`, min: 1, max: 1, wargear: {} }),
+        ]),
+      ),
+    },
+  }
+  const facts = {
+    'ability:host.horde.mob-rule': textFactsOfVsData({
+      grants: { keywords: [{ keyword: 'BATTLELINE', recipientKeywords: ['GRUNTS', 'BRUTES', 'OGRES'], to: 'unit' }] },
+    }),
+    'ability:host.forge.boons': textFactsOfVsData({
+      grants: { keywords: [{ keyword: 'SOUL FORGE', recipientKeywords: ['HOST VEHICLE'], to: 'unit' }] },
+    }),
+    'ability:host.court.chosen': textFactsOfVsData({
+      grants: { keywords: [{ conditional: true, keyword: 'CHOSEN', recipientKeywords: ['HOST'], to: 'unit' }] },
+    }),
+    'ability:host.hammer.command': textFactsOfVsData({
+      grants: { keywords: [{ conditional: true, keyword: 'CHARACTER', recipientKeywords: ['HOST TITANIC'], to: 'unit' }] },
+    }),
+  }
+  const definitions = vsRosterDefinitions({ construction, facts } as never)
+  const picked = (name: string, more: Partial<VsRoster['units'][number]> = {}) => ({
+    unit: `host.${name}`,
+    models: { [`host.${name}.${name}`]: 1 },
+    ...more,
+  })
+  const list = (detachment: string, units: VsRoster['units']): VsRoster => ({
+    faction: 'host',
+    detachments: [detachment],
+    battleSize: 'strike-force',
+    units,
+  })
+  const keywords = (detachment: string, name: string) => keywordsOf(definitions, list(detachment, [picked(name)]), picked(name))
+  const codes = (detachment: string, units: VsRoster['units']) =>
+    checkVsRoster(definitions, list(detachment, units)).map(({ code }) => code)
+
+  it('makes the units its rule names Battleline, once beside a Battleline keyword of their own in any case, and no other', () => {
+    expect(keywords('host.horde', 'brutes')).toContain('BATTLELINE')
+    expect(keywords('host.horde', 'grunts').filter((keyword) => keyword === 'BATTLELINE')).toHaveLength(1)
+    expect(keywords('host.horde', 'ogres').filter((keyword) => keyword.toUpperCase() === 'BATTLELINE')).toHaveLength(1)
+    expect(keywords('host.horde', 'engine')).not.toContain('BATTLELINE')
+    expect(keywords('host.plain', 'brutes')).not.toContain('BATTLELINE')
+  })
+
+  it('keeps a Battleline unit to six copies in its Detachment and three outside it', () => {
+    const grunts = (copies: number) => Array.from({ length: copies }, () => picked('grunts'))
+    expect(codes('host.horde', grunts(6))).not.toContain('roster-limit')
+    expect(codes('host.horde', grunts(7))).toContain('roster-limit')
+    expect(codes('host.plain', grunts(4))).toContain('roster-limit')
+  })
+
+  it("gives nothing from a Detachment a list stores but doesn't buy, which the checker still reads", () => {
+    // A stale list storing the horde's Detachment while buying none of it.
+    const unbought = (units: VsRoster['units']): VsRoster => ({ ...list('host.horde', units), grantingDetachments: [] })
+    const grunts = (copies: number) => Array.from({ length: copies }, () => picked('grunts'))
+    expect([
+      keywordsOf(definitions, unbought([picked('brutes')]), picked('brutes')).includes('BATTLELINE'),
+      keywordsOf(definitions, unbought([picked('grunts')]), picked('grunts')).includes('BATTLELINE'),
+      checkVsRoster(definitions, unbought(grunts(4))).some(({ code }) => code === 'roster-limit'),
+    ]).toEqual([false, false, true])
+  })
+
+  it('reaches a unit holding every keyword of a recipient its rule names', () => {
+    expect(keywords('host.forge', 'engine')).toContain('SOUL FORGE')
+    expect(keywords('host.forge', 'brutes')).not.toContain('SOUL FORGE')
+  })
+
+  it('leaves a conditional grant to the units VS Data names it on, never an Epic Hero it leaves out', () => {
+    expect(keywords('host.court', 'seer')).toContain('CHOSEN')
+    expect(keywords('host.court', 'hero')).not.toContain('CHOSEN')
+  })
+
+  it('makes a unit a Character for its Warlord only once it takes the allegiance the conditional grant offers', () => {
+    expect(keywords('host.hammer', 'tank')).not.toContain('CHARACTER')
+    expect(codes('host.hammer', [picked('tank', { warlord: 'host.tank.tank' })])).toContain('warlord-ineligible')
+    const sworn = picked('tank', { warlord: 'host.tank.tank', allegiance: 'host.hammer.character' })
+    expect(codes('host.hammer', [sworn])).not.toContain('warlord-ineligible')
+  })
+})
+
 // A Detachment card or an Enhancement option the rules know by its VS Data ID reads its combat by that record, as a
 // datasheet's rule does (`heldRecordCombat`): words it prints alike with another record never bring that record's calculation.
 describe('vsRuleCombatOf', () => {
@@ -518,4 +702,34 @@ describe('vsRuleCombatOf', () => {
       unknown: true,
     })
   })
+})
+
+describe('abilityRecordFacts', () => {
+  const facts = (extra: number) => textFactsOfVsData({ options: { allowances: [{ options: 'Contracts', extra }] } })
+  const loaded = {
+    vsRoster: {
+      ...data,
+      facts: { 'ability:host.own': facts(1), 'ability:host.sheet': facts(2), 'ability:host.alias': facts(3) },
+      abilities: {
+        records: {
+          byId: { ambitious: 'ability:host.alias' },
+          bySheet: { 'warrior/ambitious': 'ability:host.sheet', 'guard/ambitious': null },
+        },
+        names: {},
+      },
+    },
+  }
+  it.each([
+    {
+      case: 'its own VS Data id, over any record its profile is',
+      ability: { id: 'ambitious', vsDataId: 'host.own' },
+      sheet: 'warrior',
+      held: 'ability:host.own',
+    },
+    { case: 'the record its profile is on this datasheet', ability: { id: 'ambitious' }, sheet: 'warrior', held: 'ability:host.sheet' },
+    { case: 'the record its profile is elsewhere', ability: { id: 'ambitious' }, sheet: 'scout', held: 'ability:host.alias' },
+    { case: 'no record where this datasheet holds none', ability: { id: 'ambitious' }, sheet: 'guard', held: undefined },
+  ] as const)('reads $case', ({ ability, sheet, held }) =>
+    expect(abilityRecordFacts(loaded, ability, sheet)).toBe(held && loaded.vsRoster.facts[held]),
+  )
 })

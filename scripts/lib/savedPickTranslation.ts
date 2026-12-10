@@ -257,7 +257,7 @@ export function translate({
     if (specials.has(named)) return
     const id = combined.get(named)
     if (id) leaves(definitions, id, count, bag)
-    else add(bag, vsSpelling(name, known), count)
+    else add(bag, vsSpelling(name, known, unit), count)
   }
   // The frozen model map, like the per-choice map, reads the current rules version only.
   const frozen = retained ? undefined : inBook(modelMap, catalogueId, pick.entryId)

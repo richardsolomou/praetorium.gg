@@ -1,24 +1,20 @@
 import { withArticle } from '../../../text'
-import { RulesVersionLabel } from '../../../components/RulesVersionLabel'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { favouriteDetachmentsFirst, useFavouriteDetachments } from '../../../favouriteDetachments'
-import { factionIndexQuery, factionQuery } from '../../../queries'
+import { factionQuery } from '../../../queries'
 import { FavouriteDetachmentToggle } from './FavouriteDetachmentToggle'
 import { FavouriteFactionToggle } from './FavouriteFactionToggle'
-import { FactionMark, factionColour } from '../../../components/FactionMark'
+import { FactionMark } from '../../../components/FactionMark'
+import { factionColour } from '../../../../core/factionColours'
 import { dispositionTag } from '../../../components/rosterSetup'
 import { RuleText } from '../../../components/RuleText'
 import { DatasheetUnit, factionRulesOwner } from '../../../components/UnitFromVsData'
 import { routeSlug } from '../../../../core/slug'
 import { PageContent, PageHeader } from '../../../components/Page'
-import { SearchableSelect } from '../../../components/SearchableSelect'
-import { rulesVersionLabel } from '../../../../core/catalogueEdition'
-import { currentCatalogueFamilyId } from '../../../../core/retiredCatalogueIds'
 import { useDateFormatting } from '../../../dates'
-import { factionReferenceHref } from '../../../../core/factionReferenceRoute'
 import { StartRoster } from '../../rosters/ReferenceRosterActions'
 import { SectionHeading } from '../../../components/SectionHeading'
 import { BackLink } from '../BackLink'
@@ -33,13 +29,9 @@ const STAT_LINK =
 
 export function FactionPage({ catalogueId }: { catalogueId: string }) {
   const { data: faction } = useQuery(factionQuery(catalogueId))
-  const { data: index } = useQuery(factionIndexQuery())
-  const navigate = useNavigate()
   const { date } = useDateFormatting()
   const { favourites } = useFavouriteDetachments()
   if (!faction) return null
-  const editions = index?.factions.filter((entry) => currentCatalogueFamilyId(entry.id) === currentCatalogueFamilyId(faction.id)) ?? []
-  editions.sort((left, right) => Number(right.isDefault) - Number(left.isDefault))
   const reference = faction.references[0]
   const pageActions = (
     <div className="flex items-center gap-1">
@@ -59,38 +51,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
         tint={factionColour(faction.slug, faction.displayName)}
         title={faction.displayName}
         media={<FactionMark faction={faction} size="lg" />}
-        actions={
-          editions.length > 1 ? (
-            <div className="grid grid-cols-[minmax(0,20rem)_auto] items-center gap-2">
-              <div className="min-w-0">
-                <SearchableSelect
-                  id="reference-edition"
-                  ariaLabel="Rules version"
-                  placeholder="Choose a rules version"
-                  popupClassName="min-w-80 max-w-[calc(100vw-2rem)]"
-                  value={faction.id}
-                  groups={[
-                    {
-                      label: '',
-                      items: editions.map((entry) => ({
-                        value: entry.id,
-                        label: rulesVersionLabel(entry),
-                        content: <RulesVersionLabel faction={entry} />,
-                      })),
-                    },
-                  ]}
-                  onValueChange={(id) => {
-                    const selected = editions.find((entry) => entry.id === id)
-                    if (selected) void navigate({ href: factionReferenceHref(selected) })
-                  }}
-                />
-              </div>
-              {pageActions}
-            </div>
-          ) : (
-            pageActions
-          )
-        }
+        actions={pageActions}
       />
       <PageContent className="space-y-6">
         <BackLink to="/factions">Factions</BackLink>
@@ -211,13 +172,16 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
   )
 }
 
-/** A faction's army rules, each read as the faction's own: the VS Data record its faction holds of the name. */
+/**
+ * A faction's army rules, each read by the VS Data record it is (`vsDataId`), as a chapter plays its parent faction's;
+ * a rule an older answer names no record for is read as the faction's own, the record its faction holds of the name.
+ */
 export function FactionAbilities({
   faction,
   rules,
 }: {
   faction: { id: string; displayName: string }
-  rules: readonly { name: string; description: string }[]
+  rules: readonly { name: string; description: string; vsDataId?: string }[]
 }) {
   const owner = factionRulesOwner(faction.id, routeSlug(faction.displayName))
   return (
@@ -231,7 +195,7 @@ export function FactionAbilities({
                 <DisclosureChevron />
                 <h3 className="min-w-0 flex-1 text-base">{rule.name}</h3>
               </summary>
-              <RuleText text={rule.description} name={rule.name} className="px-2 pb-3" />
+              <RuleText text={rule.description} name={rule.name} vsDataId={rule.vsDataId} catalogueId={faction.id} className="px-2 pb-3" />
             </details>
           ))}
         </div>

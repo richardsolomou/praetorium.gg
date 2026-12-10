@@ -1,4 +1,4 @@
-import { FIXED_SECONDARIES, pointsSpent } from '../core/battle'
+import { FIXED_SECONDARIES, pointsSpent, type DueCpGain, type EventCpGain } from '../core/battle'
 import type { BattleView } from '../core/battleView'
 
 type ViewPlayer = BattleView['players'][number]
@@ -21,6 +21,12 @@ export type SideMission = {
   /** What one fixed secondary card may bank all battle, where the pack states it. */
   fixedSecondaryCap?: number | null
 }
+
+/** What a screen that lists an army's units says of a faction-only army. */
+export const NO_UNITS = 'No units recorded'
+
+/** A faction-only army has a built roster without an ID or units. A saved roster keeps its ID even with zero units. */
+export { isFactionOnlyArmy as unitless } from '../core/battle'
 
 /**
  * One army on the table and the player it belongs to.
@@ -84,6 +90,10 @@ export type Side = {
   isActive: boolean
   cp: number
   canGainCp: boolean
+  /** The typed CP gains the side may claim now, which the CP gain prompt offers one at a time to record by its ability's name. */
+  dueCpGains: DueCpGain[]
+  /** The rules' CP gains on an event the side claims by name whenever the event happens, under the round's 1 CP limit. */
+  eventCpGains: EventCpGain[]
   primary: number
   finalPrimary: number
   secondary: number
@@ -141,6 +151,9 @@ export function sides(view: BattleView, missions: readonly { side: number; missi
         isActive: captain.isActive,
         cp: captain.cp,
         canGainCp: captain.canGainCp,
+        // Absent from a view an older replica drew.
+        dueCpGains: captain.dueCpGains ?? [],
+        eventCpGains: captain.eventCpGains ?? [],
         primary: captain.primary,
         finalPrimary: captain.finalPrimary ?? 0,
         secondary: captain.secondary,

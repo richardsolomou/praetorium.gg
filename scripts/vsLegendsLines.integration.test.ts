@@ -58,8 +58,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Legends 
   })
 
   it('reads no line of a current unit its Legends namesake shares a name with', () => {
-    // Captain on Bike [Legends]: entry 3497-256c-f286-a424, which VS Data holds no Legends unit for; the current Captain
-    // on Bike is another datasheet.
+    // Captain on Bike [Legends]: entry 3497-256c-f286-a424, VS Data's Legends unit, at T5 where the current Captain on Bike
+    // is T6.
     const sheet = datasheetIn(loaded, bookOf('3497-256c-f286-a424'), '3497-256c-f286-a424')
     const toughness = sheet?.profiles.find((profile) => profile.type === 'Unit')?.values.find((value) => value.name === 'T')?.value
     expect(toughness).toBeDefined()
@@ -67,8 +67,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Legends 
   })
 
   it('shows no base size of a current unit its Legends namesake shares a name with', () => {
-    // Captain on Bike [Legends]: entry 3497-256c-f286-a424, which VS Data's release aliases to the current Captain on Bike
-    // (entry a388-53ee-bb25-8639) for its base.
+    // Captain on Bike [Legends]: entry 3497-256c-f286-a424, whose Legends unit VS Data gives no base, beside the current
+    // Captain on Bike (entry a388-53ee-bb25-8639).
     const catalogueId = bookOf('3497-256c-f286-a424')
     const current = datasheetIn(loaded, catalogueId, 'a388-53ee-bb25-8639')?.baseSize
     expect(current).toBeTruthy()

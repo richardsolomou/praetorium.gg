@@ -34,19 +34,27 @@ export function combatSurvivors(carriers: readonly CombatCarrier[], models: numb
   const total = carriers.reduce((sum, carrier) => sum + carrier.models, 0)
   if (models === total) return [...carriers]
   if (models < 1 || models > total || !carriers.length) return null
-  if (carriers.some((carrier) => carrier.unitWide)) return null
-  const loadouts = carriers.map((carrier) =>
+  // Whether casualties took a unit-wide weapon is the player's call; wargear that is no weapon, as a Plasmacyte, stays.
+  // Without a sheet nothing says which pieces are weapons, so any piece counts as one.
+  const armed = (carrier: CombatCarrier) =>
+    sheet
+      ? sheet.profiles.some((profile) => weaponPhase(profile.type) && carriedCount(carrier, profile) > 0)
+      : carrier.weapons.some((weapon) => weapon.count > 0)
+  const unitWide = carriers.filter((carrier) => carrier.unitWide)
+  if (unitWide.some(armed)) return null
+  const fielded = carriers.filter((carrier) => !carrier.unitWide)
+  const loadouts = fielded.map((carrier) =>
     carrier.weapons.map((weapon) => ({ ...weapon, count: weapon.count / carrier.models })).toSorted((a, b) => a.name.localeCompare(b.name)),
   )
   if (
-    (carriers.some((carrier) => JSON.stringify(carrier.modelProfileIds) !== JSON.stringify(carriers[0]!.modelProfileIds)) &&
-      (!sheet || combatTarget(sheet, total, total, carriers).target?.groups.length !== 1)) ||
+    (fielded.some((carrier) => JSON.stringify(carrier.modelProfileIds) !== JSON.stringify(fielded[0]!.modelProfileIds)) &&
+      (!sheet || combatTarget(sheet, total, total, fielded).target?.groups.length !== 1)) ||
     loadouts.some(
       (weapons) => weapons.some((weapon) => !Number.isInteger(weapon.count)) || JSON.stringify(weapons) !== JSON.stringify(loadouts[0]),
     )
   )
     return null
-  return [{ ...carriers[0]!, models, weapons: loadouts[0]!.map((weapon) => ({ ...weapon, count: weapon.count * models })) }]
+  return [{ ...fielded[0]!, models, weapons: loadouts[0]!.map((weapon) => ({ ...weapon, count: weapon.count * models })) }, ...unitWide]
 }
 
 /**

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   matchesRosterAssessment,
-  rosterVersionKey,
   spendsItsPoints,
   ROSTER_DISCOVERY_MAX_PAGE_SIZE,
   discoveryPage,
@@ -9,7 +8,7 @@ import {
   rosterDiscoveryQuerySchema,
   type RosterDiscoveryQuery,
 } from './rosterDiscovery'
-import { againstFamilies, discoveryCounts, discoveryScope, inDiscoveryScope, namedArmyIds } from './rosterDiscoveryScope'
+import { againstFamilies, discoveryCounts, discoveryScope, inDiscoveryScope } from './rosterDiscoveryScope'
 
 type Row = {
   id: string
@@ -48,7 +47,7 @@ const query = (overrides: Partial<RosterDiscoveryQuery> = {}): RosterDiscoveryQu
 const ids = (rows: Iterable<Row>, overrides: Partial<RosterDiscoveryQuery> = {}, friendIds?: ReadonlySet<string>) =>
   discoveryPage(rows, query(overrides), friendIds).rows.map((r) => r.id)
 
-const ultramarines = { retired: 'a603-5039-f08d-e841', current: '4029-9237-e8db-af55' }
+const ultramarines = { current: '4029-9237-e8db-af55' }
 const factions = [
   { id: 'necrons', isDefault: true },
   { id: 'legacy~necrons', edition: { name: 'Old rules', status: 'retired' as const }, isDefault: false },
@@ -158,13 +157,6 @@ describe('roster discovery pages', () => {
     expect(discoveryPage(rows, query({ catalogueIds: ['necrons'], limit: 24 })).total).toBe(30)
   })
 
-  it('leaves out the roster versions it is told to, from the page and the count alike, but not a later save', () => {
-    const rows = [row('a', 1), row('b', 2), row('c', 3)]
-    const page = discoveryPage(rows, query({ excludedVersions: [rosterVersionKey('b', 2), rosterVersionKey('c', 1)], limit: 24 }))
-    expect(page.rows.map((kept) => kept.id)).toEqual(['c', 'a'])
-    expect(page.total).toBe(2)
-  })
-
   it('lists the most recently saved roster first', () => {
     expect(ids([row('older', 1), row('newest', 3), row('newer', 2)])).toEqual(['newest', 'newer', 'older'])
   })
@@ -232,19 +224,6 @@ describe('roster discovery scope', () => {
 
   it('asks for archived rules versions only', () => {
     expect(discoveryScope({ rules: only('archived') }, factions)?.catalogueIds).toEqual(['legacy~necrons'])
-  })
-
-  it('asks for the saved IDs a replaced book was stored under', () => {
-    expect(discoveryScope({ faction: only(ultramarines.current) }, factions)?.catalogueIds).toContain(ultramarines.retired)
-  })
-
-  it('names the saved IDs a replaced book was stored under when the search finds its faction', () => {
-    const named = factions.map((faction) => ({
-      ...faction,
-      displayName: faction.id.endsWith('necrons') ? 'Necrons' : 'Ultramarines',
-      detachments: [],
-    }))
-    expect(namedArmyIds('ultramarines', named).namedCatalogueIds).toContain(ultramarines.retired)
   })
 
   it('asks for no book when no faction is chosen', () => {

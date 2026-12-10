@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boundedProgress, usableDatasheets, groupCollection } from './collection'
+import { boundedProgress, collectionDatasheets, usableDatasheets, groupCollection } from './collection'
 
 const factions = [
   {
@@ -61,6 +61,13 @@ describe('collection grouped by faction', () => {
         entries: [{ entryId: 'retired', slug: null, name: 'A datasheet from earlier rules', models: 3 }],
       },
     ])
+  })
+})
+
+describe('collection datasheets', () => {
+  it('leaves out a unit only VS Data defines, which the simulator alone offers', () => {
+    const shelf = [{ ...factions[0]!, units: [...factions[0]!.units, { id: 'vs:necrons.lord', slug: '', name: 'Lord', vs: {} }] }]
+    expect([...collectionDatasheets(shelf).keys()]).toEqual(['warriors', 'overlord'])
   })
 })
 

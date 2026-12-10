@@ -1,8 +1,10 @@
 import { attachmentHost, standingAttachments } from '../core/attachedUnits'
 import { byId, groupBy, uniqueBy } from '../core/collections'
+import { combatTextKey } from '../core/combatRuleCompiler'
 import type { CombatRule } from '../core/combatRules'
 import type { FrozenCombat } from '../core/commands'
 import type { Datasheet } from '../core/datasheet'
+import { datasheetCharacteristicKind, defendingSheet } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { foughtDatasheetCombatant, rosterProjectionCache, type RosterRecoveryRule } from './rosterCombatRules'
@@ -18,13 +20,16 @@ type FieldedRoster = { catalogueId: string; detachmentIds: string[]; picks: Rost
 /** A group past this many members, or a list past this many projections, is not frozen, which bounds the work fielding does. */
 const MOST_GROUP_MEMBERS = 4
 const MOST_PROJECTIONS = 1_000
+/** How far a freeze may go: its list's units, and how long it may take. */
+export type FreezeLimits = { picks: number; ms: number }
 /**
- * A list past this many units is not frozen: its first projection reads every other unit's abilities in one step no
- * deadline can cut short, about a second at this size, and more past it.
+ * Fielding's limits, an occasional click: a list past 30 units is not frozen, since its first projection reads every other
+ * unit's abilities in one step no deadline can cut short, about a second at this size, and more past it; and fielding
+ * waits two seconds on a freeze, the largest real armies taking over a second, before it fields the list without one.
  */
-const MOST_PICKS = 30
-/** How long fielding, an occasional click, waits on a freeze before it fields the list without one: the largest real armies take over a second. */
-const FREEZE_MS = 2_000
+export const FIELDING_FREEZE: FreezeLimits = { picks: 30, ms: 2_000 }
+/** The background freeze's limits, after the list is fielded and off the click (`combatFreezeQueue`): no unit cap, and a minute. */
+export const BACKGROUND_FREEZE: FreezeLimits = { picks: Infinity, ms: 60_000 }
 
 /** Why a list takes no freeze, which fielding logs and fields the list without one. */
 export class FreezeRefused extends Error {}
@@ -39,10 +44,14 @@ const unitKey = (pickIndex: number, standing: readonly number[]) => `${pickIndex
 
 /**
  * What a sheet shows beyond what combat reads, as its composition, wargear options, costs and who may join it: a frozen
- * unit keeps only what the simulator fights with, so a battle's log carries no more of the catalogue than it needs.
+ * unit keeps only what the simulator fights with, so a battle's log carries no more of the catalogue than it needs. It
+ * always holds `bearerLines` and `woundsCredits`, so a read tells it from a freeze made before sheets held them
+ * (`withFrozenWoundsRead`).
  */
 const combatSheet = (sheet: Datasheet): Datasheet => ({
   ...sheet,
+  bearerLines: sheet.bearerLines ?? {},
+  woundsCredits: 'line',
   referenceRoute: null,
   composition: [],
   loadout: null,
@@ -79,20 +88,43 @@ const isReference = (value: unknown): value is { [REFERENCE]: number } =>
  * the server joins to a projection, as VS Data's saves.
  *
  * A freeze is whole or none: it throws `FreezeRefused` for a unit it cannot project, a group or list too large to
- * project every set of, and as soon as it passes `FROZEN_ARMY_BYTES` or takes longer than `budgetMs`, so fielding never
- * waits on a projection it would refuse.
+ * project every set of, a list past `limits.picks` units, and as soon as it passes `FROZEN_ARMY_BYTES` or takes longer than
+ * `limits.ms`, so fielding never waits on a projection it would refuse.
  */
-export function frozenCombatIn(
+export function frozenCombatIn(...args: Parameters<typeof frozenCombatSteps>): FrozenCombat {
+  const steps = frozenCombatSteps(...args)
+  for (;;) {
+    const step = steps.next()
+    if (step.done) return step.value
+  }
+}
+
+/**
+ * `frozenCombatIn`, giving way to the server's other work before each list cut and each projection, for a freeze that runs
+ * off the player's click (`combatFreezeQueue`) and must not hold up their requests.
+ */
+export async function frozenCombatInTurns(...args: Parameters<typeof frozenCombatSteps>): Promise<FrozenCombat> {
+  const steps = frozenCombatSteps(...args)
+  for (;;) {
+    const step = steps.next()
+    if (step.done) return step.value
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+}
+
+/** The freeze `frozenCombatIn` takes, a step at a time: it yields before each list cut it prepares and each projection. */
+function* frozenCombatSteps(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
   stored: FieldedRoster,
   decorate: (combatant: FrozenCombatant) => FrozenCombatant = (combatant) => combatant,
-  budgetMs = FREEZE_MS,
-): FrozenCombat {
+  limits: FreezeLimits = FIELDING_FREEZE,
+): Generator<void, FrozenCombat> {
+  const budgetMs = limits.ms
   const deadline = performance.now() + budgetMs
   // Filtered to the Detachments the list buys once, so each projection reuses the selections prepared from it.
   const roster = foughtList(loaded, stored)
-  if (roster.picks.length > MOST_PICKS) throw new FreezeRefused(`the list holds more than ${MOST_PICKS} units`)
+  if (roster.picks.length > limits.picks) throw new FreezeRefused(`the list holds more than ${limits.picks} units`)
   const groups = [...groupsOf(roster.picks).values()]
   if (groups.some((members) => members.length > MOST_GROUP_MEMBERS))
     throw new FreezeRefused(`a group holds more than ${MOST_GROUP_MEMBERS} units`)
@@ -134,11 +166,13 @@ export function frozenCombatIn(
       const cut = fielded.picks.map((pick) => pick.attachedTo ?? '').join()
       let prepared = preparedByCut.get(cut)
       if (!prepared) {
+        yield
         if (performance.now() > deadline) throw new FreezeRefused(`the freeze takes longer than ${budgetMs} ms`)
         prepared = rosterDatasheetSelections(loaded, fielded)
         preparedByCut.set(cut, prepared)
       }
       for (const pickIndex of standing) {
+        yield
         if (performance.now() > deadline) throw new FreezeRefused(`the freeze takes longer than ${budgetMs} ms`)
         const projected = foughtDatasheetCombatant(loaded, rules, { ...fielded, pickIndex, inactivePicks }, prepared, {
           attachmentChoices: false,
@@ -182,6 +216,36 @@ const withoutFallen = <T extends { rules: CombatRule[]; recovery?: { rules: Rost
   return { ...member, rules, ...(recovery ? { recovery } : {}) }
 }
 
+/** Whether any of a rule's readings changes Wounds, the only changes a line can print in its Wounds. */
+const changesWounds = ({ reading }: CombatRule) =>
+  [...(reading?.compiled?.choices ?? []), ...(reading?.legacy ?? [])].some((choice) =>
+    choice.effects.some((effect) => effect.wounds !== undefined || effect.unitStat?.kind === 'wounds'),
+  )
+
+/**
+ * A member frozen before bearers read their own line's Wounds credits, which reads a credit any of its lines holds for
+ * every bearer (`woundsCredits`); and one frozen before sheets held `bearerLines`, with the rules whose Wounds change its
+ * lines printed as the battle read them when it was fielded: those a line's name holds, for every model
+ * (`frozenPrintedWounds`). Either fights as it was fielded. The names are matched here, once, on what that freeze holds;
+ * the simulator reads no line's name.
+ */
+const withFrozenWoundsRead = <T extends { selected: Datasheet; rules: CombatRule[] }>(stored: T): T => {
+  if (stored.selected.woundsCredits) return stored
+  const member = { ...stored, selected: { ...stored.selected, woundsCredits: 'unit' as const } }
+  if (member.selected.bearerLines) return member
+  const lines = defendingSheet(member.selected).profiles.flatMap((profile) =>
+    profile.values.some((value) => datasheetCharacteristicKind(value.name) === 'wounds') ? [combatTextKey(profile.name)] : [],
+  )
+  const printed = member.rules.filter(
+    (rule) =>
+      changesWounds(rule) &&
+      [rule.name, ...(rule.appliedAs ?? [])].some((name) => lines.some((line) => line.includes(combatTextKey(name)))),
+  )
+  // With none, the unit's lines' credits decide alone, as they did then.
+  if (!printed.length) return member
+  return { ...member, selected: { ...member.selected, frozenPrintedWounds: [...new Set(printed.map((rule) => rule.name))] } }
+}
+
 /**
  * The frozen units at `pickIndices` with `inactivePicks` gone, or null where the freeze holds any of them in no such
  * set, which the caller reads from the catalogue.
@@ -215,8 +279,8 @@ export function frozenCombatants(
     if (typeof stored !== 'string') return undefined
     const combatant = structuredClone(expand(JSON.parse(stored))) as FrozenCombatant
     return {
-      ...withoutFallen(combatant, inactivePicks),
-      companions: combatant.companions.map((member) => withoutFallen(member, inactivePicks)),
+      ...withFrozenWoundsRead(withoutFallen(combatant, inactivePicks)),
+      companions: combatant.companions.map((member) => withFrozenWoundsRead(withoutFallen(member, inactivePicks))),
     }
   })
   return read.every((combatant) => combatant !== undefined) ? read : null

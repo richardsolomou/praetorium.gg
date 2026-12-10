@@ -6,6 +6,7 @@ import {
   startBattle,
   uniqueName,
   waitForRosterSave,
+  takeWargear,
   addUnit,
   chooseRosterAction,
   createRoster,
@@ -15,6 +16,7 @@ import {
   playerPanel,
 } from './account'
 import { attach } from './builder.harness'
+import { carries } from './exportText'
 import { NATIVE_BRIDGE_SCRIPT, parseNativeActionRequest } from '../mobile/src/nativeActions'
 import { lastPathSegment } from './storage'
 import { PREVIEW_PLAYER_NAME } from '../scripts/lib/previewPeople'
@@ -124,7 +126,7 @@ test('a full saved army prints selected equipment, both detachments and every pa
   await expect(pack.locator('[data-rule-summary]').first()).toBeVisible()
   const immortals = pack.locator('[data-print-datasheet="Immortals"]')
   await expect(immortals).toContainText('10× Gauss blaster')
-  expect(exported).toContain('10x Gauss blaster')
+  expect(exported).toMatch(carries('10x Immortal', 'Gauss blaster'))
   await page.setViewportSize(PHONE)
   await expect(page.getByRole('button', { name: 'Print battle reference pack', exact: true })).toBeVisible()
   await screenshot(page, 'print-pack-phone.png')
@@ -220,18 +222,19 @@ test('a saved mixed-equipment pack agrees with export and the fielded army', asy
   const card = page.locator('[data-unit="Plague Marines"]')
   await card.getByRole('button', { name: /^Plague Marines/ }).click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  // The Champion is one model, so his plasma gun is a row pressed in place of his boltgun.
+  // The Champion is one model, so his plasma gun is taken from his boltgun's dropdown.
   const champion = loadout.getByLabel('Plague Champion models').locator('xpath=ancestor::p[1]/..')
-  await waitForRosterSave(page, () => champion.locator('li[role="button"][aria-label="Plasma gun"]').click())
+  await waitForRosterSave(page, () => takeWargear(champion, 'Plasma gun'))
   await loadout.getByRole('combobox', { name: 'Swap a Boltgun' }).click()
   await waitForRosterSave(page, () => page.getByRole('option', { name: 'Plague spewer', exact: true }).click())
   const points = await page.locator('[data-stat="points"]').innerText()
   await chooseRosterAction(page, 'Export')
   const dialog = page.getByRole('dialog', { name: 'Export roster' })
   const exported = await dialog.locator('pre').innerText()
-  expect(exported).toContain('3x Boltgun')
-  expect(exported).toContain('1x Plasma gun')
-  expect(exported).toContain('1x Plague spewer')
+  // Each kind of model is one line with what it carries.
+  expect(exported).toMatch(carries('3x Plague Marine', 'Boltgun'))
+  expect(exported).toMatch(carries('\\d+x Plague Champion', 'Plasma gun'))
+  expect(exported).toMatch(carries('\\d+x Plague Marine', 'Plague spewer'))
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await page.addInitScript(() => {
     window.print = () => {

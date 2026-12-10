@@ -205,7 +205,6 @@ const PREVIEW_OPPONENT_ROSTERS: readonly PreviewRoster[] = [
       { entryId: 'bb17-5e67-f80d-1479' },
       { entryId: 'b6ef-5582-5c2c-c917' },
       { entryId: '2022-800a-5f81-59c3' },
-      { entryId: 'cbe1-73ce-de38-219e' },
     ],
   },
   {
@@ -252,7 +251,6 @@ const PREVIEW_OPPONENT_ROSTERS: readonly PreviewRoster[] = [
       { entryId: 'e213-0676-347e-9292' },
       { entryId: '891d-f175-70de-994e' },
       { entryId: 'f867-cbc9-d166-18eb' },
-      { entryId: 'ca7d-c77a-28e2-7b6b' },
       { entryId: '6afa-65ac-21df-090d' },
     ],
   },
@@ -457,14 +455,9 @@ async function readBack(repository: ProductRepository, product: ProductOperator,
     else await repository.replaceCalendarFeed(userId, randomToken(), Date.now())
     await repository.onboardingProgress(userId)
     await repository.playerDefaults(userId)
-    await repository.rosterFolders(userId)
+    await repository.rosterTags(userId)
     await repository.sealedEntrySources(userId)
-    await repository.setListFilterPreferences(
-      userId,
-      'battles:mine',
-      { pinned: null, views: [{ name: 'Finished games', address: { status: 'finished' } }] },
-      Date.now(),
-    )
+    await repository.setListFilterPreferences(userId, 'battles:mine', { pinned: ['status'] }, Date.now())
     await repository.listFilterPreferences(userId)
     await repository.battleChoices(userId, 'roster:preview-astra-militarum-combined-arms')
     await repository.pushEnabled(userId)
@@ -620,11 +613,7 @@ async function seedInto(
   const wandererUserId = accountId(PREVIEW_WANDERER_EMAIL)
   await befriend(strangerUserId, wandererUserId)
   // On a side account, so the libraries the browser tests read keep their shape.
-  await repository.changeRosterFolders(
-    wandererUserId,
-    { kind: 'add', id: 'preview-folder-orks', name: 'Orks', parentId: null, rosterIds: ['preview-wanderer-orks'] },
-    now(),
-  )
+  await repository.changeRosterTags(wandererUserId, { kind: 'add', rosterIds: ['preview-wanderer-orks'], names: ['Orks'] }, now())
 
   for (const catalogueId of [PREVIEW_ROSTERS[0]!.catalogueId, PREVIEW_ROSTERS[4]!.catalogueId, PREVIEW_ROSTERS[6]!.catalogueId]) {
     await repository.addFavouriteFaction({ userId: previewUserId, catalogueId, now: now() })

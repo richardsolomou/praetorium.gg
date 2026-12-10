@@ -2,12 +2,13 @@ import type { ComponentProps } from 'react'
 import type { Datasheet } from '../../core/datasheet'
 import { ruleReferenceMatches } from '../../core/ruleReference'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
-import { useDatasheetAbilitySummary } from './UnitFromVsData'
-import { useAbilitySummary, useKeywordSummary } from '../ruleSummaries'
-import { splitKeywords } from '../datasheet'
+import { useDatasheetAbilitySummary, useVsDataSummaryRead } from './UnitFromVsData'
+import { useAbilitySummary, useKeywordSummary, useProfileKeywords } from '../ruleSummaries'
 import { HoverTooltip } from './HoverTooltip'
 
 export type KeywordRule = { name: string; description: string }
+/** A VS Data ability by its id, read in the rules version `catalogueId` is of. */
+export type KeywordRecord = { catalogueId: string; id: string }
 export const KEYWORD_TAG_CLASS =
   'chip inline-flex min-h-6 items-center justify-center border-parchment/50 bg-parchment/10 py-0.5 leading-none text-parchment'
 
@@ -20,27 +21,49 @@ export function Keyword({
   className = '',
   note,
   condition,
+  grantSource,
   highlightNote = true,
+  summaryKey,
+  record,
 }: {
   name: string
   rules: KeywordRule[]
   className?: string
+  /**
+   * The VS Data weapon or core ability the keyword is, by `kind:id` (`keywordRecordKey`, `abilityRecordKey`), whose
+   * summary its tooltip reads exactly, with no printed rule needed; absent or null where it is no such record.
+   */
+  summaryKey?: string | null
   /** What put this keyword here, when something in the list did rather than the datasheet. */
   note?: string
   /** When a granted ability holds, which an asterisk on its name stands for. */
   condition?: string
+  /** The datasheet ability that grants this conditional keyword. */
+  grantSource?: string
   /** Whether an added rule uses the stronger derived-value colour. */
   highlightNote?: boolean
+  /** The VS Data ability the keyword is, as a faction ability VS Data gives the unit, whose summary its tooltip reads. */
+  record?: KeywordRecord
 }) {
   const shown = conditionalName(name, condition)
   const rule = matchingRule(referenceName(name, condition), rules)
-  if (!rule && !note && !condition) return <span className={className}>{name}</span>
+  if (!rule && !note && !condition && !summaryKey && !record) return <span className={className}>{name}</span>
 
   return (
     <HoverTooltip
       className={`${className} ${note && highlightNote ? 'font-semibold text-info' : 'text-parchment'} hover:text-bone`}
       title={rule?.name ?? shown}
-      body={<KeywordExplanation name={name} rules={rules} note={note} condition={condition} />}
+      body={
+        <KeywordExplanation
+          name={name}
+          rules={rules}
+          note={note}
+          condition={condition}
+          grantSource={grantSource}
+          summaryKey={summaryKey}
+          record={record}
+        />
+      }
       note={note}
     >
       {shown}
@@ -61,28 +84,64 @@ export function KeywordExplanation({
   rules,
   note,
   condition,
+  grantSource,
+  summaryKey,
+  record,
 }: {
   name: string
   rules: KeywordRule[]
   note?: string
   condition?: string
+  grantSource?: string
+  /** The VS Data record the keyword is, as `Keyword` takes it. */
+  summaryKey?: string | null
+  /** The VS Data ability the keyword is, by its id, as `Keyword` takes it. */
+  record?: KeywordRecord
 }) {
-  // A keyword VS Data's ability answers to, or one something else in the list grants, has no text, so its summary is found by name.
+  // Only expand the catalogue's source-only condition. Other conditions can describe a specific attack or loadout choice.
+  const grant = useDatasheetAbilitySummary(grantSource && condition === `while ${grantSource} applies` ? grantSource : undefined)
+  // A keyword VS Data's ability answers to, or one something else in the list grants, has no text, so its summary is found
+  // by its record, or failing one by name.
   const reference = referenceName(name, condition)
-  const explained = matchingRule(reference, rules) ?? (note ? { name: reference, description: '' } : null)
+  const explained = matchingRule(reference, rules) ?? (note || summaryKey || record ? { name: reference, description: '' } : null)
   if (!condition && !explained) return null
+  const className = condition ? 'mt-1.5 text-xs' : 'mt-0 text-xs'
   return (
     <>
-      {condition ? <p className="text-xs">* Only {condition}.</p> : null}
-      {explained ? <KeywordRuleSummary rule={explained} className={condition ? 'mt-1.5 text-xs' : 'mt-0 text-xs'} /> : null}
+      {grant ? (
+        <RuleSummaryText summary={grant} className="mt-0 text-xs" abilities={false} links={false} />
+      ) : condition ? (
+        <p className="text-xs">* Only {condition}.</p>
+      ) : null}
+      {summaryKey ? (
+        <KeyedRuleSummary summaryKey={summaryKey} className={className} />
+      ) : record ? (
+        <RecordRuleSummary record={record} className={className} />
+      ) : explained ? (
+        <KeywordRuleSummary rule={explained} className={className} />
+      ) : null}
     </>
   )
 }
 
+/** A keyword's rule by the VS Data ability it is, by its id in its rules version. */
+function RecordRuleSummary({ record, className }: { record: KeywordRecord; className: string }) {
+  const read = useVsDataSummaryRead(record.catalogueId, record.id)
+  if (read === undefined) return <RuleSummarySkeleton className={className} />
+  return read && read !== 'failed' ? <RuleSummaryText summary={read} className={className} abilities={false} /> : null
+}
+
+/** A keyword's rule by the VS Data record it is, read exactly, with no name matched. */
+function KeyedRuleSummary({ summaryKey, className }: { summaryKey: string; className: string }) {
+  const summary = useAbilitySummary({ key: summaryKey })
+  if (summary === undefined) return <RuleSummarySkeleton className={className} />
+  return summary ? <RuleSummaryText summary={summary} className={className} abilities={false} /> : null
+}
+
 /**
- * A keyword's rule: VS Data's weapon or core ability of its name; else the ability of that name of the datasheet around
- * it or its faction, as a faction ability chip names one (`useDatasheetAbilitySummary`); and else the core rule of that
- * name.
+ * A keyword's rule, where no VS Data record is known for it: VS Data's weapon or core ability of its name; else the
+ * ability of that name of the datasheet around it or its faction, as a faction ability chip names one
+ * (`useDatasheetAbilitySummary`); and else the core rule of that name.
  */
 function KeywordRuleSummary({ rule, className }: { rule: KeywordRule; className: string }) {
   // VS Data's weapon or core ability of the keyword's name comes first, as an owner can print the same rule in other words.
@@ -112,10 +171,11 @@ export function KeywordList({
   /** What added them, said once and shown on each. */
   note?: string
 }) {
-  return splitKeywords(value).map((name, index) => (
-    <span key={name}>
+  // Each keyword reads its VS Data record by key once the abilities are answered (`useProfileKeywords`).
+  return useProfileKeywords(value).map(({ key, label }, index) => (
+    <span key={label}>
       {index ? ', ' : null}
-      <Keyword name={name} rules={rules} className={className} note={added.includes(name) ? note : undefined} />
+      <Keyword name={label} rules={rules} className={className} note={added.includes(label) ? note : undefined} summaryKey={key} />
     </span>
   ))
 }

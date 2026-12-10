@@ -86,7 +86,7 @@ export function registerReferenceTools(server: AgentTools) {
     {
       title: 'Read structured Praetorium reference data',
       description:
-        'Returns the structured record behind a search result, including mission cards, force dispositions (missions by opposing disposition, detachments that offer them), deployments, terrain geometry, detachments, and datasheets. Each rule in it, such as an ability, stratagem, enhancement, detachment rule, mission card, award or action, carries its ruleSummary: Praetorium’s own wording of the rule, never the official text. A rule with no summary carries textSources instead, pointing at the pinned upstream file and record id.',
+        'Returns the structured record behind a search result, including mission cards, force dispositions (missions by opposing disposition, detachments that offer them), deployments, terrain geometry, detachments, and datasheets. Read scoring markers from a terrain record’s objectives or a deployment record’s objectiveSets entry for the chosen layout. Each rule in it, such as an ability, stratagem, enhancement, detachment rule, mission card, award or action, carries its ruleSummary: Praetorium’s own wording of the rule, never the official text. A rule with no summary carries textSources instead, pointing at the pinned upstream file and record id.',
       inputSchema: { id: referenceIdSchema },
       outputSchema: { document: referenceDocumentSchema, data: z.unknown() },
       annotations: READ_ONLY_TOOL,
@@ -134,7 +134,7 @@ export function registerReferenceTools(server: AgentTools) {
     {
       title: 'List compact faction units for roster planning',
       description:
-        'Returns every pickable unit in one bounded response with unit-size costs, composition, attachment relationships, roster limits, roles, keywords, and links. Without a detachment it also lists every detachment the faction can take, with its detachment points, Force dispositions, rule names and enhancement costs, so you can compare them before choosing. Include a detachment, including one a chapter takes from its codex, to list only the units it allows and receive its rules, enhancements, upgrades, and stratagems by name, cost, and timing without opening every unit page. Each carries its ruleSummary, Praetorium’s own wording of the rule, or else textSources where it has none. A unit’s points is what its smallest size costs in this battle size and detachment, including any wargear or enhancement the detachment makes it take; costs is the official points table for every size. Legends and Crucible datasheets are left out unless nonMatchedPlay is true. A large faction such as a Space Marine chapter can exceed what an assistant reads at once, so pass query to list only the units whose name or keywords contain it; a query nothing contains lists the units whose names are close to it, so a misspelt name still finds its unit. To see which units and detachments the faction’s top-four tournament lists take, call list_winning_lists rather than relying on memory.',
+        'Returns every pickable unit in one bounded response with unit-size costs, composition, attachment relationships, roster limits, roles, keywords, and links. Without a detachment it also lists every detachment the faction can take, with its detachment points, Force dispositions, rule names and enhancement costs, so you can compare them before choosing. Include a detachment, including one a chapter takes from its codex, to list only the units it allows and receive its rules, enhancements, upgrades, and stratagems by name, cost, and timing without opening every unit page. Each carries its ruleSummary, Praetorium’s own wording of the rule, or else textSources where it has none. A unit’s points is what its smallest size costs in this battle size and detachment, including any wargear or enhancement the detachment makes it take; costs is the official points table for every size. Legends and Crucible datasheets are left out unless nonMatchedPlay is true. Each unit’s limit counts that datasheet alone in an empty list; the Crucible datasheets, marked nonMatchedPlay crucible, also share crucibleUnitLimit, so a list holds at most that many Crucible units in all, whichever datasheets they come from. A large faction such as a Space Marine chapter can exceed what an assistant reads at once, so pass query to list only the units whose name or keywords contain it; a query nothing contains lists the units whose names are close to it, so a misspelt name still finds its unit. To see which units and detachments the faction’s top-four tournament lists take, call list_winning_lists rather than relying on memory.',
       inputSchema: {
         faction: z
           .string()
@@ -182,6 +182,14 @@ export function registerReferenceTools(server: AgentTools) {
             }),
           )
           .nullable(),
+        crucibleUnitLimit: z
+          .number()
+          .int()
+          .nonnegative()
+          .nullable()
+          .describe(
+            'How many Crucible units a list holds in all, across every Crucible datasheet; null when no Crucible datasheet is listed.',
+          ),
         units: z.array(unitSummarySchema),
         revisions: revisionsSchema,
       },
@@ -206,7 +214,7 @@ export function registerReferenceTools(server: AgentTools) {
     {
       title: 'Resolve a mission matchup',
       description:
-        'Resolves two force dispositions, in the current mission pack or a named one, to the primary mission each side plays (its card: scoring awards, caps, actions, timing), the terrain layouts and deployments for the pairing, and canonical URLs and reference ids for each. Pass each value by id, slug, or name; an unknown or ambiguous value is refused with the valid options. Each card, award and action carries its ruleSummary, Praetorium’s own wording of what it asks for and scores, never the official text; one with no summary names the upstream file and record id holding its words in textSources instead.',
+        'Resolves two force dispositions, in the current mission pack or a named one, to the primary mission each side plays (its card: scoring awards, caps, actions, timing), the terrain layouts and deployments for the pairing, and canonical URLs and reference ids for each. Set includeObjectives to true for the chosen terrain layout’s marker positions and types. Home and expansion markers name the attacker or defender. A null objectives field means the layout’s setup is unavailable. Pass each value by id, slug, or name; an unknown or ambiguous value is refused with the valid options. Each card, award and action carries its ruleSummary, Praetorium’s own wording of what it asks for and scores, never the official text; one with no summary names the upstream file and record id holding its words in textSources instead.',
       inputSchema: {
         pack: z
           .string()
@@ -222,6 +230,10 @@ export function registerReferenceTools(server: AgentTools) {
           .max(REFERENCE_FILTER_MAX_LENGTH)
           .describe('Your force disposition, such as Take and Hold.'),
         opponentDisposition: z.string().trim().min(1).max(REFERENCE_FILTER_MAX_LENGTH).describe('The opponent’s force disposition.'),
+        includeObjectives: z
+          .boolean()
+          .optional()
+          .describe('Include the objective marker positions and scoring types on each terrain layout.'),
       },
       outputSchema: missionMatchupSchema.shape,
       annotations: READ_ONLY_TOOL,

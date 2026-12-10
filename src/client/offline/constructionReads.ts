@@ -1,5 +1,12 @@
 import type * as server from '../../server/functions'
-import { priceSchema, datasheetSchema, combatLoadoutSchema, reminderAbilitiesSchema } from '../../contracts/schemas'
+import {
+  priceSchema,
+  exportRosterSchema,
+  datasheetSchema,
+  combatLoadoutSchema,
+  detachmentRulesSchema,
+  reminderAbilitiesSchema,
+} from '../../contracts/schemas'
 import { datasheetReminderAbilities } from '../../shared/reminderAbilities'
 import { calculateRosterPrice } from '../../shared/pricing'
 import { pickerUnitsFor, booksOffering } from '../../shared/pickerUnits'
@@ -7,7 +14,7 @@ import { rosterDatasheetContext } from '../../shared/rosterDatasheetContext'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../../shared/rosterReads'
 import { datasheetCombatant } from '../../shared/rosterCombatRules'
 import { combatLoadoutSpace } from '../../shared/combatLoadouts'
-import { exportRosterFile, importRosterFile, importRosterExchange, pricedDispositionNames } from '../../shared/rosterFiles'
+import { importRosterFile, importRosterExchange, pricedRosterExport } from '../../shared/rosterFiles'
 import { ROSTER_EXCHANGE_RULES_UNAVAILABLE, type decodeRosterExchange } from '../../core/rosterExchange'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../../shared/battleDetachmentData'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
@@ -49,19 +56,15 @@ export const constructionReads = {
   unitBattleDetails: ({ catalogue }: Construction, data: Data<typeof server.unitBattleDetails>) =>
     unitBattleDetailsIn(catalogue, data.catalogueId, data.entryIds),
   detachmentRules: ({ catalogue, rules }: Construction, data: Data<typeof server.detachmentRules>) => {
-    const selected = battleDetachmentData(catalogue, rules, data.catalogueId)
-    return selected ? selectedBattleDetachmentData(selected, data.detachmentNames) : null
+    // Read under current IDs as the server reads it, so the device picks the same records.
+    const { catalogueId, detachmentNames, detachmentIds } = detachmentRulesSchema.parse(data)
+    const selected = battleDetachmentData(catalogue, rules, catalogueId)
+    return selected ? selectedBattleDetachmentData(selected, detachmentNames, detachmentIds) : null
   },
   exportRoster: ({ catalogue, rules }: Construction, data: Data<typeof server.exportRoster>) => {
-    const priced = calculateRosterPrice(priceSchema.parse(data), catalogue, rules)
-    if (!priced) throw new Error('Army data is unavailable.')
-    return exportRosterFile(
-      data,
-      catalogue,
-      { ...priced, disposition: priced.disposition ?? null },
-      pricedDispositionNames(priced, rules),
-      rules,
-    )
+    const exported = pricedRosterExport(exportRosterSchema.parse(data), catalogue, rules)
+    if (!exported) throw new Error('Army data is unavailable.')
+    return exported.file
   },
   importExchange: (
     { catalogue, rules }: Construction,
@@ -102,9 +105,9 @@ export const constructionReadEvents: {
     properties: rosterPricedProperties(data, catalogue, rules, result),
     sampleRate: ROSTER_PRICED_SAMPLE_RATE,
   }),
-  loadoutDatasheets: (_, data, result) => ({
+  loadoutDatasheets: (_, data) => ({
     name: 'roster_datasheet_loaded',
-    properties: rosterDatasheetLoadedProperties(datasheetSchema.parse(data), result, false),
+    properties: rosterDatasheetLoadedProperties(datasheetSchema.parse(data), false),
   }),
 }
 

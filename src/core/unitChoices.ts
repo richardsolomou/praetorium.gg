@@ -40,6 +40,7 @@ import {
 import type { ModelKind } from './modelKinds'
 import { allAt, at, countAt, replaceAt, withCounts, withSpread } from './selection'
 import { isResizable, modelCountOf, sizeOf } from './unitSize'
+import { carriedReach } from './unitSpread'
 import type { VsDataDefinitions } from './vsDataConstruction'
 import { pointsAt } from './vsDataPoints'
 import {
@@ -421,7 +422,15 @@ function collectUnitChoices(entryId: string, selection: Selection, index: Catalo
             selectionCountBoundsAt(selection, [...here, option.id], index, options)?.maximum ?? maximumCount(option.definition, index),
             scale,
           )
-        const room = capacity === null ? (independent ? sum(choosable.map(roomFor)) : occupantRoom(choosable, index)) : capacity * scale
+        // A squad-wide group on a model the squad takes only to carry it reaches as many of those models as the builder
+        // will add for it, as a Paladin Squad of ten arms up to four heavy-weapon Paladins before it has any.
+        const reach = repeating ? null : carriedReach(selection, here, child.definition, index, options)
+        const room =
+          capacity === null
+            ? independent
+              ? sum(choosable.map(roomFor))
+              : occupantRoom(choosable, index)
+            : capacity * Math.max(scale, reach?.carriers ?? 0)
         const dynamic = choosable.some((option) => minimum(option.definition) === 0 && hasDynamicSelectionLimit(option.definition, index))
         const mutableMinimum = (option: Option) => dynamic && hasMutableMinimum(option.definition, index)
         const variableMinimum = (option: Option) => {
@@ -495,6 +504,16 @@ function collectUnitChoices(entryId: string, selection: Selection, index: Catalo
           if (independent) return capFor(option)
           if (sized && !repeating) {
             return replacingMaximum(selection, here, option, countOf(option.id) + spare, sizePath, index, options)
+          }
+          if (reach) {
+            // Read on the carriers the option would stand on too, since a cap of one per model counts them; what the
+            // spread fields bounds either reading.
+            const grown = reach.built.get(option.id)
+            const legal = Math.max(
+              legalMaximum(selection, here, option, adjustable, adjustableRoom, index, options),
+              grown ? legalMaximum(grown, here, option, adjustable, adjustableRoom, index, options) : 0,
+            )
+            return Math.min(legal, Math.max(reach.most.get(option.id) ?? 0, countOf(option.id)))
           }
           if (!repeating) return legalMaximum(selection, here, option, adjustable, adjustableRoom, index, options)
           if (multiplePerModel) return Math.min(capFor(option), adjustableRoom)
@@ -803,7 +822,7 @@ export const VS_ALLEGIANCE = 'allegiance'
  * `warlordElsewhere` where another of its units, VS pick or not, holds the Warlord.
  */
 export type VsChoiceContext = {
-  roster?: Pick<VsRoster, 'faction' | 'detachments'> & { units?: VsRoster['units'] }
+  roster?: Pick<VsRoster, 'faction' | 'detachments' | 'grantingDetachments'> & { units?: VsRoster['units'] }
   warlordElsewhere?: boolean
   /** Whether the list buys an Enhancement or Upgrade, where it decides that apart from the Detachments it holds. */
   offered?: (enhancement: string) => boolean
@@ -812,6 +831,7 @@ export type VsChoiceContext = {
 const rosterOf = (context: VsChoiceContext): VsRoster => ({
   faction: context.roster?.faction ?? '',
   detachments: context.roster?.detachments ?? [],
+  ...(context.roster?.grantingDetachments ? { grantingDetachments: context.roster.grantingDetachments } : {}),
   units: context.roster?.units ?? [],
 })
 const wargearName = (definitions: VsDataDefinitions, id: string) => definitions.get('wargear', id)?.name ?? id

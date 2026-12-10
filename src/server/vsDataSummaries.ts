@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { RecentlyUsed, remember } from '../core/collections'
 import { routeSlug } from '../core/slug'
+import { KEYWORD_RECORD_KINDS, keywordRecordKey } from '../core/datasheet'
 import { sourceStrings } from '../core/sourceText'
 import {
   MISSION_SUMMARIES,
@@ -15,7 +16,7 @@ import {
 } from '../contracts/rules'
 import { spannedParagraph, type SummaryBlock, type SummaryInline, summaryBlocks, summaryText } from '../core/summaryMarkdown'
 import type { Steps } from '../shared/steps'
-import { idsIn } from '../shared/vsDataPoints'
+import { idsIn, VS_ONLY_ENTRY } from '../shared/vsDataPoints'
 import {
   type BsdataRecords,
   type GdcRuleKind,
@@ -109,7 +110,7 @@ type Version = {
   edition: string
   index: ReturnType<typeof vsDataIndex>
   summaries: Map<string, RuleSummary>
-  /** The record each retired key reads as (`redirects`), which only summary lookups by key consult. */
+  /** The record each retired key reads as (`redirects`), which summary lookups by key and BSData profile joins consult. */
   redirects: Readonly<Record<string, string>>
   units: VsDataUnits
   records: VsDataRecords
@@ -159,7 +160,7 @@ export function* vsDataSummariesSteps(
       const abilities = new Set(file.records.flatMap((record) => (ABILITY_KINDS.includes(record.kind) ? [vsDataKey(record)] : [])))
       const summaries = new Map(file.records.map((record) => [vsDataKey(record), summaryOf(record, link, abilities)]))
       const abilitySummaries = [...summaries].filter(([key]) => key.startsWith('ability:'))
-      const bsdata = bsdataRecordsIn(file.entries, baseOf(edition) ? null : edition)
+      const bsdata = bsdataRecordsIn(file, baseOf(edition) ? null : edition)
       // Every ability by its VS Data id, which a unit's own abilities and its faction's start with, and by each former
       // VS Data id it is aliased under, as Cogbound Alliance is by the Mechanicus Allies the detachment prints.
       const abilitiesBy = <T>(value: (ability: (typeof abilitySummaries)[number]) => T) =>
@@ -184,18 +185,27 @@ export function* vsDataSummariesSteps(
       })
       // A unit's BSData aliases name its entry id with dots for dashes; a datasheet one book reads as another unit, as a
       // chaos book's Library Titan, keeps that unit under `<book>/<datasheet>` (`unitsInBook`).
+      const keyed = [
+        ...Object.entries(file.units).flatMap(([id, unit]) =>
+          index
+            .aliasesOf({ kind: 'unit', id })
+            .filter((alias) => alias.startsWith('bsdata.'))
+            .map((alias) => [alias.slice('bsdata.'.length).replaceAll('.', '-'), servedUnit(id, unit)] as const),
+        ),
+        ...[...idsIn(legacyUnitIds, baseOf(edition) ? null : edition)].flatMap(([key, id]) => {
+          const unit = key.includes('/') ? file.units[id] : undefined
+          return unit ? [[key, servedUnit(id, unit)] as const] : []
+        }),
+      ]
+      // A unit neither keys, as one only VS Data defines, is under the entry a VS pick holds it by (`vs:<id>`); the rest
+      // are found by their own id through the entries above (`unitById`), so the answer holds each unit's data once.
+      const keyedIds = new Set(keyed.map(([, unit]) => unit.id))
       const units = {
         units: Object.fromEntries([
+          ...keyed,
           ...Object.entries(file.units).flatMap(([id, unit]) =>
-            index
-              .aliasesOf({ kind: 'unit', id })
-              .filter((alias) => alias.startsWith('bsdata.'))
-              .map((alias) => [alias.slice('bsdata.'.length).replaceAll('.', '-'), servedUnit(id, unit)] as const),
+            keyedIds.has(id) ? [] : [[`${VS_ONLY_ENTRY}${id}`, servedUnit(id, unit)] as const],
           ),
-          ...[...idsIn(legacyUnitIds, baseOf(edition) ? null : edition)].flatMap(([key, id]) => {
-            const unit = key.includes('/') ? file.units[id] : undefined
-            return unit ? [[key, servedUnit(id, unit)] as const] : []
-          }),
         ]),
         abilities: abilitiesBy(([, summary]) => summary),
         aliases: abilityAliases(bsdata, (key) => summaries.has(key)),
@@ -363,7 +373,7 @@ function summariesFor(
 }
 
 /** The kinds of VS Data record a keyword chip names, whose summaries a tooltip shows. */
-const ABILITY_KINDS = ['weapon-ability', 'core-ability']
+const ABILITY_KINDS: readonly string[] = KEYWORD_RECORD_KINDS
 
 function summaryOf(
   { summary, spans, questions, parts, source, citations, provisional }: VsDataSummariesFile['records'][number],
@@ -424,14 +434,7 @@ function served(
 
 /** The ability a bracketed name such as `ANTI-INFANTRY 3+` or `SUSTAINED HITS D3` is, by its key, where VS Data has it. */
 function bracketedAbility(printed: string, abilities: ReadonlySet<string>) {
-  const name = printed
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/(?:\s+(?:\d*d\d+(?:\+\d+)?|\d+\+?|x\+?))+$/, '')
-    .replace(/^anti-.*/, 'anti')
-  // A qualified ability such as `LETHAL HITS: non-VEHICLE` is the ability itself where VS Data keeps no record of the qualified one.
-  const slugs = [name, name.split(':')[0]!].map((form) => form.replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, ''))
-  return slugs.flatMap((slug) => ABILITY_KINDS.map((kind) => `${kind}:${slug}`)).find((key) => abilities.has(key))
+  return keywordRecordKey(printed, (key) => abilities.has(key)) ?? undefined
 }
 
 /** Each rules-document rule's and clarification's page and anchor, by its VS Data id. */

@@ -1,5 +1,5 @@
 import { expect, test } from './test'
-import { waitForRosterSave, chooseRosterAction, openRosterSetup, chooseOption, isRosterSave, PHONE } from './account'
+import { waitForRosterSave, chooseRosterAction, openRosterSetup, chooseOption, isRosterSave, takeWargear, PHONE } from './account'
 import { shot, expectNoHorizontalOverflow, expectNotAttachable, openBuilder, add, arrangeByRole, attach } from './builder.harness'
 import { screenshot } from './screenshots'
 
@@ -111,7 +111,9 @@ test('unit upgrades stay separate from character enhancements', async ({ page })
 
   await chooseRosterAction(page, 'Export')
   const exportDialog = page.getByRole('dialog', { name: 'Export roster' })
-  await expect(exportDialog).toContainText('Enhancement: Deepening Madness')
+  // The export writes an upgrade on a bullet of its own, as the official app does, never as an Enhancement.
+  await expect(exportDialog.locator('pre')).toContainText(/\nLokhust Destroyers \([^)]*\)\n {2}• Deepening Madness\n/)
+  await expect(exportDialog.locator('pre')).not.toContainText('Enhancement: Deepening Madness')
   await shot(exportDialog, 'deepening-madness-export.png')
   await exportDialog.getByRole('button', { name: 'Close' }).click()
 
@@ -304,11 +306,14 @@ test('an enhancement changes the weapons of the model bearing it', async ({ page
   await expect(page.getByRole('button', { name: /A 6, modified from 4 by Destroyer Ankh/ }).first()).toBeVisible()
   await screenshot(page, 'destroyer-ankh.png', { fullPage: true })
 
-  // A weapon the Overlord could take rather than the one it holds says what it would
-  // do in this list, which is the point of showing it before the choice is made: the
-  // ankh makes it DESTROYER CULT, which Cold Fervour gives +2 Strength.
-  await expect(loadout.getByText('Staff of light')).not.toHaveCount(0)
+  // A weapon the Overlord could take rather than the one it holds is a plain name in the
+  // dropdown of what it holds; taken, it says what it does in this list: the ankh makes
+  // it DESTROYER CULT, which Cold Fervour gives +2 Strength.
+  await waitForRosterSave(page, () => takeWargear(loadout, 'Staff of light'))
+  await expect(loadout.locator('li[aria-label="Staff of light"][data-taken]')).toHaveCount(1)
   await expect(page.getByRole('button', { name: /S 7, modified from 5 by Cold Fervour/ }).first()).toBeVisible()
+  // The blade goes back for what follows.
+  await waitForRosterSave(page, () => takeWargear(loadout, 'Overlord’s blade and Tachyon arrow'))
 
   // Cursed Legion does not modify Immortals without an eligible leader.
   await page.getByLabel('Add a unit').fill('Immortals')
@@ -478,8 +483,7 @@ test('a squad keeps the weapons it was given while a specialist is armed', async
 })
 
 /**
- * Free swaps live in the rules source rather than the community catalogue, so a card
- * names the weapon a swap brings rather than the catalogue's own selection. Card and
+ * A free swap names the weapons it brings on the roster card as in the loadout: card and
  * loadout answer the same question and have to agree.
  */
 test('a free swap shows on the roster card as well as the loadout', async ({ page }) => {
@@ -496,28 +500,31 @@ test('a free swap shows on the roster card as well as the loadout', async ({ pag
 
   // A kill team joins at its smallest, one veteran of each kind.
   const card = page.locator('[data-unit="Decimus Kill Team"]')
-  await expect(card).toContainText('Heavy thunder hammer')
-  await expect(card).toContainText('Power weapon')
-  await expect(card).not.toContainText('Astartes shield')
+  await expect(card).toContainText('Heavy Thunder Hammer')
+  await expect(card).toContainText('Power Weapon')
+  await expect(card).not.toContainText('Storm Shield')
 
+  // The kill team builds from VS Data, which swaps the hammer veteran's whole loadout at once.
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  const swap = 'Power weapon and Astartes shield'
-  await expect(loadout.getByLabel(`${swap} count`)).toHaveText('0')
-  await loadout.getByRole('button', { name: `More ${swap}` }).click()
-  await expect(loadout.getByLabel(`${swap} count`)).toHaveText('1')
+  const hammer = 'Bolt Pistol and Heavy Thunder Hammer'
+  const shield = 'Power Weapon and Storm Shield'
+  await loadout.getByRole('combobox', { name: `Change ${hammer}`, exact: true }).click()
+  await page.getByRole('option', { name: shield, exact: true }).click()
+  await expect(loadout.getByRole('combobox', { name: `Change ${shield}`, exact: true })).toBeVisible()
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
 
   // The hammer was the only one, so it goes: the shield and a second power weapon
   // are what that veteran holds now.
-  await expect(card).toContainText('Astartes shield')
-  await expect(card).toContainText('2x Power weapon')
-  await expect(card).not.toContainText('Heavy thunder hammer')
+  await expect(card).toContainText('Storm Shield')
+  await expect(card).toContainText('2x Power Weapon')
+  await expect(card).not.toContainText('Heavy Thunder Hammer')
   await screenshot(page, 'decimus-swap-on-card.png', { fullPage: true })
 
-  await loadout.getByRole('button', { name: 'More Heavy thunder hammer' }).click()
-  await expect(loadout.getByLabel(`${swap} count`)).toHaveText('0')
-  await expect(card).toContainText('Heavy thunder hammer')
-  await expect(card).not.toContainText('Astartes shield')
+  await loadout.getByRole('combobox', { name: `Change ${shield}`, exact: true }).click()
+  await page.getByRole('option', { name: hammer, exact: true }).click()
+  await expect(loadout.getByRole('combobox', { name: `Change ${hammer}`, exact: true })).toBeVisible()
+  await expect(card).toContainText('Heavy Thunder Hammer')
+  await expect(card).not.toContainText('Storm Shield')
 })
 
 test('detachment combinations follow the 11th edition allowance', async ({ page }) => {

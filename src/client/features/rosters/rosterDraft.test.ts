@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { RosterPick } from '../../../core/roster'
 import { picksSchema } from '../../../contracts/schemas'
 import { positionedAnnotatedPicks, positionedPicks } from './rosterPicks'
-import { draftKey, savedDraft } from './rosterDraft'
+import { draftKey, exportInput, savedDraft } from './rosterDraft'
 
 const prep = { stratagems: [], secondaries: [] }
 
@@ -91,4 +91,13 @@ it('sees a list with no prep stored as the empty prep the builder sends', () => 
   const sent = { ...untouched(picks), prep: { stratagems: [], secondaries: [], remindersEnabled: true } }
 
   expect(draftKey(sent)).toBe(draftKey(savedDraft(roster(picks), prep)))
+})
+
+it('exports a list with the Force Disposition it borrows', () => {
+  const borrowing = { ...roster(picks), optionalRules: ['kotc-borrowed-disposition' as const], borrowedDetachmentId: 'skyshroud' }
+
+  expect(exportInput(borrowing, 'Cursed Skyshroud')).toMatchObject({
+    optionalRules: ['kotc-borrowed-disposition'],
+    borrowedDetachmentId: 'skyshroud',
+  })
 })

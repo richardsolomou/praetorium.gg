@@ -1,24 +1,21 @@
 import { Link } from '@tanstack/react-router'
 import { Check, Copy } from 'lucide-react'
+import { posthog } from 'posthog-js'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { HobbyKitCard } from '../../components/HobbyKitCard'
 import { PageContent, PageHeader } from '../../components/Page'
 import { SectionHeading } from '../../components/SectionHeading'
-import { ANDROID_BETA, MCP_SERVER } from '../../projectLinks'
+import { MCP_SERVER } from '../../projectLinks'
 import { useCopyText } from '../../useCopyText'
-import { OUTLINE_TAG } from '../../components/rosterSetup'
-import { AndroidBeta, AppStoreBadge, ASSISTANTS, AssistantButton, HomeAppCredits } from '../home/HomeApps'
+import { AppStoreBadge, GooglePlayBadge, ASSISTANTS, AssistantButton, HomeAppCredits } from '../home/HomeApps'
 
 const linkClass = 'text-sm text-info hover:text-parchment'
 
-function AppTile({ title, beta = false, children, help }: { title: string; beta?: boolean; children: ReactNode; help: ReactNode }) {
+function AppTile({ title, children, help }: { title: string; children: ReactNode; help: ReactNode }) {
   return (
     <article className="flex flex-col gap-3 border-b border-edge py-5">
-      <h3 className="flex items-center gap-2 text-lg leading-tight font-semibold text-bone">
-        <span>{title}</span>
-        {beta ? <span className={`${OUTLINE_TAG} border-parchment/50 text-sm font-normal text-parchment`}>Beta</span> : null}
-      </h3>
+      <h3 className="text-lg leading-tight font-semibold text-bone">{title}</h3>
       {children}
       <p className="mt-auto pt-1">{help}</p>
     </article>
@@ -35,7 +32,10 @@ function McpAddress() {
           size="icon"
           variant="outline"
           aria-label={copied ? 'Address copied' : 'Copy address'}
-          onClick={() => void copy(MCP_SERVER, { failure: 'Copy failed. Select the address instead.', operation: 'copy mcp address' })}
+          onClick={async () => {
+            if (await copy(MCP_SERVER, { failure: 'Copy failed. Select the address instead.', operation: 'copy mcp address' }))
+              posthog.capture('mcp_address_copied')
+          }}
         >
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
         </Button>
@@ -71,22 +71,19 @@ export function AppsPage() {
               </p>
               <AppStoreBadge />
             </AppTile>
-            {ANDROID_BETA ? (
-              <AppTile
-                title="Android"
-                beta
-                help={
-                  <Link to="/docs/$docId" params={{ docId: 'mobile-app' }} hash="get-the-app" className={linkClass}>
-                    Joining the beta
-                  </Link>
-                }
-              >
-                <p className="text-sm text-dim">The same app, in a closed test on Google Play. Joining takes three steps.</p>
-                <div className="w-fit">
-                  <AndroidBeta beta={ANDROID_BETA} />
-                </div>
-              </AppTile>
-            ) : null}
+            <AppTile
+              title="Android"
+              help={
+                <Link to="/docs/$docId" params={{ docId: 'mobile-app' }} className={linkClass}>
+                  What the app does
+                </Link>
+              }
+            >
+              <p className="text-sm text-dim">
+                The same app: your rosters and battles, with the reference and simulator still working offline.
+              </p>
+              <GooglePlayBadge />
+            </AppTile>
           </div>
         </section>
         <section aria-labelledby="apps-assistants">
@@ -152,7 +149,7 @@ export function AppsPage() {
           />
         </section>
       </PageContent>
-      <HomeAppCredits dismissable={false} className="max-w-5xl px-3 sm:px-4" />
+      <HomeAppCredits className="max-w-5xl px-3 sm:px-4" />
     </main>
   )
 }

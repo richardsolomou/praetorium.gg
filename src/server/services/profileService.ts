@@ -21,7 +21,7 @@ import { matchupMission } from '../../shared/battleRules'
 import { gameReferencesFor } from '../../shared/gameReferences'
 import type { BattleMissionRules, BattleReadRules } from '../../shared/rules'
 import type { BattleCard, RepositoryPort } from '../productRepository'
-import type { BattleFeedService } from './battleFeedService'
+import type { BattleFeedService, FeedPage } from './battleFeedService'
 
 /** How many of a player's battles a profile folds, how many it lists, and its lists. */
 const PROFILE_BATTLE_LIMIT = 200
@@ -72,18 +72,27 @@ export class ProfileService {
     rules?: BattleMissionRules | null,
     factions: readonly BattleFaction[] = [],
   ) {
-    const found = await this.battleFeedService.filteredFeed(
-      async (read) => {
-        const { battles, nextCursor } = await this.repository.battlesInProfile(userId, viewerId, read)
-        return { battles: battles.filter((history) => !history.players.some(isPracticeSeat)), nextCursor }
-      },
-      page,
-      viewerId,
-      rules,
-      factions,
-      userId,
-    )
+    const found = await this.battleFeedService.filteredFeed(this.profileFeed(userId, viewerId), page, viewerId, rules, factions, userId)
     return { ...found, battles: await this.battleFeedService.withRatingChanges(found.battles) }
+  }
+
+  /** How many of the battles a profile lists each filter value would show, read from the player's seat; null past one count's walk. */
+  playerBattleCounts(
+    userId: string,
+    viewerId: string | null,
+    filter: BattleFilter,
+    rules?: BattleMissionRules | null,
+    factions: readonly BattleFaction[] = [],
+  ) {
+    return this.battleFeedService.feedCounts(this.profileFeed(userId, viewerId), filter, viewerId, rules, factions, userId)
+  }
+
+  /** The battles a profile lists, a page at a time, without the practice games its record leaves out. */
+  private profileFeed(userId: string, viewerId: string | null) {
+    return async (read: FeedPage) => {
+      const { battles, nextCursor } = await this.repository.battlesInProfile(userId, viewerId, read)
+      return { battles: battles.filter((history) => !history.players.some(isPracticeSeat)), nextCursor }
+    }
   }
 
   /** Datasheets in the player's own armies across their recent battles, with how many battles each appeared in, except armies they have archived. */
@@ -92,7 +101,8 @@ export class ProfileService {
       this.repository.battlesSeatedBy(userId, PROFILE_BATTLE_LIMIT, userId),
       this.repository.rostersByUser(userId),
     ])
-    // Raw rows, read as the stored-roster reader reads their book: one not yet rewritten may still hold a retired book.
+    // Matched against history's books, which read through the maps, so each roster's book does too: one the rewrite
+    // skips, such as an unrevealed sealed entry's source, can still hold a book a later fold retired.
     const archived = archivedArmies(
       rosters.map((roster) => ({
         ...roster,

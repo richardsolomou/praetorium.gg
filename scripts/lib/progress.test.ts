@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitSections, headlineIn, headlineMarker, reasonOf, type Section } from './progress'
+import { builtAsVsPicks, fitSections, headlineIn, headlineMarker, reasonOf, type Section } from './progress'
 
 describe('the reason a datasheet is not done', () => {
   it('names the first check it differs on with its first detail', () => {
@@ -16,6 +16,13 @@ describe('the reason a datasheet is not done', () => {
 
   it('gives none for a datasheet that differs on nothing', () => {
     expect(reasonOf({})).toBeUndefined()
+  })
+})
+
+describe('the units built as VS picks', () => {
+  it('counts a unit the picker offers only by a `vs:` entry, and a unit both ways once', () => {
+    const built = builtAsVsPicks(['orks.boyz', 'orks.mek'], { vsOnly: ['orks.squiggoth', 'orks.mek'] })
+    expect([...built].toSorted()).toEqual(['orks.boyz', 'orks.mek', 'orks.squiggoth'])
   })
 })
 

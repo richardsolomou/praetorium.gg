@@ -9,6 +9,7 @@ import {
   addUnit,
   openRosterSetup,
   chooseOption,
+  takeWargear,
   chooseBattleSize,
   PHONE,
 } from './account'
@@ -165,11 +166,10 @@ test('the filters narrow the book to what is worth taking', async ({ browser, pa
   await page.locator('[data-unit="Lychguard"]').first().getByLabel('Unit actions for Lychguard').click()
   await expect(page.getByRole('menu').filter({ visible: true })).not.toContainText(/collection/i)
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Unit limit' }).click()
-  await expect(lychguard).toBeHidden()
+  // Unit limit would hide Lychguard, the search's only unit, so it is greyed rather than emptying the list.
+  await expect(page.getByRole('button', { name: 'Unit limit' })).toHaveAttribute('aria-disabled', 'true')
 
   // Points fit hides what will not go in the room that is left, and only that.
-  await page.getByRole('button', { name: 'Unit limit' }).click()
   const playAt = async (size: RegExp) => {
     const setup = await openRosterSetup(page)
     await chooseBattleSize(setup, size)
@@ -209,11 +209,13 @@ test('the filters narrow the book to what is worth taking', async ({ browser, pa
   await page.getByLabel('Add a unit').fill('Deceiver')
   const ctan = page.getByRole('button', { name: "Add C'tan Shard of the Deceiver", exact: true })
   await expect(ctan).toBeVisible()
-  await page.getByRole('button', { name: 'Points fit' }).click()
-  // The C'tan will not fit in the room that is left; Immortals still will.
-  await expect(ctan).toBeHidden()
+  // Points fit goes on where something still fits, so a search it would empty cannot grey it first.
   await page.getByLabel('Add a unit').fill('Immortals')
+  await page.getByRole('button', { name: 'Points fit' }).click()
+  // Immortals still fit in the room that is left; the C'tan will not.
   await expect(page.getByRole('button', { name: 'Add Immortals', exact: true })).toBeVisible()
+  await page.getByLabel('Add a unit').fill('Deceiver')
+  await expect(ctan).toBeHidden()
 })
 
 test('a character joins the unit it leads, and both cards say so', async ({ page }) => {
@@ -377,12 +379,16 @@ test('a tank is armed but not crowned', async ({ page }) => {
     .getByRole('button', { name: /^Captain/ })
     .click()
   await expect(page.getByRole('button', { name: 'Remove Captain Warlord' })).toBeVisible()
-  const melee = loadout.getByRole('group', { name: 'Captain Melee Weapon' })
-  await expect(melee.getByRole('button', { name: 'Select Master-crafted power weapon', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-  await expect(melee.getByRole('button', { name: 'Select Power fist', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  // The Captain builds from VS Data: its melee weapon is a slot holding the master-crafted power weapon, whose
+  // dropdown offers the power fist in its place.
+  const melee = loadout.getByRole('combobox', { name: 'Change Master-crafted Power Weapon', exact: true })
+  await expect(melee).toContainText('Master-crafted Power Weapon')
+  await melee.click()
+  await expect(page.getByRole('option', { name: 'Master-crafted Power Weapon', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('option', { name: 'Power Fist', exact: true })).toHaveAttribute('aria-selected', 'false')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('option', { name: 'Power Fist', exact: true })).toHaveCount(0)
+  await expect(melee).toContainText('Master-crafted Power Weapon')
 
   // A selected multi-weapon option is not repeated in the equipped summary.
   await add(page, 'Impulsor')
@@ -390,9 +396,9 @@ test('a tank is armed but not crowned', async ({ page }) => {
     .locator('[data-unit="Impulsor"]')
     .getByRole('button', { name: /^Impulsor/ })
     .click()
-  // VS Data's Impulsor carries its storm bolters until its sponsons are swapped, as the app prints it; the swaps card
-  // takes the launchers with a press on their row.
-  await waitForRosterSave(page, () => loadout.locator('li[role="button"][aria-label="Fragstorm Grenade Launchers"]').click())
+  // VS Data's Impulsor carries its storm bolters until its sponsons are swapped, as the app prints it; the launchers are
+  // taken from the storm bolters' dropdown.
+  await waitForRosterSave(page, () => takeWargear(loadout, 'Fragstorm Grenade Launchers'))
   await expect(page.locator('[data-unit="Impulsor"]')).toContainText('Fragstorm Grenade Launchers')
   await expect(loadout.getByRole('listitem', { name: 'Fragstorm Grenade Launchers', exact: true })).toHaveCount(1)
   await expect(loadout.getByText('2× Fragstorm Grenade Launchers', { exact: true })).toHaveCount(0)
@@ -410,6 +416,48 @@ test('a tank is armed but not crowned', async ({ page }) => {
   await expect(profile).toBeVisible()
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(loadout)
+})
+
+test('the Overlord takes a Resurrection Orb separately from its weapon', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openBuilder(page)
+  await waitForRosterSave(page, () => add(page, 'Overlord'))
+  const rosterUrl = page.url()
+
+  const overlordCard = page.locator('[data-unit="Overlord"]')
+  const overlord = overlordCard.getByRole('button', { name: /^Overlord/ })
+  const loadout = page.locator('aside[aria-label="Loadout"]')
+  const orbToggle = loadout.getByRole('button', { name: 'Resurrection Orb', exact: true })
+  const take = (name: string) => waitForRosterSave(page, () => loadout.getByRole('button', { name, exact: true }).click())
+  // The Overlord is one model, so its weapons come from the dropdown of what it holds; the Orb stays a toggle of its own.
+  const swap = (name: string) => waitForRosterSave(page, () => takeWargear(loadout, name))
+  const weaponMenu = loadout.getByRole('combobox', { name: /^Change / })
+
+  await overlord.click()
+  await expect(loadout.getByText('Resurrection Orb', { exact: true })).toBeVisible()
+  await expect(orbToggle).toHaveCount(0)
+  await weaponMenu.click()
+  await expect(page.getByRole('option', { name: 'Staff of light' })).toBeVisible()
+  await expect(page.getByRole('option', { name: /Resurrection Orb/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await swap('Staff of light')
+  await expect(overlordCard).toContainText('Staff of light')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'false')
+  await take('Resurrection Orb')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'true')
+  await swap('Voidscythe')
+
+  await page.goto(rosterUrl)
+  await overlord.click()
+  await expect(overlordCard).toContainText('Voidscythe')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'true')
+  await take('Resurrection Orb')
+  await expect(overlordCard).toContainText('Voidscythe')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'false')
+  await take('Resurrection Orb')
+  await swap('Overlord’s blade and Tachyon arrow')
+  await expect(overlordCard).toContainText('Tachyon arrow')
+  await expect(orbToggle).toHaveCount(0)
 })
 
 test('the first character added is the warlord, which its unit editor can hand on', async ({ page }) => {
@@ -444,8 +492,9 @@ test('the first character added is the warlord, which its unit editor can hand o
     await expect(weapon).toHaveCount(1)
     await expect(weapon).toBeVisible()
   }
-  // A weapon the Overlord can take is pressed to take it.
-  await expect(loadout.getByRole('button', { name: 'Voidscythe', exact: true })).toBeVisible()
+  // A weapon the Overlord can take is in a dropdown and holds its place once taken.
+  await waitForRosterSave(page, () => takeWargear(loadout, 'Voidscythe'))
+  await expect(loadout.locator('li[aria-label="Voidscythe"][data-taken]')).toHaveCount(1)
   const stats = await profile.boundingBox()
   const lastStat = await profile.locator(':scope > div').last().boundingBox()
   expect(stats).not.toBeNull()
@@ -527,14 +576,14 @@ test('a smaller desktop moves the picker into a drawer without losing unit detai
   await expect(loadout.getByText('Invulnerable save', { exact: true })).toBeVisible()
   await expect(loadout.getByText('Grand Illusion', { exact: true })).toBeVisible()
   const fullDatasheet = loadout.getByRole('link', { name: 'Open full datasheet in a new tab' })
-  await expect(fullDatasheet).toHaveAttribute('href', /\/factions\/necrons\/rules\/mfm-1-6\/datasheets\//)
+  await expect(fullDatasheet).toHaveAttribute('href', /\/factions\/necrons\/datasheets\//)
   await expect(fullDatasheet).toHaveAttribute('target', '_blank')
   await fullDatasheet.hover()
   await expect(page.getByRole('tooltip')).toHaveText('Open full datasheet in a new tab')
   const opened = page.waitForEvent('popup')
   await fullDatasheet.click()
   const fullDatasheetPage = await opened
-  await expect(fullDatasheetPage).toHaveURL(/\/factions\/necrons\/rules\/mfm-1-6\/datasheets\//)
+  await expect(fullDatasheetPage).toHaveURL(/\/factions\/necrons\/datasheets\//)
   await fullDatasheetPage.close()
 
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -750,6 +799,46 @@ test('a kind of model filed under two groups is still one card', async ({ page }
   await expect(warriors.getByLabel('Autoch-pattern bolter count')).toHaveText('8 of 9')
   await expect(warriors.getByLabel('Hearthkyn Warrior models')).toHaveText('9')
   await expect(page.getByText('Within the points limit')).toBeAttached()
+})
+
+test('Legends visibility follows a player between Datasheets, Add units and the simulator', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openBuilder(page)
+  const roster = page.url()
+  const datasheets = '/factions/necrons/datasheets'
+  const legends = page.getByRole('button', { name: 'Legends', exact: true })
+  const ark = page.getByRole('option', { name: /^Tesseract Ark/ })
+  const searchSimulator = async () => {
+    await page.goto('/simulator')
+    await chooseOption(page, 'Attacking with', 'Single unit')
+    await page.getByPlaceholder('Search units…').fill('Tesseract Ark')
+  }
+
+  await page.goto(datasheets)
+  await expect(legends).toHaveAttribute('aria-pressed', 'false')
+  await legends.click()
+  await searchSimulator()
+  await expect(ark).toBeVisible()
+
+  await page.goto(roster)
+  await expect(legends).toHaveAttribute('aria-pressed', 'true')
+  await legends.click()
+  await page.reload()
+  await expect(legends).toHaveAttribute('aria-pressed', 'false')
+
+  await searchSimulator()
+  await expect(page.getByText('No matches.', { exact: true })).toBeVisible()
+  await expect(ark).toHaveCount(0)
+
+  await page.goto(datasheets)
+  await expect(legends).toHaveAttribute('aria-pressed', 'false')
+  await page.goto('/search?q=Tesseract%20Ark')
+  await expect(
+    page
+      .getByRole('main')
+      .getByRole('link', { name: /^Tesseract Ark/ })
+      .first(),
+  ).toBeVisible()
 })
 
 test('a Deathwing Terminator carries a cyclone beside its storm bolter and puts it down for a plasma cannon', async ({ page }) => {
@@ -974,21 +1063,17 @@ async function orkLoadoutVariants(page: Page) {
   await expectNoHorizontalOverflow(loadout)
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Fewer Rokkit Launcha', exact: true }).click())
   await expect(boyz).toContainText('9x Shoota')
-  // The Nob is one model: a swap is a row pressed in place of what it replaces, and the weapon replaced is pressed to
-  // put it back, while every row keeps its place.
+  // The Nob is one model: each weapon he holds is a row whose dropdown offers what may take its place, the weapon it
+  // replaced among them.
   const nob = loadout.getByLabel('Nob models', { exact: true }).locator('xpath=ancestor::p[1]/..')
-  const press = (name: string) => waitForRosterSave(page, () => nob.locator(`li[role="button"][aria-label="${name}"]`).click())
-  const rowNames = () => nob.locator('li[aria-label]').evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')))
-  const originalRows = await rowNames()
+  const press = (name: string) => waitForRosterSave(page, () => takeWargear(nob, name))
   await press('Kustom Shoota')
-  await expect(nob.locator('li[role="button"][aria-label="Kustom Shoota"]')).toHaveCount(0)
+  await expect(nob.getByRole('combobox', { name: 'Change Kustom Shoota', exact: true })).toBeVisible()
   await expect(boyz).toContainText('Kustom Shoota')
   await expect(boyz).not.toContainText('Kombi-skorcha')
   await expect(loadout.getByLabel('Nob models', { exact: true })).toHaveText('1')
-  expect(await rowNames()).toEqual(originalRows)
   await press('Kombi-skorcha')
   await expect(boyz).toContainText('Kombi-skorcha')
-  expect(await rowNames()).toEqual(originalRows)
   await press('Power Klaw')
   await expect(boyz).toContainText('Power Klaw')
   await expect(boyz).not.toContainText('Kustom Choppa')
@@ -1001,7 +1086,8 @@ async function orkLoadoutVariants(page: Page) {
   await page.reload()
   await expect(boyz).toContainText('Big Choppa')
   await boyz.getByRole('button', { name: /^Boyz/ }).click()
-  await press('Kustom Choppa')
+  // The Big Choppa took both of the Nob's starting weapons, so his dropdown gives them back together.
+  await press('Kombi-skorcha and Kustom Choppa')
   await expect(boyz).toContainText('Kustom Choppa')
   await expect(boyz).toContainText('Kombi-skorcha')
   await page.getByRole('button', { name: 'View', exact: true }).click()
@@ -1123,17 +1209,15 @@ test('Death Guard champions expose their legal wargear', async ({ page }) => {
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(loadout)
   const plagueMarinesDatasheet = loadout.getByRole('link', { name: 'Open full datasheet in a new tab' })
-  await expect(plagueMarinesDatasheet).toHaveAttribute('href', '/factions/death-guard/rules/mfm-1-6/datasheets/plague-marines')
+  await expect(plagueMarinesDatasheet).toHaveAttribute('href', '/factions/death-guard/datasheets/plague-marines')
   const [openedPlagueMarines] = await Promise.all([page.waitForEvent('popup'), plagueMarinesDatasheet.click()])
-  await expect(openedPlagueMarines).toHaveURL(/\/factions\/death-guard\/rules\/mfm-1-6\/datasheets\/plague-marines/)
+  await expect(openedPlagueMarines).toHaveURL(/\/factions\/death-guard\/datasheets\/plague-marines/)
   await openedPlagueMarines.close()
-  // The Champion is one model, so his power fist is a row pressed in place of his plague knives.
+  // The Champion is one model, so his power fist is taken from his plague knives' dropdown and holds their place.
   const plagueChampion = loadout.getByLabel('Plague Champion models').locator('xpath=ancestor::p[1]/..')
-  const fist = plagueChampion.locator('li[role="button"][aria-label="Power fist"]')
-  await expect(fist).toBeVisible()
-  await waitForRosterSave(page, () => fist.click())
+  await waitForRosterSave(page, () => takeWargear(plagueChampion, 'Power fist'))
   await expect(plagueChampion.locator('li[aria-label="Power fist"]')).toHaveAttribute('data-taken')
-  await expect(plagueChampion.locator('li[aria-label="Plague knives"]')).not.toHaveAttribute('data-taken')
+  await expect(plagueChampion.locator('li[aria-label="Plague knives"][data-taken]')).toHaveCount(0)
 })
 
 test('removing one loadout does not choose another piece of the same model as its replacement', async ({ page }) => {

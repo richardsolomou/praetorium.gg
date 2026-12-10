@@ -9,6 +9,8 @@ import type { FrozenRoster } from './ListBuilder'
 import type { useRosterEdits } from './useRosterEdits'
 import type { useRosterPrice } from './useRosterPrice'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
+import { BaseSizes, type PickBases } from './builder/BaseSizes'
+import { ModelPhotosLink } from '../../components/ModelPhotosLink'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -22,6 +24,7 @@ export function LoadoutPaneActions({
   canAdd,
   limitMessageId,
   onAdd,
+  pickBases,
   unit,
   frozenUnit,
   selected,
@@ -34,6 +37,8 @@ export function LoadoutPaneActions({
   /** The id of the message saying why the previewed datasheet cannot be added, when there is one. */
   limitMessageId?: string
   onAdd: (entryId: string) => void
+  /** The bases the loadout counted for a pick, shown on the selected unit's model count when they are its. */
+  pickBases: PickBases | null
   unit: LoadoutUnit | null
   frozenUnit: FrozenRoster['units'][number] | null
   selected: number | null
@@ -41,6 +46,11 @@ export function LoadoutPaneActions({
   edit: ReturnType<typeof useRosterEdits>['edit']
 }) {
   const warlord = unit?.toggles.find((toggle) => toggle.name === 'Warlord')
+  const models = frozenUnit?.models ?? unit?.size.models ?? 0
+  const bases =
+    pickBases && unit && pickBases.entryId === unit.entryId && pickBases.pick === selected && pickBases.models === models
+      ? pickBases.needs
+      : null
   return (
     <>
       {preview && building ? (
@@ -75,9 +85,16 @@ export function LoadoutPaneActions({
           ) : null}
           {/* A frozen list costs what it was fielded at, whatever its datasheet is priced at now. */}
           {unit.size.resizable && building ? (
-            <UnitSizeStepper name={unit.name} size={unit.size} onResize={(step) => selected !== null && edit.resize(selected, step)} />
+            <UnitSizeStepper
+              name={unit.name}
+              size={unit.size}
+              onResize={(step) => selected !== null && edit.resize(selected, step)}
+              bases={bases}
+            />
           ) : (
-            <span className="text-sm text-dim">{countLabel(frozenUnit?.models ?? unit.size.models, 'model')}</span>
+            <BaseSizes needs={bases} models={models}>
+              <span className="text-sm text-dim">{countLabel(models, 'model')}</span>
+            </BaseSizes>
           )}
         </span>
       ) : frozenUnit ? (
@@ -105,7 +122,7 @@ function UnitCost({ points }: { points: number }) {
   )
 }
 
-/** What the loadout pane offers about the unit rather than its loadout, beside its name: simulate it, or open its datasheet. */
+/** What the loadout pane offers about the unit rather than its loadout, beside its name: simulate it, see its models, or open its datasheet. */
 export function LoadoutPaneTools({
   frozen,
   preview,
@@ -114,6 +131,7 @@ export function LoadoutPaneTools({
   onCombat,
   showReference,
   referenceRoute,
+  unitName,
   extra,
 }: {
   frozen: boolean
@@ -123,6 +141,8 @@ export function LoadoutPaneTools({
   onCombat: (pickIndex: number) => void
   showReference: boolean
   referenceRoute: Datasheet['referenceRoute'] | undefined | null
+  /** The inspected unit's name, for its model photos. */
+  unitName?: string
   /** A tool about how the pane draws the unit, first among them. */
   extra?: ReactNode
 }) {
@@ -149,6 +169,7 @@ export function LoadoutPaneTools({
           </TooltipContent>
         </Tooltip>
       ) : null}
+      {unitName ? <ModelPhotosLink name={unitName} compact /> : null}
       {showReference && referenceRoute !== null ? (
         referenceRoute ? (
           <FullDatasheetLink route={referenceRoute} />

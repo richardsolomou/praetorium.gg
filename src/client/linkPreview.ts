@@ -1,9 +1,10 @@
 import type { JSX } from 'react'
-import { PREVIEW_SIZE, type PreviewCard, SITE } from '../contracts/linkPreview'
+import { PREVIEW_SIZE, type PreviewCard, type PreviewFaction, SITE } from '../contracts/linkPreview'
 import type { Datasheet } from '../contracts/catalogue'
 import type { RosterVisibility } from '../core/savedRoster'
 import type { ServiceRecord } from '../core/serviceRecord'
-import { clipped } from '../core/text'
+import { playerColour, sideColour } from '../core/playerColours'
+import { clipped, placingLabel } from '../core/text'
 import { datasheetDescription, datasheetPoints } from './datasheetSummary'
 import { recordSummary } from './features/profile/recordSummary'
 import type { Rankings } from './features/profile/PlayerRankings'
@@ -71,6 +72,23 @@ export function pageMeta(origin: string, page: Page) {
 
 /** A page's preview image, drawn by the preview route at the same address. */
 export const previewImage = (path: string, alt: string) => ({ path: `/api/previews${path}`, alt })
+
+/**
+ * A reference page's head, with the card the pages preview route draws for it. The card is the one at the
+ * page's own address unless `address` names another, as for a page whose filtered views share one card.
+ */
+export const referencePageHead = (
+  origin: string,
+  preview: LinkPreview,
+  page: Omit<Page, 'title' | 'description' | 'image'>,
+  address = page.path,
+) =>
+  pageHead(origin, {
+    ...page,
+    title: preview.title,
+    description: preview.description,
+    ...(address ? { image: previewImage(`/pages${address}`, preview.title) } : {}),
+  })
 
 /** The address search engines should file a page under, absolute because some crawlers resolve nothing else. */
 export const canonicalLink = (origin: string, path: string) => ({ rel: 'canonical', href: `${origin}${path}` })
@@ -150,6 +168,7 @@ export function rosterPreview(
   roster: { name: string; limit: number },
   faction: { displayName: string } | null,
   price: { label: string; points: number; detachments: readonly { name: string }[] } | null,
+  mark: PreviewFaction | null = null,
 ): LinkPreview {
   const name = clip(roster.name.trim() || price?.label || 'Army list')
   const points = price ? `${price.points} / ${roster.limit} points` : `${roster.limit} points`
@@ -158,25 +177,68 @@ export function rosterPreview(
   return {
     title: name,
     description: [factionName, detachments, points].filter(Boolean).join(' · '),
-    card: { kind: 'roster', name, faction: factionName, detachments, points },
+    card: {
+      kind: 'roster',
+      name,
+      faction: factionName,
+      detachments,
+      points,
+      spent: price ? { points: price.points, limit: roster.limit } : null,
+      mark,
+    },
+  }
+}
+
+/**
+ * A tournament list as its placing and event, then its army, points and record. Its detachments are the names its
+ * faction gives the IDs it carries; one the faction no longer has is left out rather than shown as an ID.
+ */
+export function winningListPreview(
+  list: {
+    placing: number
+    record: string
+    points: number
+    limit: number
+    detachmentIds: readonly string[]
+    event: { name: string }
+  },
+  faction: { displayName: string; detachments: readonly { id: string; name: string }[] } | null,
+  mark: PreviewFaction | null = null,
+): LinkPreview {
+  const name = clip(`${placingLabel(list.placing)} · ${list.event.name}`)
+  const points = `${list.points} / ${list.limit} points`
+  const detachments =
+    list.detachmentIds
+      .flatMap((id) => faction?.detachments.find((detachment) => detachment.id === id)?.name ?? [])
+      .map(clip)
+      .join(' & ') || null
+  const factionName = faction?.displayName ?? null
+  return {
+    title: name,
+    description: [factionName, detachments, points, list.record].filter(Boolean).join(' · '),
+    card: { kind: 'roster', name, faction: factionName, detachments, points, spent: { points: list.points, limit: list.limit }, mark },
   }
 }
 
 /** A datasheet as its name, faction and unconditional points. */
-export function datasheetPreview(sheet: Pick<Datasheet, 'name' | 'points' | 'costs' | 'baseSize'>, faction: string): LinkPreview {
+export function datasheetPreview(
+  sheet: Pick<Datasheet, 'name' | 'points' | 'costs' | 'baseSize'>,
+  faction: string,
+  mark: PreviewFaction | null = null,
+): LinkPreview {
   const points = datasheetPoints(sheet)
   return {
     title: `${sheet.name} datasheet${points ? ` (${points})` : ''} — ${faction}`,
     description: datasheetDescription(sheet, faction),
-    card: { kind: 'reference', label: 'Datasheet', name: sheet.name, faction, points },
+    card: { kind: 'reference', label: 'Datasheet', name: sheet.name, faction, points, mark },
   }
 }
 
-export function detachmentPreview(name: string, faction: string): LinkPreview {
+export function detachmentPreview(name: string, faction: string, mark: PreviewFaction | null = null): LinkPreview {
   return {
     title: `${name} detachment — ${faction}`,
     description: `${name} rules, enhancements and stratagems for ${faction}.`,
-    card: { kind: 'reference', label: 'Detachment', name, faction, points: null },
+    card: { kind: 'reference', label: 'Detachment', name, faction, points: null, mark },
   }
 }
 
@@ -190,13 +252,110 @@ export const rosterExposure = (visibility: RosterVisibility) => ({ image: visibi
  * the leaderboard's stored ratings, the two things the profile page itself shows, so a
  * player who keeps their battles to themselves previews as a name alone.
  */
-export function playerPreview(name: string, record: ServiceRecord | null | undefined, rankings: Rankings | null | undefined): LinkPreview {
-  const title = clip(name)
+export function playerPreview(
+  player: { id: string; name: string; colour?: string | null },
+  record: ServiceRecord | null | undefined,
+  rankings: Rankings | null | undefined,
+): LinkPreview {
+  const title = clip(player.name)
   const summary = record?.battles ? recordSummary(record) : null
   const rank = rankings?.overall ? `Place ${rankings.overall.place} of ${rankings.overall.of} on the leaderboard` : null
   return {
     title,
     description: [summary, rank ? `${rank}.` : null].filter(Boolean).join(' ') || 'A Warhammer 40,000 player on Praetorium.',
-    card: { kind: 'player', name: title, record: summary, rank },
+    card: { kind: 'player', name: title, record: summary, rank, colour: sideColour(playerColour(player)).text },
   }
+}
+
+/** A reference page in the words its own head uses: `name` is what the card shows large, under `section`. */
+const referencePage = (
+  section: string,
+  name: string,
+  title: string,
+  description: string,
+  mark: PreviewFaction | null = null,
+): LinkPreview => ({
+  title,
+  description,
+  card: { kind: 'page', section: clip(section), title: clip(name), description, mark },
+})
+
+export const ruleDocumentPreview = (document: string) =>
+  referencePage('Rules', document, document, `Contents and numbered rules from ${document}.`)
+
+export const ruleSectionPreview = (document: string, section: string) =>
+  referencePage(document, section, `${section} — ${document}`, `${section} from ${document}, with printed rule numbers and clarifications.`)
+
+export const missionPackPreview = (pack: string) =>
+  referencePage('Missions', pack, `${pack} missions`, `${pack} Force Disposition matchups, primary missions, and scoring.`)
+
+export const secondaryMissionPreview = (pack: string, card: string) =>
+  referencePage(`${pack} · Secondary mission`, card, `${card} — ${pack}`, `${card} secondary mission scoring, timing, and actions.`)
+
+export const matchupPreview = (matchup: { pack: string; you: string; opponent: string; yours: string; theirs: string }) =>
+  referencePage(
+    `${matchup.pack} · Matchup`,
+    `${matchup.you} vs ${matchup.opponent}`,
+    `${matchup.you} vs ${matchup.opponent} — ${matchup.pack}`,
+    `${matchup.you} plays ${matchup.yours}; ${matchup.opponent} plays ${matchup.theirs}, with source scoring and actions.`,
+  )
+
+export const dispositionPreview = (name: string) =>
+  referencePage(
+    'Force disposition',
+    name,
+    `${name} force disposition`,
+    `${name} primary missions by opposing force disposition, and the detachments that offer it.`,
+  )
+
+export const docPreview = (doc: { title: string; description: string }) => referencePage('Docs', doc.title, doc.title, doc.description)
+
+export const factionPreview = (faction: string, mark: PreviewFaction | null = null) =>
+  referencePage('Faction', faction, faction, `${faction} army rules, detachments, datasheets, loadouts and points.`, mark)
+
+export const dataUpdatesPreview = (faction: string, mark: PreviewFaction | null = null) =>
+  referencePage(
+    'Data updates',
+    faction,
+    `${faction} points and datasheet changes`,
+    `Every ${faction} points, datasheet and detachment change in the Warhammer 40,000 army data, newest first.`,
+    mark,
+  )
+
+const ROSTER_LIBRARY_PAGES = {
+  discover: {
+    name: 'Discover',
+    title: 'Discover Warhammer 40,000 army lists',
+    description: 'Browse community rosters, armies from finished Praetorium battles, and tournament lists in one place.',
+  },
+  'tournament-lists': {
+    name: 'Tournament lists',
+    title: 'Warhammer 40,000 tournament lists',
+    description: 'Browse published Warhammer 40,000 tournament lists by placing, event, and faction, and import one as your own roster.',
+  },
+  played: {
+    name: 'Played lists',
+    title: 'Played Warhammer 40,000 army lists',
+    description:
+      'Browse Warhammer 40,000 armies from finished public battles, filter them by faction, detachment and rules version, and copy one to edit.',
+  },
+  public: {
+    name: 'Public lists',
+    title: 'Public Warhammer 40,000 army lists',
+    description:
+      'Browse Warhammer 40,000 army lists other players published, filter them by faction, detachment and rules version, and duplicate one to edit.',
+  },
+} as const
+const rosterBuilderPage = {
+  name: 'Army builder',
+  title: 'Warhammer 40,000 army builder',
+  description:
+    'Build free Warhammer 40,000 army lists, check points and legality, compare variants, and share, print or export your saved rosters.',
+}
+
+/** A view of the army lists page; any view without words of its own, such as the player's own lists, reads as the builder. */
+export function rosterLibraryPreview(view: string | undefined): LinkPreview & { view: keyof typeof ROSTER_LIBRARY_PAGES | null } {
+  const known = view && Object.hasOwn(ROSTER_LIBRARY_PAGES, view) ? (view as keyof typeof ROSTER_LIBRARY_PAGES) : null
+  const page = known ? ROSTER_LIBRARY_PAGES[known] : rosterBuilderPage
+  return { ...referencePage('Army lists', page.name, page.title, page.description), view: known }
 }

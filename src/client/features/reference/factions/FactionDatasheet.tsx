@@ -13,7 +13,7 @@ import {
   NON_STATLINE_KINDS,
   statlineValues,
 } from '../../../../core/datasheetStructure'
-import { costConditions } from '../../../../core/datasheet'
+import { abilityRecordKey, costConditions } from '../../../../core/datasheet'
 import type { Datasheet, DatasheetCharacteristicKind, StructuredDatasheetProfile } from '../../../../contracts/catalogue'
 import {
   abilitySections,
@@ -26,28 +26,25 @@ import {
   weaponProfileGroups,
   weaponProfileMode,
 } from '../../../datasheet'
+import { useHiddenDatasheetSources } from '../../../datasheetSources'
 import { datasheetSlugQuery, referenceChangesQuery, topFourUnitListsQuery } from '../../../queries'
 import { baseFootprints } from './hobbyKitBases'
 import { HobbyKitCard } from '../../../components/HobbyKitCard'
 import { changeDetail } from '../../../catalogueChanges'
 import { useDateFormatting } from '../../../dates'
-import { FactionMark, factionColour } from '../../../components/FactionMark'
+import { FactionMark } from '../../../components/FactionMark'
+import { factionColour } from '../../../../core/factionColours'
 import { DatasheetAddMenu } from './DatasheetAddMenu'
 import { AddToRoster } from '../../rosters/ReferenceRosterActions'
 import { DatasheetPhotos } from './DatasheetPhotos'
 import { SimulateDatasheet } from '../../simulator/SimulateDatasheet'
+import { ModelPhotosLink } from '../../../components/ModelPhotosLink'
 import { Keyword, KEYWORD_TAG_CLASS, KeywordList, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
 import { ProfileRules } from '../../rosters/ProfileRules'
-import { RuleText } from '../../../components/RuleText'
-import { Blocks, blocksText, RuleSummarySkeleton, RuleSummaryText, Runs, textOf } from '../../../components/RuleSummaryText'
-import {
-  DatasheetUnit,
-  datasheetUnit,
-  unitOptions,
-  unitTransport,
-  useUnitAbilitySummary,
-  useVsDataUnit,
-} from '../../../components/UnitFromVsData'
+import { RuleText, SummaryById } from '../../../components/RuleText'
+import { Blocks, blocksText, RuleSummarySkeleton, Runs, textOf } from '../../../components/RuleSummaryText'
+import { useTransportCapacity } from '../../../components/TransportCapacity'
+import { DatasheetUnit, datasheetUnit, unitOptions, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { unitComposition, unitLoadout } from '../../../../shared/vsDataUnitLines'
 import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
 import { PageContent, PageHeader } from '../../../components/Page'
@@ -66,7 +63,7 @@ export function FactionDatasheet() {
   const params = useParams({ strict: false })
   const faction = useReferenceFaction()
   const { data: sheet } = useQuery(datasheetSlugQuery(faction?.id ?? '', params.entryId ?? ''))
-  const vsDataSaves = useVsDataUnit(faction?.id ?? '', sheet?.id ?? '', Boolean(faction && sheet))?.invulnerableSaves
+  const vsDataSaves = useVsDataUnit(faction?.id ?? '', sheet?.id ?? '', Boolean(faction && sheet), sheet?.vsUnitId)?.invulnerableSaves
   if (!sheet || !faction) return null
   const structured = datasheetProfilesByKind(sheet)
   const unitGroups = characteristicProfileGroups(structured.unit)
@@ -96,6 +93,7 @@ export function FactionDatasheet() {
               <AddToRoster faction={faction} entryId={sheet.id} name={sheet.name} />
               <DatasheetAddMenu entryId={sheet.id} name={sheet.name} />
               <SimulateDatasheet catalogueId={faction.id} entryId={sheet.id} />
+              <ModelPhotosLink name={sheet.name} />
               <Button
                 variant="ghost"
                 size="sm"
@@ -140,7 +138,7 @@ export function FactionDatasheet() {
           {saves.length ? <InvulnerableSaves saves={saves} /> : null}
           {ranged.length ? <ProfileTable title="Ranged weapons" profiles={ranged} keywordRules={sheet.keywordRules} /> : null}
           {melee.length ? <ProfileTable title="Melee weapons" profiles={melee} keywordRules={sheet.keywordRules} /> : null}
-          <Abilities abilities={abilities} rules={sheet.keywordRules} />
+          <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} />
           <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
           <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
           <TransportReference
@@ -149,6 +147,7 @@ export function FactionDatasheet() {
             abilities={abilities}
             catalogueId={faction.id}
             entryId={sheet.id}
+            vsUnitId={sheet.vsUnitId}
           />
           <Relationships sheet={sheet} abilityIds={relationshipAbilityIds} />
           <TopFourLists faction={faction} entryId={sheet.id} name={sheet.name} />
@@ -165,7 +164,16 @@ export function FactionDatasheet() {
 type DisplayAbility = Datasheet['abilities'][number]
 const noAnchorIds: readonly string[] = []
 
-export function Abilities({ abilities, rules }: { abilities: DisplayAbility[]; rules: KeywordRule[] }) {
+export function Abilities({
+  abilities,
+  rules,
+  catalogueId,
+}: {
+  abilities: DisplayAbility[]
+  rules: KeywordRule[]
+  /** The catalogue whose rules version an ability the catalogue prints no text for is read in, by its VS Data id. */
+  catalogueId?: string
+}) {
   return Object.entries(abilitySections).map(([kind, title]) => {
     const found = abilities.filter((ability) => ability.kind === kind)
     if (!found.length) return null
@@ -175,7 +183,18 @@ export function Abilities({ abilities, rules }: { abilities: DisplayAbility[]; r
           <article id={`ability-${ability.id}`} key={ability.id} className="border-b border-edge py-3">
             <h3 className="text-sm">{ability.source ?? ability.name}</h3>
             {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
-            {ability.description ? <RuleText text={ability.description} rules={rules} name={ability.name} abilityId={ability.id} /> : null}
+            {ability.description ? (
+              <RuleText
+                text={ability.description}
+                rules={rules}
+                name={ability.name}
+                abilityId={ability.id}
+                vsDataId={ability.vsDataId}
+                catalogueId={catalogueId}
+              />
+            ) : ability.vsDataId && catalogueId ? (
+              <SummaryById catalogueId={catalogueId} id={ability.vsDataId} />
+            ) : null}
           </article>
         ))}
       </div>
@@ -197,7 +216,10 @@ export function Abilities({ abilities, rules }: { abilities: DisplayAbility[]; r
                   }
                   note={ability.source ? `Added by ${ability.source}` : undefined}
                   condition={ability.condition}
+                  grantSource={ability.source}
                   highlightNote={false}
+                  summaryKey={abilityRecordKey(ability)}
+                  record={ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined}
                 />
               </span>
             ))}
@@ -321,7 +343,7 @@ function TopFourLists({
 
 /** A unit's composition, loadout, options, base size and prices; all but the prices and base size come from VS Data. */
 function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogueId: string }) {
-  const unit = useVsDataUnit(catalogueId, sheet.id)
+  const unit = useVsDataUnit(catalogueId, sheet.id, true, sheet.vsUnitId)
   const composition = unit ? unitComposition(unit) : []
   const loadout = unit ? unitLoadout(unit) : []
   const options = unit ? unitOptions(unit) : []
@@ -444,8 +466,9 @@ export function Relationships({
   sheet: Pick<Datasheet, 'attachments' | 'leaders' | 'supporters'>
   abilityIds?: readonly string[]
 }) {
-  const groups = attachmentGroups(sheet)
-  if (!groups.length) return null
+  const hidden = useHiddenDatasheetSources()
+  const groups = attachmentGroups(sheet, hidden)
+  if (!groups.length) return <ReferenceAnchors prefix="ability" ids={abilityIds} />
   return (
     <section id="relationships">
       <ReferenceAnchors prefix="ability" ids={abilityIds} />
@@ -596,34 +619,25 @@ export function TransportReference({
   abilities,
   catalogueId = '',
   entryId = '',
+  vsUnitId,
 }: {
   transport: string | null
   profiles: readonly Pick<DisplayProfile, 'id'>[]
-  abilities: readonly Pick<DisplayAbility, 'name'>[]
+  abilities: readonly { name: string; description?: string | null; vsDataId?: string }[]
   catalogueId?: string
   entryId?: string
+  /** The sheet's own VS Data unit, read where its entry names none. */
+  vsUnitId?: string
 }) {
   const shown = transport && separateTransport({ transport, abilities })
-  const unit = useVsDataUnit(catalogueId, entryId)
-  const facts = unit ? unitTransport(unit) : []
-  // The rule's summary is VS Data's record of the unit's Transport ability, beside the capacity it types where it can.
-  const summary = useUnitAbilitySummary('Transport', Boolean(shown))
-  if (!transport && !facts.length) return null
+  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(shown), abilities, vsUnitId)
   const anchors = <ReferenceAnchors prefix="profile" ids={profiles.map((profile) => profile.id)} />
-  // Only a summary of the rule and VS Data's transport facts are ever shown, so a rule with neither leaves no section.
-  if (!summary && !facts.length) return anchors
+  if (!capacity) return transport ? anchors : null
   return (
     <section>
       {anchors}
       <SectionHeading title="Transport" />
-      <div className="space-y-1 border-y border-edge py-3">
-        {facts.map((line) => (
-          <p key={textOf(line)} className="text-sm text-dim">
-            <Runs runs={line} />
-          </p>
-        ))}
-        {summary ? <RuleSummaryText summary={summary} className={facts.length ? 'mt-2' : 'mt-0'} /> : null}
-      </div>
+      <div className="space-y-1 border-y border-edge py-3">{capacity}</div>
     </section>
   )
 }

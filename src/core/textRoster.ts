@@ -17,6 +17,10 @@ export type TextRoster = {
    * does; BSData's, as NewRecruit's does; else unknown.
    */
   spelling?: 'app' | 'newrecruit'
+  /** Praetorium wrote the list in its own readable text, whose allied units name the book each is read from. */
+  native?: boolean
+  /** The Detachment a King of the Colosseum list borrows its Force Disposition from. */
+  borrowedDetachment?: string
   unread?: string[]
   units: TextRosterUnit[]
 }
@@ -41,6 +45,12 @@ export type TextRosterUnit = {
   note?: string
   /** A lone free-text line read as wargear, which is the player's note instead if nothing in the catalogue answers to it. */
   noteOrWargear?: string
+  /** The book an allied unit comes from, as the list names it. */
+  alliedFaction?: string
+  /** The god or other allegiance the unit swears, where the list states it apart from its wargear. */
+  allegiance?: string
+  /** The entry of the transport the unit starts the battle embarked in. */
+  embarkTarget?: number
   unread?: string[]
   warlord: boolean
 }
@@ -133,6 +143,10 @@ export function modelNesting(raw: readonly string[]) {
         else model = modelLine?.name
       } else if (line.startsWith('◦')) model = modelLine?.name
       return model
+    },
+    /** A "•" line cut off after its count: without nesting it may be a cut model line, so it ends the model above it. */
+    cut: () => {
+      if (!nesting) modelLine = model = undefined
     },
   }
 }

@@ -57,11 +57,13 @@ export type FacetAddress = string | number
 
 export function facetText(facet: Facet | undefined): FacetAddress | undefined {
   if (!facet || (!facet.in.length && !facet.out.length && !facet.all)) return undefined
-  // `encodeURIComponent` leaves `*` as it is, and a value starting with one would read as the every-value mark.
-  const encoded = (value: string) => encodeURIComponent(value).replaceAll('*', '%2A')
+  // `encodeURIComponent` leaves `*` and `!` as they are, and a value starting with one would read as the every-value or the
+  // excluded mark, as a tag named `!GT` would.
+  const encoded = (value: string) => encodeURIComponent(value).replaceAll('*', '%2A').replaceAll('!', '%21')
   const text = [...facet.in.map(encoded), ...facet.out.map((value) => `!${encoded(value)}`)].join(',')
   if (facet.all) return `*${text}`
-  return /^[1-9]\d*$/.test(text) ? Number(text) : text
+  // Only a number the address keeps exactly becomes one; a longer run of digits, such as a tag's name, stays text.
+  return /^[1-9]\d*$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : text
 }
 
 export const PERIODS = ['7d', '30d', '90d', '1y'] as const
@@ -110,24 +112,14 @@ export const LIST_FILTER_SCOPES = [
 ] as const
 export type ListFilterScope = (typeof LIST_FILTER_SCOPES)[number]
 
-export const MAX_SAVED_VIEWS = 12
-export const SAVED_VIEW_NAME_MAX_LENGTH = 40
 const MAX_FILTERS_ADDRESSED = 32
 export const LIST_PREFERENCES_MAX_LENGTH = 64_000
 
-/** Which filters a player keeps in a list's bar, null for the list's own choice, and the views they saved for it. */
+/**
+ * Which filters a player keeps in a list's bar, null for the list's own choice. Rows, devices and older clients can still
+ * carry the saved views the bar once offered; reading drops them.
+ */
 export const listPreferencesSchema = z.object({
   pinned: z.array(z.string().max(64)).max(MAX_FILTERS_ADDRESSED).nullable().default(null),
-  views: z
-    .array(
-      z.object({
-        name: z.string().min(1).max(SAVED_VIEW_NAME_MAX_LENGTH),
-        address: z
-          .record(z.string().max(64), z.union([z.string().max(2_400), z.number()]))
-          .refine((address) => Object.keys(address).length <= MAX_FILTERS_ADDRESSED),
-      }),
-    )
-    .max(MAX_SAVED_VIEWS)
-    .default([]),
 })
 export type ListPreferences = z.infer<typeof listPreferencesSchema>

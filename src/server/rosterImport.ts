@@ -117,7 +117,7 @@ async function importText(file: string, factions: Factions) {
   const statedCatalogueId = importRosterCatalogueId(file)
   const named = await importedFaction(factionName, statedCatalogueId, factions, translations)
   const base = named || statedCatalogueId ? null : instance.catalogue()
-  const byUnits = base ? importRosterUnitFaction(file, base, instance.rules()?.importNames) : null
+  const byUnits = base ? importRosterUnitFaction(file, base, instance.rules()?.importNames, translations) : null
   const unitsName =
     byUnits && base
       ? (vsFactionOf(base, byUnits.id)?.name ??

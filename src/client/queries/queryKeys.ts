@@ -1,4 +1,5 @@
-import type { PriceInput } from '../../contracts/schemas'
+import type { BattleCountFeed, PriceInput } from '../../contracts/schemas'
+import type { BattleFilter } from '../../core/battleFilter'
 import type { PlayerProfileFilter } from './battles'
 
 export const meKey = () => ['me']
@@ -57,7 +58,7 @@ export const datasheetPhotosKey = (entryId?: string) => (entryId === undefined ?
 /** Without a player, every player's collection. */
 export const collectionProfileKey = (userId?: string) => (userId === undefined ? ['collection-profile'] : ['collection-profile', userId])
 export const playerDefaultsKey = () => ['player-defaults']
-export const rosterFoldersKey = () => ['roster-folders']
+export const rosterTagsKey = () => ['roster-tags']
 export const listFilterPreferencesKey = () => ['list-filter-preferences']
 export const notificationSettingsKey = () => ['notification-settings']
 export const friendshipsKey = () => ['friendships']
@@ -79,8 +80,10 @@ export const standingsKey = () => ['standings']
 
 export const battlesKey = () => ['battles']
 export const battlebaseAccountKey = () => ['battlebase-account']
+export const bcpAccountKey = () => ['bcp-account']
 export const publicBattlesKey = () => ['public-battles']
 export const friendBattlesKey = () => ['friend-battles']
+export const battleCountsKey = (feed: BattleCountFeed, filter: BattleFilter) => ['battle-counts', feed, filter]
 export const battleKey = (token: string) => ['battle', token]
 export const battleRatingChangesKey = (token: string) => ['battle-rating-changes', token]
 export const battleInvitationKey = (invite: string) => ['battle-invitation', invite]
@@ -105,7 +108,6 @@ export const sealedEventsKey = () => ['sealed-events']
 export const sealedEventReadsKey = (token: string) => ['sealed-event', token]
 export const sealedEventKey = (token: string, eventToken?: string) => [...sealedEventReadsKey(token), eventToken ?? 'current']
 export const sealedEventResultsKey = (token: string, eventToken: string) => [...sealedEventReadsKey(token), 'results', eventToken]
-export const revealedSealedEventRostersKey = (token: string, eventToken: string) => [...sealedEventReadsKey(token), 'rosters', eventToken]
 export const sealedEventRosterSharingKey = (token: string, eventToken: string, userId: string) => [
   'sealed-event-roster-sharing',
   token,

@@ -82,8 +82,8 @@ it('reads a datasheet fielded on a rules version folded since as the current one
 })
 
 it('keeps an army whose other roster still holds the book a rules version folded since, which is the same army', async () => {
-  // The early MFM 1.5 Ultramarines book, which edition-migrations.json folds into the current one: a roster not yet
-  // rewritten still holds it, so the army has a roster that is not archived.
+  // The early MFM 1.5 Ultramarines book, which edition-migrations.json folds into the current one: a roster the rewrite
+  // skips, such as an unrevealed sealed entry's source, still holds it, so the army has a roster that is not archived.
   expect(
     await fielded(
       [battle('one', [ALICE, army(['warriors'], '4029-9237-e8db-af55')])],

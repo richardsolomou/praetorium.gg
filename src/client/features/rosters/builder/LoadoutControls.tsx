@@ -156,6 +156,7 @@ export function WargearRow({
   split = false,
   skipAbilities,
   onSelect,
+  pressed,
   title,
 }: Described & {
   name: string
@@ -172,6 +173,8 @@ export function WargearRow({
   optional?: boolean
   /** Taking the row by pressing anywhere on it, where a press has one meaning. */
   onSelect?: () => void
+  /** Selected state for a row that toggles on and off. */
+  pressed?: boolean
   /** A row its group's cap leaves no room for, until another is put down. */
   muted?: boolean
   /** Whether `points` is charged per model that takes the row; a one-model card says what the row costs outright. */
@@ -228,6 +231,7 @@ export function WargearRow({
       {...(onSelect
         ? {
             role: 'button',
+            'aria-pressed': pressed,
             tabIndex: 0,
             // A press on a control inside, such as a keyword's tooltip or the toggle that opens folded profiles, is that
             // control's alone.
@@ -454,9 +458,16 @@ export function SpecialChoice({
         {options.map((option) => {
           // An enhancement reads as its detachment's: by its VS Data id, as that detachment's page shows it; else by its text.
           const owner = option.detachment && detachmentRuleOwners?.[option.detachment]
+          // Where the rules version publishes no record of its id, its detachment's record of its name stands in, never its
+          // text's: with the owner's units unread, a text token takes the first record printing it, whichever detachment's.
           const text =
             option.vsDataId && owner ? (
-              <SummaryById catalogueId={ownerCatalogueId(owner)} id={option.vsDataId} className={PROSE} />
+              <SummaryById
+                catalogueId={ownerCatalogueId(owner)}
+                id={option.vsDataId}
+                className={PROSE}
+                fallback={<SummaryByName name={option.name} className={PROSE} />}
+              />
             ) : option.description ? (
               <RuleText text={option.description} rules={option.keywordRules} className={PROSE} {...(owner ? { name: option.name } : {})} />
             ) : owner ? (
@@ -661,26 +672,33 @@ export function AbilityNotes({
   rules: Datasheet['keywordRules']
   named?: (ability: Datasheet['abilities'][number]) => boolean
 }) {
+  // The owner's rules version, whose records its abilities' VS Data ids name.
   const catalogueId = useContext(DatasheetUnit)?.split('#')[0]
   return (
     <>
-      {matching.map((ability) => (
-        <div key={ability.id}>
-          {named(ability) ? <p className="eyebrow pt-2">{ability.name}</p> : null}
-          {ability.description ? (
-            <RuleText
-              text={ability.description}
-              rules={rules}
-              className={PROSE}
-              // The unit's own ability reads its record by id, as the datasheet's does; an upgrade is its detachment's.
-              {...(ownAbility(ability) ? { name: ability.name, abilityId: ability.id } : {})}
-            />
-          ) : ability.vsDataId && catalogueId ? (
-            // A rule only VS Data gives the wargear reads its summary, as the datasheet's list of wargear abilities does.
-            <SummaryById catalogueId={catalogueId} id={ability.vsDataId} className={PROSE} />
-          ) : null}
-        </div>
-      ))}
+      {matching.map((ability) => {
+        const byText = ability.description ? (
+          <RuleText
+            text={ability.description}
+            rules={rules}
+            className={PROSE}
+            // The unit's own ability reads its record by id, as the datasheet's does; an upgrade is its detachment's.
+            {...(ownAbility(ability) ? { name: ability.name, abilityId: ability.id } : {})}
+          />
+        ) : null
+        return (
+          <div key={ability.id}>
+            {named(ability) ? <p className="eyebrow pt-2">{ability.name}</p> : null}
+            {ability.vsDataId && catalogueId ? (
+              // Its VS Data record first, in the owner's rules version: its text's token or profile id can name another
+              // record of the same name. The text stands in only where that version publishes no record of the id.
+              <SummaryById catalogueId={catalogueId} id={ability.vsDataId} className={PROSE} fallback={byText} />
+            ) : (
+              byText
+            )}
+          </div>
+        )
+      })}
     </>
   )
 }

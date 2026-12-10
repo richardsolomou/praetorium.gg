@@ -5,6 +5,7 @@ import { usableDatasheets, MAX_COLLECTION_MODELS } from '../../../core/collectio
 import { type FactionPresentation } from '../../components/FactionMark'
 import { ModelCounter } from '../../components/ModelCounter'
 import { UnitPicker } from '../../components/UnitPicker'
+import { showsOptionalDatasheet, type SourceTaggedDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import {
   collectionCountsAsQuery,
   collectionCountsQuery,
@@ -24,7 +25,13 @@ import { WishToCollection } from './WishToCollection'
 
 const SUGGESTIONS_SHOWN = 6
 
-export type Datasheet = { id: string; slug: string; name: string; catalogueId: string; faction: string; presentation?: FactionPresentation }
+export type Datasheet = SourceTaggedDatasheet & {
+  id: string
+  slug: string
+  catalogueId: string
+  faction: string
+  presentation?: FactionPresentation
+}
 
 /** Models a player plans to buy, counted apart from those they own. */
 export function CollectionWishlist({ datasheets }: { datasheets: ReadonlyMap<string, Datasheet> }) {
@@ -34,6 +41,7 @@ export function CollectionWishlist({ datasheets }: { datasheets: ReadonlyMap<str
   const countsAs = useQuery(collectionCountsAsQuery())
   const units = useQuery(combatUnitsQuery())
   const suggested = useQuery(wishlistSuggestionsQuery())
+  const hidden = useHiddenDatasheetSources()
   const factions = useQuery(factionIndexQuery())
   const mutation = useCollectionWantedMutation()
   const wanted = Object.entries(wishes.data ?? {})
@@ -52,7 +60,8 @@ export function CollectionWishlist({ datasheets }: { datasheets: ReadonlyMap<str
     .flatMap((suggestion) => {
       const sheet = datasheets.get(suggestion.entryId)
       const army = factions.data?.factions.find((entry) => entry.id === suggestion.catalogueId)
-      if (!sheet || !army || owned.has(suggestion.entryId) || wishes.data?.[suggestion.entryId]) return []
+      if (!sheet || !army || !showsOptionalDatasheet(sheet, hidden) || owned.has(suggestion.entryId) || wishes.data?.[suggestion.entryId])
+        return []
       // A datasheet many armies share is shown as part of the army it was suggested for.
       return [{ ...suggestion, sheet: { ...sheet, catalogueId: army.id, faction: army.displayName, presentation: army } }]
     })
@@ -71,7 +80,8 @@ export function CollectionWishlist({ datasheets }: { datasheets: ReadonlyMap<str
         searchPlaceholder="Search datasheets…"
         loading={units.isPending}
         onUnitChange={(_, entryId) => void set(entryId, 1).catch(() => undefined)}
-        index={(units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !wishes.data?.[unit.id]) }))}
+        // A unit only VS Data defines (`vs`) is the simulator's alone; a collection holds datasheets.
+        index={(units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !unit.vs && !wishes.data?.[unit.id]) }))}
       />
       {armies.map((army) => {
         const first = army[0]!.sheet

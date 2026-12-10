@@ -10,7 +10,7 @@ import { DatasheetUnit } from '../../components/UnitFromVsData'
  * catalogue whose rules version a rule's VS Data id is read in.
  */
 export type CombatRuleOwners = {
-  abilities: readonly Pick<Datasheet['abilities'][number], 'id' | 'kind' | 'source'>[]
+  abilities: readonly Pick<Datasheet['abilities'][number], 'id' | 'kind' | 'source' | 'vsDataId'>[]
   detachments?: Readonly<Record<string, string>>
   catalogueId?: string
 }
@@ -45,6 +45,24 @@ export function combatRuleLookup(
   return owner ? { name, owner } : {}
 }
 
+/**
+ * The VS Data record a combat rule's summary is, read by its id alone: the rule's own record, as a Detachment's or the
+ * army's rules hold, the one its projection verified on the datasheet holding this copy of an ability, a Stratagem's by
+ * its id, and one of the unit's own abilities whose datasheet holds the record, as a battle frozen before rules carried
+ * theirs reads.
+ */
+export function combatRuleVsDataId(
+  { id, vsDataId, summaryVsDataId }: Pick<CombatRule, 'id' | 'vsDataId' | 'summaryVsDataId'>,
+  owners: CombatRuleOwners,
+) {
+  const carried = vsDataId ?? summaryVsDataId
+  if (carried) return carried
+  const [kind, held] = ruleKind(id)
+  if (kind === 'stratagem') return held
+  if (kind === 'unit') return owners.abilities.find((ability) => ability.id === held && ownAbility(ability))?.vsDataId
+  return undefined
+}
+
 const NO_DESCRIPTION = 'No description available.'
 
 export function CombatRuleSummary({
@@ -53,7 +71,7 @@ export function CombatRuleSummary({
   rules,
   className,
 }: {
-  rule: Pick<CombatRule, 'id' | 'name' | 'description' | 'vsDataId'>
+  rule: Pick<CombatRule, 'id' | 'name' | 'description' | 'vsDataId' | 'summaryVsDataId'>
   owners: CombatRuleOwners
   rules?: KeywordRule[]
   className?: string
@@ -61,19 +79,11 @@ export function CombatRuleSummary({
   const { owner, ...lookup } = combatRuleLookup(rule, owners)
   const text = <RuleText text={rule.description} rules={rules} className={className} fallback={NO_DESCRIPTION} {...lookup} />
   const worded = owner ? <DatasheetUnit.Provider value={owner}>{text}</DatasheetUnit.Provider> : text
-  // A Stratagem is its VS Data record by its id, and a Detachment rule by its card's; one VS Data publishes no summary for
-  // still reads as its words do.
-  const [kind, held] = ruleKind(rule.id)
-  const vsDataId = rule.vsDataId ?? (kind === 'stratagem' ? held : undefined)
+  // A rule is its VS Data record by its id where it has one; one VS Data publishes no summary for still reads as its
+  // words, or its owner's record of its name, do.
+  const vsDataId = combatRuleVsDataId(rule, owners)
   if (vsDataId && owners.catalogueId)
-    return (
-      <SummaryById
-        catalogueId={owners.catalogueId}
-        id={vsDataId}
-        className={className}
-        fallback={rule.description ? worded : NO_DESCRIPTION}
-      />
-    )
+    return <SummaryById catalogueId={owners.catalogueId} id={vsDataId} className={className} fallback={worded} />
   return worded
 }
 
@@ -85,25 +95,22 @@ export function CombatRuleLabel({
   rules,
 }: {
   side: string
-  rule: Pick<CombatRule, 'id' | 'name' | 'description' | 'vsDataId'>
+  rule: Pick<CombatRule, 'id' | 'name' | 'description' | 'vsDataId' | 'summaryVsDataId'>
   /** The `datasheetUnit` of the datasheet holding the rule, whose records its summary is read from. */
   unit: string | null
   owners: CombatRuleOwners
   rules?: KeywordRule[]
 }) {
+  // The summary decides whether the rule has one: a Stratagem holding neither words nor a `vsDataId` is still its record.
   return (
     <HoverTooltip
       label={`${side} ${rule.name} rules`}
       title={rule.name}
       className="min-w-0 text-left text-sm text-bone"
       body={
-        rule.description || rule.vsDataId ? (
-          <DatasheetUnit.Provider value={unit}>
-            <CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" />
-          </DatasheetUnit.Provider>
-        ) : (
-          NO_DESCRIPTION
-        )
+        <DatasheetUnit.Provider value={unit}>
+          <CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" />
+        </DatasheetUnit.Provider>
       }
     >
       {rule.name}

@@ -22,6 +22,8 @@ A faction's page lists the faction's own matched-play datasheets. Allied units, 
 
 **Matched play**, **Legends** and **Crucible** hide or show datasheets by where they come from. Legends and Crucible datasheets stay hidden until you turn them on, and what you choose here applies to every faction on this device. **Keywords** keeps only datasheets that have every keyword you choose, and you can type in it to find a keyword quickly. Once you're signed in, you can also show only your favourites or the datasheets you own.
 
+Each keyword says how many datasheets it would leave beside your search and other filters. A keyword or filter that would leave none is greyed out, and tapping a greyed-out filter says why. A filter that's on can always be turned off.
+
 ## Search from your browser's address bar
 
 [Search results](/search) have their own page, so you can add Praetorium to your browser as a custom search engine. In your browser's search engine settings, add one with this URL:

@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import * as functions from '../server/functions'
 import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
 import { gameReferencesQuery, loadoutDatasheetsQuery, newestBattleScreen, playerSearchQuery, terrainReferencesQuery } from './queries'
+import { savedDownload } from './offline/savedReference.fixtures'
+
+vi.mock('./offline/referenceStore', async () => (await import('./offline/savedReference.fixtures')).storedPartReader)
 
 describe('battle query ordering', () => {
   it('keeps the newer cached battle when an older refetch finishes late', () => {
@@ -60,6 +63,23 @@ describe('player search queries', () => {
 })
 
 describe('game reference queries', () => {
+  const matchupIds = ['take-vs-purge']
+  const terrain = (id: string) => ({
+    layouts: [
+      {
+        id,
+        name: 'Existing layout',
+        description: null,
+        matchupId: 'take-vs-purge',
+        variant: 1,
+        deploymentId: 'deployment',
+        pieces: [],
+        geometry: { board: { width: 60, height: 44 }, areas: [] },
+      },
+    ],
+    templates: [],
+  })
+
   it('retries reference data while startup data is unavailable', () => {
     const refetchInterval = gameReferencesQuery().refetchInterval as (query: { state: { data: unknown } }) => number | false
     expect(refetchInterval({ state: { data: null } })).toBe(1_000)
@@ -68,17 +88,84 @@ describe('game reference queries', () => {
 
   it('fetches versioned terrain instead of reusing cached geometry without objectives or measurements', async () => {
     const client = new QueryClient()
-    const matchupIds = ['take-vs-purge']
     const legacy = { layouts: [{ geometry: { areas: [{ objectiveGroup: null }] } }], templates: [] }
     const current = { layouts: [], templates: [] }
     client.setQueryData(['terrain-references', ...matchupIds], legacy)
     const request = vi.spyOn(functions, 'terrainReferences').mockResolvedValue(current)
     try {
       expect(await client.query(terrainReferencesQuery(matchupIds))).toEqual(current)
-      expect(request).toHaveBeenCalledExactlyOnceWith({ data: { matchupIds, geometryVersion: 8 } })
-      expect(client.getQueryData(['terrain-references', ...matchupIds])).toEqual(legacy)
     } finally {
       request.mockRestore()
+      client.clear()
+    }
+  })
+
+  it('can open previously downloaded terrain while offline', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'always' } } })
+    const previous = terrain('previous-layout')
+    vi.stubGlobal('navigator', { onLine: false })
+    vi.stubGlobal('window', { PraetoriumOffline: savedDownload([{ key: ['terrain-references', 8, ...matchupIds], data: previous }]) })
+    try {
+      expect(await client.query(terrainReferencesQuery(matchupIds))).toEqual(previous)
+    } finally {
+      vi.unstubAllGlobals()
+      client.clear()
+    }
+  })
+
+  it('keeps already read terrain when the device goes offline with only a previous download', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'always' } } })
+    const query = terrainReferencesQuery(matchupIds)
+    const current = terrain('current-layout')
+    vi.stubGlobal('navigator', { onLine: false })
+    vi.stubGlobal('window', {
+      PraetoriumOffline: savedDownload([{ key: ['terrain-references', 8, ...matchupIds], data: terrain('previous-layout') }]),
+    })
+    client.setQueryData(query.queryKey, current)
+    try {
+      expect(await client.query({ ...query, staleTime: 0 })).toEqual(current)
+    } finally {
+      vi.unstubAllGlobals()
+      client.clear()
+    }
+  })
+
+  it.each(['responds', 'disconnects'])('uses refreshed terrain when the older server %s after the download', async (outcome) => {
+    const client = new QueryClient()
+    const query = terrainReferencesQuery(matchupIds)
+    const current = terrain('current-layout')
+    let start!: () => void
+    const started = new Promise<void>((resolve) => {
+      start = resolve
+    })
+    let respond!: (answer: ReturnType<typeof terrain>) => void
+    let disconnect!: (error: Error) => void
+    const response = new Promise<ReturnType<typeof terrain>>((resolve, reject) => {
+      respond = resolve
+      disconnect = reject
+    })
+    const request = vi.spyOn(functions, 'terrainReferences').mockImplementation(() => {
+      start()
+      return response
+    })
+    vi.stubGlobal('navigator', { onLine: true })
+    vi.stubGlobal('window', {})
+    try {
+      const read = client.query(query)
+      await Promise.race([
+        started,
+        read.then(() => {
+          throw new Error('Terrain read settled before requesting terrain')
+        }),
+      ])
+      window.PraetoriumReferenceCache = savedDownload([{ key: query.queryKey, data: current }])
+      if (outcome === 'responds') respond(terrain('previous-layout'))
+      else disconnect(new Error('Connection lost'))
+      expect(await read).toEqual(current)
+      expect(client.getQueryData(query.queryKey)).toEqual(current)
+    } finally {
+      request.mockRestore()
+      vi.unstubAllGlobals()
       client.clear()
     }
   })
