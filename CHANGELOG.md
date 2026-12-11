@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.323.6 (2026-12-11)
+
+### Patch Changes
+
+- 0008fc1: [rosters] A weapon a model holds more than one of now says how many in its wargear menu, so a Devilfish's twin pulse carbines read as 2× Twin pulse carbine beside the 2× Smart missile system that replaces them.
+
 ## 0.323.5 (2026-12-11)
 
 ### Patch Changes

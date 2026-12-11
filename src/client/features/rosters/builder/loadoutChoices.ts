@@ -48,7 +48,7 @@ export type CardEntry =
   | { kind: 'box'; box: ChoiceBox }
 
 const sum = (counts: readonly number[]) => counts.reduce((total, n) => total + n, 0)
-const counted = ({ name, count }: { name: string; count: number }) => (count > 1 ? `${count}× ${name}` : name)
+export const counted = ({ name, count }: { name: string; count: number }) => (count > 1 ? `${count}× ${name}` : name)
 export const listed = (names: readonly string[]) =>
   names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 
@@ -614,11 +614,16 @@ export function weaponSlots(
       }
       // Each answer taken holds the place of the weapon it replaced, offering it back.
       for (const { group, option } of taken) {
-        const back: SlotOffer = { key: `${box.key}/back`, name: standing.name, pieces: standing.pieces, steps: [[group.choice.key, '']] }
+        // Said with how many it gives back, as a Devilfish's 2× Twin pulse carbine beside its 2× Smart missile system.
+        const given = counted({
+          name: standing.name,
+          count: group.choice.replaces?.find((gone) => sameWargear(gone.name, standing.name))?.count ?? 1,
+        })
+        const back: SlotOffer = { key: `${box.key}/back`, name: given, pieces: standing.pieces, steps: [[group.choice.key, '']] }
         slots.push({
           key: slots.length === from ? box.key : `${box.key}/${group.choice.key}/${option.id}`,
           held: shown(option),
-          replaces: [standing.name],
+          replaces: [given],
           ...label,
           offers: unique([back, ...own, ...sets]),
         })
