@@ -145,9 +145,10 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   const engine = localEngine()
   const owner = localOwner()
   const resource = `battle:${args.data.token}`
-  const { command: sent } = args.data
+  // A command that does not parse fields no list here, and the service refuses it.
+  const sent = submitSchema.safeParse(args.data).data?.command
   const fieldedId =
-    sent.kind === 'attach-saved-roster' ? sent.rosterId : sent.kind === 'attach-roster' && sent.roster.built ? sent.roster.id : undefined
+    sent?.kind === 'attach-saved-roster' ? sent.rosterId : sent?.kind === 'attach-roster' && sent.roster.built ? sent.roster.id : undefined
   // An edit to the list this command fields that is still on the device, so the service holds the copy before it.
   const fieldedList = engine && fieldedId ? `roster:${fieldedId}` : null
   // Commands this battle saved on the device go first, or this one overtakes them, and so does that edit.
