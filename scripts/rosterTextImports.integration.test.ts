@@ -868,7 +868,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   it('leaves the points of an export from the app build a field manual amends unchecked, and says they are older', () => {
     const result = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!), undefined)
     expect(result.unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
-    expect(result.olderPoints).toMatchObject({ exported: rules!.appDataBuild })
+    expect('olderPoints' in result && result.olderPoints).toMatchObject({ exported: rules!.appDataBuild })
   })
 
   // The official app prints every model, so the size an export prints is the one it fields.
