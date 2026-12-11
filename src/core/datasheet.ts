@@ -77,6 +77,11 @@ export type Datasheet = {
      */
     mergedIds?: string[]
     /**
+     * The alert keys of the granted chips a pick's shown sheet dropped as repeats of this one (`shownPickSheet`), as the
+     * core chip of Condemnatory Psalms beside Seraphim's own copy, whose saved alerts stay this chip's.
+     */
+    mergedKeys?: string[]
+    /**
      * VS Data's typed core ability the row stands for, which the whole unit holds, as a Feel No Pain and its roll
      * (`withVsCoreValues`). Combat reads the value from it, and from the name only on a row without it, as on a sheet VS
      * Data could not read, or one a battle froze before rows held it.

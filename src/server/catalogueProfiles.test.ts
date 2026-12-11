@@ -6,6 +6,7 @@ import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { primaryUnitProfile } from '../client/datasheet'
 import { defaultSelection } from '../core/expand'
 import { combatTarget } from '../core/combatProfiles'
+import { subjectReminder } from '../core/reminders'
 
 describe('the profile modifiers on a datasheet', () => {
   it.each([4, 10])('counts fixed weapons for a %i-model composition choice', (count) => {
@@ -1796,8 +1797,12 @@ describe('the profile modifiers on a datasheet', () => {
     }
 
     expect(led('seraphim').shown).toEqual(['own'])
-    // The pick's sheet, which combat and CP gains read, keeps the grant.
+    // The pick's sheet, which combat, CP gains and alerts read, keeps the grant.
     expect(led('seraphim').held).toEqual(['own', 'Psalms'])
+    // An alert saved on the dropped chip, keyed by its name as core alerts are, shows on the copy kept.
+    const context = { selections: [{ id: 'seraphim' }, { id: 'canoness' }], unitSelectionIndex: 0, companions: [1] }
+    const kept = datasheetViewsIn(book, 'cat', 'seraphim', context).selected?.abilities.find((ability) => ability.name === 'Psalms')
+    expect(kept && subjectReminder([{ key: 'core:psalms' }], kept)).toEqual({ key: 'core:psalms' })
     // A unit without its own copy shows the grant.
     expect(led('zephyrim').shown).toEqual(['Psalms'])
   })
