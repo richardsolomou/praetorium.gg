@@ -3,6 +3,7 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { changesTouching } from '../../core/catalogueChanges'
 import { historySince } from '../../core/catalogueHistory'
 import { app } from '../app'
+import { listedFactions } from '../listFactions'
 import { playedArmiesPage } from '../playedArmiesPage'
 import { requireCatalogue } from '../requireCatalogue'
 import { currentUserId, forSignedIn, requireUserId } from '../playerSession'
@@ -155,7 +156,7 @@ export const wishlistSuggestions = createServerFn({ method: 'GET' }).handler(() 
       const instance = app()
       const [own, factionIndex] = await Promise.all([instance.service.rosterService.savedRosters(viewerId), instance.factionIndexFor()])
       const factions = factionIndex?.factions ?? []
-      const indexed = byId(factions)
+      const indexed = await listedFactions(factions)
       const armies = [
         ...groupBy(
           own.filter((roster) => !roster.archived),
@@ -167,7 +168,7 @@ export const wishlistSuggestions = createServerFn({ method: 'GET' }).handler(() 
         .map(([faction]) => ({ faction: { in: [faction], out: [] }, rules: { in: ['current'], out: [] } }))
       const published = await Promise.all(
         armies.map(async (filter) => {
-          const scope = discoveryScope(filter, factions)
+          const scope = discoveryScope(filter, indexed)
           if (!scope) return []
           const { rosters } = await instance.service.rosterService.discoverRosters({
             ...scope,
@@ -223,7 +224,7 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
     rpc(async (): Promise<DiscoveryCounts | null> => {
       const instance = app()
       const [viewerId, factionIndex] = await Promise.all([currentUserId(), instance.factionIndexFor()])
-      const indexed = byId(factionIndex?.factions ?? [])
+      const indexed = await listedFactions(factionIndex?.factions ?? [])
       if (view === 'played') {
         const lists = await instance.service.battleFeedService.playedCountLists(viewerId, await instance.battleFactionsFor())
         return lists && discoveryCounts(lists, indexed)
