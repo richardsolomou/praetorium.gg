@@ -339,7 +339,8 @@ test('orders the signed-in home page from the player outwards', async ({ browser
 
     await expect(host.locator('[data-home-rosters]').getByRole('link', { name: /Host list/ })).toHaveCount(1)
     await expect(host.locator('[data-home-rosters]').getByRole('link', { name: 'Data updates' })).toHaveCount(0)
-    await expect(host.getByRole('contentinfo').getByRole('link', { name: 'Data updates' })).toHaveCount(1)
+    // Data updates sits beside What's new on the updates page, so the footer reaches it through What's new.
+    await expect(host.getByRole('contentinfo').getByRole('link', { name: /^What's new/ })).toHaveCount(1)
 
     const yours = host.locator('[data-battle-shelf="Your games"]')
     const history = host.locator('[data-battle-shelf="Recent results"]')
