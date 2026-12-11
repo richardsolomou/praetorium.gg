@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { parseArgs } from 'node:util'
 import rawOptions from '../catalogue/legacy-ids/options.json' with { type: 'json' }
 import { nameOf } from '../src/core/catalogue'
@@ -14,6 +13,7 @@ import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { archivedSnapshot } from './lib/archivedSnapshot'
 
 /**
  * Report-only: for each datasheet the current rules version's VS Data defines exactly, the unit BSData builds by
@@ -25,7 +25,7 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
  *   pnpm exec tsx scripts/vsDataLegalityParity.ts [catalogue directory] [--list]
  */
 const { values, positionals } = parseArgs({ options: { list: { type: 'boolean', default: false } }, allowPositionals: true })
-const directory = path.resolve(positionals[0] ?? 'catalogue-data')
+const directory = archivedSnapshot(positionals[0] ?? 'catalogue-data')
 const base = readCatalogueComposition(directory)?.editions.find((entry) => entry.base)
 if (!base) throw new Error(`${directory} has no base rules version`)
 const { catalogue, rules } = loadSnapshot(directory)

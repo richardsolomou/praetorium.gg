@@ -9,7 +9,6 @@
  *   pnpm exec tsx scripts/vsDataAttachmentParity.ts [catalogue directory] [rules version]
  */
 import fs from 'node:fs'
-import path from 'node:path'
 import {
   admitsHost,
   attachmentOf,
@@ -29,8 +28,9 @@ import { loadCatalogue } from '../src/server/catalogueIndex'
 import { datasheetIn, keywordsIn, woundsOf } from '../src/shared/catalogue'
 import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
+import { archivedSnapshot } from './lib/archivedSnapshot'
 
-const directory = path.resolve(process.argv[2] ?? 'catalogue-data')
+const directory = archivedSnapshot(process.argv[2] ?? 'catalogue-data')
 const version = process.argv[3]
 const configured = version ? readCatalogueComposition(directory)?.editions.find((candidate) => candidate.edition.id === version) : undefined
 if (version && !configured) throw new Error(`${directory} has no rules version ${version}`)

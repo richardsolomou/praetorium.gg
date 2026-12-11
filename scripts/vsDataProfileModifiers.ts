@@ -18,6 +18,7 @@ import { readVsDataRelease } from '../src/server/vsDataSummaries'
 import { abilityKey } from '../src/shared/vsDataAbilities'
 import { vsDataEffectBlocksSchema, vsDataEffectsPath, type VsDataEffectBlocks, type VsDataEffectsFile } from '../src/shared/vsDataEffects'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
+import { archivedSnapshot } from './lib/archivedSnapshot'
 import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
 
 /**
@@ -31,7 +32,7 @@ import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
  */
 /** With `--matches`, the cases VS Data states alike are listed too, to check the joins. */
 const { values } = parseArgs({ options: { out: { type: 'string' }, matches: { type: 'boolean' } } })
-const directory = path.resolve(catalogueDataDirectory())
+const directory = archivedSnapshot(catalogueDataDirectory())
 const { catalogue } = loadSnapshotWithRules(directory)
 const { index } = catalogue
 const files = catalogue.definitions!.files.map(({ file }) => file)

@@ -54,6 +54,7 @@ import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { archivedSnapshot } from './lib/archivedSnapshot'
 import { legacyIds } from './lib/vsDataRosters'
 import { same } from '../src/shared/vsDataModelNames'
 import { modelNamedLines } from './lib/modelNamedLines'
@@ -107,7 +108,7 @@ const { values, positionals } = parseArgs({
 })
 const only = values.unit && new Set(values.unit)
 if (only && values.write) throw new Error('--write needs every datasheet compared, not just --unit')
-const directory = path.resolve(positionals[0] ?? 'catalogue-data')
+const directory = archivedSnapshot(positionals[0] ?? 'catalogue-data')
 const version = readCatalogueComposition(directory)?.editions.find((entry) =>
   values.edition ? entry.edition.id === values.edition : entry.base,
 )
