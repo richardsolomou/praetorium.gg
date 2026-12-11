@@ -193,6 +193,13 @@ it('fields a list’s edit still on the device when attaching it online, not the
   expect(answer.screen).toMatchObject({ view: { fielded: { units: 1 } } })
 })
 
+it('refuses to attach a list whose edit cannot sync on a device without the rules to field it', async () => {
+  vi.stubGlobal('navigator', { onLine: true })
+  mocks.changes.mockImplementation(async (resource: string) => resource === 'roster:roster')
+  mocks.submit.mockResolvedValue({ result: { outcome: 'appended', seq: 1 }, screen: null })
+  await expect(attach()).rejects.toThrow('Your latest changes to this roster have not synced yet.')
+})
+
 it('refuses an over-points roster offline before saving a battle command', async () => {
   prepare(1_001)
   await expect(attach()).rejects.toThrow('roster has 1001 points, over its 1000-point limit')

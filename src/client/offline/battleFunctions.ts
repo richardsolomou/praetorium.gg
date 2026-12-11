@@ -145,17 +145,25 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   const engine = localEngine()
   const owner = localOwner()
   const resource = `battle:${args.data.token}`
-  // Commands this battle saved on the device go first, or this one overtakes them.
-  if (engine && navigator.onLine && (await hasSyncableChanges(resource))) await attemptLocalSync()
+  const { command: sent } = args.data
+  const fieldedId =
+    sent.kind === 'attach-saved-roster' ? sent.rosterId : sent.kind === 'attach-roster' && sent.roster.built ? sent.roster.id : undefined
+  // An edit to the list this command fields that is still on the device, so the service holds the copy before it.
+  const fieldedEdit = async () => Boolean(engine && fieldedId && (await hasSyncableChanges(`roster:${fieldedId}`)))
+  // Commands this battle saved on the device go first, or this one overtakes them, and so does that edit.
+  if (engine && navigator.onLine && ((await hasSyncableChanges(resource)) || (await fieldedEdit()))) await attemptLocalSync()
   if (!engine || !owner) return server.submit(args)
   // Without its rules the device cannot record a command, but the saved history still follows the service's so play
   // can continue offline once they download.
   const playable = hasLocalConstruction()
+  // An edit that did not sync keeps the command on the device, which fields its own copy and syncs it after the edit.
+  const edited = await fieldedEdit()
+  if (edited && !playable) throw new OfflineRefusal('Your latest changes to this roster have not synced yet. Try again once they have.')
   // A service that never answers is treated like no connection, so the command is saved and synced later. If
   // it had landed after all, its expected sequence turns the replay into a conflict to review, never a second copy.
   let unreachable: unknown
   const answer =
-    !playable || (navigator.onLine && !(await hasSyncableChanges(resource)))
+    !playable || (navigator.onLine && !edited && !(await hasSyncableChanges(resource)))
       ? await server.submit({ ...args, data: { ...args.data, workspace: true } }).catch((error: unknown) => {
           if (!playable || !isFetchNetworkFailure(error)) throw error
           unreachable = error
