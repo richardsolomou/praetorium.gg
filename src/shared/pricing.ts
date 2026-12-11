@@ -61,6 +61,7 @@ import {
   removedAbilitiesIn,
   vsCarriesCharacteristicChanges,
   vsEnhancementGrantsOf,
+  vsWargearGrantsOf,
   vsPrintedBearerLines,
   vsDetachmentRules,
   vsDetachmentRulesOutsideArmyFaction,
@@ -1565,6 +1566,7 @@ function calculateRoster(
           granted: [
             ...contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }),
             ...(unit.vs ? vsEnhancementGrantsOf(loaded, unit.vs.unit) : []),
+            ...(unit.vs ? vsWargearGrantsOf(loaded, unit.vs.unit).map(({ name }) => name) : []),
           ],
           removed: removedAbilitiesIn(loaded, abilityContext),
         },
