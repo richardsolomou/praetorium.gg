@@ -47,6 +47,7 @@ import { modelKindLines, modelLineDrafts, unitHeldWargearIn } from '../core/mode
 import { grantedOutright, readText, type TextFactsByKey } from '../core/textFacts'
 import { MODEL_LINES_MAX } from '../core/commands'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
+import { reminderKey } from '../core/reminders'
 import { routeSlug } from '../core/slug'
 import { matchesKeywordSelector, normalizeKeywordSelector } from '../core/keywords'
 import { datasheetIdBySlug, datasheetSlug, datasheetsOf, referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
@@ -2043,15 +2044,24 @@ export function withDetachmentGrants(loaded: LoadedCatalogue, catalogueId: strin
  * own condition, keeps its chip beside an unstarred copy.
  */
 function unheldGrants(granted: Datasheet['abilities'], held: Datasheet['abilities']): Datasheet['abilities'] {
+  const holderOf = grantHolder(held)
+  return granted.filter((ability) => !holderOf(ability))
+}
+
+/** The ability of `held` that already holds a grant (`unheldGrants`), if any. */
+function grantHolder(held: Datasheet['abilities']) {
   // By its whole name, so a sheet's Protocol (Alpha) leaves a grant of Protocol (Beta) standing.
   const named = (name: string) => name.normalize('NFKC').replaceAll(/\s+/g, ' ').trim().toLowerCase()
   const key = (ability: Datasheet['abilities'][number]) =>
     JSON.stringify([named(ability.name), ability.models?.toLowerCase() ?? '', ability.condition ?? ''])
-  const outright = new Set(
-    held.flatMap((ability) => (!ability.models && !ability.condition && !ability.name.trim().endsWith('*') ? [named(ability.name)] : [])),
-  )
-  const same = new Set(held.map(key))
-  return granted.filter((ability) => !outright.has(named(ability.name)) && !same.has(key(ability)))
+  const outright = new Map<string, Datasheet['abilities'][number]>()
+  const same = new Map<string, Datasheet['abilities'][number]>()
+  for (const ability of held) {
+    if (!ability.models && !ability.condition && !ability.name.trim().endsWith('*') && !outright.has(named(ability.name)))
+      outright.set(named(ability.name), ability)
+    if (!same.has(key(ability))) same.set(key(ability), ability)
+  }
+  return (grant: Datasheet['abilities'][number]) => outright.get(named(grant.name)) ?? same.get(key(grant))
 }
 
 function grantedAbilitiesInAttachedUnit(
@@ -3570,24 +3580,32 @@ function mergedByRecord(
  *
  * A granted chip repeating an ability the sheet holds, as a Canoness with Jump Pack's Condemnatory Psalms, which grants
  * itself, beside her Seraphim's own copy, shows only that copy, as a Detachment's grant does (`unheldGrants`). The pick's
- * sheet keeps the chip, so combat and CP gains read what they did.
+ * sheet keeps the chip, so combat, CP gains and alerts read what they did; the copy shown names the chip's alert key
+ * (`mergedKeys`), so its alert button shows and turns off an alert saved on the chip, which still fires for the unit.
  */
 export function shownPickSheet(loaded: LoadedCatalogue, catalogueId: string, entryId: string, sheet: Datasheet | null) {
   if (!sheet) return sheet
+  type Ability = Datasheet['abilities'][number]
   const merged = mergedByRecord(
     sheet.abilities,
     (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
     (ability) => ability.kind === 'wargear',
     true,
   )
-  const granted = (ability: Datasheet['abilities'][number]) => ability.id.startsWith('granted:')
-  const unheld = new Set(
-    unheldGrants(
-      merged.filter(granted),
-      merged.filter((ability) => !granted(ability)),
-    ),
-  )
-  const abilities = merged.filter((ability) => !granted(ability) || unheld.has(ability))
+  const granted = (ability: Ability) => ability.id.startsWith('granted:')
+  const holderOf = grantHolder(merged.filter((ability) => !granted(ability)))
+  const repeated = new Map<Ability, string[]>()
+  const kept = merged.filter((ability) => {
+    const holder = granted(ability) ? holderOf(ability) : undefined
+    if (!holder) return true
+    const key = reminderKey(ability)
+    if (key !== reminderKey(holder)) repeated.set(holder, [...(repeated.get(holder) ?? []), key])
+    return false
+  })
+  const abilities = kept.map((ability) => {
+    const keys = repeated.get(ability)
+    return keys ? { ...ability, mergedKeys: [...new Set(keys)] } : ability
+  })
   return abilities.length === sheet.abilities.length ? sheet : { ...sheet, abilities }
 }
 
