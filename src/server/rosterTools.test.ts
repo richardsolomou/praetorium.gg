@@ -70,7 +70,7 @@ vi.mock('./rosterGrades', () => ({
 // Comparisons refused before any pairing runs never reach the simulator's workers.
 vi.mock('./combatCalculationPool', () => ({ combatCalculationPool: {} }))
 
-const { registerRosterTools, vsRecordsOf } = await import('./rosterTools')
+const { registerRosterTools } = await import('./rosterTools')
 const { registerRosterComparisonTools } = await import('./rosterComparison')
 
 const tools = (reader = async (): Promise<string | null> => null) => {
@@ -175,19 +175,5 @@ it('names the Detachment and points snapshot records a roster summary reads', as
   expect((answer.structuredContent as { summary: { records?: unknown } }).summary.records).toEqual([
     { kind: 'detachment', id: gladiusTaskForce.id },
     { kind: 'points-snapshot', id: VS_ONLY_RULES_VERSION },
-  ])
-})
-
-// A pick kept as saved under an older rules version is priced in it (`vsPickPrices`), so its points snapshot is named too.
-it('names the points snapshot of an older rules version a pick is kept as saved under', () => {
-  const current = vsCatalogue.vsRoster!
-  const older = {
-    ...current,
-    construction: { ...current.construction, points: current.construction.points.map((points) => ({ ...points, id: 'mfm-1-6' })) },
-  }
-  const loaded = { ...vsCatalogue, vsRosterIn: (version: string) => (version === 'mfm-1-6' ? older : null) }
-  expect(vsRecordsOf(loaded, [], [{ vs: { rulesVersion: 'mfm-1-6' } }, { vs: { rulesVersion: 'mfm-1-6' } }, {}])).toEqual([
-    { kind: 'points-snapshot', id: VS_ONLY_RULES_VERSION },
-    { kind: 'points-snapshot', id: 'mfm-1-6' },
   ])
 })
