@@ -102,6 +102,36 @@ it('reads a one-option choice by the option the unit is built with, where the sa
   expect(legacyOptionSelections(voidscarred, { choices: { [felarch]: '9270-01ab-edbd-d24d' } }, () => 0, built)?.selections).toEqual({})
 })
 
+it('reads a one-option choice once for each copy of the entry the unit builds it on', () => {
+  // Mortifiers at 2 models: one Mortifier entry of 2 copies, so its one-option wargear choice arms both.
+  const wargear = 'd974-8966-7e4c-f3f7/f027-a14f-7bcb-90fd/b7f3-d0d1-889d-17d9'
+  const sarcophagus = 'e8dd-ba31-be8a-ef32'
+  const mortifiers: LegacyOptions[string] = {
+    unit: 'adepta-sororitas.mortifiers',
+    choices: { [`${wargear}|${sarcophagus}`]: { options: { 'mortifier-wargear': { 'anchorite-sarcophagus': 1 } } } },
+    unmatched: [],
+  }
+  const fielded = (copies: number) => ({
+    id: 'c17e-9345-c79b-ce1',
+    selections: [
+      {
+        id: 'd974-8966-7e4c-f3f7',
+        selections: [
+          { id: 'f027-a14f-7bcb-90fd', count: copies, selections: [{ id: 'b7f3-d0d1-889d-17d9', selections: [{ id: sarcophagus }] }] },
+        ],
+      },
+    ],
+  })
+  const pick = { choices: { [wargear]: sarcophagus } }
+  const built = [{ key: wargear, room: 1, chosen: sarcophagus }]
+  expect(legacyOptionSelections(mortifiers, pick, () => 0, built, fielded(1))?.selections).toEqual({
+    'mortifier-wargear': { 'anchorite-sarcophagus': 1 },
+  })
+  expect(legacyOptionSelections(mortifiers, pick, () => 0, built, fielded(2))?.selections).toEqual({
+    'mortifier-wargear': { 'anchorite-sarcophagus': 2 },
+  })
+})
+
 it('reads a choice the map fields a pick with as the map holds it, not as the unit is built', () => {
   // An Einhyr Hearthguard pick fielded with the map's floor, whose gauntlet choice the floor leaves unmatched.
   const gauntlet = '35b8-185c-c7f5-78ad/6be0-87e2-a6a6-4d89'
