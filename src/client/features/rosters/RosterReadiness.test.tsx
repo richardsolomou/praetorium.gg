@@ -7,6 +7,8 @@ import { collectionCountsAsKey, collectionCountsKey, collectionProgressKey, coll
 import { RosterReadiness } from './RosterReadiness'
 
 vi.mock('@tanstack/react-router', () => ({ Link: () => null }))
+const mutate = vi.hoisted(() => vi.fn())
+vi.mock('../../useCollection', () => ({ useCollectionWantedMutation: () => ({ mutate, isPending: false }) }))
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -40,6 +42,43 @@ it('opens and closes Your collection from its heading and summary', async () => 
 
   await act(async () => panel.querySelector<HTMLElement>('[data-readiness-summary]')!.click())
   expect(unitShown()).toBe(false)
+
+  await act(async () => root.unmount())
+  container.remove()
+})
+
+// Wishes are totals, so the one button must raise each short datasheet to its shortfall, never add to it or touch the rest.
+it('wishes for every shortfall the wishlist does not already cover', async () => {
+  const client = new QueryClient()
+  client.setQueryData(collectionCountsKey(), { warriors: 5, scarabs: 3, lord: 1 })
+  client.setQueryData(collectionProgressKey(), {})
+  client.setQueryData(collectionWishesKey(), { scarabs: 1, lord: 4 })
+  client.setQueryData(collectionCountsAsKey(), {})
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <RosterReadiness
+          units={[
+            { entryId: 'warriors', name: 'Necron Warriors', models: 10 },
+            { entryId: 'scarabs', name: 'Canoptek Scarab Swarms', models: 6 },
+            { entryId: 'lord', name: 'Overlord', models: 1 },
+          ]}
+        />
+      </QueryClientProvider>,
+    ),
+  )
+  await act(async () => container.querySelector<HTMLElement>('[data-readiness-summary]')!.click())
+  const button = [...container.querySelectorAll('button')].find((element) => /to wishlist/.test(element.textContent ?? ''))!
+  expect(button.textContent).toBe('Add 7 to wishlist')
+
+  await act(async () => button.click())
+  expect(mutate.mock.calls.map(([input]) => input)).toEqual([
+    { entryId: 'warriors', wanted: 5 },
+    { entryId: 'scarabs', wanted: 3 },
+  ])
 
   await act(async () => root.unmount())
   container.remove()

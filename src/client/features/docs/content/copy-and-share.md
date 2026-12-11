@@ -58,4 +58,6 @@ Folders you made before tags are now tags: each list carries its folder's name a
 
 ## Your collection
 
-If you're signed in, **Your collection** below the units compares the list with the models you've counted on [Collection](/collection). It shows models short, to build or to paint, or **Ready to field**, with **Add to wishlist** for what's missing. Models you've marked as able to be another datasheet, such as the other builds of a magnetised tank, can fill it too, and each model is counted once. It never affects points or legality.
+If you're signed in, **Your collection** below the units compares the list with the models you've counted on [Collection](/collection). Its bar shows how many of the list's models are painted, to paint, to build, and short, without opening it. Open it to see each datasheet that still needs something, with what it has left; tap one for its counts. Datasheets that are ready fold into one line at the end. **Add to wishlist** adds every model the list is short.
+
+Each model is counted once. Units of the same datasheet share your models, and so do the datasheets your models can also be, such as the other builds of a magnetised tank. Equipment isn't counted. It never affects points or legality.

@@ -16,6 +16,15 @@ import { useHydrated } from '../../useClientValue'
 import { countLabel } from '../../text'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
+type Row = Readiness['datasheets'][number]
+
+/** Each step left, coloured the same in the bar, its legend and a row's chips, so a colour always means one step. */
+const STEPS = [
+  { key: 'short', label: 'short', text: 'text-rust', border: 'border-rust', fill: 'bg-rust' },
+  { key: 'toBuild', label: 'to build', text: 'text-discarded', border: 'border-discarded', fill: 'bg-discarded' },
+  { key: 'toPaint', label: 'to paint', text: 'text-info', border: 'border-info', fill: 'bg-info' },
+] as const
+
 /** The reader's own collection against this roster, closed until asked for; it never changes points or legality. */
 export function RosterReadiness({
   units,
@@ -29,6 +38,7 @@ export function RosterReadiness({
   const progress = useQuery(collectionProgressQuery())
   const wishes = useQuery(collectionWishesQuery())
   const countsAs = useQuery(collectionCountsAsQuery())
+  const wanted = useCollectionWantedMutation()
   const linked = Object.keys(countsAs.data ?? {}).length > 0
   // Only borrowed models need names from outside the roster.
   const sheets = useQuery({ ...combatUnitsQuery(), enabled: linked, select: collectionDatasheets })
@@ -37,6 +47,12 @@ export function RosterReadiness({
   if (!hydrated || !counts.data || !progress.data || !wishes.data || !countsAs.data) return null
   const readiness = rosterReadiness(units, { counts: counts.data, progress: progress.data, wishes: wishes.data, countsAs: countsAs.data })
   const empty = !Object.keys(counts.data).length
+  const pending = readiness.datasheets.filter((row) => row.short || row.toBuild || row.toPaint)
+  const ready = readiness.datasheets.filter((row) => !row.short && !row.toBuild && !row.toPaint)
+  // Wishes are totals, so each short datasheet is raised to what it lacks, never added to.
+  const unwished = readiness.datasheets.filter((row) => row.short > row.wanted)
+  const toWish = unwished.reduce((sum, row) => sum + row.short - row.wanted, 0)
+  const nameOf = (entryId: string) => sheets.data?.get(entryId)?.name
   return (
     <Collapsible render={<section aria-label="Your collection" data-roster-readiness />} className="border-t border-edge pt-1.5">
       {/* The whole row opens the section, since players tap the heading or the summary as often as the chevron. Its visible
@@ -48,24 +64,43 @@ export function RosterReadiness({
             <DisclosureChevron />
           </span>
           <span className="mr-auto">Your collection</span>
-          <span className="ml-3 font-sans text-xs font-normal tracking-normal text-dim" data-readiness-summary>
+          <span className="ml-3 font-sans text-xs font-normal tracking-normal text-dim normal-case" data-readiness-summary>
             {empty ? 'Not counted yet' : summary(readiness)}
           </span>
         </CollapsibleTrigger>
       </h2>
+      {empty ? null : <ReadinessBar readiness={readiness} />}
       <CollapsibleContent>
-        <div className="space-y-2 pb-3">
-          <p className="text-xs text-dim">
-            Each model is counted once: units of the same datasheet share them, and so do the datasheets your models can also be. Equipment
-            is not counted. This never changes points or legality.{' '}
-            <Link to="/collection" className="text-info underline">
-              Count your models
-            </Link>
-          </p>
+        <div className="space-y-2 pt-1 pb-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="mr-auto text-xs text-dim">
+              Never changes points or legality.{' '}
+              <Link to="/docs/$docId" params={{ docId: 'copy-and-share' }} hash="your-collection" className="text-info underline">
+                How models are counted
+              </Link>
+              {' · '}
+              <Link to="/collection" className="text-info underline">
+                Count your models
+              </Link>
+            </p>
+            {toWish ? (
+              <Button
+                variant="outline"
+                size="xs"
+                disabled={wanted.isPending}
+                onClick={() => {
+                  for (const row of unwished) wanted.mutate({ entryId: row.entryId, wanted: row.short })
+                }}
+              >
+                Add {toWish} to wishlist
+              </Button>
+            ) : null}
+          </div>
           <ul className="divide-y divide-edge border border-edge">
-            {readiness.datasheets.map((row) => (
-              <ReadinessRow key={row.entryId} row={row} nameOf={(entryId) => sheets.data?.get(entryId)?.name} />
+            {pending.map((row) => (
+              <ReadinessRow key={row.entryId} row={row} nameOf={nameOf} />
             ))}
+            {ready.length ? <ReadyRows rows={ready} more={pending.length > 0} nameOf={nameOf} /> : null}
           </ul>
         </div>
       </CollapsibleContent>
@@ -73,48 +108,96 @@ export function RosterReadiness({
   )
 }
 
+/** The bar's legend under it names every step left, so the summary only says how far the painting has got. */
 function summary(readiness: Readiness) {
-  if (readiness.short) return `${countLabel(readiness.short, 'model')} short`
-  if (readiness.toBuild) return `${readiness.toBuild} to build`
-  if (readiness.toPaint) return `${readiness.toPaint} to paint`
-  return 'Ready to field'
+  if (!readiness.short && !readiness.toBuild && !readiness.toPaint) return 'Ready to field'
+  return `${readiness.painted} of ${countLabel(readiness.needed, 'model')} painted`
 }
 
-function ReadinessRow({ row, nameOf }: { row: Readiness['datasheets'][number]; nameOf: (entryId: string) => string | undefined }) {
-  const wanted = useCollectionWantedMutation()
-  const remaining = [
-    row.short ? `${row.short} short` : null,
-    row.toBuild ? `${row.toBuild} to build` : null,
-    row.toPaint ? `${row.toPaint} to paint` : null,
-  ].filter(Boolean)
+/** The roster's models from painted to missing, so the closed section shows how far it is from the table without opening. */
+function ReadinessBar({ readiness }: { readiness: Readiness }) {
+  const segments = [
+    { key: 'painted', label: 'painted', models: readiness.painted, fill: 'bg-achieved', text: 'text-achieved' },
+    ...STEPS.toReversed().map((step) => ({ ...step, models: readiness[step.key] })),
+  ].filter((segment) => segment.models > 0)
   return (
-    <li data-readiness-unit={row.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-      <span className="min-w-0 flex-1 font-semibold break-words text-bone">
-        {row.name}
-        {row.units > 1 ? <span className="ml-1 text-xs font-normal text-dim normal-case">× {row.units} units</span> : null}
-      </span>
-      <span className="readout text-xs text-dim">
-        {row.needed} needed · {row.owned} owned · {row.built} built · {row.painted} painted
-      </span>
-      {row.from.length ? (
-        <span data-readiness-from className="w-full text-xs text-dim">
-          {row.from.map(({ entryId, models }) => `${models} from your ${nameOf(entryId) ?? 'other datasheets'}`).join(' · ')}
+    <div className="pb-1.5 pl-[1.125rem]" data-readiness-bar>
+      <div aria-hidden className="flex h-1.5 overflow-hidden bg-sunken">
+        {segments.map((segment) => (
+          <span key={segment.key} className={segment.fill} style={{ width: `${(segment.models / readiness.needed) * 100}%` }} />
+        ))}
+      </div>
+      <p className="mt-1 flex flex-wrap gap-x-3 text-2xs text-dim">
+        {segments.map((segment) => (
+          <span key={segment.key} className="inline-flex items-center gap-1">
+            <span aria-hidden className={`size-1.5 ${segment.fill}`} />
+            {segment.models} {segment.label}
+          </span>
+        ))}
+      </p>
+    </div>
+  )
+}
+
+function Chip({ className, children }: { className: string; children: string }) {
+  return <span className={`border px-1.5 py-0.5 text-xs whitespace-nowrap ${className}`}>{children}</span>
+}
+
+/** One line a datasheet: its name and the steps it has left, with the counts behind them a tap away. */
+function ReadinessRow({ row, nameOf }: { row: Row; nameOf: (entryId: string) => string | undefined }) {
+  const steps = STEPS.filter((step) => row[step.key])
+  return (
+    <Collapsible render={<li data-readiness-unit={row.name} />}>
+      <CollapsibleTrigger className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-raised">
+        <DisclosureChevron className="-ml-1" />
+        <span className="min-w-0 flex-1 font-semibold break-words text-bone">
+          {row.name}
+          {row.units > 1 ? <span className="ml-1 text-xs font-normal text-dim normal-case">× {row.units}</span> : null}
         </span>
-      ) : null}
-      <span className={`w-full text-xs ${remaining.length ? 'text-discarded' : 'text-achieved'}`}>
-        {remaining.length ? remaining.join(' · ') : 'Ready'}
-        {row.wanted ? <span className="text-dim"> · {row.wanted} on your wishlist</span> : null}
-      </span>
-      {row.short > row.wanted ? (
-        <Button
-          variant="outline"
-          size="xs"
-          disabled={wanted.isPending}
-          onClick={() => wanted.mutate({ entryId: row.entryId, wanted: row.short })}
-        >
-          Add {row.short} to wishlist
-        </Button>
-      ) : null}
-    </li>
+        <span className="flex flex-wrap justify-end gap-1">
+          {/* A ready row sits under the fold's own Ready line, so it needs no chip of its own. */}
+          {steps.map((step) => (
+            <Chip key={step.key} className={`${step.border} ${step.text}`}>
+              {`${row[step.key]} ${step.label}`}
+            </Chip>
+          ))}
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="space-y-0.5 bg-panel px-3 pt-1 pb-2 pl-9 text-xs text-dim">
+          <p className="readout">
+            {row.needed} needed · {row.owned} owned · {row.built} built · {row.painted} painted
+          </p>
+          {row.from.length ? (
+            <p data-readiness-from>
+              {row.from.map(({ entryId, models }) => `${models} from your ${nameOf(entryId) ?? 'other datasheets'}`).join(' · ')}
+            </p>
+          ) : null}
+          {row.wanted ? <p>{row.wanted} on your wishlist</p> : null}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+/** Datasheets with nothing left fold into one line, so the rows that need something stay in view. */
+function ReadyRows({ rows, more, nameOf }: { rows: Row[]; more: boolean; nameOf: (entryId: string) => string | undefined }) {
+  return (
+    <Collapsible render={<li />}>
+      <CollapsibleTrigger className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-dim hover:bg-raised hover:text-bone">
+        <DisclosureChevron className="-ml-1" />
+        <span className="flex-1">
+          {more ? `${countLabel(rows.length, 'more datasheet')} ready` : `All ${countLabel(rows.length, 'datasheet')} ready`}
+        </span>
+        <Chip className="border-achieved text-achieved">Ready</Chip>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul className="divide-y divide-edge border-t border-edge">
+          {rows.map((row) => (
+            <ReadinessRow key={row.entryId} row={row} nameOf={nameOf} />
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
