@@ -11,7 +11,7 @@ import {
   PHONE,
   desktopContext,
 } from './account'
-import { attach, expectNoHorizontalOverflow, shot, closePicker } from './builder.harness'
+import { annotateUnit, attach, expectNoHorizontalOverflow, shot, closePicker } from './builder.harness'
 import { screenshot } from './screenshots'
 
 const SQUAD = 'Intercessor Squad'
@@ -74,7 +74,7 @@ test('custom names distinguish embarked squads and attached units on a phone', a
     [page.locator('[data-unit="Captain"]'), 'Captain', 'Commander'],
   ] as const) {
     await card.getByRole('button', { name, exact: true }).click()
-    await waitForRosterSave(page, () => page.getByRole('textbox', { name: 'Custom name', exact: true }).fill(nickname), nickname)
+    await annotateUnit(page, 'Custom name', nickname)
     await cards(page)
   }
   await page.locator('[data-unit="Captain"]').getByRole('button', { name: 'Attach to unit: Captain', exact: true }).click()
