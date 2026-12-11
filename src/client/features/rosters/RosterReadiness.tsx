@@ -148,13 +148,15 @@ function ReadinessRow({ row, nameOf }: { row: Row; nameOf: (entryId: string) => 
   const steps = STEPS.filter((step) => row[step.key])
   return (
     <Collapsible render={<li data-readiness-unit={row.name} />}>
-      <CollapsibleTrigger className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-raised">
+      {/* The name keeps a readable width and the chips drop below it instead, so a long name with three steps never breaks
+          into a column of syllables on a narrow phone. */}
+      <CollapsibleTrigger className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-left text-sm hover:bg-raised">
         <DisclosureChevron className="-ml-1" />
-        <span className="min-w-0 flex-1 font-semibold break-words text-bone">
+        <span className="min-w-32 flex-1 font-semibold break-words text-bone">
           {row.name}
           {row.units > 1 ? <span className="ml-1 text-xs font-normal text-dim normal-case">× {row.units}</span> : null}
         </span>
-        <span className="flex flex-wrap justify-end gap-1">
+        <span className="ml-auto flex flex-wrap justify-end gap-1">
           {/* A ready row sits under the fold's own Ready line, so it needs no chip of its own. */}
           {steps.map((step) => (
             <Chip key={step.key} className={`${step.border} ${step.text}`}>
