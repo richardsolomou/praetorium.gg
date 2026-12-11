@@ -23,7 +23,6 @@ import { gameReferencesFor } from '../shared/gameReferences'
 import { abilityKeysNamed, summaryPlainText } from '../shared/ruleSummaries'
 import { datasheetAbilitySummary, unitsInBook } from '../shared/vsDataAbilities'
 import { detachmentOwner, ruleSummaryFinder, type RuleSummaryFinder } from './referenceSummaries'
-import { ruleIndexOf } from './rulesCore'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { factionReferenceHref } from '../core/factionReferenceRoute'
 import { catalogueEditionId } from '../core/catalogueEdition'
@@ -326,7 +325,8 @@ function indexedMissions(rules: LoadedRules | null): IndexedResult[] {
  */
 function indexedRules(rules: LoadedRules | null, finder: RuleSummaryFinder): IndexedRule[] {
   if (!rules) return []
-  return ruleIndexOf(rules.ruleDocuments).documents.flatMap((document) =>
+  // The documents themselves, not `ruleIndexOf`'s outline of them, which leaves out the VS Data id a summary is keyed by.
+  return rules.ruleDocuments.flatMap((document) =>
     document.sections.flatMap((section) =>
       section.entries.map((entry) => ({
         search: `${entry.code ?? ''} ${entry.title}`.toLowerCase(),
