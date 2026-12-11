@@ -132,6 +132,39 @@ it('reads a one-option choice once for each copy of the entry the unit builds it
   })
 })
 
+it('reads a group the squad divides, saved as one choice, as the counts the unit is built with', () => {
+  // Mortifiers at 2 models saved with one choice of heavy bolters, which the builder gives both Mortifiers.
+  const weapons = 'd974-8966-7e4c-f3f7/f027-a14f-7bcb-90fd/b7f3-d0d1-889d-17d9/1a3c-ae5-9114-2571'
+  const flamers = '3d82-2de6-94e9-10e0'
+  const heavyBolters = 'e051-7805-62df-3a82'
+  const mortifiers: LegacyOptions[string] = {
+    unit: 'adepta-sororitas.mortifiers',
+    choices: {
+      [`${weapons}|${flamers}`]: { options: {} },
+      [`${weapons}|${heavyBolters}`]: {
+        options: { 'adepta-sororitas.mortifiers.mortifier-2-heavy-bolter': { 'adepta-sororitas.mortifiers.2-mortifier-flamer': 1 } },
+      },
+    },
+    unmatched: [],
+  }
+  // One Mortifier, the first fielding, holds the flamers.
+  const firstHeld = (key: string, option: string) => (key === weapons && option === flamers ? 1 : 0)
+  const built = [
+    {
+      key: weapons,
+      room: 2,
+      chosen: heavyBolters,
+      options: [
+        { id: flamers, count: 0 },
+        { id: heavyBolters, count: 2 },
+      ],
+    },
+  ]
+  expect(legacyOptionSelections(mortifiers, { choices: { [weapons]: heavyBolters } }, firstHeld, built)?.selections).toEqual({
+    'adepta-sororitas.mortifiers.mortifier-2-heavy-bolter': { 'adepta-sororitas.mortifiers.2-mortifier-flamer': 2 },
+  })
+})
+
 // A Sternguard Veteran Squad of 5: the heavy-weapon veteran adds a heavy bolter, and his weapon choice can swap it.
 const squad = 'edfc-d6af-480a-d5fc'
 const veteran = '5700-4122-349a-e5da'
