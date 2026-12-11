@@ -28,7 +28,8 @@ export const legacyIdsSchema = z.object({
  * first fielding into BSData's, absent where they agree; a `base` of `'unmatched'` means no pick of the entry can be
  * translated. Each single pick (a pick's `choices`) adds its key once, or, for a one-option choice on an entry the unit
  * fields several copies of, once for each copy of its option the built unit holds, as a Mortifier entry of 2 copies
- * arms both. Each group the squad divides (a pick's `spreads`) adds every option's key once for each of it the pick
+ * arms both. A group the squad divides that a pick saves as one choice, as the builder saves one the whole squad takes
+ * alike, is read as the counts the built unit holds of it, as a group saved divided. Each group the squad divides (a pick's `spreads`) adds every option's key once for each of it the pick
  * holds beyond the group's first fielding, counted at the unit's first size, fewer counting negative: in a group full
  * at first fielding a key is one more of its option and one fewer
  * of the option the group names as ordinary (else of the first other held), otherwise one more of its option alone.
@@ -203,14 +204,23 @@ export function legacyOptionSelections(
   Object.assign(choices, pick.choices)
   Object.assign(spreads, pick.spreads)
   for (const key of Object.keys(pick.choices ?? {})) choices[key] = holds.get(key) ?? choices[key]!
+  // A group the squad divides that the pick saves as one choice is built for every copy that holds it, as the builder
+  // arms both Mortifiers of a pair saved with one choice of heavy bolters, and every Aggressor with the flamestorm
+  // gauntlets their squad takes alike. So it is read as the counts the built unit holds, as if the pick saved them.
+  const divided = new Map(built.flatMap(({ key, room, options }) => (room > 1 && options ? [[key, options] as const] : [])))
+  for (const key of Object.keys(pick.choices ?? {})) {
+    const options = divided.get(key)
+    if (!options || key in spreads) continue
+    delete choices[key]
+    spreads[key] = Object.fromEntries(options.map(({ id, count }) => [id, count]))
+  }
   // The builder fields an option of a divided group that a saved key sits beneath, even where the pick saves the group
   // without it or not at all, as a Sternguard pick holding the heavy bolter's swap without the veteran who carries it.
   // That option is read at the count the built unit holds, so the key beneath is read on the unit with it taken. Where
   // its own key is unmatched, the keys beneath are read as saved, as Death Company Marines' swaps under "alternate
-  // weapons" are mapped whole, and reading the option would leave the pick unread. A group the pick saves as one choice
-  // is read by that choice alone, as before, and a key the build left behind pulls in nothing.
+  // weapons" are mapped whole, and reading the option would leave the pick unread. A group the floor saves as one choice
+  // is read by that choice alone, and a key the build left behind pulls in nothing.
   const left = new Set(unit?.left)
-  const divided = new Map(built.flatMap(({ key, room, options }) => (room > 1 && options ? [[key, options] as const] : [])))
   const savedKeys = [
     ...Object.entries(choices).map(([key, option]) => `${key}|${option}`),
     ...Object.entries(spreads).flatMap(([key, counts]) => Object.keys(counts).map((option) => `${key}|${option}`)),
