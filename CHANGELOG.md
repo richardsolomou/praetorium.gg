@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.5 (2026-12-11)
+
+### Patch Changes
+
+- 53d2aca: [rosters] A Harpy printed with a twin stranglethorn or twin heavy venom cannon imports with that cannon, and exports name it as the current rules do.
+
 ## 0.324.4 (2026-12-11)
 
 ### Patch Changes
