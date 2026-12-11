@@ -74,7 +74,6 @@ export function RosterReadiness({
         <div className="space-y-2 pt-1 pb-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p className="mr-auto text-xs text-dim">
-              Never changes points or legality.{' '}
               <Link to="/docs/$docId" params={{ docId: 'copy-and-share' }} hash="your-collection" className="text-info underline">
                 How models are counted
               </Link>
