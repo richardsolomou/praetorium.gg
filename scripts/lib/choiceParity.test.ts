@@ -257,52 +257,66 @@ it('keeps a bearer’s line that carries no invulnerable save', () => {
   expect(bearerSaveLines([plain], [veteranLine], shield).size).toBe(0)
 })
 
+// The units a comparison compared, by VS Data unit ID, with their names.
+const compared = new Map([
+  ['a', 'A'],
+  ['b', 'B'],
+])
+
 it('flags a unit a ruling names, by ID or name, that none of its settled differences came from', () => {
   const rulings = [{ units: new Set(['a', 'B', 'c']), why: 'w' }]
-  expect(deadRulings(rulings, [{ unit: 'a', name: 'A', rulings: [0] }])).toEqual(['w: B', 'w: c'])
+  expect(deadRulings(rulings, [{ unit: 'a', rulings: [0] }], compared)).toEqual(['w: B (b)', 'w: c'])
 })
 
 it('flags a ruling no difference matched', () => {
-  expect(deadRulings([{ units: /^x$/, why: 'w' }], [])).toEqual(['w'])
+  expect(deadRulings([{ units: new Set(['x']), why: 'w' }], [], compared)).toEqual(['w'])
 })
 
 it('keeps a ruling a difference of each named unit matched, by ID or name', () => {
   const rulings = [{ units: new Set(['a', 'B']), why: 'w' }]
   const settled = [
-    { unit: 'a', name: 'A', rulings: [0] },
-    { unit: 'b', name: 'B', rulings: [0] },
+    { unit: 'a', rulings: [0] },
+    { unit: 'b', rulings: [0] },
   ]
-  expect(deadRulings(rulings, settled)).toEqual([])
+  expect(deadRulings(rulings, settled, compared)).toEqual([])
+})
+
+// Several books print a Chaos Spawn: one book’s that stops differing stays ruled while another’s still differs.
+it('flags each unit of a name several books print that the ruling no longer settles a difference of', () => {
+  const spawn = new Map([
+    ['csm.spawn', 'Spawn'],
+    ['tsons.spawn', 'Spawn'],
+    ['dg.spawn', 'Spawn'],
+  ])
+  const settled = [{ unit: 'tsons.spawn', rulings: [0] }]
+  expect(deadRulings([{ units: new Set(['Spawn']), why: 'w' }], settled, spawn)).toEqual(['w: Spawn (csm.spawn)', 'w: Spawn (dg.spawn)'])
+  // A ruling for any datasheet rules whichever differ.
+  expect(deadRulings([{ units: 'any', why: 'w' }], settled, spawn)).toEqual([])
 })
 
 it('flags a ruling whose every difference another ruling also settles, naming it', () => {
   const rulings = [
-    { units: /.*/, why: 'broad' },
-    { units: /^a$/, why: 'narrow' },
+    { units: 'any' as const, why: 'broad' },
+    { units: new Set(['a']), why: 'narrow' },
   ]
   const settled = [
-    { unit: 'a', name: 'A', rulings: [0, 1] },
-    { unit: 'b', name: 'B', rulings: [0] },
+    { unit: 'a', rulings: [0, 1] },
+    { unit: 'b', rulings: [0] },
   ]
-  expect(deadRulings(rulings, settled)).toEqual(['narrow, whose every difference is also settled by: broad'])
+  expect(deadRulings(rulings, settled, compared)).toEqual(['narrow, whose every difference is also settled by: broad'])
 })
 
 // Either may go, so both are reported until one does.
 it('flags a unit of a ruling whose differences another ruling also settles, and that other ruling', () => {
   const rulings = [
     { units: new Set(['a', 'b']), why: 'w' },
-    { units: /^b$/, why: 'other' },
+    { units: new Set(['b']), why: 'other' },
   ]
   const settled = [
-    { unit: 'a', name: 'A', rulings: [0] },
-    { unit: 'b', name: 'B', rulings: [0, 1] },
+    { unit: 'a', rulings: [0] },
+    { unit: 'b', rulings: [0, 1] },
   ]
-  expect(deadRulings(rulings, settled)).toEqual(['w: b', 'other, whose every difference is also settled by: w'])
-})
-
-it('flags a pattern naming several units, which hides one that stops differing', () => {
-  const rulings = [{ units: /^(a|b)$/, why: 'w' }]
-  expect(deadRulings(rulings, [{ unit: 'a', name: 'A', rulings: [0] }])).toEqual(['w: name each unit in a Set rather than one pattern'])
+  expect(deadRulings(rulings, settled, compared)).toEqual(['w: B (b)', 'other, whose every difference is also settled by: w'])
 })
 
 it('flags a simulator override never reached, or reached without fielding its VS build', () => {
