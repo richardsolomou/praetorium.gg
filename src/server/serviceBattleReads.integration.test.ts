@@ -48,18 +48,16 @@ describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle throug
     )
     const ids = { Alice: randomUUID(), Bob: randomUUID(), Carol: randomUUID() }
     const now = new Date()
-    await fresh.database
-      .insert(user)
-      .values(
-        Object.entries(ids).map(([name, id]) => ({
-          id,
-          name,
-          email: `${id}@example.com`,
-          emailVerified: true,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
+    await fresh.database.insert(user).values(
+      Object.entries(ids).map(([name, id]) => ({
+        id,
+        name,
+        email: `${id}@example.com`,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    )
     const table = async (seats: { opponentIds?: string[]; guestNames?: string[]; draft?: boolean }, first: Command = configure()) =>
       (
         await operator.createBattle({
@@ -173,8 +171,7 @@ describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle throug
 
   it('sizes each army of a doubles table at half the biggest list chosen so far', async () => {
     const { service, ids, table, send } = await accounts()
-    const doubles = { limit: null, teamBattle: true, playerCount: 4, places: [2, 2] } as const
-    const battle = await table({ draft: true }, configure(doubles))
+    const battle = await table({ draft: true }, configure({ limit: null, teamBattle: true, playerCount: 4, places: [2, 2] }))
     const { invite } = await service.shareBattle(battle.token, ids.Alice)
     expect(await service.battleInvitation(invite, ids.Bob)).toMatchObject({ limit: null, armyPoints: null, open: [1, 2] })
     await send(battle.id, ids.Alice, builtRoster('Necrons', ['Warriors']))
