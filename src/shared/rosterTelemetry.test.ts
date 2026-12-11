@@ -6,7 +6,6 @@ import { rosterTelemetryProperties } from './rosterTelemetry'
 
 const loaded = bookOf({
   name: 'Death Guard',
-  selectionEntries: [{ id: 'plague-marines', name: 'Plague Marines', type: 'unit' }],
   sharedSelectionEntries: [
     {
       id: 'wrapper',
@@ -36,7 +35,6 @@ describe('roster telemetry properties', () => {
   it('covers both selected Genestealer Cults detachments across the verified source spelling difference', () => {
     const cults = bookOf({
       name: 'Genestealer Cults',
-      selectionEntries: [{ id: 'neophytes', name: 'Neophyte Hybrids', type: 'unit' }],
       sharedSelectionEntries: [
         {
           id: 'wrapper',
