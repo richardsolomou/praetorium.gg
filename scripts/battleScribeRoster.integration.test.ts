@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { nameOf } from '../src/core/catalogue'
-import { battleScribeRoster } from '../src/shared/battleScribeRoster'
+import { battleScribeRoster, battleScribeRosterFile } from '../src/shared/battleScribeRoster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
@@ -114,8 +114,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list as 
     ])
   })
 
-  // A reader prints a rule once for the army, so the file says in its name which models alone have it.
-  it('names the models alone that bear an ability, in a VS pick where one Tri-lobe Vector has Gifted with Infection', () => {
+  // A reader may match a rule by its name, so a bearer-limited ability keeps its own; the browser finds the record it
+  // writes the description from by that name (`recordsOf`), and leads the description with the record's condition.
+  it('keeps the name of an ability only one Tri-lobe Vector has, linked to a record naming the models that have it', () => {
     const catalogueId = loaded.factions.find((candidate) => candidate.name === 'Chaos - Death Guard')!.id
     const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
       (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === 'Tri-lobe Vectors [Crucible]',
@@ -125,7 +126,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list as 
       options: { 'death-guard.tri-lobe-vectors.specialisms': { 'death-guard.tri-lobe-vectors.gifted-with-infection': 1 } },
     }
     const data = { name: 'Check', catalogueId, detachmentIds: [], disposition: null, limit: 2000, units: [{ entryId, vs }] }
-    const xml = battleScribeRoster(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!)
-    expect([...xml.matchAll(/name="(Deadly Demise[^"]*)"/g)].map((match) => match[1])).toEqual(['Deadly Demise D3*: only on 1 of 3 models'])
+    const { xml, descriptions } = battleScribeRosterFile(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!)
+    const demise = [...xml.matchAll(/<rule id="([^"]*)" name="(Deadly Demise[^"]*)"/g)]
+    expect(
+      demise.map(([, id, name]) => {
+        const record = descriptions.find((description) => description.id === id)
+        return { name, record: record?.name, condition: record?.condition }
+      }),
+    ).toEqual([{ name: 'Deadly Demise D3', record: 'Deadly Demise D3', condition: 'on 1 of 3 models' }])
   })
 })
