@@ -64,3 +64,18 @@ it('reads only exact records where the unit’s book is unanswered, never the fi
   }
   expect(downloaded(['beta'], [record('beta')], unanswered)).toEqual([['beta', '—']])
 })
+
+it('leads a description with the condition its record names, as the models alone that have the ability', () => {
+  expect(
+    downloaded(
+      ['alpha', 'beta'],
+      [
+        { ...record('alpha'), condition: 'on 1 of 3 models' },
+        { ...record('beta'), condition: 'while Techmarine applies' },
+      ],
+    ),
+  ).toEqual([
+    ['alpha', 'Only on 1 of 3 models. Alpha reanimates.'],
+    ['beta', 'Only while Techmarine applies.'],
+  ])
+})
