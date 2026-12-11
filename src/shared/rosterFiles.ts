@@ -57,7 +57,7 @@ import type { SealedTextFacts } from '../core/rosterSnapshot'
 import { bookNameIn, catalogueFactionName, factionDisplayName, vsFactionOf } from './factionNames'
 import { englishNames, NO_TRANSLATIONS, translationsOf, type CatalogueTranslations } from './catalogueTranslations'
 import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, type ImportNames } from './importNames'
-import { inBook, isVsOnlyEntry } from './vsDataPoints'
+import { inBook, isVsOnlyEntry, pointsAppBuild } from './vsDataPoints'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
 import {
   appSpellingsOf,
@@ -463,9 +463,17 @@ export function importParsedRoster(
       )
     : built
   const final = units === built ? priced : price(units)
-  // An export from other app data prints that data's points, so only one from the build the pinned VS Data release was
-  // converted from (`appDataBuild`, which moves with each pin) is checked.
-  const pointsCurrent = Boolean(parsed.dataVersion && rules?.appDataBuild && parsed.dataVersion === rules.appDataBuild)
+  // An export from other app data prints that data's points, so only one from the build the rules version's prices were
+  // copied from unchanged is checked. A field manual that amends that build's points, as MFM 1.7 did build 995's, leaves
+  // every app export printing older points than the list is priced at.
+  const appBuild = pointsAppBuild(loaded?.vsRoster?.construction)
+  const pointsCurrent = Boolean(parsed.dataVersion && appBuild && parsed.dataVersion === appBuild)
+  // An export from no later app data than the rules read (a BattleBase export's version is a date) whose points are not
+  // the rules version's, which the import says beside the two totals.
+  const olderPoints =
+    parsed.dataVersion && rules?.appDataBuild && parsed.dataVersion <= rules.appDataBuild && !pointsCurrent
+      ? { exported: parsed.dataVersion, rulesVersion: loaded?.edition?.name ?? loaded?.servedEdition?.name ?? null }
+      : null
   return {
     ...result,
     ...('borrowedDetachmentId' in result ? { borrowedDetachmentId: borrow.borrowedDetachmentId, optionalRules: borrow.optionalRules } : {}),
@@ -490,6 +498,7 @@ export function importParsedRoster(
     format,
     reportedPoints: parsed.reportedPoints ?? null,
     currentPoints: final?.points ?? null,
+    olderPoints,
     sourceUnitCount: parsed.units.length,
   }
 }

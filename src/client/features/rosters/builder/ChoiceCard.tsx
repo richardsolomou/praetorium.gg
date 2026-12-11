@@ -7,6 +7,7 @@ import { modelCount, weaponProfilesFor } from './loadoutModel'
 import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, WargearRow } from './LoadoutControls'
 import {
   bare,
+  counted as withCount,
   type CapLine,
   type CardEntry,
   type ChoiceBox,
@@ -455,6 +456,7 @@ export function ChoiceCard({
     const name = held?.name ?? 'None'
     const count = held?.count ?? 0
     const note = replaces ? `In place of ${listed(replaces)}` : line
+    const menu = editable && offers.length > 0
     return (
       <WargearRow
         key={key}
@@ -475,14 +477,15 @@ export function ChoiceCard({
           ) : undefined
         }
         title={
-          editable && offers.length ? (
+          menu ? (
             <WeaponPick
               label={menuLabel}
               value="held"
               disabled={controlsDisabled}
               unavailable="Not available"
               items={[
-                { option: { id: 'held', name }, take: undefined },
+                // Said with its count, as the options beside it are, so a pair never reads as one.
+                { option: { id: 'held', name: withCount({ name, count }) }, take: undefined },
                 ...offers.map((offer) => ({
                   // An option offered both on top of the weapons and in place of one says which this is.
                   option: { id: offer.key, name: offer.name, note: offer.note ?? twins.get(offer.key)?.form, points: offer.points },
@@ -492,8 +495,9 @@ export function ChoiceCard({
             />
           ) : undefined
         }
-        // Two of the same weapon held in one place, as a Nob's pair of pistols, say how many; one says nothing.
-        control={count > 1 ? undefined : <span />}
+        // Two of the same weapon held in one place, as a Nob's pair of pistols, say how many; one says nothing, nor does a
+        // menu, whose name already says it.
+        control={count > 1 && !menu ? undefined : <span />}
         {...described}
       />
     )

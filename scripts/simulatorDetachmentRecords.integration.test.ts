@@ -10,7 +10,6 @@ import type { TextFacts } from '../src/core/textFacts'
 import { textFactsOfVsData } from '../src/shared/vsDataEffects'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { detachmentReference } from '../src/shared/detachmentReference'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -235,16 +234,5 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
       [true, true, true],
       [true, false, false],
     ])
-  })
-
-  // Cold Fervour's second part holds for the whole army once a DESTROYER CULT unit destroys a unit, so it is one switch
-  // the list shows once rather than on each unit's datasheet.
-  it('names a Detachment rule that is one switch for the whole army', { timeout: 60_000 }, () => {
-    const necrons = book('Xenos - Necrons')
-    const switches = (slug: string) =>
-      (detachmentReference(loaded, rules!, necrons, slug)?.rules ?? []).flatMap((rule) =>
-        'armySwitch' in rule && rule.armySwitch ? [rule.armySwitch.name] : [],
-      )
-    expect(switches('cursed-legion')).toEqual(['Cold Fervour'])
   })
 })

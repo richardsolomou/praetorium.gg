@@ -1,5 +1,29 @@
 # praetorium
 
+## 0.323.8 (2026-12-11)
+
+### Patch Changes
+
+- a790700: [rosters] Importing a list from the official app after a field manual changes its points no longer flags each repriced unit as a choice to check; the review says the list carries the app's older points instead.
+
+## 0.323.7 (2026-12-11)
+
+### Patch Changes
+
+- 9ec6b3d: [rosters] Show as list, Compact loadouts and Group attached units are now each one setting for your device that every roster follows, so an app update no longer turns Show as list back on or makes you change it on each roster.
+
+## 0.323.6 (2026-12-11)
+
+### Patch Changes
+
+- 0008fc1: [rosters] A weapon a model holds more than one of now says how many in its wargear menu, so a Devilfish's twin pulse carbines read as 2× Twin pulse carbine beside the 2× Smart missile system that replaces them.
+
+## 0.323.5 (2026-12-11)
+
+### Patch Changes
+
+- 8dc85de: [rosters] Cold Fervour and other switches your whole army shares are back on each unit's datasheet beside its other switches, instead of in a separate Army row, and turning one on for a unit still turns it on for every unit it reaches.
+
 ## 0.323.4 (2026-12-11)
 
 ### Patch Changes
