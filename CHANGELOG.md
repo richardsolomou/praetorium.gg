@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.323.12 (2026-12-11)
+
+### Patch Changes
+
+- 8037e90: [rosters] An ability a Detachment gives a unit, such as Strategic Commander on a Nekrosor Ammentar in the Cursed Legion, now shows its rule when you hover it, and a faction ability given this way sits with the unit's other faction abilities.
+
 ## 0.323.11 (2026-12-11)
 
 ### Patch Changes
