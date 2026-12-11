@@ -389,8 +389,9 @@ export function vsEnhancementGrantsOf(loaded: LoadedCatalogue, picked: VsRosterU
  * What the wargear a VS pick carries gives its own unit outright by VS Data's facts, as a Marker Drone's Markerlight, which
  * its catalogue tree holds no profile for, and which pricing reads for its deployment abilities, as a Crucible
  * Craftworld Warleader's Cameleoline Cloak gives Infiltrators. Only a grant it gives outright counts (`grantedOutright`),
- * and one to its bearer only where every model bears it (`vsBorneByEveryModel`): a Tomb Blade's Shadowloom gives its
- * unit Stealth only where each Tomb Blade carries one.
+ * and an ability to its bearer only where every model bears it (`vsBorneByEveryModel`): a Tomb Blade's Shadowloom gives
+ * its unit Stealth only where each Tomb Blade carries one, while a keyword, as a Grenade Harness's GRENADES, is the unit's
+ * from any model.
  */
 export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): Datasheet['abilities'] {
   const definitions = vsDefinitionsOf(loaded)
@@ -398,7 +399,7 @@ export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit)
   const names = loaded.vsRoster?.abilities?.names
   return [...vsCarriedAbilities(definitions, picked)].flatMap((ability) =>
     (vsRecordFactsOf(loaded, `ability:${ability}`)?.abilityGrants?.grants ?? []).flatMap((grant) =>
-      grantedOutright(grant) && (grant.recipient !== 'bearer' || vsBorneByEveryModel(definitions, picked, ability))
+      grantedOutright(grant) && (grant.recipient !== 'bearer' || grant.keyword || vsBorneByEveryModel(definitions, picked, ability))
         ? [
             {
               id: `granted:${vsAbilityId(ability)}:${abilityKey(grant.written)}`,
@@ -2062,7 +2063,8 @@ function grantedAbilitiesInAttachedUnit(
     for (const grant of grants) {
       // A rule printed on the datasheet that grants itself, as a Detachment rule naming the units it is for, is shown already.
       if (origin === 'self' && abilityKey(grant.name) === abilityKey(rule.name)) continue
-      if (grant.recipient === 'bearer' && (origin !== 'self' || !borne())) continue
+      // A keyword reaches the unit from any model that has it, so only an ability waits on every model bearing it.
+      if (grant.recipient === 'bearer' && (origin !== 'self' || (!grant.keyword && !borne()))) continue
       if (grant.recipient === 'leader' && (origin !== 'companion' || !character)) continue
       if (grant.recipient === 'models' && (origin !== 'companion' || !selectedKeywords.has(grant.models!.toLowerCase()))) continue
       const key = `${grant.name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}`
