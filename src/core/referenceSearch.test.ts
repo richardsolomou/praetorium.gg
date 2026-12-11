@@ -83,6 +83,10 @@ it('finds a rule by a keyword its summary names, after the rules named for it', 
     ],
   }
   expect(searchAll('towering', searched, null).map((result) => result.label)).toEqual(['Towering', 'Plunging Fire', 'Cover'])
+  // With nothing named for it, the rules that explain a keyword lead the many datasheets that carry it.
+  const keyworded = { ...datasheet('Knight Paladin'), fields: { ...datasheet('Knight Paladin').fields, keywords: ['Towering'] } }
+  const mentioned = { ...searched, datasheets: [keyworded], rules: [rule('Plunging Fire', 'The attacker is TOWERING.')] }
+  expect(searchAll('towering', mentioned, null).map((result) => result.label)).toEqual(['Plunging Fire', 'Knight Paladin'])
   // A summary counts only whole words: "uncovered" is no match for "cover".
   expect(searchAll('cover', searched, null).map((result) => result.label)).toEqual(['Cover'])
 })

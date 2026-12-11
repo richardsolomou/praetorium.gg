@@ -192,13 +192,17 @@ export const SEARCH_MIN_LENGTH = 2
 /** Search offers a player's recently active battles, not every battle the account has played. */
 export const OWN_SEARCH_BATTLES = 50
 
+/**
+ * The order of groups whose results are named alike for the query. Rules lead the reference groups: a word nothing is
+ * named for, as "towering", is usually a keyword many datasheets carry and a few rules explain.
+ */
 const SEARCH_GROUPS: GlobalSearchResult['group'][] = [
   'Pages',
   'Factions',
+  'Rules',
   'Datasheets',
   'Detachments',
   'Missions',
-  'Rules',
   'Your rosters',
   'Your battles',
 ]
