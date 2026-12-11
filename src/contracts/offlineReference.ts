@@ -59,9 +59,10 @@ export function textFactsByKey(saved: DownloadedTextFacts | ReadonlyMap<string, 
 }
 
 /**
- * VS Data roster definitions as a download holds them: the facts of their rule records each distinct once, as many
- * records read alike (the same save or weapon grant on several datasheets). They travel under their own field, so an app
- * saved before reads them as a download without record facts rather than misreading them as a record map.
+ * VS Data roster definitions with the facts of their rule records each distinct once, as many records read alike (the
+ * same save or weapon grant on several datasheets). They go under their own field, so a reader from before them sees a
+ * download without record facts rather than misreading them as a record map; every reader takes both shapes before the
+ * download is published in this one, as a tab open across a deploy reads the newer download.
  */
 export function downloadedRoster<R extends { facts?: VsRecordFacts }>(roster: R) {
   if (!roster.facts) return roster
