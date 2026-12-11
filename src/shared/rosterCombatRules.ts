@@ -29,7 +29,14 @@ import {
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
-import { catalogueBearerLines, datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines, withDetachmentGrants } from './catalogue'
+import {
+  catalogueBearerLines,
+  datasheetIn,
+  datasheetAbilitiesIn,
+  vsDataAbilityIdOf,
+  vsPrintedBearerLines,
+  withDetachmentGrants,
+} from './catalogue'
 import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import {
@@ -43,7 +50,7 @@ import {
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
-import { describeDatasheetAbilities } from './datasheetDescriptions'
+import { describeDatasheetAbilities, grantedArmyRuleOf } from './datasheetDescriptions'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords, vsUnitIdOf } from './vsDataBuild'
@@ -817,12 +824,19 @@ function rosterCombatRules(
   const aliases = loaded.vsRoster?.abilities?.records
   const recordOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId = selectedPick.entryId) =>
     ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, entryId)
-  // The record an ability's summary is read by: the one its datasheet holds, or the one VS Data froze for its profile on
-  // that datasheet. A profile's alias alone is shared across books, as an Imperial Titan's profile a chaos book's Titan
-  // prints, so it is left to the summary's own reading under the unit's owner (`combatRuleLookup`).
-  const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId: string) => {
-    const record = ability.vsDataId ? `ability:${ability.vsDataId}` : aliases?.bySheet[`${entryId}/${ability.id}`]
-    return record?.startsWith('ability:') ? { summaryVsDataId: record.slice('ability:'.length) } : {}
+  // The record an ability's summary is read by: the one its datasheet holds, the one VS Data froze for its profile on that
+  // datasheet, the record of the datasheet's own unit its profile stands for, or the army rule a rule grants it as. A
+  // profile's alias to another unit's record is shared across books, as an Imperial Titan's profile a chaos book's Titan
+  // prints, so it is left to the summary's own reading under the unit's owner (`combatRuleLookup`). The label of a rule
+  // another unit brings reads under the unit it is shown for, so this record is the only one that finds it.
+  const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'name' | 'vsDataId'>, pick: RosterPick) => {
+    const record = ability.vsDataId ? `ability:${ability.vsDataId}` : aliases?.bySheet[`${pick.entryId}/${ability.id}`]
+    if (record !== undefined) return record?.startsWith('ability:') ? { summaryVsDataId: record.slice('ability:'.length) } : {}
+    const catalogueId = pick.catalogueId ?? data.catalogueId
+    const unit = vsUnitIdOf(loaded, catalogueId, pick.entryId)
+    const profile = vsDataAbilityIdOf(loaded, catalogueId, pick.entryId, ability.id)
+    const own = unit && profile?.startsWith(`${unit}.`) ? profile : grantedArmyRuleOf(loaded, catalogueId, ability)
+    return own ? { summaryVsDataId: own } : {}
   }
   // The Detachments the list buys, which `foughtCombatant` reads it under alone.
   const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
@@ -890,7 +904,7 @@ function rosterCombatRules(
         source: sheet.name,
         description: ability.description ?? '',
         scope: 'unit',
-        ...summaryOf(ability, selectedPick.entryId),
+        ...summaryOf(ability, selectedPick),
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         ...(ability.kind === 'wargear' ? { heldBy: heldById(ability) } : {}),
         // Projection applies a Feel No Pain as a core ability, by its typed roll or its name (`feelNoPainRoll`), and one limited
@@ -928,7 +942,7 @@ function rosterCombatRules(
           source: source!.name,
           description: ability.description ?? '',
           scope: 'nearby',
-          ...summaryOf(ability, data.picks[unit.pickIndex]!.entryId),
+          ...summaryOf(ability, data.picks[unit.pickIndex]!),
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
           ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}),
         },

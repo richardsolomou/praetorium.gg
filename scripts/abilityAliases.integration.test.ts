@@ -1,17 +1,29 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
+import type { RosterPick } from '../src/core/roster'
 import { hasTextTokens } from '../src/core/sourceText'
 import { datasheetOwner, datasheetSummaries, ruleSummaryFinder } from '../src/server/referenceSummaries'
 import { type VsDataSummaries, vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { datasheetIn } from '../src/shared/catalogue'
 import { datasheetsOf, isReferenceDatasheet } from '../src/shared/catalogueIndex'
+import { battleScribeRosterFile } from '../src/shared/battleScribeRoster'
 import { describeDatasheetAbilities } from '../src/shared/datasheetDescriptions'
+import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { completeSteps } from '../src/shared/steps'
 import type { VsDataUnits } from '../src/shared/vsData'
 import { abilitySummaryIn, datasheetAbilitySummary } from '../src/shared/vsDataAbilities'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import tournamentLists from './seedPreviewTournamentLists.json' with { type: 'json' }
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
+/** A seed tournament list, as the preview seeds it. */
+const seedList = (id: string) =>
+  tournamentLists.find((list) => list.id === id) as unknown as {
+    name: string
+    catalogueId: string
+    detachmentIds: string[]
+    picks: RosterPick[]
+  }
 
 /** A rule only BSData prints finds its VS Data summary however VS Data names it, through the aliases VS Data gives it. */
 describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', () => {
@@ -132,6 +144,30 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
       reference: true,
     })!
     expect(sheet.abilities.find((ability) => ability.name === 'Dark Pacts')?.vsDataId).toBe('chaos-space-marines.dark-pacts')
+  })
+
+  // A simulator label reads a rule under the unit it is shown for, so a rule another unit brings, and an army rule a rule
+  // grants by name, show their summaries by the record each copy carries: the bringing unit's own, and the army rule's.
+  it.each([
+    {
+      list: 'preview-top-adepta-sororitas',
+      pickIndex: 3,
+      rule: 'Purge and Cleanse',
+      record: 'adepta-sororitas.immolator.purge-and-cleanse',
+    },
+    { list: 'preview-top-chaos-daemons', pickIndex: 2, rule: 'Dark Pacts', record: 'chaos-space-marines.dark-pacts' },
+  ])('carries $rule’s record on its combat rule copy', ({ list, pickIndex, rule, record }) => {
+    const combatant = rosterCombatant(catalogue, rules, { ...seedList(list), pickIndex })!
+    expect(combatant.rules.find((each) => each.name === rule)?.summaryVsDataId).toBe(record)
+  })
+
+  it('names a granted army rule’s record in the Tabletop export', () => {
+    const list = seedList('preview-top-chaos-daemons')
+    const priced = { points: 0, units: list.picks.map((_, key) => ({ key, points: 0 })) }
+    const { descriptions } = battleScribeRosterFile({ ...list, units: list.picks }, catalogue, rules, priced)
+    const pacts = descriptions.filter((description) => description.name === 'Dark Pacts')
+    expect(pacts.length).toBeGreaterThan(0)
+    expect(pacts.every((description) => description.vsDataId === 'chaos-space-marines.dark-pacts')).toBe(true)
   })
 
   // Titanicus Traitoris's Reaver Titan shares the Imperial Reaver Titan's profile, whose VS Data record is the Imperial
