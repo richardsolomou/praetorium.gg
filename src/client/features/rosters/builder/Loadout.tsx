@@ -56,7 +56,7 @@ type Props = {
   loading?: boolean
   detachmentIds: readonly string[]
   picks: readonly RosterPick[]
-  /** The picks in-battle choices are kept against, where they differ from `picks`, as a battle's do once a unit falls. */
+  /** The list as fielded, where it differs from `picks`, as a battle's does once a unit falls: in-battle choices read both. */
   choicePicks?: readonly RosterPick[]
   pickIndex: number | null
   onChoose: (key: string, optionId: string) => void

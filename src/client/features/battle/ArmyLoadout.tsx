@@ -71,7 +71,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             loading={!priced}
             detachmentIds={detachmentIds}
             picks={standing}
-            // A pick made for an attached unit is kept under the unit as fielded, so it outlasts the unit's losses.
+            // A pick made for an attached unit outlasts its losses: each part cut from it keeps the unit's pick as fielded.
             choicePicks={picks}
             pickIndex={selected?.key ?? null}
             onChoose={ignoreEdit}

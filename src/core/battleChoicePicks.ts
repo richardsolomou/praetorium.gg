@@ -22,25 +22,60 @@ export const NO_BATTLE_CHOICE_PICKS: BattleChoicePicks = { army: {}, lineUp: '',
 
 type Placed = readonly { attachedTo?: number }[]
 
-/**
- * Where a unit's pick for a rule is kept, the Attached unit's host first: an Attached unit is one unit, so a pick made on
- * any part of it is the whole unit's. A pick kept under another part still reads, until the unit is picked again.
- */
-const unitPickKeys = (placed: Placed, pickIndex: number, rule: string) =>
+/** Every place the Attached unit at `pickIndex` is kept in, its host first. */
+const partsOf = (placed: Placed, pickIndex: number) =>
   attachedUnits(
     placed.map((pick, key) => ({ key, attachedTo: pick.attachedTo })),
     pickIndex,
-  ).map(({ key }) => `${key}:${rule}`)
+  ).map(({ key }) => key)
 
-/** The options picked for a rule on the unit at `pickIndex`, as the Attached unit it is part of holds them. */
-export const unitPicksOf = (units: BattleChoicePicks['units'], placed: Placed, pickIndex: number, rule: string) =>
-  unitPickKeys(placed, pickIndex, rule)
-    .map((key) => units[key])
-    .find((options) => options?.length)
+const keyOf = (place: number, rule: string) => `${place}:${rule}`
 
-/** `units` with the options for a rule on the unit at `pickIndex` set for its whole Attached unit, or cleared when none. */
-export function withUnitPicks(units: BattleChoicePicks['units'], placed: Placed, pickIndex: number, rule: string, options: string[]) {
-  const [host, ...parts] = unitPickKeys(placed, pickIndex, rule)
-  const next = Object.fromEntries(Object.entries(units).filter(([key]) => key !== host && !parts.includes(key)))
-  return options.length && host ? { ...next, [host]: options } : next
+/**
+ * The first pick kept under any part of an Attached unit: an Attached unit is one unit, so a pick made on any part of it is
+ * the whole unit's. A pick kept under another part still reads, until the unit is picked again.
+ */
+const firstPick = (units: BattleChoicePicks['units'], parts: readonly number[], rule: string) =>
+  parts.map((place) => units[keyOf(place, rule)]).find((options) => options?.length)
+
+/**
+ * The options picked for a rule on the unit at `pickIndex`. `fielded` places the list as fielded and `standing` as the
+ * battle stands, where a fallen unit cuts its attachments; outside a battle they are the same. A Leader cut from its
+ * Bodyguard keeps the pick the whole unit had, under the fielded host, until it is picked on its own.
+ */
+export function unitPicksOf(units: BattleChoicePicks['units'], fielded: Placed, standing: Placed, pickIndex: number, rule: string) {
+  const own = partsOf(standing, pickIndex)
+  const [host] = partsOf(fielded, pickIndex)
+  const picked = firstPick(units, own, rule)
+  return picked || own[0] === host ? picked : firstPick(units, [host!], rule)
+}
+
+/**
+ * `units` with the options for a rule on the unit at `pickIndex` set for its Attached unit as it stands, or cleared when
+ * none. The first pick a part cut from its fallen host makes gives every other part cut from it the whole unit's pick under
+ * its own key, then drops the host's: so two Leaders whose Bodyguard falls each keep the unit's pick until they change it,
+ * a clear stays clear rather than reading the host's again, and the Bodyguard brought back reads what they picked since.
+ */
+export function withUnitPicks(
+  units: BattleChoicePicks['units'],
+  fielded: Placed,
+  standing: Placed,
+  pickIndex: number,
+  rule: string,
+  options: string[],
+) {
+  const own = partsOf(standing, pickIndex)
+  const [host] = partsOf(fielded, pickIndex)
+  const next = { ...units }
+  if (host !== undefined && own[0] !== host && partsOf(standing, host).length === 1) {
+    const whole = units[keyOf(host, rule)]
+    const others = new Set(partsOf(fielded, pickIndex).map((place) => partsOf(standing, place)[0]!))
+    for (const other of others) {
+      if (other === host || other === own[0] || !whole?.length || firstPick(units, partsOf(standing, other), rule)) continue
+      next[keyOf(other, rule)] = whole
+    }
+    delete next[keyOf(host, rule)]
+  }
+  for (const place of own) delete next[keyOf(place, rule)]
+  return options.length && own[0] !== undefined ? { ...next, [keyOf(own[0], rule)]: options } : next
 }

@@ -74,8 +74,8 @@ export function useBattleChoices({
   /** The picks the datasheet is read with, so a rule from a unit no longer attached leaves the choices. */
   picks: readonly RosterPick[]
   /**
-   * The picks a unit's choices are kept against: its attachments as fielded, so a pick made for an attached unit reads,
-   * and is replaced, under the same key after one of its parts falls and when that part comes back.
+   * The list as fielded, which a unit's choices are kept against with `picks`: a part cut from its unit by a loss keeps
+   * the whole unit's pick until it is picked on its own, and the unit brought back reads what its parts picked since.
    */
   choicePicks: readonly RosterPick[]
   pickIndex: number | null
@@ -87,7 +87,8 @@ export function useBattleChoices({
   const choices = useMemo(() => (enabled && data ? battleChoices(data.rules, data.battleChoiceAllowances) : []), [enabled, data])
   const lineUp = choicePicks.map((pick) => pick.entryId).join(',')
   const units = stored.picks.lineUp === lineUp ? stored.picks.units : {}
-  const unitPick = (choice: BattleChoice) => (pickIndex === null ? undefined : unitPicksOf(units, choicePicks, pickIndex, choice.rule.name))
+  const unitPick = (choice: BattleChoice) =>
+    pickIndex === null ? undefined : unitPicksOf(units, choicePicks, picks, pickIndex, choice.rule.name)
   const pickOf = (choice: BattleChoice) => {
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
@@ -124,7 +125,7 @@ export function useBattleChoices({
       const army = { ...stored.picks.army }
       let unitPicks = units
       const forUnit = (values: string[]) => {
-        if (pickIndex !== null) unitPicks = withUnitPicks(unitPicks, choicePicks, pickIndex, rule, values)
+        if (pickIndex !== null) unitPicks = withUnitPicks(unitPicks, choicePicks, picks, pickIndex, rule, values)
       }
       // Past the limit, the newest pick replaces the oldest, as a new Order replaces the last.
       const kept = options.slice(-choice.limit)
