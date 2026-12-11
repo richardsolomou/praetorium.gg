@@ -160,7 +160,7 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
     {
       title: 'Read my saved roster',
       description:
-        'Returns one roster owned by the signed-in player, by an id from list_my_rosters. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total, any problems that stop the list being fielded, and unchecked restrictions Praetorium could not evaluate; it is null while army data is unavailable. roster holds the saved choices by catalogue id, the shape save_roster takes; its name is empty while the title is generated from the list, so saving it back keeps that. Requires mcp:read.',
+        'Returns one roster owned by the signed-in player, by an id from list_my_rosters. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, the VS Data records its facts read (records: each Detachment and the points snapshot its prices come from), and gives the total, any problems that stop the list being fielded, and unchecked restrictions Praetorium could not evaluate; it is null while army data is unavailable. roster holds the saved choices by catalogue id, the shape save_roster takes; its name is empty while the title is generated from the list, so saving it back keeps that. Requires mcp:read.',
       inputSchema: rosterIdSchema.shape,
       annotations: READ_ONLY_TOOL,
     },

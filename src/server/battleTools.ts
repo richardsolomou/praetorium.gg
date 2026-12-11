@@ -35,6 +35,7 @@ import { app } from './app'
 import { shareBattleLink, startDraftBattle } from './mutationTelemetry'
 import { battleInvitePath } from '../core/notifications'
 import { submitBattleCommand } from './battleSubmission'
+import { withReminderSummaries } from './servedVsData'
 import { productActions } from './productActions'
 
 /** The domain's own shape for a command kind, so the agent schema keeps every storage limit `commandSchema` holds. */
@@ -718,7 +719,7 @@ export function registerBattleTools(server: AgentTools, userId: string | null) {
         const rules = await instance.rulesFor()
         const { screen, state } = await instance.service.seatedBattle(token, owner(), rules)
         // A finished battle's timeline repeats its whole report unpaged; get_my_battle_report pages it.
-        const { timeline: _timeline, ...battle } = screen
+        const { timeline: _timeline, ...battle } = await withReminderSummaries(screen)
         return { battle, next: battleNext(owner(), screen, state, rules) }
       }),
   )
@@ -732,9 +733,14 @@ export function registerBattleTools(server: AgentTools, userId: string | null) {
       annotations: WRITE,
     },
     ({ token, expectedSeq, command: submitted }) =>
-      resultOf(async () =>
-        submitBattleCommand(owner(), { token, expectedSeq, command: await agentBattleCommand(owner(), token, submitted) }),
-      ),
+      resultOf(async () => {
+        const answer = await submitBattleCommand(owner(), {
+          token,
+          expectedSeq,
+          command: await agentBattleCommand(owner(), token, submitted),
+        })
+        return { ...answer, screen: await withReminderSummaries(answer.screen) }
+      }),
   )
   server.registerTool(
     'get_my_battle_report',

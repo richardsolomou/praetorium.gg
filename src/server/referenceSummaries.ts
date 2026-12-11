@@ -9,6 +9,8 @@ import {
   type RuleSummaryInline,
 } from '../contracts/rules'
 import type { CanonicalDatasheet, CanonicalDetachment } from '../contracts/catalogue'
+import type { BuiltRoster } from '../core/battle'
+import type { RosterReminder } from '../core/reminders'
 import type { ServedRuleProvenance, ServedRuleSummary, VsDataRecordRef } from '../contracts/reference'
 import type { VsDataUnits } from '../shared/vsData'
 import { catalogueEditionId } from '../core/catalogueEdition'
@@ -135,7 +137,21 @@ export function ruleSummaryFinder(
     datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, text ? printed(text) : [], name)
 
   return {
-    printed: (text: string) => printed(text)[0]?.summary ?? null,
+    /**
+     * The summary of the rule a text prints, naming the VS Data record it is where only one prints those words: where
+     * several do, as one Stratagem several Detachments offer, the first one's summary describes them all
+     * (`recordsPrinting`), but nothing here says which record the text is.
+     */
+    printed: (text: string): RecordSummary | null => {
+      const found = printed(text)
+      const [first] = found
+      return first ? ofRecord(found.length === 1 ? first.id : null, first.summary) : null
+    },
+    /** The summary of the record `key` (`kind:id`), where it is among those a text prints. */
+    printedAs: (text: string, key: string): RecordSummary | null => {
+      const found = printed(text).find(({ id }) => id === key)
+      return found ? ofRecord(found.id, found.summary) : null
+    },
     /** `RuleText`: a rule printed by token, or one a name alone stands for. */
     rule(text: string | null | undefined, { name, id, owner }: { name?: string; id?: string; owner?: SummaryOwner } = {}) {
       if (text ? !hasTextTokens(text) : !name) return null
@@ -175,11 +191,39 @@ export type RuleSummaryFinder = ReturnType<typeof ruleSummaryFinder>
 
 /**
  * The summary of a rule a tool's answer prints by token in its `description`, as the battle and export screens find
- * it, served for `withTextPointers`; any other record is no rule this can tell.
+ * it, served for `withTextPointers` with the VS Data record it is where only one record prints it; any other record is
+ * no rule this can tell.
  */
 export const printedRuleSummary = (finder: RuleSummaryFinder) => (record: Record<string, unknown>) => {
   const summary = typeof record.description === 'string' ? finder.printed(record.description) : null
   return summary && servedRuleSummary(summary)
+}
+
+/**
+ * The summary an alert a battle froze shows on its battle screen (`reminderSummarySource`, `reminderRuleSummary`): a
+ * Detachment rule frozen with its VS Data record by that record, else as its words, the unit it alerts for and the
+ * ability's id in its key find it, or any owner's for a Detachment's card. An army or core rule's key names it by its
+ * name, which is no id.
+ */
+export function reminderSummary(
+  finder: RuleSummaryFinder,
+  reminder: Pick<RosterReminder, 'key' | 'ability' | 'description' | 'unit' | 'vsDataId'>,
+  built: Pick<BuiltRoster, 'catalogueId' | 'picks'> | undefined,
+): RecordSummary | null {
+  // A wargear ability VS Data gives no BSData id is keyed `wargear:vs:<VS Data id>:<unit>` (`vsAbilityId`).
+  const [kind, first, second] = reminder.key.split(':')
+  if (built && kind === 'detachment' && reminder.vsDataId)
+    return finder.byId(built.catalogueId, reminder.vsDataId) ?? finder.printedAs(reminder.description, `ability:${reminder.vsDataId}`)
+  const id = first === 'vs' ? second : first
+  const pick = built?.picks?.[reminder.unit?.index ?? 0]
+  const owner = built && pick ? { catalogueId: pick.catalogueId ?? built.catalogueId, subject: pick.entryId } : undefined
+  const found = finder.rule(reminder.description, {
+    name: reminder.ability,
+    ...(id && kind !== 'faction' && kind !== 'core' ? { id } : {}),
+    ...(owner ? { owner } : {}),
+  })
+  const anyOwner = kind === 'detachment' || kind === 'enhancement' || kind === 'upgrade'
+  return found ?? (anyOwner ? finder.printed(reminder.description) : null)
 }
 
 /** `AwardCondition`: an award's summary by its VS Data id. */
