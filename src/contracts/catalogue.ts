@@ -44,11 +44,22 @@ export type PickerUnit = UnitSummary & {
   vsUnit?: string
 }
 
-export type CanonicalSourceName = 'definitions' | 'points' | 'rules' | 'datacards' | 'battlemaster' | 'summaries'
+/** Listed as values, so the reference API's OpenAPI document publishes the same names a datasheet's provenance holds. */
+export const CANONICAL_SOURCE_NAMES = ['definitions', 'points', 'rules', 'datacards', 'battlemaster', 'summaries'] as const
+export type CanonicalSourceName = (typeof CANONICAL_SOURCE_NAMES)[number]
+
+export const CANONICAL_RESOLUTION_STRATEGIES = [
+  'single-source',
+  'sources-agree',
+  'merged',
+  'source-priority',
+  'fallback',
+  'unresolved',
+] as const
 
 export type CanonicalFieldResolution = {
   sources: CanonicalSourceName[]
-  strategy: 'single-source' | 'sources-agree' | 'merged' | 'source-priority' | 'fallback' | 'unresolved'
+  strategy: (typeof CANONICAL_RESOLUTION_STRATEGIES)[number]
 }
 
 export type CanonicalDatasheet = Omit<Datasheet, 'profiles'> & {
@@ -197,6 +208,7 @@ export type CanonicalCatalogue = {
     | 67
     | 68
     | 69
+    | 70
   revisions: Record<string, string>
   datasheets: CanonicalDatasheet[]
   detachments: CanonicalDetachment[]

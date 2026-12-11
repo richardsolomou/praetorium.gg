@@ -1,6 +1,6 @@
-import { catalogueEditionId, editionCatalogueFiles } from '../../core/catalogueEdition'
+import { catalogueEditionId } from '../../core/catalogueEdition'
 import { datacardExclusions } from '../../core/catalogueReferencePolicy'
-import { buildIndex } from '../../core/catalogue'
+import { buildIndex, editionCatalogueFiles } from '../../core/catalogue'
 import { jsonByteLength } from '../../core/json'
 import { unpackRuntimeData } from '../../contracts/runtimeData'
 import { catalogueFromIndex, type LoadedCatalogue } from '../../shared/catalogueIndex'
