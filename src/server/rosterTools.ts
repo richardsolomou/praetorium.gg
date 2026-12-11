@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { RosterPick, VsPick } from '../core/roster'
 import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE } from '../core/unitChoices'
 import { vsResized } from '../core/vsDataUnit'
-import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
+import { savedVersionOf, vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import { isOfferedToLists, vsFirstPickOf } from '../shared/vsDataPicks'
 import { rosterProblems } from '../core/rosterLegality'
 import { freeWargear } from '../shared/combatLoadouts'
@@ -38,7 +38,7 @@ export async function rosterSummary(roster: SummarisedRoster) {
   const priced = calculateRosterPrice(input, loaded, rules)
   if (!priced) return null
   const missing = roster.picks.length - priced.units.length
-  const records = vsRecordsOf(loaded, priced.detachments)
+  const records = vsRecordsOf(loaded, priced.detachments, priced.units)
   return {
     ...readableRoster(
       { ...input, name: roster.name, pointsBudget: roster.pointsBudget },
@@ -60,18 +60,27 @@ export async function rosterSummary(roster: SummarisedRoster) {
 
 /**
  * The VS Data records a list's facts read, for an agent to name: each Detachment it takes that VS Data defines, in the
- * list's order, then the points snapshots its rules version prices from, the current update first.
+ * list's order, then the points snapshots its prices come from, the current update first, then those of each older rules
+ * version a pick is kept as saved under, which prices that pick (`vsPickPrices`).
  */
-function vsRecordsOf(loaded: LoadedCatalogue, detachments: readonly { id: string }[]): VsDataRecordRef[] {
+export function vsRecordsOf(
+  loaded: LoadedCatalogue,
+  detachments: readonly { id: string }[],
+  units: readonly { vs?: { rulesVersion?: string } }[],
+): VsDataRecordRef[] {
   const definitions = vsDefinitionsOf(loaded)
   if (!definitions) return []
   const detachmentIds = detachments.flatMap(({ id }) => {
     const vsId = loaded.vsRoster?.detachments[id]
     return vsId && definitions.get('detachment', vsId) ? [vsId] : []
   })
+  const saved = [...new Set(units.flatMap((unit) => unit.vs?.rulesVersion ?? []))].flatMap((version) => {
+    const release = savedVersionOf(loaded, version)
+    return (release && vsDefinitionsOf(release)?.points) || []
+  })
   return [
     ...[...new Set(detachmentIds)].map((id) => ({ kind: 'detachment', id })),
-    ...definitions.points.map(({ id }) => ({ kind: 'points-snapshot', id })),
+    ...[...new Set([...definitions.points, ...saved].map(({ id }) => id))].map((id) => ({ kind: 'points-snapshot', id })),
   ]
 }
 

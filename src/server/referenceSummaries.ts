@@ -138,12 +138,14 @@ export function ruleSummaryFinder(
 
   return {
     /**
-     * The summary of the rule a text prints, naming the VS Data record it is: where several records print the same words,
-     * the first one's, whose summary describes them all (`recordsPrinting`).
+     * The summary of the rule a text prints, naming the VS Data record it is where only one prints those words: where
+     * several do, as one Stratagem several Detachments offer, the first one's summary describes them all
+     * (`recordsPrinting`), but nothing here says which record the text is.
      */
     printed: (text: string): RecordSummary | null => {
-      const [first] = printed(text)
-      return first ? ofRecord(first.id, first.summary) : null
+      const found = printed(text)
+      const [first] = found
+      return first ? ofRecord(found.length === 1 ? first.id : null, first.summary) : null
     },
     /** The summary of the record `key` (`kind:id`), where it is among those a text prints. */
     printedAs: (text: string, key: string): RecordSummary | null => {
@@ -189,7 +191,8 @@ export type RuleSummaryFinder = ReturnType<typeof ruleSummaryFinder>
 
 /**
  * The summary of a rule a tool's answer prints by token in its `description`, as the battle and export screens find
- * it, served for `withTextPointers` with the VS Data record it is; any other record is no rule this can tell.
+ * it, served for `withTextPointers` with the VS Data record it is where only one record prints it; any other record is
+ * no rule this can tell.
  */
 export const printedRuleSummary = (finder: RuleSummaryFinder) => (record: Record<string, unknown>) => {
   const summary = typeof record.description === 'string' ? finder.printed(record.description) : null
