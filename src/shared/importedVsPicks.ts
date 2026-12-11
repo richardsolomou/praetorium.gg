@@ -216,6 +216,7 @@ function translation<T extends RosterPick>(
     builtPickSelections({ ...pick, choices }, unit),
     (key, option) => first?.choices.find((choice) => choice.key === key)?.options.find((held) => held.id === option)?.count ?? 0,
     unit.choices,
+    unit.selection,
   )
   const models = read && vsModels(definitions, id, kindsOf(unit), unit.size.models)
   if (!read || !models) return { fallback: 'unread' }
