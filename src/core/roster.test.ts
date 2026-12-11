@@ -250,7 +250,7 @@ describe('fixed squad sizes', () => {
     // As a 10-model Cadian squad's "9 Shock Troopers" group has no match among the 20-model squad's (#2574).
     const index = armedSquad([2, 3], (count) => `${count} Bodies`)
     const saved = 'composition/size-2/bodies-2'
-    expect(buildUnit('squad', index, 3, undefined, { spreads: { [saved]: { 'weapons-2': 1 } } })!.left).toEqual([saved])
+    expect(buildUnit('squad', index, 3, undefined, { spreads: { [saved]: { 'spear-2': 1 } } })!.left).toEqual([saved])
   })
 
   it('shrinks a saved split loadout and allows its weapons to change again', () => {

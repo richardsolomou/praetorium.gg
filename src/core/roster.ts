@@ -101,9 +101,9 @@ export type BuiltUnit = {
 /**
  * A unit the catalogue alone builds, which always has its tree. `left` is each saved choice or group, by key, beneath a
  * Unit Composition option the unit isn't built at that the build moves onto nothing of the option it is: nothing there
- * matches it, the pick also saves the choice or group it would move onto (as twenty Cadian Shock Troops saved with their
- * own special weapons leave the ten's), or it holds an option that one lacks. The pick still saves it, for the player
- * to switch back to.
+ * matches it alone, the pick also saves the choice or group it would move onto (as twenty Cadian Shock Troops saved
+ * with their own special weapons leave the ten's), or it holds an option that one lacks. The pick still saves it, for
+ * the player to switch back to.
  */
 export type CatalogueUnit = BuiltUnit & { selection: Selection; left?: readonly string[] }
 
@@ -477,8 +477,8 @@ function withFittedModelGroups(entryId: string, selection: Selection, index: Cat
  * Carry equipment between fixed compositions only when its catalogue names and types match uniquely.
  * A container named for its composition's size ("9 Shock Troopers" beside "18 Shock Troopers") is
  * followed when exactly one container of its type leads on to the rest of the saved path. `'unplaced'` where the key
- * is beneath a composition option the unit isn't built at and nothing of the one it is matches it, as the 10-model
- * squad's "9 Shock Troopers" group itself has no match among the 20-model squad's.
+ * is beneath a composition option the unit isn't built at and nothing of the one it is matches it alone, as the
+ * 10-model squad's "9 Shock Troopers" group itself has no match among the 20-model squad's.
  */
 function compositionRequest(
   selection: Selection,
