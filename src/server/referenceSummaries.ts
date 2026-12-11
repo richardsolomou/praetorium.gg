@@ -135,7 +135,14 @@ export function ruleSummaryFinder(
     datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, text ? printed(text) : [], name)
 
   return {
-    printed: (text: string) => printed(text)[0]?.summary ?? null,
+    /**
+     * The summary of the rule a text prints, naming the VS Data record it is: where several records print the same words,
+     * the first one's, whose summary describes them all (`recordsPrinting`).
+     */
+    printed: (text: string): RecordSummary | null => {
+      const [first] = printed(text)
+      return first ? ofRecord(first.id, first.summary) : null
+    },
     /** `RuleText`: a rule printed by token, or one a name alone stands for. */
     rule(text: string | null | undefined, { name, id, owner }: { name?: string; id?: string; owner?: SummaryOwner } = {}) {
       if (text ? !hasTextTokens(text) : !name) return null
@@ -175,7 +182,7 @@ export type RuleSummaryFinder = ReturnType<typeof ruleSummaryFinder>
 
 /**
  * The summary of a rule a tool's answer prints by token in its `description`, as the battle and export screens find
- * it, served for `withTextPointers`; any other record is no rule this can tell.
+ * it, served for `withTextPointers` with the VS Data record it is; any other record is no rule this can tell.
  */
 export const printedRuleSummary = (finder: RuleSummaryFinder) => (record: Record<string, unknown>) => {
   const summary = typeof record.description === 'string' ? finder.printed(record.description) : null
