@@ -69,6 +69,13 @@ function armyRuleRecordOf(loaded: LoadedCatalogue, catalogueId: string, name: st
   return listing.size === 1 ? [...listing][0] : undefined
 }
 
+/**
+ * The army rule's record an ability another rule grants by name stands for, as Disciples of Be'lakor grants Dark Pacts:
+ * VS Data links no record to the grant, whose summary a roster's copy reads by this one.
+ */
+export const grantedArmyRuleOf = (loaded: LoadedCatalogue, catalogueId: string, ability: { id: string; name: string }) =>
+  ability.id.startsWith('granted:') ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
+
 /** A datasheet shows wargear named after a detachment upgrade as that upgrade. */
 export const describedAbilityKind = <Kind extends string>(ability: { kind: Kind; name: string }, upgradeNames: ReadonlySet<string>) =>
   ability.kind === 'wargear' && upgradeNames.has(cardName(ability.name)) ? ('upgrade' as const) : ability.kind

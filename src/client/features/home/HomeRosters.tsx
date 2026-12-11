@@ -34,7 +34,7 @@ const ROSTERS_SHOWN = 3
  * points, rather than the library's full summary: the library is where a list is read in full, printed, shared or
  * deleted, and this is only the way back into the one being worked on.
  */
-export function HomeRosters({ rosters, count, changed }: { rosters: readonly HomeRoster[]; count: number; changed: ReadonlySet<string> }) {
+export function HomeRosters({ rosters, count }: { rosters: readonly HomeRoster[]; count: number }) {
   return (
     <section data-home-rosters>
       <SectionHeading title="Your rosters" count={count} />
@@ -59,10 +59,7 @@ export function HomeRosters({ rosters, count, changed }: { rosters: readonly Hom
                   <span className="block truncate text-[0.9375rem] leading-tight font-bold text-bone">
                     {rosterTitle(roster, faction, label)}
                   </span>
-                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-2xs text-dim">
-                    <span className="truncate">{faction?.displayName}</span>
-                    {changed.has(roster.id) ? <span className="eyebrow shrink-0 text-discarded">Changed</span> : null}
-                  </span>
+                  <span className="mt-0.5 block truncate text-2xs text-dim">{faction?.displayName}</span>
                 </span>
                 {problem ? (
                   <span className="relative shrink-0 rounded-md border border-destructive/60 px-1.5 py-px text-xs font-semibold text-destructive">

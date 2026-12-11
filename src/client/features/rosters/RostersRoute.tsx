@@ -6,6 +6,7 @@ import { RosterLibraryPage } from './RosterLibraryPage'
 import { WinningListsPage } from './WinningListsPage'
 import type { RostersSearch } from './rosterSearch'
 import type { RosterGrouping } from '../../../core/rosterGrouping'
+import type { RosterNotices } from '../../../contracts/rosterCookies'
 import type { keptRosterSort } from './rosterSort'
 
 /**
@@ -26,8 +27,8 @@ export function RostersRoute({
   guestDraft: boolean
   sort: ReturnType<typeof keptRosterSort>
   grouping: RosterGrouping
-  /** Whether the library last had a data update notice, so the first frame keeps its line. */
-  notices: boolean
+  /** Which notices the library last showed, so the first frame holds their space. */
+  notices: RosterNotices
   /** How many rows the unfiltered library last showed, so the first frame reserves them. */
   rows: number
 }) {

@@ -4,6 +4,7 @@ import {
   GUEST_DRAFT_COOKIE,
   ROSTER_GROUPING_COOKIE,
   ROSTER_NOTICES_COOKIE,
+  keptRosterNotices,
   ROSTER_ROWS_COOKIE,
   ROSTER_SORT_COOKIE,
 } from '../contracts/rosterCookies'
@@ -116,7 +117,7 @@ export const Route = createFileRoute('/rosters/')({
       guestDraft: requestCookie(GUEST_DRAFT_COOKIE) === '1',
       sort: keptRosterSort(requestCookie(ROSTER_SORT_COOKIE)),
       grouping: keptRosterGrouping(requestCookie(ROSTER_GROUPING_COOKIE)),
-      notices: requestCookie(ROSTER_NOTICES_COOKIE) === '1',
+      notices: keptRosterNotices(requestCookie(ROSTER_NOTICES_COOKIE)),
       rows: keptRosterRows(requestCookie(ROSTER_ROWS_COOKIE)),
     }
   },
