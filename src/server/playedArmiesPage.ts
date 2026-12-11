@@ -7,8 +7,7 @@ import { facetActive } from '../core/listFilter'
 import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
 import { againstFamilies, discoveryScope, inDiscoveryScope } from '../core/rosterDiscoveryScope'
 import { matchesPlayedArmy, playedArmyFilterActive } from '../core/playedArmies'
-import { byId } from '../core/collections'
-import { listFactionsFor } from './listFactions'
+import { listedFactions, listFactionsFor } from './listFactions'
 import { withRosterEngagement } from './rosterEngagement'
 
 /**
@@ -23,8 +22,8 @@ export async function playedArmiesPage(
   const instance = app()
   const [factionIndex, battleFactions] = await Promise.all([instance.factionIndexFor(), instance.battleFactionsFor()])
   const factions = factionIndex?.factions ?? []
-  if (!discoveryScope(filter, factions)) return { armies: [], nextCursor: null }
-  const indexed = byId(factions)
+  const indexed = await listedFactions(factions)
+  if (!discoveryScope(filter, indexed)) return { armies: [], nextCursor: null }
   const played = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
   const now = Date.now()
   const filtered = playedArmyFilterActive(filter)
