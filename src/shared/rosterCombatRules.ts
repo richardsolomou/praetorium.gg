@@ -783,12 +783,17 @@ function rosterCombatRules(
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
    * alike; `vsFacts` are the facts of a VS Data ability the catalogue prints no text for, read in place of its words.
    */
-  const add = (
-    rule: CombatRule,
-    judge: Pick<CombatRuleJudge, 'origin' | 'attached'> & { keywords?: readonly string[] },
-    holder?: Holder,
-    vsFacts?: TextFacts,
-  ) => {
+  const add = (rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached'>, holder?: Holder, vsFacts?: TextFacts) => {
+    // Another unit's ability, an army or Detachment rule and a Stratagem ask of the unit, which an Attached unit is whole
+    // with all its members' keywords: a Plasmancer leading Immortals is in a NECRONS BATTLELINE unit, so Illuminor Szeras's
+    // aura reaches him as it does them. What only some models have stays theirs (`partialKeywords`), so an effect for every
+    // model with a keyword still reads this member's own.
+    const whole = judge.origin === 'support' || judge.origin === 'listed'
+    const keywords = whole ? unitKeywords : sheet.keywords
+    const partialKeywords = [
+      ...(sheet.modelKeywords ?? []).flatMap((group) => group.keywords),
+      ...keywords.filter((keyword) => !sheet.keywords.includes(keyword)),
+    ]
     const placed: CombatRule = {
       ...rule,
       appliedDefences: (['save', 'invulnerable-save', 'toughness'] as const).filter(
@@ -799,10 +804,10 @@ function rosterCombatRules(
           ),
       ),
       models,
-      ...(sheet.modelKeywords?.length ? { partialKeywords: sheet.modelKeywords.flatMap((group) => group.keywords) } : {}),
+      ...(partialKeywords.length ? { partialKeywords } : {}),
     }
     // Every unit's keywords are known only once the roster is read; `supportKeywords` fills as it is.
-    const placement: CombatRuleJudge = { ...judge, keywords: judge.keywords ?? sheet.keywords, unitKeywords, supportKeywords }
+    const placement: CombatRuleJudge = { ...judge, keywords, unitKeywords, supportKeywords }
     const recorded = vsFacts ? vsFacts.combat : recordedCombat(rule.description, holder)
     // A token or VS Data ability without combat facts does something unknown, which the simulator lists as not calculated.
     if (recorded === undefined && (vsFacts || hasTextTokens(rule.description))) {
@@ -932,9 +937,9 @@ function rosterCombatRules(
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
           ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}),
         },
-        // A rule of a character leading a VS unit asks of the unit they make, as whether it holds a Cult Demagogue,
-        // which the sheet of the unit it leads holds no keyword for.
-        { origin: 'support', attached: leads, ...(leads && vs ? { keywords: unitKeywords } : {}) },
+        // A rule of a character leading a unit asks of the unit they make, as whether it holds a Cult Demagogue, which the
+        // sheet of the unit it leads holds no keyword for.
+        { origin: 'support', attached: leads },
         { id: ability.id, sheet: data.picks[unit.pickIndex]!.entryId },
         vsFacts,
       )

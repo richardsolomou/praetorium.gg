@@ -30,6 +30,7 @@ import { useRosterPanes } from './builder/useRosterPanes'
 import { UnitAnnotations } from './builder/UnitAnnotations'
 import { UnitPhoto } from './builder/UnitPhoto'
 import { detachmentRuleOwners, useDetachmentRules } from './builder/useDetachmentRules'
+import { ArmySwitches, armySwitchNames } from './builder/BattleChoices'
 import { canAddCopy, draftModelKinds, draftModels, unitLimitMessage, usePicks } from './builder/usePicks'
 import type { RosterSetup, RosterSetupFaction } from './RosterSetupDialog'
 import { RosterExportDialog } from './RosterExportDialog'
@@ -658,10 +659,14 @@ export function ListBuilder({
 
   const loadoutCatalogueId = selected === null ? catalogueId : (picks[selected]?.catalogueId ?? catalogueId)
   const datasheetCatalogueId = preview?.catalogueId ?? loadoutCatalogueId
+  const battleChoiceScope = `roster:${savedId || draftId}`
+  // A frozen list's units read their switches on their datasheets, as the rules it froze offer them.
+  const armySwitches = frozen || print ? undefined : armySwitchNames(detachmentRules)
   const loadout = (
     <Loadout
       rosterEditor
-      battleChoices={`roster:${savedId || draftId}`}
+      battleChoices={battleChoiceScope}
+      armySwitches={armySwitches}
       catalogueId={loadoutCatalogueId}
       listCatalogueId={catalogueId}
       unit={optimisticUnit}
@@ -925,6 +930,10 @@ export function ListBuilder({
           ) : null}
           {waivedRules.length ? <p>Some construction rules are waived; check the roster setup.</p> : null}
         </div>
+
+        {armySwitches?.size && positioned.length ? (
+          <ArmySwitches scope={battleChoiceScope} rules={detachmentRules} catalogueId={catalogueId} className="px-3 py-1.5" />
+        ) : null}
 
         <RosterBody threeColumn={editable}>
           {editable ? (

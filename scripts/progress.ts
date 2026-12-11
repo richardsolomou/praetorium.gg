@@ -451,8 +451,9 @@ const PIPELINE = [
 const CANONICAL = ['src/server/canonicalCatalogue.ts', 'src/server/canonicalCatalogueSources.ts', 'src/core/sourceText.ts']
 /**
  * The modules that read each source's files or hold its IDs; a code path is one of them or a file importing one directly.
- * BSData → BSData ID migrations count until the backfill retires them; `catalogue/legacy-ids` (BSData → VS) is the
- * permanent bridge and does not.
+ * The permanent bridges for the IDs stored lists, links and battles hold do not count: `catalogue/legacy-ids` (BSData →
+ * VS), the frozen retired-ID map and roster migrations (`src/core/retiredCatalogueIds.ts`, which no new entry reaches) and
+ * the rules-version folds (`src/core/editionMigrations.ts`).
  */
 const ROOTS: Record<Source, string[]> = {
   bsdata: [
@@ -463,8 +464,6 @@ const ROOTS: Record<Source, string[]> = {
     'src/shared/catalogue.ts',
     'src/server/bsdataRecords.ts',
     'src/server/definitionTexts.ts',
-    'src/core/retiredCatalogueIds.ts',
-    'src/core/editionMigrations.ts',
     ...CANONICAL,
     ...PIPELINE,
   ],
