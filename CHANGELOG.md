@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.324.15 (2026-12-11)
+
+### Patch Changes
+
+- 363afbf: [rosters] The roster editor's datasheet now shows the rules text of Transhuman Strategist and Combat Doctrines on Dark Angels and other chapter units.
+- a718f01: [reference] Datasheets now say when a Leader can join a unit that already has another Leader, as a Biologus Putrifier can with Plague Marines.
+
 ## 0.324.14 (2026-12-11)
 
 ### Patch Changes
