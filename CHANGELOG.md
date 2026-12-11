@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.323.11 (2026-12-11)
+
+### Patch Changes
+
+- 4b58175: [assistant] An AI assistant connected to Praetorium now explains your battle alerts as your battle screen does, and names the published record behind each rule summary, Detachment and points value it quotes to you.
+
 ## 0.323.10 (2026-12-11)
 
 ### Patch Changes
