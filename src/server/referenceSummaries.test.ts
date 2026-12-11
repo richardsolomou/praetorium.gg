@@ -10,7 +10,13 @@ import { bookOf, card, withCards } from './catalogue.fixtures'
 import { readCatalogueComposition } from './catalogueComposition'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { referenceCorpusFor } from './referenceCorpus'
-import { datasheetWithSummaries, detachmentWithSummaries, printedRuleSummary, ruleSummaryFinder } from './referenceSummaries'
+import {
+  datasheetWithSummaries,
+  detachmentWithSummaries,
+  printedRuleSummary,
+  reminderSummary,
+  ruleSummaryFinder,
+} from './referenceSummaries'
 import { textFileId, textFilesFrom, textHash, textSourcePaths } from './sourceTexts'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease } from './vsDataRelease'
@@ -248,5 +254,28 @@ it('names the VS Data record a summary found by its record is', () => {
     mission: { kind: 'mission-card', id: 'take-and-hold' },
     printed: { found: true, record: undefined },
     answered: { kind: 'ability', id: 'necrons.focused-fire' },
+  })
+})
+
+// An agent reads a battle's alert as its battle screen shows it (`reminderSummarySource`): a core ability whose words name
+// no record by its name, and a Detachment rule frozen with its VS Data record by that record, each naming the record.
+it('names the VS Data record of a battle alert as its battle screen finds it', () => {
+  const { summaries } = snapshot([
+    { kind: 'core-ability', id: 'deadly-demise', aliases: [], summary: 'Hurts units nearby when destroyed.' },
+    { kind: 'ability', id: 'necrons.test.awakened', aliases: [], summary: 'Your army wakes up.' },
+  ])
+  const built = { catalogueId: 'necrons', picks: [{ entryId: 'necrons-unit' }] }
+  const alert = (key: string, ability: string, vsDataId?: string) =>
+    reminderSummary(
+      ruleSummaryFinder(summaries),
+      { key, ability, description: '', unit: { index: 0, name: 'Unit' }, ...(vsDataId ? { vsDataId } : {}) },
+      built,
+    )?.record
+  expect({
+    core: alert('core:deadly-demise-d3:0', 'Deadly Demise D3'),
+    detachment: alert('detachment:test:awakened', 'Awakened', 'necrons.test.awakened'),
+  }).toEqual({
+    core: { kind: 'core-ability', id: 'deadly-demise' },
+    detachment: { kind: 'ability', id: 'necrons.test.awakened' },
   })
 })
