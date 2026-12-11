@@ -41,8 +41,8 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     : undefined
   const vsProfiles = saved.vsProfiles ? unpackRuntimeData<NonNullable<LoadedCatalogue['vsProfiles']>>(saved.vsProfiles) : undefined
   const vsRoster = saved.vsRoster
-    ? withRulesVersion(
-        unpackRuntimeData<NonNullable<LoadedCatalogue['vsRoster']>>(saved.vsRoster),
+    ? savedRoster(
+        saved.vsRoster,
         saved.edition?.id ?? data?.editions?.find((entry): entry is OfflineConstructionBase => 'base' in entry)?.edition.id,
       )
     : undefined
@@ -77,7 +77,6 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
   }
 }
 
-/** A download published before each release named its rules version reads as the version it was built for. */
 /**
  * Whether a download is the released base rules version's: one naming no rules version, or naming the one the download
  * marks as base, where that base is released. A base still in preview, or a download that marks none, is no current one.
@@ -87,8 +86,18 @@ const isBase = (saved: OfflineConstructionSource, data: OfflineConstructionData 
   return base?.status === 'released' && (!saved.edition || saved.edition.id === base.id)
 }
 
-const withRulesVersion = (vsRoster: NonNullable<LoadedCatalogue['vsRoster']>, rulesVersion: string | undefined) =>
-  vsRoster.rulesVersion || !rulesVersion ? vsRoster : { ...vsRoster, rulesVersion }
+type SavedRoster = NonNullable<LoadedCatalogue['vsRoster']> & { downloadedFacts?: DownloadedTextFacts }
+
+/**
+ * A part's roster definitions with their record facts by record key, as the download pools them (`downloadedRoster`) or
+ * a download saved before kept them. One published before each release named its rules version reads as the version it
+ * was built for.
+ */
+function savedRoster(packed: RuntimeData, rulesVersion: string | undefined): NonNullable<LoadedCatalogue['vsRoster']> {
+  const { downloadedFacts, ...roster } = unpackRuntimeData<SavedRoster>(packed)
+  const restored = downloadedFacts ? { ...roster, facts: Object.fromEntries(textFactsByKey(downloadedFacts)) } : roster
+  return restored.rulesVersion || !rulesVersion ? restored : { ...restored, rulesVersion }
+}
 
 const savedRosters = new WeakMap<object, LoadedCatalogue['vsRoster'] | null>()
 
@@ -102,7 +111,7 @@ function savedVersionRoster(data: OfflineConstructionData, rulesVersion: string)
   if (!savedRosters.has(part)) {
     const budget = { remaining: MAX_OFFLINE_BYTES - jsonByteLength(part) }
     const restored = data.shared ? restoreRuntimeData(part.vsRoster, data.vsRoster, budget) : part.vsRoster
-    savedRosters.set(part, withRulesVersion(unpackRuntimeData<NonNullable<LoadedCatalogue['vsRoster']>>(restored), rulesVersion))
+    savedRosters.set(part, savedRoster(restored, rulesVersion))
   }
   return savedRosters.get(part) ?? null
 }
