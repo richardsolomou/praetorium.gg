@@ -134,16 +134,37 @@ describe('a roster an agent saves by VS Data IDs', () => {
     expect(saveOwnedRoster).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ['legacy fields beside vs', { toggles: { [intercessorSquad.sergeant]: 1 } }, 'toggles'],
-    ['a field a pick does not take', { warlord: true }, 'warlord'],
-  ])('refuses %s by name', async (_, extra, field) => {
+  it('refuses catalogue choices on a unit VS Data fields, naming the unit, since the reader resets them', async () => {
     const response = await call('player-1', 'save_roster', {
       ...list,
-      picks: [{ ...withWargear(intercessorSquad.grenadeLauncher), ...extra }],
+      picks: [{ entryId: intercessorSquad.entryId, toggles: { [intercessorSquad.sergeant]: 1 } }],
     })
     expect(response.result.isError).toBe(true)
-    expect(response.result.content[0].text).toContain(field)
+    expect(response.result.content[0].text).toContain('Intercessor Squad (entry 1)')
+    expect(saveOwnedRoster).not.toHaveBeenCalled()
+  })
+
+  it('saves a datasheet the data no longer holds, as the builder keeps it', async () => {
+    saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
+    const response = await call('player-1', 'save_roster', { ...list, picks: [{ entryId: 'retired-datasheet' }] })
+    expect(response.result.isError).toBeFalsy()
+  })
+
+  it('saves catalogue choices kept beside vs, as get_my_roster serves a translated pick', async () => {
+    saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
+    const picks = [{ ...withWargear(intercessorSquad.grenadeLauncher), models: 5, toggles: { [intercessorSquad.sergeant]: 1 } }]
+    const response = await call('player-1', 'save_roster', { ...list, picks })
+    expect(response.result.isError).toBeFalsy()
+    expect(saveOwnedRoster).toHaveBeenLastCalledWith('player-1', expect.objectContaining({ picks }))
+  })
+
+  it('refuses a field a pick does not take by name', async () => {
+    const response = await call('player-1', 'save_roster', {
+      ...list,
+      picks: [{ ...withWargear(intercessorSquad.grenadeLauncher), warlord: true }],
+    })
+    expect(response.result.isError).toBe(true)
+    expect(response.result.content[0].text).toContain('warlord')
     expect(saveOwnedRoster).not.toHaveBeenCalled()
   })
 

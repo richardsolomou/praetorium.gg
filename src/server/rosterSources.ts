@@ -18,12 +18,11 @@ export const NO_PRIVATE_READER: PrivateRosterReader = async () => null
 /** The tools that read a caller's own private roster by id, and the grant they read it under. */
 export const ROSTER_READ_SCOPES = { check_roster: 'mcp:read', grade_roster: 'mcp:read', compare_rosters: 'mcp:read' } as const
 
-const LEGACY_PICK_FIELDS = ['models', 'choices', 'spreads', 'toggles'] as const
-
 /**
- * A pick as an agent sends it. A field the pick doesn't hold is refused by name rather than stripped, and so is a pick
- * that sends `vs` with any of the fields it stands for, which pricing would ignore: either way a save would report
- * success and the reader would show a Warlord, Enhancement or wargear the agent never sees go missing.
+ * A pick as an agent sends it. A field the pick doesn't hold is refused by name rather than stripped, which would let a
+ * save report success while the reader shows a Warlord, Enhancement or wargear the agent never sees go missing. Catalogue
+ * fields beside `vs` stay allowed: the builder and the save keep a translated pick's own choices beside its `vs`, so
+ * get_my_roster serves that shape, and pricing reads `vs` alone wherever it builds the unit.
  */
 const agentPickFields = rosterPickSchema
   .extend({
@@ -38,24 +37,12 @@ const agentPickFields = rosterPickSchema
   })
   .strict()
 
-type AgentPick = z.output<typeof agentPickFields>
-
-function vsAlone(pick: AgentPick, context: z.RefinementCtx) {
-  const beside = pick.vs ? LEGACY_PICK_FIELDS.filter((field) => pick[field] !== undefined) : []
-  if (beside.length)
-    context.addIssue({
-      code: 'custom',
-      path: [beside[0]!],
-      message: `A pick with vs leaves out ${beside.join(', ')}: set its models in vs.models, its wargear in vs.options, its Enhancement in vs.enhancement and the Warlord in vs.warlord.`,
-    })
-}
-
-const withoutServed = <T extends AgentPick>({ translatedVs: _served, ...pick }: T) => pick
+const withoutServed = <T extends z.output<typeof agentPickFields>>({ translatedVs: _served, ...pick }: T) => pick
 
 /** A roster as an agent sends it: the save shape, with each pick checked as `agentPickFields` says. */
 export const agentRosterSchema = saveRosterSchema.safeExtend({
   picks: z
-    .array(agentPickFields.superRefine(vsAlone).transform(withoutServed))
+    .array(agentPickFields.transform(withoutServed))
     .max(ROSTER_PICKS_MAX)
     .describe(saveRosterSchema.shape.picks.description ?? ''),
 })
@@ -79,7 +66,6 @@ const patchPickSchema = agentPickFields
     attachedTo: patchPosition.optional().describe(rosterPickSchema.shape.attachedTo.description ?? ''),
     embarkedIn: patchPosition.optional().describe(rosterPickSchema.shape.embarkedIn.description ?? ''),
   })
-  .superRefine(vsAlone)
   .transform(withoutServed)
 
 export const rosterPatchSchema = z
