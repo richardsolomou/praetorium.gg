@@ -3,14 +3,14 @@ import type { LocalState } from '../src/contracts/localState'
 import { createRoster, signUp, uniqueName, addUnit } from './account'
 import { NATIVE_LOCAL_STATE_SCRIPT } from './native.harness'
 import { productOperator, savedWork, lastPathSegment, expectWorkSynced } from './storage'
-import { closePicker } from './builder.harness'
+import { closePicker, openUnitAnnotations } from './builder.harness'
 import { screenshot } from './screenshots'
 
 const UNIT = 'Immortals'
 const NOTE = 'Hold the home objective'
 const WAITING = /\d+ changes? waiting to sync/
 
-const noteField = (page: Page) => page.getByRole('region', { name: 'Note' }).getByRole('textbox', { name: 'Note', exact: true })
+const noteField = async (page: Page) => (await openUnitAnnotations(page)).getByRole('textbox', { name: 'Note', exact: true })
 
 /** The work the emulated shell holds for the signed-in account. */
 const nativeWork = (page: Page) =>
@@ -89,7 +89,7 @@ test('a note typed in the native app syncs and survives reopening (390)', async 
   await expect(page.locator('html')).toHaveAttribute('data-native-app', 'true')
 
   await openUnit(page)
-  await noteField(page).pressSequentially(NOTE, { delay: 60 })
+  await (await noteField(page)).pressSequentially(NOTE, { delay: 60 })
   await expect.poll(() => savedNote(id), { timeout: 30_000 }).toBe(NOTE)
   await expectWorkSynced(page, { work: nativeWork })
   await expect(page.getByText(WAITING)).toHaveCount(0)
@@ -107,11 +107,11 @@ test('a note edit waiting while another screen syncs can be discarded (390)', as
   await rosterWithUnit(page)
   const id = lastPathSegment(page.url())
   await openUnit(page)
-  await expect(noteField(page)).toBeVisible()
+  await expect(await noteField(page)).toBeVisible()
   const other = await context.newPage()
   await other.goto('/robots.txt')
   await context.setOffline(true)
-  await noteField(page).fill(NOTE)
+  await (await noteField(page)).fill(NOTE)
   await expect.poll(async () => (await savedWork(page))?.operations.length).toBe(1)
   await syncElsewhere(page, other)
   await context.setOffline(false)

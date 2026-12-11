@@ -1,6 +1,6 @@
 import { expect, test } from './test'
 import { addUnit, seededRoster, desktopContext, signUp, uniqueName, waitForRosterSave } from './account'
-import { expectNoHorizontalOverflow, shot, closePicker } from './builder.harness'
+import { annotateUnit, expectNoHorizontalOverflow, shot, closePicker } from './builder.harness'
 import { productOperator, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
 
@@ -21,9 +21,8 @@ test(`a saved loadout is renamed and added to another roster of its army without
   await page.locator(`[data-unit="${UNIT}"]`).getByRole('button', { name: UNIT, exact: true }).click()
   await waitForRosterSave(page, () => page.getByRole('button', { name: `More models in ${UNIT}` }).click())
   await expect(page.getByLabel(`${UNIT} models`)).toHaveText('6')
-  const fields = page.getByRole('region', { name: 'Note' })
-  await waitForRosterSave(page, () => fields.getByRole('textbox', { name: 'Note', exact: true }).fill(NOTE), NOTE)
-  await waitForRosterSave(page, () => fields.getByRole('textbox', { name: 'Custom name', exact: true }).fill(NICKNAME), NICKNAME)
+  await annotateUnit(page, 'Note', NOTE)
+  await annotateUnit(page, 'Custom name', NICKNAME)
   const back = page.getByRole('button', { name: 'Back to roster' })
   if (await back.isVisible()) await back.click()
 
