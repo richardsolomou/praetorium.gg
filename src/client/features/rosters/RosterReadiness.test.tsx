@@ -7,8 +7,10 @@ import { collectionCountsAsKey, collectionCountsKey, collectionProgressKey, coll
 import { RosterReadiness } from './RosterReadiness'
 
 vi.mock('@tanstack/react-router', () => ({ Link: () => null }))
-const mutate = vi.hoisted(() => vi.fn())
-vi.mock('../../useCollection', () => ({ useCollectionWantedMutation: () => ({ mutate, isPending: false }) }))
+const setCollectionWanted = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('../../functions', async (importOriginal) => ({ ...(await importOriginal<object>()), setCollectionWanted }))
+// Saved on the device, so the optimistic wishlist stands without a refetch from a server the test has none of.
+vi.mock('../../offline/localRuntime', async (importOriginal) => ({ ...(await importOriginal<object>()), localEngine: () => ({}) }))
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -75,10 +77,8 @@ it('wishes for every shortfall the wishlist does not already cover', async () =>
   expect(button.textContent).toBe('Add 7 to wishlist')
 
   await act(async () => button.click())
-  expect(mutate.mock.calls.map(([input]) => input)).toEqual([
-    { entryId: 'warriors', wanted: 5 },
-    { entryId: 'scarabs', wanted: 3 },
-  ])
+  await vi.waitFor(() => expect(setCollectionWanted).toHaveBeenCalledTimes(2))
+  expect(client.getQueryData(collectionWishesKey())).toEqual({ warriors: 5, scarabs: 3, lord: 4 })
 
   await act(async () => root.unmount())
   container.remove()
