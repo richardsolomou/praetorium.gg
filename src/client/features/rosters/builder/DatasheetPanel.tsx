@@ -10,7 +10,14 @@ import { datasheetQuery, type Fielded } from '../../../queries'
 import { useSettled } from '../../../useSettled'
 import { UnitProfile, WeaponSummary } from '../../../components/DatasheetProfiles'
 import { Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
-import { abilitySections, attachmentGroups, primaryUnitProfile, referenceAbilities, separateTransport } from '../../../datasheet'
+import {
+  abilitySectionOf,
+  abilitySections,
+  attachmentGroups,
+  primaryUnitProfile,
+  referenceAbilities,
+  separateTransport,
+} from '../../../datasheet'
 import { RuleText, SummaryById } from '../../../components/RuleText'
 import { DatasheetUnit, datasheetUnit, ownerCatalogueId, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { HoverTooltip } from '../../../components/HoverTooltip'
@@ -267,7 +274,7 @@ export function AbilitySummary({
     return detachmentId ? detachmentRuleOwners?.[detachmentId] : undefined
   }
   const sections = Object.entries(abilitySections).map(([kind, title]) => {
-    const found = abilities.filter((ability) => ability.kind === kind)
+    const found = abilities.filter((ability) => abilitySectionOf(ability) === kind)
     if (!found.length) return null
     if (kind === 'core' || kind === 'faction') {
       const described = [
@@ -282,8 +289,10 @@ export function AbilitySummary({
           <div className="mt-2 flex flex-wrap gap-1">
             {found.map((ability) => {
               const note = ability.source ? `Added by ${ability.source}` : undefined
-              // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own.
+              // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own,
+              // nor does one a Detachment's grant links to its record, as Cursed Legion's Strategic Commander.
               const record = ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined
+              const grantRecord = ability.grantRecord && catalogueId ? { catalogueId, id: ability.grantRecord } : undefined
               return (
                 <span key={ability.id} className="inline-flex items-center gap-0.5">
                   <Keyword
@@ -300,6 +309,7 @@ export function AbilitySummary({
                     highlightNote={false}
                     summaryKey={abilityRecordKey(ability)}
                     record={record}
+                    grantRecord={grantRecord}
                   />
                   {reminders ? (
                     <ReminderButton
@@ -313,6 +323,7 @@ export function AbilitySummary({
                           condition={ability.condition}
                           summaryKey={abilityRecordKey(ability)}
                           record={record}
+                          grantRecord={grantRecord}
                         />
                       }
                     />

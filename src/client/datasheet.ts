@@ -43,6 +43,10 @@ export const abilitySections = {
   wargear: 'Wargear abilities',
 } satisfies Record<AbilityKind, string>
 
+/** The section an ability shows in: its kind's, but a granted faction ability's (`factionAbility`) is the faction abilities'. */
+export const abilitySectionOf = (ability: Pick<Datasheet['abilities'][number], 'kind' | 'factionAbility'>): AbilityKind =>
+  ability.factionAbility ? 'faction' : ability.kind
+
 type Profile = Datasheet['profiles'][number]
 type ProfileTableColumn = { key: string; characteristic: Profile['values'][number] }
 
