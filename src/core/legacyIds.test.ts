@@ -132,6 +132,62 @@ it('reads a one-option choice once for each copy of the entry the unit builds it
   })
 })
 
+// A Sternguard Veteran Squad of 5: the heavy-weapon veteran adds a heavy bolter, and his weapon choice can swap it.
+const squad = 'edfc-d6af-480a-d5fc'
+const veteran = '5700-4122-349a-e5da'
+const heavy = 'afda-2132-147f-d0f1'
+const heavyWeapon = `${squad}/${heavy}/aa4b-2171-7fc3-b3a2`
+const sternguard: LegacyOptions[string] = {
+  unit: 'space-marines.sternguard-veteran-squad',
+  choices: {
+    [`${squad}|${veteran}`]: { options: {} },
+    [`${squad}|${heavy}`]: { options: { 'artificer-firearm': { 'heavy-bolter': 1 } } },
+    [`${heavyWeapon}|93e2-aa65-5303-5ea9`]: { options: { 'artificer-firearm': { 'heavy-bolter': -1, pyrecannon: 1 } } },
+  },
+  unmatched: [],
+}
+const squadFirstHeld = (key: string, option: string) => (key === squad && option === veteran ? 4 : 0)
+const builtSquad = [
+  {
+    key: squad,
+    room: 4,
+    chosen: heavy,
+    options: [
+      { id: veteran, count: 3 },
+      { id: heavy, count: 1 },
+    ],
+  },
+  { key: heavyWeapon, room: 1, chosen: '93e2-aa65-5303-5ea9' },
+]
+
+it('reads the option a saved key sits beneath as the unit is built, where the pick leaves it out of its group', () => {
+  const swap = { [heavyWeapon]: '93e2-aa65-5303-5ea9' }
+  const pyrecannon = { 'artificer-firearm': { 'heavy-bolter': 0, pyrecannon: 1 } }
+  expect(
+    legacyOptionSelections(sternguard, { choices: swap, spreads: { [squad]: { [veteran]: 3 } } }, squadFirstHeld, builtSquad)?.selections,
+  ).toEqual(pyrecannon)
+  expect(legacyOptionSelections(sternguard, { choices: swap }, squadFirstHeld, builtSquad)?.selections).toEqual(pyrecannon)
+  // A group saved as one choice already reads the option once.
+  expect(legacyOptionSelections(sternguard, { choices: { ...swap, [squad]: heavy } }, squadFirstHeld, builtSquad)?.selections).toEqual(
+    pyrecannon,
+  )
+})
+
+it('reads a saved key alone where the option it sits beneath is unmatched', () => {
+  const { [`${squad}|${heavy}`]: _unmatched, ...choices } = sternguard.choices
+  const unmatchedHeavy = { ...sternguard, choices, unmatched: [`${squad}|${heavy}`] }
+  expect(
+    legacyOptionSelections(unmatchedHeavy, { choices: { [heavyWeapon]: '93e2-aa65-5303-5ea9' } }, squadFirstHeld, builtSquad)?.selections,
+  ).toEqual({ 'artificer-firearm': { 'heavy-bolter': -1, pyrecannon: 1 } })
+})
+
+it('reads nothing for a saved key the build leaves behind, not even the option it sits beneath', () => {
+  const unit = { selection: { id: 'sternguard' }, left: [heavyWeapon] }
+  expect(
+    legacyOptionSelections(sternguard, { choices: { [heavyWeapon]: '93e2-aa65-5303-5ea9' } }, squadFirstHeld, builtSquad, unit)?.selections,
+  ).toEqual({})
+})
+
 it('reads a choice the map fields a pick with as the map holds it, not as the unit is built', () => {
   // An Einhyr Hearthguard pick fielded with the map's floor, whose gauntlet choice the floor leaves unmatched.
   const gauntlet = '35b8-185c-c7f5-78ad/6be0-87e2-a6a6-4d89'

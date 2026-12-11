@@ -39141,6 +39141,7 @@
         "89e4-6018-5660-fe73/37e7-aeb-4798-51cc/c74e-c06c-e18-7753|1496-58ed-58de-e85f": {
           "options": {
             "space-marines.bike-squad.space-marine-bikers-bolt-pistol-2": {
+              "space-marines.bike-squad.flamer": -1,
               "space-marines.bike-squad.grav-gun": 1
             }
           }
@@ -39148,6 +39149,7 @@
         "89e4-6018-5660-fe73/37e7-aeb-4798-51cc/c74e-c06c-e18-7753|855d-58f5-1ed1-76ff": {
           "options": {
             "space-marines.bike-squad.space-marine-bikers-bolt-pistol-2": {
+              "space-marines.bike-squad.flamer": -1,
               "space-marines.bike-squad.plasma-gun": 1
             }
           }
@@ -39155,20 +39157,18 @@
         "89e4-6018-5660-fe73/37e7-aeb-4798-51cc/c74e-c06c-e18-7753|b616-79e4-5c40-6dc7": {
           "options": {
             "space-marines.bike-squad.space-marine-bikers-bolt-pistol-2": {
+              "space-marines.bike-squad.flamer": -1,
               "space-marines.bike-squad.plasma-pistol": 1
             }
           }
         },
         "89e4-6018-5660-fe73/37e7-aeb-4798-51cc/c74e-c06c-e18-7753|bf76-42b6-7d-76be": {
-          "options": {
-            "space-marines.bike-squad.space-marine-bikers-bolt-pistol-2": {
-              "space-marines.bike-squad.flamer": 1
-            }
-          }
+          "options": {}
         },
         "89e4-6018-5660-fe73/37e7-aeb-4798-51cc/c74e-c06c-e18-7753|f535-2a9e-4697-333e": {
           "options": {
             "space-marines.bike-squad.space-marine-bikers-bolt-pistol-2": {
+              "space-marines.bike-squad.flamer": -1,
               "space-marines.bike-squad.meltagun": 1
             }
           }
