@@ -125,7 +125,7 @@ it('serves a Stratagem’s summary in its parts in place of its words', () => {
   }
   const text = `**When:** ${parts.when}\n\n**Target:** ${parts.target}\n\n**Effect:** ${parts.effect}\n\n**Restrictions:** ${parts.restrictions}`
   const { section } = agentAnswer(text, { parts })
-  const { source: _source, citations: _citations, ...wording } = section.ruleSummary!
+  const { source: _source, citations: _citations, record: _record, ...wording } = section.ruleSummary!
   expect(wording).toEqual({ text, ...parts })
 })
 
@@ -213,4 +213,36 @@ it('serves a keyword rule the summary of the record its name reads as, as its ch
   const { summaries } = snapshot([{ kind: 'weapon-ability', id: 'anti', aliases: [], summary: 'Wounds the keyword more easily.' }])
   const found = ruleSummaryFinder(summaries).keywordRule({ name: 'Anti-Infantry 4+', description: null })
   expect(found).toMatchObject({ blocks: [{ paragraph: [{ text: 'Wounds the keyword more easily.' }] }] })
+})
+
+// An agent can name the record a summary is, as a page links it: found by an id, the record holding that id, an aliased
+// id's active one; found by the words a rule prints, none, as nothing says which record that was.
+it('names the VS Data record a summary found by its record is', () => {
+  const { section, data } = agentAnswer('Your unit hits more often this phase.')
+  const { finder, text } = agentAnswer('Your unit hits more often this phase.', undefined, 'necrons.focused-fire')
+  const printed = finder.rule(text, { name: 'Unprinted Name', owner: { catalogueId: 'necrons', subject: 'necrons-unit' } })
+  const { summaries } = snapshot([
+    { kind: 'ability', id: 'necrons.unit.reassembly', aliases: ['necrons.unit.old-reassembly'], summary: 'Stands back up.' },
+    { kind: 'weapon-ability', id: 'anti', aliases: [], summary: 'Wounds the keyword more easily.' },
+    { kind: 'core-rule', id: 'fall-back', aliases: [], summary: 'Move away from combat.' },
+    { kind: 'mission-card', id: 'take-and-hold', aliases: [], summary: 'Score for objectives you hold.' },
+  ])
+  const keyed = ruleSummaryFinder(summaries)
+  expect({
+    section: section.ruleSummary?.record,
+    record: (data.stratagems[0] as { ruleSummary?: { record?: unknown } }).ruleSummary?.record,
+    aliased: keyed.byId('necrons', 'necrons.unit.old-reassembly')?.record,
+    keyword: keyed.keywordRule({ name: 'Anti-Infantry 4+', description: null })?.record,
+    coreRule: keyed.coreRule('fall-back')?.record,
+    mission: keyed.mission('mission-card', 'take-and-hold')?.record,
+    printed: { found: Boolean(printed), record: printed?.record },
+  }).toEqual({
+    section: { kind: 'ability', id: 'necrons.test.focused-fire' },
+    record: { kind: 'ability', id: 'necrons.test.focused-fire' },
+    aliased: { kind: 'ability', id: 'necrons.unit.reassembly' },
+    keyword: { kind: 'weapon-ability', id: 'anti' },
+    coreRule: { kind: 'core-rule', id: 'fall-back' },
+    mission: { kind: 'mission-card', id: 'take-and-hold' },
+    printed: { found: true, record: undefined },
+  })
 })

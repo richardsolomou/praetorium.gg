@@ -18,12 +18,15 @@ export function rulesVersionStatus(faction: IndexedFaction): RulesVersionStatus 
 
 type ArmyFilter = Pick<RosterDiscoveryFilter, 'faction' | 'detachment' | 'rules'>
 
-/** The saved IDs a page can hold for this filter, or null when no rules version in the index matches it. */
-export function discoveryScope(filter: ArmyFilter, factions: readonly IndexedFaction[]) {
-  const inScope = (faction: IndexedFaction) =>
-    facetMatches(filter.faction, [editionFamilyId(faction.id)]) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? ''])
-  const catalogueIds =
-    facetActive(filter.faction) || facetActive(filter.rules) ? factions.filter(inScope).map((faction) => faction.id) : null
+/**
+ * The saved IDs a page can hold for this filter, or null when no rules version in the index matches it. `factions` holds
+ * each ID a list can be saved on beside the index entry it reads as, so a bare book ID the index leaves out is asked for
+ * under the rules version it is filed under.
+ */
+export function discoveryScope(filter: ArmyFilter, factions: ReadonlyMap<string, IndexedFaction>) {
+  const inScope = ([id, faction]: readonly [string, IndexedFaction]) =>
+    facetMatches(filter.faction, [editionFamilyId(id)]) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? ''])
+  const catalogueIds = facetActive(filter.faction) || facetActive(filter.rules) ? [...factions].filter(inScope).map(([id]) => id) : null
   if (catalogueIds && !catalogueIds.length) return null
   return {
     catalogueIds,
