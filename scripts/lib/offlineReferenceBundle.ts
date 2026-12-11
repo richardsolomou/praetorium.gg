@@ -3,7 +3,7 @@ import { textSourceFiles } from '../../src/server/sourceTexts'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
 import { downloadedDefinitionFacts } from '../../src/server/definitionTexts'
-import { downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
+import { downloadedRoster, downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { writeFile } from 'node:fs/promises'
@@ -314,7 +314,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     mfm: packRuntimeData(selectedCatalogue.mfm ?? null),
     ...(selectedCatalogue.vsPoints ? { vsPoints: packRuntimeData(selectedCatalogue.vsPoints) } : {}),
     // A device reads the shells already decided, so it never decides one itself.
-    ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(vsDecidedRoster(selectedCatalogue)) } : {}),
+    ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(downloadedRoster(vsDecidedRoster(selectedCatalogue)!)) } : {}),
     ...(selectedCatalogue.vsProfiles ? { vsProfiles: packRuntimeData(selectedCatalogue.vsProfiles) } : {}),
     // The frozen entry names would take the rules part past its size limit, so they travel in their own part.
     rules: packRuntimeData({
