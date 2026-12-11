@@ -127,6 +127,11 @@ export type Datasheet = {
     copies?: string
   }[]
   attachments: DatasheetRelationship[]
+  /**
+   * Bodyguards it leads even with one other Leader attached, as a Biologus Putrifier joins Plague Marines, by the names
+   * `attachments` gives them; `beside` names what that other Leader must be, where the rule limits it.
+   */
+  leadsBeside?: { hosts: string[]; beside?: string[] }[]
   leaders: DatasheetRelationship[]
   supporters: DatasheetRelationship[]
   keywordRules: { name: string; description: string }[]

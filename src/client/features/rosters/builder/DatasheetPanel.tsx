@@ -186,7 +186,7 @@ function RelationshipSummary({
   hiddenSources,
   onSelect,
 }: {
-  sheet: Pick<Datasheet, 'attachments' | 'leaders' | 'supporters'>
+  sheet: Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
   hiddenSources?: ReadonlySet<DatasheetSource>
   onSelect?: (entryId: string, name: string) => void
 }) {
@@ -196,7 +196,7 @@ function RelationshipSummary({
     <section className="min-w-0 border-t border-edge pt-3">
       <h2 className="rubric">Attachments</h2>
       <div className="mt-2 space-y-2">
-        {groups.map(({ title, relationships }) => (
+        {groups.map(({ title, relationships, notes }) => (
           <div key={title} className="min-w-0">
             <h3 className="eyebrow mb-1.5">{title}</h3>
             <div className="flex w-full min-w-0 max-w-full flex-wrap gap-1">
@@ -204,6 +204,11 @@ function RelationshipSummary({
                 <Relationship key={relationship.name} relationship={relationship} onSelect={onSelect} />
               ))}
             </div>
+            {notes?.map((note) => (
+              <p key={note} className="mt-1.5 text-xs text-dim">
+                {note}
+              </p>
+            ))}
           </div>
         ))}
       </div>
