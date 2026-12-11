@@ -224,8 +224,9 @@ describe('a fielded Detachment rule’s alert', () => {
     ]).toEqual([[], [['detachment:raid/havoc:army', 'other.raid.havoc']]])
   })
 
-  // Cards claim records by the ID they name, then by the same name, then by a near name only where one record is near,
-  // so no earlier card takes the record a later card names or whose name a later card prints exactly.
+  // Each card freezes the record its reference joins it to (`withVsDetachmentRecord`): by the ID it names, then by the same
+  // name, then by a near name only where one record is near, so no earlier card takes the record a later card names or
+  // whose name a later card prints exactly.
   it('freezes each card’s record by the ID it names, then its exact name, then the single record near its name', () => {
     const cards = [
       { name: 'Oaths of Steel', description: 'Its name exactly, and near Oath of Steel.' },

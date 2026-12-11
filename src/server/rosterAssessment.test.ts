@@ -102,6 +102,7 @@ const summaryStore = {
   holderOf: () => null,
   editionOfFile: () => null,
   unitsIn: () => ({ units: {}, abilities: {}, aliases: {} }),
+  recordsIn: () => null,
   abilities: () => ({}),
   coreRules: () => ({}),
   summariesIn: (file: string): RuleSummaries => {
