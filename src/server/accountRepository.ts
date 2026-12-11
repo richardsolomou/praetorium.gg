@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, exists, inArray, ne, not, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, inArray, isNull, lt, ne, not, notInArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { AppDatabase } from '../db/database'
 import { account, githubSponsor, user } from '../db/authSchema'
@@ -79,6 +79,20 @@ export class AccountRepository {
     const elapsed = row?.at ? now.getTime() - row.at.getTime() : Infinity
     if (opening && elapsed >= DAY_MS) await this.database.update(user).set({ lastNativeAppAt: now }).where(eq(user.id, userId))
     return opening || elapsed < APP_USE_WINDOW_MS
+  }
+
+  /** When the newest data update the player cleared from their lists' notice was recorded, in milliseconds. */
+  async rosterUpdatesSeenAt(userId: string) {
+    const [row] = await this.database.select({ at: user.rosterUpdatesSeenAt }).from(user).where(eq(user.id, userId)).limit(1)
+    return row?.at ? row.at.getTime() : null
+  }
+
+  /** Clears the notice up to the update recorded `at`; never moves back, so a server holding older history clears nothing. */
+  async clearRosterUpdates(userId: string, at: number) {
+    await this.database
+      .update(user)
+      .set({ rosterUpdatesSeenAt: new Date(at) })
+      .where(and(eq(user.id, userId), or(isNull(user.rosterUpdatesSeenAt), lt(user.rosterUpdatesSeenAt, new Date(at)))))
   }
 
   async namesByIds(ids: readonly string[]) {
