@@ -37,8 +37,8 @@ export const legacyIdsSchema = z.object({
  * pick keeps what it chose beneath an option it has since left. So a reader takes the pick's unit as built: a one-option
  * choice the pick saved is read by the option the built unit holds, and a key beneath another option of it is not read;
  * where the choice isn't saved as built, keys beneath it are read as saved. An option of a divided group a saved key
- * sits beneath, which the builder fields for that key, is read at the built unit's count where the pick's counts for the
- * group don't name it.
+ * sits beneath, which the builder fields for that key, is read at the built unit's count where the option's own key is
+ * mapped and the pick neither names the option in its counts for the group nor saves the group as one choice.
  *
  * Selections are option → wargear → count; a negative count takes back a selection that VS Data's defaults, `base` or
  * the choice above made. A choice beneath another is read on the unit with that one taken. Every key a pick can hold is
@@ -160,7 +160,7 @@ function copiesAt(tree: Selection, path: readonly string[]): number {
  * A BSData pick's choices read through its datasheet's entry of the per-choice map, as `legacyOptionsSchema` says: the
  * VS Data selections they add to the unit's defaults, and the allegiance one takes; null where a key or the base is
  * unmatched. `firstHeld` is how many of an option a group holds at the datasheet's first fielding, `built` the pick's
- * choices as its unit is built, and `tree` that unit's selection tree, which says how many copies a one-option choice
+ * choices as its unit is built, with each option's count, and `tree` that unit's selection tree, which says how many copies a one-option choice
  * is made for.
  */
 export function legacyOptionSelections(
@@ -205,7 +205,8 @@ export function legacyOptionSelections(
   // without it or not at all, as a Sternguard pick holding the heavy bolter's swap without the veteran who carries it.
   // That option is read at the count the built unit holds, so the key beneath is read on the unit with it taken. Where
   // its own key is unmatched, the keys beneath are read as saved, as Death Company Marines' swaps under "alternate
-  // weapons" are mapped whole, and reading the option would leave the pick unread.
+  // weapons" are mapped whole, and reading the option would leave the pick unread. A group the pick saves as one choice
+  // is read by that choice alone, as before.
   const divided = new Map(built.flatMap(({ key, room, options }) => (room > 1 && options ? [[key, options] as const] : [])))
   const savedKeys = [
     ...Object.entries(choices).map(([key, option]) => `${key}|${option}`),
@@ -214,7 +215,7 @@ export function legacyOptionSelections(
   for (const key of savedKeys)
     for (const [group, step] of pathSteps(key).slice(0, -1)) {
       const count = divided.get(group)?.find(({ id }) => id === step)?.count
-      if (count && spreads[group]?.[step] === undefined && `${group}|${step}` in entry.choices)
+      if (count && !(group in choices) && spreads[group]?.[step] === undefined && `${group}|${step}` in entry.choices)
         spreads[group] = { ...spreads[group], [step]: count }
     }
   const offered = (choice: string, option: string) =>
