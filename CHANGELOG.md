@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.4 (2026-12-11)
+
+### Patch Changes
+
+- 709398d: [assistant] When an assistant saves a roster with a Warlord, Enhancement or wargear choice the unit doesn't offer, the save now fails and names the unit instead of quietly leaving the choice out.
+
 ## 0.324.3 (2026-12-11)
 
 ### Patch Changes
