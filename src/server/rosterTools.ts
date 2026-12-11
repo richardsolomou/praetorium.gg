@@ -13,9 +13,9 @@ import type { LoadedRules } from '../shared/rules'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { remember, uniqueBy } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
-import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
+import { calculateRosterPrice, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
-import { vsDatasheetName } from '../shared/vsDataNames'
+import { datasheetName, vsDatasheetName, vsUnitName } from '../shared/vsDataNames'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { agentPoolWork } from './agentPoolWork'
@@ -29,6 +29,50 @@ const GRADE_TIMEOUT_MS = 60_000
 
 type SummarisedRoster = Parameters<typeof savedRosterPriceInput>[0] & { name: string; pointsBudget?: number | null }
 
+type Priced = NonNullable<ReturnType<typeof calculateRosterPrice>>
+
+/** What stops the list being fielded, as check_roster and get_my_roster word it. */
+function listProblems(roster: SummarisedRoster, priced: Priced) {
+  const missing = roster.picks.length - priced.units.length
+  return [
+    ...rosterProblems(priced, roster).map((problem) => problem.message),
+    ...(missing > 0 ? [`${missing} ${missing === 1 ? 'unit is' : 'units are'} missing from the current army data`] : []),
+  ]
+}
+
+/**
+ * A roster an agent is about to save, checked as its reader will read it: each unit holding a choice the reader would
+ * leave out, as the builder's unavailable selections do (an id get_unit_options never offered it, an Enhancement from a
+ * Detachment the list doesn't take), which a save must refuse rather than report as saved. Empty while its army data
+ * is unavailable.
+ */
+export async function rosterSaveCheck(roster: SummarisedRoster) {
+  const instance = app()
+  const [loaded, rules] = await Promise.all([instance.catalogueFor(roster.catalogueId), instance.rulesFor(roster.catalogueId)])
+  const input = savedRosterPriceInput(roster)
+  const priced = loaded && calculateRosterPrice(input, loaded, rules)
+  if (!priced) return []
+  // A datasheet the data no longer holds is kept and shown as unavailable, not dropped, so only its selections count.
+  // A VS pick whose datasheet VS Data still defines and can't build fails on its own ids, which the reader resets. A pick
+  // without vs is left out: the save may keep a translation get_my_roster served beside it, which this check can't see;
+  // one kept from an earlier rules version is that release's to read, as pricing leaves it.
+  const dropped = (selection: ReturnType<typeof unavailablePriceSelections>[number]) => {
+    if (selection.kind !== 'datasheet') return true
+    const pick = roster.picks[selection.pickIndex]
+    return Boolean(pick?.vs && !pick.rulesVersion && vsUnitIdOf(loaded, roster.catalogueId, selection.entryId))
+  }
+  const droppedAt = new Set(
+    unavailablePriceSelections(input, loaded).flatMap((selection) => (dropped(selection) ? [selection.pickIndex] : [])),
+  )
+  const unitName = (at: number) => {
+    const { entryId } = roster.picks[at]!
+    // A pick that can't build has no priced unit, so it is named from the data, as the builder names it.
+    const built = priced.units.find((unit) => unit.key === at)?.name
+    return built ?? datasheetName(loaded, roster.catalogueId, entryId) ?? vsUnitName(loaded, roster.catalogueId, entryId) ?? entryId
+  }
+  return [...droppedAt].toSorted((left, right) => left - right).map((at) => `${unitName(at)} (entry ${at + 1})`)
+}
+
 /** A list as the readable export names it, so an agent never has to resolve catalogue ids itself; null while its army data is unavailable. */
 export async function rosterSummary(roster: SummarisedRoster) {
   const instance = app()
@@ -37,7 +81,6 @@ export async function rosterSummary(roster: SummarisedRoster) {
   const input = savedRosterPriceInput(roster)
   const priced = calculateRosterPrice(input, loaded, rules)
   if (!priced) return null
-  const missing = roster.picks.length - priced.units.length
   const records = vsRecordsOf(loaded, priced.detachments)
   return {
     ...readableRoster(
@@ -48,10 +91,7 @@ export async function rosterSummary(roster: SummarisedRoster) {
       rules?.importNames?.datasheetNames,
     ),
     ...(records.length ? { records } : {}),
-    problems: [
-      ...rosterProblems(priced, roster).map((problem) => problem.message),
-      ...(missing > 0 ? [`${missing} ${missing === 1 ? 'unit is' : 'units are'} missing from the current army data`] : []),
-    ],
+    problems: listProblems(roster, priced),
     // What the builder warns under "Could not check every rule": not proven illegal, so not a problem.
     unchecked: priced.unhandled,
     ...wargearLeftOff(roster, loaded, rules, priced.units),
@@ -303,7 +343,7 @@ export function registerRosterTools(server: AgentTools, reader: PrivateRosterRea
     {
       title: 'Check a roster',
       description:
-        'Prices a roster and lists every problem that stops it being fielded, without saving it or needing an account: the same summary get_my_roster gives a saved list. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total; records names the VS Data records its facts read, each Detachment and the points snapshot its prices come from; problems is empty when the list is legal. unchecked names restrictions Praetorium could not evaluate, which the player must check in the source rules before playing. freeWargearLeftOut names optional wargear that costs no points and replaces nothing but is not taken; take it with get_unit_options unless the player left it out on purpose, and where it is unmeasured, which a list that can’t be fielded leaves, check what it changes first. wargearTradeOffs names such wargear that would also leave a model worse off, with what it changes, such as a better save for less Move: a choice, not an oversight. Pass a saved roster’s id or link instead of the roster, and a patch to try a change without rebuilding the list.',
+        'Prices a roster and lists every problem that stops it being fielded, without saving it or needing an account: the same summary get_my_roster gives a saved list. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total; records names the VS Data records its facts read, each Detachment and the points snapshot its prices come from; problems is empty when the list is legal. unchecked names restrictions Praetorium could not evaluate, which the player must check in the source rules before playing. freeWargearLeftOut names optional wargear that costs no points and replaces nothing but is not taken; take it with get_unit_options unless the player left it out on purpose, and where it is unmeasured, which a list that can’t be fielded leaves, check what it changes first. wargearTradeOffs names such wargear that would also leave a model worse off, with what it changes, such as a better save for less Move: a choice, not an oversight. Pass a saved roster’s id or link instead of the roster, and a patch to try a change without rebuilding the list. Picks take the format save_roster takes: a field a pick doesn’t hold is refused, and a choice its datasheet doesn’t offer shows as a problem that save_roster refuses.',
       inputSchema: rosterInput,
       annotations: READ_ONLY_TOOL,
     },

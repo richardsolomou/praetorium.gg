@@ -1,5 +1,5 @@
 import type { RuntimeData } from './runtimeData'
-import type { TextFacts } from '../core/textFacts'
+import type { TextFacts, VsRecordFacts } from '../core/textFacts'
 import type { CatalogueFile } from '../core/catalogue'
 import { catalogueEditionSchema, type CatalogueEdition } from '../core/catalogueEdition'
 import { catalogueReferencePolicySchema } from '../core/catalogueReferencePolicy'
@@ -24,7 +24,10 @@ export type OfflineConstructionSource = {
   mfm: RuntimeData
   /** The rules version's VS Data prices by BSData ID; a download saved before VS Data priced lists has none. */
   vsPoints?: RuntimeData
-  /** The rules version's VS Data roster definitions; a download saved before VS Data checked lists has none. */
+  /**
+   * The rules version's VS Data roster definitions, their record facts as `downloadedRoster` holds them, or as a record
+   * map in a download saved before; a download saved before VS Data checked lists has none.
+   */
   vsRoster?: RuntimeData
   /** The rules version's VS Data stat lines; a download saved before datasheets printed them has none. */
   vsProfiles?: RuntimeData
@@ -53,6 +56,18 @@ export function textFactsByKey(saved: DownloadedTextFacts | ReadonlyMap<string, 
   return saved instanceof Map
     ? saved
     : new Map((saved as DownloadedTextFacts).keys.map(([key, at]) => [key, (saved as DownloadedTextFacts).facts[at]!]))
+}
+
+/**
+ * VS Data roster definitions with the facts of their rule records each distinct once, as many records read alike (the
+ * same save or weapon grant on several datasheets). They go under their own field, so a reader from before them sees a
+ * download without record facts rather than misreading them as a record map; every reader takes both shapes before the
+ * download is published in this one, as a tab open across a deploy reads the newer download.
+ */
+export function downloadedRoster<R extends { facts?: VsRecordFacts }>(roster: R) {
+  if (!roster.facts) return roster
+  const { facts, ...rest } = roster
+  return { ...rest, downloadedFacts: downloadedTextFacts(new Map(Object.entries(facts))) }
 }
 
 /**

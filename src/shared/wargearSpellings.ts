@@ -107,6 +107,9 @@ export const UNIT_SPELLINGS: Record<string, Record<string, string>> = {
   'space-marines.centurion-assault-squad': { 'centurion-assault-launchers': 'centurion-assault-launcher' },
   // VS Data (rules-mfm-1-7-v0.1.2) names the Initiates' Strength 5 melee profile Knives and Fists; BSData keeps Close combat weapon.
   'black-templars.crusader-squad': { 'close-combat-weapon': 'knives-and-fists' },
+  // VS Data (rules-mfm-1-7-v0.1.3) names the Harpy's twin-linked cannons without "Twin", under IDs that keep it; BSData and
+  // the printed card keep "Twin", and a Carnifex's single cannons share VS Data's spelling.
+  'tyranids.harpy': { 'twin-stranglethorn-cannon': 'stranglethorn-cannon', 'twin-heavy-venom-cannon': 'heavy-venom-cannon' },
 }
 
 /** VS Data's reviewed spellings of a BSData `wargearKey`, `unit`'s own first. */
