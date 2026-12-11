@@ -336,12 +336,14 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
   const { definitions, map, bsDataNamed, models, lines, under, mapListed, defaults, delta, moves, warlord } = reading
   let { allegiance } = reading
   const vsDetachments = new Set(list.detachmentIds.flatMap((detachment) => loaded.vsRoster?.detachments[detachment] ?? []))
-  // A list spelled in BSData's names names an Enhancement by the catalogue option VS Data files it under.
+  // A list spelled in BSData's names names an Enhancement by the catalogue option VS Data files it under. VS Data names
+  // an upgrade with the "(Upgrade)" the print's line loses to `upgradeName`, as its "Furious Assault (Upgrade)".
   const enhancementsNamed = (name: string) => [
     ...new Set(
       Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, enhancement]) =>
         vsDetachments.has(key.slice(0, key.indexOf('/'))) &&
-        (same(definitions.get('enhancement', enhancement)?.name ?? '') === same(name) || bsDataNamed(key.slice(key.indexOf('/') + 1), name))
+        (same(upgradeName(definitions.get('enhancement', enhancement)?.name ?? '')) === same(name) ||
+          bsDataNamed(key.slice(key.indexOf('/') + 1), name))
           ? [enhancement]
           : [],
       ),
