@@ -2037,9 +2037,10 @@ export function withDetachmentGrants(loaded: LoadedCatalogue, catalogueId: strin
 }
 
 /**
- * The Detachment grants a sheet holds no copy of already. A grant of an ability the unit holds outright, as the catalogue
- * gives an Emissaries Imperatus list's Custodes their Fights First, shows once, as the sheet's own copy, which combat
- * finds the rule applied by (`grantsHeld`); so does one the same as another grant of the unit's.
+ * The grants a sheet holds no copy of already. A grant of an ability the unit holds outright, as the catalogue gives an
+ * Emissaries Imperatus list's Custodes their Fights First, shows once, as the sheet's own copy, which combat finds the
+ * rule applied by (`grantsHeld`); so does one the same as another grant of the unit's. A starred grant, which names its
+ * own condition, keeps its chip beside an unstarred copy.
  */
 function unheldGrants(granted: Datasheet['abilities'], held: Datasheet['abilities']): Datasheet['abilities'] {
   // By its whole name, so a sheet's Protocol (Alpha) leaves a grant of Protocol (Beta) standing.
@@ -2075,6 +2076,7 @@ function grantedAbilitiesInAttachedUnit(
       bearers?: string
       sources: Set<string>
       ids: Set<string>
+      texts: Set<string | undefined>
     }
   >()
   const keywordsBySelection = companionIndexes.length
@@ -2138,9 +2140,11 @@ function grantedAbilitiesInAttachedUnit(
         bearers,
         sources: new Set(),
         ids: new Set(),
+        texts: new Set(),
       }
       granted.sources.add(rule.name)
       granted.ids.add(rule.id)
+      granted.texts.add(grant.record ?? grant.statedIn)
       found.set(key, granted)
     }
   }
@@ -2206,8 +2210,12 @@ function grantedAbilitiesInAttachedUnit(
   collect(companionIndexes, 'companion')
   const baseId = (ids: Set<string>) => `granted:${[...ids].toSorted().join(':')}`
   const sharing = countBy(found.values(), ({ ids }) => baseId(ids))
-  return [...found.values()].map(({ name, models, condition, conditional, option, bearers, sources, ids }) => {
+  return [...found.values()].map(({ name, models, condition, conditional, option, bearers, sources, ids, texts }) => {
     const rules = [...sources].toSorted()
+    // The record VS Data links every grant of the chip to, the ability's own or the rule that states it, as Mortal Sorcery
+    // (Aura) links Mortal Sorcery: for its text alone, as a Detachment's grant reads `statedIn`, so what a unit's or its
+    // leader's rule grants gains no CP or combat fact beyond what it did.
+    const text = texts.size === 1 ? [...texts][0] : undefined
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it. The name stays
     // as granted, since the simulator reads a Feel No Pain by it, except for one only an option of its rule gives, which
     // the simulator applies through that option's choice instead.
@@ -2223,6 +2231,7 @@ function grantedAbilitiesInAttachedUnit(
       source: rules.join(', '),
       description: null,
       kind: 'core' as const,
+      ...(text ? { grantStatedIn: text } : {}),
       ...(models ? { models } : {}),
       ...(stated ? { condition: stated } : {}),
     }
@@ -3558,15 +3567,27 @@ function mergedByRecord(
  * Data record, as a Captain's Relic Shield printed twice, shown once, as its reference sheet shows them (#3066). The
  * pick's sheet itself keeps every copy, which combat finds each piece's bearers by (`heldBy`) and a saved alert by its key;
  * the copy shown names the others (`mergedIds`), so its alert button finds an alert saved on one of them.
+ *
+ * A granted chip repeating an ability the sheet holds, as a Canoness with Jump Pack's Condemnatory Psalms, which grants
+ * itself, beside her Seraphim's own copy, shows only that copy, as a Detachment's grant does (`unheldGrants`). The pick's
+ * sheet keeps the chip, so combat and CP gains read what they did.
  */
 export function shownPickSheet(loaded: LoadedCatalogue, catalogueId: string, entryId: string, sheet: Datasheet | null) {
   if (!sheet) return sheet
-  const abilities = mergedByRecord(
+  const merged = mergedByRecord(
     sheet.abilities,
     (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
     (ability) => ability.kind === 'wargear',
     true,
   )
+  const granted = (ability: Datasheet['abilities'][number]) => ability.id.startsWith('granted:')
+  const unheld = new Set(
+    unheldGrants(
+      merged.filter(granted),
+      merged.filter((ability) => !granted(ability)),
+    ),
+  )
+  const abilities = merged.filter((ability) => !granted(ability) || unheld.has(ability))
   return abilities.length === sheet.abilities.length ? sheet : { ...sheet, abilities }
 }
 

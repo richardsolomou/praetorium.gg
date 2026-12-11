@@ -124,12 +124,68 @@ it('reads a one-option choice once for each copy of the entry the unit builds it
   })
   const pick = { choices: { [wargear]: sarcophagus } }
   const built = [{ key: wargear, room: 1, chosen: sarcophagus }]
-  expect(legacyOptionSelections(mortifiers, pick, () => 0, built, fielded(1))?.selections).toEqual({
+  expect(legacyOptionSelections(mortifiers, pick, () => 0, built, { selection: fielded(1) })?.selections).toEqual({
     'mortifier-wargear': { 'anchorite-sarcophagus': 1 },
   })
-  expect(legacyOptionSelections(mortifiers, pick, () => 0, built, fielded(2))?.selections).toEqual({
+  expect(legacyOptionSelections(mortifiers, pick, () => 0, built, { selection: fielded(2) })?.selections).toEqual({
     'mortifier-wargear': { 'anchorite-sarcophagus': 2 },
   })
+})
+
+// A Sternguard Veteran Squad of 5: the heavy-weapon veteran adds a heavy bolter, and his weapon choice can swap it.
+const squad = 'edfc-d6af-480a-d5fc'
+const veteran = '5700-4122-349a-e5da'
+const heavy = 'afda-2132-147f-d0f1'
+const heavyWeapon = `${squad}/${heavy}/aa4b-2171-7fc3-b3a2`
+const sternguard: LegacyOptions[string] = {
+  unit: 'space-marines.sternguard-veteran-squad',
+  choices: {
+    [`${squad}|${veteran}`]: { options: {} },
+    [`${squad}|${heavy}`]: { options: { 'artificer-firearm': { 'heavy-bolter': 1 } } },
+    [`${heavyWeapon}|93e2-aa65-5303-5ea9`]: { options: { 'artificer-firearm': { 'heavy-bolter': -1, pyrecannon: 1 } } },
+  },
+  unmatched: [],
+}
+const squadFirstHeld = (key: string, option: string) => (key === squad && option === veteran ? 4 : 0)
+const builtSquad = [
+  {
+    key: squad,
+    room: 4,
+    chosen: heavy,
+    options: [
+      { id: veteran, count: 3 },
+      { id: heavy, count: 1 },
+    ],
+  },
+  { key: heavyWeapon, room: 1, chosen: '93e2-aa65-5303-5ea9' },
+]
+
+it('reads the option a saved key sits beneath as the unit is built, where the pick leaves it out of its group', () => {
+  const swap = { [heavyWeapon]: '93e2-aa65-5303-5ea9' }
+  const pyrecannon = { 'artificer-firearm': { 'heavy-bolter': 0, pyrecannon: 1 } }
+  expect(
+    legacyOptionSelections(sternguard, { choices: swap, spreads: { [squad]: { [veteran]: 3 } } }, squadFirstHeld, builtSquad)?.selections,
+  ).toEqual(pyrecannon)
+  expect(legacyOptionSelections(sternguard, { choices: swap }, squadFirstHeld, builtSquad)?.selections).toEqual(pyrecannon)
+  // A group saved as one choice already reads the option once.
+  expect(legacyOptionSelections(sternguard, { choices: { ...swap, [squad]: heavy } }, squadFirstHeld, builtSquad)?.selections).toEqual(
+    pyrecannon,
+  )
+})
+
+it('reads a saved key alone where the option it sits beneath is unmatched', () => {
+  const { [`${squad}|${heavy}`]: _unmatched, ...choices } = sternguard.choices
+  const unmatchedHeavy = { ...sternguard, choices, unmatched: [`${squad}|${heavy}`] }
+  expect(
+    legacyOptionSelections(unmatchedHeavy, { choices: { [heavyWeapon]: '93e2-aa65-5303-5ea9' } }, squadFirstHeld, builtSquad)?.selections,
+  ).toEqual({ 'artificer-firearm': { 'heavy-bolter': -1, pyrecannon: 1 } })
+})
+
+it('reads nothing for a saved key the build leaves behind, not even the option it sits beneath', () => {
+  const unit = { selection: { id: 'sternguard' }, left: [heavyWeapon] }
+  expect(
+    legacyOptionSelections(sternguard, { choices: { [heavyWeapon]: '93e2-aa65-5303-5ea9' } }, squadFirstHeld, builtSquad, unit)?.selections,
+  ).toEqual({})
 })
 
 it('reads a choice the map fields a pick with as the map holds it, not as the unit is built', () => {
@@ -170,6 +226,29 @@ it('reads keys beneath a composition the pick never saved as saved, where the un
   const pick = { spreads: { [left]: { 'pc-a553b07898bde0271f9f0464': 0, 'pc-9b1e1489aa9959306552e493': 2 } } }
   const built = [{ key: composition, room: 1, chosen: 'pc-e37294357ffee1c00c5eeca0' }]
   expect(legacyOptionSelections(allarus, pick, () => 0, built)?.selections).toEqual({ wargear: { item: 2 } })
+})
+
+it('skips keys the build leaves behind beneath a composition the pick never saved', () => {
+  // Twenty Cadian Shock Troops sized by their model count, saved with the 20-model special weapons and a leftover
+  // 10-model flamer, which the build leaves behind because the 20-model group is saved.
+  const ten = 'a248-ec80-fb12-ee06/3477-98aa-ca79-414/c948-42fa-f79c-cba6/f824-185a-a96e-3bdf'
+  const twenty = 'a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/8a51-d199-31e8-322e/f8a4-299a-ae8c-91d2'
+  const flamer = 'decb-e366-9b9f-b0be'
+  const plasma = '103a-aceb-392d-b414'
+  const cadians: LegacyOptions[string] = {
+    unit: 'astra-militarum.cadian-shock-troops',
+    choices: {
+      [`${ten}|${flamer}`]: { options: { lasgun: { flamer: 1 } } },
+      [`${twenty}|${flamer}`]: { options: { lasgun: { flamer: 1 } } },
+      [`${twenty}|${plasma}`]: { options: { lasgun: { 'plasma-gun': 1 } } },
+    },
+    unmatched: [],
+  }
+  const pick = { spreads: { [ten]: { [flamer]: 1 }, [twenty]: { [flamer]: 0, [plasma]: 2 } } }
+  const built = [{ key: 'a248-ec80-fb12-ee06', room: 1, chosen: '6f72-94d9-b0df-e130' }]
+  expect(legacyOptionSelections(cadians, pick, () => 0, built, { selection: { id: 'cadians' }, left: [ten] })?.selections).toEqual({
+    lasgun: { 'plasma-gun': 2 },
+  })
 })
 
 // A Warhound Titan's arms: one catalogue group with room for two weapons, first fielded as two vulcan mega-bolters, where

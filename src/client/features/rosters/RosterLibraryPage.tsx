@@ -1076,13 +1076,14 @@ function RosterLibraryFilters({
   const references = useHydrated() ? loaded : undefined
   // The choices are what the library holds, and each says how many lists it would leave beside the other filters.
   const held = new Set(rosters.flatMap((roster) => roster.disposition ?? []))
+  // Each list under the faction it is filed under now, so one saved on an older book still finds its faction.
+  const filed = rosters.map((roster) => ({
+    catalogueId: factionOf(roster)?.id ?? roster.catalogueId,
+    detachmentIds: roster.detachmentIds,
+  }))
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(
-      rosters.map((roster) => ({ catalogueId: factionOf(roster)?.id ?? roster.catalogueId })),
-      factions,
-      favourites,
-    ),
-    rosterDetachmentDimension(rosters, factions),
+    rosterFactionDimension(filed, factions, favourites),
+    rosterDetachmentDimension(filed, factions),
     {
       key: 'limit',
       label: 'Battle size',

@@ -36,7 +36,11 @@ export const legacyIdsSchema = z.object({
  * A saved pick need not be what its unit is built with: the builder sizes a Unit Composition from the model count, and a
  * pick keeps what it chose beneath an option it has since left. So a reader takes the pick's unit as built: a one-option
  * choice the pick saved is read by the option the built unit holds, and a key beneath another option of it is not read;
- * where the choice isn't saved as built, keys beneath it are read as saved.
+ * where the choice isn't saved as built, keys beneath it are read as saved, except those the build leaves behind on a
+ * Unit Composition it isn't built at (`CatalogueUnit`'s `left`), as the builder moves the rest onto the one it is. An
+ * option of a divided group a saved key sits beneath, which the builder fields for that key, is read at the built unit's
+ * count where the option's own key is mapped and the pick neither names the option in its counts for the group nor
+ * saves the group as one choice.
  *
  * Selections are option → wargear → count; a negative count takes back a selection that VS Data's defaults, `base` or
  * the choice above made. A choice beneath another is read on the unit with that one taken. Every key a pick can hold is
@@ -158,15 +162,15 @@ function copiesAt(tree: Selection, path: readonly string[]): number {
  * A BSData pick's choices read through its datasheet's entry of the per-choice map, as `legacyOptionsSchema` says: the
  * VS Data selections they add to the unit's defaults, and the allegiance one takes; null where a key or the base is
  * unmatched. `firstHeld` is how many of an option a group holds at the datasheet's first fielding, `built` the pick's
- * choices as its unit is built, and `tree` that unit's selection tree, which says how many copies a one-option choice
- * is made for.
+ * choices as its unit is built, with each option's count, and `unit` that unit: its selection tree, which says how many
+ * copies a one-option choice is made for, and the saved keys it left behind.
  */
 export function legacyOptionSelections(
   entry: LegacyOptions[string],
   pick: { choices?: Readonly<Record<string, string>>; spreads?: Readonly<Record<string, Record<string, number>>>; floor?: boolean },
   firstHeld: (key: string, option: string) => number,
-  built: readonly { key: string; room: number; chosen: string }[],
-  tree?: Selection,
+  built: readonly { key: string; room: number; chosen: string; options?: readonly { id: string; count: number }[] }[],
+  unit?: { selection: Selection; left?: readonly string[] },
 ): { selections: Selections; allegiance?: string } | null {
   if (entry.base === 'unmatched') return null
   const selections: Selections = {}
@@ -189,7 +193,7 @@ export function legacyOptionSelections(
   // A saved pick's choices aren't what its unit is built with: the builder sizes a Unit Composition from the model count,
   // and `builtPickSelections` keeps a key beneath an option the unit has since left. So a one-option choice the pick
   // saved is read by the option the built unit holds, and a key beneath another option of it is read as not taken; where
-  // that choice isn't saved as built, keys beneath it are read as saved.
+  // that choice isn't saved as built, keys beneath it are read as saved, except those the build left behind (`unit.left`).
   const holds = new Map(built.flatMap(({ key, room, chosen }) => (room === 1 && chosen ? [[key, chosen] as const] : [])))
   const choices: Record<string, string> = {}
   const spreads: Record<string, Record<string, number>> = {}
@@ -199,10 +203,30 @@ export function legacyOptionSelections(
   Object.assign(choices, pick.choices)
   Object.assign(spreads, pick.spreads)
   for (const key of Object.keys(pick.choices ?? {})) choices[key] = holds.get(key) ?? choices[key]!
+  // The builder fields an option of a divided group that a saved key sits beneath, even where the pick saves the group
+  // without it or not at all, as a Sternguard pick holding the heavy bolter's swap without the veteran who carries it.
+  // That option is read at the count the built unit holds, so the key beneath is read on the unit with it taken. Where
+  // its own key is unmatched, the keys beneath are read as saved, as Death Company Marines' swaps under "alternate
+  // weapons" are mapped whole, and reading the option would leave the pick unread. A group the pick saves as one choice
+  // is read by that choice alone, as before, and a key the build left behind pulls in nothing.
+  const left = new Set(unit?.left)
+  const divided = new Map(built.flatMap(({ key, room, options }) => (room > 1 && options ? [[key, options] as const] : [])))
+  const savedKeys = [
+    ...Object.entries(choices).map(([key, option]) => `${key}|${option}`),
+    ...Object.entries(spreads).flatMap(([key, counts]) => Object.keys(counts).map((option) => `${key}|${option}`)),
+  ].filter((key) => !left.has(key.slice(0, key.lastIndexOf('|'))))
+  for (const key of savedKeys)
+    for (const [group, step] of pathSteps(key).slice(0, -1)) {
+      const count = divided.get(group)?.find(({ id }) => id === step)?.count
+      if (count && !(group in choices) && spreads[group]?.[step] === undefined && `${group}|${step}` in entry.choices)
+        spreads[group] = { ...spreads[group], [step]: count }
+    }
   const offered = (choice: string, option: string) =>
     `${choice}|${option}` in entry.choices || entry.unmatched.includes(`${choice}|${option}`)
-  // Whether a key is beneath a left option of a choice the pick saved as built, so not taken.
+  // Whether a key is beneath a left option of a choice the pick saved as built, or one the build left behind beneath a
+  // composition the pick never saved, as twenty Cadians saved with their own special weapons leave the ten's; not taken.
   const skipped = (key: string) => {
+    if (left.has(key.slice(0, key.lastIndexOf('|')))) return true
     const [choice] =
       pathSteps(key)
         .slice(0, -1)
@@ -243,7 +267,8 @@ export function legacyOptionSelections(
     add(wholeRead, 1)
   }
   // A one-option choice on an entry of several copies is made for every copy, as the builder arms each Mortifier of two.
-  const copies = (key: string, option: string) => (holds.has(key) && tree ? Math.max(1, copiesAt(tree, [...key.split('/'), option])) : 1)
+  const copies = (key: string, option: string) =>
+    holds.has(key) && unit ? Math.max(1, copiesAt(unit.selection, [...key.split('/'), option])) : 1
   for (const [key, option] of Object.entries(choices)) if (!read(`${key}|${option}`, copies(key, option))) return null
   for (const [key, counts] of Object.entries(spreads)) {
     if (entry.slots?.[key] || entry.sets?.[key]) continue

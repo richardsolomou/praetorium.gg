@@ -1,5 +1,29 @@
 # praetorium
 
+## 0.324.14 (2026-12-11)
+
+### Patch Changes
+
+- 789bcfa: [rosters] A led unit's datasheet no longer shows a second chip for an ability its leader's rule grants when the unit already has that ability, such as Condemnatory Psalms on Seraphim led by a Canoness with Jump Pack.
+
+## 0.324.13 (2026-12-11)
+
+### Patch Changes
+
+- cd66d9e: [rosters] Abilities that a unit's or its leader's rules grant, such as Mortal Sorcery and Condemnatory Psalms on a led unit, show their rule text on datasheets.
+
+## 0.324.12 (2026-12-11)
+
+### Patch Changes
+
+- b38056f: [rosters] The Detachment filter on My rosters and player profiles now lists each detachment under its faction, as Discover does.
+
+## 0.324.11 (2026-12-11)
+
+### Patch Changes
+
+- 2d90358: [rosters] A unit's wargear ability that its datasheet prints twice, such as a Captain's Relic Shield, now shows once on the unit in the list builder and in its Tabletop Simulator roster file.
+
 ## 0.324.10 (2026-12-11)
 
 ### Patch Changes

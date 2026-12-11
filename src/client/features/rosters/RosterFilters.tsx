@@ -1,6 +1,5 @@
 import type { FilterDimension } from '../../components/FilterBar'
-import { ungrouped } from '../../components/SearchableSelect'
-import { countBy } from '../../../core/collections'
+import { countBy, groupBy } from '../../../core/collections'
 import { ROSTER_POINTS_BANDS } from '../../../core/rosterDiscovery'
 import { ArrowDownUp, Rows3 } from 'lucide-react'
 import { Fragment } from 'react'
@@ -9,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import type { RosterGrouping } from '../../../core/rosterGrouping'
 import type { RosterSort } from '../../../core/rosterSort'
 import { DropdownMenuLabel, DropdownMenuRadioItem } from '../../components/Menu'
-import { factionSelectGroups } from './builder/factions'
+import { factionSelectGroups, shortName } from './builder/factions'
 
 const SORT_GROUPS: { label: string; items: { label: string; value: RosterSort }[] }[] = [
   {
@@ -179,30 +178,52 @@ export function rosterFactionDimension<T extends FilterableFaction>(
   }
 }
 
-/** The detachments `rosters` use, by name, each saying how many. */
+/**
+ * The detachments `rosters` use, each saying how many, under the faction heading Discover shows them under. Chapters
+ * share their base book's detachment IDs, so a detachment goes under the faction most of the lists using it are for.
+ */
 export function rosterDetachmentDimension(
-  rosters: readonly { detachmentIds: readonly string[] }[],
+  rosters: readonly { catalogueId: string; detachmentIds: readonly string[] }[],
   factions: readonly FilterableFaction[],
 ): FilterDimension {
-  const perDetachment = countBy(
-    rosters.flatMap((roster) => roster.detachmentIds),
-    (id) => id,
-  )
+  const uses = rosters.flatMap((roster) => roster.detachmentIds.map((id) => ({ id, catalogueId: roster.catalogueId })))
+  const perDetachment = countBy(uses, (use) => use.id)
+  const perFaction = countBy(uses, (use) => `${use.id} ${use.catalogueId}`)
+  const factionById = new Map(factions.map((faction) => [faction.id, faction]))
   const detachmentNames = new Map(
     factions.flatMap((faction) => faction.detachments.map((detachment) => [detachment.id, detachment.name] as const)),
   )
+  const homeOf = (id: string) => {
+    const offering = [...new Set(uses.filter((use) => use.id === id).map((use) => use.catalogueId))]
+      .flatMap((catalogueId) => factionById.get(catalogueId) ?? [])
+      .filter((faction) => faction.detachments.some((detachment) => detachment.id === id))
+    const home =
+      // The most lists wins, and a tie goes to the name first A–Z, so the heading doesn't follow the lists' order.
+      offering.toSorted(
+        (left, right) =>
+          (perFaction.get(`${id} ${right.id}`) ?? 0) - (perFaction.get(`${id} ${left.id}`) ?? 0) || left.name.localeCompare(right.name),
+      )[0] ?? factions.find((faction) => faction.detachments.some((detachment) => detachment.id === id))
+    return home ? (home.displayName ?? shortName(home.name)) : OTHER_DETACHMENTS
+  }
+  const byFaction = groupBy(perDetachment, ([id]) => homeOf(id))
   return {
     key: 'detachment',
     label: 'Detachment',
     pinned: true,
     multiple: true,
-    groups: ungrouped(
-      [...perDetachment]
-        .map(([id, count]) => ({ label: detachmentNames.get(id) ?? id, value: id, detail: String(count) }))
-        .toSorted((left, right) => left.label.localeCompare(right.label)),
-    ),
+    groups: [...byFaction]
+      .toSorted(([left], [right]) => Number(left === OTHER_DETACHMENTS) - Number(right === OTHER_DETACHMENTS) || left.localeCompare(right))
+      .map(([label, entries]) => ({
+        label,
+        items: entries
+          .map(([id, count]) => ({ label: detachmentNames.get(id) ?? id, value: id, detail: String(count) }))
+          .toSorted((left, right) => left.label.localeCompare(right.label)),
+      })),
   }
 }
+
+/** The heading, after every faction's, for detachments that no faction offers any more. */
+const OTHER_DETACHMENTS = 'Other'
 
 /** Why a filter value or tag chip that counts its lists beside the other filters cannot be chosen. */
 export const NO_MATCHES_BESIDE_FILTERS = 'No lists match this beside your other filters.'
