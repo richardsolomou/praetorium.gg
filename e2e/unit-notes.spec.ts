@@ -6,14 +6,13 @@ import {
   signUp,
   startBattle,
   uniqueName,
-  waitForRosterSave,
   addUnit,
   chooseRosterAction,
   practiceBattle,
   desktopContext,
   playerPanel,
 } from './account'
-import { shot, closePicker } from './builder.harness'
+import { annotateUnit, openUnitAnnotations, shot, closePicker } from './builder.harness'
 import { lastPathSegment } from './storage'
 
 const SQUAD = 'Plague Marines'
@@ -35,8 +34,7 @@ const squadButton = (card: Locator) => card.getByRole('button', { name: new RegE
 /** Fills one card's custom name or note from its loadout pane, leaving the roster showing again. */
 async function annotate(page: Page, card: Locator, field: 'Custom name' | 'Note', value: string) {
   await squadButton(card).click()
-  const fields = page.getByRole('region', { name: 'Custom name and note' })
-  await waitForRosterSave(page, () => fields.getByRole('textbox', { name: field, exact: true }).fill(value), value)
+  await annotateUnit(page, field, value)
   const back = page.getByRole('button', { name: 'Back to roster' })
   if (await back.isVisible()) await back.click()
 }
@@ -52,7 +50,8 @@ test(`repeated units keep their own custom names and private notes from the buil
   await annotate(owner, cards.nth(0), 'Note', ALPHA_NOTE)
   await squadButton(cards.nth(1)).click()
   await expect(owner.getByRole('switch', { name: /Share unit notes/ })).toHaveCount(0)
-  await shot(owner.getByRole('region', { name: 'Custom name and note' }), `unit-annotation-fields.png`)
+  await shot(await openUnitAnnotations(owner), `unit-annotation-fields.png`)
+  await owner.keyboard.press('Escape')
   const back = owner.getByRole('button', { name: 'Back to roster' })
   if (await back.isVisible()) await back.click()
   await annotate(owner, cards.nth(1), 'Custom name', 'Rot Bravo')
