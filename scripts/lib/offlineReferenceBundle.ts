@@ -3,7 +3,7 @@ import { textSourceFiles } from '../../src/server/sourceTexts'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
 import { downloadedDefinitionFacts } from '../../src/server/definitionTexts'
-import { downloadedRoster, downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
+import { downloadedRoster, downloadedTextFacts, OFFLINE_REFERENCE_FORMAT, offlineSummaries } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { writeFile } from 'node:fs/promises'
@@ -82,7 +82,7 @@ function deviceDatacards(datacards: LoadedDatacards) {
 
 /**
  * A rules version's roster definitions as a device reads them: the shells already decided, so it never decides one
- * itself, and each distinct record facts once (`downloadedRoster`), which every reader takes since #3267.
+ * itself, and each distinct record facts once (`downloadedRoster`).
  */
 export function deviceRoster(loaded: LoadedCatalogue) {
   const roster = vsDecidedRoster(loaded)
@@ -380,7 +380,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     editions,
   }
   const manifest: OfflineReferenceVersion = {
-    revision: hash('sha256', JSON.stringify({ reference, construction })),
+    revision: OFFLINE_REFERENCE_FORMAT + hash('sha256', JSON.stringify({ reference, construction })),
     reference,
     construction,
   }

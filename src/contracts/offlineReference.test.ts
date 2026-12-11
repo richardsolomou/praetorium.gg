@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
 import type { TextFacts } from '../core/textFacts'
-import { downloadedTextFacts, offlineSummaries, textFactsByKey } from './offlineReference'
+import {
+  downloadedTextFacts,
+  isOfflineReferenceVersion,
+  OFFLINE_REFERENCE_FORMAT,
+  offlineSummaries,
+  textFactsByKey,
+} from './offlineReference'
 import { packRuntimeData, unpackRuntimeData } from './runtimeData'
 
 const facts = new Map<string, TextFacts>([
@@ -16,6 +22,18 @@ it('keeps each distinct facts once in a download', () => {
 it('reads every key back from a download, and from one saved as a map of every key', () => {
   const saved = (value: unknown) => textFactsByKey(unpackRuntimeData(packRuntimeData(value)))
   expect([saved(downloadedTextFacts(facts)), saved(facts)].map((read) => [...read])).toEqual([[...facts], [...facts]])
+})
+
+// A tab left open across a deploy that changes the format keeps its last download rather than misreading the new one.
+it('takes a manifest in this download format or from before formats, and refuses any other format', () => {
+  const hex = 'a'.repeat(64)
+  const manifest = (revision: string) => ({
+    revision,
+    reference: { core: `/assets/reference-${hex}.bin`, search: `/assets/reference-${hex}.bin`, parts: {} },
+    construction: { catalogue: `/assets/construction-${hex}.bin`, rules: `/assets/construction-${hex}.bin`, editions: {} },
+  })
+  const revisions = [`${OFFLINE_REFERENCE_FORMAT}${hex}`, hex, `f9-${hex}`]
+  expect(revisions.map((revision) => isOfflineReferenceVersion(manifest(revision)))).toEqual([true, true, false])
 })
 
 // A device holds every VS Data summary without the official source and citations it was checked against, which no screen
