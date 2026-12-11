@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.324.17 (2026-12-11)
+
+### Patch Changes
+
+- 47fbb59: [rosters] An alert saved on a leader's granted ability that a led unit already has, such as Condemnatory Psalms on Seraphim led by a Canoness with Jump Pack, shows on that unit's own copy again, so you can change or remove it there.
+
+## 0.324.16 (2026-12-11)
+
+### Patch Changes
+
+- 0d65016: [rosters] Imported lists with a squad whose models all take one weapon choice, such as Boyz with two Nobs, now bring that squad in on the current datasheet like the rest of the list.
+
 ## 0.324.15 (2026-12-11)
 
 ### Patch Changes

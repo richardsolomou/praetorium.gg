@@ -70,6 +70,8 @@ export type ReminderSubject = {
   reminder?: ReminderSuggestion
   /** The IDs of copies a shown sheet merged into this one, whose saved alerts stay its own (`subjectReminder`). */
   mergedIds?: readonly string[]
+  /** The alert keys of granted chips a shown sheet dropped as repeats of this one, whose saved alerts stay its own too. */
+  mergedKeys?: readonly string[]
 }
 
 /** Army and detachment rules apply to the whole army, so one alert covers every unit that shows them. */
@@ -173,11 +175,14 @@ export const savedAbilityReminder = <Setting extends { key: string }>(settings: 
 
 /**
  * The alert a player saved for an ability shown on a sheet: its own (`savedAbilityReminder`), else one saved on a copy the
- * sheet merged into it, as a Captain's second Relic Shield, which keeps its key and still fires for the copy it was set on.
+ * sheet merged into it, as a Captain's second Relic Shield, or on a granted chip it dropped as a repeat of it, as the core
+ * chip of Condemnatory Psalms beside Seraphim's own copy, each of which keeps its key and still fires for the unit.
  */
 export const subjectReminder = <Setting extends { key: string }>(settings: readonly Setting[], subject: ReminderSubject) =>
   savedAbilityReminder(settings, reminderKey(subject)) ??
-  subject.mergedIds?.map((id) => savedAbilityReminder(settings, reminderKey({ ...subject, id }))).find((saved) => saved !== undefined)
+  [...(subject.mergedIds ?? []).map((id) => reminderKey({ ...subject, id })), ...(subject.mergedKeys ?? [])]
+    .map((key) => savedAbilityReminder(settings, key))
+    .find((saved) => saved !== undefined)
 
 /** A player's alerts with one set for its ability, in the order the account lists them. */
 export const withAbilityReminder = (settings: readonly AbilityReminder[], reminder: AbilityReminder) =>
