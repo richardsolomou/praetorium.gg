@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.16 (2026-12-11)
+
+### Patch Changes
+
+- 0d65016: [rosters] Imported lists with a squad whose models all take one weapon choice, such as Boyz with two Nobs, now bring that squad in on the current datasheet like the rest of the list.
+
 ## 0.324.15 (2026-12-11)
 
 ### Patch Changes
