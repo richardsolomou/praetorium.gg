@@ -160,8 +160,10 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   const playable = hasLocalConstruction()
   // An edit that did not sync keeps the command on the device, which fields its own copy and syncs it after the edit.
   // One the service turned back waits for the player's review, so neither copy is the list they mean to bring yet.
-  const edited = Boolean(fieldedList && (await hasLocalChanges(fieldedList)))
-  if (fieldedList && edited && !(await hasSyncableChanges(fieldedList)))
+  // One read of the queue, so an edit a running sync lands between two reads is never taken for a turned-back one.
+  const queue = fieldedList ? await engine.storage.read() : undefined
+  const edited = Boolean(queue?.operations.some((operation) => operation.resource === fieldedList))
+  if (queue && fieldedList && edited && !hasSyncableWork(queue, fieldedList))
     throw new OfflineRefusal('Review this roster’s sync conflict before bringing it to a battle.')
   if (edited && !playable) throw new OfflineRefusal('Your latest changes to this roster have not synced yet. Try again once they have.')
   // A service that never answers is treated like no connection, so the command is saved and synced later. If

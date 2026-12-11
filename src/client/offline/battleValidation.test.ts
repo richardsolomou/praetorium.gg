@@ -183,12 +183,15 @@ it('freezes no alerts on a device that never read them', async () => {
 function editedList(sync: 'lands' | 'fails' | 'turned back') {
   vi.stubGlobal('navigator', { onLine: true })
   const service = { units: 0 }
-  const queued = new Map([['roster:roster', 'pending']])
-  mocks.saved.mockImplementation(async (resource: string) => queued.has(resource))
-  mocks.changes.mockImplementation(async (resource: string) => queued.get(resource) === 'pending')
+  let edit: { resource: string; status: string } | undefined = { resource: 'roster:roster', status: 'pending' }
+  mocks.operations.mockImplementation(() => (edit ? [edit] : []))
+  mocks.changes.mockImplementation(async (resource: string) => resource === edit?.resource && edit.status === 'pending')
   mocks.sync.mockImplementation(async () => {
-    if (sync === 'lands' && queued.delete('roster:roster')) service.units = 1
-    if (sync === 'turned back') queued.set('roster:roster', 'conflict')
+    if (sync === 'lands') {
+      edit = undefined
+      service.units = 1
+    }
+    if (sync === 'turned back') edit = { resource: 'roster:roster', status: 'conflict' }
   })
   mocks.submit.mockImplementation(async () => {
     const screen = { kind: 'battle', view: { viewerId: 'alice', seq: 1, fielded: { units: service.units } } }
