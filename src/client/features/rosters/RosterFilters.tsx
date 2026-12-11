@@ -1,6 +1,5 @@
 import type { FilterDimension } from '../../components/FilterBar'
-import { ungrouped } from '../../components/SearchableSelect'
-import { countBy } from '../../../core/collections'
+import { countBy, groupBy } from '../../../core/collections'
 import { ROSTER_POINTS_BANDS } from '../../../core/rosterDiscovery'
 import { ArrowDownUp, Rows3 } from 'lucide-react'
 import { Fragment } from 'react'
@@ -9,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import type { RosterGrouping } from '../../../core/rosterGrouping'
 import type { RosterSort } from '../../../core/rosterSort'
 import { DropdownMenuLabel, DropdownMenuRadioItem } from '../../components/Menu'
-import { factionSelectGroups } from './builder/factions'
+import { factionSelectGroups, shortName } from './builder/factions'
 
 const SORT_GROUPS: { label: string; items: { label: string; value: RosterSort }[] }[] = [
   {
@@ -179,7 +178,7 @@ export function rosterFactionDimension<T extends FilterableFaction>(
   }
 }
 
-/** The detachments `rosters` use, by name, each saying how many. */
+/** The detachments `rosters` use, under the faction each belongs to as Discover shows them, each saying how many. */
 export function rosterDetachmentDimension(
   rosters: readonly { detachmentIds: readonly string[] }[],
   factions: readonly FilterableFaction[],
@@ -188,19 +187,28 @@ export function rosterDetachmentDimension(
     rosters.flatMap((roster) => roster.detachmentIds),
     (id) => id,
   )
-  const detachmentNames = new Map(
-    factions.flatMap((faction) => faction.detachments.map((detachment) => [detachment.id, detachment.name] as const)),
+  const owners = new Map(
+    factions.flatMap((faction) =>
+      faction.detachments.map(
+        (detachment) => [detachment.id, { name: detachment.name, faction: faction.displayName ?? shortName(faction.name) }] as const,
+      ),
+    ),
   )
+  // A detachment no faction offers any more keeps its ID, gathered after the factions under no heading.
+  const byFaction = groupBy(perDetachment, ([id]) => owners.get(id)?.faction ?? '')
   return {
     key: 'detachment',
     label: 'Detachment',
     pinned: true,
     multiple: true,
-    groups: ungrouped(
-      [...perDetachment]
-        .map(([id, count]) => ({ label: detachmentNames.get(id) ?? id, value: id, detail: String(count) }))
-        .toSorted((left, right) => left.label.localeCompare(right.label)),
-    ),
+    groups: [...byFaction]
+      .toSorted(([left], [right]) => (!left ? 1 : !right ? -1 : left.localeCompare(right)))
+      .map(([label, entries]) => ({
+        label,
+        items: entries
+          .map(([id, count]) => ({ label: owners.get(id)?.name ?? id, value: id, detail: String(count) }))
+          .toSorted((left, right) => left.label.localeCompare(right.label)),
+      })),
   }
 }
 
