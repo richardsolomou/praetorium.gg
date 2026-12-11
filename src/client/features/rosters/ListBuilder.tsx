@@ -683,15 +683,6 @@ export function ListBuilder({
       }
       reminders={building && selected !== null ? reminders.controls : undefined}
       onBases={setPickBases}
-      header={
-        building && selected !== null && selectedPick ? (
-          <UnitAnnotations
-            nickname={selectedPick.nickname}
-            note={selectedPick.note}
-            onChange={(field, value) => edit.annotate(selected, field, value)}
-          />
-        ) : undefined
-      }
       footer={optimisticUnit ? <UnitPhoto entryId={optimisticUnit.entryId} name={optimisticUnit.name} /> : undefined}
       reference={
         <DatasheetPanel
@@ -1035,7 +1026,20 @@ export function ListBuilder({
                     showReference={Boolean(inspectedEntryId)}
                     referenceRoute={referenceRoute}
                     unitName={preview?.name ?? frozenSelected?.name ?? selectedUnit?.name}
-                    extra={building && !preview && selected !== null ? <CompactLoadoutToggle compact={compactLoadout} /> : null}
+                    extra={
+                      building && !preview && selected !== null ? (
+                        <>
+                          <CompactLoadoutToggle compact={compactLoadout} />
+                          {selectedPick ? (
+                            <UnitAnnotations
+                              nickname={selectedPick.nickname}
+                              note={selectedPick.note}
+                              onChange={(field, value) => edit.annotate(selected, field, value)}
+                            />
+                          ) : null}
+                        </>
+                      ) : null
+                    }
                   />
                 )
               }
