@@ -70,6 +70,11 @@ export type Datasheet = {
     /** What its text suggests for a reminder, recorded where the text is a token. */
     reminder?: ReminderSuggestion
     /**
+     * The IDs of the other copies a pick's shown sheet merged into this one (`shownPickSheet`), as a Captain's second Relic
+     * Shield, under whose keys an alert a player saved before the merge stays this chip's.
+     */
+    mergedIds?: string[]
+    /**
      * VS Data's typed core ability the row stands for, which the whole unit holds, as a Feel No Pain and its roll
      * (`withVsCoreValues`). Combat reads the value from it, and from the name only on a row without it, as on a sheet VS
      * Data could not read, or one a battle froze before rows held it.

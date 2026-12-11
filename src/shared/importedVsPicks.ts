@@ -224,8 +224,9 @@ function translation<T extends RosterPick>(
     builtPickSelections({ ...pick, choices }, unit),
     (key, option) => first?.choices.find((choice) => choice.key === key)?.options.find((held) => held.id === option)?.count ?? 0,
     unit.choices,
-    // A priced unit keeps no tree, so the pick is built again at its size for one.
-    fielding(pick.entryId, unit.size.models, pick.choices, { spreads: pick.spreads, toggles: pick.toggles, floor: pick.floor })?.selection,
+    // A priced unit keeps no tree, so the pick is built again at its size for one, which also says what it left behind.
+    fielding(pick.entryId, unit.size.models, pick.choices, { spreads: pick.spreads, toggles: pick.toggles, floor: pick.floor }) ??
+      undefined,
   )
   const models = read && vsModels(definitions, id, kindsOf(unit), unit.size.models)
   if (!read || !models) return { fallback: 'unread' }
