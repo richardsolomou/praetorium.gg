@@ -18,7 +18,7 @@ import { unitRoleRows } from '../rosters/builder/shelves'
 import { formationLabel } from './setup/chrome'
 import type { BattleCombatSelection } from '../simulator/BattleCombatDialog'
 import { tint } from './battleTints'
-import { ArmyLoadout, BattleArmySwitches, standingWargearCounts } from './ArmyLoadout'
+import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
 import { ArmyThreats } from './ArmyThreats'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 
@@ -246,7 +246,6 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
              */
             <div className="grid min-h-0 flex-auto grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] min-[860px]:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
               <DialogBody data-army-list className={`min-[860px]:border-r min-[860px]:border-edge ${selected ? 'max-[859px]:hidden' : ''}`}>
-                <BattleArmySwitches army={army} />
                 {list}
               </DialogBody>
               {/* Keyed so another unit's datasheet starts from the top. */}

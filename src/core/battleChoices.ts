@@ -11,7 +11,6 @@ import {
   woundsRemainingRange,
 } from './combatRules'
 import type { CombatOptions } from './combat'
-import type { CombatFacts } from './combatReading'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetStructure'
 
@@ -221,22 +220,6 @@ function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[])
     limit: 1,
     ...(choice.selected ? { selected: choice.selected } : {}),
   }
-}
-
-/**
- * Whether a Detachment rule is one switch for the whole army wherever a unit fields it, as Cold Fervour, whose condition
- * the army meets by a kill: so a list shows it once, for the army, rather than on each datasheet. Its recorded combat
- * answers for every unit its Detachment placement reaches, so a reading any unit gets that is such a switch makes it one.
- */
-export function armyWideSwitch(name: string, combat: CombatFacts | null | undefined) {
-  if (!combat) return false
-  const leaves = Object.entries(combat.readings).flatMap(([placement, nodes]) =>
-    placement.startsWith('detachment:') ? nodes.flatMap((node) => (typeof node === 'number' ? [combat.leaves[node]!] : [])) : [],
-  )
-  return leaves.some((reading) => {
-    const [choice, ...others] = battleChoices([{ id: name, name, source: '', description: '', scope: 'detachment', reading }])
-    return Boolean(choice && !others.length && choice.armyWide && choice.options.length === 1 && !choice.together)
-  })
 }
 
 /** A word as a rule's name says it, singular or plural, as "Doctrine" is in Combat Doctrines. */
