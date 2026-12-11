@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.323.10 (2026-12-11)
+
+### Patch Changes
+
+- 28a40a0: [battles] A battle alert for Strategic Commander now shows its rule's summary instead of its name alone.
+
 ## 0.323.9 (2026-12-11)
 
 ### Patch Changes
