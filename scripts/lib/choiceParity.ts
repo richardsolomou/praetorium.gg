@@ -332,29 +332,41 @@ export function sheetDelta(
 export type SettledDifference = { unit: string; name: string; rulings: readonly number[] }
 
 /**
- * The rulings a full comparison leaves unused, by reason: each that settles no difference no other ruling also settles,
- * as removing it leaves every difference ruled, and each unit a ruling names (by ID or name) none of whose differences it
- * alone settles, by its reason and the unit. A pattern naming several units by alternation, which hides one that no
- * longer differs while the others do, is reported too, to be listed by name instead.
+ * The rulings a full comparison leaves unused, by reason. A difference several rulings settle counts for the first of
+ * them only, so removing every ruling reported leaves each difference ruled: each ruling that settles no difference
+ * no earlier ruling settles, and each unit a ruling names (by ID or name) none of whose differences it counts, each
+ * naming the earlier ruling that settles them where one does. A pattern naming several units by alternation, which
+ * hides one that no longer differs while the others do, is reported too, to be listed in a Set instead; one naming
+ * several without alternation, as `/^Scourges with /`, goes unseen, so name units by pattern only one at a time or all.
  */
 export function deadRulings(
   rulings: readonly { units: RegExp | ReadonlySet<string>; why: string }[],
   settled: Iterable<SettledDifference>,
 ) {
-  const alone = new Map<number, Set<string>>()
-  const sharedWith = new Map<number, Set<number>>()
-  for (const { unit, name, rulings: matched } of settled)
-    for (const at of matched)
-      if (matched.length === 1) alone.set(at, (alone.get(at) ?? new Set()).add(unit).add(name))
-      else sharedWith.set(at, new Set([...(sharedWith.get(at) ?? []), ...matched.filter((other) => other !== at)]))
+  const counted = new Map<number, Set<string>>()
+  /** By ruling, the earlier rulings counting each unit's (ID's and name's) differences it also settles. */
+  const coveredBy = new Map<number, Map<string, Set<number>>>()
+  for (const { unit, name, rulings: matched } of settled) {
+    const first = Math.min(...matched)
+    counted.set(first, (counted.get(first) ?? new Set()).add(unit).add(name))
+    for (const at of matched) {
+      if (at === first) continue
+      const byUnit = coveredBy.get(at) ?? new Map<string, Set<number>>()
+      coveredBy.set(at, byUnit)
+      for (const key of [unit, name]) byUnit.set(key, (byUnit.get(key) ?? new Set()).add(first))
+    }
+  }
+  const settledBy = (at: number, keys: readonly string[]) => {
+    const earlier = new Set(keys.flatMap((key) => [...(coveredBy.get(at)?.get(key) ?? [])]))
+    return earlier.size ? `, which ${[...earlier].map((other) => rulings[other]!.why).join('; ')} settles` : ''
+  }
   return rulings.flatMap(({ units, why }, at) => {
     if (units instanceof RegExp && units.source.includes('|')) return [`${why}: name each unit in a Set rather than one pattern`]
-    const own = alone.get(at)
-    if (!own?.size) {
-      const others = [...(sharedWith.get(at) ?? [])].map((other) => rulings[other]!.why)
-      return [others.length ? `${why}, whose every difference is also settled by: ${others.join('; ')}` : why]
-    }
-    return units instanceof RegExp ? [] : [...units].filter((unit) => !own.has(unit)).map((unit) => `${why}: ${unit}`)
+    const own = counted.get(at)
+    if (!own?.size) return [`${why}${settledBy(at, [...(coveredBy.get(at)?.keys() ?? [])])}`]
+    return units instanceof RegExp
+      ? []
+      : [...units].filter((unit) => !own.has(unit)).map((unit) => `${why}: ${unit}${settledBy(at, [unit])}`)
   })
 }
 
