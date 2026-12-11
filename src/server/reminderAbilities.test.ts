@@ -108,10 +108,16 @@ describe('the abilities a roster’s units hold for alerts', () => {
   // An alert reads its rule's summary by the record its unit's datasheet ability stands for, or by the one pricing files
   // a chosen Enhancement under, and never by its words.
   it('freezes the VS Data record each unit’s ability and chosen Enhancement read their summaries by', () => {
-    const linked = {
-      ...book,
-      vsRoster: { abilities: { records: { byId: {}, bySheet: { 'lord/shroud': 'ability:host.lord.shroud' } }, names: {} } },
-    } as unknown as LoadedCatalogue
+    const vsRoster = {
+      ...vsRosterData(
+        { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+        { books: {}, detachments: {}, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      ),
+      abilities: { records: { byId: {}, bySheet: { 'lord/shroud': 'ability:host.lord.shroud' } }, names: {} },
+    }
+    const linked = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'test') } as unknown as LoadedCatalogue
     const casket = [{ kind: 'enhancement' as const, chosen: 'casket', options: [{ id: 'casket', vsDataId: 'host.guard.casket' }] }]
     expect(
       fieldingReminders(
