@@ -50,6 +50,14 @@ it('reads a Detachment rule’s alert by the VS Data record it froze, in the lis
     reminderSummarySource({ key: 'detachment:blood-legion/murdercall:army', vsDataId: 'chaos-daemons.blood-legion.murdercall' }, built),
   ).toMatchObject({ vsDataId: 'chaos-daemons.blood-legion.murdercall', catalogueId: 'orks' }))
 
+it('reads a unit ability’s alert by the VS Data record it froze, in the list’s book', () =>
+  expect(
+    reminderSummarySource(
+      { key: 'datasheet:keep-huntin:1', unit: { index: 1, name: 'Beastboss' }, vsDataId: 'orks.beastboss.keep-huntin' },
+      built,
+    ),
+  ).toMatchObject({ vsDataId: 'orks.beastboss.keep-huntin', catalogueId: 'orks' }))
+
 it('reads a Detachment rule’s alert frozen before records by its words, as before', () =>
   expect(reminderSummarySource({ key: 'detachment:blood-legion/murdercall:army' }, built)).not.toHaveProperty('vsDataId'))
 
@@ -57,19 +65,12 @@ it('reads a Detachment rule’s alert frozen before records by its words, as bef
 describe('an alert’s rule summary', () => {
   const summary = (text: string): RuleSummary => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
   const byRecord = summary('By record.')
-  const sameRecord = summary('Same record.')
-  const otherRecord = summary('Other record.')
   const byName = summary('By name.')
   const recorded = { vsDataId: 'host.guard.oath' }
-  const read = (
-    source: { vsDataId?: string },
-    found: RuleSummary | null | undefined,
-    printed: { id: string; summary: RuleSummary }[] | undefined = [],
-  ) =>
+  const read = (source: { vsDataId?: string }, found: RuleSummary | null | undefined) =>
     reminderRuleSummary(
       source,
       () => found,
-      () => printed,
       () => byName,
     )
 
@@ -77,16 +78,8 @@ describe('an alert’s rule summary', () => {
 
   it('waits while its record is asked for', () => expect(read(recorded, undefined)).toBeUndefined())
 
-  it('reads the same record its words name where the release has none by its id', () =>
-    expect(
-      read(recorded, null, [
-        { id: 'ability:host.other', summary: otherRecord },
-        { id: 'ability:host.guard.oath', summary: sameRecord },
-      ]),
-    ).toBe(sameRecord))
-
-  it('shows a recorded alert by its name alone, never another rule of its name, where neither finds its record', () =>
-    expect(read(recorded, null, [{ id: 'ability:host.other', summary: otherRecord }])).toBeNull())
+  it('shows a recorded alert by its name alone, never another rule of its name, where its record has no summary', () =>
+    expect(read(recorded, null)).toBeNull())
 
   it('reads an alert without a record by its words, unit and name, as before', () => expect(read({}, byRecord)).toBe(byName))
 })
