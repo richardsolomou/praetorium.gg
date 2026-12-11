@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { seededRoster, signUp, type Army } from './account'
 import { screenshot } from './screenshots'
-import { baseURL } from './stackEnv'
 
 /** The narrowest window that opens a unit beside the roster rather than over it: `roster-split` in styles.css. */
 export const ROSTER_SPLIT = 860
@@ -95,4 +94,4 @@ export async function attach(page: Page, unit: string, target: string) {
 
 /** Shows each datasheet on its role shelf, where its card names the unit it joined, for tests about those rows. */
 export const arrangeByRole = (page: Page) =>
-  page.context().addCookies([{ name: 'praetorium_roster_arrangement', value: 'role', url: `${baseURL}/rosters` }])
+  page.context().addInitScript(() => localStorage.setItem('praetorium.roster-arrangement', 'role'))

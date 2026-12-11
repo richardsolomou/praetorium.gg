@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.323.8 (2026-12-11)
+
+### Patch Changes
+
+- a790700: [rosters] Importing a list from the official app after a field manual changes its points no longer flags each repriced unit as a choice to check; the review says the list carries the app's older points instead.
+
+## 0.323.7 (2026-12-11)
+
+### Patch Changes
+
+- 9ec6b3d: [rosters] Show as list, Compact loadouts and Group attached units are now each one setting for your device that every roster follows, so an app update no longer turns Show as list back on or makes you change it on each roster.
+
 ## 0.323.6 (2026-12-11)
 
 ### Patch Changes

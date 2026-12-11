@@ -6,9 +6,6 @@ import { PageLoading } from '../client/components/PageState'
 import { NotFoundPage } from '../client/components/NotFoundPage'
 import { requestedDatasheetSearch, useRequestedDatasheet } from '../client/features/rosters/requestedDatasheet'
 import { searchFlag, searchText } from '../client/searchParams'
-import { keptCompactLoadout, keptRosterArrangement, keptRosterLayout } from '../client/features/rosters/rosterArrangement'
-import { ROSTER_ARRANGEMENT_COOKIE, ROSTER_LAYOUT_COOKIE, ROSTER_LOADOUT_COOKIE } from '../contracts/rosterCookies'
-import { requestCookie } from '../server/requestCookie'
 
 export const Route = createFileRoute('/rosters/$id/')({
   pendingComponent: PageLoading,
@@ -33,13 +30,8 @@ export const Route = createFileRoute('/rosters/$id/')({
   }),
   loaderDeps: ({ search }) => ({ battle: search.battle, sealedEvent: search.sealedEvent, event: search.event }),
   // Imported here rather than above, so its roster helpers load with this page instead of with every page.
-  loader: async ({ context, params, deps, preload }) => ({
-    ...(await (await import('../client/features/rosters/rosterRouteData')).loadRoster(context.queryClient, params.id, deps, preload)),
-    // Read by the server too, so the first frame is already arranged the way the player left it.
-    arrangement: keptRosterArrangement(requestCookie(ROSTER_ARRANGEMENT_COOKIE)),
-    layout: keptRosterLayout(requestCookie(ROSTER_LAYOUT_COOKIE)),
-    compactLoadout: keptCompactLoadout(requestCookie(ROSTER_LOADOUT_COOKIE)),
-  }),
+  loader: async ({ context, params, deps, preload }) =>
+    (await import('../client/features/rosters/rosterRouteData')).loadRoster(context.queryClient, params.id, deps, preload),
   head: ({ loaderData, match, params }) => {
     // A roster that has gone missing since keeps its last loader data, which must not name it any more.
     if (match.status === 'notFound') return { meta: [{ name: 'robots', content: 'noindex' }] }

@@ -54,11 +54,8 @@ export function RosterActionsMenu({
   gradesAvailable,
   hasAttachedUnits,
   arrangement,
-  setArrangement,
   layout,
-  setLayout,
   compactLoadout,
-  setCompactLoadout,
   ownsSaved,
   discoverySource,
   archived,
@@ -89,11 +86,8 @@ export function RosterActionsMenu({
   gradesAvailable: boolean
   hasAttachedUnits: boolean
   arrangement: ShelfArrangement
-  setArrangement: (next: ShelfArrangement) => void
   layout: RosterLayout
-  setLayout: (next: RosterLayout) => void
   compactLoadout: boolean
-  setCompactLoadout: (next: boolean) => void
   ownsSaved: boolean
   discoverySource?: DiscoverList['source']
   archived?: boolean
@@ -136,7 +130,6 @@ export function RosterActionsMenu({
         closeOnClick
         onCheckedChange={(checked) => {
           const next = checked ? 'list' : 'cards'
-          setLayout(next)
           keepRosterLayout(next)
           posthog.capture('roster_layout_changed', { layout: next })
         }}
@@ -147,7 +140,6 @@ export function RosterActionsMenu({
         checked={compactLoadout}
         closeOnClick
         onCheckedChange={(checked) => {
-          setCompactLoadout(checked)
           keepCompactLoadout(checked)
           posthog.capture('roster_loadout_compact_changed', { compact: checked })
         }}
@@ -160,7 +152,6 @@ export function RosterActionsMenu({
           closeOnClick
           onCheckedChange={(checked) => {
             const next = checked ? 'attached' : 'role'
-            setArrangement(next)
             keepRosterArrangement(next)
             posthog.capture('roster_arrangement_changed', { arrangement: next })
           }}

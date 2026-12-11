@@ -30,6 +30,7 @@ import { importRosterFile } from '../src/shared/rosterFiles'
 import { importVsMaps } from '../src/server/importVsMaps'
 import { vsSpelledWargear } from '../src/shared/importedVsPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { remember } from '../src/core/collections'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -825,8 +826,25 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
     ])
   })
 
+  // The points check reads an export against prices copied unchanged from its app build; the current rules version's may
+  // be amended by a field manual, which no app build prints, so each case states the source its prices are from.
+  const byAppBuild = new Map<number | undefined, LoadedCatalogue>()
+  const pricedFrom = (file: string, appBuild: number | undefined) =>
+    importRosterFile(
+      { file },
+      remember(byAppBuild, appBuild, () => {
+        const { construction } = catalogue.vsRoster!
+        const [current, ...rest] = construction.points
+        const revision = appBuild === undefined ? 'data build 995, rules site release 1.7' : `data build ${appBuild}`
+        const points = [{ ...current!, source: { revision } }, ...rest]
+        return { ...catalogue, vsRoster: { ...catalogue.vsRoster!, construction: { ...construction, points } } }
+      }),
+      undefined,
+      rules,
+    )
+
   it('reports a unit that came in at other points than an export from the current app data prints', () => {
-    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!)).unplaced
+    const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!), rules!.appDataBuild).unplaced
     expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 455 points' })
   })
 
@@ -838,18 +856,25 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   • 5x Bullgryn
      ◦ 5x Brute Shield
      ◦ 5x Bullgryn maul`
-    const notes = imported(officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'), rules!.appDataBuild)).unplaced
+    const file = officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'), rules!.appDataBuild)
+    const notes = pricedFrom(file, rules!.appDataBuild).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('230 points')
   })
 
   it("leaves the points of an export from older app data to that data's own prices", () => {
-    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! - 1)).unplaced
+    const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! - 1), rules!.appDataBuild).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
   })
 
   it("leaves the points of an export from newer app data to that data's own prices", () => {
-    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! + 1)).unplaced
+    const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! + 1), rules!.appDataBuild).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
+  })
+
+  it('leaves the points of an export from the app build a field manual amends unchecked, and says they are older', () => {
+    const result = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!), undefined)
+    expect(result.unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
+    expect('olderPoints' in result && result.olderPoints).toMatchObject({ exported: rules!.appDataBuild })
   })
 
   // The official app prints every model, so the size an export prints is the one it fields.

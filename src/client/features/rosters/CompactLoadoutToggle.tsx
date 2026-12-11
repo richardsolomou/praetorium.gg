@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { keepCompactLoadout } from './rosterArrangement'
 
 /** Compact loadouts, beside the unit pane's other tools, where what it changes is in view. */
-export function CompactLoadoutToggle({ compact, setCompact }: { compact: boolean; setCompact: (next: boolean) => void }) {
+export function CompactLoadoutToggle({ compact }: { compact: boolean }) {
   const posthog = usePostHog()
   const label = compact ? 'Show full loadouts' : 'Compact loadouts'
   return (
@@ -19,7 +19,6 @@ export function CompactLoadoutToggle({ compact, setCompact }: { compact: boolean
             aria-pressed={compact}
             className={compact ? 'text-parchment' : undefined}
             onClick={() => {
-              setCompact(!compact)
               keepCompactLoadout(!compact)
               posthog.capture('roster_loadout_compact_changed', { compact: !compact, from: 'loadout' })
             }}

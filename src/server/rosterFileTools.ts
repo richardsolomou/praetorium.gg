@@ -25,6 +25,7 @@ async function importReview(imported: Imported) {
     builtByDatasheet: imported.unplaced,
     ...(imported.format === 'listforge-simple' ? { loadoutNote: LISTFORGE_SIMPLE_LOADOUT_NOTICE } : {}),
     olderData: 'olderData' in imported ? (imported.olderData ?? null) : null,
+    olderPoints: 'olderPoints' in imported ? (imported.olderPoints ?? null) : null,
   }
 }
 
