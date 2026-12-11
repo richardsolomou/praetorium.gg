@@ -92,6 +92,7 @@ import { useRosterPages } from './rosterPages'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
 import { countLabel } from '../../text'
+import { useLoadNear } from '../../components/LoadMore'
 import { LIBRARY_FACETS, type RosterLibrarySearch, UNTAGGED } from './rosterSearch'
 
 const UPDATE_GROUPS = ungrouped([
@@ -338,6 +339,7 @@ export function RosterLibraryPage({
     Boolean(me && savedResult.isSuccess),
   )
   const pageResults = pages.results
+  const pricingFailed = pageResults.some((result) => result.isError) || guestRow.failed
   // Before hydration the rows are held back, so an empty page must not count as every visible row priced.
   if (!rowsSettled && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
   const pageById = guest
@@ -730,7 +732,7 @@ export function RosterLibraryPage({
                       {groups.map(renderCard)}
                     </rosterMenus.List>
                   )}
-                  {pageResults.some((result) => result.isError) || guestRow.failed ? (
+                  {pricingFailed ? (
                     <Button
                       variant="outline"
                       onClick={() => {
@@ -741,14 +743,12 @@ export function RosterLibraryPage({
                       Retry roster points and legality
                     </Button>
                   ) : null}
-                  {more ? (
-                    <Button
-                      variant="outline"
-                      disabled={pageResults.some((result) => !result.isSuccess)}
-                      onClick={() => setPage({ key: pageKey, visibleCount: visibleCount + ROSTER_LIBRARY_BATCH_SIZE })}
-                    >
-                      Show more rosters
-                    </Button>
+                  {/* Every list is already loaded; the next ones join once the shown rows are priced, so pricing stays one batch at a time. */}
+                  {more && !pricingFailed ? (
+                    <MoreRosters
+                      loading={pageResults.some((result) => result.isPending)}
+                      onLoad={() => setPage({ key: pageKey, visibleCount: visibleCount + ROSTER_LIBRARY_BATCH_SIZE })}
+                    />
                   ) : null}
                 </>
               ) : saved.length ? (
@@ -949,6 +949,18 @@ export function RosterLibraryPage({
       <RosterExportDialog exported={actions.exportText} onClose={actions.clearExport} />
       <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.clearExchange} />
     </main>
+  )
+}
+
+/** The rosters still to show, as rows the library adds once they come within reach of the screen. */
+function MoreRosters({ loading, onLoad }: { loading: boolean; onLoad: () => void }) {
+  const [rows, setRows] = useState<HTMLDivElement | null>(null)
+  useLoadNear(rows, loading, onLoad)
+  return (
+    <div ref={setRows} aria-busy={loading} className="divide-y divide-edge border-y border-edge">
+      <output className="sr-only">{loading ? 'Loading more rosters…' : 'More rosters to show'}</output>
+      <RosterLibrarySkeleton rows={3} />
+    </div>
   )
 }
 
