@@ -610,6 +610,8 @@ describe('a datasheet capped by the battle size', () => {
           points: [],
           definitions: {
             faction: { host: record('Host', {}) },
+            // VS Data places a book only where its faction files a Detachment.
+            detachment: { 'host.guard': record('Guard', { faction: 'host' }) },
             unit: { 'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], perRoster }) },
             model: { 'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }) },
           },
