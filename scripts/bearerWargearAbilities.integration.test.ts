@@ -64,4 +64,39 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
     const loom = choice.options.find((option) => option.name === 'Shadowloom')!.id
     expect(stealthy((looms) => ({ entryId, models: 3, spreads: { [choice.key]: { [loom]: looms } } }))).toEqual(everyModel)
   })
+
+  // A keyword the wargear gives its bearer is the unit's from any model, as a unit has every keyword any model has: an
+  // assault launcher gives its bearer EXPLOSIVES.
+  const explosive = (pick: Omit<RosterPick, 'entryId'>) => {
+    const bookId = [...loaded.index.catalogues.values()].find(
+      (catalogue) => catalogue.name === 'Imperium - Adeptus Astartes - Dark Angels',
+    )!.id
+    const unitId = pickerUnitsFor(loaded, rules, bookId, '').find((unit) => unit.name.startsWith('Centurion Assault Squad'))!.id
+    return rosterCombatants(loaded, rules, {
+      catalogueId: bookId,
+      detachmentIds: [loaded.detachments.get(bookId)!.options[0]!.id],
+      picks: [{ entryId: unitId, ...pick }],
+      pickIndices: [0],
+      inactivePicks: [],
+    })[0]!.selected.abilities.some((ability) => ability.name === 'Explosives')
+  }
+
+  it('gives the unit a keyword from one bearer of three, on a VS pick', { timeout: 60_000 }, () => {
+    const vs = {
+      models: {
+        'space-marines.centurion-assault-squad.assault-centurion': 2,
+        'space-marines.centurion-assault-squad.assault-centurion-sergeant': 1,
+      },
+      options: {
+        'space-marines.centurion-assault-squad.assault-centurion-centurion-bolters': {
+          'space-marines.centurion-assault-squad.centurion-assault-launcher': 1,
+        },
+      },
+    }
+    expect(explosive({ vs })).toBe(true)
+  })
+
+  it('gives the unit a keyword from its bearers, on a catalogue pick', { timeout: 60_000 }, () => {
+    expect(explosive({})).toBe(true)
+  })
 })
