@@ -482,7 +482,7 @@ describe('global datasheet search', () => {
   })
 
   it('uses faction rules rather than the imported catalogue to place detachments', async () => {
-    const shelf = shelfOf(
+    const catalogue = shelfOf(
       {
         name: 'Space Marines',
         selectionEntries: [{ id: 'marine', name: 'Space Marine', type: 'unit', costs: points(20) }],
@@ -496,7 +496,12 @@ describe('global datasheet search', () => {
                 id: 'detachment-choices',
                 name: 'Detachment',
                 selectionEntries: [
-                  { id: 'black-spear', name: 'Black Spear Task Force', type: 'upgrade' },
+                  {
+                    id: 'black-spear',
+                    name: 'Black Spear Task Force',
+                    type: 'upgrade',
+                    rules: [{ id: 'masterful', name: 'Masterful Tactics', description: 'Printed words.' }],
+                  },
                   { id: 'first-company', name: '1st Company Task Force', type: 'upgrade' },
                 ],
               },
@@ -515,34 +520,6 @@ describe('global datasheet search', () => {
         catalogueLinks: [{ targetId: 'cat', importRootEntries: true }],
       },
     )
-    // VS Data's record names the Detachment's one rule, which the catalogue prints no rule for.
-    const vsRoster = vsRosterData(
-      {
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: {
-          faction: { deathwatch: record('Deathwatch') },
-          detachment: {
-            'deathwatch.black-spear': record('Black Spear Task Force', {
-              faction: 'deathwatch',
-              rules: ['deathwatch.black-spear.masterful-tactics'],
-            }),
-          },
-        },
-      },
-      { books: {}, detachments: { 'black-spear': 'deathwatch.black-spear' }, units: {}, enhancements: {} },
-      null,
-      () => undefined,
-    )
-    const catalogue: LoadedCatalogue = {
-      ...shelf,
-      vsRoster: {
-        ...vsRoster,
-        abilities: { records: { byId: {}, bySheet: {} }, names: { 'deathwatch.black-spear.masterful-tactics': 'Masterful Tactics' } },
-      },
-    }
     const rules = {
       factionKeys: new Map([
         ['space-marines', 'space-marines'],
@@ -629,6 +606,8 @@ describe('global datasheet search', () => {
           'Each time a model is destroyed, that model can fight before it is removed.',
         ),
       },
+      // The record of the rule the catalogue prints, by its BSData id.
+      aliases: { masterful: 'deathwatch.black-spear.masterful-tactics' },
     })
 
     for (const query of ['superior creation', 'unyielding sentinels', 'veteran training']) {
