@@ -23,14 +23,23 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
-  /** A unit led by a character, both in the first Detachment of the book printing both, each as VS Data first fields it. */
-  const led = (book: RegExp, unit: string, leader: string, { leaderAsCatalogue = false, unitAsCatalogue = false } = {}) => {
+  /**
+   * A unit led by a character, both in the book printing both, in its Detachment of this name or else its first, each as
+   * VS Data first fields it.
+   */
+  const led = (
+    book: RegExp,
+    unit: string,
+    leader: string,
+    { leaderAsCatalogue = false, unitAsCatalogue = false, detachment = '' } = {},
+  ) => {
     const entryOf = (catalogueId: string, name: string) =>
       [...loaded.index.datasheets.get(catalogueId)!].find((entryId) => loaded.index.definitions.get(entryId)?.name === name)
     const catalogueId = [...loaded.index.datasheets.keys()].find(
       (id) => book.test(loaded.index.catalogues.get(id)?.name ?? '') && entryOf(id, unit) && entryOf(id, leader),
     )!
-    const list = { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
+    const options = loaded.detachments.get(catalogueId)!.options
+    const list = { catalogueId, detachmentIds: [(options.find((option) => option.name === detachment) ?? options[0]!).id] }
     const pick = (name: string, vs: boolean): RosterPick => {
       const entryId = entryOf(catalogueId, name)!
       return vs ? { entryId, vs: vsFirstPickOf(loaded, list, entryId)! } : { entryId }
@@ -144,5 +153,20 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
       defending(true),
       defending(false),
     ]).toEqual(['4+', '4+', true, false])
+  })
+
+  it.each([
+    ['catalogue', { unitAsCatalogue: true, leaderAsCatalogue: true }],
+    ['VS', {}],
+  ])('gives the chip of an ability a %s pair’s own rule grants the text of the record its grant names', (_, as) => {
+    // Mortal Sorcery (Aura), printed on the Exalted Sorcerer and the Rubric Marines alike, grants the led unit Mortal Sorcery.
+    const sorcerer = led(/Thousand Sons/, 'Rubric Marines', 'Exalted Sorcerer', { ...as, detachment: 'Changehost of Deceit' })
+    const chip = datasheetIn(
+      loaded,
+      sorcerer.catalogueId,
+      sorcerer.picks[0]!.entryId,
+      rosterDatasheetContext(loaded, { ...sorcerer, pickIndex: 0 }),
+    )?.abilities.find((ability) => ability.id.startsWith('granted:') && ability.name === 'Mortal Sorcery')
+    expect(chip && (chip.grantRecord ?? chip.grantStatedIn)).toBe('thousand-sons.changehost-of-deceit.mortal-sorcery-aura')
   })
 })
