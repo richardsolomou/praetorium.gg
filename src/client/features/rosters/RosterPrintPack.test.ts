@@ -132,3 +132,49 @@ it('enables printing only with every datasheet ability the pack shows read from 
     printed: ['First rule.', 'Second rule.'].filter((text) => shown.includes(text)),
   }).toEqual({ printable: true, loading: false, printed: ['First rule.', 'Second rule.'] })
 })
+
+it('prints an army rule the catalogue words by its VS Data record, as the faction page shows it', () => {
+  // Its words name a file that holds no record for them, so only the record the rule is finds its summary.
+  const description = textToken({ file: 'aaaaaaaa', transform: 'prose', hash: '3333333333333333' })
+  const input = {
+    name: 'List',
+    url: null,
+    draft: false,
+    catalogueId: 'cat',
+    detachmentIds: [],
+    limit: 1000,
+    pointsBudget: null,
+    picks: [],
+    price: {
+      revision: 'revision',
+      points: 0,
+      detachments: [],
+      errors: [],
+      unhandled: [],
+      units: [],
+    } as unknown as RosterPrintInput['price'],
+    waivedRules: [],
+    optionalRules: [],
+    borrowedDetachmentId: null,
+  } satisfies RosterPrintInput
+  const pack = {
+    faction: { displayName: 'Army', armyRules: [{ name: 'Waaagh!', description, vsDataId: 'orks.waaagh' }], detachments: [] },
+    detachments: [],
+    cards: { core: [], stratagems: [], written: [], keywordRules: [] },
+    groups: [],
+  }
+  const client = new QueryClient()
+  client.setQueryData(['roster-print-pack', input], pack)
+  client.setQueryData(ruleAbilitySummariesQuery().queryKey, {})
+  client.setQueryData(ruleCoreSummaryQuery('core-rule:waaagh').queryKey, null)
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {},
+    abilities: { 'orks.waaagh': summaryOf('Record rule.') },
+    aliases: {},
+  } satisfies VsDataUnits)
+  client.setQueryData(ruleSummariesQuery('aaaaaaaa').queryKey, { records: {}, texts: {}, entries: {} } satisfies RuleSummaries)
+  const shown = renderToStaticMarkup(
+    createElement(QueryClientProvider, { client }, createElement(RosterPrintPack, { input, onClose: () => {} })),
+  )
+  expect(shown).toContain('Record rule.')
+})

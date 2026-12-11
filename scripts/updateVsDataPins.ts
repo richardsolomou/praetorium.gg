@@ -53,7 +53,7 @@ const update = (pin: Pin) => {
       null,
     )
   if (!latest || !newer(version(latest.tag_name), version(pin.release))) return
-  // An asset is named after its release's version, as `vs-data-mfm-1-6-rule-summaries-v0.17.6.tar`.
+  // An asset is named after its release's version, as `vs-data-mfm-1-7-rule-summaries-v0.1.0.tar`.
   const assetName = pin.asset.replace(/-v\d+\.\d+\.\d+\.tar$/, `-v${latest.tag_name.slice(prefix.length)}.tar`)
   const digest = latest.assets.find((asset) => asset.name === assetName)?.digest
   if (!digest?.startsWith('sha256:')) throw new Error(`${latest.tag_name} has no digest for ${assetName}`)

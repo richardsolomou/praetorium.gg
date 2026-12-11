@@ -663,18 +663,21 @@ describe('canonical catalogue', () => {
     }
   })
 
-  it.each([3, 12, 13, 14, 15, 66])('keeps compiler %s artifacts readable for audits while serving recompiles them', (compilerVersion) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
-    try {
-      const file = path.join(root, 'canonical', 'catalogue.json')
-      fs.mkdirSync(path.dirname(file))
-      fs.writeFileSync(file, JSON.stringify({ ...compileCanonicalCatalogue(catalogue(), revisions), compilerVersion }))
-      expect(readCanonicalCatalogue(file).compilerVersion).toBe(compilerVersion)
-      expect(loadCanonicalCatalogue(root)).toBeNull()
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
-  })
+  it.each([3, 12, 13, 14, 15, 66, 68])(
+    'keeps compiler %s artifacts readable for audits while serving recompiles them',
+    (compilerVersion) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
+      try {
+        const file = path.join(root, 'canonical', 'catalogue.json')
+        fs.mkdirSync(path.dirname(file))
+        fs.writeFileSync(file, JSON.stringify({ ...compileCanonicalCatalogue(catalogue(), revisions), compilerVersion }))
+        expect(readCanonicalCatalogue(file).compilerVersion).toBe(compilerVersion)
+        expect(loadCanonicalCatalogue(root)).toBeNull()
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true })
+      }
+    },
+  )
 
   it('keeps the VS Data unit a datasheet is, and the VS Data ability of each ability, through the packaged copy', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-vs-ids-'))

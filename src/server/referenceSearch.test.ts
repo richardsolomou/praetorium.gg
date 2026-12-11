@@ -355,6 +355,7 @@ describe("a record found by its ability's VS Data summary", () => {
       aliases: {},
     }),
     summariesByKey: () => ({}),
+    recordsIn: () => null,
     abilities: () => ({}),
     coreRules: () => ({}),
     summariesIn: () => ({ records: {}, texts: {}, entries: {} }),

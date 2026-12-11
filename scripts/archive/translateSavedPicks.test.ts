@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { SAVED_PICKS_RUN } from './lib/savedPicksRun'
+import { SAVED_PICKS_RUN } from '../lib/savedPicksRun'
 
 const directory = path.resolve(process.env.CATALOGUE_DIR ?? 'catalogue-data')
 const spaceMarines = 'e0af-67df-9d63-8fb7'

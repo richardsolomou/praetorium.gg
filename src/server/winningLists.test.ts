@@ -53,7 +53,7 @@ const list = (
 
 it("counts a faction's lists across rules versions and leaves other factions out", () => {
   const lists = [
-    list('a', 'mfm-1-6~470a-6daa-9014-12df', ['sammael', 'outriders']),
+    list('a', 'mfm-1-7~470a-6daa-9014-12df', ['sammael', 'outriders']),
     list('b', '470a-6daa-9014-12df', ['outriders']),
     list('c', 'a55f-b7b3-6c65-a05f', ['outriders']),
   ]
@@ -81,7 +81,7 @@ it('pages through tenth-place lists in Discover without including them in the to
   const lists = [winner, tenth, tinyEvent]
   const filter = tournamentDiscoverySchema.parse({ before: { date: '2026-11-07', placing: 10, id: 'before' } })
 
-  expect(tournamentDiscoveryPage(lists, [], filter).lists.map(({ id }) => id)).toEqual(['tenth'])
+  expect(tournamentDiscoveryPage(lists, new Map(), filter).lists.map(({ id }) => id)).toEqual(['tenth'])
   expect(unitCounts(lists, faction)).toEqual({ lists: 1, units: { outriders: 1 } })
 })
 
@@ -216,8 +216,8 @@ it('filters tournament lists before paging and keeps equally dated results past 
     ),
   ]
   const filter = { unit: { in: ['outriders'], out: [] } }
-  const first = tournamentDiscoveryPage(lists, [], { ...filter, before: null })
-  const second = tournamentDiscoveryPage(lists, [], { ...filter, before: first.nextCursor })
+  const first = tournamentDiscoveryPage(lists, new Map(), { ...filter, before: null })
+  const second = tournamentDiscoveryPage(lists, new Map(), { ...filter, before: first.nextCursor })
   expect([first.lists.length, second.lists.map(({ id }) => id), second.nextCursor]).toEqual([
     ROSTER_DISCOVERY_PAGE_SIZE,
     [`match-${ROSTER_DISCOVERY_PAGE_SIZE}`],
@@ -227,7 +227,7 @@ it('filters tournament lists before paging and keeps equally dated results past 
 
 it("keeps a faction family's lists that took the detachment at the battle size", () => {
   const lists = [
-    list('a', 'mfm-1-6~470a-6daa-9014-12df', [], { detachmentIds: ['gladius'] }),
+    list('a', 'mfm-1-7~470a-6daa-9014-12df', [], { detachmentIds: ['gladius'] }),
     list('b', '470a-6daa-9014-12df', [], { detachmentIds: ['ironstorm'] }),
     list('c', '470a-6daa-9014-12df', [], { detachmentIds: ['gladius'], limit: 1000 }),
     list('d', 'a55f-b7b3-6c65-a05f', [], { detachmentIds: ['gladius'] }),
@@ -457,7 +457,7 @@ it('serves verdicts imported under BSData on a catalogue read from VS Data alone
     blackTemplars: store.unitCounts(blackTemplars.book),
     discovered: tournamentDiscoveryPage(
       served,
-      [],
+      new Map(),
       tournamentDiscoverySchema.parse({ faction: { in: [ultramarines.book] }, unit: { in: [ultramarines.calgar] }, q: 'Marneus Calgar' }),
     ).lists.map(({ id }) => id),
   }).toEqual({

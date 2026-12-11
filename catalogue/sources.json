@@ -103,12 +103,6 @@
     "attribution": "Rules summaries from VS Data",
     "description": "Original plain-language summaries of the rules of each rules version, each citing the official sources it was checked against.",
     "revision": "325f6ff16e8b6a6ad142b2a0b4ceec8e8c2ce74bd6992687b57852310c65ca82",
-    "earlier": [
-      {
-        "release": "rules-mfm-1-6-v0.18.40",
-        "asset": "vs-data-mfm-1-6-rule-summaries-v0.18.40.tar",
-        "revision": "182b7f47731e3e56bf250f8b371c2888075ce77d2c6622ca1a8cc464dc227e26"
-      }
-    ]
+    "earlier": []
   }
 }

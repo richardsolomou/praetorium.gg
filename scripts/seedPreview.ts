@@ -306,7 +306,9 @@ const PREVIEW_ROSTERS: readonly PreviewRoster[] = [
  * leave them out: loading every faction's catalogue for them stalls the shared test server.
  */
 const PREVIEW_TOURNAMENT_ROSTERS: readonly PreviewRoster[] =
-  process.env.LOCAL_TEST_MODE === 'true' ? [] : (tournamentLists as readonly PreviewRoster[])
+  // Through `unknown`: TypeScript gives each pick's `vs.models` the other picks' model keys as `undefined`, which a
+  // `Record<string, number>` refuses.
+  process.env.LOCAL_TEST_MODE === 'true' ? [] : (tournamentLists as unknown as readonly PreviewRoster[])
 
 const PREVIEW_ALLY_ROSTERS: readonly PreviewRoster[] = [
   rosterCopy(PREVIEW_PLAYER_ROSTERS[3]!, 'preview-ally-death-guard'),
@@ -535,7 +537,7 @@ async function previewCatalogue() {
     () => base.catalogue,
     () => base.rules,
   )
-  // A list of a rules version other than the base, as a chapter's in MFM 1.6, reads that version's catalogue and rules.
+  // A list reads its rules version's catalogue and rules, whether it names the base by its bare or its qualified book ID.
   return (catalogueId: string) => {
     const catalogue = editions.catalogueFor(catalogueId)
     const rules = editions.rulesFor(catalogueId)

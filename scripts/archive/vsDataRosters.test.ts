@@ -4,8 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { vsDataConstructionSchema, vsDataDefinitions, type VsDataDefinitions } from '../../src/core/vsDataConstruction'
 import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../src/shared/pricing'
-import { loadSnapshot } from './catalogueSnapshotLoad'
-import { legacyIds, vsRosterOf } from './vsDataRosters'
+import { loadSnapshot } from '../lib/catalogueSnapshotLoad'
+import { legacyIds, vsRosterOf } from '../lib/vsDataRosters'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const spaceMarines = 'e0af-67df-9d63-8fb7'
@@ -20,7 +20,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved ro
 
   beforeAll(() => {
     ;({ catalogue: loaded, rules } = loadSnapshot(directory))
-    const file = path.join(directory, 'summaries', 'mfm-1-6.construction.json')
+    const file = path.join(directory, 'summaries', 'mfm-1-7.construction.json')
     definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))))
   })
 
