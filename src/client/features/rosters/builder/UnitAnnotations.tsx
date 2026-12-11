@@ -29,14 +29,18 @@ export function UnitAnnotations({ nickname, note, onChange }: Props) {
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  aria-label="Custom name and note"
-                  className={filled ? 'text-parchment' : undefined}
+                  aria-label={filled ? 'Custom name and note, filled in' : 'Custom name and note'}
+                  className={`relative ${filled ? 'text-parchment' : ''}`}
                 />
               }
             />
           }
         >
           <NotebookPen aria-hidden />
+          {/* A dot says where to find the name or note again, since the fields stay folded away. */}
+          {filled ? (
+            <span aria-hidden className="absolute -top-0.5 -right-0.5 box-content size-2 rounded-full border-2 border-void bg-parchment" />
+          ) : null}
         </TooltipTrigger>
         <TooltipContent role="tooltip" side="bottom">
           Custom name and note
