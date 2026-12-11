@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.323.3 (2026-12-11)
+
+### Patch Changes
+
+- bacda40: [battles] Choosing a roster for a battle right after you edit it brings the edited army, instead of the army from before the edit.
+
 ## 0.323.2 (2026-12-11)
 
 ### Patch Changes

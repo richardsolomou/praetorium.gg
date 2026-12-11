@@ -176,6 +176,43 @@ it('freezes no alerts on a device that never read them', async () => {
   expect(mocks.queue.mock.calls[0]?.[1].command.roster.reminders).toEqual([])
 })
 
+/**
+ * A list edit queued on this device, and the service that fields a list as it holds it: a sync that lands hands the
+ * service the edit, and one it turns back leaves the edit on the device for review.
+ */
+function editedList(sync: 'lands' | 'fails' | 'turned back') {
+  vi.stubGlobal('navigator', { onLine: true })
+  const service = { units: 0 }
+  let edit: { resource: string; status: string } | undefined = { resource: 'roster:roster', status: 'pending' }
+  mocks.operations.mockImplementation(() => (edit ? [edit] : []))
+  mocks.changes.mockImplementation(async (resource: string) => resource === edit?.resource && edit.status === 'pending')
+  mocks.sync.mockImplementation(async () => {
+    if (sync === 'lands') {
+      edit = undefined
+      service.units = 1
+    }
+    if (sync === 'turned back') edit = { resource: 'roster:roster', status: 'conflict' }
+  })
+  mocks.submit.mockImplementation(async () => {
+    const screen = { kind: 'battle', view: { viewerId: 'alice', seq: 1, fielded: { units: service.units } } }
+    return { result: { outcome: 'appended', seq: 1 }, screen, workspace: { ...workspace, serverSeq: 1 } }
+  })
+}
+
+it('fields a list’s edit still on the device when attaching it online, not the service’s older copy', async () => {
+  editedList('lands')
+  const answer = await attach()
+  expect(answer.screen).toMatchObject({ view: { fielded: { units: 1 } } })
+})
+
+it.each([
+  ['cannot sync on a device without the rules to field it', 'fails', 'Your latest changes to this roster have not synced yet.'],
+  ['the service turned back', 'turned back', 'Review this roster’s sync conflict before bringing it to a battle.'],
+] as const)('refuses to attach a list whose edit %s', async (_case, sync, refusal) => {
+  editedList(sync)
+  await expect(attach()).rejects.toThrow(refusal)
+})
+
 it('refuses an over-points roster offline before saving a battle command', async () => {
   prepare(1_001)
   await expect(attach()).rejects.toThrow('roster has 1001 points, over its 1000-point limit')
