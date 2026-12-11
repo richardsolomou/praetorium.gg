@@ -295,7 +295,7 @@ const RULED: {
   },
   {
     check: 'warlord',
-    units: new Set(['Company Heroes', 'Rein and Raus', 'Ravenwing Command Squad']),
+    units: new Set(['Rein and Raus', 'Ravenwing Command Squad']),
     detail: /VS Data offers it/,
     why: 'neither the app nor the Legends sheet bars it from the Warlord role',
   },
@@ -424,24 +424,13 @@ const RULED: {
   },
   {
     check: 'sizes',
-    units: new Set([
-      'Chaos Spawn',
-      'Canis Rex',
-      'Webway Gate',
-      'Wall of Martyrs Defence Line',
-      'Accursed Cultists',
-      'Shadow Spectres',
-      'Neurogaunts',
-      'Beast Snagga Boyz',
-      'Squighog Boyz',
-    ]),
+    units: new Set(['Chaos Spawn', 'Canis Rex', 'Webway Gate', 'Wall of Martyrs Defence Line', 'Shadow Spectres', 'Neurogaunts']),
     detail: /.*/,
     why: 'VS Data takes the unit composition the app or the PDF prints',
   },
   {
     check: 'wargear',
     units: new Set([
-      'Captain in Gravis Armour',
       'Azrael',
       'Commissar Graves',
       'Hemlock Wraithfighter',
@@ -456,12 +445,8 @@ const RULED: {
       'Soul Grinder',
       'Canis Rex',
       'The Twin Lance',
-      'Daemonifuge',
       'Lady Malys',
-      'Goliath Truck',
-      'Hybrid Metamorphs',
       'Tesseract Vault',
-      'Dimachaeron',
     ]),
     detail: /.*/,
     why: 'the app prints this wargear one-sided, or spells it as VS Data does',
@@ -499,7 +484,6 @@ const RULED: {
       'imperial-knights.armiger-moirax',
       'chaos-knights.war-dog-moirax',
       'tau-empire.taunar-supremacy-armour',
-      'adepta-sororitas.sisters-novitiate-squad',
       'aeldari.dire-avengers',
     ]),
     // A weapon scoring nothing is the simulator missing its profile, not a loadout, so that stays a difference.
@@ -568,9 +552,13 @@ const RULED: {
   },
   {
     check: 'simulator',
-    units: /^(deathwatch\.deathwatch-terminator-squad|space-wolves\.wolf-scouts)$/,
-    detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
+    ...reviewed({
+      'space-wolves.wolf-scouts': [
+        'BSData ranged 7.08, melee 6.95, VS Data ranged 3.70, melee 3.67 against Intercessors',
+        'BSData ranged 2.96, melee 1.61, VS Data ranged 1.48, melee 0.84 against a Land Raider',
+      ],
+    }),
+    why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, six Wolf Scouts where BSData fields twelve',
   },
   {
     check: 'datasheet',
