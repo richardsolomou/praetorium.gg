@@ -102,7 +102,8 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
       // (`rosterCombatRules`), so a pick for the army reads there.
       const recorded = record?.rules.find(sameRule)
       const armySwitch = recorded && armyWideSwitch(recorded.name, vsFacts?.combat) ? { name: recorded.name } : undefined
-      return { ...rule, ...(reminder ? { reminder } : {}), ...(armySwitch ? { armySwitch } : {}) }
+      const named = armySwitch ? { ...rule, armySwitch } : rule
+      return reminder ? { ...named, reminder } : named
     }),
     enhancements,
     upgrades,
