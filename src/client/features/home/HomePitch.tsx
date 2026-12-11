@@ -5,6 +5,7 @@ import {
   ClipboardCheck,
   ClipboardPaste,
   Code,
+  Coffee,
   Crosshair,
   Heart,
   RefreshCw,
@@ -15,7 +16,7 @@ import {
   WandSparkles,
 } from 'lucide-react'
 import { buttonClass } from '../../components/buttonClass'
-import { SOURCE, SPONSOR } from '../../projectLinks'
+import { KOFI, SOURCE, SPONSOR } from '../../projectLinks'
 
 const COLUMNS = [
   {
@@ -120,6 +121,10 @@ export function HomeIncluded() {
             target="_blank"
           >
             sponsor it on GitHub
+          </a>{' '}
+          or{' '}
+          <a href={KOFI} className="text-info underline underline-offset-4 hover:text-parchment" rel="noreferrer noopener" target="_blank">
+            donate on Ko-fi
           </a>
           . Sponsors get a badge, not extra features.
         </p>
@@ -162,6 +167,9 @@ export function HomeClosing() {
           </a>
           <a href={SPONSOR} className={buttonClass({ variant: 'outline', size: 'lg' })} rel="noreferrer noopener" target="_blank">
             <Heart /> Sponsor
+          </a>
+          <a href={KOFI} className={buttonClass({ variant: 'outline', size: 'lg' })} rel="noreferrer noopener" target="_blank">
+            <Coffee /> Donate
           </a>
         </div>
       </div>
