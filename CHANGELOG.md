@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.3 (2026-12-11)
+
+### Patch Changes
+
+- 46bb7d3: [battles] The help now says which parts of a battle on a retired rules version still show it as played and which use the current rules.
+
 ## 0.324.2 (2026-12-11)
 
 ### Patch Changes
