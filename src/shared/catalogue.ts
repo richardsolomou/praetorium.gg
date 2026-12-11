@@ -1684,6 +1684,25 @@ type DetachmentGrantHolder = {
 }
 type DetachmentGrantCompanion = { keywords: readonly string[]; names: readonly string[]; host: boolean }
 
+const factionAbilitiesCache = new WeakMap<object, ReadonlySet<string>>()
+/**
+ * The VS Data abilities a datasheet holds as faction abilities: the shared rules VS Data gives units of their own, as
+ * Strategic Commander (`vsReleasedAbilities`), and each faction's army rules, as Battle Focus.
+ */
+function vsFactionAbilities(loaded: LoadedCatalogue): ReadonlySet<string> {
+  const roster = loaded.vsRoster
+  if (!roster) return new Set()
+  return remember(
+    factionAbilitiesCache,
+    roster,
+    () =>
+      new Set([
+        ...Object.values(roster.abilities?.unitRules ?? {}).flat(),
+        ...(vsDefinitionsOf(loaded)?.all('faction') ?? []).flatMap((faction) => faction.data.armyRules ?? []),
+      ]),
+  )
+}
+
 /**
  * The abilities the rules of the Detachments a list buys give a unit by VS Data's `grants`, as Heralds of the Throne's
  * Fights First reaches ADEPTUS CUSTODES units: a unit's grant reaches the units holding the keywords it names, any unit
@@ -1787,14 +1806,16 @@ function abilitiesFromDetachments(
     // One rule can give abilities of one name to the whole unit and to some models, or under a condition, each its own
     // chip, so the ID holds the name, models and condition whole, parentheticals included, as they are told apart.
     const scope = JSON.stringify([name, models ?? '', stated])
+    // The ability's own record, where every rule giving it links the same one, so its holder's CP gain and its chip read it.
+    const record = records.size === 1 ? [...records][0] : undefined
     return {
       id: ['granted', ...[...ids].toSorted().map(vsAbilityId), abilityKey(name), scope].join(':'),
       name: stated && !name.endsWith('*') ? `${name}*` : name,
       source: rules.join(', '),
       description: null,
       kind: 'core' as const,
-      // The ability's own record, where every rule giving it links the same one, so its holder's CP gain reads it.
-      ...(records.size === 1 && [...records][0] ? { grantRecord: [...records][0] } : {}),
+      ...(record ? { grantRecord: record } : {}),
+      ...(record && vsFactionAbilities(loaded).has(record) ? { factionAbility: true as const } : {}),
       ...(models ? { models } : {}),
       ...(stated ? { condition: stated } : {}),
     }

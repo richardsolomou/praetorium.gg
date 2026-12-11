@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.324.1 (2026-12-11)
+
+### Patch Changes
+
+- 288db6c: [app] Your roster library now shows more rosters as you scroll, instead of a Show more rosters button.
+
+## 0.324.0 (2026-12-11)
+
+### Minor Changes
+
+- 1145083: [rosters] Your collection under a roster now shows a bar of painted, to paint, to build and short models without opening, lists only the datasheets that still need something, and adds everything the list is short to your wishlist in one tap.
+
+## 0.323.12 (2026-12-11)
+
+### Patch Changes
+
+- 8037e90: [rosters] An ability a Detachment gives a unit, such as Strategic Commander on a Nekrosor Ammentar in the Cursed Legion, now shows its rule when you hover it, and a faction ability given this way sits with the unit's other faction abilities.
+
 ## 0.323.11 (2026-12-11)
 
 ### Patch Changes
