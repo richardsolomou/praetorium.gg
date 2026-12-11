@@ -200,7 +200,7 @@ it('reads the option a saved key sits beneath as the unit is built, where the pi
     legacyOptionSelections(sternguard, { choices: swap, spreads: { [squad]: { [veteran]: 3 } } }, squadFirstHeld, builtSquad)?.selections,
   ).toEqual(pyrecannon)
   expect(legacyOptionSelections(sternguard, { choices: swap }, squadFirstHeld, builtSquad)?.selections).toEqual(pyrecannon)
-  // A group saved as one choice already reads the option once.
+  // A group saved as one choice reads the option at the count the unit is built with.
   expect(legacyOptionSelections(sternguard, { choices: { ...swap, [squad]: heavy } }, squadFirstHeld, builtSquad)?.selections).toEqual(
     pyrecannon,
   )
