@@ -11,6 +11,8 @@ type AbilityGrant = {
   option?: string
   /** The granted ability's VS Data record ID, where VS Data links the grant to one record. */
   record?: string
+  /** The VS Data record whose summary states the ability, where it has no record of its own: for its text alone. */
+  statedIn?: string
   /** A keyword the rule grants rather than an ability, which a unit has where any of its models has it. */
   keyword?: true
 }
@@ -41,7 +43,7 @@ export function parseAbilityGrants(
     written: string,
     recipient: Exclude<AbilityGrant['recipient'], 'models'>,
     explicitDeployment = false,
-    limits: Pick<AbilityGrant, 'condition' | 'conditional' | 'option' | 'record' | 'keyword'> = {},
+    limits: Pick<AbilityGrant, 'condition' | 'conditional' | 'option' | 'record' | 'statedIn' | 'keyword'> = {},
   ): AbilityGrant[] => {
     // An invulnerable save is a characteristic the save collectors read, never a named ability.
     if (/\binvulnerable save\b/iu.test(written)) return []
@@ -89,6 +91,7 @@ export function parseAbilityGrants(
         ...(written.conditional ? { conditional: written.conditional } : {}),
         ...(written.option ? { option: written.option } : {}),
         ...(written.record ? { record: written.record } : {}),
+        ...(written.statedIn ? { statedIn: written.statedIn } : {}),
         ...(written.keyword ? { keyword: written.keyword } : {}),
       })
     }),
