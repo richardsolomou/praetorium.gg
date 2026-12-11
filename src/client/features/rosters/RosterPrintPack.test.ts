@@ -158,7 +158,7 @@ it('prints an army rule the catalogue words by its VS Data record, as the factio
     borrowedDetachmentId: null,
   } satisfies RosterPrintInput
   const pack = {
-    faction: { displayName: 'Army', armyRules: [{ name: 'Waaagh!', description, vsDataId: 'army.waaagh' }], detachments: [] },
+    faction: { displayName: 'Army', armyRules: [{ name: 'Waaagh!', description, vsDataId: 'orks.waaagh' }], detachments: [] },
     detachments: [],
     cards: { core: [], stratagems: [], written: [], keywordRules: [] },
     groups: [],
@@ -169,7 +169,7 @@ it('prints an army rule the catalogue words by its VS Data record, as the factio
   client.setQueryData(ruleCoreSummaryQuery('core-rule:waaagh').queryKey, null)
   client.setQueryData(ruleUnitsQuery(null).queryKey, {
     units: {},
-    abilities: { 'army.waaagh': summaryOf('Record rule.') },
+    abilities: { 'orks.waaagh': summaryOf('Record rule.') },
     aliases: {},
   } satisfies VsDataUnits)
   client.setQueryData(ruleSummariesQuery('aaaaaaaa').queryKey, { records: {}, texts: {}, entries: {} } satisfies RuleSummaries)
