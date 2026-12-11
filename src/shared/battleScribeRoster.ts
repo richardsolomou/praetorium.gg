@@ -75,6 +75,7 @@ export function battleScribeRosterFile(
         name: ability.name,
         ...(vsDataId ? { vsDataId } : {}),
         ...(record ? { record } : {}),
+        ...(ability.condition ? { condition: ability.condition } : {}),
       })
     }
   }

@@ -56,7 +56,7 @@ import { datacardOf } from './datasheetJoin'
 import { mergeDetachmentRules } from './catalogueDescriptions'
 import { definitionTokens, displayRuleName, isConditionalModifier, modifiedProfileField } from './catalogueDisplay'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
-import { deploymentAbilities, parseAbilityGrants, parsedAbilityGrants } from './catalogueAbilityGrants'
+import { deploymentAbilities, heldPerModel, onBearers, parseAbilityGrants, parsedAbilityGrants } from './catalogueAbilityGrants'
 import { deploymentRules } from './rosterDeployment'
 import {
   abilityGrantsIn,
@@ -81,12 +81,14 @@ import { inBook } from './vsDataPoints'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import {
+  type BearerShare,
+  borneByEveryModel,
   keywordsOf as vsKeywordsOf,
   modelCounts as vsModelCounts,
   type VsRoster,
   type VsRosterUnit,
   vsAbilityBearers,
-  vsBorneByEveryModel,
+  vsAbilityShare,
   vsCarriedAbilities,
   vsHeldAbilities,
   vsLinkedAbilities,
@@ -389,29 +391,33 @@ export function vsEnhancementGrantsOf(loaded: LoadedCatalogue, picked: VsRosterU
  * What the wargear a VS pick carries gives its own unit outright by VS Data's facts, as a Marker Drone's Markerlight, which
  * its catalogue tree holds no profile for, and which pricing reads for its deployment abilities, as a Crucible
  * Craftworld Warleader's Cameleoline Cloak gives Infiltrators. Only a grant it gives outright counts (`grantedOutright`),
- * and an ability to its bearer only where every model bears it (`vsBorneByEveryModel`): a Tomb Blade's Shadowloom gives
+ * and an ability to its bearer only where every model bears it (`borneByEveryModel`): a Tomb Blade's Shadowloom gives
  * its unit Stealth only where each Tomb Blade carries one, while a keyword, as a Grenade Harness's GRENADES, is the unit's
- * from any model.
+ * from any model. An ability that holds model by model (`heldPerModel`), as Deadly Demise, shows for the models bearing
+ * it where only some do, under the condition that names them (`onBearers`).
  */
 export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): Datasheet['abilities'] {
   const definitions = vsDefinitionsOf(loaded)
   if (!definitions) return []
   const names = loaded.vsRoster?.abilities?.names
-  return [...vsCarriedAbilities(definitions, picked)].flatMap((ability) =>
-    (vsRecordFactsOf(loaded, `ability:${ability}`)?.abilityGrants?.grants ?? []).flatMap((grant) =>
-      grantedOutright(grant) && (grant.recipient !== 'bearer' || grant.keyword || vsBorneByEveryModel(definitions, picked, ability))
-        ? [
-            {
-              id: `granted:${vsAbilityId(ability)}:${abilityKey(grant.written)}`,
-              name: grant.written,
-              source: names?.[ability] ?? ability,
-              description: null,
-              kind: 'core' as const,
-            },
-          ]
-        : [],
-    ),
-  )
+  return [...vsCarriedAbilities(definitions, picked)].flatMap((ability) => {
+    const share = vsAbilityShare(definitions, picked, ability)
+    return (vsRecordFactsOf(loaded, `ability:${ability}`)?.abilityGrants?.grants ?? []).flatMap((grant) => {
+      if (!grantedOutright(grant)) return []
+      const partly = grant.recipient === 'bearer' && !grant.keyword && !borneByEveryModel(share)
+      if (partly && !heldPerModel(grant.written)) return []
+      return [
+        {
+          id: `granted:${vsAbilityId(ability)}:${abilityKey(grant.written)}`,
+          name: grant.written,
+          source: names?.[ability] ?? ability,
+          description: null,
+          kind: 'core' as const,
+          ...(partly ? { condition: onBearers(share) } : {}),
+        },
+      ]
+    })
+  })
 }
 
 /**
@@ -2053,6 +2059,7 @@ function grantedAbilitiesInAttachedUnit(
       condition?: string
       conditional?: true
       option?: string
+      bearers?: string
       sources: Set<string>
       ids: Set<string>
       texts: Set<string | undefined>
@@ -2094,23 +2101,29 @@ function grantedAbilitiesInAttachedUnit(
     grants: ReturnType<typeof parsedAbilityGrants>,
     origin: 'self' | 'companion',
     rule: { id: string; name: string },
-    // Whether what the rule gives its bearer is the unit's: where every model it fields bears it (`vsBorneByEveryModel`).
-    borne = () => true,
+    // How many of the unit's models bear the wargear whose rule it is; none where the unit has it however many do.
+    share = (): BearerShare | undefined => undefined,
   ) => {
     for (const grant of grants) {
       // A rule printed on the datasheet that grants itself, as a Detachment rule naming the units it is for, is shown already.
       if (origin === 'self' && abilityKey(grant.name) === abilityKey(rule.name)) continue
-      // A keyword reaches the unit from any model that has it, so only an ability waits on every model bearing it.
-      if (grant.recipient === 'bearer' && (origin !== 'self' || (!grant.keyword && !borne()))) continue
+      if (grant.recipient === 'bearer' && origin !== 'self') continue
+      // What only some models bear is no unit's ability, as Stealth holds only where every model has it (`borneByEveryModel`),
+      // except a keyword, which reaches the unit from any model, and an ability that holds model by model, as Deadly
+      // Demise, which shows for its bearers (`heldPerModel`).
+      const held = grant.recipient === 'bearer' && !grant.keyword ? share() : undefined
+      const bearers = held && !borneByEveryModel(held) ? onBearers(held) : undefined
+      if (bearers && !heldPerModel(grant.name)) continue
       if (grant.recipient === 'leader' && (origin !== 'companion' || !character)) continue
       if (grant.recipient === 'models' && (origin !== 'companion' || !selectedKeywords.has(grant.models!.toLowerCase()))) continue
-      const key = `${grant.name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}`
+      const key = `${grant.name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}:${bearers ?? ''}`
       const granted = found.get(key) ?? {
         name: (grant.condition || grant.option) && !grant.name.endsWith('*') ? `${grant.name}*` : grant.name,
         models: grant.models,
         condition: grant.condition,
         conditional: grant.conditional,
         option: grant.option,
+        bearers,
         sources: new Set(),
         ids: new Set(),
         texts: new Set(),
@@ -2132,12 +2145,11 @@ function grantedAbilitiesInAttachedUnit(
         (carriers ??= combatCarriers(selections[at]!, index, { primaryCatalogueId: catalogueId }).filter(
           (carrier) => carrier.models > 0 && !carrier.unitWide,
         ))
-      // A catalogue unit's profile is borne by the models its carriers hold it on; one no model holds is the unit's.
-      const borneByEvery = (profileId: string) => {
-        const models = carriersAt().reduce((total, carrier) => total + carrier.models, 0)
-        const bearers = carriersAt().reduce((total, carrier) => total + (carrier.abilities?.[profileId] ?? 0), 0)
-        return models <= 1 || bearers === 0 || bearers >= models
-      }
+      // A catalogue unit's profile is borne by the models its carriers hold it on.
+      const shareOf = (profileId: string): BearerShare => ({
+        bearers: carriersAt().reduce((total, carrier) => total + (carrier.abilities?.[profileId] ?? 0), 0),
+        models: carriersAt().reduce((total, carrier) => total + carrier.models, 0),
+      })
       for (const definition of definitionsInSelections(selections, [at], index)) {
         for (const source of definitionAndTarget(definition, index)) {
           const linkedAbilities = linkedAbilityNames(source, index, catalogueId, selections)
@@ -2156,9 +2168,7 @@ function grantedAbilitiesInAttachedUnit(
               !hasConditionalAbilityLink,
               references,
             )
-            take(grants, origin, profile, () =>
-              stands ? holding!.borneByEvery(stands.ability) : holding ? true : borneByEvery(profile.id),
-            )
+            take(grants, origin, profile, () => (stands ? holding!.share(stands.ability) : holding ? undefined : shareOf(profile.id)))
           }
         }
       }
@@ -2178,7 +2188,7 @@ function grantedAbilitiesInAttachedUnit(
           true,
           references,
         )
-        take(grants, origin, { id: vsAbilityId(ability), name }, () => !holding.carried.has(ability) || holding.borneByEvery(ability))
+        take(grants, origin, { id: vsAbilityId(ability), name }, () => (holding.carried.has(ability) ? holding.share(ability) : undefined))
       }
     }
   }
@@ -2186,7 +2196,7 @@ function grantedAbilitiesInAttachedUnit(
   collect(companionIndexes, 'companion')
   const baseId = (ids: Set<string>) => `granted:${[...ids].toSorted().join(':')}`
   const sharing = countBy(found.values(), ({ ids }) => baseId(ids))
-  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids, texts }) => {
+  return [...found.values()].map(({ name, models, condition, conditional, option, bearers, sources, ids, texts }) => {
     const rules = [...sources].toSorted()
     // The record VS Data links every grant of the chip to, the ability's own or the rule that states it, as Mortal Sorcery
     // (Aura) links Mortal Sorcery: for its text alone, as a Detachment's grant reads `statedIn`, so what a unit's or its
@@ -2195,7 +2205,7 @@ function grantedAbilitiesInAttachedUnit(
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it. The name stays
     // as granted, since the simulator reads a Feel No Pain by it, except for one only an option of its rule gives, which
     // the simulator applies through that option's choice instead.
-    const stated = [condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
+    const stated = [bearers, condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
       .filter(Boolean)
       .join(' ')
     // One rule can give several abilities, as a models grant of Deep Strike and Scouts 6" splits, each its own chip, so
@@ -2319,8 +2329,8 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
     held: () => [...held].map(described),
     /** The abilities the wargear the pick carries brings. */
     carried,
-    /** Whether every model the unit fields bears the wargear that brings an ability (`vsBorneByEveryModel`). */
-    borneByEvery: (ability: string) => vsBorneByEveryModel(definitions, picked, ability),
+    /** How many of the models the unit fields bear the wargear that brings an ability (`vsAbilityShare`). */
+    share: (ability: string) => vsAbilityShare(definitions, picked, ability),
     /** The models bearing the wargear that brings an ability, by name, with how many of each bear it. */
     bearers: (ability: string) =>
       vsAbilityBearers(definitions, picked, ability).map(({ model, bearers, models }) => ({

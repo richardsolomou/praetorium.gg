@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { buildUnit, type RosterPick } from '../src/core/roster'
+import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
@@ -98,5 +99,35 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
 
   it('gives the unit a keyword from its bearers, on a catalogue pick', { timeout: 60_000 }, () => {
     expect(explosive({})).toBe(true)
+  })
+
+  // Gifted with Infection gives its bearer Deadly Demise, which holds model by model, so one bearer of three keeps it
+  // (#3246). The builder no longer offers Tri-lobe Vectors, so this reads a saved pick.
+  it('shows a per-model ability on its bearers alone, on a saved VS pick', { timeout: 60_000 }, () => {
+    const bookId = [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === 'Chaos - Death Guard')!.id
+    const triLobes = [...loaded.index.definitions.values()].find(
+      (definition) => definition.name === 'Tri-lobe Vectors [Crucible]' && datasheetIn(loaded, bookId, definition.id),
+    )!.id
+    const demise = (gifted: number) =>
+      rosterCombatants(loaded, rules, {
+        catalogueId: bookId,
+        detachmentIds: [loaded.detachments.get(bookId)!.options[0]!.id],
+        picks: [
+          {
+            entryId: triLobes,
+            vs: {
+              models: { 'death-guard.tri-lobe-vectors.tri-lobe-vector': 3 },
+              options: {
+                'death-guard.tri-lobe-vectors.specialisms': { 'death-guard.tri-lobe-vectors.gifted-with-infection': gifted },
+              },
+            },
+          },
+        ],
+        pickIndices: [0],
+        inactivePicks: [],
+      })[0]!.selected.abilities.flatMap((ability) =>
+        ability.name.startsWith('Deadly Demise') ? [{ name: ability.name, condition: ability.condition }] : [],
+      )
+    expect([0, 1].map(demise)).toEqual([[], [{ name: 'Deadly Demise D3', condition: 'on 1 of 3 models' }]])
   })
 })
