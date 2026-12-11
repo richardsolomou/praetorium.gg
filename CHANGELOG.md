@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.10 (2026-12-11)
+
+### Patch Changes
+
+- 5d6af64: [app] Search now finds rules by what they say and lists them first, so searching a keyword such as Towering opens on Plunging Fire.
+
 ## 0.324.9 (2026-12-11)
 
 ### Patch Changes
