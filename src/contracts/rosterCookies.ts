@@ -12,8 +12,23 @@ export const ROSTER_SORT_COOKIE = 'praetorium_roster_sort'
 /** What a player groups their library by, read by the server so the first frame is already grouped. */
 export const ROSTER_GROUPING_COOKIE = 'praetorium_roster_grouping'
 
-/** Whether the library last had a data update notice, read by the server so the first frame keeps the notice's line while it loads. */
+/** Which notices the library last showed, read by the server so the first frame holds their space while they load. */
 export const ROSTER_NOTICES_COOKIE = 'praetorium_roster_notices'
+
+/** The library's notices: its line on lists kept on older rules, and the data update notice above it. */
+export type RosterNotices = { older: boolean; changed: boolean }
+
+export const NO_ROSTER_NOTICES: RosterNotices = { older: false, changed: false }
+
+/** The cookie's value for the notices shown, or null for none. */
+export const rosterNoticesCookie = ({ older, changed }: RosterNotices) =>
+  [...(older ? ['older'] : []), ...(changed ? ['changed'] : [])].join(',') || null
+
+/** The notices a cookie names; `1`, from before the two were told apart, holds the line alone. */
+export function keptRosterNotices(value: string | null | undefined): RosterNotices {
+  const named = new Set(value?.split(','))
+  return { older: named.has('older') || value === '1', changed: named.has('changed') }
+}
 
 /** How many rows the unfiltered library last showed, read by the server so the first frame reserves that many while it loads. */
 export const ROSTER_ROWS_COOKIE = 'praetorium_roster_rows'

@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.323.2 (2026-12-11)
+
+### Patch Changes
+
+- ae878b6: [rosters] An ability a piece of wargear gives only the model carrying it, such as the Stealth a Tomb Blade's Shadowloom gives, now shows on the unit and counts in the simulator only when every model in the unit carries that wargear.
+
+## 0.323.1 (2026-12-11)
+
+### Patch Changes
+
+- 5d995fd: [simulator] The simulator now shows the summary of a rule another unit in your list brings where it showed none, such as a Nekrosor Ammentar's Nullstone Field Generator.
+
+## 0.323.0 (2026-12-11)
+
+### Minor Changes
+
+- 36aa3d9: [rosters] Home and your rosters now show one notice for all the lists a data update changed, and Got it clears it on every device until the next update, with no need to save each list.
+
 ## 0.322.2 (2026-12-11)
 
 ### Patch Changes

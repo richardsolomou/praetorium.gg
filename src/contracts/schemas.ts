@@ -702,6 +702,8 @@ export const rosterIdsSchema = z.object({
     .max(ROSTER_LIBRARY_BATCH_SIZE)
     .refine((ids) => new Set(ids).size === ids.length),
 })
+/** The lists the data update notice showed when the player pressed Got it. */
+export const clearRosterUpdatesSchema = z.object({ ids: z.array(id).max(5_000) })
 export const rosterDiscoverySchema = rosterDiscoveryFilterSchema.extend({
   audience: z.enum(ROSTER_AUDIENCES).default('public'),
   sort: z.enum(ROSTER_SORTS).default('updated-desc'),
