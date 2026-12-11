@@ -104,6 +104,8 @@ A pick's key hashes its rules version, its list's book and Detachments, and what
 
 `scripts/savedPickParity.ts [catalogue directory] [list copy] [translations]` is the gate: every list priced and checked as today and with its translated picks read as VS Data units, comparing each translated unit's points, model count, wargear (a combined item read as its parts, as the translator reads it) and verdict (`checkVsUnit` against the catalogue's own checks of the unit), and each list's translated units' points; a `native` pick, read as it was saved, only shares the VS Data roster those units are priced in, so it can move their copy-tiered points but is compared nowhere itself; a list's verdict through VS Data's checker is the legality gate's. It writes the differing units to `data-dev/saved-pick-parity.ndjson`. The per-choice map stays for reading lists still spelled in BSData's IDs, as imports are.
 
+The translator's, the per-choice map's and the roster readers' suites read the last BSData snapshot, so they live in `scripts/archive/` and CI never runs them: run `just test-archive` on a catalogue directory holding that snapshot (`CATALOGUE_DIR`, default `catalogue-data`) before publishing a translator run.
+
 ## Roster migration
 
 Before changing sources or saved-selection construction, baseline production rosters:

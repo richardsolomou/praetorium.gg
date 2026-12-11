@@ -6,7 +6,7 @@ import { legacyOptionsSchema } from '../../src/core/legacyIds'
 import { editionDirectory, readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { loadCatalogue } from '../../src/server/catalogueIndex'
 import { vsDefinitionsOf } from '../../src/shared/vsDataBuild'
-import { optionLoadouts } from './optionLoadouts'
+import { optionLoadouts } from '../lib/optionLoadouts'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const options = legacyOptionsSchema.parse(rawOptions).units
