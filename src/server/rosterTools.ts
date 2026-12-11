@@ -15,7 +15,7 @@ import { remember, uniqueBy } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
 import { calculateRosterPrice, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
-import { vsDatasheetName } from '../shared/vsDataNames'
+import { datasheetName, vsDatasheetName, vsUnitName } from '../shared/vsDataNames'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { agentPoolWork } from './agentPoolWork'
@@ -62,7 +62,12 @@ export async function rosterSaveCheck(roster: SummarisedRoster) {
   const droppedAt = new Set(
     unavailablePriceSelections(input, loaded).flatMap((selection) => (dropped(selection) ? [selection.pickIndex] : [])),
   )
-  const unitName = (at: number) => priced.units.find((unit) => unit.key === at)?.name ?? roster.picks[at]!.entryId
+  const unitName = (at: number) => {
+    const { entryId } = roster.picks[at]!
+    // A pick that can't build has no priced unit, so it is named from the data, as the builder names it.
+    const built = priced.units.find((unit) => unit.key === at)?.name
+    return built ?? datasheetName(loaded, roster.catalogueId, entryId) ?? vsUnitName(loaded, roster.catalogueId, entryId) ?? entryId
+  }
   return {
     dropped: [...droppedAt].toSorted((left, right) => left - right).map((at) => `${unitName(at)} (entry ${at + 1})`),
     problems: listProblems(roster, priced),
