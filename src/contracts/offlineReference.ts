@@ -61,8 +61,8 @@ export function textFactsByKey(saved: DownloadedTextFacts | ReadonlyMap<string, 
 /**
  * VS Data roster definitions with the facts of their rule records each distinct once, as many records read alike (the
  * same save or weapon grant on several datasheets). They go under their own field, so a reader from before them sees a
- * download without record facts rather than misreading them as a record map. Downloads in this shape carry
- * `OFFLINE_REFERENCE_FORMAT`, which such a reader refuses, and every reader still takes both shapes, which devices hold.
+ * download without record facts rather than misreading them as a record map; every reader takes both shapes before the
+ * download is published in this one, as a tab open across a deploy reads the newer download.
  */
 export function downloadedRoster<R extends { facts?: VsRecordFacts }>(roster: R) {
   if (!roster.facts) return roster
@@ -157,14 +157,6 @@ export function decodeReferencePart(json: string): unknown {
 /** A decoded part's queries by their JSON key. */
 export const queryIndex = (part: unknown) => new Map((part as ReferenceQuery[]).map((entry) => [JSON.stringify(entry.key), entry.data]))
 
-/**
- * The download format, which a manifest's revision begins with. A reader refuses a manifest of any format it does not
- * read and keeps its last complete download, so a tab left open across a deploy that changes the format never applies
- * a download it would misread. Its reader still takes every earlier format a device may hold: those before formats
- * carry none. `f2-` holds VS Data record facts each distinct once (`downloadedRoster`).
- */
-export const OFFLINE_REFERENCE_FORMAT = 'f2-'
-const REVISION = /^(?:f2-)?[a-f0-9]{64}$/
 const ASSET = /^\/(?:assets|catalogue-assets\/[a-f0-9]{64})\/(?:reference|construction)-[a-f0-9]{64}\.bin$/
 const directoryOf = (asset: string) => asset.slice(0, asset.lastIndexOf('/'))
 
@@ -193,7 +185,7 @@ export function isOfflineReferenceVersion(value: unknown): value is OfflineRefer
   const version = value as OfflineReferenceVersion | null
   if (
     typeof version?.revision !== 'string' ||
-    !REVISION.test(version.revision) ||
+    !/^[a-f0-9]{64}$/.test(version.revision) ||
     !version.reference ||
     typeof version.reference !== 'object' ||
     !version.construction ||

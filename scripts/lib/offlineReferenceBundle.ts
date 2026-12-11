@@ -3,7 +3,7 @@ import { textSourceFiles } from '../../src/server/sourceTexts'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
 import { downloadedDefinitionFacts } from '../../src/server/definitionTexts'
-import { downloadedRoster, downloadedTextFacts, OFFLINE_REFERENCE_FORMAT, offlineSummaries } from '../../src/contracts/offlineReference'
+import { downloadedRoster, downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { writeFile } from 'node:fs/promises'
@@ -380,7 +380,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     editions,
   }
   const manifest: OfflineReferenceVersion = {
-    revision: OFFLINE_REFERENCE_FORMAT + hash('sha256', JSON.stringify({ reference, construction })),
+    revision: hash('sha256', JSON.stringify({ reference, construction })),
     reference,
     construction,
   }
