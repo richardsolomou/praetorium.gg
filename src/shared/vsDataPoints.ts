@@ -1,4 +1,4 @@
-import type { PointsCost, VsDataDefinitions } from '../core/vsDataConstruction'
+import type { PointsCost, VsDataConstruction, VsDataDefinitions } from '../core/vsDataConstruction'
 import { circumstance, costRowFor, freeDefaultWargear, pointsAt, sameName } from '../core/vsDataPoints'
 import { modelLine } from './vsDataUnitLines'
 import type { MfmUnit } from './mfm'
@@ -297,3 +297,14 @@ export const vsDetachmentPriced = (index: VsPointsIndex | undefined, catalogueId
       tier.costs.some((cost) => cost.composition && /^in the .+ Detachment$/.test(cost.composition)),
     ),
   )
+
+/**
+ * The official app data build a rules version's prices are copied from unchanged, read from its current update's points
+ * snapshot; none where a field manual amends that build's points ("data build 995, rules site release 1.7"), so no app
+ * export prints them. Read from the construction file, which a device's download carries too.
+ */
+export function pointsAppBuild(construction: Pick<VsDataConstruction, 'points'> | undefined): number | undefined {
+  const source = construction?.points[0]?.source as { revision?: unknown } | undefined
+  const build = typeof source?.revision === 'string' ? /^data build (\d+)$/.exec(source.revision)?.[1] : undefined
+  return build ? Number(build) : undefined
+}

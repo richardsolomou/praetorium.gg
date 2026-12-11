@@ -401,6 +401,13 @@ export function RosterImport({
                     ) : null}
                   </dl>
                 </div>
+                {pointsDiffer && 'olderPoints' in review && review.olderPoints ? (
+                  <p data-import-older-points className="text-xs text-dim">
+                    This list carries the official app's points from data v{review.olderPoints.exported}. Praetorium prices it with{' '}
+                    {review.olderPoints.rulesVersion ? `${review.olderPoints.rulesVersion} points` : 'its current points'}, so some units
+                    cost differently.
+                  </p>
+                ) : null}
                 {!matchedAll && !picked && !link ? (
                   <p className="text-xs text-dim">
                     Praetorium received this list to help fix the import.{' '}
