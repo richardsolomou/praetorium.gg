@@ -16,7 +16,8 @@ import { withoutFactionPrefix } from '../core/name'
 import { isNonMatchedPlayIn } from './catalogueUnit'
 import type { EnhancementEligibility } from '../contracts/factions'
 import { enhancementAdmits, keywordsOf } from '../core/vsDataRoster'
-import type { Definition } from '../core/vsDataConstruction'
+import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
+import { remember } from '../core/collections'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsArmyRules } from './detachmentRecords'
 import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
@@ -220,6 +221,10 @@ export function describeDatasheetAbilitiesWithContributions(
   }
 }
 
+// Whether VS Data admits an Enhancement on a unit, by faction, unit and Enhancement: the same for every pick of the
+// datasheet, and a sheet read for each loadout would otherwise read every unit's keywords again for each Enhancement.
+const vsAdmitted = new WeakMap<VsDataDefinitions, Map<string, boolean>>()
+
 /**
  * Whether the datasheet may take a Detachment's Enhancement: as the Enhancement's rule facts admit some model of the
  * datasheet's VS Data unit under that Detachment, with or without an allegiance the unit may take there (and carry the
@@ -249,7 +254,10 @@ function enhancementsTaken(loaded: LoadedCatalogue, catalogueId: string, sheet: 
     {},
     ...definitions.optionsOf(unit.id).flatMap((option) => option.data.choices.map((choice) => ({ [option.id]: { [choice]: 1 } }))),
   ]
-  const admits = (enhancement: Definition<'enhancement'>) => {
+  const admitted = remember(vsAdmitted, definitions, () => new Map<string, boolean>())
+  const admits = (enhancement: Definition<'enhancement'>) =>
+    remember(admitted, `${faction}\u0000${unit.id}\u0000${enhancement.id}`, () => admitsUncached(enhancement))
+  const admitsUncached = (enhancement: Definition<'enhancement'>) => {
     const { detachment } = enhancement.data
     const roster = { faction, detachments: [detachment], units: [] }
     const offered = (unit.data.allegiances ?? []).filter((offer) => !offer.detachment || offer.detachment === detachment)
