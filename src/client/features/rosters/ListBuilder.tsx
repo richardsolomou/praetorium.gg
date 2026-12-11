@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { CompactLoadout } from './builder/compactLoadout'
-import { useMatch, useNavigate, useRouterState } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, SlidersHorizontal } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -76,6 +76,7 @@ import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
 import type { PickBases } from './builder/BaseSizes'
 import { CompactLoadoutToggle } from './CompactLoadoutToggle'
+import { useCompactLoadout, useRosterArrangement, useRosterLayout } from './rosterArrangement'
 import { FieldedUnit } from './FieldedUnit'
 import { useRosterSetupEditor } from './useRosterSetupEditor'
 import { useReminderEditor } from './useReminderEditor'
@@ -255,12 +256,9 @@ export function ListBuilder({
   // Storage holds the only copy of the choice, so a roster opens in the mode last chosen.
   const viewPreferred = useStoredValue(READ_ONLY_PREFERENCE) === 'true'
   const building = editable && !viewPreferred
-  const keptArrangement = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.loaderData?.arrangement })
-  const [arrangement, setArrangement] = useState(keptArrangement ?? 'attached')
-  const keptLayout = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.loaderData?.layout })
-  const [layout, setLayout] = useState(keptLayout ?? 'cards')
-  const keptCompact = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.loaderData?.compactLoadout })
-  const [compactLoadout, setCompactLoadout] = useState(keptCompact ?? false)
+  const arrangement = useRosterArrangement()
+  const layout = useRosterLayout()
+  const compactLoadout = useCompactLoadout()
   const frozenReference = Boolean(frozen) || (!editable && !resolvePersistedRoster)
   const pickerOpen = editable && (wideWorkspace || showing === 'picker')
   const pickerEnabled = workspaceMeasured && pickerOpen
@@ -838,11 +836,8 @@ export function ListBuilder({
               gradesAvailable={gradesAvailable}
               hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
               arrangement={arrangement}
-              setArrangement={setArrangement}
               layout={layout}
-              setLayout={setLayout}
               compactLoadout={compactLoadout}
-              setCompactLoadout={setCompactLoadout}
               ownsSaved={ownsSaved}
               discoverySource={discoverySource}
               archived={initial.archived}
@@ -1049,11 +1044,7 @@ export function ListBuilder({
                     showReference={Boolean(inspectedEntryId)}
                     referenceRoute={referenceRoute}
                     unitName={preview?.name ?? frozenSelected?.name ?? selectedUnit?.name}
-                    extra={
-                      building && !preview && selected !== null ? (
-                        <CompactLoadoutToggle compact={compactLoadout} setCompact={setCompactLoadout} />
-                      ) : null
-                    }
+                    extra={building && !preview && selected !== null ? <CompactLoadoutToggle compact={compactLoadout} /> : null}
                   />
                 )
               }
