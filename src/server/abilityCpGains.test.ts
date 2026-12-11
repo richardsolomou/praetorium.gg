@@ -304,10 +304,9 @@ describe('an ability a bought Detachment rule gives some models', () => {
     const data = { catalogueId: 'cat', detachmentIds: ['legion'], picks: [{ entryId: 'ammentar' }, { entryId: 'warrior' }] }
     const context = rosterDatasheetContext(stated, { ...data, pickIndex: 0 }, rosterDatasheetSelections(stated, data))
     const sheet = context && datasheetAbilitiesIn(stated, 'cat', 'ammentar', context)
-    expect(sheet?.abilities.find((held) => held.name === 'Strategic Commander')).toMatchObject({
-      grantStatedIn: 'shared.strategic-commander',
-      grantRecord: undefined,
-    })
+    const chip = sheet?.abilities.find((held) => held.name === 'Strategic Commander')
+    expect(chip?.grantStatedIn).toBe('shared.strategic-commander')
+    expect(chip?.grantRecord).toBeUndefined()
     expect(gainsOf(stated)).toEqual([undefined, undefined])
   })
 
