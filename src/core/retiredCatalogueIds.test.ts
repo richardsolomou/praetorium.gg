@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import retiredIds from '../../catalogue/retired-ids.json' with { type: 'json' }
+import rosterMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
 import type { RosterPick } from './roster'
 import {
   currentCatalogueId,
@@ -171,5 +174,43 @@ describe('retired catalogue ids', () => {
     expect(currentRosterIds({ catalogueId: 'marine-points-1013~1f19-6509-d906-ca10', detachmentIds: [] }).catalogueId).toBe(
       '1f19-6509-d906-ca10',
     )
+  })
+})
+
+describe('the frozen BSData ID maps', () => {
+  // `catalogue/retired-ids.json` and `catalogue/roster-migrations.json` are the permanent bridge for the BSData IDs that
+  // links, exchange codes, battle commands, sealed entries and unit loadouts still hold. The BSData pins no longer move, so
+  // no new BSData ID can need a move: an ID VS Data changes moves through its identity's `replacedBy`. Each move is pinned
+  // by where it reads from (its map, source, book, Detachment, datasheet, and choice key with the saved option), so
+  // correcting where an existing move leads stays possible, and any other move, even of an ID listed elsewhere, is refused.
+  it('make no move they did not already make', () => {
+    type Sheet = {
+      choices?: Record<string, Record<string, unknown>>
+      toggles?: Record<string, unknown>
+      fixedChoices?: Record<string, string[]>
+    }
+    type Source = { catalogues: Record<string, unknown>; detachments: Record<string, unknown>; datasheets: Record<string, Sheet> }
+    const moves = Object.entries({ retiredIds, rosterMigrations } as Record<string, Record<string, Source>>).flatMap(([map, sources]) =>
+      Object.entries(sources).flatMap(([name, source]) => {
+        const at = (...path: string[]) => [map, name, ...path].join(' ')
+        return [
+          ...Object.keys(source.catalogues).map((id) => at('book', id)),
+          ...Object.keys(source.detachments).map((id) => at('detachment', id)),
+          ...Object.entries(source.datasheets).flatMap(([sheet, moved]) => [
+            at('datasheet', sheet),
+            ...Object.entries(moved.choices ?? {}).flatMap(([key, options]) =>
+              Object.keys(options).map((id) => at('choice', sheet, key, id)),
+            ),
+            ...Object.keys(moved.toggles ?? {}).map((key) => at('toggle', sheet, key)),
+            ...Object.entries(moved.fixedChoices ?? {}).flatMap(([key, ids]) => ids.map((id) => at('fixed', sheet, key, id))),
+          ]),
+        ]
+      }),
+    )
+    const sorted = moves.toSorted()
+    expect({ count: sorted.length, moves: createHash('sha256').update(JSON.stringify(sorted)).digest('hex') }).toEqual({
+      count: 877,
+      moves: '515447fc1e71c1187bad21024397d8d03b3b9618a0feb515f4d789930e8040ca',
+    })
   })
 })
