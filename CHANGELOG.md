@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.321.8 (2026-12-10)
+
+### Patch Changes
+
+- cd69528: [rosters] Filtering Discover, trending lists or the public rosters agent tool by faction or rules version finds a Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes list moved to MFM 1.7 again, and its counts include it.
+
+## 0.321.7 (2026-12-10)
+
+### Patch Changes
+
+- b9aa9c8: [battles] Wargear that gives its unit Deep Strike, Infiltrators or Scouts, such as a Pathfinder Team's Recon Drone or a Crucible Craftworld Warleader's Cameleoline Cloak, now offers that deployment in battle setup.
+
+## 0.321.6 (2026-12-10)
+
+### Patch Changes
+
+- 66a2ade: [rosters] A unit's loadout no longer lists a wargear rule twice when the datasheet prints it under a tag, as the Impulsor's Orbital Comms Array did.
+
 ## 0.321.5 (2026-12-10)
 
 ### Patch Changes

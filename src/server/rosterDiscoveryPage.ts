@@ -1,6 +1,5 @@
 import type { z } from 'zod'
 import type { rosterDiscoverySchema } from '../contracts/schemas'
-import { byId } from '../core/collections'
 import { facetActive } from '../core/listFilter'
 import {
   fieldsUnits,
@@ -13,6 +12,7 @@ import {
 import { discoveryScope, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
 import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
 import { app } from './app'
+import { listedFactions } from './listFactions'
 import { withRosterEngagement } from './rosterEngagement'
 import { currentPriceRevisions, rosterPricesFor } from './storedRosterPrices'
 
@@ -26,10 +26,10 @@ export async function discoverRosterPage(
 ) {
   const instance = app()
   const factions = (await instance.factionIndexFor())?.factions ?? []
-  const scope = discoveryScope(filter, factions)
+  const indexed = await listedFactions(factions)
+  const scope = discoveryScope(filter, indexed)
   if (!scope || (audience === 'friends' && !viewerId)) return { rosters: [], total: 0, nextCursor: null }
   const namedOwnerIds = filter.q ? await instance.service.rosterService.ownerIdsNamed(filter.q, viewerId) : []
-  const indexed = byId(factions)
   const assessed = rosterAssessmentFilterActive(filter) || loadoutFilterActive(filter)
   // The Discover tab shows only lists that spend their points; every other reader of public rosters sees them all.
   const pointsKept = audience === 'public' && discover === true
