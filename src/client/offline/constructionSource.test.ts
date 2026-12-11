@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { buildConstruction, loadConstructionData, retiredFromDownload } from './constructionSource'
 import { downloadedRoster } from '../../contracts/offlineReference'
 import { packRuntimeData } from '../../contracts/runtimeData'
+import type { VsRecordFacts } from '../../core/textFacts'
 
 const catalogue = { version: 1, revision: 'base', files: [], datacards: {}, mfm: null, editions: [] }
 const rules = { revision: 'base', rules: {} }
@@ -59,7 +60,7 @@ it('reads the VS Data of a download published before it named its rules version 
 })
 
 it('reads VS Data record facts alike from a download holding each distinct facts once and from one saved before', () => {
-  const facts = {
+  const facts: VsRecordFacts = {
     'ability:a': { combat: null, linkedWeapon: true },
     'ability:b': { combat: null, linkedWeapon: true },
     'core-ability:c': { combat: null },
