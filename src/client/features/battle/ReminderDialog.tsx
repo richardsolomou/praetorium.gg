@@ -89,7 +89,7 @@ function ReminderRule({ reminder, source }: { reminder: RosterReminder; source: 
 }
 
 /**
- * A Detachment rule's alert a battle froze with its VS Data record, described by that record's summary as the watch
+ * An alert a battle froze with its VS Data record, described by that record's summary as the watch
  * describes it (`reminderRuleSummary`), its words blank or not; where none is found it shows by its name alone.
  */
 function RecordedRule({ reminder, source }: { reminder: RosterReminder; source: ReminderSummarySource }) {

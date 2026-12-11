@@ -10,18 +10,18 @@
  *   pnpm exec tsx scripts/vsDataProfileParity.ts [catalogue directory] [--version <id>]... [--list]
  */
 import fs from 'node:fs'
-import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { editionDirectory, readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadCatalogue } from '../src/server/catalogueIndex'
 import { frozenNameIn, vsProfilesIn } from '../src/server/vsDataPoints'
 import { vsDataJoinsOf, vsDataProfileParity } from './lib/vsDataProfileParity'
+import { archivedSnapshot } from './lib/archivedSnapshot'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { version: { type: 'string', multiple: true }, list: { type: 'boolean', default: false } },
 })
-const directory = path.resolve(positionals[0] ?? 'catalogue-data')
+const directory = archivedSnapshot(positionals[0] ?? 'catalogue-data')
 const composition = readCatalogueComposition(directory)
 if (!composition) throw new Error(`${directory} has no rules versions`)
 

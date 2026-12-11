@@ -78,7 +78,7 @@ test-unit *args:
 test-integration *args:
     pnpm test:integration {{ args }}
 
-# Saved-pick archive tests, which read the last BSData snapshot and never run in CI; run them before publishing a translator run
+# Archive tests, which read the last BSData snapshot and never run in CI; run them before publishing a translator run
 test-archive *args:
     pnpm test:archive {{ args }}
 
