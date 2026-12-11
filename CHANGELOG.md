@@ -1,5 +1,19 @@
 # praetorium
 
+## 0.323.9 (2026-12-11)
+
+### Patch Changes
+
+- e930001: [reference] The Pantheon of Woe's Cosmic Distortion lists the Singularity Matrix at +45 points.
+- e930001: [reference] Nine transports' capacity rules name their passengers' keywords as their datasheets print them, such as a Ghost Ark's NECRON WARRIORS.
+- fb515c0: [rosters] Imperial Knights models in a Freeblade Company get Feel No Pain 6+ from Knights of Legend.
+
+## 0.323.8 (2026-12-11)
+
+### Patch Changes
+
+- a790700: [rosters] Importing a list from the official app after a field manual changes its points no longer flags each repriced unit as a choice to check; the review says the list carries the app's older points instead.
+
 ## 0.323.7 (2026-12-11)
 
 ### Patch Changes
