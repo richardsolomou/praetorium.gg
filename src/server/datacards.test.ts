@@ -363,15 +363,15 @@ it('names a section the card leaves empty, and takes its words from the catalogu
     }),
   )
 
-  const asked: string[] = []
-  const sections: SectionProse = ({ faction, entry, titles }) => {
-    asked.push(`${faction} / ${entry}`)
-    return new Map(titles.flatMap((title) => (title === 'Fade Back' ? [] : [[title, 'Add 2" to Move.']])))
-  }
+  // The catalogue answers only for the entry the card and the heading its empty titles sit under name.
+  const sections: SectionProse = ({ faction, entry, titles }) =>
+    new Map(
+      faction === 'Aeldari' && entry === 'Battle Focus - Agile Manoeuvres'
+        ? titles.flatMap((title) => (title === 'Fade Back' ? [] : [[title, 'Add 2" to Move.']]))
+        : [],
+    )
   const loaded = loadWords(directory, sections)
 
-  // The card and the heading its empty titles sit under name the entry to ask for.
-  expect(asked).toEqual(['Aeldari / Battle Focus - Agile Manoeuvres'])
   expect(loaded.factions.get('aeldari')?.armyRules).toEqual([
     {
       name: 'Battle Focus',
