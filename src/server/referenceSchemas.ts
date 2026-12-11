@@ -136,6 +136,16 @@ export const referenceSearchResponseSchema = z.looseObject({
   nextCursor: z.string().nullable(),
 })
 
+/** A detachment a unit index lists when no detachment is chosen, so an assistant can compare them before choosing. */
+export const unitIndexDetachmentSchema = z.looseObject({
+  name: z.string(),
+  points: z.number().nullable(),
+  dispositions: z.array(z.string()),
+  rules: z.array(z.string()),
+  enhancements: z.array(z.looseObject({ name: z.string(), points: z.number().nullable() })),
+  referenceId: z.string(),
+})
+
 export const unitSummarySchema = z.looseObject({
   id: z.string(),
   slug: z.string(),

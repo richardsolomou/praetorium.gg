@@ -22,6 +22,7 @@ import {
   referenceSearchResponseSchema,
   revisionsSchema,
   missionMatchupSchema,
+  unitIndexDetachmentSchema,
   unitSummarySchema,
 } from './referenceSchemas'
 import { referenceFactions, referenceIndex } from './referenceService'
@@ -170,18 +171,7 @@ export function registerReferenceTools(server: AgentTools) {
         nonMatchedPlay: z.boolean(),
         query: z.string().nullable(),
         detachment: z.unknown().nullable(),
-        detachments: z
-          .array(
-            z.looseObject({
-              name: z.string(),
-              points: z.number().nullable(),
-              dispositions: z.array(z.string()),
-              rules: z.array(z.string()),
-              enhancements: z.array(z.looseObject({ name: z.string(), points: z.number().nullable() })),
-              referenceId: z.string(),
-            }),
-          )
-          .nullable(),
+        detachments: z.array(unitIndexDetachmentSchema).nullable(),
         crucibleUnitLimit: z
           .number()
           .int()
