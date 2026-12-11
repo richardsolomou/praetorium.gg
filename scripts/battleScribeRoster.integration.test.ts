@@ -113,4 +113,19 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list as 
       ['Kill Team Veteran', 'Vael Donatus'],
     ])
   })
+
+  // A reader prints a rule once for the army, so the file says in its name which models alone have it.
+  it('names the models alone that bear an ability, in a VS pick where one Tri-lobe Vector has Gifted with Infection', () => {
+    const catalogueId = loaded.factions.find((candidate) => candidate.name === 'Chaos - Death Guard')!.id
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
+      (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === 'Tri-lobe Vectors [Crucible]',
+    )!
+    const vs = {
+      models: { 'death-guard.tri-lobe-vectors.tri-lobe-vector': 3 },
+      options: { 'death-guard.tri-lobe-vectors.specialisms': { 'death-guard.tri-lobe-vectors.gifted-with-infection': 1 } },
+    }
+    const data = { name: 'Check', catalogueId, detachmentIds: [], disposition: null, limit: 2000, units: [{ entryId, vs }] }
+    const xml = battleScribeRoster(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!)
+    expect([...xml.matchAll(/name="(Deadly Demise[^"]*)"/g)].map((match) => match[1])).toEqual(['Deadly Demise D3*: only on 1 of 3 models'])
+  })
 })

@@ -19,6 +19,7 @@ import {
   categoriesXml,
   costXml,
   describedOrder,
+  fileAbilityName,
   profileXml,
   type RosterAbility,
   type RosterFileDescription,
@@ -72,7 +73,7 @@ export function battleScribeRosterFile(
         catalogueId,
         owner,
         id: ability.id,
-        name: ability.name,
+        name: fileAbilityName(ability),
         ...(vsDataId ? { vsDataId } : {}),
         ...(record ? { record } : {}),
       })

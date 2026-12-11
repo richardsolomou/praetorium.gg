@@ -46,15 +46,25 @@ export const describedOrder = (abilities: readonly RosterAbility[]) => [
   ...abilities.filter(isShared),
 ]
 
+/**
+ * An ability's name in the file, with the condition its chip marks with an asterisk, as "Deadly Demise D3*: only on 1 of 3
+ * models": the file has nowhere else to say it, as a reader replaces each description with its summary. The summary is
+ * still found by the name before the colon (`abilityKeysNamed`).
+ */
+export const fileAbilityName = (ability: Pick<RosterAbility, 'name' | 'condition'>) =>
+  ability.condition ? `${ability.name.replace(/\*$/, '')}*: only ${ability.condition}` : ability.name
+
 /** A unit's own abilities as profiles, and its core and faction abilities as rules, which readers print once for the army. */
 export function abilitiesXml(abilities: readonly RosterAbility[]) {
   const shared = abilities.filter(isShared)
   return {
     profiles: abilities
       .filter((ability) => !isShared(ability))
-      .map((ability) => profileXml(ability.id, ability.name, 'Abilities', [{ name: 'Description', value: ability.description ?? '' }])),
+      .map((ability) =>
+        profileXml(ability.id, fileAbilityName(ability), 'Abilities', [{ name: 'Description', value: ability.description ?? '' }]),
+      ),
     rules: shared.length
-      ? `<rules>${shared.map((rule) => `<rule id="${escape(rule.id)}" name="${escape(rule.name)}" hidden="false"><description>${escape(rule.description ?? '')}</description></rule>`).join('')}</rules>`
+      ? `<rules>${shared.map((rule) => `<rule id="${escape(rule.id)}" name="${escape(fileAbilityName(rule))}" hidden="false"><description>${escape(rule.description ?? '')}</description></rule>`).join('')}</rules>`
       : '',
   }
 }
