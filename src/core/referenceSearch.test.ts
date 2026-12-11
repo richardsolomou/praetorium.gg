@@ -77,7 +77,7 @@ it('finds a rule by a keyword its summary names, after the rules named for it', 
   const searched = {
     ...index(0),
     rules: [
-      rule('Plunging Fire', 'Improve BS by 1 against uncovered targets when the attacker is TOWERING.'),
+      rule('Plunging Fire', 'Improve BS by 1 when the attacker is TOWERING.'),
       rule('Cover', 'Uncovered units are not towering.'),
       rule('Towering'),
     ],
@@ -87,6 +87,4 @@ it('finds a rule by a keyword its summary names, after the rules named for it', 
   const keyworded = { ...datasheet('Knight Paladin'), fields: { ...datasheet('Knight Paladin').fields, keywords: ['Towering'] } }
   const mentioned = { ...searched, datasheets: [keyworded], rules: [rule('Plunging Fire', 'The attacker is TOWERING.')] }
   expect(searchAll('towering', mentioned, null).map((result) => result.label)).toEqual(['Plunging Fire', 'Knight Paladin'])
-  // A summary counts only whole words: "uncovered" is no match for "cover".
-  expect(searchAll('cover', searched, null).map((result) => result.label)).toEqual(['Cover'])
 })

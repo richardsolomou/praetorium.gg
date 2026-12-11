@@ -65,7 +65,7 @@ export function searchReference(query: string, index: GlobalSearchIndex): Global
 }
 
 /**
- * Rules by their name or number, then rules whose summary mentions the query as whole words, as "towering" finds
+ * Rules by their name or number, then rules whose summary mentions the query, matched as a card's effect is, as "towering" finds
  * Plunging Fire: a keyword is often named only in the rules that treat it differently.
  */
 function ruleResults(wanted: string, rules: readonly IndexedRule[]) {
