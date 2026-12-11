@@ -52,10 +52,16 @@ export type Datasheet = {
     /** When a granted ability holds, as "against Psychic Attacks", which its chip marks with an asterisk. */
     condition?: string
     /**
-     * The VS Data ability a Detachment's grant links a granted chip to, which only its CP gain reads (`pickCpGains`): the
-     * simulator and summaries read no record for a chip, as its grant can hold for some models or under a condition alone.
+     * The VS Data ability a Detachment's grant links a granted chip to, which its CP gain (`pickCpGains`) and the chip's
+     * own rule text read: the simulator and summaries read no record for a chip, as its grant can hold for some models or
+     * under a condition alone.
      */
     grantRecord?: string
+    /**
+     * Set on a granted chip whose record a datasheet holds as a faction ability, as Strategic Commander, so it shows
+     * among the faction abilities; its kind stays core, as what reads granted chips reads them by it.
+     */
+    factionAbility?: true
     /** What its text suggests for a reminder, recorded where the text is a token. */
     reminder?: ReminderSuggestion
     /**
