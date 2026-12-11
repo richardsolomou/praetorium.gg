@@ -5,6 +5,7 @@ import {
   type IndexedDatasheet,
   type IndexedDetachment,
   type IndexedResult,
+  type IndexedRule,
   type OwnSearchData,
 } from '../core/referenceSearch'
 
@@ -22,7 +23,6 @@ import { gameReferencesFor } from '../shared/gameReferences'
 import { abilityKeysNamed, summaryPlainText } from '../shared/ruleSummaries'
 import { datasheetAbilitySummary, unitsInBook } from '../shared/vsDataAbilities'
 import { detachmentOwner, ruleSummaryFinder, type RuleSummaryFinder } from './referenceSummaries'
-import { ruleIndexOf } from './rulesCore'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { factionReferenceHref } from '../core/factionReferenceRoute'
 import { catalogueEditionId } from '../core/catalogueEdition'
@@ -35,7 +35,7 @@ import type { LoadedRules } from '../shared/rules'
  * Moves whenever what the index reads or how it ranks changes, so a cached search answer (`referenceSearchResponse`'s
  * ETag) is not served past a release that would answer it otherwise.
  */
-export const GLOBAL_SEARCH_INDEX_VERSION = 'vs-data-ids-1'
+export const GLOBAL_SEARCH_INDEX_VERSION = 'rule-summaries-1'
 
 type Sources = {
   catalogue: LoadedCatalogue | null
@@ -212,7 +212,7 @@ function globalSearchIndexFor(
       })
     }
   }
-  const index = { factions, detachments, datasheets, missions: indexedMissions(rules), rules: indexedRules(rules) }
+  const index = { factions, detachments, datasheets, missions: indexedMissions(rules), rules: indexedRules(rules, finder) }
   if (!catalogueIds) globalSearchIndexes.set(loaded, { rules, summaries, index })
   return index
 }
@@ -238,6 +238,7 @@ export const publishedSearchIndex = (index: GlobalSearchIndex): GlobalSearchInde
     ...detachment,
     cards: detachment.cards?.map((card) => ({ ...card, description: null })),
   })),
+  rules: index.rules.map(({ summary: _summary, ...rule }) => rule),
 })
 
 export async function searchEverything(query: string, sources: Sources): Promise<GlobalSearchResult[]> {
@@ -250,7 +251,7 @@ export async function searchEverything(query: string, sources: Sources): Promise
       datasheets: [],
       detachments: [],
       missions: indexedMissions(sources.rules),
-      rules: indexedRules(sources.rules),
+      rules: indexedRules(sources.rules, ruleSummaryFinder(sources.summaries ?? null)),
     },
     await sources.own(),
   )
@@ -317,17 +318,19 @@ function indexedMissions(rules: LoadedRules | null): IndexedResult[] {
 }
 
 /**
- * Any rule in any of the documents, by its name or by the number it is printed under.
+ * Any rule in any of the documents, by its name or by the number it is printed under, and by what its summary says.
  *
  * The number is searched as well as the name because that is how one rule quotes
  * another, so a player reading `(10.05)` on a card can type it straight in.
  */
-function indexedRules(rules: LoadedRules | null): IndexedResult[] {
+function indexedRules(rules: LoadedRules | null, finder: RuleSummaryFinder): IndexedRule[] {
   if (!rules) return []
-  return ruleIndexOf(rules.ruleDocuments).documents.flatMap((document) =>
+  // The documents themselves, not `ruleIndexOf`'s outline of them, which leaves out the VS Data id a summary is keyed by.
+  return rules.ruleDocuments.flatMap((document) =>
     document.sections.flatMap((section) =>
       section.entries.map((entry) => ({
         search: `${entry.code ?? ''} ${entry.title}`.toLowerCase(),
+        summary: effectOf(finder.coreRule(entry.id)),
         result: {
           id: `rule:${document.slug}:${entry.anchor}`,
           group: 'Rules' as const,
