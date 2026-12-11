@@ -24,15 +24,19 @@ export const detachmentRuleOwners = (
  * Data record it is (`vsDataId`) where the detachment's reference names one. Both are optional, as a caller may hold only
  * the reminder subject, whose id starts with the detachment's.
  */
-export type DetachmentRule = ReminderSubject & { detachmentId?: string; vsDataId?: string }
+export type DetachmentRule = ReminderSubject & { detachmentId?: string; vsDataId?: string; armySwitch?: ArmySwitch }
 
-type DetachmentRuleCard = Parameters<typeof detachmentRuleSubject>[1] & { vsDataId?: string }
+/** A rule that is one switch for the whole army, by the name a unit's datasheet gives it (`armyWideSwitch`). */
+type ArmySwitch = { name: string }
+
+type DetachmentRuleCard = Parameters<typeof detachmentRuleSubject>[1] & { vsDataId?: string; armySwitch?: ArmySwitch }
 
 /** A detachment's rule card as the datasheet's ability summary names it, with the ids it is read by. */
 export const detachmentRule = (detachmentId: string, rule: DetachmentRuleCard) => ({
   ...detachmentRuleSubject(detachmentId, rule),
   detachmentId,
   ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
+  ...(rule.armySwitch ? { armySwitch: rule.armySwitch } : {}),
 })
 
 /**

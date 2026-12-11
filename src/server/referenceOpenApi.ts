@@ -1,3 +1,4 @@
+import { CANONICAL_RESOLUTION_STRATEGIES, CANONICAL_SOURCE_NAMES } from '../contracts/catalogue'
 import { REFERENCE_KINDS, type ReferenceKind } from '../contracts/reference'
 import { z } from 'zod'
 import { REFERENCE_FILTER_MAX_LENGTH, REFERENCE_QUERY_MAX_LENGTH, REFERENCE_RESULT_MAX } from './referenceSearch'
@@ -11,6 +12,7 @@ import {
   referenceSectionSchema,
   ruleSummarySchema,
   textSourcesSchema,
+  unitIndexDetachmentSchema,
   unitSummarySchema,
 } from './referenceSchemas'
 
@@ -20,9 +22,9 @@ export function referenceOpenApi(request: Request) {
     openapi: '3.1.0',
     info: {
       title: 'Praetorium game reference API',
-      version: '1.1.0',
+      version: '1.3.0',
       description:
-        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules.',
+        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried.',
     },
     servers: [{ url: origin }],
     paths: withFormat({
@@ -171,6 +173,7 @@ export function referenceOpenApi(request: Request) {
             nonMatchedPlay: { type: 'boolean' },
             query: nullable({ type: 'string' }),
             detachment: nullable(schemaRef('Detachment')),
+            detachments: nullable({ type: 'array', items: jsonSchema(unitIndexDetachmentSchema) }),
             crucibleUnitLimit: nullable({
               type: 'integer',
               minimum: 0,
@@ -191,11 +194,8 @@ export function referenceOpenApi(request: Request) {
         ),
         CanonicalFieldResolution: objectSchema(
           {
-            sources: { type: 'array', items: { type: 'string', enum: ['definitions', 'points', 'rules', 'datacards', 'battlemaster'] } },
-            strategy: {
-              type: 'string',
-              enum: ['single-source', 'sources-agree', 'merged', 'source-priority', 'fallback', 'unresolved'],
-            },
+            sources: { type: 'array', items: { type: 'string', enum: CANONICAL_SOURCE_NAMES } },
+            strategy: { type: 'string', enum: CANONICAL_RESOLUTION_STRATEGIES },
           },
           ['sources', 'strategy'],
         ),
@@ -206,6 +206,7 @@ export function referenceOpenApi(request: Request) {
             type: { type: 'string' },
             kind: { type: 'string', enum: ['unit', 'ranged-weapon', 'melee-weapon', 'transport', 'rule', 'other'] },
             count: { type: 'integer' },
+            equipmentName: { type: 'string' },
             values: {
               type: 'array',
               items: objectSchema(
@@ -225,6 +226,7 @@ export function referenceOpenApi(request: Request) {
         Datasheet: objectSchema(
           {
             id: { type: 'string' },
+            vsUnitId: { type: 'string', description: 'The VS Data unit the datasheet is, where known.' },
             slug: { type: 'string' },
             referenceRoute: nullable(objectSchema({ catalogueId: { type: 'string' }, slug: { type: 'string' } }, ['catalogueId', 'slug'])),
             name: { type: 'string' },
@@ -240,6 +242,7 @@ export function referenceOpenApi(request: Request) {
                   source: { type: 'string' },
                   description: nullable({ type: 'string' }),
                   kind: { type: 'string', enum: ['core', 'faction', 'datasheet', 'rule', 'upgrade', 'wargear'] },
+                  vsDataId: { type: 'string', description: 'The VS Data ability whose summary this ability reads.' },
                   ...ruleWords,
                 },
                 ['id', 'name', 'description', 'kind'],
@@ -254,6 +257,7 @@ export function referenceOpenApi(request: Request) {
             },
             baseSize: nullable({ type: 'string' }),
             transport: nullable({ type: 'string' }),
+            modelCount: { type: 'string', description: 'How many models the composition prints, such as "1 model".' },
             costs: {
               type: 'array',
               items: objectSchema(
@@ -278,6 +282,7 @@ export function referenceOpenApi(request: Request) {
             faction: { type: 'string' },
             attribution: nullable({ type: 'string' }),
             provenance: schemaRef('DatasheetProvenance'),
+            textSources: schemaRef('TextSources'),
           },
           [
             'id',
@@ -488,9 +493,9 @@ const schemaRef = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 /** What a rule an endpoint returns carries in place of its words: Praetorium's summary, or where the words live upstream. */
 const ruleWords = { ruleSummary: schemaRef('RuleSummary'), textSources: schemaRef('TextSources') }
 
+/** An answer object, open to properties it doesn't name, as every reference schema is (see `referenceSchemas.ts`). */
 const objectSchema = (properties: Record<string, unknown>, required: string[]) => ({
   type: 'object',
-  additionalProperties: false,
   properties,
   required,
 })

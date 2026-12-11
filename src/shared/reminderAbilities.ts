@@ -1,11 +1,9 @@
 import { detachmentRuleSubject, fieldedReminders, reminderKey, type AbilityReminder, type ReminderSubject } from '../core/reminders'
 import type { RosterPick } from '../core/roster'
 import { routeSlug } from '../core/slug'
-import { joinKey } from '../core/text'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { pickCpGains } from './abilityCpGains'
 import { datasheetAbilitiesIn, datasheetIn, vsDetachmentRules } from './catalogue'
-import { sameRuleName } from './catalogueDescriptions'
 import { describeDatasheetAbilities, describedAbilityKind, detachmentUpgradeNames } from './datasheetDescriptions'
 import { detachmentReference } from './detachmentReference'
 import { boughtDetachmentIds } from './rosterDetachments'
@@ -119,46 +117,24 @@ function fieldedDetachments(loaded: LoadedCatalogue, rules: LoadedRules | null, 
 
 /**
  * The VS Data record of each fielded Detachment rule, by the alert key a player saves it under (`detachmentRuleSubject`,
- * a name's slug), from the rules VS Data gives the Detachment under the book's Army Faction (`vsDetachmentRules`). Cards
- * claim records in three passes, so no card takes a record from a later card with a better claim: first each card's
- * record by the ID it names, then by the same name, then by a near name only where a single unclaimed record is that
- * near. Each record no card claims then keys by its own name. A rule no record matches, as a card-only one, freezes none
- * and reads by its words as before.
+ * a name's slug), from the rules VS Data gives the Detachment under the book's Army Faction (`vsDetachmentRules`). A card
+ * freezes the record its reference names (`withVsDetachmentRecord` is the one join of a Detachment's cards to its record,
+ * and lends every rule the record lists a card), the first card naming it where two do. Each record no card names then
+ * keys by its own name, as a list read without its rules has no cards. A rule no record matches, as a card-only one,
+ * freezes none and reads by its words as before.
  */
 function detachmentRuleRecords(loaded: LoadedCatalogue, catalogueId: string, detachments: readonly FieldedDetachment[]) {
   const records = new Map<string, string>()
   for (const { id, cards } of detachments) {
     const recorded = vsDetachmentRules(loaded, catalogueId, id) ?? []
     const keyOf = (name: string) => reminderKey(detachmentRuleSubject(id, { name, description: null }))
-    const claims = new Map<number, string>()
-    const claimed = new Set<string>()
-    const pass = (pick: (card: FieldedDetachment['cards'][number], open: typeof recorded) => (typeof recorded)[number] | undefined) =>
-      cards.forEach((card, index) => {
-        if (claims.has(index)) return
-        const record = pick(
-          card,
-          recorded.filter((rule) => !claimed.has(rule.id)),
-        )
-        if (!record) return
-        claims.set(index, record.id)
-        claimed.add(record.id)
-      })
-    pass((card, open) => (card.vsDataId ? open.find((rule) => rule.id === card.vsDataId) : undefined))
-    // A card that names a record never falls back to its name.
-    pass((card, open) => (card.vsDataId ? undefined : open.find((rule) => joinKey(rule.name) === joinKey(card.name))))
-    pass((card, open) => {
-      const near = card.vsDataId ? [] : open.filter((rule) => sameRuleName(card.name, rule.name))
-      return near.length === 1 ? near[0] : undefined
-    })
-    cards.forEach((card, index) => {
-      const record = claims.get(index)
-      if (record) records.set(keyOf(card.name), record)
-    })
+    const open = new Set(recorded.map((rule) => rule.id))
+    for (const { name, vsDataId } of cards) if (vsDataId && open.delete(vsDataId)) records.set(keyOf(name), vsDataId)
     // A record no card prints keeps a card's key of the same name for that card.
     const carded = new Set(cards.map((card) => keyOf(card.name)))
     for (const record of recorded) {
       const key = keyOf(record.name)
-      if (!claimed.has(record.id) && !carded.has(key)) records.set(key, record.id)
+      if (open.has(record.id) && !carded.has(key)) records.set(key, record.id)
     }
   }
   return records
