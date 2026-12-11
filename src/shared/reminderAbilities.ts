@@ -1,5 +1,6 @@
 import { detachmentRuleSubject, fieldedReminders, reminderKey, type AbilityReminder, type ReminderSubject } from '../core/reminders'
 import type { RosterPick } from '../core/roster'
+import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { routeSlug } from '../core/slug'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { pickCpGains } from './abilityCpGains'
@@ -14,8 +15,12 @@ type ReminderRoster = { catalogueId: string; detachmentIds: readonly string[]; p
 type FieldedUnit = {
   key: number
   name: string
-  choices: readonly { kind?: 'enhancement' | 'upgrade'; chosen: string; options?: readonly { id: string; description?: string | null }[] }[]
-  fixedEnhancements?: readonly { id: string; description?: string | null }[]
+  choices: readonly {
+    kind?: 'enhancement' | 'upgrade'
+    chosen: string
+    options?: readonly { id: string; description?: string | null; vsDataId?: string }[]
+  }[]
+  fixedEnhancements?: readonly { id: string; description?: string | null; vsDataId?: string }[]
 }
 
 /** Each unit pick of a roster, with the datasheet it fields as: its position, catalogue, entry and context. */
@@ -35,13 +40,51 @@ export function datasheetReminderAbilities(
   rules: LoadedRules | null,
   roster: ReminderRoster,
 ): [number, string[]][] {
+  return heldReminderAbilities(loaded, rules, roster).map(([pickIndex, held]) => [pickIndex, [...held.keys()]])
+}
+
+/**
+ * Each pick's datasheet abilities by alert key, each with the VS Data record its summary reads by where it has one
+ * (`abilitySummaryRecords`), the record a fielded alert freezes.
+ */
+function heldReminderAbilities(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  roster: ReminderRoster,
+): [number, Map<string, string | undefined>][] {
   const upgradeNames = detachmentUpgradeNames(loaded, roster.catalogueId, rules)
+  const recordOf = abilitySummaryRecords(loaded, rules, roster)
   return pickSheets(loaded, roster).flatMap(({ pickIndex, catalogueId, entryId, context }) => {
     const sheet = datasheetAbilitiesIn(loaded, catalogueId, entryId, context)
     if (!sheet) return []
-    const keys = sheet.abilities.map((ability) => reminderKey({ ...ability, kind: describedAbilityKind(ability, upgradeNames) }))
-    return [[pickIndex, [...new Set(keys)]]]
+    const held = new Map<string, string | undefined>()
+    for (const ability of sheet.abilities) {
+      const described = { ...ability, kind: describedAbilityKind(ability, upgradeNames) }
+      const key = reminderKey(described)
+      held.set(key, held.get(key) ?? recordOf(described, { entryId, catalogueId }))
+    }
+    return [[pickIndex, held]]
   })
+}
+
+/**
+ * The VS Data record each unit's alerts freeze, by unit and alert key: its datasheet abilities' (`heldReminderAbilities`)
+ * and those of the Enhancements and Upgrades it takes, which pricing files by their records.
+ */
+function unitReminderRecords(held: readonly [number, ReadonlyMap<string, string | undefined>][], units: readonly FieldedUnit[]) {
+  const records = new Map<number, Map<string, string>>()
+  const add = (unit: number, key: string, record: string | undefined) => {
+    if (!record) return
+    const ofUnit = records.get(unit) ?? new Map<string, string>()
+    records.set(unit, ofUnit.set(key, ofUnit.get(key) ?? record))
+  }
+  for (const [pickIndex, abilities] of held) for (const [key, record] of abilities) add(pickIndex, key, record)
+  for (const { key: unit, choices, fixedEnhancements = [] } of units) {
+    for (const { kind, chosen, options } of choices)
+      if (kind) add(unit, `${kind}:${chosen}`, options?.find((option) => option.id === chosen)?.vsDataId)
+    for (const enhancement of fixedEnhancements) add(unit, `enhancement:${enhancement.id}`, enhancement.vsDataId)
+  }
+  return records
 }
 
 /**
@@ -91,12 +134,14 @@ export function fieldingReminders(
       held.warlord ? held.warlordArmyRules.map((key) => [key, pick] as const) : [],
     ),
   )
+  const held = heldReminderAbilities(loaded, rules, roster)
   return fieldedReminders(
     current,
     { detachmentIds: detachments.map(({ id }) => id), units },
-    datasheetReminderAbilities(loaded, rules, roster),
+    held.map(([pickIndex, abilities]) => [pickIndex, [...abilities.keys()]]),
     warlordRules,
     detachmentRuleRecords(loaded, roster.catalogueId, detachments),
+    unitReminderRecords(held, units),
   )
 }
 

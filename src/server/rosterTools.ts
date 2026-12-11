@@ -6,6 +6,7 @@ import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import { isOfferedToLists, vsFirstPickOf } from '../shared/vsDataPicks'
 import { rosterProblems } from '../core/rosterLegality'
 import { freeWargear } from '../shared/combatLoadouts'
+import type { VsDataRecordRef } from '../contracts/reference'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { freeWargearChangesIn } from '../shared/rosterGradeMeasures'
 import type { LoadedRules } from '../shared/rules'
@@ -71,6 +72,7 @@ export async function rosterSummary(roster: SummarisedRoster) {
   const input = savedRosterPriceInput(roster)
   const priced = calculateRosterPrice(input, loaded, rules)
   if (!priced) return null
+  const records = vsRecordsOf(loaded, priced.detachments)
   return {
     ...readableRoster(
       { ...input, name: roster.name, pointsBudget: roster.pointsBudget },
@@ -79,11 +81,29 @@ export async function rosterSummary(roster: SummarisedRoster) {
       pricedDispositionNames(priced, rules),
       rules?.importNames?.datasheetNames,
     ),
+    ...(records.length ? { records } : {}),
     problems: listProblems(roster, priced),
     // What the builder warns under "Could not check every rule": not proven illegal, so not a problem.
     unchecked: priced.unhandled,
     ...wargearLeftOff(roster, loaded, rules, priced.units),
   }
+}
+
+/**
+ * The VS Data records a list's facts read, for an agent to name: each Detachment it takes that VS Data defines, in the
+ * list's order, then the points snapshots its rules version prices from, the current update first.
+ */
+function vsRecordsOf(loaded: LoadedCatalogue, detachments: readonly { id: string }[]): VsDataRecordRef[] {
+  const definitions = vsDefinitionsOf(loaded)
+  if (!definitions) return []
+  const detachmentIds = detachments.flatMap(({ id }) => {
+    const vsId = loaded.vsRoster?.detachments[id]
+    return vsId && definitions.get('detachment', vsId) ? [vsId] : []
+  })
+  return [
+    ...[...new Set(detachmentIds)].map((id) => ({ kind: 'detachment', id })),
+    ...definitions.points.map(({ id }) => ({ kind: 'points-snapshot', id })),
+  ]
 }
 
 /**
@@ -314,7 +334,7 @@ export function registerRosterTools(server: AgentTools, reader: PrivateRosterRea
     {
       title: 'Check a roster',
       description:
-        'Prices a roster and lists every problem that stops it being fielded, without saving it or needing an account: the same summary get_my_roster gives a saved list. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total; problems is empty when the list is legal. unchecked names restrictions Praetorium could not evaluate, which the player must check in the source rules before playing. freeWargearLeftOut names optional wargear that costs no points and replaces nothing but is not taken; take it with get_unit_options unless the player left it out on purpose, and where it is unmeasured, which a list that can’t be fielded leaves, check what it changes first. wargearTradeOffs names such wargear that would also leave a model worse off, with what it changes, such as a better save for less Move: a choice, not an oversight. Pass a saved roster’s id or link instead of the roster, and a patch to try a change without rebuilding the list. Picks take the format save_roster takes: a field a pick doesn’t hold, or vs beside models, choices, spreads or toggles, is refused, and a choice its datasheet doesn’t offer shows as a problem that save_roster refuses.',
+        'Prices a roster and lists every problem that stops it being fielded, without saving it or needing an account: the same summary get_my_roster gives a saved list. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total; records names the VS Data records its facts read, each Detachment and the points snapshot its prices come from; problems is empty when the list is legal. unchecked names restrictions Praetorium could not evaluate, which the player must check in the source rules before playing. freeWargearLeftOut names optional wargear that costs no points and replaces nothing but is not taken; take it with get_unit_options unless the player left it out on purpose, and where it is unmeasured, which a list that can’t be fielded leaves, check what it changes first. wargearTradeOffs names such wargear that would also leave a model worse off, with what it changes, such as a better save for less Move: a choice, not an oversight. Pass a saved roster’s id or link instead of the roster, and a patch to try a change without rebuilding the list. Picks take the format save_roster takes: a field a pick doesn’t hold, or vs beside models, choices, spreads or toggles, is refused, and a choice its datasheet doesn’t offer shows as a problem that save_roster refuses.',
       inputSchema: rosterInput,
       annotations: READ_ONLY_TOOL,
     },

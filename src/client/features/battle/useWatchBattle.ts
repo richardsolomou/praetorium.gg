@@ -32,7 +32,7 @@ export function useWatchBattle(
     [available, view, missions, referenceFor, prompts],
   )
   // A watch holds no rules text, so each rule goes to it as its summary's plain text: an alert's as its dialog finds it,
-  // by the VS Data record a Detachment rule's alert froze where it has one, its words blank or not.
+  // by the VS Data record an alert froze where it has one, its words blank or not.
   const built = view.players.find((player) => player.isViewer)?.roster?.built
   const reminderSummaries = useReminderSummaries(
     reminders.map((reminder) => ({ reminder, source: reminderSummarySource(reminder, built) })),
