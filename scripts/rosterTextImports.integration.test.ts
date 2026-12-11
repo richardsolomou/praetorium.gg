@@ -820,10 +820,14 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
 ◦ 1x Chainfist
 ◦ 1x Storm Bolter`
 
-  it('reports a Terminator Squad that came in with fewer chainfists than the list prints', () => {
-    expect(onServer(appExport('Assault Brethren', terminators(455), rules!.appDataBuild!)).unplaced).toEqual([
-      { unit: 'Terminator Squad', choices: [{ name: '10x Chainfist', reason: 'it came in as 8x Chainfist, 2x Power Fist' }] },
-    ])
+  // VS Data names the upgrade "Furious Assault (Upgrade)"; read without it, the unit fell back to the catalogue, which
+  // fielded two of the printed chainfists as power fists, as it fields a Vanguard Veteran's combat shield as his pistol.
+  it('reads an upgraded Terminator Squad straight into VS Data with every chainfist it prints', () => {
+    const file = appExport('Assault Brethren', terminators(465), rules!.appDataBuild!)
+    const result = onServer(file)
+    expect(result.unplaced).toEqual([])
+    expect(result.units[0]!.vs?.enhancement).toBe('space-marines.assault-brethren.furious-assault-upgrade')
+    expect(wargear(file, 'Terminator Squad')).toContain('10x chainfist')
   })
 
   // The points check reads an export against prices copied unchanged from its app build; the current rules version's may
@@ -845,7 +849,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
 
   it('reports a unit that came in at other points than an export from the current app data prints', () => {
     const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!), rules!.appDataBuild).unplaced
-    expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 455 points' })
+    expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 465 points' })
   })
 
   it("checks a datasheet's copies by their total, whichever copy the print charges the third-copy cost to", () => {
