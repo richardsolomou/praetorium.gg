@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.1 (2026-12-11)
+
+### Patch Changes
+
+- 288db6c: [app] Your roster library now shows more rosters as you scroll, instead of a Show more rosters button.
+
 ## 0.324.0 (2026-12-11)
 
 ### Minor Changes
