@@ -163,8 +163,16 @@ export function vsWarlordOf(loaded: VsLoaded, catalogueId: string, entryId: stri
   return definitions && unit ? vsWarlordModel(definitions, unit) : undefined
 }
 
-/** A datasheet's first fielding as the catalogue builds it, which a BSData pick's choices are read against. */
-export type FirstFielding = (entryId: string) => ReturnType<typeof buildUnit>
+/**
+ * A datasheet as the catalogue builds it: with the entry alone, its first fielding, which a BSData pick's choices are read
+ * against; with a size, choices and context, a pick, whose tree says how many copies a one-option choice is made for.
+ */
+export type Fielding = (
+  entryId: string,
+  models?: number,
+  choices?: Parameters<typeof buildUnit>[3],
+  context?: Parameters<typeof buildUnit>[4],
+) => ReturnType<typeof buildUnit>
 
 /**
  * Why an imported catalogue pick stays one rather than coming in as a VS pick, for the corpus tools to count:
@@ -195,7 +203,7 @@ export type ImportFallback = (typeof IMPORT_FALLBACKS)[number]
  */
 function translation<T extends RosterPick>(
   loaded: VsLoaded,
-  firstFielding: FirstFielding,
+  fielding: Fielding,
   definitions: VsDataDefinitions,
   maps: ImportVsMaps,
   list: List,
@@ -206,7 +214,7 @@ function translation<T extends RosterPick>(
   if (!id || !isVsNative(loaded, id)) return { fallback: 'not-native' }
   const entry = inBook(maps.options, list.catalogueId, pick.entryId)
   if (!entry || entry.unit !== id) return { fallback: 'unmapped' }
-  const first = firstFielding(pick.entryId)
+  const first = fielding(pick.entryId)
   // An Enhancement or upgrade is read through the Enhancement map below, never the per-choice map.
   const special = new Set(unit.choices.flatMap((choice) => (choice.kind ? [choice.key] : [])))
   const choices = pick.choices && Object.fromEntries(Object.entries(pick.choices).filter(([key]) => !special.has(key)))
@@ -216,6 +224,8 @@ function translation<T extends RosterPick>(
     builtPickSelections({ ...pick, choices }, unit),
     (key, option) => first?.choices.find((choice) => choice.key === key)?.options.find((held) => held.id === option)?.count ?? 0,
     unit.choices,
+    // A priced unit keeps no tree, so the pick is built again at its size for one.
+    fielding(pick.entryId, unit.size.models, pick.choices, { spreads: pick.spreads, toggles: pick.toggles, floor: pick.floor })?.selection,
   )
   const models = read && vsModels(definitions, id, kindsOf(unit), unit.size.models)
   if (!read || !models) return { fallback: 'unread' }
@@ -275,7 +285,7 @@ export function withImportedVsPicks<T extends RosterPick>(
   picks: (T & { vs?: VsPick })[],
   list: List,
   loaded: VsLoaded,
-  firstFielding: FirstFielding,
+  fielding: Fielding,
   maps: ImportVsMaps,
   priced: Price,
   price: (units: readonly RosterPick[]) => Price | null,
@@ -309,7 +319,7 @@ export function withImportedVsPicks<T extends RosterPick>(
       tell(key, 'size')
       return pick
     }
-    const read = translation(loaded, firstFielding, definitions, maps, list, pick, unit)
+    const read = translation(loaded, fielding, definitions, maps, list, pick, unit)
     if ('pick' in read) return read.pick
     tell(key, read.fallback)
     return pick

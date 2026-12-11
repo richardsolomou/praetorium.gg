@@ -454,7 +454,7 @@ export function importParsedRoster(
         built,
         { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
         loaded,
-        (entryId) => buildUnit(entryId, loaded.index),
+        (entryId, models, choices, context) => buildUnit(entryId, loaded.index, models, choices, context),
         vsMaps,
         priced,
         price,
