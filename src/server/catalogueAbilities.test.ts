@@ -861,6 +861,70 @@ describe('the abilities and wargear a datasheet lists', () => {
     expect(granted?.filter(heldOnlyWhileChosen).map((shown) => shown.name)).toEqual(['Feel No Pain 6+*'])
   })
 
+  // Deadly Demise holds model by model, so the models bearing what gives it have it though the rest do not, while Stealth
+  // holds for a unit only where every model has it (#3246).
+  it('shows a per-model ability only some models bear as theirs alone, and a unit-wide one only once every model bears it', () => {
+    const mantle = 'The bearer has the Stealth and Deadly Demise D3 abilities.'
+    const book = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'pack',
+            name: 'Pack',
+            type: 'unit',
+            selectionEntries: [
+              {
+                id: 'hound',
+                name: 'Hound',
+                type: 'model',
+                selectionEntries: [
+                  {
+                    id: 'mantle',
+                    name: 'Mantle',
+                    type: 'upgrade',
+                    profiles: [
+                      {
+                        id: 'mantle-rule',
+                        name: 'Mantle',
+                        typeName: 'Abilities',
+                        characteristics: [{ name: 'Description', $text: mantle }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        [mantle]: {
+          grants: {
+            abilities: [
+              { ability: 'Stealth', to: 'bearer', named: true },
+              { ability: 'Deadly Demise D3', to: 'bearer', named: true },
+            ],
+          },
+        },
+      },
+    )
+    const granted = (hounds: { id: string; count?: number; selections?: { id: string; count?: number }[] }[]) =>
+      datasheetIn(book, 'cat', 'pack', { selections: [{ id: 'pack', selections: hounds }], unitSelectionIndex: 0 })?.abilities.flatMap(
+        (shown) => (shown.id.startsWith('granted:') ? [{ name: shown.name, condition: shown.condition }] : []),
+      )
+
+    expect(
+      granted([
+        { id: 'hound', count: 2 },
+        { id: 'hound', selections: [{ id: 'mantle' }] },
+      ]),
+    ).toEqual([{ name: 'Deadly Demise D3', condition: 'on 1 of 3 models' }])
+    expect(granted([{ id: 'hound', count: 3, selections: [{ id: 'mantle', count: 3 }] }])).toEqual([
+      { name: 'Stealth', condition: undefined },
+      { name: 'Deadly Demise D3', condition: undefined },
+    ])
+  })
+
   /**
    * A keyword a detachment upgrade appends to a weapon arrives as a bare word: the
    * entry that printed the profile links the rules it was printed with, and nothing
