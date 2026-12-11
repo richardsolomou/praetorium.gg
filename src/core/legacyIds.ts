@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import rawMissions from '../../catalogue/legacy-ids/missions.json' with { type: 'json' }
+import type { Selection } from './evaluate'
 
 /**
  * A frozen map from the Game Datacards IDs battle logs, saved rosters and links hold to the VS Data IDs that replaced
@@ -25,9 +26,11 @@ export const legacyIdsSchema = z.object({
  * the option listed (`''` is nothing, read as the key `<choice key>|`) or, for a group the squad divides, the counts
  * listed. It then starts from VS Data's unit at the pick's size and adds `base`, the selections that turn VS Data's
  * first fielding into BSData's, absent where they agree; a `base` of `'unmatched'` means no pick of the entry can be
- * translated. Each single pick (a pick's `choices`) adds its key once. Each group the squad divides (a pick's `spreads`)
- * adds every option's key once for each of it the pick holds beyond the group's first fielding, counted at the unit's
- * first size, fewer counting negative: in a group full at first fielding a key is one more of its option and one fewer
+ * translated. Each single pick (a pick's `choices`) adds its key once, or, for a one-option choice on an entry the unit
+ * fields several copies of, once for each copy of its option the built unit holds, as a Mortifier entry of 2 copies
+ * arms both. Each group the squad divides (a pick's `spreads`) adds every option's key once for each of it the pick
+ * holds beyond the group's first fielding, counted at the unit's first size, fewer counting negative: in a group full
+ * at first fielding a key is one more of its option and one fewer
  * of the option the group names as ordinary (else of the first other held), otherwise one more of its option alone.
  *
  * A saved pick need not be what its unit is built with: the builder sizes a Unit Composition from the model count, and a
@@ -142,16 +145,28 @@ export function pathSteps(key: string): [choice: string, step: string][] {
 }
 
 /**
+ * How many times a tree holds the selection at `path` below its root: each selection on the way multiplies the copies
+ * beneath it, and the last counts once, since a key stands for its option whatever count the option holds.
+ */
+function copiesAt(tree: Selection, path: readonly string[]): number {
+  const [next, ...rest] = path
+  const held = (tree.selections ?? []).filter(({ id }) => id === next)
+  return rest.length ? held.reduce((n, child) => n + (child.count ?? 1) * copiesAt(child, rest), 0) : held.length
+}
+
+/**
  * A BSData pick's choices read through its datasheet's entry of the per-choice map, as `legacyOptionsSchema` says: the
  * VS Data selections they add to the unit's defaults, and the allegiance one takes; null where a key or the base is
- * unmatched. `firstHeld` is how many of an option a group holds at the datasheet's first fielding, and `built` the pick's
- * choices as its unit is built.
+ * unmatched. `firstHeld` is how many of an option a group holds at the datasheet's first fielding, `built` the pick's
+ * choices as its unit is built, and `tree` that unit's selection tree, which says how many copies a one-option choice
+ * is made for.
  */
 export function legacyOptionSelections(
   entry: LegacyOptions[string],
   pick: { choices?: Readonly<Record<string, string>>; spreads?: Readonly<Record<string, Record<string, number>>>; floor?: boolean },
   firstHeld: (key: string, option: string) => number,
   built: readonly { key: string; room: number; chosen: string }[],
+  tree?: Selection,
 ): { selections: Selections; allegiance?: string } | null {
   if (entry.base === 'unmatched') return null
   const selections: Selections = {}
@@ -227,7 +242,9 @@ export function legacyOptionSelections(
     if (!wholeRead) return null
     add(wholeRead, 1)
   }
-  for (const [key, option] of Object.entries(choices)) if (!read(`${key}|${option}`, 1)) return null
+  // A one-option choice on an entry of several copies is made for every copy, as the builder arms each Mortifier of two.
+  const copies = (key: string, option: string) => (holds.has(key) && tree ? Math.max(1, copiesAt(tree, [...key.split('/'), option])) : 1)
+  for (const [key, option] of Object.entries(choices)) if (!read(`${key}|${option}`, copies(key, option))) return null
   for (const [key, counts] of Object.entries(spreads)) {
     if (entry.slots?.[key] || entry.sets?.[key]) continue
     for (const [option, n] of Object.entries(counts)) {
