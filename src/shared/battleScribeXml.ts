@@ -27,7 +27,8 @@ export function rosterXml(roster: { name: string; catalogueId: string; catalogue
  * The record a description in the file stands for, in the order the file writes descriptions: the book the unit is in,
  * whose rules version its records are read in, the entry it is written under, and the ability's own id, name, VS Data
  * ability (`vsDataId`) and core or weapon ability (`kind:id`). A reader swaps each description for its summary by these,
- * so an ability two units both print reads each unit's own record.
+ * so an ability two units both print reads each unit's own record. The ability's `condition`, as "on 1 of 3 models",
+ * leads the description written for it: the name stays the ability's own, which other readers may match by.
  */
 export type RosterFileDescription = {
   catalogueId: string
@@ -36,6 +37,7 @@ export type RosterFileDescription = {
   name: string
   vsDataId?: string
   record?: string
+  condition?: string
 }
 
 const isShared = (ability: RosterAbility) => ability.kind === 'core' || ability.kind === 'faction'
@@ -46,25 +48,15 @@ export const describedOrder = (abilities: readonly RosterAbility[]) => [
   ...abilities.filter(isShared),
 ]
 
-/**
- * An ability's name in the file, with the condition its chip marks with an asterisk, as "Deadly Demise D3*: only on 1 of 3
- * models": the file has nowhere else to say it, as a reader replaces each description with its summary. The summary is
- * still found by the name before the colon (`abilityKeysNamed`).
- */
-export const fileAbilityName = (ability: Pick<RosterAbility, 'name' | 'condition'>) =>
-  ability.condition ? `${ability.name.replace(/\*$/, '')}*: only ${ability.condition}` : ability.name
-
 /** A unit's own abilities as profiles, and its core and faction abilities as rules, which readers print once for the army. */
 export function abilitiesXml(abilities: readonly RosterAbility[]) {
   const shared = abilities.filter(isShared)
   return {
     profiles: abilities
       .filter((ability) => !isShared(ability))
-      .map((ability) =>
-        profileXml(ability.id, fileAbilityName(ability), 'Abilities', [{ name: 'Description', value: ability.description ?? '' }]),
-      ),
+      .map((ability) => profileXml(ability.id, ability.name, 'Abilities', [{ name: 'Description', value: ability.description ?? '' }])),
     rules: shared.length
-      ? `<rules>${shared.map((rule) => `<rule id="${escape(rule.id)}" name="${escape(fileAbilityName(rule))}" hidden="false"><description>${escape(rule.description ?? '')}</description></rule>`).join('')}</rules>`
+      ? `<rules>${shared.map((rule) => `<rule id="${escape(rule.id)}" name="${escape(rule.name)}" hidden="false"><description>${escape(rule.description ?? '')}</description></rule>`).join('')}</rules>`
       : '',
   }
 }

@@ -242,17 +242,23 @@ export function describedSummaries(
   })
 }
 
-/** Swaps each description in `file` for its summary's plain text, or `—` where it has none; how many had one. */
+/**
+ * Swaps each description in `file` for its summary's plain text, or `—` where it has none, led by the condition its record
+ * names, as "Only on 1 of 3 models."; how many had a summary.
+ */
 export function summariseRosterFile(
   file: Document,
   descriptions: readonly RosterFileDescription[] | undefined,
   sources: RosterFileSources,
 ) {
   const abilities = describedAbilities(file)
-  const summaries = describedSummaries(abilities, recordsOf(abilities, descriptions), sources)
+  const records = recordsOf(abilities, descriptions)
+  const summaries = describedSummaries(abilities, records, sources)
   for (const [at, ability] of abilities.entries()) {
     const summary = summaries[at]
-    ability.description.textContent = summary ? summaryPlainText(summary) : '—'
+    const condition = records?.[at]?.condition
+    const text = [condition && `Only ${condition}.`, summary && summaryPlainText(summary)].filter(Boolean).join(' ')
+    ability.description.textContent = text || '—'
   }
   return summaries.filter(Boolean).length
 }
