@@ -122,6 +122,7 @@ describe('a roster an agent saves by VS Data IDs', () => {
   it('saves its wargear as sent and answers with the problems check_roster finds, as its summary words them', async () => {
     saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
     const sent = { ...list, picks: [withWargear(intercessorSquad.grenadeLauncher)] }
+    ownRoster.mockResolvedValueOnce({ ...sent, id: 'roster-1' })
     const saved = await call('player-1', 'save_roster', sent)
     expect(saveOwnedRoster).toHaveBeenLastCalledWith('player-1', expect.objectContaining({ picks: sent.picks }))
     expect(saved.result.structuredContent.problems).toEqual((await rosterSummary(sent))!.problems)
@@ -132,6 +133,19 @@ describe('a roster an agent saves by VS Data IDs', () => {
     expect(response.result.isError).toBe(true)
     expect(response.result.content[0].text).toContain('Intercessor Squad (entry 1)')
     expect(saveOwnedRoster).not.toHaveBeenCalled()
+  })
+
+  it('answers with the problems of the list as saved, counting a translation the save kept beside an unchanged pick', async () => {
+    saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
+    const stored = { ...list, picks: [{ entryId: intercessorSquad.entryId, vs: first }] }
+    ownRoster.mockResolvedValueOnce({ ...stored, id: 'roster-1' })
+    const response = await call('player-1', 'save_roster', {
+      ...list,
+      picks: [{ entryId: intercessorSquad.entryId, translatedVs: first }],
+    })
+    expect(response.result.isError).toBeFalsy()
+    expect(response.result.structuredContent.problems).toEqual((await rosterSummary(stored))!.problems)
+    expect(response.result.structuredContent.problems).not.toContainEqual(expect.stringContaining('missing from the current army data'))
   })
 
   it('saves a datasheet the data no longer holds, as the builder keeps it', async () => {

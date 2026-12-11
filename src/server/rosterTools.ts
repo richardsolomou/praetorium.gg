@@ -41,18 +41,17 @@ function listProblems(roster: SummarisedRoster, priced: Priced) {
 }
 
 /**
- * A roster an agent is about to save, checked as its reader will read it: `dropped` names each unit holding a choice
- * the reader would leave out, as the builder's unavailable selections do (an id get_unit_options never offered it,
- * legacy fields on a unit fielded by VS Data IDs, an Enhancement from a Detachment the list doesn't take), which a save
- * must refuse rather than report as saved; `problems` is what check_roster would say. Null while
- * its army data is unavailable.
+ * A roster an agent is about to save, checked as its reader will read it: each unit holding a choice the reader would
+ * leave out, as the builder's unavailable selections do (an id get_unit_options never offered it, an Enhancement from a
+ * Detachment the list doesn't take), which a save must refuse rather than report as saved. Empty while its army data
+ * is unavailable.
  */
 export async function rosterSaveCheck(roster: SummarisedRoster) {
   const instance = app()
   const [loaded, rules] = await Promise.all([instance.catalogueFor(roster.catalogueId), instance.rulesFor(roster.catalogueId)])
   const input = savedRosterPriceInput(roster)
   const priced = loaded && calculateRosterPrice(input, loaded, rules)
-  if (!priced) return null
+  if (!priced) return []
   // A datasheet the data no longer holds is kept and shown as unavailable, not dropped, so only its selections count.
   // A VS pick whose datasheet VS Data still defines and can't build fails on its own ids, which the reader resets. A pick
   // without vs is left out: the save may keep a translation get_my_roster served beside it, which this check can't see;
@@ -71,10 +70,7 @@ export async function rosterSaveCheck(roster: SummarisedRoster) {
     const built = priced.units.find((unit) => unit.key === at)?.name
     return built ?? datasheetName(loaded, roster.catalogueId, entryId) ?? vsUnitName(loaded, roster.catalogueId, entryId) ?? entryId
   }
-  return {
-    dropped: [...droppedAt].toSorted((left, right) => left - right).map((at) => `${unitName(at)} (entry ${at + 1})`),
-    problems: listProblems(roster, priced),
-  }
+  return [...droppedAt].toSorted((left, right) => left - right).map((at) => `${unitName(at)} (entry ${at + 1})`)
 }
 
 /** A list as the readable export names it, so an agent never has to resolve catalogue ids itself; null while its army data is unavailable. */
