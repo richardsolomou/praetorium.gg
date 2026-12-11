@@ -9,9 +9,11 @@ Points, datasheets and the app itself change often. Your rosters follow the late
 
 ## Battles and events
 
-Played battles, and lists sealed for a tournament or hidden-list game, stay exactly as they were played: the same units, points and rules version, whatever changes later.
+A list sealed for a tournament or hidden-list game keeps the units and points it was sealed with, whatever changes later, and editing the saved roster doesn't change it.
 
-Once a rules version retires, a battle played on it keeps its Stratagems, faction and Detachments as played. Opening one of its units shows that unit's datasheet on the current rules, and its army's summary shows current points.
+A played battle keeps its moves, score and result, and each army keeps the units, wargear and points it was fielded with and the faction, Detachments and Stratagems it played under. A rules update doesn't change any of them.
+
+Once the rules version a battle was played on retires, its Stratagems, faction and Detachments, and the **Roster** view of each army's list, still show them as played. Other views read the current rules instead: opening one of its units shows that unit's datasheet on the current rules, or what the list recorded if the current rules no longer have that unit, and the **Played** tab shows its army at current points.
 
 ## Links and codes
 

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { seededRoster, signUp, type Army } from './account'
+import { seededRoster, signUp, waitForRosterSave, type Army } from './account'
 import { screenshot } from './screenshots'
 
 /** The narrowest window that opens a unit beside the roster rather than over it: `roster-split` in styles.css. */
@@ -68,6 +68,22 @@ export async function add(page: Page, name: string) {
 export async function closePicker(page: Page) {
   const picker = page.getByRole('dialog', { name: 'Add units' })
   if (await picker.isVisible()) await picker.getByRole('button', { name: 'Close', exact: true }).click()
+}
+
+/** Opens the selected unit's custom name and note, which wait behind a button among the unit pane's tools. */
+export async function openUnitAnnotations(page: Page) {
+  const fields = page.getByRole('dialog', { name: 'Custom name and note' })
+  if (!(await fields.isVisible())) await page.getByRole('button', { name: 'Custom name and note' }).click()
+  await expect(fields).toBeVisible()
+  return fields
+}
+
+/** Fills the selected unit's custom name or note, waits for the roster to save it, and folds the fields away again. */
+export async function annotateUnit(page: Page, field: 'Custom name' | 'Note', value: string) {
+  const fields = await openUnitAnnotations(page)
+  await waitForRosterSave(page, () => fields.getByRole('textbox', { name: field, exact: true }).fill(value), value)
+  await page.keyboard.press('Escape')
+  await expect(fields).toBeHidden()
 }
 
 /** An absent item proves nothing until the menu has opened, and an Escape pressed before then leaves it open over the roster. */

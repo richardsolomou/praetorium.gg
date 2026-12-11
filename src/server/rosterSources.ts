@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { saveRosterSchema } from '../contracts/schemas'
-import { idSchema, rosterPickSchema } from '../core/commands'
+import { idSchema, rosterPickSchema, vsPickSchema } from '../core/commands'
+import { ROSTER_PICKS_MAX } from '../core/roster'
 import { remember } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
 import { toolError } from './agentTools'
@@ -17,12 +18,41 @@ export const NO_PRIVATE_READER: PrivateRosterReader = async () => null
 /** The tools that read a caller's own private roster by id, and the grant they read it under. */
 export const ROSTER_READ_SCOPES = { check_roster: 'mcp:read', grade_roster: 'mcp:read', compare_rosters: 'mcp:read' } as const
 
+/**
+ * A pick as an agent sends it. A field the pick doesn't hold is refused by name rather than stripped, which would let a
+ * save report success while the reader shows a Warlord, Enhancement or wargear the agent never sees go missing. Catalogue
+ * fields beside `vs` stay allowed: the builder and the save keep a translated pick's own choices beside its `vs`, so
+ * get_my_roster serves that shape, and pricing reads `vs` alone wherever it builds the unit.
+ */
+const agentPickFields = rosterPickSchema
+  .extend({
+    vs: vsPickSchema
+      .strict()
+      .optional()
+      .describe(rosterPickSchema.shape.vs.description ?? ''),
+    // get_my_roster serves a translation beside a pick saved before VS Data defined its unit; no save keeps it.
+    translatedVs: vsPickSchema
+      .optional()
+      .describe('A translation get_my_roster served beside this pick; pass it back as read, never set it.'),
+  })
+  .strict()
+
+const withoutServed = <T extends z.output<typeof agentPickFields>>({ translatedVs: _served, ...pick }: T) => pick
+
+/** A roster as an agent sends it: the save shape, with each pick checked as `agentPickFields` says. */
+export const agentRosterSchema = saveRosterSchema.safeExtend({
+  picks: z
+    .array(agentPickFields.transform(withoutServed))
+    .max(ROSTER_PICKS_MAX)
+    .describe(saveRosterSchema.shape.picks.description ?? ''),
+})
+
 /** A list as a roster tool takes it: a saved roster's id or link, or the roster itself. */
 export const rosterSourceSchema = (roster: string) =>
   z
     .union([
       z.string().min(1).max(2_000).describe('A saved roster id or link, such as https://praetorium.gg/rosters/<id>.'),
-      saveRosterSchema.describe(roster),
+      agentRosterSchema.describe(roster),
     ])
     .describe(
       `${roster} Or a saved roster's id or praetorium.gg link: a public or unlisted roster, or one of the player's own when connected over MCP with read access; elsewhere pass the roster get_my_roster returns.`,
@@ -31,10 +61,12 @@ export const rosterSourceSchema = (roster: string) =>
 // A patch's picks index the roster's picks and the added ones before removal, which can pass 99 while the patched
 // roster, checked once renumbered, keeps to 100 picks.
 const patchPosition = z.int().min(0).max(199)
-const patchPickSchema = rosterPickSchema.extend({
-  attachedTo: patchPosition.optional().describe(rosterPickSchema.shape.attachedTo.description ?? ''),
-  embarkedIn: patchPosition.optional().describe(rosterPickSchema.shape.embarkedIn.description ?? ''),
-})
+const patchPickSchema = agentPickFields
+  .extend({
+    attachedTo: patchPosition.optional().describe(rosterPickSchema.shape.attachedTo.description ?? ''),
+    embarkedIn: patchPosition.optional().describe(rosterPickSchema.shape.embarkedIn.description ?? ''),
+  })
+  .transform(withoutServed)
 
 export const rosterPatchSchema = z
   .object({

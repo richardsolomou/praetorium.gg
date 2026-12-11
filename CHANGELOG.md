@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.324.4 (2026-12-11)
+
+### Patch Changes
+
+- 709398d: [assistant] When an assistant saves a roster with a Warlord, Enhancement or wargear choice the unit doesn't offer, the save now fails and names the unit instead of quietly leaving the choice out.
+
+## 0.324.3 (2026-12-11)
+
+### Patch Changes
+
+- 46bb7d3: [battles] The help now says which parts of a battle on a retired rules version still show it as played and which use the current rules.
+
+## 0.324.2 (2026-12-11)
+
+### Patch Changes
+
+- a0ec839: [app] A unit's custom name and note now open from a button at the top of its pane, so its stats no longer move down while you build.
+
 ## 0.324.1 (2026-12-11)
 
 ### Patch Changes
