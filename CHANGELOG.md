@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.323.8 (2026-12-11)
+
+### Patch Changes
+
+- a790700: [rosters] Importing a list from the official app after a field manual changes its points no longer flags each repriced unit as a choice to check; the review says the list carries the app's older points instead.
+
 ## 0.323.7 (2026-12-11)
 
 ### Patch Changes
