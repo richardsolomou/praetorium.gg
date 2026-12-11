@@ -176,6 +176,23 @@ it('freezes no alerts on a device that never read them', async () => {
   expect(mocks.queue.mock.calls[0]?.[1].command.roster.reminders).toEqual([])
 })
 
+it('fields a list’s edit still on the device when attaching it online, not the service’s older copy', async () => {
+  vi.stubGlobal('navigator', { onLine: true })
+  // The service fields a list as it holds it; a sync hands it the edit this device still holds.
+  const service = { units: 0 }
+  const pending = new Set(['roster:roster'])
+  mocks.changes.mockImplementation(async (resource: string) => pending.has(resource))
+  mocks.sync.mockImplementation(async () => {
+    if (pending.delete('roster:roster')) service.units = 1
+  })
+  mocks.submit.mockImplementation(async () => {
+    const screen = { kind: 'battle', view: { viewerId: 'alice', seq: 1, fielded: { units: service.units } } }
+    return { result: { outcome: 'appended', seq: 1 }, screen, workspace: { ...workspace, serverSeq: 1 } }
+  })
+  const answer = await attach()
+  expect(answer.screen).toMatchObject({ view: { fielded: { units: 1 } } })
+})
+
 it('refuses an over-points roster offline before saving a battle command', async () => {
   prepare(1_001)
   await expect(attach()).rejects.toThrow('roster has 1001 points, over its 1000-point limit')
