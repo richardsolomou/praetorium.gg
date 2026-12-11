@@ -57,7 +57,7 @@ import type { SealedTextFacts } from '../core/rosterSnapshot'
 import { bookNameIn, catalogueFactionName, factionDisplayName, vsFactionOf } from './factionNames'
 import { englishNames, NO_TRANSLATIONS, translationsOf, type CatalogueTranslations } from './catalogueTranslations'
 import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, type ImportNames } from './importNames'
-import { inBook, isVsOnlyEntry } from './vsDataPoints'
+import { inBook, isVsOnlyEntry, pointsAppBuild } from './vsDataPoints'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
 import {
   appSpellingsOf,
@@ -466,7 +466,8 @@ export function importParsedRoster(
   // An export from other app data prints that data's points, so only one from the build the rules version's prices were
   // copied from unchanged is checked. A field manual that amends that build's points, as MFM 1.7 did build 995's, leaves
   // every app export printing older points than the list is priced at.
-  const pointsCurrent = Boolean(parsed.dataVersion && loaded?.vsPoints?.appBuild && parsed.dataVersion === loaded.vsPoints.appBuild)
+  const appBuild = pointsAppBuild(loaded?.vsRoster?.construction)
+  const pointsCurrent = Boolean(parsed.dataVersion && appBuild && parsed.dataVersion === appBuild)
   // An export from no later app data than the rules read (a BattleBase export's version is a date) whose points are not
   // the rules version's, which the import says beside the two totals.
   const olderPoints =

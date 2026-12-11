@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { mfmPrice } from './mfm'
-import { vsCostRows, vsMfmDetachment, vsMfmUnit, vsPointsIndex } from './vsDataPoints'
+import { pointsAppBuild, vsCostRows, vsMfmDetachment, vsMfmUnit, vsPointsIndex } from './vsDataPoints'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const definitions = vsDataDefinitions({
@@ -191,4 +191,11 @@ describe('vsMfmDetachment', () => {
       enhancements: [{ name: 'Banner (Upgrade)', points: 10, id: 'host.guard.banner' }],
     })
   })
+})
+
+it.each([
+  ['data build 995', 995],
+  ['data build 995, rules site release 1.7', undefined],
+])('reads the app build of prices whose source is %j as %j', (revision, build) => {
+  expect(pointsAppBuild({ points: [{ id: 'mfm-1-7', factions: [], source: { revision } } as never] })).toBe(build)
 })

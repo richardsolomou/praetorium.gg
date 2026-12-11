@@ -827,12 +827,18 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   })
 
   // The points check reads an export against prices copied unchanged from its app build; the current rules version's may
-  // be amended by a field manual, which no app build prints, so each case states the build its prices are from.
+  // be amended by a field manual, which no app build prints, so each case states the source its prices are from.
   const byAppBuild = new Map<number | undefined, LoadedCatalogue>()
   const pricedFrom = (file: string, appBuild: number | undefined) =>
     importRosterFile(
       { file },
-      remember(byAppBuild, appBuild, () => ({ ...catalogue, vsPoints: { ...catalogue.vsPoints!, appBuild } })),
+      remember(byAppBuild, appBuild, () => {
+        const { construction } = catalogue.vsRoster!
+        const [current, ...rest] = construction.points
+        const revision = appBuild === undefined ? 'data build 995, rules site release 1.7' : `data build ${appBuild}`
+        const points = [{ ...current!, source: { revision } }, ...rest]
+        return { ...catalogue, vsRoster: { ...catalogue.vsRoster!, construction: { ...construction, points } } }
+      }),
       undefined,
       rules,
     )

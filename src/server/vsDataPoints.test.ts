@@ -31,17 +31,6 @@ beforeEach(() => {
 })
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
 
-it.each([
-  ['data build 995', 995],
-  ['data build 995, rules site release 1.7', undefined],
-])('reads the app build of prices whose source is %j as %j', (revision, appBuild) => {
-  fs.writeFileSync(
-    path.join(root, 'summaries', 'mfm-1-7.construction.json'),
-    JSON.stringify({ ...construction('mfm-1-7'), points: [{ id: 'mfm-1-7', factions: [], source: { revision } }] }),
-  )
-  expect(vsPointsIn(root, () => undefined)?.appBuild).toBe(appBuild)
-})
-
 it('prices an earlier rules version from its own release', () => {
   expect(vsPointsIn(path.join(root, 'editions', 'earlier'), () => undefined, 'earlier')).not.toBeNull()
 })
