@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.13 (2026-12-11)
+
+### Patch Changes
+
+- cd66d9e: [rosters] Abilities that a unit's or its leader's rules grant, such as Mortal Sorcery and Condemnatory Psalms on a led unit, show their rule text on datasheets.
+
 ## 0.324.12 (2026-12-11)
 
 ### Patch Changes
