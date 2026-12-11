@@ -98,8 +98,13 @@ export type BuiltUnit = {
   vs?: VsBuiltUnit
 }
 
-/** A unit the catalogue alone builds, which always has its tree. */
-export type CatalogueUnit = BuiltUnit & { selection: Selection }
+/**
+ * A unit the catalogue alone builds, which always has its tree. `left` is each saved choice or group, by key, beneath a
+ * Unit Composition option the unit isn't built at that the build moves onto nothing of the option it is: the pick saves
+ * the group it would take its place, as twenty Cadian Shock Troops saved with their own special weapons leave the ten's,
+ * or it holds an option that group lacks. The pick still saves it, for the player to switch back to.
+ */
+export type CatalogueUnit = BuiltUnit & { selection: Selection; left?: readonly string[] }
 
 /** A built pick's catalogue tree, for a reader that still needs one; every build makes one today. */
 export function catalogueTreeOf(unit: { selection?: Selection }): Selection {
@@ -209,6 +214,8 @@ function assemble(
       : models === undefined || !fixedSizes.length
         ? models
         : fixedSizes.reduce((nearest, size) => (Math.abs(size - models) < Math.abs(nearest - models) ? size : nearest))
+  // Saved keys beneath a composition option the unit isn't sized at, which the build moves onto nothing (`CatalogueUnit`).
+  const leftBehind: string[] = []
   const sized =
     requestedModels === undefined
       ? fit(chosen)
@@ -216,10 +223,11 @@ function assemble(
   const composed = Object.entries(choices ?? {}).reduce((tree, [key, optionId]) => {
     if (!fixedSizes.length) return tree
     const request = compositionRequest(sized, key, index)
-    const replacement = request?.options.get(optionId)
-    return request && request.key !== key && replacement && choices?.[request.key] === undefined
-      ? withUnitChoice(tree, request.key, replacement, index, context)
-      : tree
+    if (!request || request.key === key) return tree
+    const replacement = request.options.get(optionId)
+    if (replacement && choices?.[request.key] === undefined) return withUnitChoice(tree, request.key, replacement, index, context)
+    leftBehind.push(key)
+    return tree
   }, sized)
   const measured = sizeOf(composed, index)
   const composedSize = fixedSizes.length ? { ...measured, min: fixedSizes[0]!, max: fixedSizes.at(-1)!, options: fixedSizes } : measured
@@ -238,9 +246,15 @@ function assemble(
     .flatMap(([key, counts]): [string, Record<string, number>][] => {
       if (!fixedSizes.length) return [[key, counts]]
       const request = compositionRequest(composed, key, index)
-      if (!request || (request.key !== key && context?.spreads?.[request.key] !== undefined)) return []
+      if (!request) return []
       if (request.key === key) return [[key, counts]]
-      if (Object.entries(counts).some(([id, count]) => count > 0 && !request.options.has(id))) return []
+      if (
+        context?.spreads?.[request.key] !== undefined ||
+        Object.entries(counts).some(([id, count]) => count > 0 && !request.options.has(id))
+      ) {
+        leftBehind.push(key)
+        return []
+      }
       const choice = compositionChoices.find((candidate) => candidate.key === request.key)
       const mapped = Object.fromEntries<number>([
         ...(choice?.options.map((option) => [option.id, 0] as const) ?? []),
@@ -287,7 +301,7 @@ function assemble(
 
   if (requestedModels === undefined || !size.path.length || requestedModels === size.models) {
     const fitted = refit(toggled, index, 1, context)
-    return finishUnit(entryId, settleProfileWeaponSwaps(fitted, index, context), size, index, fittedContext)
+    return withLeft(finishUnit(entryId, settleProfileWeaponSwaps(fitted, index, context), size, index, fittedContext), leftBehind)
   }
 
   const wanted = Math.min(Math.max(requestedModels, size.min), size.max)
@@ -308,14 +322,20 @@ function assemble(
     .filter(([key, counts]) => (modelGroup(key) ? capGrew(key) : key.startsWith(resizedModel) || carried(key) < asked(counts)))
     .reduce(applySpread, resized)
   const selection = refit(restored, index, 1, context)
-  return finishUnit(
-    entryId,
-    settleProfileWeaponSwaps(selection, index, context),
-    { ...size, models: wanted + modelCountOf(resized, index) - modelCountOf(squadSized, index) },
-    index,
-    fittedContext,
+  return withLeft(
+    finishUnit(
+      entryId,
+      settleProfileWeaponSwaps(selection, index, context),
+      { ...size, models: wanted + modelCountOf(resized, index) - modelCountOf(squadSized, index) },
+      index,
+      fittedContext,
+    ),
+    leftBehind,
   )
 }
+
+/** A built unit with the saved keys its build left behind, where there are any; set in place to keep its lazy toggles. */
+const withLeft = (unit: CatalogueUnit, left: readonly string[]): CatalogueUnit => (left.length ? Object.assign(unit, { left }) : unit)
 
 /** Resizes the squad, passing what its own group cannot take to the unit's other required model groups, as twenty Boyz take a second Nob. */
 function withSquadResized(selection: Selection, squad: readonly string[], change: number, index: CatalogueIndex): Selection {

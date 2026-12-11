@@ -294,6 +294,8 @@ describe('fixed squad sizes', () => {
       { name: 'spear', count: 2 },
       { name: 'axe', count: 1 },
     ])
+    // The per-choice map's reader skips what the build leaves behind, or it would read the old axes too (#2574).
+    expect(built.left).toEqual(['composition/size-2/bodies-2/weapons-2'])
   })
 
   it('carries a saved either-or weapon choice into the requested composition', () => {
