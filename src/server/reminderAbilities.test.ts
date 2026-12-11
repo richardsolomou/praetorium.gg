@@ -105,6 +105,32 @@ describe('the abilities a roster’s units hold for alerts', () => {
     ).toEqual(['enhancement:casket:1'])
   })
 
+  // An alert reads its rule's summary by the record its unit's datasheet ability stands for, or by the one pricing files
+  // a chosen Enhancement under, and never by its words.
+  it('freezes the VS Data record each unit’s ability and chosen Enhancement read their summaries by', () => {
+    const linked = {
+      ...book,
+      vsRoster: { abilities: { records: { byId: {}, bySheet: { 'lord/shroud': 'ability:host.lord.shroud' } }, names: {} } },
+    } as unknown as LoadedCatalogue
+    const casket = [{ kind: 'enhancement' as const, chosen: 'casket', options: [{ id: 'casket', vsDataId: 'host.guard.casket' }] }]
+    expect(
+      fieldingReminders(
+        linked,
+        null,
+        roster,
+        units.map((unit) => (unit.key === 1 ? { ...unit, choices: casket } : unit)),
+        [
+          { key: 'datasheet:shroud', ability: 'Translocation Shroud', description: '', timings },
+          { key: 'enhancement:casket', ability: 'Casket', description: '', timings },
+        ],
+      ).map(({ key, vsDataId }) => [key, vsDataId]),
+    ).toEqual([
+      ['datasheet:shroud:0', 'host.lord.shroud'],
+      ['datasheet:shroud:2', 'host.lord.shroud'],
+      ['enhancement:casket:1', 'host.guard.casket'],
+    ])
+  })
+
   describe('a detachment upgrade the datasheet lists as wargear', () => {
     const upgradeBook = bookOf({
       selectionEntries: [
