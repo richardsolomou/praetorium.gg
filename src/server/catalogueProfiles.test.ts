@@ -1755,6 +1755,53 @@ describe('the profile modifiers on a datasheet', () => {
     )
   })
 
+  it("shows a leader's grant of an ability the unit holds already only as the unit's own copy", () => {
+    // As a Canoness with Jump Pack's Condemnatory Psalms, which grants itself to every FLY unit, leading Seraphim.
+    const psalms = 'In your Shooting phase, this unit can select one visible enemy unit within 12".'
+    const profile = (id: string) => ({
+      id,
+      name: 'Psalms',
+      typeName: 'Abilities',
+      characteristics: [{ name: 'Description', $text: psalms }],
+    })
+    const fly = (id: string) => ({ id: `${id}-fly`, targetId: 'fly', name: 'Fly' })
+    const book = bookWithFacts(
+      {
+        categoryEntries: [
+          { id: 'character', name: 'Character' },
+          { id: 'fly', name: 'Fly' },
+        ],
+        selectionEntries: [
+          {
+            id: 'canoness',
+            name: 'Canoness',
+            type: 'model',
+            categoryLinks: [{ id: 'canoness-character', targetId: 'character', name: 'Character' }, fly('canoness')],
+            profiles: [profile('canoness-psalms')],
+          },
+          { id: 'seraphim', name: 'Seraphim', type: 'unit', categoryLinks: [fly('seraphim')], profiles: [profile('seraphim-psalms')] },
+          { id: 'zephyrim', name: 'Zephyrim', type: 'unit', categoryLinks: [fly('zephyrim')] },
+        ],
+      },
+      { [psalms]: { grants: { abilities: [{ ability: 'Psalms', named: true, recipientKeywords: ['FLY'], to: 'unit' }] } } },
+    )
+    const psalmsOn = (sheet: ReturnType<typeof datasheetIn>) =>
+      sheet?.abilities.filter((ability) => ability.name === 'Psalms').map((ability) => ability.source ?? 'own')
+    const led = (bodyguard: string) => {
+      const context = { selections: [{ id: bodyguard }, { id: 'canoness' }], unitSelectionIndex: 0, companions: [1] }
+      return {
+        shown: psalmsOn(datasheetViewsIn(book, 'cat', bodyguard, context).selected),
+        held: psalmsOn(datasheetIn(book, 'cat', bodyguard, context)),
+      }
+    }
+
+    expect(led('seraphim').shown).toEqual(['own'])
+    // The pick's sheet, which combat and CP gains read, keeps the grant.
+    expect(led('seraphim').held).toEqual(['own', 'Psalms'])
+    // A unit without its own copy shows the grant.
+    expect(led('zephyrim').shown).toEqual(['Psalms'])
+  })
+
   it('does not infer an inverse attachment grant with another unmet condition', () => {
     const book = bookOf({
       categoryEntries: [{ id: 'character', name: 'Character' }],
