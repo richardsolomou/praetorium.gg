@@ -6,6 +6,7 @@ import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
+import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -129,5 +130,31 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
         ability.name.startsWith('Deadly Demise') ? [{ name: ability.name, condition: ability.condition }] : [],
       )
     expect([0, 1].map(demise)).toEqual([[], [{ name: 'Deadly Demise D3', condition: 'on 1 of 3 models' }]])
+  })
+
+  // A Captain's Relic Shield prints twice, worded two ways, for one VS Data record: the builder shows it once (#3066),
+  // while combat keeps both pieces, whose profiles it finds the bearer by.
+  it('shows a held piece printed twice once, while combat keeps both', { timeout: 60_000 }, () => {
+    const bookId = [...loaded.index.catalogues.values()].find(
+      (catalogue) => catalogue.name === 'Imperium - Adeptus Astartes - Space Marines',
+    )!.id
+    const captain = pickerUnitsFor(loaded, rules, bookId, '').find((unit) => unit.name === 'Captain')!.id
+    const choice = buildUnit(captain, loaded.index, 1, undefined, { primaryCatalogueId: bookId })!.choices.find((each) =>
+      each.options.some((option) => option.name.includes('Relic Shield')),
+    )!
+    const list = {
+      catalogueId: bookId,
+      detachmentIds: [loaded.detachments.get(bookId)!.options[0]!.id],
+      picks: [{ entryId: captain, choices: { [choice.key]: choice.options.find((option) => option.name.includes('Relic Shield'))!.id } }],
+    }
+    const shields = (abilities: readonly { name: string }[] | undefined) =>
+      abilities?.filter((ability) => ability.name === 'Relic Shield').length
+    const sheet = rosterLoadoutDatasheets(loaded, { ...list, entryId: captain, pickIndex: 0 }, rules).selected
+    const combatant = rosterCombatants(loaded, rules, { ...list, pickIndices: [0], inactivePicks: [] })[0]!
+    expect({
+      sheet: shields(sheet?.abilities),
+      combat: shields(combatant.selected.abilities),
+      bearers: combatant.rules.filter((rule) => rule.name === 'Relic Shield' && rule.heldBy).length,
+    }).toEqual({ sheet: 1, combat: 2, bearers: 2 })
   })
 })

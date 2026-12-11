@@ -4,7 +4,7 @@ import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { attachmentOfUntreedPick, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
-import { datasheetViewsIn, datasheetIn, withDetachmentGrants } from './catalogue'
+import { datasheetViewsIn, datasheetIn, shownPickSheet, withDetachmentGrants } from './catalogue'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
 import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickGivenKeywords } from './vsDataBuild'
@@ -86,7 +86,14 @@ export function rosterDatasheet(
   everyWeapon: boolean,
   rules: LoadedRules | null,
 ) {
-  const sheet = datasheetIn(loaded, data.catalogueId, data.entryId, context ? { ...context, everyWeapon } : undefined)
+  const sheet = context
+    ? shownPickSheet(
+        loaded,
+        data.catalogueId,
+        data.entryId,
+        datasheetIn(loaded, data.catalogueId, data.entryId, { ...context, everyWeapon }),
+      )
+    : datasheetIn(loaded, data.catalogueId, data.entryId)
   const { picks, pickIndex } = data
   const fielded =
     sheet && context && picks && pickIndex !== undefined && pickIndex !== null

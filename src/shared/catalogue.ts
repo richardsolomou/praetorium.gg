@@ -1435,7 +1435,12 @@ function withProfileModifiers(loaded: LoadedCatalogue, catalogueId: string, entr
 
 /** The weapons a unit carries in its roster, without the every-weapon view `datasheetViewsIn` also builds. */
 export const selectedDatasheetIn = (loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: RosterContext) =>
-  datasheetIn(loaded, catalogueId, entryId, withProfileModifiers(loaded, catalogueId, entryId, context))
+  shownPickSheet(
+    loaded,
+    catalogueId,
+    entryId,
+    datasheetIn(loaded, catalogueId, entryId, withProfileModifiers(loaded, catalogueId, entryId, context)),
+  )
 
 export function datasheetViewsIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: RosterContext) {
   const shared = withProfileModifiers(loaded, catalogueId, entryId, context)
@@ -1443,7 +1448,7 @@ export function datasheetViewsIn(loaded: LoadedCatalogue, catalogueId: string, e
   const options = { primaryCatalogueId: catalogueId, roster: context.selections.filter((entry) => entry !== selection) }
   return {
     carriers: selection ? combatCarriers(selection, loaded.index, options) : [],
-    selected: datasheetIn(loaded, catalogueId, entryId, shared),
+    selected: shownPickSheet(loaded, catalogueId, entryId, datasheetIn(loaded, catalogueId, entryId, shared)),
     available: datasheetIn(loaded, catalogueId, entryId, { ...shared, everyWeapon: true, everyWargearAbility: true }),
   }
 }
@@ -3501,13 +3506,24 @@ function uniqueAbilities(
         condition: ability.condition ?? '',
       }),
   )
+  return mergedByRecord(worded, recordOf, (ability) => ability.kind !== 'core' && (ability.kind !== 'wargear' || mergeWargear))
+}
+
+/**
+ * The abilities `merges` picks, of one kind and name, that stand for one VS Data record (`recordOf`) listed once, in the
+ * first copy's place: the first with text, which a card shows the summary by and combat reads alone, then the sheet's own
+ * record.
+ */
+function mergedByRecord(
+  abilities: Datasheet['abilities'],
+  recordOf: (profileId: string) => { record: string; own: boolean } | undefined,
+  merges: (ability: Datasheet['abilities'][number]) => boolean,
+) {
   type Ability = Datasheet['abilities'][number]
-  // The record each copy merges under, and per record the copy kept: one with text first, which a card shows the summary
-  // by and combat reads alone, then the sheet's own record.
   const merged = new Map<Ability, string>()
   const kept = new Map<string, { ability: Ability; rank: number }>()
-  for (const ability of worded) {
-    if (ability.kind === 'core' || (ability.kind === 'wargear' && !mergeWargear)) continue
+  for (const ability of abilities) {
+    if (!merges(ability)) continue
     const read = recordOf(ability.id)
     if (!read) continue
     const key = JSON.stringify({ kind: ability.kind, record: read.record, name: ability.name.trim().toLowerCase() })
@@ -3516,13 +3532,28 @@ function uniqueAbilities(
     if (rank > (kept.get(key)?.rank ?? -1)) kept.set(key, { ability, rank })
   }
   const placed = new Set<string>()
-  return worded.flatMap((ability) => {
+  return abilities.flatMap((ability) => {
     const key = merged.get(ability)
     if (key === undefined) return [ability]
     if (placed.has(key)) return []
     placed.add(key)
     return [kept.get(key)!.ability]
   })
+}
+
+/**
+ * A roster pick's sheet as a player reads it, with the copies of a wargear ability its models hold that stand for one VS
+ * Data record, as a Captain's Relic Shield printed twice, shown once, as its reference sheet shows them (#3066). The
+ * pick's sheet itself keeps every copy, which combat finds each piece's bearers by (`heldBy`) and a saved alert by its key.
+ */
+export function shownPickSheet(loaded: LoadedCatalogue, catalogueId: string, entryId: string, sheet: Datasheet | null) {
+  if (!sheet) return sheet
+  const abilities = mergedByRecord(
+    sheet.abilities,
+    (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
+    (ability) => ability.kind === 'wargear',
+  )
+  return abilities.length === sheet.abilities.length ? sheet : { ...sheet, abilities }
 }
 
 export function datasheetInBySlug(loaded: LoadedCatalogue, catalogueId: string, slug: string) {
