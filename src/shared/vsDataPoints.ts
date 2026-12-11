@@ -23,6 +23,11 @@ type Tier = {
  * decides the cost row a unit fielded in another faction's army takes.
  */
 export type VsPointsIndex = {
+  /**
+   * The official app's data build the prices were taken from as it prints them; none where a field manual amends them, so
+   * no app export prints these prices.
+   */
+  appBuild?: number
   books: Record<string, string>
   factions: Record<string, { name: string; parent?: string }>
   units: Record<string, { faction: string; tiers: Tier[]; wargear: { item: string; points: number; free?: number }[] } | null>

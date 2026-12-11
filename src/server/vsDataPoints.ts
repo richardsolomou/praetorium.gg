@@ -33,12 +33,26 @@ const ids: VsDataIds = {
 }
 
 /**
+ * The app data build the current update's points snapshot copies unchanged. A snapshot the rules site amends names its
+ * release after the build ("data build 995, rules site release 1.7"), and its prices are no app build's.
+ */
+function appBuildOf(construction: VsDataConstruction): { appBuild?: number } {
+  const source = construction.points[0]?.source as { revision?: unknown } | undefined
+  const build = typeof source?.revision === 'string' ? /^data build (\d+)$/.exec(source.revision)?.[1] : undefined
+  return build ? { appBuild: Number(build) } : {}
+}
+
+/**
  * A rules version's VS Data prices, from the construction file its own release keeps beside its summaries in the
  * snapshot `directory` is, or is under for a rules version; null where the snapshot has none.
  */
 export function vsPointsIn(directory: string, nameOf: EntryName, editionId?: string): VsPointsIndex | null {
   const found = constructionIn(directory, editionId)
-  if (found) return vsPointsIndex(vsDataDefinitions(found.construction), ids, found.entry.base ? null : found.entry.edition.id, nameOf)
+  if (found)
+    return {
+      ...vsPointsIndex(vsDataDefinitions(found.construction), ids, found.entry.base ? null : found.entry.edition.id, nameOf),
+      ...appBuildOf(found.construction),
+    }
   // A rules version VS Data folded into another's release keeps its own unit prices,
   // which that release's differ from, but its Detachments cost what that release's do.
   const folded = constructionIn(directory, editionId, true)
