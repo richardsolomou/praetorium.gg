@@ -26,6 +26,7 @@ export function Keyword({
   summaryKey,
   record,
   grantRecord,
+  abilityId,
 }: {
   name: string
   rules: KeywordRule[]
@@ -47,6 +48,8 @@ export function Keyword({
   record?: KeywordRecord
   /** The VS Data ability a Detachment's grant links the keyword to, read where no weapon or core ability has its name. */
   grantRecord?: KeywordRecord
+  /** The datasheet ability's BSData id, which VS Data's aliases tie to its record (`useDatasheetAbilitySummary`). */
+  abilityId?: string
 }) {
   const shown = conditionalName(name, condition)
   const rule = matchingRule(referenceName(name, condition), rules)
@@ -66,6 +69,7 @@ export function Keyword({
           summaryKey={summaryKey}
           record={record}
           grantRecord={grantRecord}
+          abilityId={abilityId}
         />
       }
       note={note}
@@ -92,6 +96,7 @@ export function KeywordExplanation({
   summaryKey,
   record,
   grantRecord,
+  abilityId,
 }: {
   name: string
   rules: KeywordRule[]
@@ -104,6 +109,8 @@ export function KeywordExplanation({
   record?: KeywordRecord
   /** The VS Data ability a grant links the keyword to, as `Keyword` takes it. */
   grantRecord?: KeywordRecord
+  /** The datasheet ability's BSData id, as `Keyword` takes it. */
+  abilityId?: string
 }) {
   // Only expand the catalogue's source-only condition. Other conditions can describe a specific attack or loadout choice.
   const grant = useDatasheetAbilitySummary(grantSource && condition === `while ${grantSource} applies` ? grantSource : undefined)
@@ -125,7 +132,7 @@ export function KeywordExplanation({
       ) : record ? (
         <RecordRuleSummary record={record} className={className} />
       ) : explained ? (
-        <KeywordRuleSummary rule={explained} className={className} grantRecord={grantRecord} />
+        <KeywordRuleSummary rule={explained} className={className} grantRecord={grantRecord} abilityId={abilityId} />
       ) : null}
     </>
   )
@@ -148,14 +155,25 @@ function KeyedRuleSummary({ summaryKey, className }: { summaryKey: string; class
 /**
  * A keyword's rule, where no VS Data record is known for it: VS Data's weapon or core ability of its name; else the
  * record a grant links it to, as Cursed Legion's Strategic Commander; else the ability of that name of the datasheet
- * around it or its faction, as a faction ability chip names one (`useDatasheetAbilitySummary`); and else the core rule
- * of that name.
+ * around it or its faction, as a faction ability chip names one (`useDatasheetAbilitySummary`), by its BSData id first
+ * where it has one, as a Dark Angels datasheet's Transhuman Strategist is the Space Marines record; and else the core
+ * rule of that name.
  */
-function KeywordRuleSummary({ rule, className, grantRecord }: { rule: KeywordRule; className: string; grantRecord?: KeywordRecord }) {
+function KeywordRuleSummary({
+  rule,
+  className,
+  grantRecord,
+  abilityId,
+}: {
+  rule: KeywordRule
+  className: string
+  grantRecord?: KeywordRecord
+  abilityId?: string
+}) {
   // VS Data's weapon or core ability of the keyword's name comes first, as an owner can print the same rule in other words.
   const keyword = useKeywordSummary(rule.name)
   const asked = keyword === null && !grantRecord
-  const own = useDatasheetAbilitySummary(asked && rule.description ? rule.name : undefined)
+  const own = useDatasheetAbilitySummary(asked && rule.description ? rule.name : undefined, abilityId)
   const named = useAbilitySummary(asked && own === null ? { name: rule.name } : null)
   if (keyword === null && grantRecord) return <RecordRuleSummary record={grantRecord} className={className} />
   if (keyword === undefined || own === undefined || named === undefined) return <RuleSummarySkeleton className={className} />

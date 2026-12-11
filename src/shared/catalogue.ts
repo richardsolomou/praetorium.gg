@@ -657,6 +657,14 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
           attachment.targets.map((target) => relationshipFor(loaded, catalogueId, target, kind)),
         )
       : [],
+    ...(attachment?.besideAnother?.length
+      ? {
+          leadsBeside: attachment.besideAnother.map(({ targets, besideNames = [], besideKeywords = [] }) => ({
+            hosts: targets,
+            ...(besideNames.length || besideKeywords.length ? { beside: [...besideNames, ...besideKeywords] } : {}),
+          })),
+        }
+      : {}),
     leaders: relationships.leaders.map((leader) => relationshipFor(loaded, catalogueId, leader.name, undefined, leader.entryId)),
     supporters: relationships.supporters.map((supporter) =>
       relationshipFor(loaded, catalogueId, supporter.name, undefined, supporter.entryId),

@@ -88,13 +88,14 @@ export function useUnitAbilitySummary(name: string | undefined, enabled: boolean
 
 /**
  * The summary of the rule of this name the datasheet or detachment around it owns: its owner's record of the name, or
- * its faction's (`datasheetAbilitySummary`). Undefined while asked for, null where there is none.
+ * its faction's (`datasheetAbilitySummary`), or first the record VS Data ties its BSData `id` to, as a chapter's
+ * datasheet holds the Space Marines faction abilities. Undefined while asked for, null where there is none.
  */
-export function useDatasheetAbilitySummary(name: string | undefined): RuleSummary | null | undefined {
+export function useDatasheetAbilitySummary(name: string | undefined, id?: string): RuleSummary | null | undefined {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const units = useVsDataUnits(catalogueId, Boolean(subject && name))
   if (units === undefined) return undefined
-  return datasheetAbilitySummary(units, subject, undefined, [], name)
+  return datasheetAbilitySummary(units, subject, id, [], name)
 }
 
 // Each loaded answer's view from each book, as every rule a page draws reads the same few.
