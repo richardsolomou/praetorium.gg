@@ -124,6 +124,16 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     expect(compared).toBeGreaterThanOrEqual(200)
   }, 120_000)
 
+  // A rule granting an army rule by name gives the sheet no words of its own for it, so the reference sheet keys it by the
+  // army rule's record: the one faction listing it, as a Shadow Legion Be'lakor's Dark Pacts is the Chaos Space Marines'.
+  it('keys Be’lakor’s granted Dark Pacts by its army rule’s record', () => {
+    const book = 'd265-877b-e03d-30ca'
+    const sheet = describeDatasheetAbilities(catalogue, book, datasheetIn(catalogue, book, 'dbc7-8a96-dbbc-7e29'), rules, {
+      reference: true,
+    })!
+    expect(sheet.abilities.find((ability) => ability.name === 'Dark Pacts')?.vsDataId).toBe('chaos-space-marines.dark-pacts')
+  })
+
   // Titanicus Traitoris's Reaver Titan shares the Imperial Reaver Titan's profile, whose VS Data record is the Imperial
   // unit's: the sheet keys it by its own Chaos Reaver Titan's record, the one its words find.
   it('keys a shared profile on a chaos Titan by its own unit’s record', () => {
