@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.18 (2026-12-11)
+
+### Patch Changes
+
+- 29fa77a: [rosters] Twenty-model Cadian Shock Troops imported with special weapons or a vox-caster now keep that wargear when they build from the current datasheet.
+
 ## 0.324.17 (2026-12-11)
 
 ### Patch Changes
