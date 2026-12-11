@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.324.8 (2026-12-11)
+
+### Patch Changes
+
+- ae0e7df: [app] You can now support Praetorium with a one-off or monthly donation on Ko-fi, by card or PayPal, without a GitHub account.
+- cc62f3c: [rosters] Abilities a Detachment grants, such as Encircling Jaws, Roar of Mork and Lord of Deceit, show their rule text on datasheets.
+
 ## 0.324.7 (2026-12-11)
 
 ### Patch Changes
