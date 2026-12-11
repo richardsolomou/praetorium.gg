@@ -297,6 +297,20 @@ describe('an ability a bought Detachment rule gives some models', () => {
     expect(chip(legion(grant, {}, { 'host.warrior': ['shared.strategic-commander'] }))).toEqual([{ ...linked, factionAbility: true }])
   })
 
+  // A grant whose ability has no record of its own names the rule stating it, whose facts are that rule's, never the chip's.
+  it('reads the record that states a granted ability for its text alone, never its CP gain', () => {
+    const { record: _record, ...unlinked } = grant
+    const stated = legion({ ...unlinked, statedIn: 'shared.strategic-commander' })
+    const data = { catalogueId: 'cat', detachmentIds: ['legion'], picks: [{ entryId: 'ammentar' }, { entryId: 'warrior' }] }
+    const context = rosterDatasheetContext(stated, { ...data, pickIndex: 0 }, rosterDatasheetSelections(stated, data))
+    const sheet = context && datasheetAbilitiesIn(stated, 'cat', 'ammentar', context)
+    expect(sheet?.abilities.find((held) => held.name === 'Strategic Commander')).toMatchObject({
+      grantStatedIn: 'shared.strategic-commander',
+      grantRecord: undefined,
+    })
+    expect(gainsOf(stated)).toEqual([undefined, undefined])
+  })
+
   // As Imotekh holds Strategic Commander as his own faction ability: VS Data names his unit in the shared record alone.
   it('freezes a shared record’s CP gain onto a unit VS Data names in it, which its datasheet holds by no alias', () =>
     expect(gainsOf(legion({ ...grant, conditional: true }, { 'host.warrior': ['shared.strategic-commander'] }))).toEqual([

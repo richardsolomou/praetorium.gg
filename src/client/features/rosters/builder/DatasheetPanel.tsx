@@ -292,7 +292,9 @@ export function AbilitySummary({
               // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own,
               // nor does one a Detachment's grant links to its record, as Cursed Legion's Strategic Commander.
               const record = ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined
-              const grantRecord = ability.grantRecord && catalogueId ? { catalogueId, id: ability.grantRecord } : undefined
+              // A grant whose ability has no record of its own reads the text of the rule that states it.
+              const grantText = ability.grantRecord ?? ability.grantStatedIn
+              const grantRecord = grantText && catalogueId ? { catalogueId, id: grantText } : undefined
               return (
                 <span key={ability.id} className="inline-flex items-center gap-0.5">
                   <Keyword

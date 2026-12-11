@@ -204,6 +204,8 @@ export type WrittenAbilityGrant =
       keyword?: true
       /** The granted ability's VS Data record ID, where VS Data links the grant to one record. */
       record?: string
+      /** The VS Data record whose summary states the ability, where it has no record of its own: for its text alone. */
+      statedIn?: string
     }
   | {
       name: string
@@ -218,6 +220,7 @@ export type WrittenAbilityGrant =
       option?: string
       recipients?: string[]
       record?: string
+      statedIn?: string
     }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
 
