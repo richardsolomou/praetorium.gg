@@ -284,11 +284,11 @@ it('flags a ruling whose every difference another ruling also settles, naming it
     { unit: 'a', name: 'A', rulings: [0, 1] },
     { unit: 'b', name: 'B', rulings: [0] },
   ]
-  expect(deadRulings(rulings, settled)).toEqual(['narrow, which broad settles'])
+  expect(deadRulings(rulings, settled)).toEqual(['narrow, whose every difference is also settled by: broad'])
 })
 
-// A difference counts for the first ruling settling it, so removing every ruling reported leaves each difference ruled.
-it('flags only the later of two rulings settling the same difference', () => {
+// Either may go, so both are reported until one does.
+it('flags a unit of a ruling whose differences another ruling also settles, and that other ruling', () => {
   const rulings = [
     { units: new Set(['a', 'b']), why: 'w' },
     { units: /^b$/, why: 'other' },
@@ -297,19 +297,7 @@ it('flags only the later of two rulings settling the same difference', () => {
     { unit: 'a', name: 'A', rulings: [0] },
     { unit: 'b', name: 'B', rulings: [0, 1] },
   ]
-  expect(deadRulings(rulings, settled)).toEqual(['other, which w settles'])
-})
-
-it('flags a unit of a ruling whose differences an earlier ruling settles, naming it', () => {
-  const rulings = [
-    { units: /^b$/, why: 'earlier' },
-    { units: new Set(['a', 'B']), why: 'w' },
-  ]
-  const settled = [
-    { unit: 'a', name: 'A', rulings: [1] },
-    { unit: 'b', name: 'B', rulings: [0, 1] },
-  ]
-  expect(deadRulings(rulings, settled)).toEqual(['w: B, which earlier settles'])
+  expect(deadRulings(rulings, settled)).toEqual(['w: b', 'other, whose every difference is also settled by: w'])
 })
 
 it('flags a pattern naming several units, which hides one that stops differing', () => {

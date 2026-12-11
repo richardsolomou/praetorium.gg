@@ -2203,8 +2203,7 @@ const dead = only
   ? deadOverrides(overrideFaults.keys(), overrideFaults)
   : [...deadRulings(RULED, settled), ...deadOverrides(SIMULATED_AS.keys(), overrideFaults)]
 for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
-if (values.write && version.base && dead.length)
-  throw new Error(`${dead.length} rulings settle no difference another does not; remove them first`)
+if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 
 // The datasheets the builder fields by VS Data: every one compared that differs only where VS Data follows the app and is
 // either a matched-play one or, in the current rules version, a Legends or Crucible one the picker offers or a hidden
