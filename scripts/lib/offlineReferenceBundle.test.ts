@@ -1,6 +1,12 @@
 import { gunzipSync } from 'node:zlib'
 import { expect, it } from 'vitest'
-import { constructionFilesForEdition, encodeOfflinePart, sharedEdition, unofferedFactionQueries } from './offlineReferenceBundle'
+import {
+  constructionFilesForEdition,
+  deviceRoster,
+  encodeOfflinePart,
+  sharedEdition,
+  unofferedFactionQueries,
+} from './offlineReferenceBundle'
 import type { CatalogueFile } from '../../src/core/catalogue'
 import { catalogueEditionSchema } from '../../src/core/catalogueEdition'
 import { decodeReferencePart, isConstructionData } from '../../src/contracts/offlineReference'
@@ -98,6 +104,12 @@ it('refuses a version whose transitive import is missing', () => {
     ),
   ).toThrow('missing catalogue library')
 })
+it('holds each distinct VS Data record facts once in a download', () => {
+  const linked = { combat: null, linkedWeapon: true as const }
+  const vsRoster = { books: {}, detachments: {}, units: {}, enhancements: {}, facts: { 'ability:a': linked, 'ability:b': linked } }
+  expect(JSON.stringify(packRuntimeData(deviceRoster({ vsRoster } as never))).match(/linkedWeapon/g)).toHaveLength(1)
+})
+
 it('uses the published Unix gzip header on every build platform', () => {
   expect(encodeOfflinePart([]).compressed[9]).toBe(3)
 })

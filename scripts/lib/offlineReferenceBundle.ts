@@ -3,7 +3,7 @@ import { textSourceFiles } from '../../src/server/sourceTexts'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
 import { downloadedDefinitionFacts } from '../../src/server/definitionTexts'
-import { downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
+import { downloadedRoster, downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { writeFile } from 'node:fs/promises'
@@ -78,6 +78,15 @@ function deviceDatacards(datacards: LoadedDatacards) {
     }))
   const factions = new Map([...datacards.factions].map(([key, faction]) => [key, deviceFaction(faction)]))
   return { ...datacards, factions, textFacts: undefined }
+}
+
+/**
+ * A rules version's roster definitions as a device reads them: the shells already decided, so it never decides one
+ * itself, and each distinct record facts once (`downloadedRoster`), which every reader takes since #3267.
+ */
+export function deviceRoster(loaded: LoadedCatalogue) {
+  const roster = vsDecidedRoster(loaded)
+  return roster && downloadedRoster(roster)
 }
 
 /** Gzips one part of the offline download, named by its content, refusing one a device should not decode at once. */
@@ -313,8 +322,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
     mfm: packRuntimeData(selectedCatalogue.mfm ?? null),
     ...(selectedCatalogue.vsPoints ? { vsPoints: packRuntimeData(selectedCatalogue.vsPoints) } : {}),
-    // A device reads the shells already decided, so it never decides one itself.
-    ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(vsDecidedRoster(selectedCatalogue)) } : {}),
+    ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(deviceRoster(selectedCatalogue)) } : {}),
     ...(selectedCatalogue.vsProfiles ? { vsProfiles: packRuntimeData(selectedCatalogue.vsProfiles) } : {}),
     // The frozen entry names would take the rules part past its size limit, so they travel in their own part.
     rules: packRuntimeData({
