@@ -105,6 +105,8 @@ export const UNIT_SPELLINGS: Record<string, Record<string, string>> = {
   'blood-angels.furioso-dreadnought': { 'twin-furioso-fists': 'twin-furioso-fist' },
   // The app (build 995) and the Game Datacards card name one launcher per model.
   'space-marines.centurion-assault-squad': { 'centurion-assault-launchers': 'centurion-assault-launcher' },
+  // VS Data (rules-mfm-1-7-v0.1.2) names the Initiates' Strength 5 melee profile Knives and Fists; BSData keeps Close combat weapon.
+  'black-templars.crusader-squad': { 'close-combat-weapon': 'knives-and-fists' },
 }
 
 /** VS Data's reviewed spellings of a BSData `wargearKey`, `unit`'s own first. */
