@@ -198,9 +198,6 @@ export type CheckedUnit = {
 
 export type VsDataError = { entryId: string; entryName: string; message: string }
 
-/** What a unit's error says when the reader drops a saved choice its data no longer offers, from VS Data or the catalogue. */
-export const SAVED_CHOICE_UNAVAILABLE = 'a saved choice is no longer available; reselect this unit’s options'
-
 /** The list as VS Data reads it, or null where VS Data cannot place it and leaves it to the catalogue's checks. */
 function vsDataPlacement(data: VsRosterData | undefined, list: { catalogueId: string; detachmentIds: readonly string[] }) {
   const placed = vsDataBook(data, list.catalogueId)
@@ -640,7 +637,7 @@ function unitWords(problem: VsProblem, named: (text: string) => string): string 
     case 'unit-option':
     case 'option-choice':
     case 'option-quantity':
-      return SAVED_CHOICE_UNAVAILABLE
+      return 'a saved choice is no longer available; reselect this unit’s options'
     default:
       return undefined
   }

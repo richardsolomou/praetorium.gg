@@ -12,10 +12,9 @@ import type { LoadedRules } from '../shared/rules'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { remember, uniqueBy } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
-import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
+import { calculateRosterPrice, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
 import { vsDatasheetName } from '../shared/vsDataNames'
-import { SAVED_CHOICE_UNAVAILABLE } from '../shared/vsDataLegality'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { agentPoolWork } from './agentPoolWork'
@@ -42,20 +41,24 @@ function listProblems(roster: SummarisedRoster, priced: Priced) {
 
 /**
  * A roster an agent is about to save, checked as its reader will read it: `dropped` names each unit holding a choice
- * the reader would leave out, such as an id get_unit_options never offered it or legacy fields on a unit fielded by VS
- * Data IDs, which a save must refuse rather than report as saved; `problems` is what check_roster would say. Null while
+ * the reader would leave out, as the builder's unavailable selections do (an id get_unit_options never offered it,
+ * legacy fields on a unit fielded by VS Data IDs, an Enhancement from a Detachment the list doesn't take), which a save
+ * must refuse rather than report as saved; `problems` is what check_roster would say. Null while
  * its army data is unavailable.
  */
 export async function rosterSaveCheck(roster: SummarisedRoster) {
   const instance = app()
   const [loaded, rules] = await Promise.all([instance.catalogueFor(roster.catalogueId), instance.rulesFor(roster.catalogueId)])
-  const priced = loaded && calculateRosterPrice(savedRosterPriceInput(roster), loaded, rules)
+  const input = savedRosterPriceInput(roster)
+  const priced = loaded && calculateRosterPrice(input, loaded, rules)
   if (!priced) return null
-  const entries = (entryId: string) => roster.picks.flatMap((pick, at) => (pick.entryId === entryId ? [at + 1] : []))
+  // A datasheet the data no longer holds is kept and shown as unavailable, not dropped, so only its selections count.
+  const droppedAt = new Set(
+    unavailablePriceSelections(input, loaded).flatMap((selection) => (selection.kind === 'datasheet' ? [] : [selection.pickIndex])),
+  )
+  const unitName = (at: number) => priced.units.find((unit) => unit.key === at)?.name ?? roster.picks[at]!.entryId
   return {
-    dropped: priced.errors
-      .filter((error) => error.message === SAVED_CHOICE_UNAVAILABLE)
-      .map((error) => `${error.entryName} (entry ${entries(error.entryId).join(', ')})`),
+    dropped: [...droppedAt].toSorted((left, right) => left - right).map((at) => `${unitName(at)} (entry ${at + 1})`),
     problems: listProblems(roster, priced),
   }
 }

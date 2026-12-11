@@ -261,7 +261,7 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
         const checked = await rosterSaveCheck(data)
         if (checked?.dropped.length)
           throw new Response(
-            `Not saved: ${checked.dropped.join('; ')} ${checked.dropped.length === 1 ? 'holds' : 'each hold'} a choice its datasheet doesn't offer, which the saved list would leave out. Read the unit with get_unit_options: a unit returned with vs is saved as {entryId, vs} with ids from its choices and toggles, any other by models, choices, spreads and toggles.`,
+            `Not saved: ${checked.dropped.join('; ')} ${checked.dropped.length === 1 ? 'holds' : 'each hold'} a choice this list can’t give it, such as an id its datasheet doesn’t offer or an Enhancement from a Detachment the list doesn’t take, which the saved list would leave out. Read the unit with get_unit_options: a unit returned with vs is saved as {entryId, vs} with ids from its choices and toggles, any other by models, choices, spreads and toggles.`,
             { status: 422 },
           )
         const { id, updatedAt } = await rosterActions.save(owner(), { ...data, printedDefaults: true })
