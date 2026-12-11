@@ -197,5 +197,5 @@ it.each([
   ['data build 995', 995],
   ['data build 995, rules site release 1.7', undefined],
 ])('reads the app build of prices whose source is %j as %j', (revision, build) => {
-  expect(pointsAppBuild({ points: [{ id: 'mfm-1-7', factions: [], source: { revision } } as never] })).toBe(build)
+  expect(pointsAppBuild({ points: [{ id: 'mfm-1-7', factions: [], source: { revision } }] })).toBe(build)
 })
