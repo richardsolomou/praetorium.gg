@@ -20,9 +20,9 @@ export function referenceOpenApi(request: Request) {
     openapi: '3.1.0',
     info: {
       title: 'Praetorium game reference API',
-      version: '1.1.0',
+      version: '1.2.0',
       description:
-        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules.',
+        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data.',
     },
     servers: [{ url: origin }],
     paths: withFormat({

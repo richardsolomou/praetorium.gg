@@ -7,6 +7,12 @@ export type ReferenceKind = (typeof REFERENCE_KINDS)[number]
 /** The anchor prefix of a force disposition's primary missions in one pack, which a pack filter finds it by. */
 export const DISPOSITION_PACK_SECTION = 'missions-'
 
+/** A VS Data record by its kind and id, as `ability` and `necrons.reanimation-protocols`. */
+export type VsDataRecordRef = { kind: string; id: string }
+
+/** What one rule's summary was checked against, by the rule's name, and the VS Data record it summarizes where known. */
+export type ServedRuleProvenance = RuleSummaryProvenance & { record?: VsDataRecordRef }
+
 /**
  * A VS Data summary as agents read it: Praetorium's own wording of a rule, never the official text, in Markdown, with a
  * Stratagem's parts apart where its summary is written in them.
@@ -24,7 +30,9 @@ export type ServedRuleSummary = {
   /** A summary VS Data has written without an official source to check it against yet. */
   provisional?: true
   /** For several rules' summaries shown as one, what each was checked against, by its name. */
-  grouped?: RuleSummaryProvenance[]
+  grouped?: ServedRuleProvenance[]
+  /** The VS Data record the summary is, where it was found by its record rather than by the words a rule prints. */
+  record?: VsDataRecordRef
 }
 
 export type ReferenceSection = {
