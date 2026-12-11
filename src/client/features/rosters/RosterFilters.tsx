@@ -198,8 +198,11 @@ export function rosterDetachmentDimension(
       .flatMap((catalogueId) => factionById.get(catalogueId) ?? [])
       .filter((faction) => faction.detachments.some((detachment) => detachment.id === id))
     const home =
-      offering.toSorted((left, right) => (perFaction.get(`${id} ${right.id}`) ?? 0) - (perFaction.get(`${id} ${left.id}`) ?? 0))[0] ??
-      factions.find((faction) => faction.detachments.some((detachment) => detachment.id === id))
+      // The most lists wins, and a tie goes to the name first A–Z, so the heading doesn't follow the lists' order.
+      offering.toSorted(
+        (left, right) =>
+          (perFaction.get(`${id} ${right.id}`) ?? 0) - (perFaction.get(`${id} ${left.id}`) ?? 0) || left.name.localeCompare(right.name),
+      )[0] ?? factions.find((faction) => faction.detachments.some((detachment) => detachment.id === id))
     return home ? (home.displayName ?? shortName(home.name)) : OTHER_DETACHMENTS
   }
   const byFaction = groupBy(perDetachment, ([id]) => homeOf(id))
