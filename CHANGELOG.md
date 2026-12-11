@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.323.7 (2026-12-11)
+
+### Patch Changes
+
+- 9ec6b3d: [rosters] Show as list, Compact loadouts and Group attached units are now each one setting for your device that every roster follows, so an app update no longer turns Show as list back on or makes you change it on each roster.
+
 ## 0.323.6 (2026-12-11)
 
 ### Patch Changes
