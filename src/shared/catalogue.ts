@@ -2029,9 +2029,10 @@ export function withDetachmentGrants(loaded: LoadedCatalogue, catalogueId: strin
 }
 
 /**
- * The Detachment grants a sheet holds no copy of already. A grant of an ability the unit holds outright, as the catalogue
- * gives an Emissaries Imperatus list's Custodes their Fights First, shows once, as the sheet's own copy, which combat
- * finds the rule applied by (`grantsHeld`); so does one the same as another grant of the unit's.
+ * The grants a sheet holds no copy of already. A grant of an ability the unit holds outright, as the catalogue gives an
+ * Emissaries Imperatus list's Custodes their Fights First, shows once, as the sheet's own copy, which combat finds the
+ * rule applied by (`grantsHeld`); so does one the same as another grant of the unit's. A starred grant, which names its
+ * own condition, keeps its chip beside an unstarred copy.
  */
 function unheldGrants(granted: Datasheet['abilities'], held: Datasheet['abilities']): Datasheet['abilities'] {
   // By its whole name, so a sheet's Protocol (Alpha) leaves a grant of Protocol (Beta) standing.
@@ -3558,15 +3559,27 @@ function mergedByRecord(
  * Data record, as a Captain's Relic Shield printed twice, shown once, as its reference sheet shows them (#3066). The
  * pick's sheet itself keeps every copy, which combat finds each piece's bearers by (`heldBy`) and a saved alert by its key;
  * the copy shown names the others (`mergedIds`), so its alert button finds an alert saved on one of them.
+ *
+ * A granted chip repeating an ability the sheet holds, as a Canoness with Jump Pack's Condemnatory Psalms, which grants
+ * itself, beside her Seraphim's own copy, shows only that copy, as a Detachment's grant does (`unheldGrants`). The pick's
+ * sheet keeps the chip, so combat and CP gains read what they did.
  */
 export function shownPickSheet(loaded: LoadedCatalogue, catalogueId: string, entryId: string, sheet: Datasheet | null) {
   if (!sheet) return sheet
-  const abilities = mergedByRecord(
+  const merged = mergedByRecord(
     sheet.abilities,
     (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
     (ability) => ability.kind === 'wargear',
     true,
   )
+  const granted = (ability: Datasheet['abilities'][number]) => ability.id.startsWith('granted:')
+  const unheld = new Set(
+    unheldGrants(
+      merged.filter(granted),
+      merged.filter((ability) => !granted(ability)),
+    ),
+  )
+  const abilities = merged.filter((ability) => !granted(ability) || unheld.has(ability))
   return abilities.length === sheet.abilities.length ? sheet : { ...sheet, abilities }
 }
 
