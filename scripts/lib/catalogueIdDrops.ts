@@ -238,6 +238,6 @@ export function checkIdDrops(previous: string, next: string, history: Options['h
   for (const line of lines) log(`  ${line}`)
   if (failing.length)
     throw new Error(
-      `${failing.length} saved IDs dropped without a migration:\n${failing.join('\n')}\nMap what saved rosters hold in catalogue/roster-migrations.json, and accept the rest with scripts/catalogueIdDrops.ts --accept.`,
+      `${failing.length} saved IDs dropped without a migration:\n${failing.join('\n')}\nThe BSData ID maps are frozen (docs/development/catalogue-data.md): keep what saved rosters hold in the catalogue, and accept the rest with scripts/catalogueIdDrops.ts --accept.`,
     )
 }
