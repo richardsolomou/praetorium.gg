@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.6 (2026-12-11)
+
+### Patch Changes
+
+- 1db5f82: [rosters] Importing a list from the official app now keeps every piece of wargear on a unit that takes a Detachment upgrade, so a Vanguard Veteran's combat shield no longer comes in as a pistol.
+
 ## 0.324.5 (2026-12-11)
 
 ### Patch Changes
