@@ -60,6 +60,8 @@ export type Datasheet = {
     /**
      * The VS Data record whose summary states a granted chip's ability where it has no record of its own, as Master of
      * Wolves states Encircling Jaws: the chip's text alone reads it, never its CP gain, as its facts are the granting rule's.
+     * A chip that a unit's or its leader's rule grants holds its ability's own record here too, as Mortal Sorcery (Aura)'s
+     * Mortal Sorcery does, for its text alone.
      */
     grantStatedIn?: string
     /**

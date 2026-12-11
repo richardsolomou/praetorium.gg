@@ -2047,7 +2047,16 @@ function grantedAbilitiesInAttachedUnit(
   if (unitSelectionIndex === undefined) return []
   const found = new Map<
     string,
-    { name: string; models?: string; condition?: string; conditional?: true; option?: string; sources: Set<string>; ids: Set<string> }
+    {
+      name: string
+      models?: string
+      condition?: string
+      conditional?: true
+      option?: string
+      sources: Set<string>
+      ids: Set<string>
+      texts: Set<string | undefined>
+    }
   >()
   const keywordsBySelection = companionIndexes.length
     ? (rosterKeywordIds ?? keywordIdsBySelection(selections, index, { primaryCatalogueId: catalogueId }))
@@ -2104,9 +2113,11 @@ function grantedAbilitiesInAttachedUnit(
         option: grant.option,
         sources: new Set(),
         ids: new Set(),
+        texts: new Set(),
       }
       granted.sources.add(rule.name)
       granted.ids.add(rule.id)
+      granted.texts.add(grant.record ?? grant.statedIn)
       found.set(key, granted)
     }
   }
@@ -2175,8 +2186,12 @@ function grantedAbilitiesInAttachedUnit(
   collect(companionIndexes, 'companion')
   const baseId = (ids: Set<string>) => `granted:${[...ids].toSorted().join(':')}`
   const sharing = countBy(found.values(), ({ ids }) => baseId(ids))
-  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids }) => {
+  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids, texts }) => {
     const rules = [...sources].toSorted()
+    // The record VS Data links every grant of the chip to, the ability's own or the rule that states it, as Mortal Sorcery
+    // (Aura) links Mortal Sorcery: for its text alone, as a Detachment's grant reads `statedIn`, so what a unit's or its
+    // leader's rule grants gains no CP or combat fact beyond what it did.
+    const text = texts.size === 1 ? [...texts][0] : undefined
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it. The name stays
     // as granted, since the simulator reads a Feel No Pain by it, except for one only an option of its rule gives, which
     // the simulator applies through that option's choice instead.
@@ -2192,6 +2207,7 @@ function grantedAbilitiesInAttachedUnit(
       source: rules.join(', '),
       description: null,
       kind: 'core' as const,
+      ...(text ? { grantStatedIn: text } : {}),
       ...(models ? { models } : {}),
       ...(stated ? { condition: stated } : {}),
     }
