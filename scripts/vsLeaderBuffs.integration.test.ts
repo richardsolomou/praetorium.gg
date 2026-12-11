@@ -167,6 +167,10 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
       sorcerer.picks[0]!.entryId,
       rosterDatasheetContext(loaded, { ...sorcerer, pickIndex: 0 }),
     )?.abilities.find((ability) => ability.id.startsWith('granted:') && ability.name === 'Mortal Sorcery')
-    expect(chip && (chip.grantRecord ?? chip.grantStatedIn)).toBe('thousand-sons.changehost-of-deceit.mortal-sorcery-aura')
+    // Text only: `grantRecord` would hand the chip the record's CP gains and combat facts.
+    expect(chip && { grantRecord: chip.grantRecord, grantStatedIn: chip.grantStatedIn }).toEqual({
+      grantRecord: undefined,
+      grantStatedIn: 'thousand-sons.changehost-of-deceit.mortal-sorcery-aura',
+    })
   })
 })
