@@ -1756,6 +1756,7 @@ function abilitiesFromDetachments(
       sources: Set<string>
       ids: Set<string>
       records: Set<string | undefined>
+      stated: Set<string | undefined>
     }
   >()
   for (const rule of granting) {
@@ -1790,14 +1791,16 @@ function abilitiesFromDetachments(
         sources: new Set(),
         ids: new Set(),
         records: new Set(),
+        stated: new Set(),
       }
       granted.sources.add(rule.name)
       granted.ids.add(rule.id)
       granted.records.add(grant.record)
+      granted.stated.add(grant.statedIn)
       found.set(key, granted)
     }
   }
-  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids, records }) => {
+  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids, records, stated: statedIn }) => {
     const rules = [...sources].toSorted()
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it.
     const stated = [condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
@@ -1808,6 +1811,9 @@ function abilitiesFromDetachments(
     const scope = JSON.stringify([name, models ?? '', stated])
     // The ability's own record, where every rule giving it links the same one, so its holder's CP gain and its chip read it.
     const record = records.size === 1 ? [...records][0] : undefined
+    // Where the ability has no record of its own, the rule whose summary states it, as Master of Wolves states Encircling
+    // Jaws: for the chip's text alone, as that record's other facts are the granting rule's.
+    const statedBy = !record && statedIn.size === 1 ? [...statedIn][0] : undefined
     return {
       id: ['granted', ...[...ids].toSorted().map(vsAbilityId), abilityKey(name), scope].join(':'),
       name: stated && !name.endsWith('*') ? `${name}*` : name,
@@ -1815,6 +1821,7 @@ function abilitiesFromDetachments(
       description: null,
       kind: 'core' as const,
       ...(record ? { grantRecord: record } : {}),
+      ...(statedBy ? { grantStatedIn: statedBy } : {}),
       ...(record && vsFactionAbilities(loaded).has(record) ? { factionAbility: true as const } : {}),
       ...(models ? { models } : {}),
       ...(stated ? { condition: stated } : {}),
