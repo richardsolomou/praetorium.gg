@@ -449,7 +449,7 @@
   "saved.spec.ts › a search from the top level finds a roster in its folder and keeps it there": 9.8,
   "saved.spec.ts › automatic roster names are saved with edits and a player can override or restore them": 10.8,
   "saved.spec.ts › opening an unchanged list saves nothing, and an edit still saves": 6.6,
-  "saved.spec.ts › the roster library counts every saved list and prices more rows on demand": 8.3,
+  "saved.spec.ts › the roster library counts every saved list and shows more rows as the player scrolls": 8.3,
   "saved.spec.ts › the roster library reprices a saved list edited in another tab": 7.8,
   "saved.spec.ts › the roster library reserves its rows while the first page loads": 8.9,
   "scoring-drafts.spec.ts › both phones press the same scoring prompt, and the presses survive leaving the battle": 33.4,
