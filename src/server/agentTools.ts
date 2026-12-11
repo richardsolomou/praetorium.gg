@@ -162,13 +162,15 @@ export class AgentTools {
       },
       inputSchema: schema,
       registerMcp: (server, origin, auth) =>
-        server.registerTool<z.ZodRawShape, z.ZodObject<Shape>>(
+        server.registerTool<z.ZodRawShape | z.ZodObject, z.ZodObject<Shape>>(
           name,
           // Directory scanners read the listing name from annotations.title, not the tool's own title.
           {
             ...config,
             annotations: { title: config.title, ...config.annotations },
             inputSchema: schema,
+            // Loose, so a client holding an older listing still accepts the optional fields a later version adds.
+            ...(config.outputSchema ? { outputSchema: z.looseObject(config.outputSchema) } : {}),
             _meta: {
               ...(category ? { category } : {}),
               securitySchemes: securitySchemes(auth, name),
