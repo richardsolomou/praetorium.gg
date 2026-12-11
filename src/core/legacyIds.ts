@@ -190,7 +190,7 @@ export function legacyOptionSelections(
   // A saved pick's choices aren't what its unit is built with: the builder sizes a Unit Composition from the model count,
   // and `builtPickSelections` keeps a key beneath an option the unit has since left. So a one-option choice the pick
   // saved is read by the option the built unit holds, and a key beneath another option of it is read as not taken; where
-  // that choice isn't saved as built, keys beneath it are read as saved.
+  // that choice isn't saved as built, keys beneath it are read as saved, except those the build left behind (`unit.left`).
   const holds = new Map(built.flatMap(({ key, room, chosen }) => (room === 1 && chosen ? [[key, chosen] as const] : [])))
   const choices: Record<string, string> = {}
   const spreads: Record<string, Record<string, number>> = {}

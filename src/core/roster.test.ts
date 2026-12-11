@@ -246,6 +246,13 @@ describe('fixed squad sizes', () => {
     }).toEqual({ resolved: { key: 'composition/size-3/bodies-3/weapons-3', optionId: 'axe-3' }, axes: 3 })
   })
 
+  it('leaves behind a saved group of the old composition that nothing of the new one matches', () => {
+    // As a 10-model Cadian squad's "9 Shock Troopers" group has no match among the 20-model squad's (#2574).
+    const index = armedSquad([2, 3], (count) => `${count} Bodies`)
+    const saved = 'composition/size-2/bodies-2'
+    expect(buildUnit('squad', index, 3, undefined, { spreads: { [saved]: { 'weapons-2': 1 } } })!.left).toEqual([saved])
+  })
+
   it('shrinks a saved split loadout and allows its weapons to change again', () => {
     const index = armedSquad([2, 3])
     const shrunk = buildUnit('squad', index, 2, undefined, {

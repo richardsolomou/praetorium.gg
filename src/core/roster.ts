@@ -100,9 +100,10 @@ export type BuiltUnit = {
 
 /**
  * A unit the catalogue alone builds, which always has its tree. `left` is each saved choice or group, by key, beneath a
- * Unit Composition option the unit isn't built at that the build moves onto nothing of the option it is: the pick saves
- * the group it would take its place, as twenty Cadian Shock Troops saved with their own special weapons leave the ten's,
- * or it holds an option that group lacks. The pick still saves it, for the player to switch back to.
+ * Unit Composition option the unit isn't built at that the build moves onto nothing of the option it is: nothing there
+ * matches it, the pick also saves the choice or group it would move onto (as twenty Cadian Shock Troops saved with their
+ * own special weapons leave the ten's), or it holds an option that one lacks. The pick still saves it, for the player
+ * to switch back to.
  */
 export type CatalogueUnit = BuiltUnit & { selection: Selection; left?: readonly string[] }
 
@@ -223,9 +224,10 @@ function assemble(
   const composed = Object.entries(choices ?? {}).reduce((tree, [key, optionId]) => {
     if (!fixedSizes.length) return tree
     const request = compositionRequest(sized, key, index)
-    if (!request || request.key === key) return tree
-    const replacement = request.options.get(optionId)
-    if (replacement && choices?.[request.key] === undefined) return withUnitChoice(tree, request.key, replacement, index, context)
+    if (!request || (request !== 'unplaced' && request.key === key)) return tree
+    const replacement = request === 'unplaced' ? undefined : request.options.get(optionId)
+    if (request !== 'unplaced' && replacement && choices?.[request.key] === undefined)
+      return withUnitChoice(tree, request.key, replacement, index, context)
     leftBehind.push(key)
     return tree
   }, sized)
@@ -247,8 +249,9 @@ function assemble(
       if (!fixedSizes.length) return [[key, counts]]
       const request = compositionRequest(composed, key, index)
       if (!request) return []
-      if (request.key === key) return [[key, counts]]
+      if (request !== 'unplaced' && request.key === key) return [[key, counts]]
       if (
+        request === 'unplaced' ||
         context?.spreads?.[request.key] !== undefined ||
         Object.entries(counts).some(([id, count]) => count > 0 && !request.options.has(id))
       ) {
@@ -473,13 +476,15 @@ function withFittedModelGroups(entryId: string, selection: Selection, index: Cat
 /**
  * Carry equipment between fixed compositions only when its catalogue names and types match uniquely.
  * A container named for its composition's size ("9 Shock Troopers" beside "18 Shock Troopers") is
- * followed when exactly one container of its type leads on to the rest of the saved path.
+ * followed when exactly one container of its type leads on to the rest of the saved path. `'unplaced'` where the key
+ * is beneath a composition option the unit isn't built at and nothing of the one it is matches it, as the 10-model
+ * squad's "9 Shock Troopers" group itself has no match among the 20-model squad's.
  */
 function compositionRequest(
   selection: Selection,
   key: string,
   index: CatalogueIndex,
-): { key: string; options: Map<string, string> } | null {
+): { key: string; options: Map<string, string> } | 'unplaced' | null {
   const equivalent = (id: string, options: readonly Option[]) => {
     const source = index.definitions.get(id)
     if (!source) return undefined
@@ -491,12 +496,14 @@ function compositionRequest(
     return options.find((option) => option.id === id) ?? (matches.length === 1 ? matches[0] : undefined)
   }
   const ids = key.split('/')
+  let movedOff = false
   const walk = (
     parent: Definition | undefined,
     at: number,
     path: string[],
     changed: boolean,
   ): { path: string[]; parent: Definition } | null => {
+    if (changed) movedOff = true
     if (!parent) return null
     if (at === ids.length) return { path, parent }
     const id = ids[at]!
@@ -525,7 +532,7 @@ function compositionRequest(
     return routes.length === 1 ? routes[0]! : null
   }
   const found = walk(index.definitions.get(selection.id), 0, [], false)
-  if (!found) return null
+  if (!found) return movedOff ? 'unplaced' : null
   const { path, parent } = found
   const original = index.definitions.get(key.split('/').at(-1) ?? '')
   if (!original) return null
@@ -555,6 +562,7 @@ export function fieldsSavedChoice(selection: Selection, key: string, optionId: s
 
 export function resolveUnitChoice(selection: Selection, key: string, optionId: string, index: CatalogueIndex) {
   const request = compositionRequest(selection, key, index)
+  if (request === 'unplaced') return null
   const replacement = request?.options.get(optionId)
   return request && replacement ? { key: request.key, optionId: replacement } : null
 }
