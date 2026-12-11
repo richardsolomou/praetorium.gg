@@ -109,6 +109,11 @@ export type LoadedDatacards = {
   detachmentRules: ReadonlyMap<string, readonly RuleCard[]>
   /** By `descriptionKey`. */
   enhancements: ReadonlyMap<string, string>
+  /**
+   * Each core Stratagem card's wording as tokens, by its Game Datacards ID. Only offline downloads read it, for tabs on an
+   * older release (`LoadedRules['coreDetails']`).
+   */
+  coreStratagemTexts?: ReadonlyMap<string, string>
   /** Every army rule by its slug, where the files agree on what it says. */
   armyRules: ReadonlyMap<string, string>
   /** By detachment slug, retaining every exact-name candidate so conflicts fail closed. */
@@ -540,6 +545,20 @@ export function enhancementEligibility(
     ...(deepStrike ? { requiredAbilities: ['Deep Strike'] } : {}),
     ...(equipped ? { requiredWargear: [equipped[2]!] } : {}),
   }
+}
+/** A stratagem's card, section by section, in the order the card prints them. */
+export function stratagemText(card: Record<string, unknown>, texts: SourceTexts) {
+  const section = (label: string, field: string) => {
+    const text = localizedField(card, field)
+    return text ? `**${label}:** ${texts(text, 'prose')}` : null
+  }
+  const sections = [
+    section('When', 'when'),
+    section('Target', 'target'),
+    section('Effect', 'effect'),
+    section('Restrictions', 'restrictions'),
+  ].filter((part): part is string => Boolean(part))
+  return sections.length ? sections.join('\n\n') : null
 }
 type RestrictionSentence = { faction: string; sentence: string }
 

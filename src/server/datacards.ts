@@ -15,6 +15,7 @@ import {
   detachmentRuleCards,
   localizedField,
   records,
+  stratagemText,
   stringField,
   integerField,
   transformed,
@@ -142,6 +143,18 @@ export function* loadDatacardsSteps(
       files.push({ ...(parsed as DatacardsFaction & { name: string }), texts: textsOf(file) })
     yield
   }
+  // Core Stratagems' card words, read only to keep the offline download's shape: a tab still on the release before
+  // Stratagems read their records fights core Stratagems by them, and reads them from a download it fetches.
+  const coreStratagemTexts = new Map<string, string>()
+  const core = path.join(directory, 'core.json')
+  if (fs.existsSync(core)) {
+    const parsed = readSharedJson(core, strings) as { stratagems?: unknown }
+    for (const card of records(parsed, 'stratagems')) {
+      const id = stringField(card, 'id')
+      const description = stratagemText(card, textsOf(core))
+      if (id && description) coreStratagemTexts.set(id, description)
+    }
+  }
   const datasheetNames = [
     ...new Set(files.flatMap((parsed) => records(parsed, 'datasheets').flatMap((entry) => localizedField(entry, 'name') ?? []))),
   ]
@@ -219,6 +232,7 @@ export function* loadDatacardsSteps(
   )
   const ruleTexts = cardRuleTexts(
     [
+      ...coreStratagemTexts.values(),
       ...[...enhancements.values(), ...armyRules.values()].flatMap((texts) => [...texts.values()]),
       ...descriptionsIn([factions, rulesByDetachment]),
     ],
@@ -228,6 +242,7 @@ export function* loadDatacardsSteps(
     factions,
     detachmentRules: rulesByDetachment,
     enhancements: agreed(enhancements),
+    coreStratagemTexts,
     armyRules: agreed(armyRules),
     constructionDetachments,
     textFacts,

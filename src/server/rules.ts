@@ -177,7 +177,15 @@ export function* loadRulesSteps(
     factionRules: factions.factionRules,
     supplementalArmyRules,
     core: core.map(({ type: _type, ...card }) => card),
-    coreDetails: core.map((card) => ({ id: card.key, type: card.type })),
+    coreDetails: core.map((card) => {
+      // Written only for tabs on the release before Stratagems read their records, which read a download this code saves
+      // and fight a core Stratagem by its card's words (`coreStratagemTexts`): through the Game Datacards IDs VS Data aliases.
+      const description = indexes
+        .flatMap((index) => index.aliasesOf({ kind: 'ability', id: card.key }))
+        .map((alias) => datacards.coreStratagemTexts?.get(alias.replace(/^gdc\.(?:core\.)?stratagem\./, '').replaceAll('.', '-')))
+        .find(Boolean)
+      return { id: card.key, type: card.type, ...(description ? { description } : {}) }
+    }),
     ruleDocuments: vsDataRuleDocuments(
       releases[0]?.coreRules ?? [],
       // The rules version's own CP wins over the base release's, as later entries of the map do.
