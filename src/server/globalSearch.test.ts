@@ -482,7 +482,7 @@ describe('global datasheet search', () => {
   })
 
   it('uses faction rules rather than the imported catalogue to place detachments', async () => {
-    const catalogue = shelfOf(
+    const shelf = shelfOf(
       {
         name: 'Space Marines',
         selectionEntries: [{ id: 'marine', name: 'Space Marine', type: 'unit', costs: points(20) }],
@@ -515,6 +515,34 @@ describe('global datasheet search', () => {
         catalogueLinks: [{ targetId: 'cat', importRootEntries: true }],
       },
     )
+    // VS Data's record names the Detachment's one rule, which the catalogue prints no rule for.
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { deathwatch: record('Deathwatch') },
+          detachment: {
+            'deathwatch.black-spear': record('Black Spear Task Force', {
+              faction: 'deathwatch',
+              rules: ['deathwatch.black-spear.masterful-tactics'],
+            }),
+          },
+        },
+      },
+      { books: {}, detachments: { 'black-spear': 'deathwatch.black-spear' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const catalogue: LoadedCatalogue = {
+      ...shelf,
+      vsRoster: {
+        ...vsRoster,
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'deathwatch.black-spear.masterful-tactics': 'Masterful Tactics' } },
+      },
+    }
     const rules = {
       factionKeys: new Map([
         ['space-marines', 'space-marines'],
@@ -558,7 +586,6 @@ describe('global datasheet search', () => {
       detachments: new Set(['Black Spear Task Force']),
       enhancements: new Map(),
       stratagemTexts: new Map(),
-      detachmentRules: new Map(),
       armyRules: [],
       factionAbilityNames: new Set(),
       restrictions: [],
@@ -570,11 +597,7 @@ describe('global datasheet search', () => {
       name: 'Black Spear Task Force',
       points: null,
       dispositions: [],
-      rules: [
-        { name: 'Masterful Tactics', description: 'Printed words.', vsDataId: 'deathwatch.black-spear.masterful-tactics' },
-        // No VS Data id: its name is a core ability's, which says nothing of this Detachment.
-        { name: 'Oath of Moment', description: fixtureToken('Printed words of Oath of Moment.') },
-      ],
+      rules: [],
       // No summary: its printed words say nothing to search.
       upgrades: [{ name: 'Veteran Training', points: 10, description: 'Re-roll Advance rolls for the bearer.' }],
       enhancements: [
@@ -598,19 +621,15 @@ describe('global datasheet search', () => {
         },
       ],
     })
-    const summaries = releaseOf(
-      {
-        abilities: {
-          'deathwatch.black-spear.masterful-tactics': summary('You gain 1 CP in your Command phase.'),
-          'deathwatch.black-spear.superior-creation': summary('The bearer can declare a charge even if it Advanced this turn.'),
-          'deathwatch.black-spear.unyielding-sentinels': summary(
-            'Each time a model is destroyed, that model can fight before it is removed.',
-          ),
-        },
+    const summaries = releaseOf({
+      abilities: {
+        'deathwatch.black-spear.masterful-tactics': summary('You gain 1 CP in your Command phase.'),
+        'deathwatch.black-spear.superior-creation': summary('The bearer can declare a charge even if it Advanced this turn.'),
+        'deathwatch.black-spear.unyielding-sentinels': summary(
+          'Each time a model is destroyed, that model can fight before it is removed.',
+        ),
       },
-      {},
-      { 'core-ability:oath-of-moment': summary('Re-roll the Hit roll against the chosen target.') },
-    )
+    })
 
     for (const query of ['superior creation', 'unyielding sentinels', 'veteran training']) {
       const matches = await searchEverything(query, {
@@ -635,7 +654,7 @@ describe('global datasheet search', () => {
         expect.objectContaining({ label: 'Black Spear Task Force', matchReasons: [{ kind, value }] }),
       ])
     }
-    for (const query of ['gain 2cp', 'advance fight death', 'printed words', 're-roll advance rolls', 're-roll the hit roll']) {
+    for (const query of ['gain 2cp', 'advance fight death', 'printed words', 're-roll advance rolls']) {
       expect(
         (await searchEverything(query, { catalogue, rules, summaries, own: async () => null })).filter(
           (result) => result.group === 'Detachments',

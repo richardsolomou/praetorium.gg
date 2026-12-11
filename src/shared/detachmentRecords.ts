@@ -202,9 +202,10 @@ const nameKey = (name: string) =>
  * list stays, so nothing a player read before goes until VS Data's record says so. An Enhancement the record types an
  * Upgrade, or a card prints as one, is an Upgrade, under the card's name where one prints it.
  *
- * A rule card claims its record as a fielded rule's alert freezes it (`detachmentRuleRecords`): by the ID it names, then by
- * the same name, then by a near name only where a single unclaimed record is that near. It keeps its own name, which keys
- * the alerts players save for it.
+ * A rule the catalogue prints names no VS Data ID, so it claims its record by the same name, then by a near name only where
+ * a single unclaimed record is that near; a card that names an ID claims that record only. The row takes its record's
+ * name, as the Game Datacards cards spelled it, since a rule's name keys the alerts players save for it, and carries the
+ * record's ID, by which a fielded rule's alert freezes it (`detachmentRuleRecords`).
  */
 export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, record: VsDetachmentRecord | null): T {
   if (!record) return detail
@@ -244,7 +245,7 @@ export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, rec
   })
   const rules = record.rules.map((ref) => {
     const card = ruleCards.get(ref.id)
-    return card ? { ...card, vsDataId: ref.id } : { name: ref.name, description: null, vsDataId: ref.id }
+    return card ? { ...card, name: named(card, ref), vsDataId: ref.id } : { name: ref.name, description: null, vsDataId: ref.id }
   })
   const upgrades = record.enhancements.flatMap((ref) => {
     const card = claim(detail.upgrades, ref)

@@ -1,6 +1,6 @@
 import { rulesReferencedIn } from './catalogueRules'
 import { routeSlug } from '../core/slug'
-import { describedEnhancements, detachmentCatalogueDetail, mergeDetachmentRules, sameRuleName } from './catalogueDescriptions'
+import { catalogueDetachmentRules, describedEnhancements, detachmentCatalogueDetail, sameRuleName } from './catalogueDescriptions'
 import { vsDetachmentRules } from './catalogue'
 import { vsDetachmentRecord, withVsDetachmentRecord } from './detachmentRecords'
 import { DATACARDS_ATTRIBUTION, descriptionKey } from './datacards'
@@ -27,11 +27,10 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   const attribution = factionContentOf(loaded, faction.name)?.attribution
   const record = vsDetachmentRecord(loaded, rules, option.id)
   // Which rules, Enhancements, Upgrades and Stratagems the Detachment has is its VS Data record's; a card lends a row its
-  // text and type, and a card the record does not list stays (`withVsDetachmentRecord`). A rule only the catalogue prints
-  // carries its BSData id, by which VS Data's alias names its record.
-  const ruleCards: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[] = mergeDetachmentRules(
+  // text and type, and a card the record does not list stays (`withVsDetachmentRecord`). A rule's text is the catalogue's,
+  // where it prints the rule, with its BSData id, by which VS Data's alias names its record.
+  const ruleCards: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[] = catalogueDetachmentRules(
     detachmentCatalogueDetail(loaded, catalogueId, option.id, [])?.rules ?? [],
-    detail?.rules ?? [],
     detail?.absentRules,
   )
   const listed = withVsDetachmentRecord(

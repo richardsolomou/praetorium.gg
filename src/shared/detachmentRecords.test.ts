@@ -189,12 +189,14 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
 })
 
 // Until the display names settle (P12b), a name VS Data spells in other letter case or apostrophes only, as "KEYWORDS" or
-// "THE STAR CHILDREN’S BLESSINGS", keeps the card's.
-it('keeps a card’s name where VS Data’s differs only by letter case or apostrophes', () => {
+// "THE STAR CHILDREN’S BLESSINGS", keeps the card's. A rule's name keys the alerts players save for it, so a rule the
+// catalogue misspells takes VS Data's name, which the Game Datacards cards it replaced printed.
+it('keeps a card’s name where VS Data’s differs only by letter case or apostrophes, and takes VS Data’s otherwise', () => {
   const detail = {
     rules: [
       { name: 'Keywords', description: 'card words', vsDataId: 'sm.gladius.keywords' },
       { name: "The Star Children's Blessings", description: 'card words', vsDataId: 'sm.gladius.blessings' },
+      { name: 'Synaptic Imperitives', description: 'catalogue words' },
     ],
     enhancements: [],
     upgrades: [],
@@ -207,9 +209,14 @@ it('keeps a card’s name where VS Data’s differs only by letter case or apost
     rules: [
       { id: 'sm.gladius.keywords', name: 'KEYWORDS' },
       { id: 'sm.gladius.blessings', name: 'THE STAR CHILDREN’S BLESSINGS' },
+      { id: 'sm.gladius.imperatives', name: 'Synaptic Imperatives' },
     ],
     enhancements: [],
     stratagems: [],
   }
-  expect(withVsDetachmentRecord(detail, listing).rules.map((rule) => rule.name)).toEqual(['Keywords', "The Star Children's Blessings"])
+  expect(withVsDetachmentRecord(detail, listing).rules.map((rule) => [rule.name, rule.description])).toEqual([
+    ['Keywords', 'card words'],
+    ["The Star Children's Blessings", 'card words'],
+    ['Synaptic Imperatives', 'catalogue words'],
+  ])
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contextualAbilityNamesIn, datasheetIn, datasheetViewsIn } from '../shared/catalogue'
-import { bookOf, bookWithFacts, fixtureToken, profileOperationCases } from './catalogue.fixtures'
+import { bookOf, bookWithFacts, profileOperationCases } from './catalogue.fixtures'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { primaryUnitProfile } from '../client/datasheet'
@@ -111,8 +111,6 @@ describe('the profile modifiers on a datasheet', () => {
     })
     const ruleText =
       'Each time a NECRONS model (excluding MONSTER models) from your army makes an attack that targets a unit within range of one or more objective markers, add 1 to the Hit roll. In addition, ranged weapons equipped by NECRONS VEHICLE and NECRONS MOUNTED models (excluding TITANIC models) from your army have the [ASSAULT] ability.'
-    const cardText =
-      'Each time a **NECRONS** model (excluding **MONSTER** models) from your army makes an attack that targets a unit within range of one or more objective markers, add 1 to the Hit roll. In addition, ranged weapons equipped by **NECRONS VEHICLE** and **NECRONS MOUNTED** models (excluding **TITANIC** models) from your army have the **[ASSAULT]** ability.'
     const assault = {
       weaponAbilities: [
         {
@@ -160,19 +158,8 @@ describe('the profile modifiers on a datasheet', () => {
           unit('warriors', ['necrons']),
         ],
       },
-      { [ruleText]: assault, [cardText]: assault },
+      { [ruleText]: assault },
     )
-    book.datacards.detachmentRules = new Map([
-      [
-        'starshatter-arsenal',
-        [
-          {
-            name: 'Relentless Onslaught',
-            description: fixtureToken(cardText),
-          },
-        ],
-      ],
-    ])
     const detachment = {
       id: 'detachments',
       selections: [{ id: 'detachment-choices', selections: [{ id: 'starshatter' }] }],

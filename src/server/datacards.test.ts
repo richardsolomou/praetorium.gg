@@ -14,7 +14,6 @@ import {
   type SectionProse,
   transformed,
 } from '../shared/datacards'
-import { joinKey } from '../core/text'
 import { wordsFrom } from './sourceTexts.fixtures'
 
 /** The files read in the source's own words: these tests are about what the parser reads, not what it publishes. */
@@ -305,7 +304,6 @@ it('indexes the faction-owned datasheets and detachments', () => {
     enhancements: new Map(),
     stratagemTexts: new Map(),
     stratagemCards: [],
-    detachmentRules: new Map(),
     factionAbilityNames: new Set(),
     armyRules: [],
     restrictions: [],
@@ -393,20 +391,19 @@ describe('a card that prints a table as an image', () => {
         name: "Emperor's Children",
         datasheets: [],
         detachments: [],
-        rules: { detachment: [{ detachment: 'Coterie of the Conceited', rules: [{ name: { en: 'Pledges to the Dark Prince' }, rules }] }] },
+        rules: { army: [{ name: { en: 'Pledges to the Dark Prince' }, rules }] },
       }),
     )
   }
-  // Answers only for the detachment the card sits in, as the catalogue holds the rule on that entry.
+  // Answers only for the card's own name, as the catalogue holds the rule under it.
   const catalogue =
     (whole: string): SectionProse =>
-    ({ entry }) =>
-      new Map(entry === 'Coterie of the Conceited' ? [['Pledges to the Dark Prince', whole]] : [])
+    ({ entry, titles }) =>
+      new Map(entry === null && titles.includes('Pledges to the Dark Prince') ? [['Pledges to the Dark Prince', whole]] : [])
   const description = (sections: SectionProse) =>
-    loadWords(directory!, sections).factions.get('emperors-children')?.detachmentRules.get(joinKey('Coterie of the Conceited'))?.[0]
-      ?.description
+    loadWords(directory!, sections).factions.get('emperors-children')?.armyRules[0]?.description
 
-  it('reads the table from the catalogue rule of that name in its detachment', () => {
+  it('reads the table from the catalogue rule of that name', () => {
     write([
       { order: 1, type: 'text', text: { en: pledge } },
       { order: 2, type: 'image', text: { en: '-' } },
@@ -502,14 +499,6 @@ it('reads army-construction numbers without trusting malformed alternatives', ()
           },
         ],
         enhancements: [{ name: { en: 'Shared Relic' }, detachment: 'Shared Detachment', cost, description: { en: `${faction} relic.` } }],
-        rules: {
-          detachment: [
-            {
-              detachment: 'Shared Detachment',
-              rules: [{ name: { en: 'Shared Rule' }, rules: [{ order: 1, type: 'text', text: { en: `${faction} rule.` } }] }],
-            },
-          ],
-        },
       }),
     )
   }
@@ -528,7 +517,6 @@ it('reads army-construction numbers without trusting malformed alternatives', ()
     conflictingDetachment: constructionDetachment(datacards, 'Unknown Faction', 'Shared Detachment'),
     factionEnhancements: datacards.factions.get('adeptus-astartes')?.enhancements.get('stormlancetaskforce'),
     factionScopedEnhancement: datacards.factions.get('one')?.enhancements.get('shareddetachment'),
-    factionScopedRule: datacards.factions.get('one')?.detachmentRules.get('shareddetachment'),
   }).toEqual({
     base: { points: 3, dispositions: ['disruption'] },
     validOverride: { points: 2, dispositions: ['disruption'] },
@@ -548,7 +536,6 @@ it('reads army-construction numbers without trusting malformed alternatives', ()
     factionScopedEnhancement: [
       { name: 'Shared Relic', detachment: 'Shared Detachment', points: 10, description: 'One relic.', eligibility: null },
     ],
-    factionScopedRule: [{ name: 'Shared Rule', description: 'One rule.', aliases: ['gdc.detachment.rule.a1b2.c3d4.shared.rule'] }],
   })
 })
 
@@ -714,12 +701,6 @@ it('answers for a faction under the name the catalogues give it', () => {
       detachments: [{ name: { en: 'Gladius Task Force' } }],
       rules: {
         army: [{ name: { en: 'Oath of Moment' }, rules: [{ order: 1, type: 'text', text: { en: 'Re-roll the Hit roll.' } }] }],
-        detachment: [
-          {
-            detachment: 'Gladius Task Force',
-            rules: [{ name: { en: 'Combat Doctrines' }, rules: [{ order: 1, type: 'text', text: { en: 'Pick a doctrine.' } }] }],
-          },
-        ],
       },
       enhancements: [
         { name: { en: 'Artificer Armour' }, detachment: 'Gladius Task Force', description: { en: 'The bearer has a 2+ Save.' } },
@@ -739,12 +720,10 @@ it('answers for a faction under the name the catalogues give it', () => {
   expect({
     aliased: datacards.factions.get('space-marines') === datacards.factions.get('adeptus-astartes'),
     armyRule: datacards.armyRules.get('oath-of-moment'),
-    detachmentRule: datacards.detachmentRules.get('gladius-task-force'),
     enhancement: datacards.enhancements.get(descriptionKey('Gladius Task Force', 'Artificer Armour')),
   }).toEqual({
     aliased: true,
     armyRule: 'Re-roll the Hit roll.',
-    detachmentRule: [{ name: 'Combat Doctrines', description: 'Pick a doctrine.' }],
     enhancement: 'The bearer has a 2+ Save.',
   })
 })
@@ -901,22 +880,6 @@ describe('what a faction file publishes', () => {
     detachments: [{ name: { en: 'War Horde' } }],
     rules: {
       army: [{ name: { en: 'Waaagh!' }, rules: [{ type: 'text', text: { en: armyRule } }] }],
-      detachment: [
-        {
-          detachment: 'War Horde',
-          rules: [
-            {
-              name: { en: 'Get Stuck In' },
-              rules: [
-                {
-                  type: 'text',
-                  text: { en: 'Melee weapons equipped by **ORKS** models from your army have the [SUSTAINED HITS 1] ability.' },
-                },
-              ],
-            },
-          ],
-        },
-      ],
     },
     stratagems: [
       {

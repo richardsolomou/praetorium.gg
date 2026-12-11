@@ -45,8 +45,6 @@ export type DatasheetDetails = {
 export type RuleCard = {
   name: string
   description: string
-  /** The VS Data aliases a detachment rule's card answers to, `gdcDetachmentRuleAliasIn`. */
-  aliases?: readonly string[]
 }
 /**
  * What a section the cards name and leave empty actually says, by title.
@@ -92,7 +90,6 @@ export type FactionContent = {
   stratagemTexts: ReadonlyMap<string, string>
   /** Each Stratagem card's Game Datacards ID with the name and Detachment it prints, so a card known only by name is found. */
   stratagemCards?: readonly { id: string; name: string; detachment: string | null }[]
-  detachmentRules: ReadonlyMap<string, readonly RuleCard[]>
   armyRules: RuleCard[]
   /** The army rules its datasheets print by name, whether or not the file carries the card. */
   factionAbilityNames: Set<string>
@@ -109,7 +106,10 @@ type FactionRestriction = {
 export type LoadedDatacards = {
   /** By the slug of every name a faction answers to. */
   factions: Map<string, FactionContent>
-  /** By detachment slug. */
+  /**
+   * Always empty: a Detachment's rules are its VS Data record's, never its Game Datacards cards'. Kept in the offline
+   * download, as a tab still running the previous release reads it for a Detachment VS Data names no rules for.
+   */
   detachmentRules: ReadonlyMap<string, readonly RuleCard[]>
   /** By `descriptionKey`. */
   enhancements: ReadonlyMap<string, string>
@@ -246,21 +246,9 @@ export function factionContent(
     const stratagem = localizedField(entry, 'name')
     if (id && stratagem) stratagemCards.push({ id, name: stratagem, detachment: stringField(entry, 'detachment') ?? null })
   }
-  const detachmentRules = new Map<string, Map<string, { descriptions: Set<string>; aliases: Set<string> }>>()
-  for (const entry of detachmentRuleCards(parsed, name, sections, texts)) {
-    const key = joinKey(entry.detachment)
-    const cards = detachmentRules.get(key) ?? new Map<string, { descriptions: Set<string>; aliases: Set<string> }>()
-    for (const rule of entry.rules) {
-      const card = cards.get(rule.name) ?? { descriptions: new Set<string>(), aliases: new Set<string>() }
-      card.descriptions.add(rule.description)
-      for (const alias of rule.aliases ?? []) card.aliases.add(alias)
-      cards.set(rule.name, card)
-    }
-    detachmentRules.set(key, cards)
-  }
   // Read from the words themselves: the published army rules carry tokens, and a refusal must not depend on them.
   const worded = records(parsed.rules, 'army').flatMap((card) => {
-    const description = ruleText(card, name, null, sectionsOnce, transformed)
+    const description = ruleText(card, name, sectionsOnce, transformed)
     return description ? [description] : []
   })
   const sentences = restrictionSentences(name, worded)
@@ -283,16 +271,6 @@ export function factionContent(
     enhancements,
     stratagemTexts,
     stratagemCards,
-    detachmentRules: new Map(
-      [...detachmentRules].map(([detachment, rules]) => [
-        detachment,
-        [...rules].flatMap(([rule, { descriptions, aliases }]) =>
-          descriptions.size === 1
-            ? [{ name: rule, description: descriptions.values().next().value!, ...(aliases.size ? { aliases: [...aliases] } : {}) }]
-            : [],
-        ),
-      ]),
-    ),
     factionAbilityNames: new Set(
       records(parsed, 'datasheets').flatMap((entry) =>
         records(entry.abilities, 'faction').flatMap((ability) => localizedField(ability, 'name') ?? []),
@@ -300,7 +278,7 @@ export function factionContent(
     ),
     armyRules: records(parsed.rules, 'army').flatMap((card) => {
       const title = localizedField(card, 'name')
-      const description = ruleText(card, name, null, sectionsOnce, texts)
+      const description = ruleText(card, name, sectionsOnce, texts)
       return title && description ? [{ name: title, description }] : []
     }),
     restrictions: restrictionsIn(sentences),
@@ -317,7 +295,7 @@ export function factionContent(
  * it for the card and the section together, `Battle Focus - Agile Manoeuvres`. A title
  * under no heading is named and left at that.
  */
-function ruleText(card: Record<string, unknown>, faction: string, entry: string | null, sections: SectionProse, texts: SourceTexts) {
+function ruleText(card: Record<string, unknown>, faction: string, sections: SectionProse, texts: SourceTexts) {
   const name = localizedField(card, 'name')
   const blocks = records(card, 'rules').toSorted((left, right) => Number(left.order ?? 0) - Number(right.order ?? 0))
   const titles = new Map<string, string[]>()
@@ -333,7 +311,8 @@ function ruleText(card: Record<string, unknown>, faction: string, entry: string 
   )
   const worded = (rule: Record<string, unknown>) =>
     (rule.type !== 'image' && (localizedField(rule, 'text') ?? localizedField(rule, 'title'))) || null
-  const whole = name && blocks.some((rule) => rule.type === 'image') ? sections({ faction, entry, titles: [name] }).get(name) : undefined
+  const whole =
+    name && blocks.some((rule) => rule.type === 'image') ? sections({ faction, entry: null, titles: [name] }).get(name) : undefined
   return blocks
     .flatMap((rule, at) => {
       if (rule.type === 'image') {
@@ -388,23 +367,6 @@ function imaged(whole: string, before: string | null, after: string | null) {
   const first = ended >= 0 ? ended + 1 : before === null ? 0 : started - 1
   const last = started >= 0 ? started - 1 : after === null ? paragraphs.length - 1 : first
   return first >= 0 && first <= last ? paragraphs.slice(first, last + 1).join('\n\n') : null
-}
-export function detachmentRuleCards(
-  file: { rules?: unknown },
-  faction: string,
-  sections: SectionProse,
-  texts: SourceTexts,
-): { detachment: string; rules: RuleCard[] }[] {
-  return records(file.rules, 'detachment').flatMap((entry) => {
-    const detachment = stringField(entry, 'detachment')
-    if (!detachment) return []
-    const cards = records(entry, 'rules').flatMap((card) => {
-      const name = localizedField(card, 'name')
-      const description = ruleText(card, faction, detachment, sections, texts)
-      return name && description ? [{ name, description, aliases: [gdcDetachmentRuleAliasIn(file, entry, name)] }] : []
-    })
-    return cards.length ? [{ detachment, rules: cards }] : []
-  })
 }
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
 const TABLE = /<table>[^]*?(?:<\/table>|$)/g
