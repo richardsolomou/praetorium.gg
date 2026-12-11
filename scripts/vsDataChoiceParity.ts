@@ -75,6 +75,7 @@ import {
   bearerSaveLines,
   deadOverrides,
   deadRulings,
+  type SettledDifference,
   optionGrantsAgree,
   parityListing,
   bearerLineReached,
@@ -259,6 +260,10 @@ const reviewed = (details: Readonly<Record<string, readonly string[]>>) => ({
  */
 const RULED: {
   check: string
+  /**
+   * A pattern for one datasheet's name or ID, or for any, or the datasheets named one by one: a Set of names and IDs, so
+   * the unused-ruling guard (`deadRulings`) reports each that no longer differs.
+   */
   units: RegExp | ReadonlySet<string>
   /**
    * The detail each difference states, or a test of it and the VS Data unit ID it is of where a pattern can't say it, as
@@ -290,7 +295,7 @@ const RULED: {
   },
   {
     check: 'warlord',
-    units: /^(Company Heroes|Rein and Raus|Ravenwing Command Squad)$/,
+    units: new Set(['Rein and Raus', 'Ravenwing Command Squad']),
     detail: /VS Data offers it/,
     why: 'neither the app nor the Legends sheet bars it from the Warlord role',
   },
@@ -321,7 +326,7 @@ const RULED: {
   },
   {
     check: 'wargear',
-    units: /^Scourges with (Heavy Weapons|Shardcarbines)$/,
+    units: new Set(['Scourges with Heavy Weapons', 'Scourges with Shardcarbines']),
     detail:
       /^only (VS Data offers (power-weapon|splinter-pistol|blast-pistol)|BSData offers 1-(blast|splinter)-pistol-and-1-power-weapon)$/,
     why: 'the card gives the Scourges’ Solarite their pistol and power weapon apart',
@@ -353,7 +358,7 @@ const RULED: {
   },
   {
     check: 'datasheet',
-    units: /^(necrons\.ophydian-destroyers|necrons\.skorpekh-destroyers|space-wolves\.wulfen-with-storm-shields)$/,
+    units: new Set(['necrons.ophydian-destroyers', 'necrons.skorpekh-destroyers', 'space-wolves.wulfen-with-storm-shields']),
     detail: /^characteristics or abilities differ with the default loadout$/,
     why: 'Slice 1’s optional wargear ruling: the Plasmacyte and the Death Totem come only with the choice that takes them, so a pick without it holds neither’s ability',
   },
@@ -419,15 +424,30 @@ const RULED: {
   },
   {
     check: 'sizes',
-    units:
-      /^(Chaos Spawn|Canis Rex|Webway Gate|Wall of Martyrs Defence Line|Accursed Cultists|Shadow Spectres|Neurogaunts|Beast Snagga Boyz|Squighog Boyz)$/,
+    units: new Set(['Chaos Spawn', 'Canis Rex', 'Webway Gate', 'Wall of Martyrs Defence Line', 'Shadow Spectres', 'Neurogaunts']),
     detail: /.*/,
     why: 'VS Data takes the unit composition the app or the PDF prints',
   },
   {
     check: 'wargear',
-    units:
-      /^(Captain in Gravis Armour|Azrael|Commissar Graves|Hemlock Wraithfighter|Hornet|Karandras|Death Jester|Shadowseer|Solitaire|Troupe Master|Macharius Omega|Commander Shadowsun|Soul Grinder|Canis Rex|The Twin Lance|Daemonifuge|Lady Malys|Goliath Truck|Hybrid Metamorphs|Tesseract Vault|Dimachaeron)$/,
+    units: new Set([
+      'Azrael',
+      'Commissar Graves',
+      'Hemlock Wraithfighter',
+      'Hornet',
+      'Karandras',
+      'Death Jester',
+      'Shadowseer',
+      'Solitaire',
+      'Troupe Master',
+      'Macharius Omega',
+      'Commander Shadowsun',
+      'Soul Grinder',
+      'Canis Rex',
+      'The Twin Lance',
+      'Lady Malys',
+      'Tesseract Vault',
+    ]),
     detail: /.*/,
     why: 'the app prints this wargear one-sided, or spells it as VS Data does',
   },
@@ -439,15 +459,40 @@ const RULED: {
   },
   {
     check: 'simulator',
-    units:
-      /^(aeldari\.falcon|space-marines\.relic-razorback|tau-empire\.crisis-fireknife-battlesuits|tau-empire\.crisis-starscythe-battlesuits|tau-empire\.kroot-war-shaper|tau-empire\.kroot-lone-spear|imperial-knights\.canis-rex|thousand-sons\.chaos-spawn|necrons\.canoptek-tomb-crawlers|world-eaters\.chaos-rhino|chaos-space-marines\.havocs|death-guard\.helbrute|(chaos-)?titan-legions\.(chaos-)?(warhound|reaver|warlord|warbringer-nemesis)-titan|space-marines\.victrix-honour-guard|imperial-knights\.armiger-moirax|chaos-knights\.war-dog-moirax|tau-empire\.taunar-supremacy-armour|adepta-sororitas\.sisters-novitiate-squad|aeldari\.dire-avengers)$/,
+    units: new Set([
+      'aeldari.falcon',
+      'space-marines.relic-razorback',
+      'tau-empire.crisis-fireknife-battlesuits',
+      'tau-empire.crisis-starscythe-battlesuits',
+      'tau-empire.kroot-war-shaper',
+      'tau-empire.kroot-lone-spear',
+      'imperial-knights.canis-rex',
+      'thousand-sons.chaos-spawn',
+      'necrons.canoptek-tomb-crawlers',
+      'world-eaters.chaos-rhino',
+      'chaos-space-marines.havocs',
+      'death-guard.helbrute',
+      'titan-legions.warhound-titan',
+      'titan-legions.reaver-titan',
+      'titan-legions.warlord-titan',
+      'titan-legions.warbringer-nemesis-titan',
+      'chaos-titan-legions.chaos-warhound-titan',
+      'chaos-titan-legions.chaos-reaver-titan',
+      'chaos-titan-legions.chaos-warlord-titan',
+      'chaos-titan-legions.chaos-warbringer-nemesis-titan',
+      'space-marines.victrix-honour-guard',
+      'imperial-knights.armiger-moirax',
+      'chaos-knights.war-dog-moirax',
+      'tau-empire.taunar-supremacy-armour',
+      'aeldari.dire-avengers',
+    ]),
     // A weapon scoring nothing is the simulator missing its profile, not a loadout, so that stays a difference.
     detail: /^(?!.*\bnone\b)/,
     why: 'VS Data starts these on the default loadout the app (build 995) prints, and fires both of a Tomb Crawler’s twin gauss reapers, so their damage differs from BSData’s',
   },
   {
     check: 'simulator',
-    units: /^(space-marines\.captain-titus|astra-militarum\.militarum-tempestus-command-squad)$/,
+    units: new Set(['space-marines.captain-titus', 'astra-militarum.militarum-tempestus-command-squad']),
     detail: /^(?!.*\bnone\b)/,
     why: 'BSData bakes an ability that applies only when chosen or toggled into the weapon profile; VS Data keeps it a simulator rule, off until the player turns it on',
   },
@@ -495,16 +540,25 @@ const RULED: {
   },
   {
     check: 'simulator',
-    units:
-      /^(adepta-sororitas\.paragon-warsuits|aeldari\.shining-spears|(chaos-daemons|death-guard)\.plague-drones|leagues-of-votann\.einhyr-hearthguard)$/,
+    units: new Set([
+      'adepta-sororitas.paragon-warsuits',
+      'aeldari.shining-spears',
+      'chaos-daemons.plague-drones',
+      'death-guard.plague-drones',
+      'leagues-of-votann.einhyr-hearthguard',
+    ]),
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the same weapons, grouped by model on one side and merged on the other, which the simulator rounds apart',
   },
   {
     check: 'simulator',
-    units: /^(deathwatch\.deathwatch-terminator-squad|space-wolves\.wolf-scouts)$/,
-    detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
+    ...reviewed({
+      'space-wolves.wolf-scouts': [
+        'BSData ranged 7.08, melee 6.95, VS Data ranged 3.70, melee 3.67 against Intercessors',
+        'BSData ranged 2.96, melee 1.61, VS Data ranged 1.48, melee 0.84 against a Land Raider',
+      ],
+    }),
+    why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, six Wolf Scouts where BSData fields twelve',
   },
   {
     check: 'datasheet',
@@ -985,8 +1039,8 @@ const HELD_BACK = new Map<string, string>()
 const RULED_SUFFIX = ' (ruled for VS Data)'
 
 const differences = new Map<string, Map<string, string[]>>()
-/** The units whose differences each ruling matched, by its place in `RULED`. */
-const ruledUnits = new Map<number, Set<string>>()
+/** Each difference a ruling settled, with every ruling it matched, for `deadRulings`. */
+const settled: SettledDifference[] = []
 /** What kept each simulator override (`SIMULATED_AS`) the comparison reached from fielding its VS build, by VS Data unit ID. */
 const overrideFaults = new Map<string, string[]>()
 /** Each check's differences, by VS Data unit ID; one a ruling settles is filed apart. */
@@ -994,14 +1048,14 @@ const differ = (check: string, unit: string, detail: string, delta?: readonly st
   const name = definitions.get('unit', unit)?.name ?? unit
   const rulings = RULED.flatMap((row, at) =>
     row.check === check &&
-    (row.units instanceof RegExp ? row.units.test(name) || row.units.test(unit) : row.units.has(unit)) &&
+    (row.units instanceof RegExp ? row.units.test(name) || row.units.test(unit) : row.units.has(unit) || row.units.has(name)) &&
     (row.detail instanceof RegExp ? row.detail.test(detail) : row.detail(detail, unit)) &&
     (!row.delta || Boolean(delta?.length && delta.every((item) => row.delta!.test(item))))
       ? [at]
       : [],
   )
-  for (const at of rulings) ruledUnits.set(at, (ruledUnits.get(at) ?? new Set()).add(unit))
   const ruled = rulings.length > 0
+  if (ruled) settled.push({ unit, name, rulings })
   const filed = ruled ? `${check}${RULED_SUFFIX}` : check
   const byUnit = differences.get(filed) ?? new Map<string, string[]>()
   differences.set(filed, byUnit)
@@ -2147,7 +2201,7 @@ if (values.json) {
 // rules version's are settled against its app build, so writing it refuses to trust one that no longer settles anything.
 const dead = only
   ? deadOverrides(overrideFaults.keys(), overrideFaults)
-  : [...deadRulings(RULED, ruledUnits), ...deadOverrides(SIMULATED_AS.keys(), overrideFaults)]
+  : [...deadRulings(RULED, settled), ...deadOverrides(SIMULATED_AS.keys(), overrideFaults)]
 for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
 if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 
