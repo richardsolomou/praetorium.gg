@@ -110,6 +110,7 @@ function agentAnswer(summary: string, data?: Record<string, unknown>, id = 'necr
   const published = <T>(value: T) => withTextPointers(value, locations, printedRuleSummary(finder))
   return {
     finder,
+    published,
     text: detachment.stratagems[0]!.description,
     section: published(corpus.byId.get('detachment:necrons:test')!).sections.find((entry) => entry.title === 'Focused Fire')!,
     data: published(detachmentWithSummaries(finder, detachment)),
@@ -216,10 +217,11 @@ it('serves a keyword rule the summary of the record its name reads as, as its ch
 })
 
 // An agent can name the record a summary is, as a page links it: found by an id, the record holding that id, an aliased
-// id's active one; found by the words a rule prints, none, as nothing says which record that was.
+// id's active one; found in a tool's answer by the words a rule prints, the record printing them; found through an
+// owner's records by those words, none, as nothing there says which record that was.
 it('names the VS Data record a summary found by its record is', () => {
   const { section, data } = agentAnswer('Your unit hits more often this phase.')
-  const { finder, text } = agentAnswer('Your unit hits more often this phase.', undefined, 'necrons.focused-fire')
+  const { finder, published, text } = agentAnswer('Your unit hits more often this phase.', undefined, 'necrons.focused-fire')
   const printed = finder.rule(text, { name: 'Unprinted Name', owner: { catalogueId: 'necrons', subject: 'necrons-unit' } })
   const { summaries } = snapshot([
     { kind: 'ability', id: 'necrons.unit.reassembly', aliases: ['necrons.unit.old-reassembly'], summary: 'Stands back up.' },
@@ -236,6 +238,7 @@ it('names the VS Data record a summary found by its record is', () => {
     coreRule: keyed.coreRule('fall-back')?.record,
     mission: keyed.mission('mission-card', 'take-and-hold')?.record,
     printed: { found: Boolean(printed), record: printed?.record },
+    answered: (published({ name: 'Focused Fire', description: text }) as { ruleSummary?: { record?: unknown } }).ruleSummary?.record,
   }).toEqual({
     section: { kind: 'ability', id: 'necrons.test.focused-fire' },
     record: { kind: 'ability', id: 'necrons.test.focused-fire' },
@@ -244,5 +247,6 @@ it('names the VS Data record a summary found by its record is', () => {
     coreRule: { kind: 'core-rule', id: 'fall-back' },
     mission: { kind: 'mission-card', id: 'take-and-hold' },
     printed: { found: true, record: undefined },
+    answered: { kind: 'ability', id: 'necrons.focused-fire' },
   })
 })

@@ -1,10 +1,13 @@
 import { expect, it, vi } from 'vitest'
 import { AgentTools } from './agentTools'
 import { bookOf } from './catalogue.fixtures'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { gladiusList, gladiusTaskForce, intercessorSquad, VS_ONLY_RULES_VERSION, vsOnlyCatalogue } from './vsOnly.fixtures'
 
 const book = bookOf({
   selectionEntries: ['Gunner', 'Leader', 'Trooper', 'Beast'].map((name) => ({ id: name.toLowerCase(), name, type: 'unit' as const })),
 })
+const vsCatalogue = vsOnlyCatalogue()
 const roster = (picks: object[] = [{ entryId: 'gunner' }]) => ({
   name: 'Army',
   catalogueId: 'cat',
@@ -32,7 +35,7 @@ saved.get('public-pair')!.roster = roster([{ entryId: 'gunner' }, { entryId: 'tr
 
 vi.mock('./app', () => ({
   app: () => ({
-    catalogueFor: async (id: string) => (id === 'cat' ? book : null),
+    catalogueFor: async (id: string) => (id === 'cat' ? book : id === gladiusList.catalogueId ? vsCatalogue : null),
     rulesFor: async () => null,
     service: {
       rosterService: {
@@ -157,4 +160,20 @@ it('renumbers a pick that joins an added entry past the 100th position before re
 it('grades a saved roster with its patch applied', async () => {
   const answer = await tools().execute('grade_roster', { roster: 'public-pair', patch: { remove: [1] } })
   expect((answer.structuredContent as { grades: { units: { name: string }[] } }).grades.units).toEqual([{ name: 'trooper' }])
+})
+
+// An agent can name the VS Data records a summary's facts read, as it names a rule's: the list's Detachment, and the
+// points snapshot its prices come from.
+it('names the Detachment and points snapshot records a roster summary reads', async () => {
+  const pick = vsFirstPickOf(vsCatalogue, gladiusList, intercessorSquad.entryId)!
+  const list = {
+    ...roster([{ entryId: intercessorSquad.entryId, vs: pick }]),
+    ...gladiusList,
+    detachmentIds: [...gladiusList.detachmentIds],
+  }
+  const answer = await tools().execute('check_roster', { roster: list })
+  expect((answer.structuredContent as { summary: { records?: unknown } }).summary.records).toEqual([
+    { kind: 'detachment', id: gladiusTaskForce.id },
+    { kind: 'points-snapshot', id: VS_ONLY_RULES_VERSION },
+  ])
 })
