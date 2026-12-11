@@ -1883,7 +1883,8 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
   })
 
   it('arms the reported Achillus with both Adrathic combi-destructors', () => {
-    expect(wargear(custodesOfficial, 'Contemptor-Achillus Dreadnought')).toContain('2x adrathic combi-destructors')
+    // In VS Data's spelling, since its upgrade reads the unit as a VS pick, whose "Adrathic Combi-destructor" the catalogue pluralises.
+    expect(vsWargear(custodesOfficial, 'Contemptor-Achillus Dreadnought')).toContain('2x adrathic-combi-destructor')
   })
 
   it.each([
