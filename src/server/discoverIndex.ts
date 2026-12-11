@@ -1,4 +1,3 @@
-import { byId } from '../core/collections'
 import {
   discoverCounts,
   type DiscoverCountsFilter,
@@ -16,7 +15,7 @@ import { app } from './app'
 import { armySummariesFor, storedPlayedSummaries, type SummaryReading } from './armySummaries'
 import { matchesTournamentSearch } from './tournamentDiscoveryPage'
 import { HeldRead } from './heldRead'
-import { listFactionsFor } from './listFactions'
+import { listedFactions, listFactionsFor } from './listFactions'
 import { reportServerFailure } from './serverTelemetry'
 
 /** How long one read of every public roster serves every reader's counts; a roster saved meanwhile counts after it. */
@@ -197,7 +196,7 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
  */
 export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: string | null, reading: SummaryReading = {}) {
   const factions = (await app().factionIndexFor())?.factions ?? []
-  const indexed = byId(factions)
+  const indexed = await listedFactions(factions)
   const now = Date.now()
   const [community, played] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now)])
   // The community read can outlast the Played read's minute, so the Played rows are checked against it once more here.
@@ -217,7 +216,7 @@ export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: 
  */
 export async function rosterViewCountsFor(filter: RosterViewCountsFilter, viewerId: string | null): Promise<RosterViewCounts | null> {
   const factions = (await app().factionIndexFor())?.factions ?? []
-  const indexed = byId(factions)
+  const indexed = await listedFactions(factions)
   const now = Date.now()
   if (filter.view === 'played') {
     const played = await playedRows(viewerId, indexed, now)

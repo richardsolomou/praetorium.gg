@@ -81,7 +81,7 @@ it('pages through tenth-place lists in Discover without including them in the to
   const lists = [winner, tenth, tinyEvent]
   const filter = tournamentDiscoverySchema.parse({ before: { date: '2026-11-07', placing: 10, id: 'before' } })
 
-  expect(tournamentDiscoveryPage(lists, [], filter).lists.map(({ id }) => id)).toEqual(['tenth'])
+  expect(tournamentDiscoveryPage(lists, new Map(), filter).lists.map(({ id }) => id)).toEqual(['tenth'])
   expect(unitCounts(lists, faction)).toEqual({ lists: 1, units: { outriders: 1 } })
 })
 
@@ -216,8 +216,8 @@ it('filters tournament lists before paging and keeps equally dated results past 
     ),
   ]
   const filter = { unit: { in: ['outriders'], out: [] } }
-  const first = tournamentDiscoveryPage(lists, [], { ...filter, before: null })
-  const second = tournamentDiscoveryPage(lists, [], { ...filter, before: first.nextCursor })
+  const first = tournamentDiscoveryPage(lists, new Map(), { ...filter, before: null })
+  const second = tournamentDiscoveryPage(lists, new Map(), { ...filter, before: first.nextCursor })
   expect([first.lists.length, second.lists.map(({ id }) => id), second.nextCursor]).toEqual([
     ROSTER_DISCOVERY_PAGE_SIZE,
     [`match-${ROSTER_DISCOVERY_PAGE_SIZE}`],
@@ -456,7 +456,7 @@ it('serves verdicts imported under BSData on a catalogue read from VS Data alone
     blackTemplars: store.unitCounts(blackTemplars.book),
     discovered: tournamentDiscoveryPage(
       served,
-      [],
+      new Map(),
       tournamentDiscoverySchema.parse({ faction: { in: [ultramarines.book] }, unit: { in: [ultramarines.calgar] }, q: 'Marneus Calgar' }),
     ).lists.map(({ id }) => id),
   }).toEqual({

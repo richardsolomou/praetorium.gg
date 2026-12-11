@@ -1,5 +1,4 @@
 import type { z } from 'zod'
-import { byId } from '../core/collections'
 import { facetMatches } from '../core/listFilter'
 import { listFamilyId } from '../core/catalogueEdition'
 import { fieldsUnits, matchesRosterAssessment, ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
@@ -25,12 +24,12 @@ export function matchesTournamentSearch(list: WinningList, faction: Faction | un
   )
 }
 
+/** `indexed` holds the faction index by every ID a list can be on (`listedFactions`). */
 export function tournamentDiscoveryPage(
   lists: readonly WinningList[],
-  factions: readonly Faction[],
+  indexed: ReadonlyMap<string, Faction>,
   { before, ...filter }: z.output<typeof tournamentDiscoverySchema>,
 ) {
-  const indexed = byId(factions)
   const matching = []
   for (const list of lists) {
     if (!facetMatches(filter.faction, [listFamilyId(list)])) continue
