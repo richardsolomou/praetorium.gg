@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.11 (2026-12-11)
+
+### Patch Changes
+
+- 2d90358: [rosters] A unit's wargear ability that its datasheet prints twice, such as a Captain's Relic Shield, now shows once on the unit in the list builder and in its Tabletop Simulator roster file.
+
 ## 0.324.10 (2026-12-11)
 
 ### Patch Changes
