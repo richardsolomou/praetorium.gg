@@ -73,7 +73,7 @@ it.skipIf(!read)(
 )
 
 it.skipIf(!read)(
-  'freezes VS Data’s wounds and capacity for a transport whose Transport ability VS Data links none of, with the printed rule',
+  'freezes VS Data’s wounds and capacity for a transport whose Transport ability VS Data links none of, with no printed rule',
   () => {
     const without = unlinked(read!)
     const transports = pairs().filter(({ details }) => details.transportCapacity)
@@ -83,11 +83,11 @@ it.skipIf(!read)(
       unitBattleDetailsIn(without, catalogueId, [entryId])[0],
     ])
     // The same wounds, as one value or none for mixed lines, and the capacity of the unit its own book names, as the
-    // Deathwatch Corvus Blackstar's is where the catalogue's reading carries another book's; the printed rule stands for
-    // the summary, as it does in battles fielded before (`transportRule`). A unit only VS Data defines prints none.
-    const expected = transports.map(({ catalogueId, details: { transportAbility: _ability, ...linked }, catalogue }) => [
+    // Deathwatch Corvus Blackstar's is where the catalogue's reading carries another book's; no printed card's rule
+    // stands for the summary, as none does for a unit only VS Data defines.
+    const expected = transports.map(({ catalogueId, details: { transportAbility: _ability, ...linked } }) => [
       key(catalogueId, linked.entryId),
-      catalogue?.transportRule ? { ...linked, transportRule: catalogue.transportRule } : linked,
+      linked,
     ])
     expect(Object.fromEntries(frozen)).toEqual(Object.fromEntries(expected))
     // Every unit only VS Data defines that carries TRANSPORT freezes a capacity, though its record links no Transport ability.
@@ -105,41 +105,29 @@ it.skipIf(!read)(
 )
 
 it.skipIf(!read)(
-  'adds to VS Data’s capacity each load the printed rule gives wargear that VS Data’s capacity has none for',
+  'freezes VS Data’s own capacity for a transport whose Transport ability VS Data links none of, never a printed card’s wargear loads',
   () => {
     const tau = 'd81a-61dd-6d27-a3ce'
     const shieldline = 'ccdd-dd99-2db3-bcad'
     const { definitions } = read!.vsRoster!.construction
     const profiles = definitions['transport-profile']!
     const profile = profiles['tau-empire.tidewall-shieldline']!
-    const { whenEquipped: platform, ...capacity } = profile.data.capacity as TransportCapacity
-    const withCapacity = (changed: TransportCapacity) =>
-      unlinked(read!, {
-        ...read!.vsRoster!.construction,
-        definitions: {
-          ...definitions,
-          'transport-profile': {
-            ...profiles,
-            'tau-empire.tidewall-shieldline': { ...profile, data: { ...profile.data, capacity: changed } },
-          },
-        },
-      })
+    const { whenEquipped: _platform, ...capacity } = profile.data.capacity as TransportCapacity
     // VS Data's capacity without the defence platform's load, which the printed rule gives.
-    const uncovered = withCapacity(capacity)
-    const [catalogue] = catalogueBattleDetailsIn(uncovered, tau, [shieldline])
-    expect(catalogue?.transportCapacity?.conditions).toHaveLength(1)
-    expect(unitBattleDetailsIn(uncovered, tau, [shieldline])).toEqual([catalogue])
-    // VS Data's capacity with a load for other wargear only takes the printed platform load it lacks beside its own, as the
-    // catalogue's reading does, as a frozen capacity's missing load would leave the platform carrying the default. VS Data
-    // hangs a load on wargear or on a model, as it does the platform's.
-    const [load] = platform!
-    const named = (name: string) => loadWargear({ wargear: name })
-    const platformName = named((load!.wargear ? definitions.wargear : definitions.model)![load!.wargear ?? load!.model]!.name)
-    const [other, { name: otherName }] = Object.entries(definitions.wargear!).find(([, { name }]) => named(name) !== platformName)!
-    const partial = withCapacity({ ...capacity, whenEquipped: [{ wargear: other, pool: load!.pool }] })
-    const [frozen] = unitBattleDetailsIn(partial, tau, [shieldline])
-    expect(frozen).toEqual(catalogueBattleDetailsIn(partial, tau, [shieldline])[0])
-    expect(frozen?.transportCapacity?.conditions.map(loadWargear)).toEqual([named(otherName), platformName])
+    const uncovered = unlinked(read!, {
+      ...read!.vsRoster!.construction,
+      definitions: {
+        ...definitions,
+        'transport-profile': {
+          ...profiles,
+          'tau-empire.tidewall-shieldline': { ...profile, data: { ...profile.data, capacity } },
+        },
+      },
+    })
+    expect(catalogueBattleDetailsIn(uncovered, tau, [shieldline])[0]?.transportCapacity?.conditions).toHaveLength(1)
+    const [frozen] = unitBattleDetailsIn(uncovered, tau, [shieldline])
+    expect(frozen?.transportCapacity?.conditions).toEqual([])
+    expect(frozen?.transportRule).toBeUndefined()
     // VS Data's own load for the platform stands, with no Transport ability linked.
     expect(unitBattleDetailsIn(unlinked(read!), tau, [shieldline])[0]?.transportCapacity?.conditions).toHaveLength(1)
   },

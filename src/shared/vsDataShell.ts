@@ -64,14 +64,20 @@ export function vsShellOf(
       ;(byChoice[choice] ??= []).push([held.slice(0, at), held.slice(at + 1)])
     }
     // Each slot files every catalogue option it takes, before any other filing, so a shared taker never overrides one; a
-    // set row files each choice it takes under its group, by the first option it holds, so the choice reads as mapped.
+    // set row files each choice it takes under its group, by the first option it holds, so the choice reads as mapped. Rows
+    // holding one option file first, so a choice stands for the option that gives it alone, as a Ynnari Reaver's grav-talon
+    // does, rather than for another option a row holds beside it. Rows mixing options keep their order, so a choice only
+    // they give falls back to the same row whatever their sizes.
     if (entry.slots || entry.sets)
       groups[entryId] = { ...(entry.slots ? { slots: entry.slots } : {}), ...(entry.sets ? { sets: entry.sets } : {}) }
     for (const [group, slots] of Object.entries(entry.slots ?? {}))
       for (const slot of slots)
         for (const [optionId, choice] of Object.entries(slot.takes)) file(`${group}|${optionId}`, { option: slot.option, choice })
     for (const [group, rows] of Object.entries(entry.sets ?? {}))
-      for (const { held, options } of rows) {
+      for (const { held, options } of [
+        ...rows.filter((row) => Object.keys(row.held).length === 1),
+        ...rows.filter((row) => Object.keys(row.held).length !== 1),
+      ]) {
         const optionId = Object.keys(held).toSorted()[0]
         if (optionId === undefined) continue
         for (const [option, chosen] of Object.entries(options))

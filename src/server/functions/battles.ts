@@ -16,6 +16,7 @@ import {
   stopSharingBattleLink,
 } from '../mutationTelemetry'
 import {
+  battleCountsSchema,
   battlesFeedSchema,
   battleReplaySchema,
   battleReplayBatchSchema,
@@ -97,6 +98,34 @@ export const friendBattles = createServerFn({ method: 'GET' })
         )
       }),
     ),
+  )
+
+/**
+ * How many battles of one feed each filter value would show beside the rest of the filter, read as that feed reads
+ * them; null when the feed holds more battles than one count walks, or is not this reader's to see. A read of its own,
+ * so the feeds' shared cached answers keep their shape.
+ */
+export const battleFeedCounts = createServerFn({ method: 'GET' })
+  .validator(battleCountsSchema)
+  .handler(({ data: { feed, filter = {} } }) =>
+    rpc(async () => {
+      const [viewerId, rules, factions] = await Promise.all([currentUserId(), app().rulesFor(), app().battleFactionsFor()])
+      const { battleFeedService, profileService, groupResultsService, sealedEventResultsService } = app().service
+      switch (feed.view) {
+        case 'mine':
+          return viewerId ? battleFeedService.battleCounts(viewerId, filter, rules, factions) : null
+        case 'friends':
+          return viewerId ? battleFeedService.friendBattleCounts(viewerId, filter, rules, factions) : null
+        case 'public':
+          return battleFeedService.publicBattleCounts(viewerId, filter, rules, factions)
+        case 'player':
+          return profileService.playerBattleCounts(feed.userId, viewerId, filter, rules, factions)
+        case 'group':
+          return groupResultsService.groupBattleCounts(feed.token, viewerId, filter, factions)
+        case 'tournament':
+          return sealedEventResultsService.sealedEventBattleCounts(feed.token, feed.eventToken, filter, rules, factions, viewerId)
+      }
+    }),
   )
 
 /**

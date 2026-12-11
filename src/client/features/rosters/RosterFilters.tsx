@@ -203,3 +203,6 @@ export function rosterDetachmentDimension(
     ),
   }
 }
+
+/** Why a filter value or tag chip that counts its lists beside the other filters cannot be chosen. */
+export const NO_MATCHES_BESIDE_FILTERS = 'No lists match this beside your other filters.'

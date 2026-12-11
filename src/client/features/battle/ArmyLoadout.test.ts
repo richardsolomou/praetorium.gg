@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
-import { loadoutDatasheetsQuery, setupPriceQuery } from '../../queries'
-import { ArmyLoadout, standingWargear, standingWargearCounts } from './ArmyLoadout'
+import { battleChoicesQuery, combatantDatasheetQuery, loadoutDatasheetsQuery, meQuery, setupPriceQuery } from '../../queries'
+import { ArmyLoadout, standingLoadoutPicks, standingWargear, standingWargearCounts } from './ArmyLoadout'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import { normalisePicks } from '../rosters/rosterPicks'
 
@@ -169,5 +169,109 @@ describe('a unit card in a battle with casualties', () => {
       ],
     } as UnitState
     expect(standingWargearCounts(vanguard)).toEqual([{ name: 'Radium carbine', count: 1 }])
+  })
+})
+
+describe('the picks a battle datasheet is read with', () => {
+  const fielded = (entryId: string, destroyed = false) => ({ entryId, destroyed })
+  const priced = (...entryIds: [number, string][]) => entryIds.map(([key, entryId]) => ({ key, entryId }))
+  const joined = (picks: readonly { attachedTo?: number }[]) => picks.map((pick) => pick.attachedTo)
+
+  it('cuts a destroyed member from its attached unit at both ends and keeps the others joined', () => {
+    // Warriors led by a Cryptek and a Noble, and Wraiths led by a Technomancer.
+    const picks = [
+      { entryId: 'warriors' },
+      { entryId: 'cryptek', attachedTo: 0 },
+      { entryId: 'noble', attachedTo: 0 },
+      { entryId: 'wraiths' },
+      { entryId: 'technomancer', attachedTo: 3 },
+    ]
+    const units = picks.map(({ entryId }) => fielded(entryId))
+    const kept = priced([0, 'warriors'], [1, 'cryptek'], [2, 'noble'], [3, 'wraiths'], [4, 'technomancer'])
+    const fallen = (...at: number[]) => units.map((member, index) => ({ ...member, destroyed: at.includes(index) }))
+
+    expect(joined(standingLoadoutPicks(picks, units, kept))).toEqual([undefined, 0, 0, undefined, 3])
+    expect(joined(standingLoadoutPicks(picks, fallen(4), kept))).toEqual([undefined, 0, 0, undefined, undefined])
+    expect(joined(standingLoadoutPicks(picks, fallen(1), kept))).toEqual([undefined, undefined, 0, undefined, 3])
+    expect(joined(standingLoadoutPicks(picks, fallen(0), kept))).toEqual([undefined, undefined, undefined, undefined, 3])
+  })
+
+  it('finds the pick a destroyed unit came from past a pick the price skipped, among copies of one datasheet', () => {
+    // The second pick priced to nothing, so the battle's second Wraiths unit is the list's third pick.
+    const picks = [{ entryId: 'wraiths' }, { entryId: 'retired' }, { entryId: 'wraiths' }, { entryId: 'technomancer', attachedTo: 2 }]
+    const kept = priced([0, 'wraiths'], [2, 'wraiths'], [3, 'technomancer'])
+
+    const first = [fielded('wraiths', true), fielded('wraiths'), fielded('technomancer')]
+    expect(joined(standingLoadoutPicks(picks, first, kept))).toEqual([undefined, undefined, undefined, 2])
+    const second = [fielded('wraiths'), fielded('wraiths', true), fielded('technomancer')]
+    expect(joined(standingLoadoutPicks(picks, second, kept))).toEqual([undefined, undefined, undefined, undefined])
+    // A unit whose datasheet is not the one priced at its place is left standing rather than guessed at.
+    const unpriced = [fielded('wraiths'), fielded('immortals', true), fielded('technomancer')]
+    expect(joined(standingLoadoutPicks(picks, unpriced, kept))).toEqual([undefined, undefined, undefined, 2])
+  })
+
+  it("keeps an attached unit's in-battle pick, made under its host, once the host falls", () => {
+    // Wraiths led by a Technomancer, given a routine while joined, which the whole attached unit keeps under the Wraiths.
+    const member = (key: number, entryId: string, destroyed: boolean) =>
+      ({ ...unit, key: `${key}-${entryId}`, entryId, name: entryId, models: 1, wargear: [], destroyed }) as UnitState
+    const wraiths = member(0, 'wraiths', true)
+    const technomancer = member(1, 'technomancer', false)
+    const list = { ...built, catalogueId: 'necrons', picks: [{ entryId: 'wraiths' }, { entryId: 'technomancer', attachedTo: 0 }] }
+    const picks = normalisePicks(list.picks)
+    // The Wraiths have fallen, so the Technomancer's datasheet is read alone.
+    const standing = picks.map((pick) => ({ ...pick, attachedTo: undefined }))
+    const pricedUnit = (key: number, entryId: string) => ({
+      key,
+      entryId,
+      name: entryId,
+      points: 0,
+      size: { min: 1, max: 1, models: 1, resizable: false },
+      toggles: [],
+      models: [],
+      choices: [],
+    })
+    const sheet = datasheetFixture({ id: 'technomancer', slug: 'technomancer', name: 'Technomancer', profiles: [] })
+    const routines = {
+      id: 'unit:routines',
+      name: 'Routines',
+      source: 'Unit ability',
+      scope: 'unit',
+      description:
+        'In your Command phase, if this unit is on the battlefield, you can select one routine from those listed below for that unit to enter. Once a unit enters a routine, it remains in that routine until it enters a different one.\n- Strike Routine: Add 2 to the Attacks characteristic of ranged weapons equipped by models in this unit.\n- Guard Routine: Add 1 to the Toughness characteristic of models in this unit.',
+    }
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(setupPriceQuery({ ...list, detachmentIds: [], fielded: { at: undefined } }, picks).queryKey, {
+      units: [pricedUnit(0, 'wraiths'), pricedUnit(1, 'technomancer')],
+    } as never)
+    queryClient.setQueryData(loadoutDatasheetsQuery('necrons', 'technomancer', [], standing, 1, undefined, { at: undefined }).queryKey, {
+      selected: { ...sheet, detachments: [], attribution: null },
+      available: { ...sheet, detachments: [], attribution: null },
+      carriers: [],
+    } as never)
+    queryClient.setQueryData(combatantDatasheetQuery('necrons', 'technomancer', [], standing, 1, [], { at: undefined }).queryKey, {
+      rules: [routines],
+      battleChoiceAllowances: [],
+    } as never)
+    queryClient.setQueryData(meQuery().queryKey, { id: 'player' } as never)
+    queryClient.setQueryData(battleChoicesQuery('roster:list').queryKey, {
+      army: {},
+      lineUp: 'wraiths,technomancer',
+      units: { '0:Routines': ['Strike Routine'] },
+    } as never)
+
+    const markup = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(ArmyLoadout, {
+          army: { rosterId: 'list', roster: { name: 'Fielded', text: '', built: list }, units: [wraiths, technomancer] } as unknown as Army,
+          unit: technomancer,
+        }),
+      ),
+    )
+    const pressed = (option: string) => markup.match(new RegExp(`<[^>]*aria-label="${option}"[^>]*>`))?.[0].includes('aria-pressed="true"')
+
+    // Read against the standing picks, the Technomancer alone would lose the routine its attached unit was given.
+    expect([pressed('Strike Routine'), pressed('Guard Routine')]).toEqual([true, false])
   })
 })

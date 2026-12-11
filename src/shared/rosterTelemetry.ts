@@ -1,7 +1,7 @@
 import { routeSlug } from '../core/slug'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { detachmentNamed } from './factionReferences'
-import { factionDisplayName } from './factionNames'
+import { bookNameIn, factionDisplayName } from './factionNames'
 import { rosterDetachments } from './rosterDetachments'
 import { type LoadedRules, rulesFaction } from './rules'
 
@@ -14,7 +14,9 @@ type RosterTelemetryInput = {
 export function rosterTelemetryProperties(data: RosterTelemetryInput, loaded: LoadedCatalogue | null, rules: LoadedRules | null) {
   if (!loaded) return { limit: data.limit }
 
-  const catalogueName = loaded.index.catalogues.get(data.catalogueId)?.name
+  // The book list leaves out books with no datasheets, yet a saved list can still name one; the BSData index keeps its
+  // label while the catalogue holds BSData books.
+  const catalogueName = bookNameIn(loaded, data.catalogueId) ?? loaded.index.catalogues.get(data.catalogueId)?.name
   const { chosen } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
   const faction = catalogueName ? routeSlug(factionDisplayName(catalogueName, rules?.factionNames)) : null
   const detachment = chosen

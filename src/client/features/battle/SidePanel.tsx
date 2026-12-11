@@ -3,7 +3,7 @@ import { EllipsisVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { MAX_EXEMPT_CP } from '../../../core/battle'
-import { DropdownMenuItem } from '../../components/Menu'
+import { DropdownMenuItem, MenuSection } from '../../components/Menu'
 import { cn } from '@/lib/utils'
 import type { SendCommand } from './useCommand'
 import type { BattleView } from '../../../core/battleView'
@@ -167,9 +167,20 @@ export const SidePanel = memo(function SidePanel({
 
 /**
  * The one additional command point a side can gain each round, and beside it the gains a rule exempts from that limit,
- * which stay open once the round's CP is gained. `className` styles the +1 CP button.
+ * which stay open once the round's CP is gained. A Detachment rule that gains 1 CP on an event the battle doesn't track
+ * is claimed there by its name, so the report credits it, while the round's CP is unspent. `className` styles the +1 CP button.
  */
 export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 'pending' | 'send'> & { className?: string }) {
+  const exempt = EXEMPT_CP_STEPS.map((delta) => (
+    <DropdownMenuItem
+      key={delta}
+      disabled={pending}
+      onClick={() => send({ kind: 'adjust-cp', delta, exempt: true, playerId: side.captain.id })}
+    >
+      Gain {delta} CP
+    </DropdownMenuItem>
+  ))
+  const events = side.eventCpGains
   return (
     <div className="flex shrink-0 items-center gap-1">
       <DropdownMenu>
@@ -180,22 +191,38 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
               size="icon-xs"
               className="text-dim pointer-coarse:size-11"
               disabled={pending}
-              aria-label="Exempt command point options"
+              aria-label={events.length ? 'Command point options' : 'Exempt command point options'}
             />
           }
         >
           <EllipsisVertical />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-40">
-          {EXEMPT_CP_STEPS.map((delta) => (
-            <DropdownMenuItem
-              key={delta}
-              disabled={pending}
-              onClick={() => send({ kind: 'adjust-cp', delta, exempt: true, playerId: side.captain.id })}
-            >
-              Gain {delta} CP
-            </DropdownMenuItem>
-          ))}
+        <DropdownMenuContent align="end" className={events.length ? 'w-60' : 'w-40'}>
+          {events.length ? (
+            <>
+              <MenuSection label="Detachment rules">
+                {events.map((gain) => (
+                  <DropdownMenuItem
+                    key={gain.ability}
+                    disabled={pending || !side.canGainCp}
+                    title={
+                      !side.canGainCp
+                        ? 'This side already gained its additional CP this round'
+                        : gain.conditional
+                          ? 'Only some of these events gain the CP: check the rule'
+                          : undefined
+                    }
+                    onClick={() => send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id, ability: gain.ability })}
+                  >
+                    Gain 1 CP from {gain.ability}
+                  </DropdownMenuItem>
+                ))}
+              </MenuSection>
+              <MenuSection label="Exempt from the limit">{exempt}</MenuSection>
+            </>
+          ) : (
+            exempt
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <Button

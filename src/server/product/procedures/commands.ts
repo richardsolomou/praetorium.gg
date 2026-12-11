@@ -222,6 +222,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
           deadlines: undefined,
           remindedDeadlines: undefined,
           clockLimitMinutes: undefined,
+          completionNotice: undefined,
         })
       } else
         for (const { game } of await hiddenListGameHosts(tx, group))

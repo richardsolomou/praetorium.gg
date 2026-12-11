@@ -27,7 +27,7 @@ import {
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
 import { rosterLoadoutDatasheets, savedPickRead } from '../../shared/rosterReads'
 import { rosterFaction } from '../../shared/rosterFaction'
-import { datasheetName } from '../../shared/vsDataNames'
+import { variantUnitName } from '../../shared/variantNames'
 import { listUnitCount } from '../../core/attachedUnits'
 import { rosterUseProblem } from '../../core/rosterLegality'
 import { loadSavedQuery, referenceData } from './runtime'
@@ -70,13 +70,13 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
   const before = base ? currentRosterIds(base) : undefined
   const after = currentRosterIds(roster)
   const raw = before ? rosterDifferences(before, after) : null
-  const catalogue = raw ? builtConstruction(roster.catalogueId)?.catalogue : undefined
-  // Named as the server names them: VS Data first, the only name a `vs:` unit has; a removed unit by its base's book and,
-  // where it is already built, the base's rules version.
-  const named = (changes: NonNullable<typeof raw>['added'], list: { catalogueId: string }, loaded = catalogue) =>
+  const built = raw ? builtConstruction(roster.catalogueId) : null
+  // Named as the server names them (`variantUnitName`); a removed unit by its base's book and, where it is already built,
+  // the base's rules version.
+  const named = (changes: NonNullable<typeof raw>['added'], list: { catalogueId: string }, read = built) =>
     changes.map((unit) => ({
       count: unit.count,
-      name: (loaded && datasheetName(loaded, unit.catalogueId ?? list.catalogueId, unit.entryId)) ?? unit.entryId,
+      name: variantUnitName(read?.catalogue, read?.rules, unit.catalogueId ?? list.catalogueId, unit.entryId),
     }))
   const differences =
     raw && base && before
@@ -85,7 +85,7 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
           baseId: base.id,
           baseName: base.name,
           added: named(raw.added, after),
-          removed: named(raw.removed, before, builtConstruction(before.catalogueId)?.catalogue ?? catalogue),
+          removed: named(raw.removed, before, builtConstruction(before.catalogueId) ?? built),
           changed: named(raw.changed, after),
         }
       : (cached?.differences ?? null)
@@ -127,11 +127,15 @@ export async function rosterAccess(args: Parameters<typeof server.rosterAccess>[
     return local ? accessOf(local, await localEngine()?.storage.read()) : null
   try {
     let answered = false
-    const result = await cachedRead(rosterAccessKey(args.data.id), async () => {
-      const answer = await server.rosterAccess(args)
-      answered = true
-      return answer
-    })
+    const result = await cachedRead(
+      rosterAccessKey(args.data.id),
+      async () => {
+        const answer = await server.rosterAccess(args)
+        answered = true
+        return answer
+      },
+      { signal: args.signal },
+    )
     // A copy shown after a failed read can be this device's unsynced edit, whose updatedAt is a device time, not a server
     // version, so it is never saved; this device's own copy is newer than it whenever a library change replaced it.
     if (!answered && local !== undefined) {
@@ -601,7 +605,7 @@ export async function savedRosterLoadoutDatasheets(
 export async function savedRosterSummaries(args?: { signal?: AbortSignal }): ReturnType<typeof server.savedRosterSummaries> {
   const engine = localEngine()
   const assertAccount = accountGuard()
-  const summaries = await cachedRead(savedRosterSummariesKey(), async () => {
+  const refresh = async () => {
     const before = await engine?.storage.read()
     assertAccount()
     const fresh = await server.savedRosterSummaries({
@@ -632,7 +636,8 @@ export async function savedRosterSummaries(args?: { signal?: AbortSignal }): Ret
       }
     })
     return overlaySummaries(fresh, saved, false, retained)
-  })
+  }
+  const summaries = await cachedRead(savedRosterSummariesKey(), refresh, { signal: args?.signal })
   const state = await engine?.storage.read()
   assertAccount()
   return overlaySummaries(summaries, state, isOffline())
@@ -793,5 +798,7 @@ export async function rosterChanges(args: Parameters<typeof server.rosterChanges
 }
 export const rosterConversion = (args: Parameters<typeof server.rosterConversion>[0]) =>
   cachedRead(rosterConversionKey(args.data.id), () => server.rosterConversion(args))
-export const savedRosterChangedIds = () => cachedRead(savedRosterChangedIdsKey(), () => server.savedRosterChangedIds())
+// The query writes the answer itself, so an answer read before Got it can't land after the clear and bring the notice back.
+export const savedRosterChangedIds = () =>
+  cachedRead(savedRosterChangedIdsKey(), () => server.savedRosterChangedIds(), { updateCache: false })
 export const savedRosterPlays = () => cachedRead(savedRosterPlaysKey(), () => server.savedRosterPlays())

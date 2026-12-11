@@ -166,7 +166,7 @@ it('copies one revealed list, starting the clipboard write during the tap while 
 
   await settle(() => server.reads[0]!.answer())
   const text = await clipboardText()
-  expect(text).toMatch(/^Iron Tide \(80 Points\)\n\nSpace Marines\nGladius Task Force/)
+  expect(text).toMatch(/^Iron Tide \(80 Points\)\n\nSpace Marines\b.*\nGladius Task Force\b[\s\S]* \(1,000 Points\)\n/)
   expect(text).not.toMatch(/=====|Autumn Open|Bo’s Host/)
   expect(page.adaButton().getAttribute('aria-label')).toBe('Copied Ada’s list')
   expect(capture).toHaveBeenCalledWith('roster_export_copied', copied)
@@ -186,7 +186,7 @@ it('copies the replacement once the list is sealed again, under its own faction,
   page.tapCopyAda()
   await settle(() => server.reads[1]!.answer())
   const text = await clipboardText()
-  expect(text).toMatch(/^Iron Tide Reforged \(80 Points\)\n\nNecrons\n/)
+  expect(text).toMatch(/^Iron Tide Reforged \(80 Points\)\n\nNecrons\b/)
   expect(text).not.toMatch(/Space Marines/)
   page.unmount()
 })

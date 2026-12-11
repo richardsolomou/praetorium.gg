@@ -109,6 +109,18 @@ export const decodedPart = (asset: string) => decoded.get(asset)?.value
 const queries = new Map<string, Loaded>()
 export const MAX_SAVED_QUERIES = 64
 
+/** A read of one rules version's VS Data units that the download holds no part of its own for. */
+const unheldUnits = (saved: OfflineReferenceData, key: readonly unknown[]) =>
+  key[0] === 'rule-units' && typeof key[1] === 'string' && !Object.hasOwn(saved.download.reference.parts, `rule-units:${key[1]}`)
+
+/**
+ * The key a download holds a units read under. It holds the current rules version's VS Data units under no version, as
+ * the service answers both alike, while a list on that version's qualified IDs asks by the version. Its faction index
+ * names that version, so a download saved before a newer one reports that version's units unavailable.
+ */
+const heldUnitsKey = (key: readonly unknown[], index: FactionIndex | undefined) =>
+  index?.factions.some((faction) => faction.edition?.default && faction.edition.id === key[1]) ? ['rule-units', null] : key
+
 const partAsset = (saved: OfflineReferenceData, key: readonly unknown[]) => {
   const part = referencePart(key)
   return part === null ? saved.download.reference.core : (saved.download.reference.parts[part] ?? null)
@@ -119,17 +131,21 @@ const loadQuery = (asset: string, key: readonly unknown[]) =>
 
 /** One saved query's data once read; otherwise undefined, and it starts reading for the next render. */
 export function savedQuery<T>(saved: OfflineReferenceData | undefined, key: readonly unknown[]): T | undefined {
-  const asset = saved && partAsset(saved, key)
+  if (!saved) return undefined
+  const held = unheldUnits(saved, key) ? heldUnitsKey(key, savedQuery<FactionIndex>(saved, factionIndexKey())) : key
+  const asset = partAsset(saved, held)
   if (!asset) return undefined
-  const query = loadQuery(asset, key)
+  const query = loadQuery(asset, held)
   if (!query.done) query.read.catch(() => {})
   return query.value as T | undefined
 }
 
 /** One saved query's data; undefined when the download lacks it or its part is unreadable. */
 export async function loadSavedQuery<T>(saved: OfflineReferenceData | undefined, key: readonly unknown[]): Promise<T | undefined> {
-  const asset = saved && partAsset(saved, key)
-  return asset ? ((await loadQuery(asset, key).read.catch(() => undefined)) as T | undefined) : undefined
+  if (!saved) return undefined
+  const held = unheldUnits(saved, key) ? heldUnitsKey(key, await loadSavedQuery<FactionIndex>(saved, factionIndexKey())) : key
+  const asset = partAsset(saved, held)
+  return asset ? ((await loadQuery(asset, held).read.catch(() => undefined)) as T | undefined) : undefined
 }
 
 /** `revalidate`, when given, takes the service's answer while an older download's answers the read at once. */

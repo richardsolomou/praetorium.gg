@@ -1,15 +1,23 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { type BattleChoice, battleChoiceActive, battleChoices, battleChoiceSheet, togetherLabel } from '../../../../core/battleChoices'
+import {
+  type BattleChoice,
+  battleChoiceActive,
+  battleChoices,
+  battleChoiceSheet,
+  battleChipLabels,
+  battleOptionAttacks,
+  savedBattleChoice,
+  togetherLabel,
+} from '../../../../core/battleChoices'
 import { uniqueBy } from '../../../../core/collections'
 import type { ActiveCombatRule } from '../../../../core/combatRules'
-import { combatTextKey } from '../../../../core/combatRuleCompiler'
 import type { RosterPick } from '../../../../core/roster'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { combatantDatasheetQuery, type Fielded } from '../../../queries'
 import { CombatRuleSummary, type CombatRuleOwners } from '../../simulator/CombatRuleLabel'
-import { HoverTooltip, TooltipCard } from '../../../components/HoverTooltip'
+import { HoverTooltip, TooltipCard, usePressTooltip } from '../../../components/HoverTooltip'
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
 import { RuleSummaryText } from '../../../components/RuleSummaryText'
 import { summaryBlocks } from '../../../../core/summaryMarkdown'
@@ -54,6 +62,7 @@ export function useBattleChoices({
   entryId,
   detachmentIds,
   picks,
+  choicePicks,
   pickIndex,
   fielded,
 }: {
@@ -62,7 +71,13 @@ export function useBattleChoices({
   catalogueId: string
   entryId: string | undefined
   detachmentIds: readonly string[]
+  /** The picks the datasheet is read with, so a rule from a unit no longer attached leaves the choices. */
   picks: readonly RosterPick[]
+  /**
+   * The picks a unit's choices are kept against: its attachments as fielded, so a pick made for an attached unit reads,
+   * and is replaced, under the same key after one of its parts falls and when that part comes back.
+   */
+  choicePicks: readonly RosterPick[]
   pickIndex: number | null
   fielded: Fielded
 }) {
@@ -70,15 +85,14 @@ export function useBattleChoices({
   const stored = useBattleChoicePicks(scope)
   const data = useCombatantDatasheet({ enabled, catalogueId, entryId, detachmentIds, picks, pickIndex, fielded })
   const choices = useMemo(() => (enabled && data ? battleChoices(data.rules, data.battleChoiceAllowances) : []), [enabled, data])
-  const lineUp = picks.map((pick) => pick.entryId).join(',')
+  const lineUp = choicePicks.map((pick) => pick.entryId).join(',')
   const units = stored.picks.lineUp === lineUp ? stored.picks.units : {}
-  const unitPick = (choice: BattleChoice) => (pickIndex === null ? undefined : unitPicksOf(units, picks, pickIndex, choice.rule.name))
+  const unitPick = (choice: BattleChoice) => (pickIndex === null ? undefined : unitPicksOf(units, choicePicks, pickIndex, choice.rule.name))
   const pickOf = (choice: BattleChoice) => {
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
       choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
-    // A pick saved under an option's earlier spelling, as a combined option's before it was unshouted, is that option.
-    return saved?.map((label) => choice.options.find((option) => combatTextKey(option.label) === combatTextKey(label))?.label ?? label)
+    return saved && savedBattleChoice(choice, saved)
   }
   const picked = useStableValue<Record<string, readonly string[]>>(
     Object.fromEntries(choices.flatMap((choice) => (pickOf(choice)?.length ? [[choice.rule.name, pickOf(choice)!]] : []))),
@@ -110,7 +124,7 @@ export function useBattleChoices({
       const army = { ...stored.picks.army }
       let unitPicks = units
       const forUnit = (values: string[]) => {
-        if (pickIndex !== null) unitPicks = withUnitPicks(unitPicks, picks, pickIndex, rule, values)
+        if (pickIndex !== null) unitPicks = withUnitPicks(unitPicks, choicePicks, pickIndex, rule, values)
       }
       // Past the limit, the newest pick replaces the oldest, as a new Order replaces the last.
       const kept = options.slice(-choice.limit)
@@ -135,13 +149,6 @@ type Props = {
   rules: Datasheet['keywordRules']
   /** Whose records each rule's summary is read from, as the unit's datasheet reads them. */
   owners: CombatRuleOwners
-}
-
-// Options that share a closing word, as every Doctrina Imperative does, read without it.
-function shortLabels(options: readonly { label: string }[]) {
-  const last = options.map(({ label }) => label.split(' ').at(-1))
-  const shared = options.length > 1 && last.every((word) => word === last[0]) && options.every(({ label }) => label.includes(' '))
-  return new Map(options.map(({ label }) => [label, shared ? label.split(' ').slice(0, -1).join(' ') : label]))
 }
 
 function RuleName({
@@ -169,20 +176,96 @@ function RuleName({
 
 const smallChip = `${pressedClass} min-h-6 px-1.5 py-0`
 
-/** One line per rule under the unit's characteristics, so a pick shows its change beside them. */
+/** A rule with one option is a switch, as Synapse is: on until the player turns it off. */
+const isSwitch = ({ options, together }: BattleChoice) => options.length === 1 && !together
+
+/** What a switch's chip, named by its rule, leaves to its card: the condition, where named, and how far it reaches. */
+function switchNote({ options, armyWide }: BattleChoice) {
+  const { condition } = options[0]!
+  return [condition ? `When: ${condition}` : '', armyWide ? 'Every unit with this rule' : ''].filter(Boolean).join(' · ') || undefined
+}
+
+/**
+ * One switch's chip, with its rule's card on hover, which a click closes so the changed values show; a touch, which has
+ * no hover, opens the card as it toggles the switch and pins it, through the click, until the player presses outside.
+ */
+function SwitchChip({ choice, rules, owners }: { choice: BattleChoice } & Pick<Props, 'rules' | 'owners'>) {
+  const { open, onOpenChange, show } = usePressTooltip()
+  const { rule, options } = choice
+  const { summary } = options[0]!
+  return (
+    <Tooltip open={open} onOpenChange={onOpenChange}>
+      <TooltipTrigger
+        render={
+          <ToggleGroupItem
+            value={rule.name}
+            aria-label={rule.name}
+            className={smallChip}
+            onPointerUp={(event) => {
+              if (event.pointerType === 'touch') show(true)
+            }}
+          />
+        }
+      >
+        {rule.name}
+      </TooltipTrigger>
+      <TooltipCard
+        title={rule.name}
+        note={switchNote(choice)}
+        body={
+          summary ? (
+            <RuleSummaryText summary={{ blocks: summaryBlocks(summary), questions: [] }} className="mt-0 text-xs" />
+          ) : (
+            <CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" />
+          )
+        }
+      />
+    </Tooltip>
+  )
+}
+
+/** Every switch on one line, each chip named by its rule, so a unit with several stays one line tall. */
+function Switches({ switches, chosen, onChoose, rules, owners }: Omit<Props, 'choices'> & { switches: readonly BattleChoice[] }) {
+  const on = switches.filter(({ rule }) => chosen[rule.name]?.length).map(({ rule }) => rule.name)
+  return (
+    <ToggleGroup
+      multiple
+      value={on}
+      onValueChange={(value) => {
+        const pressed = new Set(value)
+        for (const { rule, options } of switches)
+          if (pressed.has(rule.name) !== on.includes(rule.name)) onChoose(rule.name, pressed.has(rule.name) ? [options[0]!.label] : [])
+      }}
+      variant="outline"
+      size="sm"
+      spacing={1}
+      className="flex-wrap"
+      aria-label="Switches"
+    >
+      {switches.map((choice) => (
+        <SwitchChip key={choice.rule.name} choice={choice} rules={rules} owners={owners} />
+      ))}
+    </ToggleGroup>
+  )
+}
+
+/** The switches, then one line per rule with options, under the unit's characteristics, so a pick shows its change beside them. */
 export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Props) {
   if (!choices.length) return null
+  const switches = choices.filter(isSwitch)
   return (
     <section aria-label="In battle" className="flex flex-col gap-y-1.5">
-      {choices.map(({ rule, options, together, limit, selected }) => {
-        const short = shortLabels(options)
-        return (
-          <div key={rule.name} className="flex min-w-0 flex-wrap items-center gap-1">
-            <RuleName rule={rule} rules={rules} owners={owners} className="eyebrow mr-0.5 text-left" />
-            {together ? (
-              <span className="text-xs text-bone">{togetherLabel(together)}</span>
-            ) : (
-              <>
+      {switches.length ? <Switches switches={switches} chosen={chosen} onChoose={onChoose} rules={rules} owners={owners} /> : null}
+      {choices
+        .filter((choice) => !isSwitch(choice))
+        .map(({ rule, options, together, limit }) => {
+          const short = battleChipLabels(rule.name, options)
+          return (
+            <div key={rule.name} className="flex min-w-0 flex-wrap items-center gap-1">
+              <RuleName rule={rule} rules={rules} owners={owners} className="eyebrow mr-0.5 text-left" />
+              {together ? (
+                <span className="text-xs text-bone">{togetherLabel(together)}</span>
+              ) : (
                 <ToggleGroup
                   multiple={limit > 1}
                   value={[...(chosen[rule.name] ?? [])]}
@@ -193,32 +276,29 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                   className="flex-wrap"
                   aria-label={rule.name}
                 >
-                  {options.map(({ label, summary }) => {
-                    const chip = <ToggleGroupItem value={label} aria-label={label} className={smallChip} />
+                  {options.map(({ label, name, summary, effects }) => {
+                    const chip = <ToggleGroupItem value={label} aria-label={name ?? label} className={smallChip} />
                     // Hover reads the option's own summary, where a press picks it; a touch screen reads the rule from its name.
                     return summary ? (
                       <Tooltip key={label}>
                         <TooltipTrigger render={chip}>{short.get(label)}</TooltipTrigger>
                         <TooltipCard
-                          title={label}
+                          title={name ?? label}
+                          note={name ? battleOptionAttacks(effects) : undefined}
                           body={<RuleSummaryText summary={{ blocks: summaryBlocks(summary), questions: [] }} className="mt-0 text-xs" />}
                         />
                       </Tooltip>
                     ) : (
-                      <ToggleGroupItem key={label} value={label} aria-label={label} className={smallChip}>
+                      <ToggleGroupItem key={label} value={label} aria-label={name ?? label} className={smallChip}>
                         {short.get(label)}
                       </ToggleGroupItem>
                     )
                   })}
                 </ToggleGroup>
-                <span className="text-xs text-faint">
-                  {selected ? 'The same for every unit you pick it on' : limit > 1 ? `Up to ${limit} at once` : 'One at a time'}
-                </span>
-              </>
-            )}
-          </div>
-        )
-      })}
+              )}
+            </div>
+          )
+        })}
     </section>
   )
 }

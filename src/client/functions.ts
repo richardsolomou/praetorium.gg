@@ -126,6 +126,7 @@ export const replayBattleBatch = battles('replayBattleBatch')
 export const createBattle = battles('createBattle')
 export const createSealedEventBattle = battles('createSealedEventBattle')
 export const myBattles = battles('myBattles')
+export const battleFeedCounts = battles('battleFeedCounts')
 
 export const collection = actions('collection')
 export const collectionCounts = actions('collectionCounts')

@@ -9,7 +9,8 @@ const migrations = Object.values(
       z.string(),
       z.object({
         from: z.array(z.string()).min(1),
-        /** The route slugs those versions were published under, whose links now open the rules they folded into. */
+        /** The route slugs those versions were published under. Unread since every versioned reference address opens the
+         * base rules, but kept: the pricing fingerprint hashes this file, so dropping them would reprice every battle. */
         slugs: z.array(z.string()),
         /** `null` is the current rules, which a roster follows through later releases of the same MFM version. */
         to: z.string().nullable(),
@@ -35,17 +36,19 @@ export function migratedEditionId(catalogueId: string) {
   return migration.to ? editionCatalogueId(migration.to, book) : book
 }
 
-/** Whether a rules version path names a version that folded into another, by edition ID or published slug. */
-export const foldedRulesVersion = (rules: string) => migrations.some((migration) => [...migration.from, ...migration.slugs].includes(rules))
-
 /** Whether a saved ID belongs to a book that folded into another rules version. */
 export const onFoldedEdition = (catalogueId: string) => Boolean(migrationOf(catalogueId))
 
 /**
- * A pick on a folded rules version: its allied book follows the roster. Its options keep their IDs, since a retirement
- * converts its saved lists (`scripts/convertRetiredRosters.ts`) before its fold.
+ * A pick on a folded rules version: its allied book follows the roster, also a book the fold does not name, since the
+ * list stored it under the roster's version (`picksForCatalogueEdition`). Its options keep their IDs, since a
+ * retirement converts its saved lists (`scripts/convertRetiredRosters.ts`) before its fold.
  */
 export function migratedEditionPick<T extends RosterPick>(pick: T, catalogueId: string): T {
-  if (!migrationOf(catalogueId) || !pick.catalogueId) return pick
-  return { ...pick, catalogueId: migratedEditionId(pick.catalogueId) }
+  const migration = migrationOf(catalogueId)
+  if (!migration || !pick.catalogueId) return pick
+  if (!migration.from.includes(catalogueEditionId(pick.catalogueId) ?? ''))
+    return { ...pick, catalogueId: migratedEditionId(pick.catalogueId) }
+  const book = editionFamilyId(pick.catalogueId)
+  return { ...pick, catalogueId: migration.to ? editionCatalogueId(migration.to, book) : book }
 }

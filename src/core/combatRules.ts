@@ -1056,6 +1056,8 @@ const reachesWeapon = (effect: CombatRuleEffect, name: string) =>
   (!effect.weapon || weaponKey(effect.weapon) === weaponKey(name)) &&
   !effect.excludedWeapons?.some((excluded) => weaponKey(excluded) === weaponKey(name))
 
+const STEALTH = /^stealth$/i
+
 export function combatRuleOptions(
   rules: readonly ActiveCombatRule[],
   role: CombatRuleEffect['role'],
@@ -1072,7 +1074,11 @@ export function combatRuleOptions(
           result.singleRerolls = [...(result.singleRerolls ?? []), ...effect.options.singleRerolls]
         continue
       }
-      if (effect.options.cover) result.cover = true
+      if (effect.options.cover) {
+        result.cover = true
+        // Stealth, the unit's own or one a rule gives it, is cover that [Ignores Cover] leaves in place (Core Rules 24.18).
+        if (STEALTH.test(effect.ability ?? '') || STEALTH.test(rule.name)) result.stealth = true
+      }
       for (const field of ['hitModifier', 'woundModifier'] as const) result[field] = (result[field] ?? 0) + (effect.options[field] ?? 0)
       result.positiveWoundModifier = (result.positiveWoundModifier ?? 0) + Math.max(0, effect.options.woundModifier ?? 0)
       result.psychicHitModifier = (result.psychicHitModifier ?? 0) + Math.max(0, effect.options.hitModifier ?? 0)
@@ -1125,7 +1131,7 @@ export function combatRuleDefences(
             effects.reduce(
               (roll, effect) =>
                 effect.improveSave ? Math.min(roll, Math.max(effect.improveSave.best, roll - effect.improveSave.by)) : roll,
-              effects.reduce((roll, effect) => (effect.save === undefined ? roll : Math.min(roll, effect.save)), group.save),
+              setSave(effects, group.save),
             ) + attacks.reduce((total, effect) => total + (effect.targetSaveModifier ?? 0), 0),
           ),
         ),
@@ -1153,6 +1159,15 @@ const setStat = (effects: readonly CombatRuleEffect[], kind: 'toughness' | 'woun
     (value, effect) => (effect.unitStat?.kind === kind && effect.unitStat.set !== undefined ? effect.unitStat.set : value),
     printed,
   )
+
+/**
+ * A Save characteristic a rule sets replaces the printed one, even when it is worse, as a 5+ set on a 3+ model. Where
+ * several rules set it, the defender applies the best of them.
+ */
+const setSave = (effects: readonly CombatRuleEffect[], printed: number) => {
+  const set = effects.flatMap((effect) => (effect.save === undefined ? [] : [effect.save]))
+  return set.length ? Math.min(...set) : printed
+}
 
 /** The best re-roll of saving throws the unit's rules give it. */
 function saveRerollOf(rules: readonly ActiveCombatRule[], printed: CombatInput['target']['saveReroll']) {

@@ -38,7 +38,7 @@ Ratings work as on the site-wide [leaderboard](/leaderboard): everyone starts at
 
 **Up next for you**, on the **Overview** tab beside the page on a computer and at its top on a phone, shows the one thing waiting on you: a battle you're playing, a list to seal, revealed lists to play, or your next league game. It's hidden when nothing is waiting.
 
-The **Overview** tab shows what's on now: the current hidden-list games and your unfinished group battles, the league's progress in one line, the top three of the leaderboard with each player's latest results, the last three **Recent results**, and the members. Each links to its tab for the rest. **Battles** lists every game played for the group, with [filters](/docs/filter-lists), then the past hidden-list games, each folding its lists until you open them. **Leaderboard** rates every game played for the group, then shows how much the group plays, its most played armies and **Head to head** records between members. **League** has the round robin: its own table, then any sealed lists and past leagues, folded until opened, then the fixtures. The current round and any round with a game of yours still to play are open; the others fold to their heading.
+The **Overview** tab shows what's on now: the current hidden-list games and your unfinished group battles, a running league's progress in one line, the top three of the leaderboard with each player's latest results, the last three **Recent results**, the latest past hidden-list game, and the members. Each links to its tab for the rest. **Battles** lists the latest five games played for the group, with [filters](/docs/filter-lists) and the rest a click away, then the past hidden-list games with their lists. **Leaderboard** rates every game played for the group, then shows how much the group plays, its most played armies and **Head to head** records between members. **League** has the round robin: its own table, then any sealed lists and past leagues, folded until opened, then the fixtures. The current round and any round with a game of yours still to play are open; the others fold to their heading.
 
 ## Hidden-list games
 
@@ -70,7 +70,7 @@ When a game has exactly two sides, an organizer can press **Set battlefield** af
 
 ### When a game ends
 
-Starting a new hidden-list game moves the previous one to **Past hidden-list games** on the **Battles** tab. A scheduled game also moves there after its scheduled day ends, and an undated game after the day its lists were revealed. Days end at midnight in the timezone of the organizer who created it. An undated game with unrevealed lists stays open until replaced.
+Starting a new hidden-list game moves the previous one to **Past hidden-list games** on the **Battles** tab, below the group's latest five battles. The most recent past game also stays on the **Overview**, with its battles and lists. A scheduled game also moves there after its scheduled day ends, at midnight in the timezone of the organizer who created it. A game without a date stays open, revealed or not, until a new game replaces it.
 
 A game with a battle still being played stays under **Up next** until that battle ends. Past games keep their results, and you can still resume battles already underway. View or simulate revealed armies under **Lists**. You can't start another battle or change lists in a past game.
 
@@ -95,7 +95,7 @@ On the table, a win or a bye is worth 3 points and a draw 1. Ties are broken by 
 
 To leave, choose **Withdraw from league** in the **Fixtures** ⋯ menu. Your unplayed fixtures become void, and your finished games stay on the table. Leaving the group withdraws you too. If a player stops turning up, an organizer can remove them from the group under **Members**, which withdraws them the same way.
 
-Once every fixture is played, void or a bye, the league is complete: the **League** tab, the **Overview** and **Up next for you** name the winner, and the table is final. Players level on points and both tiebreaks share first place. A complete league stays until an organizer ends it.
+Once every fixture is played, void or a bye, the league is complete: within the hour, everyone still playing in it gets a notification, the **League** tab names the winner, and the table is final. Organizers also see it under **Up next for you**, to start the next league. Players level on points and both tiebreaks share first place. A complete league stays until an organizer ends it.
 
 To run it again, an organizer presses **Start the next league** on the complete league. It ends the league and opens a draft for the next one, with every player who didn't withdraw and is still in the group already in, and the same chess clock. Anyone else in the group can join, or a player can leave, before an organizer publishes it. When the league sealed lists, the next one seals to the same points and house rules, and everyone seals a new list to join it.
 

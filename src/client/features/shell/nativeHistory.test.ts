@@ -25,10 +25,7 @@ describe('native history back', () => {
 
 describe('tab parents', () => {
   it('lists the screens above a reopened screen, starting at the tab root', () => {
-    expect(tabParents('/factions/necrons/rules/mfm-1-6/detachments/awakened-dynasty', '/factions')).toEqual([
-      '/factions',
-      '/factions/necrons/rules/mfm-1-6',
-    ])
+    expect(tabParents('/factions/necrons/detachments/awakened-dynasty', '/factions')).toEqual(['/factions', '/factions/necrons'])
   })
 
   it('stops at a parent in another tab', () => {

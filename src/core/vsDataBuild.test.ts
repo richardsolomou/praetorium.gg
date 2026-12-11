@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { combatSurvivors, validCombatSurvivors } from './combatSurvivors'
 import { vsAbilityId, vsBuiltUnit } from './vsDataBuild'
 import { vsAbilityBearers } from './vsDataRoster'
 import { vsDataDefinitions } from './vsDataConstruction'
@@ -14,6 +15,7 @@ const definitions = vsDataDefinitions({
       squad: record('Squad', { faction: 'f', keywords: ['INFANTRY'], sizes: [5, 10] }),
       walker: record('Walker', { faction: 'f', keywords: ['VEHICLE'], sizes: [1, 2, 3] }),
       pair: record('Pair', { faction: 'f', keywords: ['INFANTRY'], sizes: [2], wargear: { token: 1 } }),
+      retinue: record('Retinue', { faction: 'f', keywords: ['INFANTRY'], sizes: [1, 2] }),
     },
     model: {
       'squad.sergeant': record('Sergeant', { unit: 'squad', min: 1, max: 1, wargear: { pistol: 1, sword: 1 } }),
@@ -21,6 +23,8 @@ const definitions = vsDataDefinitions({
       'walker.walker': record('Walker', { unit: 'walker', min: 1, max: 3, wargear: { 'fist-and-gun': 1 } }),
       'pair.leader': record('Leader', { unit: 'pair', min: 1, max: 1, wargear: { pistol: 1 } }),
       'pair.gunner': record('Gunner', { unit: 'pair', min: 1, max: 1, wargear: { rifle: 1 } }),
+      'retinue.leader': record('Leader', { unit: 'retinue', min: 1, max: 1, wargear: { pistol: 1 } }),
+      'retinue.aide': record('Aide', { unit: 'retinue', min: 0, max: 1, wargear: { sword: 1 } }),
     },
     'roster-option': {
       'squad.special': record('Special weapon', {
@@ -32,6 +36,10 @@ const definitions = vsDataDefinitions({
       }),
       'squad.icon': record('Icon', { unit: 'squad', carrier: 'squad.trooper', choose: { min: 0, max: 1 }, choices: ['icon'] }),
       'pair.swap': record('Swap', { unit: 'pair', choose: { min: 0, max: 1 }, replaces: { rifle: 1 }, choices: ['plasma'] }),
+      'pair.charm': record('Charm', { unit: 'pair', choose: { min: 0, max: 1 }, choices: ['charm'] }),
+      'retinue.charm': record('Charm', { unit: 'retinue', choose: { min: 0, max: 1 }, choices: ['charm'] }),
+      'walker.token': record('Token', { unit: 'walker', choose: { min: 0, max: 1 }, choices: ['token'] }),
+      'walker.swap': record('Swap', { unit: 'walker', choose: { min: 0, max: 1 }, replaces: { 'fist-and-gun': 1 }, choices: ['plasma'] }),
     },
     wargear: {
       pistol: record('Pistol', {}),
@@ -40,6 +48,7 @@ const definitions = vsDataDefinitions({
       plasma: record('Plasma gun', {}),
       icon: record('Icon', { rules: ['squad.banner'] }),
       token: record('Token', {}),
+      charm: record('Charm', {}),
       'fist-and-gun': record('Fist and gun', { includes: { fist: 1, gun: 1 } }),
       fist: record('Fist', {}),
       gun: record('Gun', {}),
@@ -90,7 +99,16 @@ describe('a VS pick built by VS Data', () => {
 
   it('keeps what the unit has rather than a model apart from its models', () => {
     const pair = vsBuiltUnit(definitions, 'pair', { models: {}, options: {} })
-    expect(pair.carriers.at(-1)).toMatchObject({ unitWide: true, weapons: [{ name: 'Token', count: 1 }] })
+    expect(pair.carriers.at(-1)).toMatchObject({ unitWide: true, models: 0, weapons: [{ name: 'Token', count: 1 }] })
+  })
+
+  it('keeps an option without a carrier the unit’s where it fields one model of several kinds', () => {
+    const retinue = vsBuiltUnit(definitions, 'retinue', {
+      models: { 'retinue.leader': 1, 'retinue.aide': 0 },
+      options: { 'retinue.charm': { charm: 1 } },
+    })
+    expect(lines(retinue)).toEqual(['1 Leader: 1 Pistol', '0 Retinue: 1 Charm'])
+    expect(retinue.carriers.at(-1)).toMatchObject({ unitWide: true, models: 0 })
   })
 
   it('gives each kind of model a row for each choice its options offer', () => {
@@ -123,4 +141,27 @@ describe('wargear an option gives some of a unit’s models', () => {
     expect(
       vsAbilityBearers(definitions, iconned.unit, 'squad.banner').map(({ model, bearers, models }) => [model.id, bearers, models]),
     ).toEqual([['squad.trooper', 1, 9]]))
+})
+
+describe('an option without a carrier on a unit of one kind of model', () => {
+  const walkers = (models: number, options: Record<string, Record<string, number>>) =>
+    vsBuiltUnit(definitions, 'walker', { models: { 'walker.walker': models }, options })
+
+  it('keeps what no model replaces the unit’s where it fields several, as a Plasmacyte for three Destroyers', () => {
+    const unit = walkers(2, { 'walker.token': { token: 1 } })
+    expect(lines(unit)).toEqual(['2 Walker: 2 Fist, 2 Gun', '0 Walker: 1 Token'])
+    expect(unit.carriers[1]).toMatchObject({ unitWide: true })
+  })
+
+  it('gives it to the one model a unit of one fields', () =>
+    expect(lines(walkers(1, { 'walker.token': { token: 1 } }))).toEqual(['1 Walker: 1 Fist, 1 Gun, 1 Token']))
+
+  it('splits the models taking a swap from those keeping what it replaces', () =>
+    expect(lines(walkers(3, { 'walker.swap': { plasma: 1 } }))).toEqual(['2 Walker: 2 Fist, 2 Gun', '1 Walker: 1 Plasma gun']))
+
+  it('fields the unit at full strength without counting what it holds as a model', () => {
+    const { carriers } = walkers(2, { 'walker.token': { token: 1 } })
+    expect(combatSurvivors(carriers, 2)).toEqual(carriers)
+    expect(validCombatSurvivors(carriers, carriers, 2)).toBe(true)
+  })
 })

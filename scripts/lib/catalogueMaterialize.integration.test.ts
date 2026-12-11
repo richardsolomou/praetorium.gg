@@ -23,7 +23,7 @@ const objectiveLayout = {
   litePayload: { v: 1, k: 'bml', id, b: 'sf60x44', a: 'c', s: ['purge-the-foe', 'reconnaissance', 1, 3], i: [[0, 2, 1, 0, 0, 'c']] },
 }
 
-const summaries = ustar(vsDataReleaseFiles([{ kind: 'ability', id: 'test.rule', aliases: [], summary: 'A summary.' }]))
+const summaries = ustar(vsDataReleaseFiles([{ kind: 'ability', id: 'test.rule', aliases: [], summary: 'A summary.' }], 'MFM 1.7'))
 
 function sources() {
   return {
@@ -169,7 +169,13 @@ it('preserves the previous catalogue when the terrain no longer matches its pin'
   const config = sources()
   config.battlemaster.revision = '0'.repeat(64)
 
-  await expect(materializeCatalogue(directory, config, { patchesDirectory: path.join(root, 'patches') })).rejects.toThrow('pinned revision')
+  // Battlemaster's live catalogue is no longer the pin, and its published copy isn't either.
+  const pinnedBattlemaster = async () =>
+    new Map([['catalog.json', new TextEncoder().encode(JSON.stringify({ catalogKey, layouts: [{ id, owner, layoutKey: 'layout-key' }] }))]])
+
+  await expect(
+    materializeCatalogue(directory, config, { patchesDirectory: path.join(root, 'patches'), pinnedBattlemaster }),
+  ).rejects.toThrow('pinned Battlemaster copy does not match the pinned revision')
   expect(fs.readdirSync(directory)).toEqual(['previous.json'])
 })
 

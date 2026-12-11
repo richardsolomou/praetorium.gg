@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { allowancesWhile, battleChoiceActive, battleChoices, battleChoiceSheet, type StatedAllowance } from './battleChoices'
-import type { CombatRule } from './combatRules'
+import {
+  allowancesWhile,
+  battleChoiceActive,
+  battleChoices,
+  battleChoiceSheet,
+  battleChipLabels,
+  battleOptionAttacks,
+  savedBattleChoice,
+  type StatedAllowance,
+} from './battleChoices'
+import type { CombatRule, CombatRuleChoice, CombatRuleEffect } from './combatRules'
 import { datasheetFixture } from './datasheet.fixtures'
 
 const rule = (description: string, extra: Partial<CombatRule> = {}): CombatRule => ({
@@ -172,19 +181,59 @@ describe('rules a player chooses between during the battle', () => {
       ])[0]!.options.find((option) => option.label === 'Warp Blades')!.summary,
     ).toBe('Melee weapons get **[LETHAL HITS]**.'))
 
+  it('names an option VS Data numbers by what it does, keeping its number as the pick’s saved name', () => {
+    const numbered = (option: string, effects: CombatRuleEffect[]) => ({ label: option, option, effects })
+    const choices = battleChoices([
+      rule('', {
+        name: 'Bladeguard',
+        reading: {
+          ...blessings.reading!,
+          compiled: {
+            choices: [
+              numbered('Option 1', [{ role: 'attacker', phases: ['melee'], options: { hitModifier: 1 } }]),
+              numbered('Option 2', [{ role: 'defender', phases: ['melee'], options: { hitModifier: -1 } }]),
+            ],
+            defaultChoice: 0,
+          },
+        },
+      }),
+    ])
+    expect(choices[0]!.options.map(({ label, name }) => [label, name])).toEqual([
+      ['Option 1', '+1 to Hit'],
+      ['Option 2', '−1 to be Hit'],
+    ])
+  })
+
+  it('drops the closing words every option shares only while the rule’s name says them', () => {
+    const chips = (name: string, ...labels: string[]) => [
+      ...battleChipLabels(
+        name,
+        labels.map((label) => ({ label, effects: [] })),
+      ).values(),
+    ]
+    expect(chips('Doctrina Imperatives', 'Protector Imperative', 'Conqueror Imperative')).toEqual(['Protector', 'Conqueror'])
+    expect(chips('At All Costs', 'Eliminate At All Costs', 'Acquire At All Costs')).toEqual(['Eliminate', 'Acquire'])
+    expect(chips('Targeting Array', 'Hit re-roll', 'Wound re-roll')).toEqual(['Hit re-roll', 'Wound re-roll'])
+  })
+
+  it('says when a named option holds for melee or ranged attacks alone, as attacks against the unit in melee', () => {
+    expect(battleOptionAttacks([{ role: 'defender', phases: ['melee'], options: { hitModifier: -1 } }])).toBe('Melee attacks only')
+    expect(battleOptionAttacks([{ role: 'attacker', phases: ['ranged', 'melee'], options: { hitReroll: 'ones' } }])).toBeUndefined()
+  })
+
   it('keeps the small words of a shouted option name lowercase', () =>
     expect(
       battleChoices([{ ...stances, description: stances.description.replace('ADVANCE STANCE', 'HOLD AND ADVANCE') }])[0]!.options[1]!.label,
     ).toBe('Hold and Advance'))
 
-  it('leaves out a rule with only one option', () =>
+  it('offers a rule with only one option as one switch under that option’s name', () =>
     expect(
       battleChoices([
         rule(
           'In your Command phase, if this unit is on the battlefield, you can select one routine from those listed below for that unit to enter. Once a unit enters a routine, it remains in that routine until it enters a different one.\n- Strike Routine: Add 2 to the Attacks characteristic of ranged weapons equipped by models in this unit.',
         ),
-      ]),
-    ).toEqual([]))
+      ]).map(({ options }) => options.map(({ label }) => label)),
+    ).toEqual([['Strike Routine']]))
 
   it('leaves out a stratagem, which the player uses rather than picks for the unit', () =>
     expect(battleChoices([{ ...stances, scope: 'stratagem' }])).toEqual([]))
@@ -240,6 +289,131 @@ describe('rules a player chooses between during the battle', () => {
       baseValue: '9',
       modifiers: ['Battle Stances'],
     }))
+})
+
+describe('a rule that holds only while its condition is met', () => {
+  const guidance = rule(
+    'If your Army Faction is ARMY, while an ARMY unit from your army is within 6" of one or more friendly GUIDE models, that ARMY unit is said to be within Guidance Range of that model and of your army. While an ARMY unit from your army is within Guidance Range of your army:\n- Each time that unit takes a Battle-shock test, take that test on 3D6 instead of 2D6.\n- Each time a model in that unit makes a melee attack, add 1 to the Strength characteristic of that attack.',
+    { name: 'Guidance', keywords: ['Army'] },
+  )
+  const brute = datasheetFixture({
+    profiles: [
+      {
+        id: 'claws',
+        name: 'Claws',
+        type: 'Melee Weapons',
+        count: 1,
+        values: Object.entries({ A: '2', WS: '4+', S: '4', AP: '0', D: '1' }).map(([name, value]) => ({ name, value })),
+      },
+    ],
+  })
+
+  it('offers one switch for the unit, named by the condition the player checks', () =>
+    expect(battleChoices([guidance])).toMatchObject([
+      {
+        options: [
+          {
+            label: 'This unit is within 6" of one or more friendly GUIDE models',
+            condition: 'This unit is within 6" of one or more friendly GUIDE models',
+          },
+        ],
+        armyWide: false,
+        limit: 1,
+      },
+    ]))
+
+  const attack = (fields: Partial<CombatRuleEffect>): CombatRuleEffect => ({ role: 'attacker', phases: ['melee'], ...fields })
+
+  it('raises the Strength the switch gives while it is on', () => {
+    const choice = battleChoices([guidance])[0]!
+    const effects = battleChoiceActive(choice, [choice.options[0]!.label])!
+    expect(battleChoiceSheet(brute, [{ name: 'Guidance', effects }]).profiles[0]!.values[2]).toEqual({
+      name: 'S',
+      value: '5',
+      baseValue: '4',
+      modifiers: ['Guidance'],
+    })
+  })
+
+  const strength = attack({ characteristic: { kind: 'strength', add: 1 } })
+  const read = (label: string, fields: Partial<CombatRuleChoice> = {}, effects: CombatRuleEffect[] = [strength]): CombatRule => ({
+    ...guidance,
+    reading: {
+      compiled: { choices: [{ label, effects, ...fields }], defaultChoice: 0 },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['attacker'],
+    },
+  })
+
+  it('switches a Detachment rule for each unit when its condition is the unit’s own', () =>
+    expect(battleChoices([{ ...guidance, scope: 'detachment' }])[0]!.armyWide).toBe(false))
+
+  it('keeps one switch for the whole army when a Detachment rule states nothing about the unit', () =>
+    expect(battleChoices([{ ...read('Condition the rule states'), scope: 'detachment' }])[0]!.armyWide).toBe(true))
+
+  it('counts any saved pick for a switch as on, whatever the label it was saved under', () => {
+    const choice = battleChoices([read('Condition the rule states')])[0]!
+    expect(savedBattleChoice(choice, ['For VEHICLE models'])).toEqual(['Active'])
+  })
+
+  it('leaves out an effect the datasheet cannot hold to its targets or models', () => {
+    const effects = [
+      strength,
+      attack({ characteristic: { kind: 'armour-penetration', add: -1 }, excludedTargetKeywords: ['Vehicle'] }),
+      attack({ characteristic: { kind: 'attacks', add: 1 }, modelKeywords: ['Leader'] }),
+    ]
+    const choice = battleChoices([read('Remained stationary', {}, effects)])[0]!
+    const shown = battleChoiceSheet(brute, [{ name: 'Guidance', effects: battleChoiceActive(choice, ['Remained stationary'])! }])
+    expect(shown.profiles[0]!.values.map(({ value }) => value)).toEqual(['2', '4+', '5', '0', '1'])
+  })
+
+  it('leaves out an effect only the model carrying the rule has', () => {
+    const effects = [strength, attack({ characteristic: { kind: 'attacks', add: 1 }, bearerOnly: true })]
+    const choice = battleChoices([read('Remained stationary', {}, effects)])[0]!
+    const shown = battleChoiceSheet(brute, [{ name: 'Guidance', effects: battleChoiceActive(choice, ['Remained stationary'])! }])
+    expect(shown.profiles[0]!.values.map(({ value }) => value)).toEqual(['2', '4+', '5', '0', '1'])
+  })
+
+  it('names a switch by its option and keeps the condition without the option’s name', () =>
+    expect(battleChoices([read('Shroudpsalm · Within 6"', { option: 'Shroudpsalm' })])[0]!.options[0]).toMatchObject({
+      label: 'Shroudpsalm',
+      condition: 'Within 6"',
+    }))
+
+  it('offers no switch for a rule the datasheet already shows in force', () =>
+    expect(
+      battleChoices([
+        {
+          ...guidance,
+          reading: {
+            compiled: null,
+            shown: { choices: [{ label: 'Active', effects: [strength] }], defaultChoice: 1 },
+            legacy: [],
+            legacyDefault: 0,
+            roles: ['attacker'],
+          },
+        },
+      ]),
+    ).toEqual([]))
+
+  it('names a switch whose condition the reader keeps to itself Active', () =>
+    expect(battleChoices([read('Condition the rule states')])[0]!.options[0]!.label).toBe('Active'))
+
+  it('names a switch Active when part of its condition is one the reader keeps to itself', () =>
+    expect(battleChoices([read('Condition the rule states · Remained stationary')])[0]!.options[0]!.label).toBe('Active'))
+
+  it('names no condition for a switch whose reading falls back to Active', () =>
+    expect(battleChoices([read('Active')])[0]!.options[0]).not.toHaveProperty('condition'))
+
+  it('offers no switch for leading a unit, which the list’s attachments decide', () =>
+    expect(battleChoices([read('While leading a unit')])).toEqual([]))
+
+  it('offers no switch for a named option that holds only while leading a unit', () =>
+    expect(battleChoices([read('Strike · While leading a unit', { option: 'Strike' })])).toEqual([]))
+
+  it('offers no switch for wounds remaining, which the battle tracks', () =>
+    expect(battleChoices([read('1–10 wounds remaining')])).toEqual([]))
 })
 
 describe('options that change the unit’s own characteristics', () => {

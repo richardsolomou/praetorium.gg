@@ -17,7 +17,7 @@ import { screenshot } from './screenshots'
 
 const UNIT = 'Immortals'
 const NOTE = 'Discovery note stays with the owner'
-const SPACE_MARINES_DISCOVER = '/rosters?view=discover&faction=mfm-1-6~e0af-67df-9d63-8fb7'
+const SPACE_MARINES_DISCOVER = '/rosters?view=discover&faction=mfm-1-7~e0af-67df-9d63-8fb7'
 
 async function addNotedUnit(page: Page) {
   await addUnit(page, UNIT)

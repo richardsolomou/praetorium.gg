@@ -78,6 +78,10 @@ test-unit *args:
 test-integration *args:
     pnpm test:integration {{ args }}
 
+# Archive tests, which read the last BSData snapshot and never run in CI; run them before publishing a translator run
+test-archive *args:
+    pnpm test:archive {{ args }}
+
 # Time a busy round's end, every table reporting while every player reads the standings, against a throwaway Postgres
 load-test-round *args:
     pnpm exec tsx scripts/loadTestRound.ts {{ args }}

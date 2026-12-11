@@ -83,6 +83,16 @@
         "spreads": {},
         "toggles": {
           "4726-99a0-3226-1849": 0
+        },
+        "vs": {
+          "models": {
+            "adepta-sororitas.canoness.canoness": 1
+          },
+          "options": {
+            "adepta-sororitas.canoness.canoness-wargear": {
+              "adepta-sororitas.canoness.null-rod": 1
+            }
+          }
         }
       },
       {
@@ -280,21 +290,28 @@
             "15eb-5b5e-8ac7-5100": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "adepta-sororitas.sisters-novitiate-squad.novitiate-superior": 1,
+            "adepta-sororitas.sisters-novitiate-squad.sister-novitiate": 9
+          },
+          "options": {}
+        }
       }
     ]
   },
   {
     "id": "preview-top-adeptus-custodes",
     "name": "Adeptus Custodes · 1st at GT Jurásico Alicante",
-    "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+    "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
     "detachmentIds": ["pc-31d7cd24c363c1708944daa9", "3b75-a700-050c-06f5", "1bb5-5aba-6c8f-7afc"],
     "disposition": "take-and-hold",
     "limit": 2000,
     "picks": [
       {
         "entryId": "87ec-de53-6df9-9c22",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 1,
         "attachedTo": 1,
         "vs": {
@@ -307,7 +324,7 @@
       },
       {
         "entryId": "9f10-d8db-a7b3-5784",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 3,
         "choices": {
           "pc-49310f76ddc0dd13885bfcea": "pc-49310f76ddc0dd13885bfcea",
@@ -319,11 +336,21 @@
             "pc-82dae41c4c8a33854d6c6513": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "adeptus-custodes.allarus-custodians.allarus-custodians": 3
+          },
+          "options": {
+            "adeptus-custodes.allarus-custodians.allarus-custodians-wargear": {
+              "adeptus-custodes.allarus-custodians.vexilla": 1
+            }
+          }
+        }
       },
       {
         "entryId": "afa2-9ab7-5385-547d",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 1,
         "attachedTo": 3,
         "vs": {
@@ -340,7 +367,7 @@
       },
       {
         "entryId": "9f10-d8db-a7b3-5784",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 2,
         "choices": {
           "pc-49310f76ddc0dd13885bfcea": "pc-49310f76ddc0dd13885bfcea",
@@ -352,11 +379,21 @@
             "pc-9b1e1489aa9959306552e493": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "adeptus-custodes.allarus-custodians.allarus-custodians": 2
+          },
+          "options": {
+            "adeptus-custodes.allarus-custodians.allarus-custodians-wargear": {
+              "adeptus-custodes.allarus-custodians.vexilla": 1
+            }
+          }
+        }
       },
       {
         "entryId": "pc-a964693fde263e2e10b3432c",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 1,
         "vs": {
           "models": {
@@ -367,7 +404,7 @@
       },
       {
         "entryId": "fccb-aa74-dcb9-5209",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 1,
         "spreads": {},
         "toggles": {},
@@ -381,7 +418,7 @@
       },
       {
         "entryId": "71c0-19d8-f88b-c89",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 4,
         "vs": {
           "models": {
@@ -392,7 +429,7 @@
       },
       {
         "entryId": "71c0-19d8-f88b-c89",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 4,
         "vs": {
           "models": {
@@ -403,7 +440,7 @@
       },
       {
         "entryId": "be63-e831-bd3f-8209",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 1,
         "choices": {
           "pc-0b740130de08f464eaa7512a/pc-2da757973a56fcb38371db7c": "pc-0710be1e43aeee2b6a36080d"
@@ -420,7 +457,7 @@
       },
       {
         "entryId": "23ec-128a-efbe-797f",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 5,
         "vs": {
           "models": {
@@ -431,7 +468,7 @@
       },
       {
         "entryId": "23ec-128a-efbe-797f",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 5,
         "vs": {
           "models": {
@@ -442,7 +479,7 @@
       },
       {
         "entryId": "23ec-128a-efbe-797f",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 5,
         "vs": {
           "models": {
@@ -915,7 +952,18 @@
             "b75f-8649-5df0-46f8": 1
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "aeldari.dire-avengers.dire-avenger": 4,
+            "aeldari.dire-avengers.dire-avenger-exarch": 1
+          },
+          "options": {
+            "aeldari.dire-avengers.dire-avengers-wargear": {
+              "aeldari.dire-avengers.aspect-shrine-token": 1
+            }
+          }
+        }
       },
       {
         "entryId": "1255-9ad2-1468-40f4",
@@ -1113,7 +1161,24 @@
           "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/7de0-390f-6ee0-8210": "7de0-390f-6ee0-8210"
         },
         "spreads": {},
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "aeldari.shining-spears.shining-spear": 2,
+            "aeldari.shining-spears.shining-spear-exarch": 1
+          },
+          "options": {
+            "aeldari.shining-spears.shining-spear-exarch-wargear": {
+              "aeldari.shining-spears.shimmershield": 1
+            },
+            "aeldari.shining-spears.shining-spear-exarch-twin-shuriken-catapult": {
+              "aeldari.shining-spears.shuriken-cannon": 1
+            },
+            "aeldari.shining-spears.shining-spear-exarch-laser-lance": {
+              "aeldari.shining-spears.star-lance": 1
+            }
+          }
+        }
       },
       {
         "entryId": "4a5a-4791-6b79-1492",
@@ -1125,7 +1190,24 @@
           "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/7de0-390f-6ee0-8210": "7de0-390f-6ee0-8210"
         },
         "spreads": {},
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "aeldari.shining-spears.shining-spear": 2,
+            "aeldari.shining-spears.shining-spear-exarch": 1
+          },
+          "options": {
+            "aeldari.shining-spears.shining-spear-exarch-wargear": {
+              "aeldari.shining-spears.shimmershield": 1
+            },
+            "aeldari.shining-spears.shining-spear-exarch-twin-shuriken-catapult": {
+              "aeldari.shining-spears.shuriken-cannon": 1
+            },
+            "aeldari.shining-spears.shining-spear-exarch-laser-lance": {
+              "aeldari.shining-spears.star-lance": 1
+            }
+          }
+        }
       },
       {
         "entryId": "e6cb-b968-94b0-1964",
@@ -1375,7 +1457,28 @@
             "92aa-5976-6bbe-3376": 1
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "imperial-agents.sisters-of-battle-squad.battle-sister": 9,
+            "imperial-agents.sisters-of-battle-squad.sister-superior": 1
+          },
+          "options": {
+            "imperial-agents.sisters-of-battle-squad.battle-sister-loadout": {
+              "imperial-agents.sisters-of-battle-squad.ministorum-flamer": 1,
+              "imperial-agents.sisters-of-battle-squad.multi-melta": 1
+            },
+            "imperial-agents.sisters-of-battle-squad.sister-superior-boltgun": {
+              "imperial-agents.sisters-of-battle-squad.inferno-pistol": 1
+            },
+            "imperial-agents.sisters-of-battle-squad.sister-superior-wargear": {
+              "imperial-agents.sisters-of-battle-squad.power-weapon": 1
+            },
+            "imperial-agents.sisters-of-battle-squad.battle-sister-wargear": {
+              "imperial-agents.sisters-of-battle-squad.simulacrum-imperialis": 1
+            }
+          }
+        }
       },
       {
         "entryId": "552e-4779-7146-f972",
@@ -1486,7 +1589,31 @@
         "toggles": {
           "9b16-d2ac-0438-bd82/e830-b3b0-1c4f-cc0d/3704-fa15-9eaa-8bb1": 0
         },
-        "attachedTo": 2
+        "attachedTo": 2,
+        "vs": {
+          "models": {
+            "astra-militarum.cadian-command-squad.cadian-commander": 1,
+            "astra-militarum.cadian-command-squad.cadian-veteran-guardsman": 1,
+            "astra-militarum.cadian-command-squad.cadian-veteran-guardsman-2": 1,
+            "astra-militarum.cadian-command-squad.cadian-veteran-guardsman-3": 1,
+            "astra-militarum.cadian-command-squad.cadian-veteran-guardsman-4": 1
+          },
+          "options": {
+            "astra-militarum.cadian-command-squad.cadian-commander-laspistol": {
+              "astra-militarum.cadian-command-squad.plasma-pistol": 1
+            },
+            "astra-militarum.cadian-command-squad.cadian-veteran-guardsman-laspistol": {
+              "astra-militarum.cadian-command-squad.plasma-pistol": 1
+            },
+            "astra-militarum.cadian-command-squad.cadian-commander-chainsword": {
+              "astra-militarum.cadian-command-squad.power-fist": 1
+            },
+            "astra-militarum.cadian-command-squad.cadian-veteran-guardsman-chainsword": {
+              "astra-militarum.cadian-command-squad.power-fist": 1
+            }
+          },
+          "enhancement": "astra-militarum.combined-arms.grand-strategist"
+        }
       },
       {
         "entryId": "d2de-6903-46a-f02c",
@@ -2150,14 +2277,14 @@
   {
     "id": "preview-top-blood-angels",
     "name": "Blood Angels · 1st at Ultimate Bolteure Confrontation UBC",
-    "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+    "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
     "detachmentIds": ["b611-6312-f2d4-5e13", "549e-86b2-b786-c802", "aa86-1617-4029-fcd7"],
     "disposition": "purge-the-foe",
     "limit": 2000,
     "picks": [
       {
         "entryId": "959a-a3bc-4814-fa9a",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "choices": {
           "2182-e922-8da2-747f": "6870-d610-1ec4-3582",
@@ -2167,11 +2294,23 @@
         "toggles": {
           "a4ca-3d53-781f-1798": 1
         },
-        "attachedTo": 10
+        "attachedTo": 10,
+        "vs": {
+          "models": {
+            "space-marines.captain-with-jump-pack.captain-with-jump-pack": 1
+          },
+          "options": {
+            "space-marines.captain-with-jump-pack.captain-with-jump-pack-chainsword-and-heavy-bolt-pistol": {
+              "space-marines.captain-with-jump-pack.relic-shield-and-thunder-hammer": 1
+            }
+          },
+          "enhancement": "blood-angels.encarmine-speartip.angelic-executioner",
+          "warlord": "space-marines.captain-with-jump-pack.captain-with-jump-pack"
+        }
       },
       {
         "entryId": "618c-29ed-bec5-bd81",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "spreads": {},
         "toggles": {
@@ -2188,7 +2327,7 @@
       },
       {
         "entryId": "d641-aa45-acbb-beff",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "attachedTo": 11,
         "vs": {
@@ -2200,7 +2339,7 @@
       },
       {
         "entryId": "eacb-5067-279-84c4",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "choices": {
           "af3f-e75e-0a33-495f/a538-3b22-104c-6547": "f126-f2a2-ed42-1efc",
@@ -2235,7 +2374,7 @@
       },
       {
         "entryId": "eacb-5067-279-84c4",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "choices": {
           "af3f-e75e-0a33-495f/a538-3b22-104c-6547": "f126-f2a2-ed42-1efc",
@@ -2270,7 +2409,7 @@
       },
       {
         "entryId": "1b37-d674-f2ef-6d3b",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 3,
         "spreads": {
           "f59c-c864-bd59-1759": {
@@ -2293,7 +2432,7 @@
       },
       {
         "entryId": "1b37-d674-f2ef-6d3b",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 3,
         "spreads": {
           "f59c-c864-bd59-1759": {
@@ -2316,7 +2455,7 @@
       },
       {
         "entryId": "3fe5-fdf6-5abc-c60f",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "vs": {
           "models": {
@@ -2334,7 +2473,7 @@
       },
       {
         "entryId": "3fe5-fdf6-5abc-c60f",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "vs": {
           "models": {
@@ -2352,7 +2491,7 @@
       },
       {
         "entryId": "da66-4d12-2b43-4360",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 6,
         "choices": {
           "83c3-d5a9-bc75-339f/c8e5-e034-e794-c00c/633b-b6e7-1fef-6fab": "1127-b57d-6246-a536",
@@ -2363,11 +2502,25 @@
             "bdb7-b6f6-3d3c-cc40": 2
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "space-marines.outrider-squad.outrider": 5,
+            "space-marines.outrider-squad.outrider-sergeant": 1
+          },
+          "options": {
+            "space-marines.outrider-squad.outrider-heavy-bolt-pistol": {
+              "space-marines.outrider-squad.plasma-pistol": 2
+            },
+            "space-marines.outrider-squad.outrider-sergeant-chainsword": {
+              "space-marines.outrider-squad.thunder-hammer": 1
+            }
+          }
+        }
       },
       {
         "entryId": "60a7-f8f9-1a93-41f0",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 6,
         "vs": {
           "models": {
@@ -2378,7 +2531,7 @@
       },
       {
         "entryId": "60a7-f8f9-1a93-41f0",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 6,
         "choices": {
           "ec02-7893-52a8-e59d/e16a-4382-f18d-ca93": "b681-8092-2465-7ba0"
@@ -2389,11 +2542,18 @@
             "aebc-c95f-80e4-9aed": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "blood-angels.sanguinary-guard.sanguinary-guard": 6
+          },
+          "options": {},
+          "enhancement": "space-marines.assault-brethren.furious-assault-upgrade"
+        }
       },
       {
         "entryId": "60a7-f8f9-1a93-41f0",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 6,
         "choices": {
           "ec02-7893-52a8-e59d/e16a-4382-f18d-ca93": "b681-8092-2465-7ba0"
@@ -2404,7 +2564,14 @@
             "aebc-c95f-80e4-9aed": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "blood-angels.sanguinary-guard.sanguinary-guard": 6
+          },
+          "options": {},
+          "enhancement": "space-marines.assault-brethren.furious-assault-upgrade"
+        }
       }
     ]
   },
@@ -3038,14 +3205,14 @@
   {
     "id": "preview-top-dark-angels",
     "name": "Dark Angels · 1st at Fantasia Fanatic L 40k",
-    "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+    "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
     "detachmentIds": ["64a6-9332-de28-21a9", "549e-86b2-b786-c802", "50ed-e07c-8f6b-b035"],
     "disposition": "take-and-hold",
     "limit": 2000,
     "picks": [
       {
         "entryId": "7dff-dd08-e80c-9117",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "spreads": {},
         "toggles": {
@@ -3061,7 +3228,7 @@
       },
       {
         "entryId": "e1ac-1406-1081-8ea3",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 3,
         "attachedTo": 2,
         "vs": {
@@ -3075,7 +3242,7 @@
       },
       {
         "entryId": "da66-4d12-2b43-4360",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 3,
         "vs": {
           "models": {
@@ -3094,7 +3261,7 @@
       },
       {
         "entryId": "618c-29ed-bec5-bd81",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "spreads": {},
         "toggles": {
@@ -3111,7 +3278,7 @@
       },
       {
         "entryId": "e1ac-1406-1081-8ea3",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 3,
         "attachedTo": 5,
         "vs": {
@@ -3125,7 +3292,7 @@
       },
       {
         "entryId": "da66-4d12-2b43-4360",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 3,
         "vs": {
           "models": {
@@ -3144,7 +3311,7 @@
       },
       {
         "entryId": "b74b-59ba-5719-319d",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "vs": {
           "models": {
@@ -3156,7 +3323,7 @@
       },
       {
         "entryId": "8a1e-45c9-7719-b8c3",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 4,
         "spreads": {},
         "toggles": {},
@@ -3172,7 +3339,7 @@
       },
       {
         "entryId": "19ec-f615-a22c-431",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 5,
         "vs": {
           "models": {
@@ -3184,7 +3351,7 @@
       },
       {
         "entryId": "19ec-f615-a22c-431",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 5,
         "vs": {
           "models": {
@@ -3196,7 +3363,7 @@
       },
       {
         "entryId": "bb86-bce3-6729-371a",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 3,
         "spreads": {},
         "toggles": {},
@@ -3209,7 +3376,7 @@
       },
       {
         "entryId": "031c-5afa-268d-9b47",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "vs": {
           "models": {
@@ -3220,7 +3387,7 @@
       },
       {
         "entryId": "56cf-ad9f-8a14-d354",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "choices": {
           "dcbf-7b5c-9de0-5ea2/1205-1daa-db65-7b2f": "c03c-8878-8ace-49f1"
@@ -3237,7 +3404,7 @@
       },
       {
         "entryId": "56cf-ad9f-8a14-d354",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "choices": {
           "dcbf-7b5c-9de0-5ea2/1205-1daa-db65-7b2f": "c03c-8878-8ace-49f1"
@@ -3254,7 +3421,7 @@
       },
       {
         "entryId": "56cf-ad9f-8a14-d354",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "vs": {
           "models": {
@@ -3620,7 +3787,22 @@
             "83ce-4339-bfd5-7635": 2
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "deathwatch.indomitor-kill-team.kill-team-heavy-intercessor-with-deathwatch-heavy-bolt-rifle-and-ceramite-fists": 4,
+            "deathwatch.indomitor-kill-team.kill-team-heavy-intercessor-with-flamestorm-gauntlets-and-twin-power-fists": 3,
+            "deathwatch.indomitor-kill-team.kill-team-heavy-intercessor-with-melta-rifle-bolt-pistol-and-ceramite-fists": 3
+          },
+          "options": {
+            "deathwatch.indomitor-kill-team.kill-team-heavy-intercessor-with-deathwatch-heavy-bolt-rifle-and-ceramite-fists-deathwatch-heavy-bolt-rifle": {
+              "deathwatch.indomitor-kill-team.deathwatch-heavy-bolter": 2
+            },
+            "deathwatch.indomitor-kill-team.kill-team-heavy-intercessor-with-melta-rifle-bolt-pistol-and-ceramite-fists-melta-rifle": {
+              "deathwatch.indomitor-kill-team.multi-melta": 1
+            }
+          }
+        }
       },
       {
         "entryId": "13b9-6251-7254-4b83",
@@ -3655,7 +3837,24 @@
             "110e-403f-f832-4afc": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator": 4,
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-sergeant": 1
+          },
+          "options": {
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-power-fist-and-storm-bolter": {
+              "deathwatch.deathwatch-terminator-squad.storm-shield-and-thunder-hammer": 1
+            },
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-sergeant-power-fist-and-storm-bolter": {
+              "deathwatch.deathwatch-terminator-squad.storm-shield-and-thunder-hammer": 1
+            },
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-storm-bolter": {
+              "deathwatch.deathwatch-terminator-squad.plasma-cannon": 3
+            }
+          }
+        }
       },
       {
         "entryId": "8a1e-45c9-7719-b8c3",
@@ -3728,7 +3927,21 @@
             "110e-403f-f832-4afc": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator": 4,
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-sergeant": 1
+          },
+          "options": {
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-power-fist": {
+              "deathwatch.deathwatch-terminator-squad.chainfist": 3
+            },
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-storm-bolter": {
+              "deathwatch.deathwatch-terminator-squad.plasma-cannon": 3
+            }
+          }
+        }
       },
       {
         "entryId": "1b37-d674-f2ef-6d3b",
@@ -4600,7 +4813,24 @@
             "737-d22-4f20-3776": 2
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "genestealer-cults.neophyte-hybrids.neophyte-hybrid": 19,
+            "genestealer-cults.neophyte-hybrids.neophyte-leader": 1
+          },
+          "options": {
+            "genestealer-cults.neophyte-hybrids.neophyte-hybrid-loadout": {
+              "genestealer-cults.neophyte-hybrids.cult-icon": 1
+            },
+            "genestealer-cults.neophyte-hybrids.neophyte-hybrid-hybrid-firearm": {
+              "genestealer-cults.neophyte-hybrids.grenade-launcher": 2,
+              "genestealer-cults.neophyte-hybrids.mining-laser": 2,
+              "genestealer-cults.neophyte-hybrids.seismic-cannon": 2,
+              "genestealer-cults.neophyte-hybrids.webber": 2
+            }
+          }
+        }
       },
       {
         "entryId": "dabe-b258-691d-9855",
@@ -4638,7 +4868,24 @@
             "737-d22-4f20-3776": 2
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "genestealer-cults.neophyte-hybrids.neophyte-hybrid": 19,
+            "genestealer-cults.neophyte-hybrids.neophyte-leader": 1
+          },
+          "options": {
+            "genestealer-cults.neophyte-hybrids.neophyte-hybrid-loadout": {
+              "genestealer-cults.neophyte-hybrids.cult-icon": 1
+            },
+            "genestealer-cults.neophyte-hybrids.neophyte-hybrid-hybrid-firearm": {
+              "genestealer-cults.neophyte-hybrids.grenade-launcher": 2,
+              "genestealer-cults.neophyte-hybrids.mining-laser": 2,
+              "genestealer-cults.neophyte-hybrids.seismic-cannon": 2,
+              "genestealer-cults.neophyte-hybrids.webber": 2
+            }
+          }
+        }
       },
       {
         "entryId": "1ad4-c21c-1bea-1028",
@@ -4676,7 +4923,21 @@
             "36a8-d8a9-c4a1-4d3e": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "genestealer-cults.acolyte-hybrids-with-hand-flamers.acolyte-hybrid": 4,
+            "genestealer-cults.acolyte-hybrids-with-hand-flamers.acolyte-leader": 1
+          },
+          "options": {
+            "genestealer-cults.acolyte-hybrids-with-hand-flamers.acolyte-hybrid-hand-flamer": {
+              "genestealer-cults.acolyte-hybrids-with-hand-flamers.cult-icon": 1
+            },
+            "genestealer-cults.acolyte-hybrids-with-hand-flamers.acolyte-leader-cult-claws-and-knife": {
+              "genestealer-cults.acolyte-hybrids-with-hand-flamers.leaders-bio-weapons": 1
+            }
+          }
+        }
       },
       {
         "entryId": "977e-7c17-5a03-746b",
@@ -5562,7 +5823,18 @@
             "b37a-91d6-b8b2-f879": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "leagues-of-votann.einhyr-hearthguard.einhyr-hearthguard": 9,
+            "leagues-of-votann.einhyr-hearthguard.hesyr": 1
+          },
+          "options": {
+            "leagues-of-votann.einhyr-hearthguard.hesyr-concussion-gauntlet": {
+              "leagues-of-votann.einhyr-hearthguard.graviton-hammer": 1
+            }
+          }
+        }
       },
       {
         "entryId": "2c9c-869f-d3a9-a264",
@@ -5605,7 +5877,18 @@
             "b37a-91d6-b8b2-f879": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "leagues-of-votann.einhyr-hearthguard.einhyr-hearthguard": 9,
+            "leagues-of-votann.einhyr-hearthguard.hesyr": 1
+          },
+          "options": {
+            "leagues-of-votann.einhyr-hearthguard.hesyr-concussion-gauntlet": {
+              "leagues-of-votann.einhyr-hearthguard.graviton-hammer": 1
+            }
+          }
+        }
       },
       {
         "entryId": "2c9c-869f-d3a9-a264",
@@ -6426,7 +6709,24 @@
             "110e-403f-f832-4afc": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator": 4,
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-sergeant": 1
+          },
+          "options": {
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-power-fist-and-storm-bolter": {
+              "deathwatch.deathwatch-terminator-squad.storm-shield-and-thunder-hammer": 1
+            },
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-sergeant-power-fist-and-storm-bolter": {
+              "deathwatch.deathwatch-terminator-squad.storm-shield-and-thunder-hammer": 1
+            },
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-storm-bolter": {
+              "deathwatch.deathwatch-terminator-squad.plasma-cannon": 3
+            }
+          }
+        }
       },
       {
         "entryId": "206e-3133-dac8-8d40",
@@ -6449,7 +6749,24 @@
             "110e-403f-f832-4afc": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator": 4,
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-sergeant": 1
+          },
+          "options": {
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-power-fist-and-storm-bolter": {
+              "deathwatch.deathwatch-terminator-squad.storm-shield-and-thunder-hammer": 1
+            },
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-sergeant-power-fist-and-storm-bolter": {
+              "deathwatch.deathwatch-terminator-squad.storm-shield-and-thunder-hammer": 1
+            },
+            "deathwatch.deathwatch-terminator-squad.deathwatch-terminator-storm-bolter": {
+              "deathwatch.deathwatch-terminator-squad.plasma-cannon": 3
+            }
+          }
+        }
       },
       {
         "entryId": "be63-b837-d723-d3c6",
@@ -6631,14 +6948,14 @@
   {
     "id": "preview-top-salamanders",
     "name": "Salamanders · 1st at Warhound GT in October",
-    "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+    "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
     "detachmentIds": ["e073-8fe8-5b59-48f0", "aa86-1617-4029-fcd7"],
     "disposition": "priority-assets",
     "limit": 2000,
     "picks": [
       {
         "entryId": "e1d6-3316-2209-dc77",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6650,7 +6967,7 @@
       },
       {
         "entryId": "3fe5-fdf6-5abc-c60f",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6668,7 +6985,7 @@
       },
       {
         "entryId": "3fe5-fdf6-5abc-c60f",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6686,7 +7003,7 @@
       },
       {
         "entryId": "d0e-d643-2621-7cc9",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 6,
         "vs": {
           "models": {
@@ -6698,7 +7015,7 @@
       },
       {
         "entryId": "1b37-d674-f2ef-6d3b",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 3,
         "vs": {
           "models": {
@@ -6714,7 +7031,7 @@
       },
       {
         "entryId": "1b37-d674-f2ef-6d3b",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 3,
         "vs": {
           "models": {
@@ -6730,7 +7047,7 @@
       },
       {
         "entryId": "af30-8cda-c8d2-4ac3",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6741,7 +7058,7 @@
       },
       {
         "entryId": "19ec-f615-a22c-431",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 5,
         "vs": {
           "models": {
@@ -6753,7 +7070,7 @@
       },
       {
         "entryId": "20b3-f504-9c79-bc74",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 5,
         "vs": {
           "models": {
@@ -6765,7 +7082,7 @@
       },
       {
         "entryId": "20b3-f504-9c79-bc74",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 5,
         "vs": {
           "models": {
@@ -6777,7 +7094,7 @@
       },
       {
         "entryId": "8b71-580f-ad19-83d7",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "choices": {
           "266c-3f4c-4aed-9472/8d7b-3dfe-7b91-2490/692c-f7be-75d4-ba2d/f1f6-718e-222f-9ed5": "b440-75d0-9e95-486a"
@@ -6797,7 +7114,7 @@
       },
       {
         "entryId": "8b71-580f-ad19-83d7",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "choices": {
           "266c-3f4c-4aed-9472/8d7b-3dfe-7b91-2490/692c-f7be-75d4-ba2d/f1f6-718e-222f-9ed5": "b440-75d0-9e95-486a"
@@ -6817,7 +7134,7 @@
       },
       {
         "entryId": "2b9d-9c13-9277-d157",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6838,7 +7155,7 @@
       },
       {
         "entryId": "031c-5afa-268d-9b47",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6853,7 +7170,7 @@
       },
       {
         "entryId": "031c-5afa-268d-9b47",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6868,7 +7185,7 @@
       },
       {
         "entryId": "6d49-e23e-978b-7160",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6883,7 +7200,7 @@
       },
       {
         "entryId": "3c0a-10a9-8f84-26a3",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 5,
         "vs": {
           "models": {
@@ -7094,7 +7411,21 @@
             "c6b1-2759-b06-c27c": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "space-wolves.thunderwolf-cavalry.thunderwolf-cavalry": 5,
+            "space-wolves.thunderwolf-cavalry.thunderwolf-cavalry-pack-leader": 1
+          },
+          "options": {
+            "space-wolves.thunderwolf-cavalry.thunderwolf-cavalry-bolt-pistol": {
+              "space-wolves.thunderwolf-cavalry.boltgun-and-storm-shield": 5
+            },
+            "space-wolves.thunderwolf-cavalry.thunderwolf-cavalry-pack-leader-bolt-pistol": {
+              "space-wolves.thunderwolf-cavalry.boltgun-and-storm-shield": 1
+            }
+          }
+        }
       },
       {
         "entryId": "20ee-2cf8-78b6-58df",
@@ -7108,7 +7439,21 @@
             "c6b1-2759-b06-c27c": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "space-wolves.thunderwolf-cavalry.thunderwolf-cavalry": 5,
+            "space-wolves.thunderwolf-cavalry.thunderwolf-cavalry-pack-leader": 1
+          },
+          "options": {
+            "space-wolves.thunderwolf-cavalry.thunderwolf-cavalry-bolt-pistol": {
+              "space-wolves.thunderwolf-cavalry.boltgun-and-storm-shield": 5
+            },
+            "space-wolves.thunderwolf-cavalry.thunderwolf-cavalry-pack-leader-bolt-pistol": {
+              "space-wolves.thunderwolf-cavalry.boltgun-and-storm-shield": 1
+            }
+          }
+        }
       },
       {
         "entryId": "2797-16d2-806b-6cc7",
@@ -7195,7 +7540,25 @@
         "toggles": {
           "30af-91ea-3c50-d237": 0
         },
-        "attachedTo": 3
+        "attachedTo": 3,
+        "vs": {
+          "models": {
+            "tau-empire.commander-in-enforcer-battlesuit.commander-in-enforcer-battlesuit": 1
+          },
+          "options": {
+            "tau-empire.commander-in-enforcer-battlesuit.commander-in-enforcer-battlesuit-wargear": {
+              "tau-empire.commander-in-enforcer-battlesuit.marker-drone": 1,
+              "tau-empire.commander-in-enforcer-battlesuit.shield-drone": 1
+            },
+            "tau-empire.commander-in-enforcer-battlesuit.commander-in-enforcer-battlesuit-burst-cannon": {
+              "tau-empire.commander-in-enforcer-battlesuit.cyclic-ion-blaster": 1
+            },
+            "tau-empire.commander-in-enforcer-battlesuit.commander-in-enforcer-battlesuit-wargear-2": {
+              "tau-empire.commander-in-enforcer-battlesuit.plasma-rifle": 3
+            }
+          },
+          "enhancement": "tau-empire.retaliation-cadre.starflare-ignition-system"
+        }
       },
       {
         "entryId": "d959-561c-6561-a9f3",
@@ -7252,7 +7615,22 @@
         "toggles": {
           "a7ba-d2ae-514d-738a": 0
         },
-        "attachedTo": 5
+        "attachedTo": 5,
+        "vs": {
+          "models": {
+            "tau-empire.commander-in-coldstar-battlesuit.commander-in-coldstar-battlesuit": 1
+          },
+          "options": {
+            "tau-empire.commander-in-coldstar-battlesuit.commander-in-coldstar-battlesuit-wargear-2": {
+              "tau-empire.commander-in-coldstar-battlesuit.cyclic-ion-blaster": 1,
+              "tau-empire.commander-in-coldstar-battlesuit.missile-pod": 2
+            },
+            "tau-empire.commander-in-coldstar-battlesuit.commander-in-coldstar-battlesuit-wargear": {
+              "tau-empire.commander-in-coldstar-battlesuit.gun-drone": 1,
+              "tau-empire.commander-in-coldstar-battlesuit.shield-drone": 1
+            }
+          }
+        }
       },
       {
         "entryId": "c3a7-19a8-4735-3eeb",
@@ -7309,7 +7687,22 @@
         "toggles": {
           "a7ba-d2ae-514d-738a": 0
         },
-        "attachedTo": 7
+        "attachedTo": 7,
+        "vs": {
+          "models": {
+            "tau-empire.commander-in-coldstar-battlesuit.commander-in-coldstar-battlesuit": 1
+          },
+          "options": {
+            "tau-empire.commander-in-coldstar-battlesuit.commander-in-coldstar-battlesuit-wargear-2": {
+              "tau-empire.commander-in-coldstar-battlesuit.cyclic-ion-blaster": 1,
+              "tau-empire.commander-in-coldstar-battlesuit.missile-pod": 2
+            },
+            "tau-empire.commander-in-coldstar-battlesuit.commander-in-coldstar-battlesuit-wargear": {
+              "tau-empire.commander-in-coldstar-battlesuit.gun-drone": 1,
+              "tau-empire.commander-in-coldstar-battlesuit.shield-drone": 1
+            }
+          }
+        }
       },
       {
         "entryId": "c3a7-19a8-4735-3eeb",
@@ -7368,7 +7761,25 @@
         "toggles": {
           "a7ba-d2ae-514d-738a": 0
         },
-        "attachedTo": 9
+        "attachedTo": 9,
+        "vs": {
+          "models": {
+            "tau-empire.commander-in-coldstar-battlesuit.commander-in-coldstar-battlesuit": 1
+          },
+          "options": {
+            "tau-empire.commander-in-coldstar-battlesuit.commander-in-coldstar-battlesuit-high-output-burst-cannon": {
+              "tau-empire.commander-in-coldstar-battlesuit.fusion-blaster": 1
+            },
+            "tau-empire.commander-in-coldstar-battlesuit.commander-in-coldstar-battlesuit-wargear-2": {
+              "tau-empire.commander-in-coldstar-battlesuit.fusion-blaster": 3
+            },
+            "tau-empire.commander-in-coldstar-battlesuit.commander-in-coldstar-battlesuit-wargear": {
+              "tau-empire.commander-in-coldstar-battlesuit.gun-drone": 1,
+              "tau-empire.commander-in-coldstar-battlesuit.shield-drone": 1
+            }
+          },
+          "enhancement": "tau-empire.retaliation-cadre.prototype-weapon-system"
+        }
       },
       {
         "entryId": "a73a-a9dc-15ab-d9a2",
@@ -7448,7 +7859,27 @@
             "a658-7737-2031-8e07": 2
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "tau-empire.broadside-battlesuits.broadside-shasui": 1,
+            "tau-empire.broadside-battlesuits.broadside-shasvre": 1
+          },
+          "options": {
+            "tau-empire.broadside-battlesuits.broadside-shasui-wargear": {
+              "tau-empire.broadside-battlesuits.missile-drone": 2
+            },
+            "tau-empire.broadside-battlesuits.broadside-shasvre-wargear": {
+              "tau-empire.broadside-battlesuits.missile-drone": 2
+            },
+            "tau-empire.broadside-battlesuits.broadside-shasui-wargear-2": {
+              "tau-empire.broadside-battlesuits.seeker-missile": 1
+            },
+            "tau-empire.broadside-battlesuits.broadside-shasvre-wargear-2": {
+              "tau-empire.broadside-battlesuits.seeker-missile-and-twin-plasma-rifle": 1
+            }
+          }
+        }
       },
       {
         "entryId": "5f-e59d-3d17-8cc5",
@@ -7490,7 +7921,27 @@
             "bd61-6193-b238-6f21": 2
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "tau-empire.pathfinder-team.pathfinder": 9,
+            "tau-empire.pathfinder-team.pathfinder-shasui": 1
+          },
+          "options": {
+            "tau-empire.pathfinder-team.pathfinder-shasui-wargear-3": {
+              "tau-empire.pathfinder-team.grav-inhibitor-drone": 1
+            },
+            "tau-empire.pathfinder-team.pathfinder-loadout": {
+              "tau-empire.pathfinder-team.rail-rifle": 3
+            },
+            "tau-empire.pathfinder-team.pathfinder-shasui-wargear-2": {
+              "tau-empire.pathfinder-team.semi-automatic-grenade-launcher": 1
+            },
+            "tau-empire.pathfinder-team.pathfinder-shasui-wargear": {
+              "tau-empire.pathfinder-team.shield-drone": 2
+            }
+          }
+        }
       },
       {
         "entryId": "c62a-bda5-844c-e8c6",
@@ -7514,7 +7965,28 @@
             "bd61-6193-b238-6f21": 2
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "tau-empire.pathfinder-team.pathfinder": 9,
+            "tau-empire.pathfinder-team.pathfinder-shasui": 1
+          },
+          "options": {
+            "tau-empire.pathfinder-team.pathfinder-loadout": {
+              "tau-empire.pathfinder-team.ion-rifle": 2,
+              "tau-empire.pathfinder-team.rail-rifle": 1
+            },
+            "tau-empire.pathfinder-team.pathfinder-shasui-wargear-3": {
+              "tau-empire.pathfinder-team.recon-drone": 1
+            },
+            "tau-empire.pathfinder-team.pathfinder-shasui-wargear-2": {
+              "tau-empire.pathfinder-team.semi-automatic-grenade-launcher": 1
+            },
+            "tau-empire.pathfinder-team.pathfinder-shasui-wargear": {
+              "tau-empire.pathfinder-team.shield-drone": 2
+            }
+          }
+        }
       },
       {
         "entryId": "6a15-d9f3-9016-4c3b",
@@ -7539,7 +8011,30 @@
             "40f2-977d-aec0-f31d": 1
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "tau-empire.stealth-battlesuits.stealth-shasui": 4,
+            "tau-empire.stealth-battlesuits.stealth-shasvre": 1
+          },
+          "options": {
+            "tau-empire.stealth-battlesuits.stealth-shasui-burst-cannon": {
+              "tau-empire.stealth-battlesuits.fusion-blaster": 1
+            },
+            "tau-empire.stealth-battlesuits.stealth-shasvre-burst-cannon": {
+              "tau-empire.stealth-battlesuits.fusion-blaster": 1
+            },
+            "tau-empire.stealth-battlesuits.stealth-shasvre-wargear-2": {
+              "tau-empire.stealth-battlesuits.gun-drone-and-marker-drone": 1
+            },
+            "tau-empire.stealth-battlesuits.stealth-shasui-wargear": {
+              "tau-empire.stealth-battlesuits.homing-beacon": 1
+            },
+            "tau-empire.stealth-battlesuits.stealth-shasvre-wargear": {
+              "tau-empire.stealth-battlesuits.pulse-pistol": 1
+            }
+          }
+        }
       },
       {
         "entryId": "6a15-d9f3-9016-4c3b",
@@ -7564,7 +8059,30 @@
             "40f2-977d-aec0-f31d": 1
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "tau-empire.stealth-battlesuits.stealth-shasui": 4,
+            "tau-empire.stealth-battlesuits.stealth-shasvre": 1
+          },
+          "options": {
+            "tau-empire.stealth-battlesuits.stealth-shasui-burst-cannon": {
+              "tau-empire.stealth-battlesuits.fusion-blaster": 1
+            },
+            "tau-empire.stealth-battlesuits.stealth-shasvre-burst-cannon": {
+              "tau-empire.stealth-battlesuits.fusion-blaster": 1
+            },
+            "tau-empire.stealth-battlesuits.stealth-shasvre-wargear-2": {
+              "tau-empire.stealth-battlesuits.gun-drone-and-marker-drone": 1
+            },
+            "tau-empire.stealth-battlesuits.stealth-shasui-wargear": {
+              "tau-empire.stealth-battlesuits.homing-beacon": 1
+            },
+            "tau-empire.stealth-battlesuits.stealth-shasvre-wargear": {
+              "tau-empire.stealth-battlesuits.pulse-pistol": 1
+            }
+          }
+        }
       }
     ]
   },
@@ -8355,7 +8873,25 @@
             "971f-f659-e4b7-e127": 1
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "space-marines.assault-intercessors-with-jump-packs.assault-intercessor-sergeant-with-jump-pack": 1,
+            "space-marines.assault-intercessors-with-jump-packs.assault-intercessor-with-jump-pack": 4
+          },
+          "options": {
+            "space-marines.assault-intercessors-with-jump-packs.assault-intercessor-sergeant-with-jump-pack-heavy-bolt-pistol": {
+              "space-marines.assault-intercessors-with-jump-packs.hand-flamer": 1
+            },
+            "space-marines.assault-intercessors-with-jump-packs.assault-intercessor-with-jump-pack-heavy-bolt-pistol": {
+              "space-marines.assault-intercessors-with-jump-packs.plasma-pistol": 1
+            },
+            "space-marines.assault-intercessors-with-jump-packs.assault-intercessor-sergeant-with-jump-pack-chainsword": {
+              "space-marines.assault-intercessors-with-jump-packs.power-fist": 1
+            }
+          },
+          "enhancement": "space-marines.assault-brethren.furious-assault-upgrade"
+        }
       },
       {
         "entryId": "ce90-be8f-9f47-6641",
@@ -8372,7 +8908,25 @@
             "971f-f659-e4b7-e127": 1
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "space-marines.assault-intercessors-with-jump-packs.assault-intercessor-sergeant-with-jump-pack": 1,
+            "space-marines.assault-intercessors-with-jump-packs.assault-intercessor-with-jump-pack": 4
+          },
+          "options": {
+            "space-marines.assault-intercessors-with-jump-packs.assault-intercessor-sergeant-with-jump-pack-heavy-bolt-pistol": {
+              "space-marines.assault-intercessors-with-jump-packs.plasma-pistol": 1
+            },
+            "space-marines.assault-intercessors-with-jump-packs.assault-intercessor-with-jump-pack-heavy-bolt-pistol": {
+              "space-marines.assault-intercessors-with-jump-packs.plasma-pistol": 1
+            },
+            "space-marines.assault-intercessors-with-jump-packs.assault-intercessor-sergeant-with-jump-pack-chainsword": {
+              "space-marines.assault-intercessors-with-jump-packs.power-fist": 1
+            }
+          },
+          "enhancement": "space-marines.assault-brethren.furious-assault-upgrade"
+        }
       },
       {
         "entryId": "1b37-d674-f2ef-6d3b",
@@ -8639,7 +9193,25 @@
             "307d-0ce0-fcf0-9100": 0
           }
         },
-        "toggles": {}
+        "toggles": {},
+        "vs": {
+          "models": {
+            "world-eaters.jakhals.dishonoured": 1,
+            "world-eaters.jakhals.jakhal": 8,
+            "world-eaters.jakhals.jakhal-pack-leader": 1
+          },
+          "options": {
+            "world-eaters.jakhals.jakhal-wargear": {
+              "world-eaters.jakhals.icon-of-khorne": 1
+            },
+            "world-eaters.jakhals.jakhal-chainblades": {
+              "world-eaters.jakhals.mauler-chainblade": 1
+            },
+            "world-eaters.jakhals.dishonoured-paired-manglers": {
+              "world-eaters.jakhals.skullsmasher-and-mangler": 1
+            }
+          }
+        }
       },
       {
         "entryId": "92f2-c2b5-a0c8-6e19",

@@ -3,6 +3,7 @@ import { vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detac
 import { alliedSource, armyFactionKey, outsideArmyFaction, vsArmyFactionKeywords, vsOnlyUnitOf, vsUnitName } from './vsDataOffers'
 import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
+import { feelNoPainRoll } from '../core/combatProfiles'
 import { uniqueBy } from '../core/collections'
 import { matchesKeywordSelector } from '../core/keywords'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
@@ -10,7 +11,7 @@ import { hasTextTokens } from '../core/sourceText'
 import { readText, type TextFacts } from '../core/textFacts'
 import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
-import { vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
+import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 import { actsOutsideCombat, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
 import { COMBAT_PHASES } from '../core/combat'
 import { titleCaseAbility } from './catalogueAbilityGrants'
@@ -43,9 +44,10 @@ import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
+import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
-import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
+import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords, vsUnitIdOf } from './vsDataBuild'
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
 import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
@@ -118,8 +120,9 @@ export function readableCombatant<T extends { rules: CombatRule[]; companions: {
 
 /**
  * What a combatant's abilities and enhancements, and those of the units leading it, allow the battle choices of its rules,
- * as a second Order, each matched to the rules it widens by name: read from the facts recorded for their tokens, so a
- * device holding no words answers as the server does. A rule the list's VS Data records bring, as a Detachment's or the
+ * as a second Order, each matched to the rules it widens by name: read from each ability's own VS Data record where it is
+ * one (`abilityRecordFacts`), else from the facts recorded for its words' tokens, so a device holding no words answers as
+ * the server does. A rule the list's VS Data records bring, as a Detachment's or the
  * army's, holds no words, so the options it offers are its record's (`options.offered`), read by its ID.
  */
 function battleChoiceAllowancesFor(
@@ -128,7 +131,11 @@ function battleChoiceAllowancesFor(
 ): BattleChoiceAllowance[] {
   const facts = loaded.index.textFacts
   const stated = [combatant.selected, ...combatant.companions.map((member) => member.selected)].flatMap((sheet) =>
-    [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap(({ description }) => (description ? allowancesIn(description, facts) : [])),
+    [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap((ability) => {
+      const recorded = abilityRecordFacts(loaded, ability, sheet.id)
+      if (recorded) return recorded.battleChoiceAllowances ?? []
+      return ability.description ? allowancesIn(ability.description, facts) : []
+    }),
   )
   const offered = combatant.rules.map((rule) => ({
     name: rule.name,
@@ -777,12 +784,17 @@ function rosterCombatRules(
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
    * alike; `vsFacts` are the facts of a VS Data ability the catalogue prints no text for, read in place of its words.
    */
-  const add = (
-    rule: CombatRule,
-    judge: Pick<CombatRuleJudge, 'origin' | 'attached'> & { keywords?: readonly string[] },
-    holder?: Holder,
-    vsFacts?: TextFacts,
-  ) => {
+  const add = (rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached'>, holder?: Holder, vsFacts?: TextFacts) => {
+    // Another unit's ability, an army or Detachment rule and a Stratagem ask of the unit, which an Attached unit is whole
+    // with all its members' keywords: a Plasmancer leading Immortals is in a NECRONS BATTLELINE unit, so Illuminor Szeras's
+    // aura reaches him as it does them. What only some models have stays theirs (`partialKeywords`), so an effect for every
+    // model with a keyword still reads this member's own.
+    const whole = judge.origin === 'support' || judge.origin === 'listed'
+    const keywords = whole ? unitKeywords : sheet.keywords
+    const partialKeywords = [
+      ...(sheet.modelKeywords ?? []).flatMap((group) => group.keywords),
+      ...keywords.filter((keyword) => !sheet.keywords.includes(keyword)),
+    ]
     const placed: CombatRule = {
       ...rule,
       appliedDefences: (['save', 'invulnerable-save', 'toughness'] as const).filter(
@@ -793,10 +805,10 @@ function rosterCombatRules(
           ),
       ),
       models,
-      ...(sheet.modelKeywords?.length ? { partialKeywords: sheet.modelKeywords.flatMap((group) => group.keywords) } : {}),
+      ...(partialKeywords.length ? { partialKeywords } : {}),
     }
     // Every unit's keywords are known only once the roster is read; `supportKeywords` fills as it is.
-    const placement: CombatRuleJudge = { ...judge, keywords: judge.keywords ?? sheet.keywords, unitKeywords, supportKeywords }
+    const placement: CombatRuleJudge = { ...judge, keywords, unitKeywords, supportKeywords }
     const recorded = vsFacts ? vsFacts.combat : recordedCombat(rule.description, holder)
     // A token or VS Data ability without combat facts does something unknown, which the simulator lists as not calculated.
     if (recorded === undefined && (vsFacts || hasTextTokens(rule.description))) {
@@ -811,12 +823,14 @@ function rosterCombatRules(
   const aliases = loaded.vsRoster?.abilities?.records
   const recordOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId = selectedPick.entryId) =>
     ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, entryId)
-  // The record an ability's summary is read by: the one its datasheet holds, or the one VS Data froze for its profile on
-  // that datasheet. A profile's alias alone is shared across books, as an Imperial Titan's profile a chaos book's Titan
-  // prints, so it is left to the summary's own reading under the unit's owner (`combatRuleLookup`).
-  const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId: string) => {
-    const record = ability.vsDataId ? `ability:${ability.vsDataId}` : aliases?.bySheet[`${entryId}/${ability.id}`]
-    return record?.startsWith('ability:') ? { summaryVsDataId: record.slice('ability:'.length) } : {}
+  // A rule with no name of its own to read by, as one another unit brings or an Enhancement, shows the first record its
+  // words print, whoever's it is, so the record `abilitySummaryRecords` names is the one that reads it as its own. A
+  // profile's alias to another unit's record is left to the summary's own reading under the unit's owner
+  // (`combatRuleLookup`).
+  const summaryRecordOf = abilitySummaryRecords(loaded, rules, data)
+  const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'name' | 'vsDataId' | 'kind'>, pick: RosterPick) => {
+    const own = summaryRecordOf(ability, pick)
+    return own ? { summaryVsDataId: own } : {}
   }
   // The Detachments the list buys, which `foughtCombatant` reads it under alone.
   const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
@@ -838,6 +852,39 @@ function rosterCombatRules(
     const record = builtByVs && !ability.vsDataId ? recordOf(ability) : undefined
     return record?.startsWith('ability:') ? vsAbilityId(record.slice('ability:'.length)) : ability.id
   }
+  /**
+   * Drops the switch a datasheet profile offers when VS Data defines the unit but holds no record for the profile, and
+   * the abilities only such profiles grant: the rule is retired, as Lion El'Jonson's The Watchers since MFM 1.7, which
+   * the catalogue still prints. A profile that offers no switch stays, as a Knight's printed invulnerable save, which
+   * VS Data states as a characteristic rather than an ability record.
+   */
+  const withoutRetiredSwitches = () => {
+    if (!aliases || !vsUnitIdOf(loaded, selectedPick.catalogueId ?? data.catalogueId, selectedPick.entryId)) return
+    const retired = new Set(
+      sheet.abilities
+        .filter(
+          (ability) =>
+            ability.kind === 'datasheet' &&
+            !recordOf(ability) &&
+            candidates.some((rule) => rule.id === `unit:${ability.id}` && combatRuleChoices(rule).length > 0),
+        )
+        .map((ability) => ability.id),
+    )
+    if (!retired.size) return
+    // A granted ability's ID lists the IDs of the rules granting it, then the JSON of how, where it is qualified
+    // (`grantedAbilitiesInAttachedUnit`). A VS Data source's ID holds a colon too, so it never matches a retired one.
+    const grantedOnlyByRetired = (id: string) =>
+      id.startsWith('unit:granted:') &&
+      id
+        .slice('unit:granted:'.length)
+        .split(':[')[0]!
+        .split(':')
+        .every((source) => retired.has(source))
+    const kept = candidates.filter(
+      (rule) => !(rule.id.startsWith('unit:') && retired.has(rule.id.slice('unit:'.length))) && !grantedOnlyByRetired(rule.id),
+    )
+    candidates.splice(0, candidates.length, ...kept)
+  }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     if (heldOutsideArmyFaction(ability)) continue
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
@@ -851,12 +898,13 @@ function rosterCombatRules(
         source: sheet.name,
         description: ability.description ?? '',
         scope: 'unit',
-        ...summaryOf(ability, selectedPick.entryId),
+        ...summaryOf(ability, selectedPick),
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         ...(ability.kind === 'wargear' ? { heldBy: heldById(ability) } : {}),
-        // Projection applies a Feel No Pain as a core ability, and one limited to models with a keyword, or to the leader, to those models alone.
+        // Projection applies a Feel No Pain as a core ability, by its typed roll or its name (`feelNoPainRoll`), and one limited
+        // to models with a keyword, or to the leader, to those models alone.
         included:
-          (ability.kind === 'core' && /^Feel No Pain [2-6]\+$/.test(ability.name)) ||
+          feelNoPainRoll(ability) !== null ||
           grants.some(
             (grant) =>
               !('condition' in grant && grant.condition) &&
@@ -871,6 +919,7 @@ function rosterCombatRules(
       vsFacts,
     )
   }
+  withoutRetiredSwitches()
   for (const { unit, vs, source } of others) {
     if (source) supportKeywords.push(source.keywords)
     const leads = attached.includes(unit.pickIndex)
@@ -887,13 +936,13 @@ function rosterCombatRules(
           source: source!.name,
           description: ability.description ?? '',
           scope: 'nearby',
-          ...summaryOf(ability, data.picks[unit.pickIndex]!.entryId),
+          ...summaryOf(ability, data.picks[unit.pickIndex]!),
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
           ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}),
         },
-        // A rule of a character leading a VS unit asks of the unit they make, as whether it holds a Cult Demagogue,
-        // which the sheet of the unit it leads holds no keyword for.
-        { origin: 'support', attached: leads, ...(leads && vs ? { keywords: unitKeywords } : {}) },
+        // A rule of a character leading a unit asks of the unit they make, as whether it holds a Cult Demagogue, which the
+        // sheet of the unit it leads holds no keyword for.
+        { origin: 'support', attached: leads },
         { id: ability.id, sheet: data.picks[unit.pickIndex]!.entryId },
         vsFacts,
       )

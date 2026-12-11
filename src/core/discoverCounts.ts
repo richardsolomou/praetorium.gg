@@ -1,7 +1,17 @@
 import { z } from 'zod'
 import { listFamilyId } from './catalogueEdition'
-import { facetActive, facetMatches, facetSchema, periodBounds, periodFields, withinPeriod, type Facet } from './listFilter'
-import { ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
+import { countFacets } from './facetCounts'
+import {
+  facetActive,
+  facetMatches,
+  facetSchema,
+  periodBounds,
+  periodFields,
+  withinPeriod,
+  type Facet,
+  type PeriodFilter,
+} from './listFilter'
+import { playedArmyFilterSchema, ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
 import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
 import { unitValues, type FieldedUnit } from './fieldedUnits'
 
@@ -17,6 +27,13 @@ export const discoverCountsSchema = rosterDiscoveryFilterSchema.extend({
   ...periodFields,
 })
 export type DiscoverCountsFilter = z.output<typeof discoverCountsSchema>
+
+/** What the Friends, Public and Played tabs count under: the filter each tab's own feed reads. */
+export const rosterViewCountsSchema = z.discriminatedUnion('view', [
+  rosterDiscoveryFilterSchema.extend({ view: z.enum(['friends', 'public']) }),
+  playedArmyFilterSchema.extend({ view: z.literal('played') }),
+])
+export type RosterViewCountsFilter = z.output<typeof rosterViewCountsSchema>
 
 export const DISCOVER_COUNT_FACETS = [
   'source',
@@ -111,19 +128,23 @@ function valuesOf(
   }
 }
 
-type Values = Record<CountFacet, readonly string[]>
-
 /** Whether a row is inside one filter, reading detachments a faction at a time as the feeds do. */
 function fits(
   row: DiscoverRow,
-  values: Values,
   facet: CountFacet,
   chosen: Facet | undefined,
+  values: readonly string[],
   factions: ReadonlyMap<string, IndexedFaction>,
 ) {
   // An unpriced army fails these filters whichever way they are set, as one excluding a value could still hold it.
   if (row.source === 'played' && row.points === null && PRICED_FACETS.has(facet) && facetActive(chosen)) return false
-  return facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values[facet])
+  return facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values)
+}
+
+/** The lists a search and period keep, as every feed reads them before its filters. */
+function searched<Row extends DiscoverRow>(rows: readonly Row[], filter: PeriodFilter & { q?: string }, now: number) {
+  const bounds = periodBounds(filter, now)
+  return rows.filter((row) => (row.playedAt === undefined || withinPeriod(row.playedAt, bounds)) && (!filter.q || row.matches(filter.q)))
 }
 
 /**
@@ -136,27 +157,49 @@ export function discoverCounts(
   factions: ReadonlyMap<string, IndexedFaction>,
   now: number,
 ): DiscoverCounts {
-  const bounds = periodBounds(filter, now)
-  // Each row is read once: what every filter sees in it, and the one filter, if any, that rules it out. A row two filters
-  // rule out counts under none of them.
-  const read = rows.flatMap((row) => {
-    if ((row.playedAt !== undefined && !withinPeriod(row.playedAt, bounds)) || (filter.q && !row.matches(filter.q))) return []
-    const values = Object.fromEntries(DISCOVER_COUNT_FACETS.map((facet) => [facet, valuesOf(row, facet, factions, filter.unit)])) as Values
-    const failing = DISCOVER_COUNT_FACETS.filter((facet) => !fits(row, values, facet, filter[facet], factions))
-    return failing.length > 1 ? [] : [{ row, values, failing: failing[0] }]
+  // Every fact a Discover row holds is known, so every filter gets a count.
+  return countFacets(searched(rows, filter, now), {
+    keys: DISCOVER_COUNT_FACETS,
+    chosen: filter,
+    valuesOf: (row, facet) => valuesOf(row, facet, factions, filter.unit),
+    fits: (row, facet, chosen, values) => fits(row, facet, chosen, values, factions),
   })
-  return Object.fromEntries(
-    DISCOVER_COUNT_FACETS.map((facet) => {
-      const own: Facet | undefined = filter[facet]
-      const tally: Record<string, number> = {}
-      for (const { row, values, failing } of read) {
-        if (failing && failing !== facet) continue
-        for (const value of new Set(values[facet])) {
-          const chosen = own?.all ? { ...own, in: [...own.in, value] } : { in: [value], out: own?.out ?? [] }
-          if (fits(row, values, facet, chosen, factions)) tally[value] = (tally[value] ?? 0) + 1
-        }
-      }
-      return [facet, tally]
-    }),
-  )
+}
+
+const VIEW_FACETS = ['faction', 'detachment', 'unit', 'rules', 'size', 'disposition', 'legality', 'points'] as const
+
+/** The filters each of the Friends, Public and Played tabs counts, as Discover counts them, with a friend's lists by whose they are. */
+const ROSTER_VIEW_COUNT_FACETS = {
+  public: VIEW_FACETS,
+  friends: [...VIEW_FACETS, 'owner'],
+  played: [...VIEW_FACETS, 'result', 'against'],
+} as const
+type ViewFacet = (typeof ROSTER_VIEW_COUNT_FACETS)[RosterViewCountsFilter['view']][number]
+export type RosterViewCounts = Partial<Record<ViewFacet, Record<string, number>>>
+
+/**
+ * How many lists each value of each filter of a Friends, Public or Played tab would leave beside its other filters, as
+ * `discoverCounts` counts. Unlike Discover, a tab's own feed prices a battle's army that has no stored summary when a
+ * filter needs it, so that army's price, legality and units are unknown here rather than none: a filter reading them has
+ * no count, and while one is in use neither has any other. Most such armies wait for the summaries job, but one on a
+ * version with no prices revision, or one that cannot be priced, is never stored, so it stays unknown for good.
+ */
+export function rosterViewCounts(
+  rows: readonly (DiscoverRow & { ownerId?: string })[],
+  filter: RosterViewCountsFilter,
+  factions: ReadonlyMap<string, IndexedFaction>,
+  now: number,
+): RosterViewCounts {
+  const keys: readonly ViewFacet[] = ROSTER_VIEW_COUNT_FACETS[filter.view]
+  return countFacets(searched(rows, filter, now), {
+    keys,
+    chosen: filter,
+    valuesOf: (row, facet) => {
+      if (facet === 'owner') return row.ownerId ? [row.ownerId] : []
+      // A battle's army with no stored summary (`readPlayed`) is priced only by the feed that reads it.
+      if (row.source === 'played' && row.points === null && PRICED_FACETS.has(facet)) return undefined
+      return valuesOf(row, facet, factions, filter.unit)
+    },
+    fits: (row, facet, chosen, values) => (facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values)),
+  })
 }

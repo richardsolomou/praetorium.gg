@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, FileDiff, Hourglass, Layers, ScrollText, Swords, UserPlus } from 'lucide-react'
+import { ChevronRight, Hourglass, Layers, ScrollText, Swords, UserPlus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { SectionHeading } from '../../components/SectionHeading'
 import { useMoment } from '../../dates'
@@ -7,7 +7,6 @@ import { countLabel } from '../../text'
 import type { Battle } from '../battles/battle'
 import { BattleShelf } from '../battles/BattleShelf'
 import { BattleLines } from '../battles/BattleLines'
-import { useBattleDetail } from './HomeFeed'
 import { eventFullName, eventLink } from '../sealedEvents/sealedEvent'
 
 /** An event that has accepted the player and is still waiting for their list. */
@@ -28,8 +27,7 @@ const GAMES_SHOWN = 2
 
 /**
  * Everything waiting on the player, most pressing first: games they are in the middle of, the latest as a plate, then league
- * games past their deadline, lists an event needs, league games still to play, games left untouched, lists a data update
- * changed, and friend requests.
+ * games past their deadline, lists an event needs, league games still to play, games left untouched, and friend requests.
  */
 export function HomeInProgress({
   games,
@@ -38,7 +36,6 @@ export function HomeInProgress({
   onDelete,
   rostersDue,
   leagueGames,
-  changedRosters,
   friendRequests,
 }: {
   games: readonly Battle[]
@@ -48,16 +45,14 @@ export function HomeInProgress({
   onDelete?: (battle: Battle) => void
   rostersDue: readonly RosterDue[]
   leagueGames: readonly LeagueGameDue[]
-  changedRosters: number
   friendRequests: number
 }) {
   const moment = useMoment()
-  const detail = useBattleDetail()
   // A game being played leads over one still being set up, whichever was touched last.
   const lead = games.find((game) => game.status === 'playing') ?? games[0]
   const others = games.filter((game) => game !== lead)
   const moreGames = Math.max(0, games.length - GAMES_SHOWN)
-  const errands = rostersDue.length + leagueGames.length + (staleGames ? 1 : 0) + (changedRosters ? 1 : 0) + (friendRequests ? 1 : 0)
+  const errands = rostersDue.length + leagueGames.length + (staleGames ? 1 : 0) + (friendRequests ? 1 : 0)
   if (!games.length && !errands) return null
   const league = (game: LeagueGameDue) => (
     <li key={`${game.groupToken}-${game.round}`}>
@@ -81,15 +76,15 @@ export function HomeInProgress({
   return (
     <section data-home-in-progress>
       <SectionHeading title="In progress" count={games.length + errands} />
-      {/* The games after the first, then the tasks, run on as one list of hairline rows under the plate. */}
+      {/* The games after the first as cards under the plate, then the tasks as one list of hairline rows. */}
       <div className="space-y-3">
         {lead ? <BattleShelf name="Your games" lead battles={[lead]} viewerId={viewerId} onDelete={onDelete} /> : null}
         <div>
           {others.length ? (
             <div data-battle-shelf="Your other games">
-              <BattleLines battles={others.slice(0, GAMES_SHOWN - 1)} detail={detail} viewerId={viewerId} />
+              <BattleLines battles={others.slice(0, GAMES_SHOWN - 1)} viewerId={viewerId} full />
               {moreGames ? (
-                <Link to="/battles" className={`border-b border-edge ${ROW}`}>
+                <Link to="/battles" className={`mt-2.5 border-y border-edge ${ROW}`}>
                   <Row icon={<Layers className="size-4 text-parchment" aria-hidden />} detail="On your battles page">
                     {countLabel(moreGames, 'more game')} in progress
                   </Row>
@@ -98,7 +93,9 @@ export function HomeInProgress({
             </div>
           ) : null}
           {errands ? (
-            <ul className={`divide-y divide-edge border-b border-edge ${others.length ? '' : 'border-t'}`}>
+            <ul
+              className={`divide-y divide-edge border-b border-edge ${others.length && moreGames ? '' : 'border-t'} ${others.length && !moreGames ? 'mt-2.5' : ''}`}
+            >
               {leagueGames.filter((game) => game.overdue).map(league)}
               {rostersDue.map((sealedEvent) => (
                 <li key={sealedEvent.token}>
@@ -115,18 +112,6 @@ export function HomeInProgress({
                   <Link to="/battles" className={ROW}>
                     <Row icon={<Hourglass className="size-4 text-discarded" aria-hidden />} detail="Untouched for two weeks or more">
                       {countLabel(staleGames, 'unfinished game')} waiting
-                    </Row>
-                  </Link>
-                </li>
-              ) : null}
-              {changedRosters ? (
-                <li>
-                  <Link to="/rosters" search={{ updates: 'changed' }} className={ROW}>
-                    <Row
-                      icon={<FileDiff className="size-4 text-discarded" aria-hidden />}
-                      detail="Check their points and options still hold"
-                    >
-                      {countLabel(changedRosters, 'list')} changed in a data update
                     </Row>
                   </Link>
                 </li>

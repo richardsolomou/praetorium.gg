@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, exists, inArray, ne, not, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, inArray, isNull, lt, ne, not, notInArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { AppDatabase } from '../db/database'
 import { account, githubSponsor, user } from '../db/authSchema'
 import { byId, remember } from '../core/collections'
 import { DAY_MS } from '../core/listFilter'
 import type { GithubSponsor } from './githubSponsors'
-import type { AdminUserCountSort, AdminUserSort, AdminUsersRequest } from '../admin'
+import { ADMIN_USER_ROLES, type AdminUser, type AdminUserCountSort, type AdminUserSort, type AdminUsersRequest } from '../admin'
 
 const APP_USE_WINDOW_MS = 30 * DAY_MS
 
@@ -81,6 +81,20 @@ export class AccountRepository {
     return opening || elapsed < APP_USE_WINDOW_MS
   }
 
+  /** When the newest data update the player cleared from their lists' notice was recorded, in milliseconds. */
+  async rosterUpdatesSeenAt(userId: string) {
+    const [row] = await this.database.select({ at: user.rosterUpdatesSeenAt }).from(user).where(eq(user.id, userId)).limit(1)
+    return row?.at ? row.at.getTime() : null
+  }
+
+  /** Clears the notice up to the update recorded `at`; never moves back, so a server holding older history clears nothing. */
+  async clearRosterUpdates(userId: string, at: number) {
+    await this.database
+      .update(user)
+      .set({ rosterUpdatesSeenAt: new Date(at) })
+      .where(and(eq(user.id, userId), or(isNull(user.rosterUpdatesSeenAt), lt(user.rosterUpdatesSeenAt, new Date(at)))))
+  }
+
   async namesByIds(ids: readonly string[]) {
     if (!ids.length) return new Map<string, { id: string; name: string; colour: string | null }>()
     const rows = await this.database
@@ -149,6 +163,19 @@ export class AccountRepository {
       .where(adminUserWhere(input, practiceIds))
       .orderBy(desc(user.createdAt), desc(user.id))
     return rows.map((row) => row.id)
+  }
+
+  /** How many players each role holds under the search, whichever roles are chosen. */
+  async adminUserRoleCounts(input: AdminUserQuery, practiceIds: readonly string[]): Promise<Record<AdminUser['role'], number>> {
+    const rows = await this.database
+      .select({ role: user.role, players: count() })
+      .from(user)
+      .where(adminUserWhere({ ...input, role: undefined }, practiceIds))
+      .groupBy(user.role)
+    return Object.fromEntries(ADMIN_USER_ROLES.map((role) => [role, rows.find((row) => row.role === role)?.players ?? 0])) as Record<
+      AdminUser['role'],
+      number
+    >
   }
 
   /** The given players, in the given order. */

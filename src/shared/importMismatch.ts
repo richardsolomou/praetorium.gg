@@ -23,8 +23,8 @@ import { inBook } from './vsDataPoints'
 /**
  * What import reasons and faction inference read of a rules version. The stored IDs each book reaches, its datasheets and
  * every entry beneath them, and its Detachment options are list building's; every name is VS Data's or the frozen names
- * BSData gave an ID. `catalogueName` is the catalogue's own name for an ID, read only where the rules carry no frozen
- * names, as a list read without rules is.
+ * BSData gave an ID. `catalogueName` names an ID where the rules carry no frozen names, as a list read without rules
+ * is: an entry by its catalogue definition, a book as its rules version's books name it.
  */
 export type ImportReach<Option extends { id: string; name: string } = { id: string; name: string }> = {
   edition?: { id: string }

@@ -16,8 +16,7 @@ import { byId, chunks, groupBy, uniqueBy } from '../../../core/collections'
 import { ROSTER_PICKS_MAX } from '../../../core/roster'
 import { detachmentRefusal } from '../../components/rosterSetup'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
-import { DISCOVERY_COUNT_FACETS } from '../../../core/rosterDiscoveryScope'
-import { DISCOVER_COUNT_FACETS } from '../../../core/discoverCounts'
+import { tallyOf } from '../../../core/facetCounts'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { ungrouped } from '../../components/SearchableSelect'
@@ -36,18 +35,19 @@ import {
   playedArmiesQuery,
   priceQuery,
   type QueryData,
-  rosterDiscoveryCountsQuery,
+  rosterViewCountsQuery,
   discoverCountsQuery,
   trendingRostersQuery,
   unitsQuery,
 } from '../../queries'
+import { useListFactions } from '../../listFactions'
 import { errorMessage } from '../../queryClient'
 import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
-import { DiscoverSortMenu, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
+import { DiscoverSortMenu, NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
 import { factionFamilies } from './factionFamilies'
-import { FilterBar, type FilterDimension } from '../../components/FilterBar'
+import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { countLabel } from '../../text'
@@ -55,6 +55,7 @@ import { RosterImport } from './RosterImport'
 import { SectionHeading } from '../../components/SectionHeading'
 import {
   ROSTER_ROW,
+  rosterCardStyle,
   ROSTER_ROW_ACTIONS,
   ROSTER_ROW_FOOT,
   ROSTER_ROW_LINK,
@@ -299,44 +300,34 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
       { key: 'players', label: 'Event size', groups: PLAYERS_GROUPS },
     )
   }
-  const { data: tabCounts } = useQuery({
-    ...rosterDiscoveryCountsQuery(discover ? 'public' : view),
-    enabled: !discover && !(view === 'friends' && !me),
-  })
-  // Discover counts what each choice would leave beside the other filters; the other tabs count each choice over the whole tab.
+  // A visitor has no friends to list, so their Friends tab says what an account adds instead of asking.
+  const signedOutFriends = !me && view === 'friends'
+  // Each tab counts what each choice would leave beside the other filters, over the lists its own feed reads.
   const { data: discoverTally } = useQuery({
     ...discoverCountsQuery(discoverCountsFilter(search, factions)),
     enabled: discover && ready,
   })
-  const counts: Record<string, Record<string, number> | undefined> | null | undefined = discover ? wholeTally(discoverTally) : tabCounts
-  const countedFacets: readonly string[] = discover ? DISCOVER_COUNT_FACETS : DISCOVERY_COUNT_FACETS
-  const familyOfSlug = new Map(families.map((faction) => [faction.slug, faction.family]))
-  // Every choice says how many lists it finds, nought included, and one that finds none cannot be chosen.
-  const counted = counts
-    ? dimensions.map((dimension) => {
-        if (!countedFacets.includes(dimension.key)) return dimension
-        const tally = counts[dimension.key] ?? {}
-        // Faction choices are slugs, and a tab counts the family, whichever rules version each list used.
-        const byFamily = dimension.key === 'faction' || dimension.key === 'against'
-        const keyOf = (value: string) => (byFamily ? (familyOfSlug.get(value) ?? value) : value)
-        return {
-          ...dimension,
-          // Only Discover counts loadouts; the other tabs count each datasheet over the whole tab.
-          unavailable: (value: string) =>
-            tally[keyOf(value)] || (!discover && isLoadout(value))
-              ? null
-              : discover
-                ? 'No lists match this beside your other filters.'
-                : 'No lists have this.',
-          groups: dimension.groups.map((group) => ({
-            ...group,
-            items: group.items.map((item) =>
-              !discover && isLoadout(item.value) ? item : { ...item, detail: String(tally[keyOf(item.value)] ?? 0) },
-            ),
-          })),
-        }
-      })
-    : dimensions
+  const { data: viewTally } = useQuery({
+    ...rosterViewCountsQuery(
+      view === 'played' ? { view, ...playedFilter(search, factions) } : { view: view === 'friends' ? view : 'public', ...filter },
+    ),
+    enabled: !discover && !signedOutFriends && ready,
+  })
+  const counts: Partial<Record<string, Record<string, number>>> | null | undefined = discover ? wholeTally(discoverTally) : viewTally
+  // Faction choices are slugs, and a tab counts the family, whichever rules version each list used.
+  const bySlug = (tally: Readonly<Record<string, number>>) =>
+    Object.fromEntries(families.map((faction) => [faction.slug, tallyOf(tally, faction.family)]))
+  // Every choice says how many lists it finds, nought included, and one that finds none cannot be chosen. A filter the
+  // tally leaves uncounted, while a list it could count is not priced yet, says no number and refuses nothing.
+  const counted = dimensions.map((dimension) => {
+    const tally = counts?.[dimension.key]
+    if (!tally) return dimension
+    return countedDimension(
+      dimension,
+      dimension.key === 'faction' || dimension.key === 'against' ? bySlug(tally) : tally,
+      NO_MATCHES_BESIDE_FILTERS,
+    )
+  })
   const sort = search.sort ?? 'updated-desc'
   // Filters are read by unit ID and written back by slug.
   const choose = (next: DiscoverSearch, ranked = trending) =>
@@ -356,8 +347,6 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
   const active = Object.values(filtersAddress).filter(Boolean).length
   const dates = periodSearch(search)
 
-  // A visitor has no friends to list, so their Friends tab says what an account adds instead of asking.
-  const signedOutFriends = !me && view === 'friends'
   const result = useInfiniteQuery({
     ...discoveredRostersQuery(filter, view === 'friends' ? 'friends' : 'public', sort, discover || undefined),
     enabled: !played && (!discover || sources.community) && !signedOutFriends && ready,
@@ -369,6 +358,10 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
     placeholderData: keepPreviousData,
   })
   const shown = result.data?.pages.flatMap((page) => page.rosters) ?? []
+  const shownFactions = useListFactions(
+    indexResult.data,
+    shown.map((entry) => entry.roster.catalogueId),
+  )
   const total = result.data?.pages[0]?.total ?? null
   const listed = played ? 'played armies' : view === 'friends' ? "friends' public rosters" : 'public rosters'
 
@@ -464,8 +457,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
                 }
               : undefined
           }
-          address={filtersAddress}
-          onApply={(next) => choose(next)}
+          onClear={() => choose({})}
           sort={
             discover ? (
               <DiscoverSortMenu trending={trending} onChange={(ranked) => choose(search, ranked)} />
@@ -570,7 +562,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
                         <DiscoveredRoster
                           key={entry.roster.id}
                           entry={entry}
-                          faction={factions.find((faction) => faction.id === entry.roster.catalogueId)}
+                          faction={shownFactions.factionOf(entry.roster.catalogueId)}
                           duplicating={duplicate.isPending && duplicate.variables?.roster.id === entry.roster.id}
                           onDuplicate={another ?? (() => duplicate.mutate(entry))}
                           disabled={duplicate.isPending}
@@ -698,7 +690,6 @@ function DiscoverResults({
     mutationFn: async (list: WinningList) =>
       openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { ...search, view: 'discover' }),
   })
-  const factionById = new Map(factions.map((faction) => [faction.id, faction]))
   const communityPages = sources.community ? (community.data?.pages ?? []) : []
   const battlePages = sources.played ? (battles.data?.pages ?? []) : []
   const tournamentPages = sources.tournament ? (tournament.data?.pages ?? []) : []
@@ -744,6 +735,10 @@ function DiscoverResults({
     ? rankedRows
     : [...rankedRows, ...rows.filter((row) => row.at > before).sort((left, right) => right.at - left.at)]
   const merged = uniqueBy(visible, (row) => row.key)
+  const rowFactions = useListFactions(
+    { factions },
+    merged.map((row) => (row.source === 'community' ? row.entry.roster : row.source === 'played' ? row.army : row.list).catalogueId),
+  )
   const pending = rankFirst
     ? ranked.isPending
     : (sources.community && community.isPending) || (sources.played && battles.isPending) || (sources.tournament && tournament.isPending)
@@ -819,7 +814,7 @@ function DiscoverResults({
                 return (
                   <DiscoveredRoster
                     entry={row.entry}
-                    faction={factionById.get(row.entry.roster.catalogueId)}
+                    faction={rowFactions.factionOf(row.entry.roster.catalogueId)}
                     duplicating={duplicating?.roster.id === row.entry.roster.id}
                     disabled={duplicating !== null}
                     onDuplicate={() => onDuplicate(row.entry)}
@@ -832,7 +827,7 @@ function DiscoverResults({
                 return (
                   <PlayedArmyRow
                     army={row.army}
-                    faction={factionById.get(row.army.catalogueId)}
+                    faction={rowFactions.factionOf(row.army.catalogueId)}
                     copying={copying}
                     onCopy={() => onCopy(row.army)}
                     onOpen={() => open({ source: 'played', id: row.army.battle, playerId: row.army.player.id })}
@@ -844,7 +839,7 @@ function DiscoverResults({
                 return (
                   <WinningListCard
                     list={row.list}
-                    faction={factionById.get(row.list.catalogueId)}
+                    faction={rowFactions.factionOf(row.list.catalogueId)}
                     dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
                     opening={importing.isPending && importing.variables.id === row.list.id}
                     disabled={importing.isPending}
@@ -898,6 +893,10 @@ function PlayedArmies({
   onCopy: (army: PlayedArmy) => void
 }) {
   const armies = result.data?.pages.flatMap((page) => page.armies) ?? []
+  const armyFactions = useListFactions(
+    { factions },
+    armies.map((army) => army.catalogueId),
+  )
   return (
     <section>
       <SectionHeading title="Played armies" className="mb-1" />
@@ -930,7 +929,7 @@ function PlayedArmies({
                 <PlayedArmyRow
                   key={`${army.battle}:${army.player.id}`}
                   army={army}
-                  faction={factions.find((faction) => faction.id === army.catalogueId)}
+                  faction={armyFactions.factionOf(army.catalogueId)}
                   copying={copying}
                   onCopy={() => onCopy(army)}
                 />
@@ -981,7 +980,7 @@ function PlayedArmyRow({
       indexed.edition && army.edition ? { ...indexed.edition, name: army.edition.name, status: army.edition.status } : indexed.edition,
   }
   return (
-    <article data-played-army={army.name} className={ROSTER_ROW}>
+    <article data-played-army={army.name} className={ROSTER_ROW} style={rosterCardStyle(faction || undefined)}>
       <Link to="/rosters/$id" params={{ id: army.player.id }} search={{ battle: army.battle }} className={ROSTER_ROW_LINK} onClick={onOpen}>
         <RosterSummary
           roster={{ ...army, updatedAt: army.playedAt }}
@@ -1083,7 +1082,7 @@ function DiscoveredRoster({
   const { roster, owner } = entry
   const title = rosterTitle(roster, faction)
   return (
-    <article data-discovered-roster={title} className={ROSTER_ROW}>
+    <article data-discovered-roster={title} className={ROSTER_ROW} style={rosterCardStyle(faction)}>
       <Link to="/rosters/$id" params={{ id: roster.id }} className={ROSTER_ROW_LINK} onClick={onOpen}>
         <RosterSummary roster={roster} faction={faction} points={entry.points} problem={entry.problem} showLock={false} showLegality />
       </Link>
@@ -1106,7 +1105,7 @@ function DiscoveredRoster({
 /** Rows still to come, laid out as a roster row is, so the lists land where their placeholders stood. */
 function DiscoveredRosterSkeleton() {
   return Array.from({ length: SCREEN_ROWS }, (_, index) => (
-    <div key={index} className={ROSTER_ROW} aria-hidden>
+    <div key={index} className={ROSTER_ROW} style={rosterCardStyle()} aria-hidden>
       <div className={ROSTER_ROW_LINK}>
         <RosterSummarySkeleton />
       </div>
@@ -1137,7 +1136,7 @@ function MoreLists({ loading, onLoad, first }: { loading: boolean; onLoad: () =>
   useLoadNear(rows, loading, onLoad)
   return (
     // Below loaded rows they share the list's rule; on their own they draw the divider the first row would.
-    <div ref={setRows} aria-busy={loading} className={first ? ROSTER_ROWS : 'divide-y divide-edge border-b border-edge'}>
+    <div ref={setRows} aria-busy={loading} className={first ? ROSTER_ROWS : `mt-2 ${ROSTER_ROWS}`}>
       <output className="sr-only">{loading ? 'Loading more lists…' : 'More lists to load'}</output>
       <DiscoveredRosterSkeleton />
     </div>

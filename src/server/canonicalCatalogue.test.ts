@@ -15,7 +15,6 @@ import {
   loadEditionCanonicalCatalogue,
   readCanonicalCatalogue,
   referenceCatalogue,
-  withVsDetachmentRecord,
 } from './canonicalCatalogue'
 import { DATACARDS_ATTRIBUTION, type DatasheetDetails } from '../shared/datacards'
 import { loadoutItemsIn } from '../core/loadoutItems'
@@ -94,33 +93,30 @@ describe('canonical catalogue', () => {
 
     expect(compileCanonicalCatalogue(loaded, revisions).datasheets[0]?.attribution).toBe('Community codex preview')
   })
-  it('prints MFM copy tiers and attributes their points to the pinned source', () => {
+  it('prints VS Data copy tiers and attributes their points to VS Data', () => {
     const loaded = catalogue()
-    loaded.mfm = new Map([
-      [
-        'test-catalogue',
-        {
-          slug: 'test-catalogue',
-          version: '1.5',
-          units: [
-            {
-              name: 'Squad',
-              pricing: [
-                { range: '[1,2]', label: 'Your 1st To 2nd Units Cost', costs: [{ models: 1, points: 90 }] },
-                { range: '[3,)', costs: [{ models: 1, points: 105 }] },
-              ],
-            },
+    loaded.vsPoints = {
+      books: {},
+      factions: {},
+      units: {
+        squad: {
+          faction: 'test',
+          tiers: [
+            { copies: { from: 1, to: 2 }, costs: [{ models: 1, points: 90 }] },
+            { copies: { from: 3 }, costs: [{ models: 1, points: 105 }] },
           ],
+          wargear: [],
         },
-      ],
-    ])
-    const sheet = compileCanonicalCatalogue(loaded, { ...revisions, points: 'mfm-1.5' }).datasheets[0]
+      },
+      detachments: {},
+    }
+    const sheet = compileCanonicalCatalogue(loaded, revisions).datasheets[0]
     expect({ costs: sheet?.costs, provenance: sheet?.provenance.fields.costs }).toEqual({
       costs: [
         { models: '1', cost: '90', keyword: null, faction: null, detachment: null, copies: 'Your 1st To 2nd Units Cost' },
         { models: '1', cost: '105', keyword: null, faction: null, detachment: null, copies: 'Your 3rd + Unit Costs' },
       ],
-      provenance: { sources: ['points'], strategy: 'single-source' },
+      provenance: { sources: ['summaries'], strategy: 'single-source' },
     })
   })
   it('counts the models of a datasheet VS Data defines as its unit fields them', () => {
@@ -667,18 +663,21 @@ describe('canonical catalogue', () => {
     }
   })
 
-  it.each([3, 12, 13, 14, 15])('keeps compiler %s artifacts readable for audits while serving recompiles them', (compilerVersion) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
-    try {
-      const file = path.join(root, 'canonical', 'catalogue.json')
-      fs.mkdirSync(path.dirname(file))
-      fs.writeFileSync(file, JSON.stringify({ ...compileCanonicalCatalogue(catalogue(), revisions), compilerVersion }))
-      expect(readCanonicalCatalogue(file).compilerVersion).toBe(compilerVersion)
-      expect(loadCanonicalCatalogue(root)).toBeNull()
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
-  })
+  it.each([3, 12, 13, 14, 15, 66, 68])(
+    'keeps compiler %s artifacts readable for audits while serving recompiles them',
+    (compilerVersion) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
+      try {
+        const file = path.join(root, 'canonical', 'catalogue.json')
+        fs.mkdirSync(path.dirname(file))
+        fs.writeFileSync(file, JSON.stringify({ ...compileCanonicalCatalogue(catalogue(), revisions), compilerVersion }))
+        expect(readCanonicalCatalogue(file).compilerVersion).toBe(compilerVersion)
+        expect(loadCanonicalCatalogue(root)).toBeNull()
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true })
+      }
+    },
+  )
 
   it('keeps the VS Data unit a datasheet is, and the VS Data ability of each ability, through the packaged copy', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-vs-ids-'))
@@ -817,97 +816,4 @@ describe('a datasheet’s loadout from VS Data', () => {
     const printed = 'Every model is equipped with: rifle;\nplasma gun.'
     expect(loadoutOf(printing(printed))).toBe(printed)
   })
-})
-
-// The agents' Detachment reads which rules, Enhancements and Stratagems it has, and their names, from VS Data's record,
-// keeping each card's text, points and type where a card prints it, and a card the record does not list.
-it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data record, keeping what its cards print', () => {
-  const detail = {
-    rules: [
-      { name: 'Combat Doctrines', description: 'card words', vsDataId: 'sm.gladius.combat-doctrines' },
-      { name: 'Corsairs and Travelling Players', description: 'card words' },
-    ],
-    enhancements: [{ name: "A'rgath, the King of Blades", points: 25, description: 'card words', vsDataId: 'sm.gladius.argath' }],
-    upgrades: [{ name: 'Assassins’ Eye', points: 10, description: null }],
-    stratagems: [
-      {
-        id: 'sm.gladius.armour-of-contempt',
-        name: 'Armour of Contempt',
-        cp: 1,
-        type: 'Battle Tactic',
-        phases: ['shooting'],
-        turn: 'opponent-turn',
-        description: 'card words',
-      },
-    ],
-  }
-  const record = {
-    optionId: 'gladius',
-    vsDataId: 'sm.gladius',
-    name: 'Gladius Task Force',
-    rules: [
-      { id: 'sm.gladius.combat-doctrines', name: 'Combat Doctrines' },
-      { id: 'sm.gladius.shadow-legion', name: 'Shadow Legion' },
-    ],
-    enhancements: [
-      { id: 'sm.gladius.argath', name: 'A’rgath, The King of Blades' },
-      { id: 'sm.gladius.assassins-eye', name: 'Assassins’ Eye (Upgrade)' },
-    ],
-    stratagems: [
-      {
-        id: 'sm.gladius.armour-of-contempt',
-        name: 'Armour of Contempt',
-        cp: 1,
-        phases: ['shooting' as const],
-        turn: 'opponent-turn' as const,
-      },
-      { id: 'sm.gladius.honour-the-chapter', name: 'Honour the Chapter', cp: 1, phases: ['fight' as const], turn: 'your-turn' as const },
-    ],
-  }
-  const read = withVsDetachmentRecord(detail, record)
-  expect({
-    rules: read.rules.map((rule) => [rule.name, rule.vsDataId ?? null, rule.description]),
-    enhancements: read.enhancements.map((enhancement) => [enhancement.name, enhancement.points]),
-    upgrades: read.upgrades.map((upgrade) => upgrade.name),
-    stratagems: read.stratagems.map((stratagem) => [stratagem.id, stratagem.type, stratagem.description]),
-  }).toEqual({
-    rules: [
-      ['Combat Doctrines', 'sm.gladius.combat-doctrines', 'card words'],
-      ['Shadow Legion', 'sm.gladius.shadow-legion', null],
-      ['Corsairs and Travelling Players', null, 'card words'],
-    ],
-    // VS Data's spelling differs from the card's only by case and apostrophe, so the card's stays.
-    enhancements: [["A'rgath, the King of Blades", 25]],
-    upgrades: ['Assassins’ Eye'],
-    stratagems: [
-      ['sm.gladius.armour-of-contempt', 'Battle Tactic', 'card words'],
-      ['sm.gladius.honour-the-chapter', null, null],
-    ],
-  })
-})
-
-// Until the display names settle (P12b), a name VS Data spells in other letter case or apostrophes only, as "KEYWORDS" or
-// "THE STAR CHILDREN’S BLESSINGS", keeps the card's.
-it('keeps a card’s name where VS Data’s differs only by letter case or apostrophes', () => {
-  const detail = {
-    rules: [
-      { name: 'Keywords', description: 'card words', vsDataId: 'sm.gladius.keywords' },
-      { name: "The Star Children's Blessings", description: 'card words', vsDataId: 'sm.gladius.blessings' },
-    ],
-    enhancements: [],
-    upgrades: [],
-    stratagems: [],
-  }
-  const record = {
-    optionId: 'gladius',
-    vsDataId: 'sm.gladius',
-    name: 'Gladius Task Force',
-    rules: [
-      { id: 'sm.gladius.keywords', name: 'KEYWORDS' },
-      { id: 'sm.gladius.blessings', name: 'THE STAR CHILDREN’S BLESSINGS' },
-    ],
-    enhancements: [],
-    stratagems: [],
-  }
-  expect(withVsDetachmentRecord(detail, record).rules.map((rule) => rule.name)).toEqual(['Keywords', "The Star Children's Blessings"])
 })

@@ -17,12 +17,20 @@ import {
   assumeWarlord,
   groupHosts,
   importReachOf,
+  pricedRosterExport,
+  withAlliedBooks,
+  sealedTextFacts,
 } from '../shared/rosterFiles'
+import type { Roster } from '../core/battle'
+import { parseRosterSnapshot } from '../core/commands'
+import { rosterSnapshot } from '../core/rosterSnapshot'
+import { sealedRosterText } from '../core/sealedEventRosterBundle'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { ImportFallback, ImportVsMaps } from '../shared/importedVsPicks'
 import type { LoadedRules } from '../shared/rules'
 import { importNamesOf, NO_IMPORT_NAMES, type ImportNames } from '../shared/importNames'
-import { calculateRosterPrice } from '../shared/pricing'
+import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
+import { shelfOf, points as costOf } from './catalogue.fixtures'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
 
@@ -1074,16 +1082,7 @@ Exported with New Recruit v36.49, Data Version: v2`
 })
 
 describe('roster export', () => {
-  it('retains released base rules on import even after another codex becomes the default', () => {
-    const exported = exportRosterFile(
-      { catalogueId: 'necrons', detachmentIds: [], disposition: null, limit: 2000, name: 'Released army', units: [] },
-      loaded,
-      { points: 0, disposition: null, detachments: [], units: [] },
-      [],
-    )
-    expect(importRosterCatalogueId(exported.text)).toBe('necrons')
-  })
-  it('keeps the selected codex identity in exported text for import after promotion', () => {
+  it('names no rules version, so an import reads the list on the current rules', () => {
     const exported = exportRosterFile(
       { catalogueId: 'codex~necrons', detachmentIds: [], disposition: null, limit: 2000, name: 'Preview army', units: [] },
       {
@@ -1100,8 +1099,8 @@ describe('roster export', () => {
       { points: 0, disposition: null, detachments: [], units: [] },
       [],
     )
-    expect(importRosterCatalogueId(exported.text)).toBe('codex~necrons')
-    expect(exported.text).toContain('Codex: Necrons codex · Preview')
+    expect(exported.text).toMatch(/\n\nExported with Praetorium\.gg v\S+\n$/)
+    expect(importRosterCatalogueId(exported.text)).toBeNull()
   })
 
   it('includes upgrades and both sides of an attachment', () => {
@@ -1153,9 +1152,11 @@ describe('roster export', () => {
       ['Purge the Foe', 'Reconnaissance'],
     )
 
-    expect(exported.text).toContain('Force Dispositions: Purge the Foe, Reconnaissance')
-    expect(exported.text).toContain('Lokhust Lord (100 Points)\n    • Leading: Immortals\n    • Enhancement: Murdermind')
-    expect(exported.text).toContain('Immortals (200 Points)\n    • Leader: Lokhust Lord\n    • Enhancement: Deepening Madness')
+    expect(exported.text).toContain('\nForce Dispositions: Purge the Foe, Reconnaissance\n')
+    expect(exported.text).toContain('CHARACTERS\n\nLokhust Lord (100 Points)\n  • Leading: Immortals\n  • Enhancement: Murdermind\n')
+    expect(exported.text).toContain(
+      'OTHER DATASHEETS\n\nImmortals (200 Points)\n  • Leader: Lokhust Lord\n  • Deepening Madness\n  • 5 models\n',
+    )
   })
 })
 
@@ -2436,9 +2437,59 @@ describe('Praetorium roster import', () => {
       source: 'praetorium',
       name: 'Shared force',
       catalogueId: 'necrons',
+      // The Leader is written among the characters, above the unit it leads, and comes back still leading it.
       units: [{ entryId: 'lord', choices: { enhancements: 'relic' }, attachedTo: 1 }, { entryId: 'immortals' }],
       unknown: [],
     })
+  })
+})
+
+describe("Praetorium's copy in the official app's layout", () => {
+  const copy = (units: string) =>
+    `Twin hulls (600 Points)\n\nNecrons\nNo detachment\nStrike Force (2,000 Points)\n\n${units}\nExported with Praetorium.gg vtest\n`
+
+  it('joins and embarks the numbered one of same-named units, from either side of a join', () => {
+    const imported = importRosterFile(
+      {
+        file: copy(
+          [
+            'CHARACTERS\n\nLokhust Lord (70 Points)\n  • Leading: Immortals (2)\n',
+            'OTHER DATASHEETS\n\nImmortals (100 Points)\n  • Embarked in: Battle Tank (2)\n',
+            'Immortals (100 Points)\n',
+            'Lokhust Lord (70 Points)\n',
+            'Immortals (100 Points)\n  • Leader: Lokhust Lord (2)\n',
+            'Battle Tank (150 Points)\n',
+            'Battle Tank (150 Points)\n',
+          ].join('\n'),
+        ),
+      },
+      loaded,
+    )
+    expect(imported).toMatchObject({ source: 'praetorium', unknown: [] })
+    expect(imported.units.map((unit) => [unit.entryId, unit.attachedTo, unit.embarkedIn])).toEqual([
+      ['lord', 2, undefined],
+      ['immortals', undefined, 6],
+      ['immortals', undefined, undefined],
+      ['lord', 4, undefined],
+      ['immortals', undefined, undefined],
+      ['battle-tank', undefined, undefined],
+      ['battle-tank', undefined, undefined],
+    ])
+  })
+
+  it('counts a model once where its line lists a piece named as the model', () => {
+    const team = (rail: string) =>
+      importRosterFile(
+        { file: copy(`OTHER DATASHEETS\n\nPathfinder Team (90 Points)\n  • 8x Pathfinders w/ pulse carbine\n${rail}`) },
+        loaded,
+      ).units
+    const single = '  • 1x Pathfinders w/ rail rifle\n'
+    expect(team(`${single}     ◦ 1x Pathfinders w/ rail rifle\n`)).toEqual(team(single))
+  })
+
+  it('reads its custom budget against the battle size', () => {
+    const budgeted = copy('OTHER DATASHEETS\n\nImmortals (100 Points)\n').replace('(2,000 Points)', '(2,000 Points, budget 1,750)')
+    expect(importRosterFile({ file: budgeted }, loaded)).toMatchObject({ limit: 2000, pointsBudget: 1750, unknown: [] })
   })
 })
 
@@ -2580,9 +2631,33 @@ describe('custom unit names in text', () => {
     expect(importRosterFile({ file: exported.text }, loaded).units.map((unit) => unit.nickname)).toEqual(['Alpha', 'Bravo'])
   })
 
-  it('reads back a custom name written as an older Nickname line', () => {
-    const older = exported.text.replaceAll('• Custom name:', '• Nickname:')
+  it("reads back a custom name written as an earlier export's Nickname line", () => {
+    const older = [
+      'Named squads (400 Points)',
+      '',
+      'Necrons',
+      'No detachment',
+      'Strike Force (2,000 Points)',
+      '',
+      'OTHER DATASHEETS',
+      '',
+      'Immortals (200 Points)',
+      '    • Nickname: Alpha',
+      '',
+      'Immortals (200 Points)',
+      '    • Nickname: Bravo',
+      '',
+      'Exported with Praetorium.gg vtest',
+      'Ruleset: necrons',
+      '',
+    ].join('\n')
     expect(importRosterFile({ file: older }, loaded).units.map((unit) => unit.nickname)).toEqual(['Alpha', 'Bravo'])
+  })
+
+  it('writes each custom name on its own line under its datasheet', () => {
+    expect(exported.text).toContain(
+      'Immortals (200 Points)\n  • Custom name: Alpha\n  • 5 models\n\nImmortals (200 Points)\n  • Custom name: Bravo\n  • 5 models\n',
+    )
   })
 
   it('reports nothing unread for the custom name lines', () => {
@@ -2917,18 +2992,26 @@ describe('readable roster export', () => {
       { entryId: 'tomb-blades', models: 4 },
     ],
   }
-  const priced = calculateRosterPrice(data, loaded, null)!
+  const priced = calculateRosterExportPrice(data, loaded, null)!
   const exported = exportRosterFile(data, loaded, { ...priced, disposition: priced.disposition ?? null }, ['Disruption'])
   it('provides only the readable text layout', () => {
     expect(Object.keys(exported).sort()).toEqual(['name', 'omittedSelectionCount', 'omittedUnitCount', 'text'])
   })
   const exportOf = (changed: Partial<Omit<typeof data, 'units'>> & { units?: RosterPick[] }) => {
     const input = { ...data, ...changed }
-    const price = calculateRosterPrice(input, loaded, null)!
+    const price = calculateRosterExportPrice(input, loaded, null)!
     return exportRosterFile(input, loaded, { ...price, disposition: price.disposition ?? null }, ['Disruption'])
   }
   it('names a unit the data makes Warlord though its pick saves no crown', () => {
-    expect(exportOf({ units: [{ entryId: 'phaeron' }] }).text).toContain('• Warlord')
+    expect(exportOf({ units: [{ entryId: 'phaeron' }] }).text).toMatch(/\nPhaeron \(\d+ Points\)\n  • Warlord\n/)
+  })
+  it('writes a unit embarked in its transport and reads it back into it', () => {
+    const embarked = exportOf({ units: [{ entryId: 'battle-tank' }, { entryId: 'immortals', models: 5, embarkedIn: 0 }] })
+    expect(embarked.text).toMatch(/\nImmortals \(\d+ Points\)\n  • Embarked in: Battle Tank\n/)
+    expect(importRosterFile({ file: embarked.text }, loaded).units).toMatchObject([
+      { entryId: 'battle-tank' },
+      { entryId: 'immortals', embarkedIn: 0 },
+    ])
   })
   it('counts a saved detachment the text leaves out', () => {
     expect(exportOf({ detachmentIds: ['pantheon', 'retired-detachment'] }).omittedSelectionCount).toBe(1)
@@ -2976,19 +3059,6 @@ describe('readable roster export', () => {
       ],
     })
   })
-
-  it('keeps the rules version in readable text', () => {
-    const preview = exportRosterFile(
-      { ...data, catalogueId: 'codex~necrons' },
-      {
-        ...loaded,
-        edition: { id: 'codex', name: 'Necrons codex', status: 'preview', default: false, catalogueIds: ['necrons'], releases: [] },
-      },
-      { ...priced, disposition: priced.disposition ?? null },
-      ['Disruption'],
-    )
-    expect(importRosterCatalogueId(preview.text)).toBe('codex~necrons')
-  })
 })
 
 describe('a readable export of an Enhancement VS Data names', () => {
@@ -3020,9 +3090,11 @@ describe('a readable export of an Enhancement VS Data names', () => {
       name: 'Official names',
       units: [{ entryId: 'lord', choices: { enhancements: 'relic' } }],
     }
-    const priced = calculateRosterPrice(data, filed, null)!
+    const priced = calculateRosterExportPrice(data, filed, null)!
     const { text } = exportRosterFile(data, filed, { ...priced, disposition: priced.disposition ?? null }, [])
-    expect(text.split('\n').filter((line) => line.includes('Enhancement:'))).toEqual(['    • Enhancement: Demanding Leadership'])
+    const named = text.split('\n').filter((line) => line.includes('Enhancement:'))
+    expect(named).toHaveLength(1)
+    expect(named[0]).toBe('  • Enhancement: Demanding Leadership')
   })
 })
 
@@ -3103,7 +3175,7 @@ describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
         unavailable: [],
         points: [
           {
-            id: 'mfm-1-6',
+            id: 'mfm-1-7',
             factions: [
               {
                 id: 'necrons',
@@ -3125,9 +3197,9 @@ describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
       null,
       () => undefined,
     ),
-    rulesVersion: 'mfm-1-6',
+    rulesVersion: 'mfm-1-7',
   }
-  const fielded: LoadedCatalogue = { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') }
+  const fielded: LoadedCatalogue = { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7') }
 
   it('names the unit the file leaves out, and no unit the catalogue defines', () => {
     const data = {
@@ -3351,7 +3423,7 @@ Exported with BattleBase, Data Version: v20260812`
 })
 
 describe('why an import keeps a pick of a datasheet the builder adds by VS Data', () => {
-  // Tomb Blades are a datasheet the builder adds by VS Data in MFM 1.6 (`vsNativeUnits.json`); Piranhas are not.
+  // Tomb Blades are a datasheet the builder adds by VS Data in MFM 1.7 (`vsNativeUnits.json`); Piranhas are not.
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const id = (name: string) => `necrons.tomb-blades.${name}`
   /** The catalogue with VS Data's Tomb Blades, each model carrying `carried` beside its blaster, as the catalogue's does not. */
@@ -3395,9 +3467,9 @@ describe('why an import keeps a pick of a datasheet the builder adds by VS Data'
         null,
         (entryId) => (entryId === 'tomb-blades' ? 'Tomb Blades' : undefined),
       ),
-      rulesVersion: 'mfm-1-6',
+      rulesVersion: 'mfm-1-7',
     }
-    return { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') }
+    return { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7') }
   }
   /** The server's frozen maps, translating the Tomb Blades' choices as `choices` gives. */
   const mapsOf = (choices: ImportVsMaps['options'][string]['choices']): ImportVsMaps => ({
@@ -3503,7 +3575,7 @@ describe('a unit only VS Data defines that the picker offers beside BSData books
         unavailable: [],
         points: [
           {
-            id: 'mfm-1-6',
+            id: 'mfm-1-7',
             factions: [
               {
                 id: 'test',
@@ -3537,7 +3609,7 @@ describe('a unit only VS Data defines that the picker offers beside BSData books
       null,
       (id) => units[id]?.[1],
     ),
-    rulesVersion: 'mfm-1-6',
+    rulesVersion: 'mfm-1-7',
   }
   const necrons: LoadedCatalogue = {
     ...loaded,
@@ -3571,7 +3643,7 @@ describe('a unit only VS Data defines that the picker offers beside BSData books
     factions: [{ id: 'necrons', name: 'Xenos - Necrons', references: [] }],
     detachments: new Map(),
     vsRoster,
-    vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
   }
   /** The frozen maps the server passes, with no datasheet in them. */
   const emptyMaps: ImportVsMaps = { options: {}, allegiances: {}, models: new Set() }
@@ -3823,6 +3895,33 @@ describe('a squad whose models are named for their loadouts', () => {
       { name: 'Power fist', count: 3 },
       { name: 'Reaper autocannon', count: 1 },
     ])
+  })
+
+  it('fields a model from a piece scoped to it where the list prints no model lines', () => {
+    const imported = importParsedRoster(
+      {
+        name: 'Iron Warriors',
+        faction: 'Chaos Space Marines',
+        detachment: null,
+        disposition: null,
+        limit: 2000,
+        units: [
+          {
+            name: 'Chaos Terminator Squad',
+            selections: [{ name: 'Paired accursed weapons', count: 1, model: 'Paired accursed weapons' }],
+            leading: null,
+            models: 5,
+            warlord: false,
+          },
+        ],
+      },
+      'newrecruit',
+      chaos,
+    )
+    const pick = imported.units[0]!
+    const built = buildUnit(pick.entryId, chaos.index, pick.models, pick.choices, { spreads: pick.spreads })!
+    expect(imported.unplaced).toEqual([])
+    expect(wargearOf(built.selection, chaos.index)).toContainEqual({ name: 'Paired accursed weapons', count: 1 })
   })
 })
 
@@ -4248,7 +4347,7 @@ it("doesn't count a group's unit as joining another of its own datasheet when it
     factions: [{ id: 'daemons', name: 'Chaos - Chaos Daemons', references: [] }],
     detachments: new Map(),
     vsRoster,
-    vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
   }
   const imported = importRosterFile(
     {
@@ -4345,7 +4444,7 @@ it("leaves a grouped unit unattached, and says so, where its list's loadout lets
     factions: [{ id: 'knights', name: 'Imperium - Grey Knights', references: [] }],
     detachments: new Map(),
     vsRoster,
-    vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
   }
   const imported = importRosterFile(
     {
@@ -4440,7 +4539,7 @@ describe('a group a list fields, judged together', () => {
       factions: [{ id: 'necrons', name: 'Xenos - Necrons', references: [] }],
       detachments: new Map(),
       vsRoster,
-      vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+      vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
     }
     const imported = importRosterFile(
       {
@@ -4778,6 +4877,302 @@ Tomb Blades (5) – 4 Particle beamers`,
 
     it('arms a squad with the wargear written after its name', () => {
       expect(wargear(unit('tomb-blades'))).toContain('4x Particle beamer')
+    })
+  })
+})
+
+describe("Praetorium's list text", () => {
+  const native = (units: string, header = 'No detachment') =>
+    `Native (200 Points)\n\nNecrons\n${header}\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${units}\n\nExported with Praetorium.gg vtest\n`
+
+  it('says which transport an embarked unit lost when its transport did not import', () => {
+    const imported = importRosterFile(
+      { file: native('Unknown Ark (100 Points)\n\nImmortals (100 Points)\n  • Embarked in: Unknown Ark\n  • 5 models') },
+      loaded,
+    )
+    expect(imported.units).toMatchObject([{ entryId: 'immortals' }])
+    expect(imported.units[0]).not.toHaveProperty('embarkedIn')
+    expect(imported.unplaced.find((row) => row.unit === 'Immortals')?.choices).toContainEqual({
+      name: 'Embarked in Unknown Ark',
+      reason: 'its transport did not import',
+    })
+  })
+
+  it('names the unit a joiner joined when that unit did not import', () => {
+    const imported = importRosterFile(
+      { file: native('Unknown Ark (100 Points)\n\nLokhust Lord (100 Points)\n  • Leading: Unknown Ark') },
+      loaded,
+    )
+    expect(imported.unplaced.find((row) => row.unit === 'Lokhust Lord')?.choices).toContainEqual({
+      name: 'Attached to Unknown Ark',
+      reason: 'the unit it joins did not import',
+    })
+  })
+
+  it('leaves out a borrowed Force Disposition the battle size does not allow, and says why', () => {
+    const imported = importRosterFile(
+      {
+        file: native(
+          'Immortals (100 Points)\n  • 5 models',
+          'Pantheon of Woe\nForce Disposition: Reconnaissance\nBorrowed detachment: Skyshroud Spearhead',
+        ),
+      },
+      loaded,
+    )
+    expect(imported).toMatchObject({ detachmentIds: ['pantheon'], borrowedDetachmentId: undefined, optionalRules: undefined })
+    expect(imported.unknown).toContainEqual({
+      name: 'Force Disposition borrowed from Skyshroud Spearhead',
+      reason: 'Only a King of the Colosseum roster may borrow another detachment’s Force Disposition.',
+    })
+  })
+
+  it('writes and reads back a borrowed detachment while the list keeps its own Force Disposition', () => {
+    const detachment = (name: string) => ({ faction: 'necrons', name, dp: 1, enhancements: [], enhancementIds: {} })
+    const kotc: LoadedCatalogue = {
+      ...loaded,
+      vsPoints: {
+        books: {},
+        factions: {},
+        units: {},
+        detachments: { pantheon: detachment('Pantheon of Woe'), skyshroud: detachment('Skyshroud Spearhead') },
+      },
+    }
+    const data = {
+      catalogueId: 'necrons',
+      detachmentIds: ['pantheon'],
+      disposition: 'disruption',
+      optionalRules: ['kotc-borrowed-disposition' as const],
+      borrowedDetachmentId: 'skyshroud',
+      limit: 600,
+      name: 'Borrowing',
+      units: [{ entryId: 'immortals', models: 5 }],
+    }
+    const { text } = pricedRosterExport(data, kotc, null)!.file
+    expect(text).toContain('\nForce Disposition: disruption\nBorrowed detachment: Skyshroud Spearhead\n')
+    expect(importRosterFile({ file: text }, kotc)).toMatchObject({
+      disposition: 'disruption',
+      borrowedDetachmentId: 'skyshroud',
+      optionalRules: ['kotc-borrowed-disposition'],
+    })
+  })
+
+  describe('with an allied book', () => {
+    const shelf = shelfOf(
+      {
+        selectionEntries: [{ id: 'ours', name: 'Ours', type: 'unit', costs: costOf(10) }],
+        catalogueLinks: [
+          { targetId: 'cat-1', importRootEntries: true },
+          { targetId: 'cat-2', importRootEntries: true },
+        ],
+      },
+      { selectionEntries: [{ id: 'own-agent', name: 'Agent', type: 'unit', costs: costOf(20) }] },
+      { selectionEntries: [{ id: 'allied-agent', name: 'Agent', type: 'unit', costs: costOf(30) }] },
+    )
+    const data = {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      disposition: null,
+      limit: 2000,
+      name: 'Two agents',
+      units: [{ entryId: 'allied-agent' }, { entryId: 'ours' }, { entryId: 'own-agent' }],
+    }
+
+    it('reads each allied unit from the book it names where two books share a datasheet name', () => {
+      const { text } = pricedRosterExport(data, shelf, null)!.file
+      expect(text).toContain('\n\nALLIED UNITS\n\nAgent (30 Points)\n  • Allied from: Book 2\n')
+      expect(importRosterFile({ file: text }, shelf).units.map((unit) => unit.entryId)).toEqual(['ours', 'own-agent', 'allied-agent'])
+    })
+
+    it('reads an allied joiner from its own book only, not from the book of the unit it joins', () => {
+      const { text } = pricedRosterExport(
+        { ...data, units: [{ entryId: 'ours' }, { entryId: 'allied-agent', attachedTo: 0 }] },
+        shelf,
+        null,
+      )!.file
+      expect(text).toMatch(/\n\nALLIED UNITS\n\nAgent \(30 Points\)\n  • \w+: Ours\n  • Allied from: Book 2\n/)
+      expect(importRosterFile({ file: text }, shelf).units).toMatchObject([{ entryId: 'ours' }, { entryId: 'allied-agent', attachedTo: 0 }])
+
+      const misfiled = importRosterFile({ file: text.replace('\nAgent (30 Points)\n', '\nOurs (10 Points)\n') }, shelf)
+      expect(misfiled.units.map((unit) => unit.entryId)).toEqual(['ours'])
+      expect(misfiled.unknown.map((unit) => unit.name)).toEqual(['Ours (entry 2)'])
+    })
+
+    it('reads a joiner from the main army under an allied host from its own book, not the host’s', () => {
+      const { text } = pricedRosterExport(
+        { ...data, units: [{ entryId: 'allied-agent' }, { entryId: 'own-agent', attachedTo: 0 }] },
+        shelf,
+        null,
+      )!.file
+      // Both units are named Agent, so each names the other by its place among them.
+      expect(text).toMatch(/\nOTHER DATASHEETS\n\nAgent \(20 Points\)\n  • \w+: Agent \(2\)\n/)
+      expect(text).toContain('\n\nALLIED UNITS\n\nAgent (30 Points)\n')
+      expect(importRosterFile({ file: text }, shelf).units).toMatchObject([
+        { entryId: 'own-agent', attachedTo: 1 },
+        { entryId: 'allied-agent' },
+      ])
+    })
+  })
+
+  it('writes two differently equipped copies of a progressively priced unit apart and reads each back', () => {
+    const tiered: LoadedCatalogue = {
+      ...loaded,
+      vsPoints: {
+        books: {},
+        factions: {},
+        units: {
+          'tomb-blades': {
+            faction: 'necrons',
+            tiers: [
+              { copies: { from: 1, to: 1 }, costs: [{ models: 3, points: 70 }] },
+              { copies: { from: 2 }, costs: [{ models: 3, points: 85 }] },
+            ],
+            wargear: [],
+          },
+        },
+        detachments: {},
+      },
+    }
+    const spreads = (blaster: number, beamer: number) => ({ 'model/weapon': { blaster, beamer } })
+    const units = [
+      { entryId: 'tomb-blades', models: 3, spreads: spreads(3, 0) },
+      { entryId: 'tomb-blades', models: 3, spreads: spreads(0, 3) },
+    ]
+    const data = { catalogueId: 'necrons', detachmentIds: [], disposition: null, limit: 2000, name: 'Tiers', units }
+    const { text } = pricedRosterExport(data, tiered, null)!.file
+    expect(text).toContain('Tomb Blades (70 Points)\n  • 3x Tomb Blade\n     ◦ 3x Twin gauss blaster\n')
+    expect(text).toContain('Tomb Blades (85 Points)\n  • 3x Tomb Blade\n     ◦ 3x Particle beamer\n')
+    expect(importRosterFile({ file: text }, tiered).units).toMatchObject(units)
+  })
+})
+
+describe('a sealed list copied as readable text', () => {
+  type SealedList = {
+    catalogueId: string
+    detachmentIds: string[]
+    disposition: string | null
+    optionalRules?: 'kotc-borrowed-disposition'[]
+    borrowedDetachmentId?: string
+    limit: number
+    name: string
+    units: RosterPick[]
+  }
+  /** A list sealed as an event seals one (`frozenRoster`): priced as an export, frozen, and read back through the stored command's schema. */
+  const sealedFrom = (list: SealedList, shelf: LoadedCatalogue) => {
+    const saved = { ...list, id: 'list', picks: list.units, waivedRules: [] }
+    const price = calculateRosterExportPrice(saved, shelf, null)!
+    return parseRosterSnapshot(JSON.stringify(rosterSnapshot(saved, price, [], sealedTextFacts(saved, price, shelf))))
+  }
+  // The reference data names no Force Disposition, so the copy names each by its ID, as an export without rules does.
+  const copyOf = (roster: Roster, army: string) => sealedRosterText(roster, army, () => undefined, 'test')
+
+  it('reads back into the picks the list was sealed with: loadouts, joins and transports', () => {
+    const list: SealedList = {
+      catalogueId: 'necrons',
+      detachmentIds: ['pantheon', 'skyshroud'],
+      disposition: 'disruption',
+      limit: 2000,
+      name: 'Sealed',
+      units: [
+        { entryId: 'lord', choices: { enhancements: 'relic' }, attachedTo: 1 },
+        { entryId: 'immortals', models: 6 },
+        { entryId: 'tomb-blades', models: 4 },
+        { entryId: 'battle-tank' },
+        { entryId: 'immortals', models: 5, embarkedIn: 3 },
+      ],
+    }
+    const copied = importRosterFile({ file: copyOf(sealedFrom(list, loaded), 'Necrons') }, loaded)
+    expect(copied).toMatchObject({ format: 'praetorium', detachmentIds: ['pantheon', 'skyshroud'], disposition: 'disruption', unknown: [] })
+    // The copy reads back as the list's own readable export does.
+    expect(copied.units).toEqual(importRosterFile({ file: pricedRosterExport(list, loaded, null)!.file.text }, loaded).units)
+    const squad = copied.units.findIndex((unit) => unit.entryId === 'immortals' && unit.models === 6)
+    const tank = copied.units.findIndex((unit) => unit.entryId === 'battle-tank')
+    expect(copied.units).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ entryId: 'lord', choices: { enhancements: 'relic' }, attachedTo: squad }),
+        expect.objectContaining({ entryId: 'immortals', models: 5, embarkedIn: tank }),
+        expect.objectContaining({ entryId: 'tomb-blades', models: 4, spreads: { 'model/weapon': { blaster: 4, beamer: 0 } } }),
+      ]),
+    )
+  })
+
+  it('keeps the Detachment a valid borrow takes its Force Disposition from', () => {
+    const detachment = (name: string) => ({ faction: 'necrons', name, dp: 1, enhancements: [], enhancementIds: {} })
+    const kotc: LoadedCatalogue = {
+      ...loaded,
+      vsPoints: {
+        books: {},
+        factions: {},
+        units: {},
+        detachments: { pantheon: detachment('Pantheon of Woe'), skyshroud: detachment('Skyshroud Spearhead') },
+      },
+    }
+    const sealed = sealedFrom(
+      {
+        catalogueId: 'necrons',
+        detachmentIds: ['pantheon'],
+        disposition: 'disruption',
+        optionalRules: ['kotc-borrowed-disposition'],
+        borrowedDetachmentId: 'skyshroud',
+        limit: 600,
+        name: 'Borrowing',
+        units: [{ entryId: 'immortals', models: 5 }],
+      },
+      kotc,
+    )
+    expect(sealed.built?.borrowedDetachment).toBe('Skyshroud Spearhead')
+    expect(importRosterFile({ file: copyOf(sealed, 'Necrons') }, kotc)).toMatchObject({
+      disposition: 'disruption',
+      borrowedDetachmentId: 'skyshroud',
+      optionalRules: ['kotc-borrowed-disposition'],
+    })
+  })
+
+  describe('with an allied book', () => {
+    const shelf = shelfOf(
+      {
+        selectionEntries: [{ id: 'ours', name: 'Ours', type: 'unit', costs: costOf(10) }],
+        catalogueLinks: [
+          { targetId: 'cat-1', importRootEntries: true },
+          { targetId: 'cat-2', importRootEntries: true },
+        ],
+      },
+      { selectionEntries: [{ id: 'own-agent', name: 'Agent', type: 'unit', costs: costOf(20) }] },
+      { selectionEntries: [{ id: 'allied-agent', name: 'Agent', type: 'unit', costs: costOf(30) }] },
+    )
+    const sealed = sealedFrom(
+      {
+        catalogueId: 'cat',
+        detachmentIds: [],
+        disposition: null,
+        limit: 2000,
+        name: 'Two agents',
+        units: [{ entryId: 'allied-agent' }, { entryId: 'ours' }, { entryId: 'own-agent' }],
+      },
+      shelf,
+    )
+    const copiedIds = (roster: Roster) =>
+      importRosterFile({ file: copyOf(roster, 'Test catalogue') }, shelf).units.map((unit) => unit.entryId)
+
+    it('reads each unit back from the book it was sealed from, which the current rules leave alone', () => {
+      expect(copyOf(sealed, 'Test catalogue')).toContain('\n\nALLIED UNITS\n\nAgent (30 Points)\n  • Allied from: Book 2\n')
+      expect(copiedIds(sealed)).toEqual(['ours', 'own-agent', 'allied-agent'])
+    })
+
+    it('keeps the book a unit was sealed from where the current rules lend it from none', () => {
+      // The rules now print the borrowed Agent in the army's own book.
+      const moved = shelfOf(
+        {
+          selectionEntries: [
+            { id: 'ours', name: 'Ours', type: 'unit', costs: costOf(10) },
+            { id: 'allied-agent', name: 'Agent', type: 'unit', costs: costOf(30) },
+          ],
+          catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }],
+        },
+        { selectionEntries: [{ id: 'own-agent', name: 'Agent', type: 'unit', costs: costOf(20) }] },
+      )
+      expect(copyOf(withAlliedBooks(sealed, moved), 'Test catalogue')).toContain(
+        '\n\nALLIED UNITS\n\nAgent (30 Points)\n  • Allied from: Book 2\n',
+      )
     })
   })
 })

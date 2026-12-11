@@ -187,6 +187,11 @@ describe('the Detachments a book offers under VS Data', () => {
       current,
       null,
     )!
+    const both = calculateRosterPrice(
+      { ...list, catalogueId: 'cat-1', detachmentIds: ['tide'], borrowedDetachmentId: 'tide' },
+      current,
+      null,
+    )!
     const refusals = (price: typeof held) =>
       [price.detachmentError, ...price.errors.map((error) => error.message)].filter((message) => message?.includes('take'))
     expect([
@@ -194,12 +199,14 @@ describe('the Detachments a book offers under VS Data', () => {
       refusals(held),
       refusals(borrowed),
       refusals(unplaced),
+      refusals(both),
       earlier.detachments.map((detachment) => detachment.id),
     ]).toEqual([
       [],
       ['takes no Detachment'],
       ['takes no Detachment'],
       ['This roster has a detachment, which this army cannot take.'],
+      ['This roster has detachments, which this army cannot take.'],
       ['storm'],
     ])
   })

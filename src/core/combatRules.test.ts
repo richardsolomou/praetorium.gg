@@ -403,6 +403,13 @@ describe('combat rule effects', () => {
     const shield = { role: 'defender' as const, phases: ['ranged' as const], unitStat: { kind: 'wounds' as const, set: 4 }, wounds: 1 }
     expect(combatRuleDefences(target, [{ name: 'Shield', effects: [shield] }], 'ranged').groups[0]!.wounds).toBe(5)
   })
+  it('sets a model’s Save even when it is worse, before improving it', () => {
+    const target = { groups: [{ models: 1, toughness: 4, save: 3, invulnerable: null, wounds: 3 }], feelNoPain: null }
+    const set = { role: 'defender' as const, phases: ['ranged' as const], save: 5 }
+    const improve = { role: 'defender' as const, phases: ['ranged' as const], improveSave: { by: 1, best: 3 } }
+    expect(combatRuleDefences(target, [{ name: 'Augmentations', effects: [set] }], 'ranged').groups[0]!.save).toBe(5)
+    expect(combatRuleDefences(target, [{ name: 'Augmentations', effects: [set, improve] }], 'ranged').groups[0]!.save).toBe(4)
+  })
   it('re-rolls the saving throws a rule lets the defender re-roll', () => {
     const target = { groups: [{ models: 1, toughness: 6, save: 3, invulnerable: null, wounds: 3 }], feelNoPain: null }
     const ward = { role: 'defender' as const, phases: ['ranged' as const], saveReroll: 'ones' as const }
@@ -864,6 +871,19 @@ describe('combat rule effects', () => {
         'ranged',
       ).hitModifier,
     ).toBe(2))
+  const coverRule = (name: string, ability?: string) => ({
+    name,
+    effects: [{ role: 'defender' as const, phases: ['ranged' as const], options: { cover: true }, ...(ability ? { ability } : {}) }],
+  })
+  it.each([
+    ['the Stealth ability', coverRule('Stealth'), true],
+    ['a rule that gives Stealth', coverRule('Shrouded', 'Stealth'), true],
+    ['any other cover', coverRule('Smoke'), undefined],
+  ])('marks cover from %s as Stealth, which [Ignores Cover] leaves in place', (_, defence, stealth) => {
+    const options = combatRuleOptions([defence], 'defender', 'ranged')
+    expect(options.cover).toBe(true)
+    expect(options.stealth).toBe(stealth)
+  })
   describe('single-die re-rolls limited to some targets', () => {
     const optics = [
       {

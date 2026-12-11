@@ -10,7 +10,7 @@ import type * as Server from '../../server/functions'
 import * as server from '../../server/functions'
 import { battleWorkspace } from '../../server/functions/offline'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
-import type { LocalState } from '../../contracts/localState'
+import { holdsBattleWork, type LocalState } from '../../contracts/localState'
 import { commandSchema } from '../../core/commands'
 import { createBattleSchema, rosterContentSchema, submitSchema } from '../../contracts/schemas'
 import { appendLocalCommand, resolveLocalDraw, localBattleState } from '../../core/offlineBattle'
@@ -145,17 +145,32 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   const engine = localEngine()
   const owner = localOwner()
   const resource = `battle:${args.data.token}`
-  // Commands this battle saved on the device go first, or this one overtakes them.
-  if (engine && navigator.onLine && (await hasSyncableChanges(resource))) await attemptLocalSync()
+  // A command that does not parse fields no list here, and the service refuses it.
+  const sent = submitSchema.safeParse(args.data).data?.command
+  const fieldedId =
+    sent?.kind === 'attach-saved-roster' ? sent.rosterId : sent?.kind === 'attach-roster' && sent.roster.built ? sent.roster.id : undefined
+  // An edit to the list this command fields that is still on the device, so the service holds the copy before it.
+  const fieldedList = engine && fieldedId ? `roster:${fieldedId}` : null
+  // Commands this battle saved on the device go first, or this one overtakes them, and so does that edit.
+  if (engine && navigator.onLine && ((await hasSyncableChanges(resource)) || (fieldedList && (await hasSyncableChanges(fieldedList)))))
+    await attemptLocalSync()
   if (!engine || !owner) return server.submit(args)
   // Without its rules the device cannot record a command, but the saved history still follows the service's so play
   // can continue offline once they download.
   const playable = hasLocalConstruction()
+  // An edit that did not sync keeps the command on the device, which fields its own copy and syncs it after the edit.
+  // One the service turned back waits for the player's review, so neither copy is the list they mean to bring yet.
+  // One read of the queue, so an edit a running sync lands between two reads is never taken for a turned-back one.
+  const queue = fieldedList ? await engine.storage.read() : undefined
+  const edited = Boolean(queue?.operations.some((operation) => operation.resource === fieldedList))
+  if (queue && fieldedList && edited && !hasSyncableWork(queue, fieldedList))
+    throw new OfflineRefusal('Review this roster’s sync conflict before bringing it to a battle.')
+  if (edited && !playable) throw new OfflineRefusal('Your latest changes to this roster have not synced yet. Try again once they have.')
   // A service that never answers is treated like no connection, so the command is saved and synced later. If
   // it had landed after all, its expected sequence turns the replay into a conflict to review, never a second copy.
   let unreachable: unknown
   const answer =
-    !playable || (navigator.onLine && !(await hasSyncableChanges(resource)))
+    !playable || (navigator.onLine && !edited && !(await hasSyncableChanges(resource)))
       ? await server.submit({ ...args, data: { ...args.data, workspace: true } }).catch((error: unknown) => {
           if (!playable || !isFetchNetworkFailure(error)) throw error
           unreachable = error
@@ -512,6 +527,28 @@ export async function createSealedEventBattle(
     owner: owner.id,
   })
   return { token: identifiers.battleToken }
+}
+
+/** When the service last found a feed's period too large to count, by account, feed and period. */
+const uncounted = new Map<string, number>()
+const UNCOUNTED_MS = 60_000
+
+/**
+ * Counts come only from the service, which knows nothing this device has not synced, so with battle work still waiting
+ * the answer is null and the bar shows no numbers rather than refuse a value the device's own battles would find.
+ * Whether a feed is too large to count depends on its period alone, so once it is, other filters in that period skip
+ * the walk for a minute.
+ */
+export async function battleFeedCounts(args: Parameters<typeof server.battleFeedCounts>[0]): ReturnType<typeof server.battleFeedCounts> {
+  if (holdsBattleWork(await localEngine()?.storage.read())) return null
+  const { period, from, to } = args.data.filter ?? {}
+  const walk = JSON.stringify([localOwner()?.id ?? null, args.data.feed, period ?? null, from ?? null, to ?? null])
+  if (Date.now() - (uncounted.get(walk) ?? -Infinity) < UNCOUNTED_MS) return null
+  const counts = await server.battleFeedCounts(args)
+  for (const [key, at] of uncounted) if (Date.now() - at >= UNCOUNTED_MS) uncounted.delete(key)
+  if (counts) uncounted.delete(walk)
+  else uncounted.set(walk, Date.now())
+  return counts
 }
 
 export async function myBattles(args: Parameters<typeof server.myBattles>[0]): ReturnType<typeof server.myBattles> {

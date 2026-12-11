@@ -28,41 +28,56 @@ import { claimInput, GUEST_PATH, type GuestDraft, guestRosterSummary, readGuestD
 import { useGuestRosterRow } from './GuestRoster'
 import { useNewRoster } from './newRoster'
 import { DEFAULT_ROSTER_ROWS, setRosterCookie, useRosterCookieChoice } from './rosterCookie'
-import { ROSTER_GROUPING_COOKIE, ROSTER_NOTICES_COOKIE, ROSTER_ROWS_COOKIE, ROSTER_SORT_COOKIE } from '../../../contracts/rosterCookies'
+import {
+  NO_ROSTER_NOTICES,
+  ROSTER_GROUPING_COOKIE,
+  ROSTER_NOTICES_COOKIE,
+  ROSTER_ROWS_COOKIE,
+  ROSTER_SORT_COOKIE,
+  type RosterNotices,
+  rosterNoticesCookie,
+} from '../../../contracts/rosterCookies'
 import type { MissionReference } from './rosterStart'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { RosterExportDialog } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
+import { RosterUpdatesNotice } from './RosterUpdatesNotice'
 import { RosterImport } from './RosterImport'
 import { RosterSetupDialog, type RosterSetup } from './RosterSetupDialog'
 import { rosterSetupOf } from './rosterDraft'
 import {
+  NO_MATCHES_BESIDE_FILTERS,
   RosterGroupMenu,
   RosterSortMenu,
   ROSTER_ASSESSMENT_DIMENSIONS,
   rosterDetachmentDimension,
   rosterFactionDimension,
 } from './RosterFilters'
-import { FilterBar, type FilterDimension } from '../../components/FilterBar'
+import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { ungrouped } from '../../components/SearchableSelect'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { useHydrated } from '../../useClientValue'
 import { facetActive, facetMatches, facetText, periodBounds, withinPeriod, type Facet } from '../../../core/listFilter'
-import { matchesRosterAssessment, rosterAssessmentFilterActive, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
+import {
+  matchesRosterAssessment,
+  rosterAssessmentFilterActive,
+  rosterAssessmentValues,
+  ROSTER_SEARCH_MAX_LENGTH,
+} from '../../../core/rosterDiscovery'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { VISIBILITY_NAME } from './visibility'
 import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
 import { countBy, toggled } from '../../../core/collections'
-import { sameTagName, tagKey } from '../../../core/rosterTags'
+import { tagKey } from '../../../core/rosterTags'
 import { matchesSearch } from '../../text'
 import { RosterRow, rosterMenus } from './RosterRow'
 import { RosterLoanDialog } from './RosterLoanDialog'
 import { SavedRosterGradesDialog } from './RosterGradesDialog'
 import { useNewBattle } from '../battles/NewBattle'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
-import { rosterTitle } from './RosterSummary'
+import { ROSTER_CARD_STILL, rosterCardStyle, rosterTitle } from './RosterSummary'
 import { RosterSelectionToolbar } from './RosterSelectionToolbar'
 import { type SavedRoster, useRosterActions } from './rosterLibrary'
 import { keepRosterGrouping, keepRosterSort, keptRosterGrouping, keptRosterSort } from './rosterSort'
@@ -81,6 +96,7 @@ import {
   savedRosterSummariesQuery,
   type QueryData,
 } from '../../queries'
+import { useListFactions } from '../../listFactions'
 import { LentRosterList } from './LentRosters'
 import { RosterViews } from './RosterViews'
 import { useDispositionNames } from '../battle/setup/chrome'
@@ -94,6 +110,8 @@ import { Problem } from '../../components/Problem'
 import { countLabel } from '../../text'
 import { useLoadNear } from '../../components/LoadMore'
 import { LIBRARY_FACETS, type RosterLibrarySearch, UNTAGGED } from './rosterSearch'
+import { libraryCounts, type LibraryCounts } from './libraryCounts'
+import { tallyOf } from '../../../core/facetCounts'
 
 const UPDATE_GROUPS = ungrouped([
   { label: 'Older rules', value: 'older' },
@@ -130,7 +148,7 @@ export function RosterLibraryPage({
   search: address,
   sort,
   grouping = 'none',
-  notices = false,
+  notices = NO_ROSTER_NOTICES,
   rows = DEFAULT_ROSTER_ROWS,
   starting,
   reference,
@@ -140,8 +158,8 @@ export function RosterLibraryPage({
   search: RosterLibrarySearch
   sort: RosterSort
   grouping?: RosterGrouping
-  /** Whether the library last had a data update notice, so its line is kept while the counts load. */
-  notices?: boolean
+  /** Which notices the library last showed, so their space is held while the counts load. */
+  notices?: RosterNotices
   /** How many rows the unfiltered library last showed, so its skeleton holds the list's height. */
   rows?: number
   starting?: boolean
@@ -166,6 +184,10 @@ export function RosterLibraryPage({
   const account = useAccountPrompt()
   const saved = me ? ((hydrated ? savedResult.data : undefined) ?? []) : guest ? [guestRosterSummary(guest)] : []
   const available = hydrated ? availableResult.data : undefined
+  const listFactions = useListFactions(
+    available,
+    saved.map((roster) => roster.catalogueId),
+  )
   const navigate = useNavigate()
   const { favourites } = useFavouriteFactions(Boolean(me))
   const tagOwner = me?.id
@@ -224,8 +246,15 @@ export function RosterLibraryPage({
     return [entry.plays ? 'played' : 'unplayed']
   }
   const olderRules = (roster: SavedRoster) => Boolean(currentRulesFor(roster.catalogueId, available?.factions ?? []))
-  const factionOf = (roster: SavedRoster) => available?.factions.find((faction) => faction.id === roster.catalogueId)
+  const factionOf = (roster: SavedRoster) => listFactions.factionOf(roster.catalogueId)
   const bounds = periodBounds(periodSearch(search), now)
+  const searched = (roster: SavedRoster) => {
+    const faction = factionOf(roster)
+    return (
+      withinPeriod(roster.updatedAt, bounds) &&
+      (!search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q))
+    )
+  }
   const candidates = sortRosters(
     saved.filter((roster) => {
       const faction = factionOf(roster)
@@ -239,8 +268,7 @@ export function RosterLibraryPage({
         facetMatches(facets.updates, [...(olderRules(roster) ? ['older'] : []), ...(changedIds.has(roster.id) ? ['changed'] : [])]) &&
         facetMatches(facets.state, [...(roster.locked ? ['locked'] : []), ...(roster.baseRosterId ? ['variant'] : [])]) &&
         facetMatches(facets.played, playedFacts(roster)) &&
-        withinPeriod(roster.updatedAt, bounds) &&
-        (!search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q))
+        searched(roster)
       )
     }),
     selectedSort,
@@ -262,7 +290,7 @@ export function RosterLibraryPage({
   )
   const libraryPending =
     (me ? !hydrated || savedResult.isPending || tagActions.pending : Boolean(device?.pending)) ||
-    (needsFactions && (!hydrated || availableResult.isPending)) ||
+    (needsFactions && (!hydrated || availableResult.isPending || saved.some((roster) => listFactions.pending(roster.catalogueId)))) ||
     (needsChanged && changedResult.isPending) ||
     (needsPlays && playsResult.isPending) ||
     (needsAssessment && (guest ? guestRow.pending : assessed.results.some((result) => result.isPending)))
@@ -278,15 +306,6 @@ export function RosterLibraryPage({
   /** What the counts count: every list while nothing narrows them, or every list a search or filter matched, archived or not. */
   const counted = filtering ? shown : saved.filter((roster) => !roster.archived)
   const listCount = new Set(counted.map((roster) => roster.baseRosterId ?? roster.id)).size
-  /** The unarchived lists a tag chip opens, each counted once with its variants, whatever the other filters. */
-  const tagScopeCount = (scope: TagScope) => {
-    const within = (roster: SavedRoster) => {
-      const names = tagActions.namesOf(roster)
-      if (scope.kind === 'all') return true
-      return scope.kind === 'untagged' ? !names.length : names.some((name) => sameTagName(name, scope.name))
-    }
-    return new Set(saved.filter((roster) => !roster.archived && within(roster)).map((roster) => roster.baseRosterId ?? roster.id)).size
-  }
   const tagFacet = facets.tag
   const openTag = tagFacet?.in.length === 1 && !tagFacet.out.length && !tagFacet.all ? tagFacet.in[0] : undefined
   // A chip is open only for the one tag, or Untagged, the address names; a link naming several opens none.
@@ -350,15 +369,61 @@ export function RosterLibraryPage({
         ],
       ])
     : pages.byId
+  // What each filter choice and tag chip would show, over every list the search and period keep, archived ones too. A
+  // fact still loading leaves its counts unknown rather than nought, and none are counted until the library is in.
+  const countsReady = (me ? hydrated && savedResult.isSuccess && !tagActions.pending : !device?.pending) && Boolean(!search.q || available)
+  const assessmentFacts = (roster: SavedRoster) => {
+    const entry = guest
+      ? guestRow.pending || guestRow.failed
+        ? undefined
+        : guestRow
+      : (assessed.byId.get(roster.id) ?? pages.byId.get(roster.id))
+    return entry ? rosterAssessmentValues({ points: entry.points ?? null, problem: entry.problem ?? null }) : undefined
+  }
+  const counts = countsReady
+    ? libraryCounts(
+        saved.filter(searched).map((roster) => {
+          const faction = factionOf(roster)
+          const assessment = assessmentFacts(roster)
+          return {
+            id: roster.id,
+            baseRosterId: roster.baseRosterId,
+            facts: {
+              tag: tagActions.filterValuesOf(roster),
+              limit: [String(roster.limit)],
+              faction: available ? (faction ? [faction.slug] : []) : undefined,
+              detachment: roster.detachmentIds,
+              visibility: [roster.visibility],
+              disposition: roster.disposition ? [roster.disposition] : [],
+              legality: assessment?.legality,
+              points: assessment?.points,
+              updates:
+                available && (!me || changedResult.isSuccess)
+                  ? [...(olderRules(roster) ? ['older'] : []), ...(changedIds.has(roster.id) ? ['changed'] : [])]
+                  : undefined,
+              state: [...(roster.locked ? ['locked'] : []), ...(roster.baseRosterId ? ['variant'] : [])],
+              played: !me || playsResult.isSuccess ? playedFacts(roster) : undefined,
+            },
+          }
+        }),
+        facets,
+      )
+    : undefined
+  const tagCount = (scope: TagScope) => {
+    if (scope.kind === 'all') return counts?.tags.all
+    const byTag = counts?.tags.byTag
+    return byTag && tallyOf(byTag, scope.kind === 'untagged' ? UNTAGGED : tagKey(scope.name))
+  }
   const changedLists = changedIds.size
   const olderLists = available ? saved.filter(olderRules).length : 0
   const olderNotice = Boolean(olderLists) && !facetUses(facets.updates, 'older')
-  const changedNotice = Boolean(changedLists) && !facetUses(facets.updates, 'changed')
-  // The changed count loads after the rows, so a notice arriving then would push them down unless its line is kept.
+  // The changed count loads after the rows, so a notice arriving then would push them down unless its space is held.
   const noticesKnown = Boolean(available) && !(me && changedResult.isPending)
-  const keepNoticeLine = notices && !noticesKnown && !libraryError
+  const keepNoticeLine = notices.older && !available && !libraryError
+  const holdChangedNotice = Boolean(me) && notices.changed && !noticesKnown && !libraryError
   useEffect(() => {
-    if (noticesKnown) setRosterCookie(ROSTER_NOTICES_COOKIE, olderLists || changedLists ? '1' : null)
+    if (noticesKnown)
+      setRosterCookie(ROSTER_NOTICES_COOKIE, rosterNoticesCookie({ older: Boolean(olderLists), changed: Boolean(changedLists) }))
   }, [noticesKnown, olderLists, changedLists])
   // A filtered address shows a different count, so only the plain library teaches the skeleton its size.
   const unfiltered = Object.values(search).every((value) => value === undefined)
@@ -472,15 +537,15 @@ export function RosterLibraryPage({
         key={roster.id}
         roster={roster}
         layout={layout}
-        faction={available?.factions.find((entry) => entry.id === roster.catalogueId)}
+        faction={factionOf(roster)}
         points={pageById.get(roster.id)?.points}
         label={pageById.get(roster.id)?.label}
         dispositionName={nameDisposition(roster.disposition)?.name}
-        factionLoading={availableResult.isPending}
+        factionLoading={availableResult.isPending || listFactions.pending(roster.catalogueId)}
         pointsLoading={guest ? guestRow.pending : pages.pending(index)}
         problem={pageById.get(roster.id)?.problem ?? null}
         differences={pageById.get(roster.id)?.differences}
-        updates={{ olderRules: olderRules(roster), changes: pageById.get(roster.id)?.changes ?? 0 }}
+        updates={{ olderRules: olderRules(roster) }}
         showVisibility={roster.visibility !== head.roster.visibility}
         actions={actions}
         onEdit={() => setEditing({ rosterId: roster.id, draft: rosterSetupOf(roster) })}
@@ -505,14 +570,20 @@ export function RosterLibraryPage({
       <div
         key={head.roster.id}
         data-roster-group={head.roster.id}
-        className={cn(detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment')}
+        className={cn(
+          'relative overflow-hidden',
+          // Its rows light up under the pointer one at a time, so the card around them stays still.
+          ROSTER_CARD_STILL,
+          detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment',
+        )}
+        style={rosterCardStyle(factionOf(head.roster))}
       >
         {row(head, 'base')}
         {/*
          * Its variants sit under the base as a leader sits under its squad in the editor, the line dropping from the middle
          * of the base's faction mark: the row's and link's padding and half the mark, less half the line.
          */}
-        <div className={cn(NESTED_ROWS, 'ml-[calc(1.375rem-0.5px)] sm:ml-[calc(1.625rem-0.5px)]')}>
+        <div className={cn(NESTED_ROWS, 'pb-1 ml-[calc(1.375rem-0.5px)] sm:ml-[calc(1.625rem-0.5px)]')}>
           {numbered.map((variant) => row(variant, 'variant'))}
         </div>
         {detachingFrom === head.roster.id ? (
@@ -579,12 +650,19 @@ export function RosterLibraryPage({
             </Link>
           </div>
         )}
+        {holdChangedNotice ? (
+          <Skeleton className="h-13 rounded-lg max-sm:h-26.5" aria-hidden />
+        ) : me && noticesKnown ? (
+          <RosterUpdatesNotice ids={[...changedIds]} linked={!facets.updates?.in.includes('changed')} />
+        ) : null}
         {importError ? <Problem>{importError}</Problem> : null}
         <RosterLibraryFilters
           search={search}
           facets={facets}
+          counts={counts?.filters}
           rosters={saved}
           factions={available?.factions ?? []}
+          factionOf={factionOf}
           favourites={favourites}
           onChange={(next) => void navigate({ to: '/rosters', search: next, replace: true, resetScroll: false })}
           sort={
@@ -632,18 +710,11 @@ export function RosterLibraryPage({
               </Button>
             ) : null}
           </div>
-          {olderNotice || changedNotice ? (
+          {olderNotice ? (
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-discarded">
-              {olderNotice ? (
-                <Link to="/rosters" search={{ updates: 'older' }} className="hover:text-bone">
-                  {olderLists} {olderLists === 1 ? 'roster uses' : 'rosters use'} older rules
-                </Link>
-              ) : null}
-              {changedNotice ? (
-                <Link to="/rosters" search={{ updates: 'changed' }} className="hover:text-bone">
-                  {countLabel(changedLists, 'roster')} changed by a data update
-                </Link>
-              ) : null}
+              <Link to="/rosters" search={{ updates: 'older' }} className="hover:text-bone">
+                {olderLists} {olderLists === 1 ? 'roster uses' : 'rosters use'} older rules
+              </Link>
             </div>
           ) : keepNoticeLine ? (
             <div aria-hidden className="mt-2 text-xs font-semibold">
@@ -675,7 +746,7 @@ export function RosterLibraryPage({
               <TagStrip
                 names={tagActions.names}
                 open={tagScope}
-                count={tagScopeCount}
+                count={tagCount}
                 onNew={() => setNamingTag(true)}
                 onManage={() => setManagingTags(true)}
               />
@@ -697,7 +768,7 @@ export function RosterLibraryPage({
                   }
                 />
               ) : libraryPending ? (
-                <div className="divide-y divide-edge border-y border-edge">
+                <div className="grid gap-2">
                   <output className="sr-only">Loading your rosters…</output>
                   <RosterLibrarySkeleton rows={unfiltered ? rows : DEFAULT_ROSTER_ROWS} />
                 </div>
@@ -720,7 +791,7 @@ export function RosterLibraryPage({
                             </CollapsibleTrigger>
                           </h3>
                           <CollapsibleContent>
-                            <rosterMenus.List render={<div className="divide-y divide-edge border-y border-edge" />}>
+                            <rosterMenus.List render={<div className="grid gap-2" />}>
                               {groups.filter((card) => runOf.get(card.head.roster) === group.key).map(renderCard)}
                             </rosterMenus.List>
                           </CollapsibleContent>
@@ -728,9 +799,7 @@ export function RosterLibraryPage({
                       ))}
                     </div>
                   ) : (
-                    <rosterMenus.List render={<div className="divide-y divide-edge border-y border-edge" />}>
-                      {groups.map(renderCard)}
-                    </rosterMenus.List>
+                    <rosterMenus.List render={<div className="grid gap-2" />}>{groups.map(renderCard)}</rosterMenus.List>
                   )}
                   {pricingFailed ? (
                     <Button
@@ -800,9 +869,7 @@ export function RosterLibraryPage({
               <span className="readout font-sans text-sm font-semibold text-faint">{archived.length}</span>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <rosterMenus.List render={<div className="mt-2 divide-y divide-edge border-y border-edge" />}>
-                {archivedGroups.map(renderCard)}
-              </rosterMenus.List>
+              <rosterMenus.List render={<div className="mt-2 grid gap-2" />}>{archivedGroups.map(renderCard)}</rosterMenus.List>
             </CollapsibleContent>
           </Collapsible>
         ) : null}
@@ -919,14 +986,7 @@ export function RosterLibraryPage({
         <RosterShareDialog
           open
           onClose={() => setSharingId(null)}
-          {...libraryShare(
-            sharing,
-            rosterTitle(
-              sharing,
-              available?.factions.find((entry) => entry.id === sharing.catalogueId),
-              pageById.get(sharing.id)?.label,
-            ),
-          )}
+          {...libraryShare(sharing, rosterTitle(sharing, factionOf(sharing), pageById.get(sharing.id)?.label))}
         />
       ) : null}
       {lendingId ? <RosterLoanDialog rosterId={lendingId} open onClose={() => setLendingId(null)} /> : null}
@@ -967,7 +1027,12 @@ function MoreRosters({ loading, onLoad }: { loading: boolean; onLoad: () => void
 /** Rows the height of a loaded roster's, enough to reach past most desktop screens so the rows arriving do not push the footer away. */
 function RosterLibrarySkeleton({ rows }: { rows: number }) {
   return Array.from({ length: rows }, (_, index) => (
-    <div key={index} className="flex min-h-[5.25rem] items-center gap-3 px-2 py-3" aria-hidden>
+    <div
+      key={index}
+      className={`flex min-h-[5.25rem] items-center gap-3 px-2 py-3 ${ROSTER_CARD_STILL}`}
+      style={rosterCardStyle()}
+      aria-hidden
+    >
       <Skeleton className="size-9" />
       <div className="min-w-0 flex-1 space-y-2">
         <Skeleton className="h-4 w-1/3" />
@@ -986,16 +1051,22 @@ function RosterLibrarySkeleton({ rows }: { rows: number }) {
 function RosterLibraryFilters({
   search,
   facets,
+  counts,
   rosters,
   factions,
+  factionOf,
   favourites,
   onChange,
   sort,
 }: {
   search: RosterLibrarySearch
   facets: Partial<Record<(typeof LIBRARY_FACETS)[number], Facet>>
+  /** What each choice would leave beside the other filters, or nothing while the library is loading. */
+  counts: LibraryCounts['filters'] | undefined
   rosters: readonly SavedRoster[]
   factions: readonly FilterableFaction[]
+  /** The faction each list is filed under, which a list on a book the index leaves out reads from the server. */
+  factionOf: (roster: SavedRoster) => FilterableFaction | undefined
   favourites: ReadonlySet<string>
   onChange: (next: RosterLibrarySearch) => void
   sort: ReactNode
@@ -1003,28 +1074,26 @@ function RosterLibraryFilters({
   // Read only in the browser, like the page's lists, so a chosen disposition is named the same way the server drew it.
   const { data: loaded } = useQuery(gameReferencesQuery())
   const references = useHydrated() ? loaded : undefined
-  const tally = <T,>(values: T[]) => countBy(values, (value) => value)
-  const countOf = (counts: ReadonlyMap<unknown, number>, value: unknown) => String(counts.get(value) ?? 0)
-  // Everything here is in the browser already, so the choices are what the library holds and each can say how many.
-  const perSize = tally(rosters.map((roster) => roster.limit))
-  const perSharing = tally(rosters.map((roster) => roster.visibility))
-  const perDisposition = tally(rosters.flatMap((roster) => roster.disposition ?? []))
+  // The choices are what the library holds, and each says how many lists it would leave beside the other filters.
+  const held = new Set(rosters.flatMap((roster) => roster.disposition ?? []))
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(rosters, factions, favourites),
+    rosterFactionDimension(
+      rosters.map((roster) => ({ catalogueId: factionOf(roster)?.id ?? roster.catalogueId })),
+      factions,
+      favourites,
+    ),
     rosterDetachmentDimension(rosters, factions),
     {
       key: 'limit',
       label: 'Battle size',
       pinned: true,
-      groups: ungrouped(
-        GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit), detail: countOf(perSize, size.limit) })),
-      ),
+      groups: ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) }))),
     },
     {
       key: 'visibility',
       label: 'Sharing',
       pinned: true,
-      groups: ungrouped(ROSTER_VISIBILITIES.map((value) => ({ label: VISIBILITY_NAME[value], value, detail: countOf(perSharing, value) }))),
+      groups: ungrouped(ROSTER_VISIBILITIES.map((value) => ({ label: VISIBILITY_NAME[value], value }))),
     },
     { key: 'updates', label: 'Rules and data', groups: UPDATE_GROUPS, pinned: true },
     {
@@ -1032,14 +1101,14 @@ function RosterLibraryFilters({
       label: 'Disposition',
       groups: ungrouped(
         (references?.dispositions ?? [])
-          .filter((disposition) => perDisposition.has(disposition.id))
-          .map((disposition) => ({ label: disposition.name, value: disposition.id, detail: countOf(perDisposition, disposition.id) })),
+          .filter((disposition) => held.has(disposition.id))
+          .map((disposition) => ({ label: disposition.name, value: disposition.id })),
       ),
     },
     { key: 'played', label: 'Played', groups: PLAYED_GROUPS, pinned: true },
     { key: 'state', label: 'Status', groups: STATE_GROUPS },
     ...ROSTER_ASSESSMENT_DIMENSIONS,
-  ]
+  ].map((dimension) => countedDimension(dimension, counts?.[dimension.key as (typeof LIBRARY_FACETS)[number]], NO_MATCHES_BESIDE_FILTERS))
   return (
     <FilterBar
       scope="rosters:mine"
@@ -1049,16 +1118,15 @@ function RosterLibraryFilters({
       placeholder="Search your rosters…"
       maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
       dimensions={dimensions}
-      value={facets}
+      // The open tag is the strip's, not a filter's, so it neither shows Clear filters nor goes when they are cleared.
+      value={{ ...facets, tag: undefined }}
       onChange={(key, facet) => onChange({ ...search, [key]: facetText(facet) })}
       period={{
         label: 'Updated',
         value: periodSearch(search),
         onChange: (next) => onChange({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
       }}
-      // The open tag is the strip's, not a filter's: saved views never keep it, and clearing or applying one keeps it.
-      address={{ ...search, tag: undefined }}
-      onApply={(next) => onChange({ ...next, tag: search.tag })}
+      onClear={() => onChange({ tag: search.tag })}
       sort={sort}
     />
   )

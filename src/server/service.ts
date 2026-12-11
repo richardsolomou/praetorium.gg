@@ -159,9 +159,19 @@ export class PraetoriumService {
     freezeFielded: (roster: Roster) => Promise<Roster> = async (roster) => roster,
     /** Freezes, off the click, an army a battle fielded without a freeze (`freezeFieldedLater` through `combatFreezeQueue`). */
     private readonly freezeLater: (battleId: string, rosterSeq?: number) => void = () => {},
+    /** A sealed list with its units' books, where it was sealed before they were frozen (`withCurrentAlliedBooks`). */
+    alliedBooks: (roster: Roster) => Promise<Roster> = async (roster) => roster,
   ) {
     const standingsRefresh = new StandingsRefresh(repository, battleFactions)
-    this.sealedEventService = new SealedEventService(repository, clock, notifier, unheldRulesVersion, freezeFielded, freezeLater)
+    this.sealedEventService = new SealedEventService(
+      repository,
+      clock,
+      notifier,
+      unheldRulesVersion,
+      freezeFielded,
+      freezeLater,
+      alliedBooks,
+    )
     this.groupService = new GroupService(repository, clock, notifier)
     this.rosterService = new RosterService(repository, clock, archived)
     this.socialService = new SocialService(repository, clock, notifier)

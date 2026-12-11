@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { ScrollText } from 'lucide-react'
 import { SearchableSelect, type SearchableGroup } from '../../components/SearchableSelect'
 import { FactionMark } from '../../components/FactionMark'
+import { useListFactions } from '../../listFactions'
 import { factionIndexQuery } from '../../queries'
 import { useRosterSearch } from './rosterSearch'
 
@@ -12,13 +13,17 @@ export type RosterGroup = { label: string; options: readonly RosterOption[] }
 
 /** Each option marked with its faction; an option without one shows its own icon. */
 export function useRosterGroups(groups: readonly RosterGroup[]): SearchableGroup[] {
-  const factions = useQuery(factionIndexQuery())
+  const index = useQuery(factionIndexQuery())
+  const factions = useListFactions(
+    index.data,
+    groups.flatMap((group) => group.options.flatMap((option) => option.catalogueId ?? [])),
+  )
   return groups
     .filter((group) => group.options.length)
     .map((group) => ({
       label: group.label,
       items: group.options.map((option) => {
-        const faction = factions.data?.factions.find((entry) => entry.id === option.catalogueId)
+        const faction = option.catalogueId ? factions.factionOf(option.catalogueId) : undefined
         return {
           value: option.id,
           label: option.label,

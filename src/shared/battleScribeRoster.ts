@@ -7,7 +7,8 @@ import type { RosterPick } from '../core/roster'
 import { textNickname } from '../core/textRoster'
 import { selectedDatasheetIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { describeDatasheetAbilities } from './datasheetDescriptions'
+import { describeDatasheetAbilities, grantedArmyRuleOf } from './datasheetDescriptions'
+import { bookNameIn } from './factionNames'
 import { placedUnits, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import { vsDataUnitXml } from './vsDataBattleScribeRoster'
 import { vsDefinitionsOf, vsListOf } from './vsDataBuild'
@@ -66,12 +67,13 @@ export function battleScribeRosterFile(
   const described = (catalogueId: string, owner: string, abilities: readonly RosterAbility[]) => {
     for (const ability of describedOrder(abilities)) {
       const record = abilityRecordKey(ability)
+      const vsDataId = ability.vsDataId ?? grantedArmyRuleOf(loaded, catalogueId, ability)
       descriptions.push({
         catalogueId,
         owner,
         id: ability.id,
         name: ability.name,
-        ...(ability.vsDataId ? { vsDataId: ability.vsDataId } : {}),
+        ...(vsDataId ? { vsDataId } : {}),
         ...(record ? { record } : {}),
       })
     }
@@ -101,7 +103,7 @@ export function battleScribeRosterFile(
   const xml = rosterXml({
     name: data.name,
     catalogueId: data.catalogueId,
-    catalogueName: index.catalogues.get(data.catalogueId)?.name ?? '',
+    catalogueName: bookNameIn(loaded, data.catalogueId) ?? '',
     points: priced.points,
     units,
   })

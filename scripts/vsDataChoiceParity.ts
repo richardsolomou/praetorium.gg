@@ -54,6 +54,7 @@ import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { archivedSnapshot } from './lib/archivedSnapshot'
 import { legacyIds } from './lib/vsDataRosters'
 import { same } from '../src/shared/vsDataModelNames'
 import { modelNamedLines } from './lib/modelNamedLines'
@@ -107,7 +108,7 @@ const { values, positionals } = parseArgs({
 })
 const only = values.unit && new Set(values.unit)
 if (only && values.write) throw new Error('--write needs every datasheet compared, not just --unit')
-const directory = path.resolve(positionals[0] ?? 'catalogue-data')
+const directory = archivedSnapshot(positionals[0] ?? 'catalogue-data')
 const version = readCatalogueComposition(directory)?.editions.find((entry) =>
   values.edition ? entry.edition.id === values.edition : entry.base,
 )
@@ -375,12 +376,6 @@ const RULED: {
     why: 'the app (build 995) names the Enhancement Sharp Eyes',
   },
   {
-    check: 'sizes',
-    units: /^genestealer-cults\.atalan-jackals$/,
-    detail: /^BSData 5\/6\/7\/8\/9, VS Data 5\/6\/7\/8\/9\/10$/,
-    why: 'the app (build 995) fields 4 to 8 Jackals and 1 or 2 Wolfquads, the second only with 8 Jackals: 5 to 10 models',
-  },
-  {
     check: 'wargear counts',
     units: /^genestealer-cults\.atalan-jackals$/,
     detail: /^(mining-laser|atalan-incinerator):/,
@@ -536,9 +531,16 @@ const RULED: {
   {
     check: 'datasheet',
     units: new Set(['leagues-of-votann.cthonian-earthshakers']),
-    detail: /^characteristics or abilities differ with the default loadout$/,
-    delta: /^only VS Data has ability Destabilising Quakes$/,
-    why: 'the app lists Destabilising Quakes as a datasheet ability, as VS Data does, where BSData nests it under wargear',
+    detail: /^characteristics or abilities differ with the default loadout(, Tremor shells)?$/,
+    delta: /^only VS Data has ability (Destabilising Quakes|Geomantic Hunters)$/,
+    why: 'the app lists Destabilising Quakes and Geomantic Hunters as datasheet abilities, as VS Data does, where BSData nests them under the Tremor shells and Breacher ordnance wargear',
+  },
+  {
+    check: 'datasheet',
+    units: new Set(['deathwatch.deathwatch-veterans']),
+    detail:
+      /^characteristics or abilities differ with Watch Sergeant \(Storm shield\):6"\/5\/3\+\/2\/6\+\/2\/4\+\/32mm, which no VS build reaches$/,
+    why: 'the app lets only Deathwatch Veterans take a storm shield, as VS Data does, where BSData also offers one to the Watch Sergeant',
   },
   {
     check: 'simulator',
@@ -739,6 +741,224 @@ const RULED: {
     detail: /^Stormlance Task Force: only VS Data superchargedengines$/,
     why: 'the app (build 995) lets ADEPTUS ASTARTES MOUNTED units take Supercharged Engines, which VS Data offers these Legends bikes and BSData does not',
   },
+  // Wave L2 of the Legends parity (#2007): each row settles only the exact differences its review read off the app's
+  // (build 995) cards, so a difference that moves, or a new one, stays a difference.
+  {
+    check: 'keywords',
+    ...reviewed({
+      'adepta-sororitas.repressor': [
+        'BSData adeptasororitas,dedicatedtransport,frame,imperium,repressor,smoke,sororitasrhino,transport,vehicle, VS Data adeptasororitas,dedicatedtransport,frame,imperium,repressor,smoke,transport,vehicle',
+      ],
+      'adeptus-mechanicus.terrax-pattern-termite': [
+        'BSData dedicatedtransport,frame,imperium,terraxpatterntermite,transport,vehicle, VS Data adeptusmechanicus,dedicatedtransport,imperium,terraxpatterntermite,transport,vehicle',
+      ],
+      'aeldari-2.firestorm': ['BSData aeldari,asuryani,firestorm,fly,vehicle, VS Data aeldari,firestorm,fly,vehicle'],
+      'astra-militarum.arkurian-stormhammer': [
+        'BSData arkurianstormhammer,astramilitarum,frame,imperium,titanic,vehicle, VS Data arkurianstormhammer,astramilitarum,frame,imperium,smoke,titanic,vehicle',
+      ],
+      'astra-militarum.dominus-armoured-siege-bombard': [
+        'BSData astramilitarum,dominusarmouredsiegebombard,frame,smoke,titanic,vehicle, VS Data astramilitarum,dominusarmouredsiegebombard,frame,imperium,smoke,titanic,vehicle',
+      ],
+      'astra-militarum.valdor': [
+        'BSData astramilitarum,frame,smoke,titanic,valdor,vehicle, VS Data astramilitarum,frame,imperium,smoke,titanic,valdor,vehicle',
+      ],
+      'astra-militarum.vendetta-gunship': [
+        'BSData fly,imperium,transport,vehicle,vendettagunship, VS Data astramilitarum,fly,imperium,transport,vehicle,vendettagunship',
+      ],
+      'astra-militarum.ciaphas-cain': [
+        'BSData astramilitarum,character,ciaphascain,commissar,epichero,imperium,infantry,officer, VS Data astramilitarum,character,commissar,epichero,imperium,infantry,officer',
+      ],
+      'astra-militarum.malcador-infernus': [
+        'BSData astramilitarum,frame,imperium,malcador,smoke,squadron,vehicle, VS Data astramilitarum,frame,imperium,smoke,squadron,vehicle',
+      ],
+      'astra-militarum.medusa-carriage-battery': [
+        'BSData artillery,astramilitarum,grenades,imperium,infantry,medusacarriagebattery,regiment,vehicle, VS Data artillery,astramilitarum,grenades,imperium,infantry,medusacarriagebattery,regiment',
+      ],
+    }),
+    why: 'the app (build 995) prints these keyword rows: the Repressor without SORORITAS RHINO, the Adeptus Mechanicus Termite with its faction keyword and without FRAME, the Firestorm under AELDARI alone, the Stormhammer with SMOKE, the Dominus and Valdor with IMPERIUM, the Vendetta with ASTRA MILITARUM, Ciaphas Cain and the Malcador Infernus without BSData’s extra name keywords, and the Medusa battery without VEHICLE',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'chaos-space-marines.chaos-thunderhawk': [
+        'BSData aircraft,chaos,deathguard,fly,nurgle,thunderhawk,titanic,transport,vehicle, VS Data aircraft,chaos,deathguard,fly,thunderhawk,titanic,transport,vehicle',
+        'BSData aircraft,chaos,fly,thousandsons,thunderhawk,titanic,transport,tzeentch,vehicle, VS Data aircraft,chaos,fly,thousandsons,thunderhawk,titanic,transport,vehicle',
+        'BSData aircraft,chaos,fly,khorne,thunderhawk,titanic,transport,vehicle,worldeaters, VS Data aircraft,chaos,fly,thunderhawk,titanic,transport,vehicle,worldeaters',
+      ],
+      'chaos-space-marines.hell-blade': [
+        'BSData aircraft,chaos,deathguard,fly,hellblade,nurgle,vehicle, VS Data aircraft,chaos,fly,hellblade,hereticastartes,vehicle',
+        'BSData aircraft,chaos,fly,hellblade,thousandsons,tzeentch,vehicle, VS Data aircraft,chaos,fly,hellblade,hereticastartes,vehicle',
+        'BSData aircraft,chaos,fly,hellblade,khorne,vehicle,worldeaters, VS Data aircraft,chaos,fly,hellblade,hereticastartes,vehicle',
+      ],
+      'chaos-space-marines.hell-talon': [
+        'BSData aircraft,chaos,deathguard,fly,helltalon,nurgle,vehicle, VS Data aircraft,chaos,fly,helltalon,hereticastartes,vehicle',
+        'BSData aircraft,chaos,fly,helltalon,thousandsons,tzeentch,vehicle, VS Data aircraft,chaos,fly,helltalon,hereticastartes,vehicle',
+        'BSData aircraft,chaos,fly,helltalon,khorne,vehicle,worldeaters, VS Data aircraft,chaos,fly,helltalon,hereticastartes,vehicle',
+      ],
+      'chaos-space-marines.sorcerer-on-steed-of-slaanesh': [
+        'BSData chaos,character,grenades,hereticastartes,mounted,psyker,slaanesh,sorcerer,steedofslaanesh, VS Data chaos,character,grenades,hereticastartes,mounted,slaanesh,sorcerer,steedofslaanesh',
+      ],
+    }),
+    why: 'the app (build 995) gives the Chaos Thunderhawk the Legion’s faction keyword in place of HERETIC ASTARTES without the god mark BSData adds, prints the Hell Blade and Hell Talon as HERETIC ASTARTES sheets, whose Legion copies its Unit Options leave out, and prints no PSYKER in the Sorcerer on Steed of Slaanesh’s keyword row',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'drukhari.beastmaster': [
+        'BSData aeldari,beast,beastmaster,character,drukhari,fly,mounted, VS Data aeldari,beastmaster,beasts,character,drukhari,fly,mounted',
+      ],
+      'necrons.canoptek-acanthrites': ['BSData acanthrites,beast,canoptek,fly,necrons, VS Data acanthrites,beasts,canoptek,fly,necrons'],
+      'chaos-space-marines.renegade-ogryn-beast-handler': [
+        'BSData beast,chaos,damned,hereticastartes,renegadeogrynbeasthandler, VS Data beasts,chaos,damned,hereticastartes,renegadeogrynbeasthandler',
+      ],
+      'orks.warboss-on-warbike': [
+        'BSData character,explosives,mounted,orks,speedfreeks,warboss, VS Data character,explosives,mounted,orks,speedfreeks',
+      ],
+      'space-marines.hammerfall-bunker': [
+        'BSData adeptusastartes,fortification,frame,hammerfallbunker,imperium, VS Data adeptusastartes,fortification,frame,hammerfallbunker,imperium,vehicle',
+      ],
+      'space-marines.scout-bike-squad': [
+        'BSData adeptusastartes,grenades,imperium,mounted,scoutbikesquad,smoke, VS Data adeptusastartes,explosives,imperium,mounted,scoutbikesquad,smoke',
+      ],
+      'space-marines.sicaran': [
+        'BSData adeptusastartes,imperium,sicaranbattletank,smoke,vehicle, VS Data adeptusastartes,frame,imperium,smoke,vehicle',
+      ],
+      'space-marines.venerable-dreadnought': [
+        'BSData adeptusastartes,dreadnought,imperium,smoke,vehicle,venerable,walker, VS Data adeptusastartes,dreadnought,imperium,smoke,vehicle,walker',
+      ],
+    }),
+    why: 'the app (build 995) spells BEASTS in the plural on the Beastmaster, the Acanthrites and the Beast Handler, gives the Warboss on Warbike no WARBOSS, the Hammerfall Bunker VEHICLE, the Scout Bike Squad EXPLOSIVES in place of GRENADES, the Sicaran FRAME in place of SICARAN BATTLE TANK, and the Venerable Dreadnought no VENERABLE, as the Game Datacards cards print them too',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'blood-angels.death-company-marines-with-boltguns-and-jump-packs': [
+        'BSData adeptusastartes,bloodangels,deathcompany,deathcompanymarineswithboltgunsandjumppacks,grenades,imperium,infantry, VS Data adeptusastartes,bloodangels,deathcompany,deathcompanymarineswithboltgunsandjumppacks,fly,grenades,imperium,infantry,jumppack',
+      ],
+      'space-marines.centurion-assault-squad': [
+        'BSData adeptusastartes,centurion,centurionassaultsquad,explosives,imperium,infantry, VS Data adeptusastartes,centurion,centurionassaultsquad,imperium,infantry',
+        'BSData keywords change with Centurion Bolters (-explosives), Centurion Assault Launchers (+grenades)',
+      ],
+    }),
+    why: 'the app (build 995) gives the jump-pack Death Company FLY and JUMP PACK, and the Centurion Assault Squad no EXPLOSIVES on its keyword row and no GRENADES from its Centurion Assault Launchers, as the Game Datacards card prints it',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'blood-angels.furioso-dreadnought': [
+        'BSData adeptusastartes,bloodangels,dreadnought,furiosodreadnought,imperium,smoke,vehicle,walker, VS Data adeptusastartes,bloodangels,dreadnought,furiosodreadnought,imperium,vehicle,walker',
+      ],
+    }),
+    // The card conflicts with itself: its Magna-grapple option takes SMOKE away, which only a sheet that has it could lose.
+    why: 'the Furioso Dreadnought’s keyword row in the app (build 995) has no SMOKE, which VS Data follows, though the card’s Magna-grapple option still removes SMOKE; the card’s conflict stands until the app settles it',
+  },
+  {
+    check: 'sizes',
+    ...reviewed({
+      'astra-militarum.death-korps-grenadier-squad': ['BSData 10, VS Data 9/10'],
+      'chaos-space-marines.renegade-ogryn-beast-handler': ['BSData 4/5/6/7, VS Data 4'],
+      'space-marines.bike-squad': ['BSData 3/4/5/6, VS Data 3/4/5/6/7'],
+    }),
+    why: 'the app (build 995) fields the Grenadier Squad as 9 models with its Heavy Weapons Team or 10 without, the Beast Handler as 1 Pack Master and 3 Hounds where BSData allows 4 to 7 models, and the Bike Squad as up to 5 Bikers, a Sergeant and an optional Attack Bike',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'astra-militarum.death-korps-grenadier-squad': ['only BSData offers heavy-flamer'],
+    }),
+    why: 'VS Data gives the Heavy Weapons Team’s heavy flamer at 9 models, where the team is fielded, and reach is read at the largest size, 10, which leaves it out',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'blood-angels.death-company-marines-with-boltguns-and-jump-packs': [
+        'only VS Data offers hand-flamer',
+        'only VS Data offers inferno-pistol',
+        'only VS Data offers plasma-pistol',
+        'only VS Data offers power-fist',
+        'only VS Data offers power-weapon',
+      ],
+      'space-marines.assault-squad': ['only VS Data offers close-combat-weapon'],
+      'space-marines.assault-squad-with-jump-packs': ['only VS Data offers close-combat-weapon'],
+      'space-marines.command-squad': ['only VS Data offers twin-lightning-claws'],
+      'space-marines.land-raider-achilles': [
+        'only BSData offers heavy-bolter',
+        'only BSData offers twin-heavy-bolter',
+        'only BSData offers multi-melta',
+        'only BSData offers twin-heavy-flamer',
+      ],
+      'space-marines.land-speeder-storm': ['only VS Data offers close-combat-weapon'],
+      'space-marines.chaplain-venerable-dreadnought': ['only BSData offers armoured-feet'],
+      'space-marines.tarantula-sentry-battery': ['only VS Data offers armoured-hull'],
+      'space-marines.terrax-pattern-termite': ['only BSData offers storm-bolter', 'only VS Data offers combi-weapon'],
+      'space-wolves.wolf-guard-battle-leader-on-thunderwolf': ['only VS Data offers storm-shield'],
+      'space-wolves.wolf-lord-on-thunderwolf': ['only VS Data offers relic-shield'],
+    }),
+    why: 'VS Data takes the wargear the app (build 995) prints: the jump-pack Death Company’s pistol and melee swaps; the Assault Squads’ close combat weapons in their special-weapon bundles; the Command Squad Veterans’ twin lightning claws; the Achilles’ paired twin volkite culverins or twin multi-meltas without BSData’s other heavy weapons; the Land Speeder Storm’s close combat weapon; the Chaplain Venerable Dreadnought’s Armoured Feet as a profile no option or loadout names; the Tarantula’s Armoured Hull; the Termite’s two combi-weapons; and the Thunderwolf riders’ shield and close combat weapon bundles',
+  },
+  {
+    check: 'wargear counts',
+    ...reviewed({
+      'space-marines.assault-squad': ['eviscerator: BSData up to 1, VS Data up to 2 at 10'],
+      'space-marines.assault-squad-with-jump-packs': ['eviscerator: BSData up to 1, VS Data up to 2 at 10'],
+      'space-marines.terrax-pattern-termite': ['twin-volkite-charger: BSData up to 1, VS Data up to 2 at 1'],
+    }),
+    why: 'the app (build 995) gives the Assault Squads one eviscerator per 5 models and swaps the Termite’s two combi-weapons for two twin volkite chargers',
+  },
+  {
+    check: 'datasheet',
+    units: new Set(['space-marines.centurion-assault-squad']),
+    detail: /^characteristics or abilities differ with the default loadout, Twin Meltagun, Twin Meltagun$/,
+    delta: /^only BSData has ability (Centurion Assault Launchers|Explosives)$/,
+    why: 'BSData prints the assault launcher’s ability and EXPLOSIVES on builds that carry Centurion bolters, as the default and the twin meltagun swaps do; the app (build 995) gives neither to a squad without the launcher',
+  },
+  {
+    check: 'datasheet',
+    units: new Set(['space-marines.company-veterans-on-bikes']),
+    detail: /^characteristics or abilities differ with the default loadout, Power fist, Power weapon, Thunder hammer$/,
+    delta: /^only BSData has ability Storm Shield$/,
+    why: 'BSData prints the Storm Shield ability on every build; VS Data links it to the storm shield, so it shows only on a build where a Veteran Biker carries one',
+  },
+  // The last Legends wave of #2007, on VS Data v0.18.40: each row settles only the exact difference its review read.
+  {
+    check: 'keywords',
+    ...reviewed({
+      'blood-angels.death-company-dreadnought-with-magna-grapple': [
+        'BSData adeptusastartes,bloodangels,deathcompany,deathcompanydreadnought,dreadnought,imperium,vehicle,walker, VS Data adeptusastartes,bloodangels,deathcompanydreadnought,dreadnought,imperium,vehicle,walker',
+      ],
+      'death-guard.terrax-pattern-termite': [
+        'BSData chaos,dedicatedtransport,nurgle,terraxpatterntermite,transport,vehicle, VS Data chaos,deathguard,dedicatedtransport,nurgle,terraxpatterntermite,transport,vehicle',
+      ],
+    }),
+    why: 'the Magna-Grapple Dreadnought’s Legends keyword row has no DEATH COMPANY, which BSData adds; and VS Data gives the Death Guard Termite, a Horus Heresy copy BSData leaves without a faction keyword, its book’s DEATH GUARD (VS Data DECISIONS, “A copy with no faction keyword”)',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'space-marines.librarian-on-bike': ['only BSData offers smite'],
+      'tau-empire.great-knarloc': ['only BSData offers kroot-bolt-thrower-and-kroot-rifle'],
+    }),
+    why: 'the Librarian on Bike’s Smite profile is one neither its composition nor any option gives, which VS Data leaves unlinked as printed (VS Data DECISIONS, “three sheets that contradict themselves”); and VS Data takes the Great Knarloc’s bolt thrower and rifle as the two pieces of wargear they are, where BSData bundles them as one',
+  },
+  {
+    check: 'datasheet',
+    units: new Set(['adeptus-custodes.aleya']),
+    detail: /^characteristics or abilities differ with the default loadout$/,
+    delta: /^only VS Data has ability Fights First$/,
+    why: 'the app (build 995) gives Aleya Fights First, which BSData’s sheet leaves off',
+  },
+  {
+    check: 'datasheet',
+    ...reviewed({
+      'thousand-sons.brayherd-shaman': [
+        'characteristics or abilities differ with Brayherd Shaman:6"/4/5+/4/7+/1/4+/32mm (VS builds show 6"/4/5+/4/7+/1/5+/32mm or 10"/4/5+/4/7+/1/5+/32mm) and arcaneshieldpsychic, which no VS build reaches',
+      ],
+      'thousand-sons.magister': [
+        'characteristics or abilities differ with Magister:6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/5+/40mm or 10"/4/3+/4/6+/1/5+/40mm or 5"/5/2+/5/6+/1/4+/40mm) and arcaneshieldpsychic, which no VS build reaches',
+      ],
+    }),
+    why: 'BSData shows the Crucible Arcane Shield, and the 4+ invulnerable save it gives, on the bearer with no condition, where its printed text gives it to the unit the bearer leads; VS Data keeps the bearer’s own invulnerable save',
+  },
 ]
 /**
  * Datasheets whose VS Data first fielding is another build than the catalogue's default, by VS Data unit ID, with the VS
@@ -925,7 +1145,8 @@ function vsReach(fieldings: readonly VsRosterUnit[]) {
     const held = new Set([...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [...keysOf(id).keys()] : [])))
     for (const key of held) reach.names.add(key)
     for (const option of vsUnitOptions(definitions, unit))
-      for (const choice of option.choices)
+      // A choice capped at none at this size offers nothing, as bsdataReach skips an option whose max is 0
+      for (const choice of option.choices.filter((candidate) => candidate.most > 0))
         for (const [key, k] of keysOf(choice.id))
           if (held.has(key)) reach.names.add(key)
           else offer(reach, key, k * choice.most)
@@ -1150,8 +1371,8 @@ const NATIVE_FILE = path.join(import.meta.dirname, '../src/shared/vsNativeUnits.
 const bookOf = (catalogueId: string) => ids.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
 const matchedPlay = new Set(loaded.factions.flatMap((faction) => unitIdsIn(loaded, faction.id).flatMap((id) => mapped.get(id) ?? [])))
 // The Legends and Crucible units the picker offers a list by a catalogue datasheet in the current rules version: listed for
-// a book and let into its lists (`isOfferedToLists`). A Legends datasheet the catalogue hides is compared below, but a list
-// can't add it, so it never becomes a VS pick here; nor can an unoffered one, which `vsUnofferedUnits.json` parks.
+// a book and let into its lists (`isOfferedToLists`). An unoffered one, which `vsUnofferedUnits.json` parks, never becomes a
+// VS pick; a Legends datasheet the catalogue hides becomes one only for the lists already saved with it (`savedOnly`).
 const offeredOutsideMatchedPlay = new Set(
   version.base
     ? loaded.factions.flatMap((faction) =>
@@ -1183,20 +1404,27 @@ const listing = parityListing(
     })
   }),
 )
-// A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there.
+// A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there, or else
+// in a chapter's whose parent faction owns it, as an Ultramarines list holds the Space Marines' Chaplain Cassius. The
+// picker never offers one (`book-datasheets.json` leaves it out), but a list saved with it still reads it, so one that
+// agrees is built as a VS pick there (`savedOnly`), unless `vsUnofferedUnits.json` parks it.
 const listedEntries = new Set([...listing.values()].map(({ entryId }) => entryId))
-for (const faction of loaded.factions) {
-  const book = bookOf(faction.id)
-  if (!book) continue
-  for (const entryId of datasheetsOf(loaded.index, faction.id)) {
-    const unit = inBook(mapped, faction.id, entryId)
-    const data = unit ? definitions.get('unit', unit)!.data : undefined
-    if (unit && !listedEntries.has(entryId) && data?.legends && data.faction === book) {
-      listing.set(`${entryId}|${unit}`, { catalogueId: faction.id, entryId, unitId: unit })
-      listedEntries.add(entryId)
+const savedOnly = new Set<string>()
+for (const chapter of [false, true])
+  for (const faction of loaded.factions) {
+    const book = bookOf(faction.id)
+    const owner = book && (chapter ? definitions.get('faction', book)?.data.parent : book)
+    if (!owner) continue
+    for (const entryId of datasheetsOf(loaded.index, faction.id)) {
+      const unit = inBook(mapped, faction.id, entryId)
+      const data = unit ? definitions.get('unit', unit)!.data : undefined
+      if (unit && !listedEntries.has(entryId) && data?.legends && data.faction === owner) {
+        listing.set(`${entryId}|${unit}`, { catalogueId: faction.id, entryId, unitId: unit })
+        listedEntries.add(entryId)
+        if (version.base && isOfferedToLists(loaded, faction.id, entryId)) savedOnly.add(unit)
+      }
     }
   }
-}
 
 // The defenders every attacker is measured against, as the simulator fields them: big guns saturate against Intercessors,
 // so a vehicle tells their loadouts apart.
@@ -1339,8 +1567,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       return { lines: lines.map((line) => (line.unit ? placed.lines[statLines.indexOf(line)]! : line)), unplaced: placed.unplaced }
     }
     // A save no line takes stays in the sheet's key as a line of its own, so the sheets differ where it goes unshown. One
-    // the catalogue sheet states through an ability of its source's name giving that same save (`shown`, by
-    // `statedSaves`), as it gives a storm shield's 4+ where no line prints it, is not lost.
+    // the catalogue sheet states through an ability of its source's name, as BSData or VS Data spells it on the unit,
+    // giving that same save (`shown`, by `statedSaves`), as it gives a storm shield's 4+ where no line prints it, is not
+    // lost: a Decimus Kill Team's Astartes shield ability gives the save of VS Data's storm shield.
     const characteristicsOf = (
       sheet: Sheet,
       bearing?: Bearing,
@@ -1359,7 +1588,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const statedSaves = (sheet: Sheet) =>
       sheet.abilities.flatMap((ability) => {
         const value = ability.description && invulnerableSaveOf(ability.description, loaded.index.textFacts)
-        return value ? [`${same(ability.name)} ${value}`] : []
+        return value ? [...new Set([`${same(ability.name)} ${value}`, `${same(vsSpelling(ability.name, vs.names, unitId))} ${value}`])] : []
       })
     const sheetOf = (pick: RosterPick, bearing?: Bearing, shown?: readonly string[]) => {
       const sheet = playerSheet(pick)
@@ -1573,7 +1802,15 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       const named = vsChoices.filter(({ choice }) => same(definitions.get('wargear', choice)?.name ?? '') === same(option))
       const takes = ({ option: vsOption, choice }: (typeof vsChoices)[number]) =>
         vsKeywordsOf(vsPickOf(vsWithChoice(definitions, first, vsOption, { [choice]: 1 })), taking) === taking
-      return optionGrantsAgree(filed, named, takes) ? [] : [option]
+      if (optionGrantsAgree(filed, named, takes)) return []
+      // The keywords the option adds (+) and takes away (-), so a ruling settles only the change it reviewed.
+      const had = bsKeywords.split(',')
+      const has = taking.split(',')
+      const change = [
+        ...has.filter((keyword) => keyword && !had.includes(keyword)).map((keyword) => `+${keyword}`),
+        ...had.filter((keyword) => keyword && !has.includes(keyword)).map((keyword) => `-${keyword}`),
+      ]
+      return [`${option} (${change.join(' ')})`]
     })
     if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
     const changing: string[] = []
@@ -1915,10 +2152,11 @@ for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
 if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 
 // The datasheets the builder fields by VS Data: every one compared that differs only where VS Data follows the app and is
-// either a matched-play one or, in the current rules version, a Legends or Crucible one the picker offers.
+// either a matched-play one or, in the current rules version, a Legends or Crucible one the picker offers or a hidden
+// Legends one a saved list holds. Enrolling a unit only builds it as a VS pick; the picker still offers what it offered.
 if (values.write) {
   const offered = (unit: string) =>
-    (matchedPlay.has(unit) && !definitions.get('unit', unit)!.data.legends) || offeredOutsideMatchedPlay.has(unit)
+    (matchedPlay.has(unit) && !definitions.get('unit', unit)!.data.legends) || offeredOutsideMatchedPlay.has(unit) || savedOnly.has(unit)
   const native = [...compared].filter((unit) => !differing.has(unit) && offered(unit) && !HELD_BACK.has(unit)).toSorted()
   for (const [unit, why] of HELD_BACK) console.log(`held back ${unit}: ${why}`)
   const written = JSON.parse(fs.readFileSync(NATIVE_FILE, 'utf8')) as Record<string, string[]>

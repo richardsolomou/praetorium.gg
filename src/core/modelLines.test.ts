@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { modelLineDrafts, unitHeldWargearIn } from './modelLines'
+import { modelKindLines, modelLineDrafts, unitHeldWargearIn } from './modelLines'
 import { wargearKey } from './wargearNames'
 import { lineSurvivors } from './combatSurvivors'
 
@@ -94,6 +94,73 @@ describe('model lines', () => {
       { name: 'Plasmacyte', count: 1 },
     ]
     expect(lines(modelLineDrafts(carriers, wargear, new Set([wargearKey('Plasmacyte')])))).toEqual(['Ophydian Destroyer×3'])
+  })
+
+  it('list no swapped-out weapon on a carrier whose name still marks it', () => {
+    const carriers = [
+      {
+        name: 'Tomb Crawler w/ twin gauss reaper',
+        models: 1,
+        weapons: [
+          { name: 'Twin gauss reaper', count: 1 },
+          { name: 'Claws', count: 1 },
+        ],
+      },
+      {
+        name: 'Tomb Crawler w/ twin gauss reaper',
+        models: 1,
+        weapons: [
+          { name: 'Claws', count: 1 },
+          { name: 'Transdimensional isolator', count: 1 },
+        ],
+      },
+    ]
+    const wargear = [
+      { name: 'Twin gauss reaper', count: 1 },
+      { name: 'Claws', count: 2 },
+      { name: 'Transdimensional isolator', count: 1 },
+    ]
+    expect(modelKindLines(carriers, wargear, new Set()).map((line) => line.wargear)).toEqual([
+      [
+        { name: 'Twin gauss reaper', count: 1 },
+        { name: 'Claws', count: 1 },
+      ],
+      [
+        { name: 'Claws', count: 1 },
+        { name: 'Transdimensional isolator', count: 1 },
+      ],
+    ])
+  })
+
+  it('list the piece the weapons leave out on the carrier its name marks', () => {
+    const carriers = [
+      { name: 'Shock Trooper', models: 7, weapons: [{ name: 'Lasgun', count: 7 }] },
+      { name: 'Shock Trooper w/ Vox Caster', models: 1, weapons: [{ name: 'Lasgun', count: 1 }] },
+    ]
+    const wargear = [
+      { name: 'Lasgun', count: 8 },
+      { name: 'Vox-caster', count: 1 },
+    ]
+    expect(modelKindLines(carriers, wargear, new Set())[1]?.wargear).toEqual([
+      { name: 'Lasgun', count: 1 },
+      { name: 'Vox-caster', count: 1 },
+    ])
+  })
+
+  it('list no more of a marked piece than the unit holds', () => {
+    const carriers = [
+      { name: 'Shock Trooper w/ Vox Caster', models: 2, weapons: [{ name: 'Lasgun', count: 2 }] },
+      { name: 'Shock Trooper w/ Vox Caster', models: 1, weapons: [{ name: 'Laspistol', count: 1 }] },
+    ]
+    const wargear = [
+      { name: 'Lasgun', count: 2 },
+      { name: 'Laspistol', count: 1 },
+      { name: 'Vox-caster', count: 1 },
+    ]
+    const vox = modelKindLines(carriers, wargear, new Set())
+      .flatMap((line) => line.wargear)
+      .filter((piece) => piece.name === 'Vox-caster')
+    expect(vox).toEqual([{ name: 'Vox-caster', count: 1 }])
   })
 
   it('read the wargear a card says the unit has', () =>

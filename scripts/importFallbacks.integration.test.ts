@@ -64,8 +64,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
     expect(imported('a55f-b7b3-6c65-a05f', kommandos)).toEqual({ pick: kommandos, fallbacks: ['refused'] })
   })
 
-  it('keeps a character whose Enhancement no one VS Data Enhancement files in the list’s Detachments', () => {
-    // Periapt of Torments, which both Exhibition of Slaughter and Spectacle of Spite give, in a list of both.
+  it('keeps a character the builder doesn’t add by VS Data', () => {
+    // A Succubus with Periapt of Torments, in a list of Exhibition of Slaughter and Spectacle of Spite: MFM 1.7's choice
+    // parity leaves the Succubus out of the builder's VS picks, so the import stops before it reads the Enhancement.
     const succubus = {
       entryId: '70b6-9051-a20e-365f',
       models: 1,
@@ -73,6 +74,19 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
     }
     expect(imported('38de-521f-1ce0-44a0', succubus, ['7d47-b713-955c-1bf0', '7008-2116-f479-a791'])).toEqual({
       pick: succubus,
+      fallbacks: ['not-native'],
+    })
+  })
+
+  it('keeps a character whose Enhancement no one VS Data Enhancement files in the list’s Detachments', () => {
+    // Towering Arrogance, which both Kabalite Cartel and Kabalite Agonysts give, in a list of both.
+    const archon = {
+      entryId: 'f96f-85f3-fda6-40d9',
+      models: 1,
+      choices: { '8796-ece9-3f62-814f/1e96-f965-304b-f853': 'f775-311c-a54a-308a' },
+    }
+    expect(imported('38de-521f-1ce0-44a0', archon, ['b033-0c01-012e-fcca', 'c649-7147-7e69-5db6'])).toEqual({
+      pick: archon,
       fallbacks: ['enhancement'],
     })
   })

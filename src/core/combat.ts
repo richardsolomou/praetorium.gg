@@ -127,6 +127,8 @@ export const combatSchema = z.object({
   options: z.object({
     phase: z.enum(COMBAT_PHASES),
     cover: z.boolean(),
+    /** The target has Stealth, against which [Ignores Cover] has no effect (Core Rules 24.18), so its cover holds. */
+    stealth: z.boolean().optional(),
     indirectFire: z.enum(['direct', 'unobserved', 'spotted']).optional(),
     halfRange: z.boolean(),
     /** Inches to the target: weapons that cannot reach it stay out, and each weapon is within half range on its own Range. */
@@ -216,7 +218,8 @@ export const saveSucceeds = (value: number, critical: boolean, group: CombatTarg
 function hitRolls(weapon: CombatWeapon, options: CombatOptions) {
   const ranged = options.phase === 'ranged'
   const indirect = ranged && weapon.indirectFire === true && (options.indirectFire === 'unobserved' || options.indirectFire === 'spotted')
-  const cover = ranged && (options.cover || indirect) && !weapon.ignoresCover && !weapon.psychic
+  // [Ignores Cover] has no effect at all against a target with Stealth (Core Rules 24.18), whatever gives it cover.
+  const cover = ranged && (options.cover || indirect) && (!weapon.ignoresCover || options.stealth === true) && !weapon.psychic
   const skill =
     weapon.ignoreSkillModifiers || (ranged && weapon.psychic)
       ? Math.min(weapon.baseSkill ?? weapon.skill, weapon.skill)

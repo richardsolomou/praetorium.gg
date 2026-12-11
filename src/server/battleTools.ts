@@ -35,6 +35,7 @@ import { app } from './app'
 import { shareBattleLink, startDraftBattle } from './mutationTelemetry'
 import { battleInvitePath } from '../core/notifications'
 import { submitBattleCommand } from './battleSubmission'
+import { withReminderSummaries } from './servedVsData'
 import { productActions } from './productActions'
 
 /** The domain's own shape for a command kind, so the agent schema keeps every storage limit `commandSchema` holds. */
@@ -191,7 +192,8 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
     'Command points outside the automatic Command phase gain, such as the one extra CP a round.',
     {
       delta: 'Whole CP to add (positive) or remove (negative).',
-      ability: 'With a gain of 1, one of players[].dueCpGains[].ability, which the report credits it to.',
+      ability:
+        'With a gain of 1, one of players[].dueCpGains[].ability, or of players[].eventCpGains[].ability once its event happened, which the report credits it to.',
       exempt: `true for a gain of 1 to ${MAX_EXEMPT_CP} the rules exempt from the 1 extra CP a battle round, which leaves that allowance (players[].canGainCp) unspent; guided battles only, never with ability.`,
       ...PLAYER_FIELD,
     },
@@ -717,7 +719,7 @@ export function registerBattleTools(server: AgentTools, userId: string | null) {
         const rules = await instance.rulesFor()
         const { screen, state } = await instance.service.seatedBattle(token, owner(), rules)
         // A finished battle's timeline repeats its whole report unpaged; get_my_battle_report pages it.
-        const { timeline: _timeline, ...battle } = screen
+        const { timeline: _timeline, ...battle } = await withReminderSummaries(screen)
         return { battle, next: battleNext(owner(), screen, state, rules) }
       }),
   )
@@ -731,9 +733,14 @@ export function registerBattleTools(server: AgentTools, userId: string | null) {
       annotations: WRITE,
     },
     ({ token, expectedSeq, command: submitted }) =>
-      resultOf(async () =>
-        submitBattleCommand(owner(), { token, expectedSeq, command: await agentBattleCommand(owner(), token, submitted) }),
-      ),
+      resultOf(async () => {
+        const answer = await submitBattleCommand(owner(), {
+          token,
+          expectedSeq,
+          command: await agentBattleCommand(owner(), token, submitted),
+        })
+        return { ...answer, screen: await withReminderSummaries(answer.screen) }
+      }),
   )
   server.registerTool(
     'get_my_battle_report',

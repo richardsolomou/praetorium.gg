@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import retiredIds from '../../catalogue/retired-ids.json' with { type: 'json' }
+import rosterMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
 import type { RosterPick } from './roster'
 import {
   currentCatalogueId,
@@ -135,19 +138,79 @@ describe('retired catalogue ids', () => {
 
   it.each([undefined, 0])('moves a Custodes preview roster last saved at %s to the current codex', (updatedAt) => {
     expect(currentRosterIds({ catalogueId: 'custodes-11e~1f19-6509-d906-ca10', detachmentIds: [], updatedAt }).catalogueId).toBe(
-      'mfm-1-6~1f19-6509-d906-ca10',
+      '1f19-6509-d906-ca10',
     )
   })
 
   it('reads a list a sealed event froze on the Custodes preview on the current codex', () => {
-    expect(historyList({ catalogueId: 'custodes-11e~1f19-6509-d906-ca10', detachmentIds: [] }).catalogueId).toBe(
-      'mfm-1-6~1f19-6509-d906-ca10',
-    )
+    expect(historyList({ catalogueId: 'custodes-11e~1f19-6509-d906-ca10', detachmentIds: [] }).catalogueId).toBe('1f19-6509-d906-ca10')
+  })
+
+  // The five books 1.6 advertised, and Agents of the Imperium, which it served only as an ally and whose units a battle opens alone.
+  it.each([
+    '2261-79a5-19d9-1668',
+    '470a-6daa-9014-12df',
+    '4ef9-15ce-e3e6-36de',
+    'e0af-67df-9d63-8fb7',
+    '1f19-6509-d906-ca10',
+    'b00-cd86-4b4c-97ba',
+  ])('reads a list, link or battle army on MFM 1.6 for book %s on the current rules', (book) => {
+    expect([currentRosterIds, historyList].map((read) => read({ catalogueId: `mfm-1-6~${book}`, detachmentIds: [] }).catalogueId)).toEqual([
+      book,
+      book,
+    ])
+  })
+
+  it('moves an allied pick on MFM 1.6 with its roster, whether or not the fold names its book', () => {
+    const roster = {
+      catalogueId: 'mfm-1-6~1f19-6509-d906-ca10',
+      detachmentIds: [],
+      picks: [{ entryId: 'allied-unit', models: 1, catalogueId: 'mfm-1-6~allied-book' }],
+    }
+    expect([currentRosterIds, historyList].map((read) => read(roster).picks?.[0]?.catalogueId)).toEqual(['allied-book', 'allied-book'])
   })
 
   it('moves an index Custodes roster on MFM 1.5 to the current codex', () => {
     expect(currentRosterIds({ catalogueId: 'marine-points-1013~1f19-6509-d906-ca10', detachmentIds: [] }).catalogueId).toBe(
       '1f19-6509-d906-ca10',
     )
+  })
+})
+
+describe('the frozen BSData ID maps', () => {
+  // `catalogue/retired-ids.json` and `catalogue/roster-migrations.json` are the permanent bridge for the BSData IDs that
+  // links, exchange codes, battle commands, sealed entries and unit loadouts still hold. The BSData pins no longer move, so
+  // no new BSData ID can need a move: an ID VS Data changes moves through its identity's `replacedBy`. Each move is pinned
+  // by where it reads from (its map, source, book, Detachment, datasheet, and choice key with the saved option), so
+  // correcting where an existing move leads stays possible, and any other move, even of an ID listed elsewhere, is refused.
+  it('make no move they did not already make', () => {
+    type Sheet = {
+      choices?: Record<string, Record<string, unknown>>
+      toggles?: Record<string, unknown>
+      fixedChoices?: Record<string, string[]>
+    }
+    type Source = { catalogues: Record<string, unknown>; detachments: Record<string, unknown>; datasheets: Record<string, Sheet> }
+    const moves = Object.entries({ retiredIds, rosterMigrations } as Record<string, Record<string, Source>>).flatMap(([map, sources]) =>
+      Object.entries(sources).flatMap(([name, source]) => {
+        const at = (...path: string[]) => [map, name, ...path].join(' ')
+        return [
+          ...Object.keys(source.catalogues).map((id) => at('book', id)),
+          ...Object.keys(source.detachments).map((id) => at('detachment', id)),
+          ...Object.entries(source.datasheets).flatMap(([sheet, moved]) => [
+            at('datasheet', sheet),
+            ...Object.entries(moved.choices ?? {}).flatMap(([key, options]) =>
+              Object.keys(options).map((id) => at('choice', sheet, key, id)),
+            ),
+            ...Object.keys(moved.toggles ?? {}).map((key) => at('toggle', sheet, key)),
+            ...Object.entries(moved.fixedChoices ?? {}).flatMap(([key, ids]) => ids.map((id) => at('fixed', sheet, key, id))),
+          ]),
+        ]
+      }),
+    )
+    const sorted = moves.toSorted()
+    expect({ count: sorted.length, moves: createHash('sha256').update(JSON.stringify(sorted)).digest('hex') }).toEqual({
+      count: 877,
+      moves: '515447fc1e71c1187bad21024397d8d03b3b9618a0feb515f4d789930e8040ca',
+    })
   })
 })

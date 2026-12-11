@@ -78,7 +78,7 @@ function sharedNames(loaded: LoadedCatalogue, given?: FrozenDatasheetNames) {
 }
 
 /** A datasheet's VS Data unit name, where VS Data defines one. */
-function vsUnitName(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+export function vsUnitName(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const id = inBook(loaded.vsRoster?.units, catalogueId, entryId)
   return id ? vsDefinitionsOf(loaded)?.get('unit', id)?.name : undefined
 }
@@ -155,14 +155,6 @@ export function appSpellingsOf(loaded: LoadedCatalogue, catalogueId: string, ent
     found.set(key, found.has(key) && found.get(key) !== name ? null : name)
   }
   return found
-}
-
-/** The ruleset an export names: the list's VS Data faction where it is that book alone, under its rules version where that is not the base one; else the book's ID. */
-export function exportRuleset(loaded: LoadedCatalogue, catalogueId: string) {
-  const faction = soleVsFaction(loaded, catalogueId)
-  if (!faction) return catalogueId
-  const edition = editionOf(catalogueId)
-  return edition ? `${edition}~${faction}` : faction
 }
 
 /** The stored book IDs a ruleset can name: itself, then each book the frozen map files under it as a VS Data faction. */

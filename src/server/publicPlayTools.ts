@@ -11,6 +11,7 @@ import { withFactionSlugs } from '../shared/factionNames'
 import { CombatRefusal, detachmentId } from './combatTools'
 import { activeReferenceCorpus } from './referenceApi'
 import { referenceFaction } from './referenceService'
+import { listFactionsFor } from './listFactions'
 import { discoverRosterPage } from './rosterDiscoveryPage'
 import { reusableRoster, rosterSummary } from './rosterTools'
 import { BATTLES_PAGE } from './services/battleFeedService'
@@ -145,7 +146,10 @@ export function registerPublicPlayTools(server: AgentTools) {
         null,
       )
       const indexed = (await app().factionIndexFor())?.factions ?? []
-      const factionNames = new Map(indexed.map((option) => [option.id, option.displayName]))
+      const factionOf = await listFactionsFor(
+        new Map(indexed.map((option) => [option.id, option])),
+        page.rosters.map(({ roster }) => roster.catalogueId),
+      )
       const names = new Map(indexed.flatMap((option) => option.detachments.map((known) => [known.id, known.name] as const)))
       return structured({
         rosters: page.rosters.map(({ roster, owner, points, problem }) => ({
@@ -153,7 +157,7 @@ export function registerPublicPlayTools(server: AgentTools) {
           url: `/rosters/${encodeURIComponent(roster.id)}`,
           name: roster.name,
           owner: { id: owner.id, name: owner.name },
-          faction: { id: roster.catalogueId, name: factionNames.get(roster.catalogueId) ?? roster.catalogueId },
+          faction: { id: roster.catalogueId, name: factionOf(roster.catalogueId)?.displayName ?? roster.catalogueId },
           detachments: roster.detachmentIds.map((id) => names.get(id) ?? id),
           battleSize: roster.limit,
           points,

@@ -26,7 +26,7 @@ import { CATALOGUE_COMPOSITION_FILE } from './pricesRevisions'
 import { frozenNameIn, vsPointsIn, vsRosterDefinitionsIn } from './vsDataPoints'
 
 /** The current rules version, the base of `catalogue/composition.json`, whose release the fixture stands in for. */
-export const VS_ONLY_RULES_VERSION = 'mfm-1-6'
+export const VS_ONLY_RULES_VERSION = 'mfm-1-7'
 
 /** The saved IDs a Space Marines list holds, and the VS Data records they read as. */
 export const spaceMarines = { catalogueId: 'e0af-67df-9d63-8fb7', faction: 'space-marines' } as const
@@ -182,7 +182,7 @@ function constructionWith(more: { definitions?: Records; factions?: Factions }):
   factions.push(...(more.factions ?? []).filter((added) => !seedFactions.some((faction) => faction.id === added.id)))
   return {
     release: 'vs-only-fixture',
-    rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+    rulesVersion: { edition: '11th', update: 'MFM 1.7' },
     definitions,
     unavailable: [],
     points: [{ id: VS_ONLY_RULES_VERSION, factions }],

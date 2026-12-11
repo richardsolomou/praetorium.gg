@@ -7,6 +7,7 @@ import { isCollectiveGroup } from '../src/core/collective'
 import { modelOwnerOf } from '../src/core/definitions'
 import { evaluate, type Selection } from '../src/core/evaluate'
 import { buildUnit, type CatalogueUnit } from '../src/core/roster'
+import { sizeOf } from '../src/core/unitSize'
 import { isUnitCompositionChoice, type UnitChoice } from '../src/core/unitChoices'
 import { wargearOf } from '../src/core/wargear'
 import {
@@ -377,6 +378,11 @@ type Reader = (
   most?: number,
 ) => Record<string, Counts> | null
 type Option = Pick<UnitChoice['options'][number], 'id' | 'name' | 'count' | 'min' | 'max' | 'default' | 'profile'>
+const file = path.join(import.meta.dirname, '../catalogue/legacy-ids/options.json')
+const frozen = fs.existsSync(file) ? legacyOptionsSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).units : {}
+const withdrawn = z
+  .object({ format: z.literal('praetorium.legacy-options-withdrawn.v1'), units: z.record(z.string(), z.array(z.string())) })
+  .parse(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/options-withdrawn.json'), 'utf8'))).units
 const out: Record<string, UnitOptions> = {}
 const uncovered: string[] = []
 const debug: string[] = []
@@ -480,6 +486,10 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     /** Keys a group read whole reads (`result.slots`, `result.sets`), so in neither `choices` nor `unmatched`. */
     const readWhole = new Set<string>()
     const seen = new Set<string>()
+    // A withdrawn key the frozen map holds unmatched stays so whatever this run derives, so it is read for nothing: taking
+    // it more often than VS Data allows would otherwise refuse its whole group and change how the group's held keys read,
+    // as Neophyte Hybrids' second webber does. One withdrawn yet held mapped, as the Incubi's shrine token, is still read.
+    const heldUnmatched = new Set((withdrawn[mapKey] ?? []).filter((key) => frozen[mapKey]?.unmatched.includes(key)))
     /** Whether a group the squad divides holds all it can on `from`, so taking one more gives one up. */
     const full = (from: CatalogueUnit, choice: UnitChoice) =>
       choice.room > 1 && choice.options.reduce((sum, { count }) => sum + count, 0) >= groupRoom(from, choice)
@@ -986,14 +996,29 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
               debug.push(`${unitId}\t${choice.name}: ${option.name}\t${JSON.stringify(Object.fromEntries(delta))}`)
           }
         }
+        for (const key of found.keys())
+          if (heldUnmatched.has(key)) {
+            found.delete(key)
+            unmatched.add(key)
+          }
         const bad = choice.room > 1 ? refused(choice, found, made, state, from) : new Set<string>()
+        // A slot or set reading that would read a withdrawn key held unmatched is refused too, so it never maps that key back.
+        const withoutHeld = <T>(read: T[] | string | undefined, optionsOf: (read: T[]) => string[]) =>
+          Array.isArray(read) && optionsOf(read).some((optionId) => heldUnmatched.has(`${choice.key}|${optionId}`))
+            ? 'it reads a withdrawn key held unmatched'
+            : read
         // A group refused key by key is read slot by slot where it can be, every key of it then read by its slots alone.
-        const slots = bad.size && atFirstSize && !composing ? slotsOf(choice, readings, owner, made, state, from) : undefined
+        const slots = withoutHeld(
+          bad.size && atFirstSize && !composing ? slotsOf(choice, readings, owner, made, state, from) : undefined,
+          slottedOptions,
+        )
         // Otherwise set by set, at the top of the unit only, where a set's selections are the group's alone.
-        const sets =
+        const sets = withoutHeld(
           bad.size && atFirstSize && !composing && !beneath && !Array.isArray(slots)
             ? setsOf(choice, owner, made, state, from, found)
-            : undefined
+            : undefined,
+          setOptions,
+        )
         if (Array.isArray(sets)) {
           ;(result.sets ??= {})[choice.key] = sets
           tally.sets++
@@ -1046,13 +1071,47 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           )
         }
       }
-      // Two keys of different choices made together must still make a unit VS Data's checker accepts.
+      // Two keys of different choices made together must still make a unit VS Data's checker accepts, at each size BSData's
+      // checker accepts them together, as `refused` reads a group: a pair BSData refuses at a size, as two special weapons
+      // in a squad too small for both, says nothing against either key there.
       // Two keys no one build takes together, as an option and one beneath another option of the same pick-one choice, are
       // never checked together.
       const built = new Map(
         from.choices.map((choice) => [choice.key, { room: choice.room, options: new Set(choice.options.map(({ id }) => id)) }]),
       )
       const choiceOf = (choice: string) => built.get(choice)
+      const errorsOf = (fielded: CatalogueUnit) =>
+        new Set(evaluate([fielded.selection], index).errors.map((error) => `${error.entryId}|${error.message}`))
+      /** Whether BSData's checker accepts the unit at `total` with both keys taken, raising nothing it does there without. */
+      const bsdataAcceptsAt = (keys: readonly { choice: string; key: string }[], total: number) => {
+        const at = total === from.size.models ? from : build(state, total)
+        if (!at) return false
+        let next = state
+        for (const { choice: choiceKey, key } of keys) {
+          const choice = at.choices.find((offered) => offered.key === choiceKey)
+          const optionId = key.slice(choiceKey.length + 1)
+          const option = optionId === '' ? NOTHING : choice?.options.find(({ id }) => id === optionId)
+          if (!choice || !option) return false
+          next = taking(at, next, choice, option)
+        }
+        const both = build(next, total)
+        // The build lets go of a choice another closes rather than reporting it, and can trim a spread the other key leaves
+        // less room for, so a build no longer holding both keys as taken, at `total`, is no pick BSData accepts. A spread
+        // is compared count by count even where the group is left one place, and the size is read from the final tree,
+        // since a defaulted composition can add a model after `size` is read.
+        const held = (choiceKey: string, optionId: string) => {
+          const choice = both?.choices.find((offered) => offered.key === choiceKey)
+          if (!choice) return false
+          const spread = next.spreads[choiceKey]
+          return spread
+            ? Object.entries(spread).every(([id, n]) => (choice.options.find((option) => option.id === id)?.count ?? 0) === n)
+            : choice.chosen === optionId
+        }
+        if (!both || sizeOf(both.selection, index).models !== total) return false
+        if (!keys.every(({ choice, key }) => held(choice, key.slice(choice.length + 1)))) return false
+        const before = errorsOf(at)
+        return [...errorsOf(both)].every((error) => before.has(error))
+      }
       const refusedTogether = new Set<string>()
       for (const [at, one] of together.entries())
         for (const other of together.slice(at + 1)) {
@@ -1062,7 +1121,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
             (result.choices[one.key] as { options: Record<string, Counts> }).options,
             (result.choices[other.key] as { options: Record<string, Counts> }).options,
           )
-          if (validOn(made, selections) || unevenOnly(made, selections)) continue
+          if (sizes.every((total) => unevenOnly(made, selections, [total]) || !bsdataAcceptsAt([one, other], total))) continue
           refusedTogether.add(one.key)
           refusedTogether.add(other.key)
           if (process.env.OPTIONS_DEBUG) debug.push(`${unitId}\trefused together\t${one.key} ${other.key}`)
@@ -1122,11 +1181,6 @@ if (process.env.OPTIONS_DEBUG) fs.writeFileSync(process.env.OPTIONS_DEBUG, debug
 // Frozen like the other maps: `writeAllowlisted` takes only reviewed fills and never changes a held value. A key a reviewed
 // change withdrew stays unmatched, and a datasheet `units.json` moves to a unit this run cannot read derives as one whose
 // picks don't translate.
-const file = path.join(import.meta.dirname, '../catalogue/legacy-ids/options.json')
-const frozen = fs.existsSync(file) ? legacyOptionsSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).units : {}
-const withdrawn = z
-  .object({ format: z.literal('praetorium.legacy-options-withdrawn.v1'), units: z.record(z.string(), z.array(z.string())) })
-  .parse(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/options-withdrawn.json'), 'utf8'))).units
 for (const [entryId, held] of Object.entries(frozen)) {
   const unit = unitsMap[entryId]
   const found = out[entryId]

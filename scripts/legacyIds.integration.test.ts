@@ -24,7 +24,10 @@ import { nameOf } from '../src/core/catalogue'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
-/** Custodes Stratagems only rules versions before MFM 1.6 printed: a battle that used one reads its frozen rules. */
+/**
+ * Stratagems no pinned release types: ones only rules versions before MFM 1.7 printed, and New Orders, which VS Data's
+ * rules-mfm-1-7-v0.1.1 retires. A battle that used one reads its frozen rules.
+ */
 const RETIRED_STRATAGEMS = new Set([
   'adeptus-custodes.auric-champions.earning-of-a-name',
   'adeptus-custodes.auric-champions.shoulder-the-mantle',
@@ -67,6 +70,10 @@ const RETIRED_STRATAGEMS = new Set([
   'adeptus-custodes.tharanatoi-hammerblow.electroexorcist-saturation',
   'adeptus-custodes.tharanatoi-hammerblow.hardened-resolve',
   'adeptus-custodes.tharanatoi-hammerblow.unleash-the-lions',
+  'core.new-orders',
+  'drukhari.exhibition-of-slaughter.acrobatic-display',
+  'drukhari.tools-of-torment.salting-the-wound',
+  'tyranids.crusher-stampede.massive-impact',
 ])
 const releases = () =>
   fs
@@ -126,8 +133,9 @@ describe.skipIf(!process.env.CI && !fs.existsSync(path.join(source, 'summaries')
       })
 
       it('leave only the known keys no datasheet of their rules version is named for', { timeout: 300_000 }, () => {
-        // The 85 profile keys only rules versions before MFM 1.6 named.
-        expect(ruled().unnamed).toHaveLength(85)
+        // In MFM 1.7: the 85 profile keys only rules versions before MFM 1.6 named, and the key of the VS-only Captain on
+        // Bike [Legends], which no BSData datasheet is.
+        expect(ruled().unnamed).toHaveLength(86)
       })
     })
   },

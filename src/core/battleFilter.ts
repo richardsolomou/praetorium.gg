@@ -9,6 +9,7 @@ import {
   type Facet,
   type PeriodFilter,
 } from './listFilter'
+import { withCandidate } from './facetCounts'
 import { isGuestSeat } from './newBattle'
 import { armyOf, battleOutcome, type StandingBattle } from './standings'
 import { matchesSearch } from './text'
@@ -89,6 +90,33 @@ function matchupFits(battle: FilterableBattle, filter: BattleFilter, seat: numbe
   })
 }
 
+/** The filters read from one side of a battle against the other. */
+const MATCHUP_FACETS = ['faction', 'detachment', 'against', 'againstDetachment'] as const satisfies readonly BattleFacet[]
+type SeatedFacet = Exclude<BattleFacet, (typeof MATCHUP_FACETS)[number]>
+
+/** What a battle carries under each filter but the matchup, its result read from `seat`, or none for -1. */
+function seatedValues(battle: FilterableBattle, seat: number): Record<SeatedFacet, readonly string[]> {
+  return {
+    status: [battle.status],
+    result: seat !== -1 && battle.status === 'finished' ? [battleOutcome(battle, battle.sides[seat]!)] : [],
+    ending: battle.result ? [battle.result.reason] : [],
+    player: battle.playerIds,
+    size: battle.settings.limit === null ? [] : [String(battle.settings.limit)],
+    pack: battle.settings.missionPackId ? [battle.settings.missionPackId] : [],
+    deployment: battle.deploymentId ? [battle.deploymentId] : [],
+    type: battleTypes(battle),
+  }
+}
+
+const searchText = (battle: FilterableBattle) =>
+  [
+    ...battle.players,
+    ...battle.armies.flatMap((army) => army ?? []),
+    ...(battle.factions ?? []).flatMap((faction) => faction?.displayName ?? []),
+    ...battle.detachments.flat(),
+    battle.mission?.name ?? '',
+  ].join(' ')
+
 /** Every battle list and its offline fallback answer through this, so a filter means the same online and off. */
 export function matchesBattle(
   battle: FilterableBattle,
@@ -98,28 +126,52 @@ export function matchesBattle(
   now: number,
 ) {
   const seat = viewerId ? battle.playerIds.indexOf(viewerId) : -1
-  const outcome = seat !== -1 && battle.status === 'finished' ? [battleOutcome(battle, battle.sides[seat]!)] : []
+  const values = seatedValues(battle, seat)
   return (
     withinPeriod(at, periodBounds(filter, now)) &&
-    facetMatches(filter.status, [battle.status]) &&
-    facetMatches(filter.result, outcome) &&
-    facetMatches(filter.ending, battle.result ? [battle.result.reason] : []) &&
-    facetMatches(filter.player, battle.playerIds) &&
-    facetMatches(filter.size, battle.settings.limit === null ? [] : [String(battle.settings.limit)]) &&
-    facetMatches(filter.pack, battle.settings.missionPackId ? [battle.settings.missionPackId] : []) &&
-    facetMatches(filter.deployment, battle.deploymentId ? [battle.deploymentId] : []) &&
-    facetMatches(filter.type, battleTypes(battle)) &&
+    (Object.keys(values) as SeatedFacet[]).every((key) => facetMatches(filter[key], values[key])) &&
     matchupFits(battle, filter, seat) &&
-    (!filter.q ||
-      matchesSearch(
-        [
-          ...battle.players,
-          ...battle.armies.flatMap((army) => army ?? []),
-          ...(battle.factions ?? []).flatMap((faction) => faction?.displayName ?? []),
-          ...battle.detachments.flat(),
-          battle.mission?.name ?? '',
-        ].join(' '),
-        filter.q,
-      ))
+    (!filter.q || matchesSearch(searchText(battle), filter.q))
   )
+}
+
+export type BattleCounts = Record<BattleFacet, Record<string, number>>
+
+/**
+ * How many of `battles` each value of each filter would leave beside the rest of `filter`, as `withCandidate` reads the
+ * value. Each count asks `matchesBattle` of the whole filter, so an army and its detachment count on one side together:
+ * a detachment the other side fielded is no choice beside the army.
+ */
+export function battleFacetCounts(
+  battles: readonly { battle: FilterableBattle; at: number }[],
+  filter: BattleFilter,
+  perspective: string | null | undefined,
+  now: number,
+): BattleCounts {
+  const tallies = new Map(BATTLE_FILTER_FACETS.map((key) => [key, new Map<string, number>()]))
+  // A battle the search leaves out counts under no value, so the search is read once per battle rather than per value.
+  const faceted: BattleFilter = { ...filter, q: undefined }
+  for (const { battle, at } of battles) {
+    if (filter.q && !matchesSearch(searchText(battle), filter.q)) continue
+    const seat = perspective ? battle.playerIds.indexOf(perspective) : -1
+    const armies = (battle.factions ?? []).flatMap((faction) => (faction ? armyOf(faction) : []))
+    const detachments = battle.detachments.flat()
+    // Every side's armies are candidates; `matchesBattle` decides which side a choice reads.
+    const values: Record<BattleFacet, readonly string[]> = {
+      ...seatedValues(battle, seat),
+      faction: armies,
+      against: armies,
+      detachment: detachments,
+      againstDetachment: detachments,
+    }
+    for (const key of BATTLE_FILTER_FACETS) {
+      // Any value narrows the filter without this one, so a battle that drops counts under none of its values.
+      if (!matchesBattle(battle, { ...faceted, [key]: undefined }, perspective, at, now)) continue
+      const tally = tallies.get(key)!
+      for (const value of new Set(values[key]))
+        if (matchesBattle(battle, { ...faceted, [key]: withCandidate(filter[key], value) }, perspective, at, now))
+          tally.set(value, (tally.get(value) ?? 0) + 1)
+    }
+  }
+  return Object.fromEntries([...tallies].map(([key, tally]) => [key, Object.fromEntries(tally)])) as BattleCounts
 }

@@ -1,5 +1,5 @@
 import { groupBy, RecentlyUsed, uniqueBy, remember } from '../core/collections'
-import { armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentErrors } from '../core/attach'
+import { armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentErrors, roleOn } from '../core/attach'
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
 import { joinKey } from '../core/text'
@@ -55,18 +55,20 @@ import {
   datasheetConstructionFactsIn,
   datasheetIn,
   keywordsIn,
+  modelKindLinesOf,
   modelLinesOf,
   offeredPicksIn,
   removedAbilitiesIn,
   vsCarriesCharacteristicChanges,
   vsEnhancementGrantsOf,
+  vsWargearGrantsOf,
   vsPrintedBearerLines,
   vsDetachmentRules,
   vsDetachmentRulesOutsideArmyFaction,
   fieldedWoundsOf,
   woundsOf,
 } from './catalogue'
-import { combatCarriers, defendingCarrier } from '../core/combatLoadout'
+import { type CombatCarrier, combatCarriers, defendingCarrier } from '../core/combatLoadout'
 import { onVsLines, vsCarriersOnBearerLines, vsCharacteristicGrants } from './vsCarrierProfiles'
 import { defendingSheet } from '../core/datasheetStructure'
 import { matchesKeywordSelector } from '../core/keywords'
@@ -91,7 +93,7 @@ import {
   vsDataUnitPrice,
   type VsChargedPick,
 } from './unitPoints'
-import { isUpgrade, mfmDetachmentFor, withoutUpgrade } from './mfm'
+import { isUpgrade, withoutUpgrade } from './mfm'
 import { deploymentRules } from './rosterDeployment'
 import {
   type CheckedUnit,
@@ -363,7 +365,7 @@ function selectionPointsOf(forces: readonly (readonly Selection[])[], evaluated:
 /**
  * What each pick costs, by its place in the list, and what that adds to the catalogue's total: VS Data's price for a pick
  * VS Data prices, which the catalogue's evaluation leaves at nothing; for any other pick, the catalogue's points moved to
- * VS Data's price of its datasheet or the field manual's, read from its catalogue tree.
+ * VS Data's price of its datasheet or its card's, read from its catalogue tree.
  */
 function unitPointsOf(
   loaded: LoadedCatalogue,
@@ -377,8 +379,9 @@ function unitPointsOf(
   const charged = new Map<number, { pick: VsChargedPick; copy: number; points: number }>()
   let adjustment = 0
   const copies = new Map<string, number>()
+  // Enhancement prices are VS Data's alone: one its Detachment leaves out keeps the catalogue's price.
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
-    (option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [],
+    (option) => vsMfmDetachment(loaded.vsPoints, option.id) ?? [],
   )
   for (const unit of picked) {
     const catalogueId = unitCatalogueId(data, unit)
@@ -849,7 +852,8 @@ function calculateRoster(
   data: PriceInput,
   loaded: LoadedCatalogue | null,
   rules: LoadedRules | null,
-  mode: 'full' | 'assessment',
+  /** `export` is `full` with each unit's models by kind as a list writes them (`modelKindLinesOf`). */
+  mode: 'full' | 'assessment' | 'export',
   unitCache?: Map<string, BuiltUnit | null>,
 ) {
   if (!loaded) return null
@@ -909,7 +913,7 @@ function calculateRoster(
     const detail = detailFor(option)
     return { option, detail, ...describedEnhancements(loaded, data.catalogueId, option, detail) }
   })
-  const mfmDetachments = chosen.flatMap((option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [])
+  const mfmDetachments = chosen.flatMap((option) => vsMfmDetachment(loaded.vsPoints, option.id) ?? [])
   // Where a Detachment's rules are read: one VS Data names rules for, and holds facts for every one of, reads each rule's
   // facts by its ID (`vsRules`), so a missing or unread card leaves them known; any other reads its card's text. This
   // holds for the units they keep out of the Strategic Reserves cap and the units they let the player pick as the battle
@@ -1512,6 +1516,18 @@ function calculateRoster(
       const vsUnit = loaded.vs?.saved.unit(data.catalogueId, unit.entryId)
       const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried), ...(vsUnit ? { vsUnit } : {}) }
       const hostPick = pickedByKey.get(host)
+      // The place it takes in the unit it joins, which its card, its frozen row and its abilities all read (`roleOn`): the
+      // unit it is attached to, named and keyworded as the list's check reads it, not the bodyguard at the end of a chain.
+      const joined = data.units[unit.key]?.attachedTo
+      const joinedPick = joined === undefined || joined === unit.key ? undefined : pickedByKey.get(joined)
+      const joinRole =
+        joinedPick && attachment.attachment
+          ? roleOn(attachment.attachment, {
+              name: loaded.index.definitions.get(joinedPick.entryId)?.name ?? joinedPick.name,
+              keywords: unitKeywordsOf(joinedPick),
+              vsUnit: loaded.vs?.saved.unit(data.catalogueId, joinedPick.entryId),
+            })
+          : undefined
       const hostSelectionIndex = hostPick ? placeOf(hostPick) : undefined
       const others = (attachedByHost.get(host) ?? []).filter((key) => key !== unit.key)
       const abilityContext = {
@@ -1520,7 +1536,7 @@ function calculateRoster(
         companions,
         ...(hostSelectionIndex === undefined ? {} : { host: hostSelectionIndex }),
         // It leads by the role the list's check gives it in this army, as the card shows it.
-        leads: () => host !== unit.key && attachment.attachment?.kind === 'leader' && !attachment.attachment.joins,
+        leads: () => joinRole === 'leader',
         // The units it stands with as the list reads them, a unit with no catalogue tree among them.
         ...(others.length
           ? {
@@ -1550,6 +1566,7 @@ function calculateRoster(
           granted: [
             ...contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }),
             ...(unit.vs ? vsEnhancementGrantsOf(loaded, unit.vs.unit) : []),
+            ...(unit.vs ? vsWargearGrantsOf(loaded, unit.vs.unit).map(({ name }) => name) : []),
           ],
           removed: removedAbilitiesIn(loaded, abilityContext),
         },
@@ -1684,9 +1701,13 @@ function calculateRoster(
         )
       // A VS pick's allegiance is no wargear, but the roster names it beside its wargear as it names a catalogue mark.
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
-      const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
+      const wargear = carriedWargear(unit)
+      const held = allegiance ? [...wargear, { name: allegiance, count: 1 }] : wargear
+      // Read once for this unit, and only where its model lines or its export need it.
+      let read: readonly CombatCarrier[] | undefined
+      const carriersOf = () => (read ??= unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options))
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
-        const carriers = unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options)
+        const carriers = carriersOf()
         const linesOn = (sheet: ReturnType<typeof datasheetIn>, fielded = carriers, named = false) =>
           modelLinesOf(fielded, held, unit.size.models, sheet, loaded.index.textFacts, named)
         // A VS pick whose wargear changes a characteristic reads it off its datasheet holding that wargear, as the roster
@@ -1738,6 +1759,17 @@ function calculateRoster(
         }
         return { modelLines: linesOn(datasheetIn(loaded, catalogueId, unit.entryId)) }
       })
+      // Read without the VS pick's allegiance, which the list writes on its own.
+      const kindLines =
+        mode === 'export'
+          ? modelKindLinesOf(
+              carriersOf(),
+              wargear,
+              unit.size.models,
+              datasheetIn(loaded, catalogueId, unit.entryId),
+              loaded.index.textFacts,
+            )
+          : undefined
       return {
         key: unit.key,
         entryId: unit.entryId,
@@ -1766,6 +1798,7 @@ function calculateRoster(
         ),
         models,
         ...(modelLines ? { modelLines } : {}),
+        ...(kindLines ? { kindLines } : {}),
         ...(wounds === undefined ? {} : { wounds }),
         toggles: unit.toggles,
         // A VS pick's own records, which the builder edits it against on the device.
@@ -1785,6 +1818,7 @@ function calculateRoster(
                 unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
               ),
         ...attachment,
+        ...(joinRole ? { joinRole } : {}),
         keywords: unitKeywords,
       }
     }),
@@ -1881,6 +1915,14 @@ export function rosterAttachmentErrors(data: PriceInput, loaded: LoadedCatalogue
 
 export function calculateRosterPrice(data: PriceInput, loaded: LoadedCatalogue | null, loadedRules: LoadedRules | null) {
   const result = calculateRoster(data, loaded, loadedRules, 'full')
+  if (!result || result.kind !== 'full') return null
+  const { kind: _, ...price } = result
+  return price
+}
+
+/** A list's full price with each unit's models by kind, as its readable export writes them. */
+export function calculateRosterExportPrice(data: PriceInput, loaded: LoadedCatalogue | null, loadedRules: LoadedRules | null) {
+  const result = calculateRoster(data, loaded, loadedRules, 'export')
   if (!result || result.kind !== 'full') return null
   const { kind: _, ...price } = result
   return price

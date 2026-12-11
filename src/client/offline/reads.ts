@@ -1,9 +1,11 @@
-import { CancelledError, hashKey } from '@tanstack/react-query'
+import { CancelledError, hashKey, queryOptions } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { useSyncExternalStore } from 'react'
 import { isFetchNetworkFailure } from '../networkErrors'
 import { localClient, localEngine, localOwner } from './localRuntime'
 import { OfflineRefusal } from './offlineRefusal'
+import type { LocalState } from '../../contracts/localState'
+import { localWorkKey } from '../queries/queryKeys'
 
 /** A read finished for the account that just left: dropped like a cancelled read, so the screen loads again for the new one. */
 export const accountChanged = () => new CancelledError({ revert: true, silent: true })
@@ -20,6 +22,12 @@ export function accountGuard() {
 /** The static name a query key starts with, safe to send as an event property. */
 export const queryEventName = ([name]: readonly unknown[]) =>
   typeof name === 'string' && /^[a-z][a-z-]{0,39}$/.test(name) ? name : 'other'
+
+/**
+ * A read its caller dropped: a cancelled query aborts its own signal, and a local store that changed mid-read throws
+ * `CancelledError`. The error alone cannot tell: WebKit reports a timed-out fetch as an AbortError too.
+ */
+const isCancelled = (error: unknown, signal?: AbortSignal) => error instanceof CancelledError || signal?.aborted === true
 
 /** Reads that answered online with the copy saved on this device, by key hash, with the attempts to refresh each since. */
 const savedCopies = new Map<string, { attempts: number; retry: ReturnType<typeof setTimeout> }>()
@@ -66,10 +74,35 @@ export const useSavedCopy = (key: readonly unknown[]) =>
 
 export const isOffline = () => typeof window !== 'undefined' && typeof navigator.onLine === 'boolean' && !navigator.onLine
 
+const subscribeOnline = (changed: () => void) => {
+  window.addEventListener('online', changed)
+  window.addEventListener('offline', changed)
+  return () => {
+    window.removeEventListener('online', changed)
+    window.removeEventListener('offline', changed)
+  }
+}
+
+/** The work this device holds for its account, kept current by the runtime as each change lands or syncs. */
+export const localWorkQuery = () =>
+  queryOptions<LocalState | null>({
+    queryKey: localWorkKey(),
+    queryFn: async () => (await localEngine()?.storage.read()) ?? null,
+    staleTime: Infinity,
+  })
+
+/** Whether the browser says it is online, following each change; true while rendering on the server. */
+export const useOnline = () =>
+  useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  )
+
 export async function cachedRead<T>(
   key: readonly unknown[],
   online: () => Promise<T>,
-  options: { updateCache?: boolean } = {},
+  options: { updateCache?: boolean; signal?: AbortSignal } = {},
 ): Promise<T> {
   const client = localClient()
   const cached = client?.getQueryData<T>(key)
@@ -86,7 +119,7 @@ export async function cachedRead<T>(
     clearSavedCopy(key)
     return data
   } catch (error) {
-    if (cached === undefined || localOwner()?.id !== owner) throw error
+    if (cached === undefined || isCancelled(error, options.signal) || localOwner()?.id !== owner) throw error
     showSavedCopy(key, error)
     return cached
   }

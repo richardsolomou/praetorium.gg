@@ -25,7 +25,7 @@ function render(props: Partial<HomeData> = {}) {
     rosterCount: 0,
     rostersDue: [],
     friendRequests: 0,
-    changedRosters: new Set<string>(),
+    changedRosters: [],
     rivals: [],
     groups: [],
     leagueGames: [],
@@ -102,7 +102,7 @@ describe('home record', () => {
 
   it('reads the record, win rate, streak and leaderboard place', () => {
     expect(text(battled({ record: record({ place: 4, of: 31 }) }))).toContain(
-      'Record 7 – 1 – 4 Won 63% Streak 3 wins in a row Leaderboard #4 of 31',
+      'Record 7 – 1 – 4 Won 63 % Streak 3 wins in a row Leaderboard # 4 of 31',
     )
   })
 
@@ -112,8 +112,8 @@ describe('home record', () => {
 })
 
 describe('changed lists', () => {
-  it('names the lists a data update changed', () => {
-    expect(text(render({ changedRosters: new Set(['a', 'b']) }))).toContain('2 lists changed in a data update')
+  it('counts the lists a data update changed', () => {
+    expect(text(render({ changedRosters: ['first', 'second'] }))).toContain('2 of your lists changed in a data update')
   })
 
   it('says nothing when no list changed', () => {
@@ -163,9 +163,9 @@ describe('battle rows', () => {
     ['mine', 'finished'],
     ['friends', 'finished'],
     ['open', 'playing'],
-  ] as const)('lists at most four games from %s in feed order', (feed, status) => {
+  ] as const)('lists at most three games from %s in feed order', (feed, status) => {
     const battles = Array.from({ length: 6 }, (_, index) => battle(String(index), { status }))
-    expect(text(render({ [feed]: battles })).match(/Opponent \d+/g)).toEqual(['Opponent 0', 'Opponent 1', 'Opponent 2', 'Opponent 3'])
+    expect(text(render({ [feed]: battles })).match(/Opponent \d+/g)).toEqual(['Opponent 0', 'Opponent 1', 'Opponent 2'])
   })
 
   it('leaves finished public games to the battles page', () => {

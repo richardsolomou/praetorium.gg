@@ -56,6 +56,8 @@ type Props = {
   loading?: boolean
   detachmentIds: readonly string[]
   picks: readonly RosterPick[]
+  /** The picks in-battle choices are kept against, where they differ from `picks`, as a battle's do once a unit falls. */
+  choicePicks?: readonly RosterPick[]
   pickIndex: number | null
   onChoose: (key: string, optionId: string) => void
   onSpread: (key: string, update: SpreadUpdate) => void
@@ -88,6 +90,8 @@ type Props = {
   /** Whether a read loadout says the places its weapons were taken for; a battle's, counting survivors, does not. */
   slotLabels?: boolean
   rosterEditor?: boolean
+  /** Whose rules each detachment's are, where the caller knows them better than `catalogueId`'s faction does: a frozen army's. */
+  detachmentRuleOwners?: Readonly<Record<string, string>>
 }
 
 /**
@@ -106,6 +110,7 @@ export function Loadout({
   loading = false,
   detachmentIds,
   picks,
+  choicePicks,
   pickIndex,
   onChoose,
   onSpread,
@@ -127,13 +132,14 @@ export function Loadout({
   standing,
   slotLabels = true,
   rosterEditor = false,
+  detachmentRuleOwners: givenRuleOwners,
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
   // Only once the player stops changing the list, so a held stepper asks once.
   const detachments = useSettled(detachmentIds)
-  const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) })
-  const ruleOwners = useMemo(() => detachmentRuleOwners(catalogueId, faction), [catalogueId, faction])
+  const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) && !givenRuleOwners })
+  const ruleOwners = useMemo(() => givenRuleOwners ?? detachmentRuleOwners(catalogueId, faction), [givenRuleOwners, catalogueId, faction])
   const settledPicks = useSettled(picks)
 
   // A pane that swapped units keeps nothing from the last one; one that only had a
@@ -184,6 +190,7 @@ export function Loadout({
     entryId: unit?.entryId,
     detachmentIds: detachments,
     picks: settledPicks,
+    choicePicks: choicePicks ?? settledPicks,
     pickIndex,
     fielded,
   })

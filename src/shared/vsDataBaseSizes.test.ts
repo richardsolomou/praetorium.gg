@@ -77,3 +77,23 @@ it('gives each BSData entry its VS Data unit’s base', () => {
   }
   expect(baseSizesByEntry(release)).toEqual({ '0b2e-ab25-9a8a-82b9': 'Large Flying Base (Ø60mm)' })
 })
+
+it('gives a datasheet the frozen units map joins to a unit that unit’s base, where no alias of the unit names it', () => {
+  const release = {
+    units: {
+      'aeldari.falcon': { sizes: [1], models: [], options: [], bases: [{ size: { flyingBase: 'large' as const } }] },
+      'aeldari.wave-serpent': { sizes: [1], models: [], options: [], bases: [{ size: 'hull' as const }] },
+    },
+    entries: { 'unit:aeldari.falcon': ['bsdata.0b2e.ab25.9a8a.82b9'], 'unit:aeldari.wave-serpent': [] },
+  }
+  // The Falcon another book prints under its own entry, and an entry the map joins otherwise than VS Data's alias.
+  const units = new Map([
+    ['copy-of-falcon', 'aeldari.falcon'],
+    ['0b2e-ab25-9a8a-82b9', 'aeldari.wave-serpent'],
+    ['book/scoped-falcon', 'aeldari.falcon'],
+  ])
+  expect(baseSizesByEntry(release, units)).toEqual({
+    '0b2e-ab25-9a8a-82b9': 'Large Flying Base (Ø60mm)',
+    'copy-of-falcon': 'Large Flying Base (Ø60mm)',
+  })
+})

@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
-import { ability, bookOf, points } from './catalogue.fixtures'
+import { ability, bookOf, points, shelfOf } from './catalogue.fixtures'
 import { rosterUseError, rosterUseProblem } from '../core/rosterLegality'
-import { rosterForUse, fieldedSealedList, freezeFieldedLater } from './rosterUsage'
+import { rosterForUse, fieldedSealedList, freezeFieldedLater, withCurrentAlliedBooks } from './rosterUsage'
 import { builtRoster } from '../core/battle.fixtures'
-import type { Command } from '../core/battle'
+import type { Command, Roster } from '../core/battle'
+import { parseRosterSnapshot } from '../core/commands'
+import { sealedRosterText } from '../core/sealedEventRosterBundle'
+import { importRosterFile } from '../shared/rosterFiles'
+import type { RepositoryPort } from './productRepository'
+import { PraetoriumService } from './service'
 import { preferenceBook } from './combatPreferences.fixtures'
 import { vsRosterData } from '../shared/vsDataLegality'
 
@@ -275,21 +280,23 @@ it('fields alerts set after a list was sealed', async () => {
   expect(fielded.reminders?.map((reminder) => reminder.unit)).toEqual([{ index: 0, name: 'Squad' }])
 })
 
+/** A model carrying one gun, as a squad's sergeant or troopers do. */
+const gun = (id: string, name: string) => ({
+  id,
+  name,
+  type: 'upgrade' as const,
+  profiles: [{ id: `${id}-profile`, name, typeName: 'Ranged Weapons', characteristics: [{ name: 'A', $text: '1' }] }],
+  constraints: [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }],
+})
+const model = (id: string, name: string, count: number, weapon: ReturnType<typeof gun>) => ({
+  id,
+  name,
+  type: 'model' as const,
+  constraints: [{ id: `${id}-min`, type: 'min' as const, value: count, field: 'selections', scope: 'parent' }],
+  selectionEntries: [weapon],
+})
+
 it('fields model lines onto a list sealed without them', async () => {
-  const gun = (id: string, name: string) => ({
-    id,
-    name,
-    type: 'upgrade' as const,
-    profiles: [{ id: `${id}-profile`, name, typeName: 'Ranged Weapons', characteristics: [{ name: 'A', $text: '1' }] }],
-    constraints: [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }],
-  })
-  const model = (id: string, name: string, count: number, weapon: ReturnType<typeof gun>) => ({
-    id,
-    name,
-    type: 'model' as const,
-    constraints: [{ id: `${id}-min`, type: 'min' as const, value: count, field: 'selections', scope: 'parent' }],
-    selectionEntries: [weapon],
-  })
   vi.mocked(app).mockReturnValue({
     repository: { abilityRemindersByUser: async () => [] },
     service: { rosterService: { usableRoster: async () => ({ roster: lentRoster, lentBy: null }) } },
@@ -318,6 +325,133 @@ it('fields model lines onto a list sealed without them', async () => {
   const sealed = { ...snapshot, built: { ...snapshot.built!, units: snapshot.built!.units.map(({ modelLines: _lines, ...unit }) => unit) } }
   const fielded = await fieldedSealedList(sealed, 'owner')
   expect(fielded.built?.units[0]?.modelLines?.map((line) => line.name)).toEqual(['Sergeant', 'Trooper'])
+})
+
+describe('a sealed list copied as readable text', () => {
+  // The army's own book links two others, and the second lends an Agent named as one of the army's own.
+  const shelf = shelfOf(
+    {
+      selectionEntries: [
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'unit',
+          costs: points(50),
+          profiles: [
+            {
+              id: 'captain-leader',
+              name: 'Leader',
+              typeName: 'Abilities',
+              characteristics: [{ name: 'Description', $text: 'This model can be attached to the following units:\n■ Squad' }],
+            },
+          ],
+        },
+        {
+          id: 'squad',
+          name: 'Squad',
+          type: 'unit',
+          costs: points(100),
+          selectionEntries: [
+            model('sergeant', 'Sergeant', 1, gun('pistol', 'Pistol')),
+            model('trooper', 'Trooper', 4, gun('rifle', 'Rifle')),
+          ],
+        },
+      ],
+      catalogueLinks: [
+        { targetId: 'cat-1', importRootEntries: true },
+        { targetId: 'cat-2', importRootEntries: true },
+      ],
+    },
+    { selectionEntries: [{ id: 'own-agent', name: 'Agent', type: 'unit', costs: points(20) }] },
+    { selectionEntries: [{ id: 'allied-agent', name: 'Agent', type: 'unit', costs: points(30) }] },
+  )
+  const saved = {
+    id: 'roster',
+    name: 'Sealed',
+    catalogueId: 'cat',
+    detachmentIds: [],
+    disposition: null,
+    limit: 1_000,
+    picks: [{ entryId: 'captain', attachedTo: 1 }, { entryId: 'squad' }, { entryId: 'allied-agent' }],
+    waivedRules: ['warlord'],
+  }
+  const sealing = () => {
+    vi.mocked(app).mockReturnValue({
+      repository: { abilityRemindersByUser: async () => [] },
+      service: { rosterService: { usableRoster: async () => ({ roster: saved, lentBy: null }) } },
+      catalogueFor: async () => shelf,
+      rulesFor: async () => ({ factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() }),
+    } as never)
+  }
+  /** A list as an event stores it: frozen for sealing and read back through the stored command's schema. */
+  const sealedList = async () => {
+    sealing()
+    const { snapshot } = await rosterForUse('owner', 'roster', { sealing: true })
+    return parseRosterSnapshot(JSON.stringify(snapshot))
+  }
+  const copied = (roster: Roster) =>
+    importRosterFile({ file: sealedRosterText(roster, 'Test catalogue', () => undefined, 'test') }, shelf).units
+
+  it('freezes what its copy writes, which reads back into the list it was sealed from', async () => {
+    const sealed = await sealedList()
+    expect(sealed.built?.units).toEqual([
+      expect.objectContaining({ name: 'Captain', attachedTo: '1-squad', joinRole: 'leader', alliedFaction: null }),
+      expect.objectContaining({
+        name: 'Squad',
+        alliedFaction: null,
+        kindLines: [expect.objectContaining({ name: 'Sergeant', models: 1 }), expect.objectContaining({ name: 'Trooper', models: 4 })],
+      }),
+      expect.objectContaining({ name: 'Agent', alliedFaction: 'Book 2' }),
+    ])
+    const units = copied(sealed)
+    const squad = units.findIndex((unit) => unit.entryId === 'squad')
+    expect(units).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ entryId: 'captain', attachedTo: squad }),
+        expect.objectContaining({ entryId: 'allied-agent' }),
+      ]),
+    )
+  })
+
+  it('freezes none of it into a list a battle fields', async () => {
+    sealing()
+    const { snapshot } = await rosterForUse('owner', 'roster')
+    for (const unit of snapshot.built!.units) {
+      expect(unit).not.toHaveProperty('joinRole')
+      expect(unit).not.toHaveProperty('alliedFaction')
+      expect(unit).not.toHaveProperty('kindLines')
+    }
+  })
+
+  it('reveals a list sealed before books were frozen with the book the current rules give each unit', async () => {
+    const sealed = await sealedList()
+    const legacy: Roster = {
+      ...sealed,
+      built: { ...sealed.built!, units: sealed.built!.units.map(({ alliedFaction: _book, ...unit }) => unit) },
+    }
+    // Read as written, the allied Agent would come back as the army's own.
+    expect(copied(legacy).map((unit) => unit.entryId)).not.toContain('allied-agent')
+    const sealedRosters = vi
+      .fn()
+      .mockResolvedValue({ revealedAt: 1, rosters: [{ userId: 'ada', snapshot: JSON.stringify(legacy), submittedAt: null }] })
+    // Through the app's service, handed the lookup as the app hands it.
+    const repository = { sealedRosters } as Partial<RepositoryPort> as RepositoryPort
+    const none = undefined
+    const service = new PraetoriumService(
+      repository,
+      () => 1,
+      () => 0,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      withCurrentAlliedBooks,
+    )
+    const [revealed] = await service.sealedEventService.revealedSealedEventRosters('tournament')
+    expect(copied(revealed!.roster!).map((unit) => unit.entryId)).toContain('allied-agent')
+  })
 })
 
 describe('the wounds a battle freezes for a VS pick', () => {

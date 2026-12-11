@@ -8,9 +8,12 @@ import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
-const leaguesOfVotann = 'f616-3f08-ee8e-3349'
-const hearthfyreArsenal = '768a-d0b6-e9a1-c221'
-const ironMaster = '4e9a-b459-0e51-a548'
+const drukhari = '38de-521f-1ce0-44a0'
+const kabaliteCartel = 'b033-0c01-012e-fcca'
+const archon = 'f96f-85f3-fda6-40d9'
+const tau = 'd81a-61dd-6d27-a3ce'
+const advancedAcquisitionCadre = '4417-6fdc-a5d9-cdf7'
+const pathfinderTeam = 'c62a-bda5-844c-e8c6'
 
 describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('deployment abilities of VS picks', () => {
   let loaded: LoadedCatalogue
@@ -27,9 +30,17 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('deployment
       rules,
     )!.units[0]!
 
-  it('reads what a VS pick’s Enhancement gives its own unit, as Fârstrydr Node’s Deep Strike', () => {
-    const list = { catalogueId: leaguesOfVotann, detachmentIds: [hearthfyreArsenal] }
-    const vs = { ...vsFirstPickOf(loaded, list, ironMaster)!, enhancement: 'leagues-of-votann.hearthfyre-arsenal.farstrydr-node' }
-    expect(fielded(leaguesOfVotann, hearthfyreArsenal, { entryId: ironMaster, vs }).formationOptions).toEqual(['deep-strike'])
+  it('reads what a VS pick’s Enhancement gives its own unit, as Webway Awl’s Deep Strike', () => {
+    const list = { catalogueId: drukhari, detachmentIds: [kabaliteCartel] }
+    const vs = { ...vsFirstPickOf(loaded, list, archon)!, enhancement: 'drukhari.kabalite-cartel.webway-awl' }
+    expect(fielded(drukhari, kabaliteCartel, { entryId: archon, vs }).formationOptions).toEqual(['deep-strike'])
+  })
+
+  it('reads what a VS pick’s wargear gives its own unit, as a Pathfinder Team’s Recon Drone’s Infiltrators', () => {
+    const list = { catalogueId: tau, detachmentIds: [advancedAcquisitionCadre] }
+    const first = vsFirstPickOf(loaded, list, pathfinderTeam)!
+    const drone = { 'tau-empire.pathfinder-team.pathfinder-shasui-wargear-3': { 'tau-empire.pathfinder-team.recon-drone': 1 } }
+    const vs = { ...first, options: { ...first.options, ...drone } }
+    expect(fielded(tau, advancedAcquisitionCadre, { entryId: pathfinderTeam, vs }).prebattleRules).toEqual(['infiltrators', 'scouts'])
   })
 })

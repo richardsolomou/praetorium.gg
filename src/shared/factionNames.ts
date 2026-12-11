@@ -10,6 +10,19 @@ export function catalogueLeafName(catalogueName: string) {
   return last?.toLowerCase() === 'library' ? parts.at(-2) : last
 }
 
+/**
+ * The heading a book is listed under among the others: its grand alliance, except that the Space Marines book and its
+ * chapters, a dozen books between them, get their own so the rest of the Imperium isn't lost among them.
+ */
+export function factionShelfName(catalogueName: string) {
+  const parts = catalogueName.split(' - ')
+  return parts.includes('Adeptus Astartes') ? 'Space Marines' : parts[0] || 'Other'
+}
+
+/** Books under one heading A to Z, the one the heading is named for first, as Space Marines before its chapters. */
+export const byShelfOrder = (shelf: string) => (left: string, right: string) =>
+  Number(right === shelf) - Number(left === shelf) || left.localeCompare(right)
+
 /** The same rules-backed player-facing name used by the faction reference pages. */
 export function factionDisplayName(catalogueName: string, names?: ReadonlyMap<string, string>) {
   const leaf = catalogueLeafName(catalogueName)
@@ -17,6 +30,13 @@ export function factionDisplayName(catalogueName: string, names?: ReadonlyMap<st
   const name = editionlessCatalogueName(leaf)
   return names?.get(routeSlug(name)) ?? name
 }
+
+/**
+ * A book's full name as its rules version's books give it (`LoadedCatalogue.factions`), as "Imperium - Adeptus Astartes -
+ * Space Marines": the catalogue's while it holds BSData books, then the frozen name BSData last gave it (`vsOnlyBooks`).
+ */
+export const bookNameIn = (loaded: Pick<LoadedCatalogue, 'factions'>, catalogueId: string) =>
+  loaded.factions.find((book) => book.id === catalogueId)?.name
 
 /** The VS Data faction a book plays, through the frozen book map, by its ID and English name; none without a VS Data release. */
 export function vsFactionOf(loaded: Pick<LoadedCatalogue, 'vsPoints'>, catalogueId: string): { id: string; name: string } | null {

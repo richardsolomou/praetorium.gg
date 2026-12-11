@@ -22,6 +22,6 @@ To stop early, open **Battle options** and choose **Concede battle**. The dialog
 
 In a practice battle, choose **Battle options** › **End practice battle** to finish at the current score. Practice battles never count for your record or the leaderboard.
 
-A game you're in that nobody has played for three days shows its date and **Resume** in amber on its card. On the home page, games untouched for two weeks or more move into one **unfinished games waiting** row that opens your battles page.
+A game that nobody has played for two hours reads **Unfinished** on its card instead of **Live**, with how long ago it was last played in amber. On the home page, games untouched for two weeks or more move into one **unfinished games waiting** row that opens your battles page.
 
 Only the person who created the battle can **Delete battle**. That removes it for everyone, for good. A finished tournament game can't be deleted once the next round is paired; ask an organizer to correct it.

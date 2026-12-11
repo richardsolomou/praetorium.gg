@@ -988,6 +988,65 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
     ]))
 })
 
+describe('the abilities a rules version’s VS Data release replaces or adds', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const successor = 'host.lord.tactical-leader'
+  const commander = 'shared.strategic-commander'
+  const own = 'host.overlord.tactical-leader'
+  const kept = 'host.overlord.my-will-be-done'
+  const book = {
+    ...bookOf({
+      selectionEntries: [
+        { id: 'lord', name: 'Lord', type: 'unit', profiles: [ability('grand', 'Grand Strategist')] },
+        { id: 'overlord', name: 'Overlord', type: 'unit', profiles: [ability('will', 'My Will Be Done')] },
+      ],
+    }),
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            unit: {
+              'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+              'host.overlord': record('Overlord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [own] }),
+            },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { lord: 'host.lord', overlord: 'host.overlord' }, enhancements: {} },
+        null,
+        () => 'Lord',
+      ),
+      // BSData's Grand Strategist is aliased on the record the release retires into Tactical Leader. The Overlord's own
+      // Tactical Leader stands beside My Will Be Done, which the release keeps for an upgrade.
+      abilities: {
+        records: { byId: { grand: `ability:${successor}`, will: `ability:${kept}` }, bySheet: {} },
+        names: { [successor]: 'Tactical Leader', [commander]: 'Strategic Commander', [own]: 'Tactical Leader', [kept]: 'My Will Be Done' },
+        successors: [successor],
+        unitRules: { 'host.lord': [commander] },
+      },
+    },
+  }
+
+  const rows = (entryId = 'lord') =>
+    datasheetIn(book, 'cat', entryId)?.abilities.map(({ id, name, kind, vsDataId }) => ({ id, name, kind, vsDataId }))
+
+  it('shows a replaced ability under its successor’s name, read by its record', () =>
+    expect(rows()).toContainEqual({ id: 'grand', name: 'Tactical Leader', kind: 'datasheet', vsDataId: successor }))
+
+  it('adds a shared rule the release gives the unit as a faction ability', () =>
+    expect(rows()).toContainEqual({ id: `vs:${commander}`, name: 'Strategic Commander', kind: 'faction', vsDataId: commander }))
+
+  it('adds the unit’s own record of a successor rule beside the ability the release keeps', () =>
+    expect(rows('overlord')).toEqual([
+      { id: 'will', name: 'My Will Be Done', kind: 'datasheet', vsDataId: undefined },
+      { id: `vs:${own}`, name: 'Tactical Leader', kind: 'datasheet', vsDataId: own },
+    ]))
+})
+
 describe('the characteristics a VS pick’s wargear changes', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const shield = 'host.captain.relic-shield'
@@ -1134,6 +1193,25 @@ describe('the characteristics a VS pick’s wargear changes', () => {
         unitSelectionIndex: 0,
       })?.profiles.find((profile) => profile.type === 'Unit')?.values,
     ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic shield'] }]))
+
+  // An Impulsor's loadout printed its Orbital Comms Array twice: the catalogue's tagged profile and VS Data's plain rule.
+  it('offers no VS Data copy of a wargear rule the catalogue prints under a tag for the same record', () => {
+    const tagged = bookWith({
+      selectionEntries: [{ id: 'aura-entry', name: 'Relic Shield', type: 'upgrade', profiles: [ability('aura', 'Relic Shield [Aura]')] }],
+    })
+    const { records } = tagged.vsRoster.abilities
+    records.byId = { ...records.byId, aura: `ability:${shield}` } as typeof records.byId
+    expect(
+      datasheetIn(tagged, 'cat', 'captain', {
+        selections: [{ id: 'captain' }] as never,
+        unitSelectionIndex: 0,
+        vsAtSelection: { 0: { unit: 'host.captain', models: {}, options: {} } },
+        everyWargearAbility: true,
+      })
+        ?.abilities.filter((shown) => shown.kind === 'wargear')
+        .map(({ name }) => name),
+    ).toEqual(['Relic Shield [Aura]'])
+  })
 })
 
 describe('the weapon and characteristic changes VS Data shows for a VS pick', () => {
@@ -1852,6 +1930,22 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         (value) => value.name === 'InSv',
       )?.value
     expect([insv('mob', 0), insv('herald', 1)]).toEqual(['4+', '4+'])
+  })
+
+  it('keeps a leader standing alone on its own save, not the one its rule gives only while it leads', () => {
+    const alone: List = {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      picks: [{ entryId: 'herald', vs: { models: { 'host.herald.herald': 1 }, options: {} } }],
+    }
+    const sheet = datasheetIn(loaded, 'cat', 'herald', rosterDatasheetContext(loaded, { ...alone, pickIndex: 0 }))
+    expect(sheet?.profiles[0]?.values.find((value) => value.name === 'InSv')?.value).toBe('5+')
+  })
+
+  // The simulator applies the Lion Helm's save from the rule's combat reading, so the sheet it fields carries none.
+  it('leaves the save a leader brings the unit it leads off the sheet the simulator fields', () => {
+    const context = { ...rosterDatasheetContext(loaded, { ...led, pickIndex: 0 })!, forCombat: true as const }
+    expect(datasheetIn(loaded, 'cat', 'guard', context)?.profiles[0]?.values.map((value) => value.name)).toEqual(['T'])
   })
 
   it('answers whether every model holds a keyword by every model the characters standing together field', () => {

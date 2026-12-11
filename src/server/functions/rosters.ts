@@ -3,6 +3,7 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { changesTouching } from '../../core/catalogueChanges'
 import { historySince } from '../../core/catalogueHistory'
 import { app } from '../app'
+import { listedFactions } from '../listFactions'
 import { playedArmiesPage } from '../playedArmiesPage'
 import { requireCatalogue } from '../requireCatalogue'
 import { currentUserId, forSignedIn, requireUserId } from '../playerSession'
@@ -10,7 +11,7 @@ import { calculateRosterPrice } from '../../shared/pricing'
 import { cachedRosterAssessmentsFor, cachedRosterPrice, cachedRosterTotalsFor, cachedRosterVerdictsFor } from '../rosterPrices'
 import { type RosterPrice, rosterPricesFor } from '../storedRosterPrices'
 import { mutationRpc, rpc } from '../rpc'
-import { exportRosterFile, importPointsMismatch, pricedDispositionNames } from '../../shared/rosterFiles'
+import { importPointsMismatch, pricedRosterExport } from '../../shared/rosterFiles'
 import { importRosterInput } from '../rosterImport'
 import { captureMutation } from '../mutationTelemetry'
 import { captureRosterCreated } from '../rosterTelemetry'
@@ -20,12 +21,13 @@ import { ROSTER_DISCOVERY_MAX_PAGE_SIZE } from '../../core/rosterDiscovery'
 import { discoveryCounts, discoveryScope, inDiscoveryScope, type DiscoveryCounts } from '../../core/rosterDiscoveryScope'
 import { detachmentIds } from '../../core/savedRoster'
 import { rosterFaction } from '../../shared/rosterFaction'
+import { listFaction } from '../../shared/listFaction'
 import { variantDifferences } from '../rosterDifferences'
 import { variantGroupComparison } from '../variantComparison'
 import type { RosterService } from '../services/rosterService'
 import { discoverRosterPage } from '../rosterDiscoveryPage'
-import { discoverCountsFor } from '../discoverIndex'
-import { discoverCountsSchema } from '../../core/discoverCounts'
+import { discoverCountsFor, rosterViewCountsFor } from '../discoverIndex'
+import { discoverCountsSchema, rosterViewCountsSchema } from '../../core/discoverCounts'
 import { saveOwnedRoster } from '../saveOwnedRoster'
 import { rosterActions } from '../rosterActions'
 import { currentCatalogueFamilyId, currentEntryId } from '../../core/retiredCatalogueIds'
@@ -36,7 +38,7 @@ import { ROSTER_NAME_MAX_LENGTH } from '../../core/battle'
 import { rosterPlayHistory, type RosterPlayHistory } from '../../core/rosterPlays'
 import { playedBattle } from '../standingsRefresh'
 import { reportServerFailure } from '../serverTelemetry'
-import { rosterChangeWithoutPricing, rosterStatus, rosterVerdict } from '../rosterStatus'
+import { noticeHistoryFrom, rosterChangeWithoutPricing, rosterStatus, rosterVerdict } from '../rosterStatus'
 import { recordRosterEngagement } from '../trendingRosters'
 import {
   copyRosterSchema,
@@ -46,6 +48,7 @@ import {
   rosterIdSchema,
   rosterComparisonSchema,
   rosterDiscoverySchema,
+  clearRosterUpdatesSchema,
   rosterIdsSchema,
   rosterArchiveSchema,
   rosterSplitSchema,
@@ -106,8 +109,12 @@ export const homeRosters = createServerFn({ method: 'GET' }).handler(() =>
       ])
       const totals = await shownTotals(priceable, prices)
       const factions = byId(factionIndex?.factions ?? [])
+      const found = await Promise.all(
+        priceable.map(async (roster) => (factions.has(roster.catalogueId) ? null : instance.factionFor(roster.catalogueId))),
+      )
       const rosters = priceable.map((roster, index) => {
-        const faction = factions.get(roster.catalogueId)
+        // A list on a book the index leaves out, such as a base edition's bare book ID, is named as its own page names it.
+        const faction = listFaction(factions, roster.catalogueId, found[index]) ?? found[index] ?? undefined
         return {
           roster: summaries[index]!,
           faction: faction && rosterFaction(faction),
@@ -150,7 +157,7 @@ export const wishlistSuggestions = createServerFn({ method: 'GET' }).handler(() 
       const instance = app()
       const [own, factionIndex] = await Promise.all([instance.service.rosterService.savedRosters(viewerId), instance.factionIndexFor()])
       const factions = factionIndex?.factions ?? []
-      const indexed = byId(factions)
+      const indexed = await listedFactions(factions)
       const armies = [
         ...groupBy(
           own.filter((roster) => !roster.archived),
@@ -162,7 +169,7 @@ export const wishlistSuggestions = createServerFn({ method: 'GET' }).handler(() 
         .map(([faction]) => ({ faction: { in: [faction], out: [] }, rules: { in: ['current'], out: [] } }))
       const published = await Promise.all(
         armies.map(async (filter) => {
-          const scope = discoveryScope(filter, factions)
+          const scope = discoveryScope(filter, indexed)
           if (!scope) return []
           const { rosters } = await instance.service.rosterService.discoverRosters({
             ...scope,
@@ -209,7 +216,8 @@ export const playerRosters = createServerFn({ method: 'GET' })
 
 /**
  * How many lists a discovery tab holds under each value of its filters, over the whole tab, so a choice can say it finds
- * none before it is chosen. Null when the tab is too large to count whole.
+ * none before it is chosen. Null when the tab is too large to count whole. Only a page from before `rosterViewCounts`
+ * still asks, while a deploy rolls out or back.
  */
 export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
   .validator(discoveryCountsSchema)
@@ -217,7 +225,7 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
     rpc(async (): Promise<DiscoveryCounts | null> => {
       const instance = app()
       const [viewerId, factionIndex] = await Promise.all([currentUserId(), instance.factionIndexFor()])
-      const indexed = byId(factionIndex?.factions ?? [])
+      const indexed = await listedFactions(factionIndex?.factions ?? [])
       if (view === 'played') {
         const lists = await instance.service.battleFeedService.playedCountLists(viewerId, await instance.battleFactionsFor())
         return lists && discoveryCounts(lists, indexed)
@@ -237,6 +245,14 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
       )
     }),
   )
+
+/**
+ * How many lists the Friends, Public or Played tab holds under each value of its filters beside the others in use, or null
+ * while it cannot count them all.
+ */
+export const rosterViewCounts = createServerFn({ method: 'GET' })
+  .validator(rosterViewCountsSchema)
+  .handler(({ data }) => rpc(async () => rosterViewCountsFor(data, await currentUserId())))
 
 /** How many lists Discover holds under each value of its filters beside the others in use, or null while it is too large to count. */
 export const discoverCounts = createServerFn({ method: 'GET' })
@@ -344,38 +360,69 @@ export const savedRosterPlays = createServerFn({ method: 'GET' }).handler(() =>
   ),
 )
 
+/** The player's lists a data update changed since their last save, leaving out the updates the player cleared from the notice. */
 export const savedRosterChangedIds = createServerFn({ method: 'GET' }).handler(() =>
-  rpc(() =>
-    forSignedIn([], async (id): Promise<string[]> => {
-      const instance = app()
-      const history = (await instance.catalogueHistoryFor()) ?? []
-      if (!history.length) return []
-      const saved = await instance.service.rosterService.savedRosters(id)
-      if (!saved.length) return []
-      const sets = historySince(history, Math.min(...saved.map((roster) => roster.updatedAt)), CHANGE_SETS_READ)
-      if (!sets.length) return []
-      const latestChangeAt = sets.at(-1)!.recordedAt
-      const changed: string[] = []
-      for (const batch of chunks(saved, CHANGED_COUNT_BATCH_SIZE)) {
-        const uncertain: typeof batch = []
-        for (const roster of batch) {
-          if (roster.updatedAt >= latestChangeAt) continue
-          const result = rosterChangeWithoutPricing(roster, sets)
-          if (result === 'changed') changed.push(roster.id)
-          else if (result === 'needs-price') uncertain.push(roster)
-        }
-        if (uncertain.length) {
-          const verdicts = await cachedRosterVerdictsFor(uncertain)
-          changed.push(
-            ...uncertain.filter((roster, at) => rosterStatus(roster, verdicts[at]!, sets).changes > 0).map((roster) => roster.id),
-          )
-        }
-        await yieldToEventLoop()
-      }
-      return changed
-    }),
-  ),
+  rpc(() => forSignedIn([], async (id): Promise<string[]> => (await changedRosterIds(id)).ids)),
 )
+
+/**
+ * Clears the data update notice for every one of the player's lists at once, without touching a list; the player's other
+ * devices are told to read the count again. It comes back only when a later update changes one of them. `ids` are the
+ * lists the notice showed: an update recorded since the count was read can change others, so the notice is cleared only
+ * when it would point at no list the player has not been shown, and otherwise answers the lists to show instead.
+ */
+export const clearRosterUpdates = createServerFn({ method: 'POST' })
+  .validator(clearRosterUpdatesSchema)
+  .handler(({ data }) =>
+    mutationRpc(async (): Promise<string[]> => {
+      const userId = await requireUserId()
+      const { ids, newest } = await changedRosterIds(userId)
+      const shown = new Set(data.ids)
+      if (!ids.every((id) => shown.has(id))) return ids
+      // The newest update this read counted from, so one recorded after it still shows.
+      if (newest !== undefined) await app().repository.clearRosterUpdates(userId, newest)
+      return []
+    }),
+  )
+
+/** The player's changed lists, with when the newest update they were counted from was recorded. */
+async function changedRosterIds(userId: string): Promise<{ ids: string[]; newest?: number }> {
+  const instance = app()
+  const history = (await instance.catalogueHistoryFor()) ?? []
+  const newest = history.at(-1)?.recordedAt
+  if (newest === undefined) return { ids: [] }
+  const [saved, clearedAt] = await Promise.all([
+    instance.service.rosterService.savedRosters(userId),
+    instance.repository.rosterUpdatesSeenAt(userId),
+  ])
+  if (!saved.length) return { ids: [], newest }
+  const sets = historySince(
+    history,
+    noticeHistoryFrom(
+      saved.map((roster) => roster.updatedAt),
+      clearedAt,
+    ),
+    CHANGE_SETS_READ,
+  )
+  if (!sets.length) return { ids: [], newest }
+  const latestChangeAt = sets.at(-1)!.recordedAt
+  const changed: string[] = []
+  for (const batch of chunks(saved, CHANGED_COUNT_BATCH_SIZE)) {
+    const uncertain: typeof batch = []
+    for (const roster of batch) {
+      if (roster.updatedAt >= latestChangeAt) continue
+      const result = rosterChangeWithoutPricing(roster, sets)
+      if (result === 'changed') changed.push(roster.id)
+      else if (result === 'needs-price') uncertain.push(roster)
+    }
+    if (uncertain.length) {
+      const verdicts = await cachedRosterVerdictsFor(uncertain)
+      changed.push(...uncertain.filter((roster, at) => rosterStatus(roster, verdicts[at]!, sets).changes > 0).map((roster) => roster.id))
+    }
+    await yieldToEventLoop()
+  }
+  return { ids: changed, newest }
+}
 
 /** The recorded data updates since a list was saved that reached something it holds. */
 async function changesSinceSaved(
@@ -652,15 +699,8 @@ export const exportRoster = createServerFn({ method: 'POST' })
       const instance = app()
       const loaded = await requireCatalogue(data.catalogueId)
       const rules = await instance.rulesFor(data.catalogueId)
-      const priced = calculateRosterPrice(data, loaded, rules)
-      if (!priced) throw new Response('army data is not available', { status: 409 })
-      const result = exportRosterFile(
-        data,
-        loaded,
-        { ...priced, disposition: priced.disposition ?? null },
-        pricedDispositionNames(priced, rules),
-        rules,
-      )
+      const exported = pricedRosterExport(data, loaded, rules)
+      if (!exported) throw new Response('army data is not available', { status: 409 })
       const userId = await currentUserId()
       if (userId)
         instance.telemetry.posthog.capture({
@@ -672,7 +712,7 @@ export const exportRoster = createServerFn({ method: 'POST' })
             unit_count: data.units.length,
           },
         })
-      return result
+      return exported.file
     }),
   )
 

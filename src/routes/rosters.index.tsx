@@ -4,6 +4,7 @@ import {
   GUEST_DRAFT_COOKIE,
   ROSTER_GROUPING_COOKIE,
   ROSTER_NOTICES_COOKIE,
+  keptRosterNotices,
   ROSTER_ROWS_COOKIE,
   ROSTER_SORT_COOKIE,
 } from '../contracts/rosterCookies'
@@ -32,7 +33,7 @@ import {
   unitsQuery,
   winningListsQuery,
 } from '../client/queries'
-import { pageHead } from '../client/linkPreview'
+import { referencePageHead, rosterLibraryPreview } from '../client/linkPreview'
 import { PageLoading } from '../client/components/PageState'
 import { facetSearch, periodSearch, searchFlag, searchText } from '../client/searchParams'
 import { rosterStartSearch } from '../client/features/rosters/rosterStart'
@@ -116,47 +117,16 @@ export const Route = createFileRoute('/rosters/')({
       guestDraft: requestCookie(GUEST_DRAFT_COOKIE) === '1',
       sort: keptRosterSort(requestCookie(ROSTER_SORT_COOKIE)),
       grouping: keptRosterGrouping(requestCookie(ROSTER_GROUPING_COOKIE)),
-      notices: requestCookie(ROSTER_NOTICES_COOKIE) === '1',
+      notices: keptRosterNotices(requestCookie(ROSTER_NOTICES_COOKIE)),
       rows: keptRosterRows(requestCookie(ROSTER_ROWS_COOKIE)),
     }
   },
-  head: ({ match }) =>
-    pageHead(
-      match.context.origin,
-      match.search.view === 'discover'
-        ? {
-            title: 'Discover Warhammer 40,000 army lists',
-            description: 'Browse community rosters, armies from finished Praetorium battles, and tournament lists in one place.',
-            path: '/rosters?view=discover',
-          }
-        : match.search.view === 'tournament-lists'
-          ? {
-              title: 'Warhammer 40,000 tournament lists',
-              description:
-                'Browse published Warhammer 40,000 tournament lists by placing, event, and faction, and import one as your own roster.',
-              path: '/rosters?view=tournament-lists',
-            }
-          : match.search.view === 'played'
-            ? {
-                title: 'Played Warhammer 40,000 army lists',
-                description:
-                  'Browse Warhammer 40,000 armies from finished public battles, filter them by faction, detachment and rules version, and copy one to edit.',
-                path: '/rosters?view=played',
-              }
-            : match.search.view === 'public'
-              ? {
-                  title: 'Public Warhammer 40,000 army lists',
-                  description:
-                    'Browse Warhammer 40,000 army lists other players published, filter them by faction, detachment and rules version, and duplicate one to edit.',
-                  path: '/rosters?view=public',
-                }
-              : {
-                  title: 'Warhammer 40,000 army builder',
-                  description:
-                    'Build free Warhammer 40,000 army lists, check points and legality, compare variants, and share, print or export your saved rosters.',
-                  path: '/rosters',
-                },
-    ),
+  head: ({ match }) => {
+    const preview = rosterLibraryPreview(match.search.view)
+    const path = preview.view ? `/rosters?view=${preview.view}` : '/rosters'
+    // The card's address keeps the view in its path, as the pages preview route reads no query.
+    return referencePageHead(match.context.origin, preview, { path }, preview.view ? `/rosters/${preview.view}` : '/rosters')
+  },
   component: RosterLibraryRoute,
 })
 

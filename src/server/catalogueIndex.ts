@@ -15,17 +15,27 @@ import { combatOfVsDataOrWords } from '../shared/vsDataEffects'
 import { combatRuleRoles } from '../core/combatRules'
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildIndex, type CatalogueFile } from '../core/catalogue'
-import { editionCatalogueFiles, type CatalogueEdition } from '../core/catalogueEdition'
+import { buildIndex, type CatalogueFile, editionCatalogueFiles } from '../core/catalogue'
+import type { CatalogueEdition } from '../core/catalogueEdition'
 import { catalogueReferencePolicySchema, datacardExclusions } from '../core/catalogueReferencePolicy'
 import { loadDatacardsSteps } from './datacards'
 import { type FactionContent, type LoadedDatacards } from '../shared/datacards'
 import { remember } from '../core/collections'
 import { catalogueSections } from './catalogueSections'
 import { loadMfmSteps } from './mfm'
-import { baseRulesVersionIn, frozenNameIn, isCurrentRulesVersion, vsPointsIn, vsProfilesIn, vsRosterDefinitionsIn } from './vsDataPoints'
+import {
+  baseRulesVersionIn,
+  frozenNameIn,
+  isCurrentRulesVersion,
+  legacyUnitIds,
+  loadedEditionIn,
+  vsPointsIn,
+  vsProfilesIn,
+  vsRosterDefinitionsIn,
+} from './vsDataPoints'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { baseSizesByEntry } from '../shared/vsDataBaseSizes'
+import { idsIn } from '../shared/vsDataPoints'
 import { readSharedJson } from './sharedJson'
 import { type DefinitionTexts, type LoadedCatalogue, catalogueFromIndex } from '../shared/catalogueIndex'
 import type { VsRosterData } from '../shared/vsDataLegality'
@@ -132,9 +142,12 @@ export function* loadCatalogueSteps(
     ...catalogueFromIndex(index, selected, datacards, vsRoster),
     definitions: texts,
     keywords: Object.values(release?.keywords ?? {}),
-    ...(release?.units ? { baseSizes: baseSizesByEntry({ units: release.units, entries: release.entries }) } : {}),
+    // Each datasheet's base is its VS Data unit's, joined as its stat lines are, by the frozen units map too.
+    ...(release?.units
+      ? { baseSizes: baseSizesByEntry({ units: release.units, entries: release.entries }, idsIn(legacyUnitIds, edition?.id ?? null)) }
+      : {}),
     ...(policy ? { datacardExcludedCatalogueIds: datacardExclusions(policy.datacardExcludedCatalogueIds, edition) } : {}),
-    ...(edition ? { edition } : {}),
+    ...loadedEditionIn(snapshotDirectory, edition),
   }
   // What every rule does is read from VS Data's effect blocks, where the snapshot keeps them; a text joining no record
   // VS Data has read takes no part in anything the rules read. A text's holders are those of the texts shown once the

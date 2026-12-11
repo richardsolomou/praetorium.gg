@@ -186,12 +186,11 @@ test('a group seals lists for a game night and plays them from the group page', 
     return date.getTime()
   })
   await owner.clock.fastForward(midnight - (await owner.evaluate(() => Date.now())) + 1)
-  await expect(game.getByText(/^Lists · /)).toBeVisible()
-  // Its day is over but its battle isn't, so it stays under Up next rather than among the past games.
+  // An undated game has no day to end, so it stays under Up next after the reveal day rather than among the past games.
   await expect(
     owner.getByRole('heading', { name: 'Up next', exact: true }).locator('..').locator(`[data-hidden-list-game="${gameToken}"]`),
   ).toBeVisible()
-  await expect(game.getByRole('button', { name: /^Play / })).toHaveCount(0)
+  await expect(owner.getByRole('heading', { name: /^Past hidden-list games/ })).toHaveCount(0)
   await expect(game.getByRole('button', { name: `Simulate against ${memberName}`, exact: true })).toBeVisible()
   await expect(game.locator(`a[href="${battlePath}"]`)).toBeVisible()
   await screenshot(owner, 'group-game-after-midnight.png', { fullPage: true })
@@ -320,10 +319,9 @@ test('group team rows keep their actions inside the card at narrow widths', asyn
   ] as const)
     for (const player of players) await expect(simulator.getByRole('group', { name: side, exact: true })).toContainText(player)
   await simulator.getByRole('button', { name: 'Close', exact: true }).click()
-  // Past games sit under Battles, each folding its lists until opened.
+  // Past games sit under Battles, each showing its lists.
   await page.goto('/groups/preview-group?tab=battles')
   const past = page.locator('[data-hidden-list-game="preview-group-game-duel-past"]')
-  await past.locator('summary').click()
   await expect(past.getByRole('button', { name: `Simulate against ${PREVIEW_OPPONENT_NAME}`, exact: true })).toBeVisible()
   await expect(past.getByRole('button', { name: /^Play / })).toHaveCount(0)
   await past.getByRole('button', { name: `Simulate against ${PREVIEW_OPPONENT_NAME}`, exact: true }).click()

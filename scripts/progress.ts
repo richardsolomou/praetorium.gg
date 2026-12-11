@@ -153,7 +153,9 @@ const unresolvedKinds = (release: Release, id: string) =>
  * and `rosterCombatRules` leave a rule out by, `options` by `battleChoiceAllowancesFor`, which matches the group a rule
  * offers to the allowances that widen its battle choice, `movement` by `measureRosterUnits`, which grades the
  * keyword-scoped moves `scopedMovementTools` reads, and `grants`: abilities by `abilitiesFromDetachments`, the units
- * the player picks as the battle begins by `calculateRoster`, and keywords by `detachmentKeywordsOf`. A PR that moves
+ * the player picks as the battle begins by `calculateRoster`, and keywords by `detachmentKeywordsOf`, and `cpGain` in
+ * its event form by `detachmentEventCpGains`, which freezes it with a fielded list for its side to claim by the rule's
+ * name; a gain at a fixed moment has no holder there, so `detachmentKinds` names that form apart and it stays unread. A PR that moves
  * another kind adds it here.
  */
 const DETACHMENT_KINDS_READ_BY_ID = new Set([
@@ -166,7 +168,14 @@ const DETACHMENT_KINDS_READ_BY_ID = new Set([
   'options',
   'movement',
   'grants',
+  'cpGain',
 ])
+/** The kinds a Detachment rule's record carries, its `cpGain` at a fixed moment named apart, since only the event form is read. */
+const detachmentKinds = (release: Release, id: string) =>
+  effectKinds(release, id).map((kind) => {
+    const block = release.effects[`ability:${id}`]?.[kind]
+    return kind === 'cpGain' && block && typeof block === 'object' && 'timing' in block ? 'cpGain (at a fixed moment)' : kind
+  })
 
 /**
  * Every datasheet VS Data defines and offers, or only those `only` keeps, done once the builder adds it as a VS pick, else why
@@ -233,7 +242,7 @@ function detachmentsReached(release: Release): Item[] {
   return release.definitions.all('detachment').map((detachment) => {
     const rules = (detachment.data as { rules?: string[] }).rules ?? []
     const empty = rules.filter((rule) => !effectKinds(release, rule).length)
-    const unread = [...new Set(rules.flatMap((rule) => effectKinds(release, rule)))].filter(
+    const unread = [...new Set(rules.flatMap((rule) => detachmentKinds(release, rule)))].filter(
       (kind) => !DETACHMENT_KINDS_READ_BY_ID.has(kind),
     )
     const unresolved = [...new Set(rules.flatMap((rule) => unresolvedKinds(release, rule)))]
@@ -442,8 +451,9 @@ const PIPELINE = [
 const CANONICAL = ['src/server/canonicalCatalogue.ts', 'src/server/canonicalCatalogueSources.ts', 'src/core/sourceText.ts']
 /**
  * The modules that read each source's files or hold its IDs; a code path is one of them or a file importing one directly.
- * BSData → BSData ID migrations count until the backfill retires them; `catalogue/legacy-ids` (BSData → VS) is the
- * permanent bridge and does not.
+ * The permanent bridges for the IDs stored lists, links and battles hold do not count: `catalogue/legacy-ids` (BSData →
+ * VS), the frozen retired-ID map and roster migrations (`src/core/retiredCatalogueIds.ts`, which no new entry reaches) and
+ * the rules-version folds (`src/core/editionMigrations.ts`).
  */
 const ROOTS: Record<Source, string[]> = {
   bsdata: [
@@ -454,8 +464,6 @@ const ROOTS: Record<Source, string[]> = {
     'src/shared/catalogue.ts',
     'src/server/bsdataRecords.ts',
     'src/server/definitionTexts.ts',
-    'src/core/retiredCatalogueIds.ts',
-    'src/core/editionMigrations.ts',
     ...CANONICAL,
     ...PIPELINE,
   ],

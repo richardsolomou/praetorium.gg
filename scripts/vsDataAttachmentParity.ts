@@ -9,7 +9,6 @@
  *   pnpm exec tsx scripts/vsDataAttachmentParity.ts [catalogue directory] [rules version]
  */
 import fs from 'node:fs'
-import path from 'node:path'
 import {
   admitsHost,
   attachmentOf,
@@ -29,8 +28,9 @@ import { loadCatalogue } from '../src/server/catalogueIndex'
 import { datasheetIn, keywordsIn, woundsOf } from '../src/shared/catalogue'
 import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
+import { archivedSnapshot } from './lib/archivedSnapshot'
 
-const directory = path.resolve(process.argv[2] ?? 'catalogue-data')
+const directory = archivedSnapshot(process.argv[2] ?? 'catalogue-data')
 const version = process.argv[3]
 const configured = version ? readCatalogueComposition(directory)?.editions.find((candidate) => candidate.edition.id === version) : undefined
 if (version && !configured) throw new Error(`${directory} has no rules version ${version}`)
@@ -96,11 +96,14 @@ for (const catalogue of index.catalogues.values()) {
   // A retired datasheet the catalogue still holds hidden, which VS Data names no host and no picker offers, is no host a
   // list can take, so every pair it would make is left out rather than counted as one VS Data adds or drops.
   let offered: Set<string> | undefined
+  // An allied datasheet is both one of the book's own and one of its allies', so it is recorded as retired once.
+  const retired = new Set<string>()
   const hosts = units.filter((host) => {
     const definition = index.definitions.get(host.id)!
     if (!(definition.hidden || targetOf(definition, index.definitions).hidden) || vsHosts.has(normalizedName(host.name))) return true
     if ((offered ??= offeredIn(catalogue.id)).has(host.id)) return true
-    retiredHosts[catalogue.name] = [...(retiredHosts[catalogue.name] ?? []), host.name]
+    if (!retired.has(host.id)) retiredHosts[catalogue.name] = [...(retiredHosts[catalogue.name] ?? []), host.name]
+    retired.add(host.id)
     return false
   })
   const hostKeywords = new Map(hosts.map((unit) => [unit.name, unit.keywords]))

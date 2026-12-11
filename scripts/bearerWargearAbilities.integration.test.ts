@@ -1,0 +1,102 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { buildUnit, type RosterPick } from '../src/core/roster'
+import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
+import { pickerUnitsFor } from '../src/shared/pickerUnits'
+import { rosterCombatants } from '../src/shared/rosterCombatants'
+import type { LoadedRules } from '../src/shared/rules'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+
+const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
+
+// A Tomb Blade's Shadowloom gives its bearer Stealth, which holds only where every model in the unit has it (#2617).
+describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability wargear gives its bearer', () => {
+  let loaded: LoadedCatalogue
+  let rules: LoadedRules | null
+  let catalogueId: string
+  let detachmentIds: string[]
+  let entryId: string
+
+  beforeAll(() => {
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
+    catalogueId = [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === 'Xenos - Necrons')!.id
+    detachmentIds = [loaded.detachments.get(catalogueId)!.options[0]!.id]
+    entryId = pickerUnitsFor(loaded, rules, catalogueId, '').find((unit) => unit.name === 'Tomb Blades')!.id
+  })
+
+  /** Whether three Tomb Blades, `looms` of them with a Shadowloom, show Stealth on their card and fight with its cover. */
+  const stealthy = (pick: (looms: number) => RosterPick) =>
+    [1, 3].map((looms) => {
+      const combatant = rosterCombatants(loaded, rules, {
+        catalogueId,
+        detachmentIds,
+        picks: [pick(looms)],
+        pickIndices: [0],
+        inactivePicks: [],
+      })[0]!
+      return {
+        looms,
+        chip: combatant.selected.abilities.some((ability) => ability.name === 'Stealth'),
+        cover: combatant.rules.some((rule) => JSON.stringify(rule).includes('"cover":true')),
+      }
+    })
+  const everyModel = [
+    { looms: 1, chip: false, cover: false },
+    { looms: 3, chip: true, cover: true },
+  ]
+
+  it('is the unit’s only where every model bears it, on a VS pick', { timeout: 60_000 }, () => {
+    const vs = (looms: number): RosterPick => ({
+      entryId,
+      vs: {
+        models: { 'necrons.tomb-blades.tomb-blade': 3 },
+        options: { 'necrons.tomb-blades.tomb-blade-wargear': { 'necrons.tomb-blades.shadowloom': looms } },
+      },
+    })
+    expect(stealthy(vs)).toEqual(everyModel)
+  })
+
+  it('is the unit’s only where every model bears it, on a catalogue pick', { timeout: 60_000 }, () => {
+    const choice = buildUnit(entryId, loaded.index, 3, undefined, { primaryCatalogueId: catalogueId })!.choices.find((each) =>
+      each.options.some((option) => option.name === 'Shadowloom'),
+    )!
+    const loom = choice.options.find((option) => option.name === 'Shadowloom')!.id
+    expect(stealthy((looms) => ({ entryId, models: 3, spreads: { [choice.key]: { [loom]: looms } } }))).toEqual(everyModel)
+  })
+
+  // A keyword the wargear gives its bearer is the unit's from any model, as a unit has every keyword any model has: an
+  // assault launcher gives its bearer EXPLOSIVES.
+  const explosive = (pick: Omit<RosterPick, 'entryId'>) => {
+    const bookId = [...loaded.index.catalogues.values()].find(
+      (catalogue) => catalogue.name === 'Imperium - Adeptus Astartes - Dark Angels',
+    )!.id
+    const unitId = pickerUnitsFor(loaded, rules, bookId, '').find((unit) => unit.name.startsWith('Centurion Assault Squad'))!.id
+    return rosterCombatants(loaded, rules, {
+      catalogueId: bookId,
+      detachmentIds: [loaded.detachments.get(bookId)!.options[0]!.id],
+      picks: [{ entryId: unitId, ...pick }],
+      pickIndices: [0],
+      inactivePicks: [],
+    })[0]!.selected.abilities.some((ability) => ability.name === 'Explosives')
+  }
+
+  it('gives the unit a keyword from one bearer of three, on a VS pick', { timeout: 60_000 }, () => {
+    const vs = {
+      models: {
+        'space-marines.centurion-assault-squad.assault-centurion': 2,
+        'space-marines.centurion-assault-squad.assault-centurion-sergeant': 1,
+      },
+      options: {
+        'space-marines.centurion-assault-squad.assault-centurion-centurion-bolters': {
+          'space-marines.centurion-assault-squad.centurion-assault-launcher': 1,
+        },
+      },
+    }
+    expect(explosive({ vs })).toBe(true)
+  })
+
+  it('gives the unit a keyword from its bearers, on a catalogue pick', { timeout: 60_000 }, () => {
+    expect(explosive({})).toBe(true)
+  })
+})

@@ -50,10 +50,20 @@ export function withAccounts<B extends RepositoryBase>(Base: B) {
       const practice = await this.product.practiceOpponentIds()
       const sort = input.sort ?? 'joined'
       if (!isAdminUserCountSort(sort)) {
-        const page = await this.accounts.adminUserRows({ ...input, sort }, practice)
-        return { users: withProductStats(page.users, await this.product.productStats(page.users.map((row) => row.id))), total: page.total }
+        const [page, roles] = await Promise.all([
+          this.accounts.adminUserRows({ ...input, sort }, practice),
+          this.accounts.adminUserRoleCounts(input, practice),
+        ])
+        return {
+          users: withProductStats(page.users, await this.product.productStats(page.users.map((row) => row.id))),
+          total: page.total,
+          roles,
+        }
       }
-      const ids = await this.accounts.adminUserIds(input, practice)
+      const [ids, roles] = await Promise.all([
+        this.accounts.adminUserIds(input, practice),
+        this.accounts.adminUserRoleCounts(input, practice),
+      ])
       const stats = new Map(
         (await Promise.all(chunks(ids, 100).map((batch) => this.product.productStats(batch)))).flatMap((batch) => [...batch]),
       )
@@ -66,6 +76,7 @@ export function withAccounts<B extends RepositoryBase>(Base: B) {
       return {
         users: withProductStats(await this.accounts.adminUsersByIds(ranked.slice(start, start + pageSize)), stats),
         total: ids.length,
+        roles,
       }
     }
 
@@ -83,6 +94,16 @@ export function withAccounts<B extends RepositoryBase>(Base: B) {
 
     usesApp(userId: string, opening: boolean) {
       return this.accounts.usesApp(userId, opening)
+    }
+
+    rosterUpdatesSeenAt(userId: string) {
+      return this.accounts.rosterUpdatesSeenAt(userId)
+    }
+
+    async clearRosterUpdates(userId: string, at: number) {
+      await this.accounts.clearRosterUpdates(userId, at)
+      // The mark lives in the auth database, so no product write signals the player's other open devices.
+      await this.product.signalPlayer(userId, 'rosters')
     }
 
     githubSponsorship(userId: string) {

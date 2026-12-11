@@ -3,9 +3,9 @@ import { uniqueBy } from '../core/collections'
 import { COMBAT_PHASES, type CombatPhase } from '../core/combat'
 import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
-import { combatTextKey, type RuleQuestion } from '../core/combatRuleCompiler'
+import { combatTextKey, LEADING_CONDITION, type RuleQuestion, UNSTATED_CONDITION } from '../core/combatRuleCompiler'
 import { REMINDER_TIMINGS_MAX, type ReminderPhase, type ReminderTiming } from '../core/reminders'
-import { CP_GAIN_CONDITIONS } from '../core/abilityCp'
+import { CP_GAIN_CONDITIONS, CP_GAIN_EVENTS } from '../core/abilityCp'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
 import type {
   CharacteristicChange,
@@ -306,7 +306,14 @@ const cpGainTimingSchema = z.union([
   z.strictObject({ at: z.enum(['turn-start', 'turn-end']), turn: turnSchema, firstRoundOnly: z.literal(true).optional() }),
   z.strictObject({ at: z.enum(['round-start', 'round-end']), firstRoundOnly: z.literal(true).optional() }),
 ])
-const cpGainSchema = z.strictObject({ timing: cpGainTimingSchema, condition: z.enum(CP_GAIN_CONDITIONS).optional() })
+/**
+ * A rule's 1 CP at a fixed moment, or each time an event happens (`event`), `conditional` where a further condition only
+ * its summary gives limits which events count. The two forms never mix (VS Data's `cp-gain-moment` and `cp-gain-event`).
+ */
+const cpGainSchema = z.union([
+  z.strictObject({ timing: cpGainTimingSchema, condition: z.enum(CP_GAIN_CONDITIONS).optional() }),
+  z.strictObject({ event: z.enum(CP_GAIN_EVENTS), conditional: z.literal(true).optional() }),
+])
 const reach = { recipientKeywords: selectors.optional(), withinInches: z.int().min(1).optional(), conditional: z.literal(true).optional() }
 const movementTo = z.enum(['unit', 'bearer', 'leader', 'enemy', 'friendly'])
 const movementSchema = z
@@ -650,7 +657,7 @@ const TURN_NAME = { any: 'any turn', own: 'your turn', opponent: "your opponent'
 function conditionLabel(condition: VsDataCondition): string {
   switch (condition.kind) {
     case 'leading':
-      return 'While leading a unit'
+      return LEADING_CONDITION
     case 'selected-target':
       return 'Against the selected target'
     case 'activated':
@@ -706,7 +713,7 @@ function conditionLabel(condition: VsDataCondition): string {
     case 'for-units':
       return `For ${condition.keywords.join(', ')}`
     case 'stated':
-      return condition.label ?? 'Condition the rule states'
+      return condition.label ?? UNSTATED_CONDITION
     case 'enemy-status':
       return `Opponent ${condition.status.toLowerCase()}`
     case 'own-status':
@@ -1321,8 +1328,11 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : implied.length
         ? { reminder: { timings: implied } }
         : {}),
-    ...(cpGain
+    ...(cpGain && 'timing' in cpGain
       ? { cpGain: { timing: reminderTimingOf(cpGain.timing), ...(cpGain.condition ? { condition: cpGain.condition } : {}) } }
+      : {}),
+    ...(cpGain && 'event' in cpGain
+      ? { cpGainEvent: { event: cpGain.event, ...(cpGain.conditional ? { conditional: true as const } : {}) } }
       : {}),
     // VS Data writes weapon abilities and the units a rule adds in capitals, as selectors; Praetorium names them as printed.
     ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
@@ -1365,6 +1375,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
  */
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'cpGain',
+  'cpGainEvent',
   'reserveSelectors',
   'reserveExemption',
   'reserveUnread',

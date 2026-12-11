@@ -2,7 +2,7 @@ import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { attachedUnitList } from '../../../core/attachedUnits'
-import { ATTACHMENT_LABELS } from '../../../core/attachmentRows'
+import { attachmentLabels } from '../../../core/attachmentRows'
 import { catalogueEditionId, rulesVersionLabel } from '../../../core/catalogueEdition'
 import type { RosterPick } from '../../../core/roster'
 import { frozenUnits } from '../../../core/rosterSnapshot'
@@ -11,19 +11,13 @@ import { stratagemTiming } from '../../../core/reminders'
 import { nicknamedUnit } from '../../../core/unitNotes'
 import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
 import { enforces, fieldedUnits, pickedOptionalRules, pointsBudgetOf, startingEmbarks, waivedFormatRules } from '../../../core/battle'
-import {
-  factionQuery,
-  detachmentDetailQuery,
-  detachmentRulesQuery,
-  loadoutDatasheetsQuery,
-  priceQuery,
-  unitBattleDetailsQuery,
-} from '../../queries'
+import { factionQuery, detachmentRulesQuery, loadoutDatasheetsQuery, priceQuery, unitBattleDetailsQuery } from '../../queries'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
 import {
   DatasheetUnit,
   datasheetUnit,
   detachmentRulesOwner,
+  factionRulesOwner,
   type SourcedRule,
   useSourcedRuleSummaries,
 } from '../../components/UnitFromVsData'
@@ -45,6 +39,7 @@ import type { LoadoutChoice } from './builder/loadoutModel'
 import { normalisePicks } from './rosterPicks'
 import { countLabel } from '../../text'
 import { usePrintWhenReady } from './usePrintWhenReady'
+import { listDetachmentQuery } from './builder/useDetachmentRules'
 import { chunks } from '../../../core/collections'
 import { hasWarlordToggle } from '../../../core/unitChoices'
 import { factionDisposition } from '../../components/rosterSetup'
@@ -86,7 +81,11 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
       const detachments = []
       for (const detachment of selected) {
         signal.throwIfAborted()
-        const detail = await client.query({ ...detachmentDetailQuery(input.catalogueId, detachment!.slug), staleTime: 0 })
+        // The same read as the builder's, so the pack prints the Detachment the list shows, offline too.
+        const detail = await client.query({
+          ...listDetachmentQuery(input.catalogueId, faction.detachments, detachment!.id),
+          staleTime: 0,
+        })
         if (!detail) throw new Error('A selected detachment reference is unavailable.')
         detachments.push({
           ...detail,
@@ -179,10 +178,11 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
   const abilities = useQuery(ruleAbilitySummariesQuery())
   const has = (key: string) => Boolean(abilities.data?.[key])
   const appendix = data ? appendixRules(data, input.catalogueId, has) : []
-  // The rules the pack prints by their own text with no owner around them, read here as `RuleText` reads them, so what
-  // prints and when printing may start come from the same answers.
+  // The rules the pack prints by their own text, read here as `RuleText` reads them, so what prints and when printing may
+  // start come from the same answers: an army rule as the faction's page reads it, under its faction.
+  const armyRulesOwner = data ? factionRulesOwner(input.catalogueId, routeSlug(data.faction.displayName)) : null
   const shown = usePrintedSummaries([
-    ...(data?.faction.armyRules ?? []).map((rule) => ({ text: rule.description, owner: null, name: rule.name })),
+    ...(data?.faction.armyRules ?? []).map((rule) => ({ text: rule.description, owner: armyRulesOwner, name: rule.name })),
     ...appendix.flatMap((rule) => ('text' in rule ? [{ text: rule.text, owner: null, name: rule.names[0] }] : [])),
   ])
   const armyRuleSummaries = shown.summaries.slice(0, data?.faction.armyRules.length ?? 0)
@@ -220,6 +220,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
     ...pack.detachments.flatMap((detachment) =>
       detachment.rules.flatMap((rule) => (rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [])),
     ),
+    ...pack.faction.armyRules.flatMap((rule) => (rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [])),
     ...[...pack.cards.core, ...pack.cards.stratagems].map((stratagem) => ({
       catalogueId: input.catalogueId,
       id: currentStratagemId(stratagem.key),
@@ -324,7 +325,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                   <p>
                     {countLabel(unit.size.models, 'model')} · {unit.points} pts
                     {hasWarlordToggle(unit.toggles) ? ' · Warlord' : ''}
-                    {unit === host ? '' : ` · ${ATTACHMENT_LABELS[unit.attachment?.kind ?? 'support'].joining} ${title(host)}`}
+                    {unit === host ? '' : ` · ${attachmentLabels(unit).joining} ${title(host)}`}
                   </p>
                 </header>
                 {unit === host && transport ? (
@@ -372,7 +373,19 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
               data.faction.armyRules.map((rule, at) => (
                 <section className="pack-rule" key={rule.name}>
                   <h3>{rule.name}</h3>
-                  <PrintedSummary summary={armyRuleSummaries[at]} />
+                  {/* An army rule is its VS Data record where it has one, as the faction's page reads it, and its words only
+                      where the rules version publishes no such record. */}
+                  {rule.vsDataId ? (
+                    <SummaryById
+                      catalogueId={input.catalogueId}
+                      id={rule.vsDataId}
+                      className={PRINTED_RULE}
+                      fallback={<p>No description is available.</p>}
+                      unpublished={rule.description ? <PrintedSummary summary={armyRuleSummaries[at]} /> : undefined}
+                    />
+                  ) : (
+                    <PrintedSummary summary={armyRuleSummaries[at]} />
+                  )}
                 </section>
               ))
             ) : (

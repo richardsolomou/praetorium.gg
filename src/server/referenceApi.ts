@@ -14,6 +14,7 @@ import {
 import {
   REFERENCE_FILTER_MAX_LENGTH,
   REFERENCE_QUERY_MAX_LENGTH,
+  REFERENCE_RANKING_VERSION,
   REFERENCE_RESULT_MAX,
   indexFor,
   searchReference,
@@ -84,7 +85,12 @@ export async function activeReferenceCorpus(catalogueId?: string) {
     ])
     if (app().catalogueGeneration !== catalogueGeneration) continue
     const reads = editionReads
-      ? { catalogue: () => editionReads[0], rules: () => editionReads[1], canonicalCatalogue: () => editionReads[2] }
+      ? {
+          catalogue: () => editionReads[0],
+          rules: () => editionReads[1],
+          canonicalCatalogue: () => editionReads[2],
+          baseCatalogue: canonicalCatalogue,
+        }
       : { catalogue, rules, canonicalCatalogue, fullCatalogue: fullCanonicalCatalogue, versionReference }
     return referenceCorpusCooperatively({ ...reads, textLocations, factions, summaries })
   }
@@ -197,8 +203,10 @@ export const referenceSearchResponse = rateLimited(async (request: Request) => {
         `## [${entry.title}](${entry.section.url})\n\n${[entry.faction, entry.kind, entry.section.title].filter(Boolean).join(' · ')}\n\n${entry.excerpt}`,
     ),
   ].join('\n\n')
-  // The corpus revision moves with the data; the index version moves with what search reads and how it ranks.
-  return referenceResponse(request, corpus.revision, `search:${GLOBAL_SEARCH_INDEX_VERSION}:${JSON.stringify(parsed)}`, result, markdown)
+  // The corpus revision moves with the data, the index version with what the catalogue index reads, and the ranking
+  // version with how the corpus ranks.
+  const key = `search:${GLOBAL_SEARCH_INDEX_VERSION}:${REFERENCE_RANKING_VERSION}:${JSON.stringify(parsed)}`
+  return referenceResponse(request, corpus.revision, key, result, markdown)
 })
 
 export const referenceFactionsResponse = rateLimited(async (request: Request) => {

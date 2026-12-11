@@ -7,7 +7,7 @@ import { facetActive } from '../core/listFilter'
 import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
 import { againstFamilies, discoveryScope, inDiscoveryScope } from '../core/rosterDiscoveryScope'
 import { matchesPlayedArmy, playedArmyFilterActive } from '../core/playedArmies'
-import { byId } from '../core/collections'
+import { listedFactions, listFactionsFor } from './listFactions'
 import { withRosterEngagement } from './rosterEngagement'
 
 /**
@@ -22,8 +22,8 @@ export async function playedArmiesPage(
   const instance = app()
   const [factionIndex, battleFactions] = await Promise.all([instance.factionIndexFor(), instance.battleFactionsFor()])
   const factions = factionIndex?.factions ?? []
-  if (!discoveryScope(filter, factions)) return { armies: [], nextCursor: null }
-  const indexed = byId(factions)
+  const indexed = await listedFactions(factions)
+  if (!discoveryScope(filter, indexed)) return { armies: [], nextCursor: null }
   const played = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
   const now = Date.now()
   const filtered = playedArmyFilterActive(filter)
@@ -31,11 +31,15 @@ export async function playedArmiesPage(
   // counts toward the page, and its picks serve the unit filter and its pricing.
   const picked = new Map<object, NonNullable<Awaited<ReturnType<typeof playedPicks>>[number]>>()
   const page = await instance.service.battleFeedService.playedArmies(viewerId, before, battleFactions, async (armies) => {
+    const factionOf = await listFactionsFor(
+      indexed,
+      armies.flatMap((army) => [army.catalogueId, army.copied.catalogueId]),
+    )
     const scoped = filtered
       ? armies.filter(
           (army) =>
             inDiscoveryScope(army.copied, filter, indexed) &&
-            matchesPlayedArmy(army, played, now, (indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId))?.displayName),
+            matchesPlayedArmy(army, played, now, (factionOf(army.catalogueId) ?? factionOf(army.copied.catalogueId))?.displayName),
         )
       : armies
     const fielded = await playedPicks(scoped, viewerId)

@@ -342,6 +342,47 @@ describe('a set group', () => {
       'exarch/weapon': { glaive: 1 },
     })
   })
+
+  // Ynnari Reavers: the row holding a caltrops and a grav-talon together comes first, yet each choice stands for the
+  // option that gives it alone, so the grav-talon is never read as a caltrops pick.
+  const reaverWargear = 'reavers.wargear'
+  const reavers = vsShellOf({
+    reavers: {
+      unit: 'aeldari.ynnari-reavers',
+      choices: {},
+      unmatched: [],
+      sets: {
+        bikes: [
+          { held: { caltrops: 1, talon: 1 }, options: { [reaverWargear]: { 'cluster-caltrops': 1, 'grav-talon': 1 } } },
+          { held: { caltrops: 1 }, options: { [reaverWargear]: { 'cluster-caltrops': 1 } } },
+          { held: { talon: 1 }, options: { [reaverWargear]: { 'grav-talon': 1 } } },
+          { held: {}, options: {} },
+        ],
+      },
+    },
+  })
+
+  it('files each choice under the option whose row gives it alone', () => {
+    expect(reavers.shell.reavers?.[reaverWargear]?.['grav-talon']?.[0]).toEqual(['bikes', 'talon'])
+    expect(reavers.shell.reavers?.[reaverWargear]?.['cluster-caltrops']?.[0]).toEqual(['bikes', 'caltrops'])
+  })
+
+  it('files a choice only rows mixing options give under the first such row, whatever its size', () => {
+    const mixed = vsShellOf({
+      mixed: {
+        unit: 'mixed',
+        choices: {},
+        unmatched: [],
+        sets: {
+          bikes: [
+            { held: { a: 1, b: 1, c: 1 }, options: { [reaverWargear]: { shared: 1 } } },
+            { held: { d: 1, e: 1 }, options: { [reaverWargear]: { shared: 1 } } },
+          ],
+        },
+      },
+    })
+    expect(mixed.shell.mixed?.[reaverWargear]?.shared?.[0]).toEqual(['bikes', 'a'])
+  })
 })
 
 describe('vsSwornDatasheets', () => {

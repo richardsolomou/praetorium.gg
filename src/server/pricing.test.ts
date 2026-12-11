@@ -390,14 +390,20 @@ describe('the enhancements an army may hold', () => {
       },
       loaded,
       rulesWithout,
-    )?.errors.map((error) => error.message)
+    )?.errors
+  // The builder shows it as "Enhancements: allow at most …", the army's and no unit's.
+  const overCap = (allowed: number, held: number) => ({
+    entryId: 'enhancements',
+    entryName: 'Enhancements',
+    message: `allow at most ${allowed} in an army, has ${held}`,
+  })
 
   it('is two in an Incursion army', () => {
-    expect([errorsFor(2, 1_000), errorsFor(3, 1_000)]).toEqual([[], ['allow at most 2 in an army, has 3']])
+    expect([errorsFor(2, 1_000), errorsFor(3, 1_000)]).toEqual([[], [overCap(2, 3)]])
   })
 
   it('is four in a Strike Force army', () => {
-    expect([errorsFor(4, 2_000), errorsFor(5, 2_000)]).toEqual([[], ['allow at most 4 in an army, has 5']])
+    expect([errorsFor(4, 2_000), errorsFor(5, 2_000)]).toEqual([[], [overCap(4, 5)]])
   })
 
   // The army limit's errors and King of the Colosseum's own Enhancement rule, whatever else either raises.
@@ -589,6 +595,48 @@ describe('a datasheet capped by the battle size', () => {
     const three = [{ entryId: 'lord' }, { entryId: 'lord' }, { entryId: 'lord' }]
 
     expect(priceCopies(loaded, 1_000, three)).toEqual(['allows at most 1, has 3'])
+  })
+
+  it('says VS Data’s copy limit in place of the catalogue’s where both find it broken, and the catalogue’s where only it does', () => {
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    // The catalogue allows two Lords at Incursion; VS Data allows `perRoster`.
+    const withVsLimit = (perRoster: number) => ({
+      ...bookOf({ selectionEntries: [cappedLord('lord', 'Lord')] }),
+      vsRoster: vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            // VS Data places a book only where its faction files a Detachment.
+            detachment: { 'host.guard': record('Guard', { faction: 'host' }) },
+            unit: { 'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], perRoster }) },
+            model: { 'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }) },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { lord: 'host.lord' }, enhancements: {} },
+        null,
+        (id) => (id === 'lord' ? 'Lord' : undefined),
+      ),
+    })
+    // What is said about the Lords, not the army's Detachments or Warlord.
+    const lordErrors = (loaded: ReturnType<typeof withVsLimit>) =>
+      calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: [],
+          disposition: null,
+          waivedRules: ['warlord'],
+          limit: 1_000,
+          units: [{ entryId: 'lord' }, { entryId: 'lord' }, { entryId: 'lord' }],
+        },
+        loaded,
+        rulesWithout,
+      )?.errors.flatMap((error) => (error.entryName === 'Lord' ? [error.message] : []))
+
+    expect([lordErrors(withVsLimit(1)), lordErrors(withVsLimit(3))]).toEqual([['is limited to 1 per roster'], ['allows at most 2, has 3']])
   })
 
   it('keeps cached unit builds scoped to their battle size', () => {
@@ -1490,6 +1538,75 @@ describe('an Enhancement option the frozen maps file under a VS Data record', ()
       option: { detachment: 'outcasts', vsDataId: 'host.outcasts.eye' },
     })
   })
+
+  it('offers a catalogue unit no Enhancement VS Data would refuse it, and keeps one already taken to be undone', () => {
+    const enhancementOf = (name: string, keyword: string) =>
+      record(name, { detachment: 'host.assault', type: 'model', eligibility: { anyOf: [{ keywords: [keyword] }] } })
+    const construction = {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.assault': record('Assault Brethren', { faction: 'host' }) },
+        unit: { 'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }) },
+        model: { 'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: {} }) },
+        // The Captain is a Character but no Psyker, so VS Data's checker admits Iron Will and refuses the Psychic Hood.
+        enhancement: {
+          'host.assault.iron': enhancementOf('Iron Will', 'CHARACTER'),
+          'host.assault.hood': enhancementOf('Psychic Hood', 'PSYKER'),
+        },
+      },
+    }
+    const ids = {
+      books: { cat: 'host' },
+      detachments: { assault: 'host.assault' },
+      units: { captain: 'host.captain' },
+      enhancements: { 'host.assault/iron': 'host.assault.iron', 'host.assault/hood': 'host.assault.hood' },
+    }
+    const vsRoster = vsRosterData(construction, ids, null, (id) => (id === 'captain' ? 'Captain' : undefined))
+    const loaded = {
+      ...bookOf({
+        selectionEntries: [
+          {
+            id: 'detachment',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'assault', name: 'Assault Brethren', type: 'upgrade' }] },
+            ],
+          },
+          {
+            id: 'captain',
+            name: 'Captain',
+            type: 'unit',
+            selectionEntryGroups: [
+              {
+                id: 'enhancements',
+                name: 'Enhancements',
+                constraints: [{ id: 'enhancement-max', field: 'selections', scope: 'self', type: 'max', value: 1 }],
+                selectionEntries: [
+                  { id: 'iron', name: 'Iron Will', type: 'upgrade', costs: pointsCost(10) },
+                  { id: 'hood', name: 'Psychic Hood', type: 'upgrade', costs: pointsCost(10) },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      vsRoster,
+    }
+    const offered = (choices: Record<string, string>) =>
+      calculateRosterPrice(
+        { catalogueId: 'cat', detachmentIds: ['assault'], disposition: null, limit: 2000, units: [{ entryId: 'captain', choices }] },
+        loaded,
+        cardsOf({ 'Assault Brethren': { enhancements: ['Iron Will', 'Psychic Hood'] } }),
+      )
+        ?.units[0]?.choices.find((choice) => choice.key === 'enhancements')
+        ?.options.map((option) => option.name)
+    expect([offered({}), offered({ enhancements: 'hood' })]).toEqual([['Iron Will'], ['Iron Will', 'Psychic Hood']])
+  })
 })
 
 describe('catalogue-backed deployment rules', () => {
@@ -1518,11 +1635,17 @@ describe('catalogue-backed deployment rules', () => {
     })
   const flyboyzRules = (
     enhancements: { name: string; points: number; description: string; eligibility: { anyOf: string[][]; excluded: string[] } }[] = [],
+    upgrades: typeof enhancements = [],
   ) =>
     ({
       factionKeys: new Map([['orks', 'orks']]),
       detachmentReferences: new Map([
-        ['orks', new Map([['flyboyz', { enhancements: enhancements.length, upgrades: 0, stratagems: 0, points: 1, dispositions: [] }]])],
+        [
+          'orks',
+          new Map([
+            ['flyboyz', { enhancements: enhancements.length, upgrades: upgrades.length, stratagems: 0, points: 1, dispositions: [] }],
+          ]),
+        ],
       ]),
       detachmentDetails: new Map([
         [
@@ -1543,7 +1666,7 @@ describe('catalogue-backed deployment rules', () => {
                   },
                 ],
                 enhancements,
-                upgrades: [],
+                upgrades,
                 stratagems: [],
               },
             ],
@@ -2160,9 +2283,53 @@ describe('catalogue-backed deployment rules', () => {
     it('allows one enhancement in each of two units', () => {
       expect(errorsWith(undefined)).toEqual([])
     })
+
+    it('counts an upgrade as an enhancement in the same attached unit', () => {
+      const withUpgrade = detachmentBook(character('warboss', 'Warboss'), {
+        id: 'nob',
+        name: 'Nob',
+        type: 'unit',
+        costs: pointsCost(40),
+        selectionEntryGroups: [
+          {
+            id: 'upgrades',
+            name: 'Flyboyz Upgrades',
+            constraints: [{ id: 'nob-upgrades-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
+            selectionEntries: [{ id: 'rokkit', name: 'Rokkit Pack', type: 'upgrade', costs: pointsCost(10) }],
+          },
+        ],
+      })
+      const [master, rokkit] = ['Master of Manoeuvre', 'Rokkit Pack'].map((name) => ({
+        name,
+        points: 10,
+        description: 'Test',
+        eligibility: { anyOf: [[]], excluded: [] },
+      }))
+      const price = calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: ['flyboyz'],
+          disposition: null,
+          waivedRules: ['warlord'],
+          limit: 2_000,
+          units: [
+            { entryId: 'nob', choices: { upgrades: 'rokkit' } },
+            { entryId: 'warboss', choices: { enhancements: 'master' }, attachedTo: 0 },
+          ],
+        },
+        withUpgrade,
+        flyboyzRules([master!], [rokkit!]),
+      )
+      expect([price?.units[0]?.upgrades, price?.errors.filter((error) => /enhancement/.test(error.message))]).toEqual([
+        ['Rokkit Pack'],
+        [{ entryId: 'nob', entryName: 'Nob', message: 'has 2 enhancements, but a unit, attached or not, can have only one' }],
+      ])
+    })
   })
 
-  it('uses MFM enhancement points in the option, roster, assessment, and saved total', () => {
+  // The Detachment's own Enhancement prices, as VS Data files them, beside a field manual price lists no longer read:
+  // an Enhancement VS Data leaves out keeps the catalogue's 20.
+  const flyboyzPriced = (vsData: number | null, fieldManual: number | null) => {
     const loaded = detachmentBook({
       id: 'warboss',
       name: 'Warboss',
@@ -2177,37 +2344,58 @@ describe('catalogue-backed deployment rules', () => {
         },
       ],
     })
-    loaded.mfm = new Map([
-      [
-        'orks',
-        {
-          slug: 'orks',
-          version: '1.5',
-          units: [],
-          detachments: [{ name: 'Flyboyz', dp: 2, enhancements: [{ name: 'Master of Manoeuvre', points: 15 }] }],
+    loaded.vsPoints = {
+      books: {},
+      factions: {},
+      units: {},
+      detachments: {
+        flyboyz: {
+          faction: 'orks',
+          name: 'Flyboyz',
+          dp: 2,
+          enhancements: vsData === null ? [] : [{ name: 'Master of Manoeuvre', points: vsData, id: 'orks.flyboyz.master' }],
         },
-      ],
-    ])
-    const saved = {
+      },
+    }
+    if (fieldManual !== null)
+      loaded.mfm = new Map([
+        [
+          'orks',
+          {
+            slug: 'orks',
+            version: '1.6',
+            units: [],
+            detachments: [{ name: 'Flyboyz', dp: 2, enhancements: [{ name: 'Master of Manoeuvre', points: fieldManual }] }],
+          },
+        ],
+      ])
+    const input = savedRosterPriceInput({
       catalogueId: 'cat',
       detachmentIds: ['flyboyz'],
       disposition: null,
       limit: 2_000,
       picks: [{ entryId: 'warboss', choices: { enhancements: 'master' } }],
-    }
-    const input = savedRosterPriceInput(saved)
+    })
     const priced = calculateRosterPrice(
       input,
       loaded,
       flyboyzRules([{ name: 'Master of Manoeuvre', points: 20, description: 'Test', eligibility: { anyOf: [[]], excluded: [] } }]),
     )
-    expect({
+    return {
       option: priced?.units[0]?.choices.find((choice) => choice.name === 'Enhancements')?.options[0]?.points,
       unit: priced?.units[0]?.points,
       roster: priced?.points,
       assessment: calculateRosterAssessment(input, loaded, null)?.points,
       savedTotal: calculateRosterTotals(input, loaded, null)?.points,
-    }).toEqual({ option: 15, unit: 90, roster: 90, assessment: 90, savedTotal: 90 })
+    }
+  }
+
+  it('uses VS Data enhancement points in the option, roster, assessment, and saved total', () => {
+    expect(flyboyzPriced(15, null)).toEqual({ option: 15, unit: 90, roster: 90, assessment: 90, savedTotal: 90 })
+  })
+
+  it('keeps the catalogue price of an Enhancement VS Data leaves out, though the field manual prices it', () => {
+    expect(flyboyzPriced(null, 15)).toEqual({ option: 20, unit: 95, roster: 95, assessment: 95, savedTotal: 95 })
   })
 })
 

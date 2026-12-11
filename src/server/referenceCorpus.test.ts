@@ -57,29 +57,25 @@ function canonical(revision: string, text: string): CanonicalCatalogue {
   }
 }
 
-it.each([
-  { rulesSlug: 'mfm-1-6', edition: null, expected: 'mfm-1-6' },
-  {
-    rulesSlug: 'mfm-1-6',
-    edition: { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const },
-    expected: 'codex-2026-10-13',
+it.each([{ edition: null }, { edition: { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const } }])(
+  'publishes version-free datasheet URLs whatever the rules version (%o)',
+  ({ edition }) => {
+    const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
+    loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
+    const sources = {
+      canonicalCatalogue: () => compileCanonicalCatalogue(loaded, { definitions: 'one' }),
+      catalogue: () => loaded,
+      rules: () => null,
+      factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', edition, ...noDetachments }],
+    }
+
+    expect(referenceCorpusFor(sources)?.byId.get('datasheet:example-army:test-unit')?.url).toBe(
+      '/factions/example-army/datasheets/test-unit',
+    )
   },
-])('publishes datasheet URLs for the selected $expected rules', ({ rulesSlug, edition, expected }) => {
-  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
-  const sources = {
-    canonicalCatalogue: () => compileCanonicalCatalogue(loaded, { definitions: 'one' }),
-    catalogue: () => loaded,
-    rules: () => null,
-    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', rulesSlug, edition, ...noDetachments }],
-  }
+)
 
-  expect(referenceCorpusFor(sources)?.byId.get('datasheet:example-army:test-unit')?.url).toBe(
-    `/factions/example-army/rules/${expected}/datasheets/test-unit`,
-  )
-})
-
-it('invalidates cached citations when the faction rules route changes', () => {
+it('invalidates cached citations when the faction route changes', () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
   loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
   const source = compileCanonicalCatalogue(loaded, { definitions: 'one' })
@@ -87,10 +83,10 @@ it('invalidates cached citations when the faction rules route changes', () => {
     canonicalCatalogue: () => source,
     catalogue: () => loaded,
     rules: () => null,
-    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', rulesSlug: 'mfm-1-5', ...noDetachments }],
+    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', ...noDetachments }],
   }
   const before = referenceCorpusFor(sources)!
-  sources.factions = [{ ...sources.factions[0]!, rulesSlug: 'mfm-1-6' }]
+  sources.factions = [{ ...sources.factions[0]!, displayName: 'Renamed Army' }]
 
   expect(referenceCorpusFor(sources)!.revision).not.toBe(before.revision)
 })
@@ -235,6 +231,53 @@ it('tells an agent reading Markdown what a summary was checked against, and that
     markdown.includes('Checked against: Faction Pack, page 3 (https://example.com/pack.pdf)'),
     markdown.includes('Provisional:'),
   ]).toEqual([true, true])
+})
+
+// Markdown credits what JSON does: each publication a summary cites and the VS Data record it is, a grouped rule's by its name.
+it('tells an agent reading Markdown what a summary cites and which VS Data record it is', () => {
+  const markdown = referenceDocumentMarkdown({
+    id: 'detachment:test:test',
+    kind: 'detachment',
+    title: 'Test',
+    faction: null,
+    url: '/test',
+    revisions: {},
+    attribution: [],
+    sections: [
+      {
+        id: 'stratagem-focused-fire',
+        title: 'Focused Fire',
+        text: '1 CP',
+        url: '/test#stratagem-focused-fire',
+        ruleSummary: {
+          text: 'Hit more often.',
+          citations: [
+            { type: 'app', title: 'Warhammer 40,000 app', appVersion: '1.2', dataBuild: 456 },
+            { type: 'publisher', title: 'Faction Pack', page: '3', url: 'https://example.com/pack.pdf' },
+          ],
+          record: { kind: 'ability', id: 'necrons.test.focused-fire' },
+        },
+      },
+      {
+        id: 'keyword-rules',
+        title: 'Keyword rules',
+        text: '',
+        url: '/test#keyword-rules',
+        ruleSummary: {
+          text: 'Anti.',
+          grouped: [
+            { name: 'Anti', citations: [{ type: 'publisher', title: 'Core Rules' }], record: { kind: 'weapon-ability', id: 'anti' } },
+          ],
+        },
+      },
+    ],
+  })
+  expect(markdown.split('\n').filter((line) => /^(Cites|VS Data record)/.test(line))).toEqual([
+    'Cites: Warhammer 40,000 app (version 1.2, data build 456); Faction Pack, page 3 (https://example.com/pack.pdf)',
+    'VS Data record: ability necrons.test.focused-fire',
+    'Cites (Anti): Core Rules',
+    'VS Data record (Anti): weapon-ability anti',
+  ])
 })
 
 it('finds a rule by the id its former address gave it', () => {
@@ -645,6 +688,7 @@ it('summarizes a datasheet ability by the VS Data record it carries, with no pri
   const summaries = {
     holderOf: () => null,
     unitsIn: () => ({ units: {}, abilities: { 'example.unit.signal': summary }, aliases: {} }),
+    recordsIn: () => null,
     summariesByKey: (_edition: string | null, keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, null])),
     abilities: () => ({}),
     coreRules: () => ({}),
@@ -663,45 +707,52 @@ it('summarizes a datasheet ability by the VS Data record it carries, with no pri
   ])
 })
 
-it('publishes the selected rules route for detachment documents and sections', () => {
-  const source = canonical('one', 'Rule text.')
-  source.detachments.push({
-    catalogueId: 'previous~test',
-    faction: 'Test Faction',
-    factionSlug: 'previous~test',
-    id: 'detachment',
-    slug: 'detachment',
-    name: 'Detachment',
-    points: null,
-    dispositions: [],
-    rules: [{ name: 'Rule', description: null }],
-    enhancements: [],
-    upgrades: [],
-    stratagems: [],
-    keywordRules: [],
-    attribution: 'Community data',
-    provenance: { definitions: { revision: 'one', detachmentId: 'detachment' }, datacards: { revision: 'one' } },
-  })
-  const document = referenceCorpusFor({
-    canonicalCatalogue: () => source,
-    catalogue: () => null,
-    rules: () => null,
-    factions: [
-      {
-        id: 'previous~test',
-        slug: 'previous~test',
-        displayName: 'Test Faction',
-        edition: { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' },
-        ...noDetachments,
-      },
-    ],
-  })!.byId.get('detachment:previous~test:detachment')!
+it.each([
+  ['the combined reference', false],
+  ["an edition's own reference", true],
+])(
+  'opens a record of another rules version on the base page of that name, or its faction page where the base lacks it, from %s',
+  (_, editionRead) => {
+    const detachment = (factionSlug: string, slug: string) => ({
+      catalogueId: factionSlug,
+      faction: 'Test Faction',
+      factionSlug,
+      id: slug,
+      slug,
+      name: slug,
+      points: null,
+      dispositions: [],
+      rules: [{ name: 'Rule', description: null }],
+      enhancements: [],
+      upgrades: [],
+      stratagems: [],
+      keywordRules: [],
+      attribution: 'Community data',
+      provenance: { definitions: { revision: 'one', detachmentId: slug }, datacards: { revision: 'one' } },
+    })
+    const base = canonical('one', 'Rule text.')
+    base.detachments.push(detachment('test', 'kept'))
+    const source = editionRead ? canonical('one', 'Rule text.') : base
+    source.detachments.push(detachment('previous~test', 'kept'), detachment('previous~test', 'dropped'))
+    const edition = { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const }
+    const corpus = referenceCorpusFor({
+      canonicalCatalogue: () => source,
+      ...(editionRead ? { baseCatalogue: () => base } : {}),
+      catalogue: () => null,
+      rules: () => null,
+      factions: [
+        { id: 'test', slug: 'test', displayName: 'Test Faction', isDefault: true, ...noDetachments },
+        { id: 'previous~test', slug: 'previous~test', displayName: 'Test Faction', edition, isDefault: false, ...noDetachments },
+      ],
+    })!
+    const urls = (id: string) => [corpus.byId.get(id)!.url, corpus.byId.get(id)!.sections[0]?.url]
 
-  expect([document.url, document.sections[0]?.url]).toEqual([
-    '/factions/test-faction/rules/codex-2026-10-13/detachments/detachment',
-    '/factions/test-faction/rules/codex-2026-10-13/detachments/detachment#summary',
-  ])
-})
+    expect([urls('detachment:previous~test:kept'), urls('detachment:previous~test:dropped')]).toEqual([
+      ['/factions/test-faction/detachments/kept', '/factions/test-faction/detachments/kept#summary'],
+      ['/factions/test-faction', '/factions/test-faction#summary'],
+    ])
+  },
+)
 
 it('shares one build among concurrent reads of a corpus', async () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })

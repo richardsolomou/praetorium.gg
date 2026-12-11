@@ -1,4 +1,4 @@
-import { catalogueLeafName } from '../../../../shared/factionNames'
+import { byShelfOrder, catalogueLeafName, factionShelfName } from '../../../../shared/factionNames'
 import { groupBy } from '../../../../core/collections'
 import type { FactionPresentation } from '../../../components/FactionMark'
 /**
@@ -7,18 +7,21 @@ import type { FactionPresentation } from '../../../components/FactionMark'
  * The catalogues carry their whole lineage in one string — "Imperium - Adeptus
  * Astartes - Dark Angels" — which is worth reading once and never again: a dozen
  * books begin with the same nineteen characters, so the part that identifies them
- * is the part that scrolls out of sight. The lineage becomes the heading and the
- * last segment becomes the name, which is also what the list names itself after.
+ * is the part that scrolls out of sight. The last segment becomes the name, which is
+ * also what the list names itself after; `factionShelfName` picks the heading.
  */
 export const shortName = (name: string) => catalogueLeafName(name) ?? name
 
-const lineageOf = (name: string) => name.split(' - ').slice(0, -1).at(-1) ?? ''
+type FactionShelf<T> = { heading: string; factions: T[] }
 
-export type FactionShelf<T> = { lineage: string; factions: T[] }
-
-/** The books grouped under their lineage, each keeping the order it arrived in. */
+/** The books under the same headings as the Factions page, A to Z. */
 function shelve<T extends { name: string }>(factions: readonly T[]): FactionShelf<T>[] {
-  return [...groupBy(factions, (faction) => lineageOf(faction.name))].map(([lineage, shelf]) => ({ lineage, factions: shelf }))
+  return [...groupBy(factions, (faction) => factionShelfName(faction.name))]
+    .toSorted(([left], [right]) => left.localeCompare(right))
+    .map(([heading, shelf]) => ({
+      heading,
+      factions: shelf.toSorted((left, right) => byShelfOrder(heading)(shortName(left.name), shortName(right.name))),
+    }))
 }
 
 export function factionSelectGroups<
@@ -45,7 +48,7 @@ export function factionSelectGroups<
   })
   const favourite = factions.filter((entry) => favourites.has(entry.id))
   const groups = shelve(factions.filter((entry) => !favourites.has(entry.id))).map((shelf) => ({
-    label: shelf.lineage,
+    label: shelf.heading,
     items: shelf.factions.map(option),
   }))
   return favourite.length ? [{ label: 'Favourites', items: favourite.map(option) }, ...groups] : groups

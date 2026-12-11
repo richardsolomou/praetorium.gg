@@ -224,6 +224,10 @@ test('the tag strip makes a tag on the lists picked, then opens it, the untagged
   await strip.getByRole('link', { name: 'All, 2 rosters' }).click()
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
   await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
+  // Each chip counts beside the filters, and one that would open none can't be opened; All always can.
+  await page.goto('/rosters?limit=1000')
+  await expect(strip.getByRole('link', { name: 'All, 0 rosters' })).toBeVisible()
+  await expect(strip.getByRole('button', { name: 'GT, 0 rosters' })).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('renaming a tag to another tag’s name asks first, then merges them for every browser', async ({ browser, page }) => {
@@ -670,7 +674,7 @@ test('a saved list is reopened, duplicated, shared and published', async ({ brow
   const total = page.locator('[data-stat="points"]')
   // Wait for the resize to be priced; the preceding 155-point result can still be
   // visible while that request is in flight.
-  await expect(total).toHaveText('220/2000')
+  await expect(total).toHaveText('210/2000')
   const priced = await total.innerText()
 
   // The name is offered, not demanded; this one is overridden on purpose.
@@ -678,7 +682,7 @@ test('a saved list is reopened, duplicated, shared and published', async ({ brow
 
   await page.getByRole('link', { name: 'Rosters' }).click()
   // The library prices every list in one answer, so each row asks for nothing of its own.
-  await expect(page.locator('[data-roster="Nurgle 2k"]')).toContainText('220/2000')
+  await expect(page.locator('[data-roster="Nurgle 2k"]')).toContainText('210/2000')
   await page.getByRole('link', { name: /Nurgle 2k/ }).click()
   await expect(page).toHaveURL(/\/rosters\/[^/]+$/)
   const editor = page.locator('[data-roster-builder]')

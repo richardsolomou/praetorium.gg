@@ -37,7 +37,9 @@ export function RosterExportDialog({ exported, onClose }: { exported: RosterText
       <DialogContent size="md" className="sm:top-8 sm:translate-y-0">
         <DialogHeader>
           <DialogTitle className="text-2xl">Export roster</DialogTitle>
-          <DialogDescription>Take your roster to another app, a tournament organiser or Tabletop Simulator.</DialogDescription>
+          <DialogDescription>
+            Share your roster as text, bring it back into Praetorium, or export a file for Tabletop Simulator.
+          </DialogDescription>
         </DialogHeader>
         {exported ? <ExportBody exported={exported} /> : null}
       </DialogContent>
@@ -65,7 +67,7 @@ function ExportBody({ exported }: { exported: RosterTextExport }) {
         label="Export as"
         value={format}
         options={[
-          { value: 'readable', name: 'Text', detail: 'For other apps and organisers' },
+          { value: 'readable', name: 'Text', detail: 'For organisers and Praetorium' },
           { value: 'ros', name: 'Tabletop Simulator', detail: 'A roster file for Yellowscribe' },
         ]}
         onChange={(next) => {
@@ -125,8 +127,9 @@ function TextExport({ exported, omitted, formatChoice }: { exported: Exported; o
         </pre>
         {problem ? <Problem>{problem}</Problem> : null}
         <p className="text-xs text-dim">
-          Includes custom unit names, model counts, equipment, enhancements, Warlord, attachments, setup and rules version. Unit notes,
-          preparation, rule waivers and optional rules are left out.
+          Includes each model's loadout, unit-wide gear, attachments, embarked units, allies, enhancements, upgrades, allegiances, Warlord,
+          custom unit names and setup. It names no rules version, so it imports onto the current rules. Unit notes, preparation, rule
+          waivers, optional rules other than a borrowed Force Disposition, and list problems are left out.
         </p>
       </DialogBody>
       <DialogFooter>

@@ -83,7 +83,7 @@ import {
 } from './battleSecondaries'
 import { playedMoment, momentOrder, missedMomentRefusal, missedScoreRefusal } from './battleMoments'
 import { flooredPicks } from './printedDefaults'
-import { cpGainAt, type CpBoundary, type CpGainCondition, type FrozenCpGain } from './abilityCp'
+import { cpGainAt, type CpBoundary, type CpGainCondition, type FrozenCpGain, type FrozenEventCpGain } from './abilityCp'
 import { nicknamedUnit } from './unitNotes'
 import type { ReminderMoment } from './reminders'
 
@@ -262,6 +262,13 @@ export type BuiltRoster = {
   picks?: RosterPick[]
   /** Fielded by code that starts a choice on its printed default; picks fielded before keep their cheapest. */
   printedDefaults?: true
+  /** The 1 CP its Detachments' rules gain each time an event happens, by VS Data's `cpGain`; absent from older logs. */
+  eventCpGains?: FrozenEventCpGain[]
+  /**
+   * The Detachment a valid King of the Colosseum borrow takes its Force Disposition from, as a readable list names it.
+   * Frozen with a sealed list only; absent where it borrows none, elsewhere, and from lists sealed before.
+   */
+  borrowedDetachment?: string
   /**
    * The units as submitted, fixed at the moment the list was attached.
    *
@@ -314,6 +321,11 @@ export type SubmittedUnit = {
   upgrades?: string[]
   joined?: { label: string; name: string }[]
   /**
+   * How it joins the unit `attachedTo` names, as a readable list tags it. Frozen with a sealed list only; absent elsewhere
+   * and from lists sealed before, which say it in `joined`.
+   */
+  joinRole?: JoinRole
+  /**
    * The unit this character joined, by key.
    *
    * `joined` says the same thing in words for a player to read, and two squads of
@@ -341,6 +353,20 @@ export type SubmittedUnit = {
   transportCapacity?: PrintedTransport
   /** The datasheet's keywords, which a transport's rule names to say who may ride; absent from older logs. */
   keywords?: string[]
+  /**
+   * The book an allied unit is borrowed from, as players name it, or null for one of the army's own. Frozen with a sealed
+   * list only; absent elsewhere and from lists sealed before, which take their books from the current rules when read
+   * (`withAlliedBooks`).
+   */
+  alliedFaction?: string | null
+  /** A VS pick's sworn allegiance, which `wargear` also lists last. Frozen with a sealed list only; absent where it swears none, elsewhere, and from lists sealed before. */
+  allegiance?: string
+  /**
+   * Its models by kind as a readable list writes them, never named for their wargear as `modelLines` are, each line with
+   * what it carries under the names `wargear` holds it by. Frozen with a sealed list only; absent elsewhere and from older
+   * snapshots, which write the unit's wargear whole.
+   */
+  kindLines?: KindLine[]
   /** The transport the list starts this unit in, by key; setup judges it again through `startingEmbarks`. */
   startsEmbarkedIn?: string
   /** While joined to a unit, this one can embark within any transport that unit can. */
@@ -362,6 +388,13 @@ export type GrantPick = {
   withinInches?: number
   limited?: true
 }
+
+/** How a unit joins another: as its Leader, in Support, or as part of it outside both roles. */
+export const JOIN_ROLES = ['leader', 'support', 'joins'] as const
+export type JoinRole = (typeof JOIN_ROLES)[number]
+
+/** A line of a unit's models by kind, as a readable list writes it. */
+export type KindLine = { name: string; models: number; wargear: { name: string; count: number }[] }
 
 export type ModelLine = {
   name: string
@@ -1505,7 +1538,8 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         if (command.delta !== 1) return refuse('invalid-amount', 'an ability gains 1 command point')
         const capped = bonusCpRefusal(player, state.round, 1)
         if (capped) return capped
-        if (!dueAbilityCpGains(state, player.side).some((due) => due.ability === command.ability))
+        const named = (gain: { ability: string }) => gain.ability === command.ability
+        if (!dueAbilityCpGains(state, player.side).some(named) && !eventAbilityCpGains(state, player.side).some(named))
           return refuse('ability-not-due', 'that ability gains no command point now')
       }
       if (command.missed) {
@@ -2566,6 +2600,28 @@ export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[]
     )
   }
   return due
+}
+
+/** A rule's CP gain on an event its side may claim (`eventAbilityCpGains`): the rule, and whether only some events count. */
+export type EventCpGain = { ability: string; conditional?: true }
+
+/**
+ * The gains on an event the lists of `side` hold (`eventCpGains`), one per rule, which the side claims as an `adjust-cp`
+ * naming it whenever the event happens: the battle tracks no such event, so each stays claimable through a guided battle,
+ * under the round's 1 CP beyond Core CP (`bonusCpRefusal`) like every other gain. A manually tracked battle has none.
+ */
+export function eventAbilityCpGains(state: BattleState, side: number): EventCpGain[] {
+  if (state.settings.manual) return []
+  const gains: EventCpGain[] = []
+  for (const player of sidePlayers(state, side)) {
+    for (const gain of player.roster?.built?.eventCpGains ?? []) {
+      // Trimmed as a claim's ability is (`commandSchema`), so a name the catalogue pads still matches its claim.
+      const ability = gain.ability.trim()
+      if (gains.some((held) => held.ability === ability)) continue
+      gains.push(gain.conditional ? { ability, conditional: true } : { ability })
+    }
+  }
+  return gains
 }
 
 /** Carries a CP change through every moment since the one it belongs to. */

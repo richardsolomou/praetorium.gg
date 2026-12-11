@@ -10,7 +10,7 @@ const factions = [
 ]
 
 test('Custodes reference retains cards with unsupported battle timing', { tag: '@catalogue' }, async ({ page }) => {
-  const factionPath = '/factions/adeptus-custodes/rules/mfm-1-6'
+  const factionPath = '/factions/adeptus-custodes'
   await page.goto(factionPath)
   const detachments = page.getByRole('region', { name: 'Detachments', exact: true })
   for (const [name, count] of [
@@ -73,7 +73,7 @@ test('current Redeemer rules include Machine Spirit', { tag: '@catalogue' }, asy
 })
 
 test('rules history labels recorded status dates rather than publisher dates', { tag: '@catalogue' }, async ({ page }) => {
-  for (const path of ['/factions/space-marines/rules/mfm-1-6']) {
+  for (const path of ['/factions/space-marines']) {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(path)
     await expect(page).toHaveURL(path)
@@ -101,12 +101,12 @@ test('faction cards open current rules, the only rules version offered', { tag: 
     const link = row.getByRole('link', { name: new RegExp(`^${faction.name}`) })
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
-      await expect(link).toHaveAttribute('href', `/factions/${faction.slug}/rules/mfm-1-6`)
+      await expect(link).toHaveAttribute('href', `/factions/${faction.slug}`)
       await expect(row).toContainText(/\d+ detachments?/)
     }
     await page.setViewportSize({ width: 1440, height: 900 })
     await link.click()
-    await expect(page).toHaveURL(new RegExp(`/factions/${faction.slug}/rules/mfm-1-6$`))
+    await expect(page).toHaveURL(new RegExp(`/factions/${faction.slug}$`))
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
       await expect(page.getByRole('heading', { level: 1, name: faction.name, exact: true })).toBeVisible()
@@ -118,15 +118,30 @@ test('faction cards open current rules, the only rules version offered', { tag: 
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/factions/dark-angels/rules/470a-6daa-9014-12df')
-  await expect(page).toHaveURL(/\/factions\/dark-angels\/rules\/mfm-1-6$/)
-  await page.goto('/factions/necrons')
-  await expect(page).toHaveURL(/\/factions\/necrons\/rules\/mfm-1-6$/)
+  await expect(page).toHaveURL(/\/factions\/dark-angels$/)
+  await page.goto('/factions/necrons?rules=mfm-1-5')
+  await expect(page).toHaveURL(/\/factions\/necrons$/)
   await page.goto('/factions/necrons/rules/mfm-1-5/datasheets/overlord')
-  await expect(page).toHaveURL(/\/factions\/necrons\/rules\/mfm-1-6\/datasheets\/overlord$/)
+  await expect(page).toHaveURL(/\/factions\/necrons\/datasheets\/overlord$/)
+})
+
+test('versioned reference addresses move permanently to their version-free page', { tag: '@catalogue' }, async ({ request }) => {
+  for (const [from, to] of [
+    ['/factions/necrons/rules/mfm-1-6/datasheets/immortals?from=search', '/factions/necrons/datasheets/immortals?from=search'],
+    ['/factions/necrons/rules/mfm-1-5/detachments/awakened-dynasty', '/factions/necrons/detachments/awakened-dynasty'],
+    ['/factions/necrons/rules/no-such-version/datasheets', '/factions/necrons/datasheets'],
+    ['/factions/necrons/rules/mfm-1-6', '/factions/necrons'],
+  ]) {
+    const response = await request.get(from, { maxRedirects: 0 })
+    expect(response.status(), from).toBe(301)
+    expect(response.headers()['cache-control'], from).toBe('public, max-age=3600')
+    const location = new URL(response.headers().location, 'http://origin')
+    expect(location.pathname + location.search, from).toBe(to)
+  }
 })
 
 test('a detachment address under a faction that borrows it opens the printing faction’s page', { tag: '@catalogue' }, async ({ page }) => {
   await page.goto('/factions/dark-angels/detachments/gladius-task-force')
-  await expect(page).toHaveURL(/\/factions\/space-marines\/rules\/[^/]+\/detachments\/gladius-task-force$/)
+  await expect(page).toHaveURL(/\/factions\/space-marines\/detachments\/gladius-task-force$/)
   await expect(page.getByRole('heading', { name: 'Gladius Task Force', level: 1 })).toBeVisible()
 })

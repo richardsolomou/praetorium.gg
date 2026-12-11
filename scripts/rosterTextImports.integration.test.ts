@@ -30,6 +30,7 @@ import { importRosterFile } from '../src/shared/rosterFiles'
 import { importVsMaps } from '../src/server/importVsMaps'
 import { vsSpelledWargear } from '../src/shared/importedVsPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { remember } from '../src/core/collections'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -62,18 +63,18 @@ describe.skipIf(!fs.existsSync(source))('genuine exports from other army builder
       3,
       '16 of 16',
       5,
-      '2000 for 2000',
+      '2015 for 2000',
     ],
-    ['listForgeDetailed', listForgeDetailed, 'listforge', 'Xenos - Drukhari', 2, '6 of 6', 2, '510 for 510'],
-    ['listForgeWtc', listForgeWtc, 'listforge-wtc', 'Xenos - Drukhari', 2, '6 of 6', 2, '510 for 510'],
-    ['listForgeAllies', listForgeAllies, 'listforge', 'Imperium - Grey Knights', 1, '2 of 2', 0, '285 for 285'],
+    ['listForgeDetailed', listForgeDetailed, 'listforge', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
+    ['listForgeWtc', listForgeWtc, 'listforge-wtc', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
+    ['listForgeAllies', listForgeAllies, 'listforge', 'Imperium - Grey Knights', 1, '2 of 2', 0, '275 for 285'],
     ['listForgePiranhas', listForgePiranhas, 'listforge', "Xenos - T'au Empire", 2, '1 of 1', 0, '65 for 65'],
-    ['listForgeWtcKeyword', listForgeWtcKeyword, 'listforge-wtc', 'Chaos - Chaos Daemons', 1, '2 of 2', 0, '685 for 685'],
-    ['warmind', warmind, 'warmind', 'Xenos - Drukhari', 2, '6 of 6', 2, '510 for 510'],
+    ['listForgeWtcKeyword', listForgeWtcKeyword, 'listforge-wtc', 'Chaos - Chaos Daemons', 1, '2 of 2', 0, '675 for 685'],
+    ['warmind', warmind, 'warmind', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
     // Warmind's ListForge and tournament texts do not say who leads whom.
-    ['warmindListForge', warmindListForge, 'listforge', 'Xenos - Drukhari', 2, '4 of 4', 0, '350 for 350'],
-    ['warmindWtc', warmindWtc, 'wtc', 'Xenos - Drukhari', 2, '4 of 4', 0, '350 for 350'],
-    ['warmindOfficial', warmindOfficial, 'roster-file', 'Xenos - Drukhari', 2, '4 of 4', 1, '350 for 350'],
+    ['warmindListForge', warmindListForge, 'listforge', 'Xenos - Drukhari', 2, '4 of 4', 0, '340 for 350'],
+    ['warmindWtc', warmindWtc, 'wtc', 'Xenos - Drukhari', 2, '4 of 4', 0, '340 for 350'],
+    ['warmindOfficial', warmindOfficial, 'roster-file', 'Xenos - Drukhari', 2, '4 of 4', 1, '340 for 350'],
   ] as const)(
     'imports %s with every unit, detachment and attachment',
     (_name, file, format, faction, detachments, units, attached, points) => {
@@ -128,7 +129,7 @@ Killa Kans: 3x Killa Kan (130 pts)
       units: '10 of 10',
       attached: 2,
       mismatches: [],
-      points: '885 for 885',
+      points: '890 for 885',
     })
   })
 
@@ -256,7 +257,8 @@ Warboss - Warlord (100 pts)
   })
 
   it('gives each of two characters the enhancement of that name from a different detachment', () => {
-    const file = `List (2000 points)\n\nDrukhari\nExhibition of Slaughter and Spectacle of Spite (3 Detachment Points)\nPurge the Foe\nStrike Force (2000 points)\n\nCHARACTERS\n\nSuccubus (70 points)\n  • Warlord\n  • 1x Archite glaive and agoniser\n  • Enhancement: Periapt of Torments\n\nSuccubus (75 points)\n  • 1x Archite glaive and agoniser\n  • Enhancement: Periapt of Torments\n`
+    // MFM 1.7 files Towering Arrogance under both Kabalite Cartel and Kabalite Agonysts.
+    const file = `List (2000 points)\n\nDrukhari\nKabalite Cartel and Kabalite Agonysts (3 Detachment Points)\nPurge the Foe\nStrike Force (2000 points)\n\nCHARACTERS\n\nArchon (110 points)\n  • Warlord\n  • 1x Huskblade\n  • 1x Soul Trap\n  • Enhancement: Towering Arrogance\n\nArchon (110 points)\n  • 1x Huskblade\n  • 1x Soul Trap\n  • Enhancement: Towering Arrogance\n`
     expect(priced(file)?.errors).toEqual([])
   })
 
@@ -819,14 +821,31 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
 ◦ 1x Storm Bolter`
 
   it('reports a Terminator Squad that came in with fewer chainfists than the list prints', () => {
-    expect(onServer(appExport('Assault Brethren', terminators(390), rules!.appDataBuild!)).unplaced).toEqual([
+    expect(onServer(appExport('Assault Brethren', terminators(455), rules!.appDataBuild!)).unplaced).toEqual([
       { unit: 'Terminator Squad', choices: [{ name: '10x Chainfist', reason: 'it came in as 8x Chainfist, 2x Power Fist' }] },
     ])
   })
 
+  // The points check reads an export against prices copied unchanged from its app build; the current rules version's may
+  // be amended by a field manual, which no app build prints, so each case states the source its prices are from.
+  const byAppBuild = new Map<number | undefined, LoadedCatalogue>()
+  const pricedFrom = (file: string, appBuild: number | undefined) =>
+    importRosterFile(
+      { file },
+      remember(byAppBuild, appBuild, () => {
+        const { construction } = catalogue.vsRoster!
+        const [current, ...rest] = construction.points
+        const revision = appBuild === undefined ? 'data build 995, rules site release 1.7' : `data build ${appBuild}`
+        const points = [{ ...current!, source: { revision } }, ...rest]
+        return { ...catalogue, vsRoster: { ...catalogue.vsRoster!, construction: { ...construction, points } } }
+      }),
+      undefined,
+      rules,
+    )
+
   it('reports a unit that came in at other points than an export from the current app data prints', () => {
-    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!)).unplaced
-    expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 390 points' })
+    const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!), rules!.appDataBuild).unplaced
+    expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 455 points' })
   })
 
   it("checks a datasheet's copies by their total, whichever copy the print charges the third-copy cost to", () => {
@@ -837,18 +856,25 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   • 5x Bullgryn
      ◦ 5x Brute Shield
      ◦ 5x Bullgryn maul`
-    const notes = imported(officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'), rules!.appDataBuild)).unplaced
+    const file = officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'), rules!.appDataBuild)
+    const notes = pricedFrom(file, rules!.appDataBuild).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('230 points')
   })
 
   it("leaves the points of an export from older app data to that data's own prices", () => {
-    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! - 1)).unplaced
+    const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! - 1), rules!.appDataBuild).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
   })
 
   it("leaves the points of an export from newer app data to that data's own prices", () => {
-    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! + 1)).unplaced
+    const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! + 1), rules!.appDataBuild).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
+  })
+
+  it('leaves the points of an export from the app build a field manual amends unchecked, and says they are older', () => {
+    const result = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!), undefined)
+    expect(result.unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
+    expect('olderPoints' in result && result.olderPoints).toMatchObject({ exported: rules!.appDataBuild })
   })
 
   // The official app prints every model, so the size an export prints is the one it fields.
@@ -1310,7 +1336,7 @@ Exported from 40k.app, view the full list here:`
   it.each([
     [
       'a model the card spells differently',
-      `Wardens (115 Points)
+      `Wardens (135 Points)
 
 Space Marines
 Ultramarines
@@ -1320,7 +1346,7 @@ Strike Force (2,000 Points)
 
 OTHER DATASHEETS
 
-Wardens of Ultramar (115 Points)
+Wardens of Ultramar (135 Points)
   • 1x Veteran Sergeant Metaurus
      ◦ 1x Heavy Bolt Pistol
      ◦ 1x Master-crafted Power Weapon
@@ -1366,7 +1392,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`,
 
   // Only the card's composition names the leaders, and only another faction's card names the detachment.
   it('reads the models and detachments a French export names as the cards print them', () => {
-    const file = `Loups (565 Points)
+    const file = `Loups (585 Points)
 
 Space Marines
 Space Wolves
@@ -1390,7 +1416,7 @@ Preneurs de Têtes Gardes Loups (85 Points)
      ◦ 3x Paire d'Armes Énergétiques de Maître
      ◦ 3x Pistolet Bolter Lourd
 
-Terminators Gardes Loups (365 Points)
+Terminators Gardes Loups (385 Points)
   • 1x Chef de Meute Terminator Garde Loup
      ◦ 1x Arme Énergétique de Maître
      ◦ 1x Bolter Tempête
@@ -1400,13 +1426,13 @@ Terminators Gardes Loups (365 Points)
 
 Exported with App Version: v2.8.1 (1), Data Version: v995`
     const { detachments, mismatches, points } = summary(file)
-    expect({ detachments, mismatches, points }).toEqual({ detachments: 2, mismatches: [], points: '565 for 565' })
+    expect({ detachments, mismatches, points }).toEqual({ detachments: 2, mismatches: [], points: '585 for 585' })
   })
 
   it.each([
-    ["an export from an older field manual's app data", whiteScarsOfficialFlattened, { exported: 972, current: 995 }],
-    ['an export from an earlier build of the same field manual', custodesOfficial, { exported: 981, current: 995 }],
-    ['an export from the app data the rules come from', necronsOfficial, null],
+    ["an export from an older field manual's app data", whiteScarsOfficialFlattened, { exported: 972, current: 1008 }],
+    ['an export from an earlier build of the same field manual', custodesOfficial, { exported: 981, current: 1008 }],
+    ['an export from the build before the one the rules come from', necronsOfficial, { exported: 995, current: 1008 }],
   ])('compares %s with the data the rules come from', (_case, file, olderData) => {
     const result = imported(file)
     expect('olderData' in result ? result.olderData : undefined).toEqual(olderData)
@@ -1544,10 +1570,10 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
   })
 
   it.each([
-    ['the reported Custodes', custodesFortyKApp, 'Imperium - Adeptus Custodes', 2, '4 of 4', 1, '980 for 980'],
-    ['Space Wolves with allies', spaceWolvesFortyKApp, 'Imperium - Adeptus Astartes - Space Wolves', 3, '12 of 12', 2, '2565 for 2565'],
-    ['grouped Space Wolves', spaceWolvesFortyKAppGrouped, 'Imperium - Adeptus Astartes - Space Wolves', 3, '12 of 12', 2, '2565 for 2565'],
-    ['Agents of the Imperium', agentsFortyKApp, 'Imperium - Agents of the Imperium', 1, '11 of 11', 2, '3155 for 3155'],
+    ['the reported Custodes', custodesFortyKApp, 'Imperium - Adeptus Custodes', 2, '4 of 4', 1, '935 for 980'],
+    ['Space Wolves with allies', spaceWolvesFortyKApp, 'Imperium - Adeptus Astartes - Space Wolves', 3, '12 of 12', 2, '2580 for 2565'],
+    ['grouped Space Wolves', spaceWolvesFortyKAppGrouped, 'Imperium - Adeptus Astartes - Space Wolves', 3, '12 of 12', 2, '2580 for 2565'],
+    ['Agents of the Imperium', agentsFortyKApp, 'Imperium - Agents of the Imperium', 1, '11 of 11', 2, '3125 for 3155'],
     [
       'Space Marines as Markdown',
       spaceMarinesFortyKAppMarkdown,
@@ -1660,7 +1686,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     expect(imported(file).units.map((unit) => unit.models)).toEqual([1])
   })
 
-  it('imports the reported official-app Space Wolves roster without mismatches', () => {
+  it('imports the reported official-app Space Wolves roster without checking the points of its older build', () => {
     expect(summary(spaceWolvesOfficial)).toEqual({
       format: 'roster-file',
       faction: 'Imperium - Adeptus Astartes - Space Wolves',
@@ -1668,7 +1694,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '15 of 15',
       attached: 3,
       mismatches: [],
-      points: '2000 for 2000',
+      points: '2245 for 2000',
     })
   })
 
@@ -1681,7 +1707,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '12 of 12',
       attached: 3,
       mismatches: [],
-      points: '2000 for 2000',
+      points: '1965 for 2000',
     })
   })
 
@@ -1705,7 +1731,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '7 of 7',
       attached: 3,
       mismatches: [],
-      points: '1000 for 1000',
+      points: '990 for 1000',
     })
   })
 
@@ -1717,7 +1743,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '12 of 12',
       attached: 4,
       mismatches: [],
-      points: '1435 for 1435',
+      points: '1450 for 1435',
     })
   })
 
@@ -1732,7 +1758,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '11 of 11',
       attached: 2,
       mismatches: [],
-      points: '1990 for 1990',
+      points: '2095 for 1990',
     })
   })
 
@@ -1744,7 +1770,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '18 of 18',
       attached: 4,
       mismatches: [],
-      points: '2000 for null',
+      points: '2140 for null',
     })
   })
 
@@ -1756,7 +1782,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '7 of 7',
       attached: 1,
       mismatches: [],
-      points: '995 for 995',
+      points: '950 for 995',
     })
   })
 
@@ -1782,7 +1808,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     ])
   })
 
-  it('imports the reported German official-app Krieg roster without mismatches', () => {
+  it('imports the reported German official-app Krieg roster without checking the points of its older build', () => {
     expect(summary(kriegGermanOfficial)).toEqual({
       format: 'roster-file',
       faction: 'Imperium - Astra Militarum',
@@ -1790,7 +1816,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '20 of 20',
       attached: 2,
       mismatches: [],
-      points: '1995 for 1995',
+      points: '1980 for 1995',
     })
   })
 
@@ -1802,7 +1828,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '11 of 11',
       attached: 3,
       mismatches: [],
-      points: '1000 for 1000',
+      points: '1015 for 1000',
     })
   })
 

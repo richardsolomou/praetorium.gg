@@ -7,12 +7,12 @@ import {
   matchupPreview,
   missionPackPreview,
   ruleDocumentPreview,
+  rosterLibraryPreview,
   ruleSectionPreview,
   secondaryMissionPreview,
   type LinkPreview,
 } from '../../../client/linkPreview'
 import { PRODUCT_DOCS } from '../../../contracts/productDocs'
-import { referenceFactionId } from '../../../core/factionReferenceRoute'
 import { gameReferencesFor, matchupMission } from '../../../shared/gameReferences'
 import { app } from '../../../server/app'
 import { referenceRuleIndex, referenceRuleSection } from '../../../server/referenceCatalogue'
@@ -59,12 +59,9 @@ async function missionsPage([packId, kind, ...ids]: string[]) {
   return matchupPreview({ pack: pack.name, you: you.name, opponent: opponent.name, yours: yours.name, theirs: theirs.name })
 }
 
-async function factionPage([catalogueId, rules, rulesVersion, ...rest]: string[]) {
-  if (!catalogueId || rest.length || (rules && (rules !== 'rules' || !rulesVersion))) return null
-  const selected = rulesVersion
-    ? referenceFactionId((await app().factionIndexFor())?.factions ?? [], catalogueId, rulesVersion)
-    : catalogueId
-  const faction = selected ? await app().factionFor(selected) : null
+async function factionPage([catalogueId, ...rest]: string[]) {
+  if (!catalogueId || rest.length) return null
+  const faction = await app().factionFor(catalogueId)
   return faction ? factionPreview(faction.displayName, (await previewFactions())(faction)) : null
 }
 
@@ -79,6 +76,11 @@ async function referencePagePreview(path: string): Promise<LinkPreview | null> {
   if (area === 'rules') return rulesPage(rest)
   if (area === 'missions') return missionsPage(rest)
   if (area === 'factions') return factionPage(rest)
+  if (area === 'rosters') {
+    if (rest.length > 1) return null
+    const preview = rosterLibraryPreview(rest[0])
+    return preview.view === (rest[0] ?? null) ? preview : null
+  }
   if (rest.length !== 1) return null
   const [id] = rest as [string]
   if (area === 'docs') {

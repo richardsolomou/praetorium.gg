@@ -30,6 +30,10 @@ const localStateSchema = z.object({
 export type LocalState = z.infer<typeof localStateSchema>
 
 /** The device document that holds a query's answer. */
+/** Whether a battle change made on this device still waits to reach the service. */
+export const holdsBattleWork = (state: Pick<LocalState, 'operations'> | null | undefined) =>
+  Boolean(state?.operations.some((operation) => operation.resource.startsWith('battle:')))
+
 export const queryResource = (key: readonly unknown[]) => `query:${JSON.stringify(key)}`
 
 export function emptyLocalState(owner: string): LocalState {
