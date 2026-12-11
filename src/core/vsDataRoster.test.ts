@@ -8,6 +8,7 @@ import {
   priceVsRoster,
   type VsRoster,
   vsAbilityBearers,
+  vsBorneByEveryModel,
   vsHeldAbilities,
   vsNameLimitUnheld,
   vsUnitAllowance,
@@ -467,6 +468,42 @@ describe('vsAbilityBearers', () => {
   it('finds none for an option that names no carrier', () => {
     const mounted = { unit: 'host.rider', models: { 'host.rider.rider': 1 }, options: { 'host.rider.mount': { 'host.rider.bike': 1 } } }
     expect(carriers(mounted, 'host.rider.charge')).toEqual([])
+  })
+})
+
+describe('vsBorneByEveryModel', () => {
+  // As a Tomb Blade's Shadowloom gives its bearer Stealth, which holds only where every model has it.
+  const blades = vsDataDefinitions({
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [],
+    definitions: {
+      faction: { host: record('Host', {}) },
+      unit: { 'host.blades': record('Blades', { faction: 'host', keywords: ['MOUNTED'], sizes: [1, 3] }) },
+      model: { 'host.blades.blade': record('Blade', { unit: 'host.blades', min: 1, max: 3, wargear: {} }) },
+      wargear: { 'host.blades.loom': record('Loom', { rules: ['host.blades.loom'] }) },
+      'roster-option': {
+        'host.blades.gear': record('Gear', {
+          unit: 'host.blades',
+          carrier: 'host.blades.blade',
+          per: 'carrier',
+          choose: { min: 0, max: 1 },
+          choices: ['host.blades.loom'],
+        }),
+      },
+    },
+  })
+  const fielding = (models: number, looms: number) => ({
+    unit: 'host.blades',
+    models: { 'host.blades.blade': models },
+    options: { 'host.blades.gear': { 'host.blades.loom': looms } },
+  })
+
+  it('gives the unit what its bearer gains only where every model bears it', () => {
+    expect(vsBorneByEveryModel(blades, fielding(3, 1), 'host.blades.loom')).toBe(false)
+    expect(vsBorneByEveryModel(blades, fielding(3, 3), 'host.blades.loom')).toBe(true)
+    expect(vsBorneByEveryModel(blades, fielding(1, 1), 'host.blades.loom')).toBe(true)
   })
 })
 
