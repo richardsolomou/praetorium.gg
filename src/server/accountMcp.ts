@@ -8,10 +8,11 @@ import { resultOf, WRITE } from './accountToolResult'
 import { additionalAccountScopes } from './additionalAccountTools'
 import type { McpAccountScope } from '../shared/mcpConsent'
 import { rosterActions } from './rosterActions'
-import { reusableRoster, rosterSummary } from './rosterTools'
+import { reusableRoster, rosterSaveCheck, rosterSummary } from './rosterTools'
+import { agentRosterSchema } from './rosterSources'
 import type { PraetoriumService } from './service'
 import { BATTLES_PAGE } from './services/battleFeedService'
-import { battlesFeedSchema, playerProfileSchema, rosterIdSchema, rosterVisibilitySchema, saveRosterSchema } from '../contracts/schemas'
+import { battlesFeedSchema, playerProfileSchema, rosterIdSchema, rosterVisibilitySchema } from '../contracts/schemas'
 
 export const ACCOUNT_MCP_SCOPES: Record<string, McpAccountScope> = {
   ...additionalAccountScopes,
@@ -251,14 +252,20 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
     {
       title: 'Create or edit my roster',
       description:
-        'Saves a complete roster. Pass its id to edit an owned roster; omit id to create one. Send an empty name to have Praetorium title the list from its army and keep that title current as the list changes; send a name only when the player chooses one, since any name stops the automatic title. limit is the battle size (1000, 2000 or 3000 points, or 600 for King of the Colosseum), which sets detachment points, enhancement and unit limits. pointsBudget optionally replaces only its points total (500 to 10000, not King of the Colosseum); omit it to keep a saved budget, or send null for the standard total. Requires mcp:write.',
-      inputSchema: saveRosterSchema,
+        'Saves a complete roster. Pass its id to edit an owned roster; omit id to create one. Send an empty name to have Praetorium title the list from its army and keep that title current as the list changes; send a name only when the player chooses one, since any name stops the automatic title. limit is the battle size (1000, 2000 or 3000 points, or 600 for King of the Colosseum), which sets detachment points, enhancement and unit limits. pointsBudget optionally replaces only its points total (500 to 10000, not King of the Colosseum); omit it to keep a saved budget, or send null for the standard total. Save each pick in the format get_unit_options gives its unit: a unit returned with vs as {entryId, vs}, with its models in vs.models, wargear in vs.options, an Enhancement in vs.enhancement and the Warlord in vs.warlord, and no models, choices, spreads or toggles; any other unit by models, choices, spreads and toggles. Nothing is saved when a pick holds a field it doesn’t take, sends vs beside those fields, or holds a choice its datasheet doesn’t offer, since the saved list would leave it out; the error names the unit. problems lists what stops the saved list being fielded, as check_roster words it, such as a missing Warlord, and is null while army data is unavailable. Requires mcp:write.',
+      inputSchema: agentRosterSchema,
       annotations: WRITE,
     },
     (data) =>
       resultOf(async () => {
+        const checked = await rosterSaveCheck(data)
+        if (checked?.dropped.length)
+          throw new Response(
+            `Not saved: ${checked.dropped.join('; ')} ${checked.dropped.length === 1 ? 'holds' : 'each hold'} a choice its datasheet doesn't offer, which the saved list would leave out. Read the unit with get_unit_options: a unit returned with vs is saved as {entryId, vs} with ids from its choices and toggles, any other by models, choices, spreads and toggles.`,
+            { status: 422 },
+          )
         const { id, updatedAt } = await rosterActions.save(owner(), { ...data, printedDefaults: true })
-        return { id, updatedAt, url: `/rosters/${encodeURIComponent(id)}` }
+        return { id, updatedAt, url: `/rosters/${encodeURIComponent(id)}`, problems: checked?.problems ?? null }
       }),
   )
   server.registerTool(

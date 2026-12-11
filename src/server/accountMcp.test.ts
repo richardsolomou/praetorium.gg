@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentTools } from './agentTools'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
@@ -40,7 +40,10 @@ vi.mock('./app', () => ({
 }))
 
 import { registerAccountMcpTools } from './accountMcp'
+import { rosterSummary } from './rosterTools'
 import { bookOf, points } from './catalogue.fixtures'
+import { gladiusList, intercessorSquad, vsOnlyCatalogue } from './vsOnly.fixtures'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 
 beforeEach(() => capture.mockReset())
@@ -98,6 +101,71 @@ it('links a saved roster to its page so the assistant can share it', async () =>
   saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
   const response = await call('player-1', 'save_roster', roster)
   expect(response.result.structuredContent.url).toBe('https://praetorium.gg/rosters/roster-1')
+})
+
+describe('a roster an agent saves by VS Data IDs', () => {
+  const loaded = vsOnlyCatalogue()
+  const list = { ...roster, ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }
+  const first = vsFirstPickOf(loaded, list, intercessorSquad.entryId)!
+  const withWargear = (option: string) => ({
+    entryId: intercessorSquad.entryId,
+    vs: { ...first, options: { [intercessorSquad.wargearOption]: { [option]: 1 } } },
+  })
+  beforeEach(() => {
+    shelf.value = loaded
+    saveOwnedRoster.mockReset()
+  })
+  afterEach(() => {
+    shelf.value = null
+  })
+
+  it('saves its wargear as sent and answers with the problems check_roster finds, as its summary words them', async () => {
+    saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
+    const sent = { ...list, picks: [withWargear(intercessorSquad.grenadeLauncher)] }
+    const saved = await call('player-1', 'save_roster', sent)
+    expect(saveOwnedRoster).toHaveBeenLastCalledWith('player-1', expect.objectContaining({ picks: sent.picks }))
+    expect(saved.result.structuredContent.problems).toEqual((await rosterSummary(sent))!.problems)
+  })
+
+  it('refuses wargear its datasheet does not offer, naming the unit, rather than saving a list that drops it', async () => {
+    const response = await call('player-1', 'save_roster', { ...list, picks: [withWargear(`${intercessorSquad.unit}.missing`)] })
+    expect(response.result.isError).toBe(true)
+    expect(response.result.content[0].text).toContain('Intercessor Squad (entry 1)')
+    expect(saveOwnedRoster).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['legacy fields beside vs', { toggles: { [intercessorSquad.sergeant]: 1 } }, 'toggles'],
+    ['a field a pick does not take', { warlord: true }, 'warlord'],
+  ])('refuses %s by name', async (_, extra, field) => {
+    const response = await call('player-1', 'save_roster', {
+      ...list,
+      picks: [{ ...withWargear(intercessorSquad.grenadeLauncher), ...extra }],
+    })
+    expect(response.result.isError).toBe(true)
+    expect(response.result.content[0].text).toContain(field)
+    expect(saveOwnedRoster).not.toHaveBeenCalled()
+  })
+
+  it('refuses a field vs does not take by name', async () => {
+    const pick = withWargear(intercessorSquad.grenadeLauncher)
+    const response = await call('player-1', 'save_roster', { ...list, picks: [{ ...pick, vs: { ...pick.vs, isWarlord: true } }] })
+    expect(response.result.isError).toBe(true)
+    expect(response.result.content[0].text).toContain('isWarlord')
+  })
+})
+
+it('saves a catalogue pick and a translation get_my_roster served beside it, keeping only the pick', async () => {
+  shelf.value = bookOf({ selectionEntries: [{ id: 'overlord', name: 'Overlord', type: 'model', costs: points(85) }] })
+  saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
+  const response = await call('player-1', 'save_roster', {
+    ...roster,
+    catalogueId: 'cat',
+    picks: [{ entryId: 'overlord', models: 1, translatedVs: { models: { overlord: 1 }, options: {} } }],
+  })
+  shelf.value = null
+  expect(response.result.isError).toBeFalsy()
+  expect(saveOwnedRoster).toHaveBeenLastCalledWith('player-1', expect.objectContaining({ picks: [{ entryId: 'overlord', models: 1 }] }))
 })
 
 it('does not return a roster the player does not own', async () => {
