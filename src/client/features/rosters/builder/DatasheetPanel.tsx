@@ -317,6 +317,7 @@ export function AbilitySummary({
                     summaryKey={abilityRecordKey(ability)}
                     record={record}
                     grantRecord={grantRecord}
+                    abilityId={ability.id}
                   />
                   {reminders ? (
                     <ReminderButton
@@ -331,6 +332,7 @@ export function AbilitySummary({
                           summaryKey={abilityRecordKey(ability)}
                           record={record}
                           grantRecord={grantRecord}
+                          abilityId={ability.id}
                         />
                       }
                     />
