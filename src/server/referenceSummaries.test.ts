@@ -56,15 +56,15 @@ function snapshot(records: Parameters<typeof vsDataReleaseFiles>[0], identity: P
  * What agents read of a detachment whose Stratagem Game Datacards prints and VS Data summarizes as `summary`, under the
  * record `id`.
  */
-function agentAnswer(summary: string, data?: Record<string, unknown>, id = 'necrons.test.focused-fire') {
-  const record = {
+function agentAnswer(summary: string, data?: Record<string, unknown>, id = 'necrons.test.focused-fire', sharing: string[] = []) {
+  const record = (recordId: string) => ({
     kind: 'ability',
-    id,
+    id: recordId,
     aliases: ['gdc.stratagem.f06fa0ef.917a.57c2.955d.325a082d942c'],
     summary,
     ...(data ? { data } : {}),
-  }
-  const { directory, summaries } = snapshot([record])
+  })
+  const { directory, summaries } = snapshot([id, ...sharing].map(record))
   const files = textFilesFrom(textSourcePaths(directory, readCatalogueComposition(directory)))
   const file = textFileId(Object.values(files).find((entry) => entry.url.endsWith('/necrons.json'))!.url)
   const token = (raw: string) => textToken({ file, transform: 'prose', hash: textHash(raw) })
@@ -162,6 +162,19 @@ it('serves a provisional summary as provisional, citing nothing', () => {
 it('never serves a summary that repeats the official text', () => {
   const answer = agentAnswer(`Use it in your Shooting phase. ${effect}`)
   expect(JSON.stringify(answer)).not.toContain(effect)
+})
+
+// One Stratagem several Detachments offer prints the same words under each record, so its words say which rule it is but
+// not which record: an agent gets the summary and no record to cite for another Detachment's.
+it('names no record for words several records print', () => {
+  const { published, text } = agentAnswer('Your unit hits more often this phase.', undefined, 'necrons.a.focused-fire', [
+    'necrons.b.focused-fire',
+  ])
+  const { ruleSummary } = published({ name: 'Focused Fire', description: text }) as { ruleSummary?: { text: string; record?: unknown } }
+  expect({ text: ruleSummary?.text, record: ruleSummary?.record }).toEqual({
+    text: 'Your unit hits more often this phase.',
+    record: undefined,
+  })
 })
 
 it('finds a rule by the words it prints where its owner holds no rule of its name', () => {
