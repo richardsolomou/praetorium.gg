@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.323.5 (2026-12-11)
+
+### Patch Changes
+
+- 8dc85de: [rosters] Cold Fervour and other switches your whole army shares are back on each unit's datasheet beside its other switches, instead of in a separate Army row, and turning one on for a unit still turns it on for every unit it reaches.
+
 ## 0.323.4 (2026-12-11)
 
 ### Patch Changes
