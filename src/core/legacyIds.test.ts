@@ -181,6 +181,13 @@ it('reads a saved key alone where the option it sits beneath is unmatched', () =
   ).toEqual({ 'artificer-firearm': { 'heavy-bolter': -1, pyrecannon: 1 } })
 })
 
+it('reads nothing for a saved key the build leaves behind, not even the option it sits beneath', () => {
+  const unit = { selection: { id: 'sternguard' }, left: [heavyWeapon] }
+  expect(
+    legacyOptionSelections(sternguard, { choices: { [heavyWeapon]: '93e2-aa65-5303-5ea9' } }, squadFirstHeld, builtSquad, unit)?.selections,
+  ).toEqual({})
+})
+
 it('reads a choice the map fields a pick with as the map holds it, not as the unit is built', () => {
   // An Einhyr Hearthguard pick fielded with the map's floor, whose gauntlet choice the floor leaves unmatched.
   const gauntlet = '35b8-185c-c7f5-78ad/6be0-87e2-a6a6-4d89'
