@@ -7,11 +7,13 @@ it('applies a pick made on a Leader to the Bodyguard it is attached to', () => {
   expect(unitPicksOf(units, placed, placed, 0, 'Noospheric Transference')).toEqual(['Halo Override'])
 })
 
-it('keeps a Bodyguard’s clear, made once its Leaders fell, when a Leader is brought back', () => {
-  const fielded = [{}, { attachedTo: 0 }, { attachedTo: 0 }]
+it('keeps a Bodyguard’s clear while its cut-off Loyal Protector picks again', () => {
+  const fielded = [{}, { attachedTo: 0 }, { attachedTo: 1 }, { attachedTo: 0 }]
+  const standing = [{}, {}, {}, { attachedTo: 0 }]
   const ordered = withUnitPicks({}, fielded, fielded, 0, 'Order', ['Take Aim!'])
-  const cleared = withUnitPicks(ordered, fielded, [{}, {}, {}], 0, 'Order', [])
-  expect(unitPicksOf(cleared, fielded, [{}, { attachedTo: 0 }, {}], 0, 'Order')).toBeUndefined()
+  const cleared = withUnitPicks(ordered, fielded, standing, 0, 'Order', [])
+  const advanced = withUnitPicks(cleared, fielded, standing, 2, 'Order', ['Move! Move! Move!'])
+  expect(unitPicksOf(advanced, fielded, standing, 3, 'Order')).toBeUndefined()
 })
 
 it('lets a Loyal Protector cut off by its Command Squad clear its pick while the Bodyguard keeps the unit’s', () => {
