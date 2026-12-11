@@ -1756,8 +1756,8 @@ describe('the profile modifiers on a datasheet', () => {
     )
   })
 
-  it("shows a leader's grant of an ability the unit holds already only as the unit's own copy", () => {
-    // As a Canoness with Jump Pack's Condemnatory Psalms, which grants itself to every FLY unit, leading Seraphim.
+  // As a Canoness with Jump Pack's Condemnatory Psalms, which grants itself to every FLY unit, leading Seraphim.
+  const psalmsBook = () => {
     const psalms = 'In your Shooting phase, this unit can select one visible enemy unit within 12".'
     const profile = (id: string) => ({
       id,
@@ -1766,7 +1766,7 @@ describe('the profile modifiers on a datasheet', () => {
       characteristics: [{ name: 'Description', $text: psalms }],
     })
     const fly = (id: string) => ({ id: `${id}-fly`, targetId: 'fly', name: 'Fly' })
-    const book = bookWithFacts(
+    return bookWithFacts(
       {
         categoryEntries: [
           { id: 'character', name: 'Character' },
@@ -1786,25 +1786,32 @@ describe('the profile modifiers on a datasheet', () => {
       },
       { [psalms]: { grants: { abilities: [{ ability: 'Psalms', named: true, recipientKeywords: ['FLY'], to: 'unit' }] } } },
     )
+  }
+  const ledBy = (bodyguard: string) => ({ selections: [{ id: bodyguard }, { id: 'canoness' }], unitSelectionIndex: 0, companions: [1] })
+
+  it("shows a leader's grant of an ability the unit holds already only as the unit's own copy", () => {
+    const book = psalmsBook()
     const psalmsOn = (sheet: ReturnType<typeof datasheetIn>) =>
       sheet?.abilities.filter((ability) => ability.name === 'Psalms').map((ability) => ability.source ?? 'own')
-    const led = (bodyguard: string) => {
-      const context = { selections: [{ id: bodyguard }, { id: 'canoness' }], unitSelectionIndex: 0, companions: [1] }
-      return {
-        shown: psalmsOn(datasheetViewsIn(book, 'cat', bodyguard, context).selected),
-        held: psalmsOn(datasheetIn(book, 'cat', bodyguard, context)),
-      }
-    }
+    const led = (bodyguard: string) => ({
+      shown: psalmsOn(datasheetViewsIn(book, 'cat', bodyguard, ledBy(bodyguard)).selected),
+      held: psalmsOn(datasheetIn(book, 'cat', bodyguard, ledBy(bodyguard))),
+    })
 
     expect(led('seraphim').shown).toEqual(['own'])
     // The pick's sheet, which combat, CP gains and alerts read, keeps the grant.
     expect(led('seraphim').held).toEqual(['own', 'Psalms'])
-    // An alert saved on the dropped chip, keyed by its name as core alerts are, shows on the copy kept.
-    const context = { selections: [{ id: 'seraphim' }, { id: 'canoness' }], unitSelectionIndex: 0, companions: [1] }
-    const kept = datasheetViewsIn(book, 'cat', 'seraphim', context).selected?.abilities.find((ability) => ability.name === 'Psalms')
-    expect(kept && subjectReminder([{ key: 'core:psalms' }], kept)).toEqual({ key: 'core:psalms' })
     // A unit without its own copy shows the grant.
     expect(led('zephyrim').shown).toEqual(['Psalms'])
+  })
+
+  it("shows an alert saved on a leader's dropped repeat grant on the unit's own copy", () => {
+    // Keyed by its name, as core alerts are, and saved before the shown sheet dropped the chip.
+    const kept = datasheetViewsIn(psalmsBook(), 'cat', 'seraphim', ledBy('seraphim')).selected?.abilities.find(
+      (ability) => ability.name === 'Psalms',
+    )
+
+    expect(kept && subjectReminder([{ key: 'core:psalms' }], kept)).toEqual({ key: 'core:psalms' })
   })
 
   it('does not infer an inverse attachment grant with another unmet condition', () => {
