@@ -127,11 +127,15 @@ export async function rosterAccess(args: Parameters<typeof server.rosterAccess>[
     return local ? accessOf(local, await localEngine()?.storage.read()) : null
   try {
     let answered = false
-    const result = await cachedRead(rosterAccessKey(args.data.id), async () => {
-      const answer = await server.rosterAccess(args)
-      answered = true
-      return answer
-    })
+    const result = await cachedRead(
+      rosterAccessKey(args.data.id),
+      async () => {
+        const answer = await server.rosterAccess(args)
+        answered = true
+        return answer
+      },
+      { signal: args.signal },
+    )
     // A copy shown after a failed read can be this device's unsynced edit, whose updatedAt is a device time, not a server
     // version, so it is never saved; this device's own copy is newer than it whenever a library change replaced it.
     if (!answered && local !== undefined) {
@@ -601,7 +605,7 @@ export async function savedRosterLoadoutDatasheets(
 export async function savedRosterSummaries(args?: { signal?: AbortSignal }): ReturnType<typeof server.savedRosterSummaries> {
   const engine = localEngine()
   const assertAccount = accountGuard()
-  const summaries = await cachedRead(savedRosterSummariesKey(), async () => {
+  const refresh = async () => {
     const before = await engine?.storage.read()
     assertAccount()
     const fresh = await server.savedRosterSummaries({
@@ -632,7 +636,8 @@ export async function savedRosterSummaries(args?: { signal?: AbortSignal }): Ret
       }
     })
     return overlaySummaries(fresh, saved, false, retained)
-  })
+  }
+  const summaries = await cachedRead(savedRosterSummariesKey(), refresh, { signal: args?.signal })
   const state = await engine?.storage.read()
   assertAccount()
   return overlaySummaries(summaries, state, isOffline())

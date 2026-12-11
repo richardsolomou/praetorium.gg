@@ -23,6 +23,12 @@ export function accountGuard() {
 export const queryEventName = ([name]: readonly unknown[]) =>
   typeof name === 'string' && /^[a-z][a-z-]{0,39}$/.test(name) ? name : 'other'
 
+/**
+ * A read its caller dropped: a cancelled query aborts its own signal, and a local store that changed mid-read throws
+ * `CancelledError`. The error alone cannot tell: WebKit reports a timed-out fetch as an AbortError too.
+ */
+const isCancelled = (error: unknown, signal?: AbortSignal) => error instanceof CancelledError || signal?.aborted === true
+
 /** Reads that answered online with the copy saved on this device, by key hash, with the attempts to refresh each since. */
 const savedCopies = new Map<string, { attempts: number; retry: ReturnType<typeof setTimeout> }>()
 const savedCopyListeners = new Set<() => void>()
@@ -96,7 +102,7 @@ export const useOnline = () =>
 export async function cachedRead<T>(
   key: readonly unknown[],
   online: () => Promise<T>,
-  options: { updateCache?: boolean } = {},
+  options: { updateCache?: boolean; signal?: AbortSignal } = {},
 ): Promise<T> {
   const client = localClient()
   const cached = client?.getQueryData<T>(key)
@@ -113,7 +119,7 @@ export async function cachedRead<T>(
     clearSavedCopy(key)
     return data
   } catch (error) {
-    if (cached === undefined || localOwner()?.id !== owner) throw error
+    if (cached === undefined || isCancelled(error, options.signal) || localOwner()?.id !== owner) throw error
     showSavedCopy(key, error)
     return cached
   }
