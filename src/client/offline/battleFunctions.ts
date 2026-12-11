@@ -149,15 +149,19 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   const fieldedId =
     sent.kind === 'attach-saved-roster' ? sent.rosterId : sent.kind === 'attach-roster' && sent.roster.built ? sent.roster.id : undefined
   // An edit to the list this command fields that is still on the device, so the service holds the copy before it.
-  const fieldedEdit = async () => Boolean(engine && fieldedId && (await hasSyncableChanges(`roster:${fieldedId}`)))
+  const fieldedList = engine && fieldedId ? `roster:${fieldedId}` : null
   // Commands this battle saved on the device go first, or this one overtakes them, and so does that edit.
-  if (engine && navigator.onLine && ((await hasSyncableChanges(resource)) || (await fieldedEdit()))) await attemptLocalSync()
+  if (engine && navigator.onLine && ((await hasSyncableChanges(resource)) || (fieldedList && (await hasSyncableChanges(fieldedList)))))
+    await attemptLocalSync()
   if (!engine || !owner) return server.submit(args)
   // Without its rules the device cannot record a command, but the saved history still follows the service's so play
   // can continue offline once they download.
   const playable = hasLocalConstruction()
   // An edit that did not sync keeps the command on the device, which fields its own copy and syncs it after the edit.
-  const edited = await fieldedEdit()
+  // One the service turned back waits for the player's review, so neither copy is the list they mean to bring yet.
+  const edited = Boolean(fieldedList && (await hasLocalChanges(fieldedList)))
+  if (fieldedList && edited && !(await hasSyncableChanges(fieldedList)))
+    throw new OfflineRefusal('Review this roster’s sync conflict before bringing it to a battle.')
   if (edited && !playable) throw new OfflineRefusal('Your latest changes to this roster have not synced yet. Try again once they have.')
   // A service that never answers is treated like no connection, so the command is saved and synced later. If
   // it had landed after all, its expected sequence turns the replay into a conflict to review, never a second copy.
