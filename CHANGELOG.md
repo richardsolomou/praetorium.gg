@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.323.1 (2026-12-11)
+
+### Patch Changes
+
+- 5d995fd: [simulator] The simulator now shows the summary of a rule another unit in your list brings where it showed none, such as a Nekrosor Ammentar's Nullstone Field Generator.
+
 ## 0.323.0 (2026-12-11)
 
 ### Minor Changes
