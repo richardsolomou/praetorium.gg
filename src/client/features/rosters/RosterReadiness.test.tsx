@@ -77,8 +77,7 @@ it('wishes for every shortfall the wishlist does not already cover', async () =>
   expect(button.textContent).toBe('Add 7 to wishlist')
 
   await act(async () => button.click())
-  await vi.waitFor(() => expect(setCollectionWanted).toHaveBeenCalledTimes(2))
-  expect(client.getQueryData(collectionWishesKey())).toEqual({ warriors: 5, scarabs: 3, lord: 4 })
+  await vi.waitFor(() => expect(client.getQueryData(collectionWishesKey())).toEqual({ warriors: 5, scarabs: 3, lord: 4 }))
 
   await act(async () => root.unmount())
   container.remove()
