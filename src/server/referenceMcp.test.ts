@@ -306,6 +306,21 @@ it('repeats each tool title in its annotations for directory listings', async ()
   expect(tools.filter((tool) => tool.annotations.title !== tool.title)).toEqual([])
 })
 
+it('leaves every tool output open, so a client holding an older listing accepts the optional fields a later version adds', async () => {
+  const response = await handleReferenceMcp(rpcRequest('tools/list'))
+  const { tools } = ((await response.json()) as { result: { tools: { name: string; outputSchema?: unknown }[] } }).result
+  const closedObjects = (schema: unknown, at: string): string[] =>
+    schema && typeof schema === 'object'
+      ? [
+          ...('additionalProperties' in schema && schema.additionalProperties === false ? [at] : []),
+          ...Object.entries(schema).flatMap(([key, value]) => closedObjects(value, `${at}/${key}`)),
+        ]
+      : []
+
+  expect(tools.some((tool) => tool.outputSchema)).toBe(true)
+  expect(tools.flatMap((tool) => closedObjects(tool.outputSchema, tool.name))).toEqual([])
+})
+
 it('marks every write tool open-world because its results can be visible to other players', async () => {
   const response = await handleReferenceMcp(rpcRequest('tools/list'))
   const { tools } = (
