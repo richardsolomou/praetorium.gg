@@ -3512,12 +3512,13 @@ function uniqueAbilities(
 /**
  * The abilities `merges` picks, of one kind and name, that stand for one VS Data record (`recordOf`) listed once, in the
  * first copy's place: the first with text, which a card shows the summary by and combat reads alone, then the sheet's own
- * record.
+ * record. With `withMergedIds`, the copy kept names the others' IDs (`mergedIds`).
  */
 function mergedByRecord(
   abilities: Datasheet['abilities'],
   recordOf: (profileId: string) => { record: string; own: boolean } | undefined,
   merges: (ability: Datasheet['abilities'][number]) => boolean,
+  withMergedIds = false,
 ) {
   type Ability = Datasheet['abilities'][number]
   const merged = new Map<Ability, string>()
@@ -3537,14 +3538,18 @@ function mergedByRecord(
     if (key === undefined) return [ability]
     if (placed.has(key)) return []
     placed.add(key)
-    return [kept.get(key)!.ability]
+    const keep = kept.get(key)!.ability
+    if (!withMergedIds) return [keep]
+    const mergedIds = [...merged].flatMap(([other, otherKey]) => (otherKey === key && other !== keep ? [other.id] : []))
+    return [mergedIds.length ? { ...keep, mergedIds } : keep]
   })
 }
 
 /**
  * A roster pick's sheet as a player reads it, with the copies of a wargear ability its models hold that stand for one VS
  * Data record, as a Captain's Relic Shield printed twice, shown once, as its reference sheet shows them (#3066). The
- * pick's sheet itself keeps every copy, which combat finds each piece's bearers by (`heldBy`) and a saved alert by its key.
+ * pick's sheet itself keeps every copy, which combat finds each piece's bearers by (`heldBy`) and a saved alert by its key;
+ * the copy shown names the others (`mergedIds`), so its alert button finds an alert saved on one of them.
  */
 export function shownPickSheet(loaded: LoadedCatalogue, catalogueId: string, entryId: string, sheet: Datasheet | null) {
   if (!sheet) return sheet
@@ -3552,6 +3557,7 @@ export function shownPickSheet(loaded: LoadedCatalogue, catalogueId: string, ent
     sheet.abilities,
     (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
     (ability) => ability.kind === 'wargear',
+    true,
   )
   return abilities.length === sheet.abilities.length ? sheet : { ...sheet, abilities }
 }

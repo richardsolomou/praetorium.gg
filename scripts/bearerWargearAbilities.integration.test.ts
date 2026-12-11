@@ -1,12 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { reminderKey, subjectReminder } from '../src/core/reminders'
 import { buildUnit, type RosterPick } from '../src/core/roster'
 import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
-import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
+import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
+import { rosterDatasheet, rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -149,12 +151,19 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
     }
     const shields = (abilities: readonly { name: string }[] | undefined) =>
       abilities?.filter((ability) => ability.name === 'Relic Shield').length
-    const sheet = rosterLoadoutDatasheets(loaded, { ...list, entryId: captain, pickIndex: 0 }, rules).selected
+    const pick = { ...list, entryId: captain, pickIndex: 0 }
+    const sheet = rosterLoadoutDatasheets(loaded, pick, rules).selected
+    const unitSheet = rosterDatasheet(loaded, pick, rosterDatasheetContext(loaded, pick), false, rules)
     const combatant = rosterCombatants(loaded, rules, { ...list, pickIndices: [0], inactivePicks: [] })[0]!
+    // An alert a player saved on either copy before the merge is the shown chip's, so its button opens and replaces it.
+    const shown = unitSheet?.abilities.find((ability) => ability.name === 'Relic Shield')
+    const savedOn = combatant.selected.abilities.filter((ability) => ability.name === 'Relic Shield').map((ability) => reminderKey(ability))
     expect({
       sheet: shields(sheet?.abilities),
+      unitSheet: shields(unitSheet?.abilities),
       combat: shields(combatant.selected.abilities),
       bearers: combatant.rules.filter((rule) => rule.name === 'Relic Shield' && rule.heldBy).length,
-    }).toEqual({ sheet: 1, combat: 2, bearers: 2 })
+      alerts: savedOn.map((key) => shown && subjectReminder([{ key }], shown)?.key),
+    }).toEqual({ sheet: 1, unitSheet: 1, combat: 2, bearers: 2, alerts: savedOn })
   })
 })
