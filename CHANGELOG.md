@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.322.1 (2026-12-11)
+
+### Patch Changes
+
+- 841b0a3: [rosters] A printed battle reference pack shows every army rule's summary that the faction's page shows.
+
 ## 0.322.0 (2026-12-11)
 
 ### Minor Changes
