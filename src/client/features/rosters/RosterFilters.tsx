@@ -178,39 +178,49 @@ export function rosterFactionDimension<T extends FilterableFaction>(
   }
 }
 
-/** The detachments `rosters` use, under the faction each belongs to as Discover shows them, each saying how many. */
+/**
+ * The detachments `rosters` use, each saying how many, under the faction heading Discover shows them under. Chapters
+ * share their base book's detachment IDs, so a detachment goes under the faction most of the lists using it are for.
+ */
 export function rosterDetachmentDimension(
-  rosters: readonly { detachmentIds: readonly string[] }[],
+  rosters: readonly { catalogueId: string; detachmentIds: readonly string[] }[],
   factions: readonly FilterableFaction[],
 ): FilterDimension {
-  const perDetachment = countBy(
-    rosters.flatMap((roster) => roster.detachmentIds),
-    (id) => id,
+  const uses = rosters.flatMap((roster) => roster.detachmentIds.map((id) => ({ id, catalogueId: roster.catalogueId })))
+  const perDetachment = countBy(uses, (use) => use.id)
+  const perFaction = countBy(uses, (use) => `${use.id} ${use.catalogueId}`)
+  const factionById = new Map(factions.map((faction) => [faction.id, faction]))
+  const detachmentNames = new Map(
+    factions.flatMap((faction) => faction.detachments.map((detachment) => [detachment.id, detachment.name] as const)),
   )
-  const owners = new Map(
-    factions.flatMap((faction) =>
-      faction.detachments.map(
-        (detachment) => [detachment.id, { name: detachment.name, faction: faction.displayName ?? shortName(faction.name) }] as const,
-      ),
-    ),
-  )
-  // A detachment no faction offers any more keeps its ID, gathered after the factions under no heading.
-  const byFaction = groupBy(perDetachment, ([id]) => owners.get(id)?.faction ?? '')
+  const homeOf = (id: string) => {
+    const offering = [...new Set(uses.filter((use) => use.id === id).map((use) => use.catalogueId))]
+      .flatMap((catalogueId) => factionById.get(catalogueId) ?? [])
+      .filter((faction) => faction.detachments.some((detachment) => detachment.id === id))
+    const home =
+      offering.toSorted((left, right) => (perFaction.get(`${id} ${right.id}`) ?? 0) - (perFaction.get(`${id} ${left.id}`) ?? 0))[0] ??
+      factions.find((faction) => faction.detachments.some((detachment) => detachment.id === id))
+    return home ? (home.displayName ?? shortName(home.name)) : OTHER_DETACHMENTS
+  }
+  const byFaction = groupBy(perDetachment, ([id]) => homeOf(id))
   return {
     key: 'detachment',
     label: 'Detachment',
     pinned: true,
     multiple: true,
     groups: [...byFaction]
-      .toSorted(([left], [right]) => (!left ? 1 : !right ? -1 : left.localeCompare(right)))
+      .toSorted(([left], [right]) => Number(left === OTHER_DETACHMENTS) - Number(right === OTHER_DETACHMENTS) || left.localeCompare(right))
       .map(([label, entries]) => ({
         label,
         items: entries
-          .map(([id, count]) => ({ label: owners.get(id)?.name ?? id, value: id, detail: String(count) }))
+          .map(([id, count]) => ({ label: detachmentNames.get(id) ?? id, value: id, detail: String(count) }))
           .toSorted((left, right) => left.label.localeCompare(right.label)),
       })),
   }
 }
+
+/** The heading, after every faction's, for detachments that no faction offers any more. */
+const OTHER_DETACHMENTS = 'Other'
 
 /** Why a filter value or tag chip that counts its lists beside the other filters cannot be chosen. */
 export const NO_MATCHES_BESIDE_FILTERS = 'No lists match this beside your other filters.'
