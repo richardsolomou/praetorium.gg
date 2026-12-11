@@ -60,7 +60,7 @@ export async function rosterSummary(roster: SummarisedRoster) {
 
 /**
  * The VS Data records a list's facts read, for an agent to name: each Detachment it takes that VS Data defines, in the
- * list's order, then the points snapshots its rules version prices from, the current update before its Legends companion.
+ * list's order, then the points snapshots its rules version prices from, the current update first.
  */
 function vsRecordsOf(loaded: LoadedCatalogue, detachments: readonly { id: string }[]): VsDataRecordRef[] {
   const definitions = vsDefinitionsOf(loaded)
