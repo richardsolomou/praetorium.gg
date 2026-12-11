@@ -69,6 +69,15 @@ export function rosterStatus(roster: { id: string; updatedAt: number }, verdict:
   return { id: roster.id, problem: verdict.problem, changes: changesTouching(verdict.contents, roster.updatedAt, sets).length }
 }
 
+/**
+ * Where the data update notice starts reading history for a player's lists: after the earliest save, and after the
+ * newest update the player cleared, so a cleared update stays quiet until a newer one reaches a list. Each list still
+ * reads only the updates after its own save, so the lists themselves are compared and priced as stored.
+ */
+export function noticeHistoryFrom(savedAts: readonly number[], clearedAt: number | null) {
+  return Math.max(clearedAt ?? -Infinity, Math.min(...savedAts))
+}
+
 /** Only a selected option needs pricing to decide whether its recorded change reaches a list. */
 export function rosterChangeWithoutPricing(
   roster: Parameters<typeof rosterVerdict>[0] & { updatedAt: number },

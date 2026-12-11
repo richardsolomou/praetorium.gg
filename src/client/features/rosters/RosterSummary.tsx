@@ -257,16 +257,14 @@ export function RosterSummarySkeleton() {
   )
 }
 
-/** Whether newer rules or a data update since the last save affect this list; the builder explains both. */
-export type RosterUpdates = { olderRules: boolean; changes: number }
+/**
+ * Whether newer rules than the list's own exist; the builder explains them. A data update's changes are said once for
+ * every list, at the top of the library and Home, not on each list.
+ */
+export type RosterUpdates = { olderRules: boolean }
 
 function RosterUpdateChips({ updates }: { updates?: RosterUpdates }) {
-  return (
-    <>
-      {updates?.olderRules ? <span className={`${OUTLINE_TAG} border-discarded/70 text-discarded`}>Older rules</span> : null}
-      {updates?.changes ? <span className={`${OUTLINE_TAG} border-discarded/70 text-discarded`}>Changed by update</span> : null}
-    </>
-  )
+  return <>{updates?.olderRules ? <span className={`${OUTLINE_TAG} border-discarded/70 text-discarded`}>Older rules</span> : null}</>
 }
 
 /** A tag as its list shows it, in the library rows and the tag picker alike. */
