@@ -32,10 +32,16 @@ async function addSquads(page: Page, count: number) {
 const named = (name: string) => new RegExp(`${name}.*${SQUAD}`)
 const squadButton = (card: Locator) => card.getByRole('button', { name: new RegExp(`^(?:.+ · )?${SQUAD}$`) })
 
+/** Opens the selected unit's custom name and note from the loadout pane's tools. */
+async function openAnnotations(page: Page) {
+  await page.getByRole('button', { name: 'Custom name and note' }).click()
+  return page.getByRole('dialog', { name: 'Custom name and note' })
+}
+
 /** Fills one card's custom name or note from its loadout pane, leaving the roster showing again. */
 async function annotate(page: Page, card: Locator, field: 'Custom name' | 'Note', value: string) {
   await squadButton(card).click()
-  const fields = page.getByRole('region', { name: 'Custom name and note' })
+  const fields = await openAnnotations(page)
   await waitForRosterSave(page, () => fields.getByRole('textbox', { name: field, exact: true }).fill(value), value)
   const back = page.getByRole('button', { name: 'Back to roster' })
   if (await back.isVisible()) await back.click()
@@ -52,7 +58,8 @@ test(`repeated units keep their own custom names and private notes from the buil
   await annotate(owner, cards.nth(0), 'Note', ALPHA_NOTE)
   await squadButton(cards.nth(1)).click()
   await expect(owner.getByRole('switch', { name: /Share unit notes/ })).toHaveCount(0)
-  await shot(owner.getByRole('region', { name: 'Custom name and note' }), `unit-annotation-fields.png`)
+  await shot(await openAnnotations(owner), `unit-annotation-fields.png`)
+  await owner.getByRole('button', { name: 'Custom name and note' }).click()
   const back = owner.getByRole('button', { name: 'Back to roster' })
   if (await back.isVisible()) await back.click()
   await annotate(owner, cards.nth(1), 'Custom name', 'Rot Bravo')

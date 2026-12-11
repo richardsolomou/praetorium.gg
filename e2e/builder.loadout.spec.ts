@@ -287,11 +287,12 @@ test("attached units are drawn together on their bodyguard's shelf by default", 
   await expect(battleline.locator('.readout')).toHaveText([`${total} pts`, '1'])
 
   await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Immortals', exact: true }).click()
+  await page.getByRole('button', { name: 'Custom name and note' }).click()
   await waitForRosterSave(
     page,
     () =>
       page
-        .getByRole('region', { name: 'Custom name and note' })
+        .getByRole('dialog', { name: 'Custom name and note' })
         .getByRole('textbox', { name: 'Custom name', exact: true })
         .fill('Tomb Guard'),
     'Tomb Guard',
