@@ -285,7 +285,7 @@ describe('an ability a bought Detachment rule gives some models', () => {
   // The chip reads its rule by the record the grant links, and shows where a unit holding it as its own faction ability does.
   it('links the granted chip to its record, a faction ability where a unit holds the record as one', () => {
     const chip = (loaded: ReturnType<typeof legion>) => {
-      const data = { catalogueId: 'cat', detachmentIds: ['legion'], picks: fielded.built!.picks }
+      const data = { catalogueId: 'cat', detachmentIds: ['legion'], picks: [{ entryId: 'ammentar' }, { entryId: 'warrior' }] }
       const context = rosterDatasheetContext(loaded, { ...data, pickIndex: 0 }, rosterDatasheetSelections(loaded, data))
       const sheet = context && datasheetAbilitiesIn(loaded, 'cat', 'ammentar', context)
       return sheet?.abilities.flatMap(({ name, kind, grantRecord, factionAbility }) =>
