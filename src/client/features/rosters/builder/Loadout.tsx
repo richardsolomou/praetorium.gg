@@ -92,8 +92,6 @@ type Props = {
   rosterEditor?: boolean
   /** Whose rules each detachment's are, where the caller knows them better than `catalogueId`'s faction does: a frozen army's. */
   detachmentRuleOwners?: Readonly<Record<string, string>>
-  /** The army-wide switches the list shows once above its units (`ArmySwitches`), which the datasheet leaves out. */
-  armySwitches?: ReadonlySet<string>
 }
 
 /**
@@ -135,7 +133,6 @@ export function Loadout({
   slotLabels = true,
   rosterEditor = false,
   detachmentRuleOwners: givenRuleOwners,
-  armySwitches,
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
@@ -346,11 +343,7 @@ export function Loadout({
                   <DatasheetSaves sheet={{ id: unit.entryId, profiles: [profile], bearerSaves: sheet.bearerSaves }} look="panel" />
                 ) : null}
                 <BattleChoices
-                  choices={
-                    armySwitches?.size
-                      ? battle.choices.filter((choice) => !(choice.armyWide && armySwitches.has(choice.rule.name)))
-                      : battle.choices
-                  }
+                  choices={battle.choices}
                   chosen={battle.chosen}
                   onChoose={battle.choose}
                   rules={rules}
