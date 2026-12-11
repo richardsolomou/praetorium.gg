@@ -1,5 +1,30 @@
 # praetorium
 
+## 0.324.8 (2026-12-11)
+
+### Patch Changes
+
+- ae0e7df: [app] You can now support Praetorium with a one-off or monthly donation on Ko-fi, by card or PayPal, without a GitHub account.
+- cc62f3c: [rosters] Abilities a Detachment grants, such as Encircling Jaws, Roar of Mork and Lord of Deceit, show their rule text on datasheets.
+
+## 0.324.7 (2026-12-11)
+
+### Patch Changes
+
+- c63bac6: [rosters] An older saved list whose Crucible Reliquant Knight, Inspiring Devotee or Militant Commander takes Absolver of Sin now reads that specialism's Leader ability as Absolver of Sin, the unit's own rule naming the one unit it can join.
+
+## 0.324.6 (2026-12-11)
+
+### Patch Changes
+
+- 1db5f82: [rosters] Importing a list from the official app now keeps every piece of wargear on a unit that takes a Detachment upgrade, so a Vanguard Veteran's combat shield no longer comes in as a pistol.
+
+## 0.324.5 (2026-12-11)
+
+### Patch Changes
+
+- 53d2aca: [rosters] A Harpy printed with a twin stranglethorn or twin heavy venom cannon imports with that cannon, and exports name it as the current rules do.
+
 ## 0.324.4 (2026-12-11)
 
 ### Patch Changes

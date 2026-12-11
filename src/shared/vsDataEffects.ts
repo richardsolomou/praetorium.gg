@@ -236,6 +236,8 @@ const grantSchema = z
     ability: z.string().min(1),
     /** The granted ability's record ID, where VS Data resolves the name to exactly one record. */
     record: z.string().min(1).optional(),
+    /** Where the ability has no record of its own, the record whose summary states it, read for its text alone. */
+    statedIn: z.string().min(1).optional(),
     to: z.enum(['bearer', 'leader', 'unit', 'models']),
     models: keyword.optional(),
     named: z.literal(true).optional(),
@@ -1114,6 +1116,7 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...(grant.option ? { option: grant.option } : {}),
     ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),
     ...(grant.record ? { record: grant.record } : {}),
+    ...(grant.statedIn ? { statedIn: grant.statedIn } : {}),
   }
   // Some models' grant holds while attached, or beside its counterpart, as a unit's does.
   const attachment = {
