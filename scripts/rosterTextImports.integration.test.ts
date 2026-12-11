@@ -1405,9 +1405,9 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
   })
 
   it.each([
-    ["an export from an older field manual's app data", whiteScarsOfficialFlattened, { exported: 972, current: 995 }],
-    ['an export from an earlier build of the same field manual', custodesOfficial, { exported: 981, current: 995 }],
-    ['an export from the app data the rules come from', necronsOfficial, null],
+    ["an export from an older field manual's app data", whiteScarsOfficialFlattened, { exported: 972, current: 1008 }],
+    ['an export from an earlier build of the same field manual', custodesOfficial, { exported: 981, current: 1008 }],
+    ['an export from the build before the one the rules come from', necronsOfficial, { exported: 995, current: 1008 }],
   ])('compares %s with the data the rules come from', (_case, file, olderData) => {
     const result = imported(file)
     expect('olderData' in result ? result.olderData : undefined).toEqual(olderData)
@@ -1661,36 +1661,14 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     expect(imported(file).units.map((unit) => unit.models)).toEqual([1])
   })
 
-  /**
-   * A unit an export from the current app data prints at `printed` points and that came in at `ours`, as reported: the
-   * app printed MFM 1.6's points under data version v995, which MFM 1.7's points are joined to too.
-   */
-  const repriced = (unit: string, printed: number, ours: number) => ({
-    unit,
-    choices: [{ name: `${printed} points`, reason: `it came in at ${ours} points` }],
-  })
-
-  it('imports the reported official-app Space Wolves roster with no mismatch but the points MFM 1.7 changed', () => {
+  it('imports the reported official-app Space Wolves roster without checking the points of its older build', () => {
     expect(summary(spaceWolvesOfficial)).toEqual({
       format: 'roster-file',
       faction: 'Imperium - Adeptus Astartes - Space Wolves',
       detachments: 3,
       units: '15 of 15',
       attached: 3,
-      mismatches: [
-        repriced('Logan Grimnar', 150, 170),
-        repriced('Wolf Guard Terminators', 200, 220),
-        repriced('Chaplain on Bike', 95, 115),
-        repriced('Outrider Squad', 80, 90),
-        repriced('Captain on Bike', 125, 135),
-        repriced('Wulfen with Storm Shields', 250, 275),
-        repriced('Impulsor (entry 7)', 70, 90),
-        repriced('Impulsor (entry 8)', 70, 90),
-        repriced('Eradicator Squad with melta rifles (entry 9)', 100, 110),
-        repriced('Eradicator Squad with melta rifles (entry 10)', 100, 110),
-        repriced('Thunderwolf Cavalry (entry 14)', 260, 300),
-        repriced('Thunderwolf Cavalry (entry 15)', 260, 300),
-      ],
+      mismatches: [],
       points: '2245 for 2000',
     })
   })
@@ -1727,7 +1705,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       detachments: 1,
       units: '7 of 7',
       attached: 3,
-      mismatches: [repriced('Chronomancer', 85, 75)],
+      mismatches: [],
       points: '990 for 1000',
     })
   })
@@ -1739,7 +1717,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       detachments: 2,
       units: '12 of 12',
       attached: 4,
-      mismatches: [repriced('Rhino', 70, 75), repriced('Redemptor Dreadnought', 170, 180)],
+      mismatches: [],
       points: '1450 for 1435',
     })
   })
@@ -1805,18 +1783,14 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     ])
   })
 
-  it('imports the reported German official-app Krieg roster with no mismatch but the points MFM 1.7 changed', () => {
+  it('imports the reported German official-app Krieg roster without checking the points of its older build', () => {
     expect(summary(kriegGermanOfficial)).toEqual({
       format: 'roster-file',
       faction: 'Imperium - Astra Militarum',
       detachments: 1,
       units: '20 of 20',
       attached: 2,
-      mismatches: [
-        repriced('Death Korps of Krieg (entry 4)', 135, 130),
-        repriced('Death Korps of Krieg (entry 7)', 70, 65),
-        repriced('Death Korps of Krieg (entry 8)', 70, 65),
-      ],
+      mismatches: [],
       points: '1980 for 1995',
     })
   })
