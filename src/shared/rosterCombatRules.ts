@@ -15,6 +15,7 @@ import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey 
 import { actsOutsideCombat, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
 import { COMBAT_PHASES } from '../core/combat'
 import { titleCaseAbility } from './catalogueAbilityGrants'
+import { unitAbilitySlug } from '../core/summaryMarkdown'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
 import { recordedCombatText, type CombatFacts } from '../core/combatReading'
 import {
@@ -829,18 +830,33 @@ function rosterCombatRules(
   const aliases = loaded.vsRoster?.abilities?.records
   const recordOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId = selectedPick.entryId) =>
     ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, entryId)
+  // An Enhancement or Upgrade a unit takes is its Detachment's record, which the list's Detachments name: the one record
+  // of its name as VS Data spells it (`unitAbilitySlug`), as "Bearer of the Judicant’s Helm" or "Furious Assault
+  // (Upgrade)", across them.
+  const enhancementRecords = data.detachmentIds.flatMap((id) => vsDetachmentRecord(loaded, rules, id)?.enhancements ?? [])
+  const enhancementOf = (ability: Pick<(typeof sheet.abilities)[number], 'kind' | 'name'>) => {
+    if (ability.kind !== 'upgrade') return undefined
+    const slug = unitAbilitySlug(ability.name)
+    const named = uniqueBy(
+      enhancementRecords.filter((record) => unitAbilitySlug(record.name) === slug),
+      (record) => record.id,
+    )
+    return named.length === 1 ? named[0]!.id : undefined
+  }
   // The record an ability's summary is read by: the one its datasheet holds, the one VS Data froze for its profile on that
-  // datasheet, the record of the datasheet's own unit its profile stands for, or the army rule a rule grants it as. A
-  // profile's alias to another unit's record is shared across books, as an Imperial Titan's profile a chaos book's Titan
-  // prints, so it is left to the summary's own reading under the unit's owner (`combatRuleLookup`). The label of a rule
-  // another unit brings reads under the unit it is shown for, so this record is the only one that finds it.
-  const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'name' | 'vsDataId'>, pick: RosterPick) => {
+  // datasheet, the record of the datasheet's own unit its profile stands for, the army rule a rule grants it as, or the
+  // Detachment's record of an Enhancement. A profile's alias to another unit's record is shared across books, as an
+  // Imperial Titan's profile a chaos book's Titan prints, so it is left to the summary's own reading under the unit's
+  // owner (`combatRuleLookup`). A rule with no name of its own to read by, as one another unit brings or an Enhancement,
+  // shows the first record its words print, whoever's it is, so this record is the one that reads it as its own.
+  const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'name' | 'vsDataId' | 'kind' | 'source'>, pick: RosterPick) => {
     const record = ability.vsDataId ? `ability:${ability.vsDataId}` : aliases?.bySheet[`${pick.entryId}/${ability.id}`]
     if (record !== undefined) return record?.startsWith('ability:') ? { summaryVsDataId: record.slice('ability:'.length) } : {}
     const catalogueId = pick.catalogueId ?? data.catalogueId
     const unit = vsUnitIdOf(loaded, catalogueId, pick.entryId)
     const profile = vsDataAbilityIdOf(loaded, catalogueId, pick.entryId, ability.id)
-    const own = unit && profile?.startsWith(`${unit}.`) ? profile : grantedArmyRuleOf(loaded, catalogueId, ability)
+    const own =
+      unit && profile?.startsWith(`${unit}.`) ? profile : (grantedArmyRuleOf(loaded, catalogueId, ability) ?? enhancementOf(ability))
     return own ? { summaryVsDataId: own } : {}
   }
   // The Detachments the list buys, which `foughtCombatant` reads it under alone.

@@ -146,8 +146,8 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     expect(sheet.abilities.find((ability) => ability.name === 'Dark Pacts')?.vsDataId).toBe('chaos-space-marines.dark-pacts')
   })
 
-  // A simulator label reads a rule under the unit it is shown for, so a rule another unit brings, and an army rule a rule
-  // grants by name, show their summaries by the record each copy carries: the bringing unit's own, and the army rule's.
+  // A simulator label reads a rule with no name of its own, as one another unit brings or an Enhancement, by the first
+  // record its words print, and an army rule a rule grants by name by none, so each copy carries the record it is.
   it.each([
     {
       list: 'preview-top-adepta-sororitas',
@@ -156,6 +156,26 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
       record: 'adepta-sororitas.immolator.purge-and-cleanse',
     },
     { list: 'preview-top-chaos-daemons', pickIndex: 2, rule: 'Dark Pacts', record: 'chaos-space-marines.dark-pacts' },
+    // An Enhancement or Upgrade is its Detachment's record, on a VS pick and a catalogue pick, however VS Data spells it.
+    {
+      list: 'preview-top-adepta-sororitas',
+      pickIndex: 2,
+      rule: 'Through Suffering, Strength',
+      record: 'adepta-sororitas.hallowed-martyrs.through-suffering-strength',
+    },
+    { list: 'preview-top-chaos-knights', pickIndex: 0, rule: 'Final Howl (Aura)', record: 'chaos-knights.houndpack-lance.final-howl-aura' },
+    {
+      list: 'preview-top-ultramarines',
+      pickIndex: 1,
+      rule: 'Furious Assault',
+      record: 'space-marines.assault-brethren.furious-assault-upgrade',
+    },
+    {
+      list: 'preview-top-imperial-knights',
+      pickIndex: 2,
+      rule: "Bearer of the Judicant's Helm",
+      record: 'imperial-knights.valourstrike-lance.bearer-of-the-judicants-helm',
+    },
   ])('carries $rule’s record on its combat rule copy', ({ list, pickIndex, rule, record }) => {
     const combatant = rosterCombatant(catalogue, rules, { ...seedList(list), pickIndex })!
     expect(combatant.rules.find((each) => each.name === rule)?.summaryVsDataId).toBe(record)
