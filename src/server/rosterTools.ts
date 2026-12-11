@@ -54,11 +54,14 @@ export async function rosterSaveCheck(roster: SummarisedRoster) {
   const priced = loaded && calculateRosterPrice(input, loaded, rules)
   if (!priced) return null
   // A datasheet the data no longer holds is kept and shown as unavailable, not dropped, so only its selections count.
-  // One VS Data still defines and can't build fails on the pick's own choices, which the reader resets; a pick kept from
-  // an earlier rules version is that release's to read, as pricing leaves it.
-  const dropped = (selection: ReturnType<typeof unavailablePriceSelections>[number]) =>
-    selection.kind !== 'datasheet' ||
-    (!roster.picks[selection.pickIndex]?.rulesVersion && Boolean(vsUnitIdOf(loaded, roster.catalogueId, selection.entryId)))
+  // A VS pick whose datasheet VS Data still defines and can't build fails on its own ids, which the reader resets. A pick
+  // without vs is left out: the save may keep a translation get_my_roster served beside it, which this check can't see;
+  // one kept from an earlier rules version is that release's to read, as pricing leaves it.
+  const dropped = (selection: ReturnType<typeof unavailablePriceSelections>[number]) => {
+    if (selection.kind !== 'datasheet') return true
+    const pick = roster.picks[selection.pickIndex]
+    return Boolean(pick?.vs && !pick.rulesVersion && vsUnitIdOf(loaded, roster.catalogueId, selection.entryId))
+  }
   const droppedAt = new Set(
     unavailablePriceSelections(input, loaded).flatMap((selection) => (dropped(selection) ? [selection.pickIndex] : [])),
   )
