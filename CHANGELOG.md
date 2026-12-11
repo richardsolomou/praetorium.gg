@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.12 (2026-12-11)
+
+### Patch Changes
+
+- b38056f: [rosters] The Detachment filter on My rosters and player profiles now lists each detachment under its faction, as Discover does.
+
 ## 0.324.11 (2026-12-11)
 
 ### Patch Changes
