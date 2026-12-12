@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.20 (2026-12-12)
+
+### Patch Changes
+
+- 86d59cd: [rosters] A Leader can no longer join a unit the current rules have no datasheet for, such as a Tactical Squad, a Devastator Squad or Death Company Intercessors: a list that attaches one now shows an attachment error, and the Leader's datasheet no longer names it.
+
 ## 0.324.19 (2026-12-12)
 
 ### Patch Changes

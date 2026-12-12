@@ -392,7 +392,7 @@ describe('a character that can join a unit', () => {
     expect(referenceAttachmentOf(index.definitions.get('chronomancer')!, index)?.targets).toEqual(['IMMORTALS'])
   })
 
-  it("shows a datasheet page without ability text its associations beside VS Data's hosts", () => {
+  it("shows only VS Data's hosts on a datasheet page whose associations name one it has no unit for", () => {
     const index = {
       ...indexOf({
         sharedSelectionEntries: [
@@ -416,7 +416,7 @@ describe('a character that can join a unit', () => {
       attachments: { agent: { kind: 'leader' as const, targets: ['Crusaders'], named: ['Crusaders'] } },
     }
 
-    expect(referenceAttachmentOf(index.definitions.get('agent')!, index)?.targets).toEqual(['Tactical Squad', 'Crusaders'])
+    expect(referenceAttachmentOf(index.definitions.get('agent')!, index)?.targets).toEqual(['Crusaders'])
   })
 
   it('leaves a host ruled out of a datasheet off its page, however the catalogue spells it', () => {
@@ -1454,8 +1454,8 @@ describe('a datasheet VS Data records the hosts of', () => {
     expect(messages('terminators')).toEqual([])
   })
 
-  it('joins a host only the catalogue names', () => {
-    expect(messages('cultists')).toEqual([])
+  it('refuses a host only the catalogue names', () => {
+    expect(messages('cultists')).toEqual(['cannot be attached to Cultist Mob'])
   })
 
   it('joins a host outside the Detachment that limits it', () => {
@@ -1479,11 +1479,7 @@ describe('a datasheet VS Data records the hosts of', () => {
   })
 
   it('shows every host some army lets it join', () => {
-    expect(referenceAttachmentOf(index.definitions.get('lord')!, index)?.targets).toEqual([
-      'CULTIST MOB',
-      'Chaos Terminator Squad',
-      'Chosen',
-    ])
+    expect(referenceAttachmentOf(index.definitions.get('lord')!, index)?.targets).toEqual(['Chaos Terminator Squad', 'Chosen'])
   })
 })
 
@@ -1777,12 +1773,12 @@ describe('a joiner VS Data has a record for', () => {
     return attachmentOf(index.definitions.get('captain')!, index)?.targets
   }
 
-  it("leaves out a host VS Data defines but does not name for it, and keeps the catalogue's others", () => {
-    expect(captain({})).toEqual(['TACTICAL SQUAD', 'Intercessor Squad'])
+  it('takes only the hosts VS Data names, not one it defines without naming nor one it has no unit for, as a Tactical Squad', () => {
+    expect(captain({})).toEqual(['Intercessor Squad'])
   })
 
-  it("keeps the catalogue's reading of the hosts VS Data is not settled on for a joiner", () => {
-    expect(captain({ catalogueHosts: ['Assault Squad'] })).toEqual(['TACTICAL SQUAD', 'ASSAULT SQUAD', 'Intercessor Squad'])
+  it("keeps the catalogue's reading of only the hosts the record keeps for it", () => {
+    expect(captain({ catalogueHosts: ['Assault Squad'] })).toEqual(['ASSAULT SQUAD', 'Intercessor Squad'])
   })
 
   it("keeps the catalogue's hosts for a joiner whose VS Data hosts are not settled", () => {
@@ -1805,8 +1801,12 @@ describe('whether VS Data decides a host', () => {
     expect(vsDecidesHost(index, 'captain', 'Assault Squad', [])).toBe(false)
   })
 
-  it('leaves the catalogue a host VS Data has no unit for', () => {
-    expect(vsDecidesHost(index, 'captain', 'Tactical Squad', [])).toBeUndefined()
+  it('refuses a host VS Data has no unit for, and leaves the catalogue only one the record keeps for it', () => {
+    const keeping = { ...index, attachments: { captain: { ...index.attachments.captain, catalogueHosts: ['Tactical Squad'] } } }
+    expect([vsDecidesHost(index, 'captain', 'Tactical Squad', []), vsDecidesHost(keeping, 'captain', 'Tactical Squad', [])]).toEqual([
+      false,
+      undefined,
+    ])
   })
 })
 
