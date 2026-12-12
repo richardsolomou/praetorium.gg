@@ -530,15 +530,11 @@ describe('the picker', () => {
       expect(page()).toEqual(expect.arrayContaining(['Plague Walker', 'Tomb Sentinel']))
       expect(page()).not.toContain('Friend')
     })
-
-    it('keeps a Legends datasheet VS Data holds no record for on the faction page', () => {
-      expect(page()).toContain('Tomb Stalker [Legends]')
-    })
   })
 
   describe('a picker where VS Data marks a datasheet Legends', () => {
     // The record and the catalogue's name disagree both ways, for Legends and for Crucible; a stray has no record at all,
-    // so its name still says what it is.
+    // as Unaligned Forces' mission-only battlefield assets have none, so no list takes it, whatever its name says.
     const entries = [
       { id: 'old', name: 'Old Guard', type: 'unit' as const, costs: points(100) },
       { id: 'new', name: 'New Guard [Legends]', type: 'unit' as const, costs: points(100) },
@@ -583,7 +579,7 @@ describe('the picker', () => {
     it('reads Legends and Crucible from the record where VS Data places the datasheet, not its name', () => {
       expect([listed(false).toSorted(), listed(true).toSorted()]).toEqual([
         ['cousin', 'new'],
-        ['champion', 'cousin', 'new', 'old', 'stray'],
+        ['champion', 'cousin', 'new', 'old'],
       ])
     })
 
@@ -611,7 +607,7 @@ describe('the picker', () => {
 
     it('tells the builder’s and reference pages’ filters the kind the record gives', () => {
       const kinds = Object.fromEntries(units(true).map((found) => [found.id, found.nonMatchedPlay ?? null]))
-      expect(kinds).toEqual({ old: 'legends', new: null, champion: 'crucible', cousin: null, stray: 'legends' })
+      expect(kinds).toEqual({ old: 'legends', new: null, champion: 'crucible', cousin: null })
     })
   })
 
@@ -1095,7 +1091,7 @@ describe('the picker', () => {
     expect(offered(shelf)).toEqual(['Squad'])
   })
 
-  describe('Legends and Crucible datasheets', () => {
+  describe('Legends and Crucible datasheets in a rules version loaded without VS Data', () => {
     const book = bookOf({
       selectionEntries: [
         { id: 'squad', name: 'Squad', type: 'unit', costs: points(70) },

@@ -13,7 +13,7 @@ export function HomeGetStarted({ hasRoster, inGroup, newBattle }: { hasRoster: b
   return (
     <section data-home-get-started>
       <SectionHeading title="Get started" />
-      <ol className="part divide-y divide-edge overflow-hidden">
+      <ol className="divide-y divide-edge border-y border-edge">
         <Step done={hasRoster} title="Build a roster" detail="From the army data, or import one from another app.">
           <Link to="/rosters/new" className={STEP_LINK}>
             Build <ChevronRight className="size-4" aria-hidden />
@@ -40,7 +40,7 @@ const STEP_LINK = 'inline-flex shrink-0 items-center gap-1 text-sm font-semibold
 
 function Step({ done, title, detail, children }: { done: boolean; title: string; detail: string; children: ReactNode }) {
   return (
-    <li data-done={done || undefined} className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+    <li data-done={done || undefined} className="flex min-h-14 items-center gap-3 px-2 py-2.5">
       <span
         aria-hidden
         className="grid size-6 shrink-0 place-items-center rounded-full border border-runner text-faint in-data-done:border-achieved in-data-done:text-achieved"

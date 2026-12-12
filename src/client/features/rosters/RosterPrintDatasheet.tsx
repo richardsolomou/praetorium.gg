@@ -24,8 +24,7 @@ type Ability = Datasheet['abilities'][number]
 export type PrintedSummaryOf = (rule: SourcedRule) => RuleSummary | null | undefined
 
 /** One rule's identity among those the pack reads, so the datasheet finds the summary the pack waited for. */
-export const printedRuleKey = (rule: SourcedRule) =>
-  JSON.stringify([rule.owner, rule.text, rule.name ?? null, rule.abilityId ?? null, rule.anyOwner ?? false])
+export const printedRuleKey = (rule: SourcedRule) => JSON.stringify([rule.owner, rule.text, rule.name ?? null, rule.abilityId ?? null])
 
 const abilityRule = (owner: string, ability: Ability): SourcedRule => ({
   text: ability.description ?? '',

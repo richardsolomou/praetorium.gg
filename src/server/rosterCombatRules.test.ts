@@ -7,6 +7,7 @@ import { datasheetAbilitiesIn, datasheetIn } from '../shared/catalogue'
 import { datasheetCombatant, rosterCombatant, type RosterRecoveryRule } from '../shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
+import type { CombatFacts } from '../core/combatReading'
 import { vsRosterData } from '../shared/vsDataLegality'
 
 const aura =
@@ -146,20 +147,34 @@ const commandRules = {
   byDetachment: new Map(),
   factionRules: new Map(),
   detachmentDetails: new Map(),
-  core: [{ key: 'resurgent', name: 'Resurgent', cp: 1, limit: 'phase', phases: ['command'] }],
-  coreDetails: [
-    {
-      id: 'resurgent',
-      type: null,
-      description:
-        '**Target:** One **INFANTRY** unit from your army.\n\n**Effect:** Until the start of your next Command phase, each time a model in your unit makes an attack, you can re-roll the Hit roll.',
-    },
-  ],
+  core: [{ key: 'core.command-re-roll', name: 'Command Re-roll', cp: 1, limit: 'phase', phases: ['command'] }],
+  coreDetails: [],
 } as Partial<LoadedRules> as LoadedRules
 
-it('offers a Command-phase stratagem in both combat phases', () => {
-  const rule = rosterCombatant(book, commandRules, input)?.rules.find((candidate) => candidate.id === 'stratagem:resurgent')
-  expect(rule?.phases).toEqual(['ranged', 'melee'])
+it('fights a core Stratagem in the phases its VS Data record reaches, whatever phase its card is used in', () => {
+  const shooting = {
+    combat: {
+      judging: { target: null },
+      readings: {},
+      leaves: [
+        {
+          compiled: { choices: [{ label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'] }] }], defaultChoice: 1 },
+          legacy: [],
+          legacyDefault: 0,
+          roles: ['attacker'],
+        },
+      ],
+    } as unknown as CombatFacts,
+  }
+  const vsRoster = vsRosterData(
+    { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+    { books: {}, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const loaded = { ...book, vsRoster: { ...vsRoster, facts: { 'ability:core.command-re-roll': shooting } } } as typeof book
+  const rule = rosterCombatant(loaded, commandRules, input)?.rules.find((candidate) => candidate.id === 'stratagem:core.command-re-roll')
+  expect([rule?.phases, rule?.vsDataId]).toEqual([['ranged'], 'core.command-re-roll'])
 })
 
 describe('an enhancement from a shared list', () => {

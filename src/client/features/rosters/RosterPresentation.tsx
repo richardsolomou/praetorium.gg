@@ -14,7 +14,7 @@ import type { CatalogueEdition } from '../../../core/catalogueEdition'
 import { countLabel } from '../../text'
 import type { RosterLayout } from './rosterArrangement'
 
-type PresentedFaction = FactionPresentation & {
+export type PresentedFaction = FactionPresentation & {
   edition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
   detachments: readonly {
     id: string
@@ -296,7 +296,7 @@ export function RosterUnitSkeleton({ rows, layout }: { rows: readonly number[]; 
           <TextPlaceholder className="w-10 text-xs" />
           <TextPlaceholder className="ml-auto w-7 text-lg leading-none" />
         </div>
-        <div className="mb-3 divide-y divide-edge overflow-hidden rounded-lg border border-edge bg-panel">
+        <div className="mb-3 divide-y divide-edge border-y border-edge">
           {rows.map((row) => (
             <div key={row} className="flex items-center justify-between gap-3 px-2.5 py-1.5">
               <TextPlaceholder className="w-2/5 text-sm" />

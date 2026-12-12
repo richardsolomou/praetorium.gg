@@ -86,10 +86,6 @@ export type FactionContent = {
   detachmentFactions?: ReadonlyMap<string, string>
   /** Unambiguous cards by their detachment's accent- and spacing-insensitive join key. */
   enhancements: ReadonlyMap<string, readonly ConstructionEnhancement[]>
-  /** Each Stratagem card's wording as tokens, by its Game Datacards ID, which the simulator and keyword links read. */
-  stratagemTexts: ReadonlyMap<string, string>
-  /** Each Stratagem card's Game Datacards ID with the name and Detachment it prints, so a card known only by name is found. */
-  stratagemCards?: readonly { id: string; name: string; detachment: string | null }[]
   armyRules: RuleCard[]
   /** The army rules its datasheets print by name, whether or not the file carries the card. */
   factionAbilityNames: Set<string>
@@ -113,8 +109,11 @@ export type LoadedDatacards = {
   detachmentRules: ReadonlyMap<string, readonly RuleCard[]>
   /** By `descriptionKey`. */
   enhancements: ReadonlyMap<string, string>
-  /** Every Stratagem card's wording as tokens, core Stratagems included, by its Game Datacards ID. */
-  stratagemTexts: ReadonlyMap<string, string>
+  /**
+   * Each core Stratagem card's wording as tokens, by its Game Datacards ID. Only offline downloads read it, for tabs on an
+   * older release (`LoadedRules['coreDetails']`).
+   */
+  coreStratagemTexts?: ReadonlyMap<string, string>
   /** Every army rule by its slug, where the files agree on what it says. */
   armyRules: ReadonlyMap<string, string>
   /** By detachment slug, retaining every exact-name candidate so conflicts fail closed. */
@@ -237,15 +236,6 @@ export function factionContent(
     const key = joinKey(candidate.detachment)
     enhancements.set(key, [...(enhancements.get(key) ?? []), resolved])
   }
-  const stratagemTexts = new Map<string, string>()
-  const stratagemCards: { id: string; name: string; detachment: string | null }[] = []
-  for (const entry of records(parsed, 'stratagems')) {
-    const id = stringField(entry, 'id')
-    const description = stratagemText(entry, texts)
-    if (id && description) stratagemTexts.set(id, description)
-    const stratagem = localizedField(entry, 'name')
-    if (id && stratagem) stratagemCards.push({ id, name: stratagem, detachment: stringField(entry, 'detachment') ?? null })
-  }
   // Read from the words themselves: the published army rules carry tokens, and a refusal must not depend on them.
   const worded = records(parsed.rules, 'army').flatMap((card) => {
     const description = ruleText(card, name, sectionsOnce, transformed)
@@ -269,8 +259,6 @@ export function factionContent(
       }),
     ),
     enhancements,
-    stratagemTexts,
-    stratagemCards,
     factionAbilityNames: new Set(
       records(parsed, 'datasheets').flatMap((entry) =>
         records(entry.abilities, 'faction').flatMap((ability) => localizedField(ability, 'name') ?? []),

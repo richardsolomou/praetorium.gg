@@ -33,8 +33,12 @@ export type LoadedRules = {
   core: Stratagem[]
   /** The rules documents the datacards source writes out, for the pages that read them. */
   ruleDocuments: RuleDocument[]
-  /** Each core Stratagem's type label and wording as tokens, by its key. */
-  coreDetails: { id: string; type: string | null; description: string }[]
+  /**
+   * Each core Stratagem's type label, by its key. Offline downloads persist this in the shape the release before
+   * Stratagems read their records reads, its card's words included, so a tab or revert on that release reads a download
+   * this code saved. Nothing here reads the words.
+   */
+  coreDetails: { id: string; type: string | null; description?: string }[]
   secondaries: MissionCard[]
   primaries: MissionCard[]
   /** Which mission a pair of force dispositions plays, with pack-qualified keys and an unqualified legacy fallback. */

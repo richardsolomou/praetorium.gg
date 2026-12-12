@@ -271,6 +271,15 @@ it('gives a keyword a rule grants as an ability of that name', () => {
   expect(facts.abilityGrants!.grants).toEqual([{ written: 'Mobile', recipient: 'unit', keyword: true }])
 })
 
+it('reads a grant VS Data types as a core ability, and refuses a value that core ability does not take', () => {
+  const deepStrike = { ability: 'Deep Strike', to: 'unit', core: { ability: 'deep-strike' } }
+  expect(textFactsOfVsData({ grants: { abilities: [deepStrike] } }).abilityGrants!.grants).toEqual([
+    { written: 'Deep Strike', recipient: 'unit' },
+  ])
+  const valued = { ...deepStrike, core: { ability: 'deep-strike', inches: 9 } }
+  expect(vsDataEffectBlocksSchema.shape.grants.safeParse({ abilities: [valued] }).success).toBe(false)
+})
+
 it('leaves out a deployment ability VS Data grants conditionally, as after a return from Strategic Reserves', () => {
   const facts = textFactsOfVsData({ grants: { abilities: [{ ability: 'Deep Strike', to: 'unit', conditional: true }] } })
   expect(facts.abilityGrants!.grants).toEqual([])

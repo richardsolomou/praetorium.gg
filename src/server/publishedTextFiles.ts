@@ -47,8 +47,3 @@ export const textHomeOf = () =>
     const directory = catalogueDirectory()
     return completeStepsCooperatively(textHomesSteps(directory, readCatalogueComposition(directory)))
   })
-
-export async function textHomes(hashes: readonly string[]) {
-  const homeOf = await textHomeOf()
-  return Object.fromEntries(hashes.map((hash) => [hash, homeOf(hash)]))
-}

@@ -2,15 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { type PropsWithChildren, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  detachmentDetailQuery,
-  ruleAbilitySummariesQuery,
-  ruleCoreSummaryQuery,
-  ruleSummariesQuery,
-  ruleUnitsQuery,
-} from '../../../queries/references'
+import { detachmentDetailQuery, ruleAbilitySummariesQuery, ruleCoreSummaryQuery, ruleUnitsQuery } from '../../../queries/references'
 import { CardSummary, DetachmentReference } from './DetachmentReference'
-import type { RuleSummary } from '../../../../contracts/rules'
 
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: PropsWithChildren) => createElement('a', null, children) }))
 
@@ -33,7 +26,6 @@ it('shows a Stratagem the build has only in its app by its release’s summary',
     type: 'Wargear',
     phases: [],
     turn: null,
-    description: null,
   }
   const detailKey: readonly unknown[] = detachmentDetailQuery('cat', 'stormlance-task-force').queryKey
   client.setQueryData(detailKey, {
@@ -67,10 +59,9 @@ describe('a worded detachment card whose VS Data record its rules version does n
     renderToStaticMarkup(
       createElement(QueryClientProvider, { client }, createElement(CardSummary, { card, catalogueId: 'cat', rules: [] })),
     )
-  const answered = (texts: Record<string, string[]>, records: Record<string, RuleSummary>) => {
+  const answered = () => {
     const client = new QueryClient()
     client.setQueryData(ruleUnitsQuery(null).queryKey, { units: {}, aliases: {}, abilities: {} })
-    client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records, texts, entries: {} })
     client.setQueryData(ruleAbilitySummariesQuery().queryKey, {})
     client.setQueryData(ruleCoreSummaryQuery('core-rule:blood-tithe').queryKey, null)
     return client
@@ -80,14 +71,7 @@ describe('a worded detachment card whose VS Data record its rules version does n
     expect(read(new QueryClient())).toContain('data-rule-summary-loading')
   })
 
-  it('shows the summary its words name', () => {
-    const tithe = { blocks: [{ paragraph: [{ text: 'Gain a Blood Tithe point.' }] }], questions: [] }
-    expect(
-      read(answered({ '47ec78527ac7a330': ['ability:world-eaters.blood-tithe'] }, { 'ability:world-eaters.blood-tithe': tithe })),
-    ).toContain('Gain a Blood Tithe point.')
-  })
-
   it('shows no placeholder where neither its record nor its words name a summary', () => {
-    expect(read(answered({}, {}))).toBe('')
+    expect(read(answered())).toBe('')
   })
 })

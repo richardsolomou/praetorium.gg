@@ -75,7 +75,7 @@ export function ruleSummaryFinder(
   summaries: VsDataSummaries | null,
   /**
    * The current file of each string by hash, and the files the snapshot holds: a token a battle or reminder saved before
-   * a data update names a file the update replaced, so its string is looked up where it lives now, as `tokensAtHome` does.
+   * a data update names a file the update replaced, so its string is looked up where it lives now.
    */
   homes?: { homeOf: (hash: string) => string | null; files: Readonly<Record<string, unknown>> },
 ) {
@@ -290,7 +290,7 @@ export const withSummary = <T extends object>(entry: T, summary: RecordSummary |
   ruleSummary: summary && servedRuleSummary(summary),
 })
 
-/** A detachment as agents read it: each of its rules with Praetorium's own wording of it. */
+/** A detachment as agents read it: each of its rules with VS Data's summary of it. */
 export function detachmentWithSummaries(finder: RuleSummaryFinder, detachment: CanonicalDetachment): CanonicalDetachment {
   const found = detachmentSummaries(finder, detachment)
   return {

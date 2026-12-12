@@ -3,6 +3,8 @@ import { bookOf, categories } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { combatRuleChoices } from '../core/combatRules'
+import type { CombatFacts } from '../core/combatReading'
+import { vsRosterData } from '../shared/vsDataLegality'
 
 const profile = (id: string, name: string, typeName: string, values: Record<string, string>) => ({
   id,
@@ -148,27 +150,39 @@ const characterRules = {
   byDetachment: new Map(),
   factionRules: new Map(),
   detachmentDetails: new Map(),
-  core: [{ key: 'precision', name: 'Accuracy', cp: 1, limit: 'phase' }],
-  coreDetails: [
-    {
-      id: 'precision',
-      type: null,
-      description:
-        '**Target:** One **CHARACTER** unit from your army.\n\n**Effect:** Each time a model in your unit makes an attack, re-roll a Hit roll of 1.',
-    },
-  ],
+  core: [{ key: 'core.epic-challenge', name: 'Epic Challenge', cp: 1, limit: 'phase' }],
+  coreDetails: [],
 } as Partial<LoadedRules> as LoadedRules
+// A core Stratagem reads its VS Data record, as a Detachment's does; this one admits a CHARACTER unit alone.
+const epicChallenge: { combat: CombatFacts } = {
+  combat: { judging: { target: { allowed: [['CHARACTER']], excluded: [] } }, readings: {}, leaves: [] },
+}
+const withRecords = {
+  ...loaded,
+  vsRoster: {
+    ...vsRosterData(
+      { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+      { books: {}, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    ),
+    facts: { 'ability:core.epic-challenge': epicChallenge },
+  },
+} as typeof loaded
 
 it('uses the attached unit’s Character keyword for stratagem eligibility without changing model keywords', () => {
-  const result = rosterCombatant(loaded, characterRules, { ...request, picks: [...request.picks, { entryId: 'leader', attachedTo: 0 }] })!
-  expect(result.rules.some((rule) => rule.id === 'stratagem:precision')).toBe(true)
+  const result = rosterCombatant(withRecords, characterRules, {
+    ...request,
+    picks: [...request.picks, { entryId: 'leader', attachedTo: 0 }],
+  })!
+  expect(result.rules.find((rule) => rule.id === 'stratagem:core.epic-challenge')?.vsDataId).toBe('core.epic-challenge')
   expect(result.selected.keywords).not.toContain('Character')
 })
 
 it('does not gain Character stratagem eligibility from an unattached model', () => {
   expect(
-    rosterCombatant(loaded, characterRules, { ...request, picks: [...request.picks, { entryId: 'leader' }] })?.rules.some(
-      (rule) => rule.id === 'stratagem:precision',
+    rosterCombatant(withRecords, characterRules, { ...request, picks: [...request.picks, { entryId: 'leader' }] })?.rules.some(
+      (rule) => rule.id === 'stratagem:core.epic-challenge',
     ),
   ).toBe(false)
 })

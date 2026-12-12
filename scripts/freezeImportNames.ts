@@ -44,8 +44,9 @@ for (const entry of editions) {
   if (!listed.length) throw new Error(`${entry.edition.id} defines none of the entries VS Data's loaders name`)
   defined.set(entry.edition.id, listed)
   const named = sections()
-  // A rules version's book IDs carry its prefix, which the key adds back where its names differ.
-  for (const faction of loaded.factions) add(named.books, faction.id.slice(faction.id.indexOf('~') + 1), faction.name)
+  // A rules version's book IDs carry its prefix, which the key adds back where its names differ. Every book is named, a
+  // library with no datasheets too: setup never offers one, yet a list saved on one still names its faction by it.
+  for (const book of loaded.index.catalogues.values()) add(named.books, book.id.slice(book.id.indexOf('~') + 1), book.name)
   for (const faction of loaded.factions)
     for (const id of loaded.index.datasheets.get(faction.id) ?? []) {
       const definition = definitions.get(id)

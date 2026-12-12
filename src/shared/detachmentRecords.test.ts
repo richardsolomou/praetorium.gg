@@ -96,8 +96,8 @@ it('plays a record-listed Stratagem no Detachment pool files, with every play fi
   ).toEqual({
     stratagems: [typed, unfiled],
     written: [
-      { id: typed.key, type: null, description: null },
-      { id: unfiled.key, type: null, description: null },
+      { id: typed.key, type: null },
+      { id: unfiled.key, type: null },
     ],
   })
 })
@@ -133,7 +133,6 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
         type: 'Battle Tactic',
         phases: ['shooting'],
         turn: 'opponent-turn',
-        description: 'card words',
       },
     ],
   }
@@ -167,7 +166,7 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
     rules: read.rules.map((rule) => [rule.name, rule.vsDataId ?? null, rule.description]),
     enhancements: read.enhancements.map((enhancement) => [enhancement.name, enhancement.points]),
     upgrades: read.upgrades.map((upgrade) => [upgrade.name, 'vsDataId' in upgrade ? upgrade.vsDataId : null, upgrade.description]),
-    stratagems: read.stratagems.map((stratagem) => [stratagem.id, stratagem.type, stratagem.description]),
+    stratagems: read.stratagems.map((stratagem) => [stratagem.id, stratagem.type]),
   }).toEqual({
     rules: [
       ['Combat Doctrines', 'sm.gladius.combat-doctrines', 'card words'],
@@ -182,8 +181,8 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
       ['Vigil', 'sm.gladius.vigil', 'card words'],
     ],
     stratagems: [
-      ['sm.gladius.armour-of-contempt', 'Battle Tactic', 'card words'],
-      ['sm.gladius.honour-the-chapter', null, null],
+      ['sm.gladius.armour-of-contempt', 'Battle Tactic'],
+      ['sm.gladius.honour-the-chapter', null],
     ],
   })
 })

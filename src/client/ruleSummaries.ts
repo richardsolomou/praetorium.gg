@@ -1,42 +1,10 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { MISSION_SUMMARIES, RULE_SUMMARIES, type RuleSummaries, type RuleSummary } from '../contracts/rules'
-import { TEXT_HOMES_MAX } from '../contracts/schemas'
-import { chunks } from '../core/collections'
+import { MISSION_SUMMARIES, RULE_SUMMARIES, type RuleSummary } from '../contracts/rules'
 import { keywordRecordKey, type ProfileKeyword, profileKeywords } from '../core/datasheet'
-import { abilityKeysNamed, recordsPrinting, tokensAtHome, wholeRuleTokens } from '../shared/ruleSummaries'
-import { ruleAbilitySummariesQuery, ruleCoreSummaryQuery, ruleSummariesQuery, textHomesQuery } from './queries/references'
+import { abilityKeysNamed } from '../shared/ruleSummaries'
+import { ruleAbilitySummariesQuery, ruleCoreSummaryQuery, ruleSummariesQuery } from './queries/references'
 
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
-
-/**
- * The VS Data summaries of the rules these texts print, and whether any is still being asked. A token naming a file a
- * data update replaced, as an older battle's or saved reminder's does, reads the summary from the file its string
- * lives in now.
- */
-export function useRuleSummaries(texts: readonly string[]) {
-  const tokens = texts.flatMap(wholeRuleTokens)
-  const own = unique(tokens.map((token) => token.file))
-  const ownAnswers = useQueries({ queries: own.map(ruleSummariesQuery) })
-  const ofFile = new Map<string, RuleSummaries | undefined>(own.map((file, at) => [file, ownAnswers[at]?.data]))
-  const hashes = unique(tokens.filter((token) => ofFile.get(token.file)?.replaced).map((token) => token.hash)).toSorted()
-  // The server answers so many hashes at a time, so a whole roster's are asked in batches and read as one answer.
-  const batches = useQueries({ queries: chunks(hashes, TEXT_HOMES_MAX).map((batch) => textHomesQuery(batch)) })
-  const homes = batches.some((batch) => batch.data)
-    ? Object.fromEntries(batches.flatMap((batch) => Object.entries(batch.data ?? {})))
-    : undefined
-  const homeFiles = unique(tokensAtHome(tokens, ofFile, homes).map((token) => token.file)).filter((file) => !ofFile.has(file))
-  const homeAnswers = useQueries({ queries: homeFiles.map(ruleSummariesQuery) })
-  for (const [at, file] of homeFiles.entries()) ofFile.set(file, homeAnswers[at]?.data)
-  const pending =
-    ownAnswers.some((answer) => answer.isPending) ||
-    batches.some((batch) => batch.isPending) ||
-    homeAnswers.some((answer) => answer.isPending)
-  const recordsOf = (text: string) => {
-    const named = wholeRuleTokens(text)
-    return named.length ? recordsPrinting(tokensAtHome(named, ofFile, homes), ofFile) : []
-  }
-  return { pending, recordsOf, summaryOf: (text: string): RuleSummary | null => recordsOf(text)[0]?.summary ?? null }
-}
 
 type MissionKind = 'mission-card' | 'mission-award' | 'mission-action' | 'mission-twist'
 
@@ -46,9 +14,6 @@ export function useMissionSummary(kind: MissionKind, id: string | undefined) {
   if (!id) return { summary: null, pending: false }
   return { summary: data?.records[`${kind}:${id}`] ?? null, pending: isPending }
 }
-
-/** Whether the summaries of every rule these texts print have been asked for and answered, so a printout can wait for them. */
-export const useRuleSummariesSettled = (texts: readonly string[]) => !useRuleSummaries(texts).pending
 
 /**
  * The summaries of the rules documents' rules and clarifications, by VS Data id, and whether they have been answered, as

@@ -13,9 +13,6 @@ it('reads an alert’s rule through the datasheet of the unit it alerts for, by 
 it('reads an army rule’s alert through any unit of the army', () =>
   expect(reminderSummarySource({ key: 'faction:waaagh:army' }, built)).toEqual({ owner: 'orks#warboss' }))
 
-it('reads a Detachment rule’s alert by its words where the unit it alerts through reaches no record', () =>
-  expect(reminderSummarySource({ key: 'detachment:blood-legion/murdercall' }, built)).toMatchObject({ anyOwner: true }))
-
 // The frozen BSData ids a battle keeps: Necrons, its Overlord and its Tomb Blades.
 const necrons = { catalogueId: 'b654-a18a-ea1-3bf2', picks: [{ entryId: '4c4e-f077-670e-1de9' }, { entryId: '77cf-f4ac-7e36-6464' }] }
 
@@ -36,7 +33,6 @@ it.each([
   expect(reminderSummarySource({ key: `${kind}:${id}:${unit.index}`, unit }, necrons)).toEqual({
     owner,
     abilityId: id,
-    anyOwner: true,
   }),
 )
 

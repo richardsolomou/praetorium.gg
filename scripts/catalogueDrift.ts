@@ -430,7 +430,7 @@ const picked = new Map<string, Picked>()
 for (const book of loaded.factions) {
   for (const entryId of datasheetsOf(loaded.index, book.id)) {
     const entry = loaded.index.definitions.get(entryId)
-    if (!entry || !isMatchedPlayDatasheet(loaded.index, entry) || !isReferenceDatasheet(loaded, book.id, entryId)) continue
+    if (!entry || !isMatchedPlayDatasheet(loaded, book.id, entryId, entry) || !isReferenceDatasheet(loaded, book.id, entryId)) continue
     const sheet = sheets.get(`${book.id}\0${entryId}`)
     if (!sheet) continue
     const definitionId = targetOf(entry, loaded.index.definitions).id
@@ -524,7 +524,7 @@ for (const [index, pick] of [...picked.values()].entries()) {
 // Cards and units no datasheet answers to: new datasheets upstream, or names the joins cannot carry.
 const isReference = (catalogueId: string, entryId: string) => {
   const entry = loaded.index.definitions.get(entryId)
-  return Boolean(entry && isMatchedPlayDatasheet(loaded.index, entry) && isReferenceDatasheet(loaded, catalogueId, entryId))
+  return Boolean(entry && isMatchedPlayDatasheet(loaded, catalogueId, entryId, entry) && isReferenceDatasheet(loaded, catalogueId, entryId))
 }
 // A chapter's characters are cards in the Space Marines file and datasheets in the chapter's book: only a name no datasheet has is new.
 const pickedNames = new Set([...picked.values()].flatMap((pick) => nameKeys(pick.sheet.name)))

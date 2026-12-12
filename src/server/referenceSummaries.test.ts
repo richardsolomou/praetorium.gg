@@ -91,7 +91,6 @@ function agentAnswer(summary: string, data?: Record<string, unknown>, id = 'necr
         type: 'Battle Tactic',
         phases: ['shooting'],
         turn: 'your-turn',
-        description: `**When:** ${token(when)}\n\n**Effect:** ${token(effect)}`,
       },
     ],
     keywordRules: [],
@@ -120,7 +119,8 @@ function agentAnswer(summary: string, data?: Record<string, unknown>, id = 'necr
   return {
     finder,
     published,
-    text: detachment.stratagems[0]!.description,
+    // The card's words as a token, which the Stratagem itself no longer carries.
+    text: `**When:** ${token(when)}\n\n**Effect:** ${token(effect)}`,
     section: published(corpus.byId.get('detachment:necrons:test')!).sections.find((entry) => entry.title === 'Focused Fire')!,
     data: published(detachmentWithSummaries(finder, detachment)),
   }

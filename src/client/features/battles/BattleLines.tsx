@@ -40,7 +40,7 @@ export function BattleLines({
   full?: boolean
 }) {
   return (
-    <ul className="grid gap-2">
+    <ul className="card-stack">
       {battles.map((battle) => (
         <li key={battle.token}>
           <BattleCard battle={battle} viewerId={viewerId} label={label?.(battle)} compact={!full} />

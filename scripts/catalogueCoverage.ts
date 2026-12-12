@@ -20,6 +20,9 @@ import { compareCatalogueCoverage, readAcceptedLosses } from './lib/catalogueCov
 import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 import { parsePart } from './lib/part'
+import { ruleSummaryFinder } from '../src/server/referenceSummaries'
+import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
+import { completeSteps } from '../src/shared/steps'
 
 process.env.CATALOGUE_DIR = catalogueDataDirectory()
 
@@ -33,6 +36,8 @@ const accepted = readAcceptedLosses(values.accept)
 const shard = values.shard === undefined ? null : parsePart(values.shard, '--shard')
 
 const { catalogue: loaded, rules } = loadSnapshotWithRules(process.env.CATALOGUE_DIR)
+// A Stratagem's words are its VS Data summary, found by its id as its Detachment page finds it.
+const summaries = ruleSummaryFinder(completeSteps(vsDataSummariesSteps(catalogueDataDirectory(), [])))
 
 type Described = { name: string; described: boolean }
 const described = (entries: readonly { name: string; description: string | null }[]): Described[] =>
@@ -53,7 +58,9 @@ const snapshot = snapshotFactions.map((faction) => {
         rules: reference?.rules.map((rule) => rule.name).toSorted() ?? [],
         enhancements: described(reference?.enhancements ?? []),
         upgrades: described(reference?.upgrades ?? []),
-        stratagems: described(reference?.stratagems ?? []),
+        stratagems: (reference?.stratagems ?? [])
+          .map((stratagem) => ({ name: stratagem.name, described: Boolean(summaries.byId(faction.id, stratagem.id)) }))
+          .toSorted(byName),
       }
     })
     .toSorted(byName)

@@ -979,7 +979,7 @@ function importTextRoster(
   const markedBare = (name: string, ally?: string | null) => {
     const kind = nonMatchedPlayKind(name)
     const bare = kind ? namedInAnyLanguage(normalized(matchedPlayName(name)), ally) : undefined
-    return bare && nonMatchedPlayKindIn(loaded, faction.id, bare, matchedPlayName(name)) === kind ? bare : undefined
+    return bare && nonMatchedPlayKindIn(loaded, faction.id, bare) === kind ? bare : undefined
   }
   const units = parsed.units.flatMap((written, sourceIndex): RosterPick[] => {
     // An allegiance the list states apart is read as the line other lists print it on.

@@ -137,8 +137,9 @@ export function BattleCard({
     <article
       ref={ref}
       data-gate={battle.status === 'playing' ? 'current' : battle.status === 'setup' ? 'pending' : undefined}
-      // The border is the two armies' colours meeting in the edge between them; the fill under it keeps the hover.
-      className="group relative min-w-0 overflow-hidden rounded-lg border border-transparent [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]"
+      // The rules above and below are the two armies' colours meeting in the edge between them; the fill under them keeps
+      // the hover. A hovered card rises over its neighbour in a `card-stack`, so its lifted rule shows on both edges.
+      className="group relative min-w-0 overflow-hidden border-y border-transparent [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] hover:z-1 hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]"
       style={{
         background: [
           'linear-gradient(var(--card-fill), var(--card-fill)) padding-box',
@@ -216,7 +217,7 @@ export function BattleCard({
            * Spread across the card in the sides' own columns, so the size sits under the score. Only the right column
            * clears the chevron or actions button, so the middle stays centred on the card. Narrow, the facts wrap as they fit.
            */
-          <span className="relative z-[2] mt-2 flex flex-wrap gap-x-4 border-t border-edge pt-1.5 pr-8 text-2xs text-faint @md:grid @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:gap-x-3 @md:pr-0">
+          <span className="relative z-[2] mt-2 flex flex-wrap gap-x-4 pr-8 text-2xs text-faint @md:grid @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:gap-x-3 @md:pr-0">
             <span className="min-w-0 truncate">
               {label ? (
                 <>

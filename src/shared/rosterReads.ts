@@ -5,6 +5,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { attachmentOfUntreedPick, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import { datasheetViewsIn, datasheetIn, shownPickSheet, withDetachmentGrants } from './catalogue'
+import { detachmentUpgradeRecords } from './abilitySummaryRecords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
 import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickGivenKeywords } from './vsDataBuild'
@@ -48,14 +49,34 @@ export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData 
   // With no roster context everyWeapon changes nothing, so both views are one read.
   const alone = views ? null : rosterDatasheet(loaded, data, undefined, false, rules)
   const vs = own || context ? built : undefined
+  const upgradeOf = detachmentUpgradeRecords(loaded, rules, data.detachmentIds)
   return {
     carriers: views?.carriers ?? [],
     // A VS pick's models as VS Data fields them, which `carriers`, read from its catalogue tree, are not: that tree can
     // field other models, as a Canis Rex's also holds Sir Hekhtur.
     ...(vs ? { vsCarriers: vs.carriers } : {}),
-    selected: views ? describeDatasheetAbilities(loaded, data.catalogueId, views.selected, rules) : alone,
-    available: views ? describeDatasheetAbilities(loaded, data.catalogueId, views.available, rules) : alone,
+    selected: withUpgradeRecords(views ? describeDatasheetAbilities(loaded, data.catalogueId, views.selected, rules) : alone, upgradeOf),
+    available: withUpgradeRecords(views ? describeDatasheetAbilities(loaded, data.catalogueId, views.available, rules) : alone, upgradeOf),
   }
+}
+
+/**
+ * The sheet with each Upgrade ability that names no record of its own given the list's Detachment record of it, so the
+ * option that takes it shows that record's summary: its catalogue text names that record only by a Game Datacards token.
+ */
+function withUpgradeRecords<Sheet extends { abilities: readonly { name: string; kind: string; vsDataId?: string }[] }>(
+  sheet: Sheet | null,
+  upgradeOf: ReturnType<typeof detachmentUpgradeRecords>,
+): Sheet | null {
+  if (!sheet) return sheet
+  let recorded = false
+  const abilities = sheet.abilities.map((ability) => {
+    const vsDataId = ability.vsDataId ? undefined : upgradeOf(ability)
+    if (!vsDataId) return ability
+    recorded = true
+    return { ...ability, vsDataId }
+  })
+  return recorded ? { ...sheet, abilities } : sheet
 }
 
 /**

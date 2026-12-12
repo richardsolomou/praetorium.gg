@@ -580,15 +580,15 @@ function appendixRules(
       for (const ability of sheet.abilities) {
         if (ability.kind !== 'core' && ability.kind !== 'faction') continue
         const record = abilityRecordKey(ability) ?? (ability.kind === 'core' ? keywordRecordKey(ability.name, has) : null)
-        if (ability.description) {
+        // A granted chip reads the record its grant links, as Cursed Legion's Strategic Commander.
+        const vsDataId = ability.vsDataId ?? ability.grantRecord ?? ability.grantStatedIn
+        // An ability VS Data gives the unit by its record, as a Canis Rex's Super-heavy Walker, reads that record before
+        // its words, which name it only by a Game Datacards token, as the datasheet's chip does.
+        if (!record && vsDataId) add(ability.name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
+        else if (ability.description) {
           const key = record ? recordKey(book, record) : `text:${ability.name}\0${ability.description}`
           add(ability.name, key, { text: ability.description })
         } else if (record) add(ability.name, recordKey(book, record), { record })
-        else {
-          // A granted chip reads the record its grant links, as Cursed Legion's Strategic Commander.
-          const vsDataId = ability.vsDataId ?? ability.grantRecord ?? ability.grantStatedIn
-          if (vsDataId) add(ability.name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
-        }
       }
     }
   for (const rule of [...pack.cards.keywordRules, ...pack.detachments.flatMap((detachment) => detachment.keywordRules)])

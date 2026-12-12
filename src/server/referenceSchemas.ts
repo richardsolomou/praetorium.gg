@@ -35,7 +35,7 @@ export const referenceIndexSchema = z.looseObject({
 export const textSourcesSchema = z.array(z.looseObject({ source: z.enum(TEXT_SOURCES), url: z.url(), id: z.string().optional() })).meta({
   deprecated: true,
   description:
-    'Deprecated: a later version removes these pointers once every rule has a VS Data summary. Where withheld rules text lives upstream, given only where Praetorium has no summary of the rule: the pinned file, its source, and the id of the record holding it there when the file has one.',
+    'Deprecated: a later version removes these pointers once every rule has a VS Data summary. Given only where Praetorium has no summary of the rule.',
 })
 
 const summarySourceSchema = z
@@ -88,7 +88,7 @@ export const ruleSummarySchema = z
     record: summaryRecordSchema.optional(),
   })
   .describe(
-    'Praetorium’s own wording of the rule, in Markdown: a summary written for Praetorium, not the official text. A Stratagem’s summary written in parts also gives its when, target, effect and restrictions apart. Credit it by its source and citations.',
+    'VS Data’s original summary of the rule, in Markdown, not the official text. A Stratagem’s summary written in parts also gives its when, target, effect and restrictions apart. Credit it by its source and citations.',
   )
 
 export const referenceSectionSchema = z.looseObject({

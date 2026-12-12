@@ -188,6 +188,7 @@ components:
 - Corners are soft and edges plain: tags 5.4px, chips and tooltips 7.2px, controls 9px, parts and overlays 12.6px.
 - Round shapes are reserved: part tags, avatars, status dots, scrollbar thumbs.
 - Full-screen phone dialogs are square.
+- Roster and battle cards are square ruled rows: a rule above and below in their armies' colours, no sides, stacked with `card-stack` so neighbours share one rule.
 
 ## Motion
 
@@ -208,7 +209,7 @@ components:
 - **Section headings:** `SectionHeading`, a rubric with its count, an optional detail or action at the right.
 - **Page states:** `PageState` for every loading, empty and unavailable screen or panel: a Faint icon, a heading, one Dim line, an optional action.
 - **Disclosures:** every `<details>` and Collapsible opens with `DisclosureChevron` before its label, pointing right while shut and turned 90° once open.
-- **Parts:** the `part` utility (Panel fill, Edge hairline, `xl` corners, part shadow) for the few raised things: a home feature panel, an organiser section, a framed group of rows.
+- **Parts:** the `part` utility (Panel fill, Edge hairline, `xl` corners, part shadow) for the few raised things: a home feature panel, an organiser section. A list of rows, such as the leaderboard or a roster's units, is ruled instead: hairlines above, below and between, no frame.
 - **Page tabs:** `PageTabsList` and `PageLinkTabs`: Dim labels with counts on an Edge baseline, the current tab in Bone over a 3px Field Green underline.
 - **Line segments:** rails of phases, rounds and readiness: `done` a full bar, `now` a full bar in Field Green (or `--line-colour`), `todo` a hairline, `off` a faded hairline; `--line-blend` runs a team side's colours through them.
 - **Chips:** every datasheet name is followed by its points chip: Runner border, Dim sentence-case label, tabular figures; a game in play is a filled Field Green chip.

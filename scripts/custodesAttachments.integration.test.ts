@@ -187,7 +187,7 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
   it.each(['Aleya [Legends]', 'Valerian [Legends]', 'Venerable Contemptor Dreadnought [Legends]', 'Venerable Land Raider [Legends]'])(
     'keeps %s out of matched play',
     (name) => {
-      expect(isMatchedPlayDatasheet(loaded.index, unit(name))).toBe(false)
+      expect(isMatchedPlayDatasheet(loaded, catalogueId, unit(name).id, unit(name))).toBe(false)
     },
   )
 

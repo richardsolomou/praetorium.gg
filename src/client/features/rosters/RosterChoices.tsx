@@ -97,21 +97,23 @@ export function RosterChoices({
 
   return (
     <div className="grid gap-2">
-      {variantCards(shown).map(({ head, variants }) =>
-        variants.length ? (
-          <div
-            key={head.roster.id}
-            data-roster-group
-            className={`relative overflow-hidden ${ROSTER_CARD_STILL}`}
-            style={rosterCardStyle(factions.factionOf(head.roster.catalogueId))}
-          >
-            {choice(head, 'base', head.roster.visibility)}
-            {variants.map((variant) => choice(variant, 'variant', head.roster.visibility))}
-          </div>
-        ) : (
-          choice(head, 'card', head.roster.visibility)
-        ),
-      )}
+      <div className="card-stack">
+        {variantCards(shown).map(({ head, variants }) =>
+          variants.length ? (
+            <div
+              key={head.roster.id}
+              data-roster-group
+              className={`relative overflow-hidden ${ROSTER_CARD_STILL}`}
+              style={rosterCardStyle(factions.factionOf(head.roster.catalogueId))}
+            >
+              {choice(head, 'base', head.roster.visibility)}
+              {variants.map((variant) => choice(variant, 'variant', head.roster.visibility))}
+            </div>
+          ) : (
+            choice(head, 'card', head.roster.visibility)
+          ),
+        )}
+      </div>
       {shown.length < rosters.length ? (
         <Button
           variant="outline"

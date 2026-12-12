@@ -1,5 +1,4 @@
 import path from 'node:path'
-import { textSourceFiles } from '../../src/server/sourceTexts'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
 import { downloadedDefinitionFacts } from '../../src/server/definitionTexts'
@@ -234,15 +233,13 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     icon: rules.factionIcons.get(routeSlug(faction.displayName)) ?? null,
   })))
     put(key, data)
-  const textFiles = textSourceFiles(directory, readCatalogueComposition(directory))
   const summaries = completeSteps(vsDataSummariesSteps(directory, canonical.ruleDocuments))
   put(['rule-summary-credits'], summaries?.attributions() ?? [])
   put(['rule-ability-summaries'], summaries?.abilities() ?? {})
   for (const [key, summary] of Object.entries(summaries?.coreRules() ?? {})) put(['rule-core-summary', key], summary)
   for (const [at, edition] of (summaries?.editions ?? []).entries()) put(['rule-units', at ? edition : null], summaries!.unitsIn(edition))
-  for (const file of summaries ? [...Object.keys(textFiles), MISSION_SUMMARIES, RULE_SUMMARIES] : []) {
+  for (const file of summaries ? [MISSION_SUMMARIES, RULE_SUMMARIES] : []) {
     const answer = summaries!.summariesIn(file)
-    // A file no summary reads stays out, and its query falls back to the source's own text as offline.
     if (Object.keys(answer.records).length) put(['rule-summary-records', file], answer)
   }
   // Pasted army text in another language is read on the device too, so the names it may state travel with the download:

@@ -1368,6 +1368,20 @@ html:active-view-transition-type(page) {
   @apply rounded-xl border border-edge bg-panel shadow-part;
 }
 
+/*
+ * Roster and battle cards stacked as one ruled list, as a list's rows are. Each card draws its own top and bottom rule
+ * in its armies' colours, so each one after the first lies over the rule above rather than doubling it.
+ */
+@utility card-stack {
+  display: grid;
+  /* One column no wider than the stack, so a card's long name truncates instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
+
+  & > * + * {
+    margin-top: -1px;
+  }
+}
+
 /**
  * The small lozenge that labels a rank, a round or a table; `part-tag-ghost` for one not yet placed.
  */

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
 import { FactionAbilities } from './FactionPage'
-import { ruleSummariesQuery, ruleUnitsQuery } from '../../../queries/references'
+import { ruleUnitsQuery } from '../../../queries/references'
 import type { VsDataUnits } from '../../../../shared/vsData'
 
 vi.mock('@tanstack/react-router', async (original) => ({
@@ -22,7 +22,6 @@ it('explains an army rule the catalogue prints by the faction’s own VS Data re
     },
   }
   client.setQueryData(ruleUnitsQuery(null).queryKey, units)
-  client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
   const markup = renderToStaticMarkup(
     createElement(
       QueryClientProvider,

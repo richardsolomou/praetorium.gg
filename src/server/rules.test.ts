@@ -4,7 +4,6 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import composition from '../../catalogue/composition.json' with { type: 'json' }
 import { loadRules } from './rules'
-import { wordsFrom } from './sourceTexts.fixtures'
 import { hasDetachmentSemantics, missionFor } from '../shared/rules'
 import type { VsDataMissionPack, VsDataStratagem, VsDataSummariesFile, VsDataTerrain } from '../shared/vsData'
 import { missionPack } from './vsData.fixtures'
@@ -248,11 +247,6 @@ it('takes a card older app data marks "(Upgarde)" as an Upgrade', () => {
     ['Living Plague'],
     ['Plague Battery'],
   ])
-})
-
-it('describes a Stratagem with the Game Datacards card VS Data aliases', () => {
-  const [card] = rules().detachmentDetails.get('death-guard')?.get('flyblown-host')?.stratagems ?? []
-  expect(card?.description && wordsFrom(directory)(card.description)).toBe('**Effect:** Cut them down.')
 })
 
 it('leaves a Stratagem usable in any phase without a phase', () => {

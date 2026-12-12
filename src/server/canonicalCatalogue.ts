@@ -188,7 +188,6 @@ const canonicalDetachmentSchema = z.object({
       type: z.string().nullable(),
       phases: z.array(z.string()),
       turn: z.string().nullable(),
-      description: z.string().nullable(),
     }),
   ),
   keywordRules: z.array(z.object({ name: z.string(), description: z.string() })),

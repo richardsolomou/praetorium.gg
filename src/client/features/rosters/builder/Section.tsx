@@ -13,7 +13,7 @@ type Props = {
   onOpenChange?: (open: boolean) => void
   /** What the shelf's units cost together, a figure at the right of its heading; a shelf priced this way counts units. */
   points?: number
-  /** Ruled lines in one panel under a small heading, for a roster read as a list. */
+  /** Ruled lines under a small heading, for a roster read as a list. */
   list?: boolean
 }
 
@@ -54,9 +54,7 @@ export function Section({ title, count, children, defaultOpen = true, open, onOp
         </CollapsibleTrigger>
       </div>
       <CollapsibleContent>
-        <div className={list ? 'mb-3 divide-y divide-edge overflow-hidden rounded-lg border border-edge bg-panel' : 'pt-2 pb-1'}>
-          {children}
-        </div>
+        <div className={list ? 'mb-3 divide-y divide-edge border-y border-edge' : 'pt-2 pb-1'}>{children}</div>
       </CollapsibleContent>
     </Collapsible>
   )

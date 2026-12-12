@@ -24,16 +24,7 @@ export function abilitySummaryRecords(
   list: { catalogueId: string; detachmentIds: readonly string[] },
 ) {
   const aliases = loaded.vsRoster?.abilities?.records
-  const enhancementRecords = list.detachmentIds.flatMap((id) => vsDetachmentRecord(loaded, rules, id)?.enhancements ?? [])
-  const upgradeOf = (ability: HeldAbility) => {
-    if (ability.kind !== 'upgrade') return undefined
-    const slug = unitAbilitySlug(ability.name)
-    const named = uniqueBy(
-      enhancementRecords.filter((record) => unitAbilitySlug(record.name) === slug),
-      (record) => record.id,
-    )
-    return named.length === 1 ? named[0]!.id : undefined
-  }
+  const upgradeOf = detachmentUpgradeRecords(loaded, rules, list.detachmentIds)
   return (ability: HeldAbility, pick: Pick<RosterPick, 'entryId' | 'catalogueId'>): string | undefined => {
     const record = ability.vsDataId ? `ability:${ability.vsDataId}` : aliases?.bySheet[`${pick.entryId}/${ability.id}`]
     if (record !== undefined) return record?.startsWith('ability:') ? record.slice('ability:'.length) : undefined
@@ -41,5 +32,22 @@ export function abilitySummaryRecords(
     const unit = vsUnitIdOf(loaded, catalogueId, pick.entryId)
     const profile = vsDataAbilityIdOf(loaded, catalogueId, pick.entryId, ability.id)
     return unit && profile?.startsWith(`${unit}.`) ? profile : (grantedArmyRuleOf(loaded, catalogueId, ability) ?? upgradeOf(ability))
+  }
+}
+
+/**
+ * The Detachment record of an Upgrade ability: the one record of its name as VS Data spells it (`unitAbilitySlug`), as
+ * "Furious Assault (Upgrade)", across the Detachments `detachmentIds` names. Undefined for any other ability.
+ */
+export function detachmentUpgradeRecords(loaded: LoadedCatalogue, rules: LoadedRules | null, detachmentIds: readonly string[]) {
+  const enhancementRecords = detachmentIds.flatMap((id) => vsDetachmentRecord(loaded, rules, id)?.enhancements ?? [])
+  return (ability: Pick<HeldAbility, 'name' | 'kind'>) => {
+    if (ability.kind !== 'upgrade') return undefined
+    const slug = unitAbilitySlug(ability.name)
+    const named = uniqueBy(
+      enhancementRecords.filter((record) => unitAbilitySlug(record.name) === slug),
+      (record) => record.id,
+    )
+    return named.length === 1 ? named[0]!.id : undefined
   }
 }

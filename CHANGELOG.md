@@ -1,5 +1,88 @@
 # praetorium
 
+## 0.324.39 (2026-12-12)
+
+### Patch Changes
+
+- 5466d38: [rosters] Units now show the Leadership, Wounds, Move and Objective Control that Mechanicus Locum, Flowing Flesh, Infernal Speed and Travelling Players set, and the longer pulse carbine range the Pulse Accelerator Drone gives.
+- 5466d38: [reference] Warhammer Legends datasheets now show their own abilities, including the Transport rule of each transport that prints one.
+- 5466d38: [reference] The Terrax-pattern Termite and nine Warhammer Legends fortifications now show which models they can carry.
+
+## 0.324.38 (2026-12-12)
+
+### Patch Changes
+
+- 811f882: [rosters] Legends and Crucible datasheets that VS Data now copies exactly, such as Pox Riders, the Commander in Crisis Battlesuit and the Hyperscientist, can be added to lists again.
+
+## 0.324.37 (2026-12-12)
+
+### Patch Changes
+
+- d8faad4: [rosters] Units now show the abilities that Beacon Angelis and Prelude Performer give them.
+
+## 0.324.36 (2026-12-12)
+
+### Patch Changes
+
+- 8479509: [battles] A battle army fielded on MFM 1.6 opens its roster as unit cards with the points it was fielded at, not as plain text.
+
+## 0.324.35 (2026-12-12)
+
+### Patch Changes
+
+- 7730ff3: [rosters] A model with the Eagle’s Eye Enhancement now shows its extra Wound.
+- 35cc8f2: [rosters] Units now show the abilities that Martial Signatum Amplificator, Battalion Commander, Transoracular Dyad Wafers and Cybinfernal Font give them, and Artillery Support, Noospheric Transference and Blood Tithe name the option that gives theirs.
+- b5ff3b5: [simulator] The simulator offers the 3+ invulnerable save of The Emperor’s Shield and the 4+ invulnerable saves of the Onager Dunecrawler’s Emanatus Force Field and the Defence Lines against ranged attacks.
+- 7730ff3: [battles] Battles remind you when the Enhancements Falsehood, Akshur’s Binding Runes, Doomseer’s Amulet, Herald of Triumph, Dêlvewerke Navigator, Mortality Shroud and Vanguard Intellect come into play.
+
+## 0.324.34 (2026-12-12)
+
+### Patch Changes
+
+- 6024c8c: [rosters] Acastus Knights, Imperial and Chaos, are CHARACTERs and can be your Warlord, as the December errata says.
+- fa784aa: [rosters] Damned Legionnaires you add now are the Codex: Space Marines unit of 10, with spectral weapons, a blazing blade for the Sergeant and a Legionnaire banner; lists that already hold the old unit keep it as it was.
+- 37e68e9: [rosters] Commissar Graves and Commissar Yarrick are COMMISSARs, Kaius Konorius is IMPERIUM, and every Heavy Intercessor of a Talonstrike Kill Team can take plasma exterminators, as the December errata says.
+
+## 0.324.33 (2026-12-12)
+
+### Patch Changes
+
+- edac986: [rosters] A Decimator can now trade each butcher cannon for a hellflamer and a decimator claw, and newly added Furies, Giant Chaos Spawn and Spined Chaos Beasts ask which god they swear to and take that god's keyword.
+- c1e821f: [rosters] In Hearthfyre Arsenal, every Leagues of Votann character can now take Graviton Vault and a Brôkhyr Iron-master can take Mantle of Elders, as the December 2026 errata allows.
+- 4261e9b: [rosters] A Succubus can now take Prelude Performer and Carnifexes Enhanced Senses, as the December 2026 errata allows, Atalan Jackals field up to 10 models, and Grot Tanks take their additional weapon as a wargear choice.
+
+## 0.324.32 (2026-12-12)
+
+### Patch Changes
+
+- c3623b9: [rosters] A list holding a datasheet the current rules retire, such as a Tactical Squad, Devastator Squad, Suppressor Squad or Death Company Intercessors, now shows it as no longer available so you can choose another unit.
+- 8b71607: [battles] In a battle from before Praetorium saved each rule's record with it, an alert or combat label for a Detachment rule, Enhancement or a rule another unit brings may now show by its name alone.
+- c3623b9: [rosters] Pox Riders, Wolf Guard Battle Leader in Terminator Armour, Commander in Crisis Battlesuit, XV9 Hazard Battlesuits and Heavy Gun Drones are no longer offered until they can be built exactly, and a list that holds one shows it as no longer available.
+
+## 0.324.31 (2026-12-12)
+
+### Patch Changes
+
+- 69a009c: [app] Roster and battle cards, the home leaderboard and a roster shown as a list now sit in ruled lists like the rest of the app, without rounded boxes around them.
+
+## 0.324.30 (2026-12-12)
+
+### Patch Changes
+
+- 293c320: [reference] A Detachment's page and a printed list link the rules its Stratagems name, such as Lethal Hits, as VS Data records them.
+
+## 0.324.29 (2026-12-12)
+
+### Patch Changes
+
+- e82a928: [assistant] An AI assistant connected to Praetorium is now told that each rule summary it reads is VS Data's, and to credit it by the publications it cites.
+
+## 0.324.28 (2026-12-12)
+
+### Patch Changes
+
+- d71fe15: [simulator] Changing a model count in the simulator's weapon editor keeps each weapon's odds in place while they update, so the rows no longer jump.
+
 ## 0.324.27 (2026-12-12)
 
 ### Patch Changes

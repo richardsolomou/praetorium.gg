@@ -31,17 +31,19 @@ type RosterCardFacts = Pick<
 export type RosterSummaryFaction = FactionPresentation & { edition?: CatalogueEdition | null; detachments: { id: string; name: string }[] }
 export type RosterProblem = 'over-limit' | 'not-legal'
 
-/** Someone else's rosters, listed as the library lists the player's own: cards a little apart, with a line of who made it and what to do under the summary. */
-export const ROSTER_ROWS = 'grid gap-2'
+/** Someone else's rosters, listed as the library lists the player's own: one ruled stack, with a line of who made it and what to do under the summary. */
+export const ROSTER_ROWS = 'card-stack'
 /**
- * A roster card's frame: its border is drawn by `rosterCardStyle`, so the fill and the rim's lift are variables the hover
- * and selection change without covering the border. The still frame is for a card whose rows light up on their own.
+ * A roster card's frame: a rule above and below and no sides, as a list's rows have, drawn by `rosterCardStyle`, so the
+ * fill and the rim's lift are variables the hover and selection change without covering it. The still frame is for a
+ * card whose rows light up on their own. A hovered card rises over its neighbour in a `card-stack`, so its lifted rule
+ * shows on both edges.
  */
 export const ROSTER_CARD_STILL =
-  'rounded-lg border border-transparent [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] data-selected:[--card-fill:var(--color-raised)]'
-export const ROSTER_CARD = `${ROSTER_CARD_STILL} hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]`
+  'border-y border-transparent [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] data-selected:[--card-fill:var(--color-raised)]'
+export const ROSTER_CARD = `${ROSTER_CARD_STILL} hover:z-1 hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]`
 /**
- * A roster card's border, in its faction's colour at the left fading to the plain edge, as a battle card's is in its armies'.
+ * A roster card's rules, in its faction's colour at the left fading to the plain edge, as a battle card's are in its armies'.
  * Hovering lifts it: 20 more points of the faction's colour, or of the hovered-border grey on a card without one.
  */
 export function rosterCardStyle(faction?: { slug: string; displayName: string }) {

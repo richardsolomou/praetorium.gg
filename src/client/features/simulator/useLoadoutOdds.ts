@@ -24,15 +24,19 @@ export type LoadoutOdds = {
 /**
  * Scores the attacker's weapon options and profiles against the current target in a worker. An edit keeps
  * the last answer in place, marked as updating, so the loadout editor does not reflow while it is scored.
+ * While the unit is `pending` (re-priced after a model count change) there is nothing to score yet, so the
+ * last answer stays in place too.
  */
 export function useLoadoutOdds({
   space,
   scoring,
   expected,
+  pending = false,
 }: {
   space: LoadoutSpace | null | undefined
   scoring: LoadoutScoring | null
   expected: CombatRequest
+  pending?: boolean
 }): LoadoutOdds | null {
   const request = useMemo(() => (space && scoring ? JSON.stringify({ space, scoring, expected }) : null), [space, scoring, expected])
   const [attempt, setAttempt] = useState(0)
@@ -76,7 +80,7 @@ export function useLoadoutOdds({
       asking.terminate()
     }
   }, [request, attempt])
-  if (!request) return null
+  if (!request) return pending && found?.odds ? { ...found.odds, updating: true } : null
   if (found?.request === request && found.attempt === attempt)
     return found.error
       ? { ...found.odds, updating: false, error: found.error, retry: () => setAttempt((current) => current + 1) }

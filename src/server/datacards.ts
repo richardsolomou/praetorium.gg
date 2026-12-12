@@ -12,9 +12,9 @@ import {
   descriptionKey,
   datacardsFactionKeys,
   factionContent,
-  stratagemText,
   localizedField,
   records,
+  stratagemText,
   stringField,
   integerField,
   transformed,
@@ -113,7 +113,6 @@ export function* loadDatacardsSteps(
   const textsOf = (file: string) => recording(textsFor(file), textFacts, textReadings, file, textFiles)
   const factions = new Map<string, FactionContent>()
   const enhancements = new Map<string, Map<string, string>>()
-  const stratagemTexts = new Map<string, string>()
   const armyRules = new Map<string, Map<string, string>>()
   const constructionDetachments = new Map<string, ConstructionDetachment[]>()
   // Texts are compared by what they say: one card copied into two files publishes two tokens for one text.
@@ -129,7 +128,6 @@ export function* loadDatacardsSteps(
       factions,
       detachmentRules: new Map(),
       enhancements: new Map(),
-      stratagemTexts,
       armyRules: new Map(),
       constructionDetachments: new Map(),
       textFacts,
@@ -143,13 +141,16 @@ export function* loadDatacardsSteps(
       files.push({ ...(parsed as DatacardsFaction & { name: string }), texts: textsOf(file) })
     yield
   }
+  // Core Stratagems' card words, read only to keep the offline download's shape: a tab still on the release before
+  // Stratagems read their records fights core Stratagems by them, and reads them from a download it fetches.
+  const coreStratagemTexts = new Map<string, string>()
   const core = path.join(directory, 'core.json')
   if (fs.existsSync(core)) {
     const parsed = readSharedJson(core, strings) as { stratagems?: unknown }
     for (const card of records(parsed, 'stratagems')) {
       const id = stringField(card, 'id')
       const description = stratagemText(card, textsOf(core))
-      if (id && description) stratagemTexts.set(id, description)
+      if (id && description) coreStratagemTexts.set(id, description)
     }
   }
   const datasheetNames = [
@@ -215,12 +216,10 @@ export function* loadDatacardsSteps(
       const description = localizedField(enhancement, 'description')
       if (name && detachment && description) remember(enhancements, descriptionKey(detachment, name), parsed.texts(description, 'prose'))
     }
-    for (const [id, description] of content.stratagemTexts) stratagemTexts.set(id, description)
   }
-  const stratagems = new Set(stratagemTexts.values())
   const ruleTexts = cardRuleTexts(
     [
-      ...stratagems,
+      ...coreStratagemTexts.values(),
       ...[...enhancements.values(), ...armyRules.values()].flatMap((texts) => [...texts.values()]),
       ...descriptionsIn([factions]),
     ],
@@ -230,7 +229,7 @@ export function* loadDatacardsSteps(
     factions,
     detachmentRules: new Map(),
     enhancements: agreed(enhancements),
-    stratagemTexts,
+    coreStratagemTexts,
     armyRules: agreed(armyRules),
     constructionDetachments,
     textFacts,

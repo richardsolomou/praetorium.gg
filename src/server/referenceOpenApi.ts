@@ -405,10 +405,9 @@ export function referenceOpenApi(request: Request) {
             type: nullable({ type: 'string' }),
             phases: stringArray(),
             turn: nullable({ type: 'string' }),
-            description: nullable({ type: 'string' }),
             ...ruleWords,
           },
-          ['id', 'name', 'cp', 'type', 'phases', 'turn', 'description'],
+          ['id', 'name', 'cp', 'type', 'phases', 'turn'],
         ),
         RuleSectionData: objectSchema(
           {

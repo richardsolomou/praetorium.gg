@@ -39,7 +39,7 @@ export function HomeRosters({ rosters, count }: { rosters: readonly HomeRoster[]
     <section data-home-rosters>
       <SectionHeading title="Your rosters" count={count} />
       {rosters.length ? (
-        <ul className="space-y-2">
+        <ul className="card-stack">
           {rosters.slice(0, ROSTERS_SHOWN).map(({ roster, faction, points, label, problem }) => (
             <li key={roster.id}>
               <Link

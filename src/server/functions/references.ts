@@ -5,7 +5,6 @@ import { createServerFn } from '@tanstack/react-start'
 import { withServerSpan } from '../serverTelemetry'
 import { app } from '../app'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
-import { publishedTextFiles, textHomes } from '../publishedTextFiles'
 import { booksOffering, pickerUnitsFor } from '../../shared/pickerUnits'
 import { detachmentsOffering } from '../../shared/factionReferences'
 
@@ -24,7 +23,7 @@ import { preparePicker } from '../rosterPicker'
 import { pickersOpened } from '../recentPickers'
 import { cacheUntilSnapshotChanges } from '../snapshotCache'
 import { memoUntilSnapshotChanges } from '../snapshotMemo'
-import { summariesOfFile } from '../vsDataSummaries'
+import { NO_RULE_SUMMARIES } from '../vsDataSummaries'
 import { selectedBattleDetachmentData } from '../../shared/battleDetachmentData'
 import { detachmentReference } from '../../shared/detachmentReference'
 import { referenceDatasheetBySlug, referenceFactionDatasheets, referenceRuleIndex, referenceRuleSection } from '../referenceCatalogue'
@@ -46,7 +45,6 @@ import {
   unitsSchema,
   unitWoundsSchema,
   textFileSchema,
-  textHomesSchema,
 } from '../../contracts/schemas'
 
 /** A reference read, cached against the snapshot's ETag when fetched directly. */
@@ -332,18 +330,10 @@ export const gameReferences = createServerFn({ method: 'GET' }).handler(() =>
   }),
 )
 
-/** Where strings now live whose tokens name a file the active snapshot replaced, so a battle's older rules still find their summaries. */
-export const textHomesFor = createServerFn({ method: 'GET' })
-  .validator(textHomesSchema)
-  .handler(({ data }) => snapshotRpc(async () => textHomes(data.hashes)))
-
-/**
- * The VS Data summaries of the rules one source file prints, by the hashes its tokens name: original wording
- * everyone can read, which game calculations never receive.
- */
+/** The VS Data summaries of the current rules version's missions or rules documents, by `kind:id`. */
 export const ruleSummaryRecords = createServerFn({ method: 'GET' })
   .validator(textFileSchema)
-  .handler(({ data }) => snapshotRpc(async () => summariesOfFile(data.file, await publishedTextFiles(), await vsDataSummaries())))
+  .handler(({ data }) => snapshotRpc(async () => (await vsDataSummaries())?.summariesIn(data.file) ?? NO_RULE_SUMMARIES))
 
 /** The current rules version's weapon and core ability summaries, by `kind:id`, which keyword tooltips show. */
 export const ruleAbilitySummaries = createServerFn({ method: 'GET' }).handler(() =>

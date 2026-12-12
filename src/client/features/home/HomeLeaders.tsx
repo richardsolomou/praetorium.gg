@@ -20,13 +20,13 @@ export function HomeLeaders({ rows }: { rows: readonly Standing[] }) {
   return (
     <section data-home-leaders>
       <SectionHeading title="Leaderboard" />
-      <ol className="part divide-y divide-edge overflow-hidden">
+      <ol className="divide-y divide-edge border-y border-edge">
         {rows.slice(0, TOP).map((row, place) => (
           <li key={row.id}>
             <Link
               to="/users/$userId"
               params={{ userId: row.id }}
-              className="flex min-w-0 items-center gap-3 px-4 py-3 transition-colors hover:bg-raised"
+              className="flex min-w-0 items-center gap-3 px-2 py-3 transition-colors hover:bg-raised"
             >
               <span className="part-tag">{place + 1}</span>
               <PlayerAvatar name={row.name} image={row.image} className="size-7 text-3xs" />

@@ -9,19 +9,12 @@ import { catalogueSources } from './catalogueSources'
 import { textFileId, textHash, textSourcePaths } from './sourceTexts'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease } from './vsDataRelease'
-import { MISSION_SUMMARIES, RULE_SUMMARIES, type RuleDocument } from '../contracts/rules'
+import { RULE_SUMMARIES, type RuleDocument } from '../contracts/rules'
 import { abilitySummaryIn } from '../shared/vsDataAbilities'
 import { summaryPlainText } from '../shared/ruleSummaries'
 import { textToken } from '../core/sourceText'
 import { ruleSummaryFinder } from './referenceSummaries'
-import {
-  NO_RULE_SUMMARIES,
-  abilityAliases,
-  summariesOfFile,
-  type VsDataSummaries,
-  vsDataSummariesSteps,
-  withholdCopiedSummaries,
-} from './vsDataSummaries'
+import { abilityAliases, type VsDataSummaries, vsDataSummariesSteps, withholdCopiedSummaries } from './vsDataSummaries'
 
 const effect = 'Until the end of the phase, each time a model in your unit makes an attack, add 1 to the Hit roll.'
 const stratagem = { id: 'f06fa0ef-917a-57c2-955d-325a082d942c', when: { en: 'Your Shooting phase.' }, effect: { en: effect } }
@@ -385,14 +378,6 @@ it('serves a unit no BSData alias names under the entry a VS pick holds it by, a
     ['aa11-bb22', 'necrons.test-aliased'],
     ['vs:necrons.test-only', 'necrons.test-only'],
   ])
-})
-
-it('serves the mission pack’s summaries, which no source file holds', () => {
-  const missions = { records: { 'mission-award:pack.card.o1-s1': { blocks: [], questions: [] } }, texts: {}, entries: {} }
-  const summaries = {
-    summariesIn: (file: string) => (file === MISSION_SUMMARIES ? missions : NO_RULE_SUMMARIES),
-  } as unknown as VsDataSummaries
-  expect(summariesOfFile(MISSION_SUMMARIES, {}, summaries)).toBe(missions)
 })
 
 it('keeps a datasheet whose frozen record is no ability off the record its BSData id is', () =>

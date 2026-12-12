@@ -253,10 +253,18 @@ const reviewed = (details: Readonly<Record<string, readonly string[]>>) => ({
   detail: (detail: string, unit: string) => details[unit]?.includes(detail) ?? false,
 })
 
+/** The Acastus Knights, Imperial and Chaos, which the v1.7 errata make CHARACTERs. */
+const ACASTUS_KNIGHTS = [
+  'imperial-knights.acastus-knight-asterius',
+  'imperial-knights.acastus-knight-porphyrion',
+  'chaos-knights.chaos-acastus-knight-asterius',
+  'chaos-knights.chaos-acastus-knight-porphyrion',
+]
 /**
  * Differences settled against the rules version's app build, where VS Data's reading stands: a check, the datasheets by
  * name (any book's) or VS Data unit ID (one book's), and the detail each difference states. Add a row only for a ruling the VS Data gaps work recorded
- * (the K1 and K2 settlements of the VS Data gaps).
+ * (the K1 and K2 settlements of the VS Data gaps), or for an erratum of the rules version that VS Data reads and BSData
+ * doesn't yet, citing the erratum.
  */
 const RULED: {
   check: string
@@ -584,6 +592,13 @@ const RULED: {
   },
   {
     check: 'datasheet',
+    units: new Set(['death-guard.plague-lord', 'death-guard.plague-sorcerer']),
+    detail: /^characteristics or abilities differ with Sickening Vitality, Unclean Icon$/,
+    delta: /^Plague (Lord|Sorcerer) (M: BSData 6", VS Data 5"|OC: BSData 2, VS Data 1)$/,
+    why: 'Sickening Vitality’s 1" of Move and Unclean Icon’s 1 OC reach the unit the Crucible champion leads, while it leads, as their text and VS Data say; BSData’s modifiers add them to the champion’s own line',
+  },
+  {
+    check: 'datasheet',
     units: new Set(['orks.big-mek-in-mega-armour']),
     detail: /^characteristics or abilities differ with Kustom Force Field$/,
     delta: /^Big Mek in Mega Armour InSv: BSData 4\+\*, VS Data none$/,
@@ -595,6 +610,67 @@ const RULED: {
     detail: /^characteristics or abilities differ with the default loadout(, Tremor shells)?$/,
     delta: /^only VS Data has ability (Destabilising Quakes|Geomantic Hunters)$/,
     why: 'the app lists Destabilising Quakes and Geomantic Hunters as datasheet abilities, as VS Data does, where BSData nests them under the Tremor shells and Breacher ordnance wargear',
+  },
+  // Xenos and Chaos rulings (O1-b): MFM 1.7 readings the O1 triage settled against the December 2026 errata and the app,
+  // each scoped to its unit and the exact difference its review read.
+  {
+    check: 'enhancements',
+    ...reviewed({
+      'leagues-of-votann.arkanyst-evaluator': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.einhyr-champion': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.grimnyr': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.kahl': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.memnyr-strategist': ['Hearthfyre Arsenal: only BSData farstrydernode only VS Data farstrydrnode, gravitonvault'],
+      'leagues-of-votann.brokhyr-iron-master': [
+        'Hearthfyre Arsenal: only BSData farstrydernode only VS Data farstrydrnode, mantleofelders',
+      ],
+    }),
+    why: 'the Leagues of Votann errata for MFM 1.7 lets any LEAGUES OF VOTANN model take Graviton Vault and an IRON-MASTER or MEMNYR STRATEGIST take Mantle of Elders, as VS Data offers them, and the app spells the Fârstrydr Node so',
+  },
+  {
+    check: 'enhancements',
+    ...reviewed({
+      'drukhari.succubus': ['Exhibition of Slaughter: only VS Data preludeperformer'],
+      'tyranids.carnifexes': ['Crusher Stampede: only VS Data enhancedsenses'],
+    }),
+    why: 'the MFM 1.7 errata replace Periapt of Torments with Prelude Performer, a SUCCUBUS Enhancement, and Null Nodes with Enhanced Senses, a CARNIFEXES upgrade, as VS Data offers them',
+  },
+  {
+    check: 'sizes',
+    ...reviewed({ 'genestealer-cults.atalan-jackals': ['BSData 5/6/7/8/9, VS Data 5/6/7/8/9/10'] }),
+    why: 'the Genestealer Cults errata for MFM 1.7 fields Atalan Jackals at up to 10 models, as VS Data does',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({ 'orks.grot-tanks': ['only BSData offers grot-tank-w-additional-weapon'] }),
+    why: 'the app gives one Grot Tank in every 4 an additional weapon as a wargear option, as VS Data does, where BSData fields that tank as a model of its own: the same choice',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'chaos-daemons.furies': [
+        'BSData chaos,daemon,fly,furies,infantry,legionesdaemonica, VS Data chaos,daemon,fly,furies,infantry,khorne,legionesdaemonica',
+      ],
+      'chaos-daemons.giant-chaos-spawn': [
+        'BSData chaos,giantchaosspawn,legionesdaemonica,monster, VS Data chaos,giantchaosspawn,khorne,legionesdaemonica,monster',
+      ],
+      'chaos-daemons.spined-chaos-beast': [
+        'BSData chaos,legionesdaemonica,monster,spinedchaosbeast, VS Data chaos,khorne,legionesdaemonica,monster,spinedchaosbeast',
+      ],
+    }),
+    why: 'these Legends daemons must swear one of the four Daemonic Allegiances, each giving its god’s keyword, and the comparison swears the VS pick to the allegiance the frozen legacy map gives each BSData entry, KHORNE, where BSData leaves the allegiance out of the unit’s keywords',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'chaos-space-marines.decimator': ['only BSData offers twin-decimator-claw', 'only VS Data offers twin-decimator-claws'],
+    }),
+    why: 'the app spells the Decimator’s twin decimator claws in the plural',
+  },
+  {
+    check: 'wargear counts',
+    ...reviewed({ 'chaos-space-marines.decimator': ['decimator-claw: BSData up to 1, VS Data up to 2 at 1'] }),
+    why: 'the app lets each of the Decimator’s two butcher cannons become a hellflamer and a decimator claw, so it can carry two claws, where BSData offers one',
   },
   {
     check: 'datasheet',
@@ -1020,6 +1096,81 @@ const RULED: {
     }),
     why: 'BSData shows the Crucible Arcane Shield, and the 4+ invulnerable save it gives, on the bearer with no condition, where its printed text gives it to the unit the bearer leads; VS Data keeps the bearer’s own invulnerable save',
   },
+  // Imperium: the MFM 1.7 errata (Warhammer Community rules updates, v1.7 of 9 December 2026), which VS Data reads and
+  // BSData doesn't yet.
+  {
+    check: 'keywords',
+    units: new Set(ACASTUS_KNIGHTS),
+    // CHARACTER and nothing else, so any other keyword difference stays one.
+    detail: (detail) => onlyKeywordsAdded(detail, ['character']),
+    why: 'the v1.7 Imperial Knights and Chaos Knights errata add CHARACTER to the Acastus Knights Asterius and Porphyrion, with A Class of Their Own, so they take no Enhancement, which VS Data prints',
+  },
+  {
+    check: 'warlord',
+    units: new Set(ACASTUS_KNIGHTS),
+    detail: /^BSData withholds it, VS Data offers it$/,
+    why: 'a CHARACTER may be the Warlord, and the v1.7 errata make the Acastus Knights CHARACTERs',
+  },
+  {
+    check: 'keywords',
+    units: new Set(['astra-militarum.commissar-graves', 'astra-militarum.commissar-yarrick']),
+    detail: (detail) => onlyKeywordsAdded(detail, ['commissar']),
+    why: 'the v1.7 Astra Militarum errata add COMMISSAR to Commissar Graves and Commissar Yarrick, which VS Data prints',
+  },
+  {
+    check: 'keywords',
+    units: new Set(['space-marines.kaius-konorius']),
+    detail: (detail) => onlyKeywordsAdded(detail, ['imperium']),
+    why: 'the v1.7 Space Marines errata add IMPERIUM to Kaius Konorius, which VS Data prints',
+  },
+  {
+    check: 'wargear counts',
+    units: new Set(['deathwatch.talonstrike-kill-team']),
+    detail: /^plasma-exterminators: BSData up to 4, VS Data up to 5 at 10$/,
+    why: 'the v1.7 Deathwatch errata field 5 Heavy Intercessors with Jump Packs, 4 Intercessors and a Sergeant, as VS Data does, and each Heavy Intercessor may take plasma exterminators; BSData still fields 4 Heavy Intercessors',
+  },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'deathwatch.talonstrike-kill-team': [
+        'BSData ranged 8.05, melee 5.32, VS Data ranged 8.87, melee 4.99 against Intercessors',
+        'BSData ranged 2.67, melee 1.11, VS Data ranged 3.24, melee 1.02 against a Land Raider',
+      ],
+    }),
+    why: 'the v1.7 composition fields a fifth Heavy Intercessor, with assault bolters and ceramite fists, in place of an Intercessor, so the default unit’s damage differs from BSData’s',
+  },
+  // The Codex: Space Marines datasheet that replaced the Agents of the Imperium one, as Warhammer Community revealed it
+  // (December 2026), which VS Data prints and BSData doesn't have yet.
+  {
+    check: 'keywords',
+    units: new Set(['space-marines.damned-legionnaires']),
+    detail:
+      /^BSData agentsoftheimperium,damnedlegionaires,grenades,imperium,infantry,retinue, VS Data adeptusastartes,explosives,imperium,infantry,redacted$/,
+    why: 'the Codex datasheet is an ADEPTUS ASTARTES unit with EXPLOSIVES and [REDACTED], no longer an Agents of the Imperium RETINUE',
+  },
+  {
+    check: 'sizes',
+    units: new Set(['space-marines.damned-legionnaires']),
+    detail: /^BSData 5\/6\/7\/8\/9\/10, VS Data 10$/,
+    why: 'the Codex datasheet fields 10 models',
+  },
+  {
+    check: 'wargear',
+    units: new Set(['space-marines.damned-legionnaires']),
+    detail:
+      /^only (BSData offers (close-combat-weapon|power-weapon|multi-melta|flamer)|VS Data offers (spectral-weapon|blazing-blade|legionnaire-banner))$/,
+    why: 'the Codex datasheet arms Legionnaires with spectral weapons and offers the Sergeant a blazing blade and the unit a Legionnaire banner, in place of the old close combat weapons, power weapon, flamer and multi-melta',
+  },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'space-marines.damned-legionnaires': [
+        'BSData ranged 0.37, melee 1.11, VS Data ranged 0.74, melee 0.56 against Intercessors',
+        'BSData ranged 0.09, melee 0.28, VS Data ranged 0.19, melee 0.19 against a Land Raider',
+      ],
+    }),
+    why: 'the Codex datasheet fields 10 models with its own weapons, so its damage differs from the old datasheet’s default unit in BSData',
+  },
 ]
 /**
  * Datasheets whose VS Data first fielding is another build than the catalogue's default, by VS Data unit ID, with the VS
@@ -1046,6 +1197,8 @@ const HELD_BACK = new Map<string, string>()
 const RULED_SUFFIX = ' (ruled for VS Data)'
 
 const differences = new Map<string, Map<string, string[]>>()
+/** Each unit's sheet deltas behind its `datasheet` difference, which `--list` prints under it. */
+const deltasOf = new Map<string, readonly string[]>()
 /** Each difference a ruling settled, with every ruling it matched, for `deadRulings`. */
 const settled: SettledDifference[] = []
 /** What kept each simulator override (`SIMULATED_AS`) the comparison reached from fielding its VS build, by VS Data unit ID. */
@@ -1063,6 +1216,7 @@ const differ = (check: string, unit: string, detail: string, delta?: readonly st
   )
   const ruled = rulings.length > 0
   if (ruled) settled.push({ unit, rulings })
+  if (delta?.length) deltasOf.set(unit, delta)
   const filed = ruled ? `${check}${RULED_SUFFIX}` : check
   const byUnit = differences.get(filed) ?? new Map<string, string[]>()
   differences.set(filed, byUnit)
@@ -1432,7 +1586,7 @@ const NATIVE_FILE = path.join(import.meta.dirname, '../src/shared/vsNativeUnits.
 const bookOf = (catalogueId: string) => ids.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
 const matchedPlay = new Set(loaded.factions.flatMap((faction) => unitIdsIn(loaded, faction.id).flatMap((id) => mapped.get(id) ?? [])))
 // The Legends and Crucible units the picker offers a list by a catalogue datasheet in the current rules version: listed for
-// a book and let into its lists (`isOfferedToLists`). An unoffered one, which `vsUnofferedUnits.json` parks, never becomes a
+// a book and let into its lists (`isOfferedToLists`). An unoffered one, a copy VS Data marks not exact (`isVsUnoffered`), never becomes a
 // VS pick; a Legends datasheet the catalogue hides becomes one only for the lists already saved with it (`savedOnly`).
 const offeredOutsideMatchedPlay = new Set(
   version.base
@@ -1468,7 +1622,7 @@ const listing = parityListing(
 // A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there, or else
 // in a chapter's whose parent faction owns it, as an Ultramarines list holds the Space Marines' Chaplain Cassius. The
 // picker never offers one (`book-datasheets.json` leaves it out), but a list saved with it still reads it, so one that
-// agrees is built as a VS pick there (`savedOnly`), unless `vsUnofferedUnits.json` parks it.
+// agrees is built as a VS pick there (`savedOnly`), unless VS Data marks its copy not exact (`isVsUnoffered`).
 const listedEntries = new Set([...listing.values()].map(({ entryId }) => entryId))
 const savedOnly = new Set<string>()
 for (const chapter of [false, true])
@@ -1724,12 +1878,16 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         definitions.modelsOf(unit.unit).map((model) => ({ name: model.name, count: fieldedCounts.get(model.id) ?? 0 })),
       )
     }
-    // The abilities a VS build's selected wargear brings by its own record (a Gun Drone's), as its sheet names them.
+    // The abilities a VS build's selected wargear brings by its own record (a Gun Drone's), and those that record grants
+    // outright (a Crucible Terminator Armour's Deep Strike, `vsWargearGrantsOf`), as its sheet names them.
     const ownAbilities = (unit: VsRosterUnit) => {
       const brought = new Set([...selectedPieces(unit)].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))
+      const granted = [...brought].map((id) => `granted:${vsAbilityId(id)}:`)
       return new Set(
         playerSheet(vsPickOf(unit))?.abilities.flatMap((ability) =>
-          ability.vsDataId && brought.has(ability.vsDataId) ? [ability.name] : [],
+          (ability.vsDataId && brought.has(ability.vsDataId)) || granted.some((prefix) => ability.id.startsWith(prefix))
+            ? [ability.name]
+            : [],
         ) ?? [],
       )
     }
@@ -1849,8 +2007,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     })
     // A catalogue option that is one of the unit's allegiances, as a Mark of Chaos is, gives its keywords through VS Data's
     // allegiance, not its wargear. One that changes BSData's keywords otherwise agrees where every VS Data choice standing
-    // for it (those the options map files it under, else those of its name) changes VS Data's alike, as a Spotter in place
-    // of a Flare launcher takes Smoke from both.
+    // for it (those the options map files it under, else those of its name or holding wargear of its name) changes VS
+    // Data's alike, as a Spotter in place of a Flare launcher takes Smoke from both.
     const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
     const vsChoices = vsUnitOptions(definitions, first).flatMap((option) =>
       option.choices.map((choice) => ({ option: option.id, choice: choice.id })),
@@ -1861,7 +2019,12 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       const filed = vsChoices.filter(({ option: vsOption, choice }) =>
         shell?.[vsOption]?.[choice]?.some(([placeKey, placeOption]) => placeKey === key && placeOption === optionId),
       )
-      const named = vsChoices.filter(({ choice }) => same(definitions.get('wargear', choice)?.name ?? '') === same(option))
+      // As an Inquisitor's Psychic gifts and Psychic shock wave holds Psychic gifts.
+      const named = vsChoices.filter(({ choice }) =>
+        [choice, ...Object.keys(definitions.get('wargear', choice)?.data.includes ?? {})].some(
+          (id) => same(definitions.get('wargear', id)?.name ?? '') === same(option),
+        ),
+      )
       const takes = ({ option: vsOption, choice }: (typeof vsChoices)[number]) =>
         vsKeywordsOf(vsPickOf(vsWithChoice(definitions, first, vsOption, { [choice]: 1 })), taking) === taking
       if (optionGrantsAgree(filed, named, takes)) return []
@@ -2172,7 +2335,10 @@ console.log(`${checked.get('models') ?? 0} datasheets divide their size between 
 for (const [check, byUnit] of differences) {
   if (!checked.has(check)) console.log(`${check}: ${byUnit.size} datasheets`)
   if (!values.list) continue
-  for (const [unit, details] of byUnit) console.log(`  ${check} | ${definitions.get('unit', unit)!.name} (${unit}): ${details.join('; ')}`)
+  for (const [unit, details] of byUnit) {
+    console.log(`  ${check} | ${definitions.get('unit', unit)!.name} (${unit}): ${details.join('; ')}`)
+    if (check.startsWith('datasheet')) for (const delta of deltasOf.get(unit) ?? []) console.log(`      delta: ${delta}`)
+  }
 }
 
 // Each compared datasheet's own verdict, for `scripts/progress.ts`: each check it differs on with why, leaving out the
