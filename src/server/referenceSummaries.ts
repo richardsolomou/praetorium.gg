@@ -75,7 +75,7 @@ export function ruleSummaryFinder(
   summaries: VsDataSummaries | null,
   /**
    * The current file of each string by hash, and the files the snapshot holds: a token a battle or reminder saved before
-   * a data update names a file the update replaced, so its string is looked up where it lives now, as `tokensAtHome` does.
+   * a data update names a file the update replaced, so its string is looked up where it lives now.
    */
   homes?: { homeOf: (hash: string) => string | null; files: Readonly<Record<string, unknown>> },
 ) {
