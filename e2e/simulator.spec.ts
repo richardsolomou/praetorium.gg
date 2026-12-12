@@ -738,14 +738,16 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
       }
     }
   })
-  // The Emperor's Shield is the Lion's one defender switch: MFM 1.7 retired The Watchers. It ends on, as the numbers below assume.
-  const shield = defender.getByRole('switch', { name: "Defender The Emperor's Shield", exact: true })
-  await expect(shield).toBeChecked()
-  await shield.click()
-  await expect(shield).toBeVisible()
-  await shield.click()
-  await expect(shield).toBeChecked()
-  await expect(defender.getByRole('switch')).toHaveCount(1)
+  // The Emperor's Shield is the Lion's one defender rule control: MFM 1.7 retired The Watchers, so no switch is left. VS Data
+  // v0.1.6 adds its activated 3+ invulnerable save as a second choice. It ends on Active, as the numbers below assume.
+  const shield = defender.getByRole('combobox', { name: "Defender The Emperor's Shield", exact: true })
+  await expect(shield).toHaveText('Active')
+  for (const choice of ['Ability activated', 'Active']) {
+    await shield.click()
+    await page.getByRole('option', { name: choice, exact: true }).click()
+    await expect(shield).toHaveText(choice)
+  }
+  await expect(defender.getByRole('switch')).toHaveCount(0)
   await openCombatBreakdown(page)
   await expect(page.getByRole('region', { name: 'Shooting estimate' })).toContainText('alone')
   await expect(summary).toContainText('what survives shooting')

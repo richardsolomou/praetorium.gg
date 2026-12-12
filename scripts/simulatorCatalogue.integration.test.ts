@@ -239,20 +239,29 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
   })
 
   // A record stating no combat block is no word that the rule takes no part: the simulator keeps listing it as not calculated.
-  it('lists Sweeping Advance on a Shield-Captain on Dawneagle Jetbike leading Vertus Praetors, which its record reads no combat for', () => {
+  // VS Data v0.1.6 states Eagle's Eye's extra Wound, so the test drops that block to stand for a record without one.
+  it("lists Eagle's Eye on a Shield-Captain on Dawneagle Jetbike leading Vertus Praetors when its record states no combat", () => {
+    const key = 'ability:adeptus-custodes.guardians-of-the-throne.eagles-eye'
+    const { combat: _dropped, ...eaglesEye } = snapshot.catalogue.vsRoster!.facts![key]!
+    const loaded = {
+      ...snapshot.catalogue,
+      vsRoster: { ...snapshot.catalogue.vsRoster!, facts: { ...snapshot.catalogue.vsRoster!.facts!, [key]: eaglesEye } },
+    }
     const book = index.find((candidate) => candidate.name === 'Adeptus Custodes')!
-    const detachment = snapshot.catalogue.detachments
-      .get(book.catalogueId)!
-      .options.find((option) => option.name === 'Guardians of the Throne')!
+    const detachment = loaded.detachments.get(book.catalogueId)!.options.find((option) => option.name === 'Guardians of the Throne')!
     const list = { catalogueId: book.catalogueId, detachmentIds: [detachment.id] }
     const entry = (name: string) => book.units.find((candidate) => candidate.name === name)!.id
     const [praetors, captain] = [entry('Vertus Praetors'), entry('Shield-Captain on Dawneagle Jetbike')]
     const picks = [
-      { entryId: praetors, vs: vsFirstPickOf(snapshot.catalogue, list, praetors) },
-      { entryId: captain, vs: vsFirstPickOf(snapshot.catalogue, list, captain), attachedTo: 0 },
+      { entryId: praetors, vs: vsFirstPickOf(loaded, list, praetors) },
+      {
+        entryId: captain,
+        vs: { ...vsFirstPickOf(loaded, list, captain)!, enhancement: 'adeptus-custodes.guardians-of-the-throne.eagles-eye' },
+        attachedTo: 0,
+      },
     ]
-    const projection = rosterCombatant(snapshot.catalogue, snapshot.rules, { ...list, picks, pickIndex: 1 })!
-    const rule = projection.rules.find((candidate) => candidate.name.startsWith('Sweeping Advance'))
+    const projection = rosterCombatant(loaded, snapshot.rules, { ...list, picks, pickIndex: 1 })!
+    const rule = projection.rules.find((candidate) => candidate.name === 'Eagle’s Eye')
     expect(rule && combatRuleChoices(rule).filter((choice) => choice.effects.length)).toEqual([])
   })
 
