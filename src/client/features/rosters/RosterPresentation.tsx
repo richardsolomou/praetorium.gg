@@ -14,7 +14,7 @@ import type { CatalogueEdition } from '../../../core/catalogueEdition'
 import { countLabel } from '../../text'
 import type { RosterLayout } from './rosterArrangement'
 
-type PresentedFaction = FactionPresentation & {
+export type PresentedFaction = FactionPresentation & {
   edition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
   detachments: readonly {
     id: string
