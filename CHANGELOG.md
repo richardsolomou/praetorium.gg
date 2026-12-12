@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.31 (2026-12-12)
+
+### Patch Changes
+
+- 69a009c: [app] Roster and battle cards, the home leaderboard and a roster shown as a list now sit in ruled lists like the rest of the app, without rounded boxes around them.
+
 ## 0.324.30 (2026-12-12)
 
 ### Patch Changes
