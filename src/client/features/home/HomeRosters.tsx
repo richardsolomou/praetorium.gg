@@ -50,7 +50,10 @@ export function HomeRosters({ rosters, count }: { rosters: readonly HomeRoster[]
               >
                 {/* The faction's emblem, faint behind the total, as the library's cards carry it. */}
                 {faction ? (
-                  <span aria-hidden className="pointer-events-none absolute top-1/2 right-6 -translate-y-1/2 opacity-[0.05]">
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute top-1/2 right-[calc(--spacing(6)+var(--bleed,0px))] -translate-y-1/2 opacity-[0.05]"
+                  >
                     <FactionMark faction={faction} edition={null} className="size-16" />
                   </span>
                 ) : null}
