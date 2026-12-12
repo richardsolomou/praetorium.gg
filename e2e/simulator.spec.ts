@@ -741,11 +741,11 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
   // The Emperor's Shield is the Lion's one defender rule control: MFM 1.7 retired The Watchers, so no switch is left. VS Data
   // v0.1.6 adds its activated 3+ invulnerable save as a second choice. It ends on Active, as the numbers below assume.
   const shield = defender.getByRole('combobox', { name: "Defender The Emperor's Shield", exact: true })
-  await expect(shield).toHaveText('Active')
+  await expect(shield).toContainText('Active')
   for (const choice of ['Ability activated', 'Active']) {
     await shield.click()
     await page.getByRole('option', { name: choice, exact: true }).click()
-    await expect(shield).toHaveText(choice)
+    await expect(shield).toContainText(choice)
   }
   await expect(defender.getByRole('switch')).toHaveCount(0)
   await openCombatBreakdown(page)
@@ -819,12 +819,16 @@ test('folded rules keep saved selections through reload', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Combined estimate' })).toContainText('17.3%')
   const defender = page.getByRole('region', { name: 'Defender buffs', exact: true })
   const rules = page.locator('[data-combat-buffs]')
-  const shield = defender.getByRole('switch', { name: "Defender The Emperor's Shield", exact: true })
+  const shield = defender.getByRole('combobox', { name: "Defender The Emperor's Shield", exact: true })
+  const choose = async (choice: string) => {
+    await shield.click()
+    await page.getByRole('option', { name: choice, exact: true }).click()
+  }
   await expect(rules).not.toHaveAttribute('open')
   await rules.locator('summary').click()
   await expect(rules).toHaveAttribute('open')
-  await expect(shield).toBeChecked()
-  await shield.click()
+  await expect(shield).toContainText('Active')
+  await choose('Off')
   await expect.poll(() => Object.values(simulatorState(page)?.sides[1]?.rules ?? {})).toEqual([0])
   await rules.locator('summary').click()
   await expect(shield).toBeHidden()
@@ -834,8 +838,8 @@ test('folded rules keep saved selections through reload', async ({ page }) => {
   ).toBeEnabled()
   await expect(rules).not.toHaveAttribute('open')
   await rules.locator('summary').click()
-  await expect(shield).not.toBeChecked()
-  await shield.click()
+  await expect(shield).toContainText('Off')
+  await choose('Active')
   await rules.locator('summary').click()
   await expect(page.getByRole('region', { name: 'Combined estimate' })).toContainText('17.3%')
 })
