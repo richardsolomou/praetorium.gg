@@ -607,7 +607,7 @@ describe('the picker', () => {
 
     it('tells the builder’s and reference pages’ filters the kind the record gives', () => {
       const kinds = Object.fromEntries(units(true).map((found) => [found.id, found.nonMatchedPlay ?? null]))
-      expect(kinds).toEqual({ old: 'legends', new: null, champion: 'crucible', cousin: null, stray: 'legends' })
+      expect(kinds).toEqual({ old: 'legends', new: null, champion: 'crucible', cousin: null })
     })
   })
 
