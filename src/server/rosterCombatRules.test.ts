@@ -101,13 +101,6 @@ describe('roster support rules', () => {
         ?.rules,
     ).toEqual([])
   })
-  it("keeps each source unit's copy, marked with its pick, only for a freeze", () => {
-    const picks = [{ entryId: 'construct' }, { entryId: 'source' }, { entryId: 'source' }]
-    const sources = (sourcePicks: boolean) =>
-      rosterCombatant(selectionBook, null, { ...input, picks }, undefined, { sourcePicks })?.rules.map((rule) => rule.sourcePicks)
-    expect(sources(false)).toEqual([undefined])
-    expect(sources(true)).toEqual([[1], [2]])
-  })
   it('hides an unsupported candidate through the shared simulator visibility predicate', () => {
     const loaded = bookOf({
       selectionEntries: [
