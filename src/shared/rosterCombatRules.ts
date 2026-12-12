@@ -903,16 +903,20 @@ function rosterCombatRules(
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         ...(ability.kind === 'wargear' ? { heldBy: heldById(ability) } : {}),
         // Projection applies a Feel No Pain as a core ability, by its typed roll or its name (`feelNoPainRoll`), and one limited
-        // to models with a keyword, or to the leader, to those models alone.
+        // to models with a keyword, or to the leader, to those models alone, by the ability VS Data types the grant as, else
+        // by its name.
         included:
           feelNoPainRoll(ability) !== null ||
           grants.some(
             (grant) =>
               !('condition' in grant && grant.condition) &&
               !grant.option &&
-              /^Feel No Pain [2-6]\+$/i.test(
-                grant.recipient === 'models' ? grant.name : grant.recipient === 'leader' ? titleCaseAbility(grant.written) : '',
-              ),
+              (grant.recipient === 'models' || grant.recipient === 'leader') &&
+              feelNoPainRoll({
+                kind: 'core',
+                name: grant.recipient === 'models' ? grant.name : titleCaseAbility(grant.written),
+                ...(grant.core ? { core: grant.core } : {}),
+              }) !== null,
           ),
       },
       { origin: 'own', attached: selectedPick.attachedTo !== undefined },
