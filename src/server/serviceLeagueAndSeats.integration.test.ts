@@ -55,7 +55,12 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
   async function league() {
     const { service, ids } = await accounts()
     const groups = service.groupService
-    const { token } = await groups.createGroup(ids.Olivia, { name: 'Club', description: '', visibility: 'public', admission: 'automatic' })
+    const { token } = await groups.createGroup(ids.Olivia, {
+      name: 'Tuesday games',
+      description: '',
+      visibility: 'public',
+      admission: 'automatic',
+    })
     await groups.drawLeague(token, ids.Olivia)
     for (const id of [ids.Alice, ids.Bob, ids.Carol]) {
       await groups.joinGroup(token, id)
