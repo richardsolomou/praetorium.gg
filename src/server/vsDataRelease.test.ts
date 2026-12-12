@@ -754,6 +754,7 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
     vsDataReleaseFiles([
       withFields('typed', stratagem({ at: 'phase', after: 'enemy-shot' })),
       withFields('untyped-after', stratagem({ at: 'phase', after: { unresolved: 'Not typed.' } })),
+      withFields('untyped-when', stratagem({ unresolved: 'Not typed.' })),
       withFields('ability', {}),
     ]),
   )
@@ -761,8 +762,9 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
   compactVsDataRelease(directory, file)
   const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
   const unresolved = { unresolved: 'Praetorium cannot read this battleShock block' }
-  expect(['typed', 'untyped-after', 'ability'].map((id) => effects[`ability:necrons.test.${id}`].battleShock)).toEqual([
+  expect(['typed', 'untyped-after', 'untyped-when', 'ability'].map((id) => effects[`ability:necrons.test.${id}`].battleShock)).toEqual([
     battleShock,
+    unresolved,
     unresolved,
     unresolved,
   ])

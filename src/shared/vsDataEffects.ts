@@ -392,59 +392,56 @@ const shockReach = {
 }
 const shockLimit = z.enum(['once-per-turn', 'once-per-round', 'once-per-battle']).optional()
 /**
- * VS Data gives each Battle-shock test or clear one trigger. A Stratagem's entry may give none where VS Data types the
- * Stratagem's When (`inheritsWhen`), as that When is then its moment (vs-data#337); any other entry with none, or one with
- * several, cannot say when it applies.
+ * Each Battle-shock test or clear has at most one trigger, as VS Data's `battle-shock` gives it: an entry with several
+ * cannot say when it applies. One with none takes its Stratagem's typed When (vs-data#337); compaction holds back any
+ * other entry with none (`triggeredBattleShockBlock`), so a reader meets one only on such a Stratagem.
  */
-const battleShockSchemaOf = (inheritsWhen: boolean) => {
-  const triggered = (entry: Parameters<typeof triggers>[0]) => triggers(entry) === 1 || (inheritsWhen && triggers(entry) === 0)
-  return z.strictObject({
-    tests: z
-      .array(
-        z
-          .strictObject({
-            ...shockTrigger,
-            ...shockReach,
-            to: z.enum(['engaged', 'within', 'hit', 'moved-over', 'on-objective']),
-            select: z.enum(['one', 'each']).optional(),
-            modifier: z.int().optional(),
-            conditions: z.array(conditionSchema).min(1).optional(),
-            limit: shockLimit,
-          })
-          .refine(triggered),
-      )
-      .min(1)
-      .optional(),
-    modifiers: z
-      .array(
-        z.strictObject({
+const atMostOneTrigger = (entry: Parameters<typeof triggers>[0]) => triggers(entry) <= 1
+const battleShockSchema = z.strictObject({
+  tests: z
+    .array(
+      z
+        .strictObject({
+          ...shockTrigger,
           ...shockReach,
-          tests: z.array(z.enum(['battle-shock', 'leadership'])).min(1),
-          to: z.enum(['unit', 'led-unit', 'friendly', 'enemy']),
+          to: z.enum(['engaged', 'within', 'hit', 'moved-over', 'on-objective']),
+          select: z.enum(['one', 'each']).optional(),
+          modifier: z.int().optional(),
           conditions: z.array(conditionSchema).min(1).optional(),
-          add: z.int().optional(),
-          reroll: z.literal(true).optional(),
-        }),
-      )
-      .min(1)
-      .optional(),
-    clears: z
-      .array(
-        z
-          .strictObject({
-            ...shockTrigger,
-            ...shockReach,
-            to: z.enum(['unit', 'friendly']),
-            limit: shockLimit,
-            cost: z.literal('one-model-destroyed').optional(),
-          })
-          .refine(triggered),
-      )
-      .min(1)
-      .optional(),
-  })
-}
-const battleShockSchema = battleShockSchemaOf(false)
+          limit: shockLimit,
+        })
+        .refine(atMostOneTrigger),
+    )
+    .min(1)
+    .optional(),
+  modifiers: z
+    .array(
+      z.strictObject({
+        ...shockReach,
+        tests: z.array(z.enum(['battle-shock', 'leadership'])).min(1),
+        to: z.enum(['unit', 'led-unit', 'friendly', 'enemy']),
+        conditions: z.array(conditionSchema).min(1).optional(),
+        add: z.int().optional(),
+        reroll: z.literal(true).optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+  clears: z
+    .array(
+      z
+        .strictObject({
+          ...shockTrigger,
+          ...shockReach,
+          to: z.enum(['unit', 'friendly']),
+          limit: shockLimit,
+          cost: z.literal('one-model-destroyed').optional(),
+        })
+        .refine(atMostOneTrigger),
+    )
+    .min(1)
+    .optional(),
+})
 const rosterSchema = z.strictObject({
   addsUnits: z
     .array(z.strictObject({ unit: z.string().min(1), trigger: z.enum(['shooting', 'kill']), shared: z.boolean() }))
@@ -518,14 +515,12 @@ export const vsDataEffectBlocksSchema = z.object({
 export type VsDataEffectBlocks = z.infer<typeof vsDataEffectBlocksSchema>
 
 /**
- * Set beside a Stratagem's `battleShock` block where VS Data types its When, and the When's `after` where it has one, so
- * the block's tests and clears may leave out their trigger and take their moment from that When.
+ * A `battleShock` block whose every test and clear gives one trigger, as VS Data's `battle-shock-triggered` requires of
+ * any rule but a Stratagem whose When it types; compaction holds back any other block by it.
  */
-export const STRATAGEM_WHEN = 'stratagemWhen'
-const stratagemBattleShockBlock = orUnresolved(battleShockSchemaOf(true)).optional()
-/** How one of a record's blocks reads, given the blocks beside it: a typed Stratagem When lets Battle-shock entries leave out their trigger. */
-export const effectBlockSchema = (blocks: Readonly<Record<string, unknown>>, block: (typeof EFFECT_BLOCKS)[number]): z.ZodType =>
-  block === 'battleShock' && blocks[STRATAGEM_WHEN] === true ? stratagemBattleShockBlock : vsDataEffectBlocksSchema.shape[block]
+export const triggeredBattleShockBlock = orUnresolved(
+  battleShockSchema.refine((block) => [...(block.tests ?? []), ...(block.clears ?? [])].every((entry) => triggers(entry) === 1)),
+).optional()
 
 /**
  * A rules version's effect blocks as materializing keeps them, beside its summaries and read apart from them, by `kind:id`:
@@ -1191,7 +1186,7 @@ const statementOf = (
 
 /** One block as Praetorium reads it, or undefined where VS Data holds it back as unresolved or it does not read. */
 function blockOf<Block extends (typeof EFFECT_BLOCKS)[number]>(blocks: Readonly<Record<string, unknown>>, block: Block) {
-  const parsed = effectBlockSchema(blocks, block).safeParse(blocks[block])
+  const parsed = vsDataEffectBlocksSchema.shape[block].safeParse(blocks[block])
   const value = parsed.success ? parsed.data : undefined
   return value !== null && typeof value === 'object' && 'unresolved' in value
     ? undefined
