@@ -2104,9 +2104,11 @@ describe('catalogue-backed deployment rules', () => {
     )
 
     it('does not count its facts complete where the list holds an Enhancement the frozen maps file under no record', () => {
+      // The maps file another entry, so this is the taken option they leave out, not a download saved before them.
+      const enhancementIds = { 'another-entry': master }
       const unfiled = {
         ...loaded,
-        vsPoints: { ...loaded.vsPoints!, detachments: { flyboyz: { ...loaded.vsPoints!.detachments.flyboyz!, enhancementIds: {} } } },
+        vsPoints: { ...loaded.vsPoints!, detachments: { flyboyz: { ...loaded.vsPoints!.detachments.flyboyz!, enhancementIds } } },
       }
       expect(price(noCard(), withEnhancement, unfiled)?.strategicReserveFactsComplete).toBe(false)
     })
