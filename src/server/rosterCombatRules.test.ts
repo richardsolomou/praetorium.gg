@@ -101,6 +101,13 @@ describe('roster support rules', () => {
         ?.rules,
     ).toEqual([])
   })
+  it("keeps each source unit's copy, marked with its pick, only for a freeze", () => {
+    const picks = [{ entryId: 'construct' }, { entryId: 'source' }, { entryId: 'source' }]
+    const sources = (sourcePicks: boolean) =>
+      rosterCombatant(selectionBook, null, { ...input, picks }, undefined, { sourcePicks })?.rules.map((rule) => rule.sourcePicks)
+    expect(sources(false)).toEqual([undefined])
+    expect(sources(true)).toEqual([[1], [2]])
+  })
   it('hides an unsupported candidate through the shared simulator visibility predicate', () => {
     const loaded = bookOf({
       selectionEntries: [
@@ -470,4 +477,170 @@ describe('a switch from a profile VS Data no longer holds for the unit', () => {
   it('offers none for a unit VS Data defines', () => expect(switches(recorded)).toEqual(['Ward']))
 
   it('keeps every switch of a unit VS Data does not define', () => expect(switches(wardenBook)).toEqual(['Watch', 'Ward']))
+})
+
+describe('the recovery a unit fields between turns', () => {
+  const protocols =
+    "At the end of your Command phase, each friendly unit with this ability that is on the battlefield activates its Reanimation Protocols: - When a unit's Reanimation Protocols activate, that unit heals D3 wounds."
+  const repair =
+    'At the end of your Movement phase, select one friendly CULT model within 6" of this model. That model regains up to D3 lost wounds.'
+  const orb =
+    "(Once per battle) At the end of any phase, you can use this ability. If you do, this unit resurrects: - When a unit resurrects, that unit's Reanimation Protocols activate, but that unit heals D6 wounds (instead of D3 wounds). You cannot resurrect more than one unit per turn."
+  const beam =
+    'While a friendly CULT unit is within 3" of this model, each time that unit\'s Reanimation Protocols activate, that unit heals an additional D3 wounds.'
+  const legion = "Each time this unit's Reanimation Protocols activate, it heals one additional wound."
+  const named = (id: string, name: string, description: string) => ({ ...profile(id, description), name })
+  const leads = (id: string) => named(`${id}-leader`, 'Leader', 'This model can be attached to the following units:\n■ Warriors')
+  const recoveryBook = bookOf({
+    selectionEntries: [
+      {
+        id: 'warriors',
+        name: 'Warriors',
+        type: 'model',
+        categoryLinks: categories('Infantry', 'Cult'),
+        profiles: [
+          named('warriors-protocols', 'Reanimation Protocols', protocols),
+          named('warriors-legion', 'Their Number is Legion', legion),
+        ],
+      },
+      {
+        id: 'engineer',
+        name: 'Engineer',
+        type: 'model',
+        categoryLinks: categories('Character', 'Cult'),
+        profiles: [
+          leads('engineer'),
+          named('engineer-protocols', 'Reanimation Protocols', protocols),
+          named('engineer-repair', 'Repair', repair),
+          named('engineer-orb', 'Orb', orb),
+          named('engineer-legion', 'Engineer Legion', legion),
+        ],
+      },
+      {
+        id: 'lord',
+        name: 'Lord',
+        type: 'model',
+        categoryLinks: categories('Character', 'Cult'),
+        profiles: [leads('lord'), named('lord-orb', 'Orb', orb)],
+      },
+      {
+        id: 'reanimator',
+        name: 'Reanimator',
+        type: 'model',
+        categoryLinks: categories('Vehicle', 'Cult'),
+        profiles: [
+          named('reanimator-beam', 'Beam', beam),
+          named('reanimator-protocols', 'Reanimation Protocols', protocols),
+          named('reanimator-repair', 'Field Repair', repair),
+          named('reanimator-legion', 'Reanimator Legion', legion),
+        ],
+      },
+      { id: 'outsider', name: 'Outsider', type: 'model', categoryLinks: categories('Infantry') },
+    ],
+  })
+  const d3 = { dice: 1, sides: 3, bonus: 0 }
+  const recoveryOf = (
+    picks: { entryId: string; attachedTo?: number }[],
+    options: { inactivePicks?: number[]; sourcePicks?: boolean } = {},
+  ) =>
+    rosterCombatant(
+      recoveryBook,
+      null,
+      { catalogueId: 'cat', detachmentIds: [], picks, pickIndex: 0, inactivePicks: options.inactivePicks },
+      undefined,
+      { sourcePicks: options.sourcePicks },
+    )?.recovery
+  const led = [{ entryId: 'warriors' }, { entryId: 'engineer', attachedTo: 0 }, { entryId: 'reanimator' }]
+
+  it("offers the unit's own heals, its leader's, and a nearby unit's aura off, but no nearby unit's own heal", () =>
+    expect(recoveryOf(led)).toEqual({
+      rules: [
+        {
+          name: 'Reanimation Protocols',
+          source: 'Warriors',
+          scope: 'unit',
+          active: true,
+          recovery: [
+            {
+              heals: 'unit',
+              wounds: d3,
+              moment: { at: 'phase-end', phase: 'command', turn: 'own' },
+              reach: { to: 'own' },
+              activates: 'Reanimation Protocols',
+            },
+          ],
+        },
+        {
+          name: 'Repair',
+          source: 'Engineer',
+          scope: 'attached',
+          active: true,
+          recovery: [
+            {
+              heals: 'model',
+              wounds: d3,
+              moment: { at: 'phase-end', phase: 'movement', turn: 'own' },
+              reach: expect.objectContaining({ to: 'selected', withinInches: 6 }),
+              source: 'Engineer',
+            },
+          ],
+        },
+        {
+          name: 'Orb',
+          source: 'Engineer',
+          scope: 'attached',
+          active: true,
+          recovery: [
+            {
+              heals: 'unit',
+              wounds: { dice: 1, sides: 6, bonus: 0 },
+              moment: { at: 'phase-end', phase: 'any', turn: 'any' },
+              reach: { to: 'own' },
+              activates: 'Reanimation Protocols',
+              oncePerBattle: true,
+              source: 'Engineer',
+            },
+          ],
+        },
+        {
+          name: 'Beam',
+          source: 'Reanimator',
+          scope: 'nearby',
+          active: false,
+          recovery: [{ extra: 'Reanimation Protocols', wounds: d3, reach: expect.objectContaining({ to: 'aura', withinInches: 3 }) }],
+        },
+      ],
+      unread: [
+        { name: 'Their Number is Legion', source: 'Warriors' },
+        { name: 'Engineer Legion', source: 'Engineer' },
+      ],
+    }))
+
+  it('reads only its own rules once its leader and neighbours are gone', () =>
+    expect(recoveryOf(led, { inactivePicks: [1, 2] })?.rules.map(({ name, recovery }) => ({ name, source: recovery[0]!.source }))).toEqual([
+      { name: 'Reanimation Protocols', source: undefined },
+    ]))
+
+  it("offers no aura to a unit without the aura's keywords", () =>
+    expect(recoveryOf([{ entryId: 'outsider' }, { entryId: 'reanimator' }])).toEqual({ rules: [], unread: [] }))
+
+  it('counts a once-per-battle heal once for each member that brings it', () =>
+    expect(
+      recoveryOf([{ entryId: 'warriors' }, { entryId: 'engineer', attachedTo: 0 }, { entryId: 'lord', attachedTo: 0 }])
+        ?.rules.filter((rule) => rule.name === 'Orb')
+        .map((rule) => rule.recovery[0]!.source),
+    ).toEqual(['Engineer', 'Lord']))
+
+  it('applies an aura several units bring once, and a freeze keeps each copy marked with its unit and one key', () => {
+    const picks = [{ entryId: 'warriors' }, { entryId: 'reanimator' }, { entryId: 'reanimator' }]
+    expect(recoveryOf(picks)?.rules.map((rule) => rule.name)).toEqual(['Reanimation Protocols', 'Beam'])
+    const frozen = recoveryOf(picks, { sourcePicks: true })!.rules
+    expect(frozen.map(({ name, sourcePicks }) => ({ name, sourcePicks }))).toEqual([
+      { name: 'Reanimation Protocols', sourcePicks: undefined },
+      { name: 'Beam', sourcePicks: [1] },
+      { name: 'Beam', sourcePicks: [2] },
+    ])
+    expect(frozen[1]!.dedupeKey).toBe(frozen[2]!.dedupeKey)
+    expect(frozen[0]!.dedupeKey).not.toBe(frozen[1]!.dedupeKey)
+  })
 })
