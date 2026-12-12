@@ -81,6 +81,26 @@ describe('battle roster snapshot', () => {
     expect([markup.includes('Death Guard'), markup.includes('href="/factions')]).toEqual([true, false])
   })
 
+  it('names a retired army’s rules version from its freeze when the list stored none, as one fielded on plain book IDs', async () => {
+    const roster = {
+      name: 'Retired',
+      text: 'Plague Marines',
+      built: built({ catalogueId: FROZEN_RULES.faction.id }),
+      frozenRules: {
+        ...FROZEN_RULES,
+        faction: { ...FROZEN_RULES.faction, edition: { id: 'mfm-1-6', name: 'MFM 1.6', status: 'retired' as const } },
+      },
+    }
+    const routeTree = createRootRoute({ component: () => createElement(BattleRosterSnapshot, { roster }) })
+    const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) })
+    await router.load()
+    const markup = renderToStaticMarkup(
+      createElement(QueryClientProvider, { client: new QueryClient() }, createElement(RouterProvider, { router })),
+    )
+
+    expect(markup).toContain('aria-label="Rules version: MFM 1.6')
+  })
+
   it('shows a text-only roster without a faction loader', () => {
     const queryClient = new QueryClient()
     const markup = renderToStaticMarkup(
@@ -134,10 +154,10 @@ describe('which reading a fielded roster gets', () => {
     })
   })
 
-  it('reads an army whose rules version retired as text, since its catalogue is gone', () => {
+  it('reads an army whose rules version retired as the units it was fielded with, not its text', () => {
     const reading = rosterReading({ name: 'Retired', text: 'Plague Marines', built: built(), frozenRules: FROZEN_RULES })
 
-    expect(reading).toEqual({ kind: 'text' })
+    expect(reading).toMatchObject({ kind: 'roster', frozen: { units: [unit()], points: 110 } })
   })
 
   it('reads a list whose frozen units name no shelf as text', () => {
