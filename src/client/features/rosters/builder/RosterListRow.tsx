@@ -67,8 +67,8 @@ export function RosterListRow({
         ))}
         {ridesIn ? <span className="text-xs text-dim"> · in {ridesIn}</span> : null}
       </span>
-      <span className="readout pointer-events-none relative shrink-0 text-xs text-dim">{points}</span>
-      {/* Pulled into the row's padding so the taller button doesn't set its height and push the baseline-aligned text up. */}
+      <span className="readout pointer-events-none relative shrink-0 self-center text-xs text-dim">{points}</span>
+      {/* Pulled into the row's padding so the taller button doesn't set its height and push the text up; the points sit centred beside it, level with it on a wrapped row. */}
       {menu.length ? (
         <UnitActionMenu name={host.name} className="relative -my-1.5 shrink-0 self-center">
           <UnitMenuItems members={menu} />
