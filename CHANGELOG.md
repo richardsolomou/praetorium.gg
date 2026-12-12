@@ -1,5 +1,109 @@
 # praetorium
 
+## 0.324.18 (2026-12-11)
+
+### Patch Changes
+
+- 29fa77a: [rosters] Twenty-model Cadian Shock Troops imported with special weapons or a vox-caster now keep that wargear when they build from the current datasheet.
+
+## 0.324.17 (2026-12-11)
+
+### Patch Changes
+
+- 47fbb59: [rosters] An alert saved on a leader's granted ability that a led unit already has, such as Condemnatory Psalms on Seraphim led by a Canoness with Jump Pack, shows on that unit's own copy again, so you can change or remove it there.
+
+## 0.324.16 (2026-12-11)
+
+### Patch Changes
+
+- 0d65016: [rosters] Imported lists with a squad whose models all take one weapon choice, such as Boyz with two Nobs, now bring that squad in on the current datasheet like the rest of the list.
+
+## 0.324.15 (2026-12-11)
+
+### Patch Changes
+
+- 363afbf: [rosters] The roster editor's datasheet now shows the rules text of Transhuman Strategist and Combat Doctrines on Dark Angels and other chapter units.
+- a718f01: [reference] Datasheets now say when a Leader can join a unit that already has another Leader, as a Biologus Putrifier can with Plague Marines.
+
+## 0.324.14 (2026-12-11)
+
+### Patch Changes
+
+- 789bcfa: [rosters] A led unit's datasheet no longer shows a second chip for an ability its leader's rule grants when the unit already has that ability, such as Condemnatory Psalms on Seraphim led by a Canoness with Jump Pack.
+
+## 0.324.13 (2026-12-11)
+
+### Patch Changes
+
+- cd66d9e: [rosters] Abilities that a unit's or its leader's rules grant, such as Mortal Sorcery and Condemnatory Psalms on a led unit, show their rule text on datasheets.
+
+## 0.324.12 (2026-12-11)
+
+### Patch Changes
+
+- b38056f: [rosters] The Detachment filter on My rosters and player profiles now lists each detachment under its faction, as Discover does.
+
+## 0.324.11 (2026-12-11)
+
+### Patch Changes
+
+- 2d90358: [rosters] A unit's wargear ability that its datasheet prints twice, such as a Captain's Relic Shield, now shows once on the unit in the list builder and in its Tabletop Simulator roster file.
+
+## 0.324.10 (2026-12-11)
+
+### Patch Changes
+
+- 5d6af64: [app] Search now finds rules by what they say and lists them first, so searching a keyword such as Towering opens on Plunging Fire.
+
+## 0.324.9 (2026-12-11)
+
+### Patch Changes
+
+- 4eb5724: [rosters] Feel No Pain or Deadly Demise that wargear gives only some models in a unit, such as one Tri-lobe Vector's Gifted with Infection, now shows on the unit again, marked with how many of its models have it, and a Tabletop Simulator roster file starts such an ability's text with which models have it, as "Only on 1 of 3 models.".
+
+## 0.324.8 (2026-12-11)
+
+### Patch Changes
+
+- ae0e7df: [app] You can now support Praetorium with a one-off or monthly donation on Ko-fi, by card or PayPal, without a GitHub account.
+- cc62f3c: [rosters] Abilities a Detachment grants, such as Encircling Jaws, Roar of Mork and Lord of Deceit, show their rule text on datasheets.
+
+## 0.324.7 (2026-12-11)
+
+### Patch Changes
+
+- c63bac6: [rosters] An older saved list whose Crucible Reliquant Knight, Inspiring Devotee or Militant Commander takes Absolver of Sin now reads that specialism's Leader ability as Absolver of Sin, the unit's own rule naming the one unit it can join.
+
+## 0.324.6 (2026-12-11)
+
+### Patch Changes
+
+- 1db5f82: [rosters] Importing a list from the official app now keeps every piece of wargear on a unit that takes a Detachment upgrade, so a Vanguard Veteran's combat shield no longer comes in as a pistol.
+
+## 0.324.5 (2026-12-11)
+
+### Patch Changes
+
+- 53d2aca: [rosters] A Harpy printed with a twin stranglethorn or twin heavy venom cannon imports with that cannon, and exports name it as the current rules do.
+
+## 0.324.4 (2026-12-11)
+
+### Patch Changes
+
+- 709398d: [assistant] When an assistant saves a roster with a Warlord, Enhancement or wargear choice the unit doesn't offer, the save now fails and names the unit instead of quietly leaving the choice out.
+
+## 0.324.3 (2026-12-11)
+
+### Patch Changes
+
+- 46bb7d3: [battles] The help now says which parts of a battle on a retired rules version still show it as played and which use the current rules.
+
+## 0.324.2 (2026-12-11)
+
+### Patch Changes
+
+- a0ec839: [app] A unit's custom name and note now open from a button at the top of its pane, so its stats no longer move down while you build.
+
 ## 0.324.1 (2026-12-11)
 
 ### Patch Changes

@@ -21,6 +21,7 @@ import {
   openBuilder,
   add,
   arrangeByRole,
+  annotateUnit,
   attach,
 } from './builder.harness'
 
@@ -287,15 +288,7 @@ test("attached units are drawn together on their bodyguard's shelf by default", 
   await expect(battleline.locator('.readout')).toHaveText([`${total} pts`, '1'])
 
   await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Immortals', exact: true }).click()
-  await waitForRosterSave(
-    page,
-    () =>
-      page
-        .getByRole('region', { name: 'Custom name and note' })
-        .getByRole('textbox', { name: 'Custom name', exact: true })
-        .fill('Tomb Guard'),
-    'Tomb Guard',
-  )
+  await annotateUnit(page, 'Custom name', 'Tomb Guard')
   await expect(page.getByRole('region', { name: 'Tomb Guard' }).locator('[data-unit]')).toHaveCount(3)
 
   await toggleTogether(false)

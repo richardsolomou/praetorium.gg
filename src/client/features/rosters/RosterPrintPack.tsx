@@ -586,7 +586,7 @@ function appendixRules(
         } else if (record) add(ability.name, recordKey(book, record), { record })
         else {
           // A granted chip reads the record its grant links, as Cursed Legion's Strategic Commander.
-          const vsDataId = ability.vsDataId ?? ability.grantRecord
+          const vsDataId = ability.vsDataId ?? ability.grantRecord ?? ability.grantStatedIn
           if (vsDataId) add(ability.name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
         }
       }

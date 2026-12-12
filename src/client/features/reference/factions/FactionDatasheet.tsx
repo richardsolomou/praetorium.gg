@@ -463,7 +463,7 @@ export function Relationships({
   sheet,
   abilityIds = noAnchorIds,
 }: {
-  sheet: Pick<Datasheet, 'attachments' | 'leaders' | 'supporters'>
+  sheet: Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
   abilityIds?: readonly string[]
 }) {
   const hidden = useHiddenDatasheetSources()
@@ -474,7 +474,7 @@ export function Relationships({
       <ReferenceAnchors prefix="ability" ids={abilityIds} />
       <SectionHeading title="Attachments" />
       <div className="grid gap-y-4 md:grid-cols-2 md:gap-x-6">
-        {groups.map(({ title, relationships }) => (
+        {groups.map(({ title, relationships, notes }) => (
           <div key={title}>
             <h3 className="eyebrow mb-2">{title}</h3>
             <div className="flex flex-wrap gap-1">
@@ -495,6 +495,11 @@ export function Relationships({
                 ),
               )}
             </div>
+            {notes?.map((note) => (
+              <p key={note} className="mt-2 text-sm text-dim">
+                {note}
+              </p>
+            ))}
           </div>
         ))}
       </div>

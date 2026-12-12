@@ -75,6 +75,7 @@ import {
   bearerSaveLines,
   deadOverrides,
   deadRulings,
+  type SettledDifference,
   optionGrantsAgree,
   parityListing,
   bearerLineReached,
@@ -259,7 +260,11 @@ const reviewed = (details: Readonly<Record<string, readonly string[]>>) => ({
  */
 const RULED: {
   check: string
-  units: RegExp | ReadonlySet<string>
+  /**
+   * Any datasheet, or the datasheets named one by one: a Set of VS Data unit IDs and names, a name standing for each
+   * book's datasheet of it, so the unused-ruling guard (`deadRulings`) reports each that no longer differs.
+   */
+  units: 'any' | ReadonlySet<string>
   /**
    * The detail each difference states, or a test of it and the VS Data unit ID it is of where a pattern can't say it, as
    * one keyword added and nothing else, or the exact damage reviewed for each unit (`reviewed`).
@@ -290,221 +295,277 @@ const RULED: {
   },
   {
     check: 'warlord',
-    units: /^(Company Heroes|Rein and Raus|Ravenwing Command Squad)$/,
+    units: new Set(['Rein and Raus', 'Ravenwing Command Squad']),
     detail: /VS Data offers it/,
     why: 'neither the app nor the Legends sheet bars it from the Warlord role',
   },
   {
     check: 'warlord',
-    units: /.*/,
+    units: 'any',
     detail: /BSData offers it, VS Data withholds it/,
     why: 'the core Select Warlord step takes a unit of the army faction, and the app flags Harlequins and ties the Ynnari to Yvraine or the Yncarne',
   },
   {
     check: 'enhancements',
-    units: /.*/,
+    units: 'any',
     detail:
       /^(Gladius Task Force: only BSData standardoftheemperorascendant|Shadow Legion: only BSData [a-z, ]+|Pactbound Zealots: (only BSData talismanofburningblood )?only VS Data eyeoftzeentch|Cabal of Chaos: only BSData [a-z, ]+|[A-Za-z ’'-]+: only VS Data (murderforgedentity|furiousassault|leonineferocity, lightningdescent|reconstar|deepeningmadness|immovableconquerors|gunneryhonours, redoubtablemachinespirit|artificersarcophagus, venerablechampion))$/,
     why: 'VS Data follows the app: the Standard needs ANCIENT, Shadow Legion admits no Daemon Prince, Pactbound psykers bear no Khorne mark, Cabal of Chaos follows the allegiance taken, and these Detachment upgrades take non-Characters',
   },
   {
     check: 'wargear counts',
-    units: /^Seraphim Squad$/,
+    units: new Set(['Seraphim Squad']),
     detail: /^(ministorum-hand-flamer|inferno-pistol):/,
     why: 'the app (build 995) gives Seraphim 8 hand flamers or inferno pistols at 10 models',
   },
   {
     check: 'wargear',
-    units: /^Wulfen$/,
+    units: new Set(['Wulfen']),
     detail: /^only VS Data offers death-totem$/,
     why: 'the card gives Wulfen a death totem',
   },
   {
     check: 'wargear',
-    units: /^Scourges with (Heavy Weapons|Shardcarbines)$/,
+    units: new Set(['Scourges with Heavy Weapons', 'Scourges with Shardcarbines']),
     detail:
       /^only (VS Data offers (power-weapon|splinter-pistol|blast-pistol)|BSData offers 1-(blast|splinter)-pistol-and-1-power-weapon)$/,
     why: 'the card gives the Scourges’ Solarite their pistol and power weapon apart',
   },
   {
     check: 'wargear',
-    units: /^Wulfen with Storm Shields$/,
+    units: new Set(['Wulfen with Storm Shields']),
     detail: /^only (BSData offers storm-shield|VS Data offers death-totem)$/,
     why: 'the card gives these Wulfen a death totem and no shield wargear: their 4+ invulnerable save is on the datasheet',
   },
   {
     check: 'wargear',
-    units: /^adepta-sororitas\.canoness$/,
+    units: new Set(['adepta-sororitas.canoness']),
     detail: /^only VS Data offers rod-of-office$/,
     why: 'the app (build 995) lets a Canoness with a plasma pistol and a power weapon take a Rod of Office, which BSData does not offer',
   },
   {
     check: 'wargear',
-    units: /^black-templars\.emperors-champion$/,
+    units: new Set(['black-templars.emperors-champion']),
     detail:
       /^only BSData offers (master-of-arms|epitome-of-piety|instrument-of-the-emperor|adaptable-executioner|inspirational-fighter|front-line-crusader)$/,
     why: 'no app build prints the Anointed Emperor’s Champion’s vows: the card gives a black sword and bolt pistol',
   },
   {
     check: 'keywords',
-    units: /^black-templars\.emperors-champion$/,
+    units: new Set(['black-templars.emperors-champion']),
     detail: /.*/,
     why: 'the Emperor’s Champion’s own BSData entry prints VS Data’s keywords; only its Anointed copy differs',
   },
   {
     check: 'datasheet',
-    units: /^(necrons\.ophydian-destroyers|necrons\.skorpekh-destroyers|space-wolves\.wulfen-with-storm-shields)$/,
+    units: new Set(['necrons.ophydian-destroyers', 'necrons.skorpekh-destroyers', 'space-wolves.wulfen-with-storm-shields']),
     detail: /^characteristics or abilities differ with the default loadout$/,
     why: 'Slice 1’s optional wargear ruling: the Plasmacyte and the Death Totem come only with the choice that takes them, so a pick without it holds neither’s ability',
   },
   {
     check: 'wargear',
-    units: /^aeldari\.phantom-titan$/,
+    units: new Set(['aeldari.phantom-titan']),
     detail: /^only BSData offers 1-phantom-pulsar$/,
     why: 'the app (build 995) gives the pulsar as a bundle with a wraith glaive, the same loadout BSData shapes otherwise',
   },
   {
     check: 'wargear',
-    units: /^aeldari\.troupe$/,
+    units: new Set(['aeldari.troupe']),
     detail: /^only VS Data offers flip-belt$/,
     why: 'every Troupe model carries a flip belt, as the card prints',
   },
   {
     check: 'enhancements',
-    units: /^astra-militarum\.ratlings$/,
+    units: new Set(['astra-militarum.ratlings']),
     detail: /^Abhuman Auxiliaries: only BSData sharpeyeslightfingers only VS Data sharpeyes$/,
     why: 'the app (build 995) names the Enhancement Sharp Eyes',
   },
   {
     check: 'wargear counts',
-    units: /^genestealer-cults\.atalan-jackals$/,
+    units: new Set(['genestealer-cults.atalan-jackals']),
     detail: /^(mining-laser|atalan-incinerator):/,
     why: 'any number of Wolfquads may swap their heavy stubber, as the card prints',
   },
   {
     check: 'wargear',
-    units: /^tau-empire\.pathfinder-team$/,
+    units: new Set(['tau-empire.pathfinder-team']),
     detail: /^only (BSData offers drone-burst-cannon|VS Data offers recon-drone)$/,
     why: 'the card offers a recon drone, which equips the bearer with its drone burst cannon; BSData lists the cannon on its own',
   },
   {
     check: 'wargear',
-    units: /^necrons\.triarch-praetorians$/,
+    units: new Set(['necrons.triarch-praetorians']),
     detail: /^only (BSData offers particle-caster-and-voidblade|VS Data offers (particle-caster|voidblade))$/,
     why: 'the app (build 995) takes the particle caster and voidblade together for the squad, the same legality BSData shapes as one bundle',
   },
   {
     check: 'sizes',
-    units: /^tau-empire\.tidewall-shieldline$/,
+    units: new Set(['tau-empire.tidewall-shieldline']),
     detail: /^BSData 1, VS Data 1\/2$/,
     why: 'the app (build 995) fields the defence platform as a second model',
   },
   {
     check: 'wargear',
-    units: /^tau-empire\.tidewall-shieldline$/,
+    units: new Set(['tau-empire.tidewall-shieldline']),
     detail: /^only BSData offers tidewall-defence-platform$/,
     why: 'the app (build 995) fields the defence platform as a model, not wargear',
   },
   {
     check: 'datasheet',
-    units: /^tau-empire\.tidewall-shieldline$/,
+    units: new Set(['tau-empire.tidewall-shieldline']),
     detail: /^characteristics or abilities differ with the default loadout$/,
     why: 'the card (build 995) prints Tidewall Defence Platform as a datasheet ability the Shieldline always has, which the catalogue prints only on its optional platform, so its default build has none',
   },
   {
     check: 'enhancements',
-    units: /^deathwatch\.watch-master$/,
+    units: new Set(['deathwatch.watch-master']),
     detail: /^Deathwatch Support has no BSData Detachment$/,
     why: 'Deathwatch Support is a Space Marines chapter Detachment in the app (build 995), which BSData has no copy of',
   },
   {
     check: 'sizes',
-    units:
-      /^(Chaos Spawn|Canis Rex|Webway Gate|Wall of Martyrs Defence Line|Accursed Cultists|Shadow Spectres|Neurogaunts|Beast Snagga Boyz|Squighog Boyz)$/,
+    units: new Set([
+      'thousand-sons.chaos-spawn',
+      'Canis Rex',
+      'Webway Gate',
+      'Wall of Martyrs Defence Line',
+      'Shadow Spectres',
+      'Neurogaunts',
+    ]),
     detail: /.*/,
     why: 'VS Data takes the unit composition the app or the PDF prints',
   },
   {
     check: 'wargear',
-    units:
-      /^(Captain in Gravis Armour|Azrael|Commissar Graves|Hemlock Wraithfighter|Hornet|Karandras|Death Jester|Shadowseer|Solitaire|Troupe Master|Macharius Omega|Commander Shadowsun|Soul Grinder|Canis Rex|The Twin Lance|Daemonifuge|Lady Malys|Goliath Truck|Hybrid Metamorphs|Tesseract Vault|Dimachaeron)$/,
+    units: new Set([
+      'Azrael',
+      'Commissar Graves',
+      'Hemlock Wraithfighter',
+      'Hornet',
+      'Karandras',
+      'Death Jester',
+      'Shadowseer',
+      'Solitaire',
+      'Troupe Master',
+      'Macharius Omega',
+      'Commander Shadowsun',
+      'Soul Grinder',
+      'Canis Rex',
+      'The Twin Lance',
+      'Lady Malys',
+      'Tesseract Vault',
+    ]),
     detail: /.*/,
     why: 'the app prints this wargear one-sided, or spells it as VS Data does',
   },
   {
     check: 'allegiance',
-    units: /^Soul Grinder$/,
+    units: new Set(['Soul Grinder']),
     detail: /.*/,
     why: 'the app prints one Soul Grinder datasheet per god, each with its own allegiance',
   },
   {
     check: 'simulator',
-    units:
-      /^(aeldari\.falcon|space-marines\.relic-razorback|tau-empire\.crisis-fireknife-battlesuits|tau-empire\.crisis-starscythe-battlesuits|tau-empire\.kroot-war-shaper|tau-empire\.kroot-lone-spear|imperial-knights\.canis-rex|thousand-sons\.chaos-spawn|necrons\.canoptek-tomb-crawlers|world-eaters\.chaos-rhino|chaos-space-marines\.havocs|death-guard\.helbrute|(chaos-)?titan-legions\.(chaos-)?(warhound|reaver|warlord|warbringer-nemesis)-titan|space-marines\.victrix-honour-guard|imperial-knights\.armiger-moirax|chaos-knights\.war-dog-moirax|tau-empire\.taunar-supremacy-armour|adepta-sororitas\.sisters-novitiate-squad|aeldari\.dire-avengers)$/,
+    units: new Set([
+      'aeldari.falcon',
+      'space-marines.relic-razorback',
+      'tau-empire.crisis-fireknife-battlesuits',
+      'tau-empire.crisis-starscythe-battlesuits',
+      'tau-empire.kroot-war-shaper',
+      'tau-empire.kroot-lone-spear',
+      'imperial-knights.canis-rex',
+      'thousand-sons.chaos-spawn',
+      'necrons.canoptek-tomb-crawlers',
+      'world-eaters.chaos-rhino',
+      'chaos-space-marines.havocs',
+      'death-guard.helbrute',
+      'titan-legions.warhound-titan',
+      'titan-legions.reaver-titan',
+      'titan-legions.warlord-titan',
+      'titan-legions.warbringer-nemesis-titan',
+      'chaos-titan-legions.chaos-warhound-titan',
+      'chaos-titan-legions.chaos-reaver-titan',
+      'chaos-titan-legions.chaos-warlord-titan',
+      'chaos-titan-legions.chaos-warbringer-nemesis-titan',
+      'space-marines.victrix-honour-guard',
+      'imperial-knights.armiger-moirax',
+      'chaos-knights.war-dog-moirax',
+      'tau-empire.taunar-supremacy-armour',
+      'aeldari.dire-avengers',
+    ]),
     // A weapon scoring nothing is the simulator missing its profile, not a loadout, so that stays a difference.
     detail: /^(?!.*\bnone\b)/,
     why: 'VS Data starts these on the default loadout the app (build 995) prints, and fires both of a Tomb Crawler’s twin gauss reapers, so their damage differs from BSData’s',
   },
   {
     check: 'simulator',
-    units: /^(space-marines\.captain-titus|astra-militarum\.militarum-tempestus-command-squad)$/,
+    units: new Set(['space-marines.captain-titus', 'astra-militarum.militarum-tempestus-command-squad']),
     detail: /^(?!.*\bnone\b)/,
     why: 'BSData bakes an ability that applies only when chosen or toggled into the weapon profile; VS Data keeps it a simulator rule, off until the player turns it on',
   },
   {
     check: 'simulator',
-    units: /^imperial-agents\.subductor-squad$/,
+    units: new Set(['imperial-agents.subductor-squad']),
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the Cyber-mastiff attacks with its mechanical bite, a profile BSData’s carrier names but its sheet never prints',
   },
   {
     check: 'simulator',
-    units: /^imperial-agents\.exaction-squad$/,
+    units: new Set(['imperial-agents.exaction-squad']),
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the Cyber-mastiff attacks with its mechanical bite, a profile BSData’s carrier names but its sheet never prints',
   },
   {
     check: 'simulator',
-    units: /^imperial-agents\.vigilant-squad$/,
+    units: new Set(['imperial-agents.vigilant-squad']),
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the Cyber-mastiff attacks with its mechanical bite, a profile BSData’s carrier names but its sheet never prints',
   },
   {
     check: 'simulator',
-    units: /^adepta-sororitas\.saint-celestine$/,
+    units: new Set(['adepta-sororitas.saint-celestine']),
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the Geminae Superia attack with their bolt pistols and power weapons, profiles BSData’s carrier names but its sheet never prints',
   },
   {
     check: 'simulator',
-    units: /^chaos-space-marines\.dark-commune$/,
+    units: new Set(['chaos-space-marines.dark-commune']),
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the Mindwitch attacks with her close combat weapon, a profile BSData’s carrier names but its sheet never prints',
   },
   {
     check: 'simulator',
-    units: /^leagues-of-votann\.brokhyr-iron-master$/,
+    units: new Set(['leagues-of-votann.brokhyr-iron-master']),
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the Ironkin Assistant attacks with its close combat weapon, a profile BSData’s carrier names but its sheet never prints',
   },
   {
     check: 'simulator',
-    units: /^tau-empire\.the-twin-lance$/,
+    units: new Set(['tau-empire.the-twin-lance']),
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: each suit’s MV15 Gun Drone fires its twin pulse blaster, a profile BSData’s carrier names but its sheet never prints',
   },
   {
     check: 'simulator',
-    units:
-      /^(adepta-sororitas\.paragon-warsuits|aeldari\.shining-spears|(chaos-daemons|death-guard)\.plague-drones|leagues-of-votann\.einhyr-hearthguard)$/,
+    units: new Set([
+      'adepta-sororitas.paragon-warsuits',
+      'aeldari.shining-spears',
+      'chaos-daemons.plague-drones',
+      'death-guard.plague-drones',
+      'leagues-of-votann.einhyr-hearthguard',
+    ]),
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the same weapons, grouped by model on one side and merged on the other, which the simulator rounds apart',
   },
   {
     check: 'simulator',
-    units: /^(deathwatch\.deathwatch-terminator-squad|space-wolves\.wolf-scouts)$/,
-    detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
+    ...reviewed({
+      'space-wolves.wolf-scouts': [
+        'BSData ranged 7.08, melee 6.95, VS Data ranged 3.70, melee 3.67 against Intercessors',
+        'BSData ranged 2.96, melee 1.61, VS Data ranged 1.48, melee 0.84 against a Land Raider',
+      ],
+    }),
+    why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, six Wolf Scouts where BSData fields twelve',
   },
   {
     check: 'datasheet',
@@ -985,8 +1046,8 @@ const HELD_BACK = new Map<string, string>()
 const RULED_SUFFIX = ' (ruled for VS Data)'
 
 const differences = new Map<string, Map<string, string[]>>()
-/** The units whose differences each ruling matched, by its place in `RULED`. */
-const ruledUnits = new Map<number, Set<string>>()
+/** Each difference a ruling settled, with every ruling it matched, for `deadRulings`. */
+const settled: SettledDifference[] = []
 /** What kept each simulator override (`SIMULATED_AS`) the comparison reached from fielding its VS build, by VS Data unit ID. */
 const overrideFaults = new Map<string, string[]>()
 /** Each check's differences, by VS Data unit ID; one a ruling settles is filed apart. */
@@ -994,14 +1055,14 @@ const differ = (check: string, unit: string, detail: string, delta?: readonly st
   const name = definitions.get('unit', unit)?.name ?? unit
   const rulings = RULED.flatMap((row, at) =>
     row.check === check &&
-    (row.units instanceof RegExp ? row.units.test(name) || row.units.test(unit) : row.units.has(unit)) &&
+    (row.units === 'any' || row.units.has(unit) || row.units.has(name)) &&
     (row.detail instanceof RegExp ? row.detail.test(detail) : row.detail(detail, unit)) &&
     (!row.delta || Boolean(delta?.length && delta.every((item) => row.delta!.test(item))))
       ? [at]
       : [],
   )
-  for (const at of rulings) ruledUnits.set(at, (ruledUnits.get(at) ?? new Set()).add(unit))
   const ruled = rulings.length > 0
+  if (ruled) settled.push({ unit, rulings })
   const filed = ruled ? `${check}${RULED_SUFFIX}` : check
   const byUnit = differences.get(filed) ?? new Map<string, string[]>()
   differences.set(filed, byUnit)
@@ -1444,7 +1505,8 @@ const targets = [
 ]
 
 let units = 0
-const compared = new Set<string>()
+/** The name of each datasheet compared, by VS Data unit ID. */
+const compared = new Map<string, string>()
 for (const { catalogueId, entryId, unitId } of listing.values()) {
   {
     const faction = { id: catalogueId }
@@ -1459,7 +1521,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       continue
     }
     units++
-    compared.add(unitId)
+    compared.set(unitId, definitions.get('unit', unitId)!.name)
 
     count('sizes')
     const bsAdmits = plain.size.options ?? Array.from({ length: plain.size.max - plain.size.min + 1 }, (_, at) => plain.size.min + at)
@@ -2118,7 +2180,7 @@ for (const [check, byUnit] of differences) {
 if (values.json) {
   const result: ChoiceParityResult = {
     edition: version.edition.id,
-    units: [...compared].toSorted().map((unit) => ({
+    units: [...compared.keys()].toSorted().map((unit) => ({
       unit,
       // Only the VS Data issue holding it back, as the rest paraphrases the card.
       held: HELD_BACK.get(unit)?.split(':')[0],
@@ -2147,7 +2209,7 @@ if (values.json) {
 // rules version's are settled against its app build, so writing it refuses to trust one that no longer settles anything.
 const dead = only
   ? deadOverrides(overrideFaults.keys(), overrideFaults)
-  : [...deadRulings(RULED, ruledUnits), ...deadOverrides(SIMULATED_AS.keys(), overrideFaults)]
+  : [...deadRulings(RULED, settled, compared), ...deadOverrides(SIMULATED_AS.keys(), overrideFaults)]
 for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
 if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 
@@ -2157,7 +2219,7 @@ if (values.write && version.base && dead.length) throw new Error(`${dead.length}
 if (values.write) {
   const offered = (unit: string) =>
     (matchedPlay.has(unit) && !definitions.get('unit', unit)!.data.legends) || offeredOutsideMatchedPlay.has(unit) || savedOnly.has(unit)
-  const native = [...compared].filter((unit) => !differing.has(unit) && offered(unit) && !HELD_BACK.has(unit)).toSorted()
+  const native = [...compared.keys()].filter((unit) => !differing.has(unit) && offered(unit) && !HELD_BACK.has(unit)).toSorted()
   for (const [unit, why] of HELD_BACK) console.log(`held back ${unit}: ${why}`)
   const written = JSON.parse(fs.readFileSync(NATIVE_FILE, 'utf8')) as Record<string, string[]>
   written[version.edition.id] = native

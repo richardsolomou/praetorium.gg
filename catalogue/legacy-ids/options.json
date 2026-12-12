@@ -26720,6 +26720,41 @@
         "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/4526-6733-6376-9282/7b3a-d2ff-caa-5e40|9142-cd28-1254-6c47": {
           "options": {}
         },
+        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/8a51-d199-31e8-322e/f8a4-299a-ae8c-91d2|103a-aceb-392d-b414": {
+          "options": {
+            "astra-militarum.cadian-shock-troops.shock-trooper-lasgun": {
+              "astra-militarum.cadian-shock-troops.plasma-gun": 1
+            }
+          }
+        },
+        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/8a51-d199-31e8-322e/f8a4-299a-ae8c-91d2|318a-8c8c-8556-6972": {
+          "options": {
+            "astra-militarum.cadian-shock-troops.shock-trooper-lasgun": {
+              "astra-militarum.cadian-shock-troops.meltagun": 1
+            }
+          }
+        },
+        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/8a51-d199-31e8-322e/f8a4-299a-ae8c-91d2|3d59-b7ef-3885-7cce": {
+          "options": {
+            "astra-militarum.cadian-shock-troops.shock-trooper-lasgun": {
+              "astra-militarum.cadian-shock-troops.grenade-launcher": 1
+            }
+          }
+        },
+        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/8a51-d199-31e8-322e/f8a4-299a-ae8c-91d2|decb-e366-9b9f-b0be": {
+          "options": {
+            "astra-militarum.cadian-shock-troops.shock-trooper-lasgun": {
+              "astra-militarum.cadian-shock-troops.flamer": 1
+            }
+          }
+        },
+        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/8a51-d199-31e8-322e|8aae-887-67b9-9cd2": {
+          "options": {
+            "astra-militarum.cadian-shock-troops.shock-trooper-loadout": {
+              "astra-militarum.cadian-shock-troops.vox-caster": 1
+            }
+          }
+        },
         "a248-ec80-fb12-ee06|3477-98aa-ca79-414": {
           "options": {}
         },
@@ -26730,12 +26765,7 @@
       "unit": "astra-militarum.cadian-shock-troops",
       "unmatched": [
         "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/4526-6733-6376-9282/7b3a-d2ff-caa-5e40|2852-d7b-e0f1-e596",
-        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/4526-6733-6376-9282/7b3a-d2ff-caa-5e40|420-1e93-b8c8-47a0",
-        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/8a51-d199-31e8-322e/f8a4-299a-ae8c-91d2|103a-aceb-392d-b414",
-        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/8a51-d199-31e8-322e/f8a4-299a-ae8c-91d2|318a-8c8c-8556-6972",
-        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/8a51-d199-31e8-322e/f8a4-299a-ae8c-91d2|3d59-b7ef-3885-7cce",
-        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/8a51-d199-31e8-322e/f8a4-299a-ae8c-91d2|decb-e366-9b9f-b0be",
-        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/8a51-d199-31e8-322e|8aae-887-67b9-9cd2"
+        "a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/4526-6733-6376-9282/7b3a-d2ff-caa-5e40|420-1e93-b8c8-47a0"
       ]
     },
     "7c8c-7a4-9827-8ada": {
@@ -39141,6 +39171,7 @@
         "89e4-6018-5660-fe73/37e7-aeb-4798-51cc/c74e-c06c-e18-7753|1496-58ed-58de-e85f": {
           "options": {
             "space-marines.bike-squad.space-marine-bikers-bolt-pistol-2": {
+              "space-marines.bike-squad.flamer": -1,
               "space-marines.bike-squad.grav-gun": 1
             }
           }
@@ -39148,6 +39179,7 @@
         "89e4-6018-5660-fe73/37e7-aeb-4798-51cc/c74e-c06c-e18-7753|855d-58f5-1ed1-76ff": {
           "options": {
             "space-marines.bike-squad.space-marine-bikers-bolt-pistol-2": {
+              "space-marines.bike-squad.flamer": -1,
               "space-marines.bike-squad.plasma-gun": 1
             }
           }
@@ -39155,20 +39187,18 @@
         "89e4-6018-5660-fe73/37e7-aeb-4798-51cc/c74e-c06c-e18-7753|b616-79e4-5c40-6dc7": {
           "options": {
             "space-marines.bike-squad.space-marine-bikers-bolt-pistol-2": {
+              "space-marines.bike-squad.flamer": -1,
               "space-marines.bike-squad.plasma-pistol": 1
             }
           }
         },
         "89e4-6018-5660-fe73/37e7-aeb-4798-51cc/c74e-c06c-e18-7753|bf76-42b6-7d-76be": {
-          "options": {
-            "space-marines.bike-squad.space-marine-bikers-bolt-pistol-2": {
-              "space-marines.bike-squad.flamer": 1
-            }
-          }
+          "options": {}
         },
         "89e4-6018-5660-fe73/37e7-aeb-4798-51cc/c74e-c06c-e18-7753|f535-2a9e-4697-333e": {
           "options": {
             "space-marines.bike-squad.space-marine-bikers-bolt-pistol-2": {
+              "space-marines.bike-squad.flamer": -1,
               "space-marines.bike-squad.meltagun": 1
             }
           }

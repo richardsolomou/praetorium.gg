@@ -112,18 +112,29 @@ export function referenceAbilities<T extends Ability>(abilities: readonly T[], a
 export const separateTransport = ({ transport, abilities }: { transport: string | null; abilities: readonly Pick<Ability, 'name'>[] }) =>
   abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT') ? null : transport
 
-type AttachmentSheet = Pick<Datasheet, 'attachments' | 'leaders' | 'supporters'>
+type AttachmentSheet = Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
+
+const orList = (items: readonly string[]) => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(items)
+
+/** The Leader rule's note that a unit joins these bodyguards even with one other Leader attached, never two of itself. */
+export const leadsBesideNotes = (sheet: Pick<Datasheet, 'leadsBeside'>) =>
+  (sheet.leadsBeside ?? []).map(({ hosts, beside }) =>
+    beside?.length
+      ? `Can join ${orList(hosts)} even if one other Leader is attached, if that Leader is ${orList(beside)}.`
+      : `Can join ${orList(hosts)} even if one other Leader is attached, but not two of the same Leader.`,
+  )
 
 export function attachmentGroups(sheet: AttachmentSheet, hiddenSources?: ReadonlySet<DatasheetSource>) {
-  const groups = [
-    { title: 'Can lead', relationships: sheet.attachments.filter((entry) => entry.kind === 'leader') },
+  const groups: { title: string; relationships: Datasheet['attachments']; notes?: string[] }[] = [
+    { title: 'Can lead', relationships: sheet.attachments.filter((entry) => entry.kind === 'leader'), notes: leadsBesideNotes(sheet) },
     { title: 'Can support', relationships: sheet.attachments.filter((entry) => entry.kind === 'support') },
     { title: 'Can be led by', relationships: sheet.leaders },
     { title: 'Can be supported by', relationships: sheet.supporters },
   ]
   return groups
-    .map(({ title, relationships }) => ({
+    .map(({ title, relationships, notes }) => ({
       title,
+      ...(notes?.length ? { notes } : {}),
       relationships: hiddenSources
         ? relationships.filter((relationship) => showsOptionalDatasheet(relationship, hiddenSources))
         : relationships,

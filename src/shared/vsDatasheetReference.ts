@@ -77,6 +77,11 @@ function vsDatasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, e
     conditional: uniqueBy(read.conditional.flatMap((entry) => entry.units).flatMap(named), normalizedName),
     // Hosts ruled out from the datasheet, which the catalogue's reading never adds back however its text spells them.
     refused: new Set(read.refused.flatMap(named).map(looseName)),
+    besideAnother: read.besideAnother.map((entry) => ({
+      targets: uniqueBy(entry.units.flatMap(named), normalizedName),
+      ...(entry.besideUnits.length ? { besideNames: uniqueBy(entry.besideUnits.flatMap(named), normalizedName) } : {}),
+      ...(entry.besideKeywords?.length ? { besideKeywords: entry.besideKeywords } : {}),
+    })),
   }
 }
 
@@ -126,5 +131,10 @@ export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: stri
       )
     : []
   const targets = uniqueBy([...kept, ...read.plain, ...read.conditional], normalizedName)
-  return { kind: read.kind, targets, ...(own?.swap ? { swap: own.swap } : {}) } satisfies Attachment
+  return {
+    kind: read.kind,
+    targets,
+    ...(own?.swap ? { swap: own.swap } : {}),
+    ...(read.besideAnother.length ? { besideAnother: read.besideAnother } : {}),
+  } satisfies Attachment
 }

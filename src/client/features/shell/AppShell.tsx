@@ -42,6 +42,7 @@ import { NativeAppNavigation } from './NativeAppNavigation'
 import { openFeedback, openReplies, SupportIdentity, unreadReplies, useSupportTickets } from '../feedback/support'
 import { meQuery } from '../../queries'
 import { countLabel } from '../../text'
+import { KOFI } from '../../projectLinks'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { meKey } from '../../queries/queryKeys'
 import { COMMUNITY_LINKS, COMMUNITY_PAGES, FRIENDS_PAGE } from './CommunityLinks'
@@ -332,32 +333,35 @@ const VISITOR_LINKS = [
  */
 function SiteFooter() {
   return (
-    <footer
-      data-web-app-footer
-      className="flex flex-col items-center gap-1.5 border-t border-edge px-4 py-4 text-center text-xs text-faint min-[1000px]:flex-row min-[1000px]:justify-between"
-    >
-      <p>Praetorium is an unofficial product, and is not in any way affiliated with or endorsed by Games Workshop.</p>
-      <p className="flex flex-wrap justify-center gap-x-3 *:inline-flex *:min-h-6 *:items-center">
-        <Link to="/apps" data-listed-in-more className="transition-colors hover:text-bone">
-          Apps
-        </Link>
-        <Link to="/support" data-listed-in-more className="transition-colors hover:text-bone">
-          Support
-        </Link>
-        <Link to="/privacy" className="transition-colors hover:text-bone">
-          Privacy
-        </Link>
-        <Link to="/terms" className="transition-colors hover:text-bone">
-          Terms
-        </Link>
-        <Link to="/sources" className="transition-colors hover:text-bone">
-          Sources
-        </Link>
-        <Link to="/data-updates" data-listed-in-more className="transition-colors hover:text-bone">
-          Data updates
-        </Link>
-        <WhatsNewLink />
-      </p>
+    <footer data-web-app-footer className="@container border-t border-edge px-4 py-4 text-xs text-faint">
+      {/*
+       * One row only while the disclaimer and the links both fit on a line; 60rem is their combined width. Narrower, the
+       * links go first and the disclaimer under them, so neither wraps beside the other.
+       */}
+      <div className="flex flex-col-reverse items-center gap-1.5 text-center @min-[60rem]:flex-row @min-[60rem]:justify-between @min-[60rem]:gap-6 @min-[60rem]:text-left">
+        <p>Praetorium is an unofficial product, and is not in any way affiliated with or endorsed by Games Workshop.</p>
+        <p className="flex flex-wrap justify-center gap-x-3 *:inline-flex *:min-h-6 *:items-center">
+          <Link to="/apps" data-listed-in-more className="transition-colors hover:text-bone">
+            Apps
+          </Link>
+          <Link to="/support" data-listed-in-more className="transition-colors hover:text-bone">
+            Support
+          </Link>
+          <Link to="/privacy" className="transition-colors hover:text-bone">
+            Privacy
+          </Link>
+          <Link to="/terms" className="transition-colors hover:text-bone">
+            Terms
+          </Link>
+          <Link to="/sources" className="transition-colors hover:text-bone">
+            Sources
+          </Link>
+          <a href={KOFI} rel="noreferrer noopener" target="_blank" className="transition-colors hover:text-bone">
+            Donate
+          </a>
+          <WhatsNewLink />
+        </p>
+      </div>
     </footer>
   )
 }

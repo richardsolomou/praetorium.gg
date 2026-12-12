@@ -36,6 +36,8 @@ The first eligible unit you add becomes your Warlord. To move it, press **Warlor
 
 ## Names and notes
 
+Press the **Custom name and note** button at the top of the unit's pane while building.
+
 **Custom name** renames the unit, up to 40 characters, so you can tell two copies apart. Anyone who can read the roster sees it, including your opponent in a battle and the text export.
 
 The **Note** box holds up to 500 characters that only you can see. Exports and other readers never get it.
