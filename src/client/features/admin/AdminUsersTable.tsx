@@ -47,7 +47,7 @@ const features = tableFeatures({
 type AdminColumnMeta = { label: string; numeric?: true }
 
 /** A row's end cells inside the table's `phone-bleed`: widened by the gutter, so their text and sort buttons stay put. */
-const BLED_ENDS = 'max-sm:first:pl-[calc(--spacing(2)+var(--bleed))] max-sm:last:pr-[calc(--spacing(2)+var(--bleed))]'
+const BLED_ENDS = 'max-sm:first:pl-[calc(--spacing(2)+var(--phone-bleed))] max-sm:last:pr-[calc(--spacing(2)+var(--phone-bleed))]'
 const columns: (ColumnDef<typeof features, AdminUser> & { meta: AdminColumnMeta })[] = [
   {
     id: 'name',

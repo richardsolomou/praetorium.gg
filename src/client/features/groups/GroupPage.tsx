@@ -890,7 +890,7 @@ function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string 
             <li
               key={member.userId}
               data-person={member.name}
-              className="flex min-h-12 min-w-0 items-center gap-2 py-1.5 pr-[max(--spacing(1),var(--bleed,0px))] pl-[max(--spacing(2),var(--bleed,0px))]"
+              className="flex min-h-12 min-w-0 items-center gap-2 py-1.5 pr-[max(--spacing(1),var(--phone-bleed,0px))] pl-[max(--spacing(2),var(--phone-bleed,0px))]"
             >
               <Link to="/users/$userId" params={{ userId: member.userId }} className="group flex min-w-0 flex-1 items-center gap-2.5">
                 <PlayerAvatar name={member.name} image={member.image} className="size-8 text-xs" />

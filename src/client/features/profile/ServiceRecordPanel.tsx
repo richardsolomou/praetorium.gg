@@ -207,7 +207,7 @@ function Tallies({ items }: { items: readonly TallyItem[] }) {
           // Two to a row on a phone, where the tallies run to the screen's edges, so a row's outer cells take the gutter as padding.
           <div
             key={item.label}
-            className="min-w-0 grow basis-[calc(50%-1px)] bg-void px-3 py-2.5 max-sm:odd:pl-(--bleed) max-sm:even:pr-(--bleed) sm:basis-[calc(25%-1px)]"
+            className="min-w-0 grow basis-[calc(50%-1px)] bg-void px-3 py-2.5 max-sm:odd:pl-(--phone-bleed) max-sm:even:pr-(--phone-bleed) sm:basis-[calc(25%-1px)]"
           >
             <dt className="eyebrow truncate text-faint">{item.label}</dt>
             <dd className="figure mt-1 text-xl leading-none text-bone">{item.value}</dd>
@@ -229,7 +229,7 @@ function Results({ record }: { record: ServiceRecord }) {
       data-record-battles={record.battles}
       className="phone-bleed grid border-y border-edge md:grid-cols-[1.4fr_1fr_1fr] md:divide-x md:divide-edge"
     >
-      <div className="p-4 max-sm:px-(--bleed)">
+      <div className="p-4 max-sm:px-(--phone-bleed)">
         <p className="eyebrow text-faint">Results · {countLabel(record.battles, 'battle')}</p>
         <p className="figure mt-2 text-4xl leading-none">
           <span className="text-achieved">{record.won}</span>
@@ -252,7 +252,7 @@ function Results({ record }: { record: ServiceRecord }) {
           />
         </span>
       </div>
-      <div className="border-t border-edge p-4 max-sm:px-(--bleed) md:border-t-0">
+      <div className="border-t border-edge p-4 max-sm:px-(--phone-bleed) md:border-t-0">
         <p className="eyebrow text-faint">Win rate</p>
         <p className="figure mt-2 text-4xl leading-none text-bone">{percentLabel(record.rate)}</p>
         <div className="mt-3 space-y-1.5">
@@ -260,7 +260,7 @@ function Results({ record }: { record: ServiceRecord }) {
           <TurnSplit label="Going second" split={record.goingSecond} />
         </div>
       </div>
-      <div className="border-t border-edge p-4 max-sm:px-(--bleed) md:border-t-0">
+      <div className="border-t border-edge p-4 max-sm:px-(--phone-bleed) md:border-t-0">
         <p className="eyebrow text-faint">Win streak</p>
         <p className="figure mt-2 text-4xl leading-none text-bone">{record.currentStreak}</p>
         <p className="mt-2 text-xs text-dim">
@@ -456,14 +456,14 @@ function RecordTable<T>({
         <table className="w-full table-fixed border-collapse text-sm">
           <thead>
             <tr className="border-b border-edge text-left text-xs font-medium text-faint">
-              <th scope="col" className="px-2 py-1.5 font-normal max-sm:pl-(--bleed)">
+              <th scope="col" className="px-2 py-1.5 font-normal max-sm:pl-(--phone-bleed)">
                 Name
               </th>
               {columns.map((column) => (
                 <th
                   key={column.label}
                   scope="col"
-                  className={`${column.label.length > 2 ? 'w-12 max-sm:last:w-[calc(--spacing(12)+var(--bleed))]' : 'w-7 max-sm:last:w-[calc(--spacing(7)+var(--bleed))]'} px-1.5 py-1.5 text-right font-normal max-sm:last:pr-(--bleed)`}
+                  className={`${column.label.length > 2 ? 'w-12 max-sm:last:w-[calc(--spacing(12)+var(--phone-bleed))]' : 'w-7 max-sm:last:w-[calc(--spacing(7)+var(--phone-bleed))]'} px-1.5 py-1.5 text-right font-normal max-sm:last:pr-(--phone-bleed)`}
                 >
                   {column.label}
                 </th>
@@ -473,11 +473,11 @@ function RecordTable<T>({
           <tbody>
             {shown.map((row) => (
               <tr key={rowKey(row)} className="border-b border-edge">
-                <td className="px-2 py-1.5 max-sm:pl-(--bleed)">{renderName(row)}</td>
+                <td className="px-2 py-1.5 max-sm:pl-(--phone-bleed)">{renderName(row)}</td>
                 {columns.map((column) => (
                   <td
                     key={column.label}
-                    className={`readout px-1.5 py-1.5 text-right max-sm:last:pr-(--bleed) ${column.tint ?? 'text-dim'}`}
+                    className={`readout px-1.5 py-1.5 text-right max-sm:last:pr-(--phone-bleed) ${column.tint ?? 'text-dim'}`}
                   >
                     {column.cell(row)}
                   </td>

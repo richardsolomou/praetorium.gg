@@ -17,7 +17,7 @@ type Props = {
   list?: boolean
   /**
    * On a phone the heading's rule, and a list's rules, run to the screen's edges with the text kept on the gutter. Off in
-   * a pane or dialog, which names no gutter. A list's rows take `--bleed` into their padding to stay where they were; a
+   * a pane or dialog, which names no gutter. A list's rows take `--phone-bleed` into their padding to stay where they were; a
    * shelf of cards is left to its caller, whose rows may bleed on their own.
    */
   bleed?: boolean

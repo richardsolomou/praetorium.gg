@@ -52,7 +52,7 @@ export function HomeRosters({ rosters, count }: { rosters: readonly HomeRoster[]
                 {faction ? (
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute top-1/2 right-[calc(--spacing(3)+max(--spacing(3),var(--bleed,0px)))] -translate-y-1/2 opacity-[0.05]"
+                    className="pointer-events-none absolute top-1/2 right-[calc(--spacing(3)+max(--spacing(3),var(--phone-bleed,0px)))] -translate-y-1/2 opacity-[0.05]"
                   >
                     <FactionMark faction={faction} edition={null} className="size-16" />
                   </span>

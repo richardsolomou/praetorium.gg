@@ -283,7 +283,7 @@ function SecondaryPicker({
             key={card.key}
             data-gate={held ? 'current' : 'pending'}
             // Inside a `phone-bleed` side its rule runs to the screen's edges, its name and button where they were.
-            className="phone-bleed flex min-h-11 items-center justify-between gap-2 border-b border-edge px-[calc(--spacing(1)+var(--bleed,0px))] py-1.5"
+            className="phone-bleed flex min-h-11 items-center justify-between gap-2 border-b border-edge px-[calc(--spacing(1)+var(--phone-bleed,0px))] py-1.5"
           >
             <MissionName name={card.name} card={card} type="Secondary mission" mode="fixed" />
             <Button

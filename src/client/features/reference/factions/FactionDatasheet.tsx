@@ -520,7 +520,10 @@ function UnitCharacteristics({ profile, anchorIds = noAnchorIds }: { profile: Di
         {values.map((value) => (
           // The outer cells take the gutter as their outer padding, so the strip's rules run to a phone's edges and its
           // figures stay inside the page.
-          <div key={value.name} className="min-w-0 px-1 pt-2.5 pb-3 text-center max-sm:first:pl-(--bleed) max-sm:last:pr-(--bleed)">
+          <div
+            key={value.name}
+            className="min-w-0 px-1 pt-2.5 pb-3 text-center max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed)"
+          >
             <p className="eyebrow">{value.name}</p>
             <p className="figure mt-1 text-2xl leading-none font-semibold sm:text-3xl">{value.value}</p>
           </div>
@@ -543,7 +546,7 @@ function characteristicProfileGroups(profiles: DisplayProfile[]) {
 const noColumns: readonly DatasheetCharacteristicKind[] = []
 /** A weapon's profiles hang off a runner, which on a phone would sit on the screen's very edge; there it is drawn on the gutter. */
 const PHONE_RUNNER =
-  'max-sm:relative max-sm:border-l-transparent max-sm:before:absolute max-sm:before:inset-y-0 max-sm:before:left-[calc(var(--bleed,0px)-1px)] max-sm:before:w-px max-sm:before:bg-runner'
+  'max-sm:relative max-sm:border-l-transparent max-sm:before:absolute max-sm:before:inset-y-0 max-sm:before:left-[calc(var(--phone-bleed,0px)-1px)] max-sm:before:w-px max-sm:before:bg-runner'
 const noProfileAnchorIds: ReadonlyMap<string, readonly string[]> = new Map()
 
 export function ProfileTable({

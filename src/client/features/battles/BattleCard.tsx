@@ -140,7 +140,7 @@ export function BattleCard({
       // The rules above and below are the two armies' colours meeting in the edge between them; the fill under them keeps
       // the hover. A hovered card rises over its neighbour in a `card-stack`, so its lifted rule shows on both edges.
       // Inside a `phone-bleed`, the card pads only what its link's own padding leaves of the gutter, so the text meets it.
-      className="group relative min-w-0 overflow-hidden border-y border-transparent px-(--card-bleed) [--card-bleed:max(0px,calc(var(--bleed,0px)-var(--spacing)*3))] [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] hover:z-1 hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]"
+      className="group relative min-w-0 overflow-hidden border-y border-transparent px-(--card-bleed) [--card-bleed:max(0px,calc(var(--phone-bleed,0px)-var(--spacing)*3))] [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] hover:z-1 hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]"
       style={{
         background: [
           'linear-gradient(var(--card-fill), var(--card-fill)) padding-box',

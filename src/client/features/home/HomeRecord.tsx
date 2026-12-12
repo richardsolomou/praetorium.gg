@@ -151,7 +151,7 @@ export function HomeRecord({
  * where the part runs to the screen's edges, so a row's outer side of each cell takes the bleed as its padding to put its text on the gutter.
  */
 const CELL =
-  'flex min-w-0 flex-col gap-0.5 border-r border-b border-edge px-3 py-2 max-sm:odd:pl-(--bleed) max-sm:even:pr-(--bleed) sm:px-4 lg:flex-auto'
+  'flex min-w-0 flex-col gap-0.5 border-r border-b border-edge px-3 py-2 max-sm:odd:pl-(--phone-bleed) max-sm:even:pr-(--phone-bleed) sm:px-4 lg:flex-auto'
 const FACT = cn(CELL, 'transition-colors hover:bg-raised/60')
 
 /** One labelled figure in the part, with a faint qualifier after it. */

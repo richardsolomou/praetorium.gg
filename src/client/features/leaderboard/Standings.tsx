@@ -64,7 +64,7 @@ export function Standings({
               <tr className="eyebrow border-b border-edge text-left text-dim">
                 <th
                   scope="col"
-                  className="w-12 py-2.5 pr-1 pl-2 font-bold max-sm:w-[calc(--spacing(10)+var(--bleed))] max-sm:pl-(--bleed) sm:w-14 sm:px-3"
+                  className="w-12 py-2.5 pr-1 pl-2 font-bold max-sm:w-[calc(--spacing(10)+var(--phone-bleed))] max-sm:pl-(--phone-bleed) sm:w-14 sm:px-3"
                 >
                   #
                 </th>
@@ -92,7 +92,7 @@ export function Standings({
                   data-standing={row.id}
                   className={`border-b border-edge transition-colors last:border-0 hover:bg-raised ${row.id === viewerId ? 'bg-parchment/8' : ''}`}
                 >
-                  <td className="py-2.5 pr-1 pl-2 max-sm:pl-(--bleed) sm:px-3">
+                  <td className="py-2.5 pr-1 pl-2 max-sm:pl-(--phone-bleed) sm:px-3">
                     <RankFigure place={place + 1} />
                   </td>
                   {player(row)}

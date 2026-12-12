@@ -80,7 +80,7 @@ function PastLeagues({ group }: { group: Group }) {
         <span className="readout text-sm text-faint">{leagues.length}</span>
       </summary>
       {/* Inside a `phone-bleed` the entries and their tables keep to the gutter, as the page's other content does. */}
-      <ul className="space-y-1 px-(--bleed) pb-2">
+      <ul className="space-y-1 px-(--phone-bleed) pb-2">
         {leagues.map((past) => (
           <li key={past.id}>
             <Button

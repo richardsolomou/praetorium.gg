@@ -587,7 +587,7 @@ export function RosterLibraryPage({
         <div
           className={cn(
             NESTED_ROWS,
-            'pb-1 ml-[calc(1.375rem-0.5px+max(0px,var(--bleed,0px)-var(--spacing)*2))] sm:ml-[calc(1.625rem-0.5px)]',
+            'pb-1 ml-[calc(1.375rem-0.5px+max(0px,var(--phone-bleed,0px)-var(--spacing)*2))] sm:ml-[calc(1.625rem-0.5px)]',
           )}
         >
           {numbered.map((variant) => row(variant, 'variant'))}

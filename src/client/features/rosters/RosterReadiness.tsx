@@ -170,7 +170,7 @@ function ReadinessRow({ row, nameOf }: { row: Row; nameOf: (entryId: string) => 
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="space-y-0.5 bg-panel pt-1 pr-[max(--spacing(3),var(--bleed,0px))] pb-2 pl-[calc(max(--spacing(3),var(--bleed,0px))+--spacing(6))] text-xs text-dim">
+        <div className="space-y-0.5 bg-panel pt-1 pr-[max(--spacing(3),var(--phone-bleed,0px))] pb-2 pl-[calc(max(--spacing(3),var(--phone-bleed,0px))+--spacing(6))] text-xs text-dim">
           <p className="readout">
             {row.needed} needed · {row.owned} owned · {row.built} built · {row.painted} painted
           </p>

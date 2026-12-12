@@ -226,7 +226,7 @@ function UnitRow({
   )
   // Inside a `phone-bleed` side a row runs to the screen's edges, as wide as the side and both gutters, its contents where they were.
   const row =
-    'phone-bleed flex w-full flex-wrap items-center justify-between gap-2 border-b border-edge px-[calc(--spacing(1)+var(--bleed,0px))] py-1.5 text-left max-sm:w-[calc(100%+2*var(--bleed))]'
+    'phone-bleed flex w-full flex-wrap items-center justify-between gap-2 border-b border-edge px-[calc(--spacing(1)+var(--phone-bleed,0px))] py-1.5 text-left max-sm:w-[calc(100%+2*var(--phone-bleed))]'
   return onToggle ? (
     <button type="button" aria-pressed={placed} className={`${row} hover:bg-raised ${placed ? 'opacity-70' : ''}`} onClick={onToggle}>
       {body}

@@ -66,7 +66,7 @@ export function SideSwitch({ sides, renderSide }: { sides: Side[]; renderSide: (
             aria-pressed={shown}
             className={cn(
               'relative min-h-12 min-w-0 border-t-[3px] px-3 py-2 transition-opacity',
-              'max-sm:before:pointer-events-none max-sm:before:absolute max-sm:before:-top-[3px] max-sm:before:w-(--bleed) max-sm:before:bg-(image:--edge-blend) max-sm:before:bg-size-[2000%_2px] max-sm:before:bg-no-repeat',
+              'max-sm:before:pointer-events-none max-sm:before:absolute max-sm:before:-top-[3px] max-sm:before:w-(--phone-bleed) max-sm:before:bg-(image:--edge-blend) max-sm:before:bg-size-[2000%_2px] max-sm:before:bg-no-repeat',
               tint(side.index).edge,
               position
                 ? 'text-right max-sm:before:left-full max-sm:before:bg-top-right'

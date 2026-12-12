@@ -175,7 +175,7 @@ export function SpineStep({
                       className={cn(
                         'min-w-0 border-t-2 pt-2 text-sm',
                         tint(side.index).edge,
-                        position ? 'text-right max-sm:pr-(--bleed)' : 'text-left max-sm:pl-(--bleed)',
+                        position ? 'text-right max-sm:pr-(--phone-bleed)' : 'text-left max-sm:pl-(--phone-bleed)',
                       )}
                     >
                       {renderSide(side)}

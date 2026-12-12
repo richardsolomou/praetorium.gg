@@ -27,7 +27,7 @@ export function RecentSearches({ onOpen, onEmptied }: { onOpen?: (result: Global
   if (!recent.length) return null
   return (
     <section aria-labelledby={headingId} className={onOpen ? 'px-1 pb-1' : undefined}>
-      <div className="flex items-center justify-between gap-2 pr-[var(--bleed,0px)] pl-[max(--spacing(3),var(--bleed,0px))]">
+      <div className="flex items-center justify-between gap-2 pr-[var(--phone-bleed,0px)] pl-[max(--spacing(3),var(--phone-bleed,0px))]">
         <h2 id={headingId} className="pt-2 text-xs font-medium text-faint">
           Recent
         </h2>
@@ -55,7 +55,10 @@ export function RecentSearches({ onOpen, onEmptied }: { onOpen?: (result: Global
             </>
           )
           return (
-            <li key={result.id} className={`flex items-center gap-1 ${onOpen ? 'pb-1' : 'border-b border-edge pr-[var(--bleed,0px)]'}`}>
+            <li
+              key={result.id}
+              className={`flex items-center gap-1 ${onOpen ? 'pb-1' : 'border-b border-edge pr-[var(--phone-bleed,0px)]'}`}
+            >
               {onOpen ? (
                 <button
                   ref={row(result.id)}

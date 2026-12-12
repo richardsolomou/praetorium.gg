@@ -28,7 +28,7 @@ import { DisclosureChevron } from '../../../components/DisclosureChevron'
  * screen's edges, so the outer side of the first and last cells takes the bleed to keep their text on the gutter.
  */
 const STAT_LINK =
-  'flex min-h-16 flex-col justify-between gap-1.5 px-2 py-2.5 transition-colors hover:bg-raised max-sm:first:pl-(--bleed) max-sm:last:pr-(--bleed) sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:py-3'
+  'flex min-h-16 flex-col justify-between gap-1.5 px-2 py-2.5 transition-colors hover:bg-raised max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed) sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:py-3'
 
 export function FactionPage({ catalogueId }: { catalogueId: string }) {
   const { data: faction } = useQuery(factionQuery(catalogueId))
@@ -122,12 +122,12 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
               return detachment.reference ? (
                 <div
                   key={detachment.id}
-                  className="flex items-center border-t border-edge pr-[max(--spacing(1),var(--bleed,0px))] transition-colors hover:bg-raised"
+                  className="flex items-center border-t border-edge pr-[max(--spacing(1),var(--phone-bleed,0px))] transition-colors hover:bg-raised"
                 >
                   <FactionReferenceLink
                     to="/factions/$catalogueId/detachments/$detachmentId"
                     params={{ catalogueId: faction.slug, detachmentId: detachment.slug }}
-                    className="flex min-w-0 flex-1 items-center gap-3 self-stretch py-2.5 pr-1 pl-[max(--spacing(2),var(--bleed,0px))]"
+                    className="flex min-w-0 flex-1 items-center gap-3 self-stretch py-2.5 pr-1 pl-[max(--spacing(2),var(--phone-bleed,0px))]"
                   >
                     {content}
                   </FactionReferenceLink>
@@ -136,7 +136,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
               ) : (
                 <div
                   key={detachment.id}
-                  className="flex items-center gap-1 border-t border-edge py-2.5 pr-[max(--spacing(1),var(--bleed,0px))] pl-[max(--spacing(2),var(--bleed,0px))]"
+                  className="flex items-center gap-1 border-t border-edge py-2.5 pr-[max(--spacing(1),var(--phone-bleed,0px))] pl-[max(--spacing(2),var(--phone-bleed,0px))]"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">{content}</div>
                   <FavouriteDetachmentToggle catalogueId={faction.id} detachmentId={detachment.id} name={detachment.name} />

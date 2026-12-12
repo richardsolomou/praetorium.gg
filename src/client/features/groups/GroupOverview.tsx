@@ -51,7 +51,7 @@ export function GroupAtAGlance({ token, table }: { token: string; table: GroupTa
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5rem),1fr))] divide-x divide-edge">
           {figures.map(([label, value]) => (
             // The outer figures take the gutter as their outer padding inside a `phone-bleed`, so they line up with the heading.
-            <div key={label} className="px-2 py-3 max-sm:first:pl-(--bleed) max-sm:last:pr-(--bleed) sm:px-4">
+            <div key={label} className="px-2 py-3 max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed) sm:px-4">
               <dt className="eyebrow">{label}</dt>
               <dd className="figure mt-1.5 text-3xl leading-none text-bone">{value}</dd>
             </div>
@@ -190,7 +190,7 @@ export function LeagueStatus({ league, now, onShow }: { league: League | null | 
     <section
       data-group-league-overview
       aria-label="League"
-      className="phone-bleed flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-edge py-1.5 pr-(--bleed) pl-[max(--spacing(2),var(--bleed,0px))]"
+      className="phone-bleed flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-edge py-1.5 pr-(--phone-bleed) pl-[max(--spacing(2),var(--phone-bleed,0px))]"
     >
       <p className="min-w-0 text-sm text-dim">
         <span className="font-semibold text-bone">League</span> · {status}

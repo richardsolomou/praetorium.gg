@@ -300,7 +300,7 @@ const share = (part: number, whole: number) => (whole ? percentLabel(part / whol
 /** One stage of the shelf, from sprue to painted, with its figure rising into place as it changes. */
 function Stage({ label, value, detail, tally }: { label: string; value: number | null; detail: string | null; tally?: string }) {
   return (
-    <div className="min-w-0 px-3 pt-3 first:pl-1 max-sm:first:pl-(--bleed) max-sm:last:pr-(--bleed)">
+    <div className="min-w-0 px-3 pt-3 first:pl-1 max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed)">
       <dt className="eyebrow">{label}</dt>
       <dd className="mt-1 flex flex-wrap items-baseline gap-x-2">
         {value === null ? (

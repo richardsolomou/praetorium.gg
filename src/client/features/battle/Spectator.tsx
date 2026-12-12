@@ -395,13 +395,13 @@ function SpectatorSide({
         <>
           {/* Drawn like the players' own panels, so the same numbers read the same to a spectator. */}
           <dl className="phone-bleed grid grid-cols-2 divide-x divide-edge border-y border-edge">
-            <div className="min-w-0 py-2.5 pr-3 max-sm:pl-(--bleed)">
+            <div className="min-w-0 py-2.5 pr-3 max-sm:pl-(--phone-bleed)">
               <dt className="text-xs text-dim">Victory points</dt>
               <dd key={side.total} className="figure animate-figure mt-1 text-4xl leading-none">
                 {side.total}
               </dd>
             </div>
-            <div className="min-w-0 py-2.5 pl-3 max-sm:pr-(--bleed)">
+            <div className="min-w-0 py-2.5 pl-3 max-sm:pr-(--phone-bleed)">
               <dt className="text-xs text-dim">Command points</dt>
               <dd key={side.cp} className={`figure animate-figure mt-1 text-4xl leading-none ${colours.score}`}>
                 {side.cp}

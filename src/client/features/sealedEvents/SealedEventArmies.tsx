@@ -330,7 +330,7 @@ export function RevealedLists({
         return (
           <section key={group.key} data-group={group.key} aria-label={group.title} className="min-w-0 bg-void">
             {group.title ? (
-              <div className="flex min-h-8 items-center gap-2 pt-2 pr-[max(--spacing(2),var(--bleed,0px))] pl-[max(--spacing(3),var(--bleed,0px))]">
+              <div className="flex min-h-8 items-center gap-2 pt-2 pr-[max(--spacing(2),var(--phone-bleed,0px))] pl-[max(--spacing(3),var(--phone-bleed,0px))]">
                 <div className="min-w-0 flex-1">
                   <h3 className="eyebrow text-dim">{group.title}</h3>
                   {group.detail ? <p className="text-xs text-faint">{group.detail}</p> : null}

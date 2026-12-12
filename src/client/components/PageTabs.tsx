@@ -10,7 +10,7 @@ const RAIL =
  * scrolls clips at the screen's edge. The tabs' own padding puts the first one's text on the gutter, and the rail pads
  * out whatever the gutter is wider by. Its width is left to stretch, so the bleed's negative margins widen it.
  */
-const BLEED = 'phone-bleed px-[max(0px,var(--bleed,0px)-var(--spacing)*3.5)] max-sm:w-auto'
+const BLEED = 'phone-bleed px-[max(0px,var(--phone-bleed,0px)-var(--spacing)*3.5)] max-sm:w-auto'
 
 // The active tab is underlined in green on the baseline.
 const GATE = 'after:absolute after:inset-x-2 after:-bottom-0.5 after:h-[3px] after:animate-draw after:bg-parchment'

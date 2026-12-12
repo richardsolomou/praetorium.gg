@@ -52,7 +52,7 @@ export function MissionMatchupPage({ packId, you, opponent }: { packId: string; 
               {at ? <span className="grid place-items-center px-3 text-sm text-faint">vs</span> : null}
               <a
                 href={`#mission-${side.mission.id}`}
-                className={`flex min-h-16 min-w-0 flex-col justify-center gap-1.5 px-3 py-2 transition-colors hover:bg-raised max-sm:first:pl-(--bleed) max-sm:last:pr-(--bleed) sm:px-4 ${at ? 'items-end text-right' : 'items-start text-left'}`}
+                className={`flex min-h-16 min-w-0 flex-col justify-center gap-1.5 px-3 py-2 transition-colors hover:bg-raised max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed) sm:px-4 ${at ? 'items-end text-right' : 'items-start text-left'}`}
               >
                 <DispositionBadge disposition={side.disposition} />
                 <span className="leading-tight font-semibold break-words text-bone sm:text-lg">{side.mission.name}</span>

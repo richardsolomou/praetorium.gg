@@ -92,7 +92,7 @@ function SealedEventShelf({
             <Link
               to="/tournaments/$token"
               params={{ token: sealedEvent.token }}
-              className={`group flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1.5 py-3 pl-[max(--spacing(2),var(--bleed,0px))] ${organizer ? 'pr-[calc(--spacing(10)+max(--spacing(2),var(--bleed,0px)))]' : 'pr-[max(--spacing(2),var(--bleed,0px))]'}`}
+              className={`group flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1.5 py-3 pl-[max(--spacing(2),var(--phone-bleed,0px))] ${organizer ? 'pr-[calc(--spacing(10)+max(--spacing(2),var(--phone-bleed,0px)))]' : 'pr-[max(--spacing(2),var(--phone-bleed,0px))]'}`}
             >
               <div className="min-w-0 flex-[1_1_18rem]">
                 <h3 className="truncate text-lg leading-tight group-hover:underline">{tournament.name}</h3>
@@ -137,7 +137,7 @@ function SealedEventShelf({
                 <>
                   {card}
                   {/* Moves in with the row's padding when the list runs to a phone's edges. */}
-                  <div className="absolute top-3 right-[calc(max(--spacing(2),var(--bleed,0px))-var(--spacing))]">{menu}</div>
+                  <div className="absolute top-3 right-[calc(max(--spacing(2),var(--phone-bleed,0px))-var(--spacing))]">{menu}</div>
                 </>
               )}
             </SealedEventCardActions>

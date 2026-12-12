@@ -91,7 +91,7 @@ export function SealedEventResults<
             <tr className="eyebrow border-b border-edge text-left text-dim">
               <th
                 scope="col"
-                className="w-10 px-1 py-2.5 font-bold max-sm:w-[calc(--spacing(10)+var(--bleed))] max-sm:pl-(--bleed) sm:w-14 sm:px-3"
+                className="w-10 px-1 py-2.5 font-bold max-sm:w-[calc(--spacing(10)+var(--phone-bleed))] max-sm:pl-(--phone-bleed) sm:w-14 sm:px-3"
               >
                 #
               </th>
@@ -102,7 +102,7 @@ export function SealedEventResults<
                 <th
                   key={column.key}
                   scope="col"
-                  className="w-8 px-1 py-2.5 text-right font-bold max-sm:last:w-[calc(--spacing(8)+var(--bleed))] max-sm:last:pr-(--bleed) sm:w-12 sm:px-3"
+                  className="w-8 px-1 py-2.5 text-right font-bold max-sm:last:w-[calc(--spacing(8)+var(--phone-bleed))] max-sm:last:pr-(--phone-bleed) sm:w-12 sm:px-3"
                 >
                   <abbr title={column.title} className="no-underline">
                     {column.short}
@@ -136,7 +136,7 @@ export function SealedEventResults<
               return (
                 <Fragment key={row.userId}>
                   <tr data-result={entry.name} className={extra ? '' : 'border-b border-edge last:border-0'}>
-                    <td rowSpan={extra ? 2 : 1} className="px-1 py-2.5 align-middle max-sm:pl-(--bleed) sm:px-3">
+                    <td rowSpan={extra ? 2 : 1} className="px-1 py-2.5 align-middle max-sm:pl-(--phone-bleed) sm:px-3">
                       <RankFigure place={place + 1} placed={row.played > 0} />
                     </td>
                     <td className={`overflow-hidden px-2 sm:px-3 ${pad}`}>
@@ -157,7 +157,7 @@ export function SealedEventResults<
                       return (
                         <td
                           key={column.key}
-                          className={`px-1 text-right max-sm:last:pr-(--bleed) sm:px-3 ${pad} ${column.key === 'points' ? 'figure text-xl leading-none' : 'readout'} ${figure ? column.tint : 'text-faint'}`}
+                          className={`px-1 text-right max-sm:last:pr-(--phone-bleed) sm:px-3 ${pad} ${column.key === 'points' ? 'figure text-xl leading-none' : 'readout'} ${figure ? column.tint : 'text-faint'}`}
                         >
                           {figure}
                         </td>

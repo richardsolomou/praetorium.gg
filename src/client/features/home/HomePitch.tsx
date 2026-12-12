@@ -93,7 +93,7 @@ export function HomeFeatures() {
               {features.map(({ icon: Icon, title, text }) => (
                 <li
                   key={title}
-                  className="min-w-0 border-b border-edge py-3.5 pr-(--bleed) pl-[max(--spacing(2),var(--bleed,0px))] last:border-0"
+                  className="min-w-0 border-b border-edge py-3.5 pr-(--phone-bleed) pl-[max(--spacing(2),var(--phone-bleed,0px))] last:border-0"
                 >
                   <h4 className="flex items-center gap-2 font-sans text-base leading-tight font-bold normal-case">
                     <Icon className="size-4 shrink-0 text-dim" aria-hidden />
