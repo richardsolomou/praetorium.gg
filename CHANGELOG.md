@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.40 (2026-12-12)
+
+### Patch Changes
+
+- 5c8c25a: [reference] A Detachment's rules show VS Data's summary, or the catalogue's words where it prints the rule, and no longer fall back to Game Datacards' card text.
+
 ## 0.324.39 (2026-12-12)
 
 ### Patch Changes

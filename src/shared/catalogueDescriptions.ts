@@ -23,19 +23,15 @@ export function sameRuleName(left: string, right: string) {
   return a === b || (Math.min(a.length, b.length) >= 10 && distance(a, b) <= 2)
 }
 
-/** The cards' rules of a Detachment, then those only the catalogue prints, but for the ones the rules version marks absent there. */
-export function mergeDetachmentRules<
-  Card extends { name: string; description: string },
-  Rule extends { name: string; description: string | null },
->(catalogueRules: readonly Rule[], cardRules: readonly Card[], absent: readonly string[] = []): (Card | Rule)[] {
-  const supplied: string[] = cardRules.map((rule) => rule.name)
-  const missing = catalogueRules.filter((rule) => {
-    if (absent.includes(abilityKey(rule.name))) return false
-    if (supplied.some((name) => sameRuleName(name, rule.name))) return false
-    supplied.push(rule.name)
-    return true
-  })
-  return [...cardRules, ...missing]
+/** The rules the catalogue prints for a Detachment, each once, but for the ones the rules version marks absent there. */
+export function catalogueDetachmentRules<Rule extends { name: string; description: string | null }>(
+  catalogueRules: readonly Rule[],
+  absent: readonly string[] = [],
+): Rule[] {
+  const kept: Rule[] = []
+  for (const rule of catalogueRules)
+    if (!absent.includes(abilityKey(rule.name)) && !kept.some((other) => sameRuleName(other.name, rule.name))) kept.push(rule)
+  return kept
 }
 
 type EnhancementIndex = {
