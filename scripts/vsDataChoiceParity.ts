@@ -1132,6 +1132,38 @@ const RULED: {
     }),
     why: 'the v1.7 composition fields a fifth Heavy Intercessor, with assault bolters and ceramite fists, in place of an Intercessor, so the default unit’s damage differs from BSData’s',
   },
+  // The Codex: Space Marines datasheet that replaced the Agents of the Imperium one, as Warhammer Community revealed it
+  // (December 2026), which VS Data prints and BSData doesn't have yet.
+  {
+    check: 'keywords',
+    units: new Set(['space-marines.damned-legionnaires']),
+    detail:
+      /^BSData agentsoftheimperium,damnedlegionaires,grenades,imperium,infantry,retinue, VS Data adeptusastartes,explosives,imperium,infantry,redacted$/,
+    why: 'the Codex datasheet is an ADEPTUS ASTARTES unit with EXPLOSIVES and [REDACTED], no longer an Agents of the Imperium RETINUE',
+  },
+  {
+    check: 'sizes',
+    units: new Set(['space-marines.damned-legionnaires']),
+    detail: /^BSData 5\/6\/7\/8\/9\/10, VS Data 10$/,
+    why: 'the Codex datasheet fields 10 models',
+  },
+  {
+    check: 'wargear',
+    units: new Set(['space-marines.damned-legionnaires']),
+    detail:
+      /^only (BSData offers (close-combat-weapon|power-weapon|multi-melta|flamer)|VS Data offers (spectral-weapon|blazing-blade|legionnaire-banner))$/,
+    why: 'the Codex datasheet arms Legionnaires with spectral weapons and offers the Sergeant a blazing blade and the unit a Legionnaire banner, in place of the old close combat weapons, power weapon, flamer and multi-melta',
+  },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'space-marines.damned-legionnaires': [
+        'BSData ranged 0.37, melee 1.11, VS Data ranged 0.74, melee 0.56 against Intercessors',
+        'BSData ranged 0.09, melee 0.28, VS Data ranged 0.19, melee 0.19 against a Land Raider',
+      ],
+    }),
+    why: 'the Codex datasheet fields 10 models with its own weapons, so its damage differs from the old datasheet’s default unit in BSData',
+  },
 ]
 /**
  * Datasheets whose VS Data first fielding is another build than the catalogue's default, by VS Data unit ID, with the VS
