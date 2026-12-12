@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.324.33 (2026-12-12)
+
+### Patch Changes
+
+- edac986: [rosters] A Decimator can now trade each butcher cannon for a hellflamer and a decimator claw, and newly added Furies, Giant Chaos Spawn and Spined Chaos Beasts ask which god they swear to and take that god's keyword.
+- c1e821f: [rosters] In Hearthfyre Arsenal, every Leagues of Votann character can now take Graviton Vault and a Brôkhyr Iron-master can take Mantle of Elders, as the December 2026 errata allows.
+- 4261e9b: [rosters] A Succubus can now take Prelude Performer and Carnifexes Enhanced Senses, as the December 2026 errata allows, Atalan Jackals field up to 10 models, and Grot Tanks take their additional weapon as a wargear choice.
+
 ## 0.324.32 (2026-12-12)
 
 ### Patch Changes
