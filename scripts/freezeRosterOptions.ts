@@ -1021,8 +1021,9 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
         // Equally few selections otherwise tie by option ID. Where the tie is between two items VS Data names alike, that
         // picks the item, not just the option holding it, and can read a key into an option none of its group's other keys
         // reads into: the Votann characters' Ranged-weapons Autoch-pattern bolter, with no keyword, tied with the Pistols
-        // bolter and read as the Pistol. Such a key is read again preferring the options its group's other keys read into
-        // (as first read, a withdrawn key held unmatched left out), and takes that reading where it stays within them and
+        // bolter and read as the Pistol. Such a key is read again preferring the options the other keys of its group read in
+        // this visit read into (as first read, a withdrawn key held unmatched left out; a key an earlier visit read is not
+        // among them, so a group read alone keeps its ID order), and takes that reading where it stays within them and
         // takes other items. A tie between options offering the same item, as a Skyrunner's Star Lance under both melee
         // and ranged weapons, changes no item and stays as first read, as the map holds it.
         const firstRead = new Map(found)
