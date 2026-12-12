@@ -96,14 +96,22 @@ export const recentMatchupsByUser = readProcedure({ userId: t.string() }, async 
 })
 
 export const rememberMatchup = procedure(
-  { userId: t.string(), pairing: t.string(), shared: t.string(), attacker: t.string(), defender: t.string(), at: t.u64() },
+  {
+    userId: t.string(),
+    pairing: t.string(),
+    shared: t.string(),
+    attacker: t.string(),
+    defender: t.string(),
+    at: t.u64(),
+    previews: t.array(t.string()),
+  },
   async (ctx, input) => {
-    await rememberMatchupIn(ctx, [input.userId, input.pairing, input.shared, input.attacker, input.defender, input.at])
+    await rememberMatchupIn(ctx, [input.userId, input.pairing, input.shared, input.attacker, input.defender, input.at, input.previews])
   },
 )
 
-export const forgetMatchup = procedure({ userId: t.string(), pairing: t.string() }, (ctx, input) =>
-  forgetMatchupIn(ctx, [input.userId, input.pairing]),
+export const forgetMatchup = procedure({ userId: t.string(), pairing: t.string(), previews: t.array(t.string()) }, (ctx, input) =>
+  forgetMatchupIn(ctx, [input.userId, input.pairing, input.previews]),
 )
 
 export const abilityRemindersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
@@ -190,9 +198,12 @@ export const addFavouriteFaction = procedure({ userId: t.string(), catalogueId: 
   await addFavouriteFactionIn(ctx, [input.userId, input.catalogueId, input.at])
 })
 
-export const removeFavouriteFaction = procedure({ userId: t.string(), catalogueId: t.string() }, async (ctx, input) => {
-  await removeFavouriteFactionIn(ctx, [input.userId, input.catalogueId])
-})
+export const removeFavouriteFaction = procedure(
+  { userId: t.string(), catalogueId: t.string(), previews: t.array(t.string()) },
+  async (ctx, input) => {
+    await removeFavouriteFactionIn(ctx, [input.userId, input.catalogueId, input.previews])
+  },
+)
 
 export const unitLoadoutsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await tx.db.unitLoadouts.userId.filter(userId))
@@ -265,9 +276,9 @@ export const addFavouriteDetachment = procedure(
 )
 
 export const removeFavouriteDetachment = procedure(
-  { userId: t.string(), catalogueId: t.string(), detachmentId: t.string() },
+  { userId: t.string(), catalogueId: t.string(), detachmentId: t.string(), previews: t.array(t.string()) },
   async (ctx, input) => {
-    await removeFavouriteDetachmentIn(ctx, [input.userId, input.catalogueId, input.detachmentId])
+    await removeFavouriteDetachmentIn(ctx, [input.userId, input.catalogueId, input.detachmentId, input.previews])
   },
 )
 

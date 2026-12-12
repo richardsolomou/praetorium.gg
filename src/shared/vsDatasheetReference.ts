@@ -19,7 +19,6 @@ const ROLE = { leads: 'leader', supports: 'support' } as const
 
 const namesCache = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, readonly string[]>>>()
 const everyNameCache = new WeakMap<LoadedCatalogue, ReadonlyMap<string, readonly string[]>>()
-const definedHostCache = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
 const catalogueOnlyCache = new WeakMap<CatalogueIndex, CatalogueIndex>()
 
 /** Each VS Data unit's datasheet names in one book, as the book's own keys name its datasheets (`vs.saved.unit`). */
@@ -100,9 +99,9 @@ export function vsDatasheetTransportOf(loaded: LoadedCatalogue, catalogueId: str
 }
 
 /**
- * Who a datasheet page says a unit joins: in the current rules version, the hosts VS Data defines as its record reads
- * them (`vsDatasheetAttachmentOf`), with the catalogue's reading standing for the hosts VS Data defines no unit for, as a
- * list's legality reads them (`withVsData`); elsewhere, the catalogue's reading alone.
+ * Who a datasheet page says a unit joins: in the current rules version, the hosts VS Data's record names
+ * (`vsDatasheetAttachmentOf`), which alone decide them as they do a list's legality (`withVsData`), so a host VS Data has
+ * no unit for stays off; elsewhere, the catalogue's reading alone.
  */
 export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, definition: Definition) {
   const read = vsDatasheetAttachmentOf(loaded, catalogueId, entryId)
@@ -115,18 +114,21 @@ export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: stri
     attachmentHosts: undefined,
   }))
   const own = referenceReadingOf(definition, catalogueIndex)
-  const defined = remember(definedHostCache, loaded, () => new Set((loaded.index.attachmentHosts ?? []).map(normalizedName)))
   const granted = new Set(read.plain.map(normalizedName))
-  // In the served reading's order (`withVsData`): the catalogue's hosts as its datasheets print them, those VS Data
-  // defines no unit for and those its record grants, then the hosts only VS Data gives, then those only some armies give.
+  // In the served reading's order (`withVsData`): the keyword hosts and those the record grants as the catalogue prints them,
+  // then the hosts only VS Data gives, then those only some armies give.
   // Each catalogue host is judged as list legality judges it, by the name it prints and the datasheet that name names
   // (`catalogueHostNames`): VANGUARD VETERAN SQUAD names the Vanguard Veteran Squad [Legends], a unit VS Data defines, so
   // Ferren Areios [Legends]'s complete record, which leaves it out, drops it from the page as from the list.
   const decides = (host: string, names: ReadonlySet<string>) => catalogueHostNames(host, loaded.index).some((name) => names.has(name))
+  // A keyword host stays, as a list admits any host holding the keywords (`admitsHost`) whatever the record names.
+  const keywords = new Set(own?.keywords ?? [])
   const kept = own
     ? referenceTargetsOf(
         own,
-        referenceHostsOf(own).filter((host) => (!decides(host, defined) || decides(host, granted)) && !read.refused.has(looseName(host))),
+        referenceHostsOf(own).filter(
+          (host) => (keywords.has(normalizedName(host)) || decides(host, granted)) && !read.refused.has(looseName(host)),
+        ),
         loaded.index,
       )
     : []
