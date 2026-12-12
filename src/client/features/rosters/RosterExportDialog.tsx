@@ -9,7 +9,6 @@ import { Choice } from '../../components/Choice'
 import { nativeBridgeVersion } from '../../nativeBridge'
 import { exportRoster } from '../../functions'
 import { Problem } from '../../components/Problem'
-import { useRuleSummaries } from '../../ruleSummaries'
 import { abilityKeysNamed, summaryPlainText } from '../../../shared/ruleSummaries'
 import { datasheetAbilitySummary, unitsInBook } from '../../../shared/vsDataAbilities'
 import type { RosterFileDescription } from '../../../shared/battleScribeXml'
@@ -190,8 +189,6 @@ export type RosterFileSources = {
   current: VsDataUnits | null | undefined
   /** The current weapon and core ability summaries, by `kind:id`. */
   core: Readonly<Record<string, RuleSummary>> | undefined
-  /** The records a description's tokens print, by the release whose text file holds them. */
-  printedOf: (text: string) => readonly { id: string; summary: RuleSummary }[]
 }
 
 /**
@@ -211,7 +208,7 @@ function ownedAlias(units: VsDataUnits, owner: string, id: string) {
 
 /**
  * Each description's summary. With records: its VS Data ability in its unit's own book, then its unit's own record by its
- * id or printed text (`ownedAlias`, `datasheetAbilitySummary` with no id), so a release's own wording stands, then its
+ * id or name (`ownedAlias`, `datasheetAbilitySummary` with no id), so a release's own wording stands, then its
  * core or weapon ability by `kind:id`, then the core ability so named. Where its book's units are unanswered, only the
  * exact records: its VS Data id, its `kind:id`, the core ability of its name. Without records: as a datasheet reads it.
  */
@@ -225,18 +222,16 @@ export function describedSummaries(
       .map((key) => sources.core?.[key])
       .find(Boolean) ?? null
   return abilities.map((ability, at) => {
-    const printed = sources.printedOf(ability.text)
     const ref = records?.[at]
     if (!ref)
       return (
-        datasheetAbilitySummary(sources.unitsOf(sources.catalogueId), ability.owner, ability.id, printed, ability.name) ??
+        datasheetAbilitySummary(sources.unitsOf(sources.catalogueId), ability.owner, ability.id, [], ability.name) ??
         coreNamed(ability.name)
       )
     const units = sources.unitsOf(ref.catalogueId)
     const own = ref.vsDataId ? (units?.abilities[ref.vsDataId] ?? sources.current?.abilities[ref.vsDataId]) : undefined
-    // With no units to say whose a printed record is, the text's first one could be another unit's, so only exact records read.
     const owned = units
-      ? (ownedAlias(units, ref.owner, ref.id) ?? datasheetAbilitySummary(units, ref.owner, undefined, printed, ref.name))
+      ? (ownedAlias(units, ref.owner, ref.id) ?? datasheetAbilitySummary(units, ref.owner, undefined, [], ref.name))
       : undefined
     return own ?? owned ?? (ref.record ? sources.core?.[ref.record] : undefined) ?? coreNamed(ref.name)
   })
@@ -289,7 +284,6 @@ function TabletopExport({
   const catalogueId = parsed?.querySelector('force')?.getAttribute('catalogueId') ?? ''
   const descriptions: readonly RosterFileDescription[] | undefined = file?.descriptions
   const records = useMemo(() => recordsOf(abilities, descriptions), [abilities, descriptions])
-  const printed = useRuleSummaries(abilities.map((ability) => ability.text))
   // Each unit's records are read in its own book's rules version, as an allied unit's are in its own book.
   const catalogues = unique([...(catalogueId ? [catalogueId] : []), ...(records ?? []).map((ref) => ref.catalogueId)])
   const editions = unique(catalogues.map(catalogueEditionId))
@@ -305,12 +299,7 @@ function TabletopExport({
   )
   const current = useQuery({ ...ruleUnitsQuery(null), enabled: unpublished && !answers.some((answer) => answer.isPending) })
   const core = useQuery(ruleAbilitySummariesQuery())
-  const ready =
-    Boolean(parsed) &&
-    !printed.pending &&
-    !answers.some((answer) => answer.isPending) &&
-    !(unpublished && current.isPending) &&
-    !core.isPending
+  const ready = Boolean(parsed) && !answers.some((answer) => answer.isPending) && !(unpublished && current.isPending) && !core.isPending
   const download = () => {
     if (!parsed) return
     const described = parsed.cloneNode(true) as Document
@@ -319,7 +308,6 @@ function TabletopExport({
       unitsOf,
       current: current.data,
       core: core.data,
-      printedOf: printed.recordsOf,
     })
     downloadFile(`${safeFileName(name, 'roster')}.ros`, new XMLSerializer().serializeToString(described), 'application/xml;charset=utf-8')
     posthog.capture('roster_export_downloaded', { format: 'ros', summarised, described: abilities.length })
