@@ -5,12 +5,14 @@ import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizeCombatKeyword } from '../core/combatKeywords'
 import { vsBearerLineId } from '../core/vsDataBuild'
 import { normalizedName, normalizedNameVariants } from '../core/name'
+import { groupBy } from '../core/collections'
 import { plainQuotes } from '../core/text'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, type WeaponLine } from './vsDataProfiles'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { type GrantedCharacteristics, withGrantedCharacteristics } from './catalogue'
 import { vsRecordFactsOf, type VsRosterData } from './vsDataLegality'
+import { inBook } from './vsDataPoints'
 
 /**
  * VS Data's carriers with each weapon naming the datasheet profiles it fires. A datasheet can print a weapon once for each
@@ -108,6 +110,45 @@ const printsValues = (line: WeaponLine, profile: Profile) =>
 /** The catalogue profile a VS Data line stands for: the first naming it, else the first printing its values. */
 const printedAs = (printed: readonly Profile[], line: WeaponLine) =>
   printed.find((profile) => namesWeaponLine(line, profile)) ?? printed.find((profile) => printsValues(line, profile))
+
+/**
+ * Datasheet profiles without those of a weapon printed under one name more than once, as a Sorcerous Champion's
+ * Combi-bolter is with each option's values, that no VS Data line of the wargear its carriers hold prints the values of.
+ * The unit's lines are read even where battles keep to the printed datasheet (`battleFromDatasheet`), since they only
+ * choose among its profiles here. A weapon no line tells apart keeps every profile.
+ */
+export function vsLineProfiles(
+  index: VsProfilesIndex | undefined,
+  catalogueId: string,
+  entryId: string,
+  profiles: readonly Profile[],
+  carriers: readonly CombatCarrier[],
+) {
+  const unit = inBook(index?.units, catalogueId, entryId)
+  const held = new Set(carriers.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.wargear ?? [])))
+  const lines = ((unit ? index?.lines[unit]?.weapons : undefined) ?? []).filter((line) => line.wargear && held.has(line.wargear))
+  const named = groupBy(profiles, (profile) => `${profile.type}:${vsWeaponKey(profile.name)}`)
+  const dropped = new Set(
+    [...named.values()].flatMap((alike) => {
+      if (alike.length < 2) return []
+      const printed = alike.filter((profile) => lines.some((line) => namesWeaponLine(line, profile) && printsValues(line, profile)))
+      // A line printing no keywords stands for a profile with none, which `printsValues` lets any keywords match: the
+      // Living Ancestor's Autoch-pattern bolter without Pistol beside the one with it.
+      const sameKeywords = (profile: Profile) => {
+        const keywords = characteristic(profile, 'keywords')
+        return lines.some(
+          (line) =>
+            namesWeaponLine(line, profile) &&
+            keywordsKey(line.values.keywords ?? '') === keywordsKey(keywords?.baseValue ?? keywords?.value ?? ''),
+        )
+      }
+      const exact = printed.filter(sameKeywords)
+      const kept = exact.length ? exact : printed
+      return kept.length ? alike.filter((profile) => !kept.includes(profile)) : []
+    }),
+  )
+  return profiles.filter((profile) => !dropped.has(profile))
+}
 
 /**
  * A characteristic as VS Data prints it, changed as the catalogue changes it on the profile the line stands for: the
