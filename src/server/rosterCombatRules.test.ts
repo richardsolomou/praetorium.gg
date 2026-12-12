@@ -521,7 +521,7 @@ describe('the recovery a unit fields between turns', () => {
         name: 'Lord',
         type: 'model',
         categoryLinks: categories('Character', 'Cult'),
-        profiles: [leads('lord'), named('lord-orb', 'Orb', orb)],
+        profiles: [leads('lord'), named('lord-orb', 'Orb', orb), named('lord-beam', 'Beam', beam)],
       },
       {
         id: 'reanimator',
@@ -630,6 +630,13 @@ describe('the recovery a unit fields between turns', () => {
         ?.rules.filter((rule) => rule.name === 'Orb')
         .map((rule) => rule.recovery[0]!.source),
     ).toEqual(['Engineer', 'Lord']))
+
+  it("keeps a leader's copy of an aura, which is on, over a nearby unit's listed before it", () =>
+    expect(
+      recoveryOf([{ entryId: 'warriors' }, { entryId: 'reanimator' }, { entryId: 'lord', attachedTo: 0 }])
+        ?.rules.filter((rule) => rule.name === 'Beam')
+        .map(({ source, scope, active }) => ({ source, scope, active })),
+    ).toEqual([{ source: 'Lord', scope: 'attached', active: true }]))
 
   it('applies an aura several units bring once, and a freeze keeps each copy marked with its unit and one key', () => {
     const picks = [{ entryId: 'warriors' }, { entryId: 'reanimator' }, { entryId: 'reanimator' }]
