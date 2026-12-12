@@ -2,8 +2,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { type CatalogueFile, isAbilityProfile } from '../core/catalogue'
 import { abilityKey } from '../shared/vsDataAbilities'
-import { routeSlug } from '../core/slug'
-import type { LoadedDatacards } from '../shared/datacards'
 import type { VsDataSummariesFile } from '../shared/vsData'
 import { readCatalogueComposition } from './catalogueComposition'
 
@@ -23,10 +21,6 @@ export function absentAbilitiesFor(
   const release = compactReleaseIn(directory, editionId)
   return { profiles: release?.absentAbilities ?? [], names: release?.absentAbilityNames ?? [] }
 }
-
-/** Whether the rules version a catalogue directory holds marks a Detachment's rule absent, as `absentDetachmentRule` reads it. */
-export const absentDetachmentRuleFor = (directory: string, editionId?: string) =>
-  absentDetachmentRule(compactReleaseIn(directory, editionId))
 
 /** A rules version's compacted release, read from the snapshot `directory` is, or is under for a rules version. */
 export function compactReleaseIn(directory: string, editionId?: string) {
@@ -161,31 +155,4 @@ export function absentDetachmentRuleKeys(release: ReleaseAbsences): (faction: st
 export function absentDetachmentRule(release: ReleaseAbsences): (faction: string, detachment: string, rule: string) => boolean {
   const keys = absentDetachmentRuleKeys(release)
   return (faction, detachment, rule) => keys(faction, detachment).has(abilityKey(rule))
-}
-
-/**
- * The cards' Detachment rules by Detachment slug, without a rule every faction printing that Detachment marks absent, so
- * what reads the cards alone, as the weapon abilities a Detachment's rules grant, leaves it out as the rules do.
- */
-export function withoutAbsentDetachmentRules(
-  datacards: LoadedDatacards,
-  absent: (faction: string, detachment: string, rule: string) => boolean,
-): LoadedDatacards {
-  const printers = new Map<string, Set<string>>()
-  for (const content of new Set(datacards.factions.values()))
-    for (const name of content.detachments)
-      printers.set(
-        routeSlug(name),
-        (printers.get(routeSlug(name)) ?? new Set()).add(routeSlug(content.detachmentFactions?.get(name) ?? content.name)),
-      )
-  let changed = false
-  const detachmentRules = new Map(
-    [...datacards.detachmentRules].map(([detachment, rules]) => {
-      const factions = [...(printers.get(detachment) ?? [''])]
-      const kept = rules.filter((rule) => !factions.every((faction) => absent(faction, detachment, rule.name)))
-      if (kept.length !== rules.length) changed = true
-      return [detachment, kept] as const
-    }),
-  )
-  return changed ? { ...datacards, detachmentRules } : datacards
 }
