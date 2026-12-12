@@ -1,25 +1,35 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { reduceBattle, type Command } from '../core/battle'
 import { ALICE, BOB, NAMES, PLAYERS, factionOnly, log, roster, started, turns } from '../core/battle.fixtures'
 import type { MissionAward } from '../core/scoring'
 import { battleView } from '../core/battleView'
+import type { RosterReminder } from '../core/reminders'
+import composition from '../../catalogue/composition.json' with { type: 'json' }
+import { completeSteps } from '../shared/steps'
+import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
+import { checkVsDataRelease, compactVsDataRelease } from './vsDataRelease'
+import { vsDataSummariesSteps, type VsDataSummaries } from './vsDataSummaries'
 
-const { submit, seatedBattle, createBattle, capture, rules } = vi.hoisted(() => ({
+const { submit, seatedBattle, createBattle, capture, rules, summaries } = vi.hoisted(() => ({
   submit: vi.fn(),
   seatedBattle: vi.fn(),
   createBattle: vi.fn(),
   capture: vi.fn(),
   rules: { value: null } as { value: unknown },
+  summaries: { value: null } as { value: VsDataSummaries | null },
 }))
 vi.mock('./publishedTextFiles', () => ({
   publishedTextLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [] }),
 }))
-vi.mock('./servedVsData', () => ({
-  servedVsDataSummaries: async () => null,
+// Alerts read their summaries as the server does, from the VS Data summaries `app` serves.
+vi.mock('./servedVsData', async (importActual) => ({
+  ...(await importActual<typeof import('./servedVsData')>()),
   answerRuleSummary: async () => () => null,
-  withReminderSummaries: async <T>(screen: T) => screen,
 }))
 vi.mock('./app', () => ({
   app: () => ({
@@ -32,6 +42,7 @@ vi.mock('./app', () => ({
     },
     rulesFor: async () => rules.value,
     battleDetachmentDataFor: async () => null,
+    vsDataSummaries: async () => summaries.value,
   }),
 }))
 
@@ -39,9 +50,16 @@ import { AgentTools } from './agentTools'
 import { registerBattleTools } from './battleTools'
 import { ANNA, BEN, begun } from './referee.fixtures'
 
+const directories: string[] = []
+
 beforeEach(() => {
   capture.mockReset()
   rules.value = null
+  summaries.value = null
+})
+
+afterEach(() => {
+  for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
 })
 
 async function call(userId: string, name: string, args: object) {
@@ -81,6 +99,13 @@ function seated(viewer: string, entries: [string, Command][], missions: { side: 
     state,
   })
 }
+
+/** A battle screen as the service returns it with every answer, here of a battle just begun. */
+const begunScreen = () => ({
+  kind: 'battle',
+  view: battleView({ token: 'battle-1' }, NAMES, reduceBattle(PLAYERS, log(...started())), ALICE),
+  missions: [],
+})
 
 const battleAction = (command: object) => call('player-1', 'submit_battle_action', { token: 'battle-1', expectedSeq: 4, command })
 
@@ -135,7 +160,7 @@ it('submits New Orders against the player’s real deck at the requested sequenc
     ],
     [ALICE, { kind: 'draw-secondary', secondary: held }],
   ])
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await call(ALICE, 'submit_battle_action', {
     token: 'battle-1',
     expectedSeq: 4,
@@ -153,7 +178,7 @@ it('submits New Orders against the player’s real deck at the requested sequenc
 })
 
 it('submits a battle command with the current sequence and account identity', async () => {
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'set-painted', painted: true })
   expect(submit).toHaveBeenLastCalledWith('battle-1', 'player-1', 4, { kind: 'set-painted', painted: true }, null, undefined, true)
 })
@@ -236,26 +261,31 @@ it('counts a battle an agent creates as a direct creation of that battle', async
 })
 
 it('reports a battle command an agent records against its battle', async () => {
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended', seq: 5 }, battleId: 'battle-id' })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended', seq: 5 }, battleId: 'battle-id' })
   await battleAction({ kind: 'set-painted', painted: true })
   expect(capture.mock.calls.map(([, event, { battle_id }]) => [event, battle_id])).toEqual([['battle_command_submitted', 'battle-id']])
 })
 
 it('keeps the internal battle id out of an agent’s battle action answer', async () => {
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended', seq: 5 }, battleId: 'battle-id' })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended', seq: 5 }, battleId: 'battle-id' })
   const response = await battleAction({ kind: 'set-painted', painted: true })
   expect(response.result.structuredContent).not.toHaveProperty('battleId')
 })
 
 it('reports a battle an agent’s command finished, with its battle and why', async () => {
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended', seq: 5 }, battleId: 'battle-id', finished: 'completed' })
-  await battleAction({ kind: 'advance' })
-  expect(capture).toHaveBeenLastCalledWith('player-1', 'battle_finished', {
-    battle_id: 'battle-id',
-    reason: 'completed',
-    delivery: 'direct',
-    via: 'agent',
+  submit.mockResolvedValueOnce({
+    screen: begunScreen(),
+    result: { outcome: 'appended', seq: 5 },
+    battleId: 'battle-id',
+    finished: 'completed',
   })
+  await battleAction({ kind: 'advance' })
+  // The battle's own properties come from its screen, which battle telemetry covers; this checks what the agent adds.
+  expect(capture).toHaveBeenLastCalledWith(
+    'player-1',
+    'battle_finished',
+    expect.objectContaining({ battle_id: 'battle-id', reason: 'completed', delivery: 'direct', via: 'agent' }),
+  )
 })
 
 it('changes only the battle settings an agent names', async () => {
@@ -272,7 +302,7 @@ it('changes only the battle settings an agent names', async () => {
       },
     ],
   ])
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'configure-battle', missionPackId: 'pariah-nexus' })
   expect(submit.mock.lastCall?.[3]).toMatchObject({ limit: 2000, missionPackId: 'pariah-nexus' })
 })
@@ -291,7 +321,7 @@ it('drops a twist when an agent changes the mission pack, as the setup page does
       },
     ],
   ])
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'configure-battle', missionPackId: 'pariah-nexus' })
   expect(submit.mock.lastCall?.[3]).toMatchObject({ missionPackId: 'pariah-nexus', twistId: null })
 })
@@ -311,7 +341,7 @@ it('clears the pack and layout when an agent switches a battle to manual trackin
     ],
     [ALICE, { kind: 'set-battlefield', patternId: 'pattern-1', terrainLayoutId: 'layout-1' }],
   ])
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'configure-battle', manual: true })
   expect(submit.mock.lastCall?.[3]).toMatchObject({ manual: true, missionPackId: null, terrainLayoutId: null, twistId: null })
 })
@@ -327,7 +357,7 @@ it('prepares a side’s mission cards from its matchup and the whole secondary d
     ],
     [{ side: 0, mission: { id: 'take-and-hold' } }],
   )
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'set-secondaries', mode: 'tactical', playerId: ALICE })
   expect(submit.mock.lastCall?.[3]).toEqual({
     kind: 'set-prep',
@@ -390,4 +420,53 @@ it('offers either seat the active player’s phase to end', async () => {
   seated(BOB, started())
   const response = await call(BOB, 'get_my_battle', { token: 'battle-1' })
   expect(response.result.structuredContent.next.allowed).toContain('advance')
+})
+
+/** The VS Data summaries of the base rules version, as a snapshot materializes a release holding `records`. */
+function servedSummaries(records: Parameters<typeof vsDataReleaseFiles>[0]) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'battle-tools-'))
+  directories.push(directory)
+  const base = composition.editions.filter((entry) => 'base' in entry && entry.base)
+  writeFiles(directory, [['composition.json', JSON.stringify({ ...composition, editions: base })]])
+  const unpacked = path.join(directory, 'release')
+  writeFiles(unpacked, vsDataReleaseFiles(records, base[0]!.edition.name))
+  const edition = checkVsDataRelease(
+    unpacked,
+    base.map((entry) => entry.edition),
+  )
+  fs.mkdirSync(path.join(directory, 'summaries'))
+  compactVsDataRelease(unpacked, path.join(directory, 'summaries', `${edition}.json`))
+  return completeSteps(vsDataSummariesSteps(directory, []))
+}
+
+// An agent reads its own alerts as its battle screen shows them, each naming the VS Data record of its summary, from the
+// battle read and the answer to a recorded command alike; the opponent's alerts stay theirs.
+it('names the VS Data record of each of the seat’s own alerts in both battle tools', async () => {
+  summaries.value = servedSummaries([
+    { kind: 'core-ability', id: 'deadly-demise', name: 'Deadly Demise', aliases: [], summary: 'Hurts units nearby when destroyed.' },
+  ])
+  const alert: RosterReminder = {
+    key: 'core:deadly-demise-d3',
+    ability: 'Deadly Demise D3',
+    description: '',
+    timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }],
+  }
+  const withAlert = (name: string): Command => ({ kind: 'attach-roster', roster: { name, text: '1 Rhino', reminders: [alert] } })
+  const state = reduceBattle(
+    PLAYERS,
+    log([ALICE, withAlert('Ultramarines')], [BOB, withAlert('Death Guard')], [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }]),
+  )
+  const screen = () => ({ kind: 'battle', view: battleView({ token: 'battle-1' }, NAMES, state, ALICE), missions: [] })
+  seatedBattle.mockResolvedValueOnce({ screen: screen(), state })
+  submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen() })
+  type Seat = { id: string; roster: { reminders?: { ruleSummary: { record?: object } | null }[] } }
+  const alerts = (players: Seat[]) =>
+    players.map(({ id, roster: army }) => [id, army.reminders?.map(({ ruleSummary }) => ruleSummary?.record)])
+  const read = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent.battle.view.players
+  const recorded = (await battleAction({ kind: 'set-painted', painted: true })).result.structuredContent.screen.view.players
+  const expected = [
+    [ALICE, [{ kind: 'core-ability', id: 'deadly-demise' }]],
+    [BOB, undefined],
+  ]
+  expect({ read: alerts(read), recorded: alerts(recorded) }).toEqual({ read: expected, recorded: expected })
 })
