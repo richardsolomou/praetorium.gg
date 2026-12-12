@@ -634,13 +634,20 @@ export async function measureRosterUnits({
     const abilities = members.map(({ sheet }) =>
       sheet.abilities.filter((ability) => ability.kind === 'core').map((ability) => ability.name),
     )
-    // VS Data's Scouts distance where it reads the datasheet's core abilities, else the one its name gives.
-    const scoutsMoves = members.map(({ pickIndex }, at) => {
+    // VS Data's Scouts distance where it reads the datasheet's core abilities, else the longest its core abilities give,
+    // a granted one's as VS Data types it, else as its name gives it.
+    const scoutsMoves = members.map(({ pickIndex, sheet }) => {
       const pick = picks[pickIndex]!
       const recorded = vsCoreAbilitiesOf(loaded, pick.catalogueId ?? data.catalogueId, pick.entryId)?.find(
         (ability) => ability.ability === 'scouts' && !ability.models,
       )
-      return recorded?.ability === 'scouts' ? recorded.inches : numberIn(abilities[at]!, /^Scouts (\d+)/i)
+      if (recorded?.ability === 'scouts') return recorded.inches
+      return Math.max(
+        0,
+        ...sheet.abilities
+          .filter((ability) => ability.kind === 'core')
+          .map(({ name, core }) => (!core ? numberIn([name], /^Scouts (\d+)/i) : core.ability === 'scouts' ? core.inches : 0)),
+      )
     })
     const scouts = formed?.prebattleRules.includes('scouts') ? Math.min(...scoutsMoves.filter(Boolean)) : 0
     // An Enhancement such as the Cursed Circlet moves its bearer's unit as its abilities do.

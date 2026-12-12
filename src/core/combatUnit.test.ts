@@ -384,6 +384,23 @@ it('keeps a surviving source’s Feel No Pain when another source is destroyed',
   expect(calculateCombatSequence([input, input]).meanDamage).toBeCloseTo(10 / 36 + (25 / 36) * (1 + 2 / 3), 12)
 })
 
+it('reads a granted Feel No Pain by the roll VS Data types for it over the one its name prints', () => {
+  const squad = member('Bodyguard')
+  squad.sheet.abilities.push({ id: 'protection', name: 'Protection', kind: 'datasheet', description: 'Protects the leader.' })
+  const leader = member('Leader')
+  const core = { ability: 'feel-no-pain' as const, threshold: 5 }
+  leader.sheet.abilities.push({
+    id: 'granted:protection',
+    name: 'Feel No Pain 4+',
+    source: 'Protection',
+    kind: 'core',
+    description: null,
+    core,
+  })
+  squad.companions = [leader]
+  expect(combatUnitTarget(squad).target!.groups[1]!.feelNoPainSources).toEqual([{ unit: 'Bodyguard', value: 5 }])
+})
+
 it('refuses a shared Feel No Pain grant without its source', () => {
   const input = bodyguardProtection()
   input.target.groups[1]!.feelNoPainSources![0]!.unit = 'Missing'
