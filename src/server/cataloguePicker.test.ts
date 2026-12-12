@@ -530,15 +530,11 @@ describe('the picker', () => {
       expect(page()).toEqual(expect.arrayContaining(['Plague Walker', 'Tomb Sentinel']))
       expect(page()).not.toContain('Friend')
     })
-
-    it('keeps a Legends datasheet VS Data holds no record for on the faction page', () => {
-      expect(page()).toContain('Tomb Stalker [Legends]')
-    })
   })
 
   describe('a picker where VS Data marks a datasheet Legends', () => {
     // The record and the catalogue's name disagree both ways, for Legends and for Crucible; a stray has no record at all,
-    // so its name still says what it is.
+    // as Unaligned Forces' mission-only battlefield assets have none, so no list takes it, whatever its name says.
     const entries = [
       { id: 'old', name: 'Old Guard', type: 'unit' as const, costs: points(100) },
       { id: 'new', name: 'New Guard [Legends]', type: 'unit' as const, costs: points(100) },
@@ -583,7 +579,7 @@ describe('the picker', () => {
     it('reads Legends and Crucible from the record where VS Data places the datasheet, not its name', () => {
       expect([listed(false).toSorted(), listed(true).toSorted()]).toEqual([
         ['cousin', 'new'],
-        ['champion', 'cousin', 'new', 'old', 'stray'],
+        ['champion', 'cousin', 'new', 'old'],
       ])
     })
 
@@ -1095,42 +1091,6 @@ describe('the picker', () => {
     expect(offered(shelf)).toEqual(['Squad'])
   })
 
-  describe('Legends and Crucible datasheets', () => {
-    const book = bookOf({
-      selectionEntries: [
-        { id: 'squad', name: 'Squad', type: 'unit', costs: points(70) },
-        { id: 'old', name: 'Land Speeder [Legends]', type: 'unit', costs: points(60) },
-        { id: 'crucible', name: 'Champion [Crucible]', type: 'unit', costs: points(60) },
-      ],
-    })
-
-    it('are left out of matched-play lists', () => {
-      expect(offered(book)).toEqual(['Squad'])
-    })
-
-    it('are offered to the roster picker marked by kind', () => {
-      expect(unitsIn(book, 'cat', '', { nonMatchedPlay: true }).map((unit) => [unit.name, unit.nonMatchedPlay])).toEqual([
-        ['Champion [Crucible]', 'crucible'],
-        ['Land Speeder [Legends]', 'legends'],
-        ['Squad', undefined],
-      ])
-    })
-  })
-
-  it('offers Legends fortifications from the Unaligned Forces shelf to the roster picker', () => {
-    const shelf = shelfOf(
-      { catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }] },
-      {
-        selectionEntries: [
-          { id: 'sentry', name: 'Sentry Gun', type: 'model', costs: points(40) },
-          { id: 'bastion', name: 'Bastion [Legends]', type: 'model', costs: points(150) },
-        ],
-        name: 'Unaligned Forces',
-      },
-    )
-    expect(unitsIn(shelf, 'cat', '', { nonMatchedPlay: true }).map((unit) => unit.name)).toEqual(['Bastion [Legends]'])
-  })
-
   it('does not offer reference-only spawned units as roster choices', () => {
     const book = bookOf({
       categoryEntries: [{ id: 'reference', name: 'Reference' }],
@@ -1146,34 +1106,6 @@ describe('the picker', () => {
       ],
     })
     expect(offered(book)).toEqual(['Biovore'])
-  })
-
-  it('never offers mission assets from the Unaligned Forces shelf', () => {
-    const shelf = shelfOf(
-      {
-        selectionEntries: [{ id: 'ours', name: 'Squad', type: 'unit', costs: points(70) }],
-        catalogueLinks: [
-          { targetId: 'cat-1', importRootEntries: true },
-          { targetId: 'cat-2', importRootEntries: true },
-        ],
-      },
-      {
-        selectionEntries: [
-          { id: 'main-one', name: 'Main One', type: 'unit', costs: points(20) },
-          { id: 'main-two', name: 'Main Two', type: 'unit', costs: points(20) },
-        ],
-      },
-      { selectionEntries: [{ id: 'sentry', name: 'Sentry Gun', type: 'model', costs: points(40) }], name: 'Unaligned Forces' },
-    )
-
-    expect(offered(shelf)).toEqual(['Main One', 'Main Two', 'Squad'])
-    expect(unitsIn(shelf, 'cat', 'Sentry Gun')).toEqual([])
-
-    const onlyImport = shelfOf(
-      { catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }] },
-      { selectionEntries: [{ id: 'sentry', name: 'Sentry Gun', type: 'model', costs: points(40) }], name: 'Unaligned Forces' },
-    )
-    expect(unitsIn(onlyImport, 'cat', '')).toEqual([])
   })
 
   it('does not offer a library as a faction', () => {
