@@ -263,8 +263,8 @@ const ACASTUS_KNIGHTS = [
 /**
  * Differences settled against the rules version's app build, where VS Data's reading stands: a check, the datasheets by
  * name (any book's) or VS Data unit ID (one book's), and the detail each difference states. Add a row only for a ruling the VS Data gaps work recorded
- * (the K1 and K2 settlements of the VS Data gaps), or for an erratum of the rules version that VS Data reads and BSData
- * doesn't yet, citing the erratum.
+ * (the K1 and K2 settlements of the VS Data gaps), or for an erratum of the rules version, or a change of the app build,
+ * that VS Data reads and BSData doesn't yet, citing the erratum or the build.
  */
 const RULED: {
   check: string
@@ -483,7 +483,6 @@ const RULED: {
       'tau-empire.kroot-lone-spear',
       'imperial-knights.canis-rex',
       'thousand-sons.chaos-spawn',
-      'necrons.canoptek-tomb-crawlers',
       'world-eaters.chaos-rhino',
       'chaos-space-marines.havocs',
       'death-guard.helbrute',
@@ -503,7 +502,7 @@ const RULED: {
     ]),
     // A weapon scoring nothing is the simulator missing its profile, not a loadout, so that stays a difference.
     detail: /^(?!.*\bnone\b)/,
-    why: 'VS Data starts these on the default loadout the app (build 995) prints, and fires both of a Tomb Crawler’s twin gauss reapers, so their damage differs from BSData’s',
+    why: 'VS Data starts these on the default loadout the app (build 995) prints, so their damage differs from BSData’s',
   },
   {
     check: 'simulator',
@@ -534,12 +533,6 @@ const RULED: {
     units: new Set(['adepta-sororitas.saint-celestine']),
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the Geminae Superia attack with their bolt pistols and power weapons, profiles BSData’s carrier names but its sheet never prints',
-  },
-  {
-    check: 'simulator',
-    units: new Set(['chaos-space-marines.dark-commune']),
-    detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: the Mindwitch attacks with her close combat weapon, a profile BSData’s carrier names but its sheet never prints',
   },
   {
     check: 'simulator',
@@ -1170,6 +1163,66 @@ const RULED: {
       ],
     }),
     why: 'the Codex datasheet fields 10 models with its own weapons, so its damage differs from the old datasheet’s default unit in BSData',
+  },
+  // The app's build 1008 (2.9.0, 9 December 2026), which VS Data reads from rules-mfm-1-7-v0.1.1 and BSData doesn't yet.
+  {
+    check: 'wargear',
+    ...reviewed({
+      'grey-knights.champion-of-titan': ['only BSData offers warrior-strategist'],
+      'grey-knights.dreadknight-champion': ['only BSData offers warrior-strategist'],
+      'grey-knights.venerable-daemon-slayer': ['only BSData offers warrior-strategist'],
+      'necrons.dynastic-conqueror': ['only BSData offers my-will-be-done'],
+      'necrons.triarchal-overseer': ['only BSData offers my-will-be-done'],
+    }),
+    why: 'the v1.7 Grey Knights and Necrons errata replace Warrior Strategist and My Will Be Done with Tactical Leader, so VS Data offers neither as a Crucible ability (vs-data 44732d198f)',
+  },
+  {
+    check: 'datasheet',
+    ...reviewed(
+      Object.fromEntries(
+        [
+          'grey-knights.champion-of-titan',
+          'grey-knights.dreadknight-champion',
+          'grey-knights.venerable-daemon-slayer',
+          'necrons.dynastic-conqueror',
+          'necrons.triarchal-overseer',
+        ].map((unit) => [unit, ['characteristics or abilities differ with Tactical Leader and tacticalleader, which no VS build reaches']]),
+      ),
+    ),
+    why: 'BSData shows its retired Warrior Strategist and My Will Be Done choices as Tactical Leader, which the errata give only the Grand Masters and Overlords',
+  },
+  {
+    check: 'enhancements',
+    ...reviewed(
+      Object.fromEntries(
+        ['tyranids.hive-tyrant', 'tyranids.neurotyrant', 'tyranids.tervigon', 'tyranids.winged-hive-tyrant'].map((unit) => [
+          unit,
+          ['Crusher Stampede: only BSData nullnodules'],
+        ]),
+      ),
+    ),
+    why: 'the v1.7 Tyranids errata replace Null Nodes with Enhanced Senses, which VS Data and the app (build 1008) no longer offer; BSData still does',
+  },
+  {
+    check: 'keywords',
+    units: new Set(['imperial-agents.watch-master']),
+    detail: (detail) => onlyKeywordsAdded(detail, ['captain']),
+    why: 'the app (build 1008) adds CAPTAIN to the Agents of the Imperium Watch Master, which the Deathwatch one already has in BSData',
+  },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'tyranids.harpy': [
+        'BSData ranged 4.90, melee 1.33, VS Data ranged 4.06, melee 1.33 against Intercessors',
+        'BSData ranged 1.54, melee 0.44, VS Data ranged 1.26, melee 0.44 against a Land Raider',
+      ],
+      'aeldari.wraithknight-with-ghostglaive': [
+        'BSData ranged 0.00, melee 4.63, VS Data ranged 0.00, melee 8.58 against Intercessors',
+        'BSData ranged 0.00, melee 8.38, VS Data ranged 0.00, melee 11.75 against a Land Raider',
+      ],
+      'black-templars.crusader-squad': ['BSData ranged 2.94, melee 5.30, VS Data ranged 2.94, melee 5.82 against Intercessors'],
+    }),
+    why: 'the app (build 1008) arms the Harpy with a single Stranglethorn cannon (4 attacks, BLAST 2) and the Wraithknight with one Titanic ghostglaive profile in place of Strike and Sweep, and gives Crusader Squad Initiates Knives and Fists (Strength 5) in place of a close combat weapon, as VS Data reads them',
   },
 ]
 /**
