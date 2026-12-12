@@ -1136,7 +1136,7 @@ function MoreLists({ loading, onLoad, first }: { loading: boolean; onLoad: () =>
   useLoadNear(rows, loading, onLoad)
   return (
     // Below loaded rows they share the list's rule; on their own they draw the divider the first row would.
-    <div ref={setRows} aria-busy={loading} className={first ? ROSTER_ROWS : `mt-2 ${ROSTER_ROWS}`}>
+    <div ref={setRows} aria-busy={loading} className={first ? ROSTER_ROWS : `-mt-px ${ROSTER_ROWS}`}>
       <output className="sr-only">{loading ? 'Loading more lists…' : 'More lists to load'}</output>
       <DiscoveredRosterSkeleton />
     </div>

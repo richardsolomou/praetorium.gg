@@ -54,9 +54,7 @@ export function Section({ title, count, children, defaultOpen = true, open, onOp
         </CollapsibleTrigger>
       </div>
       <CollapsibleContent>
-        <div className={list ? 'mb-3 divide-y divide-edge overflow-hidden rounded-lg border border-edge bg-panel' : 'pt-2 pb-1'}>
-          {children}
-        </div>
+        <div className={list ? 'mb-3 divide-y divide-edge border-y border-edge' : 'pt-2 pb-1'}>{children}</div>
       </CollapsibleContent>
     </Collapsible>
   )
