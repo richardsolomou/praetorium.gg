@@ -257,19 +257,36 @@ describe('the characteristics wargear changes on a model', () => {
       bearers: ['Exalted Champion'],
       bearerIds: ['vs-champion'],
     })
-    const line = { models: ['vs-champion'], values: {}, alone: true }
+    const line = { models: ['vs-champion'], values: {}, alone: ['vs-champion'] }
     expect(withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', line)).toEqual(
       wounds('5', { baseValue: '4', modifiers: ['Terminator'] }),
     )
-    expect(withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', { ...line, alone: false })).toEqual(
-      wounds('4'),
-    )
+    expect(
+      withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', { models: ['vs-champion'], values: {} }),
+    ).toEqual(wounds('4'))
     expect(
       withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', {
-        ...line,
         models: ['vs-champion', 'vs-other'],
+        values: {},
+        alone: ['vs-champion', 'vs-other'],
       }),
     ).toEqual(wounds('4'))
+  })
+
+  // A "Terminator w/ Storm Shield" line beside a "Terminator" one shares VS Data's Terminator but stands for none of them.
+  it('is never the bearer’s by ID on a line that stands for none of its models, or prints their value apart', () => {
+    const halo = grant({
+      source: 'Iron Halo',
+      ability: 'Iron Halo',
+      piece: 'Iron Halo',
+      changes: [{ kind: 'wounds', set: 5, bearerOnly: true }],
+      bearers: ['Terminator'],
+      bearerIds: ['vs-terminator'],
+    })
+    const line = { models: ['vs-terminator'], values: {}, alone: [] }
+    expect(withGrantedCharacteristics(wounds('4'), [halo], 'Terminator w/ Storm Shield', '', line)).toEqual(wounds('4'))
+    const apart = { models: ['vs-terminator'], values: { wounds: '3' }, alone: ['vs-terminator'] }
+    expect(withGrantedCharacteristics(wounds('4'), [halo], 'Terminator (Relic)', '', apart)).toEqual(wounds('4'))
   })
 
   it('stays as printed where the catalogue already credits the piece, in whatever case it writes it', () => {
