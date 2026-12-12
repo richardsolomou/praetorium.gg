@@ -631,6 +631,33 @@ const RULED: {
     why: 'the app gives one Grot Tank in every 4 an additional weapon as a wargear option, as VS Data does, where BSData fields that tank as a model of its own: the same choice',
   },
   {
+    check: 'keywords',
+    ...reviewed({
+      'chaos-daemons.furies': [
+        'BSData chaos,daemon,fly,furies,infantry,legionesdaemonica, VS Data chaos,daemon,fly,furies,infantry,khorne,legionesdaemonica',
+      ],
+      'chaos-daemons.giant-chaos-spawn': [
+        'BSData chaos,giantchaosspawn,legionesdaemonica,monster, VS Data chaos,giantchaosspawn,khorne,legionesdaemonica,monster',
+      ],
+      'chaos-daemons.spined-chaos-beast': [
+        'BSData chaos,legionesdaemonica,monster,spinedchaosbeast, VS Data chaos,khorne,legionesdaemonica,monster,spinedchaosbeast',
+      ],
+    }),
+    why: 'these Legends daemons must swear one of the four Daemonic Allegiances, each giving its god’s keyword, and the comparison reads VS Data’s first, KHORNE, where BSData leaves the allegiance out of the unit’s keywords',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'chaos-space-marines.decimator': ['only BSData offers twin-decimator-claw', 'only VS Data offers twin-decimator-claws'],
+    }),
+    why: 'the app spells the Decimator’s twin decimator claws in the plural',
+  },
+  {
+    check: 'wargear counts',
+    ...reviewed({ 'chaos-space-marines.decimator': ['decimator-claw: BSData up to 1, VS Data up to 2 at 1'] }),
+    why: 'the app lets each of the Decimator’s two butcher cannons become a hellflamer and a decimator claw, so it can carry two claws, where BSData offers one',
+  },
+  {
     check: 'datasheet',
     units: new Set(['deathwatch.deathwatch-veterans']),
     detail:
