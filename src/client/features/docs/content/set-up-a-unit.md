@@ -93,7 +93,7 @@ A choice the whole army shares, like a Doctrina Imperative, follows you from uni
 
 ## Ability alerts
 
-Press the bell beside an ability, rule or chosen enhancement, then choose when the alert appears, such as the start of your Shooting phase. The alert suggests when the rule acts, for you to check.
+Press the bell beside an ability, rule or chosen enhancement, then choose when the alert appears, such as the start of your Shooting phase. The alert suggests when the rule acts, for you to check. Where a unit holds an ability twice but shows it once, such as its own copy and one its leader grants, the bell changes or removes the alerts on both.
 
 An alert covers every unit with that ability in all your rosters, and in battle one reminder names them all. An alert for an army rule that gains CP only through your Warlord, such as Transhuman Strategist, follows your Warlord instead, so it stops once your Warlord is destroyed. You can keep up to 200. Signed in, your account keeps them. Otherwise this browser does, and saving your list to an account brings them along.
 

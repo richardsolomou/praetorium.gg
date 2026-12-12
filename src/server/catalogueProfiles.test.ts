@@ -6,7 +6,7 @@ import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { primaryUnitProfile } from '../client/datasheet'
 import { defaultSelection } from '../core/expand'
 import { combatTarget } from '../core/combatProfiles'
-import { subjectReminder } from '../core/reminders'
+import { reminderKey, subjectReminder, subjectReminders } from '../core/reminders'
 
 describe('the profile modifiers on a datasheet', () => {
   it.each([4, 10])('counts fixed weapons for a %i-model composition choice', (count) => {
@@ -1812,6 +1812,9 @@ describe('the profile modifiers on a datasheet', () => {
     )
 
     expect(kept && subjectReminder([{ key: 'core:psalms' }], kept)).toEqual({ key: 'core:psalms' })
+    // With an alert on the unit's own copy too, both fire, so its alert button edits and removes both (#3306).
+    const own = kept && reminderKey(kept)
+    expect(kept && subjectReminders([{ key: 'core:psalms' }, { key: own! }], kept)).toEqual([{ key: own }, { key: 'core:psalms' }])
   })
 
   it('does not infer an inverse attachment grant with another unmet condition', () => {

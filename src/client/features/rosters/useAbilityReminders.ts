@@ -23,10 +23,10 @@ export function useAbilityReminders(visitor: boolean) {
     (input) => ('save' in input ? setAbilityReminder({ data: input.save }) : removeAbilityReminder({ data: { key: input.remove } })),
     applied,
   )
-  /** Settles once the change is kept; an account's refusal rejects and stays in `error`. */
-  const apply = async (input: Change) => {
-    if (visitor) writeVisitorReminders(applied(browser, input))
-    else await change.mutateAsync(input)
+  /** Settles once every change is kept, in turn; an account's refusal rejects and stays in `error`. */
+  const apply = async (inputs: Change[]) => {
+    if (visitor) writeVisitorReminders(inputs.reduce(applied, browser))
+    else for (const input of inputs) await change.mutateAsync(input)
   }
   return {
     settings,
@@ -35,7 +35,7 @@ export function useAbilityReminders(visitor: boolean) {
     reset: change.reset,
     /** Whether an alert for this ability fits within the limit, counting one the player holds as a change. */
     fits: (key: string) => abilityReminderFits(settings, key),
-    save: (reminder: AbilityReminder) => apply({ save: reminder }),
-    remove: (key: string) => apply({ remove: key }),
+    save: (...reminders: AbilityReminder[]) => apply(reminders.map((reminder) => ({ save: reminder }))),
+    remove: (...keys: string[]) => apply(keys.map((key) => ({ remove: key }))),
   }
 }

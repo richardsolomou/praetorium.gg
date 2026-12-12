@@ -6,6 +6,8 @@ import {
   reminderKey,
   reminderTimingCountsByUnit,
   subjectReminder,
+  subjectReminders,
+  type AbilityReminder,
   type ReminderSubject,
   type ReminderSuggestion,
 } from '../../../core/reminders'
@@ -34,7 +36,8 @@ export function useReminderEditor({
   positioned: readonly RosterPick[]
   units: ReturnType<typeof useRosterPrice>['units']
 }) {
-  const [editing, setEditing] = useState<{ draft: ReminderDraft; rule: ReactNode } | null>(null)
+  // `alsoSaved`: the other alerts that fire for the ability the dialog opened on (`subjectReminders`), saved and removed with it.
+  const [editing, setEditing] = useState<{ draft: ReminderDraft; alsoSaved: AbilityReminder[]; rule: ReactNode } | null>(null)
   const resetAbilityAlert = abilityAlerts.reset
   const controls = {
     active: (subject: ReminderSubject) => subjectReminder(abilityAlerts.settings, subject) !== undefined,
@@ -45,7 +48,7 @@ export function useReminderEditor({
       const suggested: ReminderSuggestion = subject.reminder ?? { timings: [] }
       resetAbilityAlert()
       // An alert saved on a copy the sheet merged into this one opens under its own key, so saving it replaces it.
-      const saved = subjectReminder(abilityAlerts.settings, subject)
+      const [saved, ...alsoSaved] = subjectReminders(abilityAlerts.settings, subject)
       const draft: ReminderDraft = saved
         ? { ...saved, description: subject.description ?? saved.description }
         : {
@@ -55,7 +58,7 @@ export function useReminderEditor({
             timings: suggested.timings,
             ...(!armyReminder(subject) && suggested.whileDestroyed ? { whileDestroyed: true } : {}),
           }
-      setEditing({ draft, rule })
+      setEditing({ draft, alsoSaved, rule })
     },
   }
   const { data: reminderAbilities } = useQuery({
@@ -75,15 +78,21 @@ export function useReminderEditor({
       error={abilityAlerts.error}
       onClose={() => setEditing(null)}
       onSave={(reminder) =>
-        void abilityAlerts.save(reminder).then(
-          () => setEditing(null),
-          () => {},
-        )
+        void abilityAlerts
+          .save(
+            reminder,
+            // Each other alert takes the new timings under its own key, ability and words.
+            ...editing.alsoSaved.map(({ key, ability, description }) => ({ ...reminder, key, ability, description })),
+          )
+          .then(
+            () => setEditing(null),
+            () => {},
+          )
       }
       onRemove={
         abilityAlerts.settings.some((reminder) => reminder.key === editing.draft.key)
           ? () =>
-              void abilityAlerts.remove(editing.draft.key).then(
+              void abilityAlerts.remove(editing.draft.key, ...editing.alsoSaved.map(({ key }) => key)).then(
                 () => setEditing(null),
                 () => {},
               )

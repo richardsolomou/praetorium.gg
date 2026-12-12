@@ -174,15 +174,24 @@ export const savedAbilityReminder = <Setting extends { key: string }>(settings: 
   settings.find((setting) => setting.key === key) ?? settings.find((setting) => sameCoreRule(setting.key, key))
 
 /**
- * The alert a player saved for an ability shown on a sheet: its own (`savedAbilityReminder`), else one saved on a copy the
- * sheet merged into it, as a Captain's second Relic Shield, or on a granted chip it dropped as a repeat of it, as the core
- * chip of Condemnatory Psalms beside Seraphim's own copy, each of which keeps its key and still fires for the unit.
+ * Every alert a player saved for an ability shown on a sheet: its own (`savedAbilityReminder`) first, then those saved on a
+ * copy the sheet merged into it, as a Captain's second Relic Shield, or on a granted chip it dropped as a repeat of it, as
+ * the core chip of Condemnatory Psalms beside Seraphim's own copy, each of which keeps its key and still fires for the unit.
+ * Its alert button edits and removes them together, since only this copy shows.
  */
+export const subjectReminders = <Setting extends { key: string }>(settings: readonly Setting[], subject: ReminderSubject) => [
+  ...new Set(
+    [
+      reminderKey(subject),
+      ...(subject.mergedIds ?? []).map((id) => reminderKey({ ...subject, id })),
+      ...(subject.mergedKeys ?? []),
+    ].flatMap((key) => savedAbilityReminder(settings, key) ?? []),
+  ),
+]
+
+/** The alert a sheet's copy of an ability shows (`subjectReminders`): its own, else one saved on a copy merged into it. */
 export const subjectReminder = <Setting extends { key: string }>(settings: readonly Setting[], subject: ReminderSubject) =>
-  savedAbilityReminder(settings, reminderKey(subject)) ??
-  [...(subject.mergedIds ?? []).map((id) => reminderKey({ ...subject, id })), ...(subject.mergedKeys ?? [])]
-    .map((key) => savedAbilityReminder(settings, key))
-    .find((saved) => saved !== undefined)
+  subjectReminders(settings, subject).at(0)
 
 /** A player's alerts with one set for its ability, in the order the account lists them. */
 export const withAbilityReminder = (settings: readonly AbilityReminder[], reminder: AbilityReminder) =>
