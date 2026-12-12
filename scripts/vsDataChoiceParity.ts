@@ -604,6 +604,67 @@ const RULED: {
     delta: /^only VS Data has ability (Destabilising Quakes|Geomantic Hunters)$/,
     why: 'the app lists Destabilising Quakes and Geomantic Hunters as datasheet abilities, as VS Data does, where BSData nests them under the Tremor shells and Breacher ordnance wargear',
   },
+  // Xenos and Chaos rulings (O1-b): MFM 1.7 readings the O1 triage settled against the December 2026 errata and the app,
+  // each scoped to its unit and the exact difference its review read.
+  {
+    check: 'enhancements',
+    ...reviewed({
+      'leagues-of-votann.arkanyst-evaluator': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.einhyr-champion': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.grimnyr': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.kahl': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.memnyr-strategist': ['Hearthfyre Arsenal: only BSData farstrydernode only VS Data farstrydrnode, gravitonvault'],
+      'leagues-of-votann.brokhyr-iron-master': [
+        'Hearthfyre Arsenal: only BSData farstrydernode only VS Data farstrydrnode, mantleofelders',
+      ],
+    }),
+    why: 'the Leagues of Votann errata for MFM 1.7 lets any LEAGUES OF VOTANN model take Graviton Vault and an IRON-MASTER or MEMNYR STRATEGIST take Mantle of Elders, as VS Data offers them, and the app spells the Fârstrydr Node so',
+  },
+  {
+    check: 'enhancements',
+    ...reviewed({
+      'drukhari.succubus': ['Exhibition of Slaughter: only VS Data preludeperformer'],
+      'tyranids.carnifexes': ['Crusher Stampede: only VS Data enhancedsenses'],
+    }),
+    why: 'the MFM 1.7 errata replace Periapt of Torments with Prelude Performer, a SUCCUBUS Enhancement, and Null Nodes with Enhanced Senses, a CARNIFEXES upgrade, as VS Data offers them',
+  },
+  {
+    check: 'sizes',
+    ...reviewed({ 'genestealer-cults.atalan-jackals': ['BSData 5/6/7/8/9, VS Data 5/6/7/8/9/10'] }),
+    why: 'the Genestealer Cults errata for MFM 1.7 fields Atalan Jackals at up to 10 models, as VS Data does',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({ 'orks.grot-tanks': ['only BSData offers grot-tank-w-additional-weapon'] }),
+    why: 'the app gives one Grot Tank in every 4 an additional weapon as a wargear option, as VS Data does, where BSData fields that tank as a model of its own: the same choice',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'chaos-daemons.furies': [
+        'BSData chaos,daemon,fly,furies,infantry,legionesdaemonica, VS Data chaos,daemon,fly,furies,infantry,khorne,legionesdaemonica',
+      ],
+      'chaos-daemons.giant-chaos-spawn': [
+        'BSData chaos,giantchaosspawn,legionesdaemonica,monster, VS Data chaos,giantchaosspawn,khorne,legionesdaemonica,monster',
+      ],
+      'chaos-daemons.spined-chaos-beast': [
+        'BSData chaos,legionesdaemonica,monster,spinedchaosbeast, VS Data chaos,khorne,legionesdaemonica,monster,spinedchaosbeast',
+      ],
+    }),
+    why: 'these Legends daemons must swear one of the four Daemonic Allegiances, each giving its god’s keyword, and the comparison swears the VS pick to the allegiance the frozen legacy map gives each BSData entry, KHORNE, where BSData leaves the allegiance out of the unit’s keywords',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'chaos-space-marines.decimator': ['only BSData offers twin-decimator-claw', 'only VS Data offers twin-decimator-claws'],
+    }),
+    why: 'the app spells the Decimator’s twin decimator claws in the plural',
+  },
+  {
+    check: 'wargear counts',
+    ...reviewed({ 'chaos-space-marines.decimator': ['decimator-claw: BSData up to 1, VS Data up to 2 at 1'] }),
+    why: 'the app lets each of the Decimator’s two butcher cannons become a hellflamer and a decimator claw, so it can carry two claws, where BSData offers one',
+  },
   {
     check: 'datasheet',
     units: new Set(['deathwatch.deathwatch-veterans']),
