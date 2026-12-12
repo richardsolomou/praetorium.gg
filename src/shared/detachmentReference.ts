@@ -59,11 +59,15 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   }
   const pointsOf = ({ vsDataId: id }: { vsDataId?: string }) =>
     id === undefined ? null : (priced.find((entry) => entry.id === id)?.points ?? recordPoints(id))
+  // An Enhancement or Upgrade VS Data keeps a record of shows that record's summary and links the rules its record
+  // references, never a card's or the catalogue's words; only one the record does not list keeps them.
+  const wordsOf = (special: { name: string; vsDataId?: string }) =>
+    special.vsDataId ? null : (described.get(descriptionKey(option.name, special.name)) ?? null)
   const enhancements = [
     ...listed.enhancements.map((enhancement) => ({
       name: enhancement.name,
       points: pointsOf(enhancement),
-      description: described.get(descriptionKey(option.name, enhancement.name)) ?? null,
+      description: wordsOf(enhancement),
       ...vsDataIdOf(enhancement.vsDataId),
     })),
     ...(catalogueDetail?.forcedEnhancements.filter(
@@ -73,7 +77,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   const upgrades = listed.upgrades.map((upgrade) => ({
     name: upgrade.name,
     points: pointsOf(upgrade),
-    description: upgradeDescription(described.get(descriptionKey(option.name, upgrade.name)) ?? null, upgrade.description),
+    description: upgrade.vsDataId ? null : upgradeDescription(wordsOf(upgrade), upgrade.description),
     ...vsDataIdOf(upgrade.vsDataId),
   }))
   const stratagems = listed.stratagems.toSorted((left, right) => compareText(left.name, right.name))
@@ -103,7 +107,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     enhancements,
     upgrades,
     stratagems,
-    // A Stratagem names the rules its VS Data record references; the cards' words name the rest.
+    // A Stratagem, Enhancement or Upgrade names the rules its VS Data record references; the cards' words name the rest.
     keywordRules: rulesNamed(loaded, [
       ...referencesIn(
         [
@@ -113,7 +117,11 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
         ],
         loaded.index.textFacts,
       ),
-      ...stratagems.flatMap((stratagem) => vsRecordFactsOf(loaded, `ability:${stratagem.id}`)?.references ?? []),
+      ...[
+        ...listed.enhancements.map((special) => special.vsDataId),
+        ...listed.upgrades.map((special) => special.vsDataId),
+        ...stratagems.map(({ id }) => id),
+      ].flatMap((recordId) => (recordId ? (vsRecordFactsOf(loaded, `ability:${recordId}`)?.references ?? []) : [])),
     ]),
     attribution: detail ? [attribution ?? DATACARDS_ATTRIBUTION, sourceAttribution].filter(Boolean).join('. ') : sourceAttribution,
   }
