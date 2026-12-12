@@ -6,6 +6,8 @@ import type { RosterPick } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { exportRosterFile, importRosterFile } from '../src/shared/rosterFiles'
+import { rosterDatasheet } from '../src/shared/rosterReads'
+import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -35,6 +37,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('wargear ch
       spreads: { '50fb-8de8-f1cf-86b3/45fa-9a7-8352-362e/b0bb-4681-d665-438d': { 'f831-6dfb-6b1b-8112': 4 } },
     }
     expect(priced(catalogueId, pick).points).toBe(230)
+  })
+
+  // The two Tomb Crawlers are model entries of one name, each with his own gauss reaper, so their two lines match.
+  it('prints the twin gauss reaper of each Tomb Crawler', () => {
+    const catalogueId = faction('Xenos - Necrons')
+    const entryId = datasheet(catalogueId, 'Canoptek Tomb Crawlers')
+    const data = { catalogueId, entryId, detachmentIds: [], picks: [{ entryId }], pickIndex: 0 }
+    const sheet = rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, rules)
+    expect(sheet?.profiles.flatMap((profile) => (profile.name === 'Twin gauss reaper' ? [profile.count] : []))).toEqual([1, 1])
   })
 
   describe('a Terminator Squad with a cyclone missile launcher', () => {
