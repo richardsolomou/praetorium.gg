@@ -10,10 +10,11 @@ import { combatWeaponKeywordInventory, unselectedCombatRules } from './lib/comba
 import type { InventoryRule } from './lib/combatRuleShortlist'
 import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
+import { archivedSnapshot } from './lib/archivedSnapshot'
 import { snapshotWords } from '../src/server/sourceTexts'
 
 const { values } = parseArgs({ options: { json: { type: 'boolean' }, faction: { type: 'string' } } })
-const directory = path.resolve(catalogueDataDirectory())
+const directory = archivedSnapshot(catalogueDataDirectory())
 const { catalogue: loaded, rules } = loadSnapshotWithRules(directory)
 // The snapshot publishes rules text as tokens; the words are read back only for the judge to read.
 const words = snapshotWords(directory)

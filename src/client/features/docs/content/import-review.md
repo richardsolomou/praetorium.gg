@@ -31,7 +31,7 @@ These units imported, but some choices didn't, so they keep their datasheet defa
 - "the list names no god, so it came in as …": swap the unit if it serves another god.
 - A model count such as "4 models" with "this datasheet fields 5 to 10 models".
 - Wargear such as "2x Diabolus heavy stubber" with "it came in as …" or "it came in without it", or "Wargear" with "it came in with …, which the list does not print": the list prints the unit's wargear one way and it came in another. A list from the official app, Warscribe or Praetorium is checked both ways. A New Recruit list leaves out what a model always carries, so it's only checked for wargear it prints that the unit came in without. Set it in the builder.
-- Points such as "400 points" with "it came in at 390 points": an export from the official app's current data prices the unit differently. Check its wargear and enhancement. A unit you take more than once is checked by the total of its copies, since the app can print a later copy's cost on an earlier one.
+- Points such as "400 points" with "it came in at 390 points": an export from the official app's current data prices the unit differently. Only an export from the app data Praetorium's points come from is checked; once a field manual changes the app's points, as one can before the app catches up, no unit is. Check its wargear and enhancement. A unit you take more than once is checked by the total of its copies, since the app can print a later copy's cost on an earlier one.
 - An attachment that couldn't be made. See [Characters and attachments](/docs/import-matching#characters-and-attachments).
 
 ### Exported from older app data
@@ -48,4 +48,4 @@ If anything's listed, the button reads **Import anyway**. Missing units are left
 
 ## Points don't match the export
 
-The two totals differ when the export predates a points change, or when something didn't match and was left out or fell back to defaults. Praetorium's figure is the one it checks and uses in battles. See [Data updates](/data-updates) for recent changes.
+The two totals differ when the export predates a points change, or when something didn't match and was left out or fell back to defaults. When an export from the official app carries points the current field manual has since changed, the review says so under the totals. Praetorium's figure is the one it checks and uses in battles. See [Data updates](/data-updates) for recent changes.

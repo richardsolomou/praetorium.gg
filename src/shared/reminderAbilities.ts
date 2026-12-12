@@ -1,11 +1,10 @@
 import { detachmentRuleSubject, fieldedReminders, reminderKey, type AbilityReminder, type ReminderSubject } from '../core/reminders'
 import type { RosterPick } from '../core/roster'
+import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { routeSlug } from '../core/slug'
-import { joinKey } from '../core/text'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { pickCpGains } from './abilityCpGains'
 import { datasheetAbilitiesIn, datasheetIn, vsDetachmentRules } from './catalogue'
-import { sameRuleName } from './catalogueDescriptions'
 import { describeDatasheetAbilities, describedAbilityKind, detachmentUpgradeNames } from './datasheetDescriptions'
 import { detachmentReference } from './detachmentReference'
 import { boughtDetachmentIds } from './rosterDetachments'
@@ -16,8 +15,12 @@ type ReminderRoster = { catalogueId: string; detachmentIds: readonly string[]; p
 type FieldedUnit = {
   key: number
   name: string
-  choices: readonly { kind?: 'enhancement' | 'upgrade'; chosen: string; options?: readonly { id: string; description?: string | null }[] }[]
-  fixedEnhancements?: readonly { id: string; description?: string | null }[]
+  choices: readonly {
+    kind?: 'enhancement' | 'upgrade'
+    chosen: string
+    options?: readonly { id: string; description?: string | null; vsDataId?: string }[]
+  }[]
+  fixedEnhancements?: readonly { id: string; description?: string | null; vsDataId?: string }[]
 }
 
 /** Each unit pick of a roster, with the datasheet it fields as: its position, catalogue, entry and context. */
@@ -37,13 +40,51 @@ export function datasheetReminderAbilities(
   rules: LoadedRules | null,
   roster: ReminderRoster,
 ): [number, string[]][] {
+  return heldReminderAbilities(loaded, rules, roster).map(([pickIndex, held]) => [pickIndex, [...held.keys()]])
+}
+
+/**
+ * Each pick's datasheet abilities by alert key, each with the VS Data record its summary reads by where it has one
+ * (`abilitySummaryRecords`), the record a fielded alert freezes.
+ */
+function heldReminderAbilities(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  roster: ReminderRoster,
+): [number, Map<string, string | undefined>][] {
   const upgradeNames = detachmentUpgradeNames(loaded, roster.catalogueId, rules)
+  const recordOf = abilitySummaryRecords(loaded, rules, roster)
   return pickSheets(loaded, roster).flatMap(({ pickIndex, catalogueId, entryId, context }) => {
     const sheet = datasheetAbilitiesIn(loaded, catalogueId, entryId, context)
     if (!sheet) return []
-    const keys = sheet.abilities.map((ability) => reminderKey({ ...ability, kind: describedAbilityKind(ability, upgradeNames) }))
-    return [[pickIndex, [...new Set(keys)]]]
+    const held = new Map<string, string | undefined>()
+    for (const ability of sheet.abilities) {
+      const described = { ...ability, kind: describedAbilityKind(ability, upgradeNames) }
+      const key = reminderKey(described)
+      held.set(key, held.get(key) ?? recordOf(described, { entryId, catalogueId }))
+    }
+    return [[pickIndex, held]]
   })
+}
+
+/**
+ * The VS Data record each unit's alerts freeze, by unit and alert key: its datasheet abilities' (`heldReminderAbilities`)
+ * and those of the Enhancements and Upgrades it takes, which pricing files by their records.
+ */
+function unitReminderRecords(held: readonly [number, ReadonlyMap<string, string | undefined>][], units: readonly FieldedUnit[]) {
+  const records = new Map<number, Map<string, string>>()
+  const add = (unit: number, key: string, record: string | undefined) => {
+    if (!record) return
+    const ofUnit = records.get(unit) ?? new Map<string, string>()
+    records.set(unit, ofUnit.set(key, ofUnit.get(key) ?? record))
+  }
+  for (const [pickIndex, abilities] of held) for (const [key, record] of abilities) add(pickIndex, key, record)
+  for (const { key: unit, choices, fixedEnhancements = [] } of units) {
+    for (const { kind, chosen, options } of choices)
+      if (kind) add(unit, `${kind}:${chosen}`, options?.find((option) => option.id === chosen)?.vsDataId)
+    for (const enhancement of fixedEnhancements) add(unit, `enhancement:${enhancement.id}`, enhancement.vsDataId)
+  }
+  return records
 }
 
 /**
@@ -93,12 +134,14 @@ export function fieldingReminders(
       held.warlord ? held.warlordArmyRules.map((key) => [key, pick] as const) : [],
     ),
   )
+  const held = heldReminderAbilities(loaded, rules, roster)
   return fieldedReminders(
     current,
     { detachmentIds: detachments.map(({ id }) => id), units },
-    datasheetReminderAbilities(loaded, rules, roster),
+    held.map(([pickIndex, abilities]) => [pickIndex, [...abilities.keys()]]),
     warlordRules,
     detachmentRuleRecords(loaded, roster.catalogueId, detachments),
+    unitReminderRecords(held, units),
   )
 }
 
@@ -119,46 +162,24 @@ function fieldedDetachments(loaded: LoadedCatalogue, rules: LoadedRules | null, 
 
 /**
  * The VS Data record of each fielded Detachment rule, by the alert key a player saves it under (`detachmentRuleSubject`,
- * a name's slug), from the rules VS Data gives the Detachment under the book's Army Faction (`vsDetachmentRules`). Cards
- * claim records in three passes, so no card takes a record from a later card with a better claim: first each card's
- * record by the ID it names, then by the same name, then by a near name only where a single unclaimed record is that
- * near. Each record no card claims then keys by its own name. A rule no record matches, as a card-only one, freezes none
- * and reads by its words as before.
+ * a name's slug), from the rules VS Data gives the Detachment under the book's Army Faction (`vsDetachmentRules`). A card
+ * freezes the record its reference names (`withVsDetachmentRecord` is the one join of a Detachment's cards to its record,
+ * and lends every rule the record lists a card), the first card naming it where two do. Each record no card names then
+ * keys by its own name, as a list read without its rules has no cards. A rule no record matches, as a card-only one,
+ * freezes none and reads by its words as before.
  */
 function detachmentRuleRecords(loaded: LoadedCatalogue, catalogueId: string, detachments: readonly FieldedDetachment[]) {
   const records = new Map<string, string>()
   for (const { id, cards } of detachments) {
     const recorded = vsDetachmentRules(loaded, catalogueId, id) ?? []
     const keyOf = (name: string) => reminderKey(detachmentRuleSubject(id, { name, description: null }))
-    const claims = new Map<number, string>()
-    const claimed = new Set<string>()
-    const pass = (pick: (card: FieldedDetachment['cards'][number], open: typeof recorded) => (typeof recorded)[number] | undefined) =>
-      cards.forEach((card, index) => {
-        if (claims.has(index)) return
-        const record = pick(
-          card,
-          recorded.filter((rule) => !claimed.has(rule.id)),
-        )
-        if (!record) return
-        claims.set(index, record.id)
-        claimed.add(record.id)
-      })
-    pass((card, open) => (card.vsDataId ? open.find((rule) => rule.id === card.vsDataId) : undefined))
-    // A card that names a record never falls back to its name.
-    pass((card, open) => (card.vsDataId ? undefined : open.find((rule) => joinKey(rule.name) === joinKey(card.name))))
-    pass((card, open) => {
-      const near = card.vsDataId ? [] : open.filter((rule) => sameRuleName(card.name, rule.name))
-      return near.length === 1 ? near[0] : undefined
-    })
-    cards.forEach((card, index) => {
-      const record = claims.get(index)
-      if (record) records.set(keyOf(card.name), record)
-    })
+    const open = new Set(recorded.map((rule) => rule.id))
+    for (const { name, vsDataId } of cards) if (vsDataId && open.delete(vsDataId)) records.set(keyOf(name), vsDataId)
     // A record no card prints keeps a card's key of the same name for that card.
     const carded = new Set(cards.map((card) => keyOf(card.name)))
     for (const record of recorded) {
       const key = keyOf(record.name)
-      if (!claimed.has(record.id) && !carded.has(key)) records.set(key, record.id)
+      if (open.has(record.id) && !carded.has(key)) records.set(key, record.id)
     }
   }
   return records

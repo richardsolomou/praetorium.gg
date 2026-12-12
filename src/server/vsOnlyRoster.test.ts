@@ -63,8 +63,12 @@ const loaded = vsOnlyCatalogue(
 const captainEntry = '152d-fdb1-dfcd-2251'
 
 /** A list of picks as the builder first adds them, each with `held` on top, priced and checked as the list is. */
-function listed(picks: { entryId: string; held?: Partial<VsPick> }[], limit: number = gladiusList.limit) {
-  const list = { ...gladiusList, limit }
+function listed(
+  picks: { entryId: string; held?: Partial<VsPick> }[],
+  limit: number = gladiusList.limit,
+  detachmentIds: readonly string[] = gladiusList.detachmentIds,
+) {
+  const list = { ...gladiusList, limit, detachmentIds }
   const units: RosterPick[] = picks.map(({ entryId, held }) => ({ entryId, vs: { ...vsFirstPickOf(loaded, list, entryId)!, ...held } }))
   const priced = calculateRosterPrice({ ...list, detachmentIds: [...list.detachmentIds], disposition: null, units }, loaded, null)!
   return { ...priced, problems: priced.errors.map((error) => `${error.entryName}: ${error.message}`) }
@@ -102,7 +106,27 @@ describe('a list of VS picks with no BSData definitions', () => {
       ],
       1000,
     )
-    expect(incursion.problems).toContain('Captain in Gravis Armour: a roster takes at most 2 enhancements')
+    // VS Data's checker says the army's cap, and the catalogue's own count stays quiet.
+    expect(incursion.problems.filter((problem) => /enhancements/i.test(problem))).toEqual([
+      'Captain in Gravis Armour: a roster takes at most 2 enhancements',
+    ])
+  })
+
+  it('counts the Detachments by King of the Colosseum’s rule at its size, and by VS Data’s at any other', () => {
+    const detachmentProblems = (limit: number) =>
+      listed([{ entryId: captainEntry, held: warlord }], limit, []).problems.filter((problem) => /detachment/i.test(problem))
+    expect([detachmentProblems(1000), detachmentProblems(600)]).toEqual([
+      ['Army: needs one to three Detachments'],
+      ['King of the Colosseum: needs exactly 1 detachment, has 0'],
+    ])
+  })
+
+  it('still checks a pick on its own in a list whose Detachment VS Data does not file', () => {
+    const models = { [intercessorSquad.sergeant]: 1, [intercessorSquad.intercessor]: 6 }
+    const { problems } = listed([{ entryId: intercessorSquad.entryId, held: { models, options: {} } }], gladiusList.limit, [
+      'not-a-detachment',
+    ])
+    expect(problems).toContain('Intercessor Squad: fields 5 or 10 models, has 7')
   })
 })
 

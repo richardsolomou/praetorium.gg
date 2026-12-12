@@ -9,7 +9,10 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
+import { rosterDatasheet, rosterLoadoutDatasheets } from '../src/shared/rosterReads'
+import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
+import { isWeaponProfile } from '../src/core/combatLoadouts'
+import type { Datasheet } from '../src/contracts/catalogue'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { completeSteps } from '../src/shared/steps'
 import type { VsDataUnits } from '../src/shared/vsData'
@@ -24,6 +27,8 @@ const legends = '1bb6-f47f-34a2-7796'
 const guilliman = '49fb-cb39-f830-9ee'
 const legionaries = 'db9f-5b64-ba4-dcd7'
 const immortals = '821d-665-499f-e895'
+const lychguard = '902b-16a7-8dcf-af6c'
+const sorcerousChampion = '3a0b-a1e5-8fed-038f'
 const apothecary = 'a74c-27a6-a054-e13c'
 const assaultBrethren = '549e-86b2-b786-c802'
 const squad = 'space-marines.terminator-squad'
@@ -127,6 +132,42 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     }
     const unit = rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [{ entryId: immortals, vs }], pickIndex: 0 })!
     expect(unit.selected.profiles.some((profile) => profile.name === 'Tesla carbine')).toBe(true)
+  })
+
+  describe('with a choice no catalogue option stands for', () => {
+    const shownFor = (faction: string, entryId: string, vs: RosterPick['vs']) => {
+      const catalogueId = loaded.factions.find((each) => each.name.endsWith(faction))!.id
+      const data = { catalogueId, entryId, detachmentIds: [], picks: [{ entryId, vs }], pickIndex: 0 }
+      return [
+        rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, rules),
+        rosterLoadoutDatasheets(loaded, data, rules).selected,
+      ]
+    }
+
+    it('prints the weapons it gives on its datasheet', () => {
+      const vs = {
+        models: { 'necrons.lychguard.lychguard': 5 },
+        options: { 'necrons.lychguard.lychguard-warscythe': { 'necrons.lychguard.dispersion-shield-and-hyperphase-sword': 5 } },
+      }
+      const weapons = (sheet: Datasheet | null) =>
+        sheet?.profiles.flatMap((profile) => (isWeaponProfile(profile) ? [`${profile.count}x ${profile.name}`] : []))
+      expect(shownFor('Necrons', lychguard, vs).map(weapons)).toEqual([['5x Hyperphase sword'], ['5x Hyperphase sword']])
+    })
+
+    it('prints one profile of a weapon the datasheet prints for each option, the one its wargear has', () => {
+      const vs = {
+        models: { 'chaos-space-marines.sorcerous-champion.sorcerous-champion': 1 },
+        options: { 'chaos-space-marines.sorcerous-champion.ranged-weapons': { 'chaos-space-marines.sorcerous-champion.combi-bolter': 1 } },
+      }
+      const combiBolters = (sheet: Datasheet | null) =>
+        sheet?.profiles.flatMap((profile) =>
+          profile.name === 'Combi-bolter' ? [`${profile.count}x ${profile.values.map(({ value }) => value).join(' ')}`] : [],
+        )
+      expect(shownFor('Chaos Space Marines', sorcerousChampion, vs).map(combiBolters)).toEqual([
+        ['1x 24" 2 2+ 4 0 1 Rapid Fire 2'],
+        ['1x 24" 2 2+ 4 0 1 Rapid Fire 2'],
+      ])
+    })
   })
 
   describe('with the weapon its Enhancement gives', () => {

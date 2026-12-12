@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { SAVED_PICKS_RUN } from './lib/savedPicksRun'
+import { SAVED_PICKS_RUN } from '../lib/savedPicksRun'
 
 const directory = path.resolve(process.env.CATALOGUE_DIR ?? 'catalogue-data')
 const spaceMarines = 'e0af-67df-9d63-8fb7'
@@ -64,6 +64,9 @@ function translated(rosters: Roster[]) {
 
 const loaded = fs.existsSync(path.join(directory, 'definitions'))
 const rhino = 'a0fc-8a48-f51e-f81b'
+const tyranids = 'b984-7317-81cc-20f'
+const harpy = '2a52-f6b1-586a-a4b6'
+const harpyCannon = 'bbc1-efe0-f225-d36f/54ce-bcd7-5b5b-7a78'
 
 // One translator run over every list below, as each run reads the whole snapshot.
 describe.skipIf(!loaded)('translating saved picks', () => {
@@ -120,6 +123,12 @@ describe.skipIf(!loaded)('translating saved picks', () => {
             spreads: { '51e3-dc14-b91a-ae13/3d09-9d0d-e98d-cf3d/b531-e9e2-c8c6-9e90': { '4e70-6836-48d-8233': 10 } },
           },
         ],
+      },
+      {
+        id: 'harpy',
+        catalogueId: tyranids,
+        detachmentIds: [],
+        picks: [{ entryId: harpy }, { entryId: harpy, choices: { [harpyCannon]: '1b79-a02e-5101-25f9' } }],
       },
       {
         id: 'possessed',
@@ -221,6 +230,18 @@ describe.skipIf(!loaded)('translating saved picks', () => {
           'necrons.triarch-praetorians.particle-caster-and-voidblade': 10,
         },
       })
+    })
+
+    // BSData and the printed card keep "Twin" in the Harpy's cannons; VS Data (rules-mfm-1-7-v0.1.3) names them without it.
+    it('translates a Harpy with its twin stranglethorn cannon as VS Data’s default', () => {
+      expect([row('harpy')?.outcome, row('harpy')?.selections]).toEqual(['translated', {}])
+    })
+
+    it('translates a Harpy armed with a twin heavy venom cannon as the swap VS Data offers', () => {
+      expect([row('harpy', 1)?.outcome, row('harpy', 1)?.selections]).toEqual([
+        'translated',
+        { 'tyranids.harpy.harpy-twin-stranglethorn-cannon': { 'tyranids.harpy.twin-heavy-venom-cannon': 1 } },
+      ])
     })
   })
 

@@ -4,6 +4,8 @@ import { chunkImportMapPlugin } from './scripts/lib/chunkImportMapPlugin.ts'
 import { stubServerAppPlugin } from './scripts/lib/stubServerAppPlugin.ts'
 
 const clientTests = ['src/client/**/*.test.{ts,tsx}', 'src/routes/**/*.test.{ts,tsx}']
+// Archive suites read the last BSData snapshot, which CI won't hold: `pnpm test:archive` runs them by hand.
+const archiveTests = ['scripts/archive/**']
 
 export default defineConfig({
   plugins: [chunkImportMapPlugin()],
@@ -18,7 +20,7 @@ export default defineConfig({
         test: {
           name: 'server',
           include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'mobile/src/**/*.test.ts'],
-          exclude: clientTests,
+          exclude: [...clientTests, ...archiveTests],
         },
       },
       { plugins: [stubServerAppPlugin()], test: { name: 'client', include: clientTests } },

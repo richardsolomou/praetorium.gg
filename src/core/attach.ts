@@ -70,7 +70,7 @@ export type AttachmentJoin = { targets?: string[]; keywords?: string[]; anyHost?
 
 /**
  * Who a datasheet may join by its VS Data attachment record, each host named as the catalogue names its datasheets. VS
- * Data decides every host it names, in any role or army (`named`); the catalogue's own reading adds only hosts it never names.
+ * Data decides every host, in any role or army: the catalogue's own reading adds only the hosts `catalogueHosts` keeps.
  */
 export type VsAttachment = {
   /** The role of `targets`, absent where the record names hosts only in some armies. */
@@ -362,8 +362,7 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
   const caches = cachesOf(index)
   const attachment = textAttachmentOf(definition, index)
   const vsData = vsAttachmentOf(definition, index)
-  const hosts = vsHostsOf(index)
-  if (!selection) return remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts, index))
+  if (!selection) return remember(caches.merged, definition, () => withVsData(attachment, vsData, index))
 
   const associated = attachmentFromAssociations(definition, ownOf(selection, index), index)
   const claims = 'holds' in selection ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)
@@ -377,7 +376,7 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
     .map(({ claim }) => claim)
   const settled = (merged: Attachment | null) =>
     withAddedHosts(upgrades.length ? withUpgradeClaims(merged, upgrades) : merged, added, merged)
-  if (!associated) return settled(remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts, index)))
+  if (!associated) return settled(remember(caches.merged, definition, () => withVsData(attachment, vsData, index)))
   const merged = withVsData(
     {
       kind: attachment?.kind ?? associated.kind,
@@ -387,7 +386,6 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
       ...(attachment?.swap ? { swap: attachment.swap } : {}),
     },
     vsData && withUnlockedHosts(vsData, associated, attachmentFromAssociations(definition, ownOf({ id: definition.id }, index), index)),
-    hosts,
     index,
   )
   return settled(merged)
@@ -487,24 +485,19 @@ function datasheetNamedBy(target: string, index: CatalogueIndex): string | undef
 }
 
 /**
- * The catalogue's reading with VS Data's record laid over it: VS Data alone decides the hosts it defines, `hosts`, and
- * the catalogue's reading stands for the rest, as datasheets VS Data has no unit for yet.
+ * The catalogue's reading with VS Data's record laid over it: VS Data alone decides every host, so a datasheet it has no
+ * unit for, as a Tactical Squad the rules version retires, takes no joiner by the catalogue's text. The catalogue's
+ * reading stands only for the hosts the record keeps for it (`catalogueHosts`).
  */
-function withVsData(
-  read: Attachment | null,
-  vsData: VsAttachment | undefined,
-  hosts: ReadonlySet<string>,
-  index: CatalogueIndex,
-): Attachment | null {
+function withVsData(read: Attachment | null, vsData: VsAttachment | undefined, index: CatalogueIndex): Attachment | null {
   const conditional = vsData?.conditional ?? []
   // A catalogue host is the datasheet its text names, as a datasheet page names it: VANGUARD VETERAN SQUAD is the Vanguard
   // Veteran Squad [Legends], a unit VS Data defines, so a record that lists every host without it leaves it out.
   const among = (set: ReadonlySet<string>, target: string) => catalogueHostNames(target, index).some((name) => set.has(name))
-  // A unit that joins others as part of them takes neither role. The catalogue's hosts VS Data never names stay, under
-  // the record's exclusivity, as the leader and support readings keep theirs.
+  // A unit that joins others as part of them takes neither role. The catalogue's hosts the record keeps for it stay,
+  // under the record's exclusivity, as the leader and support readings keep theirs.
   if (vsData?.joins) {
-    const deferred = deferredOf(vsData, hosts)
-    const kept = (read?.targets ?? []).filter((target) => !among(deferred, target))
+    const kept = (read?.targets ?? []).filter((target) => keptForCatalogue(vsData, (set) => among(set, target)))
     const exclusive = [...new Set(vsData.joins.flatMap((join) => join.exclusive ?? []))]
     const catalogue = kept.length ? [{ targets: kept, ...(exclusive.length ? { exclusive } : {}) }] : []
     return {
@@ -515,13 +508,12 @@ function withVsData(
     }
   }
   if (!vsData || (!vsData.targets.length && !conditional.length)) return read
-  const deferred = deferredOf(vsData, hosts)
   const granted = new Set(vsData.targets.map(normalizedName))
   // A ruled-out host stays out however the catalogue's text spells it, as "RAIDERS" names a Raider on a datasheet page.
   const refused = new Set((vsData.refused ?? []).map(looseName))
   // The catalogue's order first, as its datasheets print their hosts, then the hosts only VS Data gives.
   const kept = (read?.targets ?? []).filter(
-    (target) => (!among(deferred, target) || among(granted, target)) && !refused.has(looseName(target)),
+    (target) => (keptForCatalogue(vsData, (set) => among(set, target)) || among(granted, target)) && !refused.has(looseName(target)),
   )
   return {
     kind: vsData.kind ?? read?.kind ?? conditional[0]!.kind,
@@ -537,8 +529,8 @@ function withVsData(
 
 /**
  * Whether VS Data lets the datasheet `joinerEntryId` join a host of this name and keywords, in any army: true or false
- * where VS Data decides, undefined where the catalogue's reading stands, as for a host VS Data has no unit for, a joiner
- * it has no record of, or a pair `catalogueHosts` keeps. It reads entry IDs, so a list not yet built from VS Data asks it.
+ * where VS Data decides, undefined where the catalogue's reading stands: for a joiner it has no record of, or a pair
+ * `catalogueHosts` keeps. It reads entry IDs, so a list not yet built from VS Data asks it.
  */
 export function vsDecidesHost(
   index: CatalogueIndex,
@@ -551,8 +543,8 @@ export function vsDecidesHost(
   if (!vsData) return undefined
   const host = normalizedName(hostName)
   if (vsData.catalogueHosts === true) return vsData.refused?.some((name) => normalizedName(name) === host) ? false : undefined
-  if (!deferredOf(vsData, vsHostsOf(index)).has(host)) return undefined
-  const decided = withVsData(null, vsData, vsHostsOf(index), index)
+  if (keptForCatalogue(vsData, (set) => set.has(host))) return undefined
+  const decided = withVsData(null, vsData, index)
   return Boolean(decided && admitsHost(decided, hostName, hostKeywords))
 }
 
@@ -567,11 +559,13 @@ function withUnlockedHosts(vsData: VsAttachment, selected: Attachment, unselecte
   return unlocked.length ? { ...vsData, catalogueHosts: [...(vsData.catalogueHosts ?? []), ...unlocked] } : vsData
 }
 
-function deferredOf(vsData: VsAttachment, hosts: ReadonlySet<string>) {
-  const named = vsData.named.map(normalizedName)
-  if (vsData.catalogueHosts === true) return new Set([...named, ...(vsData.refused ?? []).map(normalizedName)])
-  const kept = new Set((vsData.catalogueHosts ?? []).map(normalizedName))
-  return new Set([...named, ...hosts].filter((host) => !kept.has(host)))
+/**
+ * Whether the catalogue's reading of a host stands beside VS Data's record, by the names it may go by (`among`): a host
+ * `catalogueHosts` lists, or any host an incomplete record neither names nor refuses. VS Data decides every other.
+ */
+function keptForCatalogue(vsData: VsAttachment, among: (hosts: ReadonlySet<string>) => boolean) {
+  if (vsData.catalogueHosts === true) return !among(new Set([...vsData.named, ...(vsData.refused ?? [])].map(normalizedName)))
+  return among(new Set((vsData.catalogueHosts ?? []).map(normalizedName)))
 }
 
 /**

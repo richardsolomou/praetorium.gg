@@ -3,6 +3,7 @@ import { datasheetProfileKind } from './datasheetStructure'
 import { printedNumber } from './text'
 import type { TextFactsByKey } from './textFacts'
 import type { VsAttachment } from './attach'
+import { type CatalogueEdition, editionCatalogueId } from './catalogueEdition'
 
 /** Model the BattleScribe fields used for pricing, legality, and attachments; display-only fields stay outside core. */
 
@@ -339,8 +340,34 @@ export type CatalogueIndex = {
   textFacts?: TextFactsByKey
   /** Who each datasheet may join by VS Data's attachment records, by the entry IDs saved lists hold. */
   attachments?: Readonly<Record<string, VsAttachment>>
-  /** The names of the datasheets VS Data defines a unit for, which it alone decides as hosts of a joiner it has a record for. */
+  /** The names of the datasheets VS Data defines a unit for, whose bodyguard limits it decides (one Leader, one Support). */
   attachmentHosts?: readonly string[]
+}
+
+/**
+ * The source files with every book ID they hold (a book, a link's target, a condition's scope) qualified by a rules version,
+ * so a version's books index beside the base's under their own IDs.
+ */
+export function editionCatalogueFiles(files: readonly CatalogueFile[], edition: CatalogueEdition): CatalogueFile[] {
+  const ids = new Map(
+    files.flatMap((file) => (file.catalogue ? [[file.catalogue.id, editionCatalogueId(edition.id, file.catalogue.id)] as const] : [])),
+  )
+  // Unchanged values are returned as they are, so every edition shares the source objects that name no book.
+  const replace = (value: unknown, key = ''): unknown => {
+    if (typeof value === 'string')
+      return ['id', 'targetId', 'childId', 'scope', 'gameSystemId', 'catalogueId'].includes(key) ? (ids.get(value) ?? value) : value
+    if (Array.isArray(value)) {
+      const replaced = value.map((child) => replace(child, key))
+      return replaced.some((child, at) => child !== value[at]) ? replaced : value
+    }
+    if (value && typeof value === 'object') {
+      const entries = Object.entries(value)
+      const replaced = entries.map(([field, child]) => [field, replace(child, field)] as const)
+      return replaced.some(([, child], at) => child !== entries[at]![1]) ? Object.fromEntries(replaced) : value
+    }
+    return value
+  }
+  return files.map((file) => replace(file) as CatalogueFile)
 }
 
 /**

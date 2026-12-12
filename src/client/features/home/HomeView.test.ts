@@ -25,7 +25,7 @@ function render(props: Partial<HomeData> = {}) {
     rosterCount: 0,
     rostersDue: [],
     friendRequests: 0,
-    changedRosters: new Set<string>(),
+    changedRosters: [],
     rivals: [],
     groups: [],
     leagueGames: [],
@@ -112,8 +112,8 @@ describe('home record', () => {
 })
 
 describe('changed lists', () => {
-  it('names the lists a data update changed', () => {
-    expect(text(render({ changedRosters: new Set(['a', 'b']) }))).toContain('2 lists changed in a data update')
+  it('counts the lists a data update changed', () => {
+    expect(text(render({ changedRosters: ['first', 'second'] }))).toContain('2 of your lists changed in a data update')
   })
 
   it('says nothing when no list changed', () => {

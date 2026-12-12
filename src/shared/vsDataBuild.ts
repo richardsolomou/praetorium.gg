@@ -221,7 +221,8 @@ function builtVsPick(
             {
               replaces: (option) =>
                 Object.keys(definitions.optionsOf(unit).find((candidate) => candidate.id === option)?.data.replaces ?? {}).length > 0,
-              // Only a single slot is emptied: a group several models fill keeps its default for those the choice leaves.
+              // Only a single slot is emptied: a group several models fill keeps its default for every model, which the
+              // models that gave it up then lose on their own (`vsCarriedOnly`).
               optionsOf: (key) => {
                 const choice = slotChoicesOf(loaded, pick.entryId).find((candidate) => candidate.key === key)
                 return choice?.room === 1 ? choice.options.map((option) => option.id) : []
@@ -241,20 +242,24 @@ function builtVsPick(
       context,
     )
     if (!built?.vs) return built
-    // A re-pick of a partly unmatched entry can leave a default its unmapped choice gave up in a slot no kept choice empties.
+    // A re-pick of a partly unmatched entry can leave a default its unmapped choice gave up in a slot no kept choice empties,
+    // or on every model of a group several models fill.
     const repicked =
       tree === 'loadout' &&
       !own &&
       vsPartlyUnmatched(loaded, book, pick.entryId) &&
       (loadout?.unmapped ?? vsShellUnmapped(shell, vs.options)).length > 0
     const selection =
-      repicked && built.selection ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit) : built.selection
+      repicked && built.selection
+        ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit, built.vs.carriers)
+        : built.selection
     // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's, not the catalogue tree's.
     const roster = { roster: { faction: faction ?? '', detachments, ...granting }, warlordElsewhere: context.warlordElsewhere, offered }
     // A Warlord a datasheet must be, as Angron must, is VS Data's too (`warlord: 'required'`), so its toggle says so.
     return {
       ...built,
       selection,
+      ...(repicked ? { treeLacksVsWeapons: true as const } : {}),
       choices: vsUnitChoices(definitions, built.vs.unit, roster),
       toggles: vsUnitToggles(definitions, built.vs.unit, roster),
     }

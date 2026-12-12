@@ -17,6 +17,7 @@ import {
   DatasheetUnit,
   datasheetUnit,
   detachmentRulesOwner,
+  factionRulesOwner,
   type SourcedRule,
   useSourcedRuleSummaries,
 } from '../../components/UnitFromVsData'
@@ -177,10 +178,11 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
   const abilities = useQuery(ruleAbilitySummariesQuery())
   const has = (key: string) => Boolean(abilities.data?.[key])
   const appendix = data ? appendixRules(data, input.catalogueId, has) : []
-  // The rules the pack prints by their own text with no owner around them, read here as `RuleText` reads them, so what
-  // prints and when printing may start come from the same answers.
+  // The rules the pack prints by their own text, read here as `RuleText` reads them, so what prints and when printing may
+  // start come from the same answers: an army rule as the faction's page reads it, under its faction.
+  const armyRulesOwner = data ? factionRulesOwner(input.catalogueId, routeSlug(data.faction.displayName)) : null
   const shown = usePrintedSummaries([
-    ...(data?.faction.armyRules ?? []).map((rule) => ({ text: rule.description, owner: null, name: rule.name })),
+    ...(data?.faction.armyRules ?? []).map((rule) => ({ text: rule.description, owner: armyRulesOwner, name: rule.name })),
     ...appendix.flatMap((rule) => ('text' in rule ? [{ text: rule.text, owner: null, name: rule.names[0] }] : [])),
   ])
   const armyRuleSummaries = shown.summaries.slice(0, data?.faction.armyRules.length ?? 0)
@@ -218,9 +220,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
     ...pack.detachments.flatMap((detachment) =>
       detachment.rules.flatMap((rule) => (rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [])),
     ),
-    ...pack.faction.armyRules.flatMap((rule) =>
-      !rule.description && rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [],
-    ),
+    ...pack.faction.armyRules.flatMap((rule) => (rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [])),
     ...[...pack.cards.core, ...pack.cards.stratagems].map((stratagem) => ({
       catalogueId: input.catalogueId,
       id: currentStratagemId(stratagem.key),
@@ -373,13 +373,15 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
               data.faction.armyRules.map((rule, at) => (
                 <section className="pack-rule" key={rule.name}>
                   <h3>{rule.name}</h3>
-                  {/* A rule only its VS Data record lists, as Librarius is for every chapter, has no words to read. */}
-                  {!rule.description && rule.vsDataId ? (
+                  {/* An army rule is its VS Data record where it has one, as the faction's page reads it, and its words only
+                      where the rules version publishes no such record. */}
+                  {rule.vsDataId ? (
                     <SummaryById
                       catalogueId={input.catalogueId}
                       id={rule.vsDataId}
                       className={PRINTED_RULE}
                       fallback={<p>No description is available.</p>}
+                      unpublished={rule.description ? <PrintedSummary summary={armyRuleSummaries[at]} /> : undefined}
                     />
                   ) : (
                     <PrintedSummary summary={armyRuleSummaries[at]} />
@@ -582,9 +584,10 @@ function appendixRules(
           const key = record ? recordKey(book, record) : `text:${ability.name}\0${ability.description}`
           add(ability.name, key, { text: ability.description })
         } else if (record) add(ability.name, recordKey(book, record), { record })
-        else if (ability.vsDataId) {
-          const vsDataId = ability.vsDataId
-          add(ability.name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
+        else {
+          // A granted chip reads the record its grant links, as Cursed Legion's Strategic Commander.
+          const vsDataId = ability.vsDataId ?? ability.grantRecord ?? ability.grantStatedIn
+          if (vsDataId) add(ability.name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
         }
       }
     }

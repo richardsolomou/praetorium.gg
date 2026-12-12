@@ -16,8 +16,10 @@ import { withoutFactionPrefix } from '../core/name'
 import { isNonMatchedPlayIn } from './catalogueUnit'
 import type { EnhancementEligibility } from '../contracts/factions'
 import { enhancementAdmits, keywordsOf } from '../core/vsDataRoster'
-import type { Definition } from '../core/vsDataConstruction'
+import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
+import { remember } from '../core/collections'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { vsArmyRules } from './detachmentRecords'
 import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
 
 /** The names, as route slugs, of the unit upgrades a faction's detachments offer. */
@@ -49,6 +51,31 @@ function ownWordsReminder(words: string): ReminderSuggestion | undefined {
   if (!timings.length && !whileDestroyed) return undefined
   return { timings, ...(whileDestroyed ? { whileDestroyed: true as const } : {}) }
 }
+
+/**
+ * The VS Data record of the army rule named `name` that a datasheet of `catalogueId` prints: its own faction's, else the one
+ * faction's whose army rules list it, as a Shadow Legion Be'lakor is granted the Chaos Space Marines' Dark Pacts.
+ */
+function armyRuleRecordOf(loaded: LoadedCatalogue, catalogueId: string, name: string): string | undefined {
+  const names = (id: string, ruleName: string) =>
+    joinKey(ruleName) === joinKey(name) || id.slice(id.lastIndexOf('.') + 1) === routeSlug(name)
+  const own = vsArmyRules(loaded, catalogueId).find((rule) => names(rule.id, rule.name))
+  if (own) return own.id
+  const nameOf = (id: string) => loaded.vsRoster?.abilities?.names[id] ?? id
+  const listing = new Set(
+    (vsDefinitionsOf(loaded)?.all('faction') ?? []).flatMap((faction) =>
+      (faction.data.armyRules ?? []).filter((id) => names(id, nameOf(id))),
+    ),
+  )
+  return listing.size === 1 ? [...listing][0] : undefined
+}
+
+/**
+ * The army rule's record an ability another rule grants by name stands for, as Disciples of Be'lakor grants Dark Pacts:
+ * VS Data links no record to the grant, whose summary a roster's copy reads by this one.
+ */
+export const grantedArmyRuleOf = (loaded: LoadedCatalogue, catalogueId: string, ability: { id: string; name: string }) =>
+  ability.id.startsWith('granted:') ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
 
 /** A datasheet shows wargear named after a detachment upgrade as that upgrade. */
 export const describedAbilityKind = <Kind extends string>(ability: { kind: Kind; name: string }, upgradeNames: ReadonlySet<string>) =>
@@ -120,12 +147,17 @@ export function describeDatasheetAbilitiesWithContributions(
   // A reference sheet keys each ability VS Data links by its record, so the page, search and an agent's summary read the
   // one summary, its owner's where the profile's record is shared, whether or not the catalogue prints text for it.
   // Reminder facts were read above, by the profile's own link, as a roster's sheet reads them.
-  const keyedByRecord = (ability: ReturnType<typeof describeAbility>) => {
-    if (!options.reference || ability.vsDataId || ability.kind === 'core') return ability
-    const vsDataId = vsDataAbilityIdOf(loaded, catalogueId, sheet.id, ability.id)
+  // An ability the sheet prints by name alone, its words an army rule's, is that army rule's record, as a granted Dark Pacts.
+  const keyedByRecord = (ability: ReturnType<typeof describeAbility>, printed: (typeof visibleAbilities)[number]) => {
+    if (!options.reference || ability.vsDataId) return ability
+    const armyRuleOnly = !printed.description && Boolean(armyRule(printed.name))
+    if (ability.kind === 'core' && !armyRuleOnly) return ability
+    const vsDataId =
+      (ability.kind === 'core' ? undefined : vsDataAbilityIdOf(loaded, catalogueId, sheet.id, ability.id)) ??
+      (armyRuleOnly ? armyRuleRecordOf(loaded, catalogueId, printed.name) : undefined)
     return vsDataId ? { ...ability, vsDataId } : ability
   }
-  const abilities = visibleAbilities.map((ability) => keyedByRecord(describeAbility(ability)))
+  const abilities = visibleAbilities.map((ability) => keyedByRecord(describeAbility(ability), ability))
   const weaponAbilityNames = weaponKeywords(sheet.profiles)
   const takes = enhancementsTaken(loaded, catalogueId, sheet)
   const abilitiesByDetachment = new Map(
@@ -189,6 +221,10 @@ export function describeDatasheetAbilitiesWithContributions(
   }
 }
 
+// Whether VS Data admits an Enhancement on a unit, by faction, unit and Enhancement: the same for every pick of the
+// datasheet, and a sheet read for each loadout would otherwise read every unit's keywords again for each Enhancement.
+const vsAdmitted = new WeakMap<VsDataDefinitions, Map<string, boolean>>()
+
 /**
  * Whether the datasheet may take a Detachment's Enhancement: as the Enhancement's rule facts admit some model of the
  * datasheet's VS Data unit under that Detachment, with or without an allegiance the unit may take there (and carry the
@@ -218,7 +254,10 @@ function enhancementsTaken(loaded: LoadedCatalogue, catalogueId: string, sheet: 
     {},
     ...definitions.optionsOf(unit.id).flatMap((option) => option.data.choices.map((choice) => ({ [option.id]: { [choice]: 1 } }))),
   ]
-  const admits = (enhancement: Definition<'enhancement'>) => {
+  const admitted = remember(vsAdmitted, definitions, () => new Map<string, boolean>())
+  const admits = (enhancement: Definition<'enhancement'>) =>
+    remember(admitted, `${faction}\u0000${unit.id}\u0000${enhancement.id}`, () => admitsUncached(enhancement))
+  const admitsUncached = (enhancement: Definition<'enhancement'>) => {
     const { detachment } = enhancement.data
     const roster = { faction, detachments: [detachment], units: [] }
     const offered = (unit.data.allegiances ?? []).filter((offer) => !offer.detachment || offer.detachment === detachment)

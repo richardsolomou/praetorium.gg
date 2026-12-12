@@ -8,8 +8,14 @@ import { hasTextTokens, textPointersIn, type TextLocations } from '../core/sourc
 import type { CanonicalCatalogue, CanonicalDatasheet, CanonicalDetachment } from '../contracts/catalogue'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { isFull, type ServingCatalogue, withVersionRecords } from './referenceLookups'
-import { DISPOSITION_PACK_SECTION, type ReferenceDocument, type ReferenceSection } from '../contracts/reference'
-import type { RuleEntry, RuleSummaryProvenance } from '../contracts/rules'
+import {
+  DISPOSITION_PACK_SECTION,
+  type ReferenceDocument,
+  type ReferenceSection,
+  type ServedRuleProvenance,
+  type ServedRuleSummary,
+} from '../contracts/reference'
+import type { RuleEntry } from '../contracts/rules'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { routeSlug } from '../core/slug'
 import { byId, remember } from '../core/collections'
@@ -23,12 +29,13 @@ import { COMBAT_PATROL_MATCHUP_ID, KOTC_MATCHUP_ID, type MissionObjective } from
 import { referenceText } from './referenceText'
 import { factionReferenceHref, type ReferenceFaction } from '../core/factionReferenceRoute'
 import { completeSteps, type Steps } from '../shared/steps'
-import { ruleSummaryBlocks, type RuleSummary } from '../contracts/rules'
+import { ruleSummaryBlocks, type RuleSummaryCitation } from '../contracts/rules'
 import type { VsDataSummaries } from './vsDataSummaries'
 import {
   awardSummary,
   datasheetSummaries,
   detachmentSummaries,
+  type RecordSummary,
   type RuleSummaryFinder,
   ruleSummaryFinder,
   servedRuleSummary,
@@ -593,7 +600,7 @@ function missionCardSummary(finder: RuleSummaryFinder, card: GameReferencePack['
   if (!own) return parts
   if (!parts) return own
   const blocks = [...ruleSummaryBlocks(own), ...ruleSummaryBlocks(parts)]
-  const { source, citations, provisional } = own
+  const { source, citations, provisional, record } = own
   return {
     blocks,
     questions: [...own.questions, ...parts.questions],
@@ -602,6 +609,7 @@ function missionCardSummary(finder: RuleSummaryFinder, card: GameReferencePack['
     ...(citations?.length ? { citations } : {}),
     ...(provisional ? { provisional } : {}),
     ...(parts.grouped ? { grouped: parts.grouped } : {}),
+    ...(record ? { record } : {}),
   }
 }
 
@@ -684,11 +692,11 @@ const section = (
 }
 
 /** Summaries a section shows, and the words of the rules it lists that have none, which it still points at. */
-type Summaries = RuleSummary & { unsummarized?: (string | null | undefined)[] }
+type Summaries = RecordSummary & { unsummarized?: (string | null | undefined)[] }
 
 /** Several rules' summaries as one, each under its name, for a section that lists them. */
-export function summariesUnder(named: readonly { name: string; summary: RuleSummary | null; text?: string | null }[]): Summaries | null {
-  const found = named.filter((entry): entry is { name: string; summary: RuleSummary } => Boolean(entry.summary))
+export function summariesUnder(named: readonly { name: string; summary: RecordSummary | null; text?: string | null }[]): Summaries | null {
+  const found = named.filter((entry): entry is { name: string; summary: RecordSummary } => Boolean(entry.summary))
   if (!found.length) return null
   // Each grouped rule keeps what its own summary was checked against, by its name, as one summary's would.
   const grouped = found.flatMap(({ name, summary }) => [...provenanceOf(name, summary), ...(summary.grouped ?? [])])
@@ -700,10 +708,18 @@ export function summariesUnder(named: readonly { name: string; summary: RuleSumm
   }
 }
 
-/** What one rule's summary was checked against, by the rule's name, where it says anything. */
-function provenanceOf(name: string, { source, citations, provisional }: RuleSummary): RuleSummaryProvenance[] {
-  if (!source && !citations?.length && !provisional) return []
-  return [{ name, ...(source ? { source } : {}), ...(citations?.length ? { citations } : {}), ...(provisional ? { provisional } : {}) }]
+/** What one rule's summary was checked against, and the VS Data record it is, by the rule's name, where it says anything. */
+function provenanceOf(name: string, { source, citations, provisional, record }: RecordSummary): ServedRuleProvenance[] {
+  if (!source && !citations?.length && !provisional && !record) return []
+  return [
+    {
+      name,
+      ...(source ? { source } : {}),
+      ...(citations?.length ? { citations } : {}),
+      ...(provisional ? { provisional } : {}),
+      ...(record ? { record } : {}),
+    },
+  ]
 }
 
 const present = (sections: (ReferenceSection | null)[]) => sections.filter((entry): entry is ReferenceSection => Boolean(entry))
@@ -899,7 +915,7 @@ function keywordRulesSection(
   files: CorpusFiles,
   url: string,
   rules: readonly { name: string; description: string }[],
-  summaries: readonly (RuleSummary | null)[],
+  summaries: readonly (RecordSummary | null)[],
 ) {
   const summary = summariesUnder(rules.map((rule, at) => ({ name: rule.name, summary: summaries[at] ?? null, text: rule.description })))
   return section(
@@ -962,18 +978,29 @@ function ruleDocument(
 }
 
 /**
- * What a summary was checked against, for an agent reading Markdown: the official source, or that it has none yet; and
- * for a summary grouping several rules, each one's, by its name.
+ * What a summary was checked against, for an agent reading Markdown: the official source, or that it has none yet, the
+ * publications it cites, and the VS Data record it is; and for a summary grouping several rules, each one's, by its name.
  */
-function summaryProvenance(summary: NonNullable<ReferenceSection['ruleSummary']>) {
-  const line = ({ source, provisional }: Pick<typeof summary, 'source' | 'provisional'>, name?: string) => {
+function summaryProvenance(summary: ServedRuleSummary) {
+  const lines = ({ source, provisional, citations, record }: Omit<ServedRuleProvenance, 'name'>, name?: string) => {
     const of = name ? ` (${name})` : ''
-    if (provisional) return `Provisional${of}: VS Data has not checked this summary against an official source yet.`
-    if (!source) return null
-    return `Checked against${of}: ${source.title}${source.page ? `, page ${source.page}` : ''}${source.url ? ` (${source.url})` : ''}`
+    return [
+      provisional
+        ? `Provisional${of}: VS Data has not checked this summary against an official source yet.`
+        : source &&
+          `Checked against${of}: ${source.title}${source.page ? `, page ${source.page}` : ''}${source.url ? ` (${source.url})` : ''}`,
+      citations?.length ? `Cites${of}: ${citations.map(citationText).join('; ')}` : null,
+      record ? `VS Data record${of}: ${record.kind} ${record.id}` : null,
+    ]
   }
-  const lines = [line(summary), ...(summary.grouped ?? []).map((grouped) => line(grouped, grouped.name))].filter(Boolean)
-  return lines.length ? lines.join('\n') : null
+  const all = [...lines(summary), ...(summary.grouped ?? []).flatMap((grouped) => lines(grouped, grouped.name))].filter(Boolean)
+  return all.length ? all.join('\n') : null
+}
+
+/** A cited publication as a reader credits it: its title, the app's version and data build, its page, and its address. */
+function citationText({ title, appVersion, dataBuild, page, url }: RuleSummaryCitation) {
+  const build = [appVersion && `version ${appVersion}`, dataBuild === undefined ? null : `data build ${dataBuild}`].filter(Boolean)
+  return `${title}${build.length ? ` (${build.join(', ')})` : ''}${page ? `, page ${page}` : ''}${url ? ` (${url})` : ''}`
 }
 
 export function referenceDocumentMarkdown(document: ReferenceDocument): string {

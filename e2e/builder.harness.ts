@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { seededRoster, signUp, type Army } from './account'
+import { seededRoster, signUp, waitForRosterSave, type Army } from './account'
 import { screenshot } from './screenshots'
-import { baseURL } from './stackEnv'
 
 /** The narrowest window that opens a unit beside the roster rather than over it: `roster-split` in styles.css. */
 export const ROSTER_SPLIT = 860
@@ -71,6 +70,22 @@ export async function closePicker(page: Page) {
   if (await picker.isVisible()) await picker.getByRole('button', { name: 'Close', exact: true }).click()
 }
 
+/** Opens the selected unit's custom name and note, which wait behind a button among the unit pane's tools. */
+export async function openUnitAnnotations(page: Page) {
+  const fields = page.getByRole('dialog', { name: 'Custom name and note' })
+  if (!(await fields.isVisible())) await page.getByRole('button', { name: 'Custom name and note' }).click()
+  await expect(fields).toBeVisible()
+  return fields
+}
+
+/** Fills the selected unit's custom name or note, waits for the roster to save it, and folds the fields away again. */
+export async function annotateUnit(page: Page, field: 'Custom name' | 'Note', value: string) {
+  const fields = await openUnitAnnotations(page)
+  await waitForRosterSave(page, () => fields.getByRole('textbox', { name: field, exact: true }).fill(value), value)
+  await page.keyboard.press('Escape')
+  await expect(fields).toBeHidden()
+}
+
 /** An absent item proves nothing until the menu has opened, and an Escape pressed before then leaves it open over the roster. */
 export async function expectNotAttachable(card: Locator, unit: string, target: string) {
   const menu = card.page().getByRole('menu')
@@ -95,4 +110,4 @@ export async function attach(page: Page, unit: string, target: string) {
 
 /** Shows each datasheet on its role shelf, where its card names the unit it joined, for tests about those rows. */
 export const arrangeByRole = (page: Page) =>
-  page.context().addCookies([{ name: 'praetorium_roster_arrangement', value: 'role', url: `${baseURL}/rosters` }])
+  page.context().addInitScript(() => localStorage.setItem('praetorium.roster-arrangement', 'role'))

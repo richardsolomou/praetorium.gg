@@ -8,10 +8,11 @@ import { resultOf, WRITE } from './accountToolResult'
 import { additionalAccountScopes } from './additionalAccountTools'
 import type { McpAccountScope } from '../shared/mcpConsent'
 import { rosterActions } from './rosterActions'
-import { reusableRoster, rosterSummary } from './rosterTools'
+import { reusableRoster, rosterSaveCheck, rosterSummary } from './rosterTools'
+import { agentRosterSchema } from './rosterSources'
 import type { PraetoriumService } from './service'
 import { BATTLES_PAGE } from './services/battleFeedService'
-import { battlesFeedSchema, playerProfileSchema, rosterIdSchema, rosterVisibilitySchema, saveRosterSchema } from '../contracts/schemas'
+import { battlesFeedSchema, playerProfileSchema, rosterIdSchema, rosterVisibilitySchema } from '../contracts/schemas'
 
 export const ACCOUNT_MCP_SCOPES: Record<string, McpAccountScope> = {
   ...additionalAccountScopes,
@@ -160,7 +161,7 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
     {
       title: 'Read my saved roster',
       description:
-        'Returns one roster owned by the signed-in player, by an id from list_my_rosters. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total, any problems that stop the list being fielded, and unchecked restrictions Praetorium could not evaluate; it is null while army data is unavailable. roster holds the saved choices by catalogue id, the shape save_roster takes; its name is empty while the title is generated from the list, so saving it back keeps that. Requires mcp:read.',
+        'Returns one roster owned by the signed-in player, by an id from list_my_rosters. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, the VS Data records its facts read (records: each Detachment and the points snapshot its prices come from), and gives the total, any problems that stop the list being fielded, and unchecked restrictions Praetorium could not evaluate; it is null while army data is unavailable. roster holds the saved choices by catalogue id, the shape save_roster takes; its name is empty while the title is generated from the list, so saving it back keeps that. Requires mcp:read.',
       inputSchema: rosterIdSchema.shape,
       annotations: READ_ONLY_TOOL,
     },
@@ -251,14 +252,23 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
     {
       title: 'Create or edit my roster',
       description:
-        'Saves a complete roster. Pass its id to edit an owned roster; omit id to create one. Send an empty name to have Praetorium title the list from its army and keep that title current as the list changes; send a name only when the player chooses one, since any name stops the automatic title. limit is the battle size (1000, 2000 or 3000 points, or 600 for King of the Colosseum), which sets detachment points, enhancement and unit limits. pointsBudget optionally replaces only its points total (500 to 10000, not King of the Colosseum); omit it to keep a saved budget, or send null for the standard total. Requires mcp:write.',
-      inputSchema: saveRosterSchema,
+        'Saves a complete roster. Pass its id to edit an owned roster; omit id to create one. Send an empty name to have Praetorium title the list from its army and keep that title current as the list changes; send a name only when the player chooses one, since any name stops the automatic title. limit is the battle size (1000, 2000 or 3000 points, or 600 for King of the Colosseum), which sets detachment points, enhancement and unit limits. pointsBudget optionally replaces only its points total (500 to 10000, not King of the Colosseum); omit it to keep a saved budget, or send null for the standard total. Save each pick in the format get_unit_options gives its unit: a unit returned with vs as {entryId, vs}, with its models in vs.models, wargear in vs.options, an Enhancement in vs.enhancement and the Warlord in vs.warlord; models, choices, spreads and toggles beside vs set nothing, so leave them out of a new pick and keep them as get_my_roster returns them; any other unit by models, choices, spreads and toggles. Nothing is saved when a pick holds a field it doesn’t take or a choice its datasheet doesn’t offer, since the saved list would leave it out; the error names the unit. problems lists what stops the saved list being fielded, as check_roster words it, such as a missing Warlord, and is null while army data is unavailable. Requires mcp:write.',
+      inputSchema: agentRosterSchema,
       annotations: WRITE,
     },
     (data) =>
       resultOf(async () => {
+        const dropped = await rosterSaveCheck(data)
+        if (dropped.length)
+          throw new Response(
+            `Not saved: ${dropped.join('; ')} ${dropped.length === 1 ? 'holds' : 'each hold'} a choice this list can’t give it, such as an id its datasheet doesn’t offer or an Enhancement from a Detachment the list doesn’t take, which the saved list would leave out. Read the unit with get_unit_options: a unit returned with vs is saved as {entryId, vs} with ids from its choices and toggles, any other by models, choices, spreads and toggles.`,
+            { status: 422 },
+          )
         const { id, updatedAt } = await rosterActions.save(owner(), { ...data, printedDefaults: true })
-        return { id, updatedAt, url: `/rosters/${encodeURIComponent(id)}` }
+        // Read back as get_my_roster reads it, so problems count the translations the save kept beside unchanged picks.
+        const saved = await app().service.sealedEventService.ownRoster(owner(), id)
+        const summary = saved && (await rosterSummary(saved))
+        return { id, updatedAt, url: `/rosters/${encodeURIComponent(id)}`, problems: summary ? summary.problems : null }
       }),
   )
   server.registerTool(

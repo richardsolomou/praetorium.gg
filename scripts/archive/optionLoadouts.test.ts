@@ -6,7 +6,7 @@ import { legacyOptionsSchema } from '../../src/core/legacyIds'
 import { editionDirectory, readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { loadCatalogue } from '../../src/server/catalogueIndex'
 import { vsDefinitionsOf } from '../../src/shared/vsDataBuild'
-import { optionLoadouts } from './optionLoadouts'
+import { optionLoadouts } from '../lib/optionLoadouts'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const options = legacyOptionsSchema.parse(rawOptions).units
@@ -155,13 +155,12 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
     expect(unsure('949e-a880-28b3-bc9b/f645-cac3-1ad6-e9b4/4a22-5287-4358-314f|3bad-55f3-c2d1-65aa')).toBe(false)
   })
 
-  // A Mortifier's sarcophagus is a single pick on the entry both Mortifiers of a pair share: the app gives both one, while
-  // the reader applies the key once, so a saved pair reads one sarcophagus.
-  it('shows a single pick on an entry of several copies, which the reader applies once, as a Mortifier sarcophagus', () => {
+  // A Mortifier's sarcophagus is a single pick on the entry both Mortifiers of a pair share: the app gives both one, and
+  // the reader reads the key once for each, so a pair reads two sarcophagi as BSData builds them.
+  it('reads a single pick on an entry of several copies once for each copy, as a Mortifier sarcophagus', () => {
     const mortifiers = 'c17e-9345-c79b-ce1'
     const key = 'd974-8966-7e4c-f3f7/f027-a14f-7bcb-90fd/b7f3-d0d1-889d-17d9|e8dd-ba31-be8a-ef32'
-    const sarcophagus = { 'adepta-sororitas.mortifiers.mortifier-wargear': { 'adepta-sororitas.mortifiers.anchorite-sarcophagus': 1 } }
-    expect(read(withKey(mortifiers, key, sarcophagus), mortifiers, key)).toMatchObject({ status: 'copies', size: 2 })
+    expect(read(options[mortifiers]!, mortifiers, key).status).toBe('match')
   })
 
   // The builder fills a Grot Tank with an additional weapon with both its shootas once the squad fields her; handing

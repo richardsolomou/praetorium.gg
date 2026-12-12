@@ -10,7 +10,14 @@ import { datasheetQuery, type Fielded } from '../../../queries'
 import { useSettled } from '../../../useSettled'
 import { UnitProfile, WeaponSummary } from '../../../components/DatasheetProfiles'
 import { Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
-import { abilitySections, attachmentGroups, primaryUnitProfile, referenceAbilities, separateTransport } from '../../../datasheet'
+import {
+  abilitySectionOf,
+  abilitySections,
+  attachmentGroups,
+  primaryUnitProfile,
+  referenceAbilities,
+  separateTransport,
+} from '../../../datasheet'
 import { RuleText, SummaryById } from '../../../components/RuleText'
 import { DatasheetUnit, datasheetUnit, ownerCatalogueId, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { HoverTooltip } from '../../../components/HoverTooltip'
@@ -179,7 +186,7 @@ function RelationshipSummary({
   hiddenSources,
   onSelect,
 }: {
-  sheet: Pick<Datasheet, 'attachments' | 'leaders' | 'supporters'>
+  sheet: Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
   hiddenSources?: ReadonlySet<DatasheetSource>
   onSelect?: (entryId: string, name: string) => void
 }) {
@@ -189,7 +196,7 @@ function RelationshipSummary({
     <section className="min-w-0 border-t border-edge pt-3">
       <h2 className="rubric">Attachments</h2>
       <div className="mt-2 space-y-2">
-        {groups.map(({ title, relationships }) => (
+        {groups.map(({ title, relationships, notes }) => (
           <div key={title} className="min-w-0">
             <h3 className="eyebrow mb-1.5">{title}</h3>
             <div className="flex w-full min-w-0 max-w-full flex-wrap gap-1">
@@ -197,6 +204,11 @@ function RelationshipSummary({
                 <Relationship key={relationship.name} relationship={relationship} onSelect={onSelect} />
               ))}
             </div>
+            {notes?.map((note) => (
+              <p key={note} className="mt-1.5 text-xs text-dim">
+                {note}
+              </p>
+            ))}
           </div>
         ))}
       </div>
@@ -267,7 +279,7 @@ export function AbilitySummary({
     return detachmentId ? detachmentRuleOwners?.[detachmentId] : undefined
   }
   const sections = Object.entries(abilitySections).map(([kind, title]) => {
-    const found = abilities.filter((ability) => ability.kind === kind)
+    const found = abilities.filter((ability) => abilitySectionOf(ability) === kind)
     if (!found.length) return null
     if (kind === 'core' || kind === 'faction') {
       const described = [
@@ -282,8 +294,12 @@ export function AbilitySummary({
           <div className="mt-2 flex flex-wrap gap-1">
             {found.map((ability) => {
               const note = ability.source ? `Added by ${ability.source}` : undefined
-              // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own.
+              // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own,
+              // nor does one a Detachment's grant links to its record, as Cursed Legion's Strategic Commander.
               const record = ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined
+              // A grant whose ability has no record of its own reads the text of the rule that states it.
+              const grantText = ability.grantRecord ?? ability.grantStatedIn
+              const grantRecord = grantText && catalogueId ? { catalogueId, id: grantText } : undefined
               return (
                 <span key={ability.id} className="inline-flex items-center gap-0.5">
                   <Keyword
@@ -300,6 +316,8 @@ export function AbilitySummary({
                     highlightNote={false}
                     summaryKey={abilityRecordKey(ability)}
                     record={record}
+                    grantRecord={grantRecord}
+                    abilityId={ability.id}
                   />
                   {reminders ? (
                     <ReminderButton
@@ -313,6 +331,8 @@ export function AbilitySummary({
                           condition={ability.condition}
                           summaryKey={abilityRecordKey(ability)}
                           record={record}
+                          grantRecord={grantRecord}
+                          abilityId={ability.id}
                         />
                       }
                     />

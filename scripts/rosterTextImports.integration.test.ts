@@ -30,6 +30,7 @@ import { importRosterFile } from '../src/shared/rosterFiles'
 import { importVsMaps } from '../src/server/importVsMaps'
 import { vsSpelledWargear } from '../src/shared/importedVsPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { remember } from '../src/core/collections'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -819,15 +820,36 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
 ◦ 1x Chainfist
 ◦ 1x Storm Bolter`
 
-  it('reports a Terminator Squad that came in with fewer chainfists than the list prints', () => {
-    expect(onServer(appExport('Assault Brethren', terminators(455), rules!.appDataBuild!)).unplaced).toEqual([
-      { unit: 'Terminator Squad', choices: [{ name: '10x Chainfist', reason: 'it came in as 8x Chainfist, 2x Power Fist' }] },
-    ])
+  // VS Data names the upgrade "Furious Assault (Upgrade)"; read without it, the unit fell back to the catalogue, which
+  // fielded two of the printed chainfists as power fists, as it fields a Vanguard Veteran's combat shield as his pistol.
+  it('reads an upgraded Terminator Squad straight into VS Data with every chainfist it prints', () => {
+    const file = appExport('Assault Brethren', terminators(465), rules!.appDataBuild!)
+    const result = onServer(file)
+    expect(result.unplaced).toEqual([])
+    expect(result.units[0]!.vs?.enhancement).toBe('space-marines.assault-brethren.furious-assault-upgrade')
+    expect(wargear(file, 'Terminator Squad')).toContain('10x chainfist')
   })
 
+  // The points check reads an export against prices copied unchanged from its app build; the current rules version's may
+  // be amended by a field manual, which no app build prints, so each case states the source its prices are from.
+  const byAppBuild = new Map<number | undefined, LoadedCatalogue>()
+  const pricedFrom = (file: string, appBuild: number | undefined) =>
+    importRosterFile(
+      { file },
+      remember(byAppBuild, appBuild, () => {
+        const { construction } = catalogue.vsRoster!
+        const [current, ...rest] = construction.points
+        const revision = appBuild === undefined ? 'data build 995, rules site release 1.7' : `data build ${appBuild}`
+        const points = [{ ...current!, source: { revision } }, ...rest]
+        return { ...catalogue, vsRoster: { ...catalogue.vsRoster!, construction: { ...construction, points } } }
+      }),
+      undefined,
+      rules,
+    )
+
   it('reports a unit that came in at other points than an export from the current app data prints', () => {
-    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!)).unplaced
-    expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 455 points' })
+    const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!), rules!.appDataBuild).unplaced
+    expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 465 points' })
   })
 
   it("checks a datasheet's copies by their total, whichever copy the print charges the third-copy cost to", () => {
@@ -838,18 +860,25 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   • 5x Bullgryn
      ◦ 5x Brute Shield
      ◦ 5x Bullgryn maul`
-    const notes = imported(officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'), rules!.appDataBuild)).unplaced
+    const file = officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'), rules!.appDataBuild)
+    const notes = pricedFrom(file, rules!.appDataBuild).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('230 points')
   })
 
   it("leaves the points of an export from older app data to that data's own prices", () => {
-    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! - 1)).unplaced
+    const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! - 1), rules!.appDataBuild).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
   })
 
   it("leaves the points of an export from newer app data to that data's own prices", () => {
-    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! + 1)).unplaced
+    const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! + 1), rules!.appDataBuild).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
+  })
+
+  it('leaves the points of an export from the app build a field manual amends unchecked, and says they are older', () => {
+    const result = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!), undefined)
+    expect(result.unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
+    expect('olderPoints' in result && result.olderPoints).toMatchObject({ exported: rules!.appDataBuild })
   })
 
   // The official app prints every model, so the size an export prints is the one it fields.
@@ -1405,9 +1434,9 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
   })
 
   it.each([
-    ["an export from an older field manual's app data", whiteScarsOfficialFlattened, { exported: 972, current: 995 }],
-    ['an export from an earlier build of the same field manual', custodesOfficial, { exported: 981, current: 995 }],
-    ['an export from the app data the rules come from', necronsOfficial, null],
+    ["an export from an older field manual's app data", whiteScarsOfficialFlattened, { exported: 972, current: 1008 }],
+    ['an export from an earlier build of the same field manual', custodesOfficial, { exported: 981, current: 1008 }],
+    ['an export from the build before the one the rules come from', necronsOfficial, { exported: 995, current: 1008 }],
   ])('compares %s with the data the rules come from', (_case, file, olderData) => {
     const result = imported(file)
     expect('olderData' in result ? result.olderData : undefined).toEqual(olderData)
@@ -1661,36 +1690,14 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     expect(imported(file).units.map((unit) => unit.models)).toEqual([1])
   })
 
-  /**
-   * A unit an export from the current app data prints at `printed` points and that came in at `ours`, as reported: the
-   * app printed MFM 1.6's points under data version v995, which MFM 1.7's points are joined to too.
-   */
-  const repriced = (unit: string, printed: number, ours: number) => ({
-    unit,
-    choices: [{ name: `${printed} points`, reason: `it came in at ${ours} points` }],
-  })
-
-  it('imports the reported official-app Space Wolves roster with no mismatch but the points MFM 1.7 changed', () => {
+  it('imports the reported official-app Space Wolves roster without checking the points of its older build', () => {
     expect(summary(spaceWolvesOfficial)).toEqual({
       format: 'roster-file',
       faction: 'Imperium - Adeptus Astartes - Space Wolves',
       detachments: 3,
       units: '15 of 15',
       attached: 3,
-      mismatches: [
-        repriced('Logan Grimnar', 150, 170),
-        repriced('Wolf Guard Terminators', 200, 220),
-        repriced('Chaplain on Bike', 95, 115),
-        repriced('Outrider Squad', 80, 90),
-        repriced('Captain on Bike', 125, 135),
-        repriced('Wulfen with Storm Shields', 250, 275),
-        repriced('Impulsor (entry 7)', 70, 90),
-        repriced('Impulsor (entry 8)', 70, 90),
-        repriced('Eradicator Squad with melta rifles (entry 9)', 100, 110),
-        repriced('Eradicator Squad with melta rifles (entry 10)', 100, 110),
-        repriced('Thunderwolf Cavalry (entry 14)', 260, 300),
-        repriced('Thunderwolf Cavalry (entry 15)', 260, 300),
-      ],
+      mismatches: [],
       points: '2245 for 2000',
     })
   })
@@ -1727,7 +1734,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       detachments: 1,
       units: '7 of 7',
       attached: 3,
-      mismatches: [repriced('Chronomancer', 85, 75)],
+      mismatches: [],
       points: '990 for 1000',
     })
   })
@@ -1739,7 +1746,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       detachments: 2,
       units: '12 of 12',
       attached: 4,
-      mismatches: [repriced('Rhino', 70, 75), repriced('Redemptor Dreadnought', 170, 180)],
+      mismatches: [],
       points: '1450 for 1435',
     })
   })
@@ -1805,18 +1812,14 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     ])
   })
 
-  it('imports the reported German official-app Krieg roster with no mismatch but the points MFM 1.7 changed', () => {
+  it('imports the reported German official-app Krieg roster without checking the points of its older build', () => {
     expect(summary(kriegGermanOfficial)).toEqual({
       format: 'roster-file',
       faction: 'Imperium - Astra Militarum',
       detachments: 1,
       units: '20 of 20',
       attached: 2,
-      mismatches: [
-        repriced('Death Korps of Krieg (entry 4)', 135, 130),
-        repriced('Death Korps of Krieg (entry 7)', 70, 65),
-        repriced('Death Korps of Krieg (entry 8)', 70, 65),
-      ],
+      mismatches: [],
       points: '1980 for 1995',
     })
   })
@@ -1880,7 +1883,8 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
   })
 
   it('arms the reported Achillus with both Adrathic combi-destructors', () => {
-    expect(wargear(custodesOfficial, 'Contemptor-Achillus Dreadnought')).toContain('2x adrathic combi-destructors')
+    // In VS Data's spelling, since its upgrade reads the unit as a VS pick, whose "Adrathic Combi-destructor" the catalogue pluralises.
+    expect(vsWargear(custodesOfficial, 'Contemptor-Achillus Dreadnought')).toContain('2x adrathic-combi-destructor')
   })
 
   it.each([

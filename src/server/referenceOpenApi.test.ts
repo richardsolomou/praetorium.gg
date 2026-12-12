@@ -53,3 +53,19 @@ it('documents the official source, citations and provisional marker of every rul
     expect.arrayContaining(['text', 'source', 'citations', 'provisional']),
   )
 })
+
+/** Where a JSON Schema forbids properties it doesn't name, which a later minor version's optional field would break. */
+const closedObjects = (schema: unknown, at: string): string[] =>
+  schema && typeof schema === 'object'
+    ? [
+        ...('additionalProperties' in schema && schema.additionalProperties === false ? [at] : []),
+        ...Object.entries(schema).flatMap(([key, value]) => closedObjects(value, `${at}/${key}`)),
+      ]
+    : []
+
+it('leaves every response object open, so an older client accepts the optional fields a later minor version adds', () => {
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'))
+
+  expect(closedObjects(openApi.components.schemas, '#/components/schemas')).toEqual([])
+  expect(openApi.components.schemas.TextSources).toMatchObject({ deprecated: true })
+})

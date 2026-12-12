@@ -1,6 +1,6 @@
 {
   "name": "praetorium.gg",
-  "version": "0.321.8",
+  "version": "0.324.25",
   "private": true,
   "description": "Build Warhammer 40,000 armies and track games from setup to final score.",
   "license": "AGPL-3.0-only",
@@ -19,6 +19,7 @@
     "test:python": "python3 -B -m unittest discover -s scripts -p 'test_*.py'",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:archive": "vitest run --config vitest.archive.config.ts",
     "changeset": "changeset",
     "version-packages": "changeset version && tsx scripts/dateChangelog.ts && tsx scripts/archiveChangelog.ts && tsx scripts/syncMobileVersion.ts && oxfmt --write mobile/app.json",
     "release": "changeset git-tag",

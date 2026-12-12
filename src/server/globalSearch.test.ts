@@ -21,6 +21,7 @@ const releaseOf = (units: Partial<VsDataUnits>, byKey: Record<string, RuleSummar
     holderOf: () => null,
     editionOfFile: () => null,
     unitsIn: () => ({ units: {}, abilities: {}, aliases: {}, ...units }),
+    recordsIn: () => null,
     summariesByKey: (_edition: string | null, keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, byKey[key] ?? null])),
     abilities: () => core,
     coreRules: () => ({}),

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, FileDiff, Hourglass, Layers, ScrollText, Swords, UserPlus } from 'lucide-react'
+import { ChevronRight, Hourglass, Layers, ScrollText, Swords, UserPlus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { SectionHeading } from '../../components/SectionHeading'
 import { useMoment } from '../../dates'
@@ -27,8 +27,7 @@ const GAMES_SHOWN = 2
 
 /**
  * Everything waiting on the player, most pressing first: games they are in the middle of, the latest as a plate, then league
- * games past their deadline, lists an event needs, league games still to play, games left untouched, lists a data update
- * changed, and friend requests.
+ * games past their deadline, lists an event needs, league games still to play, games left untouched, and friend requests.
  */
 export function HomeInProgress({
   games,
@@ -37,7 +36,6 @@ export function HomeInProgress({
   onDelete,
   rostersDue,
   leagueGames,
-  changedRosters,
   friendRequests,
 }: {
   games: readonly Battle[]
@@ -47,7 +45,6 @@ export function HomeInProgress({
   onDelete?: (battle: Battle) => void
   rostersDue: readonly RosterDue[]
   leagueGames: readonly LeagueGameDue[]
-  changedRosters: number
   friendRequests: number
 }) {
   const moment = useMoment()
@@ -55,7 +52,7 @@ export function HomeInProgress({
   const lead = games.find((game) => game.status === 'playing') ?? games[0]
   const others = games.filter((game) => game !== lead)
   const moreGames = Math.max(0, games.length - GAMES_SHOWN)
-  const errands = rostersDue.length + leagueGames.length + (staleGames ? 1 : 0) + (changedRosters ? 1 : 0) + (friendRequests ? 1 : 0)
+  const errands = rostersDue.length + leagueGames.length + (staleGames ? 1 : 0) + (friendRequests ? 1 : 0)
   if (!games.length && !errands) return null
   const league = (game: LeagueGameDue) => (
     <li key={`${game.groupToken}-${game.round}`}>
@@ -115,18 +112,6 @@ export function HomeInProgress({
                   <Link to="/battles" className={ROW}>
                     <Row icon={<Hourglass className="size-4 text-discarded" aria-hidden />} detail="Untouched for two weeks or more">
                       {countLabel(staleGames, 'unfinished game')} waiting
-                    </Row>
-                  </Link>
-                </li>
-              ) : null}
-              {changedRosters ? (
-                <li>
-                  <Link to="/rosters" search={{ updates: 'changed' }} className={ROW}>
-                    <Row
-                      icon={<FileDiff className="size-4 text-discarded" aria-hidden />}
-                      detail="Check their points and options still hold"
-                    >
-                      {countLabel(changedRosters, 'list')} changed in a data update
                     </Row>
                   </Link>
                 </li>

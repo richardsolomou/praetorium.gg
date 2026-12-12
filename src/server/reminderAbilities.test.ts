@@ -105,6 +105,38 @@ describe('the abilities a roster’s units hold for alerts', () => {
     ).toEqual(['enhancement:casket:1'])
   })
 
+  // An alert reads its rule's summary by the record its unit's datasheet ability stands for, or by the one pricing files
+  // a chosen Enhancement under, and never by its words.
+  it('freezes the VS Data record each unit’s ability and chosen Enhancement read their summaries by', () => {
+    const vsRoster = {
+      ...vsRosterData(
+        { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+        { books: {}, detachments: {}, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      ),
+      abilities: { records: { byId: {}, bySheet: { 'lord/shroud': 'ability:host.lord.shroud' } }, names: {} },
+    }
+    const linked = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'test') } as unknown as LoadedCatalogue
+    const casket = [{ kind: 'enhancement' as const, chosen: 'casket', options: [{ id: 'casket', vsDataId: 'host.guard.casket' }] }]
+    expect(
+      fieldingReminders(
+        linked,
+        null,
+        roster,
+        units.map((unit) => (unit.key === 1 ? { ...unit, choices: casket } : unit)),
+        [
+          { key: 'datasheet:shroud', ability: 'Translocation Shroud', description: '', timings },
+          { key: 'enhancement:casket', ability: 'Casket', description: '', timings },
+        ],
+      ).map(({ key, vsDataId }) => [key, vsDataId]),
+    ).toEqual([
+      ['datasheet:shroud:0', 'host.lord.shroud'],
+      ['datasheet:shroud:2', 'host.lord.shroud'],
+      ['enhancement:casket:1', 'host.guard.casket'],
+    ])
+  })
+
   describe('a detachment upgrade the datasheet lists as wargear', () => {
     const upgradeBook = bookOf({
       selectionEntries: [
@@ -224,8 +256,9 @@ describe('a fielded Detachment rule’s alert', () => {
     ]).toEqual([[], [['detachment:raid/havoc:army', 'other.raid.havoc']]])
   })
 
-  // Cards claim records by the ID they name, then by the same name, then by a near name only where one record is near,
-  // so no earlier card takes the record a later card names or whose name a later card prints exactly.
+  // Each card freezes the record its reference joins it to (`withVsDetachmentRecord`): by the ID it names, then by the same
+  // name, then by a near name only where one record is near, so no earlier card takes the record a later card names or
+  // whose name a later card prints exactly.
   it('freezes each card’s record by the ID it names, then its exact name, then the single record near its name', () => {
     const cards = [
       { name: 'Oaths of Steel', description: 'Its name exactly, and near Oath of Steel.' },
