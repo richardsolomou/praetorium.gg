@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.37 (2026-12-12)
+
+### Patch Changes
+
+- d8faad4: [rosters] Units now show the abilities that Beacon Angelis and Prelude Performer give them.
+
 ## 0.324.36 (2026-12-12)
 
 ### Patch Changes
