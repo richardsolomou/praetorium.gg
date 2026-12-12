@@ -137,7 +137,7 @@ function hostUnitsOf(read: VsUnitAttachment, namesOf: (unit: string) => string[]
   return Object.keys(byName).length ? byName : undefined
 }
 
-/** The names of the datasheets VS Data defines a unit for in one rules version, which it alone decides as hosts of its joiners. */
+/** The names of the datasheets VS Data defines a unit for in one rules version, whose bodyguard limits it decides. */
 export function vsAttachmentHosts(
   definitions: VsDataDefinitions,
   units: Readonly<Record<string, string>>,
