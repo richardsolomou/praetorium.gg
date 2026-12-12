@@ -12,6 +12,7 @@ import type { BattleOrder } from '../../../core/battleFilter'
 import { battleFilterOf, type BattleListSearch, type BattlesView } from './battleSearch'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { BattleShelf } from './BattleShelf'
+import { SectionHeading } from '../../components/SectionHeading'
 import { MoreBattles } from './BattleFeedList'
 import { NewBattle } from './NewBattle'
 import { DraftResume } from './DraftResume'
@@ -121,14 +122,14 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
           (view === 'mine' ? (
             battles.length ? (
               <>
-                <BattleShelf
+                <TitledShelf
                   title="In progress"
                   battles={battles.filter((battle) => battle.status !== 'finished')}
                   viewerId={me?.id}
                   onDelete={setDeleting}
                 />
                 <div>
-                  <BattleShelf
+                  <TitledShelf
                     title="Finished"
                     battles={battles.filter((battle) => battle.status === 'finished')}
                     viewerId={me?.id}
@@ -149,7 +150,9 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
           ) : view === 'friends' ? (
             battles.length ? (
               <div>
-                <BattleShelf name="Friends' games" battles={battles} />
+                <div className="phone-bleed">
+                  <BattleShelf name="Friends' games" battles={battles} />
+                </div>
                 {more}
               </div>
             ) : (
@@ -169,7 +172,9 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
             )
           ) : battles.length ? (
             <div>
-              <BattleShelf name="Public games" battles={battles} />
+              <div className="phone-bleed">
+                <BattleShelf name="Public games" battles={battles} />
+              </div>
               {more}
             </div>
           ) : (
@@ -187,5 +192,28 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
       </PageContent>
       <DeleteBattleDialog battle={deleting} onClose={() => setDeleting(null)} />
     </main>
+  )
+}
+
+/** A titled shelf whose cards run to a phone's edges, under a heading that stays on the gutter. */
+function TitledShelf({
+  title,
+  battles,
+  viewerId,
+  onDelete,
+}: {
+  title: string
+  battles: readonly Battle[]
+  viewerId?: string
+  onDelete: (battle: Battle) => void
+}) {
+  if (!battles.length) return null
+  return (
+    <div>
+      <SectionHeading title={title} count={battles.length} />
+      <div className="phone-bleed">
+        <BattleShelf name={title} battles={battles} viewerId={viewerId} onDelete={onDelete} />
+      </div>
+    </div>
   )
 }

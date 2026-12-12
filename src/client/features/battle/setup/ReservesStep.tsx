@@ -96,7 +96,8 @@ function ArmySetup({ army, multiple, moves }: { army: Army; multiple: boolean; m
 
   return (
     <article className="space-y-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-edge pb-1">
+      {/* Inside a `phone-bleed` side its rules, and its units' below, run to the screen's edges, their text on the gutter. */}
+      <div className="phone-bleed flex flex-wrap items-baseline justify-between gap-2 border-b border-edge bleed-px-0 pb-1">
         <span className="min-w-0">
           <span className="block break-words text-sm font-semibold">{army.roster?.name ?? 'No army chosen'}</span>
           {multiple ? <span className="block text-3xs text-dim">{army.playerName}</span> : null}
@@ -177,7 +178,7 @@ function UnitFormationRow({
   const refused = moves.refusalFor(row)
 
   return (
-    <div className="border-b border-edge pb-2">
+    <div className="phone-bleed border-b border-edge bleed-px-0 pb-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-0.5">
         <span className="min-w-0">
           <span className="block text-sm font-semibold">{host.name}</span>

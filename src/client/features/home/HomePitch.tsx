@@ -89,9 +89,12 @@ export function HomeFeatures() {
         {COLUMNS.map(({ heading, features }) => (
           <div key={heading} className="min-w-0">
             <h3 className="eyebrow text-faint">{heading}</h3>
-            <ul className="runner mt-2">
+            <ul className="runner phone-bleed mt-2">
               {features.map(({ icon: Icon, title, text }) => (
-                <li key={title} className="min-w-0 border-b border-edge py-3.5 pl-2 last:border-0">
+                <li
+                  key={title}
+                  className="min-w-0 border-b border-edge py-3.5 pr-(--phone-bleed) pl-[max(--spacing(2),var(--phone-bleed,0px))] last:border-0"
+                >
                   <h4 className="flex items-center gap-2 font-sans text-base leading-tight font-bold normal-case">
                     <Icon className="size-4 shrink-0 text-dim" aria-hidden />
                     {title}

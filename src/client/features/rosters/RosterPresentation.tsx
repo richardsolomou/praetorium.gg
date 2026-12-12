@@ -462,7 +462,8 @@ export function RosterUnits({
       data-slot="roster-units"
       data-onboarding={onboarding}
       data-touch-guard={touchGuard || undefined}
-      className="min-h-0 w-full min-w-0 max-w-full flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-x-none px-3"
+      // The shelves' rules run out over this gutter to a phone's edges, so it is named for them.
+      className="min-h-0 w-full min-w-0 max-w-full flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-x-none px-3 [--gutter:--spacing(3)]"
     >
       {children}
     </div>

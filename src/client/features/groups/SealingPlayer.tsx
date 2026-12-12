@@ -20,7 +20,7 @@ export function SealingPlayer({
   const person = group.members.find((member) => member.userId === userId)
   const name = memberNameOf(group)(userId)
   return (
-    <li data-person={name} className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
+    <li data-person={name} className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 bleed-px-3 py-2">
       <PlayerAvatar name={name} image={person?.image ?? null} className="size-8 text-2xs" />
       <span className="min-w-0 flex-1 basis-24">
         <span className="flex min-w-0 items-baseline gap-1.5">

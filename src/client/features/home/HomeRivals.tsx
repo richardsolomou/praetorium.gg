@@ -16,14 +16,14 @@ export function HomeRivals({ userId, rivals }: { userId: string; rivals: readonl
   return (
     <section data-home-rivals>
       <SectionHeading title="Your opponents" />
-      <ul className="divide-y divide-edge border-y border-edge">
+      <ul className="phone-bleed divide-y divide-edge border-y border-edge">
         {rivals.slice(0, SHOWN).map((rival) => (
           <li key={rival.id}>
             <Link
               to="/users/$userId"
               params={{ userId }}
               search={{ opponentId: rival.id }}
-              className="group flex min-h-14 min-w-0 items-center gap-2.5 px-2 py-2.5 transition-colors hover:bg-raised"
+              className="group flex min-h-14 min-w-0 items-center gap-2.5 bleed-px-2 py-2.5 transition-colors hover:bg-raised"
             >
               <PlayerAvatar name={rival.name} image={rival.image} className="size-7 shrink-0 text-3xs" />
               <span className="min-w-0 flex-1">

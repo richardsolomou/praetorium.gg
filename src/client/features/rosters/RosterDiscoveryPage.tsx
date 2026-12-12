@@ -100,6 +100,9 @@ import { isLoadout } from '../../../core/fieldedUnits'
 import { UnitLikeDialog } from './UnitLikeDialog'
 import { unitAddressing } from './unitAddress'
 
+/** The page's stacks of lists run to a phone's edges, each card's text on the gutter. */
+const BLED_ROWS = `phone-bleed ${ROSTER_ROWS}`
+
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
 type Discovered = Omit<DiscoveredPage['rosters'][number], 'activity'>
@@ -549,7 +552,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
                   }
                 />
               ) : result.isPending ? (
-                <div aria-busy="true" className={ROSTER_ROWS}>
+                <div aria-busy="true" className={BLED_ROWS}>
                   <output className="sr-only">Loading {listed}…</output>
                   <DiscoveredRosterSkeleton />
                 </div>
@@ -557,7 +560,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
                 <>
                   {shown.length ? null : <NoFilterMatches>None of the rosters searched so far match.</NoFilterMatches>}
                   {shown.length ? (
-                    <div className={ROSTER_ROWS}>
+                    <div className={BLED_ROWS}>
                       {shown.map((entry) => (
                         <DiscoveredRoster
                           key={entry.roster.id}
@@ -796,7 +799,7 @@ function DiscoverResults({
       ))}
       {importing.isError ? <Problem>Could not open that list: {errorMessage(importing.error)}</Problem> : null}
       {pending || (!filled && !ordered.length && !next.isFetchNextPageError) ? (
-        <div aria-busy="true" className={ROSTER_ROWS}>
+        <div aria-busy="true" className={BLED_ROWS}>
           <output className="sr-only">Loading lists…</output>
           <DiscoveredRosterSkeleton />
         </div>
@@ -917,14 +920,14 @@ function PlayedArmies({
             }
           />
         ) : result.isPending ? (
-          <div aria-busy="true" className={ROSTER_ROWS}>
+          <div aria-busy="true" className={BLED_ROWS}>
             <output className="sr-only">Loading played armies…</output>
             <DiscoveredRosterSkeleton />
           </div>
         ) : armies.length || result.hasNextPage ? (
           <>
             {armies.length ? null : <NoFilterMatches>None of the battles searched so far match.</NoFilterMatches>}
-            <div className={`${ROSTER_ROWS} empty:hidden`}>
+            <div className={`${BLED_ROWS} empty:hidden`}>
               {armies.map((army) => (
                 <PlayedArmyRow
                   key={`${army.battle}:${army.player.id}`}
@@ -1136,7 +1139,7 @@ function MoreLists({ loading, onLoad, first }: { loading: boolean; onLoad: () =>
   useLoadNear(rows, loading, onLoad)
   return (
     // Below loaded rows they are rows of the same stack, pulled up past the section's gap to meet the last card's rule.
-    <div ref={setRows} aria-busy={loading} className={first ? ROSTER_ROWS : `-mt-[calc(0.75rem+1px)] ${ROSTER_ROWS}`}>
+    <div ref={setRows} aria-busy={loading} className={first ? BLED_ROWS : `-mt-[calc(0.75rem+1px)] ${BLED_ROWS}`}>
       <output className="sr-only">{loading ? 'Loading more lists…' : 'More lists to load'}</output>
       <DiscoveredRosterSkeleton />
     </div>

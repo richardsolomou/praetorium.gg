@@ -15,9 +15,9 @@ import {
 import { uniqueBy } from './collections'
 import { recoverBetweenTurns, type CombatRecovery } from './combatRecovery'
 import { adjustCombatTarget, combineAttackAdjustments, combineWeaponAdjustments, type CombatAdjustments } from './combatAdjustments'
-import { compareOutcomes } from './combatLoadouts'
+import { compareOutcomes, type LoadoutSides } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY } from './combatProfiles'
-import { combatRuleOptions, withMemberAttacks } from './combatRules'
+import { combatRuleOptions, ruleInSequence, withMemberAttacks } from './combatRules'
 import { combatAttackInput, combatAttacks } from './combatScenario'
 import { combatUnitKeywords, combatUnitSequenceError, combatUnitTarget, type CombatMember } from './combatUnit'
 
@@ -35,6 +35,11 @@ export type CombatRequest = Record<CombatPhase, CombatInput | null> & {
   /** The melee attacks once shooting destroys members whose defences the rest of the unit shared. */
   meleeAfterLosses?: CombatAfterLosses[]
   /**
+   * The phases shooting carries into melee, where a rule used in one phase of the battle (`usedIn`) holds in that phase
+   * alone; else `ranged`, `melee` and `meleeAfterLosses` as each phase alone resolves them.
+   */
+  sequence?: { ranged: CombatInput; melee: CombatInput; meleeAfterLosses?: CombatAfterLosses[] }
+  /**
    * Two of the attacker's turns, each its `phases` in order, with the defender's `recovery` resolving between them, as
    * `recoverBetweenTurns` takes it; `rangedAfterLosses` are the second turn's shooting once the first destroys members.
    * Such a request is answered with the two turns alone.
@@ -49,6 +54,70 @@ export type CombatAnswer = Record<CombatPhase, CombatPhaseAnswer> & { combined?:
  * calculation each phase makes once a set of situational adjustments is layered over them.
  */
 export function combatMatchup(attacker: CombatantSnapshot | null, defender: CombatantSnapshot | null, choices: CombatMatchupChoices) {
+  const { matchup, afterLosses, afterLossesIn } = phasesWithLosses(attacker, defender, choices)
+  // A rule used in one phase of the battle, as a once-per-battle save, holds in that phase alone once shooting leads into melee.
+  const sequenced =
+    usedInOnePhase(attacker) || usedInOnePhase(defender) ? phasesWithLosses(inSequence(attacker), inSequence(defender), choices) : null
+  const sequenceIn = (adjustments: CombatAdjustments): CombatRequest['sequence'] => {
+    if (!sequenced) return undefined
+    const ranged = sequenced.matchup.scenario('ranged', adjustments)
+    const melee = sequenced.matchup.scenario('melee', adjustments)
+    if (!ranged || !melee) return undefined
+    const meleeAfterLosses = sequenced.afterLossesIn('melee', adjustments)
+    return { ranged, melee, ...(meleeAfterLosses.length ? { meleeAfterLosses } : {}) }
+  }
+  /** Both phases, with the melee attacks for each set of members shooting can destroy first. */
+  const request = (adjustments: CombatAdjustments): CombatRequest => {
+    const meleeAfterLosses = afterLossesIn('melee', adjustments)
+    const sequence = sequenceIn(adjustments)
+    return {
+      ranged: matchup.scenario('ranged', adjustments),
+      melee: matchup.scenario('melee', adjustments),
+      sequenceError: matchup.sequenceError,
+      ...(meleeAfterLosses.length ? { meleeAfterLosses } : {}),
+      ...(sequence ? { sequence } : {}),
+    }
+  }
+  return {
+    ...matchup,
+    afterLosses,
+    /** The matchup as a shoot-then-fight sequence applies its rules (`ruleInSequence`), where a rule is used in one phase. */
+    sequenced: sequenced && { ...sequenced.matchup, afterLosses: sequenced.afterLosses },
+    request,
+    /** Both phases, and two turns of `phases` with the defender's `recovery` between them (`CombatRequest['sustained']`). */
+    sustainedRequest: (adjustments: CombatAdjustments, phases: CombatPhase[], recovery: CombatRecovery[]): CombatRequest => {
+      const rangedAfterLosses = afterLossesIn('ranged', adjustments)
+      return { ...request(adjustments), sustained: { phases, recovery, ...(rangedAfterLosses.length ? { rangedAfterLosses } : {}) } }
+    },
+  }
+}
+
+type MatchupSides = ReturnType<typeof phaseMatchup> & { afterLosses: { units: string[]; matchup: ReturnType<typeof phaseMatchup> }[] }
+
+/**
+ * The matchup's sides as a loadout search scores them against the defender's `keywords`, with the sides of the
+ * sequence (`sequenced`) for a combined search where a rule is used in one phase.
+ */
+export function loadoutSides(
+  matchup: ReturnType<typeof combatMatchup>,
+  keywords: readonly string[],
+  adjustments: CombatAdjustments,
+): LoadoutSides & { sequence?: LoadoutSides } {
+  const sides = (from: MatchupSides): LoadoutSides => ({
+    rules: from.attackRules,
+    opponent: { keywords, rules: from.defenceRules },
+    phases: { ranged: from.phaseSetup('ranged', adjustments), melee: from.phaseSetup('melee', adjustments) },
+    afterLosses: from.afterLosses.map(({ units, matchup: after }) => ({
+      units,
+      opponent: { keywords, rules: after.defenceRules },
+      phases: { ranged: after.phaseSetup('ranged', adjustments), melee: after.phaseSetup('melee', adjustments) },
+    })),
+  })
+  return { ...sides(matchup), ...(matchup.sequenced ? { sequence: sides(matchup.sequenced) } : {}) }
+}
+
+/** A matchup's phases, with the defender once each set of its members an earlier phase can destroy is gone. */
+function phasesWithLosses(attacker: CombatantSnapshot | null, defender: CombatantSnapshot | null, choices: CombatMatchupChoices) {
   const matchup = phaseMatchup(attacker, defender, choices)
   const afterLosses = defender
     ? sharedDefenceLosses(defender, matchup.target?.target?.groups).map(({ units, remaining }) => ({
@@ -61,25 +130,19 @@ export function combatMatchup(attacker: CombatantSnapshot | null, defender: Comb
       const input = after.scenario(phase, adjustments)
       return input ? [{ units, input }] : []
     })
-  /** Both phases, with the melee attacks for each set of members shooting can destroy first. */
-  const request = (adjustments: CombatAdjustments): CombatRequest => {
-    const meleeAfterLosses = afterLossesIn('melee', adjustments)
-    return {
-      ranged: matchup.scenario('ranged', adjustments),
-      melee: matchup.scenario('melee', adjustments),
-      sequenceError: matchup.sequenceError,
-      ...(meleeAfterLosses.length ? { meleeAfterLosses } : {}),
-    }
-  }
+  return { matchup, afterLosses, afterLossesIn }
+}
+
+const usedInOnePhase = (unit: CombatMember | null) =>
+  Boolean(unit && [unit, ...(unit.companions ?? [])].some((member) => member.rules?.some((rule) => rule.usedIn)))
+
+/** A unit with each rule used in one phase (`usedIn`) as the sequence applies it (`ruleInSequence`). */
+function inSequence(unit: CombatantSnapshot | null): CombatantSnapshot | null {
+  if (!unit) return null
   return {
-    ...matchup,
-    afterLosses,
-    request,
-    /** Both phases, and two turns of `phases` with the defender's `recovery` between them (`CombatRequest['sustained']`). */
-    sustainedRequest: (adjustments: CombatAdjustments, phases: CombatPhase[], recovery: CombatRecovery[]): CombatRequest => {
-      const rangedAfterLosses = afterLossesIn('ranged', adjustments)
-      return { ...request(adjustments), sustained: { phases, recovery, ...(rangedAfterLosses.length ? { rangedAfterLosses } : {}) } }
-    },
+    ...unit,
+    rules: unit.rules?.map(ruleInSequence),
+    ...(unit.companions ? { companions: unit.companions.map((member) => inSequence(member)!) } : {}),
   }
 }
 
@@ -376,9 +439,11 @@ export function resolveCombatRequest(request: CombatRequest, maxWork?: number): 
     ranged: request.ranged ? resolved(() => calculateCombat(request.ranged!, maxWork)) : null,
     melee: request.melee ? resolved(() => calculateCombat(request.melee!, maxWork)) : null,
   }
-  if (request.ranged && request.melee && answer.ranged?.result && answer.melee?.result)
+  if (request.ranged && request.melee && answer.ranged?.result && answer.melee?.result) {
+    const sequence = request.sequence ?? { ranged: request.ranged, melee: request.melee, meleeAfterLosses: request.meleeAfterLosses }
     answer.combined = request.sequenceError
       ? { error: request.sequenceError }
-      : resolved(() => calculateCombatSequence([request.ranged!, request.melee!], maxWork, [[], request.meleeAfterLosses]))
+      : resolved(() => calculateCombatSequence([sequence.ranged, sequence.melee], maxWork, [[], sequence.meleeAfterLosses]))
+  }
   return answer
 }

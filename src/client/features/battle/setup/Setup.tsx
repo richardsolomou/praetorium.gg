@@ -490,7 +490,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   return (
     <main className="flex w-full flex-col">
       <SideFocusProvider value={{ side: focusedSide ?? yours?.index ?? 0, show: setFocusedSide }}>
-        <div className="mx-auto w-full max-w-5xl px-3 pt-6 sm:px-4">
+        {/* Its phone gutter is named, so the face-off's and the steps' rules can run out over it to the screen's edges. */}
+        <div className="mx-auto w-full max-w-5xl px-3 pt-6 [--gutter:--spacing(3)] sm:px-4">
           <SetupHeader token={view.token} watching={watching} draft={Boolean(draft?.draft)}>
             <FaceOff
               view={view}

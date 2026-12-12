@@ -10,6 +10,7 @@ import { catalogueEditionId } from '../core/catalogueEdition'
 import type { PriceInput } from '../contracts/schemas'
 import {
   combatMatchup,
+  loadoutSides,
   noExclusions,
   resolveCombatRequest,
   strongestWeaponPreferences,
@@ -877,19 +878,12 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
     sheet: attacker.snapshot.sheet,
     carriers: attacker.snapshot.carriers,
     models: attacker.snapshot.models,
-    rules: matchup.attackRules,
     ruleChoices: attacker.snapshot.ruleChoices,
     companions: attacker.snapshot.companions,
     sequenceError: matchup.sequenceError,
-    opponent: { keywords, rules: matchup.defenceRules },
     preferences: {},
     excluded: noExclusions(),
-    phases: { ranged: matchup.phaseSetup('ranged', adjustments), melee: matchup.phaseSetup('melee', adjustments) },
-    afterLosses: matchup.afterLosses.map(({ units, matchup: after }) => ({
-      units,
-      opponent: { keywords, rules: after.defenceRules },
-      phases: { ranged: after.phaseSetup('ranged', adjustments), melee: after.phaseSetup('melee', adjustments) },
-    })),
+    ...loadoutSides(matchup, keywords, adjustments),
   }
   const busy = () => toolError('unavailable', 'Loadout searches are busy just now. Try again in a minute, or send fewer searches at once.')
   const granted = await optimizationSlots.acquire(answerBy)

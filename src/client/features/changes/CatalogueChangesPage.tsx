@@ -123,7 +123,7 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
               })}
             </fieldset>
             {updates?.length ? (
-              <ol className="mt-6">
+              <ol className="phone-bleed mt-6">
                 {updates.map((update) => (
                   <Update
                     key={update.anchor}
@@ -209,7 +209,7 @@ function Update({
   const tally = changeTally(update.groups.flatMap((group) => group.changes))
   if (update.omitted) tally.push(`${update.omitted} more`)
   return (
-    <li className="border-t border-edge">
+    <li className="border-t border-edge bleed-px-0">
       <details
         id={update.anchor}
         open={open}

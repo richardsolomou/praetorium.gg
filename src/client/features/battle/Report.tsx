@@ -107,7 +107,8 @@ export function Report({
         ref={scroll}
         onScroll={(event) => (scrollTop.current = event.currentTarget.scrollTop)}
         // A phone scrolls the log with the page: a second scroller inside it traps the thumb and hides the end of the page.
-        className="mt-3 overflow-x-clip focus-visible:outline-2 focus-visible:outline-primary lg:h-72 lg:overflow-y-auto lg:pr-1"
+        // There it also reaches the screen's edges, so its moments' rules can run to them past its clip, its text on the gutter.
+        className="phone-bleed mt-3 overflow-x-clip bleed-px-0 focus-visible:outline-2 focus-visible:outline-primary lg:h-72 lg:overflow-y-auto lg:pr-1"
         style={{ contain: 'layout' }}
       >
         {visible.length ? (
@@ -118,7 +119,7 @@ export function Report({
               <Fragment key={`${group.entries[0]!.seq}:${group.moment}`}>
                 {index === 0 || groups[index - 1]!.day !== group.day ? <li className="text-xs text-faint">{group.day}</li> : null}
                 <li data-report-group>
-                  <p className="border-b border-edge pb-1 text-xs font-medium text-dim">{group.moment}</p>
+                  <p className="phone-bleed border-b border-edge bleed-px-0 pb-1 text-xs font-medium text-dim">{group.moment}</p>
                   <ol className="mt-1.5 space-y-1">
                     {group.entries.map((entry, at) => (
                       <li
