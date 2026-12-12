@@ -139,7 +139,8 @@ export function BattleCard({
       data-gate={battle.status === 'playing' ? 'current' : battle.status === 'setup' ? 'pending' : undefined}
       // The rules above and below are the two armies' colours meeting in the edge between them; the fill under them keeps
       // the hover. A hovered card rises over its neighbour in a `card-stack`, so its lifted rule shows on both edges.
-      className="group relative min-w-0 overflow-hidden border-y border-transparent bleed-px-0 [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] hover:z-1 hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]"
+      // Inside a `phone-bleed`, the card pads only what its link's own padding leaves of the gutter, so the text meets it.
+      className="group relative min-w-0 overflow-hidden border-y border-transparent px-(--card-bleed) [--card-bleed:max(0px,calc(var(--bleed,0px)-var(--spacing)*3))] [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] hover:z-1 hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]"
       style={{
         background: [
           'linear-gradient(var(--card-fill), var(--card-fill)) padding-box',
@@ -247,7 +248,7 @@ export function BattleCard({
         <ChevronRight
           aria-hidden
           className={cn(
-            'pointer-events-none absolute right-[calc(--spacing(2.5)+var(--bleed,0px))] size-4.5 text-faint',
+            'pointer-events-none absolute right-[calc(--spacing(2.5)+var(--card-bleed))] size-4.5 text-faint',
             compact ? 'top-1/2 -translate-y-1/2' : 'bottom-2',
           )}
         />
