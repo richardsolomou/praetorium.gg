@@ -560,14 +560,15 @@ it('keeps the moment a rule names over those its moves imply', () => {
   ).toEqual({ timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }] })
 })
 
-it('holds back a Battle-shock test or clear that names no trigger, or more than one', () => {
-  expect(
-    [
-      { tests: [{ to: 'engaged' }] },
-      { tests: [{ to: 'within', withinInches: 6, battleShockStep: 'own', after: 'shooting' }] },
-      { clears: [{ to: 'unit' }] },
-    ].map((battleShock) => textFactsOfVsData({ battleShock }).reminder),
-  ).toEqual([undefined, undefined, undefined])
+it('holds back a Battle-shock test that names more than one trigger', () => {
+  const battleShock = { tests: [{ to: 'within', withinInches: 6, battleShockStep: 'own', after: 'shooting' }] }
+  expect(textFactsOfVsData({ battleShock }).reminder).toBeUndefined()
+})
+
+// An entry with no trigger takes its Stratagem's When (vs-data#337), where the battle already offers the Stratagem.
+it('suggests no moment for a Battle-shock entry with no trigger, while reading the rest of its block', () => {
+  const battleShock = { tests: [{ to: 'hit' }], clears: [{ to: 'unit', after: 'shooting' }] }
+  expect(textFactsOfVsData({ battleShock }).reminder).toEqual({ timings: [{ moment: 'phase-end', phase: 'shooting', turn: 'your-turn' }] })
 })
 
 it('keeps a save limited to some targets, models or weapons as a rule, not as every model’s save', () => {
