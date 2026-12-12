@@ -36,7 +36,7 @@ function battle(scope: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   // A visitor, whose picks this browser keeps.
   queryClient.setQueryData(meQuery().queryKey, null)
-  for (const destroyed of [[], [0], [1], [0, 1]])
+  for (const destroyed of [[], [0], [1], [2], [0, 1], [1, 2]])
     for (const [pickIndex, { entryId }] of fielded.entries())
       queryClient.setQueryData(
         combatantDatasheetQuery('necrons', entryId, [], standing(destroyed), pickIndex, [], { at: undefined }).queryKey,
@@ -106,5 +106,16 @@ it('keeps a clear made after one Leader falls once the Bodyguard falls too', () 
   expect(routine([1], 2)).toBeUndefined()
   // The Warriors fall: the Noble keeps the clear rather than the fallen Cryptek's routine.
   expect(routine([0, 1], 2)).toBeUndefined()
+  end()
+})
+
+it('keeps the Warriors’ clear when the Noble falls and the Cryptek is marked standing again', () => {
+  const { routine, choose, end } = battle('roster:restored')
+  choose([], 0, ['Strike Routine'])
+  // The Cryptek falls, and the player clears the routine of the Warriors and Noble left; then the Noble falls too.
+  choose([1], 0, [])
+  expect(routine([1, 2], 0)).toBeUndefined()
+  // The Cryptek is marked standing again: it rejoins the Warriors, who keep their clear rather than the unit's old routine.
+  expect([routine([2], 0), routine([2], 1)]).toEqual([undefined, undefined])
   end()
 })
