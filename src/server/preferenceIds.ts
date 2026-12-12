@@ -7,7 +7,8 @@ import { currentFactionIds } from '../core/historyIds'
  * rules version: the faction index's ID when they were saved, qualified by the default version then. Each reads as its
  * faction family today (`currentFactionIds`), and players get the ID the faction index advertises for that family
  * (`servedFactionIds`), so one saved under a retired, folded or earlier default version's ID neither disappears nor
- * comes back once removed: removing one removes every stored row on the same family.
+ * comes back once removed: removing one removes every stored row players read as it (`storedFactionRead`), which is its
+ * family apart from a row on a preview served beside the default rules, which goes only with its own ID.
  */
 
 /** Reads a stored faction ID as the ID players are served for it. */

@@ -733,7 +733,7 @@ export async function recentMatchupsOf(ctx: Context, userId: string) {
   return (await ctx.db.recentMatchups.userId.filter(userId)).sort((a, b) => (a.at === b.at ? 0 : a.at > b.at ? -1 : 1))
 }
 
-/** Every row the player sees as this pairing: those on its sides' faction families, whatever IDs saved them. */
+/** Every row the player sees as this pairing (`pairingFamily`): its sides on their families, a preview's side as saved. */
 async function samePairingRows(ctx: Context, userId: string, pairing: string, previews: readonly string[]) {
   const key = JSON.stringify([userId, pairing])
   const family = pairingFamily(pairing, previews)
