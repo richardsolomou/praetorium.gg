@@ -55,9 +55,9 @@ function keptFor(key: string, whole: readonly number[], rule: string): readonly 
  * battle stands, where a loss cuts the unit's attachments; outside a battle they are the same.
  *
  * An Attached unit is one unit, so a pick made on any part of it is the whole unit's. A group a loss cut from it reads the
- * newest pick made on it, on any group it was cut from, or on any group cut from it: so each Leader left by a fallen
- * Bodyguard starts from the unit's pick and keeps its own after, a clear made after one Leader fell outlasts the
- * Bodyguard's fall, and a loss undone gives the unit back the newest pick its parts made meanwhile. Keys are newest last:
+ * newest pick made on any group that shares a place with it: so each Leader left by a fallen Bodyguard starts from the
+ * unit's pick and keeps its own after, a clear made after one Leader fell outlasts later losses and that Leader
+ * standing again, and a loss undone gives the unit back the newest pick its parts made meanwhile. Keys are newest last:
  * a write moves its key to the end, and the picks are stored as JSON text, which keeps that order. A clear is an empty pick.
  */
 export function unitPicksOf(units: Units, fielded: Placed, standing: Placed, pickIndex: number, rule: string) {
@@ -70,7 +70,7 @@ export function unitPicksOf(units: Units, fielded: Placed, standing: Placed, pic
   let newest: string[] | undefined
   for (const [key, options] of Object.entries(units)) {
     const kept = keptFor(key, whole, rule)
-    if (!kept || (kept === whole ? key !== wholeKey : !contains(kept, group) && !contains(group, kept))) continue
+    if (!kept || (kept === whole ? key !== wholeKey : !kept.some((place) => group.includes(place)))) continue
     newest = options
   }
   return newest?.length ? newest : undefined
