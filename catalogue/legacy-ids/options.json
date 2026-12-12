@@ -18881,6 +18881,13 @@
             }
           }
         },
+        "3cbe-7252-aa3f-0450/51c8-fb78-266a-581e|f6d8-6a0b-55bf-71d3": {
+          "options": {
+            "leagues-of-votann.living-ancestor.ranged-weapons": {
+              "leagues-of-votann.living-ancestor.autoch-pattern-bolter": 1
+            }
+          }
+        },
         "3cbe-7252-aa3f-0450/ec45-03f1-5ce4-c2ec|0c62-027a-60d9-a2a4": {
           "options": {
             "leagues-of-votann.living-ancestor.pistols-2": {
@@ -18925,10 +18932,7 @@
         }
       },
       "unit": "leagues-of-votann.living-ancestor",
-      "unmatched": [
-        "3cbe-7252-aa3f-0450/5152-6624-49ea-5177|6b2b-4115-7418-4bfc",
-        "3cbe-7252-aa3f-0450/51c8-fb78-266a-581e|f6d8-6a0b-55bf-71d3"
-      ]
+      "unmatched": ["3cbe-7252-aa3f-0450/5152-6624-49ea-5177|6b2b-4115-7418-4bfc"]
     },
     "5772-efa1-a8a2-a2e4": {
       "choices": {},
@@ -28817,6 +28821,13 @@
             }
           }
         },
+        "86d8-8427-7cfd-056f/51c8-fb78-266a-581e|f6d8-6a0b-55bf-71d3": {
+          "options": {
+            "leagues-of-votann.kinhost-commander.ranged-weapons": {
+              "leagues-of-votann.kinhost-commander.autoch-pattern-bolter": 1
+            }
+          }
+        },
         "86d8-8427-7cfd-056f/ec45-03f1-5ce4-c2ec|0c62-027a-60d9-a2a4": {
           "options": {
             "leagues-of-votann.kinhost-commander.pistols-2": {
@@ -28913,10 +28924,7 @@
         }
       },
       "unit": "leagues-of-votann.kinhost-commander",
-      "unmatched": [
-        "86d8-8427-7cfd-056f/5152-6624-49ea-5177|6b2b-4115-7418-4bfc",
-        "86d8-8427-7cfd-056f/51c8-fb78-266a-581e|f6d8-6a0b-55bf-71d3"
-      ]
+      "unmatched": ["86d8-8427-7cfd-056f/5152-6624-49ea-5177|6b2b-4115-7418-4bfc"]
     },
     "85f5-bfd1-2923-c3bf": {
       "choices": {},
@@ -55417,6 +55425,13 @@
             }
           }
         },
+        "7a7a-5dc4-6a00-c294/51c8-fb78-266a-581e|f6d8-6a0b-55bf-71d3": {
+          "options": {
+            "leagues-of-votann.steeljack-elder.ranged-weapons": {
+              "leagues-of-votann.steeljack-elder.autoch-pattern-bolter": 1
+            }
+          }
+        },
         "7a7a-5dc4-6a00-c294/ec45-03f1-5ce4-c2ec|4117-09b4-0881-13eb": {
           "options": {
             "leagues-of-votann.steeljack-elder.pistols": {
@@ -55471,10 +55486,7 @@
         }
       },
       "unit": "leagues-of-votann.steeljack-elder",
-      "unmatched": [
-        "7a7a-5dc4-6a00-c294/5152-6624-49ea-5177|6b2b-4115-7418-4bfc",
-        "7a7a-5dc4-6a00-c294/51c8-fb78-266a-581e|f6d8-6a0b-55bf-71d3"
-      ]
+      "unmatched": ["7a7a-5dc4-6a00-c294/5152-6624-49ea-5177|6b2b-4115-7418-4bfc"]
     },
     "fbfe-7348-5b36-ac1e": {
       "choices": {

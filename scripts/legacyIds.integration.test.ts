@@ -292,7 +292,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
     expect(unresolved('enhancements', 'enhancement', enhancements.ids)).toEqual([])
   })
 
-  it('lead every saved choice, set and slot to selections the current rules version defines', { timeout: 180_000 }, () => {
+  it('lead every saved choice, set and slot to selections the current rules version defines and offers', { timeout: 180_000 }, () => {
     const definitions = releaseOf(readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id)
     const wrong = Object.entries(legacyOptionsSchema.parse(rawOptions).units).flatMap(([key, entry]) => {
       // A group read whole names its selections in its sets' rows and its slots.
@@ -311,9 +311,24 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
           ...Object.keys(wargear).map((id): [DefinitionKind, string] => ['wargear', id]),
         ])
       })
-      return [['unit', entry.unit] satisfies [DefinitionKind, string], ...named, ...slotted].flatMap(([kind, id]) =>
+      const undefinedIds = [['unit', entry.unit] satisfies [DefinitionKind, string], ...named, ...slotted].flatMap(([kind, id]) =>
         resolves(definitions, kind, id) ? [] : [`options ${key}: ${kind} ${id}`],
       )
+      // A release can move a choice to another option and keep both defined, as v0.1.5 moved the Votann characters'
+      // Autoch-pattern bolter out of Pistols, so each selection must also name a choice its option still offers.
+      const selections = [entry.base, ...Object.values(entry.choices), ...rows].flatMap((choice): (readonly [string, string])[] =>
+        !choice || choice === 'unmatched' || 'allegiance' in choice
+          ? []
+          : Object.entries(choice.options).flatMap(([option, wargear]) => Object.keys(wargear).map((id) => [option, id] as const)),
+      )
+      const taken = Object.values(entry.slots ?? {}).flatMap((slots) =>
+        slots.flatMap(({ option, takes }) => Object.values(takes).map((id) => [option, id] as const)),
+      )
+      const notOffered = [...selections, ...taken].flatMap(([option, id]) => {
+        const offered = definitions?.get('roster-option', option)?.data.choices
+        return !offered || offered.includes(id) ? [] : [`options ${key}: roster-option ${option} offers no ${id}`]
+      })
+      return [...undefinedIds, ...notOffered]
     })
     expect(wrong).toEqual([])
   })

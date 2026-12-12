@@ -207,9 +207,16 @@ type Move = { option: string; choice: string; sign: number; most: number; change
 
 /**
  * Each VS Data selection a choice can stand for, in option then wargear ID order: one of an option carried by one of
- * `carriers` or by no model, or taking back one already made (`made`: the unit's defaults and the choices above).
+ * `carriers` or by no model, or taking back one already made (`made`: the unit's defaults and the choices above). The
+ * options in `prefer` come first, so a tie between equally few selections goes to them.
  */
-function movesFor(release: Release, unit: VsUnit, carriers: readonly string[] | undefined, made: Readonly<Record<string, Counts>>): Move[] {
+function movesFor(
+  release: Release,
+  unit: VsUnit,
+  carriers: readonly string[] | undefined,
+  made: Readonly<Record<string, Counts>>,
+  prefer?: ReadonlySet<string>,
+): Move[] {
   const changeOf = (optionId: string, choice: string, sign: number) => {
     const change: Bag = new Map()
     release.leaves(choice, sign, change)
@@ -218,7 +225,7 @@ function movesFor(release: Release, unit: VsUnit, carriers: readonly string[] | 
     return change
   }
   const order = (a: { option: string; choice: string }, b: { option: string; choice: string }) =>
-    byId(a.option, b.option) || byId(a.choice, b.choice)
+    Number(!prefer?.has(a.option)) - Number(!prefer?.has(b.option)) || byId(a.option, b.option) || byId(a.choice, b.choice)
   return [
     ...unit.options
       .filter((option) => !carriers || !option.carrier || carriers.includes(option.carrier))
@@ -528,9 +535,11 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       made: Readonly<Record<string, Counts>>,
       valid: (selections: Record<string, Counts>) => boolean,
       most: number,
+      prefer?: ReadonlySet<string>,
     ): NamedRead[] => {
       const ids = carriers ?? unit.models.map(({ id }) => id)
-      if (!ids.length) return [{ models: [], read: selectionsFor(movesFor(release, unit, undefined, made), target, valid, false, most) }]
+      if (!ids.length)
+        return [{ models: [], read: selectionsFor(movesFor(release, unit, undefined, made, prefer), target, valid, false, most) }]
       const byName = new Map<string, string[]>()
       for (const id of ids) {
         const name = same(unit.models.find((model) => model.id === id)?.name ?? id)
@@ -538,7 +547,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       }
       return [...byName.values()].map((models) => ({
         models,
-        read: selectionsFor(movesFor(release, unit, models, made), target, valid, false, most),
+        read: selectionsFor(movesFor(release, unit, models, made, prefer), target, valid, false, most),
       }))
     }
     /**
@@ -551,8 +560,9 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       made: Readonly<Record<string, Counts>>,
       valid: (selections: Record<string, Counts>) => boolean = (selections) => validOn(made, selections),
       most = MOST,
+      prefer?: ReadonlySet<string>,
     ) => {
-      const each = readsByName(carriers, target, made, valid, most)
+      const each = readsByName(carriers, target, made, valid, most, prefer)
       const first = JSON.stringify(sorted(each[0]!.read))
       return each.every(({ read }) => read && JSON.stringify(sorted(read)) === first) ? each[0]!.read : null
     }
@@ -957,19 +967,35 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
          * The ways to read a key of `option`, in order: as ever, every model it may be agreeing; then, where those disagree,
          * the models the catalogue points to, by more shared words or by the key's model, only where no other can read it.
          */
-        const readersFor = (option: Option): Reader[] => {
+        const readersFor = (option: Option, prefer?: ReadonlySet<string>): Reader[] => {
           const first = owner ?? (isModel(option.id) ? modelsNamed(option.name) : undefined)
           const name = choice.owner?.name ?? (isModel(option.id) ? option.name : undefined)
           const narrowed = first && name ? mostSharedWords(unit.models, name, first) : undefined
           return [
-            (target, valid, most) => translated(first, target, made, valid, most),
+            (target, valid, most) => translated(first, target, made, valid, most, prefer),
             ...(narrowed || pathModels
               ? [
                   (target: ReadonlyMap<string, number>, valid = (found: Record<string, Counts>) => validOn(made, found), most = MOST) =>
-                    claimedRead(readsByName(first, target, made, valid, most), [narrowed, pathModels], collective),
+                    claimedRead(readsByName(first, target, made, valid, most, prefer), [narrowed, pathModels], collective),
                 ]
               : []),
           ]
+        }
+        /**
+         * The selections a key changing `delta` reads as. A divided group's option VS Data takes only uniformly is read by
+         * its share of the whole group holding it.
+         */
+        const readChange = (option: Option, delta: ReadonlyMap<string, number>, prefer?: ReadonlySet<string>) => {
+          const readers = readersFor(option, prefer)
+          return (
+            readers.reduce<Record<string, Counts> | null>((read, reader) => read ?? reader(delta), null) ??
+            (choice.room > 1 && !composing
+              ? readers.reduce<Record<string, Counts> | null>(
+                  (read, reader) => read ?? uniformShare(choice, option, delta, reader, made, state, from),
+                  null,
+                )
+              : null)
+          )
         }
         const found = new Map<string, Translation>()
         for (const { key, option, delta } of readings) {
@@ -978,18 +1004,10 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
             found.set(key, { allegiance })
             continue
           }
-          const readers = readersFor(option)
           // Nothing changing is a reading for the option first fielded, a unit composition, or an option naming wargear
-          // the unit already carries. A divided group's option VS Data takes only uniformly is read by its share of the
-          // whole group holding it.
+          // the unit already carries.
           const selections = delta.size
-            ? (readers.reduce<Record<string, Counts> | null>((read, reader) => read ?? reader(delta), null) ??
-              (choice.room > 1 && !composing
-                ? readers.reduce<Record<string, Counts> | null>(
-                    (read, reader) => read ?? uniformShare(choice, option, delta, reader, made, state, from),
-                    null,
-                  )
-                : null))
+            ? readChange(option, delta)
             : ordinary(from, choice, option) || composing || fromBag.has(vsSpelling(option.name, vsKeys, unitId))
               ? {}
               : null
@@ -998,6 +1016,39 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
             unmatched.add(key)
             if (process.env.OPTIONS_DEBUG)
               debug.push(`${unitId}\t${choice.name}: ${option.name}\t${JSON.stringify(Object.fromEntries(delta))}`)
+          }
+        }
+        // Equally few selections otherwise tie by option ID. Where the tie is between two items VS Data names alike, that
+        // picks the item, not just the option holding it, and can read a key into an option none of its group's other keys
+        // reads into: the Votann characters' Ranged-weapons Autoch-pattern bolter, with no keyword, tied with the Pistols
+        // bolter and read as the Pistol. Such a key is read again preferring the options the other keys of its group read in
+        // this visit read into (as first read, a withdrawn key held unmatched left out; a key an earlier visit read is not
+        // among them, so a group read alone keeps its ID order), and takes that reading where it stays within them and
+        // takes other items. A tie between options offering the same item, as a Skyrunner's Star Lance under both melee
+        // and ranged weapons, changes no item and stays as first read, as the map holds it.
+        const firstRead = new Map(found)
+        /** The items selections take, whatever options hold them. */
+        const itemsOf = (selections: Readonly<Record<string, Counts>>) => {
+          const items: Counts = {}
+          for (const chosen of Object.values(selections))
+            for (const [id, n] of Object.entries(chosen)) if (n) items[id] = (items[id] ?? 0) + n
+          return JSON.stringify(sorted(items))
+        }
+        for (const { key, option, delta } of readings) {
+          const translation = firstRead.get(key)
+          if (!delta.size || !translation || !('options' in translation)) continue
+          const others = new Set(
+            [...firstRead].flatMap(([other, read]) =>
+              other !== key && !heldUnmatched.has(other) && 'options' in read ? Object.keys(read.options) : [],
+            ),
+          )
+          const within = (selections: Readonly<Record<string, Counts>>) => Object.keys(selections).every((id) => others.has(id))
+          if (!others.size || within(translation.options)) continue
+          const again = readChange(option, delta, others)
+          if (again && within(again) && itemsOf(again) !== itemsOf(translation.options)) {
+            found.set(key, { options: again })
+            if (process.env.OPTIONS_DEBUG)
+              debug.push(`${unitId}\t${choice.name}: ${option.name}\ttie read within its group\t${JSON.stringify(again)}`)
           }
         }
         for (const key of found.keys())
