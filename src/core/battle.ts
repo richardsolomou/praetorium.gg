@@ -407,6 +407,12 @@ export type ModelLine = {
 /** A unit's standing in the battle. Attached rosters begin on the battlefield. */
 export type UnitState = SubmittedUnit & {
   destroyed: boolean
+  /**
+   * The seqs of the commands that destroyed this unit or brought it back, oldest first, so a reader can order something
+   * kept outside the log, as an in-battle pick, among its losses. Casualties are never undone, only corrected by another
+   * command, so these are the order the table recorded them in.
+   */
+  destroyedSeqs?: number[]
   deployed: boolean
   formation: UnitFormation
   /** The key of this unit's transport when embarked. */
@@ -2061,7 +2067,9 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     case 'damage-unit': {
       const unit = player.units.find((candidate) => candidate.key === command.unitKey)
       if (!unit) return
+      const fallen = unit.destroyed
       Object.assign(unit, casualtyOutcome(unit, command))
+      if (unit.destroyed !== fallen) unit.destroyedSeqs = [...(unit.destroyedSeqs ?? []), seq]
       disembarkPassengers(player.units, unit)
       return
     }
