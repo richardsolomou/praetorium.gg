@@ -81,6 +81,26 @@ describe('battle roster snapshot', () => {
     expect([markup.includes('Death Guard'), markup.includes('href="/factions')]).toEqual([true, false])
   })
 
+  it('names a retired army’s rules version from its freeze when the list stored none, as one fielded on plain book IDs', async () => {
+    const roster = {
+      name: 'Retired',
+      text: 'Plague Marines',
+      built: built({ catalogueId: FROZEN_RULES.faction.id }),
+      frozenRules: {
+        ...FROZEN_RULES,
+        faction: { ...FROZEN_RULES.faction, edition: { id: 'mfm-1-6', name: 'MFM 1.6', status: 'retired' as const } },
+      },
+    }
+    const routeTree = createRootRoute({ component: () => createElement(BattleRosterSnapshot, { roster }) })
+    const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) })
+    await router.load()
+    const markup = renderToStaticMarkup(
+      createElement(QueryClientProvider, { client: new QueryClient() }, createElement(RouterProvider, { router })),
+    )
+
+    expect(markup).toContain('aria-label="Rules version: MFM 1.6')
+  })
+
   it('shows a text-only roster without a faction loader', () => {
     const queryClient = new QueryClient()
     const markup = renderToStaticMarkup(
