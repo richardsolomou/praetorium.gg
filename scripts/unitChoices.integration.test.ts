@@ -127,6 +127,42 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
       ])
     })
 
+    // A group several models fill keeps its default for every model, so the models whose unfiled choice replaced it give
+    // it up on their own.
+    const countOf = (faction: string, pick: RosterPick, name: string) =>
+      wargearOf(
+        buildRosterPick(loaded, loaded.factions.find((candidate) => candidate.name === faction)!.id, [], pick)!.selection!,
+        loaded.index,
+      ).find((wargear) => wargear.name === name)?.count
+    it.each([
+      [1, 2],
+      [2, 1],
+    ])('arms a Corsair Cloud Dancer Band whose %i Cloud Dancers take scatter lasers with %i twin shuriken catapults', (lasers, left) => {
+      const band = 'aeldari-2.corsair-cloud-dancer-band'
+      const pick = vsPick(
+        '2760-2254-881f-bf94',
+        band,
+        'corsair-cloud-dancers',
+        { [`${band}.corsair-cloud-dancers-twin-shuriken-catapult`]: { [`${band}.scatter-laser`]: lasers } },
+        3,
+      )
+      expect(countOf('Xenos - Aeldari', pick, 'Twin shuriken catapult')).toBe(left)
+    })
+
+    // Each Terminator's power fist sits inside the kit it shares with his storm bolter, so giving up the fist keeps the bolter.
+    it('arms Deathwatch Terminators whose three chainfists replace power fists with two power fists and five storm bolters', () => {
+      const squad = 'deathwatch.deathwatch-terminator-squad'
+      const pick = {
+        entryId: '206e-3133-dac8-8d40',
+        vs: {
+          models: { [`${squad}.deathwatch-terminator`]: 4, [`${squad}.deathwatch-terminator-sergeant`]: 1 },
+          options: { [`${squad}.deathwatch-terminator-power-fist`]: { [`${squad}.chainfist`]: 3 } },
+        },
+      }
+      const faction = 'Imperium - Adeptus Astartes - Deathwatch'
+      expect([countOf(faction, pick, 'Power fist'), countOf(faction, pick, 'Storm bolter')]).toEqual([2, 5])
+    })
+
     // At a size VS Data does not price, a Defiler is priced by its catalogue tree, which arms none of the pick's choices
     // while one of them has no catalogue option: the Hades lascannon it takes is not charged there.
     it("prices a Defiler VS Data can't price by the catalogue's build of it, without the choices of a partly filed pick", () => {
