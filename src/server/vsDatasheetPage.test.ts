@@ -91,8 +91,9 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
 
 describe('the hosts and joining units a page names beside the catalogue', () => {
   // A Captain whose Leader text names VETERANS, a Legends datasheet its VS Data record leaves out, TACTICALS, a
-  // datasheet VS Data has no unit for, and BATTLELINE INFANTRY, a keyword, beside the Squad its record names; a Priest the book holds twice, its own datasheet and another faction book's it links, both its unit;
-  // and two Acolytes, the book's own and another book's, which share a name but are different VS Data units.
+  // datasheet VS Data has no unit for, and BATTLELINE IMPERIUM INFANTRY, a keyword, beside the Squad its record names; a
+  // Priest the book holds twice, its own datasheet and another faction book's it links, both its unit; and two
+  // Acolytes, the book's own and another book's, which share a name but are different VS Data units.
   const hostsRoster = vsRosterData(
     {
       release: 'test',
@@ -158,7 +159,7 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
               characteristics: [
                 {
                   name: 'Description',
-                  $text: 'This model can be attached to the following units:\n■ VETERANS\n■ TACTICALS\n■ BATTLELINE INFANTRY',
+                  $text: 'This model can be attached to the following units:\n■ VETERANS\n■ TACTICALS\n■ BATTLELINE IMPERIUM INFANTRY',
                 },
               ],
             },
@@ -189,7 +190,10 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
   it("drops the hosts the catalogue names where the unit's complete VS Data record leaves them out, as its list does", () => {
     // VETERANS names the Veterans [Legends] datasheet, a unit VS Data defines, and TACTICALS one it has no unit for: the
     // Captain's record decides both. A list admits any host holding the keyword, so the page keeps it.
-    expect(datasheetIn(hostsLoaded, 'cat', 'captain')?.attachments.map(({ name }) => name)).toEqual(['BATTLELINE INFANTRY units', 'Squad'])
+    expect(datasheetIn(hostsLoaded, 'cat', 'captain')?.attachments.map(({ name }) => name)).toEqual([
+      'BATTLELINE IMPERIUM INFANTRY units',
+      'Squad',
+    ])
   })
 
   it("names a joining unit once, as the book's own datasheet, beside another book's of that name", () => {
