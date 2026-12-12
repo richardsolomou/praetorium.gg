@@ -392,7 +392,7 @@ describe('a character that can join a unit', () => {
     expect(referenceAttachmentOf(index.definitions.get('chronomancer')!, index)?.targets).toEqual(['IMMORTALS'])
   })
 
-  it("shows a datasheet page without ability text its associations beside VS Data's hosts", () => {
+  it("shows only VS Data's hosts on a datasheet page whose associations name one it has no unit for", () => {
     const index = {
       ...indexOf({
         sharedSelectionEntries: [
@@ -416,7 +416,7 @@ describe('a character that can join a unit', () => {
       attachments: { agent: { kind: 'leader' as const, targets: ['Crusaders'], named: ['Crusaders'] } },
     }
 
-    expect(referenceAttachmentOf(index.definitions.get('agent')!, index)?.targets).toEqual(['Tactical Squad', 'Crusaders'])
+    expect(referenceAttachmentOf(index.definitions.get('agent')!, index)?.targets).toEqual(['Crusaders'])
   })
 
   it('leaves a host ruled out of a datasheet off its page, however the catalogue spells it', () => {
@@ -1454,8 +1454,8 @@ describe('a datasheet VS Data records the hosts of', () => {
     expect(messages('terminators')).toEqual([])
   })
 
-  it('joins a host only the catalogue names', () => {
-    expect(messages('cultists')).toEqual([])
+  it('refuses a host only the catalogue names', () => {
+    expect(messages('cultists')).toEqual(['cannot be attached to Cultist Mob'])
   })
 
   it('joins a host outside the Detachment that limits it', () => {
@@ -1479,11 +1479,7 @@ describe('a datasheet VS Data records the hosts of', () => {
   })
 
   it('shows every host some army lets it join', () => {
-    expect(referenceAttachmentOf(index.definitions.get('lord')!, index)?.targets).toEqual([
-      'CULTIST MOB',
-      'Chaos Terminator Squad',
-      'Chosen',
-    ])
+    expect(referenceAttachmentOf(index.definitions.get('lord')!, index)?.targets).toEqual(['Chaos Terminator Squad', 'Chosen'])
   })
 })
 
