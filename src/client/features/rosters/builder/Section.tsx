@@ -13,7 +13,7 @@ type Props = {
   onOpenChange?: (open: boolean) => void
   /** What the shelf's units cost together, a figure at the right of its heading; a shelf priced this way counts units. */
   points?: number
-  /** Ruled lines in one panel under a small heading, for a roster read as a list. */
+  /** Ruled lines under a small heading, for a roster read as a list. */
   list?: boolean
 }
 

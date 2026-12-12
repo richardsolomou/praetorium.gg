@@ -1017,7 +1017,8 @@ function MoreRosters({ loading, onLoad }: { loading: boolean; onLoad: () => void
   const [rows, setRows] = useState<HTMLDivElement | null>(null)
   useLoadNear(rows, loading, onLoad)
   return (
-    <div ref={setRows} aria-busy={loading} className="divide-y divide-edge border-y border-edge">
+    // Rows of the same stack as the cards above: pulled up past the section's gap so they meet the last card's rule.
+    <div ref={setRows} aria-busy={loading} className="-mt-[calc(0.75rem+1px)] card-stack">
       <output className="sr-only">{loading ? 'Loading more rosters…' : 'More rosters to show'}</output>
       <RosterLibrarySkeleton rows={3} />
     </div>
