@@ -63,8 +63,10 @@ export function rosterDatasheetSelections(
     // A unit only VS Data defines has no catalogue tree; it stands in the roster by its own ID, which no catalogue entry
     // answers, so its readers take its VS pick for everything, as the simulator does (`vsOnlySheet`).
     const selection = unit.selection ?? (unit.vs && isVsOnlyEntry(pick.entryId) ? { id: pick.entryId } : undefined)
-    const lacking = unit.treeLacksVsWeapons
-    return [{ index, selection, models: unit.size.models, refused, vs: unit.vs, lacking, warlord: hasWarlordToggle(unit.toggles) }]
+    const { treeLacksVsWeapons } = unit
+    return [
+      { index, selection, models: unit.size.models, refused, vs: unit.vs, treeLacksVsWeapons, warlord: hasWarlordToggle(unit.toggles) },
+    ]
   })
   const trees = builtUnits.flatMap((unit) => unit.selection ?? [])
   let nextPlace = detachments.length
@@ -90,7 +92,7 @@ export function rosterDatasheetSelections(
       // A VS pick's models carry what VS Data fields, which its catalogue tree, built at its default loadout, does not.
       ...(unit.vs ? { carriers: unit.vs.carriers, vs: unit.vs } : {}),
       // Its tree lacks weapons its VS Data carriers hold, which a datasheet of the tree adds (`rosterDatasheet`).
-      ...(unit.lacking ? { treeLacksVsWeapons: true as const } : {}),
+      ...(unit.treeLacksVsWeapons ? { treeLacksVsWeapons: true as const } : {}),
     })),
   }
 }

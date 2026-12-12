@@ -35,9 +35,9 @@ export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData 
   const own = built && roster && pickIndex !== null && untreed ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built) : null
   const context = own ? undefined : rosterDatasheetContext(loaded, data, roster)
   const treeViews = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
-  const lacking = context && pickIndex !== null ? vsWeaponsLacking(context, pickIndex) : undefined
+  const trimmed = context && pickIndex !== null ? trimmedTreeCarriers(context, pickIndex) : undefined
   const read =
-    treeViews && lacking ? { ...treeViews, selected: withVsWeapons(treeViews.selected, treeViews.available, lacking) } : treeViews
+    treeViews && trimmed ? { ...treeViews, selected: withVsWeapons(treeViews.selected, treeViews.available, trimmed) } : treeViews
   const views =
     own ??
     (read && context && pickIndex !== null
@@ -101,11 +101,11 @@ export function rosterDatasheet(
         datasheetIn(loaded, data.catalogueId, data.entryId, { ...context, everyWeapon }),
       )
     : datasheetIn(loaded, data.catalogueId, data.entryId)
-  const lacking =
-    context && !everyWeapon && pickIndex !== undefined && pickIndex !== null ? vsWeaponsLacking(context, pickIndex) : undefined
+  const trimmed =
+    context && !everyWeapon && pickIndex !== undefined && pickIndex !== null ? trimmedTreeCarriers(context, pickIndex) : undefined
   const sheet =
-    context && lacking
-      ? withVsWeapons(shown, datasheetIn(loaded, data.catalogueId, data.entryId, { ...context, everyWeapon: true }), lacking)
+    context && trimmed
+      ? withVsWeapons(shown, datasheetIn(loaded, data.catalogueId, data.entryId, { ...context, everyWeapon: true }), trimmed)
       : shown
   const fielded =
     sheet && context && picks && pickIndex !== undefined && pickIndex !== null
@@ -115,7 +115,10 @@ export function rosterDatasheet(
 }
 
 /** The VS Data carriers of the pick at `pickIndex`, where its tree lacks weapons they hold (`treeLacksVsWeapons`). */
-const vsWeaponsLacking = (context: Pick<ReturnType<typeof rosterDatasheetSelections>, 'unitSelections' | 'vsUnits'>, pickIndex: number) =>
+const trimmedTreeCarriers = (
+  context: Pick<ReturnType<typeof rosterDatasheetSelections>, 'unitSelections' | 'vsUnits'>,
+  pickIndex: number,
+) =>
   context.unitSelections.find((unit) => unit.pickIndex === pickIndex)?.treeLacksVsWeapons ? context.vsUnits[pickIndex]?.carriers : undefined
 
 /**
@@ -125,13 +128,8 @@ const vsWeaponsLacking = (context: Pick<ReturnType<typeof rosterDatasheetSelecti
  */
 function withVsWeapons(sheet: Datasheet | null, every: Datasheet | null, carriers: VsBuiltUnit['carriers']): Datasheet | null {
   if (!sheet || !every) return sheet
-  const printed = sheet.profiles.filter(isWeaponProfile)
-  const ids = new Set(printed.map((profile) => profile.id))
-  const names = new Set(printed.map((profile) => vsWeaponKey(profile.name)))
-  const missing = every.profiles.filter(
-    (profile) => isWeaponProfile(profile) && !ids.has(profile.id) && !names.has(vsWeaponKey(profile.name)),
-  )
-  if (!missing.length) return sheet
+  const names = new Set(sheet.profiles.filter(isWeaponProfile).map((profile) => vsWeaponKey(profile.name)))
+  const missing = every.profiles.filter((profile) => isWeaponProfile(profile) && !names.has(vsWeaponKey(profile.name)))
   const added = loadoutSheet({ ...sheet, profiles: [] }, missing, vsCarriersFiring(carriers, missing, [])).profiles
   return added.length ? { ...sheet, profiles: [...sheet.profiles, ...added] } : sheet
 }
