@@ -74,8 +74,8 @@ export function useBattleChoices({
   /** The picks the datasheet is read with, so a rule from a unit no longer attached leaves the choices. */
   picks: readonly RosterPick[]
   /**
-   * The list as fielded, which a unit's choices are kept against with `picks`: a part cut from its unit by a loss keeps
-   * the whole unit's pick until it is picked on its own, and the unit brought back reads what its parts picked since.
+   * The list as fielded, which a unit's choices are kept against with `picks`: a part a loss cut from its unit keeps the
+   * unit's pick until it is picked on its own, and the unit brought back reads the newest pick its parts made meanwhile.
    */
   choicePicks: readonly RosterPick[]
   pickIndex: number | null
