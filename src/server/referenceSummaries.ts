@@ -290,7 +290,7 @@ export const withSummary = <T extends object>(entry: T, summary: RecordSummary |
   ruleSummary: summary && servedRuleSummary(summary),
 })
 
-/** A detachment as agents read it: each of its rules with Praetorium's own wording of it. */
+/** A detachment as agents read it: each of its rules with VS Data's summary of it. */
 export function detachmentWithSummaries(finder: RuleSummaryFinder, detachment: CanonicalDetachment): CanonicalDetachment {
   const found = detachmentSummaries(finder, detachment)
   return {
