@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.21 (2026-12-12)
+
+### Patch Changes
+
+- 0fd6f96: [rosters] A unit whose wargear choice can't be matched yet now shows every weapon it carries on its datasheet, including the ones that choice gives.
+
 ## 0.324.20 (2026-12-12)
 
 ### Patch Changes
