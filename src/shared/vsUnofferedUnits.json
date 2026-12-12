@@ -9,6 +9,7 @@
     "chaos-daemons.daemonic-charioteer",
     "chaos-daemons.daemonic-herald",
     "chaos-daemons.immortal-champion",
+    "chaos-daemons.pox-riders",
     "chaos-space-marines.chaos-lord-on-steed-of-slaanesh",
     "chaos-space-marines.cultist-mob-with-firearms",
     "death-guard.death-guard-cultists",
@@ -25,10 +26,14 @@
     "imperial-agents.veteran-bike-squad",
     "necrons.hyperscientist",
     "space-wolves.skyclaws",
+    "space-wolves.wolf-guard-battle-leader-in-terminator-armour",
     "space-wolves.wolf-guard-pack-leader",
     "space-wolves.wolf-guard-pack-leader-in-terminator-armour",
     "space-wolves.wolf-guard-pack-leader-with-jump-pack",
+    "tau-empire.commander-in-crisis-battlesuit",
     "tau-empire.crisis-battlesuits",
+    "tau-empire.heavy-gun-drones",
+    "tau-empire.xv9-hazard-battlesuits",
     "tyranids.sky-slasher-swarms",
     "unaligned-forces.castellum-stronghold"
   ]
