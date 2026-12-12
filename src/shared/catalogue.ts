@@ -6,7 +6,6 @@ import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '..
 import { adjustedCharacteristic } from '../core/combatRules'
 import { combatTextKey } from '../core/combatRuleCompiler'
 import { combatKeyword, combatKeywordKind, combatKeywordPhraseMatches } from '../core/combatKeywords'
-import { canonicalDetachmentName } from '../core/detachmentName'
 import { cachedIn, countBy, remember, uniqueBy } from '../core/collections'
 import {
   type Condition,
@@ -48,17 +47,16 @@ import { grantedOutright, readText, type TextFactsByKey } from '../core/textFact
 import { MODEL_LINES_MAX } from '../core/commands'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { reminderKey } from '../core/reminders'
-import { routeSlug } from '../core/slug'
 import { matchesKeywordSelector, normalizeKeywordSelector } from '../core/keywords'
 import { datasheetIdBySlug, datasheetSlug, datasheetsOf, referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
 import { listPriceOf } from './catalogueUnit'
 import { datacardOf } from './datasheetJoin'
-import { mergeDetachmentRules } from './catalogueDescriptions'
+import { catalogueDetachmentRules } from './catalogueDescriptions'
 import { definitionTokens, displayRuleName, isConditionalModifier, modifiedProfileField } from './catalogueDisplay'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
 import { deploymentAbilities, heldPerModel, onBearers, parseAbilityGrants, parsedAbilityGrants } from './catalogueAbilityGrants'
-import { deploymentRules } from './rosterDeployment'
+import { grantedDeployment, type GrantedAbility } from './rosterDeployment'
 import {
   abilityGrantsIn,
   bareValueOf,
@@ -80,7 +78,7 @@ import { vsRecordFactsOf } from './vsDataLegality'
 import { outsideArmyFaction } from './vsDataOffers'
 import { inBook } from './vsDataPoints'
 import { vsDataRecordOfBsdata } from './vsData'
-import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import type { CoreAbility, VsDataDefinitions } from '../core/vsDataConstruction'
 import {
   type BearerShare,
   borneByEveryModel,
@@ -306,6 +304,24 @@ const sheetCache = new WeakMap<LoadedCatalogue, Map<string, Datasheet | null>>()
 const walkRecord = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
   cachedIn(walkCache, loaded, `${catalogueId}:${entryId}`, () => walk(loaded, catalogueId, entryId))
 
+type ContextualAbilityContext = Pick<
+  DatasheetContext,
+  | 'selections'
+  | 'unitSelectionIndex'
+  | 'companions'
+  | 'host'
+  | 'leads'
+  | 'attachedUnits'
+  | 'keywordIds'
+  | 'rosterKeywordIds'
+  | 'listCatalogueId'
+  | 'unitKeywords'
+  | 'vsAtSelection'
+  | 'vsRoster'
+  | 'vsUnit'
+  | 'vsDefinitions'
+>
+
 /**
  * The names of the abilities a unit holds in its list: its datasheet's own, linked rules and ability profiles alike,
  * unless `ownRules` is false, which keeps only the rules it links because of the list, and those its other selections'
@@ -315,30 +331,29 @@ export function contextualAbilityNamesIn(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
-  context: Pick<
-    DatasheetContext,
-    | 'selections'
-    | 'unitSelectionIndex'
-    | 'companions'
-    | 'host'
-    | 'leads'
-    | 'attachedUnits'
-    | 'keywordIds'
-    | 'rosterKeywordIds'
-    | 'listCatalogueId'
-    | 'unitKeywords'
-    | 'vsAtSelection'
-    | 'vsRoster'
-    | 'vsUnit'
-    | 'vsDefinitions'
-  >,
-  { ownRules = true } = {},
+  context: ContextualAbilityContext,
+  options: { ownRules?: boolean } = {},
 ): string[] {
+  return [...new Set(contextualAbilitiesIn(loaded, catalogueId, entryId, context, options).map(({ name }) => name))]
+}
+
+/**
+ * The abilities a unit holds in its list (`contextualAbilityNamesIn`), each granted one with the core ability VS Data
+ * types for it, as a leader's Deep Strike, so deployment reads its value rather than its name.
+ */
+export function contextualAbilitiesIn(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  context: ContextualAbilityContext,
+  { ownRules = true }: { ownRules?: boolean } = {},
+): GrantedAbility[] {
   // Each pick holds its Detachment's grants by the keywords the list fields it with where the caller gives them, as
   // pricing does: those its Detachments give it included, and a VS pick's as VS Data fields its models.
-  const detachmentGrants = () => detachmentGrantNamesIn(loaded, catalogueId, context, context.unitKeywords)
+  const detachmentGrants = () => detachmentDeploymentGrantsIn(loaded, catalogueId, context, context.unitKeywords)
+  const distinct = (abilities: readonly GrantedAbility[]) => uniqueBy(abilities, (ability) => JSON.stringify([ability.name, ability.core]))
   const root = loaded.index.definitions.get(entryId)
-  if (!root) return [...new Set(detachmentGrants())]
+  if (!root) return distinct(detachmentGrants())
   const selected =
     context.unitSelectionIndex === undefined
       ? defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId })
@@ -351,31 +366,31 @@ export function contextualAbilityNamesIn(
   // Without its own rules, a datasheet still holds a rule it links only in this list, as a Detachment switches one on.
   const bare = ownRules ? [] : linkedIn(selected ? [selected] : [])
   const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
-  return [
-    ...new Set([
-      ...[
-        ...(ownRules ? linked : linked.filter((name) => !bare.includes(name))),
-        ...definitions
-          .filter((definition) => ownRules || !intrinsic.some((own) => own.id === definition.id))
-          .flatMap((definition) =>
-            definitionAndTarget(definition, loaded.index).flatMap((source) =>
-              abilityProfileNames(source, loaded.index, root.absentAbilities),
-            ),
+  return distinct([
+    ...[
+      ...(ownRules ? linked : linked.filter((name) => !bare.includes(name))),
+      ...definitions
+        .filter((definition) => ownRules || !intrinsic.some((own) => own.id === definition.id))
+        .flatMap((definition) =>
+          definitionAndTarget(definition, loaded.index).flatMap((source) =>
+            abilityProfileNames(source, loaded.index, root.absentAbilities),
           ),
-      ].filter((name) => !removed.has(abilityKey(name))),
-      ...grantedAbilitiesInAttachedUnit(
-        context.selections,
-        context.unitSelectionIndex,
-        context.companions ?? [],
-        loaded.index,
-        catalogueId,
-        context.keywordIds,
-        context.rosterKeywordIds,
-      ).map((ability) => ability.name),
-      // A Detachment's grant counts only where it holds outright: one under a condition is no deployment ability yet.
-      ...detachmentGrants().filter((name) => !removed.has(abilityKey(name))),
-    ]),
-  ]
+        ),
+    ]
+      .filter((name) => !removed.has(abilityKey(name)))
+      .map((name) => ({ name })),
+    ...grantedAbilitiesInAttachedUnit(
+      context.selections,
+      context.unitSelectionIndex,
+      context.companions ?? [],
+      loaded.index,
+      catalogueId,
+      context.keywordIds,
+      context.rosterKeywordIds,
+    ),
+    // A Detachment's grant counts only where it holds outright: one under a condition is no deployment ability yet.
+    ...detachmentGrants().filter(({ name }) => !removed.has(abilityKey(name))),
+  ])
 }
 
 /**
@@ -383,9 +398,11 @@ export function contextualAbilityNamesIn(
  * Infiltrators, which its catalogue tree names only by the Enhancement's name. Only a grant it gives outright counts
  * (`grantedOutright`).
  */
-export function vsEnhancementGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): string[] {
+export function vsEnhancementGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): GrantedAbility[] {
   const grants = picked.enhancement ? vsRecordFactsOf(loaded, `ability:${picked.enhancement}`)?.abilityGrants?.grants : undefined
-  return (grants ?? []).flatMap((grant) => (grantedOutright(grant) ? [grant.written] : []))
+  return (grants ?? []).flatMap((grant) =>
+    grantedOutright(grant) ? [{ name: grant.written, ...(grant.core ? { core: grant.core } : {}) }] : [],
+  )
 }
 
 /**
@@ -414,6 +431,7 @@ export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit)
           source: names?.[ability] ?? ability,
           description: null,
           kind: 'core' as const,
+          ...(grant.core ? { core: grant.core } : {}),
           ...(partly ? { condition: onBearers(share) } : {}),
         },
       ]
@@ -1137,13 +1155,15 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       (credited ?? []).some((source) => [grant.source, grant.piece].some((piece) => samePiece(source, piece)))
     const renamedFor = (grant: GrantedCharacteristics) => changedName.value !== profile.name && marks(changedName.modifiers, grant)
     const annotatedFor = (grant: GrantedCharacteristics) => Boolean(annotation) && marks(annotatedField.modifiers, grant)
+    // No other line of the sheet stands for any of this Unit line's VS Data models.
+    const alone = lineModelsAt.every((models, other) => other === at || !models?.some((id) => lineModelsAt[at]?.includes(id)))
     const split =
       profileType === 'Unit'
         ? bearerSplitsOf(grantedCharacteristics, {
             names: (grant) => [changedName.value, ...(renamedFor(grant) ? [profile.name!] : [])],
             marked: (grant) => !annotation || annotatedFor(grant),
             models: lineModelsAt[at]!,
-            alone: lineModelsAt.every((models, other) => other === at || !models?.some((id) => lineModelsAt[at]!.includes(id))),
+            alone,
             fielded: (id) => vsFielded.get(id) ?? 0,
           })
         : bearerSplitsOf([], { names: () => [], marked: () => false, models: [], alone: true, fielded: () => 0 })
@@ -1155,7 +1175,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
             grantedCharacteristics.map((grant) => (split.grants.includes(grant) ? { ...grant, bearers: [], bearerIds: [] } : grant)),
             changedName.value,
             annotation,
-            vsLine?.models ? { ...vsLine, models: vsLine.models } : undefined,
+            vsLine?.models ? { ...vsLine, models: vsLine.models, alone } : undefined,
             { from: profile.name, marked: renamedFor },
           )
         : baseValues
@@ -1537,7 +1557,7 @@ const selectorNamesOf = (ids: readonly string[], loaded: LoadedCatalogue) =>
 
 /**
  * The weapon abilities the list's Detachments give the unit: each Detachment VS Data defines by the facts of the rules it
- * names (`rules`), any other by the catalogue's and its card's rule texts.
+ * names (`rules`), any other by the catalogue's rule texts.
  */
 function weaponAbilitiesFromDetachments(
   selections: readonly Selection[],
@@ -1589,10 +1609,8 @@ function weaponAbilitiesFromDetachments(
         ),
       )
     }
-    const cardRules =
-      loaded.datacards.detachmentRules.get(routeSlug(canonicalDetachmentName(nameOf(definition, loaded.index.definitions)))) ?? []
-    const rules = mergeDetachmentRules(catalogueRules, cardRules)
-    for (const rule of rules) if (rule.description) grant(weaponGrantsIn(rule.description, loaded.index.textFacts), rule.name)
+    for (const rule of catalogueDetachmentRules(catalogueRules))
+      if (rule.description) grant(weaponGrantsIn(rule.description, loaded.index.textFacts), rule.name)
   }
   return [...found.values()]
 }
@@ -1677,16 +1695,6 @@ function vsDetachmentRuleRecords(loaded: LoadedCatalogue, catalogueId: string, d
  */
 export function vsDetachmentRules(loaded: LoadedCatalogue, catalogueId: string, detachmentId: string) {
   return vsDetachmentRuleRecords(loaded, catalogueId, detachmentId)?.flatMap(({ outside, ...rule }) => (outside ? [] : [rule])) ?? null
-}
-
-/**
- * The rules of a Detachment of the list that `vsDetachmentRules` leaves out for their Army Faction, by ID and name, so a
- * reading that falls back to the Detachment's card can leave out the card's rule for each too.
- */
-export function vsDetachmentRulesOutsideArmyFaction(loaded: LoadedCatalogue, catalogueId: string, detachmentId: string) {
-  return (vsDetachmentRuleRecords(loaded, catalogueId, detachmentId) ?? []).flatMap(({ id, name, outside }) =>
-    outside ? [{ id, name }] : [],
-  )
 }
 
 const CHOSEN_ONLY = ' is chosen'
@@ -1783,6 +1791,7 @@ function abilitiesFromDetachments(
       ids: Set<string>
       records: Set<string | undefined>
       stated: Set<string | undefined>
+      cores: Set<string | undefined>
     }
   >()
   for (const rule of granting) {
@@ -1818,15 +1827,17 @@ function abilitiesFromDetachments(
         ids: new Set(),
         records: new Set(),
         stated: new Set(),
+        cores: new Set(),
       }
       granted.sources.add(rule.name)
       granted.ids.add(rule.id)
       granted.records.add(grant.record)
       granted.stated.add(grant.statedIn)
+      granted.cores.add(grant.core && JSON.stringify(grant.core))
       found.set(key, granted)
     }
   }
-  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids, records, stated: statedIn }) => {
+  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids, records, stated: statedIn, cores }) => {
     const rules = [...sources].toSorted()
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it.
     const stated = [condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
@@ -1840,12 +1851,14 @@ function abilitiesFromDetachments(
     // Where the ability has no record of its own, the rule whose summary states it, as Master of Wolves states Encircling
     // Jaws: for the chip's text alone, as that record's other facts are the granting rule's.
     const statedBy = !record && statedIn.size === 1 ? [...statedIn][0] : undefined
+    const core = stated ? undefined : typedCore(cores)
     return {
       id: ['granted', ...[...ids].toSorted().map(vsAbilityId), abilityKey(name), scope].join(':'),
       name: stated && !name.endsWith('*') ? `${name}*` : name,
       source: rules.join(', '),
       description: null,
       kind: 'core' as const,
+      ...(core ? { core } : {}),
       ...(record ? { grantRecord: record } : {}),
       ...(statedBy ? { grantStatedIn: statedBy } : {}),
       ...(record && vsFactionAbilities(loaded).has(record) ? { factionAbility: true as const } : {}),
@@ -1979,11 +1992,12 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
 }
 
 /**
- * The names of the abilities the list's Detachment rules give a unit outright, as deployment reads them: none that holds
- * only under its rule's condition, a models' grant only where every model the unit fields holds its keyword, and only an
- * ability deployment knows by its whole name, so Deep Strike Protocols is none of Deep Strike.
+ * The abilities the list's Detachment rules give a unit outright, as deployment reads them, each with the core ability
+ * VS Data types for it: none that holds only under its rule's condition, a models' grant only where every model the unit
+ * fields holds its keyword, and of the untyped, only an ability deployment knows by its whole name, so Deep Strike
+ * Protocols is none of Deep Strike.
  */
-function detachmentGrantNamesIn(
+function detachmentDeploymentGrantsIn(
   loaded: LoadedCatalogue,
   catalogueId: string,
   context: DetachmentGrantContext,
@@ -2019,18 +2033,11 @@ function detachmentGrantNamesIn(
   // keywords; a pick with neither VS Data's models nor a tree is read as holding none.
   const everyModel = (keyword: string) =>
     (picked ? modelKeywords().length > 0 : at !== undefined) && modelKeywords().every((held) => matchesKeywordSelector(keyword, held))
-  // Deployment reads an ability by part of its name (`deploymentRules`), so only a deployment ability's whole name, as
-  // Scouts 6", reaches it: Deep Strike Protocols, Infiltrator Protocols and Scouts of the Chapter are none.
-  const deploys = (name: string) => {
-    const { formationOptions, prebattleRules } = deploymentRules([name])
-    return formationOptions.length > 0 || prebattleRules.length > 0
-  }
-  return detachmentGrantsIn(loaded, catalogueId, context, keywords).flatMap((ability) =>
-    ability.condition ||
-    (ability.models && !everyModel(ability.models)) ||
-    (deploys(ability.name) && !deploymentAbilities(ability.name).length)
-      ? []
-      : [ability.name],
+  // Deployment reads an untyped ability by part of its name (`grantedDeployment`), so only a deployment ability's whole
+  // name, as Scouts 6", reaches it: Deep Strike Protocols, Infiltrator Protocols and Scouts of the Chapter are none.
+  const deploysByPart = (name: string) => grantedDeployment({ name }).length > 0 && !deploymentAbilities(name).length
+  return detachmentGrantsIn(loaded, catalogueId, context, keywords).flatMap((ability): GrantedAbility[] =>
+    ability.condition || (ability.models && !everyModel(ability.models)) || (!ability.core && deploysByPart(ability.name)) ? [] : [ability],
   )
 }
 
@@ -2093,6 +2100,7 @@ function grantedAbilitiesInAttachedUnit(
       sources: Set<string>
       ids: Set<string>
       texts: Set<string | undefined>
+      cores: Set<string | undefined>
     }
   >()
   const keywordsBySelection = companionIndexes.length
@@ -2157,10 +2165,12 @@ function grantedAbilitiesInAttachedUnit(
         sources: new Set(),
         ids: new Set(),
         texts: new Set(),
+        cores: new Set(),
       }
       granted.sources.add(rule.name)
       granted.ids.add(rule.id)
       granted.texts.add(grant.record ?? grant.statedIn)
+      granted.cores.add(grant.core && JSON.stringify(grant.core))
       found.set(key, granted)
     }
   }
@@ -2226,15 +2236,17 @@ function grantedAbilitiesInAttachedUnit(
   collect(companionIndexes, 'companion')
   const baseId = (ids: Set<string>) => `granted:${[...ids].toSorted().join(':')}`
   const sharing = countBy(found.values(), ({ ids }) => baseId(ids))
-  return [...found.values()].map(({ name, models, condition, conditional, option, bearers, sources, ids, texts }) => {
+  return [...found.values()].map(({ name, models, condition, conditional, option, bearers, sources, ids, texts, cores }) => {
     const rules = [...sources].toSorted()
     // The record VS Data links every grant of the chip to, the ability's own or the rule that states it, as Mortal Sorcery
     // (Aura) links Mortal Sorcery: for its text alone, as a Detachment's grant reads `statedIn`, so what a unit's or its
     // leader's rule grants gains no CP or combat fact beyond what it did.
     const text = texts.size === 1 ? [...texts][0] : undefined
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it. The name stays
-    // as granted, since the simulator reads a Feel No Pain by it, except for one only an option of its rule gives, which
-    // the simulator applies through that option's choice instead.
+    // as granted, and the chip holds its typed ability, since the simulator reads a Feel No Pain by them, except for one
+    // limited to some attacks or only an option of its rule gives, which the simulator applies through that rule's own
+    // effects or that option's choice instead.
+    const core = condition || option ? undefined : typedCore(cores)
     const stated = [bearers, condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
       .filter(Boolean)
       .join(' ')
@@ -2247,11 +2259,21 @@ function grantedAbilitiesInAttachedUnit(
       source: rules.join(', '),
       description: null,
       kind: 'core' as const,
+      ...(core ? { core } : {}),
       ...(text ? { grantStatedIn: text } : {}),
       ...(models ? { models } : {}),
       ...(stated ? { condition: stated } : {}),
     }
   })
+}
+
+/**
+ * The core ability a granted chip stands for, where every grant giving it types the same one (`core`), so what reads the
+ * chip reads its value from VS Data; undefined where any grant leaves it untyped, which leaves the chip to its name.
+ */
+function typedCore(cores: ReadonlySet<string | undefined>): CoreAbility | undefined {
+  const [only] = cores
+  return cores.size === 1 && only ? (JSON.parse(only) as CoreAbility) : undefined
 }
 
 function linkedAbilityNames(
@@ -2717,6 +2739,8 @@ type ShownChanges = {
   weapons: readonly WeaponChange[]
   stats: readonly StatChange[]
   bearers: readonly string[] | null
+  /** The VS Data models every one of which bears what brings it, by ID, which a line standing for them takes it by. */
+  bearerIds?: readonly string[]
   /** The models only some of which bear what brings it, whose bearers a line of their own prints, and that piece's name. */
   someBearers: readonly string[]
   piece: string
@@ -2790,8 +2814,9 @@ function vsShownChanges(
     if (!weapons.length && !stats.length) return []
     const groups = carried ? holding.bearers(ability) : []
     const bearers = carried ? groups.filter((group) => group.bearers === group.models).map((group) => group.model) : lone
+    const bearerIds = groups.flatMap((group) => (group.bearers === group.models && group.modelId !== undefined ? [group.modelId] : []))
     const someBearers = groups.filter((group) => group.bearers > 0 && group.bearers < group.models).map((group) => group.model)
-    return [{ source: name, ability, weapons, stats, bearers, someBearers, piece: holding.pieces(ability)[0] ?? name, answers }]
+    return [{ source: name, ability, weapons, stats, bearers, bearerIds, someBearers, piece: holding.pieces(ability)[0] ?? name, answers }]
   })
   const listCatalogueId = context.listCatalogueId ?? catalogueId
   const optionIds = boughtOptionIds(loaded, listCatalogueId)
@@ -2841,7 +2866,7 @@ function vsShownChanges(
  * their keywords or as its bearers, lands on the lines of those models alone.
  */
 function shownCharacteristics(shown: readonly ShownChanges[], lines: readonly string[]): GrantedCharacteristics[] {
-  return shown.flatMap(({ source, ability, stats, bearers, someBearers, piece, answers }) => {
+  return shown.flatMap(({ source, ability, stats, bearers, bearerIds, someBearers, piece, answers }) => {
     // The changes a rule makes on the same models are one grant, so a bearer's line of its own prints all of them.
     const grants = new Map<string, GrantedCharacteristics>()
     for (const change of stats) {
@@ -2859,10 +2884,22 @@ function shownCharacteristics(shown: readonly ShownChanges[], lines: readonly st
         ...(change.set !== undefined ? { set: change.set } : {}),
         ...(limited ? { bearerOnly: true as const } : {}),
       }
-      const key = JSON.stringify([limited, on, some])
+      // A bearer's change also lands by the VS Data models bearing it, on a line standing for them whatever its name.
+      const ids = change.bearerOnly && bearers !== null ? (bearerIds ?? []) : []
+      const key = JSON.stringify([limited, on, some, ids])
       const grant = grants.get(key)
       if (grant) grants.set(key, { ...grant, changes: [...grant.changes, made] })
-      else grants.set(key, { source, changes: [made], bearers: on, someBearers: some, ability, piece, displacedBy: [] })
+      else
+        grants.set(key, {
+          source,
+          changes: [made],
+          bearers: on,
+          ...(ids.length ? { bearerIds: ids } : {}),
+          someBearers: some,
+          ability,
+          piece,
+          displacedBy: [],
+        })
     }
     return [...grants.values()]
   })
@@ -3238,7 +3275,8 @@ export function withGrantedCharacteristics(
   granted: readonly GrantedCharacteristics[],
   model: string,
   annotation: string,
-  line?: { models: readonly string[]; values: VsStatValues },
+  /** `alone` where no other line of the sheet stands for any of `models` (`bearerSplitsOf`). */
+  line?: { models: readonly string[]; values: VsStatValues; alone?: boolean },
   /** The line's own name, where the catalogue renames it for the pieces it carries (`marked`), as "Mortifier w/ sarcophagus". */
   renamed?: { from: string; marked: (grant: GrantedCharacteristics) => boolean },
 ) {
@@ -3246,8 +3284,13 @@ export function withGrantedCharacteristics(
   // A line the catalogue annotates with a piece taken in place of the change's own, as "Bullgryn (Brute shield)" beside the
   // Slabshield, is that piece's bearers', so the change is not theirs; a line annotated otherwise keeps it. A line renamed
   // for the piece bringing the change is its bearers' under its own name.
+  // A line that alone stands for its VS Data models, every one of which bears the change, bears it whatever the catalogue
+  // names the line, as a Crucible Exalted Champion's "Exalted Champion (Crucible)" line is VS Data's Exalted Champion.
+  const standsForBearers = (grant: GrantedCharacteristics) =>
+    Boolean(line?.alone) && line!.models.length > 0 && line!.models.every((id) => grant.bearerIds?.includes(id))
   const bears = (grant: GrantedCharacteristics) =>
-    grant.bearers.some((bearer) => same(bearer, model) || (renamed?.marked(grant) && same(bearer, renamed.from))) &&
+    (grant.bearers.some((bearer) => same(bearer, model) || (renamed?.marked(grant) && same(bearer, renamed.from))) ||
+      standsForBearers(grant)) &&
     !(annotation && grant.displacedBy.some((piece) => same(piece, annotation)))
   // A line the catalogue names for the models VS Data names otherwise, as "Assault Terminator Sergeant w/ Storm Shield" for
   // the Terminator Sergeant, bears the change where it stands for a bearer and its name names the change, so a sergeant

@@ -263,8 +263,8 @@ const ACASTUS_KNIGHTS = [
 /**
  * Differences settled against the rules version's app build, where VS Data's reading stands: a check, the datasheets by
  * name (any book's) or VS Data unit ID (one book's), and the detail each difference states. Add a row only for a ruling the VS Data gaps work recorded
- * (the K1 and K2 settlements of the VS Data gaps), or for an erratum of the rules version that VS Data reads and BSData
- * doesn't yet, citing the erratum.
+ * (the K1 and K2 settlements of the VS Data gaps), or for an erratum of the rules version, or a change of the app build,
+ * that VS Data reads and BSData doesn't yet, citing the erratum or the build.
  */
 const RULED: {
   check: string
@@ -483,7 +483,6 @@ const RULED: {
       'tau-empire.kroot-lone-spear',
       'imperial-knights.canis-rex',
       'thousand-sons.chaos-spawn',
-      'necrons.canoptek-tomb-crawlers',
       'world-eaters.chaos-rhino',
       'chaos-space-marines.havocs',
       'death-guard.helbrute',
@@ -503,7 +502,7 @@ const RULED: {
     ]),
     // A weapon scoring nothing is the simulator missing its profile, not a loadout, so that stays a difference.
     detail: /^(?!.*\bnone\b)/,
-    why: 'VS Data starts these on the default loadout the app (build 995) prints, and fires both of a Tomb Crawler’s twin gauss reapers, so their damage differs from BSData’s',
+    why: 'VS Data starts these on the default loadout the app (build 995) prints, so their damage differs from BSData’s',
   },
   {
     check: 'simulator',
@@ -534,12 +533,6 @@ const RULED: {
     units: new Set(['adepta-sororitas.saint-celestine']),
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the Geminae Superia attack with their bolt pistols and power weapons, profiles BSData’s carrier names but its sheet never prints',
-  },
-  {
-    check: 'simulator',
-    units: new Set(['chaos-space-marines.dark-commune']),
-    detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: the Mindwitch attacks with her close combat weapon, a profile BSData’s carrier names but its sheet never prints',
   },
   {
     check: 'simulator',
@@ -589,6 +582,13 @@ const RULED: {
     delta:
       /^(Huron Blackheart OC: BSData 1, VS Data 2|Catacomb Command Barge OC: BSData 3, VS Data 4|Great Unclean One T: BSData 12, VS Data 13|(Noctilith Crown|Szarekh|Triarchal Menhir) LD: BSData 6\+, VS Data 5\+)$/,
     why: 'a standing aura reaches the unit that has it, which VS Data shows on its sheet (Lord of Badab’s and Carrier Wave’s OC, Daemon Lord of Nurgle’s Toughness on the Death Guard copy, Malevolent Locus’s Leadership, and the Silent King’s aura on Szarekh’s and the Menhirs’ Leadership) where BSData prints the base characteristic',
+  },
+  {
+    check: 'datasheet',
+    units: new Set(['death-guard.plague-lord', 'death-guard.plague-sorcerer']),
+    detail: /^characteristics or abilities differ with Sickening Vitality, Unclean Icon$/,
+    delta: /^Plague (Lord|Sorcerer) (M: BSData 6", VS Data 5"|OC: BSData 2, VS Data 1)$/,
+    why: 'Sickening Vitality’s 1" of Move and Unclean Icon’s 1 OC reach the unit the Crucible champion leads, while it leads, as their text and VS Data say; BSData’s modifiers add them to the champion’s own line',
   },
   {
     check: 'datasheet',
@@ -1164,6 +1164,66 @@ const RULED: {
     }),
     why: 'the Codex datasheet fields 10 models with its own weapons, so its damage differs from the old datasheet’s default unit in BSData',
   },
+  // The app's build 1008 (2.9.0, 9 December 2026), which VS Data reads from rules-mfm-1-7-v0.1.1 and BSData doesn't yet.
+  {
+    check: 'wargear',
+    ...reviewed({
+      'grey-knights.champion-of-titan': ['only BSData offers warrior-strategist'],
+      'grey-knights.dreadknight-champion': ['only BSData offers warrior-strategist'],
+      'grey-knights.venerable-daemon-slayer': ['only BSData offers warrior-strategist'],
+      'necrons.dynastic-conqueror': ['only BSData offers my-will-be-done'],
+      'necrons.triarchal-overseer': ['only BSData offers my-will-be-done'],
+    }),
+    why: 'the v1.7 Grey Knights and Necrons errata replace Warrior Strategist and My Will Be Done with Tactical Leader, so VS Data offers neither as a Crucible ability (vs-data 44732d198f)',
+  },
+  {
+    check: 'datasheet',
+    ...reviewed(
+      Object.fromEntries(
+        [
+          'grey-knights.champion-of-titan',
+          'grey-knights.dreadknight-champion',
+          'grey-knights.venerable-daemon-slayer',
+          'necrons.dynastic-conqueror',
+          'necrons.triarchal-overseer',
+        ].map((unit) => [unit, ['characteristics or abilities differ with Tactical Leader and tacticalleader, which no VS build reaches']]),
+      ),
+    ),
+    why: 'BSData shows its retired Warrior Strategist and My Will Be Done choices as Tactical Leader, which the errata give only the Grand Masters and Overlords',
+  },
+  {
+    check: 'enhancements',
+    ...reviewed(
+      Object.fromEntries(
+        ['tyranids.hive-tyrant', 'tyranids.neurotyrant', 'tyranids.tervigon', 'tyranids.winged-hive-tyrant'].map((unit) => [
+          unit,
+          ['Crusher Stampede: only BSData nullnodules'],
+        ]),
+      ),
+    ),
+    why: 'the v1.7 Tyranids errata replace Null Nodes with Enhanced Senses, which VS Data and the app (build 1008) no longer offer; BSData still does',
+  },
+  {
+    check: 'keywords',
+    units: new Set(['imperial-agents.watch-master']),
+    detail: (detail) => onlyKeywordsAdded(detail, ['captain']),
+    why: 'the app (build 1008) adds CAPTAIN to the Agents of the Imperium Watch Master, which the Deathwatch one already has in BSData',
+  },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'tyranids.harpy': [
+        'BSData ranged 4.90, melee 1.33, VS Data ranged 4.06, melee 1.33 against Intercessors',
+        'BSData ranged 1.54, melee 0.44, VS Data ranged 1.26, melee 0.44 against a Land Raider',
+      ],
+      'aeldari.wraithknight-with-ghostglaive': [
+        'BSData ranged 0.00, melee 4.63, VS Data ranged 0.00, melee 8.58 against Intercessors',
+        'BSData ranged 0.00, melee 8.38, VS Data ranged 0.00, melee 11.75 against a Land Raider',
+      ],
+      'black-templars.crusader-squad': ['BSData ranged 2.94, melee 5.30, VS Data ranged 2.94, melee 5.82 against Intercessors'],
+    }),
+    why: 'the app (build 1008) arms the Harpy with a single Stranglethorn cannon (4 attacks, BLAST 2) and the Wraithknight with one Titanic ghostglaive profile in place of Strike and Sweep, and gives Crusader Squad Initiates Knives and Fists (Strength 5) in place of a close combat weapon, as VS Data reads them',
+  },
 ]
 /**
  * Datasheets whose VS Data first fielding is another build than the catalogue's default, by VS Data unit ID, with the VS
@@ -1190,6 +1250,8 @@ const HELD_BACK = new Map<string, string>()
 const RULED_SUFFIX = ' (ruled for VS Data)'
 
 const differences = new Map<string, Map<string, string[]>>()
+/** Each unit's sheet deltas behind its `datasheet` difference, which `--list` prints under it. */
+const deltasOf = new Map<string, readonly string[]>()
 /** Each difference a ruling settled, with every ruling it matched, for `deadRulings`. */
 const settled: SettledDifference[] = []
 /** What kept each simulator override (`SIMULATED_AS`) the comparison reached from fielding its VS build, by VS Data unit ID. */
@@ -1207,6 +1269,7 @@ const differ = (check: string, unit: string, detail: string, delta?: readonly st
   )
   const ruled = rulings.length > 0
   if (ruled) settled.push({ unit, rulings })
+  if (delta?.length) deltasOf.set(unit, delta)
   const filed = ruled ? `${check}${RULED_SUFFIX}` : check
   const byUnit = differences.get(filed) ?? new Map<string, string[]>()
   differences.set(filed, byUnit)
@@ -1576,7 +1639,7 @@ const NATIVE_FILE = path.join(import.meta.dirname, '../src/shared/vsNativeUnits.
 const bookOf = (catalogueId: string) => ids.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
 const matchedPlay = new Set(loaded.factions.flatMap((faction) => unitIdsIn(loaded, faction.id).flatMap((id) => mapped.get(id) ?? [])))
 // The Legends and Crucible units the picker offers a list by a catalogue datasheet in the current rules version: listed for
-// a book and let into its lists (`isOfferedToLists`). An unoffered one, which `vsUnofferedUnits.json` parks, never becomes a
+// a book and let into its lists (`isOfferedToLists`). An unoffered one, a copy VS Data marks not exact (`isVsUnoffered`), never becomes a
 // VS pick; a Legends datasheet the catalogue hides becomes one only for the lists already saved with it (`savedOnly`).
 const offeredOutsideMatchedPlay = new Set(
   version.base
@@ -1612,7 +1675,7 @@ const listing = parityListing(
 // A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there, or else
 // in a chapter's whose parent faction owns it, as an Ultramarines list holds the Space Marines' Chaplain Cassius. The
 // picker never offers one (`book-datasheets.json` leaves it out), but a list saved with it still reads it, so one that
-// agrees is built as a VS pick there (`savedOnly`), unless `vsUnofferedUnits.json` parks it.
+// agrees is built as a VS pick there (`savedOnly`), unless VS Data marks its copy not exact (`isVsUnoffered`).
 const listedEntries = new Set([...listing.values()].map(({ entryId }) => entryId))
 const savedOnly = new Set<string>()
 for (const chapter of [false, true])
@@ -1868,12 +1931,16 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         definitions.modelsOf(unit.unit).map((model) => ({ name: model.name, count: fieldedCounts.get(model.id) ?? 0 })),
       )
     }
-    // The abilities a VS build's selected wargear brings by its own record (a Gun Drone's), as its sheet names them.
+    // The abilities a VS build's selected wargear brings by its own record (a Gun Drone's), and those that record grants
+    // outright (a Crucible Terminator Armour's Deep Strike, `vsWargearGrantsOf`), as its sheet names them.
     const ownAbilities = (unit: VsRosterUnit) => {
       const brought = new Set([...selectedPieces(unit)].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))
+      const granted = [...brought].map((id) => `granted:${vsAbilityId(id)}:`)
       return new Set(
         playerSheet(vsPickOf(unit))?.abilities.flatMap((ability) =>
-          ability.vsDataId && brought.has(ability.vsDataId) ? [ability.name] : [],
+          (ability.vsDataId && brought.has(ability.vsDataId)) || granted.some((prefix) => ability.id.startsWith(prefix))
+            ? [ability.name]
+            : [],
         ) ?? [],
       )
     }
@@ -2321,7 +2388,10 @@ console.log(`${checked.get('models') ?? 0} datasheets divide their size between 
 for (const [check, byUnit] of differences) {
   if (!checked.has(check)) console.log(`${check}: ${byUnit.size} datasheets`)
   if (!values.list) continue
-  for (const [unit, details] of byUnit) console.log(`  ${check} | ${definitions.get('unit', unit)!.name} (${unit}): ${details.join('; ')}`)
+  for (const [unit, details] of byUnit) {
+    console.log(`  ${check} | ${definitions.get('unit', unit)!.name} (${unit}): ${details.join('; ')}`)
+    if (check.startsWith('datasheet')) for (const delta of deltasOf.get(unit) ?? []) console.log(`      delta: ${delta}`)
+  }
 }
 
 // Each compared datasheet's own verdict, for `scripts/progress.ts`: each check it differs on with why, leaving out the

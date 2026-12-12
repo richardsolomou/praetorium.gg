@@ -35,12 +35,12 @@ describe.skipIf(!fs.existsSync(directory))('ability reminders', () => {
     expect(phases(faction, unit, ability)).toContain(phase)
   })
 
-  // Titanicus Traitoris prints Blood Legion's rule as "Bloodtainted", whose words suggest no moment; its VS Data record says
-  // as each phase begins and ends, in either turn.
+  // Titanicus Traitoris prints Blood Legion's rule as "Bloodtainted", whose words suggest no moment; the row takes its VS
+  // Data record's name, Blood Tainted, and the record says as each phase begins and ends, in either turn.
   it('suggests when a Detachment rule acts from its VS Data record', () => {
     const book = index.find((candidate) => candidate.name === 'Titanicus Traitoris')!
     const rules = detachmentReference(snapshot.catalogue, snapshot.rules, book.catalogueId, 'blood-legion')!.rules
-    const rule = rules.find((candidate) => candidate.name === 'Bloodtainted')
+    const rule = rules.find((candidate) => candidate.name === 'Blood Tainted')
     const timings = rule && 'reminder' in rule ? rule.reminder.timings : []
     expect(timings.map((timing) => timing.moment).toSorted()).toEqual(['phase-end', 'phase-start'])
   })

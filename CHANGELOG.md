@@ -1,5 +1,38 @@
 # praetorium
 
+## 0.324.41 (2026-12-12)
+
+### Patch Changes
+
+- 8bc66e8: [rosters] New Blightlord Terminators offer the plague spewer and close combat weapon only in a unit of 3 models again, as the datasheet says.
+- 0784e79: [rosters] New Hell's Last, Canoptek Tomb Sentinel, Canoptek Tomb Stalker, Librarian on Bike and Librarian with Jump Pack picks build from the catalogue again until their VS Data sheets are checked.
+
+## 0.324.40 (2026-12-12)
+
+### Patch Changes
+
+- 5c8c25a: [reference] A Detachment's rules show VS Data's summary, or the catalogue's words where it prints the rule, and no longer fall back to Game Datacards' card text.
+
+## 0.324.39 (2026-12-12)
+
+### Patch Changes
+
+- 5466d38: [rosters] Units now show the Leadership, Wounds, Move and Objective Control that Mechanicus Locum, Flowing Flesh, Infernal Speed and Travelling Players set, and the longer pulse carbine range the Pulse Accelerator Drone gives.
+- 5466d38: [reference] Warhammer Legends datasheets now show their own abilities, including the Transport rule of each transport that prints one.
+- 5466d38: [reference] The Terrax-pattern Termite and nine Warhammer Legends fortifications now show which models they can carry.
+
+## 0.324.38 (2026-12-12)
+
+### Patch Changes
+
+- 811f882: [rosters] Legends and Crucible datasheets that VS Data now copies exactly, such as Pox Riders, the Commander in Crisis Battlesuit and the Hyperscientist, can be added to lists again.
+
+## 0.324.37 (2026-12-12)
+
+### Patch Changes
+
+- d8faad4: [rosters] Units now show the abilities that Beacon Angelis and Prelude Performer give them.
+
 ## 0.324.36 (2026-12-12)
 
 ### Patch Changes

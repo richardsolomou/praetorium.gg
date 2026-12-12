@@ -16,6 +16,7 @@ import type {
   WeaponChange,
   WrittenAbilityGrant,
 } from '../core/textFacts'
+import type { CoreAbility } from '../core/vsDataConstruction'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 
 /**
@@ -231,9 +232,28 @@ const grantPickSchema = z.strictObject({
   limited: z.literal(true).optional(),
   timing: timingSchema.optional(),
 })
+/**
+ * The core ability a grant gives, typed as a datasheet's `coreAbilities` are, with the value it takes. A value its
+ * ability does not take is refused, as are the `models` only a datasheet names.
+ */
+const grantedCoreSchema: z.ZodType<CoreAbility> = z.discriminatedUnion('ability', [
+  z.strictObject({
+    ability: z.enum(['deep-strike', 'fights-first', 'hover', 'infiltrators', 'leader', 'stealth', 'super-heavy-walker', 'support']),
+  }),
+  z.strictObject({ ability: z.literal('feel-no-pain'), threshold: z.int().min(2).max(6) }),
+  z.strictObject({ ability: z.literal('scouts'), inches: z.int().min(1) }),
+  z.strictObject({ ability: z.literal('lone-operative'), inches: z.int().min(1).optional() }),
+  z.strictObject({
+    ability: z.literal('deadly-demise'),
+    mortalWounds: z.union([z.int().min(1), z.string().regex(/^(?:[1-9][0-9]*)?D[1-9][0-9]*(?:\+[1-9][0-9]*)?$/)]),
+  }),
+  z.strictObject({ ability: z.literal('damaged'), wounds: z.int().min(1) }),
+])
 const grantSchema = z
   .strictObject({
     ability: z.string().min(1),
+    /** The core ability the grant gives, where VS Data types it. */
+    core: grantedCoreSchema.optional(),
     /** The granted ability's record ID, where VS Data resolves the name to exactly one record. */
     record: z.string().min(1).optional(),
     /** Where the ability has no record of its own, the record whose summary states it, read for its text alone. */
@@ -1136,6 +1156,7 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),
     ...(grant.record ? { record: grant.record } : {}),
     ...(grant.statedIn ? { statedIn: grant.statedIn } : {}),
+    ...(grant.core ? { core: grant.core } : {}),
   }
   // Some models' grant holds while attached, or beside its counterpart, as a unit's does.
   const attachment = {
@@ -1304,10 +1325,12 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   }
   const picked: PickedGrant[] = [
     ...(grants?.abilities ?? []).map((grant) => ({ ...grant, given: grant.ability })),
-    ...(grants?.keywords ?? []).map((grant) => ({ ...grant, given: titleCaseAbility(grant.keyword) })),
-  ].flatMap(({ given, to, picked: pick, option, recipientKeywords }) =>
+    ...(grants?.keywords ?? []).map((grant) => ({ ...grant, given: titleCaseAbility(grant.keyword), core: undefined })),
+  ].flatMap(({ given, to, picked: pick, option, recipientKeywords, core }) =>
     // Units a rule picks again during the battle, or only under one of its options, are no pick the player makes as it begins.
-    pick && !pick.timing && !option && to === 'unit' ? [{ ability: given, recipients: recipientKeywords ?? [], ...pick }] : [],
+    pick && !pick.timing && !option && to === 'unit'
+      ? [{ ability: given, recipients: recipientKeywords ?? [], ...pick, ...(core ? { core } : {}) }]
+      : [],
   )
   const ownWeaponGrant = weaponGrantTo('own-unit')
   const ledWeaponGrant = weaponGrantTo('led-unit')

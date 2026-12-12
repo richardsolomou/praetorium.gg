@@ -1,7 +1,7 @@
 import type { CombatInput, CombatPhase } from './combat'
 import { combatSchema, rerollRank } from './combat'
 import type { CombatAttacker } from './combatScenario'
-import { combatTarget } from './combatProfiles'
+import { combatTarget, feelNoPainRoll } from './combatProfiles'
 import { carrierModelProfiles, defendingCarrier, type CombatCarrier } from './combatLoadout'
 import {
   combatRuleDefences,
@@ -63,13 +63,13 @@ export function combatUnitTarget(defender: CombatMember, phase?: CombatPhase, at
   const built = members.map((member) => {
     let ambiguous = false
     const grants = member.sheet.abilities.flatMap((ability) => {
-      if (ability.kind !== 'core' || !ability.source) return []
-      const value = /^Feel No Pain ([2-6])\+$/i.exec(ability.name)?.[1]
-      if (!value) return []
+      // VS Data's typed roll where the granted row holds one, else its name's (`feelNoPainRoll`).
+      const value = ability.source ? feelNoPainRoll(ability) : null
+      if (value === null) return []
       const owners = members.filter((source) => source !== member && source.sheet.abilities.some((rule) => rule.name === ability.source))
       if (owners.length > 1 || owners.some((owner) => members.filter((candidate) => candidate.sheet.name === owner.sheet.name).length > 1))
         ambiguous = true
-      return owners.map((source) => ({ id: ability.id, unit: source.sheet.name, value: Number(value), models: ability.models }))
+      return owners.map((source) => ({ id: ability.id, unit: source.sheet.name, value, models: ability.models }))
     })
     const sheet = grants.length
       ? { ...member.sheet, abilities: member.sheet.abilities.filter((ability) => !grants.some((grant) => grant.id === ability.id)) }

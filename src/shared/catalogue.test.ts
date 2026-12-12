@@ -249,6 +249,29 @@ describe('the characteristics wargear changes on a model', () => {
     })
   })
 
+  // A Crucible Exalted Champion's catalogue line is "Exalted Champion (Crucible)"; VS Data's bearer is its Exalted Champion.
+  it('is the bearer’s on a line that alone stands for its bearers, whatever the catalogue names it', () => {
+    const armour = grant({
+      source: 'Terminator',
+      changes: [{ kind: 'wounds', set: 5, bearerOnly: true }],
+      bearers: ['Exalted Champion'],
+      bearerIds: ['vs-champion'],
+    })
+    const line = { models: ['vs-champion'], values: {}, alone: true }
+    expect(withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', line)).toEqual(
+      wounds('5', { baseValue: '4', modifiers: ['Terminator'] }),
+    )
+    expect(withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', { ...line, alone: false })).toEqual(
+      wounds('4'),
+    )
+    expect(
+      withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', {
+        ...line,
+        models: ['vs-champion', 'vs-other'],
+      }),
+    ).toEqual(wounds('4'))
+  })
+
   it('stays as printed where the catalogue already credits the piece, in whatever case it writes it', () => {
     const values = wounds('4', { baseValue: '3', modifiers: ['Banner', 'STORM SHIELD'] })
     expect(withGrantedCharacteristics(values, [grant({})], 'Terminator', '')).toEqual(values)

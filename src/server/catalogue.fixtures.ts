@@ -196,7 +196,6 @@ export const withCards = (name: string, cards: readonly string[] | ReadonlyMap<s
     datasheetDetails: details,
     detachments: new Set(),
     enhancements: new Map(),
-    detachmentRules: new Map(),
     factionAbilityNames: new Set(),
     armyRules: [],
     restrictions: [],
