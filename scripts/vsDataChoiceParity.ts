@@ -584,6 +584,13 @@ const RULED: {
   },
   {
     check: 'datasheet',
+    units: new Set(['death-guard.plague-lord', 'death-guard.plague-sorcerer']),
+    detail: /^characteristics or abilities differ with Sickening Vitality, Unclean Icon$/,
+    delta: /^Plague (Lord|Sorcerer) (M: BSData 6", VS Data 5"|OC: BSData 2, VS Data 1)$/,
+    why: 'Sickening Vitality’s 1" of Move and Unclean Icon’s 1 OC reach the unit the Crucible champion leads, while it leads, as their text and VS Data say; BSData’s modifiers add them to the champion’s own line',
+  },
+  {
+    check: 'datasheet',
     units: new Set(['orks.big-mek-in-mega-armour']),
     detail: /^characteristics or abilities differ with Kustom Force Field$/,
     delta: /^Big Mek in Mega Armour InSv: BSData 4\+\*, VS Data none$/,
@@ -1107,6 +1114,8 @@ const HELD_BACK = new Map<string, string>()
 const RULED_SUFFIX = ' (ruled for VS Data)'
 
 const differences = new Map<string, Map<string, string[]>>()
+/** Each unit's sheet deltas behind its `datasheet` difference, which `--list` prints under it. */
+const deltasOf = new Map<string, readonly string[]>()
 /** Each difference a ruling settled, with every ruling it matched, for `deadRulings`. */
 const settled: SettledDifference[] = []
 /** What kept each simulator override (`SIMULATED_AS`) the comparison reached from fielding its VS build, by VS Data unit ID. */
@@ -1124,6 +1133,7 @@ const differ = (check: string, unit: string, detail: string, delta?: readonly st
   )
   const ruled = rulings.length > 0
   if (ruled) settled.push({ unit, rulings })
+  if (delta?.length) deltasOf.set(unit, delta)
   const filed = ruled ? `${check}${RULED_SUFFIX}` : check
   const byUnit = differences.get(filed) ?? new Map<string, string[]>()
   differences.set(filed, byUnit)
@@ -1785,12 +1795,16 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         definitions.modelsOf(unit.unit).map((model) => ({ name: model.name, count: fieldedCounts.get(model.id) ?? 0 })),
       )
     }
-    // The abilities a VS build's selected wargear brings by its own record (a Gun Drone's), as its sheet names them.
+    // The abilities a VS build's selected wargear brings by its own record (a Gun Drone's), and those that record grants
+    // outright (a Crucible Terminator Armour's Deep Strike, `vsWargearGrantsOf`), as its sheet names them.
     const ownAbilities = (unit: VsRosterUnit) => {
       const brought = new Set([...selectedPieces(unit)].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))
+      const granted = [...brought].map((id) => `granted:${vsAbilityId(id)}:`)
       return new Set(
         playerSheet(vsPickOf(unit))?.abilities.flatMap((ability) =>
-          ability.vsDataId && brought.has(ability.vsDataId) ? [ability.name] : [],
+          (ability.vsDataId && brought.has(ability.vsDataId)) || granted.some((prefix) => ability.id.startsWith(prefix))
+            ? [ability.name]
+            : [],
         ) ?? [],
       )
     }
@@ -2233,7 +2247,10 @@ console.log(`${checked.get('models') ?? 0} datasheets divide their size between 
 for (const [check, byUnit] of differences) {
   if (!checked.has(check)) console.log(`${check}: ${byUnit.size} datasheets`)
   if (!values.list) continue
-  for (const [unit, details] of byUnit) console.log(`  ${check} | ${definitions.get('unit', unit)!.name} (${unit}): ${details.join('; ')}`)
+  for (const [unit, details] of byUnit) {
+    console.log(`  ${check} | ${definitions.get('unit', unit)!.name} (${unit}): ${details.join('; ')}`)
+    if (check.startsWith('datasheet')) for (const delta of deltasOf.get(unit) ?? []) console.log(`      delta: ${delta}`)
+  }
 }
 
 // Each compared datasheet's own verdict, for `scripts/progress.ts`: each check it differs on with why, leaving out the
