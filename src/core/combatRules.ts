@@ -471,6 +471,21 @@ export const combatRuleChoices = (rule: CombatRule): { label: string; effects: C
   ]
 }
 
+/**
+ * A rule as a shoot-then-fight sequence applies it: a choice used in one phase (`usedIn`) reaches that phase alone and keeps
+ * only its `otherwise` effects in the other; once `spent`, as in a later turn, it keeps only those in both.
+ */
+export function ruleInSequence({ usedIn, ...rule }: ActiveCombatRule, spent = false): ActiveCombatRule {
+  if (!usedIn) return rule
+  if (spent) return { ...rule, effects: usedIn.otherwise }
+  const within = (effects: CombatRuleEffect[], phase: CombatPhase) =>
+    effects.flatMap((effect) => (effect.phases.includes(phase) ? [{ ...effect, phases: [phase] }] : []))
+  return {
+    ...rule,
+    effects: [...within(rule.effects, usedIn.phase), ...within(usedIn.otherwise, usedIn.phase === 'ranged' ? 'melee' : 'ranged')],
+  }
+}
+
 const USED_IN = { ranged: 'Used in shooting', melee: 'Used in the fight' } as const
 /** A once-per-battle choice's label with the phase it is used in standing for its activation. */
 const usedInLabel = (label: string, phase: CombatPhase) =>

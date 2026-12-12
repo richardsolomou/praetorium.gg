@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { combatMatchup, noExclusions, type CombatantSnapshot, type CombatRequest } from '../core/combatMatchup'
+import { optimizeLoadout } from '../core/combatLoadouts'
+import {
+  combatMatchup,
+  loadoutSides,
+  noExclusions,
+  resolveCombatRequest,
+  type CombatantSnapshot,
+  type CombatRequest,
+} from '../core/combatMatchup'
 import { combatWeapons } from '../core/combatProfiles'
 import { combatRuleProfiles, combatRuleSelections, combatRuleWeapons, type CombatRule } from '../core/combatRules'
 import { datasheetFixture } from '../core/datasheet.fixtures'
@@ -132,8 +140,9 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
     ],
   })
   /**
-   * The defender's 3+ invulnerable save and -1 to be wounded in each phase alone and in each phase of the combined
-   * estimate; as the real record, the activated choice repeats the -1 the ability always gives.
+   * The defender's 3+ invulnerable save and -1 to be wounded in each phase alone, in each phase of the combined estimate
+   * and of two turns, and whether a combined loadout search scores what the combined estimate does; as the real record,
+   * the activated choice repeats the -1 the ability always gives.
    */
   const defence = (activated: Record<string, unknown>, choice: number) => {
     const wounded = { role: 'defender', attacks: ['ranged', 'melee'], rolls: { woundModifier: -1 } }
@@ -163,16 +172,43 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
     }
     const rule = { ...placed, reading: combatReadingFor(facts.combat!, placed)! }
     const defender = { ...unit('Lion'), rules: combatRuleSelections([rule], { shield: choice }).active([rule]) }
-    const request = combatMatchup(unit('Attacker'), defender, { preferences: {}, excluded: noExclusions(), allocation: [] }).request({})
+    const attacker = unit('Attacker')
+    const matchup = combatMatchup(attacker, defender, { preferences: {}, excluded: noExclusions(), allocation: [] })
+    const request = matchup.request({})
+    const turns: Pick<CombatRequest, 'ranged' | 'melee'>[] = matchup.sustainedRequest({}, ['ranged', 'melee'], []).sustained?.turns ?? [
+      request,
+      request,
+    ]
     const phases = ({ ranged, melee }: Pick<CombatRequest, 'ranged' | 'melee'>) =>
       [ranged, melee].map((input) => [input?.target.groups[0]!.invulnerable, input?.options.woundModifier])
-    return { alone: phases(request), combined: phases(request.sequence ?? request) }
+    const candidate = {
+      pickIndex: 0,
+      pick: { entryId: 'attacker' },
+      models: 1,
+      rules: [],
+      carriers: [...attacker.carriers],
+      sheet: attacker.sheet,
+    }
+    const searched = optimizeLoadout(
+      { candidates: [{ members: [candidate] }] },
+      { sheet: attacker.sheet, models: 1, preferences: {}, excluded: noExclusions(), ...loadoutSides(matchup, ['Infantry'], {}) },
+    ).best?.result.meanDamage
+    return {
+      alone: phases(request),
+      combined: phases(request.sequence ?? request),
+      turns: turns.map(phases),
+      searched: searched !== undefined && Math.abs(searched - resolveCombatRequest(request).combined!.result!.meanDamage) < 1e-9,
+    }
   }
 
   it('holds in the fight once switched on, in shooting once picked there, and in both without lasting a phase', () => {
     const both = [
       [3, -1],
       [3, -1],
+    ]
+    const spent = [
+      [null, -1],
+      [null, -1],
     ]
     expect({
       fight: defence({ kind: 'activated', lasts: 'phase' }, 2),
@@ -185,6 +221,14 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
           [null, -1],
           [3, -1],
         ],
+        turns: [
+          [
+            [null, -1],
+            [3, -1],
+          ],
+          spent,
+        ],
+        searched: true,
       },
       shooting: {
         alone: both,
@@ -192,8 +236,16 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
           [3, -1],
           [null, -1],
         ],
+        turns: [
+          [
+            [3, -1],
+            [null, -1],
+          ],
+          spent,
+        ],
+        searched: true,
       },
-      everyPhase: { alone: both, combined: both },
+      everyPhase: { alone: both, combined: both, turns: [both, both], searched: true },
     })
   })
 })
