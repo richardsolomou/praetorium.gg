@@ -770,6 +770,7 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
   ])
   // Its moment is the Stratagem's own, so only the triggered clear suggests one, and nothing reads as unread.
   expect(textFactsOfVsData(effects['ability:necrons.test.typed'])).toEqual({
+    combat: null,
     reminder: { timings: [{ moment: 'phase-end', phase: 'shooting', turn: 'your-turn' }] },
   })
 })
