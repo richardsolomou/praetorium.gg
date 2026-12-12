@@ -71,9 +71,9 @@ it('gates as before where the rules version is read without its read model, from
   expect(isOfferedToLists(withoutReadModel, 'cat', 'skyclaws')).toBe(false)
 })
 
-it('gates no datasheet whose unit the release holds unavailable, as before', () => {
-  const held = rosterOf([SKYCLAWS])
-  expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-7') }, 'cat', 'skyclaws')).toBe(true)
+it('offers no list a datasheet whose unit the release holds unavailable', () => {
+  const held = rosterOf([GRENADIERS])
+  expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-7') }, 'cat', 'grenadiers')).toBe(false)
 })
 
 it('keeps such a datasheet on the reference pages', () => {

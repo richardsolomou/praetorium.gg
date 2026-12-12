@@ -4,10 +4,13 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { RosterPick } from '../src/core/roster'
 import { priceVsRoster } from '../src/core/vsDataRoster'
 import { hasWarlordToggle } from '../src/core/unitChoices'
-import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
+import { datasheetsOf, type LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
+import { isOfferedDatasheetIn } from '../src/shared/catalogueUnit'
+import { isOfferedToLists, isVsUnoffered } from '../src/shared/vsDataPicks'
+import { nameOf } from '../src/core/catalogue'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
@@ -292,6 +295,31 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
   it('builds from the catalogue where VS Data does not field the datasheet', () => {
     const vs = { models: { nothing: 3 }, options: {} }
     expect(priced({ entryId: legends, vs })[0]!.size.models).toBe(priced({ entryId: legends })[0]!.size.models)
+  })
+})
+
+/**
+ * The current rules version offers no list a datasheet without a VS Data unit (`isOfferedToLists`), so one a catalogue
+ * refresh adds or gives a new ID before `catalogue/legacy-ids/units.json` maps it would leave the picker unnoticed.
+ */
+describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the datasheets the current rules version offers a list', () => {
+  let loaded: LoadedCatalogue
+
+  beforeAll(() => {
+    loaded = sharedSnapshot(directory).catalogue
+  })
+
+  it('hold every datasheet the catalogue offers, unless its VS Data unit is left out on purpose', () => {
+    const dropped = loaded.factions.flatMap((book) =>
+      [...datasheetsOf(loaded.index, book.id)].flatMap((entryId) => {
+        const entry = loaded.index.definitions.get(entryId)
+        if (!entry || !isOfferedDatasheetIn(loaded, book.id, entryId, entry, true) || isOfferedToLists(loaded, book.id, entryId)) return []
+        return isVsUnoffered(loaded, loaded.vs?.saved.unit(book.id, entryId))
+          ? []
+          : [`${book.name}: ${nameOf(entry, loaded.index.definitions)}`]
+      }),
+    )
+    expect(dropped).toEqual([])
   })
 })
 
