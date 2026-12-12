@@ -5,6 +5,7 @@ import type { ChangeEventHandler, ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useScrollEdges } from '../../scrollEdges'
+import { touchGuardCommitted } from '../../hydrationTouchGuard'
 import { battleSizeLabel, type FormatRule } from '../../../core/battle'
 import type { OnboardingTarget } from '../../onboardingTargets'
 import { FactionLabel, type FactionPresentation } from '../../components/FactionMark'
@@ -445,11 +446,22 @@ export function RosterBody({ children, threeColumn = false }: { children: ReactN
   )
 }
 
-export function RosterUnits({ children, onboarding }: { children: ReactNode; onboarding?: OnboardingTarget }) {
+export function RosterUnits({
+  children,
+  onboarding,
+  touchGuard = false,
+}: {
+  children: ReactNode
+  onboarding?: OnboardingTarget
+  /** Lets the browser scroll a server-rendered list before React has hydrated it (`hydrationTouchGuard`). */
+  touchGuard?: boolean
+}) {
   return (
     <div
+      ref={touchGuard ? touchGuardCommitted : undefined}
       data-slot="roster-units"
       data-onboarding={onboarding}
+      data-touch-guard={touchGuard || undefined}
       className="min-h-0 w-full min-w-0 max-w-full flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-x-none px-3"
     >
       {children}

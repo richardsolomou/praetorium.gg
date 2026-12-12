@@ -2,8 +2,11 @@ import './client/polyfills'
 import './client/translationGuard'
 import { StrictMode, startTransition } from 'react'
 import { StartClient } from '@tanstack/react-start/client'
+import { guardTouchesUntilHydrated } from './client/hydrationTouchGuard'
 import { readAppSnapshot } from './client/offline/appStorage'
 import { hydrate } from './client/posthog'
+
+guardTouchesUntilHydrated(window)
 
 void readAppSnapshot()
   .catch(() => null)

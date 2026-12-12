@@ -165,7 +165,7 @@ export {
   unitFormationRefusal,
   fieldedUnits,
   startingEmbarks,
-  startingEmbarkRefusal,
+  startingEmbarkRefusals,
   casualtyOutcome,
 } from './battleUnits'
 export {

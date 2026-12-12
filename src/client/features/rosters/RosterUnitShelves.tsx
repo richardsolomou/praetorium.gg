@@ -341,7 +341,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   }
 
   return (
-    <RosterUnits onboarding="roster-list">
+    <RosterUnits onboarding="roster-list" touchGuard>
       {/* A list emptied while comparing still shows, struck through, what the list compared with holds. */}
       {cards.length || marks?.removed.length ? (
         <>
@@ -352,6 +352,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
               count={count}
               points={entries.flat().reduce((total, card) => total + card.unit.points, 0)}
               list={layout === 'list'}
+              measureOnToggle
             >
               {entries.map((members) => {
                 const host = members[0]!
