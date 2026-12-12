@@ -53,7 +53,8 @@ export const allowancesWhile = (stated: readonly StatedAllowance[], attached: bo
   stated.flatMap(({ leading, ...allowance }) => (leading && !attached ? [] : [allowance]))
 
 type Effect = ActiveCombatRule['effects'][number]
-const unconditional = (effect: Effect) => !effect.condition && !effect.targetKeywords && !effect.excludedTargetKeywords
+const unconditional = (effect: Effect) =>
+  !effect.condition && !effect.targetKeywords && !effect.excludedTargetKeywords && !effect.attackerKeywords
 
 /**
  * Each rule with two or more named options a unit can be in, every option once under its own name, and each rule off

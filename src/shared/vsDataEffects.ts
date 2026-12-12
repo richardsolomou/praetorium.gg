@@ -33,6 +33,8 @@ const unresolvedSchema = z.strictObject({ unresolved: z.string() })
 
 const diceSchema = z.strictObject({ dice: z.int().min(0), sides: z.union([z.literal(3), z.literal(6)]), bonus: z.int().min(0) })
 const changeSchema = z.union([z.int(), diceSchema.extend({ dice: z.int().min(1) })])
+/** An `add` applied once for every `models` models counted `in` the effect's unit, the models embarked within it, or both. */
+const perSchema = z.strictObject({ models: z.int().min(1), in: z.array(z.enum(['unit', 'embarked'])).min(1) })
 const effectSchema = z.strictObject({
   role: z.enum(['attacker', 'defender']),
   attacks: attacksSchema,
@@ -51,6 +53,7 @@ const effectSchema = z.strictObject({
       multiply: z.int().min(2).optional(),
       divide: z.int().min(2).optional(),
       nonCumulative: z.literal(true).optional(),
+      per: perSchema.optional(),
     })
     .optional(),
   targetKeywords: selectors.optional(),
@@ -110,8 +113,11 @@ const effectSchema = z.strictObject({
       kind: z.enum(['movement', 'toughness', 'wounds', 'leadership', 'objective-control']),
       add: z.int().optional(),
       set: z.int().optional(),
+      per: perSchema.optional(),
     })
     .optional(),
+  /** On a defender's effect: the attacking models must match one of these, as "attacks made by DAEMON models". */
+  attackerKeywords: selectors.optional(),
   ability: z.string().min(1).optional(),
   activates: z.array(z.string().min(1)).min(1).optional(),
   bearerOnly: z.literal(true).optional(),
@@ -579,12 +585,17 @@ const ROLLED = new Set(['attacks', 'damage'])
 /**
  * Whether an effect changes something the simulator cannot apply: a save re-roll for some models alone (the engine
  * re-rolls a whole unit's saves), dice, multiplying or dividing for a characteristic other than Attacks and Damage, or
- * Toughness or Wounds changed through a unit characteristic rather than their own fields. Its reading is not calculated
+ * Toughness or Wounds changed through a unit characteristic rather than their own fields, or a change scaled by unit size
+ * other than an attacker's whole-number addition. Its reading is not calculated
  * rather than calculated without that part.
  */
 function unappliable({ characteristic, unitStat, rolls, ...effect }: VsDataEffect) {
   return (
     Boolean(rolls?.saveReroll && (effect.modelKeywords || effect.excludedModelKeywords || effect.bearerOnly)) ||
+    // The simulator counts the attacking unit's models alone, for a whole-number change.
+    Boolean(
+      characteristic?.per && (effect.role === 'defender' || typeof characteristic.add !== 'number' || characteristic.set !== undefined),
+    ) ||
     (characteristic !== undefined &&
       !ROLLED.has(characteristic.name) &&
       (characteristic.multiply !== undefined ||
@@ -779,8 +790,12 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
     characteristic,
     mortalWounds: mortals,
     regainWounds: _regainWounds,
-    ...applied
+    unitStat,
+    ...rest
   } = effect
+  // A unit characteristic scaled by the unit's size, as Leadership for every 5 models, is no change a datasheet or the
+  // battle can show without counting the unit as it stands, so it is left to the rule's words.
+  const applied = unitStat && !unitStat.per ? { ...rest, unitStat } : rest
   const mortalWounds = mortals?.timing === 'outside-attacks' ? undefined : mortals
   const { role, bearerOnly: _bearerOnly, ...given } = applied
   const { saveReroll, singleRerolls, ...otherRolls } = rolls ?? {}
@@ -1032,9 +1047,11 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
   }
   if (effect.role === 'defender') {
     const { unitStat } = effect
+    // A defence against some attackers alone is no characteristic of the unit's.
+    if (effect.attackerKeywords) return { stats: [] }
     return {
       stats: [
-        ...(unitStat && (unitStat.add !== undefined || unitStat.set !== undefined) ? [{ ...scoped, ...unitStat }] : []),
+        ...(unitStat && !unitStat.per && (unitStat.add !== undefined || unitStat.set !== undefined) ? [{ ...scoped, ...unitStat }] : []),
         ...(effect.wounds !== undefined ? [{ ...scoped, kind: 'wounds' as const, add: effect.wounds, inCombat: true as const }] : []),
         ...(effect.toughness !== undefined
           ? [{ ...scoped, kind: 'toughness' as const, add: effect.toughness, inCombat: true as const }]
@@ -1071,7 +1088,8 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
   const ability =
     effect.weaponAbility &&
     `${titleCaseAbility(effect.weaponAbility)}${targets ? `: ${effect.excludedTargetKeywords ? 'Non-' : ''}${targets.map(titleCaseAbility).join('/')}` : ''}`
-  const characteristic = targeted ? undefined : effect.characteristic
+  // A change scaled by the unit's size is no one value a datasheet prints, so the simulator applies it alone.
+  const characteristic = targeted || effect.characteristic?.per ? undefined : effect.characteristic
   const changed =
     characteristic &&
     !characteristic.multiply &&

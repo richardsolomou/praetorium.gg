@@ -188,9 +188,10 @@ function phaseMatchup(
       : built
   const attackRules = attacker?.rules ?? []
   const defenceRules = defender?.rules ?? []
+  const attackerKeywords = attacker ? combatUnitKeywords(attacker) : []
   const unitDefences = (phase: CombatPhase) => {
     if (!target?.target || !defender) return null
-    const calculated = combatUnitTarget(defender, phase, attackRules)
+    const calculated = combatUnitTarget(defender, phase, attackRules, attackerKeywords)
     return calculated.target
       ? { ...calculated.target, groups: order.map((index) => calculated.target!.groups[index]!), damage: target.target.damage }
       : null
@@ -224,8 +225,8 @@ function phaseMatchup(
   }
   const attackOptions = { ranged: unitAttackOptions('ranged'), melee: unitAttackOptions('melee') }
   const defenceOptions = {
-    ranged: combatRuleOptions(defenceRules, 'defender', 'ranged'),
-    melee: combatRuleOptions(defenceRules, 'defender', 'melee'),
+    ranged: combatRuleOptions(defenceRules, 'defender', 'ranged', attackerKeywords),
+    melee: combatRuleOptions(defenceRules, 'defender', 'melee', attackerKeywords),
   }
   // Each unit's single-die re-rolls are its own, so the defender's save re-roll joins the attacker's.
   const inheritedIn = (phase: CombatPhase) => {
