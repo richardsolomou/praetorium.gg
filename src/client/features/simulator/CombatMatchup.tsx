@@ -3,7 +3,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useState, type Dispa
 import { Button } from '@/components/ui/button'
 import type { CombatPhase } from '../../../core/combat'
 import { combatUnitKeywords } from '../../../core/combatUnit'
-import { combatMatchup, noExclusions, type CombatantSnapshot, type CombatRequest } from '../../../core/combatMatchup'
+import { combatMatchup, loadoutSides, noExclusions, type CombatantSnapshot, type CombatRequest } from '../../../core/combatMatchup'
 import { combineWeaponAdjustments, type CombatAdjustments } from '../../../core/combatAdjustments'
 import { CombatResults } from './CombatResults'
 import { LoadoutOddsContext, LoadoutOptimizationContext, type LoadoutOptimization } from './LoadoutOdds'
@@ -104,7 +104,7 @@ export function CombatMatchup({
     () => combatMatchup(attacker, defender, { preferences: chosen, excluded: excludedWeapons, allocation }),
     [attacker, defender, chosen, excludedWeapons, allocation],
   )
-  const { target, labels, attackRules, defenceRules, plans, sequenceError } = matchup
+  const { target, labels, defenceRules, plans, sequenceError } = matchup
   const invalidChoices = useStableValue(
     !pending && !failed && !attacker?.allocationRequired
       ? phases.flatMap(([phase]) => (plans[phase]?.errors.length ? [] : invalidWeaponChoices(preferences, plans[phase]?.choices ?? [])))
@@ -164,22 +164,15 @@ export function CombatMatchup({
             sheet: attacker.sheet,
             carriers: attacker.carriers,
             models: attacker.models,
-            rules: attackRules,
             ruleChoices: attacker.ruleChoices,
             companions: attacker.companions,
             sequenceError,
-            opponent: { keywords: combatUnitKeywords(defender), rules: defenceRules },
             preferences: chosen,
             excluded: excludedWeapons,
-            phases: { ranged: matchup.phaseSetup('ranged', adjustments), melee: matchup.phaseSetup('melee', adjustments) },
-            afterLosses: matchup.afterLosses.map(({ units, matchup: after }) => ({
-              units,
-              opponent: { keywords: combatUnitKeywords(defender), rules: after.defenceRules },
-              phases: { ranged: after.phaseSetup('ranged', adjustments), melee: after.phaseSetup('melee', adjustments) },
-            })),
+            ...loadoutSides(matchup, combatUnitKeywords(defender), adjustments),
           }
         : null,
-    [attacker, defender, pending, failed, attackRules, sequenceError, defenceRules, chosen, excludedWeapons, matchup, adjustments],
+    [attacker, defender, pending, failed, sequenceError, chosen, excludedWeapons, matchup, adjustments],
   )
   const loadoutOdds = useLoadoutOdds({
     space: loadoutSpace,
