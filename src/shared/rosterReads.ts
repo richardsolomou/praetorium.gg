@@ -8,7 +8,7 @@ import { datasheetViewsIn, datasheetIn, shownPickSheet, withDetachmentGrants } f
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
 import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickGivenKeywords } from './vsDataBuild'
-import { vsCarriersFiring } from './vsCarrierProfiles'
+import { vsCarriersFiring, vsLineProfiles } from './vsCarrierProfiles'
 import { vsWeaponKey } from './wargearSpellings'
 import { isWeaponProfile, loadoutSheet } from '../core/combatLoadouts'
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
@@ -37,7 +37,9 @@ export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData 
   const treeViews = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
   const trimmed = context && pickIndex !== null ? trimmedTreeCarriers(context, pickIndex) : undefined
   const read =
-    treeViews && trimmed ? { ...treeViews, selected: withVsWeapons(treeViews.selected, treeViews.available, trimmed) } : treeViews
+    treeViews && trimmed
+      ? { ...treeViews, selected: withVsWeapons(loaded, data, treeViews.selected, treeViews.available, trimmed) }
+      : treeViews
   const views =
     own ??
     (read && context && pickIndex !== null
@@ -105,7 +107,7 @@ export function rosterDatasheet(
     context && !everyWeapon && pickIndex !== undefined && pickIndex !== null ? trimmedTreeCarriers(context, pickIndex) : undefined
   const sheet =
     context && trimmed
-      ? withVsWeapons(shown, datasheetIn(loaded, data.catalogueId, data.entryId, { ...context, everyWeapon: true }), trimmed)
+      ? withVsWeapons(loaded, data, shown, datasheetIn(loaded, data.catalogueId, data.entryId, { ...context, everyWeapon: true }), trimmed)
       : shown
   const fielded =
     sheet && context && picks && pickIndex !== undefined && pickIndex !== null
@@ -123,13 +125,21 @@ const trimmedTreeCarriers = (
 
 /**
  * A VS pick's sheet with the weapons its tree lacks (`treeLacksVsWeapons`): each weapon its VS Data carriers hold that the
- * sheet prints no line of, read from the every-weapon view by the name the simulator fires it by (`vsCarriersFiring`)
+ * sheet prints no line of, read from the every-weapon view by the name the simulator fires it by (`vsCarriersFiring`),
+ * keeping of a weapon the view prints more than once the profile its wargear's VS Data line prints (`vsLineProfiles`),
  * and counted from those carriers.
  */
-function withVsWeapons(sheet: Datasheet | null, every: Datasheet | null, carriers: VsBuiltUnit['carriers']): Datasheet | null {
+function withVsWeapons(
+  loaded: LoadedCatalogue,
+  data: { catalogueId: string; entryId: string },
+  sheet: Datasheet | null,
+  every: Datasheet | null,
+  carriers: VsBuiltUnit['carriers'],
+): Datasheet | null {
   if (!sheet || !every) return sheet
   const names = new Set(sheet.profiles.filter(isWeaponProfile).map((profile) => vsWeaponKey(profile.name)))
-  const missing = every.profiles.filter((profile) => isWeaponProfile(profile) && !names.has(vsWeaponKey(profile.name)))
+  const lacking = every.profiles.filter((profile) => isWeaponProfile(profile) && !names.has(vsWeaponKey(profile.name)))
+  const missing = vsLineProfiles(loaded.vsProfiles, data.catalogueId, data.entryId, lacking, carriers)
   const added = loadoutSheet({ ...sheet, profiles: [] }, missing, vsCarriersFiring(carriers, missing, [])).profiles
   return added.length ? { ...sheet, profiles: [...sheet.profiles, ...added] } : sheet
 }
