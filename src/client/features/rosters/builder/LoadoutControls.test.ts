@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it } from 'vitest'
 import { EitherChoice, OptionAbilities, SpecialChoice, SpreadChoice } from './LoadoutControls'
-import { ruleSummariesQuery, ruleUnitsQuery } from '../../../queries/references'
+import { ruleUnitsQuery } from '../../../queries/references'
 import type { VsDataUnits } from '../../../../shared/vsData'
 import { DatasheetUnit } from '../../../components/UnitFromVsData'
 
@@ -35,7 +35,6 @@ const withUnits = () => {
     },
   }
   client.setQueryData(ruleUnitsQuery(null).queryKey, units)
-  client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
   return client
 }
 const shown = (option: { description?: string; vsDataId?: string }, client = withUnits()) =>
@@ -66,27 +65,6 @@ it('explains an enhancement whose VS Data id its rules version lacks by its own 
   expect([markup.includes('Black Spear beacon.'), markup.includes('Deathwatch Support beacon.')]).toEqual([true, false])
 })
 
-it('never explains an enhancement by another detachment’s record its text prints while its rules version’s units are unread', async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
-  await client
-    .query({
-      queryKey: ruleUnitsQuery(null).queryKey,
-      queryFn: () => Promise.reject(new Error('Rule units are unavailable.')),
-      retry: false,
-    })
-    .catch(() => {})
-  const support = 'ability:space-marines.deathwatch-support.beacon-angelis'
-  client.setQueryData(ruleSummariesQuery('2df30069').queryKey, {
-    records: { [support]: said('Deathwatch Support beacon.') },
-    texts: { '47ec78527ac7a330': [support] },
-    entries: {},
-  })
-  const token = '⟦2df30069:plain:47ec78527ac7a330⟧'
-  expect(shown({ description: token, vsDataId: 'deathwatch.black-spear-task-force.retired-beacon' }, client)).not.toContain(
-    'Deathwatch Support beacon.',
-  )
-})
-
 it('explains a wargear rule by its VS Data record before the record its profile id is an alias of', () => {
   const client = new QueryClient()
   const units = {
@@ -98,7 +76,6 @@ it('explains a wargear rule by its VS Data record before the record its profile 
     },
   } as unknown as VsDataUnits
   client.setQueryData(ruleUnitsQuery(null).queryKey, units)
-  client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
   const markup = renderToStaticMarkup(
     createElement(
       QueryClientProvider,

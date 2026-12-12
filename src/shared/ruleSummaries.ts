@@ -35,20 +35,6 @@ export function recordsPrinting(
     })
 }
 
-/**
- * The tokens with each naming a file a data update replaced moved to the file its string lives in now, where `homes`
- * names one by its hash: an older battle or saved reminder keeps the tokens it began with.
- */
-export const tokensAtHome = (
-  tokens: readonly TextToken[],
-  ofFile: ReadonlyMap<string, RuleSummaries | undefined>,
-  homes: Readonly<Record<string, string | null>> | undefined,
-): TextToken[] =>
-  tokens.map((token) => {
-    const home = ofFile.get(token.file)?.replaced && homes?.[token.hash]
-    return home ? { ...token, file: home } : token
-  })
-
 /** A summary as plain text, for a screen that draws no markup: paragraphs apart, list items on lines of their own. */
 export const summaryPlainText = (summary: RuleSummary) =>
   ruleSummaryBlocks(summary)
