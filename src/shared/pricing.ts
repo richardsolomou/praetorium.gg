@@ -1777,7 +1777,7 @@ function calculateRoster(
         ...(unit.unnamed ? { unnamed: true as const } : {}),
         // A Legends or Crucible copy, record first, so a list sealed or fielded from this price keeps what the picker
         // offered it as; a matched-play unit carries none.
-        ...nonMatchedPlayOf(nonMatchedPlayKindIn(loaded, data.catalogueId, unit.entryId, unit.name)),
+        ...nonMatchedPlayOf(nonMatchedPlayKindIn(loaded, data.catalogueId, unit.entryId)),
         points: unitPoints.get(unit.key) ?? 0,
         size: {
           min: unit.size.min,

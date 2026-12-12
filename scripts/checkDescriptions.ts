@@ -49,16 +49,10 @@ const missing = {
       )
       .map((enhancement) => ({ faction, detachment: detail.name, name: enhancement.name })),
   ),
-  stratagems: detachments.flatMap(({ faction, detail }) =>
-    detail.stratagems
-      .filter((stratagem) => !stratagem.description)
-      .map((stratagem) => ({ faction, detachment: detail.name, name: stratagem.name })),
-  ),
 }
 
 console.log(`detachment rules without descriptions: ${missing.detachmentRules.length}`)
 console.log(`enhancements without descriptions: ${missing.enhancements.length}`)
-console.log(`stratagems without descriptions: ${missing.stratagems.length}`)
 
 if (process.argv.includes('--details')) {
   const print = (heading: string, entries: readonly { faction: string; detachment: string; name: string }[]) => {
@@ -70,18 +64,16 @@ if (process.argv.includes('--details')) {
     missing.detachmentRules.map(({ faction, detail }) => ({ faction, detachment: detail.name, name: 'Detachment rule' })),
   )
   print('Enhancements', missing.enhancements)
-  print('Stratagems', missing.stratagems)
 }
 
-if (missing.detachmentRules.length || missing.enhancements.length || missing.stratagems.length) {
+if (missing.detachmentRules.length || missing.enhancements.length) {
   baselineShortfall('description coverage fell below the pinned catalogue baseline')
 }
 
 for (const name of ['Hand of the Dynasty', 'Skyshroud Spearhead', 'The Phaeron’s Armoury']) {
   if (
     missing.detachmentRules.some(({ detail }) => detail.name === name) ||
-    missing.enhancements.some((entry) => entry.detachment === name) ||
-    missing.stratagems.some((entry) => entry.detachment === name)
+    missing.enhancements.some((entry) => entry.detachment === name)
   ) {
     baselineShortfall(`${name} is missing description data`)
   }

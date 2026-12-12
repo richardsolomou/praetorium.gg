@@ -26,7 +26,6 @@ it('shows a Stratagem the build has only in its app by its release’s summary',
     type: 'Wargear',
     phases: [],
     turn: null,
-    description: null,
   }
   const detailKey: readonly unknown[] = detachmentDetailQuery('cat', 'stormlance-task-force').queryKey
   client.setQueryData(detailKey, {
