@@ -253,10 +253,18 @@ const reviewed = (details: Readonly<Record<string, readonly string[]>>) => ({
   detail: (detail: string, unit: string) => details[unit]?.includes(detail) ?? false,
 })
 
+/** The Acastus Knights, Imperial and Chaos, which the v1.7 errata make CHARACTERs. */
+const ACASTUS_KNIGHTS = [
+  'imperial-knights.acastus-knight-asterius',
+  'imperial-knights.acastus-knight-porphyrion',
+  'chaos-knights.chaos-acastus-knight-asterius',
+  'chaos-knights.chaos-acastus-knight-porphyrion',
+]
 /**
  * Differences settled against the rules version's app build, where VS Data's reading stands: a check, the datasheets by
  * name (any book's) or VS Data unit ID (one book's), and the detail each difference states. Add a row only for a ruling the VS Data gaps work recorded
- * (the K1 and K2 settlements of the VS Data gaps).
+ * (the K1 and K2 settlements of the VS Data gaps), or for an erratum of the rules version that VS Data reads and BSData
+ * doesn't yet, citing the erratum.
  */
 const RULED: {
   check: string
@@ -1087,6 +1095,81 @@ const RULED: {
       ],
     }),
     why: 'BSData shows the Crucible Arcane Shield, and the 4+ invulnerable save it gives, on the bearer with no condition, where its printed text gives it to the unit the bearer leads; VS Data keeps the bearer’s own invulnerable save',
+  },
+  // Imperium: the MFM 1.7 errata (Warhammer Community rules updates, v1.7 of 9 December 2026), which VS Data reads and
+  // BSData doesn't yet.
+  {
+    check: 'keywords',
+    units: new Set(ACASTUS_KNIGHTS),
+    // CHARACTER and nothing else, so any other keyword difference stays one.
+    detail: (detail) => onlyKeywordsAdded(detail, ['character']),
+    why: 'the v1.7 Imperial Knights and Chaos Knights errata add CHARACTER to the Acastus Knights Asterius and Porphyrion, with A Class of Their Own, so they take no Enhancement, which VS Data prints',
+  },
+  {
+    check: 'warlord',
+    units: new Set(ACASTUS_KNIGHTS),
+    detail: /^BSData withholds it, VS Data offers it$/,
+    why: 'a CHARACTER may be the Warlord, and the v1.7 errata make the Acastus Knights CHARACTERs',
+  },
+  {
+    check: 'keywords',
+    units: new Set(['astra-militarum.commissar-graves', 'astra-militarum.commissar-yarrick']),
+    detail: (detail) => onlyKeywordsAdded(detail, ['commissar']),
+    why: 'the v1.7 Astra Militarum errata add COMMISSAR to Commissar Graves and Commissar Yarrick, which VS Data prints',
+  },
+  {
+    check: 'keywords',
+    units: new Set(['space-marines.kaius-konorius']),
+    detail: (detail) => onlyKeywordsAdded(detail, ['imperium']),
+    why: 'the v1.7 Space Marines errata add IMPERIUM to Kaius Konorius, which VS Data prints',
+  },
+  {
+    check: 'wargear counts',
+    units: new Set(['deathwatch.talonstrike-kill-team']),
+    detail: /^plasma-exterminators: BSData up to 4, VS Data up to 5 at 10$/,
+    why: 'the v1.7 Deathwatch errata field 5 Heavy Intercessors with Jump Packs, 4 Intercessors and a Sergeant, as VS Data does, and each Heavy Intercessor may take plasma exterminators; BSData still fields 4 Heavy Intercessors',
+  },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'deathwatch.talonstrike-kill-team': [
+        'BSData ranged 8.05, melee 5.32, VS Data ranged 8.87, melee 4.99 against Intercessors',
+        'BSData ranged 2.67, melee 1.11, VS Data ranged 3.24, melee 1.02 against a Land Raider',
+      ],
+    }),
+    why: 'the v1.7 composition fields a fifth Heavy Intercessor, with assault bolters and ceramite fists, in place of an Intercessor, so the default unit’s damage differs from BSData’s',
+  },
+  // The Codex: Space Marines datasheet that replaced the Agents of the Imperium one, as Warhammer Community revealed it
+  // (December 2026), which VS Data prints and BSData doesn't have yet.
+  {
+    check: 'keywords',
+    units: new Set(['space-marines.damned-legionnaires']),
+    detail:
+      /^BSData agentsoftheimperium,damnedlegionaires,grenades,imperium,infantry,retinue, VS Data adeptusastartes,explosives,imperium,infantry,redacted$/,
+    why: 'the Codex datasheet is an ADEPTUS ASTARTES unit with EXPLOSIVES and [REDACTED], no longer an Agents of the Imperium RETINUE',
+  },
+  {
+    check: 'sizes',
+    units: new Set(['space-marines.damned-legionnaires']),
+    detail: /^BSData 5\/6\/7\/8\/9\/10, VS Data 10$/,
+    why: 'the Codex datasheet fields 10 models',
+  },
+  {
+    check: 'wargear',
+    units: new Set(['space-marines.damned-legionnaires']),
+    detail:
+      /^only (BSData offers (close-combat-weapon|power-weapon|multi-melta|flamer)|VS Data offers (spectral-weapon|blazing-blade|legionnaire-banner))$/,
+    why: 'the Codex datasheet arms Legionnaires with spectral weapons and offers the Sergeant a blazing blade and the unit a Legionnaire banner, in place of the old close combat weapons, power weapon, flamer and multi-melta',
+  },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'space-marines.damned-legionnaires': [
+        'BSData ranged 0.37, melee 1.11, VS Data ranged 0.74, melee 0.56 against Intercessors',
+        'BSData ranged 0.09, melee 0.28, VS Data ranged 0.19, melee 0.19 against a Land Raider',
+      ],
+    }),
+    why: 'the Codex datasheet fields 10 models with its own weapons, so its damage differs from the old datasheet’s default unit in BSData',
   },
 ]
 /**
@@ -1924,8 +2007,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     })
     // A catalogue option that is one of the unit's allegiances, as a Mark of Chaos is, gives its keywords through VS Data's
     // allegiance, not its wargear. One that changes BSData's keywords otherwise agrees where every VS Data choice standing
-    // for it (those the options map files it under, else those of its name) changes VS Data's alike, as a Spotter in place
-    // of a Flare launcher takes Smoke from both.
+    // for it (those the options map files it under, else those of its name or holding wargear of its name) changes VS
+    // Data's alike, as a Spotter in place of a Flare launcher takes Smoke from both.
     const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
     const vsChoices = vsUnitOptions(definitions, first).flatMap((option) =>
       option.choices.map((choice) => ({ option: option.id, choice: choice.id })),
@@ -1936,7 +2019,12 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       const filed = vsChoices.filter(({ option: vsOption, choice }) =>
         shell?.[vsOption]?.[choice]?.some(([placeKey, placeOption]) => placeKey === key && placeOption === optionId),
       )
-      const named = vsChoices.filter(({ choice }) => same(definitions.get('wargear', choice)?.name ?? '') === same(option))
+      // As an Inquisitor's Psychic gifts and Psychic shock wave holds Psychic gifts.
+      const named = vsChoices.filter(({ choice }) =>
+        [choice, ...Object.keys(definitions.get('wargear', choice)?.data.includes ?? {})].some(
+          (id) => same(definitions.get('wargear', id)?.name ?? '') === same(option),
+        ),
+      )
       const takes = ({ option: vsOption, choice }: (typeof vsChoices)[number]) =>
         vsKeywordsOf(vsPickOf(vsWithChoice(definitions, first, vsOption, { [choice]: 1 })), taking) === taking
       if (optionGrantsAgree(filed, named, takes)) return []
