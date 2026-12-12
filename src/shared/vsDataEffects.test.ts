@@ -274,7 +274,7 @@ it('gives a keyword a rule grants as an ability of that name', () => {
 it('reads a grant VS Data types as a core ability, and refuses a value that core ability does not take', () => {
   const deepStrike = { ability: 'Deep Strike', to: 'unit', core: { ability: 'deep-strike' } }
   expect(textFactsOfVsData({ grants: { abilities: [deepStrike] } }).abilityGrants!.grants).toEqual([
-    { written: 'Deep Strike', recipient: 'unit' },
+    { written: 'Deep Strike', recipient: 'unit', core: { ability: 'deep-strike' } },
   ])
   const valued = { ...deepStrike, core: { ability: 'deep-strike', inches: 9 } }
   expect(vsDataEffectBlocksSchema.shape.grants.safeParse({ abilities: [valued] }).success).toBe(false)
