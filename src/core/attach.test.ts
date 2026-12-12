@@ -1777,12 +1777,12 @@ describe('a joiner VS Data has a record for', () => {
     return attachmentOf(index.definitions.get('captain')!, index)?.targets
   }
 
-  it("leaves out a host VS Data defines but does not name for it, and keeps the catalogue's others", () => {
-    expect(captain({})).toEqual(['TACTICAL SQUAD', 'Intercessor Squad'])
+  it('takes only the hosts VS Data names, not one it defines without naming nor one it has no unit for, as a Tactical Squad', () => {
+    expect(captain({})).toEqual(['Intercessor Squad'])
   })
 
-  it("keeps the catalogue's reading of the hosts VS Data is not settled on for a joiner", () => {
-    expect(captain({ catalogueHosts: ['Assault Squad'] })).toEqual(['TACTICAL SQUAD', 'ASSAULT SQUAD', 'Intercessor Squad'])
+  it("keeps the catalogue's reading of only the hosts the record keeps for it", () => {
+    expect(captain({ catalogueHosts: ['Assault Squad'] })).toEqual(['ASSAULT SQUAD', 'Intercessor Squad'])
   })
 
   it("keeps the catalogue's hosts for a joiner whose VS Data hosts are not settled", () => {
@@ -1805,8 +1805,12 @@ describe('whether VS Data decides a host', () => {
     expect(vsDecidesHost(index, 'captain', 'Assault Squad', [])).toBe(false)
   })
 
-  it('leaves the catalogue a host VS Data has no unit for', () => {
-    expect(vsDecidesHost(index, 'captain', 'Tactical Squad', [])).toBeUndefined()
+  it('refuses a host VS Data has no unit for, and leaves the catalogue only one the record keeps for it', () => {
+    const keeping = { ...index, attachments: { captain: { ...index.attachments.captain, catalogueHosts: ['Tactical Squad'] } } }
+    expect([vsDecidesHost(index, 'captain', 'Tactical Squad', []), vsDecidesHost(keeping, 'captain', 'Tactical Squad', [])]).toEqual([
+      false,
+      undefined,
+    ])
   })
 })
 
