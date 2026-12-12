@@ -5,6 +5,7 @@ import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { offlineActionSchemas as schemas, type OfflineActionKind } from '../contracts/offlineActions'
 import { onboardingAnswer } from '../contracts/onboarding'
 import { app } from './app'
+import { previewFactionIds } from './preferenceIds'
 import { rosterForUse, fieldedSealedList } from './rosterUsage'
 import { captureMutation, captureBattleCreated, captureSealedEventCreated, captureSealedEventBattleCreated } from './mutationTelemetry'
 import { requireUserId } from './playerSession'
@@ -25,6 +26,9 @@ function action<S extends z.ZodType, R>(schema: S, work: (owner: string, data: z
 export function signedInAction<R>(run: (owner: string, input: unknown) => Promise<R>, input: unknown) {
   return mutationRpc(async () => run(await requireUserId(), input))
 }
+
+/** The faction IDs served beside the default rules, so a favourite or pairing on one rules version leaves another's alone. */
+const previewFactions = async () => previewFactionIds((await app().factionsFor())?.factions ?? [])
 
 /** A roster as a seal compares it: alerts belong to the player, so a device's older copy of them never conflicts. */
 const sealedContent = (roster: z.infer<typeof saveRosterSchema>) =>
@@ -89,12 +93,13 @@ export const productActions = {
     captureMutation(owner, 'player_collection_wished', { wanted: data.wanted })
   }),
   setFavouriteFaction: action(schemas.setFavouriteFaction, async (owner, data) => {
-    await app().service.rosterService.setFavouriteFaction(owner, data.catalogueId, data.favourite)
+    await app().service.rosterService.setFavouriteFaction(owner, data.catalogueId, data.favourite, await previewFactions())
     captureMutation(owner, 'favourite_faction_updated', { favourite: data.favourite })
     return null
   }),
   setFavouriteDetachment: action(schemas.setFavouriteDetachment, async (owner, data) => {
-    await app().service.rosterService.setFavouriteDetachment(owner, data.catalogueId, data.detachmentId, data.favourite)
+    const previews = await previewFactions()
+    await app().service.rosterService.setFavouriteDetachment(owner, data.catalogueId, data.detachmentId, data.favourite, previews)
     captureMutation(owner, 'favourite_detachment_updated', { favourite: data.favourite })
     return null
   }),
@@ -104,11 +109,12 @@ export const productActions = {
     return null
   }),
   rememberMatchup: action(schemas.rememberMatchup, async (owner, data) => {
-    await app().service.preferencesService.rememberMatchup(owner, data)
+    await app().service.preferencesService.rememberMatchup(owner, data, await previewFactions())
     return null
   }),
   forgetMatchup: action(schemas.forgetMatchup, async (owner, data) => {
-    if (await app().service.preferencesService.forgetMatchup(owner, data.shared)) captureMutation(owner, 'combat_simulator_recent_removed')
+    if (await app().service.preferencesService.forgetMatchup(owner, data.shared, await previewFactions()))
+      captureMutation(owner, 'combat_simulator_recent_removed')
     return null
   }),
   setAbilityReminder: action(schemas.setAbilityReminder, async (owner, data) => {

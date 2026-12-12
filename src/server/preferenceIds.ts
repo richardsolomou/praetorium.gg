@@ -16,18 +16,30 @@ export type ServedFactionId = (stored: string) => string
 /** A stored faction ID on its faction family, for a reader without the faction index. */
 export const favouriteFactionFamily: ServedFactionId = (catalogueId) => currentFactionIds({ catalogueId, detachmentIds: [] }).catalogueId
 
+type IndexedFaction = { id: string; isDefault?: boolean; edition?: { status: string } | null }
+
+/** The IDs the faction index serves beside the default rules under their own ID (a preview), each read as saved. */
+export const previewFactionIds = (factions: readonly IndexedFaction[]) =>
+  factions.filter((faction) => !faction.isDefault && faction.edition && faction.edition.status !== 'retired').map(({ id }) => id)
+
+/**
+ * A stored faction ID as players tell it apart: one on a preview (`previewFactionIds`) as saved, any other as its family.
+ * Two stored IDs read the same here exactly when players are served them as one faction (`servedFactionIds`), so a
+ * removal or a remembered pairing on one rules version leaves the other's rows alone.
+ */
+export function storedFactionRead(previews: readonly string[]): ServedFactionId {
+  const kept = new Set(previews)
+  return (stored) => (kept.has(stored) ? stored : favouriteFactionFamily(stored))
+}
+
 /**
  * The faction index's ID for each stored one: an ID on a rules version the index serves beside the default (a preview)
  * stays, since that version's page is where it was saved; any other reads as its family, under the ID the index
  * advertises for that family's default rules when it has one.
  */
-export function servedFactionIds(
-  factions: readonly { id: string; isDefault?: boolean; edition?: { status: string } | null }[],
-): ServedFactionId {
+export function servedFactionIds(factions: readonly IndexedFaction[]): ServedFactionId {
   const byFamily = new Map(factions.filter((faction) => faction.isDefault).map((faction) => [editionFamilyId(faction.id), faction.id]))
-  const kept = new Set(
-    factions.filter((faction) => !faction.isDefault && faction.edition && faction.edition.status !== 'retired').map(({ id }) => id),
-  )
+  const kept = new Set(previewFactionIds(factions))
   return (stored) => {
     if (kept.has(stored)) return stored
     const family = favouriteFactionFamily(stored)
@@ -73,9 +85,10 @@ function currentSide(side: SimulatorSide, served: ServedFactionId): SimulatorSid
 
 /**
  * A stored pairing (`simulatorPairing`) on its sides' faction families, as `currentMatchup` reads a datasheet side, so
- * a pairing a player forgets matches every row saved for it under any rules version's IDs. A roster's side is kept.
+ * a pairing a player forgets matches every row saved for it under any rules version's IDs. A roster's side is kept, and
+ * so is a side on a preview (`previews`), which players are served as saved.
  */
-export function pairingFamily(pairing: string) {
+export function pairingFamily(pairing: string, previews: readonly string[] = []) {
   let parsed: [boolean, string[][]]
   try {
     parsed = JSON.parse(pairing) as [boolean, string[][]]
@@ -88,7 +101,7 @@ export function pairingFamily(pairing: string) {
     swapped,
     sides.map((side) => {
       const [catalogueId, entryId, ...roster] = side
-      if (roster.length || !catalogueId || !entryId) return side
+      if (roster.length || !catalogueId || !entryId || previews.includes(catalogueId)) return side
       const read = currentFactionIds({ catalogueId, detachmentIds: [], picks: [{ entryId }] })
       return [read.catalogueId, read.picks[0]!.entryId]
     }),
