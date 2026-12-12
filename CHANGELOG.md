@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.25 (2026-12-12)
+
+### Patch Changes
+
+- caa4340: [rosters] A unit whose models swap a shared weapon for one that can't be matched yet no longer shows the weapon they gave up for each of them.
+
 ## 0.324.24 (2026-12-12)
 
 ### Patch Changes
