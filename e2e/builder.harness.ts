@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { seededRoster, signUp, waitForRosterSave, type Army } from './account'
+import { fitsBesideBleed, seededRoster, signUp, waitForRosterSave, type Army } from './account'
 import { screenshot } from './screenshots'
 
 /** The narrowest window that opens a unit beside the roster rather than over it: `roster-split` in styles.css. */
@@ -20,9 +20,9 @@ export async function shot(element: Locator, name: string) {
   }).toPass({ timeout: 10_000 })
 }
 
+/** The one element the locator matches fits its own width, beyond a `phone-bleed` list's run to the screen's edge. */
 export async function expectNoHorizontalOverflow(element: Locator) {
-  const width = await element.evaluate((node) => ({ client: node.clientWidth, scroll: node.scrollWidth }))
-  expect(width.scroll).toBe(width.client)
+  expect(await element.evaluate(fitsBesideBleed)).toBe(true)
 }
 
 export async function expectInsideHorizontalBounds(container: Locator, elements: Locator) {

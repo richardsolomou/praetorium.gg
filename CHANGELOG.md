@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.42 (2026-12-12)
+
+### Patch Changes
+
+- 1e04d54: [app] On a phone, ruled lists across the app, from the home page and roster library to groups, events, profiles and the reference pages, run to the screen's edges like the header above them.
+
 ## 0.324.41 (2026-12-12)
 
 ### Patch Changes

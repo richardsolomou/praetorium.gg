@@ -36,7 +36,7 @@ export function DocsSearchResults({ query }: { query: string }) {
     <section aria-label="Search results">
       <p className="rubric">{countLabel(results.length, 'result')}</p>
       {results.length ? (
-        <ul className="mt-3 divide-y divide-edge border-y border-edge">
+        <ul className="phone-bleed mt-3 divide-y divide-edge border-y border-edge">
           {results.map((entry) => {
             const Icon = entry.hash ? TriangleAlert : AREAS[entry.doc.section].icon
             return (
@@ -45,7 +45,7 @@ export function DocsSearchResults({ query }: { query: string }) {
                   to="/docs/$docId"
                   params={{ docId: entry.doc.slug }}
                   hash={entry.hash}
-                  className="group flex items-start gap-3 px-1 py-3 transition-colors hover:bg-raised"
+                  className="group flex items-start gap-3 bleed-px-1 py-3 transition-colors hover:bg-raised"
                 >
                   <Icon className={cn('mt-0.5 size-4 shrink-0', entry.hash ? 'text-discarded' : 'text-dim')} aria-hidden />
                   <span className="min-w-0 flex-1">
@@ -69,7 +69,7 @@ export function DocsSearchResults({ query }: { query: string }) {
 /** Every area's list of fixes, for a reader who arrives with a problem rather than a task. */
 export function TroubleshootingLinks() {
   return (
-    <ul aria-label="Troubleshooting" className="grid border-t border-edge sm:grid-cols-2 sm:gap-x-6">
+    <ul aria-label="Troubleshooting" className="phone-bleed grid border-t border-edge sm:grid-cols-2 sm:gap-x-6">
       {PRODUCT_DOCS.filter(troubleshooting).map((doc) => {
         const Icon = AREAS[doc.section].icon
         return (
@@ -77,7 +77,7 @@ export function TroubleshootingLinks() {
             <Link
               to="/docs/$docId"
               params={{ docId: doc.slug }}
-              className="group flex h-full items-center gap-3 px-1 py-3 transition-colors hover:bg-raised"
+              className="group flex h-full items-center gap-3 bleed-px-1 py-3 transition-colors hover:bg-raised"
             >
               <Icon className="size-4 shrink-0 text-dim" aria-hidden />
               <span className="min-w-0 flex-1">

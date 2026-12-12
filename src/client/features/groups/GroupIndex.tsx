@@ -67,14 +67,14 @@ function GroupShelf({ title, groups }: { title: string; groups: readonly GroupSu
   return (
     <section>
       <SectionHeading title={title} count={groups.length} />
-      <div className={SEALED_EVENT_ROWS}>
+      <div className={`phone-bleed ${SEALED_EVENT_ROWS}`}>
         {groups.map((group) => {
           return (
             <article key={group.id} data-group={group.token} className={SEALED_EVENT_CARD}>
               <Link
                 to="/groups/$token"
                 params={{ token: group.token }}
-                className="group flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1.5 px-2 py-3"
+                className="group flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1.5 bleed-px-2 py-3"
               >
                 <div className="min-w-0 flex-[1_1_18rem]">
                   <h3 className="truncate text-lg leading-tight group-hover:underline">{group.name}</h3>

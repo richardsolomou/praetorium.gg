@@ -20,7 +20,7 @@ export function CollectionCard({
   description?: ReactNode
 }) {
   return (
-    <li {...props} className={cn('@container/card flex flex-col gap-2.5 border-b border-edge px-1 py-3', className)}>
+    <li {...props} className={cn('@container/card flex flex-col gap-2.5 border-b border-edge bleed-px-1 py-3', className)}>
       <div className="flex flex-wrap items-center gap-2">
         {photo ??
           (sheet?.presentation ? (

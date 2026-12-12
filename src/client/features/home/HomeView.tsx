@@ -163,7 +163,9 @@ export function HomeView({
                 {played.length ? (
                   <section data-battle-shelf="Recent results">
                     <SectionHeading title="Recent results" />
-                    <BattleLines battles={played} viewerId={me.id} full />
+                    <div className="phone-bleed">
+                      <BattleLines battles={played} viewerId={me.id} full />
+                    </div>
                     <AllMyBattles />
                   </section>
                 ) : null}
@@ -244,7 +246,8 @@ function Welcome({ name, returning, newBattle, stats }: { name: string; returnin
   const greeting = returning ? 'Welcome back' : 'Welcome'
   return (
     <section className="masthead-bleed relative overflow-hidden border-b border-edge bg-masthead">
-      <div className="relative mx-auto max-w-6xl px-5 py-6 sm:px-6 sm:py-8">
+      {/* On a phone the record runs edge to edge, so it sits on the band's bottom rule rather than drawing a second one above it. */}
+      <div className={`relative mx-auto max-w-6xl px-5 py-6 sm:px-6 sm:py-8 ${stats ? 'max-sm:pb-0' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
           {/* Each half stays whole, so a narrow screen breaks after the comma rather than inside the greeting. */}
           <h1 className="text-2xl leading-tight sm:text-3xl sm:leading-none">
