@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useMemo, useState } from 'react'
 import {
   armyReminder,
+  armyReminderKey,
   fieldedReminders,
   reminderKey,
   reminderTimingCountsByUnit,
@@ -81,8 +82,13 @@ export function useReminderEditor({
         void abilityAlerts
           .save(
             reminder,
-            // Each other alert takes the new timings under its own key, ability and words.
-            ...editing.alsoSaved.map(({ key, ability, description }) => ({ ...reminder, key, ability, description })),
+            // Each other alert keeps its own key, ability and words and takes the new timings, and the destroyed-unit
+            // choice where both are unit alerts, as an army rule's copy, as Dark Pacts beside its granted chip, has none.
+            ...editing.alsoSaved.map((other) => ({
+              ...other,
+              timings: reminder.timings,
+              ...(armyReminderKey(other.key) || armyReminderKey(reminder.key) ? {} : { whileDestroyed: reminder.whileDestroyed }),
+            })),
           )
           .then(
             () => setEditing(null),
