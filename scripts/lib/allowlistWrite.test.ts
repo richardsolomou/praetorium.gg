@@ -83,6 +83,14 @@ describe('an allowlisted freeze', () => {
     expect([errors.length, conflicts.length]).toEqual([0, 1])
   })
 
+  // VS Data may field a unit otherwise than BSData under a held base, as Talonstrike Kill Team after a Deathwatch errata.
+  it('keeps a held base the run derives unmatched, and reports one derived otherwise as a conflict', () => {
+    const run = (base: unknown) => allowlisted(frozen, { [dominion]: { ...frozen[dominion], base } }, [])
+    const unmatched = run('unmatched')
+    expect([unmatched.conflicts, unmatched.kept.length, 'base' in unmatched.units[dominion]!]).toEqual([[], 1, false])
+    expect(run(baseValue).conflicts).toHaveLength(1)
+  })
+
   it('requires every fill to pin a value', () => {
     const unpinned = { format: 'praetorium.legacy-options-allowlist.v1', fills: [{ entry: dominion, key: 'base' }] }
     expect(allowlistSchema.safeParse(unpinned).success).toBe(false)
