@@ -581,13 +581,21 @@ export function RosterLibraryPage({
         {row(head, 'base')}
         {/*
          * Its variants sit under the base as a leader sits under its squad in the editor, the line dropping from the middle
-         * of the base's faction mark: the row's and link's padding and half the mark, less half the line.
+         * of the base's faction mark: the row's and link's padding and half the mark, less half the line, and whatever a
+         * `phone-bleed` widens the base's padding by.
          */}
-        <div className={cn(NESTED_ROWS, 'pb-1 ml-[calc(1.375rem-0.5px)] sm:ml-[calc(1.625rem-0.5px)]')}>
+        <div
+          className={cn(
+            NESTED_ROWS,
+            'pb-1 ml-[calc(1.375rem-0.5px+max(0px,var(--bleed,0px)-var(--spacing)*2))] sm:ml-[calc(1.625rem-0.5px)]',
+          )}
+        >
           {numbered.map((variant) => row(variant, 'variant'))}
         </div>
         {detachingFrom === head.roster.id ? (
-          <p className="border-t border-edge px-3 py-2 text-xs text-dim">Drop it anywhere outside this card to make it its own roster.</p>
+          <p className="border-t border-edge bleed-px-3 py-2 text-xs text-dim">
+            Drop it anywhere outside this card to make it its own roster.
+          </p>
         ) : null}
       </div>
     ) : (
@@ -768,7 +776,7 @@ export function RosterLibraryPage({
                   }
                 />
               ) : libraryPending ? (
-                <div className="card-stack">
+                <div className="phone-bleed card-stack">
                   <output className="sr-only">Loading your rosters…</output>
                   <RosterLibrarySkeleton rows={unfiltered ? rows : DEFAULT_ROSTER_ROWS} />
                 </div>
@@ -791,7 +799,7 @@ export function RosterLibraryPage({
                             </CollapsibleTrigger>
                           </h3>
                           <CollapsibleContent>
-                            <rosterMenus.List render={<div className="card-stack" />}>
+                            <rosterMenus.List render={<div className="phone-bleed card-stack" />}>
                               {groups.filter((card) => runOf.get(card.head.roster) === group.key).map(renderCard)}
                             </rosterMenus.List>
                           </CollapsibleContent>
@@ -799,7 +807,7 @@ export function RosterLibraryPage({
                       ))}
                     </div>
                   ) : (
-                    <rosterMenus.List render={<div className="card-stack" />}>{groups.map(renderCard)}</rosterMenus.List>
+                    <rosterMenus.List render={<div className="phone-bleed card-stack" />}>{groups.map(renderCard)}</rosterMenus.List>
                   )}
                   {pricingFailed ? (
                     <Button
@@ -856,7 +864,7 @@ export function RosterLibraryPage({
             <h2 className="rubric flex items-baseline gap-3 pb-1">
               Lent to you <span className="readout font-sans text-sm font-semibold text-faint">{lent.length}</span>
             </h2>
-            <div className="mt-2">
+            <div className="mt-2 phone-bleed">
               <LentRosterList rosters={lent} />
             </div>
           </section>
@@ -869,7 +877,7 @@ export function RosterLibraryPage({
               <span className="readout font-sans text-sm font-semibold text-faint">{archived.length}</span>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <rosterMenus.List render={<div className="mt-2 card-stack" />}>{archivedGroups.map(renderCard)}</rosterMenus.List>
+              <rosterMenus.List render={<div className="mt-2 phone-bleed card-stack" />}>{archivedGroups.map(renderCard)}</rosterMenus.List>
             </CollapsibleContent>
           </Collapsible>
         ) : null}
@@ -1018,7 +1026,7 @@ function MoreRosters({ loading, onLoad }: { loading: boolean; onLoad: () => void
   useLoadNear(rows, loading, onLoad)
   return (
     // Rows of the same stack as the cards above: pulled up past the section's gap so they meet the last card's rule.
-    <div ref={setRows} aria-busy={loading} className="-mt-[calc(0.75rem+1px)] card-stack">
+    <div ref={setRows} aria-busy={loading} className="-mt-[calc(0.75rem+1px)] phone-bleed card-stack">
       <output className="sr-only">{loading ? 'Loading more rosters…' : 'More rosters to show'}</output>
       <RosterLibrarySkeleton rows={3} />
     </div>
@@ -1030,7 +1038,7 @@ function RosterLibrarySkeleton({ rows }: { rows: number }) {
   return Array.from({ length: rows }, (_, index) => (
     <div
       key={index}
-      className={`flex min-h-[5.25rem] items-center gap-3 px-2 py-3 ${ROSTER_CARD_STILL}`}
+      className={`flex min-h-[5.25rem] items-center gap-3 bleed-px-2 py-3 ${ROSTER_CARD_STILL}`}
       style={rosterCardStyle()}
       aria-hidden
     >

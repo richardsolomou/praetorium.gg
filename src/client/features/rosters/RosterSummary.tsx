@@ -57,7 +57,12 @@ export function rosterCardStyle(faction?: { slug: string; displayName: string })
     ].join(', '),
   }
 }
-export const ROSTER_ROW = `relative overflow-hidden px-1 py-1.5 ${ROSTER_CARD}`
+/**
+ * A roster card's inline padding: `px-1`, widened inside a `phone-bleed` by what its link's own `p-1` leaves of the
+ * gutter, so the summary's text lines up with the section's heading. `--card-px` names it for a control placed on the card.
+ */
+export const ROSTER_CARD_PX = 'px-(--card-px) [--card-px:max(--spacing(1),calc(var(--bleed,0px)-var(--spacing)))]'
+export const ROSTER_ROW = `relative overflow-hidden ${ROSTER_CARD_PX} py-1.5 ${ROSTER_CARD}`
 export const ROSTER_ROW_LINK = 'flex min-w-0 p-1'
 /** Starts where the summary's lines do: at the faction mark's edge on a phone, under the name beyond. */
 export const ROSTER_ROW_FOOT = 'flex flex-wrap items-center gap-x-3 gap-y-1 pr-1 pb-1 pl-1 text-xs text-dim sm:pl-13'

@@ -73,13 +73,14 @@ function PastLeagues({ group }: { group: Group }) {
   const moment = useMoment()
   if (!leagues?.length) return null
   return (
-    <details data-past-leagues className="group/past mt-6 border-y border-edge">
+    <details data-past-leagues className="group/past mt-6 phone-bleed border-y border-edge">
       <summary className={FOLD}>
         <DisclosureChevron />
         <span className="rubric">Past leagues</span>
         <span className="readout text-sm text-faint">{leagues.length}</span>
       </summary>
-      <ul className="space-y-1 pb-2">
+      {/* Inside a `phone-bleed` the entries and their tables keep to the gutter, as the page's other content does. */}
+      <ul className="space-y-1 px-(--bleed) pb-2">
         {leagues.map((past) => (
           <li key={past.id}>
             <Button
@@ -143,7 +144,7 @@ function LeagueTable({
 }
 
 /** A folded section's heading row, opened with the same chevron as every other disclosure. */
-const FOLD = 'flex min-h-12 cursor-pointer items-center gap-2 px-2 py-2 hover:bg-raised'
+const FOLD = 'flex min-h-12 cursor-pointer items-center gap-2 bleed-px-2 py-2 hover:bg-raised'
 
 function NoLeague({ group }: { group: Group }) {
   const [starting, setStarting] = useState(false)
@@ -380,7 +381,7 @@ function LeagueComplete({ group, league }: { group: Group; league: League }) {
   const members = new Set(group.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
   const staying = league.players.filter((player) => !player.withdrawn && members.has(player.userId))
   return (
-    <div data-league-complete className="flex flex-wrap items-center gap-x-4 gap-y-3 border-y border-edge px-2 py-4">
+    <div data-league-complete className="phone-bleed flex flex-wrap items-center gap-x-4 gap-y-3 border-y border-edge bleed-px-2 py-4">
       <Trophy aria-hidden className="size-6 shrink-0 text-parchment" />
       <div className="min-w-0 flex-1 basis-56">
         <h2 className="text-2xl leading-tight break-words">{leagueOutcome(league)}</h2>
@@ -446,7 +447,7 @@ function Rounds({ group, league, viewerId, now }: { group: Group; league: League
   return (
     <div className="mt-4 space-y-3">
       {play.error ? <Problem error={play.error} /> : null}
-      <div className="border-t border-edge">
+      <div className="phone-bleed border-t border-edge">
         {rounds.map((round) => {
           const deadline = league.deadlines[round - 1] ?? null
           const live = gate(round) === 'current'
@@ -528,7 +529,7 @@ function FixtureRow({
   return (
     <li
       data-fixture={fixture.table}
-      className={`flex min-h-13 min-w-0 flex-wrap items-center gap-x-2 gap-y-2 px-2 py-2 sm:gap-x-3 sm:px-3 ${own ? 'bg-parchment/5' : ''} ${status === 'void' ? 'text-faint' : ''}`}
+      className={`flex min-h-13 min-w-0 flex-wrap items-center gap-x-2 gap-y-2 bleed-px-2 py-2 sm:gap-x-3 sm:px-3 ${own ? 'bg-parchment/5' : ''} ${status === 'void' ? 'text-faint' : ''}`}
     >
       <span
         className={`min-w-0 flex-[1_1_8rem] text-[0.9375rem] font-semibold break-words ${status === 'void' ? 'line-through decoration-discarded' : ''}`}
