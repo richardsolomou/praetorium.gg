@@ -1,5 +1,24 @@
 # praetorium
 
+## 0.324.28 (2026-12-12)
+
+### Patch Changes
+
+- d71fe15: [simulator] Changing a model count in the simulator's weapon editor keeps each weapon's odds in place while they update, so the rows no longer jump.
+
+## 0.324.27 (2026-12-12)
+
+### Patch Changes
+
+- d4b1892: [rosters] A datasheet now prints a weapon on a line for each kind of model that carries it, where two kinds carry the same number, instead of showing only one of them.
+
+## 0.324.26 (2026-12-12)
+
+### Patch Changes
+
+- a0144eb: [battles] When part of an attached unit is marked standing again and another part is destroyed, what is left keeps the in-battle pick the unit showed instead of going back to an older one.
+  [battles] A pick made for part of an attached unit in one battle no longer shows on that unit in a later battle of the same list.
+
 ## 0.324.25 (2026-12-12)
 
 ### Patch Changes

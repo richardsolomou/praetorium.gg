@@ -42,7 +42,7 @@ import { vsTakesSpread, vsTakesSteps } from './usePicks'
 import { ChoiceCard } from './ChoiceCard'
 import { drawsCounted } from './loadoutChoices'
 import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
-import { BattleChoices, useBattleChoices } from './BattleChoices'
+import { BattleChoices, type ChoiceBattle, useBattleChoices } from './BattleChoices'
 import { detachmentRuleOwners } from './useDetachmentRules'
 import type { ReminderControls } from '../ReminderButton'
 import { Problem } from '../../../components/Problem'
@@ -56,8 +56,8 @@ type Props = {
   loading?: boolean
   detachmentIds: readonly string[]
   picks: readonly RosterPick[]
-  /** The list as fielded, where it differs from `picks`, as a battle's does once a unit falls: in-battle choices read both. */
-  choicePicks?: readonly RosterPick[]
+  /** The battle the list is fielded in, whose losses order the in-battle choices of an attached unit they cut apart. */
+  choiceBattle?: ChoiceBattle
   pickIndex: number | null
   onChoose: (key: string, optionId: string) => void
   onSpread: (key: string, update: SpreadUpdate) => void
@@ -108,7 +108,7 @@ export function Loadout({
   loading = false,
   detachmentIds,
   picks,
-  choicePicks,
+  choiceBattle,
   pickIndex,
   onChoose,
   onSpread,
@@ -187,7 +187,7 @@ export function Loadout({
     entryId: unit?.entryId,
     detachmentIds: detachments,
     picks: settledPicks,
-    choicePicks: choicePicks ?? settledPicks,
+    battle: choiceBattle,
     pickIndex,
     fielded,
   })
