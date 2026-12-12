@@ -10,7 +10,7 @@ Use a weapon's switch under **Shooting** or **Melee** to leave it out of that ph
 
 The wand button next to the attacker's points (**Optimize**) searches the whole attached unit's legal wargear for the best chance to destroy the defender. Model counts stay fixed.
 
-It ranks shooting followed by melee. The arrow beside it offers **Optimize for ranged** and **Optimize for melee**.
+It ranks shooting followed by melee, counting a once-per-battle ability that lasts one phase only in the phase picked under **Rules & buffs**. The arrow beside it offers **Optimize for ranged** and **Optimize for melee**.
 
 When two loadouts do equally well, it takes free optional wargear that replaces nothing, such as an icon or an extra weapon, rather than leave it off. Otherwise it keeps your wargear as it was: a tie never drops wargear you chose or spends points.
 

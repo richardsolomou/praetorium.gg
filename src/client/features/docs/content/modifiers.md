@@ -8,6 +8,8 @@ Always-on effects that only change a profile sit under **Stats applied**. Anythi
 
 A rule marked **Check range** is an aura, so confirm the distance yourself.
 
+A once-per-battle ability that lasts one phase and affects both, like Lion El'Jonson's **The Emperor's Shield**, has a choice of **Used in the fight** or **Used in shooting** in place of a switch. One that affects a single phase keeps its switch. **Shooting** and **Melee** each count it either way, as if that phase happened alone. **Combined** counts its once-per-battle part only in the phase you picked, and the rest of the ability in both.
+
 A rule whose options you pick several of, like **Blessings of Khorne**, has a switch for each option, so you can turn on any of them together, including more than the rule usually allows when another rule grants extra.
 
 **Crushing Impact** appears under **Stratagems** for a **MONSTER** or **VEHICLE** that's attacking. Switched on, it rolls one D6 per point of the unit's highest Toughness before the fight, and each 5+ is a mortal wound on the target, up to 6. The mortal wounds your own unit takes on each 1 aren't shown.
