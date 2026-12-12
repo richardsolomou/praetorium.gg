@@ -1,8 +1,6 @@
 import { baselineShortfall } from './lib/baselines'
-import { nameOf } from '../src/core/catalogue'
-import { isNonMatchedPlayName } from '../src/core/name'
 import { isReferenceDatasheet } from '../src/shared/catalogueIndex'
-import { isMatchedPlayDatasheet } from '../src/shared/catalogueUnit'
+import { isOfferedDatasheetIn } from '../src/shared/catalogueUnit'
 import { datacardJoinReport } from '../src/shared/datasheetJoin'
 import { hasDetachmentSemantics } from '../src/shared/rules'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
@@ -14,9 +12,7 @@ const { catalogue: loaded, rules } = loadSnapshotWithRules(catalogueDataDirector
 const report = datacardJoinReport(loaded, (catalogueId, entryId) => {
   const entry = loaded.index.definitions.get(entryId)
   return Boolean(
-    entry &&
-    (isMatchedPlayDatasheet(loaded.index, entry) || isNonMatchedPlayName(nameOf(entry, loaded.index.definitions))) &&
-    isReferenceDatasheet(loaded, catalogueId, entryId),
+    entry && isOfferedDatasheetIn(loaded, catalogueId, entryId, entry, true) && isReferenceDatasheet(loaded, catalogueId, entryId),
   )
 })
 console.log(`catalogue datasheets without a card in their faction's file: ${report.catalogueOnly.length}`)

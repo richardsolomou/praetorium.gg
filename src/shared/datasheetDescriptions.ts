@@ -239,7 +239,7 @@ function enhancementsTaken(loaded: LoadedCatalogue, catalogueId: string, sheet: 
   const unit = unitId ? definitions?.get('unit', unitId) : undefined
   const card = cardEligibility(sheet)
   if (!definitions || !unit) return card
-  const alsoCard = isNonMatchedPlayIn(loaded, catalogueId, sheet.id, sheet.name) || Boolean(loaded.edition && !loaded.edition.default)
+  const alsoCard = isNonMatchedPlayIn(loaded, catalogueId, sheet.id) || Boolean(loaded.edition && !loaded.edition.default)
   const faction = loaded.vsRoster?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? unit.data.faction
   const carried = [
     ...definitions.modelsOf(unit.id).flatMap((model) => Object.keys(model.data.wargear)),
