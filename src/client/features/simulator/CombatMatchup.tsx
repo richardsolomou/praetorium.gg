@@ -269,21 +269,29 @@ export function CombatMatchup({
   )
   return (
     <>
-      <div className="@container min-w-0 space-y-3" aria-label="Combat matchup">
-        <div className="grid border-t border-edge @xl:grid-cols-2 @xl:gap-x-6">
+      {/*
+       * On the page, each section's rule runs to a phone's edges and its controls stay on the gutter. A dialog names no
+       * gutter, so there the rules keep to its padding.
+       */}
+      <div className={`@container min-w-0 space-y-3 ${inDialog ? '[--gutter:0px]' : ''}`} aria-label="Combat matchup">
+        <div className="phone-bleed grid border-t border-edge bleed-px-0 @xl:grid-cols-2 @xl:gap-x-6">
           <section data-onboarding="simulator-attacker" aria-label="Attacker" className="min-w-0">
             <LoadoutOddsContext.Provider value={loadoutOdds}>
               <LoadoutOptimizationContext.Provider value={optimizationContext}>{attackerControl}</LoadoutOptimizationContext.Provider>
             </LoadoutOddsContext.Provider>
             <CombatDefences unit={attacker} />
           </section>
-          <section data-onboarding="simulator-defender" aria-label="Defender" className="min-w-0 border-t border-edge @xl:border-t-0">
+          <section
+            data-onboarding="simulator-defender"
+            aria-label="Defender"
+            className="phone-bleed min-w-0 border-t border-edge bleed-px-0 @xl:border-t-0"
+          >
             {defenderControl}
             <CombatDefences unit={defender} feelNoPain={feelNoPain} configured={configuredDefences} onAllocateEarlier={allocateEarlier} />
           </section>
         </div>
 
-        <div className="border-t border-edge pt-4">
+        <div className="phone-bleed border-t border-edge bleed-px-0 pt-4">
           {!pending && !failed && (invalidatedPreferences || invalidatedChoice) ? (
             <output className="mb-3 block text-xs text-dim">
               Some previous weapon choices no longer apply to this equipment. Current profiles are used.
@@ -322,7 +330,7 @@ export function CombatMatchup({
           </div>
           <details
             data-combat-buffs
-            className="group/buffs mt-3 border-t border-edge"
+            className="group/buffs phone-bleed mt-3 border-t border-edge bleed-px-0"
             open={buffsOpen ?? startOpen}
             onToggle={(event) => event.currentTarget.open !== (buffsOpen ?? startOpen) && setBuffsOpen(event.currentTarget.open)}
           >
@@ -335,7 +343,7 @@ export function CombatMatchup({
               {defenderBuffs}
             </div>
           </details>
-          <section aria-label="Modifiers" className="border-t border-edge">
+          <section aria-label="Modifiers" className="phone-bleed border-t border-edge bleed-px-0">
             <ManualModifiers
               matchup={matchup}
               adjustments={adjustments}

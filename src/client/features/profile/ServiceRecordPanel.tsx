@@ -70,7 +70,8 @@ export function ServiceRecordPanel({
 }) {
   return (
     <section data-service-record>
-      <div className="flex items-baseline justify-between gap-3 border-b border-edge pb-2">
+      {/* On a phone the results' rule, run to the screen's edges just below, underlines the heading in place of its own. */}
+      <div className={`flex items-baseline justify-between gap-3 border-b border-edge pb-2 ${record.battles ? 'max-sm:border-b-0' : ''}`}>
         <h2 className="rubric">Service record</h2>
         <RecordFilters facets={facets} filter={filter} onFilter={onFilter} />
       </div>

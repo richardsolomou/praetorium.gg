@@ -113,7 +113,11 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
         ))}
         {ruleGroups.map(([title, group]) =>
           group.length ? (
-            <section key={title} aria-label={`${side} ${title.toLowerCase()}`} className="space-y-2 border-t border-edge pt-3">
+            <section
+              key={title}
+              aria-label={`${side} ${title.toLowerCase()}`}
+              className="phone-bleed space-y-2 border-t border-edge bleed-px-0 pt-3"
+            >
               <h4 className="eyebrow text-faint">{title}</h4>
               {group.map(({ rule, picks, choices }) => {
                 const selected = combatant.ruleSelections[rule.id] ?? combatRuleDefault(rule)
