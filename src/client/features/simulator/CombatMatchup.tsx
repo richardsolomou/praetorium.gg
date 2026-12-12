@@ -185,7 +185,8 @@ export function CombatMatchup({
     space: loadoutSpace,
     scoring: loadoutScoring,
     expected: scenarios,
-    pending,
+    // A failed load is not pending: the odds clear rather than wait greyed out for prices that never arrive.
+    pending: pending && !failed,
   })
   const optimizationKey = useMemo(
     () =>
