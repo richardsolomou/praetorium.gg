@@ -280,12 +280,12 @@ it('reports a battle an agent’s command finished, with its battle and why', as
     finished: 'completed',
   })
   await battleAction({ kind: 'advance' })
-  expect(capture).toHaveBeenLastCalledWith('player-1', 'battle_finished', {
-    battle_id: 'battle-id',
-    reason: 'completed',
-    delivery: 'direct',
-    via: 'agent',
-  })
+  // The battle's own properties come from its screen, which battle telemetry covers; this checks what the agent adds.
+  expect(capture).toHaveBeenLastCalledWith(
+    'player-1',
+    'battle_finished',
+    expect.objectContaining({ battle_id: 'battle-id', reason: 'completed', delivery: 'direct', via: 'agent' }),
+  )
 })
 
 it('changes only the battle settings an agent names', async () => {
