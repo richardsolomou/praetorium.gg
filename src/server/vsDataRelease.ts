@@ -1,7 +1,13 @@
 import { summaryBlocks } from '../core/summaryMarkdown'
 import { type VsDataConstruction, vsDataConstructionSchema } from '../core/vsDataConstruction'
 import { abilityKey } from '../shared/vsDataAbilities'
-import { EFFECT_BLOCKS, type VsDataEffectsFile, vsDataEffectBlocksSchema, vsDataEffectsPath } from '../shared/vsDataEffects'
+import {
+  EFFECT_BLOCKS,
+  triggeredBattleShockBlock,
+  type VsDataEffectsFile,
+  vsDataEffectBlocksSchema,
+  vsDataEffectsPath,
+} from '../shared/vsDataEffects'
 import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -654,6 +660,8 @@ function detailConditionsOf(detail: unknown) {
       : {}),
   }
 }
+/** A Stratagem's facts whose When VS Data types, its `after` too where it has one, as one an untriggered Battle-shock entry may take. */
+const typedWhenSchema = z.object({ when: z.object({ at: z.string().min(1), after: z.string().min(1).optional() }) })
 function effectsOf(released: readonly unknown[], update: string, identity: readonly z.infer<typeof identitySchema>['entries'][number][]) {
   const names = new Map(identity.flatMap((entry) => (entry.name ? [[vsDataKey(entry), entry.name] as const] : [])))
   const effects: VsDataEffectsFile['effects'] = {}
@@ -677,12 +685,16 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
+    // A Battle-shock entry may leave out its trigger only on a Stratagem whose When VS Data types, as it takes that When.
+    const typedWhen = typedWhenSchema.safeParse(facts.data.fields.stratagem).success
     // A block Praetorium cannot read, as one holding a field it does not know, is held back as VS Data holds back its own.
     // An attachment block giving a role it cannot read stops the release instead: holding it back would drop a host or
     // read it in the wrong role, where legality places a role only on a list of units alone.
     for (const block of EFFECT_BLOCKS) {
       if (!(block in blocks)) continue
-      const read = vsDataEffectBlocksSchema.shape[block].safeParse(blocks[block])
+      const read = (block === 'battleShock' && !typedWhen ? triggeredBattleShockBlock : vsDataEffectBlocksSchema.shape[block]).safeParse(
+        blocks[block],
+      )
       if (read.success) continue
       if (block === 'attachment' && typeof blocks[block] === 'object' && blocks[block] !== null && 'role' in blocks[block])
         throw new Error(
