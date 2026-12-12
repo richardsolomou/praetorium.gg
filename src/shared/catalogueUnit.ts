@@ -44,10 +44,13 @@ export const isNonMatchedPlayIn = (loaded: Loaded, catalogueId: string, entryId:
  */
 export const isOfferedDatasheetIn = (loaded: Loaded, catalogueId: string, entryId: string, entry: Definition, nonMatchedPlay: boolean) => {
   const marked = isNonMatchedPlayIn(loaded, catalogueId, entryId)
-  const placed = loaded.vs
-    ? Boolean(vsUnitRecordOf(loaded, catalogueId, entryId))
-    : marked || loaded.index.alliedDatasheets.get(catalogueId)?.get(entryId)?.name !== 'Unaligned Forces'
+  const placed = loaded.vs ? Boolean(vsUnitRecordOf(loaded, catalogueId, entryId)) : marked || !isUnalignedForces(loaded.index, entry)
   return placed && isOfferedDatasheet(loaded.index, entry, nonMatchedPlay, marked)
+}
+
+const isUnalignedForces = (index: CatalogueIndex, entry: Definition) => {
+  const owner = index.catalogueOf.get(targetOf(entry, index.definitions).id)
+  return Boolean(owner && index.catalogues.get(owner)?.name === 'Unaligned Forces')
 }
 
 export const isMatchedPlayDatasheet = (loaded: Loaded, catalogueId: string, entryId: string, entry: Definition) =>
