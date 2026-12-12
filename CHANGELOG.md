@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.22 (2026-12-12)
+
+### Patch Changes
+
+- d08ac01: [rosters] A Kinhost Commander, Living Ancestor or Steeljack Elder imported with the Autoch-pattern bolter as its pistol now builds from the current datasheet, and that pistol shows in the combat simulator.
+
 ## 0.324.21 (2026-12-12)
 
 ### Patch Changes
