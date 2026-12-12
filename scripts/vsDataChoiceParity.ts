@@ -1043,6 +1043,34 @@ const RULED: {
     detail: /^BSData withholds it, VS Data offers it$/,
     why: 'a CHARACTER may be the Warlord, and the v1.7 errata make the Acastus Knights CHARACTERs',
   },
+  {
+    check: 'keywords',
+    units: new Set(['astra-militarum.commissar-graves', 'astra-militarum.commissar-yarrick']),
+    detail: (detail) => onlyKeywordsAdded(detail, ['commissar']),
+    why: 'the v1.7 Astra Militarum errata add COMMISSAR to Commissar Graves and Commissar Yarrick, which VS Data prints',
+  },
+  {
+    check: 'keywords',
+    units: new Set(['space-marines.kaius-konorius']),
+    detail: (detail) => onlyKeywordsAdded(detail, ['imperium']),
+    why: 'the v1.7 Space Marines errata add IMPERIUM to Kaius Konorius, which VS Data prints',
+  },
+  {
+    check: 'wargear counts',
+    units: new Set(['deathwatch.talonstrike-kill-team']),
+    detail: /^plasma-exterminators: BSData up to 4, VS Data up to 5 at 10$/,
+    why: 'the v1.7 Deathwatch errata field 5 Heavy Intercessors with Jump Packs, 4 Intercessors and a Sergeant, as VS Data does, and each Heavy Intercessor may take plasma exterminators; BSData still fields 4 Heavy Intercessors',
+  },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'deathwatch.talonstrike-kill-team': [
+        'BSData ranged 8.05, melee 5.32, VS Data ranged 8.87, melee 4.99 against Intercessors',
+        'BSData ranged 2.67, melee 1.11, VS Data ranged 3.24, melee 1.02 against a Land Raider',
+      ],
+    }),
+    why: 'the v1.7 composition fields a fifth Heavy Intercessor, with assault bolters and ceramite fists, in place of an Intercessor, so the default unit’s damage differs from BSData’s',
+  },
 ]
 /**
  * Datasheets whose VS Data first fielding is another build than the catalogue's default, by VS Data unit ID, with the VS
@@ -1872,8 +1900,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     })
     // A catalogue option that is one of the unit's allegiances, as a Mark of Chaos is, gives its keywords through VS Data's
     // allegiance, not its wargear. One that changes BSData's keywords otherwise agrees where every VS Data choice standing
-    // for it (those the options map files it under, else those of its name) changes VS Data's alike, as a Spotter in place
-    // of a Flare launcher takes Smoke from both.
+    // for it (those the options map files it under, else those of its name or holding wargear of its name) changes VS
+    // Data's alike, as a Spotter in place of a Flare launcher takes Smoke from both.
     const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
     const vsChoices = vsUnitOptions(definitions, first).flatMap((option) =>
       option.choices.map((choice) => ({ option: option.id, choice: choice.id })),
@@ -1884,7 +1912,12 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       const filed = vsChoices.filter(({ option: vsOption, choice }) =>
         shell?.[vsOption]?.[choice]?.some(([placeKey, placeOption]) => placeKey === key && placeOption === optionId),
       )
-      const named = vsChoices.filter(({ choice }) => same(definitions.get('wargear', choice)?.name ?? '') === same(option))
+      // As an Inquisitor's Psychic gifts and Psychic shock wave holds Psychic gifts.
+      const named = vsChoices.filter(({ choice }) =>
+        [choice, ...Object.keys(definitions.get('wargear', choice)?.data.includes ?? {})].some(
+          (id) => same(definitions.get('wargear', id)?.name ?? '') === same(option),
+        ),
+      )
       const takes = ({ option: vsOption, choice }: (typeof vsChoices)[number]) =>
         vsKeywordsOf(vsPickOf(vsWithChoice(definitions, first, vsOption, { [choice]: 1 })), taking) === taking
       if (optionGrantsAgree(filed, named, takes)) return []
