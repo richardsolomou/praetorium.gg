@@ -239,7 +239,7 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
   })
 
   // A record stating no combat block is no word that the rule takes no part: the simulator keeps listing it as not calculated.
-  it("lists Eagle's Eye on a Shield-Captain on Dawneagle Jetbike leading Vertus Praetors, which its record reads no combat for", () => {
+  it('lists Sweeping Advance on a Shield-Captain on Dawneagle Jetbike leading Vertus Praetors, which its record reads no combat for', () => {
     const book = index.find((candidate) => candidate.name === 'Adeptus Custodes')!
     const detachment = snapshot.catalogue.detachments
       .get(book.catalogueId)!
@@ -249,14 +249,10 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     const [praetors, captain] = [entry('Vertus Praetors'), entry('Shield-Captain on Dawneagle Jetbike')]
     const picks = [
       { entryId: praetors, vs: vsFirstPickOf(snapshot.catalogue, list, praetors) },
-      {
-        entryId: captain,
-        vs: { ...vsFirstPickOf(snapshot.catalogue, list, captain)!, enhancement: 'adeptus-custodes.guardians-of-the-throne.eagles-eye' },
-        attachedTo: 0,
-      },
+      { entryId: captain, vs: vsFirstPickOf(snapshot.catalogue, list, captain), attachedTo: 0 },
     ]
     const projection = rosterCombatant(snapshot.catalogue, snapshot.rules, { ...list, picks, pickIndex: 1 })!
-    const rule = projection.rules.find((candidate) => candidate.name === 'Eagle’s Eye')
+    const rule = projection.rules.find((candidate) => candidate.name.startsWith('Sweeping Advance'))
     expect(rule && combatRuleChoices(rule).filter((choice) => choice.effects.length)).toEqual([])
   })
 
