@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.324.32 (2026-12-12)
+
+### Patch Changes
+
+- c3623b9: [rosters] A list holding a datasheet the current rules retire, such as a Tactical Squad, Devastator Squad, Suppressor Squad or Death Company Intercessors, now shows it as no longer available so you can choose another unit.
+- 8b71607: [battles] In a battle from before Praetorium saved each rule's record with it, an alert or combat label for a Detachment rule, Enhancement or a rule another unit brings may now show by its name alone.
+- c3623b9: [rosters] Pox Riders, Wolf Guard Battle Leader in Terminator Armour, Commander in Crisis Battlesuit, XV9 Hazard Battlesuits and Heavy Gun Drones are no longer offered until they can be built exactly, and a list that holds one shows it as no longer available.
+
 ## 0.324.31 (2026-12-12)
 
 ### Patch Changes
