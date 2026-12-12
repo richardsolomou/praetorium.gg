@@ -14,6 +14,7 @@ vi.mock('./referenceStore', () => ({ readPart: mocks.part }))
 vi.mock('../../shared/combatLoadouts', () => ({ combatLoadoutCandidates: mocks.candidates }))
 vi.mock('./constructionSource', async (actual) => ({
   loadConstructionData: (await actual<typeof import('./constructionSource')>()).loadConstructionData,
+  OutdatedDownload: (await actual<typeof import('./constructionSource')>()).OutdatedDownload,
   constructionSource: mocks.source,
   buildConstruction: mocks.build,
   runConstructionRead: mocks.read,
@@ -82,6 +83,14 @@ it('reports a read the rules cannot answer without giving up on the download', a
 
 it('gives up on a download whose current rules it cannot read', async () => {
   mocks.part.mockRejectedValue(new Error('offline'))
+  await prepare()
+  expect(posted.some((answer) => 'unavailable' in answer)).toBe(true)
+})
+
+it('gives up on a download from before the current rules version’s VS Data carried its construction', async () => {
+  const edition = { id: 'mfm', name: 'MFM', status: 'released', catalogueIds: ['cat'], releases: [{ at: 1, status: 'released' }] }
+  const catalogue = { ...(PARTS['/catalogue'] as object), editions: [{ base: true, version: 1, revision: 'base', edition }] }
+  mocks.part.mockImplementation(async (asset: string) => structuredClone(asset === '/catalogue' ? catalogue : PARTS[asset]))
   await prepare()
   expect(posted.some((answer) => 'unavailable' in answer)).toBe(true)
 })

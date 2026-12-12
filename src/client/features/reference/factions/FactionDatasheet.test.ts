@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Abilities, ProfileTable, Relationships, TransportReference } from './FactionDatasheet'
 import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
-import { ruleSummariesQuery, ruleUnitsQuery } from '../../../queries/references'
+import { ruleUnitsQuery } from '../../../queries/references'
 import type { VsDataInvulnerableSave, VsDataUnits } from '../../../../shared/vsData'
 
 // Summaries link to the core rules they name.
@@ -217,7 +217,6 @@ it('keeps the passenger limit beside a Transport ability card VS Data has no sum
     abilities: {},
     aliases: {},
   } satisfies VsDataUnits)
-  client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
   const abilities = [{ id: 'transport', kind: 'datasheet' as const, name: 'Transport', description: '⟦2df30069:plain:47ec78527ac7a330⟧' }]
   const shown = renderToStaticMarkup(
     createElement(

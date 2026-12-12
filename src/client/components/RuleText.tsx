@@ -91,9 +91,9 @@ const noLinks: RuleLinks = new Map()
 
 /**
  * A rule as a reader sees it. Praetorium never shows a source's own wording: a rule the source prints, which
- * the text names by token, shows its VS Data summary or nothing at all. `authored` marks words the app writes itself.
- * A rule that names its VS Data record (`vsDataId`) shows that record's summary first, and its words only where the rules
- * version has none, as an older saved answer's record may not be published.
+ * the text names by token, shows its owner's VS Data summary of its name or nothing at all. `authored` marks words the
+ * app writes itself. A rule that names its VS Data record (`vsDataId`) shows that record's summary first, and reads by
+ * its name only where the rules version has none, as an older saved answer's record may not be published.
  */
 export function RuleText({
   vsDataId,
@@ -125,8 +125,6 @@ type RuleTextProps = {
   rules?: KeywordRule[]
   className?: string
   authored?: boolean
-  /** Whether its words may name a record the owner around it does not reach, as a Detachment rule's alert does. */
-  anyOwner?: boolean
   /** What shows where the rule has no summary and no words of the app's own. */
   fallback?: ReactNode
   /** The ability's name, which finds its summary through the datasheet around it where its text alone does not. */
@@ -135,11 +133,11 @@ type RuleTextProps = {
   abilityId?: string
 }
 
-/** A rule by its words: the record its tokens print, its owner's of its name, or the app's own Markdown. */
-function WordedRule({ text, rules = noRules, className, authored = false, name, abilityId, anyOwner, fallback }: RuleTextProps) {
-  // A rule with no text of its own, such as a core ability a faction lists, is VS Data's rule of its name.
+/** A rule by its words: its owner's record of its name where the source prints them, or the app's own Markdown. */
+function WordedRule({ text, rules = noRules, className, authored = false, name, abilityId, fallback }: RuleTextProps) {
+  // A rule with no text of its own, such as a core ability a faction lists, is VS Data's rule of its name too.
   if (hasTextTokens(text) || (!text && name))
-    return <SummarizedRule text={text} className={className} name={name} abilityId={abilityId} anyOwner={anyOwner} fallback={fallback} />
+    return name ? <SummarizedRule className={className} name={name} abilityId={abilityId} fallback={fallback} /> : fallback
   return authored ? <RuleTextBody text={text} rules={rules} className={className} /> : fallback
 }
 
@@ -180,21 +178,17 @@ export function SummaryByName({ name, className, fallback = null }: { name: stri
 }
 
 function SummarizedRule({
-  text,
   className,
   name,
   abilityId,
-  anyOwner,
   fallback,
 }: {
-  text: string
   className?: string
-  name?: string
+  name: string
   abilityId?: string
-  anyOwner?: boolean
   fallback: ReactNode
 }) {
-  const [shown] = useSourcedRuleSummaries([{ text, owner: useContext(DatasheetUnit), name, abilityId, anyOwner }])
+  const [shown] = useSourcedRuleSummaries([{ text: '', owner: useContext(DatasheetUnit), name, abilityId }])
   if (shown === undefined) return <RuleSummarySkeleton className={className} />
   return shown ? <RuleSummaryText summary={shown} className={className} /> : fallback
 }

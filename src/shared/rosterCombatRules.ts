@@ -5,6 +5,7 @@ import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
 import { feelNoPainRoll } from '../core/combatProfiles'
 import { uniqueBy } from '../core/collections'
+import { currentStratagemId } from '../core/legacyStratagemIds'
 import { matchesKeywordSelector } from '../core/keywords'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
@@ -950,10 +951,6 @@ function rosterCombatRules(
   }
   if (rules) {
     // Only the Detachments the list buys (`options`) bring rules and Stratagems.
-    const core = rules.core.flatMap((stratagem) => {
-      const detail = rules.coreDetails.find((card) => card.id === stratagem.key)
-      return detail ? [{ ...detail, name: stratagem.name, cp: stratagem.cp, phases: stratagem.phases ?? [] }] : []
-    })
     // A book's army rules, its Detachments' rules and their Stratagems are VS Data's records (`detachmentRecords`), each
     // read by its record's combat facts alone. A record whose own facts place it wholly outside a fight is left out, as the
     // rules version's cards were (`actsOutsideCombat`). Any other record without a reading is listed as not calculated: its
@@ -1035,36 +1032,29 @@ function rosterCombatRules(
       )
     }
     const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
+    // A core Stratagem reads the VS Data record its key names, as a Detachment's does. One whose record writes no combat
+    // block, as Rapid Ingress's, takes no part: every list holds the core Stratagems, and none of these changes an attack.
+    const core = rules.core.flatMap((stratagem) => {
+      const vsDataId = currentStratagemId(stratagem.key)
+      return factsOf(vsDataId)?.combat ? [{ id: stratagem.key, name: stratagem.name, cp: stratagem.cp, vsDataId }] : []
+    })
     for (const stratagem of [...written, ...core]) {
-      // A Detachment's Stratagem reads its combat by its VS Data record alone, as its rules do: one VS Data states takes no
-      // part is left out, one it holds no reading for is not calculated. Its card gives its name, cost and timing; a core
-      // Stratagem, which no Detachment's record lists, reads its card's words.
-      const recordedFacts = 'vsDataId' in stratagem ? recorded(factsOf(stratagem.vsDataId)) : undefined
+      // A Stratagem reads its combat by its VS Data record alone, as its rules do: one VS Data states takes no part is left
+      // out, one it holds no reading for is not calculated. Its card gives its name and cost.
+      const recordedFacts = recorded(factsOf(stratagem.vsDataId))
       if (recordedFacts === null) continue
-      if (!recordedFacts && !stratagem.description) continue
-      const phases: CombatRule['phases'] = []
-      if (recordedFacts) {
-        // A record's Stratagem fights in the phases its own effects reach, whatever phase its card is used in, as Black
-        // Crusade, used in the Movement phase, keeps its shooting effects. One that states no effect is listed in both.
-        const reached = recordedPhases(recordedFacts.combat)
-        phases.push(...(reached.length ? reached : COMBAT_PHASES))
-      } else {
-        // A Command-phase stratagem's effect can last through the Shooting and Fight phases that follow it.
-        const either = !stratagem.phases.length || stratagem.phases.includes('command')
-        if (either || stratagem.phases.includes('shooting')) phases.push('ranged')
-        // A Charge-phase effect, such as mortal wounds on ending a charge move, lands before the Fight phase that follows.
-        if (either || stratagem.phases.includes('fight') || stratagem.phases.includes('charge')) phases.push('melee')
-      }
-      if (!phases.length) continue
+      // A record's Stratagem fights in the phases its own effects reach, whatever phase its card is used in, as Black
+      // Crusade, used in the Movement phase, keeps its shooting effects. One that states no effect is listed in both.
+      const reached = recordedPhases(recordedFacts.combat)
       add(
         {
           id: `stratagem:${stratagem.id}`,
           name: stratagem.name,
           source: stratagem.cp === null ? 'Stratagem' : `${stratagem.cp} CP`,
-          description: stratagem.description ?? '',
+          description: '',
           scope: 'stratagem',
-          phases,
-          ...('vsDataId' in stratagem ? { vsDataId: stratagem.vsDataId } : {}),
+          phases: reached.length ? reached : [...COMBAT_PHASES],
+          vsDataId: stratagem.vsDataId,
         },
         { origin: 'listed' },
         undefined,

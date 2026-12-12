@@ -76,58 +76,57 @@ export function HomeInProgress({
   return (
     <section data-home-in-progress>
       <SectionHeading title="In progress" count={games.length + errands} />
-      {/* The games after the first as cards under the plate, then the tasks as one list of hairline rows. */}
-      <div className="space-y-3">
+      {/*
+       * The plate, the games after it as cards, then the tasks as hairline rows, all one ruled list: each part lies over
+       * the rule above it, so the cards' coloured rules meet the tasks' plain ones without doubling.
+       */}
+      <div className="card-stack">
         {lead ? <BattleShelf name="Your games" lead battles={[lead]} viewerId={viewerId} onDelete={onDelete} /> : null}
-        <div>
-          {others.length ? (
-            <div data-battle-shelf="Your other games">
-              <BattleLines battles={others.slice(0, GAMES_SHOWN - 1)} viewerId={viewerId} full />
-              {moreGames ? (
-                <Link to="/battles" className={`mt-2.5 border-y border-edge ${ROW}`}>
-                  <Row icon={<Layers className="size-4 text-parchment" aria-hidden />} detail="On your battles page">
-                    {countLabel(moreGames, 'more game')} in progress
+        {others.length ? (
+          <div data-battle-shelf="Your other games">
+            <BattleLines battles={others.slice(0, GAMES_SHOWN - 1)} viewerId={viewerId} full />
+            {moreGames ? (
+              <Link to="/battles" className={`-mt-px border-y border-edge ${ROW}`}>
+                <Row icon={<Layers className="size-4 text-parchment" aria-hidden />} detail="On your battles page">
+                  {countLabel(moreGames, 'more game')} in progress
+                </Row>
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+        {errands ? (
+          <ul className="divide-y divide-edge border-y border-edge">
+            {leagueGames.filter((game) => game.overdue).map(league)}
+            {rostersDue.map((sealedEvent) => (
+              <li key={sealedEvent.token}>
+                <Link {...eventLink(sealedEvent)} className={ROW}>
+                  <Row icon={<ScrollText className="size-4 text-discarded" aria-hidden />}>
+                    <span className="font-bold text-bone">{eventFullName(sealedEvent)}</span> needs your roster
                   </Row>
                 </Link>
-              ) : null}
-            </div>
-          ) : null}
-          {errands ? (
-            <ul
-              className={`divide-y divide-edge border-b border-edge ${others.length && moreGames ? '' : 'border-t'} ${others.length && !moreGames ? 'mt-2.5' : ''}`}
-            >
-              {leagueGames.filter((game) => game.overdue).map(league)}
-              {rostersDue.map((sealedEvent) => (
-                <li key={sealedEvent.token}>
-                  <Link {...eventLink(sealedEvent)} className={ROW}>
-                    <Row icon={<ScrollText className="size-4 text-discarded" aria-hidden />}>
-                      <span className="font-bold text-bone">{eventFullName(sealedEvent)}</span> needs your roster
-                    </Row>
-                  </Link>
-                </li>
-              ))}
-              {leagueGames.filter((game) => !game.overdue).map(league)}
-              {staleGames ? (
-                <li>
-                  <Link to="/battles" className={ROW}>
-                    <Row icon={<Hourglass className="size-4 text-discarded" aria-hidden />} detail="Untouched for two weeks or more">
-                      {countLabel(staleGames, 'unfinished game')} waiting
-                    </Row>
-                  </Link>
-                </li>
-              ) : null}
-              {friendRequests ? (
-                <li>
-                  <Link to="/friends" className={ROW}>
-                    <Row icon={<UserPlus className="size-4 text-parchment" aria-hidden />}>
-                      {friendRequests === 1 ? 'A player wants to be your friend' : `${friendRequests} players want to be your friend`}
-                    </Row>
-                  </Link>
-                </li>
-              ) : null}
-            </ul>
-          ) : null}
-        </div>
+              </li>
+            ))}
+            {leagueGames.filter((game) => !game.overdue).map(league)}
+            {staleGames ? (
+              <li>
+                <Link to="/battles" className={ROW}>
+                  <Row icon={<Hourglass className="size-4 text-discarded" aria-hidden />} detail="Untouched for two weeks or more">
+                    {countLabel(staleGames, 'unfinished game')} waiting
+                  </Row>
+                </Link>
+              </li>
+            ) : null}
+            {friendRequests ? (
+              <li>
+                <Link to="/friends" className={ROW}>
+                  <Row icon={<UserPlus className="size-4 text-parchment" aria-hidden />}>
+                    {friendRequests === 1 ? 'A player wants to be your friend' : `${friendRequests} players want to be your friend`}
+                  </Row>
+                </Link>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
       </div>
     </section>
   )

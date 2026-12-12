@@ -1,6 +1,7 @@
 import { type Phase, PHASES, type Stratagem } from '../core/battle'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { routeSlug } from '../core/slug'
+import { joinKey } from '../core/text'
 import type { VsDataDetachment, VsDataStratagem } from '../shared/vsData'
 
 /** A Stratagem as the battle rules and reference pages read it: its timing, and the type a card is labelled with. */
@@ -39,10 +40,12 @@ function cardOf(stratagem: VsDataStratagem): VsStratagemCard {
 export function vsDataStratagems(stratagems: readonly VsDataStratagem[], detachments: readonly VsDataDetachment[] = []) {
   const byDetachment = new Map<string, VsStratagemCard[]>()
   const byId = new Map<string, VsStratagemCard>()
+  const byName = new Map<string, VsStratagemCard[]>()
   const core: VsStratagemCard[] = []
   for (const stratagem of stratagems) {
     const card = cardOf(stratagem)
     byId.set(stratagem.id, card)
+    byName.set(joinKey(stratagem.name), [...(byName.get(joinKey(stratagem.name)) ?? []), card])
     if (stratagem.detachment === null) core.push(card)
     else {
       const slug = slugOf(stratagem.detachment)
@@ -53,6 +56,8 @@ export function vsDataStratagems(stratagems: readonly VsDataStratagem[], detachm
   return {
     inDetachment: (name: string) => byDetachment.get(slugOf(name)) ?? [],
     byId: (id: string) => byId.get(id),
+    /** Every card of this name, whichever Detachment files it. */
+    named: (name: string) => byName.get(joinKey(name)) ?? [],
     listing: (name: string) => listings.get(slugOf(name)),
     core,
   }
