@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { builtDetachments, pointsSpent, type Roster, type BuiltRoster } from '../../../core/battle'
 import type { SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { frozenFaction } from '../../../shared/frozenArmyRules'
+import { historyList } from '../../../core/historyIds'
 import { factionQuery } from '../../queries'
 import { rosterWaivers } from '../../components/FormatWaivers'
 import { useBattleSizes } from '../../components/battleSizes'
@@ -15,7 +16,7 @@ import { usePrintWhenReady } from './usePrintWhenReady'
  *
  * The roster screen is one screen: the list is read through the builder in its
  * read-only state with the units and total it was fielded with, whatever its saved
- * roster or the catalogue say now. Only a list with nothing but its text left —
+ * roster or the catalogue say now, an army whose rules version retired included. Only a list with nothing but its text left —
  * pasted, on a log written before selections were recorded — is drawn here, because
  * there is no roster to draw.
  */
@@ -33,11 +34,17 @@ export function BattleRosterSnapshot({
   const factionResult = useQuery({ ...factionQuery(built?.catalogueId ?? ''), enabled: Boolean(built) && !frozen })
   const servedSizes = useBattleSizes(built?.catalogueId)
   const battleSizes = frozen?.faction.battleSizes ?? servedSizes
-  const faction = frozen ? { ...frozenFaction(frozen), edition: built?.edition ?? null } : factionResult.data
+  // A list fielded on plain book IDs while its rules version was the default stores no edition; its freeze still names it.
+  const edition = built?.edition ?? frozen?.faction.edition ?? null
+  const retiredFaction = frozen ? { ...frozenFaction(frozen), edition } : undefined
+  const faction = retiredFaction ?? factionResult.data
   const reading = rosterReading(roster)
   usePrintWhenReady(Boolean(print) && reading.kind === 'text')
 
   if (built && reading.kind === 'roster') {
+    // The log keeps the IDs the list was fielded with; the builder prices and opens its units on the IDs served today, as
+    // every reader of history does, so a pick a fold or the retired-ID map moved opens its datasheet.
+    const served = historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks: built.picks ?? [] })
     return (
       <main className="flex h-full w-full min-w-0 max-w-full flex-col overflow-x-hidden">
         <ListBuilder
@@ -46,24 +53,25 @@ export function BattleRosterSnapshot({
           initial={{
             id: roster.id ?? '',
             name: roster.name,
-            catalogueId: built.catalogueId,
-            detachmentIds: built.detachmentIds ?? [],
+            catalogueId: served.catalogueId,
+            detachmentIds: [...served.detachmentIds],
             disposition: built.disposition,
             limit: built.limit,
             pointsBudget: built.pointsBudget ?? null,
-            picks: built.picks ?? [],
+            picks: [...served.picks],
             waivedRules: built.waivedRules ?? [],
             visibility: 'private',
             source: 'editable',
           }}
           initialFaction={factionResult.data}
-          snapshotEdition={built.edition ?? null}
+          snapshotEdition={edition}
           editable={false}
           resolvePersistedRoster={false}
           fielded
           simulatorSource={simulatorSource}
           print={print}
           frozen={reading.frozen}
+          retiredFaction={retiredFaction}
         />
       </main>
     )
@@ -76,7 +84,7 @@ export function BattleRosterSnapshot({
           name={roster.name}
           faction={faction}
           factionLinked={!frozen}
-          edition={built?.edition ?? null}
+          edition={edition}
           factionLoading={Boolean(built) && factionResult.isLoading}
           points={built ? pointsSpent(built) : undefined}
           limit={built?.limit}
@@ -107,8 +115,8 @@ type Built = BuiltRoster
  */
 export function rosterReading(roster: Roster): { kind: 'text' } | { kind: 'roster'; frozen: FrozenRoster } {
   const built = roster.built
-  // The builder reads a list's units through its catalogue, which a frozen army's retired rules version no longer has.
-  if (!built || roster.frozenRules) return { kind: 'text' }
+  // An army frozen on a retired rules version still draws: the cards, the total and the Detachments are the battle's own.
+  if (!built) return { kind: 'text' }
   if (!built.units.some((unit) => unit.group !== undefined)) return { kind: 'text' }
   return {
     kind: 'roster',
