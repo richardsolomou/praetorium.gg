@@ -623,6 +623,7 @@ function CombatMemberLoadout({ combatant, index, busy }: { combatant: Combatant;
     space: !primary && loadouts.data ? namespaceLoadoutSpace(loadouts.data, prefix) : null,
     scoring: !primary && memberIndex && context?.scoring ? { ...context.scoring, memberIndex } : null,
     expected: context?.expected ?? { ranged: null, melee: null },
+    pending: !combatant.ready && !combatant.price.isError && !combatant.sheets.isError,
   })
   return (
     <LoadoutOddsContext.Provider value={primary ? mainOdds : memberOdds}>
