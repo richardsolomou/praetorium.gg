@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.38 (2026-12-12)
+
+### Patch Changes
+
+- 811f882: [rosters] Legends and Crucible datasheets that VS Data now copies exactly, such as Pox Riders, the Commander in Crisis Battlesuit and the Hyperscientist, can be added to lists again.
+
 ## 0.324.37 (2026-12-12)
 
 ### Patch Changes

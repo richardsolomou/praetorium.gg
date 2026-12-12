@@ -3,7 +3,6 @@ import { vsFirstPick } from '../core/unitChoices'
 import type { VsLoaded } from './vsLoaded'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import native from './vsNativeUnits.json' with { type: 'json' }
-import unoffered from './vsUnofferedUnits.json' with { type: 'json' }
 import { vsSwornIn } from './vsDataShell'
 import { isVsOnlyEntry } from './vsDataPoints'
 
@@ -24,16 +23,12 @@ export const isVsNative = (loaded: VsLoaded, unit: string) =>
   Boolean(loaded.vsRoster?.rulesVersion && NATIVE.get(loaded.vsRoster.rulesVersion)?.has(unit))
 
 /**
- * Each rules version's VS Data units no list may take, though the catalogue still builds them: Legends and Crucible copies
- * that are neither native nor exact. A list, because no release says which copies are exact; a unit leaves it once it is.
+ * Whether the rules version `loaded` reads leaves a VS Data unit out of the picker and out of every saved list: a Legends or
+ * Crucible copy whose release marks it not exact (`exact: false`) and that the builder doesn't field natively, as the
+ * catalogue still builds it. A release that marks no unit, as no rules version without VS Data does, leaves none out.
  */
-const UNOFFERED = new Map(Object.entries(unoffered as Record<string, string[]>).map(([version, units]) => [version, new Set(units)]))
-
-/** Whether the rules version `loaded` reads leaves a VS Data unit out of the picker and out of every saved list. */
-export const isVsUnoffered = (loaded: VsLoaded, unit: string | undefined) => {
-  const version = loaded.vs?.rulesVersion ?? loaded.vsRoster?.rulesVersion
-  return Boolean(unit && version && UNOFFERED.get(version)?.has(unit))
-}
+export const isVsUnoffered = (loaded: VsLoaded, unit: string | undefined) =>
+  Boolean(unit && vsDefinitionsOf(loaded)?.get('unit', unit)?.data.exact === false && !isVsNative(loaded, unit))
 
 /**
  * The VS Data unit a book's datasheet is gated as: one the current rules version defines, holds available and fields
