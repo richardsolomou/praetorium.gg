@@ -16,7 +16,7 @@ export function UnitPhoto({ entryId, name }: { entryId: string; name: string }) 
   const [viewing, setViewing] = useState(false)
   if (!me && !shared) return null
   return (
-    <section className="space-y-2 border-t border-edge pt-3" data-unit-photo>
+    <section className="phone-bleed space-y-2 border-t border-edge bleed-px-0 pt-3" data-unit-photo>
       <h3 className="eyebrow">{own ? 'Your models' : 'Photos'}</h3>
       {!own && shared ? (
         <figure>
