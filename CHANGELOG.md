@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.27 (2026-12-12)
+
+### Patch Changes
+
+- d4b1892: [rosters] A datasheet now prints a weapon on a line for each kind of model that carries it, where two kinds carry the same number, instead of showing only one of them.
+
 ## 0.324.26 (2026-12-12)
 
 ### Patch Changes
