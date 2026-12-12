@@ -1382,6 +1382,24 @@ html:active-view-transition-type(page) {
   }
 }
 
+/*
+ * A ruled list or grid that runs to the screen's edges on a phone, as the header's and the band's rules do, rather than
+ * stopping at the page's gutter. It reaches out by the gutter (`px-5` below `sm`) and hands that width to its rows as
+ * `--bleed`, which each row adds to its own inline padding with `bleed-px-*`, so only the rules and fills move and the
+ * text stays on the gutter. From `sm` the page has the room to frame it, and both are zero.
+ */
+@utility phone-bleed {
+  @media (width < 40rem) {
+    --bleed: --spacing(5);
+    margin-inline: calc(-1 * var(--bleed));
+  }
+}
+
+/** A row's inline padding, plus whatever a `phone-bleed` around it reaches past the gutter. */
+@utility bleed-px-* {
+  padding-inline: calc(--spacing(--value(number)) + var(--bleed, 0px));
+}
+
 /**
  * The small lozenge that labels a rank, a round or a table; `part-tag-ghost` for one not yet placed.
  */

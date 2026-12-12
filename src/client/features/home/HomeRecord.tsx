@@ -52,7 +52,7 @@ export function HomeRecord({
   const profile = { to: '/users/$userId', params: { userId }, className: FACT } as const
   const leaderboard = { to: '/leaderboard', search: { faction: undefined }, className: FACT } as const
   return (
-    <section aria-label="Your record" data-home-record className={cn('overflow-hidden border-y border-edge', className)}>
+    <section aria-label="Your record" data-home-record className={cn('phone-bleed overflow-hidden border-y border-edge', className)}>
       {/* Every cell draws its own right and bottom hairline; the negative margin clips the outer ones, whatever the cell count. */}
       <div className="-mr-px -mb-px grid grid-cols-2 sm:grid-cols-3 lg:flex">
         <Link {...profile}>
@@ -142,8 +142,12 @@ export function HomeRecord({
   )
 }
 
-/** A cell of the part: its own right and bottom hairline, sharing the row's width from `lg`. */
-const CELL = 'flex min-w-0 flex-col gap-0.5 border-r border-b border-edge px-3 py-2 sm:px-4 lg:flex-auto'
+/**
+ * A cell of the part: its own right and bottom hairline, sharing the row's width from `lg`. Two to a row on a phone,
+ * where the part runs to the screen's edges, so a row's outer side of each cell takes the bleed to keep its text on the gutter.
+ */
+const CELL =
+  'flex min-w-0 flex-col gap-0.5 border-r border-b border-edge px-3 py-2 max-sm:odd:pl-[calc(--spacing(3)+var(--bleed))] max-sm:even:pr-[calc(--spacing(3)+var(--bleed))] sm:px-4 lg:flex-auto'
 const FACT = cn(CELL, 'transition-colors hover:bg-raised/60')
 
 /** One labelled figure in the part, with a faint qualifier after it. */

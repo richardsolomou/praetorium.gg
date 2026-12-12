@@ -39,13 +39,13 @@ export function HomeRosters({ rosters, count }: { rosters: readonly HomeRoster[]
     <section data-home-rosters>
       <SectionHeading title="Your rosters" count={count} />
       {rosters.length ? (
-        <ul className="card-stack">
+        <ul className="phone-bleed card-stack">
           {rosters.slice(0, ROSTERS_SHOWN).map(({ roster, faction, points, label, problem }) => (
             <li key={roster.id}>
               <Link
                 to="/rosters/$id"
                 params={{ id: roster.id }}
-                className={cn(ROSTER_CARD, 'relative flex min-h-14 min-w-0 items-center gap-3 overflow-hidden px-3 py-2.5')}
+                className={cn(ROSTER_CARD, 'relative flex min-h-14 min-w-0 items-center gap-3 overflow-hidden bleed-px-3 py-2.5')}
                 style={rosterCardStyle(faction)}
               >
                 {/* The faction's emblem, faint behind the total, as the library's cards carry it. */}
@@ -76,7 +76,7 @@ export function HomeRosters({ rosters, count }: { rosters: readonly HomeRoster[]
           ))}
         </ul>
       ) : (
-        <p className="flex items-start gap-3 border-y border-edge px-2 py-4 font-rules text-sm text-dim">
+        <p className="phone-bleed flex items-start gap-3 border-y border-edge bleed-px-2 py-4 font-rules text-sm text-dim">
           <ScrollText className="size-5 shrink-0 text-parchment" aria-hidden />
           Build a list from the army data, or import one from another app.
         </p>
