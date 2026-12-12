@@ -117,10 +117,13 @@ describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
       { id: current, isDefault: true, edition: { status: 'released' } },
       { id: preview, isDefault: false, edition: { status: 'preview' } },
     ])
-    const sides = (catalogueId: string) => [{ catalogueId, pick: { entryId: 'unit' }, rules: {} }, side('private-target')]
     const pairing = (catalogueId: string) => ({
       ...matchup,
-      shared: encodeSimulatorState({ v: 1, sides: sides(catalogueId), swapped: false }),
+      shared: encodeSimulatorState({
+        v: 1,
+        sides: [{ catalogueId, pick: { entryId: 'unit' }, rules: {} }, side('private-target')],
+        swapped: false,
+      }),
     })
     const save = async (catalogueId: string) => {
       await productActions.setFavouriteFaction(owner, { catalogueId, favourite: true })
