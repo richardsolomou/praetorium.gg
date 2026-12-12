@@ -172,7 +172,7 @@ it('reads a change scaled by the unit’s size for the simulator alone, and prin
   const per = { models: 5, in: ['unit'] }
   const strength = { role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', add: 1, per } }
   const scaledLeadership = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'leadership', add: -1, per } }
-  const choices = [{ conditions: [], effects: [strength, leadership] }]
+  const choices = [{ conditions: [], effects: [strength, scaledLeadership] }]
   const facts = textFactsOfVsData(combat({ choices, default: 1, shown: { choices, default: 1 } }))
   expect(facts.combat!.leaves[facts.combat!.readings['unit:0:1']![0] as number]!.compiled!.choices[0]!.effects).toEqual([
     { role: 'attacker', phases: ['melee'], characteristic: { kind: 'strength', add: 1, per } },
