@@ -168,6 +168,18 @@ it('reads the summary VS Data gives each option of a rule', () => {
   expect(facts.combat!.leaves[0]!.optionSummaries).toEqual({ 'TAKE AIM!': 'Ranged attacks get +1 BS.' })
 })
 
+it('reads a change scaled by the unit’s size for the simulator alone, and prints none of it', () => {
+  const per = { models: 5, in: ['unit'] }
+  const strength = { role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', add: 1, per } }
+  const scaledLeadership = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'leadership', add: -1, per } }
+  const choices = [{ conditions: [], effects: [strength, leadership] }]
+  const facts = textFactsOfVsData(combat({ choices, default: 1, shown: { choices, default: 1 } }))
+  expect(facts.combat!.leaves[facts.combat!.readings['unit:0:1']![0] as number]!.compiled!.choices[0]!.effects).toEqual([
+    { role: 'attacker', phases: ['melee'], characteristic: { kind: 'strength', add: 1, per } },
+  ])
+  expect([facts.weaponChanges, facts.statChanges]).toEqual([undefined, undefined])
+})
+
 it('reads a combat block VS Data holds back as not calculated', () => {
   const unread = textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }).combat!
   expect(unread.leaves[unread.readings['nearby:0:1']![0] as number]).toEqual({
