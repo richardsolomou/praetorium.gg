@@ -14,7 +14,7 @@ const linkClass = 'text-sm text-info hover:text-parchment'
 
 function AppTile({ title, children, help }: { title: string; children: ReactNode; help: ReactNode }) {
   return (
-    <article className="flex flex-col gap-3 border-b border-edge py-5">
+    <article className="flex flex-col gap-3 border-b border-edge bleed-px-0 py-5">
       <h3 className="text-lg leading-tight font-semibold text-bone">{title}</h3>
       {children}
       <p className="mt-auto pt-1">{help}</p>
@@ -57,7 +57,7 @@ export function AppsPage() {
         {/* Inside the app there is nothing to install. */}
         <section data-store-link aria-labelledby="apps-phone">
           <SectionHeading id="apps-phone" title="On your phone" />
-          <div className="grid border-t border-edge sm:grid-cols-2 sm:gap-x-8">
+          <div className="phone-bleed grid border-t border-edge sm:grid-cols-2 sm:gap-x-8">
             <AppTile
               title="iPhone, iPad and Apple Watch"
               help={
@@ -92,7 +92,7 @@ export function AppsPage() {
             Ask about units, points, detachments and missions, plan a list, or run the simulator. You sign in only when it needs your
             rosters or battles.
           </p>
-          <div className="grid border-t border-edge sm:grid-cols-2 sm:gap-x-8">
+          <div className="phone-bleed grid border-t border-edge sm:grid-cols-2 sm:gap-x-8">
             {[ASSISTANTS.chatgpt, ASSISTANTS.claude].map((assistant) => (
               <AppTile
                 key={assistant.name}

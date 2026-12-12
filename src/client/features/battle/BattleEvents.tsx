@@ -39,9 +39,14 @@ export function BattleEvents({ token, players, sides, entries, clock, onWriteNot
   return (
     <section data-battle-events>
       <Tabs value={tab} onValueChange={setTab} className="flex flex-col gap-0">
-        <div className="flex items-center gap-1">
+        {/*
+         * The note button shares the rail's row, so the rail stays inside the gutter, its tabs and the button where they
+         * were. On a phone the row runs to the screen's edges instead and draws the baseline there, on the rail's own.
+         */}
+        <div className="phone-bleed flex items-center gap-1 bleed-px-0 max-sm:bg-[linear-gradient(var(--color-edge),var(--color-edge))] max-sm:bg-size-[100%_1px] max-sm:bg-bottom max-sm:bg-no-repeat">
           <div className="min-w-0 flex-1">
             <PageTabsList
+              bleed={false}
               tabs={[
                 { value: 'events', label: 'Battle events' },
                 { value: 'times', label: 'Turn times' },

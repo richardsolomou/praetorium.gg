@@ -31,7 +31,7 @@ export const AppliedModifiers = memo(function AppliedModifiers({
     ),
   ]
   return (
-    <section aria-label="Applied modifiers" className="space-y-2 border-t border-edge pt-3 text-xs">
+    <section aria-label="Applied modifiers" className="phone-bleed space-y-2 border-t border-edge bleed-px-0 pt-3 text-xs">
       <h3 className="rubric">Calculation uses</h3>
       {sources.length ? <p className="text-dim">Profile changes: {sources.join(' · ')}.</p> : null}
       {phases.map(([phase, title]) => {

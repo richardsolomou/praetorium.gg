@@ -101,7 +101,7 @@ export function DetachmentReference({
             {detachment.rules.length ? (
               <section>
                 <SectionHeading title="Detachment rules" count={detachment.rules.length} />
-                <div className="border-t border-edge">
+                <div className="phone-bleed border-t border-edge">
                   {detachment.rules.map((rule) => (
                     <article id={`rule-${routeSlug(rule.name)}`} key={rule.name} className={ENTRY}>
                       <h2 className="text-lg">{rule.name}</h2>
@@ -115,7 +115,9 @@ export function DetachmentReference({
             <section>
               <SectionHeading title="Enhancements" count={detachment.enhancements.length} />
               <div className={ENTRIES}>
-                {!detachment.enhancements.length ? <p className="py-2 text-sm text-dim">No enhancement details are available.</p> : null}
+                {!detachment.enhancements.length ? (
+                  <p className="bleed-px-0 py-2 text-sm text-dim">No enhancement details are available.</p>
+                ) : null}
                 {detachment.enhancements.map((enhancement) => (
                   <article id={`enhancement-${routeSlug(enhancement.name)}`} key={enhancement.name} className={ENTRY}>
                     <div className="flex items-start justify-between gap-3">
@@ -151,7 +153,9 @@ export function DetachmentReference({
                 <p className="text-sm text-dim">Some stratagem descriptions are not available.</p>
               ) : null}
               <div className={`mt-2 ${ENTRIES}`}>
-                {!detachment.stratagems.length ? <p className="py-2 text-sm text-dim">No stratagem details are available.</p> : null}
+                {!detachment.stratagems.length ? (
+                  <p className="bleed-px-0 py-2 text-sm text-dim">No stratagem details are available.</p>
+                ) : null}
                 {detachment.stratagems.map((stratagem) => (
                   <article id={`stratagem-${routeSlug(stratagem.name)}`} key={stratagem.id} className={ENTRY}>
                     <div className="flex items-start justify-between gap-3">
@@ -184,9 +188,12 @@ export function DetachmentReference({
   )
 }
 
-/** Rules, enhancements and stratagems are read, not chosen here, so each sits on a hairline rather than in a card. */
-const ENTRIES = 'grid border-t border-edge md:grid-cols-2 md:gap-x-6'
-const ENTRY = 'border-b border-edge py-4'
+/**
+ * Rules, enhancements and stratagems are read, not chosen here, so each sits on a hairline rather than in a card. On a
+ * phone the hairlines run to the screen's edges, and each entry takes the gutter back as its padding.
+ */
+const ENTRIES = 'phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6'
+const ENTRY = 'border-b border-edge bleed-px-0 py-4'
 
 /** What a card costs, as the figure a roster prices it with and its unit beside it. */
 function Cost({ value, unit }: { value: number; unit: string }) {

@@ -38,13 +38,13 @@ export function ForceDispositionPage({ dispositionId }: { dispositionId: string 
                 </Link>
               }
             />
-            <div className="divide-y divide-edge border-y border-edge">
+            <div className="phone-bleed divide-y divide-edge border-y border-edge">
               {matchups.map(({ opponent, mission }) => (
                 <Link
                   key={opponent.id}
                   to="/missions/$packId/matchups/$you/$opponent"
                   params={{ packId: pack.id, you: dispositionId, opponent: opponent.id }}
-                  className="grid min-h-11 grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-3 px-2 py-2 transition-colors hover:bg-raised sm:grid-cols-[12rem_minmax(0,1fr)]"
+                  className="grid min-h-11 grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-3 bleed-px-2 py-2 transition-colors hover:bg-raised sm:grid-cols-[12rem_minmax(0,1fr)]"
                 >
                   <span className={`justify-self-start ${dispositionTag(opponent.id)}`}>vs {opponent.name}</span>
                   <span className="min-w-0 font-medium break-words text-bone">{mission.name}</span>
@@ -62,13 +62,13 @@ export function ForceDispositionPage({ dispositionId }: { dispositionId: string 
               <Skeleton className="h-32" />
             </div>
           ) : factions.length ? (
-            <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+            <div className="phone-bleed grid gap-x-6 gap-y-4 md:grid-cols-2">
               {factions.map((faction) => (
                 <article key={faction.slug} className="border-y border-edge">
                   <FactionReferenceLink
                     to="/factions/$catalogueId"
                     params={{ catalogueId: faction.slug }}
-                    className="flex min-h-11 items-center gap-2 border-b border-edge px-2 py-2 font-semibold text-bone hover:bg-raised"
+                    className="flex min-h-11 items-center gap-2 border-b border-edge bleed-px-2 py-2 font-semibold text-bone hover:bg-raised"
                   >
                     <FactionMark faction={faction} size="sm" />
                     <span className="min-w-0 truncate">{faction.displayName}</span>
@@ -79,7 +79,7 @@ export function ForceDispositionPage({ dispositionId }: { dispositionId: string 
                         <FactionReferenceLink
                           to="/factions/$catalogueId/detachments/$detachmentId"
                           params={{ catalogueId: faction.slug, detachmentId: detachment.slug }}
-                          className="flex min-h-9 items-center justify-between gap-3 px-2 py-1.5 text-sm hover:bg-raised"
+                          className="flex min-h-9 items-center justify-between gap-3 bleed-px-2 py-1.5 text-sm hover:bg-raised"
                         >
                           <span className="min-w-0 truncate">{detachment.name}</span>
                           {detachment.points === null ? null : <span className="shrink-0 text-xs text-dim">{detachment.points} DP</span>}

@@ -57,7 +57,7 @@ export function EntrantRow({
     <div
       data-person={entry.name}
       data-gate={entry.status === 'rejected' ? 'cut' : sealing && !entry.submitted ? 'pending' : undefined}
-      className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-2 py-2.5"
+      className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-2 bleed-px-2 py-2.5"
     >
       {sample ? (
         <div className={`flex min-w-0 flex-1 items-center gap-3 ${basis}`}>{person}</div>
@@ -86,7 +86,7 @@ export function SealedChip({ children = 'Sealed' }: { children?: ReactNode }) {
 }
 
 export function EntrantList({ children }: { children: ReactNode }) {
-  return <div className="runner divide-y divide-edge border-y border-edge">{children}</div>
+  return <div className="runner phone-bleed divide-y divide-edge border-y border-edge">{children}</div>
 }
 
 /** A labelled run of entrants inside a section, such as one side of a 2v1 or one doubles team. */

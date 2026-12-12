@@ -140,7 +140,8 @@ export function DeployUnits({ sides, storageKey }: { sides: Side[]; storageKey: 
 function ArmyUnits({ army, chip, multiple, children }: { army: Army; chip: string; multiple: boolean; children: ReactNode }) {
   return (
     <article className="space-y-2">
-      <div className="flex items-baseline justify-between gap-2 border-b border-edge pb-1">
+      {/* Inside a `phone-bleed` side its rules, and its units' below, run to the screen's edges, their text on the gutter. */}
+      <div className="phone-bleed flex items-baseline justify-between gap-2 border-b border-edge bleed-px-0 pb-1">
         <span className="min-w-0">
           <span className="block break-words text-sm font-semibold">{army.roster?.name ?? 'No army chosen'}</span>
           {multiple ? <span className="block text-3xs text-dim">{army.playerName}</span> : null}
@@ -223,7 +224,9 @@ function UnitRow({
       ) : null}
     </>
   )
-  const row = 'flex w-full flex-wrap items-center justify-between gap-2 border-b border-edge px-1 py-1.5 text-left'
+  // Inside a `phone-bleed` side a row runs to the screen's edges, as wide as the side and both gutters, its contents where they were.
+  const row =
+    'phone-bleed flex w-full flex-wrap items-center justify-between gap-2 border-b border-edge px-[calc(--spacing(1)+var(--phone-bleed,0px))] py-1.5 text-left max-sm:w-[calc(100%+2*var(--phone-bleed))]'
   return onToggle ? (
     <button type="button" aria-pressed={placed} className={`${row} hover:bg-raised ${placed ? 'opacity-70' : ''}`} onClick={onToggle}>
       {body}

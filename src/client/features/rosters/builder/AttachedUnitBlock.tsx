@@ -29,10 +29,11 @@ export function AttachedUnitBlock({ name, nickname, bodyguard, children, actions
   return (
     <section aria-label={nicknamedUnit(name, nickname)} data-gate={current ? 'current' : undefined}>
       {bodyguard}
-      <div className={NESTED_ROWS}>{children}</div>
+      {/* Inside a `phone-bleed` shelf the indent is kept from the gutter, and its rows bleed only to the right. */}
+      <div className={`${NESTED_ROWS} [--phone-bleed-start:0px] max-sm:ml-[calc(--spacing(3.5)+var(--phone-bleed,0px))]`}>{children}</div>
       <div
         data-unit-actions
-        className="pointer-events-none flex flex-wrap items-center gap-x-3 border-b border-edge py-1.5 pl-2 empty:hidden [&_button]:pointer-events-auto [&>div]:p-0 [&>div]:m-0"
+        className="pointer-events-none flex flex-wrap items-center gap-x-3 border-b border-edge py-1.5 pr-(--phone-bleed,0px) pl-[calc(--spacing(2)+var(--phone-bleed,0px))] empty:hidden [&_button]:pointer-events-auto [&>div]:p-0 [&>div]:m-0"
       >
         {actions}
       </div>

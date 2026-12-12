@@ -38,7 +38,8 @@ export function SearchPage({ query }: { query: string }) {
           />
         </search>
         {trimmed ? null : (
-          <div className="mt-4">
+          // The page's lists run to a phone's edges, each row's text on the gutter.
+          <div className="mt-4 phone-bleed">
             <RecentSearches onEmptied={() => inputRef.current?.focus()} />
           </div>
         )}
@@ -56,7 +57,9 @@ export function SearchPage({ query }: { query: string }) {
           ) : (isPending || searching) && !results.length ? (
             <PageState headingLevel={2} loading title="Searching" explanation="Finding matching results." />
           ) : results.length ? (
-            <SearchResults results={results} query={settled} />
+            <div className="phone-bleed">
+              <SearchResults results={results} query={settled} />
+            </div>
           ) : (
             <PageState headingLevel={2} title="No results found" explanation="Try another name or search term." />
           )}

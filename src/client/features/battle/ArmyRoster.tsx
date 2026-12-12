@@ -133,7 +133,7 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
   const list = units.length ? (
     <div>
       {armyShelves(units, leads).map(({ id, plural, count, entries }) => (
-        <Section key={id} title={plural} count={count}>
+        <Section key={id} title={plural} count={count} bleed={false}>
           {entries.map(([host, ...joined]) =>
             joined.length ? (
               <AttachedUnitBlock key={host!.key} name={host!.name} nickname={host!.unit.nickname} bodyguard={card(host!.unit, true)}>
@@ -151,7 +151,7 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
        * taken back.
        */}
       {lost.length ? (
-        <Section title="Destroyed" count={lost.length} open={destroyedOpen} onOpenChange={setDestroyedOpen}>
+        <Section title="Destroyed" count={lost.length} open={destroyedOpen} onOpenChange={setDestroyedOpen} bleed={false}>
           {lost.map((unit) => card(unit))}
         </Section>
       ) : null}

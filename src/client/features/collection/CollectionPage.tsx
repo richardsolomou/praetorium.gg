@@ -115,7 +115,7 @@ export function CollectionPage() {
         <SectionHeading id="fielded-heading" title="From your battles" count={suggestions.length} className="mb-0" />
         <p className="text-xs text-dim">Fielded, not yet in your collection.</p>
       </div>
-      <CollectionCardGrid>
+      <CollectionCardGrid className="phone-bleed">
         {(allSuggestions ? suggestions : suggestions.slice(0, SUGGESTIONS_SHOWN)).map((sheet) => (
           <CollectionCard
             key={sheet.id}
@@ -150,7 +150,8 @@ export function CollectionPage() {
       <PageContent className="space-y-8">
         <div className="space-y-4">
           {owned.size ? (
-            <section aria-label="Your shelf" className="space-y-3 border-y border-edge pb-3">
+            // First under the page's header, so on a phone it sits on the header's bottom rule rather than drawing a second one under it.
+            <section aria-label="Your shelf" className="phone-bleed space-y-3 border-y border-edge pb-3 max-sm:-mt-4 max-sm:border-t-0">
               {/* Columns sized by the text, so large text stacks the stages instead of pushing the page sideways. */}
               <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5rem),1fr))] divide-x divide-edge">
                 <Stage
@@ -166,7 +167,7 @@ export function CollectionPage() {
                   detail={share(shelf.painted, shelf.owned)}
                 />
               </dl>
-              <div className="px-1">{pending || progress.isPending ? <Skeleton className="h-1.5" /> : <ShelfLine {...shelf} />}</div>
+              <div className="bleed-px-1">{pending || progress.isPending ? <Skeleton className="h-1.5" /> : <ShelfLine {...shelf} />}</div>
             </section>
           ) : null}
           <div data-onboarding="collection-add" className="w-full sm:w-80">
@@ -217,12 +218,12 @@ export function CollectionPage() {
                     and a counter side by side, so columns start at a wider shelf than a card alone would need; three fit only
                     the page at its widest. Where a card is too narrow for both, as on the smallest phones or with large
                     text, its details wrap under the photo. */}
-                <ul className="grid grid-cols-1 gap-x-6 @2xl/army:grid-cols-2 @[61rem]/army:grid-cols-3">
+                <ul className="phone-bleed grid grid-cols-1 gap-x-6 @2xl/army:grid-cols-2 @[61rem]/army:grid-cols-3">
                   {sheets.map((sheet) => (
                     <li
                       key={sheet.id}
                       data-unit={sheet.name}
-                      className="@container/card flex flex-wrap items-start gap-3 border-b border-edge py-4"
+                      className="@container/card flex flex-wrap items-start gap-3 border-b border-edge bleed-px-0 py-4"
                     >
                       <div className="contents">
                         <CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} large />
@@ -252,9 +253,9 @@ export function CollectionPage() {
             {retired.length ? (
               <section aria-label="Retired datasheets">
                 <SectionHeading title="No longer in the rules" count={retired.length} />
-                <ul className="divide-y divide-edge border-y border-edge">
+                <ul className="phone-bleed divide-y divide-edge border-y border-edge">
                   {retired.map((entryId) => (
-                    <li key={entryId} className="flex min-h-12 items-center gap-2 py-1.5 pr-1 pl-1 text-sm text-dim">
+                    <li key={entryId} className="flex min-h-12 items-center gap-2 bleed-px-1 py-1.5 text-sm text-dim">
                       <span className="min-w-0 flex-1">A datasheet from earlier rules</span>
                       <Button
                         variant="ghost"
@@ -299,7 +300,7 @@ const share = (part: number, whole: number) => (whole ? percentLabel(part / whol
 /** One stage of the shelf, from sprue to painted, with its figure rising into place as it changes. */
 function Stage({ label, value, detail, tally }: { label: string; value: number | null; detail: string | null; tally?: string }) {
   return (
-    <div className="min-w-0 px-3 pt-3 first:pl-1">
+    <div className="min-w-0 px-3 pt-3 first:pl-1 max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed)">
       <dt className="eyebrow">{label}</dt>
       <dd className="mt-1 flex flex-wrap items-baseline gap-x-2">
         {value === null ? (

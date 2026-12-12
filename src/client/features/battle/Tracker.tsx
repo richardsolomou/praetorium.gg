@@ -628,7 +628,8 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
 
   return (
     <BattleMinimizeContext.Provider value={registerMinimized}>
-      <main data-battle-tracker className="w-full space-y-3 px-3 pb-32 lg:pb-8">
+      {/* Its phone gutter is named, so the side panels' rules can run out over it to the screen's edges. */}
+      <main data-battle-tracker className="w-full space-y-3 px-3 pb-32 [--gutter:--spacing(3)] lg:pb-8">
         {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
         {missedDraft && missedMoments.length ? (
           <MissedActionDialog

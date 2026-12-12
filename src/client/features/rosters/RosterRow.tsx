@@ -31,6 +31,7 @@ import {
   type RosterUpdates,
   RosterVariantSummary,
   ROSTER_CARD,
+  ROSTER_CARD_PX,
   rosterCardStyle,
   rosterTitle,
 } from './RosterSummary'
@@ -160,11 +161,12 @@ export function RosterRow({
           data-roster={title}
           data-variant={layout === 'variant' || undefined}
           data-selected={selection?.checked || undefined}
-          // A list on its own is a card; a base and its variants share the card their group draws.
+          // A list on its own is a card; a base and its variants share the card their group draws. A card and a base reach
+          // the gutter inside a `phone-bleed`; a variant sits indented under its base.
           className={
             layout === 'card'
-              ? `relative flex items-center gap-1 overflow-hidden px-1 ${libraryRowFrame[layout]} ${ROSTER_CARD}`
-              : `relative flex items-center gap-1 px-1 ${libraryRowFrame[layout]} data-selected:bg-raised`
+              ? `relative flex items-center gap-1 overflow-hidden ${ROSTER_CARD_PX} ${libraryRowFrame[layout]} ${ROSTER_CARD}`
+              : `relative flex items-center gap-1 ${layout === 'base' ? ROSTER_CARD_PX : 'px-1'} ${libraryRowFrame[layout]} data-selected:bg-raised`
           }
           style={layout === 'card' ? rosterCardStyle(faction) : undefined}
         />
@@ -221,7 +223,7 @@ export function RosterRow({
       </rosterMenus.Trigger>
       {selection ? (
         // Covers the whole row so a tap selects rather than opens it, with the box where the menu sat so nothing moves.
-        <label className="absolute inset-0 flex cursor-pointer items-center justify-end pr-3 has-disabled:cursor-not-allowed">
+        <label className="absolute inset-0 flex cursor-pointer items-center justify-end pr-[calc(var(--card-px,--spacing(1))+--spacing(2))] has-disabled:cursor-not-allowed">
           <input
             type="checkbox"
             className="size-5 accent-parchment"
