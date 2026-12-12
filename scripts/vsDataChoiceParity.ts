@@ -613,6 +613,24 @@ const RULED: {
     why: 'the Leagues of Votann errata for MFM 1.7 lets any LEAGUES OF VOTANN model take Graviton Vault and an IRON-MASTER or MEMNYR STRATEGIST take Mantle of Elders, as VS Data offers them, and the app spells the Fârstrydr Node so',
   },
   {
+    check: 'enhancements',
+    ...reviewed({
+      'drukhari.succubus': ['Exhibition of Slaughter: only VS Data preludeperformer'],
+      'tyranids.carnifexes': ['Crusher Stampede: only VS Data enhancedsenses'],
+    }),
+    why: 'the MFM 1.7 errata replace Periapt of Torments with Prelude Performer, a SUCCUBUS Enhancement, and Null Nodes with Enhanced Senses, a CARNIFEXES upgrade, as VS Data offers them',
+  },
+  {
+    check: 'sizes',
+    ...reviewed({ 'genestealer-cults.atalan-jackals': ['BSData 5/6/7/8/9, VS Data 5/6/7/8/9/10'] }),
+    why: 'the Genestealer Cults errata for MFM 1.7 fields Atalan Jackals at up to 10 models, as VS Data does',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({ 'orks.grot-tanks': ['only BSData offers grot-tank-w-additional-weapon'] }),
+    why: 'the app gives one Grot Tank in every 4 an additional weapon as a wargear option, as VS Data does, where BSData fields that tank as a model of its own: the same choice',
+  },
+  {
     check: 'datasheet',
     units: new Set(['deathwatch.deathwatch-veterans']),
     detail:
