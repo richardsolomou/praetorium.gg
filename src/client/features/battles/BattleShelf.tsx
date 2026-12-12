@@ -70,7 +70,7 @@ export function BattleShelf({
                       variant="ghost"
                       size="icon-sm"
                       // In the footer's corner, beside what the battle was played at.
-                      className="absolute right-1 bottom-0.5 z-[3] size-7 opacity-60 group-hover:opacity-100"
+                      className="absolute right-[calc(--spacing(1)+var(--bleed,0px))] bottom-0.5 z-[3] size-7 opacity-60 group-hover:opacity-100"
                       aria-label={`Actions for ${battle.players.join(' versus ')}`}
                     />
                   }

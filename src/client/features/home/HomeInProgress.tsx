@@ -80,7 +80,7 @@ export function HomeInProgress({
        * The plate, the games after it as cards, then the tasks as hairline rows, all one ruled list: each part lies over
        * the rule above it, so the cards' coloured rules meet the tasks' plain ones without doubling.
        */}
-      <div className="card-stack">
+      <div className="phone-bleed card-stack">
         {lead ? <BattleShelf name="Your games" lead battles={[lead]} viewerId={viewerId} onDelete={onDelete} /> : null}
         {others.length ? (
           <div data-battle-shelf="Your other games">
@@ -132,7 +132,7 @@ export function HomeInProgress({
   )
 }
 
-const ROW = 'group flex min-h-13 items-center gap-3 px-2 py-2.5 transition-colors hover:bg-raised'
+const ROW = 'group flex min-h-13 items-center gap-3 bleed-px-2 py-2.5 transition-colors hover:bg-raised'
 
 function Row({ icon, detail, children }: { icon: ReactNode; detail?: ReactNode; children: ReactNode }) {
   return (

@@ -139,7 +139,7 @@ export function BattleCard({
       data-gate={battle.status === 'playing' ? 'current' : battle.status === 'setup' ? 'pending' : undefined}
       // The rules above and below are the two armies' colours meeting in the edge between them; the fill under them keeps
       // the hover. A hovered card rises over its neighbour in a `card-stack`, so its lifted rule shows on both edges.
-      className="group relative min-w-0 overflow-hidden border-y border-transparent [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] hover:z-1 hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]"
+      className="group relative min-w-0 overflow-hidden border-y border-transparent bleed-px-0 [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] hover:z-1 hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]"
       style={{
         background: [
           'linear-gradient(var(--card-fill), var(--card-fill)) padding-box',
@@ -246,7 +246,10 @@ export function BattleCard({
       {children ?? (
         <ChevronRight
           aria-hidden
-          className={cn('pointer-events-none absolute right-2.5 size-4.5 text-faint', compact ? 'top-1/2 -translate-y-1/2' : 'bottom-2')}
+          className={cn(
+            'pointer-events-none absolute right-[calc(--spacing(2.5)+var(--bleed,0px))] size-4.5 text-faint',
+            compact ? 'top-1/2 -translate-y-1/2' : 'bottom-2',
+          )}
         />
       )}
     </article>

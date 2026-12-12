@@ -38,7 +38,9 @@ export function FriendTables({ battles }: { battles: readonly Battle[] }) {
     return (
       <section data-battle-shelf="Friends' games">
         <SectionHeading title="Friends' games" />
-        <BattleLines battles={battles} full />
+        <div className="phone-bleed">
+          <BattleLines battles={battles} full />
+        </div>
         <AllGames view="friends">All friends' games</AllGames>
       </section>
     )
@@ -71,7 +73,9 @@ export function PublicTables({ battles, signedIn }: { battles: readonly Battle[]
       {signedIn ? (
         <section data-battle-shelf="Public games">
           <SectionHeading title="Public games" />
-          <BattleLines battles={battles} full />
+          <div className="phone-bleed">
+            <BattleLines battles={battles} full />
+          </div>
         </section>
       ) : (
         <BattleShelf title="Public games" battles={battles} />
