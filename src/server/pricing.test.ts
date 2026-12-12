@@ -595,6 +595,48 @@ describe('a datasheet capped by the battle size', () => {
     expect(priceCopies(loaded, 1_000, three)).toEqual(['allows at most 1, has 3'])
   })
 
+  it('says VS Data’s copy limit in place of the catalogue’s where both find it broken, and the catalogue’s where only it does', () => {
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    // The catalogue allows two Lords at Incursion; VS Data allows `perRoster`.
+    const withVsLimit = (perRoster: number) => ({
+      ...bookOf({ selectionEntries: [cappedLord('lord', 'Lord')] }),
+      vsRoster: vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            // VS Data places a book only where its faction files a Detachment.
+            detachment: { 'host.guard': record('Guard', { faction: 'host' }) },
+            unit: { 'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], perRoster }) },
+            model: { 'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }) },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { lord: 'host.lord' }, enhancements: {} },
+        null,
+        (id) => (id === 'lord' ? 'Lord' : undefined),
+      ),
+    })
+    // What is said about the Lords, not the army's Detachments or Warlord.
+    const lordErrors = (loaded: ReturnType<typeof withVsLimit>) =>
+      calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: [],
+          disposition: null,
+          waivedRules: ['warlord'],
+          limit: 1_000,
+          units: [{ entryId: 'lord' }, { entryId: 'lord' }, { entryId: 'lord' }],
+        },
+        loaded,
+        rulesWithout,
+      )?.errors.flatMap((error) => (error.entryName === 'Lord' ? [error.message] : []))
+
+    expect([lordErrors(withVsLimit(1)), lordErrors(withVsLimit(3))]).toEqual([['is limited to 1 per roster'], ['allows at most 2, has 3']])
+  })
+
   it('keeps cached unit builds scoped to their battle size', () => {
     const loaded = bookOf({ selectionEntries: [cappedLord('lord', 'Warlord')] })
     const units = [{ entryId: 'lord' }, { entryId: 'lord' }, { entryId: 'lord' }]
@@ -1493,6 +1535,75 @@ describe('an Enhancement option the frozen maps file under a VS Data record', ()
       kind: 'upgrade',
       option: { detachment: 'outcasts', vsDataId: 'host.outcasts.eye' },
     })
+  })
+
+  it('offers a catalogue unit no Enhancement VS Data would refuse it, and keeps one already taken to be undone', () => {
+    const enhancementOf = (name: string, keyword: string) =>
+      record(name, { detachment: 'host.assault', type: 'model', eligibility: { anyOf: [{ keywords: [keyword] }] } })
+    const construction = {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.assault': record('Assault Brethren', { faction: 'host' }) },
+        unit: { 'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }) },
+        model: { 'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: {} }) },
+        // The Captain is a Character but no Psyker, so VS Data's checker admits Iron Will and refuses the Psychic Hood.
+        enhancement: {
+          'host.assault.iron': enhancementOf('Iron Will', 'CHARACTER'),
+          'host.assault.hood': enhancementOf('Psychic Hood', 'PSYKER'),
+        },
+      },
+    }
+    const ids = {
+      books: { cat: 'host' },
+      detachments: { assault: 'host.assault' },
+      units: { captain: 'host.captain' },
+      enhancements: { 'host.assault/iron': 'host.assault.iron', 'host.assault/hood': 'host.assault.hood' },
+    }
+    const vsRoster = vsRosterData(construction, ids, null, (id) => (id === 'captain' ? 'Captain' : undefined))
+    const loaded = {
+      ...bookOf({
+        selectionEntries: [
+          {
+            id: 'detachment',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'assault', name: 'Assault Brethren', type: 'upgrade' }] },
+            ],
+          },
+          {
+            id: 'captain',
+            name: 'Captain',
+            type: 'unit',
+            selectionEntryGroups: [
+              {
+                id: 'enhancements',
+                name: 'Enhancements',
+                constraints: [{ id: 'enhancement-max', field: 'selections', scope: 'self', type: 'max', value: 1 }],
+                selectionEntries: [
+                  { id: 'iron', name: 'Iron Will', type: 'upgrade', costs: pointsCost(10) },
+                  { id: 'hood', name: 'Psychic Hood', type: 'upgrade', costs: pointsCost(10) },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      vsRoster,
+    }
+    const offered = (choices: Record<string, string>) =>
+      calculateRosterPrice(
+        { catalogueId: 'cat', detachmentIds: ['assault'], disposition: null, limit: 2000, units: [{ entryId: 'captain', choices }] },
+        loaded,
+        cardsOf({ 'Assault Brethren': { enhancements: ['Iron Will', 'Psychic Hood'] } }),
+      )
+        ?.units[0]?.choices.find((choice) => choice.key === 'enhancements')
+        ?.options.map((option) => option.name)
+    expect([offered({}), offered({ enhancements: 'hood' })]).toEqual([['Iron Will'], ['Iron Will', 'Psychic Hood']])
   })
 })
 

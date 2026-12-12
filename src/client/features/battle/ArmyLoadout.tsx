@@ -4,7 +4,6 @@ import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
 import { setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
-import { ArmySwitches, armySwitchNames } from '../rosters/builder/BattleChoices'
 import { normalisePicks } from '../rosters/rosterPicks'
 import { DatasheetPanel } from '../rosters/builder/DatasheetPanel'
 import { UnitPhoto } from '../rosters/builder/UnitPhoto'
@@ -72,7 +71,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             loading={!priced}
             detachmentIds={detachmentIds}
             picks={standing}
-            // A pick made for an attached unit is kept under the unit as fielded, so it outlasts the unit's losses.
+            // A pick made for an attached unit outlasts its losses: each part cut from it keeps the unit's pick as fielded.
             choicePicks={picks}
             pickIndex={selected?.key ?? null}
             onChoose={ignoreEdit}
@@ -82,9 +81,8 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             showOptions={false}
             fielded={fielded}
             {...(frozen ? { detachmentRuleOwners: ruleOwners } : {})}
-            battleChoices={battleChoiceScope(army)}
-            // A frozen army's units read their switches on their datasheets, as the rules it froze offer them.
-            armySwitches={frozen ? undefined : armySwitchNames(detachmentRules)}
+            // The list's key, so a pick reads the same here, on its roster page and in the builder.
+            battleChoices={army.rosterId ? `roster:${army.rosterId}` : `battle:${army.playerId}:${army.roster!.fieldedAt}`}
             standing={standingWargear(unit, seek?.line)}
             slotLabels={false}
             unavailable={<FieldedUnit unit={unit} reason={vsOnly ? 'vs-only' : 'retired'} />}
@@ -112,19 +110,6 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
 }
 
 const ignoreEdit = () => undefined
-
-/** Whose in-battle picks an army's are: its list's key, so a pick reads the same here, on its roster page and in the builder. */
-const battleChoiceScope = (army: Army) => (army.rosterId ? `roster:${army.rosterId}` : `battle:${army.playerId}:${army.roster!.fieldedAt}`)
-
-/** An army's switches for the whole army, above its units; a frozen army's units read theirs on their datasheets. */
-export function BattleArmySwitches({ army }: { army: Army }) {
-  const built = army.roster!.built!
-  const faction = useArmyFaction(army.roster)
-  const frozen = Boolean(army.roster!.frozenRules)
-  const detachmentRules = useDetachmentRules(built.catalogueId, frozen ? undefined : faction?.detachments, built.detachmentIds ?? [])
-  if (frozen) return null
-  return <ArmySwitches scope={battleChoiceScope(army)} rules={detachmentRules} catalogueId={built.catalogueId} className="mb-3" />
-}
 
 /**
  * The list's picks as the battle stands: an attachment holds only while both units stand, so a destroyed leader no longer

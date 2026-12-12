@@ -519,8 +519,10 @@ export function bsdataRecords(
 ): BsdataRecords {
   const byId: Record<string, string> = {}
   const idOf = (alias: string) => alias.slice('bsdata.'.length).replaceAll('.', '-')
+  // VS Data keeps an alias unique only within its kind, so one profile can be a unit's own ability and a core one, as
+  // the Absolver of Sin specialism's Leader profile is: it reads as the unit's own, whichever entry comes first.
   for (const [key, aliases] of Object.entries(entries))
-    for (const alias of aliases) if (alias.startsWith('bsdata.')) byId[idOf(alias)] = key
+    for (const alias of aliases) if (alias.startsWith('bsdata.') && !byId[idOf(alias)]?.startsWith('ability:')) byId[idOf(alias)] = key
   // Compaction never redirects a name an active record holds, so a successor never displaces a current alias.
   for (const [alias, key] of Object.entries(redirects))
     if (alias.startsWith('bsdata.') && key.startsWith('ability:')) byId[idOf(alias)] ??= key

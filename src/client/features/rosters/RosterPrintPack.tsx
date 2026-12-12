@@ -584,9 +584,10 @@ function appendixRules(
           const key = record ? recordKey(book, record) : `text:${ability.name}\0${ability.description}`
           add(ability.name, key, { text: ability.description })
         } else if (record) add(ability.name, recordKey(book, record), { record })
-        else if (ability.vsDataId) {
-          const vsDataId = ability.vsDataId
-          add(ability.name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
+        else {
+          // A granted chip reads the record its grant links, as Cursed Legion's Strategic Commander.
+          const vsDataId = ability.vsDataId ?? ability.grantRecord ?? ability.grantStatedIn
+          if (vsDataId) add(ability.name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
         }
       }
     }

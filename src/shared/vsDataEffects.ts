@@ -236,6 +236,8 @@ const grantSchema = z
     ability: z.string().min(1),
     /** The granted ability's record ID, where VS Data resolves the name to exactly one record. */
     record: z.string().min(1).optional(),
+    /** Where the ability has no record of its own, the record whose summary states it, read for its text alone. */
+    statedIn: z.string().min(1).optional(),
     to: z.enum(['bearer', 'leader', 'unit', 'models']),
     models: keyword.optional(),
     named: z.literal(true).optional(),
@@ -381,15 +383,20 @@ const shockTrigger = {
   after: z.enum(['shooting', 'fighting', 'charge-move', 'move']).optional(),
   battleShockStep: z.enum(['own', 'opponent']).optional(),
 }
-/** VS Data gives each Battle-shock test or clear exactly one trigger; an entry with none or several cannot say when it applies. */
-const oneTrigger = ({ timing, after, battleShockStep }: { timing?: unknown; after?: unknown; battleShockStep?: unknown }) =>
-  [timing, after, battleShockStep].filter((trigger) => trigger !== undefined).length === 1
+const triggers = ({ timing, after, battleShockStep }: { timing?: unknown; after?: unknown; battleShockStep?: unknown }) =>
+  [timing, after, battleShockStep].filter((trigger) => trigger !== undefined).length
 const shockReach = {
   withinInches: z.int().min(1).optional(),
   recipientKeywords: selectors.optional(),
   excludedKeywords: selectors.optional(),
 }
 const shockLimit = z.enum(['once-per-turn', 'once-per-round', 'once-per-battle']).optional()
+/**
+ * Each Battle-shock test or clear has at most one trigger, as VS Data's `battle-shock` gives it: an entry with several
+ * cannot say when it applies. One with none takes its Stratagem's typed When (vs-data#337); compaction holds back any
+ * other entry with none (`triggeredBattleShockBlock`), so a reader meets one only on such a Stratagem.
+ */
+const atMostOneTrigger = (entry: Parameters<typeof triggers>[0]) => triggers(entry) <= 1
 const battleShockSchema = z.strictObject({
   tests: z
     .array(
@@ -403,7 +410,7 @@ const battleShockSchema = z.strictObject({
           conditions: z.array(conditionSchema).min(1).optional(),
           limit: shockLimit,
         })
-        .refine(oneTrigger),
+        .refine(atMostOneTrigger),
     )
     .min(1)
     .optional(),
@@ -430,7 +437,7 @@ const battleShockSchema = z.strictObject({
           limit: shockLimit,
           cost: z.literal('one-model-destroyed').optional(),
         })
-        .refine(oneTrigger),
+        .refine(atMostOneTrigger),
     )
     .min(1)
     .optional(),
@@ -506,6 +513,14 @@ export const vsDataEffectBlocksSchema = z.object({
   combat: orUnresolved(combatSchema).nullable().optional(),
 })
 export type VsDataEffectBlocks = z.infer<typeof vsDataEffectBlocksSchema>
+
+/**
+ * A `battleShock` block whose every test and clear gives one trigger, as VS Data's `battle-shock-triggered` requires of
+ * any rule but a Stratagem whose When it types; compaction holds back any other block by it.
+ */
+export const triggeredBattleShockBlock = orUnresolved(
+  battleShockSchema.refine((block) => [...(block.tests ?? []), ...(block.clears ?? [])].every((entry) => triggers(entry) === 1)),
+).optional()
 
 /**
  * A rules version's effect blocks as materializing keeps them, beside its summaries and read apart from them, by `kind:id`:
@@ -600,12 +615,18 @@ const SHOCK_AFTER = {
   move: phaseEnd('movement', 'your-turn'),
 }
 type VsDataBattleShock = z.infer<typeof battleShockSchema>
-const shockTiming = (entry: NonNullable<VsDataBattleShock['tests'] | VsDataBattleShock['clears']>[number]): ReminderTiming =>
+/**
+ * When a Battle-shock entry applies. One with no trigger takes its Stratagem's When, where the battle already offers the
+ * Stratagem by its phases and turn, so it suggests no reminder: a Stratagem's facts suggest none of their own.
+ */
+const shockTimings = (entry: NonNullable<VsDataBattleShock['tests'] | VsDataBattleShock['clears']>[number]): ReminderTiming[] =>
   entry.timing
-    ? reminderTimingOf(entry.timing)
+    ? [reminderTimingOf(entry.timing)]
     : entry.after
-      ? SHOCK_AFTER[entry.after]
-      : { moment: 'phase-start', phase: 'command', turn: TURN[entry.battleShockStep!] }
+      ? [SHOCK_AFTER[entry.after]]
+      : entry.battleShockStep
+        ? [{ moment: 'phase-start', phase: 'command', turn: TURN[entry.battleShockStep] }]
+        : []
 
 /** When a player makes a move a rule allows outside the Movement phase; one made as an enemy ends a move nearby has no set moment. */
 function extraMoveTiming(move: Extract<z.infer<typeof movementSchema>[number], { kind: 'extra-move' }>): ReminderTiming | null {
@@ -1114,6 +1135,7 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...(grant.option ? { option: grant.option } : {}),
     ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),
     ...(grant.record ? { record: grant.record } : {}),
+    ...(grant.statedIn ? { statedIn: grant.statedIn } : {}),
   }
   // Some models' grant holds while attached, or beside its counterpart, as a unit's does.
   const attachment = {
@@ -1200,7 +1222,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
   const implied = uniqueBy(
     [
-      ...[...(battleShock?.tests ?? []), ...(battleShock?.clears ?? [])].map(shockTiming),
+      ...[...(battleShock?.tests ?? []), ...(battleShock?.clears ?? [])].flatMap(shockTimings),
       ...(blockOf(blocks, 'movement') ?? []).flatMap((entry) => (entry.kind === 'extra-move' ? (extraMoveTiming(entry) ?? []) : [])),
     ],
     (timing) => JSON.stringify(timing),

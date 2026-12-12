@@ -7,6 +7,8 @@ import { ALICE, BOB, log, NAMES, PLAYERS } from '../core/battle.fixtures'
 import { battleReport } from '../core/battleReport'
 import { commandSchema } from '../core/commands'
 import { withFrozenCpGains } from '../shared/abilityCpGains'
+import { datasheetAbilitiesIn } from '../shared/catalogue'
+import { rosterDatasheetContext, rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
 import { textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { bsdataRecordsIn } from './bsdataRecords'
@@ -182,7 +184,7 @@ it('freezes a Detachment rule’s CP gain on an event by its ID, which its side 
 describe('an ability a bought Detachment rule gives some models', () => {
   const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   // As Cold Fervour gives NEKROSOR AMMENTAR models Strategic Commander, the shared record whose CP it gains.
-  const legion = (grant: Record<string, unknown>, shared: Record<string, string[]> = {}) => {
+  const legion = (grant: Record<string, unknown>, shared: Record<string, string[]> = {}, unitRules: Record<string, string[]> = {}) => {
     const { facts, records } = compacted([
       rule('host.legion.fervour', 'Cold Fervour', { grants: { abilities: [grant] } }),
       rule('shared.strategic-commander', 'Strategic Commander', {
@@ -235,6 +237,7 @@ describe('an ability a bought Detachment rule gives some models', () => {
           records,
           names: { 'host.legion.fervour': 'Cold Fervour', 'shared.strategic-commander': 'Strategic Commander' },
           shared,
+          unitRules,
         },
       },
     }
@@ -278,6 +281,34 @@ describe('an ability a bought Detachment rule gives some models', () => {
 
   it('freezes none where the grant holds only under a further condition', () =>
     expect(gainsOf(legion({ ...grant, conditional: true }))).toEqual([undefined, undefined]))
+
+  // The chip reads its rule by the record the grant links, and shows where a unit holding it as its own faction ability does.
+  it('links the granted chip to its record, a faction ability where a unit holds the record as one', () => {
+    const chip = (loaded: ReturnType<typeof legion>) => {
+      const data = { catalogueId: 'cat', detachmentIds: ['legion'], picks: [{ entryId: 'ammentar' }, { entryId: 'warrior' }] }
+      const context = rosterDatasheetContext(loaded, { ...data, pickIndex: 0 }, rosterDatasheetSelections(loaded, data))
+      const sheet = context && datasheetAbilitiesIn(loaded, 'cat', 'ammentar', context)
+      return sheet?.abilities.flatMap(({ name, kind, grantRecord, factionAbility }) =>
+        grantRecord ? [{ name, kind, grantRecord, factionAbility }] : [],
+      )
+    }
+    const linked = { name: 'Strategic Commander', kind: 'core', grantRecord: 'shared.strategic-commander' }
+    expect(chip(legion(grant))).toEqual([{ ...linked, factionAbility: undefined }])
+    expect(chip(legion(grant, {}, { 'host.warrior': ['shared.strategic-commander'] }))).toEqual([{ ...linked, factionAbility: true }])
+  })
+
+  // A grant whose ability has no record of its own names the rule stating it, whose facts are that rule's, never the chip's.
+  it('reads the record that states a granted ability for its text alone, never its CP gain', () => {
+    const { record: _record, ...unlinked } = grant
+    const stated = legion({ ...unlinked, statedIn: 'shared.strategic-commander' })
+    const data = { catalogueId: 'cat', detachmentIds: ['legion'], picks: [{ entryId: 'ammentar' }, { entryId: 'warrior' }] }
+    const context = rosterDatasheetContext(stated, { ...data, pickIndex: 0 }, rosterDatasheetSelections(stated, data))
+    const sheet = context && datasheetAbilitiesIn(stated, 'cat', 'ammentar', context)
+    const chip = sheet?.abilities.find((held) => held.name === 'Strategic Commander')
+    expect(chip?.grantStatedIn).toBe('shared.strategic-commander')
+    expect(chip?.grantRecord).toBeUndefined()
+    expect(gainsOf(stated)).toEqual([undefined, undefined])
+  })
 
   // As Imotekh holds Strategic Commander as his own faction ability: VS Data names his unit in the shared record alone.
   it('freezes a shared record’s CP gain onto a unit VS Data names in it, which its datasheet holds by no alias', () =>

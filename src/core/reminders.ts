@@ -49,8 +49,9 @@ export const rosterReminderSchema = z.object({
   whileDestroyed: z.boolean().optional(),
   timings: z.array(reminderTimingSchema).min(1).max(REMINDER_TIMINGS_MAX),
   /**
-   * The VS Data record a fielded Detachment rule's alert is, frozen as the battle fields it (`fieldedReminders`), whose
-   * summary it reads even where its words are blank. Optional, so an older reader drops it and reads the words.
+   * The VS Data ability record a fielded alert's rule is, frozen as the battle fields it (`fieldedReminders`), whose
+   * summary it reads, never its words. Optional: an alert fielded before records were frozen has none and reads as its
+   * words, unit and name find it, and an older reader drops it and reads the words.
    */
   vsDataId: z.string().min(1).max(240).optional(),
 })
@@ -67,6 +68,10 @@ export type ReminderSubject = {
   description?: string | null
   /** What its text suggests, recorded where the text is a token. */
   reminder?: ReminderSuggestion
+  /** The IDs of copies a shown sheet merged into this one, whose saved alerts stay its own (`subjectReminder`). */
+  mergedIds?: readonly string[]
+  /** The alert keys of granted chips a shown sheet dropped as repeats of this one, whose saved alerts stay its own too. */
+  mergedKeys?: readonly string[]
 }
 
 /** Army and detachment rules apply to the whole army, so one alert covers every unit that shows them. */
@@ -97,7 +102,8 @@ type FixedEnhancement = { id: string }
  * roster fields. `shown` lists, by unit key, the abilities each unit's datasheet shows. An army rule that gains CP only
  * through the Warlord, by alert key in `warlordRules`, alerts as the Warlord's unit, by its key there, so it stops once
  * the Warlord is destroyed. A Detachment rule's alert freezes the VS Data record `detachmentRecords` names for its key,
- * the key it was saved under, so no saved alert or dismissal changes key.
+ * the key it was saved under, so no saved alert or dismissal changes key; any other alert freezes the record
+ * `unitRecords` names for the ability its unit holds, an army rule's the first holder's.
  */
 export function fieldedReminders(
   settings: readonly AbilityReminder[],
@@ -108,26 +114,42 @@ export function fieldedReminders(
   shown: readonly (readonly [number, readonly string[]])[],
   warlordRules: ReadonlyMap<string, number> = new Map(),
   detachmentRecords: ReadonlyMap<string, string> = new Map(),
+  unitRecords: ReadonlyMap<number, ReadonlyMap<string, string>> = new Map(),
 ): RosterReminder[] {
   const sheets = new Map(shown)
   const units = roster.units.map((unit) => ({
     ...unit,
     abilities: [...(sheets.get(unit.key) ?? []), ...chosenReminderAbilities(unit.choices, unit.fixedEnhancements)],
   }))
+  const recorded = (vsDataId: string | undefined) => (vsDataId ? { vsDataId } : {})
   return remindersForDetachments(settings, roster.detachmentIds)
     .flatMap((setting): RosterReminder[] => {
       // A unit holds the alert's ability where the alert is the one saved for an ability it shows (`savedAbilityReminder`).
-      const holders = units.filter((unit) => unit.abilities.some((key) => savedAbilityReminder(settings, key)?.key === setting.key))
+      const holders = units.flatMap((unit) => {
+        const shownAs = unit.abilities.find((key) => savedAbilityReminder(settings, key)?.key === setting.key)
+        return shownAs ? [{ ...unit, record: unitRecords.get(unit.key)?.get(shownAs) }] : []
+      })
       const kind = reminderKind(setting.key)
       const warlord = kind === 'faction' ? holders.find((unit) => unit.key === warlordRules.get(setting.key)) : undefined
-      if (warlord) return [{ ...setting, key: `${setting.key}:${warlord.key}`, unit: { index: warlord.key, name: warlord.name } }]
-      if (kind === 'detachment') {
-        const vsDataId = detachmentRecords.get(setting.key)
-        return [{ ...setting, key: `${setting.key}:army`, ...(vsDataId ? { vsDataId } : {}) }]
-      }
-      if (kind === 'faction' && holders.length) return [{ ...setting, key: `${setting.key}:army` }]
+      if (warlord)
+        return [
+          {
+            ...setting,
+            key: `${setting.key}:${warlord.key}`,
+            unit: { index: warlord.key, name: warlord.name },
+            ...recorded(warlord.record),
+          },
+        ]
+      if (kind === 'detachment') return [{ ...setting, key: `${setting.key}:army`, ...recorded(detachmentRecords.get(setting.key)) }]
+      if (kind === 'faction' && holders.length)
+        return [{ ...setting, key: `${setting.key}:army`, ...recorded(holders.find((unit) => unit.record)?.record) }]
       if (kind === 'faction') return []
-      return holders.map((unit) => ({ ...setting, key: `${setting.key}:${unit.key}`, unit: { index: unit.key, name: unit.name } }))
+      return holders.map((unit) => ({
+        ...setting,
+        key: `${setting.key}:${unit.key}`,
+        unit: { index: unit.key, name: unit.name },
+        ...recorded(unit.record),
+      }))
     })
     .slice(0, ROSTER_REMINDERS_MAX)
 }
@@ -150,6 +172,17 @@ const sameCoreRule = (saved: string, shown: string) =>
 /** The alert a player saved for an ability's key: the one set for it, else one set for the same core rule under another value. */
 export const savedAbilityReminder = <Setting extends { key: string }>(settings: readonly Setting[], key: string) =>
   settings.find((setting) => setting.key === key) ?? settings.find((setting) => sameCoreRule(setting.key, key))
+
+/**
+ * The alert a player saved for an ability shown on a sheet: its own (`savedAbilityReminder`), else one saved on a copy the
+ * sheet merged into it, as a Captain's second Relic Shield, or on a granted chip it dropped as a repeat of it, as the core
+ * chip of Condemnatory Psalms beside Seraphim's own copy, each of which keeps its key and still fires for the unit.
+ */
+export const subjectReminder = <Setting extends { key: string }>(settings: readonly Setting[], subject: ReminderSubject) =>
+  savedAbilityReminder(settings, reminderKey(subject)) ??
+  [...(subject.mergedIds ?? []).map((id) => reminderKey({ ...subject, id })), ...(subject.mergedKeys ?? [])]
+    .map((key) => savedAbilityReminder(settings, key))
+    .find((saved) => saved !== undefined)
 
 /** A player's alerts with one set for its ability, in the order the account lists them. */
 export const withAbilityReminder = (settings: readonly AbilityReminder[], reminder: AbilityReminder) =>

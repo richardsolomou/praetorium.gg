@@ -52,12 +52,35 @@ export type Datasheet = {
     /** When a granted ability holds, as "against Psychic Attacks", which its chip marks with an asterisk. */
     condition?: string
     /**
-     * The VS Data ability a Detachment's grant links a granted chip to, which only its CP gain reads (`pickCpGains`): the
-     * simulator and summaries read no record for a chip, as its grant can hold for some models or under a condition alone.
+     * The VS Data ability a Detachment's grant links a granted chip to, which its CP gain (`pickCpGains`) and the chip's
+     * own rule text read: the simulator and summaries read no record for a chip, as its grant can hold for some models or
+     * under a condition alone.
      */
     grantRecord?: string
+    /**
+     * The VS Data record whose summary states a granted chip's ability where it has no record of its own, as Master of
+     * Wolves states Encircling Jaws: the chip's text alone reads it, never its CP gain, as its facts are the granting rule's.
+     * A chip that a unit's or its leader's rule grants holds its ability's own record here too, as Mortal Sorcery (Aura)'s
+     * Mortal Sorcery does, for its text alone.
+     */
+    grantStatedIn?: string
+    /**
+     * Set on a granted chip whose record a datasheet holds as a faction ability, as Strategic Commander, so it shows
+     * among the faction abilities; its kind stays core, as what reads granted chips reads them by it.
+     */
+    factionAbility?: true
     /** What its text suggests for a reminder, recorded where the text is a token. */
     reminder?: ReminderSuggestion
+    /**
+     * The IDs of the other copies a pick's shown sheet merged into this one (`shownPickSheet`), as a Captain's second Relic
+     * Shield, under whose keys an alert a player saved before the merge stays this chip's.
+     */
+    mergedIds?: string[]
+    /**
+     * The alert keys of the granted chips a pick's shown sheet dropped as repeats of this one (`shownPickSheet`), as the
+     * core chip of Condemnatory Psalms beside Seraphim's own copy, whose saved alerts stay this chip's.
+     */
+    mergedKeys?: string[]
     /**
      * VS Data's typed core ability the row stands for, which the whole unit holds, as a Feel No Pain and its roll
      * (`withVsCoreValues`). Combat reads the value from it, and from the name only on a row without it, as on a sheet VS
@@ -111,6 +134,11 @@ export type Datasheet = {
     copies?: string
   }[]
   attachments: DatasheetRelationship[]
+  /**
+   * Bodyguards it leads even with one other Leader attached, as a Biologus Putrifier joins Plague Marines, by the names
+   * `attachments` gives them; `beside` names what that other Leader must be, where the rule limits it.
+   */
+  leadsBeside?: { hosts: string[]; beside?: string[] }[]
   leaders: DatasheetRelationship[]
   supporters: DatasheetRelationship[]
   keywordRules: { name: string; description: string }[]

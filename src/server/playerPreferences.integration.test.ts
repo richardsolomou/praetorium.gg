@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { encodeSimulatorState } from '../contracts/simulatorState'
+import { decodeSimulatorState, encodeSimulatorState } from '../contracts/simulatorState'
 import { listFilterPreferences, syncReceipts } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import type { App } from './app'
@@ -10,12 +10,14 @@ import { productActions } from './productActions'
 import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { PreferencesService } from './services/preferencesService'
+import { RosterService } from './services/rosterService'
 
 const { appFixture } = vi.hoisted(() => ({
   appFixture: vi.fn<
     () => {
-      service: Pick<App['service'], 'preferencesService'>
+      service: Pick<App['service'], 'preferencesService' | 'rosterService'>
       telemetry: { posthog: Pick<App['telemetry']['posthog'], 'capture'> }
+      factionsFor: () => Promise<{ factions: { id: string; isDefault: boolean; edition: { status: string } }[] }>
     }
   >(),
 }))
@@ -43,12 +45,13 @@ describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
     expect((await operator.onboardingProgress(userId)).completedTasks).toEqual(['friend', 'reference'])
   })
 
-  function recordPreferenceEvents() {
+  function recordPreferenceEvents(factions: { id: string; isDefault: boolean; edition: { status: string } }[] = []) {
     const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
     const preferencesService = new PreferencesService(repository, Date.now)
     const events: unknown[] = []
     appFixture.mockReturnValue({
-      service: { preferencesService },
+      service: { preferencesService, rosterService: new RosterService(repository, Date.now) },
+      factionsFor: async () => ({ factions }),
       telemetry: {
         posthog: {
           capture: (event) => {
@@ -104,6 +107,52 @@ describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
 
     expect(await preferencesService.recentMatchups(owner)).toEqual([])
     expect(events).toEqual([{ distinctId: owner, event: 'combat_simulator_recent_removed', properties: { delivery: 'direct' } }])
+  })
+
+  it('keeps the default rules version’s favourites and recent simulations when the same ones on a preview are saved or removed', async () => {
+    const owner = randomUUID()
+    // Space Marines on the default rules and on a preview served beside them, which players see as two factions.
+    const [current, preview, gladius] = ['mfm-1-7~e0af-67df-9d63-8fb7', 'mfm-1-8~e0af-67df-9d63-8fb7', 'd2dc-693e-b491-b16d']
+    recordPreferenceEvents([
+      { id: current, isDefault: true, edition: { status: 'released' } },
+      { id: preview, isDefault: false, edition: { status: 'preview' } },
+    ])
+    const pairing = (catalogueId: string) => ({
+      ...matchup,
+      shared: encodeSimulatorState({
+        v: 1,
+        sides: [{ catalogueId, pick: { entryId: 'unit' }, rules: {} }, side('private-target')],
+        swapped: false,
+      }),
+    })
+    const save = async (catalogueId: string) => {
+      await productActions.setFavouriteFaction(owner, { catalogueId, favourite: true })
+      await productActions.setFavouriteDetachment(owner, { catalogueId, detachmentId: gladius, favourite: true })
+      await productActions.rememberMatchup(owner, pairing(catalogueId))
+    }
+    const remove = async (catalogueId: string) => {
+      await productActions.setFavouriteFaction(owner, { catalogueId, favourite: false })
+      await productActions.setFavouriteDetachment(owner, { catalogueId, detachmentId: gladius, favourite: false })
+      await productActions.forgetMatchup(owner, { shared: pairing(catalogueId).shared })
+    }
+    const stored = async () => [
+      (await operator.favouriteFactionsByUser(owner)).map((row) => row.catalogueId).toSorted(),
+      (await operator.favouriteDetachmentsByUser(owner)).map((row) => row.catalogueId).toSorted(),
+      (await operator.recentMatchupsByUser(owner)).map((row) => decodeSimulatorState(row.shared)?.sides[0]?.catalogueId ?? '').toSorted(),
+    ]
+
+    await save(current)
+    await save(preview)
+    expect(await stored()).toEqual([
+      [current, preview],
+      [current, preview],
+      [current, preview],
+    ])
+    await remove(preview)
+    expect(await stored()).toEqual([[current], [current], [current]])
+    await save(preview)
+    await remove(current)
+    expect(await stored()).toEqual([[preview], [preview], [preview]])
   })
 
   it('starts rosters public, keeps a chosen default and forgets it with the account', async () => {

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMatch, useNavigate, useRouter } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { posthog } from 'posthog-js'
 import { listUnitCount } from '../../../core/attachedUnits'
@@ -24,6 +24,7 @@ import {
 import { keepReviewedDraft } from './reviewedGuestDraft'
 import { ListBuilder } from './ListBuilder'
 import { RosterOutline } from './RosterPresentation'
+import { useRosterLayout } from './rosterArrangement'
 import { saveFailureReason } from './saveFailure'
 import { countLabel } from '../../text'
 import { normalisePicks } from './rosterPicks'
@@ -266,7 +267,7 @@ export function ClaimGuestRoster({ guest, onDiscard }: { guest: GuestDraft; onDi
 }
 
 export function BuilderFrame() {
-  const layout = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.loaderData?.layout })
+  const layout = useRosterLayout()
   return (
     <main className="flex h-full w-full min-w-0 max-w-full flex-col overflow-x-hidden">
       <RosterOutline guest layout={layout} />

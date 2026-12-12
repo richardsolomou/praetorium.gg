@@ -28,12 +28,21 @@ import { claimInput, GUEST_PATH, type GuestDraft, guestRosterSummary, readGuestD
 import { useGuestRosterRow } from './GuestRoster'
 import { useNewRoster } from './newRoster'
 import { DEFAULT_ROSTER_ROWS, setRosterCookie, useRosterCookieChoice } from './rosterCookie'
-import { ROSTER_GROUPING_COOKIE, ROSTER_NOTICES_COOKIE, ROSTER_ROWS_COOKIE, ROSTER_SORT_COOKIE } from '../../../contracts/rosterCookies'
+import {
+  NO_ROSTER_NOTICES,
+  ROSTER_GROUPING_COOKIE,
+  ROSTER_NOTICES_COOKIE,
+  ROSTER_ROWS_COOKIE,
+  ROSTER_SORT_COOKIE,
+  type RosterNotices,
+  rosterNoticesCookie,
+} from '../../../contracts/rosterCookies'
 import type { MissionReference } from './rosterStart'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { RosterExportDialog } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
+import { RosterUpdatesNotice } from './RosterUpdatesNotice'
 import { RosterImport } from './RosterImport'
 import { RosterSetupDialog, type RosterSetup } from './RosterSetupDialog'
 import { rosterSetupOf } from './rosterDraft'
@@ -99,6 +108,7 @@ import { useRosterPages } from './rosterPages'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
 import { countLabel } from '../../text'
+import { useLoadNear } from '../../components/LoadMore'
 import { LIBRARY_FACETS, type RosterLibrarySearch, UNTAGGED } from './rosterSearch'
 import { libraryCounts, type LibraryCounts } from './libraryCounts'
 import { tallyOf } from '../../../core/facetCounts'
@@ -138,7 +148,7 @@ export function RosterLibraryPage({
   search: address,
   sort,
   grouping = 'none',
-  notices = false,
+  notices = NO_ROSTER_NOTICES,
   rows = DEFAULT_ROSTER_ROWS,
   starting,
   reference,
@@ -148,8 +158,8 @@ export function RosterLibraryPage({
   search: RosterLibrarySearch
   sort: RosterSort
   grouping?: RosterGrouping
-  /** Whether the library last had a data update notice, so its line is kept while the counts load. */
-  notices?: boolean
+  /** Which notices the library last showed, so their space is held while the counts load. */
+  notices?: RosterNotices
   /** How many rows the unfiltered library last showed, so its skeleton holds the list's height. */
   rows?: number
   starting?: boolean
@@ -348,6 +358,7 @@ export function RosterLibraryPage({
     Boolean(me && savedResult.isSuccess),
   )
   const pageResults = pages.results
+  const pricingFailed = pageResults.some((result) => result.isError) || guestRow.failed
   // Before hydration the rows are held back, so an empty page must not count as every visible row priced.
   if (!rowsSettled && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
   const pageById = guest
@@ -406,12 +417,13 @@ export function RosterLibraryPage({
   const changedLists = changedIds.size
   const olderLists = available ? saved.filter(olderRules).length : 0
   const olderNotice = Boolean(olderLists) && !facetUses(facets.updates, 'older')
-  const changedNotice = Boolean(changedLists) && !facetUses(facets.updates, 'changed')
-  // The changed count loads after the rows, so a notice arriving then would push them down unless its line is kept.
+  // The changed count loads after the rows, so a notice arriving then would push them down unless its space is held.
   const noticesKnown = Boolean(available) && !(me && changedResult.isPending)
-  const keepNoticeLine = notices && !noticesKnown && !libraryError
+  const keepNoticeLine = notices.older && !available && !libraryError
+  const holdChangedNotice = Boolean(me) && notices.changed && !noticesKnown && !libraryError
   useEffect(() => {
-    if (noticesKnown) setRosterCookie(ROSTER_NOTICES_COOKIE, olderLists || changedLists ? '1' : null)
+    if (noticesKnown)
+      setRosterCookie(ROSTER_NOTICES_COOKIE, rosterNoticesCookie({ older: Boolean(olderLists), changed: Boolean(changedLists) }))
   }, [noticesKnown, olderLists, changedLists])
   // A filtered address shows a different count, so only the plain library teaches the skeleton its size.
   const unfiltered = Object.values(search).every((value) => value === undefined)
@@ -533,7 +545,7 @@ export function RosterLibraryPage({
         pointsLoading={guest ? guestRow.pending : pages.pending(index)}
         problem={pageById.get(roster.id)?.problem ?? null}
         differences={pageById.get(roster.id)?.differences}
-        updates={{ olderRules: olderRules(roster), changes: pageById.get(roster.id)?.changes ?? 0 }}
+        updates={{ olderRules: olderRules(roster) }}
         showVisibility={roster.visibility !== head.roster.visibility}
         actions={actions}
         onEdit={() => setEditing({ rosterId: roster.id, draft: rosterSetupOf(roster) })}
@@ -638,6 +650,11 @@ export function RosterLibraryPage({
             </Link>
           </div>
         )}
+        {holdChangedNotice ? (
+          <Skeleton className="h-13 rounded-lg max-sm:h-26.5" aria-hidden />
+        ) : me && noticesKnown ? (
+          <RosterUpdatesNotice ids={[...changedIds]} linked={!facets.updates?.in.includes('changed')} />
+        ) : null}
         {importError ? <Problem>{importError}</Problem> : null}
         <RosterLibraryFilters
           search={search}
@@ -693,18 +710,11 @@ export function RosterLibraryPage({
               </Button>
             ) : null}
           </div>
-          {olderNotice || changedNotice ? (
+          {olderNotice ? (
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-discarded">
-              {olderNotice ? (
-                <Link to="/rosters" search={{ updates: 'older' }} className="hover:text-bone">
-                  {olderLists} {olderLists === 1 ? 'roster uses' : 'rosters use'} older rules
-                </Link>
-              ) : null}
-              {changedNotice ? (
-                <Link to="/rosters" search={{ updates: 'changed' }} className="hover:text-bone">
-                  {countLabel(changedLists, 'roster')} changed by a data update
-                </Link>
-              ) : null}
+              <Link to="/rosters" search={{ updates: 'older' }} className="hover:text-bone">
+                {olderLists} {olderLists === 1 ? 'roster uses' : 'rosters use'} older rules
+              </Link>
             </div>
           ) : keepNoticeLine ? (
             <div aria-hidden className="mt-2 text-xs font-semibold">
@@ -791,7 +801,7 @@ export function RosterLibraryPage({
                   ) : (
                     <rosterMenus.List render={<div className="grid gap-2" />}>{groups.map(renderCard)}</rosterMenus.List>
                   )}
-                  {pageResults.some((result) => result.isError) || guestRow.failed ? (
+                  {pricingFailed ? (
                     <Button
                       variant="outline"
                       onClick={() => {
@@ -802,14 +812,12 @@ export function RosterLibraryPage({
                       Retry roster points and legality
                     </Button>
                   ) : null}
-                  {more ? (
-                    <Button
-                      variant="outline"
-                      disabled={pageResults.some((result) => !result.isSuccess)}
-                      onClick={() => setPage({ key: pageKey, visibleCount: visibleCount + ROSTER_LIBRARY_BATCH_SIZE })}
-                    >
-                      Show more rosters
-                    </Button>
+                  {/* Every list is already loaded; the next ones join once the shown rows are priced, so pricing stays one batch at a time. */}
+                  {more && !pricingFailed ? (
+                    <MoreRosters
+                      loading={pageResults.some((result) => result.isPending)}
+                      onLoad={() => setPage({ key: pageKey, visibleCount: visibleCount + ROSTER_LIBRARY_BATCH_SIZE })}
+                    />
                   ) : null}
                 </>
               ) : saved.length ? (
@@ -1004,6 +1012,18 @@ export function RosterLibraryPage({
   )
 }
 
+/** The rosters still to show, as rows the library adds once they come within reach of the screen. */
+function MoreRosters({ loading, onLoad }: { loading: boolean; onLoad: () => void }) {
+  const [rows, setRows] = useState<HTMLDivElement | null>(null)
+  useLoadNear(rows, loading, onLoad)
+  return (
+    <div ref={setRows} aria-busy={loading} className="divide-y divide-edge border-y border-edge">
+      <output className="sr-only">{loading ? 'Loading more rosters…' : 'More rosters to show'}</output>
+      <RosterLibrarySkeleton rows={3} />
+    </div>
+  )
+}
+
 /** Rows the height of a loaded roster's, enough to reach past most desktop screens so the rows arriving do not push the footer away. */
 function RosterLibrarySkeleton({ rows }: { rows: number }) {
   return Array.from({ length: rows }, (_, index) => (
@@ -1056,13 +1076,14 @@ function RosterLibraryFilters({
   const references = useHydrated() ? loaded : undefined
   // The choices are what the library holds, and each says how many lists it would leave beside the other filters.
   const held = new Set(rosters.flatMap((roster) => roster.disposition ?? []))
+  // Each list under the faction it is filed under now, so one saved on an older book still finds its faction.
+  const filed = rosters.map((roster) => ({
+    catalogueId: factionOf(roster)?.id ?? roster.catalogueId,
+    detachmentIds: roster.detachmentIds,
+  }))
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(
-      rosters.map((roster) => ({ catalogueId: factionOf(roster)?.id ?? roster.catalogueId })),
-      factions,
-      favourites,
-    ),
-    rosterDetachmentDimension(rosters, factions),
+    rosterFactionDimension(filed, factions, favourites),
+    rosterDetachmentDimension(filed, factions),
     {
       key: 'limit',
       label: 'Battle size',

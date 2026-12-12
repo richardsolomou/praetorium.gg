@@ -16,7 +16,6 @@ import { factionContentOf } from './factionNames'
 import { reminderSuggestionOf } from './datasheetDescriptions'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { outsideArmyFaction } from './vsDataOffers'
-import { armyWideSwitch } from '../core/battleChoices'
 
 export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, detachmentSlug: string) {
   const faction = loaded.index.catalogues.get(catalogueId)
@@ -97,12 +96,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
       // A card's record the Detachment's rules miss can still hold its rule under another Army Faction.
       if (outside.some(sameRule) || outsideArmyFaction(loaded, catalogueId, vsFacts)) return { ...rule, reminder: { timings: [] } }
       const reminder = reminderSuggestionOf(loaded, rule.description, vsFacts)
-      // A rule that is one switch for the whole army names it as a unit's datasheet does, by its record's name
-      // (`rosterCombatRules`), so a pick for the army reads there.
-      const recorded = record?.rules.find(sameRule)
-      const armySwitch = recorded && armyWideSwitch(recorded.name, vsFacts?.combat) ? { name: recorded.name } : undefined
-      const named = armySwitch ? { ...rule, armySwitch } : rule
-      return reminder ? { ...named, reminder } : named
+      return reminder ? { ...rule, reminder } : rule
     }),
     enhancements,
     upgrades,

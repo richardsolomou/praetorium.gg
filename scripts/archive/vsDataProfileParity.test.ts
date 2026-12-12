@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { readCatalogueComposition } from '../src/server/catalogueComposition'
-import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
-import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { vsDataJoinsOf, vsDataProfileParity } from './lib/vsDataProfileParity'
+import { readCatalogueComposition } from '../../src/server/catalogueComposition'
+import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
+import { sharedSnapshot } from '../lib/catalogueSnapshotLoad'
+import { vsDataJoinsOf, vsDataProfileParity } from '../lib/vsDataProfileParity'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 

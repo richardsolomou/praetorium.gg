@@ -328,19 +328,39 @@ export function sheetDelta(
   return delta
 }
 
+/** A difference rulings settled: its datasheet's VS Data unit ID, and the place of each ruling it matched. */
+export type SettledDifference = { unit: string; rulings: readonly number[] }
+
 /**
- * The rulings a full comparison leaves unused: each no difference matched, by its reason, and each unit a ruling names
- * by ID that none of its matched differences came from, by its reason and the ID. `matched` holds, by a ruling's place,
- * the units whose differences it matched.
+ * The rulings a full comparison leaves unused, by reason: each that settles no difference no other ruling also settles,
+ * as removing it leaves every difference ruled, and each compared unit a ruling names none of whose differences it alone
+ * settles, by its reason, name and VS Data unit ID, or an entry naming no compared unit by itself. A name stands for each
+ * compared unit of that name, so one book's Chaos Spawn that stops differing shows while another book's still differs.
+ * `compared` holds the name of each unit the comparison compared, by VS Data unit ID.
  */
 export function deadRulings(
-  rulings: readonly { units: RegExp | ReadonlySet<string>; why: string }[],
-  matched: ReadonlyMap<number, ReadonlySet<string>>,
+  rulings: readonly { units: 'any' | ReadonlySet<string>; why: string }[],
+  settled: Iterable<SettledDifference>,
+  compared: ReadonlyMap<string, string>,
 ) {
+  const alone = new Map<number, Set<string>>()
+  const sharedWith = new Map<number, Set<number>>()
+  for (const { unit, rulings: matched } of settled)
+    for (const at of matched)
+      if (matched.length === 1) alone.set(at, (alone.get(at) ?? new Set()).add(unit))
+      else sharedWith.set(at, new Set([...(sharedWith.get(at) ?? []), ...matched.filter((other) => other !== at)]))
   return rulings.flatMap(({ units, why }, at) => {
-    const hit = matched.get(at)
-    if (!hit?.size) return [why]
-    return units instanceof RegExp ? [] : [...units].filter((unit) => !hit.has(unit)).map((unit) => `${why}: ${unit}`)
+    const own = alone.get(at)
+    if (!own?.size) {
+      const others = [...(sharedWith.get(at) ?? [])].map((other) => rulings[other]!.why)
+      return [others.length ? `${why}, whose every difference is also settled by: ${others.join('; ')}` : why]
+    }
+    if (units === 'any') return []
+    return [...units].flatMap((entry) => {
+      const named = compared.has(entry) ? [entry] : [...compared.keys()].filter((unit) => compared.get(unit) === entry)
+      if (!named.length) return [`${why}: ${entry}`]
+      return named.flatMap((unit) => (own.has(unit) ? [] : [`${why}: ${compared.get(unit)} (${unit})`]))
+    })
   })
 }
 

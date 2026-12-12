@@ -34,7 +34,7 @@ export type VsRosterData = {
   enhancements: Record<string, string>
   /** Who each datasheet may join in this rules version, from VS Data's attachment records, so every rules version's lists are judged by their own. */
   attachments: Record<string, VsAttachment>
-  /** The datasheets VS Data defines a unit for there, which it alone decides as hosts of a joiner it has a record for. */
+  /** The datasheets VS Data defines a unit for there, whose bodyguard limits it decides. */
   attachmentHosts: string[]
   /** What each rule record of this rules version does, by record key (`vsRecordFactsOf`). */
   facts?: VsRecordFacts

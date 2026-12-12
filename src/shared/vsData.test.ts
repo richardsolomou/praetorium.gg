@@ -13,6 +13,14 @@ it('reads a BSData id through the VS Data alias that writes it with dots', () =>
   )
 })
 
+it('reads a profile aliased on a unit’s own ability and a core ability as its own, in either order', () => {
+  const own = 'ability:adepta-sororitas.reliquant-knight.absolver-of-sin'
+  const alias = ['bsdata.88ca.1ad7.1c8d.dd89']
+  const before = bsdataRecords({ [own]: alias, 'core-ability:leader': alias }, {}, null)
+  const after = bsdataRecords({ 'core-ability:leader': alias, [own]: alias }, {}, null)
+  expect([vsDataRecordOfBsdata(before, '88ca-1ad7-1c8d-dd89'), vsDataRecordOfBsdata(after, '88ca-1ad7-1c8d-dd89')]).toEqual([own, own])
+})
+
 it('reads a profile aliased on a retired ability as its one successor, never over an active alias', () => {
   const redirects = {
     'bsdata.2547.8479.5963.9153': 'ability:necrons.imotekh-the-stormlord.tactical-leader',

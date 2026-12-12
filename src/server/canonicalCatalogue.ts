@@ -137,6 +137,7 @@ const canonicalDatasheetSchema = z.object({
     }),
   ),
   attachments: z.array(relationshipSchema),
+  leadsBeside: z.array(z.object({ hosts: z.array(z.string()), beside: z.array(z.string()).optional() })).optional(),
   leaders: z.array(relationshipSchema),
   supporters: z.array(relationshipSchema),
   keywordRules: z.array(z.object({ name: z.string(), description: z.string() })),

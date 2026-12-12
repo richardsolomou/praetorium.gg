@@ -24,7 +24,10 @@ import { nameOf } from '../src/core/catalogue'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
-/** Stratagems only rules versions before MFM 1.7 printed: a battle that used one reads its frozen rules. */
+/**
+ * Stratagems no pinned release types: ones only rules versions before MFM 1.7 printed, and New Orders, which VS Data's
+ * rules-mfm-1-7-v0.1.1 retires. A battle that used one reads its frozen rules.
+ */
 const RETIRED_STRATAGEMS = new Set([
   'adeptus-custodes.auric-champions.earning-of-a-name',
   'adeptus-custodes.auric-champions.shoulder-the-mantle',
@@ -67,6 +70,7 @@ const RETIRED_STRATAGEMS = new Set([
   'adeptus-custodes.tharanatoi-hammerblow.electroexorcist-saturation',
   'adeptus-custodes.tharanatoi-hammerblow.hardened-resolve',
   'adeptus-custodes.tharanatoi-hammerblow.unleash-the-lions',
+  'core.new-orders',
   'drukhari.exhibition-of-slaughter.acrobatic-display',
   'drukhari.tools-of-torment.salting-the-wound',
   'tyranids.crusher-stampede.massive-impact',
@@ -288,7 +292,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
     expect(unresolved('enhancements', 'enhancement', enhancements.ids)).toEqual([])
   })
 
-  it('lead every saved choice, set and slot to selections the current rules version defines', { timeout: 180_000 }, () => {
+  it('lead every saved choice, set and slot to selections the current rules version defines and offers', { timeout: 180_000 }, () => {
     const definitions = releaseOf(readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id)
     const wrong = Object.entries(legacyOptionsSchema.parse(rawOptions).units).flatMap(([key, entry]) => {
       // A group read whole names its selections in its sets' rows and its slots.
@@ -307,9 +311,24 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
           ...Object.keys(wargear).map((id): [DefinitionKind, string] => ['wargear', id]),
         ])
       })
-      return [['unit', entry.unit] satisfies [DefinitionKind, string], ...named, ...slotted].flatMap(([kind, id]) =>
+      const undefinedIds = [['unit', entry.unit] satisfies [DefinitionKind, string], ...named, ...slotted].flatMap(([kind, id]) =>
         resolves(definitions, kind, id) ? [] : [`options ${key}: ${kind} ${id}`],
       )
+      // A release can move a choice to another option and keep both defined, as v0.1.5 moved the Votann characters'
+      // Autoch-pattern bolter out of Pistols, so each selection must also name a choice its option still offers.
+      const selections = [entry.base, ...Object.values(entry.choices), ...rows].flatMap((choice): (readonly [string, string])[] =>
+        !choice || choice === 'unmatched' || 'allegiance' in choice
+          ? []
+          : Object.entries(choice.options).flatMap(([option, wargear]) => Object.keys(wargear).map((id) => [option, id] as const)),
+      )
+      const taken = Object.values(entry.slots ?? {}).flatMap((slots) =>
+        slots.flatMap(({ option, takes }) => Object.values(takes).map((id) => [option, id] as const)),
+      )
+      const notOffered = [...selections, ...taken].flatMap(([option, id]) => {
+        const offered = definitions?.get('roster-option', option)?.data.choices
+        return !offered || offered.includes(id) ? [] : [`options ${key}: roster-option ${option} offers no ${id}`]
+      })
+      return [...undefinedIds, ...notOffered]
     })
     expect(wrong).toEqual([])
   })

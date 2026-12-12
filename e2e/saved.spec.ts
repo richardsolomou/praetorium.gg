@@ -85,7 +85,7 @@ test('the roster library reserves its rows while the first page loads', async ({
   }
 })
 
-test('the roster library counts every saved list and prices more rows on demand', async ({ page }) => {
+test('the roster library counts every saved list and shows more rows as the player scrolls', async ({ page }) => {
   const { email } = await signUp(page, 'Paged library')
   await page.goto('/rosters')
   const count = page.locator('main section').last().locator('.rubric .readout')
@@ -113,7 +113,7 @@ test('the roster library counts every saved list and prices more rows on demand'
   await page.reload()
   await expect(count).toHaveText('21')
   await expect(page.locator('[data-roster]')).toHaveCount(20)
-  await page.getByRole('button', { name: 'Show more rosters' }).click()
+  await page.locator('[data-roster]').last().scrollIntoViewIfNeeded()
   await expect(page.locator('[data-roster]')).toHaveCount(21)
   await expect(
     page
@@ -121,11 +121,11 @@ test('the roster library counts every saved list and prices more rows on demand'
       .last()
       .getByText(/^\d+\/2000$/),
   ).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Show more rosters' })).toHaveCount(0)
+  await expect(page.getByText('More rosters to show')).toHaveCount(0)
+  // The oldest list, rendered last, sorts first: a sort orders every list, not just the rows on screen.
   await page.getByRole('button', { name: 'Sort: Recently updated' }).click()
   await page.getByRole('menuitemradio', { name: 'A to Z' }).click()
-  await expect(page.locator('[data-roster]')).toHaveCount(20)
-  await expect(page.getByRole('button', { name: 'Show more rosters' })).toBeVisible()
+  await expect(page.locator('[data-roster]').first()).toContainText('First roster')
   await page.setViewportSize(PHONE)
   await expectNoPageOverflow(page)
   await screenshot(page, 'roster-library-paged-phone.png')

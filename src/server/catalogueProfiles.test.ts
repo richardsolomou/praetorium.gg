@@ -6,6 +6,7 @@ import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { primaryUnitProfile } from '../client/datasheet'
 import { defaultSelection } from '../core/expand'
 import { combatTarget } from '../core/combatProfiles'
+import { subjectReminder } from '../core/reminders'
 
 describe('the profile modifiers on a datasheet', () => {
   it.each([4, 10])('counts fixed weapons for a %i-model composition choice', (count) => {
@@ -1740,6 +1741,64 @@ describe('the profile modifiers on a datasheet', () => {
     expect(contextualAbilityNamesIn(book, 'cat', 'leader', { selections, unitSelectionIndex: 0, companions: [1] })).toEqual(
       expect.arrayContaining(['Infiltrators', 'Scouts 6"']),
     )
+  })
+
+  // As a Canoness with Jump Pack's Condemnatory Psalms, which grants itself to every FLY unit, leading Seraphim.
+  const psalmsBook = () => {
+    const psalms = 'In your Shooting phase, this unit can select one visible enemy unit within 12".'
+    const profile = (id: string) => ({
+      id,
+      name: 'Psalms',
+      typeName: 'Abilities',
+      characteristics: [{ name: 'Description', $text: psalms }],
+    })
+    const fly = (id: string) => ({ id: `${id}-fly`, targetId: 'fly', name: 'Fly' })
+    return bookWithFacts(
+      {
+        categoryEntries: [
+          { id: 'character', name: 'Character' },
+          { id: 'fly', name: 'Fly' },
+        ],
+        selectionEntries: [
+          {
+            id: 'canoness',
+            name: 'Canoness',
+            type: 'model',
+            categoryLinks: [{ id: 'canoness-character', targetId: 'character', name: 'Character' }, fly('canoness')],
+            profiles: [profile('canoness-psalms')],
+          },
+          { id: 'seraphim', name: 'Seraphim', type: 'unit', categoryLinks: [fly('seraphim')], profiles: [profile('seraphim-psalms')] },
+          { id: 'zephyrim', name: 'Zephyrim', type: 'unit', categoryLinks: [fly('zephyrim')] },
+        ],
+      },
+      { [psalms]: { grants: { abilities: [{ ability: 'Psalms', named: true, recipientKeywords: ['FLY'], to: 'unit' }] } } },
+    )
+  }
+  const ledBy = (bodyguard: string) => ({ selections: [{ id: bodyguard }, { id: 'canoness' }], unitSelectionIndex: 0, companions: [1] })
+
+  it("shows a leader's grant of an ability the unit holds already only as the unit's own copy", () => {
+    const book = psalmsBook()
+    const psalmsOn = (sheet: ReturnType<typeof datasheetIn>) =>
+      sheet?.abilities.filter((ability) => ability.name === 'Psalms').map((ability) => ability.source ?? 'own')
+    const led = (bodyguard: string) => ({
+      shown: psalmsOn(datasheetViewsIn(book, 'cat', bodyguard, ledBy(bodyguard)).selected),
+      held: psalmsOn(datasheetIn(book, 'cat', bodyguard, ledBy(bodyguard))),
+    })
+
+    expect(led('seraphim').shown).toEqual(['own'])
+    // The pick's sheet, which combat, CP gains and alerts read, keeps the grant.
+    expect(led('seraphim').held).toEqual(['own', 'Psalms'])
+    // A unit without its own copy shows the grant.
+    expect(led('zephyrim').shown).toEqual(['Psalms'])
+  })
+
+  it("shows an alert saved on a leader's dropped repeat grant on the unit's own copy", () => {
+    // Keyed by its name, as core alerts are, and saved before the shown sheet dropped the chip.
+    const kept = datasheetViewsIn(psalmsBook(), 'cat', 'seraphim', ledBy('seraphim')).selected?.abilities.find(
+      (ability) => ability.name === 'Psalms',
+    )
+
+    expect(kept && subjectReminder([{ key: 'core:psalms' }], kept)).toEqual({ key: 'core:psalms' })
   })
 
   it('does not infer an inverse attachment grant with another unmet condition', () => {

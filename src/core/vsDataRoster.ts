@@ -739,6 +739,24 @@ export function vsAbilityBearers(
     return model && n > 0 ? [{ model, bearers: Math.min(n, models), models }] : []
   })
 }
+
+/** How many of the models a unit fields bear the wargear that brings an ability. */
+export type BearerShare = { bearers: number; models: number }
+
+/** How many of the models a picked unit fields bear the wargear that brings `ability` (`vsAbilityBearers`). */
+export function vsAbilityShare(definitions: VsDataDefinitions, picked: VsRosterUnit, ability: string): BearerShare {
+  return {
+    bearers: vsAbilityBearers(definitions, picked, ability).reduce((total, { bearers }) => total + bearers, 0),
+    models: [...modelCounts(definitions, picked).values()].reduce((total, count) => total + count, 0),
+  }
+}
+
+/**
+ * Whether what wargear gives its bearer is the whole unit's: where every model the unit fields bears it, as a lone model
+ * does or a piece each model carries, since an ability such as Stealth holds only where every model has it. Wargear no
+ * model is marked as bearing, as an option naming no carrier, counts as the unit's.
+ */
+export const borneByEveryModel = ({ bearers, models }: BearerShare) => models <= 1 || bearers === 0 || bearers >= models
 const linkedAbilities = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>()
 const boundAbilities = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>()
 const unitWargear = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>()

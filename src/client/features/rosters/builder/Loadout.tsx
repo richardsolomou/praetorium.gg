@@ -56,7 +56,7 @@ type Props = {
   loading?: boolean
   detachmentIds: readonly string[]
   picks: readonly RosterPick[]
-  /** The picks in-battle choices are kept against, where they differ from `picks`, as a battle's do once a unit falls. */
+  /** The list as fielded, where it differs from `picks`, as a battle's does once a unit falls: in-battle choices read both. */
   choicePicks?: readonly RosterPick[]
   pickIndex: number | null
   onChoose: (key: string, optionId: string) => void
@@ -77,8 +77,6 @@ type Props = {
   reminders?: ReminderControls
   /** Something to say beside an option, such as what it would do in a combat simulation. */
   optionNote?: OptionNote
-  /** The roster's own fields for this unit, scrolled with the loadout. */
-  header?: ReactNode
   /** Shown below everything else the pane holds. */
   footer?: ReactNode
   /** Told the bases the selected pick needs, for the model count beside the pane's title to show. */
@@ -92,8 +90,6 @@ type Props = {
   rosterEditor?: boolean
   /** Whose rules each detachment's are, where the caller knows them better than `catalogueId`'s faction does: a frozen army's. */
   detachmentRuleOwners?: Readonly<Record<string, string>>
-  /** The army-wide switches the list shows once above its units (`ArmySwitches`), which the datasheet leaves out. */
-  armySwitches?: ReadonlySet<string>
 }
 
 /**
@@ -128,14 +124,12 @@ export function Loadout({
   reminders,
   onBases,
   optionNote,
-  header,
   footer,
   battleChoices,
   standing,
   slotLabels = true,
   rosterEditor = false,
   detachmentRuleOwners: givenRuleOwners,
-  armySwitches,
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
@@ -338,7 +332,6 @@ export function Loadout({
           }
         >
           <div className="w-full min-w-0 space-y-4">
-            {header}
             {controlsOnly ? null : (
               <div className="space-y-1.5">
                 {profile ? <UnitProfile profile={profile} invulnerable={false} /> : null}
@@ -346,11 +339,7 @@ export function Loadout({
                   <DatasheetSaves sheet={{ id: unit.entryId, profiles: [profile], bearerSaves: sheet.bearerSaves }} look="panel" />
                 ) : null}
                 <BattleChoices
-                  choices={
-                    armySwitches?.size
-                      ? battle.choices.filter((choice) => !(choice.armyWide && armySwitches.has(choice.rule.name)))
-                      : battle.choices
-                  }
+                  choices={battle.choices}
                   chosen={battle.chosen}
                   onChoose={battle.choose}
                   rules={rules}
