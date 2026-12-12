@@ -29,6 +29,7 @@ const legionaries = 'db9f-5b64-ba4-dcd7'
 const immortals = '821d-665-499f-e895'
 const lychguard = '902b-16a7-8dcf-af6c'
 const sorcerousChampion = '3a0b-a1e5-8fed-038f'
+const voidreavers = '94d7-39fb-35da-3a39'
 const apothecary = 'a74c-27a6-a054-e13c'
 const assaultBrethren = '549e-86b2-b786-c802'
 const squad = 'space-marines.terminator-squad'
@@ -166,6 +167,21 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
       expect(shownFor('Chaos Space Marines', sorcerousChampion, vs).map(combiBolters)).toEqual([
         ['1x 24" 2 2+ 4 0 1 Rapid Fire 2'],
         ['1x 24" 2 2+ 4 0 1 Rapid Fire 2'],
+      ])
+    })
+
+    // The Voidreaver and the Felarch keep their power swords from different entries, one each, so the two lines match.
+    it('prints the power sword of each kind of model that keeps one, where their counts match', () => {
+      const unit = 'aeldari.corsair-voidreavers'
+      const vs = {
+        models: { [`${unit}.corsair-voidreaver`]: 4, [`${unit}.voidreaver-felarch`]: 1 },
+        options: { [`${unit}.corsair-voidreaver-power-sword-and-shuriken-pistol`]: { [`${unit}.shuriken-rifle`]: 3 } },
+      }
+      const swords = (sheet: Datasheet | null) =>
+        sheet?.profiles.flatMap((profile) => (profile.name === 'Power sword' ? [profile.count] : []))
+      expect(shownFor('Aeldari', voidreavers, vs).map(swords)).toEqual([
+        [1, 1],
+        [1, 1],
       ])
     })
   })

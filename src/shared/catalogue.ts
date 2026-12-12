@@ -772,16 +772,21 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   const equippedCounts = new Map<string, number>()
   // The models carrying each weapon profile, by name, which a change limited to some models reads.
   const carriedBy = new Map<string, Set<string>>()
-  for (const carrier of selectedUnit
+  // The carriers holding each weapon profile, by their place among the unit's carriers, which tells apart models that
+  // share a name, as a unit's two Tomb Crawlers each with his own gauss reaper.
+  const heldBy = new Map<string, Set<number>>()
+  for (const [at, carrier] of (selectedUnit
     ? combatCarriers(selectedUnit, loaded.index, {
         primaryCatalogueId: catalogueId,
         roster: context?.selections.filter((entry) => entry !== selectedUnit),
       })
-    : []) {
+    : []
+  ).entries()) {
     for (const weapon of carrier.weapons) {
       for (const id of weapon.profileIds ?? []) {
         equippedCounts.set(id, (equippedCounts.get(id) ?? 0) + weapon.count)
         carriedBy.set(id, new Set([...(carriedBy.get(id) ?? []), carrier.name]))
+        heldBy.set(id, new Set([...(heldBy.get(id) ?? []), at]))
       }
     }
   }
@@ -1242,6 +1247,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         bearersOf,
         vsPrintedBearerLines(loaded, catalogueId, entryId, context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]),
       ),
+      heldBy,
     ),
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles, savedOn, landedApart),
     // A core ability's value, as a Feel No Pain roll, is VS Data's where it types the unit's core abilities, from the
@@ -3435,12 +3441,18 @@ function addGrantedWeaponAbilities(
   return values.map((value) => (value === keywords ? changed : value))
 }
 
-function uniqueProfiles(profiles: Datasheet['profiles']) {
+/**
+ * The profiles without a second line printing the same weapon for the same models. A row's count is its own profile's
+ * (`equippedCounts`), so two rows of one weapon from different entries, as a Felarch's power sword beside a Voidreaver's,
+ * are different models' and stay apart even where their counts match. `heldBy` names each row's carriers by their place.
+ */
+function uniqueProfiles(profiles: Datasheet['profiles'], heldBy: ReadonlyMap<string, ReadonlySet<number>>) {
   return uniqueBy(profiles, (profile) =>
     JSON.stringify({
       name: profile.name.toLowerCase(),
       type: profile.type,
       count: profile.count,
+      carriers: [...(heldBy.get(profile.id) ?? [])].toSorted((one, other) => one - other),
       values: profile.values.map((value) => ({ ...value, value: comparableText(value.value) })),
     }),
   )
