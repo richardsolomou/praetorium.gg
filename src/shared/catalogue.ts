@@ -1137,13 +1137,15 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       (credited ?? []).some((source) => [grant.source, grant.piece].some((piece) => samePiece(source, piece)))
     const renamedFor = (grant: GrantedCharacteristics) => changedName.value !== profile.name && marks(changedName.modifiers, grant)
     const annotatedFor = (grant: GrantedCharacteristics) => Boolean(annotation) && marks(annotatedField.modifiers, grant)
+    // No other line of the sheet stands for any of this Unit line's VS Data models.
+    const alone = lineModelsAt.every((models, other) => other === at || !models?.some((id) => lineModelsAt[at]?.includes(id)))
     const split =
       profileType === 'Unit'
         ? bearerSplitsOf(grantedCharacteristics, {
             names: (grant) => [changedName.value, ...(renamedFor(grant) ? [profile.name!] : [])],
             marked: (grant) => !annotation || annotatedFor(grant),
             models: lineModelsAt[at]!,
-            alone: lineModelsAt.every((models, other) => other === at || !models?.some((id) => lineModelsAt[at]!.includes(id))),
+            alone,
             fielded: (id) => vsFielded.get(id) ?? 0,
           })
         : bearerSplitsOf([], { names: () => [], marked: () => false, models: [], alone: true, fielded: () => 0 })
@@ -1155,7 +1157,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
             grantedCharacteristics.map((grant) => (split.grants.includes(grant) ? { ...grant, bearers: [], bearerIds: [] } : grant)),
             changedName.value,
             annotation,
-            vsLine?.models ? { ...vsLine, models: vsLine.models } : undefined,
+            vsLine?.models ? { ...vsLine, models: vsLine.models, alone } : undefined,
             { from: profile.name, marked: renamedFor },
           )
         : baseValues
@@ -2717,6 +2719,8 @@ type ShownChanges = {
   weapons: readonly WeaponChange[]
   stats: readonly StatChange[]
   bearers: readonly string[] | null
+  /** The VS Data models every one of which bears what brings it, by ID, which a line standing for them takes it by. */
+  bearerIds?: readonly string[]
   /** The models only some of which bear what brings it, whose bearers a line of their own prints, and that piece's name. */
   someBearers: readonly string[]
   piece: string
@@ -2790,8 +2794,9 @@ function vsShownChanges(
     if (!weapons.length && !stats.length) return []
     const groups = carried ? holding.bearers(ability) : []
     const bearers = carried ? groups.filter((group) => group.bearers === group.models).map((group) => group.model) : lone
+    const bearerIds = groups.flatMap((group) => (group.bearers === group.models && group.modelId !== undefined ? [group.modelId] : []))
     const someBearers = groups.filter((group) => group.bearers > 0 && group.bearers < group.models).map((group) => group.model)
-    return [{ source: name, ability, weapons, stats, bearers, someBearers, piece: holding.pieces(ability)[0] ?? name, answers }]
+    return [{ source: name, ability, weapons, stats, bearers, bearerIds, someBearers, piece: holding.pieces(ability)[0] ?? name, answers }]
   })
   const listCatalogueId = context.listCatalogueId ?? catalogueId
   const optionIds = boughtOptionIds(loaded, listCatalogueId)
@@ -2841,7 +2846,7 @@ function vsShownChanges(
  * their keywords or as its bearers, lands on the lines of those models alone.
  */
 function shownCharacteristics(shown: readonly ShownChanges[], lines: readonly string[]): GrantedCharacteristics[] {
-  return shown.flatMap(({ source, ability, stats, bearers, someBearers, piece, answers }) => {
+  return shown.flatMap(({ source, ability, stats, bearers, bearerIds, someBearers, piece, answers }) => {
     // The changes a rule makes on the same models are one grant, so a bearer's line of its own prints all of them.
     const grants = new Map<string, GrantedCharacteristics>()
     for (const change of stats) {
@@ -2859,10 +2864,22 @@ function shownCharacteristics(shown: readonly ShownChanges[], lines: readonly st
         ...(change.set !== undefined ? { set: change.set } : {}),
         ...(limited ? { bearerOnly: true as const } : {}),
       }
-      const key = JSON.stringify([limited, on, some])
+      // A bearer's change also lands by the VS Data models bearing it, on a line standing for them whatever its name.
+      const ids = change.bearerOnly && bearers !== null ? (bearerIds ?? []) : []
+      const key = JSON.stringify([limited, on, some, ids])
       const grant = grants.get(key)
       if (grant) grants.set(key, { ...grant, changes: [...grant.changes, made] })
-      else grants.set(key, { source, changes: [made], bearers: on, someBearers: some, ability, piece, displacedBy: [] })
+      else
+        grants.set(key, {
+          source,
+          changes: [made],
+          bearers: on,
+          ...(ids.length ? { bearerIds: ids } : {}),
+          someBearers: some,
+          ability,
+          piece,
+          displacedBy: [],
+        })
     }
     return [...grants.values()]
   })
@@ -3238,7 +3255,8 @@ export function withGrantedCharacteristics(
   granted: readonly GrantedCharacteristics[],
   model: string,
   annotation: string,
-  line?: { models: readonly string[]; values: VsStatValues },
+  /** `alone` where no other line of the sheet stands for any of `models` (`bearerSplitsOf`). */
+  line?: { models: readonly string[]; values: VsStatValues; alone?: boolean },
   /** The line's own name, where the catalogue renames it for the pieces it carries (`marked`), as "Mortifier w/ sarcophagus". */
   renamed?: { from: string; marked: (grant: GrantedCharacteristics) => boolean },
 ) {
@@ -3246,8 +3264,13 @@ export function withGrantedCharacteristics(
   // A line the catalogue annotates with a piece taken in place of the change's own, as "Bullgryn (Brute shield)" beside the
   // Slabshield, is that piece's bearers', so the change is not theirs; a line annotated otherwise keeps it. A line renamed
   // for the piece bringing the change is its bearers' under its own name.
+  // A line that alone stands for its VS Data models, every one of which bears the change, bears it whatever the catalogue
+  // names the line, as a Crucible Exalted Champion's "Exalted Champion (Crucible)" line is VS Data's Exalted Champion.
+  const standsForBearers = (grant: GrantedCharacteristics) =>
+    Boolean(line?.alone) && line!.models.length > 0 && line!.models.every((id) => grant.bearerIds?.includes(id))
   const bears = (grant: GrantedCharacteristics) =>
-    grant.bearers.some((bearer) => same(bearer, model) || (renamed?.marked(grant) && same(bearer, renamed.from))) &&
+    (grant.bearers.some((bearer) => same(bearer, model) || (renamed?.marked(grant) && same(bearer, renamed.from))) ||
+      standsForBearers(grant)) &&
     !(annotation && grant.displacedBy.some((piece) => same(piece, annotation)))
   // A line the catalogue names for the models VS Data names otherwise, as "Assault Terminator Sergeant w/ Storm Shield" for
   // the Terminator Sergeant, bears the change where it stands for a bearer and its name names the change, so a sergeant
