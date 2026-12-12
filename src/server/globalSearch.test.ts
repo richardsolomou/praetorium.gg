@@ -557,7 +557,6 @@ describe('global datasheet search', () => {
       datasheetDetails: new Map(),
       detachments: new Set(['Black Spear Task Force']),
       enhancements: new Map(),
-      stratagemTexts: new Map(),
       detachmentRules: new Map(),
       armyRules: [],
       factionAbilityNames: new Set(),
@@ -594,7 +593,6 @@ describe('global datasheet search', () => {
           type: null,
           phases: [],
           turn: null,
-          description: 'Printed words.',
         },
       ],
     })
