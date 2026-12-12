@@ -523,7 +523,7 @@ export function vsCarriedOnly(
   if (!excess.size) return carriedOnly
   const lowered = withoutExcess(carriedOnly, index, excess, keyOf, fielded)
   // A split only lowers the pieces the pick holds fewer of, never below what it holds, and leaves every other piece as it
-  // was; a tree it would change otherwise stands as it was.
+  // was; a tree it would change otherwise, as where a piece holds others, stands as it was.
   const after = fielded(lowered)
   const fits = [...before.keys()].every((key) =>
     excess.has(key) ? (after.get(key) ?? 0) >= (carried.get(key) ?? 0) : after.get(key) === before.get(key),
@@ -534,7 +534,8 @@ export function vsCarriedOnly(
 /**
  * A tree fielding up to `excess` fewer of each piece: whole bodies of the model selections carrying them, the largest
  * selection first, split off without them (`someBodies`), never more than a piece's excess. Bodies give up every piece
- * they carry together first, as a model whose choice replaced two weapons gives up both, and then each piece on its own.
+ * they carry together first, as a Corsair Voidreaver whose shuriken rifle replaced his power sword and shuriken pistol gives
+ * up both, and then each piece on its own.
  * A body carrying more of a piece than is left over keeps it.
  */
 function withoutExcess(
