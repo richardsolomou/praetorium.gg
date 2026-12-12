@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.36 (2026-12-12)
+
+### Patch Changes
+
+- 8479509: [battles] A battle army fielded on MFM 1.6 opens its roster as unit cards with the points it was fielded at, not as plain text.
+
 ## 0.324.35 (2026-12-12)
 
 ### Patch Changes
