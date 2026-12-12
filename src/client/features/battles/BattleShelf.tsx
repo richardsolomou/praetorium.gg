@@ -52,7 +52,7 @@ export function BattleShelf({
   return (
     <section data-battle-shelf={name ?? ''}>
       {title ? <SectionHeading title={title} count={battles.length} /> : null}
-      <battleMenus.List render={<div className="grid gap-2.5" />}>
+      <battleMenus.List render={<div className="card-stack" />}>
         {battles.map((battle) => {
           const canDelete = Boolean(viewerId && onDelete && battle.playerIds[0] === viewerId)
           const actions = { battle, onDelete: canDelete && onDelete ? () => onDelete(battle) : undefined }

@@ -13,6 +13,9 @@ import { isVsOnlyEntry } from './vsDataPoints'
  */
 const NATIVE = new Map(Object.entries(native as Record<string, string[]>).map(([version, units]) => [version, new Set(units)]))
 
+/** Whether this release of the app builds lists of a rules version by its VS Data, as it does every one it offers. */
+export const buildsRulesVersion = (rulesVersion: string) => NATIVE.has(rulesVersion)
+
 /**
  * Whether the builder adds a VS Data unit as a VS pick in the rules version whose VS Data `loaded` reads, whether the list
  * names that version by its bare or its qualified ID.
@@ -44,12 +47,15 @@ function gatedUnit(loaded: VsLoaded, catalogueId: string, entryId: string) {
 }
 
 /**
- * Whether a list may take a book's datasheet, by its VS Data unit (`isVsUnoffered`). Only what offers units to a list reads
- * it: the reference pages, search and the simulator still list every datasheet, and a list that holds an unoffered one
- * still builds and counts it until the player replaces it.
+ * Whether a list may take a book's datasheet, by its VS Data unit (`isVsUnoffered`). The current rules version offers no
+ * datasheet without one: one its release retires, as MFM 1.7 does the Tactical Squad, which the catalogue still builds.
+ * Only what offers units to a list reads it: the reference pages, search and the simulator still list every datasheet, and
+ * a list that holds an unoffered one still builds and counts it until the player replaces it.
  */
-export const isOfferedToLists = (loaded: VsLoaded, catalogueId: string, entryId: string) =>
-  !isVsUnoffered(loaded, gatedUnit(loaded, catalogueId, entryId))
+export function isOfferedToLists(loaded: VsLoaded, catalogueId: string, entryId: string) {
+  const unit = gatedUnit(loaded, catalogueId, entryId)
+  return !(loaded.vs && !unit) && !isVsUnoffered(loaded, unit)
+}
 
 /**
  * The pick a newly added unit starts as, by VS Data IDs, for a datasheet the builder fields by VS Data or a unit only VS

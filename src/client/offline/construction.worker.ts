@@ -1,6 +1,6 @@
 import '../polyfills'
 import { readPart } from './referenceStore'
-import { buildConstruction, constructionSource, loadConstructionData, runConstructionRead } from './constructionSource'
+import { buildConstruction, constructionSource, loadConstructionData, OutdatedDownload, runConstructionRead } from './constructionSource'
 import { editionCatalogueId } from '../../core/catalogueEdition'
 import { constructionReadEvents, type ConstructionReadEvent, type ConstructionReadName } from './constructionReads'
 import type { OfflineConstructionSource, OfflineReferenceVersion } from '../../contracts/offlineReference'
@@ -62,7 +62,10 @@ function constructionData(catalogueId?: string) {
       // Without the current rules nothing can be answered here; another version's part only fails its own reads.
       throw asset === download.catalogue || asset === download.rules || asset === download.vs ? new Unavailable(String(error)) : error
     }),
-  )
+  ).catch((error: unknown) => {
+    // A download this release no longer reads answers nothing, whichever rules version a read asks for.
+    throw error instanceof OutdatedDownload ? new Unavailable(error.message) : error
+  })
 }
 
 async function construction(catalogueId?: string) {

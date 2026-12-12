@@ -9,6 +9,7 @@ import { datasheetsOf, isReferenceDatasheet } from '../src/shared/catalogueIndex
 import { battleScribeRosterFile } from '../src/shared/battleScribeRoster'
 import { describeDatasheetAbilities } from '../src/shared/datasheetDescriptions'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import { completeSteps } from '../src/shared/steps'
 import type { VsDataUnits } from '../src/shared/vsData'
 import { abilitySummaryIn, datasheetAbilitySummary } from '../src/shared/vsDataAbilities'
@@ -43,6 +44,19 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
 
   it('finds a detachment upgrade VS Data names with its "(Upgrade)" suffix', () =>
     expect(abilitySummaryIn(units, '@adepta-sororitas.sacred-champions', 'Writ of Compunction')).not.toBeNull())
+
+  // Its catalogue text names that record only by a Game Datacards token, so the option that takes it reads it by this.
+  it('gives a loadout’s Upgrade the record of its name in the list’s Detachment', () => {
+    const custodes = '1f19-6509-d906-ca10'
+    const entryId = [...datasheetsOf(catalogue.index, custodes)].find(
+      (id) => datasheetIn(catalogue, custodes, id)?.name === 'Pallas Grav-Attack',
+    )!
+    const list = { catalogueId: custodes, entryId, detachmentIds: ['pc-31e0c05a11c82fd853fe9942'], picks: [{ entryId }], pickIndex: 0 }
+    const { available } = rosterLoadoutDatasheets(catalogue, list, rules)
+    const upgrade = available?.abilities.find((ability) => ability.name === 'Anti-Gravitic Mobility')
+    expect(upgrade?.vsDataId).toBe('adeptus-custodes.grav-assault-force.anti-gravitic-mobility-upgrade')
+    expect(units.abilities[upgrade!.vsDataId!]).toBeDefined()
+  })
 
   it('finds a detachment rule VS Data keeps under another name and aliases by the name the detachment prints', () =>
     expect(abilitySummaryIn(units, '@imperial-knights.questor-forgepact', 'Mechanicus Allies')).not.toBeNull())

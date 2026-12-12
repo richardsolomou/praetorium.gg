@@ -303,8 +303,6 @@ it('indexes the faction-owned datasheets and detachments', () => {
     ]),
     detachments: new Set(['Inner Circle Task Force', 'Unforgiven Task Force']),
     enhancements: new Map(),
-    stratagemTexts: new Map(),
-    stratagemCards: [],
     detachmentRules: new Map(),
     factionAbilityNames: new Set(),
     armyRules: [],
@@ -938,15 +936,15 @@ describe('what a faction file publishes', () => {
     )
     return loadDatacards(directory)
   }
-  const stratagem = () => published().stratagemTexts.get('hit-em-harder')
+  const armyRule = () => published().armyRules.get('waaagh')
 
-  it('publishes a stratagem without its words', () => {
-    expect(stratagem()).not.toContain('Lethal Hits')
+  it('publishes an army rule without its words', () => {
+    expect(armyRule()).not.toContain('Gretchin')
   })
 
-  it('publishes a stratagem a reader can load the words of', () => {
-    const description = stratagem()!
-    expect(wordsFrom(directory!)(description)).toBe('**Effect:** Your attacks have Lethal Hits.')
+  it('publishes an army rule a reader can load the words of', () => {
+    const rule = armyRule()!
+    expect(wordsFrom(directory!)(rule)).toContain('Your army cannot include any of the following units: Gretchin.')
   })
 
   it('reads the units an army rule refuses from words it does not publish', () => {
@@ -967,6 +965,6 @@ describe('what a faction file publishes', () => {
         path.join(directory, `${name}.json`),
         JSON.stringify(faction(name, 'No exclusions.', 'Your attacks have Lethal Hits.')),
       )
-    expect(loadDatacards(directory).stratagemTexts.size).toBe(1)
+    expect(loadDatacards(directory).armyRules.size).toBe(1)
   })
 })

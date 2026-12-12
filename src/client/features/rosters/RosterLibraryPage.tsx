@@ -768,7 +768,7 @@ export function RosterLibraryPage({
                   }
                 />
               ) : libraryPending ? (
-                <div className="grid gap-2">
+                <div className="card-stack">
                   <output className="sr-only">Loading your rosters…</output>
                   <RosterLibrarySkeleton rows={unfiltered ? rows : DEFAULT_ROSTER_ROWS} />
                 </div>
@@ -791,7 +791,7 @@ export function RosterLibraryPage({
                             </CollapsibleTrigger>
                           </h3>
                           <CollapsibleContent>
-                            <rosterMenus.List render={<div className="grid gap-2" />}>
+                            <rosterMenus.List render={<div className="card-stack" />}>
                               {groups.filter((card) => runOf.get(card.head.roster) === group.key).map(renderCard)}
                             </rosterMenus.List>
                           </CollapsibleContent>
@@ -799,7 +799,7 @@ export function RosterLibraryPage({
                       ))}
                     </div>
                   ) : (
-                    <rosterMenus.List render={<div className="grid gap-2" />}>{groups.map(renderCard)}</rosterMenus.List>
+                    <rosterMenus.List render={<div className="card-stack" />}>{groups.map(renderCard)}</rosterMenus.List>
                   )}
                   {pricingFailed ? (
                     <Button
@@ -869,7 +869,7 @@ export function RosterLibraryPage({
               <span className="readout font-sans text-sm font-semibold text-faint">{archived.length}</span>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <rosterMenus.List render={<div className="mt-2 grid gap-2" />}>{archivedGroups.map(renderCard)}</rosterMenus.List>
+              <rosterMenus.List render={<div className="mt-2 card-stack" />}>{archivedGroups.map(renderCard)}</rosterMenus.List>
             </CollapsibleContent>
           </Collapsible>
         ) : null}
@@ -1017,7 +1017,8 @@ function MoreRosters({ loading, onLoad }: { loading: boolean; onLoad: () => void
   const [rows, setRows] = useState<HTMLDivElement | null>(null)
   useLoadNear(rows, loading, onLoad)
   return (
-    <div ref={setRows} aria-busy={loading} className="divide-y divide-edge border-y border-edge">
+    // Rows of the same stack as the cards above: pulled up past the section's gap so they meet the last card's rule.
+    <div ref={setRows} aria-busy={loading} className="-mt-[calc(0.75rem+1px)] card-stack">
       <output className="sr-only">{loading ? 'Loading more rosters…' : 'More rosters to show'}</output>
       <RosterLibrarySkeleton rows={3} />
     </div>

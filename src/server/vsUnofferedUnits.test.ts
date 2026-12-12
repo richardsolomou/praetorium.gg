@@ -45,6 +45,8 @@ const loaded = {
     selectionEntries: [
       { id: 'skyclaws', name: 'Skyclaws [Legends]', type: 'unit', costs: points(80) },
       { id: 'grenadiers', name: 'Death Korps Grenadier Squad [Legends]', type: 'unit', costs: points(65) },
+      // The catalogue still builds it, but the release has no unit for it, as MFM 1.7 retires the Tactical Squad.
+      { id: 'tactical', name: 'Tactical Squad', type: 'unit', costs: points(140) },
     ],
   }),
   vsRoster,
@@ -56,6 +58,10 @@ it('leaves a datasheet whose unit the rules version offers no list out of the pi
   expect(listed).not.toContain('skyclaws')
 })
 
+it('offers no list a datasheet the current rules version has no unit for', () => {
+  expect(listed).not.toContain('tactical')
+})
+
 it('still offers a Legends datasheet the rules version offers', () => {
   expect(listed).toContain('grenadiers')
 })
@@ -65,9 +71,9 @@ it('gates as before where the rules version is read without its read model, from
   expect(isOfferedToLists(withoutReadModel, 'cat', 'skyclaws')).toBe(false)
 })
 
-it('gates no datasheet whose unit the release holds unavailable, as before', () => {
-  const held = rosterOf([SKYCLAWS])
-  expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-7') }, 'cat', 'skyclaws')).toBe(true)
+it('offers no list a datasheet whose unit the release holds unavailable', () => {
+  const held = rosterOf([GRENADIERS])
+  expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-7') }, 'cat', 'grenadiers')).toBe(false)
 })
 
 it('keeps such a datasheet on the reference pages', () => {
@@ -94,6 +100,19 @@ it('reads a saved pick of such a datasheet as no longer available, by its name',
     message: 'this saved datasheet is no longer available; choose a current unit',
     picks: [0],
   })
+})
+
+it('reads a saved pick of a datasheet the current rules version has no unit for as no longer available, still counted', () => {
+  const price = calculateRosterPrice({ ...saved, units: [{ entryId: 'tactical', models: 10 }] }, loaded, rules)
+  expect(price?.errors.filter((error) => error.entryId === 'tactical')).toEqual([
+    {
+      entryId: 'tactical',
+      entryName: 'Tactical Squad',
+      message: 'this saved datasheet is no longer available; choose a current unit',
+      picks: [0],
+    },
+  ])
+  expect(price?.points).toBe(140)
 })
 
 // The list still holds the unit, so it counts towards the total and every points cap until the player replaces it.
