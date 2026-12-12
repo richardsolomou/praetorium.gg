@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.23 (2026-12-12)
+
+### Patch Changes
+
+- b5525f7: [battles] Once an attached unit's Bodyguard is destroyed, each Leader left standing keeps its own Order and other in-battle picks instead of sharing them with the other Leader.
+
 ## 0.324.22 (2026-12-12)
 
 ### Patch Changes
