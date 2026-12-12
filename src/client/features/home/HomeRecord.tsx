@@ -52,7 +52,11 @@ export function HomeRecord({
   const profile = { to: '/users/$userId', params: { userId }, className: FACT } as const
   const leaderboard = { to: '/leaderboard', search: { faction: undefined }, className: FACT } as const
   return (
-    <section aria-label="Your record" data-home-record className={cn('phone-bleed overflow-hidden border-y border-edge', className)}>
+    <section
+      aria-label="Your record"
+      data-home-record
+      className={cn('phone-bleed overflow-hidden border-y border-edge max-sm:border-b-0', className)}
+    >
       {/* Every cell draws its own right and bottom hairline; the negative margin clips the outer ones, whatever the cell count. */}
       <div className="-mr-px -mb-px grid grid-cols-2 sm:grid-cols-3 lg:flex">
         <Link {...profile}>
