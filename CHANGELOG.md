@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.324.41 (2026-12-12)
+
+### Patch Changes
+
+- 8bc66e8: [rosters] New Blightlord Terminators offer the plague spewer and close combat weapon only in a unit of 3 models again, as the datasheet says.
+- 0784e79: [rosters] New Hell's Last, Canoptek Tomb Sentinel, Canoptek Tomb Stalker, Librarian on Bike and Librarian with Jump Pack picks build from the catalogue again until their VS Data sheets are checked.
+
 ## 0.324.40 (2026-12-12)
 
 ### Patch Changes
