@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { nameOf } from '../src/core/catalogue'
+import type { Selection } from '../src/core/evaluate'
 import { buildUnit, type RosterPick } from '../src/core/roster'
 import { wargearOf } from '../src/core/wargear'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -147,6 +148,27 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
         3,
       )
       expect(countOf('Xenos - Aeldari', pick, 'Twin shuriken catapult')).toBe(left)
+    })
+
+    // The model VS Data says gave the default up loses it, not the largest group of models.
+    it('takes the twin shuriken catapult off the Cloud Dancer Felarch whose dark lance replaced it, not off a Cloud Dancer', () => {
+      const band = 'aeldari-2.corsair-cloud-dancer-band'
+      const pick = {
+        entryId: '2760-2254-881f-bf94',
+        vs: {
+          models: { [`${band}.corsair-cloud-dancers`]: 6, [`${band}.cloud-dancer-felarch`]: 1 },
+          options: { [`${band}.cloud-dancer-felarch-twin-shuriken-catapult`]: { [`${band}.dark-lance`]: 1 } },
+        },
+      }
+      const held: Record<string, number> = {}
+      const walk = (node: Selection) => {
+        const name = nameOf(loaded.index.definitions.get(node.id)!, loaded.index.definitions)
+        if (name !== 'Corsair Cloud Dancer' && name !== 'Cloud Dancer Felarch') return node.selections?.forEach(walk)
+        const catapults = wargearOf(node, loaded.index, node.count ?? 1).find((wargear) => wargear.name === 'Twin shuriken catapult')
+        held[name] = (held[name] ?? 0) + (catapults?.count ?? 0)
+      }
+      walk(buildRosterPick(loaded, loaded.factions.find((faction) => faction.name === 'Xenos - Aeldari')!.id, [], pick)!.selection!)
+      expect(held).toEqual({ 'Corsair Cloud Dancer': 6, 'Cloud Dancer Felarch': 0 })
     })
 
     // Each Terminator's power fist sits inside the kit it shares with his storm bolter, so giving up the fist keeps the bolter.

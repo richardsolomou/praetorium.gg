@@ -250,7 +250,9 @@ function builtVsPick(
       vsPartlyUnmatched(loaded, book, pick.entryId) &&
       (loadout?.unmapped ?? vsShellUnmapped(shell, vs.options)).length > 0
     const selection =
-      repicked && built.selection ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit) : built.selection
+      repicked && built.selection
+        ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit, built.vs.carriers)
+        : built.selection
     // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's, not the catalogue tree's.
     const roster = { roster: { faction: faction ?? '', detachments, ...granting }, warlordElsewhere: context.warlordElsewhere, offered }
     // A Warlord a datasheet must be, as Angron must, is VS Data's too (`warlord: 'required'`), so its toggle says so.

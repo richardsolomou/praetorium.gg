@@ -15,7 +15,10 @@ import type { VsRosterData } from './vsDataLegality'
 import { bookKey, bookOfKey, datasheetOf } from './vsDataPoints'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import type { VsRosterUnit } from '../core/vsDataRoster'
-import { vsKnownWargear, vsSpelling, vsWargear } from './wargearSpellings'
+import { ARTICLE, vsKnownWargear, vsSpelling, vsWargear } from './wargearSpellings'
+import type { CombatCarrier } from '../core/combatLoadout'
+import { normalizedName, normalizedNameVariants } from '../core/name'
+import { wargearKey } from '../core/wargearNames'
 
 /**
  * For each datasheet entry VS Data defines exactly, the catalogue option each VS Data choice stands for, read backwards
@@ -479,13 +482,15 @@ export function vsShellLoadout(
  * A VS pick's loadout tree holding only the wargear the pick carries: each piece of the tree VS Data gives the pick's unit
  * that the pick holds none of is taken out, as a default a choice no catalogue option stands for gave up. Where the pick
  * holds fewer of a piece than the tree fields, as a group several models fill keeps its default for every model, the
- * models that gave it up are split off without it (`withoutExcess`). A piece VS Data names otherwise is kept.
+ * models that gave it up are split off without it (`withoutExcess`): of the models VS Data's `carriers` name, only those
+ * the tree gives more of it than VS Data does. A piece VS Data names otherwise is kept.
  */
 export function vsCarriedOnly(
   tree: Selection,
   index: LoadedCatalogue['index'],
   definitions: VsDataDefinitions,
   picked: VsRosterUnit,
+  carriers: readonly CombatCarrier[],
 ): Selection {
   const known = vsKnownWargear(definitions, picked.unit)
   const carried = vsWargear(definitions, picked)
@@ -502,10 +507,11 @@ export function vsCarriedOnly(
     if (key && (carried.get(key) ?? 0) <= 0) return { ...taken, count: 0 }
     return taken.selections ? { ...taken, selections: taken.selections.map(keep) } : taken
   }
-  // What the tree fields of each piece, a piece VS Data names by its key and any other by its own name.
-  const fielded = (selection: Selection) => {
+  // What the tree fields of each piece, a piece VS Data names by its key and any other by its own name. A model selection
+  // read on its own fields its own count of bodies, which `wargearOf` leaves to its caller.
+  const fielded = (selection: Selection, bodies = 1) => {
     const counts = new Map<string, number>()
-    for (const { name, count } of wargearOf(selection, index)) {
+    for (const { name, count } of wargearOf(selection, index, bodies)) {
       const spelled = vsSpelling(name, known, picked.unit)
       const key = known.has(spelled) ? spelled : `name:${name}`
       counts.set(key, (counts.get(key) ?? 0) + count)
@@ -521,7 +527,28 @@ export function vsCarriedOnly(
     }),
   )
   if (!excess.size) return carriedOnly
-  const lowered = withoutExcess(carriedOnly, index, excess, keyOf, fielded)
+  // How many more of each piece the tree's models of each name field than VS Data's models of that name carry: a Cloud
+  // Dancer Felarch who swapped his catapult gives his up, not a Cloud Dancer. A model VS Data names otherwise has no limit.
+  const modelName = (model: Selection) => {
+    const definition = index.definitions.get(model.id)
+    return definition ? normalizedName(definitionName(definition, index.definitions)) : model.id
+  }
+  const rooms = new Map<string, Map<string, number>>()
+  for (const carrier of carriers)
+    if (!carrier.unitWide)
+      for (const name of normalizedNameVariants(carrier.name)) {
+        const room = rooms.get(name) ?? new Map<string, number>()
+        for (const weapon of carrier.weapons) {
+          const key = wargearKey(weapon.name).replace(ARTICLE, '')
+          room.set(key, (room.get(key) ?? 0) - weapon.count)
+        }
+        rooms.set(name, room)
+      }
+  for (const model of modelsIn(carriedOnly, index)) {
+    const room = rooms.get(modelName(model))
+    if (room) for (const [key, count] of fielded(model, model.count ?? 1)) room.set(key, (room.get(key) ?? 0) + count)
+  }
+  const lowered = withoutExcess(carriedOnly, index, excess, rooms, { keyOf, fielded, modelName })
   // A split only lowers the pieces the pick holds fewer of, never below what it holds, and leaves every other piece as it
   // was; a tree it would change otherwise, as where a piece holds others, stands as it was.
   const after = fielded(lowered)
@@ -531,21 +558,39 @@ export function vsCarriedOnly(
   return fits && [...after.keys()].every((key) => before.has(key)) ? lowered : carriedOnly
 }
 
+/** The model selections of a tree. */
+function modelsIn(tree: Selection, index: LoadedCatalogue['index']) {
+  const models: Selection[] = []
+  const gather = (node: Selection) => {
+    const definition = index.definitions.get(node.id)
+    if (definition && resolve(definition, index).type === 'model') models.push(node)
+    else node.selections?.forEach(gather)
+  }
+  gather(tree)
+  return models
+}
+
 /**
- * A tree fielding up to `excess` fewer of each piece: whole bodies of the model selections carrying them, the largest
- * selection first, split off without them (`someBodies`), never more than a piece's excess. Bodies give up every piece
- * they carry together first, as a Corsair Voidreaver whose shuriken rifle replaced his power sword and shuriken pistol gives
- * up both, and then each piece on its own.
- * A body carrying more of a piece than is left over keeps it.
+ * A tree fielding up to `excess` fewer of each piece: whole bodies of the model selections carrying them split off without
+ * them (`someBodies`), never more than a piece's excess, nor more than the `rooms` of their model's name. The models
+ * VS Data names go first, then the largest selection first. Bodies give up every piece they carry together first, as a
+ * Corsair Voidreaver whose shuriken rifle replaced his power sword and shuriken pistol gives up both, and then each piece
+ * on its own. Bodies that would give up more of a piece than is left over keep it.
  */
 function withoutExcess(
   tree: Selection,
   index: LoadedCatalogue['index'],
   excess: ReadonlyMap<string, number>,
-  keyOf: (taken: Selection) => string | undefined,
-  fielded: (selection: Selection) => Map<string, number>,
+  rooms: ReadonlyMap<string, ReadonlyMap<string, number>>,
+  read: {
+    keyOf: (taken: Selection) => string | undefined
+    fielded: (selection: Selection, bodies?: number) => Map<string, number>
+    modelName: (model: Selection) => string
+  },
 ) {
+  const { keyOf, fielded, modelName } = read
   const left = new Map(excess)
+  const room = new Map([...rooms].map(([name, pieces]) => [name, new Map(pieces)]))
   const passes = [[...excess.keys()], ...(excess.size > 1 ? [...excess.keys()].map((key) => [key]) : [])]
   return passes.reduce((current, keys) => {
     const giving = keys.filter((key) => (left.get(key) ?? 0) > 0)
@@ -555,27 +600,26 @@ function withoutExcess(
       if (key && giving.includes(key)) return { ...taken, count: 0 }
       return taken.selections ? { ...taken, selections: taken.selections.map(dropped) } : taken
     }
-    const models: Selection[] = []
-    const gather = (node: Selection) => {
-      const definition = index.definitions.get(node.id)
-      if (definition && resolve(definition, index).type === 'model') models.push(node)
-      else node.selections?.forEach(gather)
-    }
-    gather(current)
-    // The bodies each model selection gives its pieces up from.
+    // The bodies each model selection gives its pieces up from: its last ones, measured as they are split off, since a
+    // count it stores for all its bodies need not share out evenly.
     const off = new Map<Selection, number>()
-    for (const model of models.toSorted((a, b) => (b.count ?? 1) - (a.count ?? 1))) {
-      const body = someBodies(model, 0, 1, index)
-      const [held, remaining] = [fielded(body), fielded(dropped(body))]
-      const each = giving.flatMap((key) => {
-        const given = (held.get(key) ?? 0) - (remaining.get(key) ?? 0)
-        return given > 0 ? [[key, given] as const] : []
-      })
-      if (!each.length) continue
-      const bodies = Math.min(model.count ?? 1, ...each.map(([key, given]) => Math.floor((left.get(key) ?? 0) / given)))
-      if (bodies <= 0) continue
-      off.set(model, bodies)
-      for (const [key, given] of each) left.set(key, (left.get(key) ?? 0) - bodies * given)
+    const named = (model: Selection) => (room.has(modelName(model)) ? 1 : 0)
+    for (const model of modelsIn(current, index).toSorted((a, b) => named(b) - named(a) || (b.count ?? 1) - (a.count ?? 1))) {
+      const total = model.count ?? 1
+      const limit = room.get(modelName(model))
+      for (let bodies = total; bodies > 0; bodies -= 1) {
+        const stripped = someBodies(model, total - bodies, bodies, index)
+        const [held, remaining] = [fielded(stripped, bodies), fielded(dropped(stripped), bodies)]
+        const given = giving.map((key) => [key, (held.get(key) ?? 0) - (remaining.get(key) ?? 0)] as const)
+        if (!given.some(([, n]) => n > 0)) break
+        if (!given.every(([key, n]) => n <= (left.get(key) ?? 0) && (!limit || n <= (limit.get(key) ?? 0)))) continue
+        off.set(model, bodies)
+        for (const [key, n] of given) {
+          left.set(key, (left.get(key) ?? 0) - n)
+          limit?.set(key, (limit.get(key) ?? 0) - n)
+        }
+        break
+      }
     }
     const split = (node: Selection): Selection => {
       if (!node.selections) return node
