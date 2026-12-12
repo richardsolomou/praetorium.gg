@@ -116,6 +116,8 @@ export type UnitData = {
   legends?: true
   /** A Crucible copy, which matched-play lists leave out as they do Legends; a roster holds `CRUCIBLE_UNITS_PER_ROSTER` at most. */
   crucible?: true
+  /** Whether the release's copy of the datasheet takes exactly the loadouts its source does; `false` where it leaves some out. */
+  exact?: boolean
   enhancements?: false
   allegiances?: AllegianceOffer[]
   wargear?: Counts
