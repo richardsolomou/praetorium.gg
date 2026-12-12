@@ -4,7 +4,7 @@ import { combatRuleAppliesTo, combatRuleChoices } from '../core/combatRules'
 import { bookOf, bookWithFacts, categories } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { datasheetAbilitiesIn, datasheetIn } from '../shared/catalogue'
-import { datasheetCombatant, rosterCombatant } from '../shared/rosterCombatRules'
+import { datasheetCombatant, rosterCombatant, type RosterRecoveryRule } from '../shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -539,6 +539,9 @@ describe('the recovery a unit fields between turns', () => {
     ],
   })
   const d3 = { dice: 1, sides: 3, bonus: 0 }
+  /** The member each heal of a rule lasts only while it stands. */
+  const standsWith = (rule: RosterRecoveryRule) =>
+    rule.recovery.flatMap((effect) => ('heals' in effect && effect.source ? [effect.source] : []))
   const recoveryOf = (
     picks: { entryId: string; attachedTo?: number }[],
     options: { inactivePicks?: number[]; sourcePicks?: boolean } = {},
@@ -617,8 +620,8 @@ describe('the recovery a unit fields between turns', () => {
     }))
 
   it('reads only its own rules once its leader and neighbours are gone', () =>
-    expect(recoveryOf(led, { inactivePicks: [1, 2] })?.rules.map(({ name, recovery }) => ({ name, source: recovery[0]!.source }))).toEqual([
-      { name: 'Reanimation Protocols', source: undefined },
+    expect(recoveryOf(led, { inactivePicks: [1, 2] })?.rules.map((rule) => ({ name: rule.name, standsWith: standsWith(rule) }))).toEqual([
+      { name: 'Reanimation Protocols', standsWith: [] },
     ]))
 
   it("offers no aura to a unit without the aura's keywords", () =>
@@ -628,7 +631,7 @@ describe('the recovery a unit fields between turns', () => {
     expect(
       recoveryOf([{ entryId: 'warriors' }, { entryId: 'engineer', attachedTo: 0 }, { entryId: 'lord', attachedTo: 0 }])
         ?.rules.filter((rule) => rule.name === 'Orb')
-        .map((rule) => rule.recovery[0]!.source),
+        .flatMap(standsWith),
     ).toEqual(['Engineer', 'Lord']))
 
   it("keeps a leader's copy of an aura, which is on, over a nearby unit's listed before it", () =>
