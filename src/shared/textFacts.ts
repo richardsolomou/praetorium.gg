@@ -159,14 +159,6 @@ export function weaponGrantsIn(text: string | null, facts?: TextFactsByKey) {
   return statedIn(text, facts).recorded.flatMap((fact) => fact.weaponGrants ?? [])
 }
 
-export function reserveSelectorsIn(texts: readonly (string | null)[], facts?: TextFactsByKey) {
-  return texts.flatMap((text) => {
-    if (!text) return []
-    const { words, recorded } = statedIn(text, facts)
-    return [...recorded.flatMap((fact) => fact.reserveSelectors ?? []), ...strategicReserveExemptionSelectors(words)]
-  })
-}
-
 export function grantsReserveExemptionIn(text: string | null, facts?: TextFactsByKey) {
   if (!text) return false
   const { words, recorded } = statedIn(text, facts)
@@ -187,13 +179,6 @@ const normalizedRuleText = (description: string) =>
     .replaceAll(/\*\*|<\/?[bkiu]>/giu, '')
     .replaceAll(/\s+/g, ' ')
     .trim()
-
-function strategicReserveExemptionSelectors(description: string): string[] {
-  const matches = normalizedRuleText(description).matchAll(
-    /friendly (.+?) units do not count towards the combined points value of your strategic reserves units/giu,
-  )
-  return [...matches].flatMap((match) => (match[1] ? [match[1]] : []))
-}
 
 function grantsStrategicReserveExemption(description: string): boolean {
   return /points value does not count towards the combined points (?:value|limit).+strategic reserves?/iu.test(

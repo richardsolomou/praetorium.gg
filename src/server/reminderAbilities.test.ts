@@ -256,23 +256,20 @@ describe('a fielded Detachment rule’s alert', () => {
     ]).toEqual([[], [['detachment:raid/havoc:army', 'other.raid.havoc']]])
   })
 
-  // Each card freezes the record its reference joins it to (`withVsDetachmentRecord`): by the ID it names, then by the same
-  // name, then by a near name only where one record is near, so no earlier card takes the record a later card names or
-  // whose name a later card prints exactly.
-  it('freezes each card’s record by the ID it names, then its exact name, then the single record near its name', () => {
-    const cards = [
-      { name: 'Oaths of Steel', description: 'Its name exactly, and near Oath of Steel.' },
-      { name: 'Blade Unbroken', description: 'Near only the record the next card names.' },
-      { name: 'Ancient Blade', description: 'Names its record.', vsDataId: 'host.guard.blades' },
-      { name: 'Iron Resolve', description: 'Near one record.' },
-      { name: 'Shield Wall', description: 'Near two records.' },
+  // Each rule the catalogue prints freezes the record its reference joins it to (`withVsDetachmentRecord`): by the same
+  // name, then by a near name only where one record is near, so no earlier rule takes the record whose name a later rule
+  // prints exactly. The row takes the record's name, under which its alert is saved.
+  it('freezes each catalogue rule’s record by its exact name, then the single record near its name, under the record’s name', () => {
+    const catalogueRules = [
+      { id: 'oaths', name: 'Oaths of Steel', description: 'Its name exactly, and near Oath of Steel.' },
+      { id: 'blade', name: 'Blade Unbroken', description: 'Near one record.' },
+      { id: 'wall', name: 'Shield Wall', description: 'Near two records.' },
     ]
     const carded = readingOf(
       {
         'host.guard.oath': 'Oath of Steel',
         'host.guard.oaths': 'Oaths of Steel',
         'host.guard.blades': 'Blades Unbroken',
-        'host.guard.resolve': 'Iron Resolves',
         'host.guard.walls': 'Shield Walls',
         'host.guard.shields': 'Shields Wall',
       },
@@ -283,13 +280,17 @@ describe('a fielded Detachment rule’s alert', () => {
             name: 'Detachment',
             type: 'upgrade',
             selectionEntryGroups: [
-              { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'guard', name: 'Guard', type: 'upgrade' }] },
+              {
+                id: 'choices',
+                name: 'Detachment',
+                selectionEntries: [{ id: 'guard', name: 'Guard', type: 'upgrade', rules: catalogueRules }],
+              },
             ],
           },
         ],
       },
     )
-    const guard = { id: 'guard', name: 'Guard', points: 0, dispositions: [], rules: cards, enhancements: [], upgrades: [], stratagems: [] }
+    const guard = { id: 'guard', name: 'Guard', points: 0, dispositions: [], rules: [], enhancements: [], upgrades: [], stratagems: [] }
     const rules = {
       attribution: 'Community data',
       factionKeys: new Map(),
@@ -297,12 +298,10 @@ describe('a fielded Detachment rule’s alert', () => {
       detachmentDetails: new Map([['test-catalogue', new Map([['guard', guard]])]]),
       dispositions: new Map(),
     } as Partial<LoadedRules> as LoadedRules
-    const keys = cards.map(({ name }) => `detachment:guard/${routeSlug(name)}`)
+    const keys = ['Oaths of Steel', 'Blades Unbroken', 'Shield Wall'].map((name) => `detachment:guard/${routeSlug(name)}`)
     expect(fielded(['guard'], keys, carded, rules).map(({ key, vsDataId }) => [key, vsDataId])).toEqual([
       ['detachment:guard/oaths-of-steel:army', 'host.guard.oaths'],
-      ['detachment:guard/blade-unbroken:army', undefined],
-      ['detachment:guard/ancient-blade:army', 'host.guard.blades'],
-      ['detachment:guard/iron-resolve:army', 'host.guard.resolve'],
+      ['detachment:guard/blades-unbroken:army', 'host.guard.blades'],
       ['detachment:guard/shield-wall:army', undefined],
     ])
   })

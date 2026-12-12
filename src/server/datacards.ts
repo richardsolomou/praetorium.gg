@@ -12,7 +12,6 @@ import {
   descriptionKey,
   datacardsFactionKeys,
   factionContent,
-  detachmentRuleCards,
   stratagemText,
   localizedField,
   records,
@@ -113,7 +112,6 @@ export function* loadDatacardsSteps(
   const textFiles = new Map<string, string>()
   const textsOf = (file: string) => recording(textsFor(file), textFacts, textReadings, file, textFiles)
   const factions = new Map<string, FactionContent>()
-  const detachmentRules = new Map<string, Map<string, Map<string, string>>>()
   const enhancements = new Map<string, Map<string, string>>()
   const stratagemTexts = new Map<string, string>()
   const armyRules = new Map<string, Map<string, string>>()
@@ -211,11 +209,6 @@ export function* loadDatacardsSteps(
       ])
     }
 
-    for (const entry of detachmentRuleCards(parsed, parsed.name, sections, parsed.texts)) {
-      const rules = detachmentRules.get(routeSlug(entry.detachment)) ?? new Map<string, Map<string, string>>()
-      for (const rule of entry.rules) remember(rules, rule.name, rule.description)
-      detachmentRules.set(routeSlug(entry.detachment), rules)
-    }
     for (const enhancement of records(parsed, 'enhancements')) {
       const name = localizedField(enhancement, 'name')
       const detachment = stringField(enhancement, 'detachment')
@@ -224,24 +217,18 @@ export function* loadDatacardsSteps(
     }
     for (const [id, description] of content.stratagemTexts) stratagemTexts.set(id, description)
   }
-  const rulesByDetachment = new Map(
-    [...detachmentRules].map(([detachment, rules]) => [
-      detachment,
-      [...agreed(rules)].map(([name, description]) => ({ name, description })),
-    ]),
-  )
   const stratagems = new Set(stratagemTexts.values())
   const ruleTexts = cardRuleTexts(
     [
       ...stratagems,
       ...[...enhancements.values(), ...armyRules.values()].flatMap((texts) => [...texts.values()]),
-      ...descriptionsIn([factions, rulesByDetachment]),
+      ...descriptionsIn([factions]),
     ],
     textFiles,
   )
   const loaded = {
     factions,
-    detachmentRules: rulesByDetachment,
+    detachmentRules: new Map(),
     enhancements: agreed(enhancements),
     stratagemTexts,
     armyRules: agreed(armyRules),

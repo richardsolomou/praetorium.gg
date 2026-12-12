@@ -6,7 +6,6 @@ import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '..
 import { adjustedCharacteristic } from '../core/combatRules'
 import { combatTextKey } from '../core/combatRuleCompiler'
 import { combatKeyword, combatKeywordKind, combatKeywordPhraseMatches } from '../core/combatKeywords'
-import { canonicalDetachmentName } from '../core/detachmentName'
 import { cachedIn, countBy, remember, uniqueBy } from '../core/collections'
 import {
   type Condition,
@@ -48,13 +47,12 @@ import { grantedOutright, readText, type TextFactsByKey } from '../core/textFact
 import { MODEL_LINES_MAX } from '../core/commands'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { reminderKey } from '../core/reminders'
-import { routeSlug } from '../core/slug'
 import { matchesKeywordSelector, normalizeKeywordSelector } from '../core/keywords'
 import { datasheetIdBySlug, datasheetSlug, datasheetsOf, referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
 import { listPriceOf } from './catalogueUnit'
 import { datacardOf } from './datasheetJoin'
-import { mergeDetachmentRules } from './catalogueDescriptions'
+import { catalogueDetachmentRules } from './catalogueDescriptions'
 import { definitionTokens, displayRuleName, isConditionalModifier, modifiedProfileField } from './catalogueDisplay'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
 import { deploymentAbilities, heldPerModel, onBearers, parseAbilityGrants, parsedAbilityGrants } from './catalogueAbilityGrants'
@@ -1537,7 +1535,7 @@ const selectorNamesOf = (ids: readonly string[], loaded: LoadedCatalogue) =>
 
 /**
  * The weapon abilities the list's Detachments give the unit: each Detachment VS Data defines by the facts of the rules it
- * names (`rules`), any other by the catalogue's and its card's rule texts.
+ * names (`rules`), any other by the catalogue's rule texts.
  */
 function weaponAbilitiesFromDetachments(
   selections: readonly Selection[],
@@ -1589,10 +1587,8 @@ function weaponAbilitiesFromDetachments(
         ),
       )
     }
-    const cardRules =
-      loaded.datacards.detachmentRules.get(routeSlug(canonicalDetachmentName(nameOf(definition, loaded.index.definitions)))) ?? []
-    const rules = mergeDetachmentRules(catalogueRules, cardRules)
-    for (const rule of rules) if (rule.description) grant(weaponGrantsIn(rule.description, loaded.index.textFacts), rule.name)
+    for (const rule of catalogueDetachmentRules(catalogueRules))
+      if (rule.description) grant(weaponGrantsIn(rule.description, loaded.index.textFacts), rule.name)
   }
   return [...found.values()]
 }
@@ -1677,16 +1673,6 @@ function vsDetachmentRuleRecords(loaded: LoadedCatalogue, catalogueId: string, d
  */
 export function vsDetachmentRules(loaded: LoadedCatalogue, catalogueId: string, detachmentId: string) {
   return vsDetachmentRuleRecords(loaded, catalogueId, detachmentId)?.flatMap(({ outside, ...rule }) => (outside ? [] : [rule])) ?? null
-}
-
-/**
- * The rules of a Detachment of the list that `vsDetachmentRules` leaves out for their Army Faction, by ID and name, so a
- * reading that falls back to the Detachment's card can leave out the card's rule for each too.
- */
-export function vsDetachmentRulesOutsideArmyFaction(loaded: LoadedCatalogue, catalogueId: string, detachmentId: string) {
-  return (vsDetachmentRuleRecords(loaded, catalogueId, detachmentId) ?? []).flatMap(({ id, name, outside }) =>
-    outside ? [{ id, name }] : [],
-  )
 }
 
 const CHOSEN_ONLY = ' is chosen'

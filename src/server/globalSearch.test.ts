@@ -496,7 +496,12 @@ describe('global datasheet search', () => {
                 id: 'detachment-choices',
                 name: 'Detachment',
                 selectionEntries: [
-                  { id: 'black-spear', name: 'Black Spear Task Force', type: 'upgrade' },
+                  {
+                    id: 'black-spear',
+                    name: 'Black Spear Task Force',
+                    type: 'upgrade',
+                    rules: [{ id: 'masterful', name: 'Masterful Tactics', description: 'Printed words.' }],
+                  },
                   { id: 'first-company', name: '1st Company Task Force', type: 'upgrade' },
                 ],
               },
@@ -558,7 +563,6 @@ describe('global datasheet search', () => {
       detachments: new Set(['Black Spear Task Force']),
       enhancements: new Map(),
       stratagemTexts: new Map(),
-      detachmentRules: new Map(),
       armyRules: [],
       factionAbilityNames: new Set(),
       restrictions: [],
@@ -570,11 +574,7 @@ describe('global datasheet search', () => {
       name: 'Black Spear Task Force',
       points: null,
       dispositions: [],
-      rules: [
-        { name: 'Masterful Tactics', description: 'Printed words.', vsDataId: 'deathwatch.black-spear.masterful-tactics' },
-        // No VS Data id: its name is a core ability's, which says nothing of this Detachment.
-        { name: 'Oath of Moment', description: fixtureToken('Printed words of Oath of Moment.') },
-      ],
+      rules: [],
       // No summary: its printed words say nothing to search.
       upgrades: [{ name: 'Veteran Training', points: 10, description: 'Re-roll Advance rolls for the bearer.' }],
       enhancements: [
@@ -598,19 +598,17 @@ describe('global datasheet search', () => {
         },
       ],
     })
-    const summaries = releaseOf(
-      {
-        abilities: {
-          'deathwatch.black-spear.masterful-tactics': summary('You gain 1 CP in your Command phase.'),
-          'deathwatch.black-spear.superior-creation': summary('The bearer can declare a charge even if it Advanced this turn.'),
-          'deathwatch.black-spear.unyielding-sentinels': summary(
-            'Each time a model is destroyed, that model can fight before it is removed.',
-          ),
-        },
+    const summaries = releaseOf({
+      abilities: {
+        'deathwatch.black-spear.masterful-tactics': summary('You gain 1 CP in your Command phase.'),
+        'deathwatch.black-spear.superior-creation': summary('The bearer can declare a charge even if it Advanced this turn.'),
+        'deathwatch.black-spear.unyielding-sentinels': summary(
+          'Each time a model is destroyed, that model can fight before it is removed.',
+        ),
       },
-      {},
-      { 'core-ability:oath-of-moment': summary('Re-roll the Hit roll against the chosen target.') },
-    )
+      // The record of the rule the catalogue prints, by its BSData id.
+      aliases: { masterful: 'deathwatch.black-spear.masterful-tactics' },
+    })
 
     for (const query of ['superior creation', 'unyielding sentinels', 'veteran training']) {
       const matches = await searchEverything(query, {
@@ -635,7 +633,7 @@ describe('global datasheet search', () => {
         expect.objectContaining({ label: 'Black Spear Task Force', matchReasons: [{ kind, value }] }),
       ])
     }
-    for (const query of ['gain 2cp', 'advance fight death', 'printed words', 're-roll advance rolls', 're-roll the hit roll']) {
+    for (const query of ['gain 2cp', 'advance fight death', 'printed words', 're-roll advance rolls']) {
       expect(
         (await searchEverything(query, { catalogue, rules, summaries, own: async () => null })).filter(
           (result) => result.group === 'Detachments',

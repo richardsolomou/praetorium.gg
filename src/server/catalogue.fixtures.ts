@@ -198,7 +198,6 @@ export const withCards = (name: string, cards: readonly string[] | ReadonlyMap<s
     detachments: new Set(),
     enhancements: new Map(),
     stratagemTexts: new Map(),
-    detachmentRules: new Map(),
     factionAbilityNames: new Set(),
     armyRules: [],
     restrictions: [],

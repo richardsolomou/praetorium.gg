@@ -432,7 +432,14 @@ describe('canonical catalogue', () => {
             {
               id: 'choices',
               name: 'Detachment',
-              selectionEntries: [{ id: 'vanguard', name: 'Vanguard', type: 'upgrade' }],
+              selectionEntries: [
+                {
+                  id: 'vanguard',
+                  name: 'Vanguard',
+                  type: 'upgrade',
+                  rules: [{ id: 'shadow', name: 'Shadow Masters', description: 'Remain concealed.' }],
+                },
+              ],
             },
           ],
         },
@@ -456,7 +463,7 @@ describe('canonical catalogue', () => {
                 name: 'Vanguard',
                 points: 1,
                 dispositions: [],
-                rules: [{ name: 'Shadow Masters', description: 'Remain concealed.' }],
+                rules: [],
                 enhancements: [],
                 upgrades: [],
                 stratagems: [],
@@ -474,7 +481,7 @@ describe('canonical catalogue', () => {
         catalogueId: 'cat',
         faction: 'Test catalogue',
         slug: 'vanguard',
-        rules: [{ name: 'Shadow Masters', description: 'Remain concealed.' }],
+        rules: [{ bsdataId: 'shadow', name: 'Shadow Masters', description: 'Remain concealed.' }],
         provenance: {
           definitions: { revision: 'definitions-revision', detachmentId: 'vanguard' },
           datacards: { revision: 'datacards-revision' },
@@ -663,7 +670,7 @@ describe('canonical catalogue', () => {
     }
   })
 
-  it.each([3, 12, 13, 14, 15, 66, 68, 69])(
+  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70])(
     'keeps compiler %s artifacts readable for audits while serving recompiles them',
     (compilerVersion) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))

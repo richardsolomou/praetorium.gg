@@ -168,7 +168,6 @@ export function describeDatasheetAbilitiesWithContributions(
         id: detachment.id,
         slug: routeSlug(detachment.name),
         name: detachment.name,
-        rules: detachment.rules,
         abilities: (abilitiesByDetachment.get(joinKey(canonicalDetachmentName(detachment.name)))?.abilities ?? []).map(describeAbility),
         enhancements: detachment.enhancements.filter(takes),
       }))
@@ -180,14 +179,11 @@ export function describeDatasheetAbilitiesWithContributions(
       id: detachment.id,
       slug: routeSlug(detachment.name),
       name: detachment.name,
-      rules: [],
       abilities: detachment.abilities.map(describeAbility),
       enhancements: [],
     })
   }
-  const suppliedDetachmentDescriptions = detachments.some((detachment) =>
-    [...detachment.rules, ...detachment.enhancements].some((entry) => entry.description),
-  )
+  const suppliedDetachmentDescriptions = detachments.some((detachment) => detachment.enhancements.some((entry) => entry.description))
   return {
     datasheet: {
       ...sheet,

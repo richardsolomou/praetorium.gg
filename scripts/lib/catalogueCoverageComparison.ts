@@ -219,7 +219,8 @@ export function compareCatalogueCoverage(
       if (!current) continue
       const where = `${faction.slug} / ${detachment.name}`
       const constructionNames = authoritative.get(joinKey(detachment.name))?.enhancements ?? new Set()
-      compareLists(`${where} rules`, detachment.rules, current.rules)
+      // A rule row takes its VS Data record's name, which can differ from the one it had in letter case or apostrophes only.
+      compareLists(`${where} rules`, detachment.rules, current.rules, joinKey)
       compareConstruction(
         `${where} construction cards`,
         [...detachment.enhancements, ...detachment.upgrades].filter((entry) => constructionNames.has(constructionCardKey(entry.name))),

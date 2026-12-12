@@ -1,11 +1,5 @@
 import { hash } from 'node:crypto'
-import {
-  absentAbilitiesFor,
-  absentDetachmentRuleFor,
-  compactReleaseIn,
-  withoutAbsentAbilities,
-  withoutAbsentDetachmentRules,
-} from './absentAbilities'
+import { absentAbilitiesFor, compactReleaseIn, withoutAbsentAbilities } from './absentAbilities'
 import { withDefinitionTokens, withDefinitionTokensIn } from './sourceTexts'
 import { definitionTexts } from './definitionTexts'
 import { cardTwins } from './cardTwins'
@@ -134,7 +128,7 @@ export function* loadCatalogueSteps(
   const cardDirectory = path.join(directory, 'datacards', '11th', 'gdc')
   const cards = yield* loadDatacardsSteps(cardDirectory, catalogueSections(index, texts.words), strings)
   cardFacts = cards.textFacts
-  const datacards = withoutAbsentDetachmentRules(publishedDatacards(cards, texts.token), absentDetachmentRuleFor(directory, edition?.id))
+  const datacards = publishedDatacards(cards, texts.token)
   const release = compactReleaseIn(directory, edition?.id)
   const names = frozenNameIn(edition?.id ?? baseRulesVersionIn(snapshotDirectory))
   const vsRoster = vsRosterDefinitionsIn(directory, names, edition?.id) ?? undefined

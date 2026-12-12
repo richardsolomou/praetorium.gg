@@ -3,7 +3,6 @@ import path from 'node:path'
 import type { Stratagem } from '../core/battle'
 import { uniqueBy } from '../core/collections'
 import { routeSlug } from '../core/slug'
-import { abilityKey } from '../shared/vsDataAbilities'
 import { compareText } from '../core/text'
 import {
   constructionDetachment,
@@ -104,9 +103,9 @@ export function factionsFromDatacards(
         name,
         points: construction?.points ?? null,
         dispositions: construction?.dispositions ?? [],
-        rules: (content.detachmentRules.get(joinKey(name)) ?? []).flatMap(({ aliases, ...rule }) =>
-          absent.has(abilityKey(rule.name)) ? [] : [{ ...rule, ...withVsDataId(aliases ?? []) }],
-        ),
+        // A Detachment's rules are its VS Data record's (`withVsDetachmentRecord`), so no card lends any. The empty list stays
+        // in the offline download, which a tab still running the previous release reads.
+        rules: [],
         ...(absent.size ? { absentRules: [...absent] } : {}),
         enhancements: enhancements.map((card) => ({
           name: card.name,
