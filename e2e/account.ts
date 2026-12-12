@@ -1236,15 +1236,17 @@ export async function expectNoPageOverflow(page: Page) {
 
 /**
  * Whether every rendered element fits its own width, allowing a pixel of subpixel rounding. On a phone a `phone-bleed`
- * list pulls out through every wrapper to the screen's edge, so its run past an element's padding box is allowed;
- * `expectNoPageOverflow` still fails one that runs past the screen. Self-contained: Playwright sends its source to the
- * page.
+ * list pulls out through every wrapper to the screen's edge, so its run past an element's padding box is allowed up to
+ * that edge, never past it: a clipping wrapper would hide the rest from `expectNoPageOverflow`. Self-contained:
+ * Playwright sends its source to the page.
  */
 export function fitsBesideBleed(target: Element | Element[]) {
+  const screen = document.documentElement.clientWidth
   return (Array.isArray(target) ? target : [target]).every((element) => {
     if (!element.checkVisibility()) return true
     const edge = element.getBoundingClientRect().left + element.clientLeft + element.clientWidth
-    const bleed = Math.max(0, ...[...element.querySelectorAll('.phone-bleed')].map((list) => list.getBoundingClientRect().right - edge))
+    const lists = [...element.querySelectorAll('.phone-bleed')].map((list) => list.getBoundingClientRect().right)
+    const bleed = Math.max(0, ...lists.map((right) => Math.min(right, screen) - edge))
     return element.scrollWidth <= element.clientWidth + 1 + bleed
   })
 }
