@@ -1,0 +1,147 @@
+import { randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Command } from '../core/battle'
+import { builtRoster } from '../core/battle.fixtures'
+import { user } from '../db/authSchema'
+import { freshDatabase } from '../db/testDatabase'
+import { AccountRepository } from './accountRepository'
+import { ProductOperator } from './productOperator'
+import { ProductRepository } from './productRepository'
+import { PraetoriumService } from './service'
+
+/** The status and words of a refusal the service throws as a `Response`. */
+const refusal = (pending: Promise<unknown>) =>
+  pending.then(
+    () => null,
+    async (thrown: Response) => ({ status: thrown.status, text: await thrown.text() }),
+  )
+
+describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice seats through the service', () => {
+  let fresh: Awaited<ReturnType<typeof freshDatabase>>
+  beforeAll(async () => {
+    fresh = await freshDatabase()
+  })
+  afterAll(() => fresh?.close())
+
+  /** Olivia, Alice, Bob, Carol, Mallory and Practice hold accounts. */
+  async function accounts() {
+    const operator = new ProductOperator(fresh.database)
+    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
+    const service = new PraetoriumService(
+      repository,
+      () => Date.now(),
+      () => 0,
+    )
+    const names = ['Olivia', 'Alice', 'Bob', 'Carol', 'Mallory', 'Practice'] as const
+    const ids = Object.fromEntries(names.map((name) => [name, randomUUID()])) as Record<(typeof names)[number], string>
+    const now = new Date()
+    await fresh.database.insert(user).values(
+      Object.entries(ids).map(([name, id]) => ({
+        id,
+        name,
+        email: `${id}@example.com`,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    )
+    return { service, operator, ids }
+  }
+
+  /**
+   * Olivia organizes a group whose league seats Alice, Bob and Carol, so each round has one fixture and one bye. Mallory
+   * is in no group.
+   */
+  async function league() {
+    const { service, ids } = await accounts()
+    const groups = service.groupService
+    const { token } = await groups.createGroup(ids.Olivia, { name: 'Club', description: '', visibility: 'public', admission: 'automatic' })
+    await groups.drawLeague(token, ids.Olivia)
+    for (const id of [ids.Alice, ids.Bob, ids.Carol]) {
+      await groups.joinGroup(token, id)
+      await groups.joinLeague(token, id)
+    }
+    const read = async () => (await service.groupResultsService.groupLeague(token, ids.Olivia))!
+    const draft = await read()
+    await groups.publishLeague(token, ids.Olivia, { seed: draft.seed!, playerIds: draft.players.map(({ userId }) => userId) })
+    const { fixtures } = await read()
+    const played = fixtures.find((fixture) => fixture.round === 1 && fixture.bId !== null)!
+    const bye = fixtures.find((fixture) => fixture.round === 1 && fixture.bId === null)!
+    const fixtureFor = async (key: string) => (await read()).fixtures.find((fixture) => fixture.key === key)!
+    return { service, ids, token, played, bye, fixtureFor, read }
+  }
+
+  it('finishes an unstarted fixture with the organizer’s score, in the order the fixture seats its players', async () => {
+    const { service, ids, token, played, fixtureFor, read } = await league()
+    expect(played).toMatchObject({ status: 'open', battleToken: null, battle: null })
+    await service.reportFixtureResult(token, played.key!, [72, 45], null, ids.Olivia)
+    const reported = await fixtureFor(played.key!)
+    expect(reported).toMatchObject({ status: 'finished', battle: { status: 'finished', scores: [72, 45] } })
+    // The battle seats the fixture's two players, not the organizer, and its result reaches the league's table.
+    const { screen } = await service.seatedBattle(reported.battleToken!, played.bId!)
+    expect(new Set(screen.view.players.map((player) => player.id))).toEqual(new Set([played.aId, played.bId]))
+    expect((await read()).table.find((row) => row.userId === played.aId)).toMatchObject({ played: 1, won: 1, vp: 72 })
+    expect(await refusal(service.seatedBattle(reported.battleToken!, ids.Olivia))).toEqual({
+      status: 403,
+      text: 'you are not in this battle',
+    })
+  })
+
+  it('reports the score of a fixture its players started, on the battle they started', async () => {
+    const { service, ids, token, played, fixtureFor } = await league()
+    const { token: battleToken } = await service.createBattle(played.aId, {
+      opponentIds: [played.bId!],
+      missionPackId: null,
+      groupToken: token,
+      fixture: played.key!,
+    })
+    expect(await fixtureFor(played.key!)).toMatchObject({ battleToken, battle: { status: 'setup' } })
+    await service.reportFixtureResult(token, played.key!, [30, 30], null, ids.Olivia)
+    expect(await fixtureFor(played.key!)).toMatchObject({ battleToken, battle: { status: 'finished', scores: [30, 30] } })
+  })
+
+  it('takes a fixture’s score once, and refuses a second report', async () => {
+    const { service, ids, token, played, fixtureFor } = await league()
+    await service.reportFixtureResult(token, played.key!, [60, 20], null, ids.Olivia)
+    expect(await refusal(service.reportFixtureResult(token, played.key!, [20, 60], null, ids.Olivia))).toEqual({
+      status: 409,
+      text: 'the battle is over',
+    })
+    expect(await fixtureFor(played.key!)).toMatchObject({ battle: { scores: [60, 20] } })
+  })
+
+  it('refuses anyone but the group’s organizers, and a fixture the league does not play', async () => {
+    const { service, ids, token, played, bye, fixtureFor } = await league()
+    const notOrganizer = { status: 403, text: 'only the group’s organizers can enter a league score' }
+    for (const by of [played.aId, ids.Mallory])
+      expect(await refusal(service.reportFixtureResult(token, played.key!, [50, 40], null, by))).toEqual(notOrganizer)
+    expect(await refusal(service.reportFixtureResult(randomUUID(), played.key!, [50, 40], null, ids.Olivia))).toEqual(notOrganizer)
+    const noFixture = { status: 404, text: 'no such fixture in this league' }
+    for (const key of [bye.key!, 'no-such-fixture'])
+      expect(await refusal(service.reportFixtureResult(token, key, [50, 40], null, ids.Olivia))).toEqual(noFixture)
+    // Nothing above started a battle for the fixture.
+    expect(await fixtureFor(played.key!)).toMatchObject({ status: 'open', battleToken: null })
+  })
+
+  it('reads an account by its id, and nothing for an id with no account', async () => {
+    const { service, ids } = await accounts()
+    expect(await service.userById(ids.Alice)).toMatchObject({ id: ids.Alice, name: 'Alice', email: `${ids.Alice}@example.com` })
+    expect(await service.userById(randomUUID())).toBeUndefined()
+  })
+
+  it('names a seat its creator plays by the army it brings, never by the practice account behind it', async () => {
+    const { service, operator, ids } = await accounts()
+    // The only practice opponent this database holds, an account nobody signs in to.
+    await operator.registerPracticeOpponent(ids.Practice)
+    const { battleId, token } = await service.startDraft(ids.Alice, null)
+    const { invite } = await service.shareBattle(token, ids.Alice)
+    await service.playBothSides(token, ids.Alice)
+    const names = async () => (await service.battleInvitation(invite, ids.Alice))!.sides.map((side) => side.map(({ name }) => name))
+    expect(await names()).toEqual([['Alice'], ['Opponent']])
+    const army: Command = { ...builtRoster('Orks', ['Boyz']), playerId: ids.Practice } as Command
+    const { log } = await operator.battleForOperator(battleId)
+    const { result } = await operator.submit({ battleId, userId: ids.Alice, expectedSeq: log.length, command: army, now: Date.now() })
+    expect(result.outcome).toBe('appended')
+    expect(await names()).toEqual([['Alice'], ['Orks']])
+  })
+})
