@@ -662,11 +662,11 @@ function missionTiming(trigger: NonNullable<GameReferencePack['missions'][number
 }
 
 /** Said where a section's only words are rules text, which Praetorium publishes as names and numbers alone. */
-export const TEXT_NOT_PUBLISHED = 'Rules text not published here; read it upstream at this section’s textSources.'
+export const TEXT_NOT_PUBLISHED = 'Rules text not published here, and VS Data has no summary of it yet.'
 
 /**
- * A section, with Praetorium's own wording of the rule it names where VS Data summarizes it; else any withheld words
- * say where to read them upstream, located by `record`: the id the record holding them carries in its source file.
+ * A section, with VS Data's summary of the rule it names where it has one; else any withheld words carry the deprecated
+ * `textSources` pointers, located by `record`: the id the record holding them carries in its source file.
  */
 const section = (
   files: CorpusFiles,
@@ -1011,9 +1011,9 @@ export function referenceDocumentMarkdown(document: ReferenceDocument): string {
       const upstream = (entry.textSources ?? []).map((pointer) => `- ${pointer.url}${pointer.id ? ` (id ${pointer.id})` : ''}`)
       const body = [
         entry.text,
-        entry.ruleSummary ? `Summary in Praetorium’s own words:\n\n${entry.ruleSummary.text}` : null,
+        entry.ruleSummary ? `VS Data’s summary:\n\n${entry.ruleSummary.text}` : null,
         entry.ruleSummary ? summaryProvenance(entry.ruleSummary) : null,
-        upstream.length ? `Rules text upstream:\n${upstream.join('\n')}` : null,
+        upstream.length ? `textSources (deprecated):\n${upstream.join('\n')}` : null,
       ]
       return `## ${entry.title}\n\n${body.filter(Boolean).join('\n\n')}`
     })
