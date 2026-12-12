@@ -1,7 +1,7 @@
-import { type CatalogueIndex, type Definition, targetOf } from '../core/catalogue'
+import { type CatalogueIndex, type Definition, nameOf, targetOf } from '../core/catalogue'
 import { evaluate, type Selection } from '../core/evaluate'
 import { cachedIn } from '../core/collections'
-import type { NonMatchedPlayKind } from '../core/name'
+import { type NonMatchedPlayKind, nonMatchedPlayKind } from '../core/name'
 import { buildUnit } from '../core/roster'
 import { unitReadsRoster } from '../core/unitRosterDependence'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -12,12 +12,19 @@ import { vsFirstPickOf } from './vsDataPicks'
 import type { VsLoaded } from './vsLoaded'
 import { vsBuiltUnit } from '../core/vsDataBuild'
 
+type Loaded = VsLoaded & { index: CatalogueIndex }
+
 /**
  * Whether a book's datasheet is a Legends or Crucible copy, and which, as matched-play lists leave both out: by the current
- * rules version's VS Data record wherever it places the datasheet. Every surface reads it here, so the picker, its filters,
- * the reference pages and VS Data's checks agree.
+ * rules version's VS Data record alone. Every surface reads it here, so the picker, its filters, the reference pages and VS
+ * Data's checks agree. A rules version loaded without VS Data, as a preview or a retired one is, reads the suffix the
+ * community data names the datasheet with.
  */
-export function nonMatchedPlayKindIn(loaded: VsLoaded, catalogueId: string, entryId: string): NonMatchedPlayKind | null {
+export function nonMatchedPlayKindIn(loaded: Loaded, catalogueId: string, entryId: string): NonMatchedPlayKind | null {
+  if (!loaded.vs) {
+    const entry = loaded.index.definitions.get(entryId)
+    return entry ? nonMatchedPlayKind(nameOf(entry, loaded.index.definitions)) : null
+  }
   const record = vsUnitRecordOf(loaded, catalogueId, entryId)
   return record?.data.legends ? 'legends' : record?.data.crucible ? 'crucible' : null
 }
@@ -27,30 +34,24 @@ const vsUnitRecordOf = (loaded: VsLoaded, catalogueId: string, entryId: string) 
   return unit ? loaded.vs?.definitions.get('unit', unit) : undefined
 }
 
-export const isNonMatchedPlayIn = (loaded: VsLoaded, catalogueId: string, entryId: string) =>
+export const isNonMatchedPlayIn = (loaded: Loaded, catalogueId: string, entryId: string) =>
   nonMatchedPlayKindIn(loaded, catalogueId, entryId) !== null
 
 /**
- * `isOfferedDatasheet` for a book's datasheet, read by its VS Data record: a Legends or Crucible copy as the record marks it,
- * and none the current rules version's VS Data has no unit for, as the mission-only battlefield assets Unaligned Forces
- * holds (Sentry Gun, Searchlight, Breaching Robot).
+ * `isOfferedDatasheet` for a book's datasheet: none the current rules version's VS Data has no unit for, as the mission-only
+ * battlefield assets Unaligned Forces holds (Sentry Gun, Searchlight, Breaching Robot). A rules version loaded without VS
+ * Data offers none of Unaligned Forces' datasheets but its Legends ones, as its catalogue can't tell those assets apart.
  */
-export const isOfferedDatasheetIn = (
-  loaded: VsLoaded & { index: CatalogueIndex },
-  catalogueId: string,
-  entryId: string,
-  entry: Definition,
-  nonMatchedPlay: boolean,
-) =>
-  (!loaded.vs || Boolean(vsUnitRecordOf(loaded, catalogueId, entryId))) &&
-  isOfferedDatasheet(loaded.index, entry, nonMatchedPlay, isNonMatchedPlayIn(loaded, catalogueId, entryId))
+export const isOfferedDatasheetIn = (loaded: Loaded, catalogueId: string, entryId: string, entry: Definition, nonMatchedPlay: boolean) => {
+  const marked = isNonMatchedPlayIn(loaded, catalogueId, entryId)
+  const placed = loaded.vs
+    ? Boolean(vsUnitRecordOf(loaded, catalogueId, entryId))
+    : marked || loaded.index.alliedDatasheets.get(catalogueId)?.get(entryId)?.name !== 'Unaligned Forces'
+  return placed && isOfferedDatasheet(loaded.index, entry, nonMatchedPlay, marked)
+}
 
-export const isMatchedPlayDatasheet = (
-  loaded: VsLoaded & { index: CatalogueIndex },
-  catalogueId: string,
-  entryId: string,
-  entry: Definition,
-) => isOfferedDatasheetIn(loaded, catalogueId, entryId, entry, false)
+export const isMatchedPlayDatasheet = (loaded: Loaded, catalogueId: string, entryId: string, entry: Definition) =>
+  isOfferedDatasheetIn(loaded, catalogueId, entryId, entry, false)
 
 /**
  * Whether a roster may take the datasheet, counting Legends and Crucible ones only when `nonMatchedPlay` asks for them;

@@ -1091,6 +1091,42 @@ describe('the picker', () => {
     expect(offered(shelf)).toEqual(['Squad'])
   })
 
+  describe('Legends and Crucible datasheets in a rules version loaded without VS Data', () => {
+    const book = bookOf({
+      selectionEntries: [
+        { id: 'squad', name: 'Squad', type: 'unit', costs: points(70) },
+        { id: 'old', name: 'Land Speeder [Legends]', type: 'unit', costs: points(60) },
+        { id: 'crucible', name: 'Champion [Crucible]', type: 'unit', costs: points(60) },
+      ],
+    })
+
+    it('are left out of matched-play lists', () => {
+      expect(offered(book)).toEqual(['Squad'])
+    })
+
+    it('are offered to the roster picker marked by kind', () => {
+      expect(unitsIn(book, 'cat', '', { nonMatchedPlay: true }).map((unit) => [unit.name, unit.nonMatchedPlay])).toEqual([
+        ['Champion [Crucible]', 'crucible'],
+        ['Land Speeder [Legends]', 'legends'],
+        ['Squad', undefined],
+      ])
+    })
+  })
+
+  it('offers Legends fortifications from the Unaligned Forces shelf to the roster picker', () => {
+    const shelf = shelfOf(
+      { catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }] },
+      {
+        selectionEntries: [
+          { id: 'sentry', name: 'Sentry Gun', type: 'model', costs: points(40) },
+          { id: 'bastion', name: 'Bastion [Legends]', type: 'model', costs: points(150) },
+        ],
+        name: 'Unaligned Forces',
+      },
+    )
+    expect(unitsIn(shelf, 'cat', '', { nonMatchedPlay: true }).map((unit) => unit.name)).toEqual(['Bastion [Legends]'])
+  })
+
   it('does not offer reference-only spawned units as roster choices', () => {
     const book = bookOf({
       categoryEntries: [{ id: 'reference', name: 'Reference' }],
@@ -1106,6 +1142,34 @@ describe('the picker', () => {
       ],
     })
     expect(offered(book)).toEqual(['Biovore'])
+  })
+
+  it('never offers mission assets from the Unaligned Forces shelf', () => {
+    const shelf = shelfOf(
+      {
+        selectionEntries: [{ id: 'ours', name: 'Squad', type: 'unit', costs: points(70) }],
+        catalogueLinks: [
+          { targetId: 'cat-1', importRootEntries: true },
+          { targetId: 'cat-2', importRootEntries: true },
+        ],
+      },
+      {
+        selectionEntries: [
+          { id: 'main-one', name: 'Main One', type: 'unit', costs: points(20) },
+          { id: 'main-two', name: 'Main Two', type: 'unit', costs: points(20) },
+        ],
+      },
+      { selectionEntries: [{ id: 'sentry', name: 'Sentry Gun', type: 'model', costs: points(40) }], name: 'Unaligned Forces' },
+    )
+
+    expect(offered(shelf)).toEqual(['Main One', 'Main Two', 'Squad'])
+    expect(unitsIn(shelf, 'cat', 'Sentry Gun')).toEqual([])
+
+    const onlyImport = shelfOf(
+      { catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }] },
+      { selectionEntries: [{ id: 'sentry', name: 'Sentry Gun', type: 'model', costs: points(40) }], name: 'Unaligned Forces' },
+    )
+    expect(unitsIn(onlyImport, 'cat', '')).toEqual([])
   })
 
   it('does not offer a library as a faction', () => {
