@@ -33,7 +33,8 @@ export function BattleRosterSnapshot({
   const factionResult = useQuery({ ...factionQuery(built?.catalogueId ?? ''), enabled: Boolean(built) && !frozen })
   const servedSizes = useBattleSizes(built?.catalogueId)
   const battleSizes = frozen?.faction.battleSizes ?? servedSizes
-  const faction = frozen ? { ...frozenFaction(frozen), edition: built?.edition ?? null } : factionResult.data
+  const retiredFaction = frozen ? { ...frozenFaction(frozen), edition: built?.edition ?? null } : undefined
+  const faction = retiredFaction ?? factionResult.data
   const reading = rosterReading(roster)
   usePrintWhenReady(Boolean(print) && reading.kind === 'text')
 
@@ -64,7 +65,7 @@ export function BattleRosterSnapshot({
           simulatorSource={simulatorSource}
           print={print}
           frozen={reading.frozen}
-          retiredFaction={frozen ? faction : undefined}
+          retiredFaction={retiredFaction}
         />
       </main>
     )
