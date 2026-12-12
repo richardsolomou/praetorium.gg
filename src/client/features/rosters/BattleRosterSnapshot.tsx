@@ -34,7 +34,9 @@ export function BattleRosterSnapshot({
   const factionResult = useQuery({ ...factionQuery(built?.catalogueId ?? ''), enabled: Boolean(built) && !frozen })
   const servedSizes = useBattleSizes(built?.catalogueId)
   const battleSizes = frozen?.faction.battleSizes ?? servedSizes
-  const retiredFaction = frozen ? { ...frozenFaction(frozen), edition: built?.edition ?? null } : undefined
+  // A list fielded on plain book IDs while its rules version was the default stores no edition; its freeze still names it.
+  const edition = built?.edition ?? frozen?.faction.edition ?? null
+  const retiredFaction = frozen ? { ...frozenFaction(frozen), edition } : undefined
   const faction = retiredFaction ?? factionResult.data
   const reading = rosterReading(roster)
   usePrintWhenReady(Boolean(print) && reading.kind === 'text')
@@ -62,7 +64,7 @@ export function BattleRosterSnapshot({
             source: 'editable',
           }}
           initialFaction={factionResult.data}
-          snapshotEdition={built.edition ?? null}
+          snapshotEdition={edition}
           editable={false}
           resolvePersistedRoster={false}
           fielded
@@ -82,7 +84,7 @@ export function BattleRosterSnapshot({
           name={roster.name}
           faction={faction}
           factionLinked={!frozen}
-          edition={built?.edition ?? null}
+          edition={edition}
           factionLoading={Boolean(built) && factionResult.isLoading}
           points={built ? pointsSpent(built) : undefined}
           limit={built?.limit}
