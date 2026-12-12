@@ -140,9 +140,9 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
     ],
   })
   /**
-   * The defender's 3+ invulnerable save and -1 to be wounded in each phase alone, in each phase of the combined estimate
-   * and of two turns, and whether a combined loadout search scores what the combined estimate does; as the real record,
-   * the activated choice repeats the -1 the ability always gives.
+   * The defender's 3+ invulnerable save and -1 to be wounded in each phase alone and in each phase of the combined
+   * estimate, and whether a combined loadout search scores what the combined estimate does; as the real record, the
+   * activated choice repeats the -1 the ability always gives.
    */
   const defence = (activated: Record<string, unknown>, choice: number, attacks = ['ranged', 'melee']) => {
     const wounded = { role: 'defender', attacks, rolls: { woundModifier: -1 } }
@@ -175,10 +175,6 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
     const attacker = unit('Attacker')
     const matchup = combatMatchup(attacker, defender, { preferences: {}, excluded: noExclusions(), allocation: [] })
     const request = matchup.request({})
-    const turns: Pick<CombatRequest, 'ranged' | 'melee'>[] = matchup.sustainedRequest({}, ['ranged', 'melee'], []).sustained?.turns ?? [
-      request,
-      request,
-    ]
     const phases = ({ ranged, melee }: Pick<CombatRequest, 'ranged' | 'melee'>) =>
       [ranged, melee].map((input) => [input?.target.groups[0]!.invulnerable, input?.options.woundModifier])
     const candidate = {
@@ -196,7 +192,6 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
     return {
       alone: phases(request),
       combined: phases(request.sequence ?? request),
-      turns: turns.map(phases),
       searched: searched !== undefined && Math.abs(searched - resolveCombatRequest(request).combined!.result!.meanDamage) < 1e-9,
     }
   }
@@ -205,10 +200,6 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
     const both = [
       [3, -1],
       [3, -1],
-    ]
-    const spent = [
-      [null, -1],
-      [null, -1],
     ]
     const shot = [
       [3, -1],
@@ -226,13 +217,6 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
           [null, -1],
           [3, -1],
         ],
-        turns: [
-          [
-            [null, -1],
-            [3, -1],
-          ],
-          spent,
-        ],
         searched: true,
       },
       shooting: {
@@ -241,17 +225,10 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
           [3, -1],
           [null, -1],
         ],
-        turns: [
-          [
-            [3, -1],
-            [null, -1],
-          ],
-          spent,
-        ],
         searched: true,
       },
-      everyPhase: { alone: both, combined: both, turns: [both, both], searched: true },
-      shootingOnly: { alone: shot, combined: shot, turns: [shot, shot], searched: true },
+      everyPhase: { alone: both, combined: both, searched: true },
+      shootingOnly: { alone: shot, combined: shot, searched: true },
     })
   })
 })

@@ -442,9 +442,10 @@ export const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? combatRule
 // player applies several options together has each combination after them as one choice, which a calculation applying
 // one choice at a time can then apply. Combinations go up to every option, beyond the count VS Data records, as other
 // rules let an army take more Blessings of Khorne than two; the larger ones come last, so a saved choice keeps its number.
-// A choice that lasts one phase, of a rule applying one choice at a time, is used in the fight under its own number, and
-// in shooting as a choice after them all. Outside that phase it keeps what the rule's other choices also apply, as The
-// Emperor's Shield keeps its -1 to be wounded once its 3+ invulnerable save is spent.
+// A choice that lasts one phase and reaches both, of a rule applying one choice at a time, is used in the fight under its
+// own number, and in shooting as a choice after them all; one reaching a single phase is used there, as any choice is.
+// Outside its phase it keeps what the rule's other choices also apply, as The Emperor's Shield keeps its -1 to be wounded
+// once its 3+ invulnerable save is spent.
 export const combatRuleChoices = (rule: CombatRule): { label: string; effects: CombatRuleEffect[]; usedIn?: UsedIn }[] => {
   const compiled = ruleChoices(rule, compiledRule(rule))
   if (rule.reading?.picks) {
@@ -458,26 +459,27 @@ export const combatRuleChoices = (rule: CombatRule): { label: string; effects: C
           },
     )
   }
-  if (!compiled.some((choice) => choice.lasts)) return compiled.map(({ label, effects }) => ({ label, effects }))
-  const kept = new Set(compiled.flatMap((choice) => (choice.lasts ? [] : choice.effects.map((effect) => JSON.stringify(effect)))))
+  const splits = (choice: CombatRuleChoice) =>
+    choice.lasts === 'phase' && COMBAT_PHASES.every((phase) => choice.effects.some((effect) => effect.phases.includes(phase)))
+  if (!compiled.some(splits)) return compiled.map(({ label, effects }) => ({ label, effects }))
+  const kept = new Set(compiled.flatMap((choice) => (splits(choice) ? [] : choice.effects.map((effect) => JSON.stringify(effect)))))
   const usedIn = ({ label, effects }: CombatRuleChoice, phase: CombatPhase) => ({
     label: usedInLabel(label, phase),
     effects,
     usedIn: { phase, otherwise: effects.filter((effect) => kept.has(JSON.stringify(effect))) },
   })
   return [
-    ...compiled.map((choice) => (choice.lasts ? usedIn(choice, 'melee') : { label: choice.label, effects: choice.effects })),
-    ...compiled.flatMap((choice) => (choice.lasts ? [usedIn(choice, 'ranged')] : [])),
+    ...compiled.map((choice) => (splits(choice) ? usedIn(choice, 'melee') : { label: choice.label, effects: choice.effects })),
+    ...compiled.flatMap((choice) => (splits(choice) ? [usedIn(choice, 'ranged')] : [])),
   ]
 }
 
 /**
  * A rule as a shoot-then-fight sequence applies it: a choice used in one phase (`usedIn`) reaches that phase alone and keeps
- * only its `otherwise` effects in the other; once `spent`, as in a later turn, it keeps only those in both.
+ * only its `otherwise` effects in the other.
  */
-export function ruleInSequence({ usedIn, ...rule }: ActiveCombatRule, spent = false): ActiveCombatRule {
+export function ruleInSequence({ usedIn, ...rule }: ActiveCombatRule): ActiveCombatRule {
   if (!usedIn) return rule
-  if (spent) return { ...rule, effects: usedIn.otherwise }
   const within = (effects: CombatRuleEffect[], phase: CombatPhase) =>
     effects.flatMap((effect) => (effect.phases.includes(phase) ? [{ ...effect, phases: [phase] }] : []))
   return {
