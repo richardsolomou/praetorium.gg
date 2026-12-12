@@ -516,9 +516,11 @@ function UnitCharacteristics({ profile, anchorIds = noAnchorIds }: { profile: Di
   return (
     <section id={`profile-${profile.id}`}>
       <ReferenceAnchors prefix="profile" ids={anchorIds.filter((id) => id !== profile.id)} />
-      <div className="grid grid-cols-6 divide-x divide-edge border-y border-edge">
+      <div className="phone-bleed grid grid-cols-6 divide-x divide-edge border-y border-edge">
         {values.map((value) => (
-          <div key={value.name} className="min-w-0 px-1 pt-2.5 pb-3 text-center">
+          // The outer cells take the gutter as their outer padding, so the strip's rules run to a phone's edges and its
+          // figures stay inside the page.
+          <div key={value.name} className="min-w-0 px-1 pt-2.5 pb-3 text-center max-sm:first:pl-(--bleed) max-sm:last:pr-(--bleed)">
             <p className="eyebrow">{value.name}</p>
             <p className="figure mt-1 text-2xl leading-none font-semibold sm:text-3xl">{value.value}</p>
           </div>
@@ -539,6 +541,9 @@ function characteristicProfileGroups(profiles: DisplayProfile[]) {
 }
 
 const noColumns: readonly DatasheetCharacteristicKind[] = []
+/** A weapon's profiles hang off a runner, which on a phone would sit on the screen's very edge; there it is drawn on the gutter. */
+const PHONE_RUNNER =
+  'max-sm:relative max-sm:border-l-transparent max-sm:before:absolute max-sm:before:inset-y-0 max-sm:before:left-[calc(var(--bleed,0px)-1px)] max-sm:before:w-px max-sm:before:bg-runner'
 const noProfileAnchorIds: ReadonlyMap<string, readonly string[]> = new Map()
 
 export function ProfileTable({
@@ -564,13 +569,14 @@ export function ProfileTable({
   return (
     <section>
       <SectionHeading title={title} count={groups.length} />
-      <div className="overflow-x-auto border-y border-edge">
+      {/* On a phone the table runs to the screen's edges, and scrolls to them, with its first and last columns' text on the gutter. */}
+      <div className="phone-bleed overflow-x-auto border-y border-edge">
         <table className="w-full min-w-max text-left text-sm">
           <thead className="eyebrow border-b border-edge">
             <tr>
-              <th className="px-3 py-2">Name</th>
+              <th className="bleed-px-3 py-2">Name</th>
               {columns.map(({ key, characteristic }) => (
-                <th key={key} className="px-3 py-2 text-center">
+                <th key={key} className="px-3 py-2 text-center last:bleed-px-3">
                   {characteristic.name}
                 </th>
               ))}
@@ -584,7 +590,7 @@ export function ProfileTable({
             >
               {group.length > 1 ? (
                 <tr>
-                  <th colSpan={columns.length + 1} className="px-3 py-2">
+                  <th colSpan={columns.length + 1} className="bleed-px-3 py-2">
                     <span className="font-semibold">{weaponProfileGroupName(group)}</span>
                     <span className="ml-3 text-xs font-normal text-faint">{group.length} profiles</span>
                   </th>
@@ -593,7 +599,11 @@ export function ProfileTable({
               {group.map((profile) => (
                 <tr id={`profile-${profile.id}`} key={profile.id}>
                   <th
-                    className={group.length > 1 ? 'border-l border-runner py-2 pr-3 pl-10 font-normal text-dim' : 'px-3 py-2 font-semibold'}
+                    className={
+                      group.length > 1
+                        ? `border-l border-runner py-2 pr-3 pl-10 font-normal text-dim ${PHONE_RUNNER}`
+                        : 'bleed-px-3 py-2 font-semibold'
+                    }
                   >
                     <ReferenceAnchors prefix="profile" ids={(anchorIds.get(profile.id) ?? []).filter((id) => id !== profile.id)} />
                     {group.length > 1 ? weaponProfileMode(profile, group) : profile.name}
@@ -601,7 +611,7 @@ export function ProfileTable({
                   {columns.map((column) => {
                     const value = profileTableValue(profile, column)
                     return (
-                      <td key={column.key} className="readout px-3 py-2 text-center text-bone">
+                      <td key={column.key} className="readout px-3 py-2 text-center text-bone last:bleed-px-3">
                         {datasheetCharacteristicKindOf(column.characteristic) === 'keywords' && value?.value ? (
                           <KeywordList value={value.value} rules={keywordRules} className="text-bone" />
                         ) : (

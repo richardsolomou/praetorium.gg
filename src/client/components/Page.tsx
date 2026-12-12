@@ -33,7 +33,8 @@ export function PageHeader({
       className={cn('relative overflow-hidden border-b border-edge bg-masthead', tint && 'border-t-[3px]')}
       style={tint ? { borderTopColor: tint } : undefined}
     >
-      <div className="relative mx-auto max-w-5xl px-3 pt-6 pb-5 sm:px-4 sm:pt-8 sm:pb-6">
+      {/* Link tabs at the band's foot sit on its bottom rule on a phone, rather than on a baseline of their own above it. */}
+      <div className="relative mx-auto max-w-5xl px-3 pt-6 pb-5 has-data-page-link-tabs:max-sm:pb-0.5 sm:px-4 sm:pt-8 sm:pb-6">
         {help ? <div className="absolute top-1 right-1.5 sm:top-2.5 sm:right-2.5">{help}</div> : null}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex min-w-0 flex-wrap items-center gap-4">

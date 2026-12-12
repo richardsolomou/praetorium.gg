@@ -358,12 +358,17 @@ export function SealedEventView({
           onClose={() => setSimulating(null)}
         />
       ) : null}
-      {/* Empty unless the player is asked to share their roster; the status card below reads that to know it leads the page. */}
+      {/*
+       * Empty unless the player is asked to share their roster; the status card below reads that to know it leads the page.
+       * Asked, the card leads the page instead, so on a phone it runs edge to edge under the header's rule rather than
+       * drawing a second one right below it.
+       */}
       <div data-sealed-event-sharing>
         {revealed && viewerId && ownEntry?.status === 'accepted' && ownEntry.submitted ? (
           <SealedEventRosterSharing
             key={sealedEvent.eventToken}
             className="mb-6"
+            cardClassName="phone-bleed bleed-px-0 max-sm:border-t-0"
             token={token}
             eventToken={sealedEvent.eventToken}
             userId={viewerId}
