@@ -5,6 +5,8 @@ import { nameOf as definitionName, resolve } from '../core/catalogue'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import { unitChoices } from '../core/unitChoices'
+import { storesUnitTotal } from '../core/collective'
+import { wargearOf } from '../core/wargear'
 import { datasheetAbilitiesIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { Steps } from './steps'
@@ -475,8 +477,9 @@ export function vsShellLoadout(
 
 /**
  * A VS pick's loadout tree holding only the wargear the pick carries: each piece of the tree VS Data gives the pick's unit
- * that the pick holds none of is taken out, as a default a choice no catalogue option stands for gave up. A piece VS Data
- * names otherwise is kept.
+ * that the pick holds none of is taken out, as a default a choice no catalogue option stands for gave up. Where the pick
+ * holds fewer of a piece than the tree fields, as a group several models fill keeps its default for every model, the
+ * models that gave it up are split off without it (`withoutExcess`). A piece VS Data names otherwise is kept.
  */
 export function vsCarriedOnly(
   tree: Selection,
@@ -486,16 +489,131 @@ export function vsCarriedOnly(
 ): Selection {
   const known = vsKnownWargear(definitions, picked.unit)
   const carried = vsWargear(definitions, picked)
-  const keep = (taken: Selection): Selection => {
+  const keyOf = (taken: Selection) => {
     const definition = index.definitions.get(taken.id)
     const key =
       definition && resolve(definition, index).type === 'upgrade'
         ? vsSpelling(definitionName(definition, index.definitions), known, picked.unit)
         : undefined
-    if (key && known.has(key) && (carried.get(key) ?? 0) <= 0) return { ...taken, count: 0 }
+    return key && known.has(key) ? key : undefined
+  }
+  const keep = (taken: Selection): Selection => {
+    const key = keyOf(taken)
+    if (key && (carried.get(key) ?? 0) <= 0) return { ...taken, count: 0 }
     return taken.selections ? { ...taken, selections: taken.selections.map(keep) } : taken
   }
-  return keep(tree)
+  // What the tree fields of each piece, a piece VS Data names by its key and any other by its own name.
+  const fielded = (selection: Selection) => {
+    const counts = new Map<string, number>()
+    for (const { name, count } of wargearOf(selection, index)) {
+      const spelled = vsSpelling(name, known, picked.unit)
+      const key = known.has(spelled) ? spelled : `name:${name}`
+      counts.set(key, (counts.get(key) ?? 0) + count)
+    }
+    return counts
+  }
+  const carriedOnly = keep(tree)
+  const before = fielded(carriedOnly)
+  const excess = new Map(
+    [...before].flatMap(([key, count]) => {
+      const held = carried.get(key) ?? 0
+      return held > 0 && count > held ? [[key, count - held] as const] : []
+    }),
+  )
+  if (!excess.size) return carriedOnly
+  const lowered = withoutExcess(carriedOnly, index, excess, keyOf, fielded)
+  // A split only lowers the pieces the pick holds fewer of, never below what it holds, and leaves every other piece as it
+  // was; a tree it would change otherwise stands as it was.
+  const after = fielded(lowered)
+  const fits = [...before.keys()].every((key) =>
+    excess.has(key) ? (after.get(key) ?? 0) >= (carried.get(key) ?? 0) : after.get(key) === before.get(key),
+  )
+  return fits && [...after.keys()].every((key) => before.has(key)) ? lowered : carriedOnly
+}
+
+/**
+ * A tree fielding up to `excess` fewer of each piece: whole bodies of the model selections carrying them, the largest
+ * selection first, split off without them (`someBodies`), never more than a piece's excess. Bodies give up every piece
+ * they carry together first, as a model whose choice replaced two weapons gives up both, and then each piece on its own.
+ * A body carrying more of a piece than is left over keeps it.
+ */
+function withoutExcess(
+  tree: Selection,
+  index: LoadedCatalogue['index'],
+  excess: ReadonlyMap<string, number>,
+  keyOf: (taken: Selection) => string | undefined,
+  fielded: (selection: Selection) => Map<string, number>,
+) {
+  const left = new Map(excess)
+  const passes = [[...excess.keys()], ...(excess.size > 1 ? [...excess.keys()].map((key) => [key]) : [])]
+  return passes.reduce((current, keys) => {
+    const giving = keys.filter((key) => (left.get(key) ?? 0) > 0)
+    if (!giving.length) return current
+    const dropped = (taken: Selection): Selection => {
+      const key = keyOf(taken)
+      if (key && giving.includes(key)) return { ...taken, count: 0 }
+      return taken.selections ? { ...taken, selections: taken.selections.map(dropped) } : taken
+    }
+    const models: Selection[] = []
+    const gather = (node: Selection) => {
+      const definition = index.definitions.get(node.id)
+      if (definition && resolve(definition, index).type === 'model') models.push(node)
+      else node.selections?.forEach(gather)
+    }
+    gather(current)
+    // The bodies each model selection gives its pieces up from.
+    const off = new Map<Selection, number>()
+    for (const model of models.toSorted((a, b) => (b.count ?? 1) - (a.count ?? 1))) {
+      const body = someBodies(model, 0, 1, index)
+      const [held, remaining] = [fielded(body), fielded(dropped(body))]
+      const each = giving.flatMap((key) => {
+        const given = (held.get(key) ?? 0) - (remaining.get(key) ?? 0)
+        return given > 0 ? [[key, given] as const] : []
+      })
+      if (!each.length) continue
+      const bodies = Math.min(model.count ?? 1, ...each.map(([key, given]) => Math.floor((left.get(key) ?? 0) / given)))
+      if (bodies <= 0) continue
+      off.set(model, bodies)
+      for (const [key, given] of each) left.set(key, (left.get(key) ?? 0) - bodies * given)
+    }
+    const split = (node: Selection): Selection => {
+      if (!node.selections) return node
+      return {
+        ...node,
+        selections: node.selections.flatMap((child) => {
+          const bodies = off.get(child)
+          if (!bodies) return [split(child)]
+          const total = child.count ?? 1
+          const stripped = dropped(someBodies(child, total - bodies, bodies, index))
+          return bodies < total ? [someBodies(child, 0, total - bodies, index), stripped] : [stripped]
+        }),
+      }
+    }
+    return off.size ? split(current) : current
+  }, tree)
+}
+
+/**
+ * Some of a model selection's bodies, from `offset`, as a selection of their own. A count it stores for all its bodies,
+ * itself or through the groups it holds, is shared out by bodies; what each body holds, and anything inside that, stands
+ * as it is, since its stored count is already one body's.
+ */
+function someBodies(model: Selection, offset: number, count: number, index: LoadedCatalogue['index']): Selection {
+  const total = model.count ?? 1
+  const share = (stored: number) => Math.floor((stored * (offset + count)) / total) - Math.floor((stored * offset) / total)
+  const within = (node: Selection): Selection => {
+    const holder = index.definitions.get(node.id)
+    return {
+      ...node,
+      selections: node.selections?.map((child) => {
+        const definition = index.definitions.get(child.id)
+        if (!definition) return child
+        if (storesUnitTotal(definition, holder, index)) return { ...child, count: share(child.count ?? 1) }
+        return resolve(definition, index).type === undefined ? within(child) : child
+      }),
+    }
+  }
+  return { ...within(model), count }
 }
 
 /** Whether two sets of selections take the same choices, as many times each, leaving out any taken none. */

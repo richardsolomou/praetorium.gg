@@ -221,7 +221,8 @@ function builtVsPick(
             {
               replaces: (option) =>
                 Object.keys(definitions.optionsOf(unit).find((candidate) => candidate.id === option)?.data.replaces ?? {}).length > 0,
-              // Only a single slot is emptied: a group several models fill keeps its default for those the choice leaves.
+              // Only a single slot is emptied: a group several models fill keeps its default for every model, which the
+              // models that gave it up then lose on their own (`vsCarriedOnly`).
               optionsOf: (key) => {
                 const choice = slotChoicesOf(loaded, pick.entryId).find((candidate) => candidate.key === key)
                 return choice?.room === 1 ? choice.options.map((option) => option.id) : []
@@ -241,7 +242,8 @@ function builtVsPick(
       context,
     )
     if (!built?.vs) return built
-    // A re-pick of a partly unmatched entry can leave a default its unmapped choice gave up in a slot no kept choice empties.
+    // A re-pick of a partly unmatched entry can leave a default its unmapped choice gave up in a slot no kept choice empties,
+    // or on every model of a group several models fill.
     const repicked =
       tree === 'loadout' &&
       !own &&
