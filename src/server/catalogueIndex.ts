@@ -50,25 +50,10 @@ const NO_FACTS: TextFacts = { combat: null }
  * text restores between attacks is read from the catalogue too, until VS Data types healing, and so is a fixed Advance,
  * until the snapshot keeps VS Data's movement readings.
  */
-const CATALOGUE_FIELDS = [
-  'attachment',
-  'substitutes',
-  'reserveExemption',
-  'bareValue',
-  'unitHeldWargear',
-  'recovery',
-  'fixedAdvance',
-] as const
+const CATALOGUE_FIELDS = ['attachment', 'substitutes', 'bareValue', 'unitHeldWargear', 'recovery', 'fixedAdvance'] as const
 const withLegality = (facts: TextFacts, words: TextFacts | undefined): TextFacts => {
   const kept = Object.fromEntries(CATALOGUE_FIELDS.flatMap((field) => (words?.[field] === undefined ? [] : [[field, words[field]]])))
-  const {
-    attachment: _attachment,
-    substitutes: _substitutes,
-    reserveExemption: _exemption,
-    bareValue: _bareValue,
-    unitHeldWargear: _unitHeld,
-    ...rest
-  } = facts
+  const { attachment: _attachment, substitutes: _substitutes, bareValue: _bareValue, unitHeldWargear: _unitHeld, ...rest } = facts
   // The rules a text names, which a datasheet explains beside it, are VS Data's and the words' until VS Data names them all.
   const references = [...new Set([...(facts.references ?? []), ...(words?.references ?? [])])]
   return { ...rest, ...kept, ...(references.length ? { references } : {}) }

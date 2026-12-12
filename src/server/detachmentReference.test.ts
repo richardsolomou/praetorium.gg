@@ -566,7 +566,7 @@ it("suggests an empty alert for a rule held under another Army Faction, so the e
   ])
 })
 
-it("lists a Detachment's rows by its VS Data record: a rule no card prints, and an Upgrade no option offers at its record's points", () => {
+it("lists a Detachment's rows by its VS Data record: a rule no card prints, and an Upgrade no option offers at its record's points and without its card's words", () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const book = bookOf({
     sharedSelectionEntries: [
@@ -615,7 +615,8 @@ it("lists a Detachment's rows by its VS Data record: a rule no card prints, and 
     null,
     () => undefined,
   )
-  // The card prints Ward only; VS Data's record also lists Vigil and the Aegis Upgrade, which no catalogue option offers.
+  // The card prints Ward and the Aegis Upgrade; VS Data's record also lists Vigil, and no catalogue option offers Aegis.
+  // Aegis shows its record's summary, so its card's words go.
   const card = {
     id: 'shield-host',
     name: 'Shield Host',
@@ -623,7 +624,7 @@ it("lists a Detachment's rows by its VS Data record: a rule no card prints, and 
     dispositions: [],
     rules: [{ name: 'Ward', description: 'card words', vsDataId: 'host.shield.ward' }],
     enhancements: [],
-    upgrades: [],
+    upgrades: [{ name: 'Aegis', points: 5, description: 'card words' }],
     stratagems: [],
   }
   const rules = {
@@ -649,14 +650,14 @@ it("lists a Detachment's rows by its VS Data record: a rule no card prints, and 
   expect({
     rules: reference?.rules.map((rule) => [rule.name, rule.vsDataId ?? null]),
     enhancements: reference?.enhancements,
-    upgrades: reference?.upgrades.map((upgrade) => [upgrade.name, upgrade.points, upgrade.vsDataId ?? null]),
+    upgrades: reference?.upgrades.map((upgrade) => [upgrade.name, upgrade.points, upgrade.vsDataId ?? null, upgrade.description]),
   }).toEqual({
     rules: [
       ['Ward', 'host.shield.ward'],
       ['Vigil', 'host.shield.vigil'],
     ],
     enhancements: [],
-    upgrades: [['Aegis', 10, 'host.shield.aegis']],
+    upgrades: [['Aegis', 10, 'host.shield.aegis', null]],
   })
 })
 
