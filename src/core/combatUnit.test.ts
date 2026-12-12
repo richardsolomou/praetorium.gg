@@ -545,6 +545,20 @@ describe('a change for every so many models in the attacking unit', () => {
   })
   it('counts the leader of an attached unit among them', () =>
     expect(strengths({ ...powered(4), companions: [member('Leader')] })).toEqual([5, 4]))
+  it('adds beside the flat part of the rule the catalogue already prints', () => {
+    const squad = powered(10)
+    const rifle = squad.sheet.profiles[1]!
+    rifle.values = rifle.values.map((value) =>
+      value.name === 'S' ? { ...value, value: '5', baseValue: '4', modifiers: ['Powers'] } : value,
+    )
+    squad.rules = [
+      {
+        ...squad.rules![0]!,
+        effects: [{ role: 'attacker', phases: ['ranged'], characteristic: { kind: 'strength', add: 1 } }, ...squad.rules![0]!.effects],
+      },
+    ]
+    expect(strengths(squad)).toEqual([7])
+  })
 })
 
 describe('a defence against attacks by some models alone', () => {
