@@ -134,10 +134,10 @@ describe('which reading a fielded roster gets', () => {
     })
   })
 
-  it('reads an army whose rules version retired as text, since its catalogue is gone', () => {
+  it('reads an army whose rules version retired as the units it was fielded with, not its text', () => {
     const reading = rosterReading({ name: 'Retired', text: 'Plague Marines', built: built(), frozenRules: FROZEN_RULES })
 
-    expect(reading).toEqual({ kind: 'text' })
+    expect(reading).toMatchObject({ kind: 'roster', frozen: { units: [unit()], points: 110 } })
   })
 
   it('reads a list whose frozen units name no shelf as text', () => {

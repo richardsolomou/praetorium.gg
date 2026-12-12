@@ -37,7 +37,7 @@ import { RosterExchangeDialog } from './RosterExchangeDialog'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
 import { useOrigin } from '../../useOrigin'
 import { RosterLoanDialog } from './RosterLoanDialog'
-import { RosterBody, RosterHeader, RosterOutline, RosterShell } from './RosterPresentation'
+import { type PresentedFaction, RosterBody, RosterHeader, RosterOutline, RosterShell } from './RosterPresentation'
 import { type AttachDirection, useCardRelationships } from './RosterUnitCard'
 import type { AttachChoice } from './builder/UnitCard'
 import { RosterGradesDialog } from './RosterGradesDialog'
@@ -114,6 +114,12 @@ type Props = {
    * at all.
    */
   frozen?: FrozenRoster
+  /**
+   * The faction a battle froze with an army whose rules version has since retired. The header names it, unlinked, since
+   * its reference pages left with the version; the catalogue now serves the army's IDs on the current rules, so an opened
+   * unit is read there, and the pane says so.
+   */
+  retiredFaction?: PresentedFaction
   /** The owner's variant group this list belongs to, the base first. */
   variants?: readonly RosterVariant[]
   /** How this variant's saved row differs from its base's. */
@@ -175,6 +181,7 @@ export function ListBuilder({
   initialFaction,
   snapshotEdition,
   frozen,
+  retiredFaction,
   variants = NO_VARIANTS,
   differences = null,
   lentBy = null,
@@ -784,9 +791,10 @@ export function ListBuilder({
           onNameChange={editable ? (event) => setName(event.target.value) : undefined}
           maxLength={ROSTER_NAME_MAX_LENGTH}
           placeholder={label || 'Named from what is in it'}
-          faction={faction}
+          faction={retiredFaction ?? faction}
+          factionLinked={!retiredFaction}
           edition={snapshotEdition}
-          factionLoading={factionLoading}
+          factionLoading={!retiredFaction && factionLoading}
           limit={limit}
           pointsBudget={pointsBudget}
           unitCount={fieldedUnitCount}
@@ -1074,6 +1082,13 @@ export function ListBuilder({
               ) : building && selected !== null && checks[selected] ? (
                 <>
                   <CarrierCheckStrip check={checks[selected]} onKeep={() => edit.keepCarrier(selected)} />
+                  {loadout}
+                </>
+              ) : retiredFaction && selectedUnit ? (
+                <>
+                  <p className="border-b border-edge px-3 py-2 text-xs text-dim">
+                    Datasheet shown on the current rules{faction?.edition ? ` (${faction.edition.name})` : ''}
+                  </p>
                   {loadout}
                 </>
               ) : (

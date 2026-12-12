@@ -15,7 +15,7 @@ import { usePrintWhenReady } from './usePrintWhenReady'
  *
  * The roster screen is one screen: the list is read through the builder in its
  * read-only state with the units and total it was fielded with, whatever its saved
- * roster or the catalogue say now. Only a list with nothing but its text left —
+ * roster or the catalogue say now, an army whose rules version retired included. Only a list with nothing but its text left —
  * pasted, on a log written before selections were recorded — is drawn here, because
  * there is no roster to draw.
  */
@@ -64,6 +64,7 @@ export function BattleRosterSnapshot({
           simulatorSource={simulatorSource}
           print={print}
           frozen={reading.frozen}
+          retiredFaction={frozen ? faction : undefined}
         />
       </main>
     )
@@ -107,8 +108,8 @@ type Built = BuiltRoster
  */
 export function rosterReading(roster: Roster): { kind: 'text' } | { kind: 'roster'; frozen: FrozenRoster } {
   const built = roster.built
-  // The builder reads a list's units through its catalogue, which a frozen army's retired rules version no longer has.
-  if (!built || roster.frozenRules) return { kind: 'text' }
+  // An army frozen on a retired rules version still draws: the cards, the total and the Detachments are the battle's own.
+  if (!built) return { kind: 'text' }
   if (!built.units.some((unit) => unit.group !== undefined)) return { kind: 'text' }
   return {
     kind: 'roster',
