@@ -55,7 +55,7 @@ export function DiscardSecondaryDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <div className="divide-y divide-edge border-y border-edge">
+          <div className="phone-bleed divide-y divide-edge border-y border-edge">
             {cards.map((card) => {
               const chosen = selected.includes(card.key)
               return (
@@ -65,7 +65,7 @@ export function DiscardSecondaryDialog({
                   aria-pressed={chosen}
                   disabled={pending}
                   onClick={() => toggle(card.key)}
-                  className={`flex min-h-12 w-full items-center justify-between gap-3 px-2 py-2.5 text-left text-sm font-medium text-bone hover:bg-raised ${
+                  className={`flex min-h-12 w-full items-center justify-between gap-3 bleed-px-2 py-2.5 text-left text-sm font-medium text-bone hover:bg-raised ${
                     chosen ? 'bg-raised' : ''
                   }`}
                 >
