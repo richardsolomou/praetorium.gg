@@ -65,17 +65,10 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
   })
 
   it('keeps a character the builder doesn’t add by VS Data', () => {
-    // A Succubus with Periapt of Torments, in a list of Exhibition of Slaughter and Spectacle of Spite: MFM 1.7's choice
-    // parity leaves the Succubus out of the builder's VS picks, so the import stops before it reads the Enhancement.
-    const succubus = {
-      entryId: '70b6-9051-a20e-365f',
-      models: 1,
-      choices: { '6c08-6ab5-f35b-490a/6ffc-9b08-34ac-a121': 'd0fe-007a-1800-d7c2' },
-    }
-    expect(imported('38de-521f-1ce0-44a0', succubus, ['7d47-b713-955c-1bf0', '7008-2116-f479-a791'])).toEqual({
-      pick: succubus,
-      fallbacks: ['not-native'],
-    })
+    // An Archtormentor: MFM 1.7's choice parity leaves it out of the builder's VS picks, because its Fear Incarnate aura
+    // differs on a build VS Data never reaches, so the import keeps the catalogue pick before it reads anything else.
+    const archtormentor = { entryId: '799a-1c90-f232-68d0', models: 1 }
+    expect(imported('38de-521f-1ce0-44a0', archtormentor)).toEqual({ pick: archtormentor, fallbacks: ['not-native'] })
   })
 
   it('keeps a character whose Enhancement no one VS Data Enhancement files in the list’s Detachments', () => {
