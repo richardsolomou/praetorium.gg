@@ -1576,7 +1576,7 @@ const NATIVE_FILE = path.join(import.meta.dirname, '../src/shared/vsNativeUnits.
 const bookOf = (catalogueId: string) => ids.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
 const matchedPlay = new Set(loaded.factions.flatMap((faction) => unitIdsIn(loaded, faction.id).flatMap((id) => mapped.get(id) ?? [])))
 // The Legends and Crucible units the picker offers a list by a catalogue datasheet in the current rules version: listed for
-// a book and let into its lists (`isOfferedToLists`). An unoffered one, which `vsUnofferedUnits.json` parks, never becomes a
+// a book and let into its lists (`isOfferedToLists`). An unoffered one, a copy VS Data marks not exact (`isVsUnoffered`), never becomes a
 // VS pick; a Legends datasheet the catalogue hides becomes one only for the lists already saved with it (`savedOnly`).
 const offeredOutsideMatchedPlay = new Set(
   version.base
@@ -1612,7 +1612,7 @@ const listing = parityListing(
 // A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there, or else
 // in a chapter's whose parent faction owns it, as an Ultramarines list holds the Space Marines' Chaplain Cassius. The
 // picker never offers one (`book-datasheets.json` leaves it out), but a list saved with it still reads it, so one that
-// agrees is built as a VS pick there (`savedOnly`), unless `vsUnofferedUnits.json` parks it.
+// agrees is built as a VS pick there (`savedOnly`), unless VS Data marks its copy not exact (`isVsUnoffered`).
 const listedEntries = new Set([...listing.values()].map(({ entryId }) => entryId))
 const savedOnly = new Set<string>()
 for (const chapter of [false, true])

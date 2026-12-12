@@ -12,11 +12,13 @@ import { points, shelfOf } from './catalogue.fixtures'
 import type { ReferenceCorpus } from './referenceCorpus'
 import { ruleSummaryFinder } from './referenceSummaries'
 
-// Real IDs, since the rules version's list of units no list may take is the shipped one.
-const SKYCLAWS = 'space-wolves.skyclaws'
+// The Grenadier Squad's real ID, since the units the builder fields natively are the shipped ones. Skyclaws get one no
+// rules version has, so only the copy's own mark leaves it out.
+const SKYCLAWS = 'space-wolves.skyclaws-copy'
 const GRENADIERS = 'astra-militarum.death-korps-grenadier-squad'
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-const legends = (name: string) => record(name, { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true })
+// Neither copy is exact, as VS Data marks both.
+const legends = (name: string) => record(name, { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true, exact: false })
 const rosterOf = (unavailable: string[] = []) => ({
   ...vsRosterData(
     {
@@ -62,7 +64,7 @@ it('offers no list a datasheet the current rules version has no unit for', () =>
   expect(listed).not.toContain('tactical')
 })
 
-it('still offers a Legends datasheet the rules version offers', () => {
+it('still offers a copy that is not exact where the builder fields it natively', () => {
   expect(listed).toContain('grenadiers')
 })
 
