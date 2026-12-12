@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { combatMatchup, noExclusions, type CombatantSnapshot, type CombatRequest } from '../core/combatMatchup'
 import { combatWeapons } from '../core/combatProfiles'
-import { combatRuleProfiles, combatRuleWeapons, type CombatRule } from '../core/combatRules'
+import { combatRuleProfiles, combatRuleSelections, combatRuleWeapons, type CombatRule } from '../core/combatRules'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { combatReadingFor } from '../core/combatReading'
 import { actsOutsideCombat, combatOfVsDataOrWords, heldRecordCombat, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
@@ -97,6 +98,104 @@ it('reads a halved Attacks characteristic', () => {
   const halved = { role: 'attacker', attacks: ['ranged', 'melee'], characteristic: { name: 'attacks', divide: 2 } }
   const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [halved] }], default: 1 }))
   expect(facts.combat!.leaves[0]!.compiled!.choices[0]!.effects[0]!.characteristic).toEqual({ kind: 'attacks', divide: 2 })
+})
+
+describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield', () => {
+  const values = (stats: Record<string, string>) => Object.entries(stats).map(([name, value]) => ({ name, value }))
+  const unit = (name: string): CombatantSnapshot => ({
+    sheet: datasheetFixture({
+      id: name,
+      name,
+      keywords: ['Infantry'],
+      profiles: [
+        { id: `${name}:model`, name, type: 'Unit', values: values({ T: '9', Sv: '7+', W: '9' }) },
+        { id: `${name}:gun`, name: 'Gun', type: 'Ranged Weapons', count: 1, values: values({ A: '6', BS: '3+', S: '5', AP: '0', D: '1' }) },
+        {
+          id: `${name}:sword`,
+          name: 'Sword',
+          type: 'Melee Weapons',
+          count: 1,
+          values: values({ A: '6', WS: '3+', S: '5', AP: '0', D: '1' }),
+        },
+      ],
+    }),
+    models: 1,
+    carriers: [
+      {
+        name,
+        models: 1,
+        weapons: [
+          { name: 'Gun', count: 1, profileIds: [`${name}:gun`] },
+          { name: 'Sword', count: 1, profileIds: [`${name}:sword`] },
+        ],
+      },
+    ],
+  })
+  /**
+   * The defender's 3+ invulnerable save and -1 to be wounded in each phase alone and in each phase of the combined
+   * estimate; as the real record, the activated choice repeats the -1 the ability always gives.
+   */
+  const defence = (activated: Record<string, unknown>, choice: number) => {
+    const wounded = { role: 'defender', attacks: ['ranged', 'melee'], rolls: { woundModifier: -1 } }
+    const facts = textFactsOfVsData({
+      combat: {
+        readings: [
+          {
+            choices: [
+              { conditions: [], effects: [wounded] },
+              { conditions: [activated], effects: [wounded, { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 3 }] },
+            ],
+            default: 0,
+          },
+        ],
+        trees: [[{ reading: 0 }]],
+        contexts: { 'own.one.known': 0 },
+      },
+    })
+    const placed: CombatRule = {
+      id: 'shield',
+      name: 'The Emperor’s Shield',
+      source: 'Lion',
+      description: '',
+      scope: 'unit',
+      models: 1,
+      keywords: ['Infantry'],
+    }
+    const rule = { ...placed, reading: combatReadingFor(facts.combat!, placed)! }
+    const defender = { ...unit('Lion'), rules: combatRuleSelections([rule], { shield: choice }).active([rule]) }
+    const request = combatMatchup(unit('Attacker'), defender, { preferences: {}, excluded: noExclusions(), allocation: [] }).request({})
+    const phases = ({ ranged, melee }: Pick<CombatRequest, 'ranged' | 'melee'>) =>
+      [ranged, melee].map((input) => [input?.target.groups[0]!.invulnerable, input?.options.woundModifier])
+    return { alone: phases(request), combined: phases(request.sequence ?? request) }
+  }
+
+  it('holds in the fight once switched on, in shooting once picked there, and in both without lasting a phase', () => {
+    const both = [
+      [3, -1],
+      [3, -1],
+    ]
+    expect({
+      fight: defence({ kind: 'activated', lasts: 'phase' }, 2),
+      shooting: defence({ kind: 'activated', lasts: 'phase' }, 3),
+      everyPhase: defence({ kind: 'activated' }, 2),
+    }).toEqual({
+      fight: {
+        alone: both,
+        combined: [
+          [null, -1],
+          [3, -1],
+        ],
+      },
+      shooting: {
+        alone: both,
+        combined: [
+          [3, -1],
+          [null, -1],
+        ],
+      },
+      everyPhase: { alone: both, combined: both },
+    })
+  })
 })
 
 /** Grants given under one of a rule's options, to units the player picks each battle round. */

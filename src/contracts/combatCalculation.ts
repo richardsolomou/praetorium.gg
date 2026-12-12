@@ -3,16 +3,18 @@ import { combatSchema } from '../core/combat'
 import { battleArmy, combatLoadoutSchema, fielded, fieldedAt, fieldedOrCurrentIds, freezeStatus } from './schemas'
 
 export const COMBAT_BATCH_SIZE = 4
+const afterLossesSchema = z
+  .array(z.object({ units: z.array(z.string().max(400)).min(1).max(8), input: combatSchema }))
+  .max(8)
+  .optional()
 export const combatRequestsSchema = z
   .array(
     z.object({
       ranged: combatSchema.nullable(),
       melee: combatSchema.nullable(),
       sequenceError: z.string().max(400).optional(),
-      meleeAfterLosses: z
-        .array(z.object({ units: z.array(z.string().max(400)).min(1).max(8), input: combatSchema }))
-        .max(8)
-        .optional(),
+      meleeAfterLosses: afterLossesSchema,
+      sequence: z.object({ ranged: combatSchema, melee: combatSchema, meleeAfterLosses: afterLossesSchema }).optional(),
     }),
   )
   .min(1)

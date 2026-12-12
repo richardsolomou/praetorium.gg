@@ -15,6 +15,7 @@ import {
   type DiceExpression,
 } from './combat'
 import {
+  ACTIVATED_CONDITION,
   combatTextKey,
   compileCombatRule,
   isOrdersRule,
@@ -182,7 +183,11 @@ export type CombatRuleChoice = {
   selected?: string
   /** The units the choice is for, by any of `keywords` and none of `excludedKeywords`, as Spear Thrust gives both only to MOUNTED. */
   units?: { keywords: string[]; excludedKeywords?: string[] }
+  /** A once-per-battle ability activated for one phase alone, as The Emperor's Shield: the simulator asks which (`usedIn`). */
+  lasts?: 'phase'
 }
+/** A choice that lasts one `phase`, keeping in the other the effects it shares with the rule's choices that don't. */
+export type UsedIn = { phase: CombatPhase; otherwise: CombatRuleEffect[] }
 /** `source` names the unit whose ability it is, so a combined estimate can end it when that unit is destroyed (19.04). */
 export type ActiveCombatRule = {
   name: string
@@ -194,6 +199,11 @@ export type ActiveCombatRule = {
   /** The rule is one of the unit's own abilities, a change of which the catalogue may credit to the unit's name (`combatRuleProfiles`). */
   own?: true
   effects: CombatRuleEffect[]
+  /**
+   * The one phase of a shoot-then-fight sequence the rule's choice holds in, where it lasts a phase, and the effects it
+   * keeps in the other (`otherwise`); each phase alone keeps all its effects.
+   */
+  usedIn?: UsedIn
 }
 
 /**
@@ -232,6 +242,7 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
     ...new Map(
       chosen.flatMap(({ rule, options, at }) => {
         const effects = (together.length ? effectsTogether(options, at, together) : undefined) ?? options[at]?.effects
+        const usedIn = options[at]?.usedIn
         return effects
           ? [
               [
@@ -244,6 +255,7 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
                   heldBy: rule.heldBy,
                   ...((rule.own ?? rule.scope === 'unit') ? { own: true as const } : {}),
                   effects,
+                  ...(usedIn ? { usedIn } : {}),
                 },
               ] as const,
             ]
@@ -430,18 +442,39 @@ export const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? combatRule
 // player applies several options together has each combination after them as one choice, which a calculation applying
 // one choice at a time can then apply. Combinations go up to every option, beyond the count VS Data records, as other
 // rules let an army take more Blessings of Khorne than two; the larger ones come last, so a saved choice keeps its number.
-export const combatRuleChoices = (rule: CombatRule) => {
-  const choices = ruleChoices(rule, compiledRule(rule)).map(({ label, effects }) => ({ label, effects }))
-  if (!rule.reading?.picks) return choices
-  return optionPicks(choices.length).map((picked) =>
-    picked.length === 1
-      ? choices[picked[0]!]!
-      : {
-          label: picked.map((at) => choices[at]!.label).join(' and '),
-          effects: picked.flatMap((at) => choices[at]!.effects),
-        },
-  )
+// A choice that lasts one phase, of a rule applying one choice at a time, is used in the fight under its own number, and
+// in shooting as a choice after them all. Outside that phase it keeps what the rule's other choices also apply, as The
+// Emperor's Shield keeps its -1 to be wounded once its 3+ invulnerable save is spent.
+export const combatRuleChoices = (rule: CombatRule): { label: string; effects: CombatRuleEffect[]; usedIn?: UsedIn }[] => {
+  const compiled = ruleChoices(rule, compiledRule(rule))
+  if (rule.reading?.picks) {
+    const choices = compiled.map(({ label, effects }) => ({ label, effects }))
+    return optionPicks(choices.length).map((picked) =>
+      picked.length === 1
+        ? choices[picked[0]!]!
+        : {
+            label: picked.map((at) => choices[at]!.label).join(' and '),
+            effects: picked.flatMap((at) => choices[at]!.effects),
+          },
+    )
+  }
+  if (!compiled.some((choice) => choice.lasts)) return compiled.map(({ label, effects }) => ({ label, effects }))
+  const kept = new Set(compiled.flatMap((choice) => (choice.lasts ? [] : choice.effects.map((effect) => JSON.stringify(effect)))))
+  const usedIn = ({ label, effects }: CombatRuleChoice, phase: CombatPhase) => ({
+    label: usedInLabel(label, phase),
+    effects,
+    usedIn: { phase, otherwise: effects.filter((effect) => kept.has(JSON.stringify(effect))) },
+  })
+  return [
+    ...compiled.map((choice) => (choice.lasts ? usedIn(choice, 'melee') : { label: choice.label, effects: choice.effects })),
+    ...compiled.flatMap((choice) => (choice.lasts ? [usedIn(choice, 'ranged')] : [])),
+  ]
 }
+
+const USED_IN = { ranged: 'Used in shooting', melee: 'Used in the fight' } as const
+/** A once-per-battle choice's label with the phase it is used in standing for its activation. */
+const usedInLabel = (label: string, phase: CombatPhase) =>
+  label.includes(ACTIVATED_CONDITION) ? label.replace(ACTIVATED_CONDITION, USED_IN[phase]) : `${label} · ${USED_IN[phase]}`
 
 /**
  * The options each of a rule's `combatRuleChoices` applies, by their place among the first ones, for a rule whose player
