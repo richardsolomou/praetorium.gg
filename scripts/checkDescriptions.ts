@@ -1,5 +1,6 @@
 import { baselineShortfall } from './lib/baselines'
 import { detachmentCatalogueDetail } from '../src/shared/catalogueDescriptions'
+import { vsDetachmentRules } from '../src/shared/catalogue'
 import { routeSlug } from '../src/core/slug'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
@@ -28,13 +29,14 @@ const detachments = Array.from(rules.detachmentDetails, ([faction, details]) =>
       )
       return found ? [found] : []
     })
-    return { faction, detail, catalogueDetails }
+    // A Detachment's rules are its VS Data record's, each with its summary, and the catalogue's, with their words.
+    const vsRules = options.some(({ book, option }) => vsDetachmentRules(catalogue, book.id, option.id)?.length)
+    return { faction, detail, catalogueDetails, vsRules }
   }),
 ).flat()
 const missing = {
   detachmentRules: detachments.filter(
-    ({ detail, catalogueDetails }) =>
-      !detail.rules.length && !catalogueDetails.some((candidate) => candidate.rules.some((rule) => rule.description)),
+    ({ vsRules, catalogueDetails }) => !vsRules && !catalogueDetails.some((candidate) => candidate.rules.some((rule) => rule.description)),
   ),
   enhancements: detachments.flatMap(({ faction, detail, catalogueDetails }) =>
     [...detail.enhancements, ...detail.upgrades]

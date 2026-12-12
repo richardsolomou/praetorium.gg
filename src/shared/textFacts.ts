@@ -157,34 +157,12 @@ export function weaponGrantsIn(text: string | null, facts?: TextFactsByKey) {
   return statedIn(text, facts).recorded.flatMap((fact) => fact.weaponGrants ?? [])
 }
 
-export function reserveSelectorsIn(texts: readonly (string | null)[], facts?: TextFactsByKey) {
-  return texts.flatMap((text) => {
-    if (!text) return []
-    const { words, recorded } = statedIn(text, facts)
-    return [...recorded.flatMap((fact) => fact.reserveSelectors ?? []), ...strategicReserveExemptionSelectors(words)]
-  })
-}
-
 export function referencesIn(texts: readonly (string | null)[], facts?: TextFactsByKey) {
   return texts.flatMap((text) => {
     if (!text) return []
     const { words, recorded } = statedIn(text, facts)
     return [...recorded.flatMap((fact) => fact.references ?? []), ...referencedRuleNames(words)]
   })
-}
-
-const normalizedRuleText = (description: string) =>
-  description
-    .normalize('NFKC')
-    .replaceAll(/\*\*|<\/?[bkiu]>/giu, '')
-    .replaceAll(/\s+/g, ' ')
-    .trim()
-
-function strategicReserveExemptionSelectors(description: string): string[] {
-  const matches = normalizedRuleText(description).matchAll(
-    /friendly (.+?) units do not count towards the combined points value of your strategic reserves units/giu,
-  )
-  return [...matches].flatMap((match) => (match[1] ? [match[1]] : []))
 }
 
 /** The rule names a text marks out: in bold, between carets, or in brackets. */
