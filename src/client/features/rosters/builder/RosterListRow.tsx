@@ -43,7 +43,8 @@ export function RosterListRow({
   const row = {
     'data-roster-row': host.name,
     'data-gate': current ? 'current' : undefined,
-    className: `relative flex min-w-0 items-baseline gap-3 px-2.5 py-1.5 text-sm transition-colors ${
+    // Inside a `phone-bleed` list its padding grows by the bleed, so its rule meets the screen's edges and its text stays put.
+    className: `relative flex min-w-0 items-baseline gap-3 px-[calc(--spacing(2.5)+var(--bleed,0px))] py-1.5 text-sm transition-colors ${
       current ? 'bg-edge/70 shadow-[inset_2px_0_0_var(--color-parchment)]' : onSelect ? 'hover:bg-edge/50' : ''
     }`,
   }

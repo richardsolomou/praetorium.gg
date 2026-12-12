@@ -50,7 +50,8 @@ export function PrimaryMission({ view, side, pending, send, referenceFor, guides
         <p className={HEADING}>Primary mission</p>
         <DispositionChip disposition={nameDisposition(side.disposition)} />
       </div>
-      <div className="space-y-2.5 border-y border-edge py-3">
+      {/* Inside a `phone-bleed` side its rules run to the screen's edges, its contents kept on the gutter. */}
+      <div className="phone-bleed space-y-2.5 border-y border-edge bleed-px-0 py-3">
         <div className="flex items-baseline justify-between gap-3">
           <MissionName
             name={side.primaryCard.name}
@@ -153,7 +154,7 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
       </div>
       {visible.length ? null : <p className="text-xs text-dim">No active missions.</p>}
       {/* A discarded card stays in the list, struck through, so the hand reads as it was played. */}
-      <ul className={cn('divide-y divide-edge border-y border-edge', visible.length ? '' : 'hidden')}>
+      <ul className={cn('phone-bleed divide-y divide-edge border-y border-edge', visible.length ? '' : 'hidden')}>
         {visible.map((secondary) => {
           const scoredRounds = secondary.rounds.flatMap((points, index) => (points !== 0 ? [{ round: index + 1, points }] : []))
           const active = secondary.status === 'active'
@@ -164,7 +165,7 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
               key={secondary.key}
               data-secondary={secondary.key}
               data-gate={active ? 'current' : discarded ? 'cut' : undefined}
-              className={cn('space-y-1.5 py-2.5', discarded && 'opacity-70')}
+              className={cn('space-y-1.5 bleed-px-0 py-2.5', discarded && 'opacity-70')}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">

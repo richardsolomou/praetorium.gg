@@ -15,6 +15,12 @@ type Props = {
   points?: number
   /** Ruled lines under a small heading, for a roster read as a list. */
   list?: boolean
+  /**
+   * On a phone the heading's rule, and a list's rules, run to the screen's edges with the text kept on the gutter. Off in
+   * a pane or dialog, which names no gutter. A list's rows take `--bleed` into their padding to stay where they were; a
+   * shelf of cards is left to its caller, whose rows may bleed on their own.
+   */
+  bleed?: boolean
 }
 
 /**
@@ -24,11 +30,13 @@ type Props = {
  * right number of units in each category, not by scrolling to the bottom to find
  * out.
  */
-export function Section({ title, count, children, defaultOpen = true, open, onOpenChange, points, list = false }: Props) {
+export function Section({ title, count, children, defaultOpen = true, open, onOpenChange, points, list = false, bleed = true }: Props) {
   return (
     <Collapsible render={<section />} defaultOpen={defaultOpen} open={open} onOpenChange={onOpenChange}>
       {/* Points come before the count in reading order and after it on screen, so the figure sits at the right edge. */}
-      <div className={`flex w-full items-baseline gap-2 ${list ? 'py-0.5' : 'border-b border-parchment/60 pt-3 pb-1.5'}`}>
+      <div
+        className={`flex w-full items-baseline gap-2 ${list ? 'py-0.5' : `border-b border-parchment/60 pt-3 pb-1.5 ${bleed ? 'phone-bleed bleed-px-0 max-sm:w-auto' : ''}`}`}
+      >
         <h2 className={list ? 'eyebrow text-dim' : 'font-display text-xl leading-tight font-bold text-bone'}>{title}</h2>
         {points === undefined ? null : (
           <span className="figure readout order-2 ml-auto text-lg leading-none text-dim">
@@ -54,7 +62,9 @@ export function Section({ title, count, children, defaultOpen = true, open, onOp
         </CollapsibleTrigger>
       </div>
       <CollapsibleContent>
-        <div className={list ? 'mb-3 divide-y divide-edge border-y border-edge' : 'pt-2 pb-1'}>{children}</div>
+        <div className={list ? `mb-3 divide-y divide-edge border-y border-edge ${bleed ? 'phone-bleed' : ''}` : 'pt-2 pb-1'}>
+          {children}
+        </div>
       </CollapsibleContent>
     </Collapsible>
   )
