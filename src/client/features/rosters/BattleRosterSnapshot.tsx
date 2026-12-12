@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { builtDetachments, pointsSpent, type Roster, type BuiltRoster } from '../../../core/battle'
 import type { SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { frozenFaction } from '../../../shared/frozenArmyRules'
+import { historyList } from '../../../core/historyIds'
 import { factionQuery } from '../../queries'
 import { rosterWaivers } from '../../components/FormatWaivers'
 import { useBattleSizes } from '../../components/battleSizes'
@@ -39,6 +40,9 @@ export function BattleRosterSnapshot({
   usePrintWhenReady(Boolean(print) && reading.kind === 'text')
 
   if (built && reading.kind === 'roster') {
+    // The log keeps the IDs the list was fielded with; the builder prices and opens its units on the IDs served today, as
+    // every reader of history does, so a pick a fold or the retired-ID map moved opens its datasheet.
+    const served = historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks: built.picks ?? [] })
     return (
       <main className="flex h-full w-full min-w-0 max-w-full flex-col overflow-x-hidden">
         <ListBuilder
@@ -47,12 +51,12 @@ export function BattleRosterSnapshot({
           initial={{
             id: roster.id ?? '',
             name: roster.name,
-            catalogueId: built.catalogueId,
-            detachmentIds: built.detachmentIds ?? [],
+            catalogueId: served.catalogueId,
+            detachmentIds: [...served.detachmentIds],
             disposition: built.disposition,
             limit: built.limit,
             pointsBudget: built.pointsBudget ?? null,
-            picks: built.picks ?? [],
+            picks: [...served.picks],
             waivedRules: built.waivedRules ?? [],
             visibility: 'private',
             source: 'editable',
