@@ -185,6 +185,7 @@ export function CombatMatchup({
     space: loadoutSpace,
     scoring: loadoutScoring,
     expected: scenarios,
+    pending,
   })
   const optimizationKey = useMemo(
     () =>
