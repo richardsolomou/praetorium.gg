@@ -1244,6 +1244,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         bearersOf,
         vsPrintedBearerLines(loaded, catalogueId, entryId, context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]),
       ),
+      (id) => carriedBy.get(id),
     ),
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles, savedOn, landedApart),
     // A core ability's value, as a Feel No Pain roll, is VS Data's where it types the unit's core abilities, from the
@@ -3449,12 +3450,18 @@ function addGrantedWeaponAbilities(
   return values.map((value) => (value === keywords ? changed : value))
 }
 
-function uniqueProfiles(profiles: Datasheet['profiles']) {
+/**
+ * The profiles without a second line printing the same weapon for the same models. A row's count is its own profile's
+ * (`equippedCounts`), so two rows of one weapon from different entries, as a Felarch's power sword beside a Voidreaver's,
+ * are different models' and stay apart even where their counts match.
+ */
+function uniqueProfiles(profiles: Datasheet['profiles'], carriersOf: (profileId: string) => ReadonlySet<string> | undefined) {
   return uniqueBy(profiles, (profile) =>
     JSON.stringify({
       name: profile.name.toLowerCase(),
       type: profile.type,
       count: profile.count,
+      carriers: [...(carriersOf(profile.id) ?? [])].toSorted((one, other) => one.localeCompare(other)),
       values: profile.values.map((value) => ({ ...value, value: comparableText(value.value) })),
     }),
   )
