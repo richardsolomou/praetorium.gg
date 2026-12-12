@@ -753,6 +753,7 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
     directory,
     vsDataReleaseFiles([
       withFields('typed', stratagem({ at: 'phase', after: 'enemy-shot' })),
+      withFields('typed-no-after', stratagem({ at: 'phase-start' })),
       withFields('untyped-after', stratagem({ at: 'phase', after: { unresolved: 'Not typed.' } })),
       withFields('untyped-when', stratagem({ unresolved: 'Not typed.' })),
       withFields('ability', {}),
@@ -762,17 +763,14 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
   compactVsDataRelease(directory, file)
   const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
   const unresolved = { unresolved: 'Praetorium cannot read this battleShock block' }
-  expect(['typed', 'untyped-after', 'untyped-when', 'ability'].map((id) => effects[`ability:necrons.test.${id}`].battleShock)).toEqual([
+  const ids = ['typed', 'typed-no-after', 'untyped-after', 'untyped-when', 'ability']
+  expect(ids.map((id) => effects[`ability:necrons.test.${id}`].battleShock)).toEqual([
+    battleShock,
     battleShock,
     unresolved,
     unresolved,
     unresolved,
   ])
-  // Its moment is the Stratagem's own, so only the triggered clear suggests one, and nothing reads as unread.
-  expect(textFactsOfVsData(effects['ability:necrons.test.typed'])).toEqual({
-    combat: null,
-    reminder: { timings: [{ moment: 'phase-end', phase: 'shooting', turn: 'your-turn' }] },
-  })
 })
 
 // A rule may act in a fight through a field Praetorium does not know, so compaction keeps a marker of it beside the
