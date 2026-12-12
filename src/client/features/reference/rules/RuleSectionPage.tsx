@@ -43,7 +43,7 @@ export function RuleSectionPage({ documentId, sectionId }: { documentId: string;
         <BackLink to="/rules/$documentId" params={{ documentId }}>
           {data.document.title}
         </BackLink>
-        <div className="divide-y divide-edge border-y border-edge">
+        <div className="phone-bleed divide-y divide-edge border-y border-edge">
           {shown.entries.map((entry) => (
             <Rule
               key={entry.anchor}
@@ -98,7 +98,7 @@ function Rule({
     <article
       id={entry.anchor}
       data-gate={current ? 'current' : undefined}
-      className={`scroll-mt-header px-2 py-5 ${current ? 'bg-parchment/5 shadow-[inset_2px_0_0_var(--color-parchment)]' : ''}`}
+      className={`scroll-mt-header bleed-px-2 py-5 ${current ? 'bg-parchment/5 shadow-[inset_2px_0_0_var(--color-parchment)]' : ''}`}
     >
       {/* A link made before VS Data outlined the documents names the rule by its former address. */}
       {entry.formerAnchors.map((anchor) => (

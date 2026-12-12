@@ -57,7 +57,7 @@ export function Status() {
           {data ? (
             <section aria-labelledby="serving" className="space-y-2">
               <SectionHeading id="serving" title="What it serves" />
-              <dl className="divide-y divide-edge text-sm">
+              <dl className="phone-bleed divide-y divide-edge text-sm">
                 <Detail term="Release">
                   <Link to="/whats-new" className={linkClass}>
                     <span className="readout">{data.release}</span>
@@ -104,7 +104,7 @@ export function Status() {
 
 function Detail({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <div className="grid gap-1 py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
+    <div className="grid gap-1 bleed-px-0 py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
       <dt className="text-dim">{term}</dt>
       <dd className="min-w-0 text-bone">{children || 'Not recorded'}</dd>
     </div>

@@ -95,9 +95,9 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
         <SectionHeading title="Sign-in and security" />
         {methodsPending ? <AccountMethodsSkeleton /> : null}
         {methods ? (
-          <div className="grid items-start border-t border-edge lg:grid-cols-2 lg:gap-x-6">
+          <div className="phone-bleed grid items-start border-t border-edge lg:grid-cols-2 lg:gap-x-6">
             {methods.emailDelivery && !methods.emailVerified ? (
-              <div className="border-b border-edge px-1 py-3 lg:col-span-2">
+              <div className="border-b border-edge bleed-px-1 py-3 lg:col-span-2">
                 <div className="flex items-start gap-3">
                   <span className="grid size-8 shrink-0 place-items-center bg-raised text-parchment">
                     <MailCheck className="size-4" aria-hidden />
@@ -235,7 +235,7 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
         ) : null}
         {connectionsResult.data?.length === 0 ? <p className="mt-4 text-sm text-dim">No apps connected.</p> : null}
         {connectionsResult.data?.length ? (
-          <div className="mt-4 border-t border-edge">
+          <div className="phone-bleed mt-4 border-t border-edge">
             {connectionsResult.data.map((connection) => (
               <SettingRow
                 key={connection.id}
@@ -361,9 +361,9 @@ function PasswordField({
 
 function AccountMethodsSkeleton() {
   return (
-    <div className="grid border-t border-edge lg:grid-cols-2 lg:gap-x-6" aria-label="Loading sign-in methods">
+    <div className="phone-bleed grid border-t border-edge lg:grid-cols-2 lg:gap-x-6" aria-label="Loading sign-in methods">
       {Array.from({ length: 4 }, (_, index) => (
-        <div key={index} className="flex items-center gap-3 border-b border-edge px-1 py-3" aria-hidden>
+        <div key={index} className="flex items-center gap-3 border-b border-edge bleed-px-1 py-3" aria-hidden>
           <Skeleton className="size-8 shrink-0" />
           <div className="min-w-0 flex-1 space-y-2">
             <Skeleton className="h-4 w-24" />

@@ -42,13 +42,17 @@ export function MissionMatchupPage({ packId, you, opponent }: { packId: string; 
           </Link>
         }
       >
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch divide-x divide-edge border-y border-edge">
+        {/*
+         * On a phone the strip runs to the screen's edges, by the band's own gutter, and sits on the band's bottom rule
+         * rather than drawing a second one just above it.
+         */}
+        <div className="phone-bleed grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch divide-x divide-edge border-y border-edge [--gutter:--spacing(3)] max-sm:-mb-5 max-sm:border-b-0">
           {sides.map((side, at) => (
             <Fragment key={side.seat}>
               {at ? <span className="grid place-items-center px-3 text-sm text-faint">vs</span> : null}
               <a
                 href={`#mission-${side.mission.id}`}
-                className={`flex min-h-16 min-w-0 flex-col justify-center gap-1.5 px-3 py-2 transition-colors hover:bg-raised sm:px-4 ${at ? 'items-end text-right' : 'items-start text-left'}`}
+                className={`flex min-h-16 min-w-0 flex-col justify-center gap-1.5 px-3 py-2 transition-colors hover:bg-raised max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed) sm:px-4 ${at ? 'items-end text-right' : 'items-start text-left'}`}
               >
                 <DispositionBadge disposition={side.disposition} />
                 <span className="leading-tight font-semibold break-words text-bone sm:text-lg">{side.mission.name}</span>
@@ -104,7 +108,7 @@ export function MissionMatchupPage({ packId, you, opponent }: { packId: string; 
               icon={MapPinned}
             />
           ) : layouts.length ? (
-            <div className="grid gap-x-6 border-t border-edge sm:grid-cols-3">
+            <div className="phone-bleed grid gap-x-6 border-t border-edge sm:grid-cols-3">
               {layouts.map((layout, index) => (
                 <TerrainLayout
                   key={layout.id}
@@ -170,7 +174,7 @@ function TerrainLayout({
           render={
             <button
               type="button"
-              className="group flex h-full w-full flex-col border-b border-edge py-3 text-left focus-visible:ring-2 focus-visible:ring-info focus-visible:outline-none"
+              className="group flex h-full w-full flex-col border-b border-edge bleed-px-0 py-3 text-left focus-visible:ring-2 focus-visible:ring-info focus-visible:outline-none"
               aria-label={`Enlarge terrain layout ${label}: ${description}`}
             />
           }

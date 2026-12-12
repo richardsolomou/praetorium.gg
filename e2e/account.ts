@@ -1235,15 +1235,28 @@ export async function expectNoPageOverflow(page: Page) {
 }
 
 /**
- * No rendered element the locator matches scrolls sideways, allowing a pixel of subpixel rounding. A closed details
- * skips layout, so its content keeps the geometry of whatever width the page last laid it out at.
+ * Whether every rendered element fits its own width, allowing a pixel of subpixel rounding. On a phone a `phone-bleed`
+ * list pulls out through every wrapper to the screen's edge, so its run past an element's padding box is allowed up to
+ * that edge, never past it: a clipping wrapper would hide the rest from `expectNoPageOverflow`. Self-contained:
+ * Playwright sends its source to the page.
+ */
+export function fitsBesideBleed(target: Element | Element[]) {
+  const screen = document.documentElement.clientWidth
+  return (Array.isArray(target) ? target : [target]).every((element) => {
+    if (!element.checkVisibility()) return true
+    const edge = element.getBoundingClientRect().left + element.clientLeft + element.clientWidth
+    const lists = [...element.querySelectorAll('.phone-bleed')].map((list) => list.getBoundingClientRect().right)
+    const bleed = Math.max(0, ...lists.map((right) => Math.min(right, screen) - edge))
+    return element.scrollWidth <= element.clientWidth + 1 + bleed
+  })
+}
+
+/**
+ * No rendered element the locator matches scrolls sideways, beyond a `phone-bleed` list's run to the screen's edge. A
+ * closed details skips layout, so its content keeps the geometry of whatever width the page last laid it out at.
  */
 export async function expectNoHorizontalOverflow(scope: Locator) {
-  expect(
-    await scope.evaluateAll((elements) =>
-      elements.every((element) => !element.checkVisibility() || element.scrollWidth <= element.clientWidth + 1),
-    ),
-  ).toBe(true)
+  expect(await scope.evaluateAll(fitsBesideBleed)).toBe(true)
 }
 
 const NECRON_UNITS = { Immortals: '821d-665-499f-e895', 'Lokhust Destroyers': 'd8f0-1727-fcdd-7ee9' }

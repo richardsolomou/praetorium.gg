@@ -320,7 +320,7 @@ export const Picker = memo(function Picker({
               return group.length ? (
                 <Fragment key={id}>
                   {alliedFaction === alliedFactions[0] ? <h2 className="rubric pt-1.5">Allied units</h2> : null}
-                  <Section title={plural} count={group.length + attached.length} defaultOpen={!alliedFaction}>
+                  <Section title={plural} count={group.length + attached.length} defaultOpen={!alliedFaction} bleed={false}>
                     {(shelves.length > 1 ? shelves : [{ id, plural: null, units: group }]).map((shelf) => (
                       <Fragment key={shelf.id}>
                         {shelf.plural ? <p className="eyebrow pt-1">{shelf.plural}</p> : null}
@@ -386,7 +386,7 @@ export const Picker = memo(function Picker({
               ) : null
             })}
             {rows.unavailable.length ? (
-              <Section title="Unavailable loadouts" count={rows.unavailable.length}>
+              <Section title="Unavailable loadouts" count={rows.unavailable.length} bleed={false}>
                 {rows.unavailable.map((loadout) => {
                   const { entryId } = loadout.picks.find((pick) => !offered.has(pick.entryId)) ?? loadout.picks[0]
                   const outcome = requestedUnit(entryId, inRoster[entryId] ?? 0, limits, limitUnlocks)
