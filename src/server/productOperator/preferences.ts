@@ -37,8 +37,9 @@ export function withPreferences<B extends ProductBase>(Base: B) {
       await this.call('add_favourite_faction', [input.userId, input.catalogueId, input.now])
     }
 
-    async removeFavouriteFaction(userId: string, catalogueId: string) {
-      await this.call('remove_favourite_faction', [userId, catalogueId])
+    /** `previews` are the faction IDs served beside the default rules (`previewFactionIds`); each removes only its own rows. */
+    async removeFavouriteFaction(userId: string, catalogueId: string, previews: readonly string[] = []) {
+      await this.call('remove_favourite_faction', [userId, catalogueId, previews])
     }
 
     async favouriteDetachmentsByUser(userId: string) {
@@ -49,8 +50,8 @@ export function withPreferences<B extends ProductBase>(Base: B) {
       await this.call('add_favourite_detachment', [input.userId, input.catalogueId, input.detachmentId, input.now])
     }
 
-    async removeFavouriteDetachment(userId: string, catalogueId: string, detachmentId: string) {
-      await this.call('remove_favourite_detachment', [userId, catalogueId, detachmentId])
+    async removeFavouriteDetachment(userId: string, catalogueId: string, detachmentId: string, previews: readonly string[] = []) {
+      await this.call('remove_favourite_detachment', [userId, catalogueId, detachmentId, previews])
     }
 
     async favouriteDatasheetsByUser(userId: string) {
@@ -85,13 +86,13 @@ export function withPreferences<B extends ProductBase>(Base: B) {
       return this.read('recent_matchups_by_user', [userId], z.array(recentMatchupRow))
     }
 
-    async rememberMatchup(input: RecentMatchup & { userId: string; pairing: string; now: number }) {
-      await this.call('remember_matchup', [input.userId, input.pairing, input.shared, input.attacker, input.defender, input.now])
+    async rememberMatchup(input: RecentMatchup & { userId: string; pairing: string; now: number }, previews: readonly string[] = []) {
+      await this.call('remember_matchup', [input.userId, input.pairing, input.shared, input.attacker, input.defender, input.now, previews])
     }
 
-    async forgetMatchup(userId: string, pairing: string) {
+    async forgetMatchup(userId: string, pairing: string, previews: readonly string[] = []) {
       // Older sync receipts for a removal stored null.
-      const result = await this.read('forget_matchup', [userId, pairing], z.object({ removed: z.boolean() }).nullish())
+      const result = await this.read('forget_matchup', [userId, pairing, previews], z.object({ removed: z.boolean() }).nullish())
       return result?.removed ?? false
     }
 

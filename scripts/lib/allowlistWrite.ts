@@ -82,10 +82,10 @@ const header = ({ unit, base, floor }: Entry) => ({
 /**
  * The options map a freeze may write: the frozen map with only the fills the allowlist lists taken from `derived`, a
  * run's fresh derivation, each where the run derives the value the review saw. A held value is never changed: a run
- * deriving another for an ordinary entry is a conflict that blocks the write, and a move or opened base is refused while any held value derives
- * otherwise on the new unit or with the new base or no longer translates. Every change not taken is reported pending
- * with its value, every held value the run does not derive as kept, and every listed fill the run cannot take as an
- * error, which blocks the write.
+ * deriving another for an ordinary entry is a conflict that blocks the write, and a move or opened base is refused while
+ * any held value derives otherwise on the new unit or with the new base or no longer translates. Every change not taken
+ * is reported pending with its value, every held value the run does not derive (a key or base it leaves unmatched) as
+ * kept, and every listed fill the run cannot take as an error, which blocks the write.
  */
 export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Readonly<Record<string, Entry>>, fills: readonly Fill[]) {
   const units: Record<string, Entry> = {}
@@ -170,8 +170,13 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
       for (const [index, [key]] of differing.entries())
         if (key in found.choices) conflicts.push(`${prefix}\t${differences[index]}`)
         else kept.push(`${prefix}\t${differences[index]}`)
+      // A held base the run derives unmatched is kept like a held key it leaves unmatched: VS Data can field the unit
+      // otherwise than BSData does, as a Deathwatch errata fields Talonstrike Kill Team with 4 Intercessors and 5 Heavy
+      // Intercessors to BSData's 5 and 4, and saved picks keep reading with the held base.
       if (canonical(held.base) !== canonical(found.base))
-        conflicts.push(`${prefix}\tbase frozen as ${canonical(held.base)}; this run derives ${canonical(found.base)}`)
+        (found.base === 'unmatched' ? kept : conflicts).push(
+          `${prefix}\tbase frozen as ${canonical(held.base)}; this run derives ${canonical(found.base)}`,
+        )
     }
     const entry = units[entryId]!
     for (const [key, translation] of Object.entries(found.choices)) {

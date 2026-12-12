@@ -393,9 +393,10 @@ export class RosterService {
     return [...new Set(rows.map((row) => served(row.catalogueId)))]
   }
 
-  async setFavouriteFaction(userId: string, catalogueId: string, favourite: boolean) {
+  /** `previews` (`previewFactionIds`) keep a removal on one rules version from removing another's favourite. */
+  async setFavouriteFaction(userId: string, catalogueId: string, favourite: boolean, previews: readonly string[] = []) {
     if (favourite) await this.repository.addFavouriteFaction({ userId, catalogueId, now: this.clock() })
-    else await this.repository.removeFavouriteFaction(userId, catalogueId)
+    else await this.repository.removeFavouriteFaction(userId, catalogueId, previews)
   }
 
   async unitLoadouts(userId: string) {
@@ -439,8 +440,14 @@ export class RosterService {
     return [...new Map(read.map((entry) => [JSON.stringify([entry.catalogueId, entry.detachmentId]), entry])).values()]
   }
 
-  async setFavouriteDetachment(userId: string, catalogueId: string, detachmentId: string, favourite: boolean) {
+  async setFavouriteDetachment(
+    userId: string,
+    catalogueId: string,
+    detachmentId: string,
+    favourite: boolean,
+    previews: readonly string[] = [],
+  ) {
     if (favourite) await this.repository.addFavouriteDetachment({ userId, catalogueId, detachmentId, now: this.clock() })
-    else await this.repository.removeFavouriteDetachment(userId, catalogueId, detachmentId)
+    else await this.repository.removeFavouriteDetachment(userId, catalogueId, detachmentId, previews)
   }
 }

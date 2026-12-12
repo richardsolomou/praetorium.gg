@@ -481,7 +481,12 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       )
       result.base = selections ? { options: selections } : 'unmatched'
     }
-    const made0 = joined(unit.defaults, typeof result.base === 'object' ? result.base.options : {})
+    // Choices read on the base saved picks read with: a held one the run derives unmatched stays (`allowlisted` keeps it).
+    const frozenEntry = frozen[mapKey]
+    const readBase =
+      result.base === 'unmatched' && frozenEntry?.unit === unitId && frozenEntry.base !== 'unmatched' ? frozenEntry.base : result.base
+    const baseOptions = typeof readBase === 'object' ? readBase.options : {}
+    const made0 = joined(unit.defaults, baseOptions)
     const unmatched = new Set<string>()
     /** Keys a group read whole reads (`result.slots`, `result.sets`), so in neither `choices` nor `unmatched`. */
     const readWhole = new Set<string>()
@@ -780,7 +785,6 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           ({ key, options: chosen }) =>
             key === choice.key && options.every(({ id }) => (chosen.find((option) => option.id === id)?.count ?? 0) === (held[id] ?? 0)),
         )
-      const baseOptions = typeof result.base === 'object' ? result.base.options : {}
       // Of equally few selections, the ones a key of the group reads as alone come first, so a set keeps each weapon on
       // the model its own key puts it on rather than the first option in ID order that also takes it.
       const own = new Set(
