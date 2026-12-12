@@ -653,7 +653,7 @@ export async function measureRosterUnits({
     // An Enhancement such as the Cursed Circlet moves its bearer's unit as its abilities do.
     // An ability's own VS Data record says what it adds and how it moves the unit; its words only where it is no record,
     // and for a fixed Advance, which no record types.
-    const readings = members.flatMap(({ sheet }) =>
+    const readings: (ReturnType<typeof gradeReadingsIn> & { chargeBonus?: number })[] = members.flatMap(({ sheet }) =>
       [...sheet.abilities, ...(sheet.enhancements ?? [])].map((ability) => {
         const worded = gradeReadingsIn(ability.description ?? '', loaded.index.textFacts)
         const recorded = abilityRecordFacts(loaded, ability, sheet.id)
@@ -719,10 +719,7 @@ export async function measureRosterUnits({
       scouts: Number.isFinite(scouts) ? scouts : 0,
       // The most any of its abilities always adds to its charge rolls, by VS Data's record of each, else by a core ability's
       // name. The largest counts, not their sum, since an all-VS unit reads a held ability by its profile and its record.
-      chargeBonus: Math.max(
-        numberIn(abilities.flat(), /\+(\d+) to charge/i),
-        ...readings.map((reading) => ('chargeBonus' in reading ? (reading.chargeBonus ?? 0) : 0)),
-      ),
+      chargeBonus: Math.max(numberIn(abilities.flat(), /\+(\d+) to charge/i), ...readings.map((reading) => reading.chargeBonus ?? 0)),
       removes,
       shooting,
       ...(without.length ? { without } : {}),
