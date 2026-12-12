@@ -9,7 +9,10 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
+import { rosterDatasheet, rosterLoadoutDatasheets } from '../src/shared/rosterReads'
+import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
+import { isWeaponProfile } from '../src/core/combatLoadouts'
+import type { Datasheet } from '../src/contracts/catalogue'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { completeSteps } from '../src/shared/steps'
 import type { VsDataUnits } from '../src/shared/vsData'
@@ -24,6 +27,7 @@ const legends = '1bb6-f47f-34a2-7796'
 const guilliman = '49fb-cb39-f830-9ee'
 const legionaries = 'db9f-5b64-ba4-dcd7'
 const immortals = '821d-665-499f-e895'
+const lychguard = '902b-16a7-8dcf-af6c'
 const apothecary = 'a74c-27a6-a054-e13c'
 const assaultBrethren = '549e-86b2-b786-c802'
 const squad = 'space-marines.terminator-squad'
@@ -127,6 +131,22 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     }
     const unit = rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [{ entryId: immortals, vs }], pickIndex: 0 })!
     expect(unit.selected.profiles.some((profile) => profile.name === 'Tesla carbine')).toBe(true)
+  })
+
+  it('prints the weapons a choice no catalogue option stands for gives on its datasheet', () => {
+    const catalogueId = loaded.factions.find((faction) => faction.name.endsWith('Necrons'))!.id
+    const vs = {
+      models: { 'necrons.lychguard.lychguard': 5 },
+      options: { 'necrons.lychguard.lychguard-warscythe': { 'necrons.lychguard.dispersion-shield-and-hyperphase-sword': 5 } },
+    }
+    const data = { catalogueId, entryId: lychguard, detachmentIds: [], picks: [{ entryId: lychguard, vs }], pickIndex: 0 }
+    const weapons = (sheet: Datasheet | null) =>
+      sheet?.profiles.flatMap((profile) => (isWeaponProfile(profile) ? [`${profile.count}x ${profile.name}`] : []))
+    const shown = [
+      rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, rules),
+      rosterLoadoutDatasheets(loaded, data, rules).selected,
+    ]
+    expect(shown.map(weapons)).toEqual([['5x Hyperphase sword'], ['5x Hyperphase sword']])
   })
 
   describe('with the weapon its Enhancement gives', () => {

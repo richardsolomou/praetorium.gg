@@ -96,6 +96,11 @@ export type BuiltUnit = {
   toggles: UnitToggle[]
   /** A VS pick's unit as VS Data fields it, which its size, models, wargear and points are read from. */
   vs?: VsBuiltUnit
+  /**
+   * A VS pick's loadout tree holds only the wargear its catalogue-mapped choices arm, so it lacks the weapons a choice no
+   * catalogue option stands for gives, which its `vs` carriers hold.
+   */
+  treeLacksVsWeapons?: true
 }
 
 /**

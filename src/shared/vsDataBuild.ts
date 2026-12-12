@@ -255,6 +255,7 @@ function builtVsPick(
     return {
       ...built,
       selection,
+      ...(repicked ? { treeLacksVsWeapons: true as const } : {}),
       choices: vsUnitChoices(definitions, built.vs.unit, roster),
       toggles: vsUnitToggles(definitions, built.vs.unit, roster),
     }

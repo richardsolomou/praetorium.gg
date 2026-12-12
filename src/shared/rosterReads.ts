@@ -8,6 +8,9 @@ import { datasheetViewsIn, datasheetIn, shownPickSheet, withDetachmentGrants } f
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
 import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickGivenKeywords } from './vsDataBuild'
+import { vsCarriersFiring } from './vsCarrierProfiles'
+import { vsWeaponKey } from './wargearSpellings'
+import { isWeaponProfile, loadoutSheet } from '../core/combatLoadouts'
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
 
 type ListData = {
@@ -31,7 +34,10 @@ export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData 
   const built = roster && pickIndex !== null ? roster.vsUnits[pickIndex] : undefined
   const own = built && roster && pickIndex !== null && untreed ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built) : null
   const context = own ? undefined : rosterDatasheetContext(loaded, data, roster)
-  const read = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
+  const treeViews = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
+  const lacking = context && pickIndex !== null ? vsWeaponsLacking(context, pickIndex) : undefined
+  const read =
+    treeViews && lacking ? { ...treeViews, selected: withVsWeapons(treeViews.selected, treeViews.available, lacking) } : treeViews
   const views =
     own ??
     (read && context && pickIndex !== null
@@ -86,7 +92,8 @@ export function rosterDatasheet(
   everyWeapon: boolean,
   rules: LoadedRules | null,
 ) {
-  const sheet = context
+  const { picks, pickIndex } = data
+  const shown = context
     ? shownPickSheet(
         loaded,
         data.catalogueId,
@@ -94,12 +101,39 @@ export function rosterDatasheet(
         datasheetIn(loaded, data.catalogueId, data.entryId, { ...context, everyWeapon }),
       )
     : datasheetIn(loaded, data.catalogueId, data.entryId)
-  const { picks, pickIndex } = data
+  const lacking =
+    context && !everyWeapon && pickIndex !== undefined && pickIndex !== null ? vsWeaponsLacking(context, pickIndex) : undefined
+  const sheet =
+    context && lacking
+      ? withVsWeapons(shown, datasheetIn(loaded, data.catalogueId, data.entryId, { ...context, everyWeapon: true }), lacking)
+      : shown
   const fielded =
     sheet && context && picks && pickIndex !== undefined && pickIndex !== null
       ? fieldedSheets(loaded, { ...data, detachmentIds: data.detachmentIds ?? [], picks, pickIndex }, context, { selected: sheet }).selected
       : sheet
   return describeDatasheetAbilities(loaded, data.catalogueId, fielded, rules)
+}
+
+/** The VS Data carriers of the pick at `pickIndex`, where its tree lacks weapons they hold (`treeLacksVsWeapons`). */
+const vsWeaponsLacking = (context: Pick<ReturnType<typeof rosterDatasheetSelections>, 'unitSelections' | 'vsUnits'>, pickIndex: number) =>
+  context.unitSelections.find((unit) => unit.pickIndex === pickIndex)?.treeLacksVsWeapons ? context.vsUnits[pickIndex]?.carriers : undefined
+
+/**
+ * A VS pick's sheet with the weapons its tree lacks (`treeLacksVsWeapons`): each weapon its VS Data carriers hold that the
+ * sheet prints no line of, read from the every-weapon view by the name the simulator fires it by (`vsCarriersFiring`)
+ * and counted from those carriers.
+ */
+function withVsWeapons(sheet: Datasheet | null, every: Datasheet | null, carriers: VsBuiltUnit['carriers']): Datasheet | null {
+  if (!sheet || !every) return sheet
+  const printed = sheet.profiles.filter(isWeaponProfile)
+  const ids = new Set(printed.map((profile) => profile.id))
+  const names = new Set(printed.map((profile) => vsWeaponKey(profile.name)))
+  const missing = every.profiles.filter(
+    (profile) => isWeaponProfile(profile) && !ids.has(profile.id) && !names.has(vsWeaponKey(profile.name)),
+  )
+  if (!missing.length) return sheet
+  const added = loadoutSheet({ ...sheet, profiles: [] }, missing, vsCarriersFiring(carriers, missing, [])).profiles
+  return added.length ? { ...sheet, profiles: [...sheet.profiles, ...added] } : sheet
 }
 
 /**
