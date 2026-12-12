@@ -1,7 +1,7 @@
-import { type CatalogueIndex, type Definition, nameOf, targetOf } from '../core/catalogue'
+import { type CatalogueIndex, type Definition, targetOf } from '../core/catalogue'
 import { evaluate, type Selection } from '../core/evaluate'
 import { cachedIn } from '../core/collections'
-import { isNonMatchedPlayName, type NonMatchedPlayKind, nonMatchedPlayKind } from '../core/name'
+import type { NonMatchedPlayKind } from '../core/name'
 import { buildUnit } from '../core/roster'
 import { unitReadsRoster } from '../core/unitRosterDependence'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -12,24 +12,29 @@ import { vsFirstPickOf } from './vsDataPicks'
 import type { VsLoaded } from './vsLoaded'
 import { vsBuiltUnit } from '../core/vsDataBuild'
 
-export const isMatchedPlayDatasheet = (index: CatalogueIndex, entry: Definition) => isOfferedDatasheet(index, entry, false)
-
 /**
  * Whether a book's datasheet is a Legends or Crucible copy, and which, as matched-play lists leave both out: by the current
- * rules version's VS Data record wherever it places the datasheet, else by the suffix the community data names it with.
- * Every surface reads it here, so the picker, its filters, the reference pages and VS Data's checks agree.
+ * rules version's VS Data record wherever it places the datasheet. Every surface reads it here, so the picker, its filters,
+ * the reference pages and VS Data's checks agree.
  */
-export function nonMatchedPlayKindIn(loaded: VsLoaded, catalogueId: string, entryId: string, name: string): NonMatchedPlayKind | null {
-  const unit = loaded.vs?.saved.unit(catalogueId, entryId)
-  const record = unit ? loaded.vs?.definitions.get('unit', unit) : undefined
-  if (!record) return nonMatchedPlayKind(name)
-  return record.data.legends ? 'legends' : record.data.crucible ? 'crucible' : null
+export function nonMatchedPlayKindIn(loaded: VsLoaded, catalogueId: string, entryId: string): NonMatchedPlayKind | null {
+  const record = vsUnitRecordOf(loaded, catalogueId, entryId)
+  return record?.data.legends ? 'legends' : record?.data.crucible ? 'crucible' : null
 }
 
-export const isNonMatchedPlayIn = (loaded: VsLoaded, catalogueId: string, entryId: string, name: string) =>
-  nonMatchedPlayKindIn(loaded, catalogueId, entryId, name) !== null
+const vsUnitRecordOf = (loaded: VsLoaded, catalogueId: string, entryId: string) => {
+  const unit = loaded.vs?.saved.unit(catalogueId, entryId)
+  return unit ? loaded.vs?.definitions.get('unit', unit) : undefined
+}
 
-/** `isOfferedDatasheet` for a book's datasheet, whether it is a Legends or Crucible copy read record-first. */
+export const isNonMatchedPlayIn = (loaded: VsLoaded, catalogueId: string, entryId: string) =>
+  nonMatchedPlayKindIn(loaded, catalogueId, entryId) !== null
+
+/**
+ * `isOfferedDatasheet` for a book's datasheet, read by its VS Data record: a Legends or Crucible copy as the record marks it,
+ * and none the current rules version's VS Data has no unit for, as the mission-only battlefield assets Unaligned Forces
+ * holds (Sentry Gun, Searchlight, Breaching Robot).
+ */
 export const isOfferedDatasheetIn = (
   loaded: VsLoaded & { index: CatalogueIndex },
   catalogueId: string,
@@ -37,30 +42,24 @@ export const isOfferedDatasheetIn = (
   entry: Definition,
   nonMatchedPlay: boolean,
 ) =>
-  isOfferedDatasheet(
-    loaded.index,
-    entry,
-    nonMatchedPlay,
-    isNonMatchedPlayIn(loaded, catalogueId, entryId, nameOf(entry, loaded.index.definitions)),
-  )
+  (!loaded.vs || Boolean(vsUnitRecordOf(loaded, catalogueId, entryId))) &&
+  isOfferedDatasheet(loaded.index, entry, nonMatchedPlay, isNonMatchedPlayIn(loaded, catalogueId, entryId))
+
+export const isMatchedPlayDatasheet = (
+  loaded: VsLoaded & { index: CatalogueIndex },
+  catalogueId: string,
+  entryId: string,
+  entry: Definition,
+) => isOfferedDatasheetIn(loaded, catalogueId, entryId, entry, false)
 
 /**
  * Whether a roster may take the datasheet, counting Legends and Crucible ones only when `nonMatchedPlay` asks for them;
- * `marked` says whether it is one, as `isNonMatchedPlayIn` reads it, and defaults to its name's suffix.
+ * `marked` says whether it is one, as `isNonMatchedPlayIn` reads it.
  */
-export function isOfferedDatasheet(
-  index: CatalogueIndex,
-  entry: Definition,
-  nonMatchedPlay: boolean,
-  marked = isNonMatchedPlayName(nameOf(entry, index.definitions)),
-) {
+function isOfferedDatasheet(index: CatalogueIndex, entry: Definition, nonMatchedPlay: boolean, marked: boolean) {
   const target = targetOf(entry, index.definitions)
   if (entry.hidden || target.hidden || (marked && !nonMatchedPlay)) return false
-  if ([...(entry.categoryLinks ?? []), ...(target.categoryLinks ?? [])].some((link) => link.primary && link.name === 'Reference'))
-    return false
-  // Unaligned Forces also holds mission-only battlefield assets, some without the Legends suffix.
-  const ownerId = index.catalogueOf.get(target.id)
-  return !ownerId || index.catalogues.get(ownerId)?.name !== 'Unaligned Forces' || marked
+  return ![...(entry.categoryLinks ?? []), ...(target.categoryLinks ?? [])].some((link) => link.primary && link.name === 'Reference')
 }
 
 const listPriceCache = new WeakMap<LoadedCatalogue, Map<string, number | null>>()
