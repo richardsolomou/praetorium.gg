@@ -95,7 +95,6 @@ function shelfWithFacts(facts: ReadonlyMap<string, TextFacts>, ...catalogues: Pa
     factions: new Map(),
     detachmentRules: new Map(),
     enhancements: new Map(),
-    stratagemTexts: new Map(),
     armyRules: new Map(),
     constructionDetachments: new Map(),
   }
@@ -197,7 +196,6 @@ export const withCards = (name: string, cards: readonly string[] | ReadonlyMap<s
     datasheetDetails: details,
     detachments: new Set(),
     enhancements: new Map(),
-    stratagemTexts: new Map(),
     detachmentRules: new Map(),
     factionAbilityNames: new Set(),
     armyRules: [],

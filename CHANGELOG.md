@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.324.30 (2026-12-12)
+
+### Patch Changes
+
+- 293c320: [reference] A Detachment's page and a printed list link the rules its Stratagems name, such as Lethal Hits, as VS Data records them.
+
+## 0.324.29 (2026-12-12)
+
+### Patch Changes
+
+- e82a928: [assistant] An AI assistant connected to Praetorium is now told that each rule summary it reads is VS Data's, and to credit it by the publications it cites.
+
+## 0.324.28 (2026-12-12)
+
+### Patch Changes
+
+- d71fe15: [simulator] Changing a model count in the simulator's weapon editor keeps each weapon's odds in place while they update, so the rows no longer jump.
+
 ## 0.324.27 (2026-12-12)
 
 ### Patch Changes

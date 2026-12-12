@@ -120,6 +120,11 @@ describe('roster telemetry properties', () => {
     })
   })
 
+  it('names the faction of a list saved on a library book once the catalogue holds no BSData books', () => {
+    const aeldariLibrary = { catalogueId: 'dfcf-1214-b57-2205', detachmentIds: [], limit: 2_000 }
+    expect(rosterTelemetryProperties(aeldariLibrary, vsOnlyCatalogue(), rules)).toMatchObject({ faction: 'aeldari-library' })
+  })
+
   it('keeps the battle size when catalogue data is unavailable', () => {
     expect(rosterTelemetryProperties({ catalogueId: 'cat', detachmentIds: ['plague-host'], limit: 2_000 }, null, rules)).toEqual({
       limit: 2_000,

@@ -14,7 +14,7 @@ export type VsDataRecordRef = { kind: string; id: string }
 export type ServedRuleProvenance = RuleSummaryProvenance & { record?: VsDataRecordRef }
 
 /**
- * A VS Data summary as agents read it: Praetorium's own wording of a rule, never the official text, in Markdown, with a
+ * A VS Data summary as agents read it: its original wording of a rule, never the official text, in Markdown, with a
  * Stratagem's parts apart where its summary is written in them.
  */
 export type ServedRuleSummary = {
@@ -40,7 +40,7 @@ export type ReferenceSection = {
   title: string
   text: string
   url: string
-  /** Praetorium's own wording of the rule this section names, where VS Data summarizes it. */
+  /** VS Data's summary of the rule this section names, where it has one. */
   ruleSummary?: ServedRuleSummary
   /** Where the rules text this section withholds lives upstream, where no summary stands in for it. */
   textSources?: TextPointer[]
