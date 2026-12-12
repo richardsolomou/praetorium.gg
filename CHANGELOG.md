@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.324.34 (2026-12-12)
+
+### Patch Changes
+
+- 6024c8c: [rosters] Acastus Knights, Imperial and Chaos, are CHARACTERs and can be your Warlord, as the December errata says.
+- fa784aa: [rosters] Damned Legionnaires you add now are the Codex: Space Marines unit of 10, with spectral weapons, a blazing blade for the Sergeant and a Legionnaire banner; lists that already hold the old unit keep it as it was.
+- 37e68e9: [rosters] Commissar Graves and Commissar Yarrick are COMMISSARs, Kaius Konorius is IMPERIUM, and every Heavy Intercessor of a Talonstrike Kill Team can take plasma exterminators, as the December errata says.
+
 ## 0.324.33 (2026-12-12)
 
 ### Patch Changes
