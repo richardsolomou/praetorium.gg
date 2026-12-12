@@ -358,7 +358,8 @@ export function SealedEventView({
           onClose={() => setSimulating(null)}
         />
       ) : null}
-      <div>
+      {/* Empty unless the player is asked to share their roster; the status card below reads that to know it leads the page. */}
+      <div data-sealed-event-sharing>
         {revealed && viewerId && ownEntry?.status === 'accepted' && ownEntry.submitted ? (
           <SealedEventRosterSharing
             key={sealedEvent.eventToken}
@@ -738,9 +739,10 @@ export function EntryStatusCard({ status, problem, token }: { status: Status; pr
         data-onboarding="sealed-event-status"
         data-entry-status
         aria-labelledby="sealed-event-entry-status"
-        className="border-y border-edge"
+        // Leading a phone's page, it sits under the header's rule rather than drawing a second one right below it.
+        className="phone-bleed border-y border-edge max-sm:in-[[data-sealed-event-sharing]:empty+*]:border-t-0"
       >
-        <div className="space-y-3 py-4">
+        <div className="space-y-3 bleed-px-0 py-4">
           <div className="min-w-0">
             <h2
               id="sealed-event-entry-status"
@@ -815,12 +817,12 @@ function EntryProgress({ steps }: { steps: EntryStep[] }) {
           </span>
         ) : null}
       </p>
-      <ol aria-label="Your progress" className="divide-y divide-edge border-y border-edge">
+      <ol aria-label="Your progress" className="phone-bleed divide-y divide-edge border-y border-edge">
         {steps.map((step, index) => (
           <li
             key={step.label}
             aria-current={step.state === 'current' ? 'step' : undefined}
-            className={`flex min-h-10 items-center gap-3 px-1 py-2 text-sm ${step.state === 'current' ? 'bg-parchment/5' : ''}`}
+            className={`flex min-h-10 items-center gap-3 bleed-px-1 py-2 text-sm ${step.state === 'current' ? 'bg-parchment/5' : ''}`}
           >
             <span
               aria-hidden
