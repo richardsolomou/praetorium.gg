@@ -53,7 +53,10 @@ export function PageHeader({
   )
 }
 
-/** The reading column under a page header: one width and one gutter for every page. */
+/**
+ * The reading column under a page header: one width and one gutter for every page. It names its phone gutter as
+ * `--gutter`, so a `phone-bleed` list inside reaches the screen's edges by exactly that much.
+ */
 export function PageContent({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('mx-auto w-full max-w-5xl px-3 pt-4 pb-8 sm:px-4', className)}>{children}</div>
+  return <div className={cn('mx-auto w-full max-w-5xl px-(--gutter) pt-4 pb-8 [--gutter:--spacing(3)] sm:px-4', className)}>{children}</div>
 }
