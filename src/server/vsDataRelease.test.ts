@@ -739,6 +739,40 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   })
 })
 
+// A Stratagem's Battle-shock entry may leave out its trigger only where VS Data types the When it then takes (vs-data#337).
+it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is typed, its after too', () => {
+  fs.rmSync(directory, { recursive: true })
+  const battleShock = { tests: [{ to: 'hit' }], clears: [{ to: 'unit', after: 'shooting' }] }
+  const withFields = (id: string, fields: Record<string, unknown>) => ({
+    ...record,
+    id: `necrons.test.${id}`,
+    data: { facts: { format: 'vs-data-facts', version: '1', fields: { ...fields, battleShock } } },
+  })
+  const stratagem = (when: unknown) => ({ stratagem: { limit: 'phase', when, target: { unresolved: 'Not typed.' } } })
+  writeFiles(
+    directory,
+    vsDataReleaseFiles([
+      withFields('typed', stratagem({ at: 'phase', after: 'enemy-shot' })),
+      withFields('typed-no-after', stratagem({ at: 'phase-start' })),
+      withFields('untyped-after', stratagem({ at: 'phase', after: { unresolved: 'Not typed.' } })),
+      withFields('untyped-when', stratagem({ unresolved: 'Not typed.' })),
+      withFields('ability', {}),
+    ]),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  const unresolved = { unresolved: 'Praetorium cannot read this battleShock block' }
+  const ids = ['typed', 'typed-no-after', 'untyped-after', 'untyped-when', 'ability']
+  expect(ids.map((id) => effects[`ability:necrons.test.${id}`].battleShock)).toEqual([
+    battleShock,
+    battleShock,
+    unresolved,
+    unresolved,
+    unresolved,
+  ])
+})
+
 // A rule may act in a fight through a field Praetorium does not know, so compaction keeps a marker of it beside the
 // blocks it reads, and the simulator never takes such a rule as acting only outside a fight.
 it('keeps a field it cannot read as a marker beside the blocks it reads', () => {
