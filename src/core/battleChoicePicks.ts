@@ -74,10 +74,11 @@ function newest(shown: Shown, group: readonly number[]) {
 
 /**
  * Each place's pick as the battle's log orders picks among the unit's losses and returns. The unit starts from its
- * whole pick; a pick on a part sets that part's places; and each loss or return settles every group it leaves standing
- * on the newest pick among the group's places. So a part cut off starts from what its unit showed at that moment and
- * keeps its own picks after, and a unit brought back shows the newest pick any of its parts made, which it hands on
- * if it is cut apart again. A place that falls keeps the pick it had, for when it stands again.
+ * whole pick; a pick sets every group its places stood in as the log stood when it was made; and each loss or return
+ * settles every group it leaves standing on the newest pick among the group's places. So a part cut off starts from
+ * what its unit showed at that moment and keeps its own picks after, and a unit brought back shows the newest pick any
+ * of its parts made, which it hands on if it is cut apart again. A place that falls keeps the pick it had, for when it
+ * stands again.
  */
 function replayed(units: Units, whole: readonly number[], rule: string, battle: PicksBattle, picked: string[]): Shown {
   const shown: Shown = new Map(whole.map((place) => [place, { options: picked, order: -1 }]))
@@ -88,19 +89,26 @@ function replayed(units: Units, whole: readonly number[], rule: string, battle: 
       return kept?.fielding === battle.fielding ? [{ ...kept, options }] : []
     })
     .sort((a, b) => a.after - b.after)
+  let stands = (_index: number) => true
+  let placed = battle.fielded
   let made = 0
+  // A pick follows the log rather than the screen it was made on, which can show a loss not yet recorded: so a pick
+  // made on a Leader while its Bodyguard's loss was still being sent is the whole unit's, as the log had it whole.
   const pickBefore = (seq: number) => {
-    for (; made < picks.length && picks[made]!.after < seq; made++)
-      for (const place of picks[made]!.places) shown.set(place, { options: picks[made]!.options, order: made })
+    for (; made < picks.length && picks[made]!.after < seq; made++) {
+      const pick = { options: picks[made]!.options, order: made }
+      for (const place of picks[made]!.places)
+        for (const member of stands(place) ? partsOf(placed, place) : [place]) shown.set(member, pick)
+    }
   }
   const changes = [...new Set(whole.flatMap((place) => battle.changes[place] ?? []))].sort((a, b) => a - b)
   for (const seq of changes) {
     pickBefore(seq)
-    const stands = (index: number) => (battle.changes[index] ?? []).filter((at) => at <= seq).length % 2 === 0
-    const after = standingAttachments(battle.fielded, stands)
+    stands = (index: number) => (battle.changes[index] ?? []).filter((at) => at <= seq).length % 2 === 0
+    placed = standingAttachments(battle.fielded, stands)
     for (const place of whole) {
       if (!stands(place)) continue
-      const group = partsOf(after, place)
+      const group = partsOf(placed, place)
       const settled = newest(shown, group)
       if (settled) for (const member of group) shown.set(member, settled)
     }

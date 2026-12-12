@@ -62,3 +62,18 @@ it('still reads a pick kept under a Leader’s own place for the whole unit and 
   // Picking for the whole unit replaces it.
   expect(withUnitPicks(units, placed, 1, 'Order', ['First Rank, Fire!'])).toEqual({ '0:Order': ['First Rank, Fire!'] })
 })
+
+it('gives the whole unit a pick made on a Leader while its Bodyguard’s loss was still being sent', () => {
+  const placed = [{}, { attachedTo: 0 }, { attachedTo: 0 }]
+  const ordered = withUnitPicks({}, placed, 0, 'Order', ['Take Aim!'])
+  // The screen showed the Bodyguard down, but the press came back stale, so the log never recorded that loss.
+  const pressed = [{}, {}, {}]
+  const guarded = withUnitPicks(ordered, pressed, 1, 'Order', ['Move! Move! Move!'], { fielded: placed, fielding: 1, changes: [] })
+  // The first Leader falls at seq 9: the Bodyguard and the other Leader keep what the whole unit showed.
+  const battle = { fielded: placed, fielding: 1, changes: [undefined, [9]] }
+  const left = [{}, {}, { attachedTo: 0 }]
+  expect([unitPicksOf(guarded, left, 0, 'Order', battle), unitPicksOf(guarded, left, 2, 'Order', battle)]).toEqual([
+    ['Move! Move! Move!'],
+    ['Move! Move! Move!'],
+  ])
+})
