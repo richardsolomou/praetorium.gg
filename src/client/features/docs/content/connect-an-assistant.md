@@ -37,7 +37,7 @@ The first time the assistant needs your rosters or battles, it opens this page o
 
 ## How assistants read rules
 
-Praetorium gives assistants names, numbers, points, calculated results and the same plain-language rule summaries from VS Data its pages show, never the official rules text. Assistants are told to answer rules questions from those summaries and to say when a rule has none. If the data doesn't answer a question, the tools say so.
+Praetorium gives assistants names, numbers, points, calculated results and the same plain-language VS Data rule summaries its pages show, never the official rules text. Assistants are told to answer rules questions from those summaries and to say when a rule has none. If the data doesn't answer a question, the tools say so.
 
 So when an answer depends on a rule's exact wording, follow the link and check it yourself. Links go to the matching page under [Factions](/factions), [Missions](/missions) or [Rules](/rules), which show the same numbers the assistant received. [Data updates](/data-updates) lists when the data last changed.
 
