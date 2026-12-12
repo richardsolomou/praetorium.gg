@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.324.39 (2026-12-12)
+
+### Patch Changes
+
+- 5466d38: [rosters] Units now show the Leadership, Wounds, Move and Objective Control that Mechanicus Locum, Flowing Flesh, Infernal Speed and Travelling Players set, and the longer pulse carbine range the Pulse Accelerator Drone gives.
+- 5466d38: [reference] Warhammer Legends datasheets now show their own abilities, including the Transport rule of each transport that prints one.
+- 5466d38: [reference] The Terrax-pattern Termite and nine Warhammer Legends fortifications now show which models they can carry.
+
 ## 0.324.38 (2026-12-12)
 
 ### Patch Changes
