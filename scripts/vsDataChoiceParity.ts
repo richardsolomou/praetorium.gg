@@ -643,7 +643,7 @@ const RULED: {
         'BSData chaos,legionesdaemonica,monster,spinedchaosbeast, VS Data chaos,khorne,legionesdaemonica,monster,spinedchaosbeast',
       ],
     }),
-    why: 'these Legends daemons must swear one of the four Daemonic Allegiances, each giving its god’s keyword, and the comparison reads VS Data’s first, KHORNE, where BSData leaves the allegiance out of the unit’s keywords',
+    why: 'these Legends daemons must swear one of the four Daemonic Allegiances, each giving its god’s keyword, and the comparison swears the VS pick to the allegiance the frozen legacy map gives each BSData entry, KHORNE, where BSData leaves the allegiance out of the unit’s keywords',
   },
   {
     check: 'wargear',
