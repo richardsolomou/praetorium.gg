@@ -112,6 +112,8 @@ export type CombatRuleEffect = {
     divide?: number
     /** `add` applies once for every `models` models in the attacking unit; `withMemberAttacks` scales it and drops this. */
     per?: { models: number; in: ('unit' | 'embarked')[] }
+    /** An `add` scaled to the unit's size, which no printed value holds, so it applies beside a change the catalogue prints. */
+    unitScaled?: true
   }
   weapon?: string
   /** Weapons the effect leaves out, by name. */
@@ -797,7 +799,8 @@ export function combatRuleProfiles(
       for (const { rule, role: effectRole, keywords } of scoped)
         for (const effect of rule.effects) {
           const added = plainAdd(effect.characteristic)
-          if (added === undefined || effectRole !== role || !reaches(effect, effectRole, keywords)) continue
+          if (added === undefined || effect.characteristic!.unitScaled || effectRole !== role || !reaches(effect, effectRole, keywords))
+            continue
           const original = originalOf(effect.characteristic!.kind)
           if (!unitCredited(original) || !combatRuleProjected(rule, original.modifiers)) continue
           const kind = effect.characteristic!.kind
@@ -846,7 +849,11 @@ export function combatRuleProfiles(
           if (effect.characteristic) {
             const modifier = effect.characteristic
             const original = originalOf(modifier.kind)
-            if (effectRole !== role || !(combatRuleProjected(rule, original?.modifiers) || spendsUnitCredit(rule, modifier))) {
+            if (
+              modifier.unitScaled ||
+              effectRole !== role ||
+              !(combatRuleProjected(rule, original?.modifiers) || spendsUnitCredit(rule, modifier))
+            ) {
               const adjustment = adjustments.get(modifier.kind) ?? { positive: 0, negative: 0, exclusive: 0, dice: [], sources: [] }
               const add = modifier.add ?? 0
               if (modifier.set !== undefined) adjustment.set = modifier.set
@@ -1392,7 +1399,7 @@ function withUnitSize<Member extends RuledMember>(member: Member, models: number
     const times = per.in.includes('unit') ? Math.floor(models / per.models) : 0
     const { characteristic: _unscaled, ...rest } = effect
     return times && typeof characteristic.add === 'number'
-      ? { ...rest, characteristic: { ...characteristic, add: characteristic.add * times } }
+      ? { ...rest, characteristic: { ...characteristic, add: characteristic.add * times, unitScaled: true } }
       : rest
   }
   return { ...member, rules: member.rules.map((rule) => ({ ...rule, effects: rule.effects.map(scaled) })) }
