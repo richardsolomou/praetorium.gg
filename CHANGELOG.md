@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.43 (2026-12-12)
+
+### Patch Changes
+
+- fc5317b: [simulator] A once-per-battle ability that lasts one phase, like Lion El'Jonson's The Emperor's Shield, now counts in one phase only in the combined estimate and Optimize, the phase you pick.
+
 ## 0.324.42 (2026-12-12)
 
 ### Patch Changes
