@@ -144,15 +144,15 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
    * and of two turns, and whether a combined loadout search scores what the combined estimate does; as the real record,
    * the activated choice repeats the -1 the ability always gives.
    */
-  const defence = (activated: Record<string, unknown>, choice: number) => {
-    const wounded = { role: 'defender', attacks: ['ranged', 'melee'], rolls: { woundModifier: -1 } }
+  const defence = (activated: Record<string, unknown>, choice: number, attacks = ['ranged', 'melee']) => {
+    const wounded = { role: 'defender', attacks, rolls: { woundModifier: -1 } }
     const facts = textFactsOfVsData({
       combat: {
         readings: [
           {
             choices: [
               { conditions: [], effects: [wounded] },
-              { conditions: [activated], effects: [wounded, { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 3 }] },
+              { conditions: [activated], effects: [wounded, { role: 'defender', attacks, invulnerable: 3 }] },
             ],
             default: 0,
           },
@@ -201,7 +201,7 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
     }
   }
 
-  it('holds in the fight once switched on, in shooting once picked there, and in both without lasting a phase', () => {
+  it('holds in the fight once switched on, in shooting once picked there, in the one phase it reaches, and in both without lasting a phase', () => {
     const both = [
       [3, -1],
       [3, -1],
@@ -210,10 +210,15 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
       [null, -1],
       [null, -1],
     ]
+    const shot = [
+      [3, -1],
+      [null, 0],
+    ]
     expect({
       fight: defence({ kind: 'activated', lasts: 'phase' }, 2),
       shooting: defence({ kind: 'activated', lasts: 'phase' }, 3),
       everyPhase: defence({ kind: 'activated' }, 2),
+      shootingOnly: defence({ kind: 'activated', lasts: 'phase' }, 2, ['ranged']),
     }).toEqual({
       fight: {
         alone: both,
@@ -246,6 +251,7 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
         searched: true,
       },
       everyPhase: { alone: both, combined: both, turns: [both, both], searched: true },
+      shootingOnly: { alone: shot, combined: shot, turns: [shot, shot], searched: true },
     })
   })
 })
