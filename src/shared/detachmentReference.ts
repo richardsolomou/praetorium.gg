@@ -1,4 +1,5 @@
-import { rulesReferencedIn } from './catalogueRules'
+import { rulesNamed } from './catalogueRules'
+import { referencesIn } from './textFacts'
 import { routeSlug } from '../core/slug'
 import { describedEnhancements, detachmentCatalogueDetail, mergeDetachmentRules, sameRuleName } from './catalogueDescriptions'
 import { vsDetachmentRules } from './catalogue'
@@ -102,11 +103,17 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     enhancements,
     upgrades,
     stratagems,
-    keywordRules: rulesReferencedIn(loaded, [
-      ...listed.rules.map((rule) => rule.description),
-      ...enhancements.map((enhancement) => enhancement.description),
-      ...upgrades.map((upgrade) => upgrade.description),
-      ...stratagems.map((stratagem) => stratagem.description),
+    // A Stratagem names the rules its VS Data record references; the cards' words name the rest.
+    keywordRules: rulesNamed(loaded, [
+      ...referencesIn(
+        [
+          ...listed.rules.map((rule) => rule.description),
+          ...enhancements.map((enhancement) => enhancement.description),
+          ...upgrades.map((upgrade) => upgrade.description),
+        ],
+        loaded.index.textFacts,
+      ),
+      ...stratagems.flatMap((stratagem) => vsRecordFactsOf(loaded, `ability:${stratagem.id}`)?.references ?? []),
     ]),
     attribution: detail ? [attribution ?? DATACARDS_ATTRIBUTION, sourceAttribution].filter(Boolean).join('. ') : sourceAttribution,
   }

@@ -13,6 +13,9 @@ import { isVsOnlyEntry } from './vsDataPoints'
  */
 const NATIVE = new Map(Object.entries(native as Record<string, string[]>).map(([version, units]) => [version, new Set(units)]))
 
+/** Whether this release of the app builds lists of a rules version by its VS Data, as it does every one it offers. */
+export const buildsRulesVersion = (rulesVersion: string) => NATIVE.has(rulesVersion)
+
 /**
  * Whether the builder adds a VS Data unit as a VS pick in the rules version whose VS Data `loaded` reads, whether the list
  * names that version by its bare or its qualified ID.

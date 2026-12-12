@@ -34,7 +34,7 @@ export function relationshipFor(
   const entry = resolved ? loaded.index.definitions.get(resolved) : undefined
   const relatedName = entry ? nameOf(entry, loaded.index.definitions) : name
   const namedKind = nonMatchedPlayKind(relatedName)
-  const nonMatchedPlay = resolved ? nonMatchedPlayKindIn(loaded, catalogueId, resolved, relatedName) : namedKind
+  const nonMatchedPlay = resolved ? nonMatchedPlayKindIn(loaded, catalogueId, resolved) : namedKind
   return {
     ...(kind ? { kind } : {}),
     ...(nonMatchedPlay !== namedKind ? { nonMatchedPlay } : {}),

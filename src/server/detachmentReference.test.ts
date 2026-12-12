@@ -659,3 +659,52 @@ it("lists a Detachment's rows by its VS Data record: a rule no card prints, and 
     upgrades: [['Aegis', 10, 'host.shield.aegis']],
   })
 })
+
+it('links the rules a Stratagem’s VS Data record references', () => {
+  const book = bookOf({
+    sharedRules: [{ id: 'lethal-hits', name: 'Lethal Hits', description: 'Critical Hits wound automatically.' }],
+    sharedSelectionEntries: [
+      {
+        id: 'wrapper',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'shield', name: 'Shield Host', type: 'upgrade' }] },
+        ],
+      },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+    { books: {}, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  // The Stratagem holds no words: the rules it names are its record's.
+  const strike = { id: 'host.shield.strike', name: 'Strike', cp: 1, type: 'Battle Tactic', phases: [], turn: null }
+  const card = {
+    id: 'shield-host',
+    name: 'Shield Host',
+    points: null,
+    dispositions: [],
+    rules: [],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [strike],
+  }
+  const rules = {
+    attribution: 'Community data',
+    factionKeys: new Map(),
+    detachmentReferences: new Map(),
+    detachmentDetails: new Map([['test-catalogue', new Map([['shield-host', card]])]]),
+    dispositions: new Map(),
+  } as Partial<LoadedRules> as LoadedRules
+  const reference = detachmentReference(
+    { ...book, vsRoster: { ...vsRoster, facts: { 'ability:host.shield.strike': { references: ['Lethal Hits'] } } } },
+    rules,
+    'cat',
+    'shield-host',
+  )
+
+  expect(reference?.keywordRules.map((rule) => rule.name)).toEqual(['Lethal Hits'])
+})

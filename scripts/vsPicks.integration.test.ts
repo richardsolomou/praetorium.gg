@@ -299,8 +299,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
 })
 
 /**
- * The current rules version offers no list a datasheet without a VS Data unit (`isOfferedToLists`), so one a catalogue
- * refresh adds or gives a new ID before `catalogue/legacy-ids/units.json` maps it would leave the picker unnoticed.
+ * The current rules version offers no list a datasheet without a VS Data unit (`isOfferedDatasheetIn`, `isOfferedToLists`),
+ * so one a catalogue refresh adds or gives a new ID before `catalogue/legacy-ids/units.json` maps it would leave the picker
+ * unnoticed. What the catalogue offers is read from the same snapshot without its VS Data, as a rules version without it is.
  */
 describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the datasheets the current rules version offers a list', () => {
   let loaded: LoadedCatalogue
@@ -310,10 +311,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the datash
   })
 
   it('hold every datasheet the catalogue offers, unless its VS Data unit is left out on purpose', () => {
+    expect(loaded.vs).toBeDefined()
+    const { vs: _vs, ...catalogueOnly } = loaded
     const dropped = loaded.factions.flatMap((book) =>
       [...datasheetsOf(loaded.index, book.id)].flatMap((entryId) => {
         const entry = loaded.index.definitions.get(entryId)
-        if (!entry || !isOfferedDatasheetIn(loaded, book.id, entryId, entry, true) || isOfferedToLists(loaded, book.id, entryId)) return []
+        if (!entry || !isOfferedDatasheetIn(catalogueOnly, book.id, entryId, entry, true)) return []
+        if (isOfferedDatasheetIn(loaded, book.id, entryId, entry, true) && isOfferedToLists(loaded, book.id, entryId)) return []
         return isVsUnoffered(loaded, loaded.vs?.saved.unit(book.id, entryId))
           ? []
           : [`${book.name}: ${nameOf(entry, loaded.index.definitions)}`]

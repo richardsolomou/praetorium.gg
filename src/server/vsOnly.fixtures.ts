@@ -223,7 +223,6 @@ export function vsOnlyCatalogue(loaded: VsLoaded = vsOnlyLoaded()): LoadedCatalo
     factions: new Map(),
     detachmentRules: new Map(),
     enhancements: new Map(),
-    stratagemTexts: new Map(),
     armyRules: new Map(),
     constructionDetachments: new Map(),
   }
