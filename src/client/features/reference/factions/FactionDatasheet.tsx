@@ -178,9 +178,9 @@ export function Abilities({
     const found = abilities.filter((ability) => ability.kind === kind)
     if (!found.length) return null
     const cards = (
-      <div className="grid border-t border-edge md:grid-cols-2 md:gap-x-6">
+      <div className="phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6">
         {found.map((ability) => (
-          <article id={`ability-${ability.id}`} key={ability.id} className="border-b border-edge py-3">
+          <article id={`ability-${ability.id}`} key={ability.id} className="border-b border-edge bleed-px-0 py-3">
             <h3 className="text-sm">{ability.source ?? ability.name}</h3>
             {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
             {ability.description ? (
@@ -312,7 +312,7 @@ function TopFourLists({
           </>
         ) : null}
       </dl>
-      <ul className="mt-3 border-t border-edge">
+      <ul className="mt-3 phone-bleed border-t border-edge">
         {lists.slice(0, SHOWN_LISTS).map((list) => (
           <li key={list.id}>
             {/* Opening a list imports it on the server, so passing a pointer or a finger over links must not ask for each. */}
@@ -320,7 +320,7 @@ function TopFourLists({
               to="/rosters/winning/$listId"
               params={{ listId: list.id }}
               preload={false}
-              className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-edge px-2 py-2.5 text-sm transition-colors hover:bg-raised"
+              className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-edge bleed-px-2 py-2.5 text-sm transition-colors hover:bg-raised"
             >
               <span className="chip shrink-0">{placingLabel(list.placing)}</span>
               <span className="min-w-0 flex-1 truncate font-semibold">{list.event.name}</span>
@@ -351,9 +351,9 @@ function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogue
   return (
     <section>
       <SectionHeading title="Unit configuration" />
-      <div className="overflow-hidden border-y border-edge">
+      <div className="phone-bleed overflow-hidden border-y border-edge">
         <div className="grid md:grid-cols-2 md:divide-x md:divide-edge">
-          <div className="space-y-2 p-3">
+          <div className="space-y-2 bleed-px-3 py-3">
             <h3 className="eyebrow">Composition</h3>
             {unit === undefined ? <RuleSummarySkeleton className="mt-0" /> : null}
             {composition.map((line) => (
@@ -363,7 +363,7 @@ function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogue
             ))}
             {sheet.baseSize ? <p className="text-sm whitespace-pre-line text-dim">Base size: {sheet.baseSize}</p> : null}
           </div>
-          <div id="points" className="border-t border-edge p-3 md:border-t-0">
+          <div id="points" className="border-t border-edge bleed-px-3 py-3 md:border-t-0">
             <h3 className="eyebrow mb-2">Points</h3>
             <div className="divide-y divide-edge">
               {sheet.costs
@@ -383,7 +383,7 @@ function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogue
           </div>
         </div>
         {loadout.length ? (
-          <div id="loadout" className="border-t border-edge p-3">
+          <div id="loadout" className="border-t border-edge bleed-px-3 py-3">
             <h3 className="eyebrow mb-2">Loadout</h3>
             {loadout.map((line) => (
               <p key={textOf(line)} className="text-sm text-dim">
@@ -393,7 +393,7 @@ function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogue
           </div>
         ) : null}
         {options.length ? (
-          <div id="wargear" className="border-t border-edge p-3">
+          <div id="wargear" className="border-t border-edge bleed-px-3 py-3">
             <h3 className="eyebrow mb-2">Wargear options</h3>
             <ul className="list-disc space-y-1.5 pl-5 text-sm text-dim">
               {options.map((option) => (
@@ -417,8 +417,10 @@ function PrintTheBases({ sheet }: { sheet: Datasheet }) {
   const size = (footprint: string) => `${footprint.replace('x', '×')}mm`
   const several = footprints.length > 1
   return (
+    // On a phone both run to the screen's edges, so the card sits on the configuration's bottom rule rather than drawing
+    // a second one just under it.
     <HobbyKitCard
-      className="mt-3"
+      className="mt-3 phone-bleed bleed-px-0 max-sm:mt-0 max-sm:border-t-0"
       title={several ? 'Need bases for this unit?' : `Need a ${size(first)} base?`}
       description="A free, open-source companion to Praetorium for your 3D printer."
       links={footprints.map((footprint) => ({ label: several ? size(footprint) : 'Open in HobbyKit', to: `/#base=${footprint}` }))}
@@ -434,11 +436,11 @@ function PointsChanges({ faction, slug }: { faction: { slug: string; displayName
   return (
     <section id="points-changes">
       <SectionHeading title="Points changes" />
-      <ul className="border-t border-edge">
+      <ul className="phone-bleed border-t border-edge">
         {changes.map(({ recordedAt, change }) => (
           <li
             key={`${recordedAt}${JSON.stringify(change)}`}
-            className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-edge px-2 py-2.5 text-sm"
+            className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-edge bleed-px-2 py-2.5 text-sm"
           >
             <span className="readout font-semibold">{date(recordedAt)}</span>
             <span className="readout text-xs text-bone">{changeDetail(change)}</span>
@@ -642,7 +644,7 @@ export function TransportReference({
     <section>
       {anchors}
       <SectionHeading title="Transport" />
-      <div className="space-y-1 border-y border-edge py-3">{capacity}</div>
+      <div className="phone-bleed space-y-1 border-y border-edge bleed-px-0 py-3">{capacity}</div>
     </section>
   )
 }

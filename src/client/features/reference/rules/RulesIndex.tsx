@@ -81,14 +81,14 @@ function FoundRules({ matches }: { matches: Found[] }) {
     )
   }
   return (
-    <div className="divide-y divide-edge border-y border-edge">
+    <div className="phone-bleed divide-y divide-edge border-y border-edge">
       {matches.map((found) => (
         <Link
           key={found.key}
           to="/rules/$documentId/$sectionId"
           params={{ documentId: found.document.slug, sectionId: found.section.slug }}
           hash={found.anchor}
-          className="flex min-h-11 items-center gap-3 px-2 py-2 hover:bg-raised"
+          className="flex min-h-11 items-center gap-3 bleed-px-2 py-2 hover:bg-raised"
         >
           {found.code ? <span className="readout w-16 shrink-0 text-xs text-faint">{found.code}</span> : null}
           <span className="min-w-0 flex-1 truncate text-sm text-bone">{found.title}</span>
@@ -112,13 +112,13 @@ function DocumentShelf({ document }: { document: RuleDocumentSummary }) {
         </Link>
         <span className="readout font-sans text-sm font-semibold text-faint">{rules}</span>
       </h2>
-      <div className="grid border-t border-edge sm:grid-cols-2 sm:gap-x-6 lg:grid-cols-3">
+      <div className="phone-bleed grid border-t border-edge sm:grid-cols-2 sm:gap-x-6 lg:grid-cols-3">
         {document.sections.map((section) => (
           <Link
             key={section.id}
             to="/rules/$documentId/$sectionId"
             params={{ documentId: document.slug, sectionId: section.slug }}
-            className="flex min-h-11 items-center gap-2 border-b border-edge px-2 py-2 transition-colors hover:bg-raised"
+            className="flex min-h-11 items-center gap-2 border-b border-edge bleed-px-2 py-2 transition-colors hover:bg-raised"
           >
             <span className="min-w-0 flex-1 truncate text-sm text-bone">{section.title}</span>
             <span className="readout text-xs text-faint">{section.entries.length}</span>
