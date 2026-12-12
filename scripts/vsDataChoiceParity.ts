@@ -596,6 +596,22 @@ const RULED: {
     delta: /^only VS Data has ability (Destabilising Quakes|Geomantic Hunters)$/,
     why: 'the app lists Destabilising Quakes and Geomantic Hunters as datasheet abilities, as VS Data does, where BSData nests them under the Tremor shells and Breacher ordnance wargear',
   },
+  // Xenos and Chaos rulings (O1-b): MFM 1.7 readings the O1 triage settled against the December 2026 errata and the app,
+  // each scoped to its unit and the exact difference its review read.
+  {
+    check: 'enhancements',
+    ...reviewed({
+      'leagues-of-votann.arkanyst-evaluator': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.einhyr-champion': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.grimnyr': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.kahl': ['Hearthfyre Arsenal: only VS Data gravitonvault'],
+      'leagues-of-votann.memnyr-strategist': ['Hearthfyre Arsenal: only BSData farstrydernode only VS Data farstrydrnode, gravitonvault'],
+      'leagues-of-votann.brokhyr-iron-master': [
+        'Hearthfyre Arsenal: only BSData farstrydernode only VS Data farstrydrnode, mantleofelders',
+      ],
+    }),
+    why: 'the Leagues of Votann errata for MFM 1.7 lets any LEAGUES OF VOTANN model take Graviton Vault and an IRON-MASTER or MEMNYR STRATEGIST take Mantle of Elders, as VS Data offers them, and the app spells the Fârstrydr Node so',
+  },
   {
     check: 'datasheet',
     units: new Set(['deathwatch.deathwatch-veterans']),
