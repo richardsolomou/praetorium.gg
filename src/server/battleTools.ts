@@ -709,7 +709,7 @@ export function registerBattleTools(server: AgentTools, userId: string | null) {
     'get_my_battle',
     {
       title: 'Read one of my battles',
-      description: `Returns the signed-in player's seated view of a battle (battle) and what it expects next (next). ${BATTLE_HELP} Each alert on the player's own roster carries its ruleSummary, naming its VS Data record, or null where VS Data has none. Requires mcp:read.`,
+      description: `Returns the signed-in player's seated view of a battle (battle) and what it expects next (next). ${BATTLE_HELP} Each alert on the player's own roster carries its ruleSummary, naming its VS Data record where Praetorium can tell which one it is, or null where VS Data has none. Requires mcp:read.`,
       inputSchema: tokenSchema.shape,
       annotations: READ_ONLY_TOOL,
     },
@@ -728,7 +728,7 @@ export function registerBattleTools(server: AgentTools, userId: string | null) {
     {
       title: 'Record a battle action',
       description:
-        "Appends one command to a battle's log, only when expectedSeq equals the battle's current seq from get_my_battle. The answer's result.outcome is appended, stale (someone recorded first: read the battle again) or refused with the reason. Any seated player may record for any seat with playerId, as at a shared table. Each command kind says when it is used; follow get_my_battle's next for the order. Requires mcp:write.",
+        "Appends one command to a battle's log, only when expectedSeq equals the battle's current seq from get_my_battle. The answer's result.outcome is appended, stale (someone recorded first: read the battle again) or refused with the reason. Any seated player may record for any seat with playerId, as at a shared table. Each command kind says when it is used; follow get_my_battle's next for the order. screen holds the battle after the command, with the same alert summaries as get_my_battle. Requires mcp:write.",
       inputSchema: { token: submitSchema.shape.token, expectedSeq: submitSchema.shape.expectedSeq, command: agentCommandSchema },
       annotations: WRITE,
     },

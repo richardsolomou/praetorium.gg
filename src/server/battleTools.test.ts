@@ -26,17 +26,11 @@ const { submit, seatedBattle, createBattle, capture, rules, summaries } = vi.hoi
 vi.mock('./publishedTextFiles', () => ({
   publishedTextLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [] }),
 }))
-// Alerts read their summaries as the server does, from the VS Data summaries `app` serves; a stubbed submit answer
-// carries no screen, so it passes through.
-vi.mock('./servedVsData', async (importActual) => {
-  const actual = await importActual<typeof import('./servedVsData')>()
-  return {
-    ...actual,
-    answerRuleSummary: async () => () => null,
-    withReminderSummaries: <T extends Parameters<typeof actual.withReminderSummaries>[0]>(screen: T) =>
-      screen ? actual.withReminderSummaries(screen) : screen,
-  }
-})
+// Alerts read their summaries as the server does, from the VS Data summaries `app` serves.
+vi.mock('./servedVsData', async (importActual) => ({
+  ...(await importActual<typeof import('./servedVsData')>()),
+  answerRuleSummary: async () => () => null,
+}))
 vi.mock('./app', () => ({
   app: () => ({
     service: { submit, seatedBattle, createBattle },
@@ -106,6 +100,13 @@ function seated(viewer: string, entries: [string, Command][], missions: { side: 
   })
 }
 
+/** A battle screen as the service returns it with every answer, here of a battle just begun. */
+const begunScreen = () => ({
+  kind: 'battle',
+  view: battleView({ token: 'battle-1' }, NAMES, reduceBattle(PLAYERS, log(...started())), ALICE),
+  missions: [],
+})
+
 const battleAction = (command: object) => call('player-1', 'submit_battle_action', { token: 'battle-1', expectedSeq: 4, command })
 
 it('shows only the secondaries due for the previous player turn', async () => {
@@ -159,7 +160,7 @@ it('submits New Orders against the player’s real deck at the requested sequenc
     ],
     [ALICE, { kind: 'draw-secondary', secondary: held }],
   ])
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await call(ALICE, 'submit_battle_action', {
     token: 'battle-1',
     expectedSeq: 4,
@@ -177,7 +178,7 @@ it('submits New Orders against the player’s real deck at the requested sequenc
 })
 
 it('submits a battle command with the current sequence and account identity', async () => {
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'set-painted', painted: true })
   expect(submit).toHaveBeenLastCalledWith('battle-1', 'player-1', 4, { kind: 'set-painted', painted: true }, null, undefined, true)
 })
@@ -260,19 +261,24 @@ it('counts a battle an agent creates as a direct creation of that battle', async
 })
 
 it('reports a battle command an agent records against its battle', async () => {
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended', seq: 5 }, battleId: 'battle-id' })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended', seq: 5 }, battleId: 'battle-id' })
   await battleAction({ kind: 'set-painted', painted: true })
   expect(capture.mock.calls.map(([, event, { battle_id }]) => [event, battle_id])).toEqual([['battle_command_submitted', 'battle-id']])
 })
 
 it('keeps the internal battle id out of an agent’s battle action answer', async () => {
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended', seq: 5 }, battleId: 'battle-id' })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended', seq: 5 }, battleId: 'battle-id' })
   const response = await battleAction({ kind: 'set-painted', painted: true })
   expect(response.result.structuredContent).not.toHaveProperty('battleId')
 })
 
 it('reports a battle an agent’s command finished, with its battle and why', async () => {
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended', seq: 5 }, battleId: 'battle-id', finished: 'completed' })
+  submit.mockResolvedValueOnce({
+    screen: begunScreen(),
+    result: { outcome: 'appended', seq: 5 },
+    battleId: 'battle-id',
+    finished: 'completed',
+  })
   await battleAction({ kind: 'advance' })
   expect(capture).toHaveBeenLastCalledWith('player-1', 'battle_finished', {
     battle_id: 'battle-id',
@@ -296,7 +302,7 @@ it('changes only the battle settings an agent names', async () => {
       },
     ],
   ])
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'configure-battle', missionPackId: 'pariah-nexus' })
   expect(submit.mock.lastCall?.[3]).toMatchObject({ limit: 2000, missionPackId: 'pariah-nexus' })
 })
@@ -315,7 +321,7 @@ it('drops a twist when an agent changes the mission pack, as the setup page does
       },
     ],
   ])
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'configure-battle', missionPackId: 'pariah-nexus' })
   expect(submit.mock.lastCall?.[3]).toMatchObject({ missionPackId: 'pariah-nexus', twistId: null })
 })
@@ -335,7 +341,7 @@ it('clears the pack and layout when an agent switches a battle to manual trackin
     ],
     [ALICE, { kind: 'set-battlefield', patternId: 'pattern-1', terrainLayoutId: 'layout-1' }],
   ])
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'configure-battle', manual: true })
   expect(submit.mock.lastCall?.[3]).toMatchObject({ manual: true, missionPackId: null, terrainLayoutId: null, twistId: null })
 })
@@ -351,7 +357,7 @@ it('prepares a side’s mission cards from its matchup and the whole secondary d
     ],
     [{ side: 0, mission: { id: 'take-and-hold' } }],
   )
-  submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
+  submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'set-secondaries', mode: 'tactical', playerId: ALICE })
   expect(submit.mock.lastCall?.[3]).toEqual({
     kind: 'set-prep',
