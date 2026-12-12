@@ -56,7 +56,7 @@ import { catalogueDetachmentRules } from './catalogueDescriptions'
 import { definitionTokens, displayRuleName, isConditionalModifier, modifiedProfileField } from './catalogueDisplay'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
 import { deploymentAbilities, heldPerModel, onBearers, parseAbilityGrants, parsedAbilityGrants } from './catalogueAbilityGrants'
-import { deploymentRules } from './rosterDeployment'
+import { grantedDeployment, type GrantedAbility } from './rosterDeployment'
 import {
   abilityGrantsIn,
   bareValueOf,
@@ -78,7 +78,7 @@ import { vsRecordFactsOf } from './vsDataLegality'
 import { outsideArmyFaction } from './vsDataOffers'
 import { inBook } from './vsDataPoints'
 import { vsDataRecordOfBsdata } from './vsData'
-import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import type { CoreAbility, VsDataDefinitions } from '../core/vsDataConstruction'
 import {
   type BearerShare,
   borneByEveryModel,
@@ -304,6 +304,24 @@ const sheetCache = new WeakMap<LoadedCatalogue, Map<string, Datasheet | null>>()
 const walkRecord = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
   cachedIn(walkCache, loaded, `${catalogueId}:${entryId}`, () => walk(loaded, catalogueId, entryId))
 
+type ContextualAbilityContext = Pick<
+  DatasheetContext,
+  | 'selections'
+  | 'unitSelectionIndex'
+  | 'companions'
+  | 'host'
+  | 'leads'
+  | 'attachedUnits'
+  | 'keywordIds'
+  | 'rosterKeywordIds'
+  | 'listCatalogueId'
+  | 'unitKeywords'
+  | 'vsAtSelection'
+  | 'vsRoster'
+  | 'vsUnit'
+  | 'vsDefinitions'
+>
+
 /**
  * The names of the abilities a unit holds in its list: its datasheet's own, linked rules and ability profiles alike,
  * unless `ownRules` is false, which keeps only the rules it links because of the list, and those its other selections'
@@ -313,30 +331,29 @@ export function contextualAbilityNamesIn(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
-  context: Pick<
-    DatasheetContext,
-    | 'selections'
-    | 'unitSelectionIndex'
-    | 'companions'
-    | 'host'
-    | 'leads'
-    | 'attachedUnits'
-    | 'keywordIds'
-    | 'rosterKeywordIds'
-    | 'listCatalogueId'
-    | 'unitKeywords'
-    | 'vsAtSelection'
-    | 'vsRoster'
-    | 'vsUnit'
-    | 'vsDefinitions'
-  >,
-  { ownRules = true } = {},
+  context: ContextualAbilityContext,
+  options: { ownRules?: boolean } = {},
 ): string[] {
+  return [...new Set(contextualAbilitiesIn(loaded, catalogueId, entryId, context, options).map(({ name }) => name))]
+}
+
+/**
+ * The abilities a unit holds in its list (`contextualAbilityNamesIn`), each granted one with the core ability VS Data
+ * types for it, as a leader's Deep Strike, so deployment reads its value rather than its name.
+ */
+export function contextualAbilitiesIn(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  context: ContextualAbilityContext,
+  { ownRules = true }: { ownRules?: boolean } = {},
+): GrantedAbility[] {
   // Each pick holds its Detachment's grants by the keywords the list fields it with where the caller gives them, as
   // pricing does: those its Detachments give it included, and a VS pick's as VS Data fields its models.
-  const detachmentGrants = () => detachmentGrantNamesIn(loaded, catalogueId, context, context.unitKeywords)
+  const detachmentGrants = () => detachmentDeploymentGrantsIn(loaded, catalogueId, context, context.unitKeywords)
+  const distinct = (abilities: readonly GrantedAbility[]) => uniqueBy(abilities, (ability) => JSON.stringify([ability.name, ability.core]))
   const root = loaded.index.definitions.get(entryId)
-  if (!root) return [...new Set(detachmentGrants())]
+  if (!root) return distinct(detachmentGrants())
   const selected =
     context.unitSelectionIndex === undefined
       ? defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId })
@@ -349,31 +366,31 @@ export function contextualAbilityNamesIn(
   // Without its own rules, a datasheet still holds a rule it links only in this list, as a Detachment switches one on.
   const bare = ownRules ? [] : linkedIn(selected ? [selected] : [])
   const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
-  return [
-    ...new Set([
-      ...[
-        ...(ownRules ? linked : linked.filter((name) => !bare.includes(name))),
-        ...definitions
-          .filter((definition) => ownRules || !intrinsic.some((own) => own.id === definition.id))
-          .flatMap((definition) =>
-            definitionAndTarget(definition, loaded.index).flatMap((source) =>
-              abilityProfileNames(source, loaded.index, root.absentAbilities),
-            ),
+  return distinct([
+    ...[
+      ...(ownRules ? linked : linked.filter((name) => !bare.includes(name))),
+      ...definitions
+        .filter((definition) => ownRules || !intrinsic.some((own) => own.id === definition.id))
+        .flatMap((definition) =>
+          definitionAndTarget(definition, loaded.index).flatMap((source) =>
+            abilityProfileNames(source, loaded.index, root.absentAbilities),
           ),
-      ].filter((name) => !removed.has(abilityKey(name))),
-      ...grantedAbilitiesInAttachedUnit(
-        context.selections,
-        context.unitSelectionIndex,
-        context.companions ?? [],
-        loaded.index,
-        catalogueId,
-        context.keywordIds,
-        context.rosterKeywordIds,
-      ).map((ability) => ability.name),
-      // A Detachment's grant counts only where it holds outright: one under a condition is no deployment ability yet.
-      ...detachmentGrants().filter((name) => !removed.has(abilityKey(name))),
-    ]),
-  ]
+        ),
+    ]
+      .filter((name) => !removed.has(abilityKey(name)))
+      .map((name) => ({ name })),
+    ...grantedAbilitiesInAttachedUnit(
+      context.selections,
+      context.unitSelectionIndex,
+      context.companions ?? [],
+      loaded.index,
+      catalogueId,
+      context.keywordIds,
+      context.rosterKeywordIds,
+    ),
+    // A Detachment's grant counts only where it holds outright: one under a condition is no deployment ability yet.
+    ...detachmentGrants().filter(({ name }) => !removed.has(abilityKey(name))),
+  ])
 }
 
 /**
@@ -381,9 +398,11 @@ export function contextualAbilityNamesIn(
  * Infiltrators, which its catalogue tree names only by the Enhancement's name. Only a grant it gives outright counts
  * (`grantedOutright`).
  */
-export function vsEnhancementGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): string[] {
+export function vsEnhancementGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): GrantedAbility[] {
   const grants = picked.enhancement ? vsRecordFactsOf(loaded, `ability:${picked.enhancement}`)?.abilityGrants?.grants : undefined
-  return (grants ?? []).flatMap((grant) => (grantedOutright(grant) ? [grant.written] : []))
+  return (grants ?? []).flatMap((grant) =>
+    grantedOutright(grant) ? [{ name: grant.written, ...(grant.core ? { core: grant.core } : {}) }] : [],
+  )
 }
 
 /**
@@ -412,6 +431,7 @@ export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit)
           source: names?.[ability] ?? ability,
           description: null,
           kind: 'core' as const,
+          ...(grant.core ? { core: grant.core } : {}),
           ...(partly ? { condition: onBearers(share) } : {}),
         },
       ]
@@ -1771,6 +1791,7 @@ function abilitiesFromDetachments(
       ids: Set<string>
       records: Set<string | undefined>
       stated: Set<string | undefined>
+      cores: Set<string | undefined>
     }
   >()
   for (const rule of granting) {
@@ -1806,15 +1827,17 @@ function abilitiesFromDetachments(
         ids: new Set(),
         records: new Set(),
         stated: new Set(),
+        cores: new Set(),
       }
       granted.sources.add(rule.name)
       granted.ids.add(rule.id)
       granted.records.add(grant.record)
       granted.stated.add(grant.statedIn)
+      granted.cores.add(grant.core && JSON.stringify(grant.core))
       found.set(key, granted)
     }
   }
-  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids, records, stated: statedIn }) => {
+  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids, records, stated: statedIn, cores }) => {
     const rules = [...sources].toSorted()
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it.
     const stated = [condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
@@ -1828,12 +1851,14 @@ function abilitiesFromDetachments(
     // Where the ability has no record of its own, the rule whose summary states it, as Master of Wolves states Encircling
     // Jaws: for the chip's text alone, as that record's other facts are the granting rule's.
     const statedBy = !record && statedIn.size === 1 ? [...statedIn][0] : undefined
+    const core = stated ? undefined : typedCore(cores)
     return {
       id: ['granted', ...[...ids].toSorted().map(vsAbilityId), abilityKey(name), scope].join(':'),
       name: stated && !name.endsWith('*') ? `${name}*` : name,
       source: rules.join(', '),
       description: null,
       kind: 'core' as const,
+      ...(core ? { core } : {}),
       ...(record ? { grantRecord: record } : {}),
       ...(statedBy ? { grantStatedIn: statedBy } : {}),
       ...(record && vsFactionAbilities(loaded).has(record) ? { factionAbility: true as const } : {}),
@@ -1967,11 +1992,12 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
 }
 
 /**
- * The names of the abilities the list's Detachment rules give a unit outright, as deployment reads them: none that holds
- * only under its rule's condition, a models' grant only where every model the unit fields holds its keyword, and only an
- * ability deployment knows by its whole name, so Deep Strike Protocols is none of Deep Strike.
+ * The abilities the list's Detachment rules give a unit outright, as deployment reads them, each with the core ability
+ * VS Data types for it: none that holds only under its rule's condition, a models' grant only where every model the unit
+ * fields holds its keyword, and of the untyped, only an ability deployment knows by its whole name, so Deep Strike
+ * Protocols is none of Deep Strike.
  */
-function detachmentGrantNamesIn(
+function detachmentDeploymentGrantsIn(
   loaded: LoadedCatalogue,
   catalogueId: string,
   context: DetachmentGrantContext,
@@ -2007,18 +2033,11 @@ function detachmentGrantNamesIn(
   // keywords; a pick with neither VS Data's models nor a tree is read as holding none.
   const everyModel = (keyword: string) =>
     (picked ? modelKeywords().length > 0 : at !== undefined) && modelKeywords().every((held) => matchesKeywordSelector(keyword, held))
-  // Deployment reads an ability by part of its name (`deploymentRules`), so only a deployment ability's whole name, as
-  // Scouts 6", reaches it: Deep Strike Protocols, Infiltrator Protocols and Scouts of the Chapter are none.
-  const deploys = (name: string) => {
-    const { formationOptions, prebattleRules } = deploymentRules([name])
-    return formationOptions.length > 0 || prebattleRules.length > 0
-  }
-  return detachmentGrantsIn(loaded, catalogueId, context, keywords).flatMap((ability) =>
-    ability.condition ||
-    (ability.models && !everyModel(ability.models)) ||
-    (deploys(ability.name) && !deploymentAbilities(ability.name).length)
-      ? []
-      : [ability.name],
+  // Deployment reads an untyped ability by part of its name (`grantedDeployment`), so only a deployment ability's whole
+  // name, as Scouts 6", reaches it: Deep Strike Protocols, Infiltrator Protocols and Scouts of the Chapter are none.
+  const deploysByPart = (name: string) => grantedDeployment({ name }).length > 0 && !deploymentAbilities(name).length
+  return detachmentGrantsIn(loaded, catalogueId, context, keywords).flatMap((ability): GrantedAbility[] =>
+    ability.condition || (ability.models && !everyModel(ability.models)) || (!ability.core && deploysByPart(ability.name)) ? [] : [ability],
   )
 }
 
@@ -2081,6 +2100,7 @@ function grantedAbilitiesInAttachedUnit(
       sources: Set<string>
       ids: Set<string>
       texts: Set<string | undefined>
+      cores: Set<string | undefined>
     }
   >()
   const keywordsBySelection = companionIndexes.length
@@ -2145,10 +2165,12 @@ function grantedAbilitiesInAttachedUnit(
         sources: new Set(),
         ids: new Set(),
         texts: new Set(),
+        cores: new Set(),
       }
       granted.sources.add(rule.name)
       granted.ids.add(rule.id)
       granted.texts.add(grant.record ?? grant.statedIn)
+      granted.cores.add(grant.core && JSON.stringify(grant.core))
       found.set(key, granted)
     }
   }
@@ -2214,15 +2236,17 @@ function grantedAbilitiesInAttachedUnit(
   collect(companionIndexes, 'companion')
   const baseId = (ids: Set<string>) => `granted:${[...ids].toSorted().join(':')}`
   const sharing = countBy(found.values(), ({ ids }) => baseId(ids))
-  return [...found.values()].map(({ name, models, condition, conditional, option, bearers, sources, ids, texts }) => {
+  return [...found.values()].map(({ name, models, condition, conditional, option, bearers, sources, ids, texts, cores }) => {
     const rules = [...sources].toSorted()
     // The record VS Data links every grant of the chip to, the ability's own or the rule that states it, as Mortal Sorcery
     // (Aura) links Mortal Sorcery: for its text alone, as a Detachment's grant reads `statedIn`, so what a unit's or its
     // leader's rule grants gains no CP or combat fact beyond what it did.
     const text = texts.size === 1 ? [...texts][0] : undefined
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it. The name stays
-    // as granted, since the simulator reads a Feel No Pain by it, except for one only an option of its rule gives, which
-    // the simulator applies through that option's choice instead.
+    // as granted, and the chip holds its typed ability, since the simulator reads a Feel No Pain by them, except for one
+    // limited to some attacks or only an option of its rule gives, which the simulator applies through that rule's own
+    // effects or that option's choice instead.
+    const core = condition || option ? undefined : typedCore(cores)
     const stated = [bearers, condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
       .filter(Boolean)
       .join(' ')
@@ -2235,11 +2259,21 @@ function grantedAbilitiesInAttachedUnit(
       source: rules.join(', '),
       description: null,
       kind: 'core' as const,
+      ...(core ? { core } : {}),
       ...(text ? { grantStatedIn: text } : {}),
       ...(models ? { models } : {}),
       ...(stated ? { condition: stated } : {}),
     }
   })
+}
+
+/**
+ * The core ability a granted chip stands for, where every grant giving it types the same one (`core`), so what reads the
+ * chip reads its value from VS Data; undefined where any grant leaves it untyped, which leaves the chip to its name.
+ */
+function typedCore(cores: ReadonlySet<string | undefined>): CoreAbility | undefined {
+  const [only] = cores
+  return cores.size === 1 && only ? (JSON.parse(only) as CoreAbility) : undefined
 }
 
 function linkedAbilityNames(

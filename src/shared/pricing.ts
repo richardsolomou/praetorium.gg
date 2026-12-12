@@ -51,6 +51,7 @@ import {
   vsPickPrices,
 } from './vsDataBuild'
 import {
+  contextualAbilitiesIn,
   contextualAbilityNamesIn,
   datasheetConstructionFactsIn,
   datasheetIn,
@@ -93,7 +94,7 @@ import {
   type VsChargedPick,
 } from './unitPoints'
 import { isUpgrade, withoutUpgrade } from './mfm'
-import { deploymentRules } from './rosterDeployment'
+import { deploymentRules, grantedDeployment } from './rosterDeployment'
 import {
   type CheckedUnit,
   vsDataChecks,
@@ -1446,8 +1447,7 @@ function calculateRoster(
   const grantPicksFor = (keywords: readonly string[]): GrantPick[] =>
     uniqueBy(
       offeredPicks.flatMap(({ rule, grant }) => {
-        const { formationOptions, prebattleRules } = deploymentRules([grant.ability])
-        const ability = formationOptions[0] ?? prebattleRules[0]
+        const [ability] = grantedDeployment({ name: grant.ability, ...(grant.core ? { core: grant.core } : {}) })
         if (!ability || (grant.recipients.length && !grant.recipients.some((selector) => matchesKeywordSelector(selector, keywords))))
           return []
         return [{ rule, ability, ...pickBounds(grant) }]
@@ -1582,9 +1582,9 @@ function calculateRoster(
         own && {
           own,
           granted: [
-            ...contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }),
+            ...contextualAbilitiesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }),
             ...(unit.vs ? vsEnhancementGrantsOf(loaded, unit.vs.unit) : []),
-            ...(unit.vs ? vsWargearGrantsOf(loaded, unit.vs.unit).map(({ name }) => name) : []),
+            ...(unit.vs ? vsWargearGrantsOf(loaded, unit.vs.unit) : []),
           ],
           removed: removedAbilitiesIn(loaded, abilityContext),
         },

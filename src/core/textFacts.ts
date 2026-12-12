@@ -6,6 +6,7 @@ import type { ReminderSuggestion } from './reminders'
 import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
 import type { UnitGeneration } from './rosterGrades'
 import type { FixedAdvance } from './unitReach'
+import type { CoreAbility } from './vsDataConstruction'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
 
 /**
@@ -206,6 +207,8 @@ export type WrittenAbilityGrant =
       record?: string
       /** The VS Data record whose summary states the ability, where it has no record of its own: for its text alone. */
       statedIn?: string
+      /** The core ability granted, with its value, where VS Data types it, as Feel No Pain 4+'s roll. */
+      core?: CoreAbility
     }
   | {
       name: string
@@ -221,6 +224,7 @@ export type WrittenAbilityGrant =
       recipients?: string[]
       record?: string
       statedIn?: string
+      core?: CoreAbility
     }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
 
@@ -241,7 +245,15 @@ export const grantedOutright = (grant: WrittenAbilityGrant): grant is Extract<Wr
  * (any unit where it names none), within `withinInches` of the bearer where the rule says so; `limited` where the rule
  * limits the units further in a way only its text gives.
  */
-export type PickedGrant = { ability: string; recipients: string[]; count?: number; withinInches?: number; limited?: true }
+export type PickedGrant = {
+  ability: string
+  recipients: string[]
+  count?: number
+  withinInches?: number
+  limited?: true
+  /** The core ability given, where VS Data types it, as Deep Strike. */
+  core?: CoreAbility
+}
 
 /** Lookup by `textKey`; a server may read facts only when asked. */
 export type TextFactsByKey = Pick<ReadonlyMap<string, TextFacts>, 'get'>

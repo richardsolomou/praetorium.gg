@@ -1156,6 +1156,7 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),
     ...(grant.record ? { record: grant.record } : {}),
     ...(grant.statedIn ? { statedIn: grant.statedIn } : {}),
+    ...(grant.core ? { core: grant.core } : {}),
   }
   // Some models' grant holds while attached, or beside its counterpart, as a unit's does.
   const attachment = {
@@ -1324,10 +1325,12 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   }
   const picked: PickedGrant[] = [
     ...(grants?.abilities ?? []).map((grant) => ({ ...grant, given: grant.ability })),
-    ...(grants?.keywords ?? []).map((grant) => ({ ...grant, given: titleCaseAbility(grant.keyword) })),
-  ].flatMap(({ given, to, picked: pick, option, recipientKeywords }) =>
+    ...(grants?.keywords ?? []).map((grant) => ({ ...grant, given: titleCaseAbility(grant.keyword), core: undefined })),
+  ].flatMap(({ given, to, picked: pick, option, recipientKeywords, core }) =>
     // Units a rule picks again during the battle, or only under one of its options, are no pick the player makes as it begins.
-    pick && !pick.timing && !option && to === 'unit' ? [{ ability: given, recipients: recipientKeywords ?? [], ...pick }] : [],
+    pick && !pick.timing && !option && to === 'unit'
+      ? [{ ability: given, recipients: recipientKeywords ?? [], ...pick, ...(core ? { core } : {}) }]
+      : [],
   )
   const ownWeaponGrant = weaponGrantTo('own-unit')
   const ledWeaponGrant = weaponGrantTo('led-unit')
