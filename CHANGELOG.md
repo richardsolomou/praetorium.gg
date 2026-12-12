@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.28 (2026-12-12)
+
+### Patch Changes
+
+- d71fe15: [simulator] Changing a model count in the simulator's weapon editor keeps each weapon's odds in place while they update, so the rows no longer jump.
+
 ## 0.324.27 (2026-12-12)
 
 ### Patch Changes
