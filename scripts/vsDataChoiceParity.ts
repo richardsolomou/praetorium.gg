@@ -253,10 +253,18 @@ const reviewed = (details: Readonly<Record<string, readonly string[]>>) => ({
   detail: (detail: string, unit: string) => details[unit]?.includes(detail) ?? false,
 })
 
+/** The Acastus Knights, Imperial and Chaos, which the v1.7 errata make CHARACTERs. */
+const ACASTUS_KNIGHTS = [
+  'imperial-knights.acastus-knight-asterius',
+  'imperial-knights.acastus-knight-porphyrion',
+  'chaos-knights.chaos-acastus-knight-asterius',
+  'chaos-knights.chaos-acastus-knight-porphyrion',
+]
 /**
  * Differences settled against the rules version's app build, where VS Data's reading stands: a check, the datasheets by
  * name (any book's) or VS Data unit ID (one book's), and the detail each difference states. Add a row only for a ruling the VS Data gaps work recorded
- * (the K1 and K2 settlements of the VS Data gaps).
+ * (the K1 and K2 settlements of the VS Data gaps), or for an erratum of the rules version that VS Data reads and BSData
+ * doesn't yet, citing the erratum.
  */
 const RULED: {
   check: string
@@ -1019,6 +1027,21 @@ const RULED: {
       ],
     }),
     why: 'BSData shows the Crucible Arcane Shield, and the 4+ invulnerable save it gives, on the bearer with no condition, where its printed text gives it to the unit the bearer leads; VS Data keeps the bearer’s own invulnerable save',
+  },
+  // Imperium: the MFM 1.7 errata (Warhammer Community rules updates, v1.7 of 9 December 2026), which VS Data reads and
+  // BSData doesn't yet.
+  {
+    check: 'keywords',
+    units: new Set(ACASTUS_KNIGHTS),
+    // CHARACTER and nothing else, so any other keyword difference stays one.
+    detail: (detail) => onlyKeywordsAdded(detail, ['character']),
+    why: 'the v1.7 Imperial Knights and Chaos Knights errata add CHARACTER to the Acastus Knights Asterius and Porphyrion, with A Class of Their Own, so they take no Enhancement, which VS Data prints',
+  },
+  {
+    check: 'warlord',
+    units: new Set(ACASTUS_KNIGHTS),
+    detail: /^BSData withholds it, VS Data offers it$/,
+    why: 'a CHARACTER may be the Warlord, and the v1.7 errata make the Acastus Knights CHARACTERs',
   },
 ]
 /**
