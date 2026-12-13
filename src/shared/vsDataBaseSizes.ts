@@ -24,6 +24,20 @@ function plainText(size: Plain): string {
 const singleText = (size: VsDataSingleBase) =>
   typeof size === 'object' && 'alternatives' in size ? size.alternatives.map(plainText).join(', ') : plainText(size)
 
+/**
+ * The Base characteristic of one VS Data stat line, as a datasheet's Unit profile prints it for its models: the size a
+ * base gives those of `modelIds` it names, else the base the line's models take without other wargear. Null where VS
+ * Data types none.
+ */
+export function lineBaseText(size: VsDataBaseSize | null | undefined, modelIds: readonly string[] | undefined): string | null {
+  if (!size) return null
+  if (typeof size === 'object' && 'byModel' in size) {
+    const part = size.byModel.find((each) => modelIds?.some((model) => each.models.includes(model))) ?? size.byModel[0]
+    return part ? lineBaseText(part.size, modelIds) : null
+  }
+  return singleText(typeof size === 'object' && 'withWargear' in size ? size.size : size)
+}
+
 /** Models or wargear as a line names them, each once, as several E-COGs are one. */
 const named = (names: readonly string[]) => [...new Set(names)].join(', ')
 
