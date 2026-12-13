@@ -1,0 +1,2354 @@
+{
+  "browser": "159.0.8154.6",
+  "name": "Wraithknight",
+  "listRows": 76,
+  "rounds": 3,
+  "samples": [
+    {
+      "round": 0,
+      "variant": "covered",
+      "total": 937.888,
+      "coverRelease": 939.762,
+      "coverStart": 2.139,
+      "firstPush": 4.38,
+      "destinationStart": 720.799,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": 1.319,
+          "beforeLoad": 0.022,
+          "router": 46.451,
+          "commit": 51.191,
+          "hold": 78.068,
+          "total": 177.029,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 32.122,
+            "layout": 9.151,
+            "paint": 15.197
+          },
+          "paintEvents": 2
+        },
+        {
+          "role": "faction",
+          "beforeRouter": 1.079,
+          "beforeLoad": 0.017,
+          "router": 9.522,
+          "commit": 63.094,
+          "hold": 103.245,
+          "total": 176.94,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 28.019,
+            "layout": 19.881,
+            "paint": 13.71
+          },
+          "paintEvents": 2
+        },
+        {
+          "role": "list",
+          "beforeRouter": 1.95,
+          "beforeLoad": 0.019,
+          "router": 9.014,
+          "commit": 149.231,
+          "hold": 202.255,
+          "total": 362.45,
+          "commitWork": {
+            "style": 41.126,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 14.303,
+            "layout": 24.345,
+            "paint": 21.242
+          },
+          "paintEvents": 1
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 1.611,
+          "beforeLoad": 0.015,
+          "router": 9.122,
+          "commit": 90.012,
+          "hold": 116.344,
+          "total": 217.089,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 20.431,
+            "layout": 26.139,
+            "paint": 17.781
+          },
+          "paintEvents": 1
+        }
+      ],
+      "nextWork": {
+        "style": 5.391,
+        "layout": 0,
+        "paint": 0.206
+      },
+      "paintEvents": 1,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 4454,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 3953,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 1724,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 2832,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 1712,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 1685,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 190.5,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 190.5,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 367.5,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 729.2999999523163,
+          "hadData": true
+        }
+      ],
+      "covers": [
+        {
+          "covered": true,
+          "at": 2.200000047683716
+        },
+        {
+          "covered": false,
+          "at": 939.7999999523163
+        }
+      ],
+      "loaders": [
+        {
+          "role": "index",
+          "preload": false,
+          "start": 48.40000009536743,
+          "end": 49.200000047683716
+        },
+        {
+          "role": "faction",
+          "preload": false,
+          "start": 190.29999995231628,
+          "end": 190.5
+        },
+        {
+          "role": "list",
+          "preload": false,
+          "start": 367.2999999523163,
+          "end": 368.2999999523163
+        },
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 729.2000000476837,
+          "end": 729.2999999523163
+        }
+      ],
+      "rowCount": 76,
+      "resources": [
+        {
+          "type": "script",
+          "start": 948.2000000476837,
+          "end": 951.1000001430511
+        },
+        {
+          "type": "script",
+          "start": 950.7000000476837,
+          "end": 953
+        },
+        {
+          "type": "script",
+          "start": 951.5,
+          "end": 953.2999999523163
+        }
+      ],
+      "firstPaint": 938.6000001430511
+    },
+    {
+      "round": 0,
+      "variant": "covered-aged",
+      "total": 1004.697,
+      "coverRelease": 1006.138,
+      "coverStart": 2.433,
+      "firstPush": 4.164,
+      "destinationStart": 772.49,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": 1.112,
+          "beforeLoad": 0.033,
+          "router": 41.158,
+          "commit": 55.751,
+          "hold": 81.548,
+          "total": 179.569,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 32.953,
+            "layout": 10.71,
+            "paint": 15.707
+          },
+          "paintEvents": 2
+        },
+        {
+          "role": "faction",
+          "beforeRouter": 1.294,
+          "beforeLoad": 0.029,
+          "router": 10.252,
+          "commit": 69.255,
+          "hold": 116.012,
+          "total": 196.813,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 27.095,
+            "layout": 20.384,
+            "paint": 14.246
+          },
+          "paintEvents": 2
+        },
+        {
+          "role": "list",
+          "beforeRouter": 1.758,
+          "beforeLoad": 0.254,
+          "router": 9.244,
+          "commit": 192.508,
+          "hold": 188.434,
+          "total": 391.944,
+          "commitWork": {
+            "style": 40.007,
+            "layout": 21.904,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 13.958,
+            "layout": 0.852,
+            "paint": 20.767
+          },
+          "paintEvents": 1
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 1.065,
+          "beforeLoad": 0.013,
+          "router": 9.728,
+          "commit": 93.484,
+          "hold": 127.93,
+          "total": 232.207,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 20.49,
+            "layout": 25.117,
+            "paint": 17.086
+          },
+          "paintEvents": 1
+        }
+      ],
+      "nextWork": {
+        "style": 5.453,
+        "layout": 0,
+        "paint": 0.027
+      },
+      "paintEvents": 1,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 31052,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 31052,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 31052,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 31052,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 31052,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 31052,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction-index",
+          "action": "fetch",
+          "at": 97.70000004768372,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 193.79999995231628,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 193.79999995231628,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 389.59999990463257,
+          "hadData": true
+        },
+        {
+          "key": "faction-datasheets",
+          "action": "fetch",
+          "at": 578.8999998569489,
+          "hadData": true
+        },
+        {
+          "key": "faction-index",
+          "action": "success",
+          "at": 658.2999999523163,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 781.2000000476837,
+          "hadData": true
+        },
+        {
+          "key": "reference-changes",
+          "action": "fetch",
+          "at": 867.7000000476837,
+          "hadData": true
+        },
+        {
+          "key": "datasheet-slug",
+          "action": "fetch",
+          "at": 869.2999999523163,
+          "hadData": true
+        },
+        {
+          "key": "faction-datasheets",
+          "action": "success",
+          "at": 1009.7999999523163,
+          "hadData": true
+        },
+        {
+          "key": "datasheet-slug",
+          "action": "success",
+          "at": 1014.2999999523163,
+          "hadData": true
+        },
+        {
+          "key": "reference-changes",
+          "action": "success",
+          "at": 1014.8999998569489,
+          "hadData": true
+        }
+      ],
+      "covers": [
+        {
+          "covered": true,
+          "at": 2.5
+        },
+        {
+          "covered": false,
+          "at": 1006.2000000476837
+        }
+      ],
+      "loaders": [
+        {
+          "role": "index",
+          "preload": false,
+          "start": 44.200000047683716,
+          "end": 45.09999990463257
+        },
+        {
+          "role": "faction",
+          "preload": false,
+          "start": 193.20000004768372,
+          "end": 193.89999985694885
+        },
+        {
+          "role": "list",
+          "preload": false,
+          "start": 389.39999985694885,
+          "end": 390.2000000476837
+        },
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 780.5999999046326,
+          "end": 781.2000000476837
+        }
+      ],
+      "rowCount": 76,
+      "resources": [
+        {
+          "type": "rpc",
+          "start": 103.79999995231628,
+          "end": 112.5
+        },
+        {
+          "type": "rpc",
+          "start": 604.5,
+          "end": 605.2999999523163
+        },
+        {
+          "type": "rpc",
+          "start": 959.2999999523163,
+          "end": 960.5
+        },
+        {
+          "type": "rpc",
+          "start": 960.5999999046326,
+          "end": 966.2999999523163
+        },
+        {
+          "type": "script",
+          "start": 1031.2999999523163,
+          "end": 1033.5999999046326
+        },
+        {
+          "type": "script",
+          "start": 1033.7999999523163,
+          "end": 1035.7000000476837
+        },
+        {
+          "type": "script",
+          "start": 1034.8999998569489,
+          "end": 1036.5
+        }
+      ],
+      "firstPaint": 1005.2999999523163
+    },
+    {
+      "round": 0,
+      "variant": "history-reuse",
+      "total": 230.529,
+      "coverRelease": null,
+      "coverStart": null,
+      "firstPush": null,
+      "destinationStart": 0.542,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "faction",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "list",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 5.226,
+          "beforeLoad": 0.022,
+          "router": 43.96,
+          "commit": 73.025,
+          "hold": 107.776,
+          "total": 229.987,
+          "commitWork": {
+            "style": 6.392,
+            "layout": 0.113,
+            "paint": 0.005
+          },
+          "holdWork": {
+            "style": 21.211,
+            "layout": 24.947,
+            "paint": 18.02
+          },
+          "paintEvents": 2
+        }
+      ],
+      "nextWork": {
+        "style": 27.387,
+        "layout": 0.091,
+        "paint": 38.707
+      },
+      "paintEvents": 2,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 4518,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 4022,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 1806,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 2906,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 1772,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 1751,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 46.799999952316284,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 46.799999952316284,
+          "hadData": true
+        }
+      ],
+      "covers": [],
+      "loaders": [
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 46.700000047683716,
+          "end": 47.59999990463257
+        }
+      ],
+      "rowCount": 0,
+      "resources": [
+        {
+          "type": "script",
+          "start": 269.7999999523163,
+          "end": 272
+        },
+        {
+          "type": "script",
+          "start": 271.7000000476837,
+          "end": 273.7999999523163
+        },
+        {
+          "type": "script",
+          "start": 272.5,
+          "end": 274
+        }
+      ],
+      "firstPaint": 230.89999985694885
+    },
+    {
+      "round": 0,
+      "variant": "history-light-detail",
+      "total": 142.13,
+      "coverRelease": null,
+      "coverStart": null,
+      "firstPush": null,
+      "destinationStart": 0.252,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "faction",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "list",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 6.99,
+          "beforeLoad": 0.026,
+          "router": 44.983,
+          "commit": 37.415,
+          "hold": 52.49,
+          "total": 141.878,
+          "commitWork": {
+            "style": 5.656,
+            "layout": 0.641,
+            "paint": 0.013
+          },
+          "holdWork": {
+            "style": 13.939,
+            "layout": 6.571,
+            "paint": 7.055
+          },
+          "paintEvents": 2
+        }
+      ],
+      "nextWork": {
+        "style": 41.491,
+        "layout": 20.048,
+        "paint": 34.264
+      },
+      "paintEvents": 2,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 4537,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 4008,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 1807,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 2907,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 1773,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 1752,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 49.700000047683716,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 49.700000047683716,
+          "hadData": true
+        }
+      ],
+      "covers": [],
+      "loaders": [
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 49.200000047683716,
+          "end": 50.40000009536743
+        }
+      ],
+      "rowCount": 0,
+      "resources": [
+        {
+          "type": "script",
+          "start": 166.5,
+          "end": 169.5
+        },
+        {
+          "type": "script",
+          "start": 168.70000004768372,
+          "end": 171
+        },
+        {
+          "type": "script",
+          "start": 169.70000004768372,
+          "end": 171.40000009536743
+        }
+      ],
+      "firstPaint": 142.40000009536743
+    },
+    {
+      "round": 1,
+      "variant": "covered-aged",
+      "total": 984.89,
+      "coverRelease": 986.146,
+      "coverStart": 2.018,
+      "firstPush": 3.172,
+      "destinationStart": 753.613,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": 1.962,
+          "beforeLoad": 0.043,
+          "router": 42.176,
+          "commit": 51.038,
+          "hold": 79.071,
+          "total": 174.247,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 32.161,
+            "layout": 9.34,
+            "paint": 14.778
+          },
+          "paintEvents": 2
+        },
+        {
+          "role": "faction",
+          "beforeRouter": 1.769,
+          "beforeLoad": 0.104,
+          "router": 9.234,
+          "commit": 61.696,
+          "hold": 110.647,
+          "total": 183.346,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 27.972,
+            "layout": 21.602,
+            "paint": 13.805
+          },
+          "paintEvents": 2
+        },
+        {
+          "role": "list",
+          "beforeRouter": 1.242,
+          "beforeLoad": 0.018,
+          "router": 9.122,
+          "commit": 167.743,
+          "hold": 214.741,
+          "total": 392.848,
+          "commitWork": {
+            "style": 40.007,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 8.669,
+            "layout": 22.67,
+            "paint": 21.14
+          },
+          "paintEvents": 1
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 1.313,
+          "beforeLoad": 0.015,
+          "router": 9.823,
+          "commit": 95.367,
+          "hold": 124.774,
+          "total": 231.277,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 20.651,
+            "layout": 25.023,
+            "paint": 18.431
+          },
+          "paintEvents": 1
+        }
+      ],
+      "nextWork": {
+        "style": 5.22,
+        "layout": 0,
+        "paint": 0.551
+      },
+      "paintEvents": 1,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 31052,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 31052,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 31052,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 31052,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 31051,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 31051,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction-index",
+          "action": "fetch",
+          "at": 94.20000004768372,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 187.29999995231628,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 187.29999995231628,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 369.10000014305115,
+          "hadData": true
+        },
+        {
+          "key": "faction-datasheets",
+          "action": "fetch",
+          "at": 533.9000000953674,
+          "hadData": true
+        },
+        {
+          "key": "faction-index",
+          "action": "success",
+          "at": 629,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 761.9000000953674,
+          "hadData": true
+        },
+        {
+          "key": "reference-changes",
+          "action": "fetch",
+          "at": 851.2000000476837,
+          "hadData": true
+        },
+        {
+          "key": "datasheet-slug",
+          "action": "fetch",
+          "at": 853.2999999523163,
+          "hadData": true
+        },
+        {
+          "key": "faction-datasheets",
+          "action": "success",
+          "at": 995.7000000476837,
+          "hadData": true
+        },
+        {
+          "key": "datasheet-slug",
+          "action": "success",
+          "at": 996.7999999523163,
+          "hadData": true
+        },
+        {
+          "key": "reference-changes",
+          "action": "success",
+          "at": 996.9000000953674,
+          "hadData": true
+        }
+      ],
+      "covers": [
+        {
+          "covered": true,
+          "at": 2.1000001430511475
+        },
+        {
+          "covered": false,
+          "at": 986.2000000476837
+        }
+      ],
+      "loaders": [
+        {
+          "role": "index",
+          "preload": false,
+          "start": 43.5,
+          "end": 44.40000009536743
+        },
+        {
+          "role": "faction",
+          "preload": false,
+          "start": 186.90000009536743,
+          "end": 187.29999995231628
+        },
+        {
+          "role": "list",
+          "preload": false,
+          "start": 369.10000014305115,
+          "end": 369.2000000476837
+        },
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 761.7999999523163,
+          "end": 762.6000001430511
+        }
+      ],
+      "rowCount": 76,
+      "resources": [
+        {
+          "type": "rpc",
+          "start": 100.20000004768372,
+          "end": 109
+        },
+        {
+          "type": "rpc",
+          "start": 559.4000000953674,
+          "end": 560.7999999523163
+        },
+        {
+          "type": "rpc",
+          "start": 942,
+          "end": 942.6000001430511
+        },
+        {
+          "type": "rpc",
+          "start": 943,
+          "end": 949.1000001430511
+        },
+        {
+          "type": "script",
+          "start": 1010,
+          "end": 1012.6000001430511
+        },
+        {
+          "type": "script",
+          "start": 1012.2999999523163,
+          "end": 1014.7999999523163
+        },
+        {
+          "type": "script",
+          "start": 1012.5,
+          "end": 1015.1000001430511
+        }
+      ],
+      "firstPaint": 985
+    },
+    {
+      "round": 1,
+      "variant": "history-reuse",
+      "total": 240.18,
+      "coverRelease": null,
+      "coverStart": null,
+      "firstPush": null,
+      "destinationStart": 0.445,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "faction",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "list",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 7.554,
+          "beforeLoad": 0.026,
+          "router": 45.545,
+          "commit": 77.109,
+          "hold": 109.527,
+          "total": 239.735,
+          "commitWork": {
+            "style": 6.699,
+            "layout": 0.538,
+            "paint": 0.19
+          },
+          "holdWork": {
+            "style": 21.398,
+            "layout": 25.71,
+            "paint": 17.587
+          },
+          "paintEvents": 2
+        }
+      ],
+      "nextWork": {
+        "style": 30.692,
+        "layout": 0.085,
+        "paint": 40.165
+      },
+      "paintEvents": 2,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 4531,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 4017,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 1808,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 2908,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 1774,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 1753,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 50.90000009536743,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 50.90000009536743,
+          "hadData": true
+        }
+      ],
+      "covers": [],
+      "loaders": [
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 50.200000047683716,
+          "end": 51
+        }
+      ],
+      "rowCount": 0,
+      "resources": [
+        {
+          "type": "script",
+          "start": 271.60000014305115,
+          "end": 273.90000009536743
+        },
+        {
+          "type": "script",
+          "start": 273.80000019073486,
+          "end": 275.7000000476837
+        },
+        {
+          "type": "script",
+          "start": 274.5,
+          "end": 276.10000014305115
+        }
+      ],
+      "firstPaint": 240.30000019073486
+    },
+    {
+      "round": 1,
+      "variant": "history-light-detail",
+      "total": 143.013,
+      "coverRelease": null,
+      "coverStart": null,
+      "firstPush": null,
+      "destinationStart": 0.51,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "faction",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "list",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 7.03,
+          "beforeLoad": 0.028,
+          "router": 44.959,
+          "commit": 38.482,
+          "hold": 52.032,
+          "total": 142.503,
+          "commitWork": {
+            "style": 5.775,
+            "layout": 0.122,
+            "paint": 0.012
+          },
+          "holdWork": {
+            "style": 13.905,
+            "layout": 6.335,
+            "paint": 6.553
+          },
+          "paintEvents": 2
+        }
+      ],
+      "nextWork": {
+        "style": 40.713,
+        "layout": 20.653,
+        "paint": 36.066
+      },
+      "paintEvents": 2,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 4475,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 3976,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 1758,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 2854,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 1720,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 1700,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 49.89999985694885,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 49.89999985694885,
+          "hadData": true
+        }
+      ],
+      "covers": [],
+      "loaders": [
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 49.69999980926514,
+          "end": 50.39999985694885
+        }
+      ],
+      "rowCount": 0,
+      "resources": [
+        {
+          "type": "script",
+          "start": 167.19999980926514,
+          "end": 169.39999985694885
+        },
+        {
+          "type": "script",
+          "start": 169.29999995231628,
+          "end": 171.19999980926514
+        },
+        {
+          "type": "script",
+          "start": 170,
+          "end": 171.5
+        }
+      ],
+      "firstPaint": 143.09999990463257
+    },
+    {
+      "round": 1,
+      "variant": "covered",
+      "total": 973.574,
+      "coverRelease": 975.273,
+      "coverStart": 2.008,
+      "firstPush": 3.739,
+      "destinationStart": 754.181,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": 1.688,
+          "beforeLoad": 0.037,
+          "router": 41.166,
+          "commit": 51.927,
+          "hold": 84.489,
+          "total": 179.27,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 34.458,
+            "layout": 9.972,
+            "paint": 19.462
+          },
+          "paintEvents": 6
+        },
+        {
+          "role": "faction",
+          "beforeRouter": 1.407,
+          "beforeLoad": 0.014,
+          "router": 10.051,
+          "commit": 69.11,
+          "hold": 109.555,
+          "total": 190.123,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 27.397,
+            "layout": 20.766,
+            "paint": 14.862
+          },
+          "paintEvents": 2
+        },
+        {
+          "role": "list",
+          "beforeRouter": 1.118,
+          "beforeLoad": 0.805,
+          "router": 9.991,
+          "commit": 171.493,
+          "hold": 198.447,
+          "total": 381.049,
+          "commitWork": {
+            "style": 40.209,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 13.659,
+            "layout": 22.761,
+            "paint": 21.253
+          },
+          "paintEvents": 1
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 1.166,
+          "beforeLoad": 0.431,
+          "router": 9.604,
+          "commit": 92.323,
+          "hold": 116.3,
+          "total": 219.393,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 20.172,
+            "layout": 25.695,
+            "paint": 17.855
+          },
+          "paintEvents": 1
+        }
+      ],
+      "nextWork": {
+        "style": 5.244,
+        "layout": 0,
+        "paint": 0.029
+      },
+      "paintEvents": 1,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 4511,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 4023,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 1807,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 2907,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 1773,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 1752,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 193,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 193,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 383.30000019073486,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 762.8000001907349,
+          "hadData": true
+        }
+      ],
+      "covers": [
+        {
+          "covered": true,
+          "at": 2.3000001907348633
+        },
+        {
+          "covered": false,
+          "at": 975.6000001430511
+        }
+      ],
+      "loaders": [
+        {
+          "role": "index",
+          "preload": false,
+          "start": 43.60000014305115,
+          "end": 44.200000047683716
+        },
+        {
+          "role": "faction",
+          "preload": false,
+          "start": 192.80000019073486,
+          "end": 193.10000014305115
+        },
+        {
+          "role": "list",
+          "preload": false,
+          "start": 382.7000000476837,
+          "end": 383.30000019073486
+        },
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 762.7000000476837,
+          "end": 762.9000000953674
+        }
+      ],
+      "rowCount": 76,
+      "resources": [
+        {
+          "type": "script",
+          "start": 991.1000001430511,
+          "end": 993.4000000953674
+        },
+        {
+          "type": "script",
+          "start": 992.9000000953674,
+          "end": 995.3000001907349
+        },
+        {
+          "type": "script",
+          "start": 993.9000000953674,
+          "end": 996.2000000476837
+        }
+      ],
+      "firstPaint": 973.9000000953674
+    },
+    {
+      "round": 2,
+      "variant": "history-reuse",
+      "total": 232.959,
+      "coverRelease": null,
+      "coverStart": null,
+      "firstPush": null,
+      "destinationStart": 0.932,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "faction",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "list",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 5.619,
+          "beforeLoad": 0.025,
+          "router": 44.423,
+          "commit": 74.549,
+          "hold": 107.436,
+          "total": 232.027,
+          "commitWork": {
+            "style": 6.389,
+            "layout": 0.796,
+            "paint": 0.005
+          },
+          "holdWork": {
+            "style": 21.136,
+            "layout": 25.249,
+            "paint": 17.669
+          },
+          "paintEvents": 2
+        }
+      ],
+      "nextWork": {
+        "style": 28.047,
+        "layout": 0.945,
+        "paint": 37.871
+      },
+      "paintEvents": 2,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 4515,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 4019,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 1805,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 2906,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 1772,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 1750,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 48,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 48.09999990463257,
+          "hadData": true
+        }
+      ],
+      "covers": [],
+      "loaders": [
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 47.5,
+          "end": 48.09999990463257
+        }
+      ],
+      "rowCount": 0,
+      "resources": [
+        {
+          "type": "script",
+          "start": 272.59999990463257,
+          "end": 275.39999985694885
+        },
+        {
+          "type": "script",
+          "start": 274.59999990463257,
+          "end": 276.69999980926514
+        },
+        {
+          "type": "script",
+          "start": 275.39999985694885,
+          "end": 277.09999990463257
+        }
+      ],
+      "firstPaint": 233.59999990463257
+    },
+    {
+      "round": 2,
+      "variant": "history-light-detail",
+      "total": 143.502,
+      "coverRelease": null,
+      "coverStart": null,
+      "firstPush": null,
+      "destinationStart": 0.979,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "faction",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "list",
+          "beforeRouter": null,
+          "beforeLoad": null,
+          "router": null,
+          "commit": null,
+          "hold": null,
+          "total": null,
+          "commitWork": null,
+          "holdWork": null,
+          "paintEvents": 0
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 5.673,
+          "beforeLoad": 0.047,
+          "router": 45.095,
+          "commit": 38.018,
+          "hold": 53.737,
+          "total": 142.523,
+          "commitWork": {
+            "style": 6.08,
+            "layout": 0.599,
+            "paint": 0.005
+          },
+          "holdWork": {
+            "style": 14.259,
+            "layout": 6.476,
+            "paint": 7.224
+          },
+          "paintEvents": 2
+        }
+      ],
+      "nextWork": {
+        "style": 40.52,
+        "layout": 20.347,
+        "paint": 35.246
+      },
+      "paintEvents": 2,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 4511,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 4026,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 1807,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 2907,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 1771,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 1752,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 48.60000014305115,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 48.60000014305115,
+          "hadData": true
+        }
+      ],
+      "covers": [],
+      "loaders": [
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 48.40000009536743,
+          "end": 48.60000014305115
+        }
+      ],
+      "rowCount": 0,
+      "resources": [
+        {
+          "type": "script",
+          "start": 167.90000009536743,
+          "end": 170.30000019073486
+        },
+        {
+          "type": "script",
+          "start": 170.10000014305115,
+          "end": 172.10000014305115
+        },
+        {
+          "type": "script",
+          "start": 171,
+          "end": 172.5
+        }
+      ],
+      "firstPaint": 143.60000014305115
+    },
+    {
+      "round": 2,
+      "variant": "covered",
+      "total": 962.682,
+      "coverRelease": 964.281,
+      "coverStart": 2.132,
+      "firstPush": 3.355,
+      "destinationStart": 743.992,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": 1.9,
+          "beforeLoad": 0.037,
+          "router": 40.592,
+          "commit": 49.248,
+          "hold": 83.545,
+          "total": 175.285,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 34.012,
+            "layout": 8.842,
+            "paint": 17.001
+          },
+          "paintEvents": 6
+        },
+        {
+          "role": "faction",
+          "beforeRouter": 0.968,
+          "beforeLoad": 0.213,
+          "router": 9.48,
+          "commit": 62.913,
+          "hold": 106.968,
+          "total": 180.329,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 26.784,
+            "layout": 20.712,
+            "paint": 14.285
+          },
+          "paintEvents": 2
+        },
+        {
+          "role": "list",
+          "beforeRouter": 1.069,
+          "beforeLoad": 0.018,
+          "router": 9.134,
+          "commit": 167.897,
+          "hold": 206.923,
+          "total": 385.023,
+          "commitWork": {
+            "style": 39.607,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 13.675,
+            "layout": 22.551,
+            "paint": 19.193
+          },
+          "paintEvents": 1
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 0.806,
+          "beforeLoad": 0.012,
+          "router": 9.053,
+          "commit": 92.549,
+          "hold": 116.282,
+          "total": 218.69,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 20.423,
+            "layout": 24.602,
+            "paint": 17.239
+          },
+          "paintEvents": 1
+        }
+      ],
+      "nextWork": {
+        "style": 5.436,
+        "layout": 0,
+        "paint": 0.029
+      },
+      "paintEvents": 1,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 4494,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 3958,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 1757,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 2859,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 1722,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 1695,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 187.40000009536743,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 187.90000009536743,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 367.40000009536743,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 751.9000000953674,
+          "hadData": true
+        }
+      ],
+      "covers": [
+        {
+          "covered": true,
+          "at": 2.200000047683716
+        },
+        {
+          "covered": false,
+          "at": 964.4000000953674
+        }
+      ],
+      "loaders": [
+        {
+          "role": "index",
+          "preload": false,
+          "start": 42.5,
+          "end": 42.700000047683716
+        },
+        {
+          "role": "faction",
+          "preload": false,
+          "start": 187.30000019073486,
+          "end": 187.90000009536743
+        },
+        {
+          "role": "list",
+          "preload": false,
+          "start": 367,
+          "end": 367.5
+        },
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 751.8000001907349,
+          "end": 752.3000001907349
+        }
+      ],
+      "rowCount": 76,
+      "resources": [
+        {
+          "type": "script",
+          "start": 980.2000000476837,
+          "end": 982.7000000476837
+        },
+        {
+          "type": "script",
+          "start": 982.3000001907349,
+          "end": 984.6000001430511
+        },
+        {
+          "type": "script",
+          "start": 983.3000001907349,
+          "end": 985
+        }
+      ],
+      "firstPaint": 962.8000001907349
+    },
+    {
+      "round": 2,
+      "variant": "covered-aged",
+      "total": 990.32,
+      "coverRelease": 991.38,
+      "coverStart": 2.728,
+      "firstPush": 4.029,
+      "destinationStart": 762.937,
+      "stages": [
+        {
+          "role": "index",
+          "beforeRouter": 1.846,
+          "beforeLoad": 0.039,
+          "router": 40.99,
+          "commit": 50.957,
+          "hold": 86.605,
+          "total": 180.398,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 33.596,
+            "layout": 9.539,
+            "paint": 18.679
+          },
+          "paintEvents": 6
+        },
+        {
+          "role": "faction",
+          "beforeRouter": 1.33,
+          "beforeLoad": 0.012,
+          "router": 10.221,
+          "commit": 65.747,
+          "hold": 114.279,
+          "total": 191.577,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 26.591,
+            "layout": 20.479,
+            "paint": 13.486
+          },
+          "paintEvents": 2
+        },
+        {
+          "role": "list",
+          "beforeRouter": 1.39,
+          "beforeLoad": 0.016,
+          "router": 8.924,
+          "commit": 167.907,
+          "hold": 208.712,
+          "total": 386.933,
+          "commitWork": {
+            "style": 40.388,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 13.302,
+            "layout": 22.014,
+            "paint": 20.902
+          },
+          "paintEvents": 1
+        },
+        {
+          "role": "sheet",
+          "beforeRouter": 1.186,
+          "beforeLoad": 0.016,
+          "router": 9.118,
+          "commit": 90.958,
+          "hold": 126.121,
+          "total": 227.383,
+          "commitWork": {
+            "style": 0,
+            "layout": 0,
+            "paint": 0
+          },
+          "holdWork": {
+            "style": 20.867,
+            "layout": 25.14,
+            "paint": 17.014
+          },
+          "paintEvents": 1
+        }
+      ],
+      "nextWork": {
+        "style": 5.027,
+        "layout": 0,
+        "paint": 0.044
+      },
+      "paintEvents": 1,
+      "snapshot": [
+        {
+          "key": "faction-index",
+          "age": 31069,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 31069,
+          "fetching": false
+        },
+        {
+          "key": "faction",
+          "age": 31069,
+          "fetching": false
+        },
+        {
+          "key": "faction-datasheets",
+          "age": 31068,
+          "fetching": false
+        },
+        {
+          "key": "datasheet-slug",
+          "age": 31068,
+          "fetching": false
+        },
+        {
+          "key": "reference-changes",
+          "age": 31068,
+          "fetching": false
+        }
+      ],
+      "queries": [
+        {
+          "key": "faction-index",
+          "action": "fetch",
+          "at": 93.69999980926514,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 194.19999980926514,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 194.19999980926514,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 385.19999980926514,
+          "hadData": true
+        },
+        {
+          "key": "faction-datasheets",
+          "action": "fetch",
+          "at": 549.1999998092651,
+          "hadData": true
+        },
+        {
+          "key": "faction-index",
+          "action": "success",
+          "at": 648.2999999523163,
+          "hadData": true
+        },
+        {
+          "key": "faction",
+          "action": "success",
+          "at": 770.8999998569489,
+          "hadData": true
+        },
+        {
+          "key": "reference-changes",
+          "action": "fetch",
+          "at": 855.6999998092651,
+          "hadData": true
+        },
+        {
+          "key": "datasheet-slug",
+          "action": "fetch",
+          "at": 857.5999999046326,
+          "hadData": true
+        },
+        {
+          "key": "faction-datasheets",
+          "action": "success",
+          "at": 995.5999999046326,
+          "hadData": true
+        },
+        {
+          "key": "datasheet-slug",
+          "action": "success",
+          "at": 1000.0999999046326,
+          "hadData": true
+        },
+        {
+          "key": "reference-changes",
+          "action": "success",
+          "at": 1000.6999998092651,
+          "hadData": true
+        }
+      ],
+      "covers": [
+        {
+          "covered": true,
+          "at": 2.799999952316284
+        },
+        {
+          "covered": false,
+          "at": 991.3999998569489
+        }
+      ],
+      "loaders": [
+        {
+          "role": "index",
+          "preload": false,
+          "start": 43.89999985694885,
+          "end": 44
+        },
+        {
+          "role": "faction",
+          "preload": false,
+          "start": 193.5,
+          "end": 194.19999980926514
+        },
+        {
+          "role": "list",
+          "preload": false,
+          "start": 384,
+          "end": 385.2999999523163
+        },
+        {
+          "role": "sheet",
+          "preload": false,
+          "start": 770.6999998092651,
+          "end": 770.8999998569489
+        }
+      ],
+      "rowCount": 76,
+      "resources": [
+        {
+          "type": "rpc",
+          "start": 99,
+          "end": 108.69999980926514
+        },
+        {
+          "type": "rpc",
+          "start": 575,
+          "end": 575.6999998092651
+        },
+        {
+          "type": "rpc",
+          "start": 946.0999999046326,
+          "end": 946.8999998569489
+        },
+        {
+          "type": "rpc",
+          "start": 946.8999998569489,
+          "end": 952.6999998092651
+        },
+        {
+          "type": "script",
+          "start": 1015.1999998092651,
+          "end": 1017.3999998569489
+        },
+        {
+          "type": "script",
+          "start": 1017.2999999523163,
+          "end": 1019.3999998569489
+        },
+        {
+          "type": "script",
+          "start": 1018.1999998092651,
+          "end": 1019.7999999523163
+        }
+      ],
+      "firstPaint": 990.5
+    }
+  ]
+}

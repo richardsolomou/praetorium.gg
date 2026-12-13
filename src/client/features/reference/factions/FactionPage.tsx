@@ -1,3 +1,4 @@
+import { lightParentPreview } from '../../shell/datasheetReturnResearch'
 import { withArticle } from '../../../text'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
@@ -36,6 +37,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
   const { favourites } = useFavouriteDetachments()
   if (!faction) return null
   const reference = faction.references[0]
+  const preview = lightParentPreview()
   const pageActions = (
     <div className="flex items-center gap-1">
       {faction.detachments.length || faction.withoutDetachments ? <StartRoster faction={faction} /> : null}
@@ -85,7 +87,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
             <p className="py-2 text-sm text-dim">No detachment rules are available for this faction.</p>
           ) : null}
           <div className="phone-bleed grid md:grid-cols-2 md:gap-x-6">
-            {detachments.map((detachment) => {
+            {(preview ? detachments.slice(0, 6) : detachments).map((detachment) => {
               const content = (
                 <>
                   <span className="min-w-0 flex-1">
@@ -145,7 +147,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
             })}
           </div>
         </section>
-        <FactionGames faction={faction} />
+        {preview ? null : <FactionGames faction={faction} />}
         {faction.edition ? (
           <details className="group phone-bleed border-y border-edge bleed-px-2 py-3">
             <summary className="rubric flex cursor-pointer items-center gap-2 hover:text-bone">

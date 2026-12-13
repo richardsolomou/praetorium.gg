@@ -245,7 +245,10 @@ async function main() {
       environment,
       buildDir,
       path.join(worktree, 'data-dev/e2e-build'),
-      () => run('pnpm', ['build']),
+      () =>
+        process.env.LOCAL_DATASHEET_RETURN_RESEARCH === 'true'
+          ? run('hedge', ['heavy', '--', 'pnpm', 'build'])
+          : run('pnpm', ['build']),
     )
     timings.webBuildCached = cached
   } else {

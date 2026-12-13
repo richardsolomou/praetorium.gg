@@ -1,3 +1,4 @@
+import { lightParentPreview } from '../../shell/datasheetReturnResearch'
 import { GuideHelp } from '../../onboarding/GuideHelp'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
@@ -32,6 +33,7 @@ export function FactionIndexPage() {
 
   const matching = data.factions.filter((entry) => entry.isDefault && matchesSearch(`${entry.displayName} ${entry.name}`, factionQueryText))
   const favouriteFactions = matching.filter((entry) => favourites.has(entry.id))
+  let remaining = lightParentPreview() ? 9 : Infinity
   const groups = groupBy(matching, (entry) => factionShelfName(entry.name))
 
   return (
@@ -53,7 +55,7 @@ export function FactionIndexPage() {
           <FactionShelf
             title="Favourites"
             featured
-            entries={favouriteFactions}
+            entries={favouriteFactions.slice(0, remaining)}
             favourites={favourites}
             onFavourite={me ? toggleFavourite : undefined}
           />
@@ -61,15 +63,20 @@ export function FactionIndexPage() {
         {matching.length ? (
           [...groups.entries()]
             .toSorted(([left], [right]) => left.localeCompare(right))
-            .map(([title, entries]) => (
-              <FactionShelf
-                key={title}
-                title={title}
-                entries={entries.toSorted((left, right) => byShelfOrder(title)(left.displayName, right.displayName))}
-                favourites={favourites}
-                onFavourite={me ? toggleFavourite : undefined}
-              />
-            ))
+            .map(([title, entries]) => {
+              if (remaining <= 0) return null
+              const rows = entries.toSorted((left, right) => byShelfOrder(title)(left.displayName, right.displayName)).slice(0, remaining)
+              remaining -= rows.length
+              return (
+                <FactionShelf
+                  key={title}
+                  title={title}
+                  entries={rows}
+                  favourites={favourites}
+                  onFavourite={me ? toggleFavourite : undefined}
+                />
+              )
+            })
         ) : (
           <PageState
             className="mt-6"

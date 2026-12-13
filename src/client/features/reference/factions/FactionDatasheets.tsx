@@ -1,3 +1,4 @@
+import { lightParentPreview } from '../../shell/datasheetReturnResearch'
 import { useReferenceFaction } from './useReferenceFaction'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -100,6 +101,7 @@ export function FactionDatasheets() {
     setAccount(new Set())
   }
   if (!faction) return null
+  let remaining = lightParentPreview() ? 9 : Infinity
 
   return (
     <main className="w-full">
@@ -158,10 +160,12 @@ export function FactionDatasheets() {
                   units.filter((unit) => unit.group === group.id),
                   favourites,
                 )
-                return rows.length ? (
+                const visible = rows.slice(0, remaining)
+                remaining -= visible.length
+                return visible.length ? (
                   <Section key={group.id} title={group.plural} count={rows.length}>
                     <div className="phone-bleed grid sm:grid-cols-2 sm:gap-x-6">
-                      {rows.map((unit) => (
+                      {visible.map((unit) => (
                         <FactionDatasheetRow key={unit.id} catalogueId={faction.slug} unit={unit} query={listQuery} />
                       ))}
                     </div>

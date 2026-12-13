@@ -14,6 +14,7 @@ import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabL
 import { compactChrome } from './useCompactChrome'
 import { withoutRecoveryKeys } from '../../routeErrors'
 import { useUnreadNotices } from '../notifications/Notifications'
+import { datasheetReturnVariant } from './datasheetReturnResearch'
 
 type Tab = { icon: ComponentType<{ className?: string }>; label: string; section: NativeSection; to: string }
 
@@ -155,7 +156,12 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const destination = memory?.href ?? target
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
-    const openParent = (parent: string) =>
+    const variant = datasheetReturnVariant()
+    const mark = (phase: string) => {
+      if (variant) performance.mark(`datasheet-research:${phase}`)
+    }
+    const openParent = (parent: string) => {
+      mark(`push:${parent}`)
       void navigate({
         href: parent,
         resetScroll: true,
@@ -164,10 +170,11 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         ignoreBlocker: true,
         state: (current) => ({ ...current, tabEntry: opened.tabEntry }) as typeof current,
       })
+    }
     const covered = parents.length > 0 && setNativeScreenCover(true)
     // Without a cover, the parents join history within the tap without drawing, so none of them flashes past;
     // flushing each stops the router's history merging pushes from one tick into one entry.
-    if (!covered)
+    if (!covered || variant?.startsWith('undrawn'))
       for (const parent of parents) {
         openParent(parent)
         router.history.flush()
@@ -175,29 +182,43 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     // Under the cover, drawing each parent lets iOS snapshot it for the back swipe's preview, and timers chained
     // from the tap keep its user activation, without which WebKit skips the parents going back.
     else {
+      const trimmed = variant === 'preview' || variant === 'preview-timer'
+      const fasterTimer = variant === 'timer' || variant === 'preview-timer'
+      if (trimmed) document.documentElement.setAttribute('data-light-parent-preview', '')
       for (const parent of parents)
         void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
       await new Promise<void>((resolve) => {
         const deadline = performance.now() + PARENT_BUDGET_MS
         let renderedPath = ''
         let renderedAt = 0
+        let next = 0
+        let timer: ReturnType<typeof setTimeout>
         const stop = router.subscribe('onRendered', ({ toLocation }) => {
           renderedPath = toLocation.pathname
           renderedAt = performance.now()
+          if (fasterTimer && renderedPath === parents[next - 1]) {
+            clearTimeout(timer)
+            timer = setTimeout(step, Math.min(PARENT_PAINT_MS, Math.max(0, deadline - renderedAt)))
+          }
         })
-        let next = 0
         const step = () => {
           const drawn = renderedPath === parents[next - 1] && performance.now() - renderedAt >= PARENT_PAINT_MS
-          if (next > 0 && !drawn && performance.now() < deadline) return void setTimeout(step, PARENT_CHECK_MS)
+          if (next > 0 && !drawn && performance.now() < deadline) {
+            const remaining = PARENT_PAINT_MS - (performance.now() - renderedAt)
+            const delay = fasterTimer && renderedPath === parents[next - 1] ? remaining : PARENT_CHECK_MS
+            timer = setTimeout(step, delay)
+            return
+          }
           if (next === parents.length) {
             stop()
             return resolve()
           }
           openParent(parents[next++]!)
-          setTimeout(step, PARENT_CHECK_MS)
+          timer = setTimeout(step, PARENT_CHECK_MS)
         }
         step()
       })
+      if (trimmed) document.documentElement.removeAttribute('data-light-parent-preview')
     }
     const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
     // Parents opened without a cover are already on their way, and drawing one now would flash it past.
@@ -205,6 +226,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       flushSync(() => setOpening(tab))
       await afterPaint()
     }
+    mark('destination')
     await navigate({
       href: destination,
       // A tab with no memory opens at its top rather than at the last tab's scroll.

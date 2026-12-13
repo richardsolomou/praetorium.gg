@@ -1,6 +1,9 @@
+import { datasheetReturnVariant } from '../../shell/datasheetReturnResearch'
 import { useReferenceFaction } from './useReferenceFaction'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { afterPaint } from '../../../afterPaint'
 import { MessageSquareWarning } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Link, useParams } from '@tanstack/react-router'
@@ -60,6 +63,21 @@ import { ContinueGuestDraft } from '../../rosters/ContinueGuestDraft'
 import { datasheetMatchup } from '../../../../contracts/simulatorState'
 
 export function FactionDatasheet() {
+  const [lightDetail, setLightDetail] = useState(
+    () => datasheetReturnVariant() === 'undrawn-light-detail' && document.documentElement.hasAttribute('data-lab-returning'),
+  )
+  useEffect(() => {
+    if (!lightDetail) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout>
+    void afterPaint().then(() => {
+      if (!cancelled) timer = setTimeout(() => setLightDetail(false), 150)
+    })
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [lightDetail])
   const params = useParams({ strict: false })
   const faction = useReferenceFaction()
   const { data: sheet } = useQuery(datasheetSlugQuery(faction?.id ?? '', params.entryId ?? ''))
@@ -138,23 +156,27 @@ export function FactionDatasheet() {
           {saves.length ? <InvulnerableSaves saves={saves} /> : null}
           {ranged.length ? <ProfileTable title="Ranged weapons" profiles={ranged} keywordRules={sheet.keywordRules} /> : null}
           {melee.length ? <ProfileTable title="Melee weapons" profiles={melee} keywordRules={sheet.keywordRules} /> : null}
-          <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} />
-          <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
-          <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
-          <TransportReference
-            transport={sheet.transport}
-            profiles={structured.transport}
-            abilities={abilities}
-            catalogueId={faction.id}
-            entryId={sheet.id}
-            vsUnitId={sheet.vsUnitId}
-          />
-          <Relationships sheet={sheet} abilityIds={relationshipAbilityIds} />
-          <TopFourLists faction={faction} entryId={sheet.id} name={sheet.name} />
-          <PointsChanges faction={faction} slug={sheet.slug} />
-          <DatasheetPhotos entryId={sheet.id} name={sheet.name} />
-          <FactionGames faction={faction} />
-          <DatasheetNextStep faction={faction} sheet={sheet} />
+          {lightDetail ? null : (
+            <>
+              <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} />
+              <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
+              <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
+              <TransportReference
+                transport={sheet.transport}
+                profiles={structured.transport}
+                abilities={abilities}
+                catalogueId={faction.id}
+                entryId={sheet.id}
+                vsUnitId={sheet.vsUnitId}
+              />
+              <Relationships sheet={sheet} abilityIds={relationshipAbilityIds} />
+              <TopFourLists faction={faction} entryId={sheet.id} name={sheet.name} />
+              <PointsChanges faction={faction} slug={sheet.slug} />
+              <DatasheetPhotos entryId={sheet.id} name={sheet.name} />
+              <FactionGames faction={faction} />
+              <DatasheetNextStep faction={faction} sheet={sheet} />
+            </>
+          )}
         </PageContent>
       </main>
     </DatasheetUnit.Provider>
