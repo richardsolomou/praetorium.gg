@@ -226,9 +226,11 @@ export function TagPicker({
             <ComboboxInput
               ref={search}
               onKeyDown={(event) => {
-                // A highlight the list set for a name typed earlier can outlast it, so with nothing typed, Enter takes only
-                // a choice the player moved to.
-                if (event.key === 'Enter' && !name && highlightedBy.current === 'none') event.preventBaseUIHandler()
+                // A highlight the list set for a name typed earlier can outlast it, so unless what's typed is a tag's full
+                // name or a new one, Enter takes only a choice the player moved to.
+                if (event.key === 'Enter' && !exact && !lead.length && highlightedBy.current === 'none') {
+                  event.preventBaseUIHandler()
+                }
               }}
               placeholder="Find or create a tag…"
               aria-label="Find or create a tag"
