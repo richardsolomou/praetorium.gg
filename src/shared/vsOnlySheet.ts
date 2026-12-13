@@ -15,7 +15,7 @@ import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterU
 import type { LoadedCatalogue } from './catalogueIndex'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
 import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
-import { lineBaseText } from './vsDataBaseSizes'
+import { baseSizeOf, lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
@@ -261,7 +261,9 @@ function vsUnitSheet(
     composition: [],
     loadout: null,
     wargearOptions: [],
-    baseSize: profileBaseSize(profiles),
+    // VS Data's base for each of the unit's models, as a catalogue datasheet shows it, where its release keys one to the
+    // entry; else its stat lines', as for a unit only VS Data defines.
+    baseSize: baseSizeOf(loaded, entryId) ?? profileBaseSize(profiles),
     transport: null,
     costs: [],
     attachments: vsOnlyHosts(loaded, catalogueId, entryId),
