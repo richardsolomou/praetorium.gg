@@ -9,9 +9,6 @@ import { detachmentUpgradeRecords } from './abilitySummaryRecords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
 import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickGivenKeywords } from './vsDataBuild'
-import { vsCarriersFiring, vsLineProfiles } from './vsCarrierProfiles'
-import { vsWeaponKey } from './wargearSpellings'
-import { isWeaponProfile, loadoutSheet } from '../core/combatLoadouts'
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
 
 type ListData = {
@@ -27,20 +24,15 @@ type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; ke
 
 export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData & { pickIndex: number | null }, rules: LoadedRules | null) {
   const { pickIndex } = data
-  // A VS pick no catalogue tree stands for, whether a `vs:` entry or a frozen entry the catalogue no longer defines, reads
-  // from its VS build alone, as pricing reads it, with each unit it stands with built by its own book's entry; any other
-  // pick from its tree, a VS pick's beside its VS Data.
-  const untreed = !loaded.index.definitions.has(data.entryId)
+  // A VS pick reads from its VS build alone, as pricing reads it, with each unit it stands with built by its own book's
+  // entry, whether or not a catalogue tree stands for it; so does a frozen entry the catalogue no longer defines. Any
+  // other pick reads from its tree.
+  const untreed = !loaded.index.definitions.has(data.entryId) || isVsPick(data, pickIndex)
   const roster = pickIndex === null ? undefined : rosterDatasheetSelections(loaded, data, { picksInOwnBook: untreed })
   const built = roster && pickIndex !== null ? roster.vsUnits[pickIndex] : undefined
   const own = built && roster && pickIndex !== null && untreed ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built) : null
   const context = own ? undefined : rosterDatasheetContext(loaded, data, roster)
-  const treeViews = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
-  const trimmed = context && pickIndex !== null ? trimmedTreeCarriers(context, pickIndex) : undefined
-  const read =
-    treeViews && trimmed
-      ? { ...treeViews, selected: withVsWeapons(loaded, data, treeViews.selected, treeViews.available, trimmed) }
-      : treeViews
+  const read = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
   const views =
     own ??
     (read && context && pickIndex !== null
@@ -101,6 +93,10 @@ export function savedPickRead(
   }
 }
 
+/** Whether the pick at `pickIndex` is a VS pick, which reads its sheet from VS Data alone. */
+const isVsPick = (data: { picks?: readonly RosterPick[] }, pickIndex: number | null | undefined) =>
+  pickIndex !== null && pickIndex !== undefined && Boolean(data.picks?.[pickIndex]?.vs)
+
 export function rosterDatasheet(
   loaded: LoadedCatalogue,
   data: {
@@ -116,6 +112,16 @@ export function rosterDatasheet(
   rules: LoadedRules | null,
 ) {
   const { picks, pickIndex } = data
+  // A VS pick's sheet in its list is its loadout read's: every weapon it may take, or those it carries. That read asks
+  // this one, with no list context, only for a pick it has no VS read of.
+  if (context && picks && isVsPick(data, pickIndex)) {
+    const sheets = rosterLoadoutDatasheets(
+      loaded,
+      { ...data, detachmentIds: data.detachmentIds ?? [], picks, pickIndex: pickIndex! },
+      rules,
+    )
+    return everyWeapon ? sheets.available : sheets.selected
+  }
   const shown = context
     ? shownPickSheet(
         loaded,
@@ -124,45 +130,11 @@ export function rosterDatasheet(
         datasheetIn(loaded, data.catalogueId, data.entryId, { ...context, everyWeapon }),
       )
     : datasheetIn(loaded, data.catalogueId, data.entryId)
-  const trimmed =
-    context && !everyWeapon && pickIndex !== undefined && pickIndex !== null ? trimmedTreeCarriers(context, pickIndex) : undefined
-  const sheet =
-    context && trimmed
-      ? withVsWeapons(loaded, data, shown, datasheetIn(loaded, data.catalogueId, data.entryId, { ...context, everyWeapon: true }), trimmed)
-      : shown
   const fielded =
-    sheet && context && picks && pickIndex !== undefined && pickIndex !== null
-      ? fieldedSheets(loaded, { ...data, detachmentIds: data.detachmentIds ?? [], picks, pickIndex }, context, { selected: sheet }).selected
-      : sheet
+    shown && context && picks && pickIndex !== undefined && pickIndex !== null
+      ? fieldedSheets(loaded, { ...data, detachmentIds: data.detachmentIds ?? [], picks, pickIndex }, context, { selected: shown }).selected
+      : shown
   return describeDatasheetAbilities(loaded, data.catalogueId, fielded, rules)
-}
-
-/** The VS Data carriers of the pick at `pickIndex`, where its tree lacks weapons they hold (`treeLacksVsWeapons`). */
-const trimmedTreeCarriers = (
-  context: Pick<ReturnType<typeof rosterDatasheetSelections>, 'unitSelections' | 'vsUnits'>,
-  pickIndex: number,
-) =>
-  context.unitSelections.find((unit) => unit.pickIndex === pickIndex)?.treeLacksVsWeapons ? context.vsUnits[pickIndex]?.carriers : undefined
-
-/**
- * A VS pick's sheet with the weapons its tree lacks (`treeLacksVsWeapons`): each weapon its VS Data carriers hold that the
- * sheet prints no line of, read from the every-weapon view by the name the simulator fires it by (`vsCarriersFiring`),
- * keeping of a weapon the view prints more than once the profile its wargear's VS Data line prints (`vsLineProfiles`),
- * and counted from those carriers.
- */
-function withVsWeapons(
-  loaded: LoadedCatalogue,
-  data: { catalogueId: string; entryId: string },
-  sheet: Datasheet | null,
-  every: Datasheet | null,
-  carriers: VsBuiltUnit['carriers'],
-): Datasheet | null {
-  if (!sheet || !every) return sheet
-  const names = new Set(sheet.profiles.filter(isWeaponProfile).map((profile) => vsWeaponKey(profile.name)))
-  const lacking = every.profiles.filter((profile) => isWeaponProfile(profile) && !names.has(vsWeaponKey(profile.name)))
-  const missing = vsLineProfiles(loaded.vsProfiles, data.catalogueId, data.entryId, lacking, carriers)
-  const added = loadoutSheet({ ...sheet, profiles: [] }, missing, vsCarriersFiring(carriers, missing, [])).profiles
-  return added.length ? { ...sheet, profiles: [...sheet.profiles, ...added] } : sheet
 }
 
 /**
