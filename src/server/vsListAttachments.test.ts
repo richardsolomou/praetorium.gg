@@ -5,6 +5,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
 import { sealedTextFacts } from '../shared/rosterFiles'
 import { rosterCombatant } from '../shared/rosterCombatRules'
+import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
@@ -95,6 +96,17 @@ const vsRoster = vsRosterData(
         'host.chronomancer': { name: 'Chronomancer', data: { unit: 'host.chronomancer', leads: ['host.warriors'] } },
         // An Agent leads another army's Sanctifiers, not this book's, as Inquisitors lead the Agents' and not the Sisters'.
         'host.agent': { name: 'Agent', data: { unit: 'host.agent', leads: ['other.sanctifiers'] } },
+        // A Prime leads the Squad, beside the Lord too, and supports the Guard outside Bridgehead, as a Master of Executions
+        // supports Chosen outside Pactbound Zealots.
+        'host.prime': {
+          name: 'Prime',
+          data: {
+            unit: 'host.prime',
+            leads: ['host.squad'],
+            conditional: [{ role: 'supports', units: ['host.guard'], when: { withoutDetachment: 'host.bridgehead' } }],
+            withAnotherLeader: [{ units: ['host.squad'], besideUnits: ['host.lord'] }],
+          },
+        },
         // An Inquisitor leads BATTLELINE INFANTRY units, as Inquisitor Greyfax does.
         'host.inquisitor': {
           name: 'Inquisitor',
@@ -292,6 +304,21 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     })
     expect((fielded?.attachmentErrors ?? []).map((error) => error.message).filter((message) => message.startsWith('cannot'))).toEqual([
       'cannot lead Guard, which is already led by Lord',
+    ])
+  })
+
+  it('prints each host in the role its record gives it in some armies, a host it joins by keywords, and who it leads beside', () => {
+    const sheet = (unit: string) =>
+      rosterLoadoutDatasheets(
+        loaded,
+        { catalogueId: 'cat', entryId: `vs:${unit}`, detachmentIds: [], picks: [picked(unit)], pickIndex: 0 },
+        null,
+      ).selected
+    const hosts = (unit: string) => sheet(unit)?.attachments.map(({ kind, name }) => `${kind}: ${name}`)
+    expect([hosts('host.prime'), sheet('host.prime')?.leadsBeside, hosts('host.inquisitor')]).toEqual([
+      ['leader: Squad', 'support: Guard'],
+      [{ hosts: ['Squad'], beside: ['Lord'] }],
+      ['leader: Battleline Infantry units'],
     ])
   })
 
