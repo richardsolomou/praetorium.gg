@@ -334,11 +334,19 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         event.preventDefault()
         releaseWhenRendered(router, target, copy)
         // Clicked again once the copy has painted, so the link's own handler and navigation options still run.
-        void afterPaint().then(() => {
-          if (!link.isConnected) return router.navigate({ href: target })
-          replaying = link
-          link.click()
-        })
+        void afterPaint()
+          .then(() => {
+            // A link gone from the page would load its page afresh, past the router and the link's own handler.
+            if (!link.isConnected) return false
+            replaying = link
+            link.click()
+            return afterPaint().then(() => router.state.location.pathname === url.pathname)
+          })
+          .then((opened) => {
+            // A tap the link's own handler refused, such as a variant while its list saves, opens nothing to take the
+            // copy's place.
+            if (!opened && copy.overlay.isConnected) discardFrozenScreen()
+          })
         return
       }
       rememberCurrentTab()
