@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+if [[ $1 == build ]]; then
+  exec hedge heavy -- "$ROSTER_RETURN_PNPM" "$@"
+fi
+exec "$ROSTER_RETURN_PNPM" "$@"
