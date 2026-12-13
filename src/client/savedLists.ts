@@ -13,7 +13,7 @@ import { useHydrated } from './useClientValue'
  * The lists a signed-in player keeps under Saved, and the toggle that saves or removes one. Saving needs a connection:
  * it is never queued on the device, so a failure turns the button back and says why.
  *
- * No server render loads the saved keys, so they read as still loading while hydrating, as favourites do.
+ * No server render loads the saved keys, so they read as unknown while hydrating, as favourites do.
  */
 export function useSavedLists(enabled: boolean) {
   const queryClient = useQueryClient()
@@ -45,7 +45,9 @@ export function useSavedLists(enabled: boolean) {
   const pendingKey = mutation.isPending ? discoverListKey(mutation.variables.list) : null
   return {
     saved,
-    loading: enabled && (result.isPending || !hydrated),
+    // Also unknown after a first load that failed: read as nothing saved, Save would report Saved again on a list already
+    // saved, and Remove could not be reached.
+    unknown: enabled && data === undefined,
     pendingKey,
     toggle: (list: DiscoverList) => mutation.mutate({ list, save: !saved.has(discoverListKey(list)) }),
     remove: (list: DiscoverList) => mutation.mutate({ list, save: false }),

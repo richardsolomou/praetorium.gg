@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Bookmark, Copy, Eye, ScrollText, Swords, Users, X } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
@@ -911,6 +911,47 @@ const SAVED_SOURCE: Record<DiscoverList['source'], { label: string; gone: string
 }
 
 /**
+ * Keeps keyboard focus in Saved when the row that held it goes, as a removed list's does: on the row that took its
+ * place, else the one above, else the section's heading. A removal disables its button first, which drops focus to the
+ * page, so the row is remembered from the last focus inside the list.
+ */
+function useFocusAfterRemoval(section: RefObject<HTMLElement | null>, list: RefObject<HTMLDivElement | null>, count: number) {
+  const last = useRef<{ index: number; count: number } | null>(null)
+  useEffect(() => {
+    const element = section.current
+    if (!element) return
+    const remember = (event: FocusEvent) => {
+      const rows = list.current
+      const row = rows && event.target instanceof Element ? event.target.closest('article') : null
+      last.current = rows && row?.parentElement === rows ? { index: [...rows.children].indexOf(row), count: rows.children.length } : null
+    }
+    // Focus that moves elsewhere on purpose is the player's own, so it is never pulled back.
+    const forget = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && !element.contains(event.relatedTarget)) last.current = null
+    }
+    element.addEventListener('focusin', remember)
+    element.addEventListener('focusout', forget)
+    return () => {
+      element.removeEventListener('focusin', remember)
+      element.removeEventListener('focusout', forget)
+    }
+  }, [section, list])
+  useEffect(() => {
+    const removed = last.current
+    if (!removed || count >= removed.count) return
+    last.current = null
+    const active = document.activeElement
+    if (active && active !== document.body && document.contains(active)) return
+    const rows = list.current?.children ?? []
+    const next = rows[Math.min(removed.index, rows.length - 1)]?.querySelector<HTMLElement>('a[href], button:not(:disabled)')
+    const heading = section.current?.querySelector<HTMLElement>('h2')
+    if (!next && heading) heading.tabIndex = -1
+    const target = next ?? heading
+    target?.focus()
+  }, [count, section, list])
+}
+
+/**
  * The lists a player saved from Discover, newest save first, each drawn as Discover draws its source and read as that
  * source shows it now. One its source no longer shows them stays as a row they can remove, so they can see it went.
  */
@@ -954,10 +995,13 @@ function SavedLists({
     mutationFn: async (list: WinningList) =>
       openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { view: 'saved' }),
   })
+  const sectionRef = useRef<HTMLElement>(null)
+  const rowsRef = useRef<HTMLDivElement>(null)
+  useFocusAfterRemoval(sectionRef, rowsRef, rows.length)
   return (
     // Saved can list unlisted rosters' links, which grant read access, so replay and autocapture leave it out; opens
     // still send their own event.
-    <section className="ph-no-capture space-y-3">
+    <section ref={sectionRef} className="ph-no-capture space-y-3">
       <div>
         <SectionHeading title="Saved" className="mb-1" />
         <p className="text-xs text-dim">
@@ -1000,7 +1044,7 @@ function SavedLists({
         </div>
       ) : rows.length ? (
         <>
-          <div className={BLED_ROWS}>
+          <div ref={rowsRef} className={BLED_ROWS}>
             {rows.map((row) => {
               switch (row.source) {
                 case 'community':
@@ -1074,9 +1118,14 @@ function SavedLists({
               }
             })}
           </div>
+          {result.isFetchNextPageError ? <Problem>Could not load more saved lists: {errorMessage(result.error)}</Problem> : null}
           {result.hasNextPage ? (
             <Button variant="outline" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
-              {result.isFetchingNextPage ? 'Loading…' : 'Show more saved lists'}
+              {result.isFetchingNextPage
+                ? 'Loading…'
+                : result.isFetchNextPageError
+                  ? 'Retry loading more saved lists'
+                  : 'Show more saved lists'}
             </Button>
           ) : null}
         </>
