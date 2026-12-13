@@ -304,10 +304,11 @@ describe('a roster under Saved', () => {
     expect(await saved('private').savedRoster('roster-1', 'user-2')).toBeNull()
   })
 
-  it('shows an unlisted roster to the player who saved its link, without its notes', async () => {
+  it('shows an unlisted roster to the player who saved its link, without its notes or its owner', async () => {
     const found = await saved('unlisted').savedRoster('roster-1', 'user-2')
-    expect(found).toMatchObject({ own: false, owner: { name: 'Owner' } })
+    expect(found).toMatchObject({ own: false, owner: null })
     expect(JSON.stringify(found!.summary)).not.toMatch(/Hold home/)
+    expect((await saved('public').savedRoster('roster-1', 'user-2'))?.owner).toMatchObject({ name: 'Owner' })
   })
 
   it('tells its owner the roster is their own', async () => {

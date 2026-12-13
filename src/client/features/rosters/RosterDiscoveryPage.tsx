@@ -108,7 +108,9 @@ const BLED_ROWS = `phone-bleed ${ROSTER_ROWS}`
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
-type Discovered = Omit<DiscoveredPage['rosters'][number], 'activity'>
+type DiscoveredEntry = DiscoveredPage['rosters'][number]
+/** A Discover row, or a saved one whose owner stays unnamed because only its unlisted link reaches it. */
+type Discovered = Omit<DiscoveredEntry, 'activity' | 'owner'> & { owner: DiscoveredEntry['owner'] | null }
 type PlayedArmy = Omit<QueryData<typeof playedArmiesQuery>['armies'][number], 'activityAt' | 'activity'>
 
 /** Rows enough to fill a tall screen, so neither placeholders nor a fresh answer leave a gap below them. */
@@ -1310,9 +1312,11 @@ function DiscoveredRoster({
       </Link>
       <div className={ROSTER_ROW_FOOT}>
         {showSource ? <span className="chip shrink-0">Community</span> : null}
-        <span className="min-w-0 truncate">
-          {showSource ? 'Shared by' : 'By'} <OwnerLink owner={owner} />
-        </span>
+        {owner ? (
+          <span className="min-w-0 truncate">
+            {showSource ? 'Shared by' : 'By'} <OwnerLink owner={owner} />
+          </span>
+        ) : null}
         <span className={ROSTER_ROW_ACTIONS}>
           <SaveListToggle list={{ source: 'community', id: roster.id }} name={title} />
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onDuplicate} aria-label={`Duplicate ${title}`}>

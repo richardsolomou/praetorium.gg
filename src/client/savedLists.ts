@@ -26,15 +26,15 @@ export function useSavedLists(enabled: boolean) {
     mutationFn: ({ list, save }: { list: DiscoverList; save: boolean }) => (save ? saveList({ data: list }) : unsaveList({ data: list })),
     onMutate: async ({ list, save }) => {
       await queryClient.cancelQueries({ queryKey: query.queryKey })
-      const previous = queryClient.getQueryData<string[]>(query.queryKey) ?? []
-      queryClient.setQueryData<string[]>(query.queryKey, withMember(previous, discoverListKey(list), save))
-      return { previous }
+      queryClient.setQueryData<string[]>(query.queryKey, (current) => withMember(current ?? [], discoverListKey(list), save))
     },
     onSuccess: (_result, { save }) => {
       if (save) toast.success('Saved. Find it under Saved on Rosters.')
     },
-    onError: (error, _input, context) => {
-      queryClient.setQueryData(query.queryKey, context?.previous ?? [])
+    // Turns back only this list, and only in a cache still loaded: a snapshot from before the write would put back
+    // another account's keys after a sign-out or switch, or undo a toggle made meanwhile.
+    onError: (error, { list, save }) => {
+      queryClient.setQueryData<string[]>(query.queryKey, (current) => current && withMember(current, discoverListKey(list), !save))
       toast.error(errorMessage(error))
     },
     onSettled: () =>

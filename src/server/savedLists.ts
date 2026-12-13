@@ -36,8 +36,8 @@ async function savedRow(list: DiscoverList, viewerId: string, factions: Readonly
   if (!read) return null
   switch (read.source) {
     case 'community': {
-      const { summary: roster, owner, priceable } = read.found
-      const { points, problem } = (await rosterPricesFor([{ ...priceable, userId: owner.id }], viewerId))[0]!
+      const { summary: roster, owner, ownerId, priceable } = read.found
+      const { points, problem } = (await rosterPricesFor([{ ...priceable, userId: ownerId }], viewerId))[0]!
       return { source: 'community' as const, entry: { roster, owner, points, problem } }
     }
     case 'played': {
