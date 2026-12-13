@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { joinableUnits } from '../src/core/attachmentOptions'
-import { fieldedUnits, startingEmbarkRefusal } from '../src/core/battle'
+import { fieldedUnits, startingEmbarkRefusals } from '../src/core/battle'
 import { frozenUnits } from '../src/core/rosterSnapshot'
 import { nameOf } from '../src/core/catalogue'
 import type { RosterPick } from '../src/core/roster'
@@ -86,7 +86,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Bridgehead
       ),
     )
     const key = (name: string) => fielded.find((unit) => unit.name === name)!.key
-    expect(startingEmbarkRefusal(fielded, key('Tempestus Scions'), key('Chimera'))).toBeNull()
+    expect(startingEmbarkRefusals(fielded, key('Tempestus Scions'))(key('Chimera'))).toBeNull()
   })
 
   it('refuses to simulate Inquisitor Coteaz leading Tempestus Scions without a Tempestus Warlord', () => {

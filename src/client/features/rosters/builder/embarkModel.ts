@@ -1,7 +1,7 @@
 import {
   canTransport,
   fieldedUnits,
-  startingEmbarkRefusal,
+  startingEmbarkRefusals,
   startingEmbarks,
   type SubmittedUnit,
   transportAboard,
@@ -66,10 +66,14 @@ export function embarkCards(
       transport,
       started.filter((unit) => unit.embarkedIn === transport.key),
     )
-  const pairing = (passenger: UnitState, transport: UnitState, name: string, detail: string | null): EmbarkChoice[] => {
-    const refusal = startingEmbarkRefusal(fielded, passenger.key, transport.key)
-    if (refusal?.code === 'transport-ineligible') return []
-    return [{ passenger: card(passenger), transport: card(transport), name, detail, reason: refusal?.message ?? null }]
+  // Each pairing is judged once and offered on both cards: the passenger's, to board, and the transport's, to carry.
+  const pairings = (passenger: UnitState) => {
+    const refusal = startingEmbarkRefusals(fielded, passenger.key)
+    return transports.flatMap((transport) => {
+      const refused = refusal(transport.key)
+      if (refused?.code === 'transport-ineligible') return []
+      return [{ transport, choice: { passenger: card(passenger), transport: card(transport), reason: refused?.message ?? null } }]
+    })
   }
   const offered = (choices: EmbarkChoice[]) =>
     choices.toSorted((left, right) => Number(Boolean(left.reason)) - Number(Boolean(right.reason)))
@@ -90,12 +94,13 @@ export function embarkCards(
       // A unit aboard is offered nowhere else, so its only way out is Remove or Disembark.
       continue
     }
+    const judged = pairings(host)
     cards.get(card(host))!.canBoard = offered(
-      transports.flatMap((candidate) => pairing(host, candidate, named(candidate), aboard(candidate))),
+      judged.map(({ transport: candidate, choice }) => ({ ...choice, name: named(candidate), detail: aboard(candidate) })),
     )
-    for (const candidate of transports) {
-      const detail = joined.length ? `With ${joined.map(named).join(', ')}` : null
-      cards.get(card(candidate))!.canCarry.push(...pairing(host, candidate, named(host), detail))
+    const detail = joined.length ? `With ${joined.map(named).join(', ')}` : null
+    for (const { transport: candidate, choice } of judged) {
+      cards.get(card(candidate))!.canCarry.push({ ...choice, name: named(host), detail })
     }
   }
   for (const transport of transports) cards.get(card(transport))!.canCarry = offered(cards.get(card(transport))!.canCarry)

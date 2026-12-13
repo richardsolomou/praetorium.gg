@@ -345,7 +345,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   }
 
   return (
-    <RosterUnits onboarding="roster-list">
+    <RosterUnits onboarding="roster-list" touchGuard>
       {/* A list emptied while comparing still shows, struck through, what the list compared with holds. */}
       {cards.length || marks?.removed.length ? (
         <>
@@ -356,6 +356,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
               count={count}
               points={entries.flat().reduce((total, card) => total + card.unit.points, 0)}
               list={layout === 'list'}
+              measureOnToggle
             >
               {/* A list's shelf bleeds by itself; cards are put in one, so their rules run to a phone's edges. */}
               <ShelfRows cards={layout !== 'list'}>
