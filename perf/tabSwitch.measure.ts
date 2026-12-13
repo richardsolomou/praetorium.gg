@@ -1,7 +1,7 @@
 // Tab switch lab (tmp/tab-switch-10x). Times phone tab taps to the first frame that shows the destination, for main,
 // the frozen-screen prototype and the CSS keep-alive prototype, all from one production build.
 import { test, type Browser, type BrowserContext, type CDPSession, type Page } from '@playwright/test'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { makeFixture } from './fixture'
 import { startTrace } from './trace'
@@ -9,7 +9,7 @@ import { productSql } from '../e2e/storage'
 
 type Tab = 'Home' | 'Rosters' | 'Battles' | 'Factions' | 'More'
 type Fixture = Awaited<ReturnType<typeof makeFixture>>
-type TraceEvent = { name: string; cat?: string; ph: string; ts: number; dur?: number; pid: number; tid: number }
+type TraceEvent = { name: string; cat?: string; ph: string; ts: number; dur?: number; pid: number; tid: number; args?: unknown }
 type Router = {
   subscribe(event: string, handler: (event: { toLocation: { pathname: string } }) => void): () => void
   preloadRoute(options: { href?: string }): Promise<unknown[] | undefined>
@@ -132,7 +132,7 @@ async function arm(page: Page, href: string, id: string) {
     performance.clearMarks()
     const start = () => {
       if (clicked) return
-      document.removeEventListener('click', click, true)
+      window.removeEventListener('click', click, true)
       clicked = true
       mark('click')
     }
@@ -140,8 +140,8 @@ async function arm(page: Page, href: string, id: string) {
       if (!(event.target instanceof Element) || !event.target.closest('a')) return
       start()
     }
-    // Ahead of the app's own capture listeners, which may take the click over.
-    document.addEventListener('click', click, true)
+    // On the window, ahead of the app's own capture listeners on the document, which may take the click over.
+    window.addEventListener('click', click, true)
     const down = () => {
       document.removeEventListener('touchstart', down, true)
       mark('down')
@@ -230,6 +230,20 @@ function traceTimes(trace: TraceEvent[], id: string) {
     busyToPaint: within(click.ts, paint.ts).reduce((sum, e) => sum + Math.min(e.ts + e.dur!, paint.ts) - Math.max(e.ts, click.ts), 0) / 1_000,
     busy: within(click.ts, complete.ts).reduce((sum, e) => sum + Math.min(e.ts + e.dur!, complete.ts) - Math.max(e.ts, click.ts), 0) / 1_000,
     longestAfterPaint: afterPaint.reduce((max, e) => Math.max(max, e.dur!), 0) / 1_000,
+    // Where the main thread went between the tap and the first paint, by trace event (nested events count twice).
+    beforePaint: Object.entries(
+      trace
+        .filter((e) => e.pid === click.pid && e.tid === click.tid && e.ph === 'X' && e.dur && e.ts < paint.ts && e.ts + e.dur > click.ts && e.name !== 'RunTask')
+        .reduce<Record<string, number>>((sums, e) => {
+          const name = e.name === 'FunctionCall' || e.name === 'TimerFire' || e.name === 'EventDispatch' ? `${e.name}:${(e.args as { data?: { functionName?: string; type?: string } } | undefined)?.data?.type ?? (e.args as { data?: { functionName?: string } } | undefined)?.data?.functionName ?? ''}` : e.name
+          sums[name] = (sums[name] ?? 0) + Math.min(e.ts + e.dur!, paint.ts) - Math.max(e.ts, click.ts)
+          return sums
+        }, {}),
+    )
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([name, us]) => `${name} ${Math.round(us / 1_000)}`)
+      .join(', '),
   }
 }
 
@@ -514,7 +528,11 @@ test('tab switch lab', async ({ browser, baseURL }) => {
   const samples: Record<string, unknown>[] = []
   const probes: Record<string, unknown> = {}
   const file = path.join(resultsDir, process.env.PERF_FILE ?? 'tab-switch.json')
-  const save = () => writeFile(file, JSON.stringify({ browser: browser.version(), fixture: fixture.details, rounds, variants, samples, probes }, null, 2) + '\n')
+  // Write then rename: a run cut off mid-save left an empty file.
+  const save = async () => {
+    await writeFile(`${file}.tmp`, JSON.stringify({ browser: browser.version(), fixture: fixture.details, rounds, variants, samples, probes }, null, 2) + '\n')
+    await rename(`${file}.tmp`, file)
+  }
   if (process.env.PERF_CHECKS !== '0') {
     for (const variant of variants) {
       probes[variant] = await checks(browser, baseURL, fixture, variant).catch((error) => ({ error: String(error) }))

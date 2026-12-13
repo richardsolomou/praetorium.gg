@@ -1,0 +1,124 @@
+
+Running 1 test using 1 worker
+
+Lab fixture {
+  rosters: 25,
+  picks: 19,
+  battles: 20,
+  datasheetCount: 76,
+  datasheetName: 'Wraithknight'
+}
+main {"stale":{"0ms":"live:old","100ms":"live:old","300ms":"live:old","1000ms":"live:old","3000ms":"live:old","6000ms":"live:old"},"staleAfterReload":"new","axDuringSwap":{"h1":["Factions"],"rosterRows":0},"axAfter":{"h1":["Factions"],"rosterRows":0},"tapSwapTarget":"live","tapDuringSwap":"stayed at http://127.0.0.1:47311/factions","tapSwapPaths":["click /factions","render /factions"],"factionsMemory":"/factions"}
+frozen {"stale":{"0ms":"frozen:old","100ms":"live:old","300ms":"live:old","1000ms":"live:old","3000ms":"live:old","6000ms":"live:old"},"staleAfterReload":"new","axDuringSwap":{"h1":["Factions"],"rosterRows":0},"axAfter":{"h1":["Factions"],"rosterRows":0},"tapSwapTarget":"live","tapDuringSwap":"stayed at http://127.0.0.1:47311/factions","tapSwapPaths":["click /factions","render /factions"],"factionsMemory":"/factions"}
+keep {"stale":{"0ms":"live:old","100ms":"live:old","300ms":"live:old","1000ms":"live:old","3000ms":"live:old","6000ms":"live:old"},"staleAfterReload":"new","axDuringSwap":{"h1":["Factions"],"rosterRows":0},"axAfter":{"h1":["Factions"],"rosterRows":0},"tapSwapTarget":"live","tapDuringSwap":"stayed at http://127.0.0.1:47311/factions","tapSwapPaths":["click /factions","render /factions"],"factionsMemory":"/factions"}
+round 1 main roots: Factions first 481/483, Rosters first 278/280, Battles first 240/241, Home return 441/442, Factions return 227/227, Rosters return 234/235, Battles return 223/224
+round 1 main sheet: Datasheet return (history) 265/266, Datasheet return (parents) 266/267
+round 1 main roster: Saved roster return (history) 409/409
+round 1 main cover: Datasheet return (iOS cover) 1134/1135
+round 1 main links: Faction list → faction 313/314, Back → faction list 132/132, Faction list → faction (again) 321/322, Faction → datasheet list 417/418, Datasheet list → datasheet 421/422, Back → datasheet list 252/253, Back → faction 168/169, Roster list → saved roster 771/772, Back → roster list 349/350, Roster list → saved roster (again) 472/473, Battle list → battle 701/702, Back → battle list 300/301
+round 1 frozen roots: Factions first 471/472, Rosters first 271/272, Battles first 263/263, Home return 181/531, Factions return 112/290, Rosters return 97/338, Battles return 110/317
+round 1 frozen sheet: Datasheet return (history) 61/297, Datasheet return (parents) 49/281
+round 1 frozen roster: Saved roster return (history) 180/573
+round 1 frozen cover: Datasheet return (iOS cover) 53/1174
+round 1 frozen links: Faction list → faction 318/319, Back → faction list 51/192, Faction list → faction (again) 50/225, Faction → datasheet list 412/413, Datasheet list → datasheet 420/421, Back → datasheet list 48/306, Back → faction 45/212, Roster list → saved roster 773/774, Back → roster list 67/410, Roster list → saved roster (again) 127/505, Battle list → battle 699/700, Back → battle list 62/373
+round 1 keep roots: Factions first 483/485, Rosters first 289/290, Battles first 221/223, Home return 102/286, Factions return 128/237, Rosters return 95/241, Battles return 69/134
+round 1 keep sheet: Datasheet return (history) 110/288, Datasheet return (parents) 46/216
+round 1 keep roster: Saved roster return (history) 119/305
+round 1 keep cover: Datasheet return (iOS cover) 46/1192
+round 1 keep links: Faction list → faction 263/263, Back → faction list 135/136, Faction list → faction (again) 330/332, Faction → datasheet list 435/436, Datasheet list → datasheet 410/412, Back → datasheet list 232/233, Back → faction 166/167, Roster list → saved roster 774/774, Back → roster list 323/324, Roster list → saved roster (again) 514/515, Battle list → battle 709/711, Back → battle list 283/285
+round 2 frozen roots: Factions first 490/492, Rosters first 284/285, Battles first 250/251, Home return 138/482, Factions return 109/291, Rosters return 97/332, Battles return 110/322
+round 2 frozen sheet: Datasheet return (history) 64/381, Datasheet return (parents) 52/297
+round 2 frozen roster: Saved roster return (history) 127/591
+round 2 frozen cover: Datasheet return (iOS cover) 43/1274
+round 2 frozen links: Faction list → faction 306/307, Back → faction list 61/219, Faction list → faction (again) 53/233, Faction → datasheet list 429/430, Datasheet list → datasheet 428/429, Back → datasheet list 51/309, Back → faction 49/209, Roster list → saved roster 776/777, Back → roster list 68/400, Roster list → saved roster (again) 124/506, Battle list → battle 679/680, Back → battle list 66/391
+round 2 keep roots: Factions first 475/477, Rosters first 270/271, Battles first 223/224, Home return 79/253, Factions return 60/217, Rosters return 97/241, Battles return 71/137
+round 2 keep sheet: Datasheet return (history) 126/292, Datasheet return (parents) 43/195
+round 2 keep roster: Saved roster return (history) 129/342
+round 2 keep cover: Datasheet return (iOS cover) 46/1119
+round 2 keep links: Faction list → faction 309/310, Back → faction list 139/139, Faction list → faction (again) 274/302, Faction → datasheet list 409/409, Datasheet list → datasheet 417/419, Back → datasheet list 259/260, Back → faction 166/167, Roster list → saved roster 773/775, Back → roster list 319/320, Roster list → saved roster (again) 501/502, Battle list → battle 696/696, Back → battle list 280/282
+round 2 main roots: Factions first 458/459, Rosters first 276/277, Battles first 244/245, Home return 350/351, Factions return 266/267, Rosters return 259/260, Battles return 216/217
+round 2 main sheet: Datasheet return (history) 252/253, Datasheet return (parents) 248/249
+round 2 main roster: Saved roster return (history) 421/422
+round 2 main cover: Datasheet return (iOS cover) 744/745
+round 2 main links: Faction list → faction 311/313, Back → faction list 136/137, Faction list → faction (again) 316/317, Faction → datasheet list 414/414, Datasheet list → datasheet 420/421, Back → datasheet list 254/256, Back → faction 165/166, Roster list → saved roster 700/701, Back → roster list 331/332, Roster list → saved roster (again) 476/477, Battle list → battle 666/667, Back → battle list 283/284
+round 3 keep roots: Factions first 491/494, Rosters first 282/283, Battles first 223/225, Home return 83/265, Factions return 112/226, Rosters return 92/240, Battles return 68/122
+round 3 keep sheet: Datasheet return (history) 57/234, Datasheet return (parents) 44/193
+round 3 keep roster: Saved roster return (history) 70/284
+round 3 keep cover: Datasheet return (iOS cover) 45/1164
+round 3 keep links: Faction list → faction 308/309, Back → faction list 135/135, Faction list → faction (again) 306/307, Faction → datasheet list 431/432, Datasheet list → datasheet 419/421, Back → datasheet list 257/258, Back → faction 165/166, Roster list → saved roster 770/771, Back → roster list 316/317, Roster list → saved roster (again) 495/496, Battle list → battle 703/704, Back → battle list 278/280
+round 3 main roots: Factions first 466/467, Rosters first 271/272, Battles first 243/244, Home return 410/411, Factions return 248/249, Rosters return 257/258, Battles return 217/218
+round 3 main sheet: Datasheet return (history) 312/312, Datasheet return (parents) 252/263
+round 3 main roster: Saved roster return (history) 417/417
+round 3 main cover: Datasheet return (iOS cover) 710/713
+round 3 main links: Faction list → faction 310/311, Back → faction list 162/162, Faction list → faction (again) 316/317, Faction → datasheet list 414/415, Datasheet list → datasheet 405/406, Back → datasheet list 275/276, Back → faction 169/170, Roster list → saved roster 733/734, Back → roster list 342/344, Roster list → saved roster (again) 473/473, Battle list → battle 710/710, Back → battle list 290/291
+round 3 frozen roots: Factions first 522/523, Rosters first 282/284, Battles first 236/237, Home return 147/491, Factions return 64/242, Rosters return 99/338, Battles return 90/293
+round 3 frozen sheet: Datasheet return (history) 143/417, Datasheet return (parents) 46/290
+round 3 frozen roster: Saved roster return (history) 178/740
+round 3 frozen cover: Datasheet return (iOS cover) 54/827
+round 3 frozen links: Faction list → faction 324/324, Back → faction list 51/186, Faction list → faction (again) 48/225, Faction → datasheet list 474/483, Datasheet list → datasheet 440/442, Back → datasheet list 82/449, Back → faction 75/296, Roster list → saved roster 757/758, Back → roster list 73/602, Roster list → saved roster (again) 130/505, Battle list → battle 1042/1046, Back → battle list 65/368
+round 4 main roots: Factions first 651/651, Rosters first 356/358, Battles first 282/286, Home return 562/563, Factions return 315/319, Rosters return 299/299, Battles return 227/228
+round 4 main sheet: Datasheet return (history) 262/262, Datasheet return (parents) 299/300
+round 4 main roster: Saved roster return (history) 417/417
+round 4 main cover: Datasheet return (iOS cover) 1137/1137
+round 4 main links: Faction list → faction 320/322, Back → faction list 155/156, Faction list → faction (again) 296/297, Faction → datasheet list 420/421, Datasheet list → datasheet 412/413, Back → datasheet list 258/258, Back → faction 171/172, Roster list → saved roster 763/763, Back → roster list 351/351, Roster list → saved roster (again) 473/475, Battle list → battle 700/701, Back → battle list 302/303
+round 4 frozen roots: Factions first 485/486, Rosters first 283/284, Battles first 270/272, Home return 86/424, Factions return 55/228, Rosters return 96/341, Battles return 93/317
+round 4 frozen sheet: Datasheet return (history) 77/317, Datasheet return (parents) 50/284
+round 4 frozen roster: Saved roster return (history) 112/523
+round 4 frozen cover: Datasheet return (iOS cover) 60/892
+round 4 frozen links: Faction list → faction 313/314, Back → faction list 56/198, Faction list → faction (again) 53/225, Faction → datasheet list 443/444, Datasheet list → datasheet 428/429, Back → datasheet list 52/315, Back → faction 48/210, Roster list → saved roster 738/739, Back → roster list 67/367, Roster list → saved roster (again) 119/491, Battle list → battle 674/675, Back → battle list 61/387
+round 4 keep roots: Factions first 470/471, Rosters first 280/282, Battles first 228/231, Home return 115/268, Factions return 100/213, Rosters return 93/240, Battles return 69/134
+round 4 keep sheet: Datasheet return (history) 111/310, Datasheet return (parents) 45/196
+round 4 keep roster: Saved roster return (history) 61/256
+round 4 keep cover: Datasheet return (iOS cover) 44/1177
+round 4 keep links: Faction list → faction 299/300, Back → faction list 148/149, Faction list → faction (again) 313/314, Faction → datasheet list 409/410, Datasheet list → datasheet 396/397, Back → datasheet list 258/259, Back → faction 163/164, Roster list → saved roster 765/765, Back → roster list 323/323, Roster list → saved roster (again) 493/494, Battle list → battle 710/711, Back → battle list 278/279
+round 5 frozen roots: Factions first 479/480, Rosters first 276/277, Battles first 262/264, Home return 96/427, Factions return 54/241, Rosters return 104/347, Battles return 111/312
+round 5 frozen sheet: Datasheet return (history) 60/348, Datasheet return (parents) 55/328
+round 5 frozen roster: Saved roster return (history) 113/544
+round 5 frozen cover: Datasheet return (iOS cover) 52/1167
+round 5 frozen links: Faction list → faction 310/311, Back → faction list 81/221, Faction list → faction (again) 52/228, Faction → datasheet list 425/425, Datasheet list → datasheet 415/416, Back → datasheet list 48/311, Back → faction 48/218, Roster list → saved roster 759/760, Back → roster list 65/384, Roster list → saved roster (again) 125/506, Battle list → battle 684/684, Back → battle list 62/383
+round 5 keep roots: Factions first 479/480, Rosters first 314/318, Battles first 299/302, Home return 145/293, Factions return 95/271, Rosters return 90/226, Battles return 66/122
+round 5 keep sheet: Datasheet return (history) 29/198, Datasheet return (parents) 45/182
+round 5 keep roster: Saved roster return (history) 77/315
+round 5 keep cover: Datasheet return (iOS cover) 59/1286
+round 5 keep links: Faction list → faction 317/318, Back → faction list 161/161, Faction list → faction (again) 414/415, Faction → datasheet list 411/412, Datasheet list → datasheet 414/416, Back → datasheet list 238/238, Back → faction 158/159, Roster list → saved roster 884/885, Back → roster list 337/339, Roster list → saved roster (again) 488/489, Battle list → battle 796/796, Back → battle list 309/311
+round 5 main roots: Factions first 481/483, Rosters first 292/293, Battles first 242/244, Home return 434/434, Factions return 269/269, Rosters return 251/252, Battles return 225/226
+round 5 main sheet: Datasheet return (history) 313/313, Datasheet return (parents) 266/266
+round 5 main roster: Saved roster return (history) 468/469
+round 5 main cover: Datasheet return (iOS cover) 1083/1083
+round 5 main links: Faction list → faction 322/322, Back → faction list 165/166, Faction list → faction (again) 367/368, Faction → datasheet list 556/556, Datasheet list → datasheet 461/463, Back → datasheet list 251/252, Back → faction 170/171, Roster list → saved roster 752/753, Back → roster list 329/330, Roster list → saved roster (again) 522/523, Battle list → battle 680/681, Back → battle list 353/354
+round 6 keep roots: Factions first 587/589, Rosters first 335/335, Battles first 217/218, Home return 127/271, Factions return 80/250, Rosters return 94/242, Battles return 63/127
+round 6 keep sheet: Datasheet return (history) 47/429, Datasheet return (parents) 53/207
+round 6 keep roster: Saved roster return (history) 82/281
+round 6 keep cover: Datasheet return (iOS cover) 46/1198
+round 6 keep links: Faction list → faction 325/325, Back → faction list 152/153, Faction list → faction (again) 360/361, Faction → datasheet list 424/425, Datasheet list → datasheet 402/403, Back → datasheet list 265/266, Back → faction 172/173, Roster list → saved roster 778/780, Back → roster list 325/327, Roster list → saved roster (again) 474/475, Battle list → battle 698/699, Back → battle list 274/274
+round 6 main roots: Factions first 470/472, Rosters first 276/278, Battles first 250/252, Home return 447/448, Factions return 261/262, Rosters return 254/254, Battles return 211/211
+round 6 main sheet: Datasheet return (history) 331/332, Datasheet return (parents) 265/266
+round 6 main roster: Saved roster return (history) 417/418
+round 6 main cover: Datasheet return (iOS cover) 794/795
+round 6 main links: Faction list → faction 309/309, Back → faction list 146/146, Faction list → faction (again) 306/307, Faction → datasheet list 421/422, Datasheet list → datasheet 419/419, Back → datasheet list 224/225, Back → faction 168/169, Roster list → saved roster 750/750, Back → roster list 329/330, Roster list → saved roster (again) 476/477, Battle list → battle 675/675, Back → battle list 303/304
+round 6 frozen roots: Factions first 544/546, Rosters first 311/312, Battles first 279/280, Home return 150/546, Factions return 142/468, Rosters return 93/356, Battles return 103/315
+round 6 frozen sheet: Datasheet return (history) 57/340, Datasheet return (parents) 55/336
+round 6 frozen roster: Saved roster return (history) 115/561
+round 6 frozen cover: Datasheet return (iOS cover) 62/1215
+round 6 frozen links: Faction list → faction 318/322, Back → faction list 58/213, Faction list → faction (again) 55/245, Faction → datasheet list 412/413, Datasheet list → datasheet 427/427, Back → datasheet list 45/356, Back → faction 51/224, Roster list → saved roster 735/736, Back → roster list 63/417, Roster list → saved roster (again) 116/472, Battle list → battle 693/693, Back → battle list 64/394
+round 7 main roots: Factions first 464/466, Rosters first 320/321, Battles first 229/230, Home return 398/399, Factions return 254/255, Rosters return 261/261, Battles return 258/259
+round 7 main sheet: Datasheet return (history) 373/375, Datasheet return (parents) 345/346
+round 7 main roster: Saved roster return (history) 497/497
+round 7 main cover: Datasheet return (iOS cover) 1166/1166
+round 7 main links: Faction list → faction 339/339, Back → faction list 184/184, Faction list → faction (again) 322/323, Faction → datasheet list 425/426, Datasheet list → datasheet 434/435, Back → datasheet list 243/244, Back → faction 172/173, Roster list → saved roster 701/702, Back → roster list 379/380, Roster list → saved roster (again) 491/492, Battle list → battle 852/854, Back → battle list 346/346
+round 7 frozen roots: Factions first 781/783, Rosters first 479/480, Battles first 435/436, Home return 98/444, Factions return 83/415, Rosters return 196/661, Battles return 135/393
+round 7 frozen sheet: Datasheet return (history) 173/441, Datasheet return (parents) 82/454
+round 7 frozen roster: Saved roster return (history) 162/696
+round 7 frozen cover: Datasheet return (iOS cover) 78/1741
+round 7 frozen links: Faction list → faction 394/395, Back → faction list 72/262, Faction list → faction (again) 57/301, Faction → datasheet list 1212/1213, Datasheet list → datasheet 491/492, Back → datasheet list 57/345, Back → faction 68/307, Roster list → saved roster 848/848, Back → roster list 62/403, Roster list → saved roster (again) 107/530, Battle list → battle 710/711, Back → battle list 60/391
+round 7 keep roots: Factions first 481/483, Rosters first 293/295, Battles first 207/211, Home return 99/269, Factions return 49/216, Rosters return 95/241, Battles return 69/132
+round 7 keep sheet: Datasheet return (history) 52/237, Datasheet return (parents) 45/198
+round 7 keep roster: Saved roster return (history) 130/401
+round 7 keep cover: Datasheet return (iOS cover) 45/1133
+round 7 keep links: Faction list → faction 304/306, Back → faction list 158/160, Faction list → faction (again) 313/314, Faction → datasheet list 455/456, Datasheet list → datasheet 422/423, Back → datasheet list 255/256, Back → faction 168/169, Roster list → saved roster 766/768, Back → roster list 334/335, Roster list → saved roster (again) 523/524, Battle list → battle 747/749, Back → battle list 292/293
+  ✓  1 perf/tabSwitch.measure.ts:523:1 › tab switch lab (48.3m)
+
+  Slow test file: perf/tabSwitch.measure.ts (48.3m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  1 passed (48.4m)
+EXIT 0

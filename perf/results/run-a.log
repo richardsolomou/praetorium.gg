@@ -1,0 +1,125 @@
+
+Running 1 test using 1 worker
+
+Lab fixture {
+  rosters: 25,
+  picks: 19,
+  battles: 20,
+  datasheetCount: 76,
+  datasheetName: 'Wraithknight'
+}
+main {"stale":{"0ms":"live:old","100ms":"live:old","300ms":"live:old","1000ms":"live:old","3000ms":"live:old","6000ms":"live:old"},"staleAfterReload":"new","axDuringSwap":{"h1":["Factions"],"rosterRows":0},"axAfter":{"h1":["Factions"],"rosterRows":0},"tapSwapTarget":"live","tapDuringSwap":"stayed at http://127.0.0.1:47311/factions","tapSwapPaths":["click /factions","render /factions"],"factionsMemory":"/factions"}
+frozen {"stale":{"0ms":"frozen:old","100ms":"live:old","300ms":"live:old","1000ms":"live:old","3000ms":"live:old","6000ms":"live:old"},"staleAfterReload":"new","axDuringSwap":{"h1":["Factions"],"rosterRows":0},"axAfter":{"h1":["Factions"],"rosterRows":0},"tapSwapTarget":"live","tapDuringSwap":"stayed at http://127.0.0.1:47311/factions","tapSwapPaths":["click /factions","render /factions"],"factionsMemory":"/factions"}
+keep {"stale":{"0ms":"live:old","100ms":"live:old","300ms":"live:old","1000ms":"live:old","3000ms":"live:old","6000ms":"live:old"},"staleAfterReload":"new","axDuringSwap":{"h1":["Factions"],"rosterRows":0},"axAfter":{"h1":["Factions"],"rosterRows":0},"tapSwapTarget":"live","tapDuringSwap":"stayed at http://127.0.0.1:47311/factions","tapSwapPaths":["click /factions","render /factions"],"factionsMemory":"/factions"}
+round 1 main roots: Factions first 424/425, Rosters first 252/253, Battles first 232/234, Home return 370/371, Factions return 205/206, Rosters return 242/243, Battles return 207/207
+round 1 main sheet: Datasheet return (history) 330/331, Datasheet return (parents) 249/250
+round 1 main roster: Saved roster return (history) 377/377
+round 1 main cover: Datasheet return (iOS cover) 1060/1066
+round 1 main links: Faction list → faction 292/293, Back → faction list 134/135, Faction list → faction (again) 310/310, Faction → datasheet list 409/410, Datasheet list → datasheet 391/391, Back → datasheet list 256/256, Back → faction 164/165, Roster list → saved roster 740/740, Back → roster list 347/348, Roster list → saved roster (again) 470/471, Battle list → battle 733/742, Back → battle list 290/290
+round 1 frozen roots: Factions first 433/434, Rosters first 266/267, Battles first 242/243, Home return 98/445, Factions return 98/275, Rosters return 94/319, Battles return 100/290
+round 1 frozen sheet: Datasheet return (history) 124/377, Datasheet return (parents) 47/283
+round 1 frozen roster: Saved roster return (history) 110/514
+round 1 frozen cover: Datasheet return (iOS cover) 48/813
+round 1 frozen links: FAILED Error: page.evaluate: Error: Destination /factions/aeldari did not render
+    at eval (eval at evaluate (:370:30), <anonymous>:72:47)
+round 1 keep roots: Factions first 423/425, Rosters first 261/262, Battles first 219/220, Home return 48/128, Factions return 118/214, Rosters return 94/240, Battles return 60/119
+round 1 keep sheet: Datasheet return (history) 135/311, Datasheet return (parents) 41/190
+round 1 keep roster: Saved roster return (history) 59/249
+round 1 keep cover: Datasheet return (iOS cover) 43/1090
+round 1 keep links: Faction list → faction 282/283, Back → faction list 132/133, Faction list → faction (again) 318/319, Faction → datasheet list 403/404, Datasheet list → datasheet 388/389, Back → datasheet list 259/260, Back → faction 160/161, Roster list → saved roster 731/732, Back → roster list 334/335, Roster list → saved roster (again) 456/457, Battle list → battle 685/686, Back → battle list 269/270
+round 2 frozen roots: Factions first 438/440, Rosters first 272/273, Battles first 229/230, Home return 140/461, Factions return 104/274, Rosters return 80/304, Battles return 90/287
+round 2 frozen sheet: Datasheet return (history) 100/337, Datasheet return (parents) 47/282
+round 2 frozen roster: Saved roster return (history) 132/560
+round 2 frozen cover: Datasheet return (iOS cover) 59/1227
+round 2 frozen links: FAILED Error: page.evaluate: Error: Destination /factions/aeldari did not render
+    at eval (eval at evaluate (:370:30), <anonymous>:72:47)
+round 2 keep roots: Factions first 428/430, Rosters first 266/268, Battles first 218/221, Home return 68/248, Factions return 94/206, Rosters return 95/240, Battles return 62/123
+round 2 keep sheet: Datasheet return (history) 45/216, Datasheet return (parents) 41/188
+round 2 keep roster: Saved roster return (history) 106/293
+round 2 keep cover: Datasheet return (iOS cover) 43/1133
+round 2 keep links: Faction list → faction 308/309, Back → faction list 137/138, Faction list → faction (again) 314/315, Faction → datasheet list 410/411, Datasheet list → datasheet 389/391, Back → datasheet list 256/258, Back → faction 164/165, Roster list → saved roster 791/791, Back → roster list 340/341, Roster list → saved roster (again) 488/489, Battle list → battle 752/753, Back → battle list 297/298
+round 2 main roots: Factions first 435/437, Rosters first 270/271, Battles first 225/226, Home return 317/318, Factions return 195/196, Rosters return 242/242, Battles return 213/214
+round 2 main sheet: Datasheet return (history) 254/255, Datasheet return (parents) 243/243
+round 2 main roster: Saved roster return (history) 433/434
+round 2 main cover: Datasheet return (iOS cover) 1100/1101
+round 2 main links: Faction list → faction 290/290, Back → faction list 149/150, Faction list → faction (again) 316/317, Faction → datasheet list 382/382, Datasheet list → datasheet 404/405, Back → datasheet list 263/263, Back → faction 172/173, Roster list → saved roster 721/722, Back → roster list 323/324, Roster list → saved roster (again) 468/469, Battle list → battle 631/632, Back → battle list 269/270
+round 3 keep roots: Factions first 456/457, Rosters first 265/266, Battles first 202/205, Home return 107/260, Factions return 76/176, Rosters return 76/209, Battles return 67/136
+round 3 keep sheet: Datasheet return (history) 45/212, Datasheet return (parents) 40/189
+round 3 keep roster: Saved roster return (history) 56/296
+round 3 keep cover: Datasheet return (iOS cover) 42/1101
+round 3 keep links: Faction list → faction 279/280, Back → faction list 132/133, Faction list → faction (again) 315/316, Faction → datasheet list 407/408, Datasheet list → datasheet 398/399, Back → datasheet list 252/253, Back → faction 164/165, Roster list → saved roster 731/732, Back → roster list 318/319, Roster list → saved roster (again) 522/523, Battle list → battle 648/649, Back → battle list 265/266
+round 3 main roots: Factions first 439/440, Rosters first 272/273, Battles first 240/241, Home return 401/402, Factions return 226/227, Rosters return 254/255, Battles return 211/212
+round 3 main sheet: Datasheet return (history) 263/264, Datasheet return (parents) 250/251
+round 3 main roster: Saved roster return (history) 414/414
+round 3 main cover: Datasheet return (iOS cover) 1093/1094
+round 3 main links: Faction list → faction 329/330, Back → faction list 149/150, Faction list → faction (again) 306/307, Faction → datasheet list 397/397, Datasheet list → datasheet 409/410, Back → datasheet list 247/248, Back → faction 169/169, Roster list → saved roster 735/735, Back → roster list 322/323, Roster list → saved roster (again) 459/459, Battle list → battle 678/680, Back → battle list 267/268
+round 3 frozen roots: Factions first 437/438, Rosters first 268/270, Battles first 243/244, Home return 87/473, Factions return 105/287, Rosters return 97/321, Battles return 86/280
+round 3 frozen sheet: Datasheet return (history) 48/286, Datasheet return (parents) 44/272
+round 3 frozen roster: Saved roster return (history) 106/504
+round 3 frozen cover: Datasheet return (iOS cover) 51/1235
+round 3 frozen links: FAILED Error: page.evaluate: Error: Destination /factions/aeldari did not render
+    at eval (eval at evaluate (:370:30), <anonymous>:72:47)
+round 4 main roots: Factions first 617/618, Rosters first 356/362, Battles first 329/331, Home return 477/477, Factions return 223/224, Rosters return 238/239, Battles return 286/287
+round 4 main sheet: Datasheet return (history) 386/387, Datasheet return (parents) 284/285
+round 4 main roster: Saved roster return (history) 465/466
+round 4 main cover: Datasheet return (iOS cover) 1232/1232
+round 4 main links: Faction list → faction 294/295, Back → faction list 179/179, Faction list → faction (again) 384/385, Faction → datasheet list 384/386, Datasheet list → datasheet 413/414, Back → datasheet list 214/215, Back → faction 176/177, Roster list → saved roster 667/668, Back → roster list 326/327, Roster list → saved roster (again) 460/460, Battle list → battle 723/723, Back → battle list 327/327
+round 4 frozen roots: Factions first 483/484, Rosters first 293/293, Battles first 231/231, Home return 105/407, Factions return 39/256, Rosters return 92/310, Battles return 92/334
+round 4 frozen sheet: Datasheet return (history) 55/314, Datasheet return (parents) 37/268
+round 4 frozen roster: Saved roster return (history) 100/550
+round 4 frozen cover: Datasheet return (iOS cover) 49/914
+round 4 frozen links: FAILED Error: page.evaluate: Error: Destination /factions/aeldari did not render
+    at eval (eval at evaluate (:370:30), <anonymous>:72:47)
+round 4 keep roots: Factions first 461/462, Rosters first 277/278, Battles first 219/221, Home return 64/237, Factions return 48/183, Rosters return 98/243, Battles return 63/126
+round 4 keep sheet: Datasheet return (history) 126/321, Datasheet return (parents) 41/197
+round 4 keep roster: Saved roster return (history) 79/306
+round 4 keep cover: Datasheet return (iOS cover) 44/1164
+round 4 keep links: Faction list → faction 305/306, Back → faction list 160/161, Faction list → faction (again) 305/306, Faction → datasheet list 450/451, Datasheet list → datasheet 422/422, Back → datasheet list 269/269, Back → faction 173/174, Roster list → saved roster 697/698, Back → roster list 325/326, Roster list → saved roster (again) 518/519, Battle list → battle 690/691, Back → battle list 272/273
+round 5 frozen roots: Factions first 456/458, Rosters first 270/271, Battles first 237/238, Home return 83/380, Factions return 132/332, Rosters return 81/309, Battles return 92/292
+round 5 frozen sheet: Datasheet return (history) 112/353, Datasheet return (parents) 48/286
+round 5 frozen roster: Saved roster return (history) 109/515
+round 5 frozen cover: Datasheet return (iOS cover) 49/814
+round 5 frozen links: FAILED Error: page.evaluate: Error: Destination /factions/aeldari did not render
+    at eval (eval at evaluate (:370:30), <anonymous>:72:47)
+round 5 keep roots: Factions first 426/428, Rosters first 258/260, Battles first 218/219, Home return 107/239, Factions return 56/198, Rosters return 94/239, Battles return 59/118
+round 5 keep sheet: Datasheet return (history) 103/272, Datasheet return (parents) 47/195
+round 5 keep roster: Saved roster return (history) 59/297
+round 5 keep cover: Datasheet return (iOS cover) 43/1115
+round 5 keep links: Faction list → faction 294/295, Back → faction list 130/132, Faction list → faction (again) 318/319, Faction → datasheet list 414/415, Datasheet list → datasheet 412/413, Back → datasheet list 245/246, Back → faction 154/154, Roster list → saved roster 750/751, Back → roster list 321/322, Roster list → saved roster (again) 518/519, Battle list → battle 676/677, Back → battle list 280/281
+round 5 main roots: Factions first 448/450, Rosters first 264/266, Battles first 228/230, Home return 377/378, Factions return 224/225, Rosters return 305/306, Battles return 226/227
+round 5 main sheet: FAILED Error: browserContext.close: Protocol error (Target.disposeBrowserContext): Failed to find context with id 99B860B2A638846ACD8A733F25D546FF
+round 5 main roster: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 5 main cover: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 5 main links: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 keep roots: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 keep sheet: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 keep roster: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 keep cover: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 keep links: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 main roots: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 main sheet: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 main roster: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 main cover: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 main links: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 frozen roots: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 frozen sheet: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 frozen roster: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 frozen cover: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 6 frozen links: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 7 main roots: FAILED Error: browser.newContext: Target page, context or browser has been closed
+round 7 main sheet: FAILED Error: browser.newContext: Target page, context or browser has been closed
+  ✘  1 perf/tabSwitch.measure.ts:509:1 › tab switch lab (30.0m)
+round 7 main roster: FAILED Error: browser.newContext: Target page, context or browser has been closed
+
+
+  1) perf/tabSwitch.measure.ts:509:1 › tab switch lab ──────────────────────────────────────────────
+
+    Test timeout of 1800000ms exceeded.
+
+    Error Context: test-results/tabSwitch.measure.ts-tab-switch-lab/error-context.md
+
+  Slow test file: perf/tabSwitch.measure.ts (30.0m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  1 failed
+    perf/tabSwitch.measure.ts:509:1 › tab switch lab ───────────────────────────────────────────────
+EXIT 1

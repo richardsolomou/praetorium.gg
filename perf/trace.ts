@@ -5,7 +5,7 @@ type Interval = [number, number]
 
 export async function startTrace(cdp: CDPSession) {
   await cdp.send('Tracing.start', {
-    categories: 'devtools.timeline,blink.user_timing,disabled-by-default-devtools.timeline.frame',
+    categories: 'toplevel,devtools.timeline,blink.user_timing,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.frame',
     transferMode: 'ReturnAsStream',
   })
   return async () => {
