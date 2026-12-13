@@ -5,6 +5,7 @@ import {
   attachmentOf,
   inArmy,
   listAttachmentErrors,
+  type OwnSelections,
   type UpgradeClaim,
   referenceAttachmentOf,
   vsDecidesHost,
@@ -2074,7 +2075,7 @@ describe("an upgrade's VS Data attachment claim", () => {
       ],
     })
     const organism = index.definitions.get('organism')!
-    const own = { models: () => 1, claims: () => [{ claim: { names: ['RAVENERS'], replaces: true } }] }
+    const own: OwnSelections = { models: () => 1, claims: () => [{ claim: { names: ['RAVENERS'], replaces: true } }] }
     expect(attachmentOf(organism, index, own)?.targets).toEqual(['RAVENERS'])
   })
 
