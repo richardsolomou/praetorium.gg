@@ -1,4 +1,4 @@
-import type { AnyRouter } from '@tanstack/react-router'
+import type { AnyRouter, RouterHistory } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import { bundledPostHog } from '../../../contracts/posthog'
 import { afterPaint } from '../../afterPaint'
@@ -250,4 +250,27 @@ export function releaseWhenRendered(router: AnyRouter, href: string) {
     // The page's first frame, then the frame of any rows it adds after its first paint.
     void afterPaint().then(afterPaint).then(done)
   })
+}
+
+/**
+ * Back, Forward and the back swipe show the copy of the screen they return to. Each push keeps the screen it leaves, and
+ * a move through history reaches the router only after the copy has painted: the browser history hands it on through
+ * its `notify` property, and the router draws within that call.
+ */
+export function freezeOnHistory(history: RouterHistory, router: AnyRouter) {
+  // What is on screen: pushes can run ahead of drawing, such as the parents a tab pushes in one tap.
+  const drawn = () => router.state.resolvedLocation?.href ?? router.state.location.href
+  history.subscribe(({ action }) => {
+    if (action.type === 'PUSH' && frozenScreensOn()) freezeScreen(drawn())
+  })
+  const notify = history.notify
+  history.notify = (action) => {
+    // A copy already up belongs to a tab tap going back to the tab's own entry.
+    if (!['BACK', 'FORWARD', 'GO'].includes(action.type) || !frozenScreensOn() || frozenScreenShown()) return notify(action)
+    freezeScreen(drawn())
+    const href = window.location.pathname + window.location.search + window.location.hash
+    if (!showFrozenScreen(href)) return notify(action)
+    releaseWhenRendered(router, href)
+    void afterPaint().then(() => notify(action))
+  }
 }
