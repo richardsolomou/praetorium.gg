@@ -169,8 +169,12 @@ export function discardFrozenScreen() {
   shown = null
 }
 
-export function frozenScreenKept(href: string) {
-  return screens.has(href)
+/** Whether a kept copy of `href` can still be shown, so a tap that can't use one copies nothing. */
+export function frozenScreenKept(href: string, { atTop = false } = {}) {
+  const screen = screens.get(href)
+  return (
+    screen !== undefined && screen.viewport === viewport() && Date.now() - screen.takenAt <= MAX_AGE_MS && !(atTop && screen.scrollY > 4)
+  )
 }
 
 export function frozenScreenShown() {
@@ -196,9 +200,9 @@ function controlOf(element: Element) {
 export function showFrozenScreen(href: string, { atTop = false } = {}): Shown | null {
   discardFrozenScreen()
   const screen = screens.get(href)
-  if (!screen) return null
+  const usable = frozenScreenKept(href, { atTop })
   screens.delete(href)
-  if (screen.viewport !== viewport() || Date.now() - screen.takenAt > MAX_AGE_MS || (atTop && screen.scrollY > 4)) return null
+  if (!screen || !usable) return null
   const overlay = document.createElement('div')
   overlay.setAttribute('data-frozen-screen', '')
   overlay.setAttribute('aria-hidden', 'true')
