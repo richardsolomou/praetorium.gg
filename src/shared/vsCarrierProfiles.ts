@@ -52,8 +52,8 @@ export function vsCarriersFiring(
           )
     // A model fights with its first weapon unless the player picks another, so its weapons keep the order the catalogue's
     // carrier of that model holds them in. One that carrier doesn't hold, as a choice in place of a default its datasheet's
-    // default tree arms, goes before the first it holds that the datasheet prints later, so it stands where the datasheet
-    // prints it; else after them all, in the datasheet's order.
+    // default tree arms, goes just after the last it holds that the datasheet prints before it, as the choice's tree held
+    // it in the slot of the weapon it replaces; one the datasheet doesn't print goes after them all.
     const own = ownCarriers.flatMap((candidate) => candidate.fired)
     // The stand-in is only a guess at the model, so it orders the weapons by name and gives them none of its profiles: two
     // models it is the best guess for may hold different copies of a weapon.
@@ -79,13 +79,15 @@ export function vsCarriersFiring(
       const at = heldAt(weapon)
       return at >= 0 ? [{ at, printed: printedAt(weapon) }] : []
     })
-    // Between the held weapon before it and that one, in the datasheet's order among others placed there too.
+    // Just after the last held weapon the datasheet prints before it, else before them all, in the datasheet's order among
+    // others placed there too.
     const at = (weapon: CombatCarrier['weapons'][number]) => {
       const kept = heldAt(weapon)
       if (kept >= 0) return kept
       const printed = printedAt(weapon)
-      const before = printed < 0 ? undefined : held.filter((other) => other.printed > printed).toSorted((a, b) => a.at - b.at)[0]
-      return before ? before.at - 1 + (printed + 1) / (profiles.length + 2) : order.length + (printed < 0 ? profiles.length : printed)
+      if (printed < 0) return order.length + profiles.length
+      const after = Math.max(-1, ...held.flatMap((other) => (other.printed >= 0 && other.printed < printed ? [other.at] : [])))
+      return after + (printed + 1) / (profiles.length + 2)
     }
     return { ...carrier, weapons: weapons.toSorted((left, right) => at(left) - at(right)) }
   })
