@@ -14,7 +14,7 @@ import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabL
 import { compactChrome } from './useCompactChrome'
 import { withoutRecoveryKeys } from '../../routeErrors'
 import { useUnreadNotices } from '../notifications/Notifications'
-import { captureScreen, forgetScreens, frozenScreenShown, releaseScreen, showScreen } from './frozenScreen'
+import { captureScreen, forgetScreens, frozenScreenShown, installPageFreezing, releaseScreen, showScreen } from './frozenScreen'
 import { revealKeptTab, syncKeptTabs } from './KeepAliveOutlet'
 import { markShown, tabLabVariant } from './tabLab'
 
@@ -160,7 +160,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     rememberTab(href, { scrollY: window.scrollY, regions: regionScroll(), state })
     // PROTOTYPE: the frozen variant keeps the screen being left, to show the moment its tab is tapped again.
     // A copy taken while one is still up would show the half-drawn screen under it.
-    if (tabLabVariant() === 'frozen' && !frozenScreenShown()) captureScreen(moreActive ? 'more' : tabOf(active!), href)
+    if (tabLabVariant() === 'frozen' && !frozenScreenShown()) captureScreen(href)
   }
 
   // PROTOTYPE: a change saved anywhere may show on any kept screen, and sign-in or out changes every screen.
@@ -172,6 +172,16 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     })
   }, [queryClient])
   useEffect(() => forgetScreens('account'), [me?.id])
+  // PROTOTYPE: frozen screens for in-page links and Back, within the open tab; tab changes keep their own path.
+  useEffect(() => {
+    if (tabLabVariant() !== 'frozen' || !compactChrome()) return
+    const tabOfHref = (target: string) => tabAt(target)
+    return installPageFreezing(
+      router as unknown as Parameters<typeof installPageFreezing>[0],
+      (target) => tabOfHref(target) === tabOfHref(router.state.location.href),
+      () => withoutRecoveryKeys(router.state.resolvedLocation?.href ?? router.state.location.href),
+    )
+  }, [router])
 
   const openTab = async (event: { preventDefault(): void }, root: string, target: string, memory: ReturnType<typeof recallTab>) => {
     event.preventDefault()
@@ -181,7 +191,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
     // PROTOTYPE: show the destination in this frame, from a frozen copy or a kept screen, and only then navigate.
     const lab = tabLabVariant()
-    const frozen = lab === 'frozen' && Boolean(memory) && showScreen(tab, destination)
+    const frozen = lab === 'frozen' && Boolean(memory) && showScreen(destination)
     const kept = lab === 'keep' && Boolean(memory) && revealKeptTab(tab, destination)
     if (frozen || kept) {
       if (kept && memory) {

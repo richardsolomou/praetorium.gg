@@ -6,6 +6,7 @@
 
 type Frozen = {
   href: string
+  scrollY: number
   header: Element | null
   content: Element
   top: number
@@ -26,6 +27,8 @@ const SKIPPED = new Set(['SCRIPT', 'IFRAME', 'VIDEO', 'AUDIO', 'OBJECT', 'EMBED'
 const SCROLLERS =
   '[data-slot="scroll-area-viewport"], [data-slot="roster-units"], [class*="overflow-x-auto"], [class*="overflow-y-auto"], [class*="overflow-auto"], [class*="overflow-x-scroll"]'
 const MAX_AGE_MS = 5 * 60_000
+/** Screens kept at once, the least recently left dropped first. */
+const KEPT = 12
 
 const viewportKey = () => `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}:${document.documentElement.className}`
 
@@ -94,8 +97,8 @@ function copyVisible(element: Element, top: number, bottom: number): Element {
   return copy
 }
 
-/** Keeps the screen a tab is leaving, as it is drawn now. Returns the milliseconds it took. */
-export function captureScreen(tab: string, href: string) {
+/** Keeps the screen being left, as it is drawn now, under its address. Returns the milliseconds it took. */
+export function captureScreen(href: string) {
   const started = performance.now()
   const content = document.querySelector('[data-native-app-content]')
   if (!content) return 0
@@ -113,8 +116,10 @@ export function captureScreen(tab: string, href: string) {
   const copy = copyVisible(content, 0, window.innerHeight)
   copy.removeAttribute('data-native-app-content')
   for (const { id } of scrolled) content.querySelector(`[data-frozen-scroll="${id}"]`)?.removeAttribute('data-frozen-scroll')
-  screens.set(tab, {
+  screens.delete(href)
+  screens.set(href, {
     href,
+    scrollY: window.scrollY,
     header: header && headerRect && headerRect.height > 0 ? deepCopy(header) : null,
     content: copy,
     top: rect.top,
@@ -127,8 +132,9 @@ export function captureScreen(tab: string, href: string) {
     takenAt: Date.now(),
     nodes: copied,
   })
+  for (const key of screens.keys()) if (screens.size > KEPT) screens.delete(key)
   const took = performance.now() - started
-  performance.mark(`tab-lab:capture:${tab}:${Math.round(took * 10) / 10}:${copied}`)
+  performance.mark(`tab-lab:capture:${href.replaceAll(':', '')}:${Math.round(took * 10) / 10}:${copied}`)
   return took
 }
 
@@ -137,24 +143,25 @@ export function forgetScreens(reason: string) {
   screens.clear()
 }
 
-export function frozenScreenFor(tab: string, href: string) {
-  const screen = screens.get(tab)
+export function frozenScreenFor(href: string) {
+  const screen = screens.get(href)
   if (!screen) return null
-  if (screen.href !== href || screen.viewport !== viewportKey() || Date.now() - screen.takenAt > MAX_AGE_MS) {
-    screens.delete(tab)
+  if (screen.viewport !== viewportKey() || Date.now() - screen.takenAt > MAX_AGE_MS) {
+    screens.delete(href)
     return null
   }
   return screen
 }
 
 /** Puts a tab's frozen screen over the page, in this task, so the next frame shows it. */
-export function showScreen(tab: string, href: string) {
+export function showScreen(href: string, options: { atTop?: boolean } = {}) {
   releaseScreen('superseded')
-  const screen = frozenScreenFor(tab, href)
-  if (!screen) return false
-  screens.delete(tab)
+  const screen = frozenScreenFor(href)
+  // A link opens its page at the top, so only a copy left at the top can stand in for it.
+  if (!screen || (options.atTop && screen.scrollY > 4)) return false
+  screens.delete(href)
   const overlay = document.createElement('div')
-  overlay.setAttribute('data-frozen-screen', tab)
+  overlay.setAttribute('data-frozen-screen', '')
   overlay.setAttribute('aria-hidden', 'true')
   overlay.style.cssText = `position:fixed;inset:0;z-index:45;overflow:hidden;contain:strict;touch-action:none;background:${screen.background}`
   if (screen.header) overlay.appendChild(screen.header)
@@ -209,4 +216,87 @@ export function releaseScreen(reason: string) {
 
 export function frozenScreenShown() {
   return Boolean(shown && !shown.done)
+}
+
+type LabRouter = {
+  subscribe(event: 'onRendered', handler: (event: { toLocation: { pathname: string } }) => void): () => void
+  navigate(options: { href: string; viewTransition?: boolean }): Promise<void>
+  state: { resolvedLocation?: { href: string }; location: { href: string } }
+}
+
+const pathOf = (href: string) => href.split(/[?#]/, 1)[0]!.replace(/\/$/, '') || '/'
+
+/** Takes the frozen screen away two paints after the live screen for `href` has rendered, or after a watchdog. */
+export function releaseOnRender(router: LabRouter, href: string) {
+  const target = pathOf(href)
+  const watchdog = window.setTimeout(() => {
+    stop()
+    releaseScreen('watchdog')
+  }, 2_500)
+  const stop = router.subscribe('onRendered', ({ toLocation }) => {
+    if (pathOf(toLocation.pathname) !== target) return
+    stop()
+    window.clearTimeout(watchdog)
+    void paint().then(paint).then(() => releaseScreen('rendered'))
+  })
+}
+
+const paint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve)))
+
+let replaying = false
+
+/**
+ * Frozen screens for any page: every link tap keeps the page being left, and a link back to a page left at its top,
+ * or Back to any kept page, shows its copy in the tap's frame and only then lets the router render it.
+ */
+export function installPageFreezing(router: LabRouter, sameTab: (href: string) => boolean, current: () => string) {
+  const click = (event: MouseEvent) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
+    if (!link || link.closest('[data-native-app-chrome], [data-frozen-screen]') || (link.target && link.target !== '_self') || link.hasAttribute('download')) return
+    const url = new URL(link.href)
+    if (url.origin !== window.location.origin) return
+    const href = url.pathname + url.search + url.hash
+    if (!sameTab(href) || href === current()) return
+    if (!frozenScreenShown()) captureScreen(current())
+    if (!showScreen(href, { atTop: true })) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    markShownLink('frozen-link')
+    void paint().then(() => {
+      releaseOnRender(router, href)
+      void router.navigate({ href, viewTransition: false })
+    })
+  }
+  const popstate = (event: PopStateEvent) => {
+    if (replaying) return
+    const href = window.location.pathname + window.location.search + window.location.hash
+    if (!frozenScreenFor(href)) return
+    // The page on screen is still the one being left; the address has already moved.
+    if (!frozenScreenShown()) captureScreen(current())
+    if (!showScreen(href)) return
+    // Ahead of the router's own listener: hold the event until the copy has painted, then hand it on.
+    event.stopImmediatePropagation()
+    markShownLink('frozen-back')
+    void paint().then(() => {
+      releaseOnRender(router, href)
+      replaying = true
+      try {
+        window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
+      } finally {
+        replaying = false
+      }
+    })
+  }
+  document.addEventListener('click', click, true)
+  window.addEventListener('popstate', popstate, true)
+  return () => {
+    document.removeEventListener('click', click, true)
+    window.removeEventListener('popstate', popstate, true)
+  }
+}
+
+function markShownLink(how: string) {
+  performance.mark(`tab-lab:shown:${how}`)
+  window.dispatchEvent(new CustomEvent('tab-lab-shown', { detail: how }))
 }
