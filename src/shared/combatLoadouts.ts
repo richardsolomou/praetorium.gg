@@ -16,7 +16,6 @@ import { foughtCombatant, rosterProjectionCache } from './rosterCombatRules'
 import type { LoadedRules } from './rules'
 import { nextTask } from './nextTask'
 import { buildPick, vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
-import { vsShellIn, vsShellUnmapped } from './vsDataShell'
 import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
 
 type LoadoutRequest = {
@@ -284,10 +283,10 @@ export async function* combatLoadoutCandidates(
     (_, selectionIndex) =>
       !context.unitSelections.some((unit) => indexes.includes(unit.pickIndex) && unit.selectionIndex === selectionIndex),
   )
-  // Legality is the catalogue's verdict on the tree pricing builds (`'priced'`), which follows a VS pick only where every
-  // choice it takes maps; the tree a candidate fights with takes each mapped choice on its own, so it is never judged.
+  // Legality is the catalogue's verdict on the tree pricing builds (`'priced'`), a VS pick's default tree, since VS Data
+  // checks its choices (`vsProblems`); the tree a candidate fights with takes each mapped choice, so it is never judged.
   const pricedTree = (member: RosterPick, built: BuiltUnit) =>
-    member.vs && vsShellUnmapped(vsShellIn(loaded, data.catalogueId, member.entryId), member.vs.options).length
+    member.vs
       ? buildPick(
           loaded,
           member,

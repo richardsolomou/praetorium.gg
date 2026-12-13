@@ -347,11 +347,10 @@ export function vsShellRejection(shell: VsShell[string], filedAs: string, loaded
 }
 
 /**
- * A VS pick's taken choices as the catalogue spreads that arm its datasheet's tree for pricing and legality, each on the
- * first group the map files it under, with each default the entry's base replaces given back (`vsShellLoadout`); null
- * when that arms nothing, so a pick's own catalogue choices (an imported one's) arm the tree, or when a taken choice has
- * no catalogue option standing for it, so the catalogue never charges or checks a loadout it can only partly build. The
- * trees readers take are `vsShellLoadout`'s. A slotted or set group is spread whole.
+ * A VS pick's taken choices as the catalogue spreads that arm its datasheet's tree, each on the first group the map files
+ * it under, with each default the entry's base replaces given back (`vsShellLoadout`); null when that arms nothing, or
+ * when a taken choice has no catalogue option standing for it. Deciding a partly matched datasheet reads it
+ * (`vsShellRejection`); the trees readers take are `vsShellLoadout`'s. A slotted or set group is spread whole.
  */
 export function vsShellSpreads(
   shell: VsShell[string] | undefined,
@@ -375,7 +374,7 @@ export type VsShellSlots = { replaces: (option: string) => boolean; optionsOf: (
  * option's other choices are filed under is left empty rather than arming the default the pick gave up, so long as no
  * other choice fills it. Where the pick takes none of an option's choices, the catalogue option filed for that option's
  * default (`''`) arms its group, so long as nothing else fills it: the catalogue's first fielding holds the entry's base
- * there, not VS Data's default. Pricing and legality take `vsShellSpreads`.
+ * there, not VS Data's default. Pricing and legality take the default tree, as VS Data checks the choices.
  *
  * A slotted group (`groups.slots`) is spread whole, whatever the pick takes: each slot holds the catalogue option its taken
  * choice stands for, or its own where it takes none, so a stock Warhound Titan arms its plasma blastgun beside its vulcan
