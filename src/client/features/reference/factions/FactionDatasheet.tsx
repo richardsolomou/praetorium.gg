@@ -58,12 +58,15 @@ import { FactionGames } from './FactionGames'
 import { NextStep } from '../NextStep'
 import { ContinueGuestDraft } from '../../rosters/ContinueGuestDraft'
 import { datasheetMatchup } from '../../../../contracts/simulatorState'
+import { useLightFirstPaint } from '../../shell/useLightFirstPaint'
 
 export function FactionDatasheet() {
   const params = useParams({ strict: false })
   const faction = useReferenceFaction()
   const { data: sheet } = useQuery(datasheetSlugQuery(faction?.id ?? '', params.entryId ?? ''))
   const vsDataSaves = useVsDataUnit(faction?.id ?? '', sheet?.id ?? '', Boolean(faction && sheet), sheet?.vsUnitId)?.invulnerableSaves
+  // A phone draws the sheet down to its weapons, which fill its screen, and adds the sections below once that has painted.
+  const staging = useLightFirstPaint()
   if (!sheet || !faction) return null
   const structured = datasheetProfilesByKind(sheet)
   const unitGroups = characteristicProfileGroups(structured.unit)
@@ -138,23 +141,27 @@ export function FactionDatasheet() {
           {saves.length ? <InvulnerableSaves saves={saves} /> : null}
           {ranged.length ? <ProfileTable title="Ranged weapons" profiles={ranged} keywordRules={sheet.keywordRules} /> : null}
           {melee.length ? <ProfileTable title="Melee weapons" profiles={melee} keywordRules={sheet.keywordRules} /> : null}
-          <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} />
-          <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
-          <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
-          <TransportReference
-            transport={sheet.transport}
-            profiles={structured.transport}
-            abilities={abilities}
-            catalogueId={faction.id}
-            entryId={sheet.id}
-            vsUnitId={sheet.vsUnitId}
-          />
-          <Relationships sheet={sheet} abilityIds={relationshipAbilityIds} />
-          <TopFourLists faction={faction} entryId={sheet.id} name={sheet.name} />
-          <PointsChanges faction={faction} slug={sheet.slug} />
-          <DatasheetPhotos entryId={sheet.id} name={sheet.name} />
-          <FactionGames faction={faction} />
-          <DatasheetNextStep faction={faction} sheet={sheet} />
+          {staging ? null : (
+            <>
+              <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} />
+              <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
+              <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
+              <TransportReference
+                transport={sheet.transport}
+                profiles={structured.transport}
+                abilities={abilities}
+                catalogueId={faction.id}
+                entryId={sheet.id}
+                vsUnitId={sheet.vsUnitId}
+              />
+              <Relationships sheet={sheet} abilityIds={relationshipAbilityIds} />
+              <TopFourLists faction={faction} entryId={sheet.id} name={sheet.name} />
+              <PointsChanges faction={faction} slug={sheet.slug} />
+              <DatasheetPhotos entryId={sheet.id} name={sheet.name} />
+              <FactionGames faction={faction} />
+              <DatasheetNextStep faction={faction} sheet={sheet} />
+            </>
+          )}
         </PageContent>
       </main>
     </DatasheetUnit.Provider>
