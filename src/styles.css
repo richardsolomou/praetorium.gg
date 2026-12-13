@@ -1498,3 +1498,7 @@ html:active-view-transition-type(page) {
 html[data-tab-lab-hide='display'] [data-keep-alive-tab][data-kept-hidden] {
   display: none;
 }
+
+html [data-immersive-hide] {
+  display: none !important;
+}

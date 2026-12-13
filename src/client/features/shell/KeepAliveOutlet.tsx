@@ -5,6 +5,7 @@ import { Outlet, RouterContextProvider, useRouter, useRouterState, type AnyRoute
 import { useLayoutEffect, useRef } from 'react'
 import { withoutRecoveryKeys } from '../../routeErrors'
 import { nativeNavigation } from './nativeNavigation'
+import { ROSTER_WORKSPACE } from './railState'
 
 type Tab = 'home' | 'rosters' | 'battles' | 'factions' | 'more'
 const PRIMARY = new Set(['home', 'rosters', 'battles', 'factions'])
@@ -85,7 +86,11 @@ class TabRouterView {
 
   /** The address this tab's screen shows: live while it is the open tab, else where it was left. */
   href() {
-    const location = (this.isLive() || !this.last ? this.live.stores.location.get() : this.last.location) as { href?: string }
+    // The resolved location, not the pending one, so a navigation under way does not move a kept tab's address.
+    const live = this.isLive() || !this.last
+    const location = (live
+      ? (this.live.stores.resolvedLocation.get() ?? this.live.stores.location.get())
+      : (this.last!.resolvedLocation ?? this.last!.location)) as { href?: string }
     return location?.href ? withoutRecoveryKeys(location.href) : undefined
   }
 
@@ -147,7 +152,26 @@ export function revealKeptTab(tab: string, href: string) {
   const kept = document.querySelector<HTMLElement>(`[data-keep-alive-tab="${tab}"]`)
   if (!kept || kept.dataset.keptHref !== href) return false
   applyVisible(tab as Tab)
+  applyFrame(ROSTER_WORKSPACE.test(href.split(/[?#]/, 1)[0]!))
   return true
+}
+
+/** Draws the frame around the page as `AppFrame` will for the revealed screen: the roster workspace has no header. */
+function applyFrame(immersive: boolean) {
+  for (const element of document.querySelectorAll('[data-mobile-app-header], [data-mobile-app-header-spacer]'))
+    element.toggleAttribute('data-immersive-hide', immersive)
+  document.body.className = immersive ? 'h-dvh overflow-hidden' : 'min-h-dvh'
+  for (const selector of ['[data-native-app-frame]', '[data-native-app-column]']) {
+    const element = document.querySelector(selector)
+    element?.classList.toggle('h-dvh', immersive)
+    element?.classList.toggle('min-h-dvh', !immersive)
+  }
+  const content = document.querySelector<HTMLElement>('[data-native-app-content]')
+  if (!content) return
+  if (immersive) content.dataset.immersive = 'true'
+  else delete content.dataset.immersive
+  content.classList.toggle('h-[calc(100dvh-var(--app-header))]', immersive)
+  content.classList.toggle('flex-1', !immersive)
 }
 
 /** Puts the document back in line with the open route, after a reveal whose navigation did not land. */
@@ -164,7 +188,7 @@ export function KeepAliveOutlet() {
     },
   })
   // Redrawn on every address so each kept tab's address attribute stays current; the outlets below are memoized.
-  useRouterState({ select: (state) => state.location.href })
+  useRouterState({ select: (state) => state.resolvedLocation?.href ?? state.location.href })
   const visited = useRef(new Set<Tab>())
   visited.current.add(active)
   useLayoutEffect(() => {

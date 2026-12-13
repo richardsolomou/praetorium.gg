@@ -41,6 +41,7 @@ import { ImpersonationBanner } from './ImpersonationBanner'
 import { NativeAppNavigation } from './NativeAppNavigation'
 import { KeepAliveOutlet } from './KeepAliveOutlet'
 import { tabLabVariant } from './tabLab'
+import { useHydrated } from '../../useClientValue'
 import { openFeedback, openReplies, SupportIdentity, unreadReplies, useSupportTickets } from '../feedback/support'
 import { meQuery } from '../../queries'
 import { countLabel } from '../../text'
@@ -402,6 +403,8 @@ function AppFrame() {
     select: (state) => ROSTER_WORKSPACE.test(state.resolvedLocation?.pathname ?? state.location.pathname),
   })
   const phone = useMediaQuery(PHONE)
+  // PROTOTYPE: the server draws the plain outlet, so the kept tabs take over once hydrated (one remount, at load).
+  const keepTabs = useHydrated() && tabLabVariant() === 'keep'
   const { data: me } = useQuery(meQuery())
   const frontDoor = signingIn || (home && me === null)
   const impersonating = Boolean(me?.impersonatedBy)
@@ -444,10 +447,11 @@ function AppFrame() {
                */}
               <div data-native-app-frame className={`flex ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
                 {frontDoor ? null : <SiteRail workspace={immersive} />}
-                <div className={`flex min-w-0 flex-1 flex-col ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
+                <div data-native-app-column className={`flex min-w-0 flex-1 flex-col ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
                   {frontDoor ? <VisitorBar signingIn={signingIn} /> : null}
-                  {immersive ? null : (
+                  {immersive && !keepTabs ? null : (
                     <header
+                      data-immersive-hide={(immersive && keepTabs) || undefined}
                       data-mobile-app-header
                       data-print-hide
                       className="fixed inset-x-0 top-0 z-30 hidden h-12 items-center border-b border-edge bg-sunken/95 px-2 backdrop-blur"
@@ -472,7 +476,9 @@ function AppFrame() {
                       </div>
                     </header>
                   )}
-                  {immersive ? null : <div data-mobile-app-header-spacer className="hidden h-12 shrink-0" />}
+                  {immersive && !keepTabs ? null : (
+                    <div data-mobile-app-header-spacer data-immersive-hide={(immersive && keepTabs) || undefined} className="hidden h-12 shrink-0" />
+                  )}
                   <div
                     data-native-app-content
                     data-immersive={immersive || undefined}
@@ -483,7 +489,7 @@ function AppFrame() {
                     <PressHaptics />
                     <SyncStatus />
                     <WebMcp />
-                    {tabLabVariant() === 'keep' ? <KeepAliveOutlet /> : <Outlet />}
+                    {keepTabs ? <KeepAliveOutlet /> : <Outlet />}
                   </div>
                   {immersive ? null : <SiteFooter />}
                 </div>
