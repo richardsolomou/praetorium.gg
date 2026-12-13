@@ -283,13 +283,20 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     void openTab(event, to, to, recallTab(section))
   }
 
-  // A link into another tab opens its screen in that tab, above that tab's parents, so going back never crosses tabs.
+  // A link into another tab opens its screen in that tab, above that tab's parents, so going back never crosses tabs. A
+  // link marked `data-opens-above` opens its screen over this one instead, and going back returns here.
   useEffect(() => {
     if (!compactChrome()) return
     const crossTab = (event: globalThis.MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
-      if (!link || link.closest('[data-native-app-chrome]') || (link.target && link.target !== '_self') || link.hasAttribute('download'))
+      if (
+        !link ||
+        link.closest('[data-native-app-chrome]') ||
+        link.hasAttribute('data-opens-above') ||
+        (link.target && link.target !== '_self') ||
+        link.hasAttribute('download')
+      )
         return
       const url = new URL(link.href)
       if (url.origin !== window.location.origin) return
