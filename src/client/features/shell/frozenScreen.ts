@@ -220,7 +220,7 @@ export function showFrozenScreen(href: string, { atTop = false } = {}) {
 }
 
 /** Takes the copy away, handing a tap made on it to the real control under the same point when it reads the same. */
-export function releaseFrozenScreen() {
+function releaseFrozenScreen() {
   const current = shown
   if (!current) return
   shown = null
