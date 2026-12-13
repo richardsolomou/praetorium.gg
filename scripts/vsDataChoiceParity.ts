@@ -651,6 +651,14 @@ const RULED: {
     }),
     why: 'BSData offers the same four weapons behind the same two steps, an Ordo specialism that unlocks Oracular Gifts and Oracular Gifts making the agent a PSYKER, a build this comparison’s reach doesn’t take; VS Data gates them the same way',
   },
+  // Owner ruling: only the Crucible of Champions book prints the Ghost Warrior, and no app build or stored source does.
+  {
+    check: 'datasheet',
+    units: new Set(['aeldari-2.ghost-warrior']),
+    detail: /^characteristics or abilities differ with the default loadout$/,
+    delta: /^only VS Data has ability Superlative Strategist$/,
+    why: 'the owner ruled on 2026-12-13 (richardsolomou-hedge#154) that Superlative Strategist is part of the Ghost Warrior’s default loadout, as VS Data has it, not an optional 0-1 ability',
+  },
   // Xenos and Chaos rulings (O1-b): MFM 1.7 readings the O1 triage settled against the December 2026 errata and the app,
   // each scoped to its unit and the exact difference its review read.
   {
