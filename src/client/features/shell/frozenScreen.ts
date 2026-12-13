@@ -152,6 +152,11 @@ export function frozenScreenShown() {
   return Boolean(shown)
 }
 
+/** Whether the player has started scrolling on the copy on screen. */
+export function frozenScreenPanned() {
+  return Boolean(shown?.panned)
+}
+
 /**
  * Puts the copy of `href` over the page in this task, so the next frame shows it. A copy left scrolled down can't stand
  * in for a page that opens at its top. Returns whether a copy is up.

@@ -15,6 +15,7 @@ import { compactChrome } from './useCompactChrome'
 import {
   forgetFrozenScreens,
   freezeScreen,
+  frozenScreenPanned,
   frozenScreenShown,
   frozenScreensOn,
   releaseFrozenScreen,
@@ -158,7 +159,10 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     rememberTab(href, { state })
     if (followsHash) return
     if (!memory || memory.href !== href) return
-    return restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
+    const cancel = restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
+    // A pan begun on the frozen copy carries on from where the copy showed the screen, without retries pulling it back.
+    if (frozenScreenPanned()) cancel()
+    return cancel
   }, [active, href, moreActive, navigation.back, notFound, path, state])
 
   // Another account sees other screens.
