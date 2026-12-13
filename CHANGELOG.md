@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.46 (2026-12-13)
+
+### Patch Changes
+
+- a66db7b: [simulator] The combat simulator now calculates The Red Terror's melee attacks instead of refusing its Gaping maw.
+
 ## 0.324.45 (2026-12-13)
 
 ### Patch Changes

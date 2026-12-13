@@ -7,6 +7,7 @@ import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import {
   COMBAT_PHASES,
   diceExpression,
+  printedArmourPenetration,
   rerollRank,
   type CombatInput,
   type CombatOptions,
@@ -952,7 +953,9 @@ export function combatRuleProfiles(
         const adjustment = adjustments.get(kind)
         if (!adjustment) return value
         const existingImprovement =
-          kind === 'armour-penetration' && value.baseValue ? Math.min(0, Number(value.value) - Number(value.baseValue)) : 0
+          kind === 'armour-penetration' && value.baseValue
+            ? Math.min(0, Number(printedArmourPenetration(value.value)) - Number(printedArmourPenetration(value.baseValue)))
+            : 0
         const add = adjustment.positive + Math.min(adjustment.negative, adjustment.exclusive - existingImprovement)
         return adjustedCharacteristic(
           value,
@@ -1066,7 +1069,8 @@ export function adjustedCharacteristic(
   dice: readonly DiceExpression[] = [],
 ): Characteristic {
   const kind = datasheetCharacteristicKind(value.name)
-  const given = set === undefined ? value.value : typeof set === 'number' ? String(set) : diceText(set)
+  const printed = kind === 'armour-penetration' ? printedArmourPenetration(value.value) : value.value
+  const given = set === undefined ? printed : typeof set === 'number' ? String(set) : diceText(set)
   const rolls = kind === 'attacks' || kind === 'damage'
   const starting = rolls && (multiply !== 1 || divide !== 1 || dice.length) ? rolledCharacteristic(given, multiply, divide, dice) : given
   if (starting === null) return value
