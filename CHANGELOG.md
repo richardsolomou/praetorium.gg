@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.325.0 (2026-12-13)
+
+### Minor Changes
+
+- e95e534: [rosters] Save a list from Discover, or someone else's roster, to find it under the new Saved tab on Rosters without making a copy.
+
 ## 0.324.54 (2026-12-13)
 
 ### Patch Changes
