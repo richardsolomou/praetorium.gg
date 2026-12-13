@@ -209,7 +209,14 @@ export function loadoutProfileOdds(space: LoadoutSpace, scoring: LoadoutScoring)
     const setup = scoring.phases[phase]
     if (!setup) continue
     const inputs = combatWeaponInputs(
-      { ...member, sheet, carriers: space.carriers, companions: scoring.companions },
+      // A leader's odds count the bodyguard's models too, for its changes made per so many models in the unit.
+      {
+        ...member,
+        sheet,
+        carriers: space.carriers,
+        companions: scoring.companions,
+        unitModels: (scoring.companions ?? []).reduce((total, companion) => total + companion.models, scoring.models),
+      },
       scoring.opponent,
       phase,
       setup.target,

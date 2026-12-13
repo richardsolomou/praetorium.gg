@@ -29,6 +29,8 @@ export type CombatAttacker = {
   models: number
   rules?: readonly ActiveCombatRule[]
   companions?: readonly CombatAttacker[]
+  /** The whole unit's models where this is one member resolved apart from it, as a leader's weapon odds. */
+  unitModels?: number
 }
 export type CombatOpponent = { keywords: readonly string[]; rules: readonly ActiveCombatRule[] }
 export type CombatAttack = ReturnType<typeof combatAttacks>[CombatPhase]

@@ -527,6 +527,60 @@ describe('a leader’s bearer-only effect', () => {
   })
 })
 
+describe('a change for every so many models in the attacking unit', () => {
+  const strengths = (unit: CombatMember) =>
+    combatAttacks(unit, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).ranged.base?.weapons.map((weapon) => weapon.strength)
+  const powered = (models: number): CombatMember => ({
+    ...member('Squad', models),
+    rules: [
+      {
+        name: 'Powers',
+        effects: [{ role: 'attacker', phases: ['ranged'], characteristic: { kind: 'strength', add: 1, per: { models: 5, in: ['unit'] } } }],
+      },
+    ],
+  })
+  it('holds once for every whole so many models, and not at all below them', () => {
+    expect(strengths(powered(4))).toEqual([4])
+    expect(strengths(powered(10))).toEqual([6])
+  })
+  it('counts the leader of an attached unit among them', () =>
+    expect(strengths({ ...powered(4), companions: [member('Leader')] })).toEqual([5, 4]))
+  it('adds beside the flat part of the rule the catalogue already prints', () => {
+    const squad = powered(10)
+    const rifle = squad.sheet.profiles[1]!
+    rifle.values = rifle.values.map((value) =>
+      value.name === 'S' ? { ...value, value: '5', baseValue: '4', modifiers: ['Powers'] } : value,
+    )
+    squad.rules = [
+      {
+        ...squad.rules![0]!,
+        effects: [{ role: 'attacker', phases: ['ranged'], characteristic: { kind: 'strength', add: 1 } }, ...squad.rules![0]!.effects],
+      },
+    ]
+    expect(strengths(squad)).toEqual([7])
+  })
+})
+
+describe('a defence against attacks by some models alone', () => {
+  const invulnerable = (keywords: string[]) => {
+    const attacker = member('Attacker', 5)
+    attacker.sheet.keywords.push(...keywords)
+    const defender: CombatMember = {
+      ...member('Inquisitor'),
+      rules: [
+        {
+          name: 'Malefic Wardings',
+          effects: [{ role: 'defender', phases: ['ranged', 'melee'], attackerKeywords: ['DAEMON'], invulnerable: 4 }],
+        },
+      ],
+    }
+    return combatMatchup(attacker, defender, { preferences: {}, excluded: noExclusions(), allocation: [] }).defencesIn('ranged', {})
+      ?.groups[0]?.invulnerable
+  }
+  it('holds against an attacker with one of those keywords', () => expect(invulnerable(['Daemon'])).toBe(4))
+  it('does not hold against any other attacker', () => expect(invulnerable([])).toBeNull())
+})
+
 describe('an effect for some models in a unit', () => {
   /** Nine troopers with rifles and a sergeant with a sword, who alone holds a shield. */
   const squad = (rules: NonNullable<CombatMember['rules']>): CombatMember => {
