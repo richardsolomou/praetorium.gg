@@ -20,7 +20,7 @@ import { attachmentIndexFor } from './vsBookAttachments'
 import { vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
 import { vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
-import { inBook, VS_ONLY_ENTRY } from './vsDataPoints'
+import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
 import { unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
 
@@ -373,14 +373,14 @@ const vsPickUnitOf = (loaded: LoadedCatalogue, catalogueId: string, entryId: str
 
 /**
  * The stat lines a VS pick fights on, as `vsOnlySheet` prints them: a unit only VS Data defines, or the unit its build
- * `vsUnit` names where the index joins the entry to that unit, a Legends or Crucible datasheet's too, whose battles keep to
- * the printed datasheet for a catalogue pick alone (`battleFromDatasheet`); none for any other pick.
+ * `vsUnit` names; none for any other pick. A build's unit stands whatever the index joins its entry to, since it is the
+ * unit the pick is priced and armed as: a Legends or Crucible datasheet's, whose catalogue picks keep to the printed
+ * datasheet (`battleFromDatasheet`), and a `[Legends]` datasheet whose unit VS Data doesn't mark Legends (`readsVsUnit`).
  */
 export function vsOnlyLines(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vsUnit?: string): UnitLines | undefined {
   const unit = vsPickUnitOf(loaded, catalogueId, entryId, vsUnit)
   const index = loaded.vsProfiles
-  const joined = vsUnit ? inBook(index?.units, catalogueId, entryId) : vsUnitOf(index, catalogueId, entryId)
-  return unit && (joined === unit.id || vsUnitOf(index, catalogueId, entryId) === unit.id) ? index?.lines[unit.id]?.unit : undefined
+  return unit && (unit.id === vsUnit || vsUnitOf(index, catalogueId, entryId) === unit.id) ? index?.lines[unit.id]?.unit : undefined
 }
 
 /**
