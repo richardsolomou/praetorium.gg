@@ -13,7 +13,8 @@ import { restoreNativeTabScroll } from './nativeTabScroll'
 import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
 import { compactChrome } from './useCompactChrome'
 import {
-  forgetFrozenScreens,
+  discardFrozenScreen,
+  dropFrozenScreens,
   freezeScreen,
   frozenScreenPanned,
   frozenScreenShown,
@@ -165,7 +166,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   }, [active, href, moreActive, navigation.back, notFound, path, state])
 
   // Another account sees other screens.
-  useEffect(forgetFrozenScreens, [me?.id])
+  useEffect(dropFrozenScreens, [me?.id])
 
   const rememberCurrentTab = () => {
     if (notFound) return
@@ -175,12 +176,16 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
 
   const openTab = async (event: { preventDefault(): void }, root: string, target: string, memory: ReturnType<typeof recallTab>) => {
     event.preventDefault()
+    const tapped = performance.now()
     const destination = memory?.href ?? target
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
     const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
     // A screen seen before shows its copy in this frame, and the router starts on the real one after the copy has painted.
-    const frozen = Boolean(memory) && frozenScreensOn() && showFrozenScreen(destination)
+    // A copy still up from an earlier tap goes either way, as this tap leaves its screen.
+    discardFrozenScreen()
+    const copy = memory && frozenScreensOn() ? showFrozenScreen(destination) : null
+    const frozen = Boolean(copy)
     if (frozen) {
       flushSync(() => setOpening(tab))
       await afterPaint()
@@ -193,7 +198,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         stop()
         setOpening((current) => (current === tab ? null : current))
       })
-      if (frozen) releaseWhenRendered(router, destination)
+      if (copy) releaseWhenRendered(router, destination, copy)
       router.history.go(steps)
       return
     }
@@ -222,7 +227,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       for (const parent of parents)
         void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
       await new Promise<void>((resolve) => {
-        const deadline = performance.now() + PARENT_BUDGET_MS
+        // From the tap, whose user activation the parents need, not from the copy's paint.
+        const deadline = tapped + PARENT_BUDGET_MS
         let renderedPath = ''
         let renderedAt = 0
         const stop = router.subscribe('onRendered', ({ toLocation }) => {
@@ -249,7 +255,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       await afterPaint()
     }
     // Watched from here, so its watchdog can't take the copy away while the parents are still drawing.
-    if (frozen) releaseWhenRendered(router, destination)
+    if (copy) releaseWhenRendered(router, destination, copy)
     await navigate({
       href: destination,
       // A tab with no memory opens at its top rather than at the last tab's scroll.
@@ -262,7 +268,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const section = memory && tabLocation(memory.href)?.section
     if (memory && parents.length && section && recallTab(section)?.href === memory.href) {
       rememberTab(memory.href, memory)
-      restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
+      // A pan begun on the copy has already carried the page on from there.
+      if (!copy?.panned) restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
     }
     if (covered) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))

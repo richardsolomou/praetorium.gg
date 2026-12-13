@@ -22,7 +22,7 @@ type Frozen = {
   takenAt: number
 }
 
-type Shown = {
+export type Shown = {
   overlay: HTMLElement
   rendered: boolean
   panned: boolean
@@ -30,7 +30,7 @@ type Shown = {
   scrollY: number
   pannedBy: number
   touch?: { x: number; y: number }
-  tap?: { x: number; y: number; text: string }
+  tap?: { x: number; y: number; control: string }
 }
 
 const screens = new Map<string, Frozen>()
@@ -97,7 +97,9 @@ function copyVisible(element: Element, bottom: number): Element {
       copy.appendChild(stand)
       continue
     }
-    copy.appendChild(rect.top >= 0 && rect.bottom <= bottom ? deepCopy(node) : copyVisible(node, bottom))
+    // A scroll area's box can sit inside the viewport while its rows run far past it, so it is copied row by row too.
+    const whole = rect.top >= 0 && rect.bottom <= bottom && !node.matches(SCROLLERS) && !node.querySelector(SCROLLERS)
+    copy.appendChild(whole ? deepCopy(node) : copyVisible(node, bottom))
   }
   return copy
 }
@@ -147,9 +149,21 @@ export function freezeScreen(href: string) {
   for (const key of screens.keys()) if (screens.size > KEPT) screens.delete(key)
 }
 
-/** Drops every copy, after anything that may change what a screen shows, such as a save or another account. */
+/** Drops every copy, after anything that may change what a screen shows, such as a save. */
 export function forgetFrozenScreens() {
   screens.clear()
+}
+
+/** Drops every copy and the one on screen, without replaying a tap made on it, as when another account signs in. */
+export function dropFrozenScreens() {
+  forgetFrozenScreens()
+  discardFrozenScreen()
+}
+
+/** Takes the copy on screen away without replaying a tap made on it, as when another tab is opened before it drew. */
+export function discardFrozenScreen() {
+  shown?.overlay.remove()
+  shown = null
 }
 
 export function frozenScreenShown() {
@@ -161,23 +175,33 @@ export function frozenScreenPanned() {
   return Boolean(shown?.panned)
 }
 
+/** What a tapped control does: a link by where it goes, a button by its name. Empty for a control with neither. */
+function controlOf(element: Element) {
+  const name =
+    element instanceof HTMLAnchorElement ? element.getAttribute('href') : element.getAttribute('aria-label') || element.textContent?.trim()
+  return name ? `${element.tagName} ${name}` : ''
+}
+
 /**
  * Puts the copy of `href` over the page in this task, so the next frame shows it. A copy left scrolled down can't stand
- * in for a page that opens at its top. Returns whether a copy is up.
+ * in for a page that opens at its top. Returns the copy on screen, if one is up.
  */
-export function showFrozenScreen(href: string, { atTop = false } = {}) {
-  releaseFrozenScreen()
+export function showFrozenScreen(href: string, { atTop = false } = {}): Shown | null {
+  discardFrozenScreen()
   const screen = screens.get(href)
-  if (!screen) return false
+  if (!screen) return null
   screens.delete(href)
-  if (screen.viewport !== viewport() || Date.now() - screen.takenAt > MAX_AGE_MS || (atTop && screen.scrollY > 4)) return false
+  if (screen.viewport !== viewport() || Date.now() - screen.takenAt > MAX_AGE_MS || (atTop && screen.scrollY > 4)) return null
   const overlay = document.createElement('div')
   overlay.setAttribute('data-frozen-screen', '')
   overlay.setAttribute('aria-hidden', 'true')
   // Under the tab bar (z-50), over the header and the page. `clip` rather than `hidden`, so the overlay is no scroll
   // container and a pan on it scrolls the page underneath.
   overlay.style.cssText = `position:fixed;inset:0;z-index:45;overflow:clip;background:${screen.background}`
-  if (screen.header) overlay.appendChild(screen.header)
+  if (screen.header) {
+    screen.header.setAttribute('inert', '')
+    overlay.appendChild(screen.header)
+  }
   const { content } = screen
   content.setAttribute('inert', '')
   content.style.cssText += `;position:absolute;top:${screen.top}px;left:${screen.left}px;width:${screen.width}px;margin:0`
@@ -191,7 +215,8 @@ export function showFrozenScreen(href: string, { atTop = false } = {}) {
       const box = element.getBoundingClientRect()
       return event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom
     })
-    state.tap = { x: event.clientX, y: event.clientY, text: target?.textContent?.trim() ?? '' }
+    const control = target && controlOf(target)
+    if (control) state.tap = { x: event.clientX, y: event.clientY, control }
   })
   // Passive, so the browser scrolls the page underneath without waiting for the router's render to finish. A scroll
   // takes the copy away once the real page is there, as the copy itself can't scroll.
@@ -228,27 +253,33 @@ export function showFrozenScreen(href: string, { atTop = false } = {}) {
     if (scroll) element.scrollTo(scroll.left, scroll.top)
   })
   shown = state
-  return true
+  return state
 }
 
-/** Takes the copy away, handing a tap made on it to the real control under the same point when it reads the same. */
+/**
+ * Takes the copy away. A tap made on it is handed to the live control under the same point once the page is drawn, if
+ * that control does the same: a link to the same address, or the only shown button of that name, so a tap on one of
+ * several rows' "Let in" buttons is never replayed on another row that has moved under it.
+ */
 function releaseFrozenScreen() {
   const current = shown
   if (!current) return
   shown = null
   current.overlay.remove()
   const { tap } = current
-  if (!tap?.text) return
+  if (!tap || !current.rendered) return
   const live = document.elementFromPoint(tap.x, tap.y)?.closest<HTMLElement>('a, button')
-  if (live?.textContent?.trim() === tap.text) live.click()
+  if (!live || controlOf(live) !== tap.control) return
+  const alike = [...document.querySelectorAll('a, button')].filter(
+    (element) => element.getClientRects().length && controlOf(element) === tap.control,
+  )
+  if (live instanceof HTMLAnchorElement || alike.length === 1) live.click()
 }
 
 const pathOf = (href: string) => href.split(/[?#]/, 1)[0]!.replace(/\/$/, '') || '/'
 
-/** Takes the copy away once the router has drawn `href` and the browser has painted it, or after a watchdog. */
-export function releaseWhenRendered(router: AnyRouter, href: string) {
-  const state = shown
-  if (!state) return
+/** Takes `state`'s copy away once the router has drawn `href` and the browser has painted it, or after a watchdog. */
+export function releaseWhenRendered(router: AnyRouter, href: string, state: Shown) {
   const done = () => {
     stop()
     window.clearTimeout(watchdog)

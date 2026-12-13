@@ -87,12 +87,15 @@ describe('going back to a reopened tab', () => {
 
   it('keeps going back to the entry for as long as WebKit keeps it', () => {
     vi.stubGlobal('navigator', { vendor: 'Apple Computer, Inc.' })
-    visit()
-    for (let index = 6; index <= 54; index++) push(index, index % 2 ? '/battles' : '/', { tabEntry: index })
-    expect(stepsBackToTab(`${sheet}@4`, parents, 54)).toBe(-50)
-    for (let index = 55; index <= 104; index++) push(index, index % 2 ? '/battles' : '/', { tabEntry: index })
-    expect(stepsBackToTab(`${sheet}@4`, parents, 104)).toBeNull()
-    vi.unstubAllGlobals()
+    try {
+      visit()
+      for (let index = 6; index <= 54; index++) push(index, index % 2 ? '/battles' : '/', { tabEntry: index })
+      expect(stepsBackToTab(`${sheet}@4`, parents, 54)).toBe(-50)
+      for (let index = 55; index <= 104; index++) push(index, index % 2 ? '/battles' : '/', { tabEntry: index })
+      expect(stepsBackToTab(`${sheet}@4`, parents, 104)).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('goes back past the roster to the pane a phone left open on it, while that roster sits on its parents', () => {
