@@ -122,10 +122,10 @@ const sameName = (name: string) =>
     .replace(/[^a-z0-9]/g, '')
 
 /**
- * A VS pick built: VS Data's unit, beside the datasheet's own build, where the catalogue has one, at its size with its
- * Warlord, Enhancement and allegiance, which whatever still reads the catalogue's selection tree (keywords, abilities, attachments, the simulator,
- * the BattleScribe export) reads in its place. The pick's own `choices`, `spreads` and `toggles`, where a translated pick
- * keeps them, arm that tree; `vs` overrules them on its size, Warlord, Enhancement and allegiance.
+ * A VS pick built: VS Data's unit, beside the datasheet's own build, where the catalogue has one: its default tree at the
+ * pick's size with its Warlord, Enhancement and allegiance, which whatever still reads the catalogue's selection tree
+ * (keywords, abilities, attachments, the BattleScribe export) reads in its place. VS Data arms the pick's choices, so the
+ * catalogue `choices` and `spreads` a translated pick keeps arm nothing; its other `toggles` still apply.
  * `enhancementOption` is the catalogue option the frozen maps file `vs.enhancement` under in the list's Detachments.
  */
 export function buildVsUnit(
@@ -135,14 +135,12 @@ export function buildVsUnit(
   context?: ChoiceOptions,
 ): BuiltUnit | null {
   const built = vsBuiltUnit(vs.definitions, vs.unit, pick.vs)
-  const own = { ...context, spreads: pick.spreads, toggles: pick.toggles, floor: pick.floor }
-  const plain = buildUnit(pick.entryId, index, built.size.models, pick.choices, own)
+  const own = { ...context, toggles: pick.toggles, floor: pick.floor }
+  const plain = buildUnit(pick.entryId, index, built.size.models, undefined, own)
   // A unit only VS Data defines has no catalogue tree; VS Data alone fields it.
   if (!plain) return { size: { ...built.size, path: [] }, choices: [], toggles: [], vs: built }
   const special = (choice: UnitChoice) => /enhancement|upgrade/i.test(choice.name)
-  const choices = Object.fromEntries(
-    Object.entries(pick.choices ?? {}).filter(([key]) => !plain.choices.some((choice) => choice.key === key && special(choice))),
-  )
+  const choices: Record<string, string> = {}
   const holder = plain.choices.find((choice) => special(choice) && choice.options.some((option) => option.id === vs.enhancementOption))
   if (holder && vs.enhancementOption) choices[holder.key] = vs.enhancementOption
   const allegiance = pick.vs.allegiance && sameName(vs.definitions.get('allegiance', pick.vs.allegiance)?.name ?? pick.vs.allegiance)

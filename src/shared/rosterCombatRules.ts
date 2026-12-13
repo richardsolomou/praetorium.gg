@@ -199,9 +199,8 @@ export function withEnhancementWeapons(
 }
 
 /**
- * A VS pick's datasheet and carriers as the simulator fields them: its catalogue tree follows its VS Data choices only
- * where the options map places them (`vsShellLoadout`), so each carried weapon names the profiles it fires and the
- * datasheet counts each weapon from the carriers VS Data fields. A unit the catalogue builds, as a pick whose saved VS
+ * A VS pick's datasheet and carriers as the simulator fields them: each carried weapon names the profiles it fires and
+ * the datasheet counts each weapon from the carriers VS Data fields. A unit the catalogue builds, as a pick whose saved VS
  * Data choices this release no longer holds, records its bearers' lines (`catalogueBearerLines`), which its catalogue
  * carriers stand on; `built` is its VS Data build, if it has one.
  */
