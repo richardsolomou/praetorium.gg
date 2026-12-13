@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.325.5 (2026-12-13)
+
+### Patch Changes
+
+- fb0bb5f: [rosters] New Hell's Last, Canoptek Tomb Sentinel, Canoptek Tomb Stalker, Librarian on Bike, Librarian with Jump Pack, Enthroned Agent, Martial Agent and Ghost Warrior picks build from VS Data, as their remaining differences from the catalogue are now settled.
+
 ## 0.325.4 (2026-12-13)
 
 ### Patch Changes
