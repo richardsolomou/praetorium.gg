@@ -26,14 +26,21 @@ export function useSavedLists(enabled: boolean) {
     mutationFn: ({ list, save }: { list: DiscoverList; save: boolean }) => (save ? saveList({ data: list }) : unsaveList({ data: list })),
     onMutate: async ({ list, save }) => {
       await queryClient.cancelQueries({ queryKey: query.queryKey })
-      queryClient.setQueryData<string[]>(query.queryKey, (current) => withMember(current ?? [], discoverListKey(list), save))
+      // The array the cache holds, which structural sharing can make a different one from the array passed in.
+      const written = queryClient.setQueryData<string[]>(query.queryKey, (current) =>
+        withMember(current ?? [], discoverListKey(list), save),
+      )
+      return { written }
     },
     onSuccess: (_result, { save }) => {
       if (save) toast.success('Saved. Find it under Saved on Rosters.')
     },
-    // No local rollback: the keys may belong to another account by now, after a sign-out or switch. The refetch on
-    // settle turns the button back from the server's own list.
-    onError: (error) => {
+    // Turns the button back only while the keys are still the ones this save wrote, such as offline, where the refetch
+    // on settle fails too. Keys refetched since, or loaded for another account after a sign-out, stay as they are.
+    onError: (error, { list, save }, context) => {
+      queryClient.setQueryData<string[]>(query.queryKey, (current) =>
+        current && current === context?.written ? withMember(current, discoverListKey(list), !save) : current,
+      )
       toast.error(errorMessage(error))
     },
     onSettled: () =>
