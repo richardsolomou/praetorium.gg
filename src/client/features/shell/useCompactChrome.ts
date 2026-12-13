@@ -14,3 +14,6 @@ export function useCompactChrome() {
   const phone = useMediaQuery(PHONE)
   return useClientValue(nativeApp, false) || phone
 }
+
+/** Whether this page runs in the installed application, false while hydrating. */
+export const useNativeApp = () => useClientValue(nativeApp, false)

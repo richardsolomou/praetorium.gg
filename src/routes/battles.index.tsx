@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { BattlesPage } from '../client/features/battles/BattlesPage'
 import { battleFilterOf, parseBattlesSearch } from '../client/features/battles/battleSearch'
 import { battlesQuery, deploymentsQuery, friendBattlesQuery, meQuery, publicBattlesQuery } from '../client/queries'
-import { pageHead } from '../client/linkPreview'
+import { sitePageHead } from '../client/linkPreview'
 
 export const Route = createFileRoute('/battles/')({
   validateSearch: parseBattlesSearch,
@@ -24,13 +24,7 @@ export const Route = createFileRoute('/battles/')({
       context.queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }).catch(() => null),
     ])
   },
-  head: ({ match }) =>
-    pageHead(match.context.origin, {
-      title: 'Warhammer 40,000 battle tracker',
-      description:
-        'Track Warhammer 40,000 phases, scores and command points with friends, play practice games, and watch or replay public battles.',
-      path: '/battles',
-    }),
+  head: ({ match }) => sitePageHead(match.context.origin, '/battles'),
   component: BattlesRoute,
 })
 

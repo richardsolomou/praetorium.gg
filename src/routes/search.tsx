@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { SearchPage } from '../client/features/shell/SearchPage'
-import { pageHead } from '../client/linkPreview'
+import { sitePageHead } from '../client/linkPreview'
 import { globalSearchQuery } from '../client/queries'
 import { SEARCH_MIN_LENGTH } from '../core/referenceSearch'
 
@@ -15,13 +15,7 @@ export const Route = createFileRoute('/search')({
       await context.queryClient.query(globalSearchQuery(query)).catch(() => undefined)
     }
   },
-  head: ({ match }) =>
-    pageHead(match.context.origin, {
-      title: 'Search Praetorium',
-      description: 'Search factions, datasheets, detachments, missions, rules, rosters and battles.',
-      path: '/search',
-      noindex: true,
-    }),
+  head: ({ match }) => sitePageHead(match.context.origin, '/search'),
   component: SearchRoute,
 })
 

@@ -61,8 +61,8 @@ import type { compiledGlobalSearchIndex } from './globalSearch'
 import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
 import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { textLocationsIn } from './publishedTextFiles'
-import type { ScannableTextLocations } from './referenceCorpus'
 import { catalogueEditionId } from '../core/catalogueEdition'
+import type { TextLocations } from '../core/sourceText'
 import { freezeFieldedLater, freezeFieldedRoster, unheldRulesVersion, withCurrentAlliedBooks } from './rosterUsage'
 import { combatFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
@@ -107,7 +107,7 @@ export type App = {
   /** The pinned VS Data releases this catalogue serves, read once. */
   vsDataSummaries: () => Promise<VsDataSummaries | null>
   /** Where each file a rules-text token names lives upstream, for this catalogue. */
-  textLocations: () => Promise<ScannableTextLocations>
+  textLocations: () => Promise<TextLocations>
   /** Which catalogue directory's loaders the catalogue fields read, replaced with them by a refresh. */
   catalogueGeneration: object
   combatUnitsFor: () => Promise<ReturnType<typeof combatUnitsFor>>

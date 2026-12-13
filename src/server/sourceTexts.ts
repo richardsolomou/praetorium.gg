@@ -11,10 +11,8 @@ import {
   TEXT_HASH_LENGTH,
   type TextSource,
   type TextSourceFile,
-  hasTextTokens,
   sourceStrings,
   textToken,
-  textTokensIn,
 } from '../core/sourceText'
 import type { Steps } from '../shared/steps'
 
@@ -34,9 +32,6 @@ export function sourceTexts(upstream: string): SourceTexts {
 
 // Encoded from the digest's leading bytes rather than sliced from its hex, which would keep the whole hex string alive.
 export const textHash = (raw: string) => hash('sha256', raw, 'buffer').toString('hex', 0, TEXT_HASH_LENGTH / 2)
-
-/** Values read between pauses in a resumable scan of a source file. */
-const SCAN_STEP = 256
 
 const SNAPSHOT_FILE = /(?:^|\/)((?:editions\/[^/]+\/)?(?:definitions|points|datacards)\/.+)$/
 
@@ -216,90 +211,6 @@ export function* textHomesSteps(root: string, composition: CatalogueComposition 
 /** Every string a source file holds, under the hash its tokens name it by. */
 export const stringsByHash = (file: string): ReadonlyMap<string, string> =>
   new Map([...sourceStrings(JSON.parse(fs.readFileSync(file, 'utf8')))].map((value) => [textHash(value), value]))
-
-/** The ids a source file gives its records, read once per file: what lets a pointer name a record an agent can find there. */
-export function recordIdsIn(file: string) {
-  const ids = new Set<string>()
-  const visit = (value: unknown) => {
-    if (Array.isArray(value)) for (const entry of value) visit(entry)
-    else if (value && typeof value === 'object')
-      for (const [key, entry] of Object.entries(value)) {
-        if (RECORD_KEYS.has(key) && typeof entry === 'string') ids.add(entry)
-        else visit(entry)
-      }
-  }
-  visit(JSON.parse(fs.readFileSync(file, 'utf8')))
-  return ids
-}
-
-// Game Datacards keys a detachment's rules by the detachment they belong to; they have no id of their own.
-const RECORD_KEYS = new Set(['id', 'detachment_id'])
-
-/** A file's detachment ids by name, for a transcription that keys a detachment's rules by its name alone. */
-function detachmentIdsByName(root: unknown) {
-  const detachments = (root as { detachments?: unknown } | null)?.detachments
-  return new Map(
-    (Array.isArray(detachments) ? detachments : []).flatMap((detachment: { id?: unknown; name?: unknown }) => {
-      const name = typeof detachment.name === 'string' ? detachment.name : (detachment.name as { en?: unknown } | undefined)?.en
-      return typeof detachment.id === 'string' && typeof name === 'string' ? [[name, detachment.id] as const] : []
-    }),
-  )
-}
-
-const recordIdOf = (value: object, detachments: ReadonlyMap<string, string>) => {
-  const { id, detachment_id: detachmentId, detachment } = value as { id?: unknown; detachment_id?: unknown; detachment?: unknown }
-  if (typeof id === 'string') return id
-  if (typeof detachmentId === 'string') return detachmentId
-  return typeof detachment === 'string' ? detachments.get(detachment) : undefined
-}
-
-/**
- * The innermost records holding each string of a source file, by the hash a token names it with;
- * a stratagem several detachments share is held by each. The file's own id, as a catalogue
- * has, tells a reader nothing about where to look.
- */
-export function* textRecordsSteps(file: string): Steps<ReadonlyMap<string, readonly string[]>> {
-  const records = new Map<string, string[]>()
-  const root: unknown = JSON.parse(fs.readFileSync(file, 'utf8'))
-  const detachments = detachmentIdsByName(root)
-  // A source file repeats each string several times over, and hashing dominates the scan.
-  const hashes = new Map<string, string>()
-  let scanned = 0
-  function* visit(value: object, record: string | undefined): Steps<void> {
-    const own = value === root || Array.isArray(value) ? undefined : recordIdOf(value, detachments)
-    const holder = own ?? record
-    for (const entry of Array.isArray(value) ? value : Object.values(value)) {
-      if (typeof entry === 'string' && holder) {
-        const key = remember(hashes, entry, () => textHash(entry))
-        const holding = records.get(key)
-        // Most strings have one holder, and an array grown from empty reserves room for seventeen.
-        if (!holding) records.set(key, [holder])
-        else if (!holding.includes(holder)) holding.push(holder)
-      } else if (entry && typeof entry === 'object') yield* visit(entry as object, holder)
-      if (++scanned % SCAN_STEP === 0) yield
-    }
-  }
-  if (root && typeof root === 'object') yield* visit(root, undefined)
-  return records
-}
-
-/** The ids of the source files the tokens anywhere in these values name, so only those files need reading. */
-export function* textFileIdsIn(values: readonly unknown[]): Steps<ReadonlySet<string>> {
-  const files = new Set<string>()
-  const visited = new WeakSet<object>()
-  let scanned = 0
-  function* visit(value: object): Steps<void> {
-    if (visited.has(value)) return
-    visited.add(value)
-    for (const entry of value instanceof Map ? value.values() : Object.values(value)) {
-      if (typeof entry === 'string' && hasTextTokens(entry)) for (const { file } of textTokensIn(entry)) files.add(file)
-      else if (entry && typeof entry === 'object') yield* visit(entry as object)
-      if (++scanned % SCAN_STEP === 0) yield
-    }
-  }
-  for (const value of values) if (value && typeof value === 'object') yield* visit(value)
-  return files
-}
 
 const TOKENS_AND_WORDS = /(\u27E6[^\u27E7]*\u27E7)/
 const TEXT_PROFILE_KINDS = new Set(['rule', 'other', 'transport'])

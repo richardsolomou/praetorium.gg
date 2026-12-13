@@ -1,4 +1,3 @@
-import type { TextPointer } from '../core/sourceText'
 import type { RuleSummaryCitation, RuleSummaryProvenance, RuleSummarySource } from './rules'
 
 export const REFERENCE_KINDS = ['datasheet', 'deployment', 'detachment', 'disposition', 'mission', 'rule', 'terrain'] as const
@@ -42,8 +41,6 @@ export type ReferenceSection = {
   url: string
   /** VS Data's summary of the rule this section names, where it has one. */
   ruleSummary?: ServedRuleSummary
-  /** Where the rules text this section withholds lives upstream, where no summary stands in for it. */
-  textSources?: TextPointer[]
 }
 
 export type ReferenceDocument = {
@@ -63,7 +60,7 @@ export type ReferenceSearchResult = {
   title: string
   faction: string | null
   url: string
-  section: Pick<ReferenceSection, 'id' | 'title' | 'url' | 'ruleSummary' | 'textSources'>
+  section: Pick<ReferenceSection, 'id' | 'title' | 'url' | 'ruleSummary'>
   excerpt: string
   revisions: Record<string, string>
   attribution: string[]

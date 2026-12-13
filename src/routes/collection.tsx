@@ -13,6 +13,7 @@ import {
   fieldedDatasheetsQuery,
   meQuery,
 } from '../client/queries'
+import { sitePageHead } from '../client/linkPreview'
 
 export const Route = createFileRoute('/collection')({
   loader: async ({ context }) => {
@@ -32,5 +33,6 @@ export const Route = createFileRoute('/collection')({
       context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' }),
     ])
   },
+  head: ({ match }) => sitePageHead(match.context.origin, '/collection'),
   component: CollectionPage,
 })

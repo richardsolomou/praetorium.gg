@@ -1,5 +1,5 @@
 import { hash } from 'node:crypto'
-import { withTextPointers, withoutText } from '../core/sourceText'
+import { withRuleSummaries, withoutText } from '../core/sourceText'
 import { publishedTextLocations } from './publishedTextFiles'
 import { REFERENCE_KINDS, type ReferenceDocument, type ReferenceKind } from '../contracts/reference'
 import { app } from './app'
@@ -77,8 +77,7 @@ export async function activeReferenceCorpus(catalogueId?: string) {
     const { catalogueGeneration, catalogue, rules, canonicalCatalogue, fullCanonicalCatalogue, versionReference } = instance
     const { catalogueFor, rulesFor, canonicalCatalogueFor } = instance
     const edition = catalogueId && catalogueEditionId(catalogueId) ? catalogueId : null
-    const [textLocations, factions, summaries, editionReads] = await Promise.all([
-      instance.textLocations(),
+    const [factions, summaries, editionReads] = await Promise.all([
       instance.factionsFor().then((found) => found?.factions),
       instance.vsDataSummaries(),
       edition ? Promise.all([catalogueFor(edition), rulesFor(edition), canonicalCatalogueFor(edition)]) : null,
@@ -92,7 +91,7 @@ export async function activeReferenceCorpus(catalogueId?: string) {
           baseCatalogue: canonicalCatalogue,
         }
       : { catalogue, rules, canonicalCatalogue, fullCatalogue: fullCanonicalCatalogue, versionReference }
-    return referenceCorpusCooperatively({ ...reads, textLocations, factions, summaries })
+    return referenceCorpusCooperatively({ ...reads, factions, summaries })
   }
   return null
 }
@@ -412,9 +411,8 @@ export function parseReferenceSearch(url: URL): ReferenceSearchInput | { error: 
 }
 
 async function referenceResponse(request: Request, revision: string, key: string, published: unknown, withTokens: string) {
-  // Programs get facts and Praetorium's summaries, or where withheld rules text lives upstream, never the words.
-  const locations = await publishedTextLocations()
-  const data = withTextPointers(published, locations, await answerRuleSummary(published, locations))
+  // Programs get facts and VS Data's summaries, never the words.
+  const data = withRuleSummaries(published, await answerRuleSummary(published, await publishedTextLocations()))
   const markdown = withoutText(withTokens)
   // A query parameter as well as the header, so a plain link can name the Markdown representation.
   const asMarkdown =
