@@ -4,6 +4,7 @@ import { Ellipsis, House, ScrollText, Swords, UsersRound } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { afterPaint } from '../../afterPaint'
+import { afterInitialScreen, usableConnection } from '../../offline/background'
 import { setNativeAccount, setNativeHistoryBack, setNativeNavigation, setNativeScreenCover } from '../../nativeBridge'
 import { historyBackStaysInTab, openedByTab, tabParents } from './nativeHistory'
 import { nativeNavigation, type NativeSection } from './nativeNavigation'
@@ -25,8 +26,11 @@ const PRIMARY_TABS: readonly Tab[] = [
 
 /** How often a reopened tab checks whether a parent has drawn. */
 const PARENT_CHECK_MS = 40
-/** How long a rendered parent stays up before the next opens: shorter, and iOS can keep the screen before it as its preview. */
-const PARENT_PAINT_MS = 120
+/**
+ * How long a rendered parent stays up before the next opens, so iOS can snapshot it for the back swipe's preview; much
+ * shorter, and iOS keeps the screen before it as the preview. Each parent of a reopened tab waits this long.
+ */
+const PARENT_PAINT_MS = 40
 /** Within the second WebKit keeps a tap's activation, after which a parent still loading is passed over as it is. */
 const PARENT_BUDGET_MS = 900
 
@@ -39,6 +43,18 @@ const SCROLL_REGIONS = {
 /** The tab a section's screens belong to: its own, or More for the sections the bar has no tab for. */
 function tabOf(section: NativeSection) {
   return PRIMARY_TABS.some((tab) => tab.section === section) ? section : 'more'
+}
+
+/** The tab the bar lights for a location: More for screens in no primary tab. */
+function tabAt(href: string) {
+  const section = tabLocation(href)?.section
+  return section ? tabOf(section) : 'more'
+}
+
+/** Where a tab reopens: its remembered screen, else its root, as a tap on it would. */
+function reopenedHref(tab: NativeSection | 'more') {
+  if (tab === 'more') return recallMoreTab() || '/more'
+  return recallTab(tab)?.href ?? PRIMARY_TABS.find(({ section }) => section === tab)?.to ?? '/'
 }
 
 function regionScroll() {
@@ -78,6 +94,40 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   useEffect(() => {
     if (document.documentElement.dataset.nativeShell === 'true') setNativeAccount(me?.name, me?.image)
   }, [me?.image, me?.name])
+
+  // Once the app is idle, every other tab's screen loads its code and data ahead of a tap, a second apart and in an idle
+  // slot where the browser has them (WebKit doesn't), so none competes with input; offline, under Data Saver or on a
+  // slow connection, nothing loads. Tab roots load for visitors too, and a remembered screen the account can no longer
+  // open throws a not-found, which a preload drops silently; any other failure waits for the tap to show it.
+  useEffect(() => {
+    if (!compactChrome()) return
+    const queue: (NativeSection | 'more')[] = [...PRIMARY_TABS.map(({ section }) => section), 'more']
+    let stopped = false
+    let cancel: (() => void) | undefined
+    const preloadNext = () => {
+      if (stopped || !queue.length) return
+      cancel = afterInitialScreen(
+        router,
+        () => {
+          if (!usableConnection()) return
+          const open = tabAt(router.state.location.href)
+          let tab = queue.shift()
+          if (tab === open) tab = queue.shift()
+          if (!tab) return
+          void router
+            .preloadRoute({ href: reopenedHref(tab) } as Parameters<typeof router.preloadRoute>[0])
+            .catch(() => undefined)
+            .finally(preloadNext)
+        },
+        1_000,
+      )
+    }
+    preloadNext()
+    return () => {
+      stopped = true
+      cancel?.()
+    }
+  }, [router])
 
   useLayoutEffect(() => {
     if (!compactChrome()) return

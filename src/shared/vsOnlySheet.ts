@@ -36,6 +36,9 @@ function coreName(core: CoreAbility): string | undefined {
       return `Deadly Demise ${core.mortalWounds}`
     case 'lone-operative':
       return 'Lone Operative'
+    // As the Core Rules name it, which a word-by-word capital splits otherwise.
+    case 'super-heavy-walker':
+      return 'Super-Heavy Walker'
     case 'damaged':
       return undefined
     default:
@@ -45,6 +48,10 @@ function coreName(core: CoreAbility): string | undefined {
         .join(' ')
   }
 }
+
+/** The core abilities VS Data types with no value, as `coreName` names them, which a shared rule of that name stands for. */
+const PLAIN_CORE = ['deep-strike', 'fights-first', 'hover', 'infiltrators', 'leader', 'stealth', 'super-heavy-walker', 'support'] as const
+const isPlainCore = (rule: string): rule is (typeof PLAIN_CORE)[number] => (PLAIN_CORE as readonly string[]).includes(rule)
 
 /** The unit only VS Data defines that a book offers under a name, as an attachment record names its hosts. */
 export function vsOnlyEntryNamed(loaded: LoadedCatalogue, catalogueId: string, name: string) {
@@ -144,6 +151,20 @@ function vsUnitSheet(
     const name = !typed.models && coreName(typed)
     return name && !recorded.has(name.toLowerCase()) ? [{ id: `core-ability:${typed.ability}`, name, description: null, kind: 'core' }] : []
   })
+  // The shared rules VS Data gives the unit (`unitRules`), as Strategic Commander, which a treed sheet prints among its
+  // faction abilities (`vsReleasedAbilities`); one that is a core ability, as Super-heavy Walker on a Knight, among its core
+  // abilities, once, where the unit doesn't type it too.
+  const shared = (loaded.vsRoster?.abilities?.unitRules?.[unit.id] ?? []).flatMap((id): Datasheet['abilities'] => {
+    const rule = id.slice(id.indexOf('.') + 1)
+    if (!isPlainCore(rule)) return held.includes(id) ? [] : [ability(id, 'faction')]
+    const coreId = `core-ability:${rule}`
+    return core.some((each) => each.id === coreId)
+      ? []
+      : [{ id: coreId, name: coreName({ ability: rule })!, description: null, kind: 'core' }]
+  })
+  // Its transport's Firing Deck, which VS Data types on the transport profile rather than among its core abilities.
+  const firingDeck = definitions.all('transport-profile').find((profile) => profile.data.unit === unit.id)?.data.firingDeck
+  if (firingDeck) core.push({ id: 'core-ability:firing-deck', name: `Firing Deck ${firingDeck}`, description: null, kind: 'core' })
   return {
     id: entryId,
     slug: '',
@@ -167,7 +188,7 @@ function vsUnitSheet(
         ],
       }
     }),
-    abilities: [...core, ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet'))],
+    abilities: [...core, ...shared, ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet'))],
     ...(picked.enhancement ? { enhancements: [ability(picked.enhancement, 'upgrade')] } : {}),
     composition: [],
     loadout: null,
