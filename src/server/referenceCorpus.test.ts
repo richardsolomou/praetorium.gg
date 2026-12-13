@@ -161,7 +161,7 @@ it('keeps each grouped rule’s official source, citations and provisional marke
     summariesUnder([
       { name: 'Sourced', summary: { blocks: [], questions: [], source: { title: 'A faction pack' }, citations } },
       { name: 'Copied', summary: { blocks: [], questions: [], provisional: true } },
-      { name: 'Unsummarized', summary: null, text: 'words' },
+      { name: 'Unsummarized', summary: null },
     ])?.grouped,
   ).toEqual([
     { name: 'Sourced', source: { title: 'A faction pack' }, citations },
@@ -758,20 +758,12 @@ it('shares one build among concurrent reads of a corpus', async () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
   loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
   const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
-  let builds = 0
-  const sources = {
-    canonicalCatalogue: () => compiled,
-    fullCatalogue: () => {
-      builds += 1
-      return compiled
-    },
-    catalogue: () => loaded,
-    rules: () => null,
-  }
+  const sources = { canonicalCatalogue: () => compiled, fullCatalogue: () => compiled, catalogue: () => loaded, rules: () => null }
 
-  await Promise.all([referenceCorpusCooperatively(sources), referenceCorpusCooperatively(sources)])
+  const [first, second] = await Promise.all([referenceCorpusCooperatively(sources), referenceCorpusCooperatively(sources)])
 
-  expect(builds).toBe(1)
+  expect(first).not.toBeNull()
+  expect(second).toBe(first)
 })
 
 it('finds a mission record by the Game Datacards ID it once had', () => {

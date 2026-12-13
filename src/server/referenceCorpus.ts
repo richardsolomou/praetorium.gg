@@ -802,7 +802,8 @@ function detachmentDocument(files: CorpusFiles, detachment: CanonicalDetachment,
         section(
           url,
           `enhancement-${routeSlug(enhancement.name) || index + 1}`,
-          enhancement.name, // One VS Data keeps a record of has no words of its own: its summary says what it does.
+          enhancement.name,
+          // One VS Data keeps a record of has no words of its own: its summary says what it does.
           [
             enhancement.points === null ? null : `${enhancement.points} points`,
             enhancement.description ?? (summaries.enhancements[index] ? null : 'Description unavailable.'),
