@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.325.2 (2026-12-13)
+
+### Patch Changes
+
+- d50ebda: [app] On the phone app, switching back to a tab you left on a deeper screen, such as a datasheet, now returns to it much faster.
+
+## 0.325.1 (2026-12-13)
+
+### Patch Changes
+
+- 1d2571d: [reference] The Daemon of Blood, Daemon of Change, Daemon of Excess and Daemon of Plague summaries now say which keywords and characteristics each gives, in place of a Shadow Legion rule they repeated.
+
 ## 0.325.0 (2026-12-13)
 
 ### Minor Changes

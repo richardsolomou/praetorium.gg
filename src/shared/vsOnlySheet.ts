@@ -135,9 +135,16 @@ function vsUnitSheet(
   ]
   const names = loaded.vsRoster?.abilities?.names ?? {}
   const carried = offered ? vsOfferedAbilities(definitions, unit.id) : vsCarriedAbilities(definitions, picked)
+  // Its Damaged ability by the name a datasheet prints it under, with the wounds VS Data types it at.
+  const wounds = unit.data.coreAbilities?.flatMap((typed) => (typed.ability === 'damaged' ? [typed.wounds] : []))[0]
+  const damaged = wounds === undefined ? undefined : `Damaged: 1-${wounds} Wounds Remaining`
+  const nameOf = (id: string) => {
+    const name = names[id] ?? id
+    return damaged && name.toLowerCase() === 'damaged' ? damaged : name
+  }
   const ability = (id: string, kind: AbilityKind): Datasheet['abilities'][number] => ({
     id: vsAbilityId(id),
-    name: names[id] ?? id,
+    name: nameOf(id),
     description: null,
     kind,
     vsDataId: id,
@@ -153,18 +160,21 @@ function vsUnitSheet(
   })
   // The shared rules VS Data gives the unit (`unitRules`), as Strategic Commander, which a treed sheet prints among its
   // faction abilities (`vsReleasedAbilities`); one that is a core ability, as Super-heavy Walker on a Knight, among its core
-  // abilities, once, where the unit doesn't type it too.
+  // abilities, once. The unit's own typing or record of it wins, as for its typed core abilities: a typing for some of
+  // its models only doesn't become the whole unit's.
   const shared = (loaded.vsRoster?.abilities?.unitRules?.[unit.id] ?? []).flatMap((id): Datasheet['abilities'] => {
+    if (held.includes(id)) return []
     const rule = id.slice(id.indexOf('.') + 1)
-    if (!isPlainCore(rule)) return held.includes(id) ? [] : [ability(id, 'faction')]
-    const coreId = `core-ability:${rule}`
-    return core.some((each) => each.id === coreId)
-      ? []
-      : [{ id: coreId, name: coreName({ ability: rule })!, description: null, kind: 'core' }]
+    if (!isPlainCore(rule)) return [ability(id, 'faction')]
+    const name = coreName({ ability: rule })!
+    const typed = unit.data.coreAbilities?.some((each) => each.ability === rule)
+    return typed || recorded.has(name.toLowerCase()) ? [] : [{ id: `core-ability:${rule}`, name, description: null, kind: 'core' }]
   })
   // Its transport's Firing Deck, which VS Data types on the transport profile rather than among its core abilities.
-  const firingDeck = definitions.all('transport-profile').find((profile) => profile.data.unit === unit.id)?.data.firingDeck
-  if (firingDeck) core.push({ id: 'core-ability:firing-deck', name: `Firing Deck ${firingDeck}`, description: null, kind: 'core' })
+  const firingDeck = definitions.get('transport-profile', unit.id)?.data.firingDeck
+  if (firingDeck && !recorded.has(`firing deck ${firingDeck}`)) {
+    core.push({ id: 'core-ability:firing-deck', name: `Firing Deck ${firingDeck}`, description: null, kind: 'core' })
+  }
   return {
     id: entryId,
     slug: '',
@@ -188,7 +198,15 @@ function vsUnitSheet(
         ],
       }
     }),
-    abilities: [...core, ...shared, ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet'))],
+    abilities: [
+      ...core,
+      ...shared,
+      ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet')),
+      // A Damaged VS Data types with no record of the unit's own to read it by.
+      ...(damaged && !held.some((id) => nameOf(id) === damaged)
+        ? [{ id: 'core-ability:damaged', name: damaged, description: null, kind: 'datasheet' as const }]
+        : []),
+    ],
     ...(picked.enhancement ? { enhancements: [ability(picked.enhancement, 'upgrade')] } : {}),
     composition: [],
     loadout: null,

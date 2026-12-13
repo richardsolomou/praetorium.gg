@@ -190,7 +190,13 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   const veteranRecords = sole(veteran, 'Test Veteran', ['gun', 'fist'], [], {
     conditionalKeywords: [{ keywords: ['VANGUARD'], when: { detachment: gladiusTaskForce.id } }],
   })
-  const priestRecords = sole(priest.unit, 'Ministorum Priest', ['pistol'], ['MINISTORUM'])
+  // The Priest is a Super-heavy Walker on its own model only, which VS Data types for that model, and Damaged at 3 wounds.
+  const priestRecords = sole(priest.unit, 'Ministorum Priest', ['pistol'], ['MINISTORUM'], {
+    coreAbilities: [
+      { ability: 'super-heavy-walker', models: [`${priest.unit}.model`] },
+      { ability: 'damaged', wounds: 3 },
+    ],
+  })
   // The squad's stat line and weapons, with the Bolt Rifle as strong as `strength`.
   const squadLines = (strength: number) => ({
     'unit-profile': { [`${squad}.line`]: record('Intercessor Squad', { unit: squad, ...stats }) },
@@ -221,7 +227,7 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       },
       'unit-profile': squadLines(4)['unit-profile'],
       // The Veteran rides with a Firing Deck of its own, which VS Data types on its transport profile.
-      'transport-profile': { [`${veteran}.transport`]: record('Test Veteran', { unit: veteran, firingDeck: 2 }) },
+      'transport-profile': { [veteran]: record('Test Veteran', { unit: veteran, firingDeck: 2 }) },
       'weapon-profile': {
         ...squadLines(4)['weapon-profile'],
         [`${veteran}.gun`]: weapon(veteran, `${veteran}.gun`, 'Test Gun'),
@@ -407,8 +413,9 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ])
   })
 
-  it('prints the shared rules VS Data gives the unit and its Firing Deck, as a treed sheet does', () => {
-    // VS Data gives the Veteran Strategic Commander and Super-heavy Walker as rules it shares with other units.
+  it('prints the shared rules VS Data gives the unit and its Firing Deck, as a treed sheet does, never over its own typing', () => {
+    // VS Data gives the Veteran Strategic Commander and Super-heavy Walker as rules it shares with other units, and the
+    // Priest Super-heavy Walker too, which the Priest types for its own model only.
     const links = read.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
     const shared: LoadedCatalogue = {
       ...read,
@@ -417,7 +424,10 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         abilities: {
           ...links,
           names: { ...links.names, 'shared.strategic-commander': 'Strategic Commander', 'shared.super-heavy-walker': 'Super-Heavy Walker' },
-          unitRules: { [veteran]: ['shared.strategic-commander', 'shared.super-heavy-walker'] },
+          unitRules: {
+            [veteran]: ['shared.strategic-commander', 'shared.super-heavy-walker'],
+            [priest.unit]: ['shared.super-heavy-walker'],
+          },
         },
       },
     }
@@ -430,6 +440,18 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     expect([abilities(sheets.selected), abilities(sheets.available)]).toEqual([
       ['core: Firing Deck 2', 'core: Super-Heavy Walker', 'faction: Strategic Commander'],
       ['core: Firing Deck 2', 'core: Super-Heavy Walker', 'faction: Strategic Commander'],
+    ])
+    const ally = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1, shared)
+    expect([abilities(ally.selected), abilities(ally.available)]).toEqual([[], []])
+  })
+
+  it('prints the Damaged VS Data types under the bracket a datasheet names it by', () => {
+    const sheets = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1)
+    const damaged = (sheet: { abilities: { name: string; kind: string }[] } | null | undefined) =>
+      (sheet?.abilities ?? []).filter(({ name }) => name.startsWith('Damaged')).map(({ name, kind }) => `${kind}: ${name}`)
+    expect([damaged(sheets.selected), damaged(sheets.available)]).toEqual([
+      ['datasheet: Damaged: 1-3 Wounds Remaining'],
+      ['datasheet: Damaged: 1-3 Wounds Remaining'],
     ])
   })
 })
