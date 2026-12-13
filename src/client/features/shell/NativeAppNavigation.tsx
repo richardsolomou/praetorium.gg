@@ -327,11 +327,20 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         // Without a copy to show, the router's push saves the screen being left. A link to a place in a page scrolls
         // there, which a copy of the page's top would hide. A link to the page under a pane, such as a roster's own entry
         // with its pane open (its hash), changes only the hash, which the router never draws.
-        if (!frozenScreensOn() || frozenScreenShown() || url.hash || target === current.split('#')[0] || !frozenScreenKept(target)) return
+        if (
+          !frozenScreensOn() ||
+          frozenScreenShown() ||
+          url.hash ||
+          target === current.split('#')[0] ||
+          !frozenScreenKept(target, { atTop: true })
+        )
+          return
         freezeScreen(current)
         // A link opens its page at the top, so only a copy left at the top can stand in for it.
         const copy = showFrozenScreen(target, { atTop: true })
         if (!copy) return
+        // A back swipe before the page draws leaves for another screen, so the copy goes at once rather than at the watchdog.
+        discardOnHistoryMove(copy, target)
         // The tap is clicked again once the copy has painted, so the link's own handler and navigation options still
         // run. Until then nothing else hears it, so analytics, replay and the page's handlers each see one click, at
         // the place tapped.
@@ -353,8 +362,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         })
         void afterPaint()
           .then(() => {
-            // A link gone from the page would load its page afresh, past the router and the link's own handler.
-            if (!link.isConnected) return false
+            // A link gone from the page would load its page afresh, past the router and the link's own handler. A copy
+            // already gone, such as to a back swipe, takes its tap with it.
+            if (!link.isConnected || copy.gone.signal.aborted) return false
             replaying = link
             ;(tapped.isConnected ? tapped : link).dispatchEvent(again)
             return afterPaint().then(() => router.state.location.pathname === url.pathname)
