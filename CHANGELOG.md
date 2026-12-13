@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.326.1 (2026-12-13)
+
+### Patch Changes
+
+- f354f1c: [app] On a phone, a tab you have already opened shows its last screen the moment you tap it, while the screen refreshes behind it.
+- aeea30a: [app] In the iPhone app, switching back to a tab no longer flashes the screens on the way to the one you left it on.
+
+## 0.326.0 (2026-12-13)
+
+### Minor Changes
+
+- 448f45d: [app] Links to groups, tournaments, battle and friend invites, and every other page now show a picture of what they lead to when shared in a chat, instead of the general Praetorium card.
+
 ## 0.325.8 (2026-12-13)
 
 ### Patch Changes
