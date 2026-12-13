@@ -104,7 +104,10 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
   it('counts a Bone ’ead whose count the pick leaves out among the Bullgryn keeping their Slabshields', () =>
     expect(
       linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-slabshield'), {}, [`${bullgryn}.bullgryn-bone-ead`]),
-    ).toMatchObject(oneBruteShield))
+    ).toMatchObject({
+      ...oneBruteShield,
+      combat: ['Bullgryn Squad: M 6", Sv 3+, W 3', 'Bullgryn Squad (Slabshield): M 6", Sv 3+, W 4'],
+    }))
 
   it('prints no Brute Shield on the Bone ’ead keeping its Slabshield once every other Bullgryn swaps', () =>
     expect(linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-slabshield', 2))).toMatchObject({
