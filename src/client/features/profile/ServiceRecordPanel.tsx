@@ -70,7 +70,8 @@ export function ServiceRecordPanel({
 }) {
   return (
     <section data-service-record>
-      <div className="flex items-baseline justify-between gap-3 border-b border-edge pb-2">
+      {/* On a phone the results' rule, run to the screen's edges just below, underlines the heading in place of its own. */}
+      <div className={`flex items-baseline justify-between gap-3 border-b border-edge pb-2 ${record.battles ? 'max-sm:border-b-0' : ''}`}>
         <h2 className="rubric">Service record</h2>
         <RecordFilters facets={facets} filter={filter} onFilter={onFilter} />
       </div>
@@ -201,9 +202,13 @@ function Tallies({ items }: { items: readonly TallyItem[] }) {
   return (
     <div>
       <p className="eyebrow">Per battle</p>
-      <dl className="mt-1 flex flex-wrap gap-px overflow-hidden border-y border-edge bg-edge">
+      <dl className="mt-1 phone-bleed flex flex-wrap gap-px overflow-hidden border-y border-edge bg-edge">
         {items.map((item) => (
-          <div key={item.label} className="min-w-0 grow basis-[calc(50%-1px)] bg-void px-3 py-2.5 sm:basis-[calc(25%-1px)]">
+          // Two to a row on a phone, where the tallies run to the screen's edges, so a row's outer cells take the gutter as padding.
+          <div
+            key={item.label}
+            className="min-w-0 grow basis-[calc(50%-1px)] bg-void px-3 py-2.5 max-sm:odd:pl-(--phone-bleed) max-sm:even:pr-(--phone-bleed) sm:basis-[calc(25%-1px)]"
+          >
             <dt className="eyebrow truncate text-faint">{item.label}</dt>
             <dd className="figure mt-1 text-xl leading-none text-bone">{item.value}</dd>
           </div>
@@ -220,8 +225,11 @@ function Tallies({ items }: { items: readonly TallyItem[] }) {
 function Results({ record }: { record: ServiceRecord }) {
   const share = (count: number) => `${(count / record.battles) * 100}%`
   return (
-    <div data-record-battles={record.battles} className="grid border-y border-edge md:grid-cols-[1.4fr_1fr_1fr] md:divide-x md:divide-edge">
-      <div className="p-4">
+    <div
+      data-record-battles={record.battles}
+      className="phone-bleed grid border-y border-edge md:grid-cols-[1.4fr_1fr_1fr] md:divide-x md:divide-edge"
+    >
+      <div className="p-4 max-sm:px-(--phone-bleed)">
         <p className="eyebrow text-faint">Results · {countLabel(record.battles, 'battle')}</p>
         <p className="figure mt-2 text-4xl leading-none">
           <span className="text-achieved">{record.won}</span>
@@ -244,7 +252,7 @@ function Results({ record }: { record: ServiceRecord }) {
           />
         </span>
       </div>
-      <div className="border-t border-edge p-4 md:border-t-0">
+      <div className="border-t border-edge p-4 max-sm:px-(--phone-bleed) md:border-t-0">
         <p className="eyebrow text-faint">Win rate</p>
         <p className="figure mt-2 text-4xl leading-none text-bone">{percentLabel(record.rate)}</p>
         <div className="mt-3 space-y-1.5">
@@ -252,7 +260,7 @@ function Results({ record }: { record: ServiceRecord }) {
           <TurnSplit label="Going second" split={record.goingSecond} />
         </div>
       </div>
-      <div className="border-t border-edge p-4 md:border-t-0">
+      <div className="border-t border-edge p-4 max-sm:px-(--phone-bleed) md:border-t-0">
         <p className="eyebrow text-faint">Win streak</p>
         <p className="figure mt-2 text-4xl leading-none text-bone">{record.currentStreak}</p>
         <p className="mt-2 text-xs text-dim">
@@ -443,18 +451,19 @@ function RecordTable<T>({
   return (
     <section data-record-table={label}>
       <p className="eyebrow">{label}</p>
-      <div className="mt-1 border-t border-edge">
+      {/* On a phone the table runs to the screen's edges, its outer columns taking the gutter as padding. */}
+      <div className="mt-1 phone-bleed border-t border-edge">
         <table className="w-full table-fixed border-collapse text-sm">
           <thead>
             <tr className="border-b border-edge text-left text-xs font-medium text-faint">
-              <th scope="col" className="px-2 py-1.5 font-normal">
+              <th scope="col" className="px-2 py-1.5 font-normal max-sm:pl-(--phone-bleed)">
                 Name
               </th>
               {columns.map((column) => (
                 <th
                   key={column.label}
                   scope="col"
-                  className={`${column.label.length > 2 ? 'w-12' : 'w-7'} px-1.5 py-1.5 text-right font-normal`}
+                  className={`${column.label.length > 2 ? 'w-12 max-sm:last:w-[calc(--spacing(12)+var(--phone-bleed))]' : 'w-7 max-sm:last:w-[calc(--spacing(7)+var(--phone-bleed))]'} px-1.5 py-1.5 text-right font-normal max-sm:last:pr-(--phone-bleed)`}
                 >
                   {column.label}
                 </th>
@@ -464,9 +473,12 @@ function RecordTable<T>({
           <tbody>
             {shown.map((row) => (
               <tr key={rowKey(row)} className="border-b border-edge">
-                <td className="px-2 py-1.5">{renderName(row)}</td>
+                <td className="px-2 py-1.5 max-sm:pl-(--phone-bleed)">{renderName(row)}</td>
                 {columns.map((column) => (
-                  <td key={column.label} className={`readout px-1.5 py-1.5 text-right ${column.tint ?? 'text-dim'}`}>
+                  <td
+                    key={column.label}
+                    className={`readout px-1.5 py-1.5 text-right max-sm:last:pr-(--phone-bleed) ${column.tint ?? 'text-dim'}`}
+                  >
                     {column.cell(row)}
                   </td>
                 ))}

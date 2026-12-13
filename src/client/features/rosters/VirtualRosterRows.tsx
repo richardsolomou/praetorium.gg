@@ -38,7 +38,8 @@ export function VirtualRosterRows<T>({
     return () => cancelAnimationFrame(frame)
   }, [restoreIndex, onRestored, virtualizer])
   const content = (
-    <div ref={container} className="w-full" style={{ paddingBlockStart: before, paddingBlockEnd: after }}>
+    // On a phone the stack runs to the screen's edges, each card's text on the gutter; its width then follows the bleed.
+    <div ref={container} className="phone-bleed w-full max-sm:w-auto" style={{ paddingBlockStart: before, paddingBlockEnd: after }}>
       {items.map((item) => (
         <div
           key={item.key}

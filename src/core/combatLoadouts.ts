@@ -24,7 +24,7 @@ import {
 } from './combatScenario'
 import { weaponPhase } from './datasheetStructure'
 import { wargearKey } from './wargearNames'
-import { activeCombatRules, combatRuleDefences, combatRuleOptions, type CombatRule } from './combatRules'
+import { activeCombatRules, combatRuleDefences, combatRuleOptions, ruleInSequence, type CombatRule } from './combatRules'
 
 export type LoadoutOptimizationMode = 'combined' | CombatPhase
 
@@ -258,7 +258,10 @@ export type LoadoutScoring = {
   phases: LoadoutPhases
   /** The opponent once shooting destroys members whose defences the rest of its unit shared (`CombatAfterLosses`). */
   afterLosses?: readonly { units: string[]; opponent: CombatOpponent; phases: LoadoutPhases }[]
+  /** The sides as a shoot-then-fight sequence applies a rule used in one phase (`ruleInSequence`), for a combined search. */
+  sequence?: LoadoutSides
 }
+export type LoadoutSides = Pick<LoadoutScoring, 'rules' | 'opponent' | 'phases' | 'afterLosses'>
 type LoadoutPhases = Record<CombatPhase, { target: CombatInput['target']; options: CombatOptions; adjustment: WeaponAdjustment } | null>
 
 function loadoutMember(scoring: LoadoutScoring): CombatAttacker {
@@ -387,11 +390,14 @@ type Scored = { loadout: OptimizedLoadout; inputs: [CombatInput[], CombatAfterLo
 
 export function optimizeLoadout(
   space: LoadoutCandidates,
-  scoring: LoadoutScoring,
+  requested: LoadoutScoring,
   mode: LoadoutOptimizationMode = 'combined',
   maxWork?: number,
 ): LoadoutOptimization {
-  if (mode === 'combined' && scoring.sequenceError) throw new Error(scoring.sequenceError)
+  if (mode === 'combined' && requested.sequenceError) throw new Error(requested.sequenceError)
+  // A combined search reads each rule as the sequence applies it, so a once-per-battle save holds in its phase alone.
+  const sequenced = mode === 'combined'
+  const scoring = sequenced && requested.sequence ? { ...requested, ...requested.sequence } : requested
   const phases = mode === 'combined' ? COMBAT_PHASES : [mode]
   let best: Scored | undefined
   let skipped = 0
@@ -424,7 +430,7 @@ export function optimizeLoadout(
       sheet: member.sheet,
       carriers: member.carriers,
       models: member.models,
-      rules: activeCombatRules(member.rules, scoring.ruleChoices ?? {}),
+      rules: activeCombatRules(member.rules, scoring.ruleChoices ?? {}).map((rule) => (sequenced ? ruleInSequence(rule) : rule)),
     }))
     const attacker = { ...members[0]!, companions: members.slice(1) }
     if (!members.length) throw new Error('The attached unit could not be loaded.')

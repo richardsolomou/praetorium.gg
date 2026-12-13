@@ -111,13 +111,13 @@ export function MissionPackPage({ packId }: { packId: string }) {
 
         <section>
           <SectionHeading title="Secondary missions" count={data.secondaries.length} />
-          <div className="border-t border-edge sm:columns-2 sm:gap-x-6">
+          <div className="phone-bleed border-t border-edge sm:columns-2 sm:gap-x-6">
             {data.secondaries.map((card) => (
               <Link
                 key={card.key}
                 to="/missions/$packId/secondaries/$cardId"
                 params={{ packId, cardId: card.slug }}
-                className="flex min-h-11 w-full break-inside-avoid items-center justify-between gap-2 border-b border-edge px-2 py-2 text-left transition-colors hover:bg-raised"
+                className="flex min-h-11 w-full break-inside-avoid items-center justify-between gap-2 border-b border-edge bleed-px-2 py-2 text-left transition-colors hover:bg-raised"
               >
                 <span className="font-medium text-bone">{card.name}</span>
                 {card.awards.some((award) => award.mode === 'fixed') ? (
@@ -131,7 +131,7 @@ export function MissionPackPage({ packId }: { packId: string }) {
         {pack.twists.length ? (
           <section>
             <SectionHeading title="Mission twists" count={pack.twists.length} />
-            <div className="grid border-t border-edge md:grid-cols-2 md:gap-x-6">
+            <div className="phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6">
               {pack.twists.map((twist) => (
                 <TwistReference key={twist.id} twist={twist} />
               ))}
@@ -146,7 +146,7 @@ export function MissionPackPage({ packId }: { packId: string }) {
 function TwistReference({ twist }: { twist: MissionTwist }) {
   const { summary, pending } = useMissionSummary('mission-twist', twist.id)
   return (
-    <article id={`twist-${twist.id}`} className="scroll-mt-header border-b border-edge py-4">
+    <article id={`twist-${twist.id}`} className="scroll-mt-header border-b border-edge bleed-px-0 py-4">
       <h3 className="text-lg">{twist.name}</h3>
       {summary ? (
         <RuleSummaryText summary={summary} className="mt-2 text-base text-dim" />

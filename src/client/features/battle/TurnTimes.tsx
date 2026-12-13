@@ -20,15 +20,23 @@ export function TurnTimes({ clock, sides }: Props) {
   ]
 
   return (
-    <section data-turn-times>
+    // On a phone the table's rules run to the screen's edges, its outer columns taking the gutter as padding.
+    <section data-turn-times className="phone-bleed">
       <table className="w-full table-fixed border-collapse text-sm">
         <thead>
           <tr className="border-b border-edge text-left text-xs">
-            <th scope="col" className="w-24 py-1.5 pr-2 font-normal">
+            <th
+              scope="col"
+              className="w-24 py-1.5 pr-2 font-normal max-sm:w-[calc(--spacing(24)+var(--phone-bleed,0px))] max-sm:pl-(--phone-bleed)"
+            >
               <span className="sr-only">Stretch</span>
             </th>
             {sides.map((side) => (
-              <th key={side.index} scope="col" className={`truncate py-1.5 pl-2 text-right font-semibold ${tint(side.index).text}`}>
+              <th
+                key={side.index}
+                scope="col"
+                className={`truncate py-1.5 pl-2 text-right font-semibold max-sm:last:pr-(--phone-bleed) ${tint(side.index).text}`}
+              >
                 <SideNames side={side} />
               </th>
             ))}
@@ -46,12 +54,12 @@ export function TurnTimes({ clock, sides }: Props) {
               >
                 <th
                   scope="row"
-                  className={`py-1.5 pr-2 text-left capitalize ${row.key === 'total' || current ? 'font-semibold text-bone' : 'font-normal text-dim'}`}
+                  className={`py-1.5 pr-2 text-left capitalize max-sm:pl-(--phone-bleed) ${row.key === 'total' || current ? 'font-semibold text-bone' : 'font-normal text-dim'}`}
                 >
                   {row.label}
                 </th>
                 {sides.map((side) => (
-                  <td key={side.index} className="py-1.5 pl-2 text-right">
+                  <td key={side.index} className="py-1.5 pl-2 text-right max-sm:last:pr-(--phone-bleed)">
                     <Elapsed
                       clock={clock}
                       match={{ ...row.match, side: side.index }}

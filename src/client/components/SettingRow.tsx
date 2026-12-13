@@ -16,7 +16,7 @@ export function SettingRow({
   tile?: boolean
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-edge px-1 py-3">
+    <div className="flex flex-wrap items-center gap-3 border-b border-edge bleed-px-1 py-3">
       <div className="flex min-w-[min(100%,10rem)] flex-1 items-center gap-3">
         <span className={`grid size-9 shrink-0 place-items-center ${tile ? 'rounded-md bg-raised' : ''}`}>{icon}</span>
         <div className="min-w-0 flex-1">

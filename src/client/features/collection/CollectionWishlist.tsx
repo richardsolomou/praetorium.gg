@@ -94,7 +94,7 @@ export function CollectionWishlist({ datasheets }: { datasheets: ReadonlyMap<str
               datasheets={army.length}
               totals={{ wanted: army.reduce((sum, wish) => sum + wish.count, 0) }}
             />
-            <CollectionCardGrid>
+            <CollectionCardGrid className="phone-bleed">
               {army.map(({ entryId, count, sheet }) => {
                 const name = sheet?.name ?? 'A datasheet from earlier rules'
                 const onShelf = ownedSheets.has(entryId) ? (counts.data?.[entryId] ?? 1) : 0
@@ -154,7 +154,7 @@ export function CollectionWishlist({ datasheets }: { datasheets: ReadonlyMap<str
             </h3>
             <p className="text-xs text-dim">What other players field in the armies you build most, and none of your rosters use yet.</p>
           </div>
-          <CollectionCardGrid>
+          <CollectionCardGrid className="phone-bleed">
             {suggestions.map(({ entryId, rosters, of, sheet }) => (
               <CollectionCard
                 key={entryId}

@@ -33,7 +33,8 @@ export function ManualScore({ side, actionable, pending, send }: Props) {
   ]
 
   return (
-    <div data-manual-score className="space-y-2 border-y border-edge py-2">
+    // Inside a `phone-bleed` side its rules run to the screen's edges, its contents kept on the gutter.
+    <div data-manual-score className="phone-bleed space-y-2 border-y border-edge bleed-px-0 py-2">
       <div className="grid grid-cols-2 gap-2">
         <div className="min-w-0">
           <p className="eyebrow">Victory points</p>

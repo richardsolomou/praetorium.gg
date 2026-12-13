@@ -3,7 +3,7 @@ import { uniqueBy } from '../core/collections'
 import { COMBAT_PHASES, type CombatPhase } from '../core/combat'
 import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
-import { combatTextKey, LEADING_CONDITION, type RuleQuestion, UNSTATED_CONDITION } from '../core/combatRuleCompiler'
+import { ACTIVATED_CONDITION, combatTextKey, LEADING_CONDITION, type RuleQuestion, UNSTATED_CONDITION } from '../core/combatRuleCompiler'
 import { REMINDER_TIMINGS_MAX, type ReminderPhase, type ReminderTiming } from '../core/reminders'
 import { CP_GAIN_CONDITIONS, CP_GAIN_EVENTS } from '../core/abilityCp'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
@@ -133,7 +133,6 @@ const conditionSchema = z.union([
       'option',
       'leading',
       'selected-target',
-      'activated',
       'selected-visible-attacker',
       'set-up-as-reinforcements',
       'charged',
@@ -154,6 +153,8 @@ const conditionSchema = z.union([
     kind: z.enum(['within', 'attacker-within', 'selected-unit-within', 'selected-target-within', 'objective-within', 'target-within']),
     inches,
   }),
+  /** `lasts: "phase"`: a once-per-battle ability that holds for one phase, as The Emperor's Shield's 3+ invulnerable save. */
+  z.strictObject({ kind: z.literal('activated'), lasts: z.literal('phase').optional() }),
   z.strictObject({ kind: z.literal('wounds-remaining'), min: z.int().min(1), max: z.int().min(1) }),
   z.strictObject({ kind: z.literal('roll'), attacks: z.enum(['ranged', 'melee']), roll: z.enum(['hit', 'wound']) }),
   z.strictObject({ kind: z.literal('activated-at-start'), turn: z.enum(['own', 'opponent', 'any']) }),
@@ -713,7 +714,7 @@ function conditionLabel(condition: VsDataCondition): string {
     case 'selected-target':
       return 'Against the selected target'
     case 'activated':
-      return 'Ability activated'
+      return ACTIVATED_CONDITION
     case 'selected-visible-attacker':
       return 'Selected visible attacker'
     case 'set-up-as-reinforcements':
@@ -844,6 +845,7 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
     ...(choice.option ? { option: choice.option } : {}),
     ...(choice.armyWide ? { armyWide: true } : {}),
     ...(choice.selected ? { selected: choice.selected } : {}),
+    ...(choice.conditions.some((condition) => condition.kind === 'activated' && condition.lasts) ? { lasts: 'phase' as const } : {}),
     ...(units
       ? { units: { keywords: units.keywords, ...(units.excludedKeywords ? { excludedKeywords: units.excludedKeywords } : {}) } }
       : {}),
