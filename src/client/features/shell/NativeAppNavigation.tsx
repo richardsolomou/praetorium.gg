@@ -206,17 +206,18 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         ignoreBlocker: true,
         state: (current) => ({ ...current, tabEntry: opened.tabEntry }) as typeof current,
       })
-    const covered = parents.length > 0 && setNativeScreenCover(true)
-    // Without a cover, the parents join history within the tap without drawing, so none of them flashes past;
-    // flushing each stops the router's history merging pushes from one tick into one entry.
+    // The iOS cover is posted without waiting for the shell to put it up, so a late or empty snapshot shows whatever draws
+    // under it. Parents are drawn only beneath a frozen copy of the destination.
+    const covered = frozen && parents.length > 0 && setNativeScreenCover(true)
+    // Otherwise the parents join history within the tap without drawing, so none of them flashes past, though their
+    // back-swipe previews may be stale; flushing each stops the router's history merging pushes from one tick into one entry.
     if (!covered)
       for (const parent of parents) {
         openParent(parent)
         router.history.flush()
       }
-    // Under the cover, drawing each parent lets iOS snapshot it for the back swipe's preview, and timers chained
-    // from the tap keep its user activation, without which WebKit skips the parents going back. A frozen copy stays
-    // over them, so none flashes past when the cover is late or missing; their swipe previews then show the copy.
+    // Under the cover and the copy, drawing each parent lets iOS snapshot it for the back swipe's preview, and timers
+    // chained from the tap keep its user activation, without which WebKit skips the parents going back.
     else {
       for (const parent of parents)
         void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
