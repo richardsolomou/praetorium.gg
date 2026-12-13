@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.326.5 (2026-12-13)
+
+### Patch Changes
+
+- aa1a58c: [rosters] A unit only VS Data defines, such as an Ork Legends unit, now prints the army rules its datasheet prints, such as Waaagh!.
+
 ## 0.326.4 (2026-12-13)
 
 ### Patch Changes
