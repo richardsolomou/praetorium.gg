@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.45 (2026-12-13)
+
+### Patch Changes
+
+- 2facab3: [app] On a phone, ruled lists, rows and tables inside dialogs, drawers and the roster editor's panes run to their edges, with each row's text kept on the padding.
+
 ## 0.324.44 (2026-12-13)
 
 ### Patch Changes
