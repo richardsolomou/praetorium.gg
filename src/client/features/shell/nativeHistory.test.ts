@@ -85,6 +85,21 @@ describe('going back to a reopened tab', () => {
     expect(stepsBackToTab(`${sheet}@4`, parents, 54)).toBeNull()
   })
 
+  it('goes back past the roster to the pane a phone left open on it, while that roster sits on its parents', () => {
+    const roster = '/rosters/abc'
+    const loadout = { rosterPane: { workspace: roster, pane: 'loadout', selectedKey: 1 }, tabEntry: 1 }
+    push(0, '/')
+    push(1, '/rosters', { tabEntry: 1 })
+    push(2, roster, { tabEntry: 1 })
+    push(3, roster, loadout)
+    push(4, sheet, loadout)
+    expect(stepsBackToTab(`${roster}@3`, ['/rosters'], 4)).toBe(-1)
+    // A pane naming another roster is not this roster's, so the tab pushes its parents again.
+    push(3, roster, { ...loadout, rosterPane: { ...loadout.rosterPane, workspace: '/rosters/other' } })
+    push(4, sheet, loadout)
+    expect(stepsBackToTab(`${roster}@3`, ['/rosters'], 4)).toBeNull()
+  })
+
   it('pushes the parents again when the tab root does not stop going back', () => {
     visit()
     push(1, '/factions')

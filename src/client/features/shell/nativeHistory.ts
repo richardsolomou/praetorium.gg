@@ -64,13 +64,24 @@ export function recordHistoryEntry(push: boolean, location: { pathname: string; 
 export function stepsBackToTab(key: string | undefined, parents: string[], current: number) {
   const index = key ? [...entries].find(([, entry]) => entry.key === key)?.[0] : undefined
   if (index === undefined || index >= current || !parents.length) return null
-  const root = index - parents.length
+  // A pane a phone opens over a roster, such as a unit's loadout, is its own entry above the roster's; the tab's parents
+  // sit beneath the first entry for that roster.
+  const pathname = entries.get(index)!.pathname
+  let screen = index
+  while (rosterPaneEntry(entries.get(screen)) && entries.get(screen - 1)?.pathname === pathname) screen--
+  const root = screen - parents.length
   for (let at = root; at <= index; at++) {
     const entry = entries.get(at)
     if (!entry || historyBackStaysInTab(at, entry.state) !== at > root) return null
-    if (at < index && entry.pathname !== new URL(parents[at - root]!, 'https://praetorium.invalid').pathname) return null
+    if (at < screen && entry.pathname !== new URL(parents[at - root]!, 'https://praetorium.invalid').pathname) return null
   }
   return index - current
+}
+
+/** Whether an entry holds a pane of the roster it shows; screens opened from it copy the pane state for another path. */
+function rosterPaneEntry(entry: HistoryEntry | undefined) {
+  const pane = entry?.state && typeof entry.state === 'object' && 'rosterPane' in entry.state ? entry.state.rosterPane : undefined
+  return Boolean(pane && typeof pane === 'object' && 'workspace' in pane && pane.workspace === entry!.pathname)
 }
 
 function navigationAt(href: string) {
