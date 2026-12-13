@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { battleChoices } from '../core/battleChoices'
-import { combatRuleAppliesTo, combatRuleChoices } from '../core/combatRules'
+import { combatRuleAppliesTo, combatRuleChoices, combatRuleRecord } from '../core/combatRules'
 import { bookOf, bookWithFacts, categories } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { datasheetAbilitiesIn, datasheetIn } from '../shared/catalogue'
@@ -150,22 +150,22 @@ const commandRules = {
   core: [{ key: 'core.command-re-roll', name: 'Command Re-roll', cp: 1, limit: 'phase', phases: ['command'] }],
   coreDetails: [],
 } as Partial<LoadedRules> as LoadedRules
+const shooting = {
+  combat: {
+    judging: { target: null },
+    readings: {},
+    leaves: [
+      {
+        compiled: { choices: [{ label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'] }] }], defaultChoice: 1 },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['attacker'],
+      },
+    ],
+  } as unknown as CombatFacts,
+}
 
 it('fights a core Stratagem in the phases its VS Data record reaches, whatever phase its card is used in', () => {
-  const shooting = {
-    combat: {
-      judging: { target: null },
-      readings: {},
-      leaves: [
-        {
-          compiled: { choices: [{ label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'] }] }], defaultChoice: 1 },
-          legacy: [],
-          legacyDefault: 0,
-          roles: ['attacker'],
-        },
-      ],
-    } as unknown as CombatFacts,
-  }
   const vsRoster = vsRosterData(
     { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
     { books: {}, detachments: {}, units: {}, enhancements: {} },
@@ -175,6 +175,105 @@ it('fights a core Stratagem in the phases its VS Data record reaches, whatever p
   const loaded = { ...book, vsRoster: { ...vsRoster, facts: { 'ability:core.command-re-roll': shooting } } } as typeof book
   const rule = rosterCombatant(loaded, commandRules, input)?.rules.find((candidate) => candidate.id === 'stratagem:core.command-re-roll')
   expect([rule?.phases, rule?.vsDataId]).toEqual([['ranged'], 'core.command-re-roll'])
+})
+
+describe("the rules a list's army, its bought Detachment and their Stratagems bring by their VS Data records", () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const hostBook = bookOf({
+    sharedSelectionEntries: [
+      {
+        id: 'detachment',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'cartel', name: 'Cartel', type: 'upgrade' }] },
+        ],
+      },
+    ],
+    selectionEntries: [{ id: 'warrior', name: 'Warrior', type: 'model', categoryLinks: categories('Faction: Host', 'Infantry') }],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', { armyRules: ['host.creed'] }) },
+        detachment: {
+          'host.cartel': record('Cartel', {
+            faction: 'host',
+            rules: ['host.cartel.agenda', 'host.cartel.muster'],
+            stratagems: ['host.cartel.volley', 'host.cartel.feint', 'host.cartel.withdraw'],
+          }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { cartel: 'host.cartel' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  // Muster and Withdraw act wholly outside a fight, Feint's record holds no facts yet, and Rapid Ingress's writes no combat.
+  const outside = textFactsOfVsData({ combat: null })
+  const loaded = {
+    ...hostBook,
+    vsRoster: {
+      ...vsRoster,
+      facts: {
+        'ability:host.creed': shooting,
+        'ability:host.cartel.agenda': shooting,
+        'ability:host.cartel.muster': outside,
+        'ability:host.cartel.volley': shooting,
+        'ability:host.cartel.withdraw': outside,
+        'ability:core.command-re-roll': shooting,
+        'ability:core.rapid-ingress': textFactsOfVsData({}),
+      },
+      abilities: {
+        records: { byId: {}, bySheet: {} },
+        names: {
+          'host.creed': 'Creed',
+          'host.cartel.agenda': 'Agenda',
+          'host.cartel.muster': 'Muster',
+          'host.cartel.feint': 'Feint',
+          'host.cartel.withdraw': 'Withdraw',
+        },
+      },
+    },
+  } as typeof hostBook
+  // The rules version types Volley alone, at 1 CP; VS Data names the Detachment's other Stratagems.
+  const rules = {
+    ...commandRules,
+    byDetachment: new Map([['host', new Map([['cartel', [{ key: 'host.cartel.volley', name: 'Volley', cp: 1, limit: 'phase' }]]])]]),
+    core: [...commandRules.core, { key: 'core.rapid-ingress', name: 'Rapid Ingress', cp: 1, limit: 'phase', phases: ['movement'] }],
+  } as Partial<LoadedRules> as LoadedRules
+  const fought = rosterCombatant(loaded, rules, {
+    catalogueId: 'cat',
+    detachmentIds: ['cartel'],
+    picks: [{ entryId: 'warrior' }],
+    pickIndex: 0,
+  })!.rules
+
+  it("fields the army rule and the Detachment's rule under the cards they come from", () =>
+    expect(
+      fought
+        .filter((rule) => rule.scope === 'detachment')
+        .map(({ id, name, source, appliedAs, vsDataId }) => ({ id, name, source, appliedAs, vsDataId })),
+    ).toEqual([
+      { id: 'army:host.creed', name: 'Creed', source: 'Army rule', appliedAs: undefined, vsDataId: 'host.creed' },
+      { id: 'detachment:cartel:Agenda', name: 'Agenda', source: 'Cartel', appliedAs: ['Cartel'], vsDataId: 'host.cartel.agenda' },
+    ]))
+
+  it('names each Stratagem by its cost, or as a Stratagem where the rules version types none, leaving out those outside a fight', () =>
+    expect(fought.filter((rule) => rule.scope === 'stratagem').map(({ name, source }) => [name, source])).toEqual([
+      ['Volley', '1 CP'],
+      ['Feint', 'Stratagem'],
+      ['Command Re-roll', '1 CP'],
+    ]))
+
+  it('lists a Stratagem its record reads nothing for in both phases, as not calculated', () => {
+    const feint = fought.find((rule) => rule.name === 'Feint')
+    expect([feint?.phases, combatRuleRecord([fought], {}).unsupported.includes('Feint')]).toEqual([['ranged', 'melee'], true])
+  })
 })
 
 describe('an enhancement from a shared list', () => {
