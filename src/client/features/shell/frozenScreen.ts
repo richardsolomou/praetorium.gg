@@ -169,6 +169,10 @@ export function discardFrozenScreen() {
   shown = null
 }
 
+export function frozenScreenKept(href: string) {
+  return screens.has(href)
+}
+
 export function frozenScreenShown() {
   return Boolean(shown)
 }
