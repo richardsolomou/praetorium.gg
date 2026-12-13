@@ -297,9 +297,14 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   // link marked `data-opens-above` opens its screen over this one instead, and going back returns here.
   useEffect(() => {
     if (!compactChrome()) return
+    let replaying: HTMLAnchorElement | null = null
     const crossTab = (event: globalThis.MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
+      if (link && link === replaying) {
+        replaying = null
+        return
+      }
       if (
         !link ||
         link.closest('[data-native-app-chrome]') ||
@@ -313,18 +318,24 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       const destination = tabLocation(url.pathname)?.section
       // A screen in no tab, such as search, goes back to whatever opened it.
       if (!destination || !active || tabOf(destination) === tabOf(active)) {
-        const target = url.pathname + url.search + url.hash
-        const current = router.state.location.href
-        // Without a copy to show, the router's push saves the screen being left.
-        if (!frozenScreensOn() || frozenScreenShown() || target === current || !frozenScreenKept(target)) return
+        const target = url.pathname + url.search
+        // What is on screen, rather than a navigation still loading.
+        const current = router.state.resolvedLocation?.href ?? router.state.location.href
+        // Without a copy to show, the router's push saves the screen being left. A link to a place in a page scrolls
+        // there, which a copy of the page's top would hide.
+        if (!frozenScreensOn() || frozenScreenShown() || url.hash || target === current || !frozenScreenKept(target)) return
         freezeScreen(current)
         // A link opens its page at the top, so only a copy left at the top can stand in for it.
         const copy = showFrozenScreen(target, { atTop: true })
         if (!copy) return
         event.preventDefault()
         releaseWhenRendered(router, target, copy)
-        // The copy has already taken the page's place, so a fade would only show it twice.
-        void afterPaint().then(() => router.navigate({ href: target, viewTransition: false }))
+        // Clicked again once the copy has painted, so the link's own handler and navigation options still run.
+        void afterPaint().then(() => {
+          if (!link.isConnected) return router.navigate({ href: target })
+          replaying = link
+          link.click()
+        })
         return
       }
       rememberCurrentTab()
