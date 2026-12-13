@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.51 (2026-12-13)
+
+### Patch Changes
+
+- 80378fb: [app] On a phone, tabs you haven't opened yet now open faster, and going back to a deeper screen in a tab is quicker in the iPhone app.
+
 ## 0.324.50 (2026-12-13)
 
 ### Patch Changes
