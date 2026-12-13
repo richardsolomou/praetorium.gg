@@ -139,7 +139,8 @@ export function freezeScreen(href: string) {
     width: rect.width,
     scrollY: window.scrollY,
     scrolls: scrollers.map((element) => ({ top: element.scrollTop, left: element.scrollLeft })),
-    background: getComputedStyle(document.body).backgroundColor,
+    // The page's colour is on the root element; the body is see-through, which would let the page below show through.
+    background: getComputedStyle(document.documentElement).backgroundColor,
     viewport: viewport(),
     takenAt: Date.now(),
   })
