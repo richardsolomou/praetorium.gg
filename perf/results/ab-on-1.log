@@ -1,0 +1,337 @@
+
+Running 1 test using 1 worker
+
+{
+  rosterPath: '/rosters/1cd144e0-3d76-47f3-b192-2960f0a1de4c',
+  battlePath: '/battles/0hma0zsBg8tuHKggi6qBDg',
+  factionPath: '/factions/chaos-daemons',
+  datasheetPath: '/factions/chaos-daemons/datasheets/belakor'
+}
+{
+  "label": "ab-on-1",
+  "at": "2026-12-13T05:20:23.351Z",
+  "loadAverage": [
+    3.47,
+    4.28,
+    4.5
+  ],
+  "rootReturn": {
+    "Rosters": {
+      "medianMs": 165,
+      "allMs": [
+        211,
+        153,
+        194,
+        170,
+        156,
+        139,
+        165
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/rosters"
+      ],
+      "medianPhases": {
+        "toNavigate": 16,
+        "routerLoad": 41,
+        "reactCommit": 60,
+        "paint": 54,
+        "loafScript": 130,
+        "loafStyleLayout": 0
+      }
+    },
+    "Battles": {
+      "medianMs": 89,
+      "allMs": [
+        89,
+        82,
+        91,
+        102,
+        98,
+        86,
+        89
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/battles"
+      ],
+      "medianPhases": {
+        "toNavigate": 15,
+        "routerLoad": 17,
+        "reactCommit": 30,
+        "paint": 29,
+        "loafScript": 58,
+        "loafStyleLayout": 0
+      }
+    },
+    "Factions": {
+      "medianMs": 110,
+      "allMs": [
+        110,
+        105,
+        127,
+        127,
+        108,
+        99,
+        127
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/factions"
+      ],
+      "medianPhases": {
+        "toNavigate": 15,
+        "routerLoad": 15,
+        "reactCommit": 13,
+        "paint": 65,
+        "loafScript": 39,
+        "loafStyleLayout": 0
+      }
+    },
+    "More": {
+      "medianMs": 73,
+      "allMs": [
+        73,
+        74,
+        83,
+        77,
+        53,
+        69,
+        73
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/more"
+      ],
+      "medianPhases": {
+        "toNavigate": 17,
+        "routerLoad": 8,
+        "reactCommit": 8,
+        "paint": 37,
+        "loafScript": 0,
+        "loafStyleLayout": 0
+      }
+    },
+    "Home": {
+      "medianMs": 127,
+      "allMs": [
+        118,
+        155,
+        98,
+        134,
+        127,
+        124,
+        152
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/"
+      ],
+      "medianPhases": {
+        "toNavigate": 16,
+        "routerLoad": 39,
+        "reactCommit": 17,
+        "paint": 55,
+        "loafScript": 65,
+        "loafStyleLayout": 0
+      }
+    }
+  },
+  "deepReturn": {
+    "Rosters": {
+      "medianMs": 204,
+      "allMs": [
+        227,
+        204,
+        197,
+        223,
+        199,
+        207,
+        187
+      ],
+      "medianRequests": 2,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/rosters/1cd144e0-3d76-47f3-b192-2960f0a1de4c"
+      ],
+      "medianPhases": {
+        "toNavigate": 31,
+        "routerLoad": 9,
+        "reactCommit": 90,
+        "paint": 71,
+        "loafScript": 197,
+        "loafStyleLayout": 0
+      }
+    },
+    "Battles": {
+      "medianMs": 220,
+      "allMs": [
+        222,
+        217,
+        218,
+        227,
+        201,
+        242,
+        220
+      ],
+      "medianRequests": 3,
+      "medianWsFrames": 1,
+      "rendered": [
+        "/battles/0hma0zsBg8tuHKggi6qBDg"
+      ],
+      "medianPhases": {
+        "toNavigate": 28,
+        "routerLoad": 58,
+        "reactCommit": 30,
+        "paint": 104,
+        "loafScript": 204,
+        "loafStyleLayout": 0
+      }
+    },
+    "Factions": {
+      "medianMs": 129,
+      "allMs": [
+        144,
+        114,
+        123,
+        139,
+        114,
+        140,
+        129
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 1,
+      "rendered": [
+        "/factions/chaos-daemons"
+      ],
+      "medianPhases": {
+        "toNavigate": 30,
+        "routerLoad": 8,
+        "reactCommit": 25,
+        "paint": 66,
+        "loafScript": 117,
+        "loafStyleLayout": 0
+      }
+    },
+    "Home": {
+      "medianMs": 154,
+      "allMs": [
+        157,
+        161,
+        129,
+        144,
+        154,
+        139,
+        157
+      ],
+      "medianRequests": 2,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/"
+      ],
+      "medianPhases": {
+        "toNavigate": 17,
+        "routerLoad": 39,
+        "reactCommit": 24,
+        "paint": 67,
+        "loafScript": 80,
+        "loafStyleLayout": 0
+      }
+    },
+    "Datasheet": {
+      "medianMs": 162,
+      "allMs": [
+        162,
+        164,
+        171,
+        158,
+        152,
+        167,
+        159
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/factions/chaos-daemons/datasheets/belakor"
+      ],
+      "medianPhases": {
+        "toNavigate": 33,
+        "routerLoad": 8,
+        "reactCommit": 39,
+        "paint": 82,
+        "loafScript": 151,
+        "loafStyleLayout": 0
+      }
+    }
+  },
+  "heap": {
+    "afterVisitingFiveTabs": {
+      "usedMiB": 22.2,
+      "totalMiB": 23.3,
+      "documents": 46,
+      "nodes": 2637,
+      "jsEventListeners": 547
+    },
+    "afterDeepScreens": {
+      "usedMiB": 38.3,
+      "totalMiB": 39.5,
+      "documents": 40,
+      "nodes": 2926,
+      "jsEventListeners": 579
+    },
+    "end": {
+      "usedMiB": 41.4,
+      "totalMiB": 42.7,
+      "documents": 41,
+      "nodes": 3077,
+      "jsEventListeners": 629
+    }
+  },
+  "scroll": {
+    "factionsScrolled": 1200,
+    "factionsReturnedTo": 1200,
+    "pickerScroll": null,
+    "pickerAfter": null
+  },
+  "keptTabs": [
+    {
+      "tab": "home",
+      "hidden": false,
+      "heading": "Welcome back, Perf",
+      "nodes": 164
+    },
+    {
+      "tab": "rosters",
+      "hidden": true,
+      "heading": null,
+      "nodes": 322
+    },
+    {
+      "tab": "battles",
+      "hidden": true,
+      "heading": "Set up the battleDraft",
+      "nodes": 190
+    },
+    {
+      "tab": "factions",
+      "hidden": true,
+      "heading": "Be'lakor",
+      "nodes": 327
+    },
+    {
+      "tab": "more",
+      "hidden": true,
+      "heading": "More",
+      "nodes": 178
+    }
+  ],
+  "errors": []
+}
+  ✓  1 perf/keepAliveTabs.measure.ts:141:1 › keep-alive tab returns (2.9m)
+
+  1 passed (2.9m)

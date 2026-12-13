@@ -39,6 +39,7 @@ import { useMediaQuery } from '../../useMediaQuery'
 import { PHONE } from './useCompactChrome'
 import { ImpersonationBanner } from './ImpersonationBanner'
 import { NativeAppNavigation } from './NativeAppNavigation'
+import { KeepAliveOutlet } from './KeepAliveOutlet'
 import { openFeedback, openReplies, SupportIdentity, unreadReplies, useSupportTickets } from '../feedback/support'
 import { meQuery } from '../../queries'
 import { countLabel } from '../../text'
@@ -481,7 +482,7 @@ function AppFrame() {
                     <PressHaptics />
                     <SyncStatus />
                     <WebMcp />
-                    <Outlet />
+                    <KeepAliveOutlet />
                   </div>
                   {immersive ? null : <SiteFooter />}
                 </div>

@@ -1,0 +1,325 @@
+{
+  "label": "spike-v1-phases",
+  "at": "2026-12-13T05:09:52.888Z",
+  "loadAverage": [
+    4.41,
+    4.37,
+    4.61
+  ],
+  "rootReturn": {
+    "Rosters": {
+      "medianMs": 167,
+      "allMs": [
+        205,
+        149,
+        190,
+        170,
+        160,
+        146,
+        167
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/rosters"
+      ],
+      "medianPhases": {
+        "toNavigate": 16,
+        "routerLoad": 39,
+        "reactCommit": 59,
+        "paint": 54,
+        "loafScript": 130,
+        "loafStyleLayout": 0
+      }
+    },
+    "Battles": {
+      "medianMs": 93,
+      "allMs": [
+        93,
+        82,
+        88,
+        102,
+        100,
+        93,
+        88
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/battles"
+      ],
+      "medianPhases": {
+        "toNavigate": 16,
+        "routerLoad": 17,
+        "reactCommit": 30,
+        "paint": 31,
+        "loafScript": 60,
+        "loafStyleLayout": 0
+      }
+    },
+    "Factions": {
+      "medianMs": 110,
+      "allMs": [
+        110,
+        104,
+        127,
+        125,
+        107,
+        99,
+        126
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/factions"
+      ],
+      "medianPhases": {
+        "toNavigate": 15,
+        "routerLoad": 15,
+        "reactCommit": 13,
+        "paint": 64,
+        "loafScript": 39,
+        "loafStyleLayout": 0
+      }
+    },
+    "More": {
+      "medianMs": 74,
+      "allMs": [
+        74,
+        74,
+        83,
+        77,
+        71,
+        72,
+        72
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/more"
+      ],
+      "medianPhases": {
+        "toNavigate": 19,
+        "routerLoad": 8,
+        "reactCommit": 8,
+        "paint": 39,
+        "loafScript": 0,
+        "loafStyleLayout": 0
+      }
+    },
+    "Home": {
+      "medianMs": 139,
+      "allMs": [
+        128,
+        162,
+        154,
+        139,
+        132,
+        138,
+        165
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/"
+      ],
+      "medianPhases": {
+        "toNavigate": 16,
+        "routerLoad": 39,
+        "reactCommit": 23,
+        "paint": 66,
+        "loafScript": 71,
+        "loafStyleLayout": 0
+      }
+    }
+  },
+  "deepReturn": {
+    "Rosters": {
+      "medianMs": 197,
+      "allMs": [
+        239,
+        204,
+        203,
+        197,
+        184,
+        184,
+        190
+      ],
+      "medianRequests": 2,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/rosters/a34679b8-fe43-4008-a107-cf1c91204501"
+      ],
+      "medianPhases": {
+        "toNavigate": 31,
+        "routerLoad": 9,
+        "reactCommit": 86,
+        "paint": 71,
+        "loafScript": 190,
+        "loafStyleLayout": 0
+      }
+    },
+    "Battles": {
+      "medianMs": 205,
+      "allMs": [
+        226,
+        204,
+        235,
+        207,
+        205,
+        190,
+        191
+      ],
+      "medianRequests": 3,
+      "medianWsFrames": 1,
+      "rendered": [
+        "/battles/eoDord0039sFLlEjDVSCfg"
+      ],
+      "medianPhases": {
+        "toNavigate": 25,
+        "routerLoad": 54,
+        "reactCommit": 30,
+        "paint": 96,
+        "loafScript": 192,
+        "loafStyleLayout": 0
+      }
+    },
+    "Factions": {
+      "medianMs": 129,
+      "allMs": [
+        146,
+        117,
+        140,
+        129,
+        115,
+        170,
+        120
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 1,
+      "rendered": [
+        "/factions/chaos-daemons"
+      ],
+      "medianPhases": {
+        "toNavigate": 30,
+        "routerLoad": 8,
+        "reactCommit": 24,
+        "paint": 65,
+        "loafScript": 115,
+        "loafStyleLayout": 0
+      }
+    },
+    "Home": {
+      "medianMs": 151,
+      "allMs": [
+        156,
+        177,
+        142,
+        150,
+        129,
+        151,
+        151
+      ],
+      "medianRequests": 2,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/"
+      ],
+      "medianPhases": {
+        "toNavigate": 16,
+        "routerLoad": 37,
+        "reactCommit": 23,
+        "paint": 74,
+        "loafScript": 72,
+        "loafStyleLayout": 0
+      }
+    },
+    "Datasheet": {
+      "medianMs": 157,
+      "allMs": [
+        161,
+        153,
+        162,
+        162,
+        157,
+        155,
+        156
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/factions/chaos-daemons/datasheets/belakor"
+      ],
+      "medianPhases": {
+        "toNavigate": 33,
+        "routerLoad": 8,
+        "reactCommit": 36,
+        "paint": 82,
+        "loafScript": 147,
+        "loafStyleLayout": 0
+      }
+    }
+  },
+  "heap": {
+    "afterVisitingFiveTabs": {
+      "usedMiB": 22.2,
+      "totalMiB": 23.3,
+      "documents": 48,
+      "nodes": 2719,
+      "jsEventListeners": 548
+    },
+    "afterDeepScreens": {
+      "usedMiB": 38.4,
+      "totalMiB": 39.7,
+      "documents": 42,
+      "nodes": 3008,
+      "jsEventListeners": 580
+    },
+    "end": {
+      "usedMiB": 41.4,
+      "totalMiB": 43.2,
+      "documents": 43,
+      "nodes": 3159,
+      "jsEventListeners": 630
+    }
+  },
+  "scroll": {
+    "factionsScrolled": 1200,
+    "factionsReturnedTo": 1200,
+    "pickerScroll": null,
+    "pickerAfter": null
+  },
+  "keptTabs": [
+    {
+      "tab": "home",
+      "hidden": false,
+      "heading": "Welcome back, Perf",
+      "nodes": 205
+    },
+    {
+      "tab": "rosters",
+      "hidden": true,
+      "heading": null,
+      "nodes": 322
+    },
+    {
+      "tab": "battles",
+      "hidden": true,
+      "heading": "Set up the battleDraft",
+      "nodes": 190
+    },
+    {
+      "tab": "factions",
+      "hidden": true,
+      "heading": "Be'lakor",
+      "nodes": 327
+    },
+    {
+      "tab": "more",
+      "hidden": true,
+      "heading": "More",
+      "nodes": 178
+    }
+  ],
+  "errors": []
+}

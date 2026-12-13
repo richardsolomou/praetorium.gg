@@ -1,0 +1,313 @@
+
+Running 1 test using 1 worker
+
+{
+  rosterPath: '/rosters/f3dfcfac-ad71-4b21-a347-8b2848f13c88',
+  battlePath: '/battles/TtukoL5hGBVD50_nJjbu7Q',
+  factionPath: '/factions/chaos-daemons',
+  datasheetPath: '/factions/chaos-daemons/datasheets/belakor'
+}
+{
+  "label": "ab-off-2",
+  "at": "2026-12-13T05:23:21.678Z",
+  "loadAverage": [
+    3.58,
+    3.95,
+    4.33
+  ],
+  "rootReturn": {
+    "Rosters": {
+      "medianMs": 177,
+      "allMs": [
+        211,
+        180,
+        200,
+        171,
+        177,
+        164,
+        175
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/rosters"
+      ],
+      "medianPhases": {
+        "toNavigate": 16,
+        "routerLoad": 39,
+        "reactCommit": 75,
+        "paint": 52,
+        "loafScript": 145,
+        "loafStyleLayout": 0
+      }
+    },
+    "Battles": {
+      "medianMs": 88,
+      "allMs": [
+        88,
+        85,
+        98,
+        91,
+        88,
+        88,
+        91
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/battles"
+      ],
+      "medianPhases": {
+        "toNavigate": 16,
+        "routerLoad": 16,
+        "reactCommit": 35,
+        "paint": 21,
+        "loafScript": 61,
+        "loafStyleLayout": 0
+      }
+    },
+    "Factions": {
+      "medianMs": 163,
+      "allMs": [
+        216,
+        154,
+        234,
+        166,
+        163,
+        163,
+        157
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/factions"
+      ],
+      "medianPhases": {
+        "toNavigate": 16,
+        "routerLoad": 14,
+        "reactCommit": 60,
+        "paint": 73,
+        "loafScript": 82,
+        "loafStyleLayout": 0
+      }
+    },
+    "More": {
+      "medianMs": 93,
+      "allMs": [
+        96,
+        78,
+        100,
+        99,
+        83,
+        93,
+        76
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/more"
+      ],
+      "medianPhases": {
+        "toNavigate": 18,
+        "routerLoad": 8,
+        "reactCommit": 21,
+        "paint": 49,
+        "loafScript": 41,
+        "loafStyleLayout": 22
+      }
+    },
+    "Home": {
+      "medianMs": 167,
+      "allMs": [
+        175,
+        203,
+        167,
+        155,
+        131,
+        167,
+        142
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/"
+      ],
+      "medianPhases": {
+        "toNavigate": 16,
+        "routerLoad": 36,
+        "reactCommit": 32,
+        "paint": 77,
+        "loafScript": 94,
+        "loafStyleLayout": 0
+      }
+    }
+  },
+  "deepReturn": {
+    "Rosters": {
+      "medianMs": 277,
+      "allMs": [
+        316,
+        283,
+        277,
+        298,
+        273,
+        251,
+        250
+      ],
+      "medianRequests": 2,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/rosters/f3dfcfac-ad71-4b21-a347-8b2848f13c88"
+      ],
+      "medianPhases": {
+        "toNavigate": 29,
+        "routerLoad": 9,
+        "reactCommit": 176,
+        "paint": 62,
+        "loafScript": 267,
+        "loafStyleLayout": 1
+      }
+    },
+    "Battles": {
+      "medianMs": 223,
+      "allMs": [
+        246,
+        209,
+        225,
+        251,
+        205,
+        223,
+        213
+      ],
+      "medianRequests": 3,
+      "medianWsFrames": 1,
+      "rendered": [
+        "/battles/TtukoL5hGBVD50_nJjbu7Q"
+      ],
+      "medianPhases": {
+        "toNavigate": 26,
+        "routerLoad": 56,
+        "reactCommit": 34,
+        "paint": 102,
+        "loafScript": 210,
+        "loafStyleLayout": 0
+      }
+    },
+    "Factions": {
+      "medianMs": 140,
+      "allMs": [
+        152,
+        141,
+        133,
+        153,
+        140,
+        137,
+        136
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 1,
+      "rendered": [
+        "/factions/chaos-daemons"
+      ],
+      "medianPhases": {
+        "toNavigate": 30,
+        "routerLoad": 8,
+        "reactCommit": 32,
+        "paint": 69,
+        "loafScript": 132,
+        "loafStyleLayout": 0
+      }
+    },
+    "Home": {
+      "medianMs": 170,
+      "allMs": [
+        179,
+        178,
+        208,
+        170,
+        156,
+        170,
+        162
+      ],
+      "medianRequests": 3,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/"
+      ],
+      "medianPhases": {
+        "toNavigate": 16,
+        "routerLoad": 37,
+        "reactCommit": 32,
+        "paint": 87,
+        "loafScript": 95,
+        "loafStyleLayout": 0
+      }
+    },
+    "Datasheet": {
+      "medianMs": 187,
+      "allMs": [
+        195,
+        187,
+        184,
+        191,
+        195,
+        176,
+        175
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/factions/chaos-daemons/datasheets/belakor"
+      ],
+      "medianPhases": {
+        "toNavigate": 36,
+        "routerLoad": 8,
+        "reactCommit": 61,
+        "paint": 81,
+        "loafScript": 177,
+        "loafStyleLayout": 0
+      }
+    }
+  },
+  "heap": {
+    "afterVisitingFiveTabs": {
+      "usedMiB": 19.6,
+      "totalMiB": 20.3,
+      "documents": 38,
+      "nodes": 1566,
+      "jsEventListeners": 421
+    },
+    "afterDeepScreens": {
+      "usedMiB": 35.4,
+      "totalMiB": 36.5,
+      "documents": 36,
+      "nodes": 1573,
+      "jsEventListeners": 475
+    },
+    "end": {
+      "usedMiB": 37.7,
+      "totalMiB": 39,
+      "documents": 37,
+      "nodes": 1591,
+      "jsEventListeners": 525
+    }
+  },
+  "scroll": {
+    "factionsScrolled": 1200,
+    "factionsReturnedTo": 1200,
+    "pickerScroll": null,
+    "pickerAfter": null
+  },
+  "keptTabs": [
+    {
+      "tab": "home",
+      "hidden": false,
+      "heading": "Welcome back, Perf",
+      "nodes": 164
+    }
+  ],
+  "errors": []
+}
+  ✓  1 perf/keepAliveTabs.measure.ts:141:1 › keep-alive tab returns (2.9m)
+
+  1 passed (3.0m)

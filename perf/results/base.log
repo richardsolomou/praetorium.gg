@@ -1,0 +1,221 @@
+
+Running 1 test using 1 worker
+
+{
+  rosterPath: '/rosters/abbebbcd-e868-468a-9fa0-dcfda733fd43',
+  battlePath: '/battles/iCW-C6TZemJ-dByNxk228Q',
+  factionPath: '/factions/chaos-daemons',
+  datasheetPath: '/factions/chaos-daemons/datasheets/belakor'
+}
+{
+  "label": "base",
+  "at": "2026-12-13T04:41:01.268Z",
+  "rootReturn": {
+    "Rosters": {
+      "medianMs": 175,
+      "allMs": [
+        210,
+        177,
+        175,
+        196,
+        161,
+        175,
+        155
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/rosters"
+      ]
+    },
+    "Battles": {
+      "medianMs": 88,
+      "allMs": [
+        86,
+        86,
+        98,
+        101,
+        94,
+        88,
+        85
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/battles"
+      ]
+    },
+    "Factions": {
+      "medianMs": 162,
+      "allMs": [
+        211,
+        162,
+        182,
+        154,
+        170,
+        149,
+        161
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/factions"
+      ]
+    },
+    "More": {
+      "medianMs": 94,
+      "allMs": [
+        94,
+        92,
+        104,
+        94,
+        87,
+        94,
+        96
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/more"
+      ]
+    },
+    "Home": {
+      "medianMs": 148,
+      "allMs": [
+        148,
+        134,
+        194,
+        132,
+        168,
+        137,
+        179
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/"
+      ]
+    }
+  },
+  "deepReturn": {
+    "Rosters": {
+      "medianMs": 275,
+      "allMs": [
+        315,
+        275,
+        300,
+        264,
+        275,
+        251,
+        263
+      ],
+      "medianRequests": 2,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/rosters/abbebbcd-e868-468a-9fa0-dcfda733fd43"
+      ]
+    },
+    "Battles": {
+      "medianMs": 225,
+      "allMs": [
+        227,
+        212,
+        242,
+        227,
+        213,
+        225,
+        197
+      ],
+      "medianRequests": 3,
+      "medianWsFrames": 1,
+      "rendered": [
+        "/battles/iCW-C6TZemJ-dByNxk228Q"
+      ]
+    },
+    "Factions": {
+      "medianMs": 136,
+      "allMs": [
+        154,
+        137,
+        136,
+        138,
+        132,
+        128,
+        132
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 1,
+      "rendered": [
+        "/factions/chaos-daemons"
+      ]
+    },
+    "Home": {
+      "medianMs": 169,
+      "allMs": [
+        181,
+        153,
+        199,
+        153,
+        170,
+        169,
+        157
+      ],
+      "medianRequests": 1,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/"
+      ]
+    },
+    "Datasheet": {
+      "medianMs": 167,
+      "allMs": [
+        172,
+        203,
+        174,
+        167,
+        166,
+        164,
+        167
+      ],
+      "medianRequests": 0,
+      "medianWsFrames": 0,
+      "rendered": [
+        "/factions/chaos-daemons/datasheets/belakor"
+      ]
+    }
+  },
+  "heap": {
+    "afterVisitingFiveTabs": {
+      "usedMiB": 19.6,
+      "totalMiB": 20.6,
+      "documents": 40,
+      "nodes": 1646,
+      "jsEventListeners": 422
+    },
+    "afterDeepScreens": {
+      "usedMiB": 35.4,
+      "totalMiB": 36.7,
+      "documents": 36,
+      "nodes": 1539,
+      "jsEventListeners": 476
+    },
+    "end": {
+      "usedMiB": 37.7,
+      "totalMiB": 39.2,
+      "documents": 36,
+      "nodes": 1535,
+      "jsEventListeners": 526
+    }
+  },
+  "scroll": {
+    "factionsScrolled": 1200,
+    "factionsReturnedTo": 1200,
+    "pickerScroll": null,
+    "pickerAfter": null
+  },
+  "keptTabs": [],
+  "errors": []
+}
+  ✓  1 perf/keepAliveTabs.measure.ts:93:1 › keep-alive tab returns (2.8m)
+
+  1 passed (2.8m)
