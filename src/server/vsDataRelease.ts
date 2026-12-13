@@ -966,12 +966,16 @@ export function writeVsDataConstruction(directory: string, file: string) {
       definition.data = { ...definition.data, rules: [...new Set([...rules, entry.id])].toSorted() }
     }
   }
-  // A unit's own abilities are the unit abilities whose identity entries reference it (vs-data#223).
+  // A unit's own abilities are the unit abilities whose identity entries reference it (vs-data#223), and the army rules
+  // its datasheet prints those army rules whose entries reference it (vs-data#359).
+  const printedArmyRules = new Set(armyRules)
   for (const entry of identity.entries) {
-    if (entry.kind !== 'ability' || entry.absent || entry.retired !== undefined || !unitAbilities.has(entry.id)) continue
+    if (entry.kind !== 'ability' || entry.absent || entry.retired !== undefined) continue
+    const field = unitAbilities.has(entry.id) ? 'abilities' : printedArmyRules.has(entry.id) ? 'armyRules' : null
+    if (!field) continue
     for (const reference of entry.references ?? []) {
       const unit = reference.kind === 'unit' ? definitions.unit?.[reference.id] : undefined
-      if (unit) unit.data = { ...unit.data, abilities: addSorted(unit.data.abilities, entry.id) }
+      if (unit) unit.data = { ...unit.data, [field]: addSorted(unit.data[field], entry.id) }
     }
   }
   for (const [rule, id] of detachmentRules) {
