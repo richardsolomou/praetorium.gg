@@ -4,7 +4,7 @@ const { changeLogPage } = vi.hoisted(() => ({ changeLogPage: vi.fn() }))
 vi.mock('./catalogueChangePages', () => ({ changeLogPage }))
 vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null, answerRuleSummary: async () => () => null }))
 vi.mock('./publishedTextFiles', () => ({
-  publishedTextLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [] }),
+  publishedTextLocations: async () => ({ files: {} }),
 }))
 
 import { AgentTools } from './agentTools'
