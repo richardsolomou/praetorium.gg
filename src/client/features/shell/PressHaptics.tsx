@@ -62,7 +62,8 @@ export function PressHaptics() {
       )
         return
       requestNativeHaptic('selection')
-      liftedAt = event.timeStamp
+      // From the tick, not the lift: a lift handled late, after a stall, would otherwise let its click tick again.
+      liftedAt = performance.now()
     }
     const click = (event: MouseEvent) => {
       if (event.isTrusted) tickForPress(event.target)
