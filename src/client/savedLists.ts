@@ -31,10 +31,9 @@ export function useSavedLists(enabled: boolean) {
     onSuccess: (_result, { save }) => {
       if (save) toast.success('Saved. Find it under Saved on Rosters.')
     },
-    // Turns back only this list, and only in a cache still loaded: a snapshot from before the write would put back
-    // another account's keys after a sign-out or switch, or undo a toggle made meanwhile.
-    onError: (error, { list, save }) => {
-      queryClient.setQueryData<string[]>(query.queryKey, (current) => current && withMember(current, discoverListKey(list), !save))
+    // No local rollback: the keys may belong to another account by now, after a sign-out or switch. The refetch on
+    // settle turns the button back from the server's own list.
+    onError: (error) => {
       toast.error(errorMessage(error))
     },
     onSettled: () =>

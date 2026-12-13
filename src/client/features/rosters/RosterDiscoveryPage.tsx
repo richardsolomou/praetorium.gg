@@ -955,7 +955,9 @@ function SavedLists({
       openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { view: 'saved' }),
   })
   return (
-    <section className="space-y-3">
+    // Saved can list unlisted rosters' links, which grant read access, so replay and autocapture leave it out; opens
+    // still send their own event.
+    <section className="ph-no-capture space-y-3">
       <div>
         <SectionHeading title="Saved" className="mb-1" />
         <p className="text-xs text-dim">
@@ -1039,6 +1041,7 @@ function SavedLists({
                       disabled={importing.isPending}
                       onImport={() => importing.mutate(row.list)}
                       discoverySearch={{}}
+                      fromSaved
                       onOpen={open}
                       activity={null}
                     />

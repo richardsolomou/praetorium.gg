@@ -23,11 +23,15 @@ export function WinningListRoster({ id }: { id: string }) {
   // History state is the browser's alone, and a reload keeps it, so the first render reads none, as the server did.
   const hydrated = useHydrated()
   const openedFrom = useLocation({
-    select: (location) => (hydrated ? (location.state as { fromWinningLists?: boolean; discoverySearch?: DiscoverSearch }) : undefined),
+    select: (location) =>
+      hydrated ? (location.state as { fromWinningLists?: boolean; fromSaved?: boolean; discoverySearch?: DiscoverSearch }) : undefined,
   })
   const fromList = Boolean(openedFrom?.fromWinningLists)
   const fromDiscover = openedFrom?.discoverySearch
-  const discovery: RostersSearch = { view: 'discover', ...(fromDiscover ?? { source: 'tournament' }) }
+  // A list opened from Saved leads back there, and so does importing it.
+  const fromSaved = Boolean(openedFrom?.fromSaved)
+  const discovery: RostersSearch = fromSaved ? { view: 'saved' } : { view: 'discover', ...(fromDiscover ?? { source: 'tournament' }) }
+  const backLabel = fromSaved ? 'Saved lists' : fromList && !fromDiscover ? 'Tournament lists' : 'Discover lists'
   const result = useQuery(winningListQuery(id))
   const found = result.data
   const faction = useQuery({ ...factionQuery(found?.list.catalogueId ?? ''), enabled: Boolean(found) }).data
@@ -44,7 +48,7 @@ export function WinningListRoster({ id }: { id: string }) {
         icon={Trophy}
         action={
           <Link to="/rosters" search={discovery} className={buttonClass({ variant: 'outline' })}>
-            <ArrowLeft /> Discover lists
+            <ArrowLeft /> {fromSaved ? 'Saved lists' : 'Discover lists'}
           </Link>
         }
       />
@@ -65,7 +69,7 @@ export function WinningListRoster({ id }: { id: string }) {
             router.history.back()
           }}
         >
-          <ArrowLeft /> {fromList && !fromDiscover ? 'Tournament lists' : 'Discover lists'}
+          <ArrowLeft /> {backLabel}
         </Link>
         <span className="chip shrink-0">{placingLabel(list.placing)}</span>
         <span className="shrink-0">{list.record}</span>

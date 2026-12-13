@@ -1,4 +1,6 @@
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { deletedUser } from '../../../db/authSchema'
 import {
   DEFAULT_PUSH_NOTIFICATIONS,
   NOTICE_ID,
@@ -108,6 +110,10 @@ export const saveList = procedure({ userId: t.string(), list: t.string() }, asyn
   const list = decodePayload(discoverListSchema, payload, 'Invalid saved list')
   const listKey = discoverListKey(list)
   const key = JSON.stringify([userId, listKey])
+  // A save that resolved its list before the account's deletion began keeps no row behind: deleting the data records
+  // the deletion in its own transaction, so a save racing it conflicts and reads it on retry.
+  const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, userId)).limit(1)
+  if (deleted) throw new SenderError('Invalid user ID')
   if (await ctx.db.savedLists.key.find(key)) return 'already'
   if ((await ctx.db.savedLists.userId.filter(userId)).length >= SAVED_LISTS_MAX) return 'full'
   await ctx.db.savedLists.insert({ key, userId, listKey, list: JSON.stringify(list), savedAt: nowMs(ctx) })

@@ -316,6 +316,7 @@ export function WinningListCard({
   disabled,
   onImport,
   discoverySearch,
+  fromSaved,
   onOpen,
   activity,
 }: {
@@ -326,6 +327,8 @@ export function WinningListCard({
   disabled: boolean
   onImport: () => void
   discoverySearch?: DiscoverSearch
+  /** Opened from Saved, so the list's page leads back there. */
+  fromSaved?: boolean
   onOpen?: () => void
   /** Null leaves the counts out, for a row shown outside Discover's feed. */
   activity?: RosterActivity | null
@@ -340,7 +343,7 @@ export function WinningListCard({
         params={{ listId: list.id }}
         preload={false}
         onClick={onOpen}
-        state={(state) => ({ ...state, fromWinningLists: true, discoverySearch })}
+        state={(state) => ({ ...state, fromWinningLists: true, discoverySearch, fromSaved })}
         className={ROSTER_ROW_LINK}
       >
         <RosterSummary
