@@ -4,15 +4,20 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PressHaptics } from './PressHaptics'
 
-const requestNativeHaptic = vi.hoisted(() => vi.fn())
-vi.mock('../../nativeBridge', () => ({ requestNativeHaptic }))
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let root: Root
 let button: HTMLButtonElement
+/** What the page sent the shell, through the real bridge. */
+const postMessage = vi.fn()
+const ticks = () => postMessage.mock.calls.filter(([message]) => JSON.parse(message).haptic === 'selection').length
 
 beforeEach(() => {
-  requestNativeHaptic.mockClear()
+  postMessage.mockClear()
+  Object.assign(window, {
+    PraetoriumNative: { bridgeVersion: 3, capabilities: ['haptic', 'haptic-styles'] },
+    ReactNativeWebView: { postMessage },
+  })
   document.body.innerHTML = '<button>Save</button><div id="app"></div>'
   button = document.querySelector('button')!
   root = createRoot(document.getElementById('app')!)
@@ -37,26 +42,26 @@ const click = (target: Element) => {
 it('ticks once for a tap, at its lift and not again at its click', () => {
   pointer('pointerdown', button, 'touch')
   pointer('pointerup', button, 'touch')
-  expect(requestNativeHaptic).toHaveBeenCalledTimes(1)
+  expect(ticks()).toBe(1)
   click(button)
-  expect(requestNativeHaptic).toHaveBeenCalledTimes(1)
+  expect(ticks()).toBe(1)
 })
 
 it('ticks for nothing when the browser cancels a press to scroll', () => {
   pointer('pointerdown', button, 'touch')
   pointer('pointercancel', button, 'touch')
   pointer('pointerup', button, 'touch')
-  expect(requestNativeHaptic).not.toHaveBeenCalled()
+  expect(ticks()).toBe(0)
 })
 
 it('ticks a mouse press only at its click, since one let go just off the control clicks nothing', () => {
   pointer('pointerdown', button, 'mouse')
   pointer('pointerup', document.body, 'mouse', 6)
-  expect(requestNativeHaptic).not.toHaveBeenCalled()
+  expect(ticks()).toBe(0)
 
   pointer('pointerdown', button, 'mouse')
   pointer('pointerup', button, 'mouse')
-  expect(requestNativeHaptic).not.toHaveBeenCalled()
+  expect(ticks()).toBe(0)
   click(button)
-  expect(requestNativeHaptic).toHaveBeenCalledTimes(1)
+  expect(ticks()).toBe(1)
 })
