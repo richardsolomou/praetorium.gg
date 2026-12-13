@@ -227,7 +227,7 @@ export function frozenScreenShown() {
 type LabRouter = {
   subscribe(event: 'onRendered', handler: (event: { toLocation: { pathname: string } }) => void): () => void
   navigate(options: { href: string; viewTransition?: boolean }): Promise<void>
-  history: { subscribe(handler: () => void): () => void }
+  history: { location: { href: string } }
   state: { resolvedLocation?: { href: string }; location: { href: string } }
 }
 
@@ -257,12 +257,10 @@ let replaying = false
  * or Back to any kept page, shows its copy in the tap's frame and only then lets the router render it.
  */
 export function installPageFreezing(router: LabRouter, sameTab: (href: string) => boolean, initial: () => string) {
-  // The address being left. The router's resolved location lags a navigation that drew with a view transition, and
-  // this can be installed after the last render, so it follows the browser's address: a popstate listener that runs
-  // ahead of the router's still sees the previous one here.
-  const address = () => window.location.pathname + window.location.search + window.location.hash
-  let rendered = address() || initial()
-  const current = () => withoutRecoveryKeys(rendered)
+  // The address being left: the history's own location, which moves with each push before the browser's address does
+  // (pushes are batched) and, in a popstate listener that runs ahead of the router's, is still the previous entry. The
+  // router's resolved location lags a navigation that drew with a view transition.
+  const current = () => withoutRecoveryKeys(router.history.location.href || initial())
   const click = (event: MouseEvent) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
@@ -303,14 +301,7 @@ export function installPageFreezing(router: LabRouter, sameTab: (href: string) =
   }
   document.addEventListener('click', click, true)
   window.addEventListener('popstate', popstate, true)
-  const follow = () => {
-    rendered = address()
-  }
-  const stopHistory = router.history.subscribe(follow)
-  const stopRendered = router.subscribe('onRendered', follow)
   return () => {
-    stopHistory()
-    stopRendered()
     document.removeEventListener('click', click, true)
     window.removeEventListener('popstate', popstate, true)
   }
