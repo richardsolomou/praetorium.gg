@@ -263,10 +263,10 @@ export function CombatMatchup({
   return (
     <>
       {/*
-       * On the page, each section's rule runs to a phone's edges and its controls stay on the gutter. A dialog names no
-       * gutter, so there the rules keep to its padding.
+       * On a phone each section's rule runs to the edges of the page, or of the dialog, whose body names its padding as
+       * `--gutter`, and its controls stay on that padding.
        */}
-      <div className={`@container min-w-0 space-y-3 ${inDialog ? '[--gutter:0px]' : ''}`} aria-label="Combat matchup">
+      <div className="@container min-w-0 space-y-3" aria-label="Combat matchup">
         <div className="phone-bleed grid border-t border-edge bleed-px-0 @xl:grid-cols-2 @xl:gap-x-6">
           <section data-onboarding="simulator-attacker" aria-label="Attacker" className="min-w-0">
             <LoadoutOddsContext.Provider value={loadoutOdds}>

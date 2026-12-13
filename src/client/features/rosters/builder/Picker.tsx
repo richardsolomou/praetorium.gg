@@ -301,7 +301,8 @@ export const Picker = memo(function Picker({
           ))}
         </div>
       </div>
-      <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]]:px-2.5">
+      {/* Its padding is named as `--gutter`, so on a phone the shelves' rules run to the drawer's edges, their text on the padding. */}
+      <ScrollArea className="min-h-0 flex-1 [--gutter:--spacing(2.5)] [&_[data-slot=scroll-area-viewport]]:px-(--gutter)">
         {unitsResult.isPending || (signedIn && (collectionResult.isPending || favouritesLoading)) ? (
           <div aria-busy aria-label="Loading units">
             <PickerSkeleton />
@@ -320,7 +321,7 @@ export const Picker = memo(function Picker({
               return group.length ? (
                 <Fragment key={id}>
                   {alliedFaction === alliedFactions[0] ? <h2 className="rubric pt-1.5">Allied units</h2> : null}
-                  <Section title={plural} count={group.length + attached.length} defaultOpen={!alliedFaction} bleed={false}>
+                  <Section title={plural} count={group.length + attached.length} defaultOpen={!alliedFaction}>
                     {(shelves.length > 1 ? shelves : [{ id, plural: null, units: group }]).map((shelf) => (
                       <Fragment key={shelf.id}>
                         {shelf.plural ? <p className="eyebrow pt-1">{shelf.plural}</p> : null}
@@ -386,7 +387,7 @@ export const Picker = memo(function Picker({
               ) : null
             })}
             {rows.unavailable.length ? (
-              <Section title="Unavailable loadouts" count={rows.unavailable.length} bleed={false}>
+              <Section title="Unavailable loadouts" count={rows.unavailable.length}>
                 {rows.unavailable.map((loadout) => {
                   const { entryId } = loadout.picks.find((pick) => !offered.has(pick.entryId)) ?? loadout.picks[0]
                   const outcome = requestedUnit(entryId, inRoster[entryId] ?? 0, limits, limitUnlocks)
@@ -498,7 +499,7 @@ const PickerRow = memo(function PickerRow({
   return (
     <div
       data-picker-unit={unit.name}
-      className="relative flex min-h-[3.1rem] flex-wrap items-center gap-1.5 border-b border-edge px-2.5 py-1.5 hover:bg-raised [contain:layout_style] [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto]"
+      className="phone-bleed relative flex min-h-[3.1rem] flex-wrap items-center gap-1.5 border-b border-edge bleed-px-2.5 py-1.5 hover:bg-raised [contain:layout_style] [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto]"
     >
       {/* The row's minimum height fits the name and its roster count, so adding a unit's first copy, or removing its last, moves no row under the pointer. */}
       {/* Only the name is the button's text, so its name holds what it shows; its hit area covers the whole row, under the row's own controls. */}

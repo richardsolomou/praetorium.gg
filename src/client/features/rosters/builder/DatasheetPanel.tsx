@@ -163,7 +163,7 @@ export function DatasheetPanel({
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
       <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} vsUnitId={sheet.vsUnitId} abilities={sheet.abilities} />
       {sheet.referenceRoute ? (
-        <div className="border-t border-edge pt-3">
+        <div className="phone-bleed border-t border-edge bleed-px-0 pt-3">
           <UnitKeywords className="min-w-0" sheet={sheet} />
         </div>
       ) : null}
@@ -173,9 +173,9 @@ export function DatasheetPanel({
   const unitKey = datasheetUnit(catalogueId, sheet.id)
   const unitContent = <DatasheetUnit.Provider value={unitKey}>{content}</DatasheetUnit.Provider>
   return embedded ? (
-    <div className="border-t border-edge pt-4">{unitContent}</div>
+    <div className="phone-bleed border-t border-edge bleed-px-0 pt-4">{unitContent}</div>
   ) : (
-    <ScrollArea className="h-full min-w-0 max-w-full overflow-hidden [&_[data-slot=scroll-area-viewport]]:touch-pan-y [&_[data-slot=scroll-area-viewport]]:!overflow-x-hidden [&_[data-slot=scroll-area-viewport]]:overscroll-x-none [&_[data-slot=scroll-area-viewport]]:p-3">
+    <ScrollArea className="h-full min-w-0 max-w-full overflow-hidden [&_[data-slot=scroll-area-viewport]]:touch-pan-y [&_[data-slot=scroll-area-viewport]]:!overflow-x-hidden [&_[data-slot=scroll-area-viewport]]:overscroll-x-none [&_[data-slot=scroll-area-viewport]]:p-(--gutter) [--gutter:--spacing(3)]">
       {unitContent}
     </ScrollArea>
   )
@@ -193,7 +193,7 @@ function RelationshipSummary({
   const groups = attachmentGroups(sheet, hiddenSources)
   if (!groups.length) return null
   return (
-    <section className="min-w-0 border-t border-edge pt-3">
+    <section className="phone-bleed min-w-0 border-t border-edge bleed-px-0 pt-3">
       <h2 className="rubric">Attachments</h2>
       <div className="mt-2 space-y-2">
         {groups.map(({ title, relationships, notes }) => (
@@ -349,7 +349,7 @@ export function AbilitySummary({
         <h2 className="rubric">
           {title} <span className="readout text-faint">{found.length}</span>
         </h2>
-        <div className="mt-2 border-t border-edge">
+        <div className="phone-bleed mt-2 border-t border-edge">
           {found.map((ability) => {
             // A rule the list's detachment gives the unit, as Possessed Slaughterband's Brazen Fury on Eightbound, is that
             // detachment's: the one that is its VS Data record, else the one of its name where either names no record, as
@@ -380,7 +380,7 @@ export function AbilitySummary({
               </>
             )
             return (
-              <article key={ability.id} className="relative border-b border-edge px-2 py-2.5">
+              <article key={ability.id} className="relative border-b border-edge bleed-px-2 py-2.5">
                 {owner ? <DatasheetUnit.Provider value={owner}>{body}</DatasheetUnit.Provider> : body}
               </article>
             )
@@ -457,7 +457,7 @@ export function TransportRule({
   return (
     <section>
       <h2 className="rubric">Transport</h2>
-      <div className="mt-2 space-y-1 border-y border-edge px-2 py-2.5">{capacity}</div>
+      <div className="phone-bleed mt-2 space-y-1 border-y border-edge bleed-px-2 py-2.5">{capacity}</div>
     </section>
   )
 }

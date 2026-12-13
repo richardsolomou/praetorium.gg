@@ -118,12 +118,14 @@ export function RosterChooser({
               {filter.lent.length ? (
                 <>
                   <SectionHeading title="Lent by friends" count={filter.lent.length} className="mb-0" />
-                  <LentRosterList
-                    rosters={filter.lent}
-                    selectedId={selectedId}
-                    disabled={pending}
-                    onChoose={(roster) => setSelectedId(roster.id)}
-                  />
+                  <div className="phone-bleed">
+                    <LentRosterList
+                      rosters={filter.lent}
+                      selectedId={selectedId}
+                      disabled={pending}
+                      onChoose={(roster) => setSelectedId(roster.id)}
+                    />
+                  </div>
                 </>
               ) : null}
             </>
