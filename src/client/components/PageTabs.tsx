@@ -1,4 +1,5 @@
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
+import { tabRenderResearch } from '../features/shell/tabRenderResearch'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 // A scroller clips at its padding box, so the baseline is painted inside it with room below for the active underline.
@@ -21,15 +22,19 @@ function useActiveTabInView<T extends HTMLElement>() {
   useEffect(() => {
     const element = rail.current
     if (!element) return
-    const reveal = () => {
+    const reveal = (initial = false) => {
       const active = element.querySelector('[aria-current="page"], [aria-selected="true"]')
       if (!active) return
+      // These rails mount at their leading edge, where the leading tab is already in view.
+      if (tabRenderResearch('geometry') && initial && active === element.firstElementChild) return
+      performance.mark('tab-research:geometry:start')
       const tab = active.getBoundingClientRect()
       const box = element.getBoundingClientRect()
       element.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2
+      performance.mark('tab-research:geometry:end')
     }
-    reveal()
-    const observer = new MutationObserver(reveal)
+    reveal(true)
+    const observer = new MutationObserver(() => reveal())
     observer.observe(element, { subtree: true, attributeFilter: ['aria-current', 'aria-selected'] })
     return () => observer.disconnect()
   }, [])

@@ -1,3 +1,5 @@
+import { useLightFirstPaint } from '../shell/useLightFirstPaint'
+import { tabRenderResearch } from '../shell/tabRenderResearch'
 import { Link } from '@tanstack/react-router'
 import { ShelfLink } from '../../components/ShelfLink'
 import { type ReactNode, useState } from 'react'
@@ -93,6 +95,7 @@ export function HomeView({
   guestDraft,
   onDelete,
 }: HomeData) {
+  const staging = useLightFirstPaint(tabRenderResearch('stage'))
   const [since] = useState(() => Date.now() - ABANDONED_AFTER)
   const live = (battle: Battle) => battle.status === 'finished' || battle.lastActivity > since
   const going = mine.filter((battle) => underWay(battle, since))
@@ -148,7 +151,7 @@ export function HomeView({
                 </>
               ) : null
             }
-            aside={
+            aside={staging && inProgress ? undefined : (
               <>
                 {/* The lists keep one place whatever else the page holds; an empty shelf would only repeat Get started's first step. */}
                 {battled || rosterCount > 0 ? <HomeRosters rosters={rosters} count={rosterCount} /> : null}
@@ -157,8 +160,8 @@ export function HomeView({
                 <div className="max-lg:hidden">{opponents}</div>
                 <AppCard stores={!me.usesApp} />
               </>
-            }
-            rest={
+            )}
+            rest={staging ? undefined : (
               <>
                 {played.length ? (
                   <section data-battle-shelf="Recent results">
@@ -174,10 +177,10 @@ export function HomeView({
                 {/* A returning player watches games still going; finished ones are a link away. */}
                 <PublicTables battles={rest.filter((battle) => battle.status !== 'finished').slice(0, LINES_SHOWN)} signedIn />
               </>
-            }
+            )}
           />
         </div>
-        <HomeAppCredits stores={!me.usesApp} />
+        {staging ? null : <HomeAppCredits stores={!me.usesApp} />}
       </main>
     )
   }
@@ -286,9 +289,9 @@ function Columns({ lead, aside, rest }: { lead: ReactNode; aside?: ReactNode; re
     <div
       className={`grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-16 ${lead && rest ? 'lg:grid-rows-[min-content_1fr]' : ''}`}
     >
-      {lead ? <div className="min-w-0 space-y-8 lg:col-start-1">{lead}</div> : null}
-      {aside ? <aside className="min-w-0 space-y-8 lg:col-start-2 lg:row-span-2 lg:row-start-1">{aside}</aside> : null}
-      {rest ? <div className={`min-w-0 space-y-8 lg:col-start-1 ${lead ? '' : 'lg:row-start-1'}`}>{rest}</div> : null}
+      {lead ? <div data-research-home-lead className="min-w-0 space-y-8 lg:col-start-1">{lead}</div> : null}
+      {aside ? <aside data-research-home-aside className="min-w-0 space-y-8 lg:col-start-2 lg:row-span-2 lg:row-start-1">{aside}</aside> : null}
+      {rest ? <div data-research-home-rest className={`min-w-0 space-y-8 lg:col-start-1 ${lead ? '' : 'lg:row-start-1'}`}>{rest}</div> : null}
     </div>
   )
 }

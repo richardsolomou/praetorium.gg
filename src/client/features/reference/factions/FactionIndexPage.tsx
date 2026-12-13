@@ -1,3 +1,5 @@
+import { useLightFirstPaint } from '../../shell/useLightFirstPaint'
+import { tabRenderResearch } from '../../shell/tabRenderResearch'
 import { GuideHelp } from '../../onboarding/GuideHelp'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
@@ -17,6 +19,7 @@ import { countLabel, matchesSearch } from '../../../text'
 import { SectionHeading } from '../../../components/SectionHeading'
 
 export function FactionIndexPage() {
+  const staging = useLightFirstPaint(tabRenderResearch('stage'))
   const { data } = useQuery(factionIndexQuery())
   const { data: me } = useQuery(meQuery())
   const [factionQueryText, setFactionQueryText] = useState('')
@@ -34,6 +37,8 @@ export function FactionIndexPage() {
   const favouriteFactions = matching.filter((entry) => favourites.has(entry.id))
   const groups = groupBy(matching, (entry) => factionShelfName(entry.name))
 
+  const initialBudget = staging && !factionQueryText ? 9 : Infinity
+  let firstRows = initialBudget - favouriteFactions.length
   return (
     <main className="w-full">
       <PageHeader
@@ -53,6 +58,7 @@ export function FactionIndexPage() {
           <FactionShelf
             title="Favourites"
             featured
+            firstRows={initialBudget}
             entries={favouriteFactions}
             favourites={favourites}
             onFavourite={me ? toggleFavourite : undefined}
@@ -61,15 +67,21 @@ export function FactionIndexPage() {
         {matching.length ? (
           [...groups.entries()]
             .toSorted(([left], [right]) => left.localeCompare(right))
-            .map(([title, entries]) => (
-              <FactionShelf
-                key={title}
-                title={title}
-                entries={entries.toSorted((left, right) => byShelfOrder(title)(left.displayName, right.displayName))}
-                favourites={favourites}
-                onFavourite={me ? toggleFavourite : undefined}
-              />
-            ))
+            .map(([title, entries]) => {
+              const visible = firstRows
+              firstRows -= entries.length
+              if (visible <= 0) return null
+              return (
+                <FactionShelf
+                  key={title}
+                  title={title}
+                  firstRows={visible}
+                  entries={entries.toSorted((left, right) => byShelfOrder(title)(left.displayName, right.displayName))}
+                  favourites={favourites}
+                  onFavourite={me ? toggleFavourite : undefined}
+                />
+              )
+            })
         ) : (
           <PageState
             className="mt-6"
@@ -104,12 +116,14 @@ function FactionShelf({
   favourites,
   onFavourite,
   featured = false,
+  firstRows = Infinity,
 }: {
   title: string
   entries: Faction[]
   favourites: Set<string>
   onFavourite?: (id: string) => void
   featured?: boolean
+  firstRows?: number
 }) {
   return (
     <section data-shelf={title} className="mt-8">
@@ -121,7 +135,7 @@ function FactionShelf({
             : 'phone-bleed grid sm:grid-cols-2 sm:gap-x-6 xl:grid-cols-3'
         }
       >
-        {entries.map((entry) => (
+        {entries.slice(0, firstRows).map((entry) => (
           <div
             key={entry.id}
             data-faction={entry.displayName}

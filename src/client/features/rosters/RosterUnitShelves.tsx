@@ -1,3 +1,5 @@
+import { useLightFirstPaint } from '../shell/useLightFirstPaint'
+import { tabRenderResearch } from '../shell/tabRenderResearch'
 import { type ComponentProps, Fragment, memo, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import type { AttachmentRow } from '../../../core/attachmentRows'
@@ -213,6 +215,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   /** While comparing variants: each unit's mark against the list compared with, and the units only that list has. */
   marks?: RosterMarks | null
 }) {
+  const staging = useLightFirstPaint(tabRenderResearch('stage') && building && !frozen && !marks, true)
   const shelves = rosterShelves<RosterCard>(cards, arrangement)
   // A unit only the compared list has sits on its own shelf, which may otherwise be empty, after the units still there.
   const markedShelves = GROUPS.flatMap(({ id, plural }) => {
@@ -344,66 +347,72 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
     )
   }
 
+  let firstRows = staging ? 6 : Infinity
   return (
     <RosterUnits onboarding="roster-list" touchGuard>
       {/* A list emptied while comparing still shows, struck through, what the list compared with holds. */}
       {cards.length || marks?.removed.length ? (
         <>
-          {markedShelves.map(({ id, plural, count, entries, removed }) => (
-            <Section
-              key={id}
-              title={plural}
-              count={count}
-              points={entries.flat().reduce((total, card) => total + card.unit.points, 0)}
-              list={layout === 'list'}
-              measureOnToggle
-            >
-              {/* A list's shelf bleeds by itself; cards are put in one, so their rules run to a phone's edges. */}
-              <ShelfRows cards={layout !== 'list'}>
-                {entries.map((members) => {
-                  const host = members[0]!
-                  if (layout === 'list') return listRow(members)
-                  return members.length > 1 ? (
-                    <AttachedUnitBlock
-                      key={host.key}
-                      current={members.some((member) => member.index === selected)}
-                      name={host.name}
-                      nickname={(frozen ? frozen.units[host.index] : picks[host.index])?.nickname}
-                      bodyguard={renderCard(host, true)}
-                      actions={
-                        frozen ? (
-                          <AttachedUnitActions
-                            host={host.index}
-                            name={host.name}
-                            embark={frozenEmbarks?.get(host.index) ?? NO_EMBARK}
-                            canHost={[]}
-                            editable={false}
-                          />
-                        ) : (
-                          <AttachedUnitActions
-                            host={host.index}
-                            name={host.name}
-                            embark={relationships.get(picks[host.index]?.key ?? -1)?.embark ?? NO_EMBARK}
-                            canHost={relationships.get(picks[host.index]?.key ?? -1)?.canHost ?? NO_CHOICES}
-                            editable={building}
-                            onAttach={onAttach}
-                            onEmbark={onEmbark}
-                          />
-                        )
-                      }
-                    >
-                      {members.slice(1).map((member) => renderCard(member, true))}
-                    </AttachedUnitBlock>
-                  ) : (
-                    renderCard(host)
-                  )
-                })}
-              </ShelfRows>
-              {removed.map((unit) => (
-                <RemovedUnit key={unit.key} unit={unit} />
-              ))}
-            </Section>
-          ))}
+          {markedShelves.map(({ id, plural, count, entries, removed }) => {
+            const visible = firstRows
+            firstRows -= entries.length
+            if (visible <= 0) return null
+            return (
+              <Section
+                key={id}
+                title={plural}
+                count={count}
+                points={entries.flat().reduce((total, card) => total + card.unit.points, 0)}
+                list={layout === 'list'}
+                measureOnToggle
+              >
+                {/* A list's shelf bleeds by itself; cards are put in one, so their rules run to a phone's edges. */}
+                <ShelfRows cards={layout !== 'list'}>
+                  {entries.slice(0, visible).map((members) => {
+                    const host = members[0]!
+                    if (layout === 'list') return listRow(members)
+                    return members.length > 1 ? (
+                      <AttachedUnitBlock
+                        key={host.key}
+                        current={members.some((member) => member.index === selected)}
+                        name={host.name}
+                        nickname={(frozen ? frozen.units[host.index] : picks[host.index])?.nickname}
+                        bodyguard={renderCard(host, true)}
+                        actions={
+                          frozen ? (
+                            <AttachedUnitActions
+                              host={host.index}
+                              name={host.name}
+                              embark={frozenEmbarks?.get(host.index) ?? NO_EMBARK}
+                              canHost={[]}
+                              editable={false}
+                            />
+                          ) : (
+                            <AttachedUnitActions
+                              host={host.index}
+                              name={host.name}
+                              embark={relationships.get(picks[host.index]?.key ?? -1)?.embark ?? NO_EMBARK}
+                              canHost={relationships.get(picks[host.index]?.key ?? -1)?.canHost ?? NO_CHOICES}
+                              editable={building}
+                              onAttach={onAttach}
+                              onEmbark={onEmbark}
+                            />
+                          )
+                        }
+                      >
+                        {members.slice(1).map((member) => renderCard(member, true))}
+                      </AttachedUnitBlock>
+                    ) : (
+                      renderCard(host)
+                    )
+                  })}
+                </ShelfRows>
+                {removed.map((unit) => (
+                  <RemovedUnit key={unit.key} unit={unit} />
+                ))}
+              </Section>
+            )
+          })}
         </>
       ) : null}
       {cards.length ? null : loading ? (

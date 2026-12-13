@@ -1,3 +1,5 @@
+import { useLightFirstPaint } from '../../shell/useLightFirstPaint'
+import { tabRenderResearch } from '../../shell/tabRenderResearch'
 import { withArticle } from '../../../text'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
@@ -31,6 +33,7 @@ const STAT_LINK =
   'flex min-h-16 flex-col justify-between gap-1.5 px-2 py-2.5 transition-colors hover:bg-raised max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed) sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:py-3'
 
 export function FactionPage({ catalogueId }: { catalogueId: string }) {
+  const staging = useLightFirstPaint(tabRenderResearch('stage'))
   const { data: faction } = useQuery(factionQuery(catalogueId))
   const { date } = useDateFormatting()
   const { favourites } = useFavouriteDetachments()
@@ -85,7 +88,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
             <p className="py-2 text-sm text-dim">No detachment rules are available for this faction.</p>
           ) : null}
           <div className="phone-bleed grid md:grid-cols-2 md:gap-x-6">
-            {detachments.map((detachment) => {
+            {detachments.slice(0, staging ? 6 : Infinity).map((detachment) => {
               const content = (
                 <>
                   <span className="min-w-0 flex-1">
@@ -145,8 +148,8 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
             })}
           </div>
         </section>
-        <FactionGames faction={faction} />
-        {faction.edition ? (
+        {staging ? null : <FactionGames faction={faction} />}
+        {!staging && faction.edition ? (
           <details className="group phone-bleed border-y border-edge bleed-px-2 py-3">
             <summary className="rubric flex cursor-pointer items-center gap-2 hover:text-bone">
               <DisclosureChevron />
@@ -169,7 +172,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
             </ol>
           </details>
         ) : null}
-        {faction.detachments.length || faction.withoutDetachments ? (
+        {!staging && (faction.detachments.length || faction.withoutDetachments) ? (
           <NextStep
             title={`Build ${withArticle(faction.displayName)} list`}
             description="Your faction is already filled in."

@@ -12,13 +12,14 @@ import { compactChrome } from './useCompactChrome'
  * Only a screen opened in the browser stages, decided as it mounts. One the server drew hydrates whole, as the server
  * sent it, and one its tab returns to partway down draws whole, so the scroll it restores has the page's height.
  */
-export function useLightFirstPaint() {
+export function useLightFirstPaint(enabled = true, includeRegions = false) {
   const hydrated = useHydrated()
   const [staging, setStaging] = useState(
     () =>
+      enabled &&
       hydrated &&
       compactChrome() &&
-      !returnsToScroll(withoutRecoveryKeys(window.location.pathname + window.location.search + window.location.hash)),
+      !returnsToScroll(withoutRecoveryKeys(window.location.pathname + window.location.search + window.location.hash), includeRegions),
   )
   useEffect(() => {
     if (!staging) return

@@ -204,6 +204,7 @@ const FactionDatasheetRow = memo(function FactionDatasheetRow({
   return (
     <div
       data-datasheet={unit.name}
+      data-research-datasheet-row
       className="flex w-full min-w-0 items-center border-b border-edge pr-[max(--spacing(1),var(--phone-bleed,0px))] transition-colors [contain:layout_style] hover:bg-raised"
     >
       <FactionReferenceLink

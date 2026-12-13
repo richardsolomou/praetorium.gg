@@ -1486,3 +1486,39 @@ html:active-view-transition-type(page) {
     bottom: calc(4rem + env(safe-area-inset-bottom));
   }
 }
+
+/* Throwaway phone tab-render experiment. Estimates are content block sizes; auto remembers a realised size for this mount. */
+@media (width < 860px) {
+  @supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 3rem) {
+    html[data-research-css] :is(main section[data-battle-shelf]) .card-stack > :not(:first-child) {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 5.5rem;
+    }
+
+    html[data-research-css] main [data-roster] {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 4.5rem;
+    }
+
+    html[data-research-css] main :is([data-faction], [data-research-datasheet-row]) {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 3rem;
+    }
+
+    html[data-research-css] main section[aria-label='Detachments'] .phone-bleed > div {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 4.75rem;
+    }
+
+    html[data-research-css] main [data-research-home-aside] > *,
+    html[data-research-css] main [data-research-home-rest] > * {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 9rem;
+    }
+
+    html[data-research-css] main#summary section:has(> h2) {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 12rem;
+    }
+  }
+}
