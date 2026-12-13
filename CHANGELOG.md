@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.325.4 (2026-12-13)
+
+### Patch Changes
+
+- 7eb5707: [rosters] On a phone, a played army's buttons in Discover now fit on one row beside its counts.
+- bf14999: [rosters] When your saved lists cannot load, Save buttons wait instead of offering to save a list you already saved.
+- 5962154: [rosters] A save that fails while offline no longer leaves its button showing Saved.
+- bf14999: [rosters] When more saved lists fail to load, Saved says so and offers to try again.
+- bf14999: [rosters] Removing a list from Saved with the keyboard moves focus to the next list instead of losing it.
+
 ## 0.325.3 (2026-12-13)
 
 ### Patch Changes
