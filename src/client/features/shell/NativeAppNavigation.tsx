@@ -12,11 +12,13 @@ import { meQuery } from '../../queries'
 import { restoreNativeTabScroll } from './nativeTabScroll'
 import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
 import { compactChrome } from './useCompactChrome'
+import { tickForPress } from './PressHaptics'
 import {
   discardFrozenScreen,
   discardOnHistoryMove,
   forgetAllFrozenScreens,
   freezeScreen,
+  frozenScreenKept,
   frozenScreenPanned,
   frozenScreenShown,
   frozenScreensOn,
@@ -298,9 +300,14 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   // link marked `data-opens-above` opens its screen over this one instead, and going back returns here.
   useEffect(() => {
     if (!compactChrome()) return
+    let replaying: HTMLAnchorElement | null = null
     const crossTab = (event: globalThis.MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
+      if (link && link === replaying) {
+        replaying = null
+        return
+      }
       if (
         !link ||
         link.closest('[data-native-app-chrome]') ||
@@ -313,7 +320,52 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       if (url.origin !== window.location.origin) return
       const destination = tabLocation(url.pathname)?.section
       // A screen in no tab, such as search, goes back to whatever opened it.
-      if (!destination || !active || tabOf(destination) === tabOf(active)) return
+      if (!destination || !active || tabOf(destination) === tabOf(active)) {
+        const target = url.pathname + url.search
+        // What is on screen, rather than a navigation still loading.
+        const current = router.state.resolvedLocation?.href ?? router.state.location.href
+        // Without a copy to show, the router's push saves the screen being left. A link to a place in a page scrolls
+        // there, which a copy of the page's top would hide. A link to the page under a pane, such as a roster's own entry
+        // with its pane open (its hash), changes only the hash, which the router never draws.
+        if (!frozenScreensOn() || frozenScreenShown() || url.hash || target === current.split('#')[0] || !frozenScreenKept(target)) return
+        freezeScreen(current)
+        // A link opens its page at the top, so only a copy left at the top can stand in for it.
+        const copy = showFrozenScreen(target, { atTop: true })
+        if (!copy) return
+        // The tap is clicked again once the copy has painted, so the link's own handler and navigation options still
+        // run. Until then nothing else hears it, so analytics, replay and the page's handlers each see one click, at
+        // the place tapped.
+        event.preventDefault()
+        event.stopPropagation()
+        tickForPress(event.target)
+        releaseWhenRendered(router, target, copy)
+        const tapped = event.target instanceof Element && link.contains(event.target) ? event.target : link
+        const again = new globalThis.MouseEvent('click', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          view: window,
+          detail: event.detail,
+          screenX: event.screenX,
+          screenY: event.screenY,
+          clientX: event.clientX,
+          clientY: event.clientY,
+        })
+        void afterPaint()
+          .then(() => {
+            // A link gone from the page would load its page afresh, past the router and the link's own handler.
+            if (!link.isConnected) return false
+            replaying = link
+            ;(tapped.isConnected ? tapped : link).dispatchEvent(again)
+            return afterPaint().then(() => router.state.location.pathname === url.pathname)
+          })
+          .then((opened) => {
+            // A tap the link's own handler refused, such as a variant while its list saves, opens nothing to take the
+            // copy's place.
+            if (!opened && copy.overlay.isConnected) discardFrozenScreen()
+          })
+        return
+      }
       rememberCurrentTab()
       void openTab(
         event,
@@ -322,9 +374,10 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         null,
       )
     }
-    // Capturing runs before the router's link handler, which then sees the click as handled.
-    document.addEventListener('click', crossTab, true)
-    return () => document.removeEventListener('click', crossTab, true)
+    // Capturing on the window runs before the router's link handler, which then sees the click as handled, and before
+    // the document's listeners, such as analytics and haptics, which a revisit's tap is held from.
+    window.addEventListener('click', crossTab, true)
+    return () => window.removeEventListener('click', crossTab, true)
   })
 
   // From another tab, More reopens where it was left; tapped again inside More, it returns to the More screen.
