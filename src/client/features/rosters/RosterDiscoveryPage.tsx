@@ -914,16 +914,25 @@ const SAVED_SOURCE: Record<DiscoverList['source'], { label: string; gone: string
  * Keeps keyboard focus in Saved when the row that held it goes, as a removed list's does: on the row that took its
  * place, else the one above, else the section's heading. A removal disables its button first, which drops focus to the
  * page, so the row is remembered from the last focus inside the list.
+ *
+ * The row is remembered by its key, not by how many rows there were: with more lists than one page holds, the refetch
+ * after a removal fills the page back up, so the count stays the same while the row is gone.
  */
-function useFocusAfterRemoval(section: RefObject<HTMLElement | null>, list: RefObject<HTMLDivElement | null>, count: number) {
-  const last = useRef<{ index: number; count: number } | null>(null)
+function useFocusAfterRemoval(section: RefObject<HTMLElement | null>, list: RefObject<HTMLDivElement | null>, keys: readonly string[]) {
+  const last = useRef<{ key: string; index: number } | null>(null)
+  const shown = useRef(keys)
+  useEffect(() => {
+    shown.current = keys
+  }, [keys])
   useEffect(() => {
     const element = section.current
     if (!element) return
     const remember = (event: FocusEvent) => {
       const rows = list.current
       const row = rows && event.target instanceof Element ? event.target.closest('article') : null
-      last.current = rows && row?.parentElement === rows ? { index: [...rows.children].indexOf(row), count: rows.children.length } : null
+      const index = rows && row?.parentElement === rows ? [...rows.children].indexOf(row) : -1
+      const key = shown.current[index]
+      last.current = key === undefined ? null : { key, index }
     }
     // Focus that moves elsewhere on purpose is the player's own, so it is never pulled back.
     const forget = (event: FocusEvent) => {
@@ -938,7 +947,7 @@ function useFocusAfterRemoval(section: RefObject<HTMLElement | null>, list: RefO
   }, [section, list])
   useEffect(() => {
     const removed = last.current
-    if (!removed || count >= removed.count) return
+    if (!removed || keys.includes(removed.key)) return
     last.current = null
     const active = document.activeElement
     if (active && active !== document.body && document.contains(active)) return
@@ -948,7 +957,7 @@ function useFocusAfterRemoval(section: RefObject<HTMLElement | null>, list: RefO
     if (!next && heading) heading.tabIndex = -1
     const target = next ?? heading
     target?.focus()
-  }, [count, section, list])
+  }, [keys, section, list])
 }
 
 /**
@@ -997,7 +1006,11 @@ function SavedLists({
   })
   const sectionRef = useRef<HTMLElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
-  useFocusAfterRemoval(sectionRef, rowsRef, rows.length)
+  useFocusAfterRemoval(
+    sectionRef,
+    rowsRef,
+    rows.map((row) => row.key),
+  )
   return (
     // Saved can list unlisted rosters' links, which grant read access, so replay and autocapture leave it out; opens
     // still send their own event.
