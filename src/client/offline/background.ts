@@ -50,18 +50,25 @@ export function afterInitialScreen(
 
 type Connection = EventTarget & { effectiveType?: string; saveData?: boolean }
 
+const networkConnection = () => (navigator as Navigator & { connection?: Connection }).connection
+
+/** Whether fetching ahead of need is worth it: online, without Data Saver, on a connection the browser reports as fast. */
+export function usableConnection() {
+  const connection = networkConnection()
+  return navigator.onLine && !connection?.saveData && (!connection?.effectiveType || connection.effectiveType === '4g')
+}
+
 /** Bulk warming yields to foreground work and resumes when the browser reports a usable connection. */
 export function warmOfflineFallbacks(router: Pick<AnyRouter, 'state' | 'subscribe'>, warm: () => void) {
-  const connection = (navigator as Navigator & { connection?: Connection }).connection
-  const usable = () => navigator.onLine && !connection?.saveData && (!connection?.effectiveType || connection.effectiveType === '4g')
+  const connection = networkConnection()
   let cancel: (() => void) | undefined
   const schedule = () => {
     cancel?.()
-    cancel = usable()
+    cancel = usableConnection()
       ? afterInitialScreen(
           router,
           () => {
-            if (!usable()) return
+            if (!usableConnection()) return
             stop()
             warm()
           },
