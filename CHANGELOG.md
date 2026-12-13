@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.325.6 (2026-12-13)
+
+### Patch Changes
+
+- 48e2642: [app] On a phone, a datasheet opens sooner, drawing its characteristics and weapons straight away and the sections below them a moment later.
+- e4b798a: [assistant] The reference API and AI assistants no longer get the deprecated `textSources` links to upstream rules files; a rule with no summary now carries its name and numbers alone.
+
 ## 0.325.5 (2026-12-13)
 
 ### Patch Changes

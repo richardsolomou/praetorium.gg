@@ -5,11 +5,12 @@
  * allegiance, and as many Enhancements and upgrades under each of the book's Detachments. Counts, unit names and wargear
  * names only. With `--write`, the datasheets that agree, or differ only where VS Data follows the app, become the ones the
  * builder adds as VS Data picks in that version (its entry in `src/shared/vsNativeUnits.json`). Run it once per rules
- * version that keeps a VS Data release, each in its own process.
+ * version that keeps a VS Data release, each in its own process. With `--check`, it writes nothing and fails when the file
+ * differs from what `--write` would leave, as CI's points lane runs it.
  *
- *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--unit <id>]... [--list] [--write] [--json <file>]
+ *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--unit <id>]... [--list] [--write | --check] [--json <file>]
  *
- * `--unit` compares only the datasheets named, and cannot be combined with `--write`.
+ * `--unit` compares only the datasheets named, and cannot be combined with `--write` or `--check`.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -103,12 +104,15 @@ const { values, positionals } = parseArgs({
     edition: { type: 'string' },
     list: { type: 'boolean', default: false },
     write: { type: 'boolean', default: false },
+    check: { type: 'boolean', default: false },
     json: { type: 'string' },
     unit: { type: 'string', multiple: true },
   },
 })
 const only = values.unit && new Set(values.unit)
-if (only && values.write) throw new Error('--write needs every datasheet compared, not just --unit')
+if (values.write && values.check) throw new Error('--write and --check exclude each other')
+const enrolling = values.write || values.check
+if (only && enrolling) throw new Error('--write and --check need every datasheet compared, not just --unit')
 const directory = archivedSnapshot(positionals[0] ?? 'catalogue-data')
 const version = readCatalogueComposition(directory)?.editions.find((entry) =>
   values.edition ? entry.edition.id === values.edition : entry.base,
@@ -2492,19 +2496,35 @@ const dead = only
   ? deadOverrides(overrideFaults.keys(), overrideFaults)
   : [...deadRulings(RULED, settled, compared), ...deadOverrides(SIMULATED_AS.keys(), overrideFaults)]
 for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
-if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
+if (enrolling && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 
 // The datasheets the builder fields by VS Data: every one compared that differs only where VS Data follows the app and is
 // either a matched-play one or, in the current rules version, a Legends or Crucible one the picker offers or a hidden
 // Legends one a saved list holds. Enrolling a unit only builds it as a VS pick; the picker still offers what it offered.
-if (values.write) {
+if (enrolling) {
   const offered = (unit: string) =>
     (matchedPlay.has(unit) && !definitions.get('unit', unit)!.data.legends) || offeredOutsideMatchedPlay.has(unit) || savedOnly.has(unit)
   const native = [...compared.keys()].filter((unit) => !differing.has(unit) && offered(unit) && !HELD_BACK.has(unit)).toSorted()
   for (const [unit, why] of HELD_BACK) console.log(`held back ${unit}: ${why}`)
-  const written = JSON.parse(fs.readFileSync(NATIVE_FILE, 'utf8')) as Record<string, string[]>
+  const committed = fs.readFileSync(NATIVE_FILE, 'utf8')
+  const written = JSON.parse(committed) as Record<string, string[]>
+  const before = written[version.edition.id] ?? []
   written[version.edition.id] = native
   const sorted = Object.fromEntries(Object.entries(written).toSorted(([one], [other]) => one.localeCompare(other)))
-  fs.writeFileSync(NATIVE_FILE, `${JSON.stringify(sorted, null, 2)}\n`)
-  console.log(`wrote ${native.length} ${version.edition.id} datasheets to ${path.relative(process.cwd(), NATIVE_FILE)}`)
+  const expected = `${JSON.stringify(sorted, null, 2)}\n`
+  const file = path.relative(process.cwd(), NATIVE_FILE)
+  if (values.write) {
+    fs.writeFileSync(NATIVE_FILE, expected)
+    console.log(`wrote ${native.length} ${version.edition.id} datasheets to ${file}`)
+  } else if (committed === expected) {
+    console.log(`${file} matches the ${native.length} ${version.edition.id} datasheets --write would enrol`)
+  } else {
+    // A hand edit can also reorder or reformat the file, which leaves no datasheet to name.
+    for (const unit of native.filter((id) => !before.includes(id))) console.log(`missing ${unit}`)
+    for (const unit of before.filter((id) => !native.includes(id))) console.log(`not enrolled ${unit}`)
+    console.error(
+      `${file} differs from what --write enrols in ${version.edition.id}: run scripts/vsDataChoiceParity.ts --edition ${version.edition.id} --write`,
+    )
+    process.exitCode = 1
+  }
 }

@@ -34,7 +34,6 @@ function generation(name: string) {
       swapDuring('summaries')
       return `${name} summaries`
     },
-    textLocations: async () => `${name} text locations`,
   }
 }
 
@@ -47,7 +46,6 @@ vi.mock('./referenceCorpus', async (importOriginal) => ({
     canonical: sources.canonicalCatalogue(),
     factions: sources.factions,
     summaries: sources.summaries,
-    textLocations: sources.textLocations,
   }),
 }))
 
@@ -68,7 +66,6 @@ it('rebuilds a corpus a refresh overtook from the new generation alone', async (
     canonical: 'second canonical',
     factions: 'second factions',
     summaries: 'second summaries',
-    textLocations: 'second text locations',
   })
 })
 
@@ -86,6 +83,5 @@ it('rebuilds an edition corpus a refresh overtook while its canonical catalogue 
     canonical: 'second edition canonical',
     factions: 'second factions',
     summaries: 'second summaries',
-    textLocations: 'second text locations',
   })
 })

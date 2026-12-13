@@ -191,7 +191,7 @@ export type RuleSummaryFinder = ReturnType<typeof ruleSummaryFinder>
 
 /**
  * The summary of a rule a tool's answer prints by token in its `description`, as the battle and export screens find
- * it, served for `withTextPointers` with the VS Data record it is where only one record prints it; any other record is
+ * it, served for `withRuleSummaries` with the VS Data record it is where only one record prints it; any other record is
  * no rule this can tell.
  */
 export const printedRuleSummary = (finder: RuleSummaryFinder) => (record: Record<string, unknown>) => {
@@ -282,8 +282,8 @@ const withEach = <T extends object>(entries: readonly T[], found: readonly (Reco
   entries.map((entry, at) => withSummary(entry, found[at] ?? null))
 
 /**
- * An entry with its summary beside it, or marked as having none where its page shows none, so `withTextPointers` points
- * at its words rather than finding it a summary by its text alone that its page refuses.
+ * An entry with its summary beside it, or marked as having none where its page shows none, so `withRuleSummaries` never
+ * finds it a summary by its text alone that its page refuses.
  */
 export const withSummary = <T extends object>(entry: T, summary: RecordSummary | null): T => ({
   ...entry,
