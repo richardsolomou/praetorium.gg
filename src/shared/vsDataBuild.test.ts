@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { attachmentOf } from '../core/attach'
 import { buildIndex } from '../core/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { RosterPick } from '../core/roster'
+import type { VsBuiltUnit } from '../core/vsDataBuild'
 import { buildPick, vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import { textFactsOfVsData } from './vsDataEffects'
@@ -190,6 +192,86 @@ describe('a VS pick holding a rule that lets it join units', () => {
     expect(holding({ units: ['Ember Drones'], role: 'leads' })).toEqual([
       { kind: 'leader', claim: { names: ['Ember Drones'], kind: 'leader' } },
     ]))
+})
+
+describe('a VS pick holding an Enhancement a catalogue association asks about', () => {
+  // A Chronomancer the catalogue lets support Lokhust Heavy Destroyers while its tree holds Murdermind.
+  const cryptek = buildIndex(
+    [
+      { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } },
+      {
+        catalogue: {
+          id: 'bs-host',
+          name: 'Host',
+          sharedSelectionEntries: [
+            {
+              id: 'chronomancer',
+              name: 'Chronomancer',
+              type: 'model',
+              profiles: [
+                {
+                  id: 'support',
+                  name: 'Support',
+                  characteristics: [{ name: 'Description', $text: 'This model can be attached to the following units:\n■ IMMORTALS' }],
+                },
+              ],
+              selectionEntries: [{ id: 'murdermind', name: 'Murdermind', type: 'upgrade' }],
+              associations: [
+                {
+                  name: 'Supporting',
+                  childId: 'unit',
+                  action: 'group',
+                  conditions: [
+                    {
+                      type: 'atLeast',
+                      value: 1,
+                      field: 'selections',
+                      scope: 'self',
+                      childId: 'murdermind',
+                      includeChildSelections: true,
+                      queryFromSelf: true,
+                    },
+                    { type: 'instanceOf', value: 1, field: 'selections', scope: 'self', childId: 'heavy-destroyers' },
+                  ],
+                },
+              ],
+            },
+            { id: 'immortals', name: 'Immortals', type: 'unit' },
+            { id: 'heavy-destroyers', name: 'Lokhust Heavy Destroyers', type: 'unit' },
+          ],
+        },
+      },
+    ],
+    'test-revision',
+  )
+  const loaded = {
+    index: cryptek,
+    vsRoster: vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          unit: { 'host.chronomancer': record('Chronomancer', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
+          model: { 'host.chronomancer.model': record('Chronomancer', { unit: 'host.chronomancer', min: 1, max: 1, wargear: {} }) },
+          enhancement: {
+            'host.murdermind': record('Murdermind', { detachment: 'host.legion', type: 'upgrade', eligibility: { anyOf: [] } }),
+          },
+        },
+      },
+      { books: { 'bs-host': 'host' }, detachments: {}, units: { chronomancer: 'host.chronomancer' }, enhancements: {} },
+      null,
+      () => 'Chronomancer',
+    ),
+  } as unknown as LoadedCatalogue
+
+  it("joins only the hosts VS Data's records give it, not the association's", () => {
+    const vs = { unit: { unit: 'host.chronomancer', enhancement: 'host.murdermind' }, size: { models: 1 } } as VsBuiltUnit
+    const own = vsOwnSelections(loaded, 'chronomancer', vs)
+    expect(attachmentOf(cryptek.definitions.get('chronomancer')!, cryptek, own)?.targets).toEqual(['IMMORTALS'])
+  })
 })
 
 describe('a roster unit asked for a size', () => {
