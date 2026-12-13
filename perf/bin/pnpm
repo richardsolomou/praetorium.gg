@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+if [[ $1 == build ]]; then
+  exec hedge heavy -- "$PARENT_FLASH_PNPM" "$@"
+fi
+exec "$PARENT_FLASH_PNPM" "$@"
