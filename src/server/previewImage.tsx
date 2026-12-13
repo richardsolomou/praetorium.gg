@@ -238,6 +238,7 @@ function label(card: PreviewCard) {
   if (card.kind === 'battle') return card.stage
   if (card.kind === 'reference') return `${card.label} · ${card.faction}`
   if (card.kind === 'page') return card.section
+  if (card.kind === 'player') return card.label ?? KIND_LABEL.player
   return KIND_LABEL[card.kind]
 }
 

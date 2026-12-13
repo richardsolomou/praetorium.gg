@@ -42,7 +42,10 @@ test('a fielded roster opens as the frozen read-only roster view', async ({ page
   const loadout = page.locator('[data-pane="loadout"]')
   await expect(loadout).toBeVisible()
   await expect(page.locator('[data-slot="unit-profile"]')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open full datasheet in a new tab' })).toBeVisible()
+  // The installed app opens the sheet over the roster, not in a new tab.
+  const fullDatasheet = page.getByRole('link', { name: 'Open full datasheet', exact: true })
+  await expect(fullDatasheet).toBeVisible()
+  await expect(fullDatasheet).not.toHaveAttribute('target', '_blank')
   await expect(page.locator('pre')).toHaveCount(0)
 
   await page.goBack()

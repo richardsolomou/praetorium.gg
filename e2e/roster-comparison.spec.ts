@@ -252,6 +252,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
   await page.goto('/rosters')
   await page.getByRole('button', { name: 'Actions for Menu roster', exact: true }).click()
   await expect(menu.getByRole('menuitem')).toHaveText([
+    'Select',
     'Start a battle',
     'Grade this roster',
     'Edit roster setup',
@@ -266,13 +267,13 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
     'Delete',
   ])
   await expect(menu.getByRole('group')).toHaveText([/^Play/, /^Edit/, /^Share/, /^Copy/])
-  await expect(menu.getByRole('separator')).toHaveCount(1)
+  await expect(menu.getByRole('separator')).toHaveCount(2)
   await screenshot(page, `library-menu.png`)
   await page.keyboard.press('Escape')
   await page.getByRole('link', { name: /Menu roster/ }).click({ button: 'right' })
-  await expect(menu.getByRole('menuitem').first()).toHaveText('Start a battle')
+  await expect(menu.getByRole('menuitem').first()).toHaveText('Select')
   await expect(menu.getByRole('menuitem').last()).toHaveText('Delete')
-  await expect(menu.getByRole('separator')).toHaveCount(1)
+  await expect(menu.getByRole('separator')).toHaveCount(2)
 })
 
 /** Fields a whole roster on one side of the standalone simulator, which first lists the roster's units. */
