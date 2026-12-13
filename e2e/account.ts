@@ -201,13 +201,15 @@ export async function chooseLibraryAction(page: Page, roster: string, item: stri
 /** Adds `names` to a library row's tags through Tags…, each typed and entered, then closes the picker. */
 export async function tagLibraryRoster(page: Page, roster: string, names: readonly string[]) {
   await chooseLibraryAction(page, roster, 'Tags…')
-  const search = page.getByLabel('Find or add a tag')
+  const search = page.getByLabel('Find or create a tag')
   // The picker opens on its search, so typing needs no click.
   await expect(search).toBeFocused()
   for (const name of names) {
     await page.keyboard.type(name)
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('list', { name: 'Tags', exact: true }).getByText(name, { exact: false })).toBeVisible()
+    // The search clears once the tag is on, so the row left is the tag's own, never its Create row.
+    await expect(search).toHaveValue('')
+    await expect(page.getByRole('listbox', { name: 'Tags', exact: true }).getByText(name, { exact: false })).toBeVisible()
   }
   await page.keyboard.press('Escape')
   await expect(search).toBeHidden()
