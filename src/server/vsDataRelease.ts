@@ -923,6 +923,7 @@ export function writeVsDataConstruction(directory: string, file: string) {
   // identity entry referencing that wargear, as releases before VS Data's wargear `rules` do.
   const abilityWargear = new Map<string, string[]>()
   const unitAbilities = new Set<string>()
+  const provisionalAbilities = new Set<string>()
   const detachmentRules = new Map<string, string>()
   const armyRules: string[] = []
   // An Enhancement is a rule summary whose typed `enhancement` facts say who may take it.
@@ -933,8 +934,9 @@ export function writeVsDataConstruction(directory: string, file: string) {
     if (ruled.success && ruled.data.rulesVersion.update === manifest.rulesVersion.update) {
       const { ruleType, detachment, provisional } = ruled.data.data
       // A provisional unit ability, copied without an official source, may be a choice VS Data does not state yet, so only
-      // an app-printed one counts as the unit's own; one tied to wargear is held with it through the wargear's `rules`.
-      if (ruleType === 'unit-ability' && !provisional) unitAbilities.add(ruled.data.id)
+      // an app-printed one counts as the unit's own, but for a Crucible datasheet's (below); one tied to wargear is held
+      // with it through the wargear's `rules`.
+      if (ruleType === 'unit-ability') (provisional ? provisionalAbilities : unitAbilities).add(ruled.data.id)
       // A Detachment's rule names its Detachment as a Stratagem does (vs-data#233).
       if (ruleType === 'detachment-rule' && detachment) detachmentRules.set(ruled.data.id, detachment.id)
       if (ruleType === 'army-rule') armyRules.push(ruled.data.id)
@@ -967,15 +969,20 @@ export function writeVsDataConstruction(directory: string, file: string) {
     }
   }
   // A unit's own abilities are the unit abilities whose identity entries reference it (vs-data#223), and the army rules
-  // its datasheet prints those army rules whose entries reference it (vs-data#359).
+  // its datasheet prints those army rules whose entries reference it (vs-data#359). A Crucible datasheet's abilities are
+  // all provisional, as only the Crucible book prints them, so one that names no wargear is its own too.
   const printedArmyRules = new Set(armyRules)
   for (const entry of identity.entries) {
     if (entry.kind !== 'ability' || entry.absent || entry.retired !== undefined) continue
-    const field = unitAbilities.has(entry.id) ? 'abilities' : printedArmyRules.has(entry.id) ? 'armyRules' : null
+    const crucibleOnly =
+      provisionalAbilities.has(entry.id) &&
+      !abilityWargear.get(entry.id)?.length &&
+      !entry.references?.some((reference) => reference.kind === 'wargear')
+    const field = unitAbilities.has(entry.id) || crucibleOnly ? 'abilities' : printedArmyRules.has(entry.id) ? 'armyRules' : null
     if (!field) continue
     for (const reference of entry.references ?? []) {
       const unit = reference.kind === 'unit' ? definitions.unit?.[reference.id] : undefined
-      if (unit) unit.data = { ...unit.data, [field]: addSorted(unit.data[field], entry.id) }
+      if (unit && (!crucibleOnly || unit.data.crucible)) unit.data = { ...unit.data, [field]: addSorted(unit.data[field], entry.id) }
     }
   }
   for (const [rule, id] of detachmentRules) {

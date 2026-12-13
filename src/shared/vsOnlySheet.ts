@@ -5,6 +5,7 @@ import { cachedIn, remember } from '../core/collections'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
+import { profileBaseSize } from '../core/datasheetStructure'
 import { normalizedName } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { loadoutSheet } from '../core/combatLoadouts'
@@ -13,7 +14,8 @@ import type { CoreAbility, Definition } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
-import type { VsDataInvulnerableSave } from './vsData'
+import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
+import { lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
@@ -179,29 +181,37 @@ function vsUnitSheet(
   if (firingDeck && !recorded.has(`firing deck ${firingDeck}`)) {
     core.push({ id: 'core-ability:firing-deck', name: `Firing Deck ${firingDeck}`, description: null, kind: 'core' })
   }
+  const factionKeywords = new Set(unit.data.factionKeywords)
+  const profiles: Datasheet['profiles'] = lines.map((line) => {
+    // A save that holds against every attack, as `vsDefenderLines` reads one.
+    const save = Math.min(...line.saves.flatMap((each) => (each.against || each.conditional ? [] : [each.roll])))
+    const base = vsDataBaseSizeSchema.safeParse(definitions.get('unit-profile', line.id)?.data.baseSize)
+    const baseText = base.success ? lineBaseText(base.data, line.modelIds) : null
+    return {
+      id: `vs:${line.id}`,
+      name: line.name,
+      type: 'Unit',
+      values: [
+        ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
+          const value = line.values[kind as keyof typeof UNIT_NAMES]
+          return value === undefined ? [] : [{ name, value }]
+        }),
+        ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
+        // Its models' base, as a datasheet's Unit profile prints it in its Base column.
+        ...(baseText ? [{ name: 'Base', value: baseText }] : []),
+      ],
+    }
+  })
   return {
     id: entryId,
     slug: '',
     referenceRoute: null,
     name: unitName,
     points: null,
-    keywords: unit.data.keywords ?? [],
-    profiles: lines.map((line) => {
-      // A save that holds against every attack, as `vsDefenderLines` reads one.
-      const save = Math.min(...line.saves.flatMap((each) => (each.against || each.conditional ? [] : [each.roll])))
-      return {
-        id: `vs:${line.id}`,
-        name: line.name,
-        type: 'Unit',
-        values: [
-          ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
-            const value = line.values[kind as keyof typeof UNIT_NAMES]
-            return value === undefined ? [] : [{ name, value }]
-          }),
-          ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
-        ],
-      }
-    }),
+    vsUnitId: unit.id,
+    // Its faction keywords as a datasheet prints them, apart from the others.
+    keywords: (unit.data.keywords ?? []).map((keyword) => (factionKeywords.has(keyword) ? `Faction: ${keyword}` : keyword)),
+    profiles,
     abilities: [
       ...core,
       ...shared,
@@ -216,7 +226,7 @@ function vsUnitSheet(
     composition: [],
     loadout: null,
     wargearOptions: [],
-    baseSize: null,
+    baseSize: profileBaseSize(profiles),
     transport: null,
     costs: [],
     attachments: vsOnlyHosts(loaded, catalogueId, entryId),
