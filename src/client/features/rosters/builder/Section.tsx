@@ -16,9 +16,9 @@ type Props = {
   /** Ruled lines under a small heading, for a roster read as a list. */
   list?: boolean
   /**
-   * On a phone the heading's rule, and a list's rules, run to the screen's edges with the text kept on the gutter. Off in
-   * a pane or dialog, which names no gutter. A list's rows take `--phone-bleed` into their padding to stay where they were; a
-   * shelf of cards is left to its caller, whose rows may bleed on their own.
+   * On a phone the heading's rule, and a list's rules, run to the edges of the page, pane or dialog that names its
+   * padding as `--gutter`, with the text kept on that padding. A list's rows take `--phone-bleed` into their padding to
+   * stay where they were; a shelf of cards is left to its caller, whose rows may bleed on their own.
    */
   bleed?: boolean
   /** Leaves the panel unmeasured until the reader first toggles it, for a long list of shelves that start open. */

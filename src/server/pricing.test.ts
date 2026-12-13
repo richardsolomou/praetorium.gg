@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { grantsReserveExemptionIn } from '../shared/textFacts'
 import type { FormatRuleId, OptionalRuleId } from '../core/battle'
 import type { SelectionEntry } from '../core/catalogue'
 import {
@@ -1689,15 +1688,6 @@ describe('catalogue-backed deployment rules', () => {
     expect(deploymentRules(['Leader', 'Stealth'])).toEqual({ formationOptions: [], prebattleRules: [] })
   })
 
-  it('reads a reserve-limit exemption from an Enhancement', () => {
-    expect(
-      grantsReserveExemptionIn(
-        "If the bearer's unit starts the battle in Strategic Reserves, its points value does not count towards the combined points limit for units from your army that are in Strategic Reserve.",
-      ),
-    ).toBe(true)
-    expect(grantsReserveExemptionIn('This unit can be set up in Strategic Reserves.')).toBe(false)
-  })
-
   describe("a pick a Detachment's VS Data rule gives as the battle begins", () => {
     const rule = 'death-guard.flyblown-host.verminous-haze'
     const book = bookOf({
@@ -1808,6 +1798,8 @@ describe('catalogue-backed deployment rules', () => {
 
   describe('a Detachment VS Data names its rules for', () => {
     const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    // Its one Enhancement, which the frozen maps file the catalogue's option under.
+    const master = 'orks.flyboyz.master-of-manoeuvre'
     const vsRosterNaming = (rules: string[]) =>
       vsRosterData(
         {
@@ -1817,7 +1809,10 @@ describe('catalogue-backed deployment rules', () => {
           points: [],
           definitions: {
             faction: { orks: record('Orks', {}) },
-            detachment: { 'orks.flyboyz': record('Flyboyz', { faction: 'orks', rules }) },
+            detachment: { 'orks.flyboyz': record('Flyboyz', { faction: 'orks', rules, enhancements: [master] }) },
+            enhancement: {
+              [master]: record('Master of Manoeuvre', { detachment: 'orks.flyboyz', type: 'enhancement', eligibility: { anyOf: [{}] } }),
+            },
           },
         },
         { books: { cat: 'orks' }, detachments: { flyboyz: 'orks.flyboyz' }, units: {}, enhancements: {} },
@@ -1852,11 +1847,26 @@ describe('catalogue-backed deployment rules', () => {
         ],
       },
     )
+    const loonsFacts = { 'ability:orks.flyboyz.loons': { reserveSelectors: ['ORKS AIRCRAFT'] } }
     const loaded = {
       ...book,
+      vsPoints: {
+        books: {},
+        factions: {},
+        units: {},
+        detachments: {
+          flyboyz: {
+            faction: 'orks',
+            name: 'Flyboyz',
+            dp: 1,
+            enhancements: [{ name: 'Master of Manoeuvre', points: 20, id: master }],
+            enhancementIds: { master },
+          },
+        },
+      } satisfies VsPointsIndex,
       vsRoster: {
         ...vsRoster,
-        facts: { 'ability:orks.flyboyz.loons': { reserveSelectors: ['ORKS AIRCRAFT'] } },
+        facts: { ...loonsFacts, [`ability:${master}`]: {} },
         abilities: { records: { byId: {}, bySheet: {} }, names: { 'orks.flyboyz.loons': 'Skyborne Loons' } },
       },
     } as typeof book
@@ -1886,15 +1896,31 @@ describe('catalogue-backed deployment rules', () => {
       ])
     })
 
-    it('does not count its facts complete with no card while the list holds an Enhancement whose description is unread', () =>
-      expect(price(noCard())?.strategicReserveFactsComplete).toBe(false))
-
     it('does not count its facts complete where the rules version holds no VS Data facts', () => {
       const withoutFacts = { ...book, vsRoster } as typeof book
       expect(price(noCard(), { entryId: 'warboss' }, withoutFacts)?.strategicReserveFactsComplete).toBe(false)
     })
 
     const withFacts = (facts: Record<string, object>) => ({ ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }) as typeof book
+
+    // Any Enhancement the record lists may be taken, so one VS Data can't say frees its bearer leaves the cap unchecked
+    // though the list holds none.
+    it.each([
+      ['VS Data has not read an Enhancement its record lists', loonsFacts],
+      ["VS Data leaves an Enhancement's reserves unresolved", { ...loonsFacts, [`ability:${master}`]: { reserveUnread: true } }],
+    ])('does not count its facts complete where %s', (_, facts) =>
+      expect(price(noCard(), { entryId: 'warboss' }, withFacts(facts))?.strategicReserveFactsComplete).toBe(false),
+    )
+
+    it('does not count its facts complete where the list holds an Enhancement the frozen maps file under no record', () => {
+      // The maps file another entry, so this is the taken option they leave out, not a download saved before them.
+      const enhancementIds = { 'another-entry': master }
+      const unfiled = {
+        ...loaded,
+        vsPoints: { ...loaded.vsPoints!, detachments: { flyboyz: { ...loaded.vsPoints!.detachments.flyboyz!, enhancementIds } } },
+      }
+      expect(price(noCard(), withEnhancement, unfiled)?.strategicReserveFactsComplete).toBe(false)
+    })
 
     it('does not count its facts complete where VS Data holds no facts for one of its rules', () => {
       const priced = price(flyboyzRules(), { entryId: 'warboss' }, withFacts({}))
@@ -1922,7 +1948,7 @@ describe('catalogue-backed deployment rules', () => {
       expect(price(flyboyzRules(), { entryId: 'warboss' }, twoRules)?.strategicReserveFactsComplete).toBe(false)
     })
 
-    it("keeps an Enhancement's exemption, read from its own description, beside the rules' by ID", () => {
+    it("reads an Enhancement's exemption and picks from its VS Data record, never its card's words", () => {
       const rules = flyboyzRules([
         {
           name: 'Master of Manoeuvre',
@@ -1932,12 +1958,30 @@ describe('catalogue-backed deployment rules', () => {
           eligibility: { anyOf: [[]], excluded: [] },
         },
       ])
-      const priced = price(rules)
-      expect(priced?.strategicReserveFactsComplete).toBe(true)
-      expect(exemptions(priced)).toEqual([
+      const silent = price(rules)
+      expect(silent?.strategicReserveFactsComplete).toBe(true)
+      expect(exemptions(silent)).toEqual([
+        ['Dakkajet', true],
+        ['Boyz', false],
+        ['Warboss', false],
+      ])
+      const stated = price(
+        rules,
+        withEnhancement,
+        withFacts({
+          ...loonsFacts,
+          [`ability:${master}`]: { reserveExemption: true, pickedGrants: [{ ability: 'Deep Strike', recipients: ['AIRCRAFT'], count: 1 }] },
+        }),
+      )
+      expect(exemptions(stated)).toEqual([
         ['Dakkajet', true],
         ['Boyz', false],
         ['Warboss', true],
+      ])
+      expect(stated?.units.map((unit) => unit.grantPicks)).toEqual([
+        [{ rule: 'Master of Manoeuvre', ability: 'deep-strike', count: 1 }],
+        undefined,
+        undefined,
       ])
     })
   })
@@ -1955,27 +1999,7 @@ describe('catalogue-backed deployment rules', () => {
     expect(priced?.strategicReserveFactsComplete).toBe(false)
   })
 
-  it('does not treat a selected detachment with a missing enhancement description as complete', () => {
-    const loaded = detachmentBook({ id: 'warboss', name: 'Warboss', type: 'unit', costs: pointsCost(75) })
-    const rules = flyboyzRules([
-      {
-        name: 'Master of Manoeuvre',
-        points: 30,
-        description: '',
-        eligibility: { anyOf: [[]], excluded: [] },
-      },
-    ])
-
-    const priced = calculateRosterPrice(
-      { catalogueId: 'cat', detachmentIds: ['flyboyz'], disposition: null, limit: 2_000, units: [{ entryId: 'warboss' }] },
-      loaded,
-      rules,
-    )
-
-    expect(priced?.strategicReserveFactsComplete).toBe(false)
-  })
-
-  it('marks the unit carrying a selected reserve-limit enhancement', () => {
+  it('names a held Enhancement alike in the price and the assessment', () => {
     const loaded = detachmentBook(
       {
         id: 'warboss',
@@ -2015,11 +2039,10 @@ describe('catalogue-backed deployment rules', () => {
 
     expect(priced).toMatchObject({
       units: [
-        expect.objectContaining({ name: 'Warboss', enhancements: ['Master of Manoeuvre'], strategicReserveExempt: true }),
+        expect.objectContaining({ name: 'Warboss', enhancements: ['Master of Manoeuvre'] }),
         expect.objectContaining({ name: 'Boyz', enhancements: [] }),
       ],
     })
-    expect(priced?.units[1]).not.toHaveProperty('strategicReserveExempt')
     expect(assessed?.units).toEqual(
       priced?.units.map(({ key, size, enhancements, upgrades, wargear }) => ({
         key,

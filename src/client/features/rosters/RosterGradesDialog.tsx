@@ -208,7 +208,7 @@ function AssessmentResults({ review }: { review: RosterReview }) {
                 </span>
               </h3>
               <p className="text-sm text-bone">{insight}</p>
-              <ul className="divide-y divide-edge border-y border-edge">
+              <ul className="phone-bleed divide-y divide-edge border-y border-edge">
                 {measures.map((row) => (
                   <Measure key={row.label} row={row} />
                 ))}
@@ -263,7 +263,7 @@ function dashedArc(score: number) {
 function Measure({ row }: { row: RosterReview['categories']['control']['measures'][number] }) {
   const grade = gradeOf(row.score)
   return (
-    <li className="flex items-start gap-3 px-1 py-2.5">
+    <li className="flex items-start gap-3 bleed-px-1 py-2.5">
       <span
         aria-hidden
         className={`grid size-9 shrink-0 place-items-center rounded-lg border-[1.5px] font-display text-lg leading-none font-semibold ${
