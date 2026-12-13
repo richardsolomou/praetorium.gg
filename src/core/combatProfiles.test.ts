@@ -55,6 +55,11 @@ describe('combat profiles', () => {
     const { profile, weapon } = combatWeapons(vehicle, [], 'ranged')[0]!
     expect(weaponInShootingType(vehicle, profile, weapon!, 'close-quarters')?.conversion).toBeUndefined()
   })
+  it('reads an AP printed as a dash as 0', () => {
+    const dashed = sheet()
+    dashed.profiles[1]!.values.find(({ name }) => name === 'AP')!.value = '-'
+    expect(combatWeapons(dashed, [], 'ranged')[0]?.weapon?.ap).toBe(0)
+  })
   it.each(['Sustained Hits D3', 'Rapid Fire D6+3', 'Melta D3'])('parses a variable value for %s', (keyword) => {
     const weapon = combatWeapons(sheet(keyword), [], 'ranged')[0]?.weapon
     expect(keyword.startsWith('Sustained') ? weapon?.sustained : keyword.startsWith('Rapid') ? weapon?.rapidFire : weapon?.melta).toEqual(

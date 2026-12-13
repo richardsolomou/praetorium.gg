@@ -3,7 +3,7 @@ import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind, datasheetProfilesByKind, defendingSheet } from './datasheetStructure'
 import { carrierModelProfiles, combatEquipmentMatches, defendingCarrier, type CombatCarrier } from './combatLoadout'
 import { hunterTargets, wargearBaseName, wargearKey } from './wargearNames'
-import { combatSchema, diceExpression, type CombatInput, type CombatWeapon, type CombatPhase } from './combat'
+import { combatSchema, diceExpression, printedArmourPenetration, type CombatInput, type CombatWeapon, type CombatPhase } from './combat'
 import { combatKeyword, combatKeywordApplies, normalizeCombatKeyword as normalized } from './combatKeywords'
 import { splitWeaponKeywords } from './ruleReference'
 import { joinKey } from './text'
@@ -144,7 +144,7 @@ function parseWeapon(profile: Profile, targetKeywords: readonly string[], phase:
     attacks: diceExpression(value(profile, 'attacks') ?? '') ?? { dice: 0, sides: 6, bonus: 0 },
     skill: integer(value(profile, phase === 'ranged' ? 'ballistic-skill' : 'weapon-skill')) ?? 0,
     strength: integer(value(profile, 'strength')) ?? 0,
-    ap: integer(value(profile, 'armour-penetration')) ?? 1,
+    ap: integer(printedArmourPenetration(value(profile, 'armour-penetration') ?? '')) ?? 1,
     damage: diceExpression(value(profile, 'damage') ?? '') ?? { dice: 0, sides: 6, bonus: 0 },
     torrent: false,
     lethal: false,
