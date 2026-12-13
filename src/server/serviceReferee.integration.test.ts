@@ -53,7 +53,7 @@ describe.skipIf(!process.env.DATABASE_URL)('a group organizer refereeing a game'
     )
     const groups = service.groupService
     const { token } = await groups.createGroup(ids.Olivia, {
-      name: 'Club night',
+      name: 'Tuesday games',
       description: '',
       visibility: 'public',
       admission: 'approval',
