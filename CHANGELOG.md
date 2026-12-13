@@ -1,5 +1,20 @@
 # praetorium
 
+## 0.326.3 (2026-12-13)
+
+### Patch Changes
+
+- 13de1e4: [app] On a phone, Back and the back swipe show the screen you return to at once, while it refreshes behind it.
+
+## 0.326.2 (2026-12-13)
+
+### Patch Changes
+
+- 5fabf4c: [reference] Damaged abilities now show the wounds remaining they apply at, as the datasheet prints them.
+- 775ea42: [rosters] The Red Terror you add is built from VS Data again, now that its Gaping maw has its AP there.
+- 5fabf4c: [simulator] The Red Terror's Gaping maw now fights in the combat simulator instead of being left out.
+- c2aaf37: [reference] The Indirect Fire summary now says what the ability lets a unit do.
+
 ## 0.326.1 (2026-12-13)
 
 ### Patch Changes
