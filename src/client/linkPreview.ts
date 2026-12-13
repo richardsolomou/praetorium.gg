@@ -513,6 +513,9 @@ export const sitePageHead = (origin: string, path: SitePath, page: Omit<Page, 't
 export const factionDatasheetsPreview = (faction: string, mark: PreviewFaction | null = null) =>
   referencePage('Datasheets', faction, `${faction} datasheets`, `${faction} datasheets, unit profiles, weapons, wargear and points.`, mark)
 
+/** A description its owner typed, cut where the card's two lines would end rather than at a name's length. */
+const typedDescription = (text: string, fallback: string) => clipped(text.trim(), 2 * TEXT_LIMIT) || fallback
+
 const count = (amount: number, one: string, many = `${one}s`) => `${amount.toLocaleString('en')} ${amount === 1 ? one : many}`
 
 /**
@@ -521,7 +524,7 @@ const count = (amount: number, one: string, many = `${one}s`) => `${amount.toLoc
  */
 export function groupPreview(group: { name: string; description: string; members: readonly { status: string }[] }): LinkPreview {
   const members = group.members.filter((member) => member.status === 'accepted').length
-  const description = clip(group.description.trim()) || 'A Warhammer 40,000 group on Praetorium.'
+  const description = typedDescription(group.description, 'A Warhammer 40,000 group on Praetorium.')
   return referencePage(`Group · ${count(members, 'member')}`, group.name, clip(group.name), description)
 }
 
@@ -532,13 +535,14 @@ export function tournamentPreview(
 ): LinkPreview {
   const players = entries.filter((entry) => entry.status === 'accepted').length
   const filled = tournament.playerLimit ? `${players} of ${count(tournament.playerLimit, 'player')}` : count(players, 'player')
-  const description = clip(tournament.description.trim()) || 'A Warhammer 40,000 tournament on Praetorium.'
+  const description = typedDescription(tournament.description, 'A Warhammer 40,000 tournament on Praetorium.')
   return referencePage(`Tournament · ${filled}`, tournament.name, clip(tournament.name), description)
 }
 
 /**
  * A battle's link as who invited you, who is already at the table and the places still open, the
  * same things its join page shows whoever opens it before they join. Nothing else of the battle is.
+ * A battle with no place left to join shows only who invited you, as its page does.
  */
 export function battleInvitePreview(invitation: {
   hostName: string | null
@@ -546,8 +550,12 @@ export function battleInvitePreview(invitation: {
   open: readonly number[]
   limit: number | null
   armyPoints: number | null
+  started: boolean
 }): LinkPreview {
   const host = clip(invitation.hostName ?? 'A player')
+  // A full or begun battle's join page names only its host, so its card does too.
+  if (invitation.started || invitation.open.every((places) => places === 0))
+    return referencePage('Battle invitation', 'Everyone has joined', `Join ${host}’s battle`, `${host}’s battle has no open places left.`)
   const size = invitation.limit === null ? null : battleSizeTitle(invitation.limit)
   const footer =
     [size && size !== 'Battle' ? size : null, invitation.armyPoints ? `${invitation.armyPoints.toLocaleString('en')} points an army` : null]
