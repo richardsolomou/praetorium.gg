@@ -41,18 +41,16 @@ describe.skipIf(!process.env.DATABASE_URL)('a group organizer refereeing a game'
     const names = ['Olivia', 'Rita', 'Alice', 'Bob', 'Carol', 'Pat', 'Mallory'] as const
     const ids = Object.fromEntries(names.map((name) => [name, randomUUID()])) as Record<(typeof names)[number], string>
     const now = new Date()
-    await fresh.database
-      .insert(user)
-      .values(
-        Object.entries(ids).map(([name, id]) => ({
-          id,
-          name,
-          email: `${id}@example.com`,
-          emailVerified: true,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
+    await fresh.database.insert(user).values(
+      Object.entries(ids).map(([name, id]) => ({
+        id,
+        name,
+        email: `${id}@example.com`,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    )
     const groups = service.groupService
     const { token } = await groups.createGroup(ids.Olivia, {
       name: 'Club night',
