@@ -324,15 +324,14 @@ export function releaseWhenRendered(router: AnyRouter, href: string, state: Show
 export function freezeOnHistory(history: RouterHistory, router: AnyRouter) {
   // What is on screen: pushes can run ahead of drawing, such as the parents a tab pushes in one tap.
   const drawn = () => router.state.resolvedLocation?.href ?? router.state.location.href
-  // Listens only once the router has drawn: the router loads a redirect itself only while its history has no listeners,
-  // and the saved app waits on that load before it draws anything.
-  const stop = router.subscribe('onRendered', () => {
-    stop()
-    history.subscribe(({ action }) => {
-      // Under a copy, the page may be a parent drawn in passing.
-      if (action.type === 'PUSH' && frozenScreensOn() && !frozenScreenShown()) freezeScreen(drawn())
-    })
-  })
+  // Wraps `push` rather than listening to the history: the router loads a redirect itself only while its history has no
+  // listeners, and the saved app waits on that load before it draws anything.
+  const push = history.push
+  history.push = (...args) => {
+    // Under a copy, the page may be a parent drawn in passing.
+    if (frozenScreensOn() && !frozenScreenShown()) freezeScreen(drawn())
+    push(...args)
+  }
   const notify = history.notify
   // The copy put up for the latest move through history, and a count of moves, so a newer move supersedes a held one.
   let held: Shown | null = null
@@ -346,8 +345,8 @@ export function freezeOnHistory(history: RouterHistory, router: AnyRouter) {
     // A copy still up belongs to a tab tap going back to the tab's own entry.
     if (frozenScreenShown()) return notify(action)
     const href = window.location.pathname + window.location.search + window.location.hash
-    // An entry under the same address, such as a pane over a roster, would get a copy of the screen it leaves.
-    if (href === drawn()) return notify(action)
+    // An entry under the same address, such as a pane over a roster (its hash), would get a copy of the screen it leaves.
+    if (href.split('#')[0] === drawn().split('#')[0]) return notify(action)
     freezeScreen(drawn())
     const copy = showFrozenScreen(href)
     if (!copy) return notify(action)
