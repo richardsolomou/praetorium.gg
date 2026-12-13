@@ -18,7 +18,6 @@ import {
   frozenScreenPanned,
   frozenScreenShown,
   frozenScreensOn,
-  releaseFrozenScreen,
   releaseWhenRendered,
   showFrozenScreen,
 } from './frozenScreen'
@@ -184,7 +183,6 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const frozen = Boolean(memory) && frozenScreensOn() && showFrozenScreen(destination)
     if (frozen) {
       flushSync(() => setOpening(tab))
-      releaseWhenRendered(router, destination)
       await afterPaint()
     }
     // Going back to the entry the tab was left on keeps its parents and their swipe previews without drawing them again.
@@ -195,6 +193,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         stop()
         setOpening((current) => (current === tab ? null : current))
       })
+      if (frozen) releaseWhenRendered(router, destination)
       router.history.go(steps)
       return
     }
@@ -216,13 +215,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         router.history.flush()
       }
     // Under the cover, drawing each parent lets iOS snapshot it for the back swipe's preview, and timers chained
-    // from the tap keep its user activation, without which WebKit skips the parents going back.
+    // from the tap keep its user activation, without which WebKit skips the parents going back. A frozen copy stays
+    // over them, so none flashes past when the cover is late or missing; their swipe previews then show the copy.
     else {
-      // The cover has just captured the copy, and the parents must draw unobstructed for their swipe previews.
-      if (frozen) {
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-        releaseFrozenScreen()
-      }
       for (const parent of parents)
         void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
       await new Promise<void>((resolve) => {
@@ -252,6 +247,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       flushSync(() => setOpening(tab))
       await afterPaint()
     }
+    // Watched from here, so its watchdog can't take the copy away while the parents are still drawing.
+    if (frozen) releaseWhenRendered(router, destination)
     await navigate({
       href: destination,
       // A tab with no memory opens at its top rather than at the last tab's scroll.
