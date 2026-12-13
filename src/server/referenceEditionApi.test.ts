@@ -15,7 +15,7 @@ const { reads } = vi.hoisted(() => ({
     factionsFor: async () => null,
     canonicalCatalogueFor: vi.fn(),
     vsDataSummaries: async () => null,
-    textLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [], scanFilesNamedIn: async () => {} }),
+    textLocations: async () => ({ files: {} }),
   },
 }))
 vi.mock('./app', () => ({ app: () => reads }))
