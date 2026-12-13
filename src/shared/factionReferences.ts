@@ -18,7 +18,7 @@ import { exclusiveDetachments } from './rosterDetachments'
 import { enhancementKey, mfmSlugs, mfmVersions } from './mfm'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { vsMfmDetachment } from './vsDataPoints'
-import { vsArmyRules, vsDetachmentRecord, type VsRuleRef, withVsDetachmentRecord } from './detachmentRecords'
+import { vsArmyRules, vsDetachmentRecord, type VsRuleRef, vsSharedRules, withVsDetachmentRecord } from './detachmentRecords'
 
 /**
  * A Detachment's VS Data record where the current rules version's VS Data says what the Detachment is: null where it has
@@ -221,6 +221,7 @@ function buildFactionIndex(loaded: LoadedCatalogue, rules: LoadedRules | null | 
 }
 
 function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | undefined, catalogueIds?: ReadonlySet<string>) {
+  const shared = vsSharedRules(loaded)
   return {
     revision: loaded.index.revision,
     factions: loaded.factions
@@ -244,6 +245,7 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
               ...(rules?.supplementalArmyRules?.get(rulesId) ?? []),
             ],
             vsArmyRules(loaded, faction.id),
+            shared,
           ),
           referenceDetachmentIds: referenceDetachments.map((detachment) => detachment.id),
           ...battleSizesFor(loaded),
@@ -304,6 +306,11 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
 export function withVsArmyRules<Rule extends { name: string; description: string }>(
   cards: readonly Rule[],
   records: readonly VsRuleRef[],
+  /**
+   * The `shared.*` rules VS Data publishes once for several factions (`vsSharedRules`), as Strategic Commander: a card
+   * no record of the book lists may be one of them, and reads its summary by it. None no card names is added.
+   */
+  shared: readonly VsRuleRef[] = [],
 ): ((Rule & { vsDataId?: string }) | { name: string; description: string; vsDataId: string })[] {
   const unqualified = (name: string) => joinKey(name.replace(/\s*\([^)]*\)\s*$/, ''))
   const joins: ((card: Rule, record: VsRuleRef) => boolean)[] = [
@@ -319,12 +326,24 @@ export function withVsArmyRules<Rule extends { name: string; description: string
       if (record) cardOf.set(record.id, card)
     }
   const claimed = new Set(cardOf.values())
+  const sharedOf = new Map<Rule, string>()
+  for (const join of joins)
+    for (const card of cards) {
+      if (claimed.has(card) || sharedOf.has(card)) continue
+      const taken = new Set(sharedOf.values())
+      const record = shared.find((candidate) => !taken.has(candidate.id) && join(card, candidate))
+      if (record) sharedOf.set(card, record.id)
+    }
   return [
     ...records.map((record) => {
       const card = cardOf.get(record.id)
       return card ? { ...card, vsDataId: record.id } : { name: record.name, description: '', vsDataId: record.id }
     }),
-    ...cards.filter((card) => !claimed.has(card)),
+    ...cards.flatMap((card) => {
+      if (claimed.has(card)) return []
+      const vsDataId = sharedOf.get(card)
+      return [vsDataId ? { ...card, vsDataId } : card]
+    }),
   ]
 }
 

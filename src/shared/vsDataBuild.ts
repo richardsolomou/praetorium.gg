@@ -22,7 +22,7 @@ import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from '
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
-import { vsCarriedOnly, vsGroupsIn, vsPartlyUnmatched, vsShellIn, vsShellLoadout, vsShellSpreads, vsShellUnmapped } from './vsDataShell'
+import { vsCarriedOnly, vsGroupsIn, vsPartlyUnmatched, vsShellIn, vsShellLoadout, vsShellUnmapped } from './vsDataShell'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -81,9 +81,9 @@ export function vsListOf(loaded: LoadedCatalogue, catalogueId: string, detachmen
 }
 
 /**
- * Which tree a VS pick's choices arm: `priced` for pricing and legality, which follows the pick only where the options map
- * files every choice it takes (`vsShellSpreads`); `loadout` for the readers of its wargear (the simulator, grades,
- * datasheet weapon counts), which takes each choice the map files (`vsShellLoadout`). Each caller names the one it reads.
+ * Which tree a VS pick's choices arm: `priced` for pricing and legality, the datasheet's default tree, since VS Data
+ * prices and checks the pick's choices itself; `loadout` for the readers of its wargear (the simulator, grades, datasheet
+ * weapon counts), which takes each choice the options map files (`vsShellLoadout`). Each caller names the one it reads.
  */
 export type VsTree = 'priced' | 'loadout'
 
@@ -195,9 +195,10 @@ function builtVsPick(
     const filed = Object.entries(loaded.vsRoster?.enhancements ?? {}).find(
       ([key, id]) => id === vs.enhancement && detachments.includes(key.slice(0, key.indexOf('/'))),
     )
-    // The catalogue tree follows the pick's VS Data choices where the options map files each under a catalogue option, so
-    // the abilities, characteristics and keywords read from it are the loadout's, not the default's. A translated pick's
-    // own catalogue choices arm it instead, as a spread only adds a choice and would leave the wargear it replaces selected.
+    // The loadout tree follows the pick's VS Data choices where the options map files each under a catalogue option, so
+    // the abilities, characteristics and keywords read from it are the loadout's, not the default's. The priced tree stays
+    // the datasheet's default: VS Data prices and checks the choices. A translated pick's own catalogue choices arm both
+    // instead, as a spread only adds a choice and would leave the wargear it replaces selected.
     const own = Object.keys(pick.choices ?? {}).length > 0 || Object.keys(pick.spreads ?? {}).length > 0
     const shell = vsShellIn(loaded, book, pick.entryId)
     const groups = vsGroupsIn(loaded, book, pick.entryId)
@@ -219,7 +220,7 @@ function builtVsPick(
             },
             groups,
           )
-    const spreads = own ? null : loadout ? loadout.spreads : vsShellSpreads(shell, vs.options, groups)
+    const spreads = loadout?.spreads ?? null
     const built = buildVsUnit(
       { ...pick, vs, ...(spreads ? { choices: {}, spreads } : {}) },
       loaded.index,

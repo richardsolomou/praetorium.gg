@@ -434,6 +434,26 @@ it('searches a VS pick’s own options, not its catalogue choices', async () => 
   ])
 })
 
+it('searches a mapped VS choice the catalogue would refuse, as VS Data checks it', async () => {
+  // The options map files the strong weapon under a catalogue option the catalogue caps at none; VS Data allows it.
+  const squad = unit('squad', 'Squad')
+  const strong = squad.selectionEntryGroups![0]!.selectionEntries![1]!
+  strong.constraints = [{ id: 'squad-strong-none', type: 'max', field: 'selections', scope: 'parent', value: 0 }]
+  const mapped = {
+    ...bookOf({ selectionEntries: [squad, pair] }),
+    vsRoster: {
+      ...vsBook.vsRoster,
+      shell: { squad: { 'host.squad.weapon': { 'host.squad.strong': [['squad-weapons', 'squad-strong'] as [string, string]] } } },
+    },
+  }
+  const found = []
+  for await (const batch of combatLoadoutCandidates(mapped, vsRequest, new AbortController().signal)) found.push(...batch.candidates)
+  expect(found.map((candidate) => JSON.stringify(candidate.members[0]!.pick.vs?.options)).toSorted()).toEqual([
+    '{"host.squad.weapon":{"host.squad.strong":1}}',
+    '{}',
+  ])
+})
+
 it('keeps the VS Data loadout an optimised VS pick holds', () => {
   const best = { ...vsRequest.picks[0]!, vs: { models: {}, options: { 'host.squad.weapon': { 'host.squad.strong': 1 } } } }
   expect(applyOptimizedLoadout(vsRequest.picks, [{ pickIndex: 0, pick: best }])[0]!.vs).toEqual(best.vs)
