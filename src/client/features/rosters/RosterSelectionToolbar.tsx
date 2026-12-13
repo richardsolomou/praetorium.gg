@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ChevronDown, EllipsisVertical, Eye, Lock, LockOpen, Tags, type LucideIcon, Trash2, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, EllipsisVertical, Eye, Lock, LockOpen, Tags, type LucideIcon, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -20,6 +20,9 @@ type Choice = { action: RosterBatchAction; label: string; icon: LucideIcon; ids:
 /**
  * What can be done to the rosters ticked in the library, each action offered only when it would change one of them.
  * Phones get the same actions in one menu so the bar stays a single line.
+ *
+ * The bar floats over the foot of the page, above the phone's tabs as a toast does, so it stays in reach anywhere in a
+ * long library and the list doesn't move when choosing starts.
  */
 export function RosterSelectionToolbar({
   selected,
@@ -29,6 +32,7 @@ export function RosterSelectionToolbar({
   onDelete,
   onEditTags,
   allSelected,
+  someSelected,
   onSelectAll,
   onDone,
 }: {
@@ -40,6 +44,8 @@ export function RosterSelectionToolbar({
   /** Opens the tags of every selected list together. */
   onEditTags: () => void
   allSelected: boolean
+  /** Some of what Select all reaches is ticked, so its box shows a dash. */
+  someSelected: boolean
   onSelectAll: (all: boolean) => void
   onDone: () => void
 }) {
@@ -81,14 +87,24 @@ export function RosterSelectionToolbar({
     <div
       role="toolbar"
       aria-label="Selected rosters"
-      className="sticky top-(--app-header) z-10 mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-edge bg-sunken px-3 py-2"
+      data-print-hide
+      className="fixed bottom-(--toast-bottom) left-[calc(50%+var(--app-chrome-left)/2)] z-40 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-edge bg-raised px-3 py-2 shadow-lg"
     >
-      <Button size="icon-sm" variant="ghost" aria-label="Stop selecting" onClick={onDone}>
-        <X />
-      </Button>
-      <output className="mr-auto text-sm text-dim">
-        {selected.length ? `${selected.length} selected` : 'Choose rosters to change together.'}
-      </output>
+      <label className="mr-auto flex cursor-pointer items-center gap-2 pr-2 text-sm font-medium text-bone has-disabled:cursor-not-allowed">
+        <input
+          type="checkbox"
+          className="size-5 accent-parchment"
+          aria-label={allSelected ? 'Clear selection' : 'Select all'}
+          checked={allSelected}
+          // Indeterminate has no attribute, so the dash for a partial selection is set on the element.
+          ref={(box) => {
+            if (box) box.indeterminate = someSelected && !allSelected
+          }}
+          disabled={pending}
+          onChange={() => onSelectAll(!allSelected)}
+        />
+        <output>{selected.length ? `${selected.length} selected` : 'Choose rosters'}</output>
+      </label>
       {selected.length ? (
         <>
           <div className="hidden flex-wrap justify-end gap-2 sm:flex">
@@ -145,8 +161,9 @@ export function RosterSelectionToolbar({
           </DropdownMenu>
         </>
       ) : null}
-      <Button size="sm" variant="ghost" disabled={pending} onClick={() => onSelectAll(!allSelected)}>
-        {allSelected ? 'Clear' : 'Select all'}
+      {/* Last on the bar, where apps put the way out of choosing. */}
+      <Button size="sm" variant="ghost" onClick={onDone}>
+        Done
       </Button>
       {error ? <Problem error={error} className="w-full" /> : null}
     </div>

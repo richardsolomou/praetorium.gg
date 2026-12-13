@@ -58,7 +58,7 @@ Folders you made before tags are now tags: each list carries its folder's name a
 
 ## Change several lists at once
 
-**Select** in the library lets you tick up to 100 lists and **Archive** or **Unarchive**, **Lock** or **Unlock**, add or remove tags under **Tags…**, change **Visibility**, or **Delete** them. On a phone these are under **Actions**. Open **Archived** to tick archived lists.
+**Select** in the library, or **Select** in a list's **⋮** menu (long-press on a phone), lets you tick up to 100 lists. Tap anywhere on a list to tick or untick it. Then you can **Archive** or **Unarchive**, **Lock** or **Unlock**, add or remove tags under **Tags…**, change **Visibility**, or **Delete** them. On a phone these are under **Actions**. The bar stays at the foot of the screen while you scroll. Its box ticks every list shown, so filter first to tick a set at once, and clears them again. Open **Archived** to tick archived lists. **Done** stops selecting.
 
 ## Your collection
 
