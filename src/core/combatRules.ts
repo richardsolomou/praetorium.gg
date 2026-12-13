@@ -1163,14 +1163,8 @@ export function combatRuleDefences(
   /** The attacking unit's keywords, which an effect against some attackers alone needs to hold. */
   attackerKeywords: readonly string[] = [],
 ): CombatInput['target'] {
-  // A defence against some weapons alone, as a 4+ invulnerable save against Psychic attacks, is left out: the unit's
-  // defences hold for every weapon of the attack, which may carry none of those.
   const defending = (effect: CombatRuleEffect) =>
-    effect.role === 'defender' &&
-    effect.phases.includes(phase) &&
-    answersAttacker(effect, attackerKeywords) &&
-    !effect.requiresWeaponKeyword &&
-    !effect.lacksWeaponKeyword
+    effect.role === 'defender' && effect.phases.includes(phase) && answersAttacker(effect, attackerKeywords)
   const within = (where: (effect: CombatRuleEffect) => boolean) =>
     rules.map((rule) => ({ ...rule, effects: rule.effects.filter((effect) => defending(effect) && where(effect)) }))
   const everywhere = within((effect) => target.groups.every((_, at) => reaches(effect, at)))
