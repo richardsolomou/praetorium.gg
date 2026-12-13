@@ -97,17 +97,14 @@ const vsRoster = vsRosterData(
         'host.chronomancer': { name: 'Chronomancer', data: { unit: 'host.chronomancer', leads: ['host.warriors'] } },
         // An Agent leads another army's Sanctifiers, not this book's, as Inquisitors lead the Agents' and not the Sisters'.
         'host.agent': { name: 'Agent', data: { unit: 'host.agent', leads: ['other.sanctifiers'] } },
-        // A Prime leads the Squad, beside the Lord too, and the Guard, which it also supports outside Bridgehead, as a Master
-        // of Executions supports Chosen outside Pactbound Zealots; and JUMP PACK units but EPIC HEROES.
+        // A Prime leads the Squad, beside the Lord too, and supports the Guard outside Bridgehead, as a Master of Executions
+        // supports Chosen outside Pactbound Zealots.
         'host.prime': {
           name: 'Prime',
           data: {
             unit: 'host.prime',
-            leads: ['host.squad', 'host.guard'],
-            conditional: [
-              { role: 'supports', units: ['host.guard'], when: { withoutDetachment: 'host.bridgehead' } },
-              { role: 'leads', keywords: ['JUMP PACK'], excludedKeywords: ['EPIC HERO'] },
-            ],
+            leads: ['host.squad'],
+            conditional: [{ role: 'supports', units: ['host.guard'], when: { withoutDetachment: 'host.bridgehead' } }],
             withAnotherLeader: [{ units: ['host.squad'], besideUnits: ['host.lord'] }],
           },
         },
@@ -311,7 +308,7 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     ])
   })
 
-  it('prints each host in every role its record gives it, a host it joins by keywords, and who it leads beside', () => {
+  it('prints each host in the role its record gives it in some armies, a host it joins by keywords, and who it leads beside', () => {
     const sheet = (unit: string) =>
       rosterLoadoutDatasheets(
         loaded,
@@ -320,7 +317,7 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
       ).selected
     const hosts = (unit: string) => sheet(unit)?.attachments.map(({ kind, name }) => `${kind}: ${name}`)
     expect([hosts('host.prime'), sheet('host.prime')?.leadsBeside, hosts('host.inquisitor')]).toEqual([
-      ['leader: Squad', 'support: Guard', 'leader: Guard', 'leader: Jump Pack units (excluding Epic Hero)'],
+      ['leader: Squad', 'support: Guard'],
       [{ hosts: ['Squad'], beside: ['Lord'] }],
       ['leader: Troopers', 'leader: Battleline Infantry units'],
     ])

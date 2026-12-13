@@ -1,7 +1,6 @@
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import type { RuleSummary } from '../contracts/rules'
-import { type Attachment, leadsBesideOf, type VsAttachment } from '../core/attach'
-import { nameOf as catalogueNameOf } from '../core/catalogue'
+import type { Attachment, VsAttachment } from '../core/attach'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
@@ -23,7 +22,7 @@ import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
 import { vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
-import { readsVsUnit, unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
+import { unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
 
 /** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
 const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const
@@ -101,25 +100,17 @@ function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
     return related.entryId ? related : { ...related, entryId: vsOnlyEntryNamed(loaded, catalogueId, target) ?? null }
   }
   const conditional = record.conditional ?? []
-  // A host it names outright keeps the record's role beside any its conditional entries give it.
   const rolesOf = (target: string) => {
     const roles = new Set(conditional.flatMap((entry) => (entry.targets?.includes(target) ? [entry.kind] : [])))
-    if (!roles.size || record.targets.includes(target)) roles.add(roleOf(record))
-    return [...roles]
+    return roles.size ? [...roles] : [roleOf(record)]
   }
-  // Each word capitalised, as "JUMP PACK" prints "Jump Pack".
-  const titled = (keyword: string) => keyword.toLowerCase().replaceAll(/\b\w/g, (letter) => letter.toUpperCase())
-  const listed = (keywords: readonly string[]) => keywords.map(titled).join(', ')
-  // VS Data names the units holding the keywords too, which print among the named hosts; the keywords such a host must
-  // lack, or share with the unit, as its Leader text names them.
-  const byKeywords = conditional.flatMap((entry) => {
-    if (!entry.keywords?.length) return []
-    const terms = [
-      ...(entry.excludedKeywords?.length ? [`excluding ${listed(entry.excludedKeywords)}`] : []),
-      ...(entry.shared ? [`sharing its ${titled(entry.shared)} keyword`] : []),
-    ]
-    return [host(`${entry.keywords.map(titled).join(' ')} units${terms.length ? ` (${terms.join('; ')})` : ''}`, entry.kind)]
-  })
+  const titled = (keyword: string) => keyword[0]!.toUpperCase() + keyword.slice(1).toLowerCase()
+  // VS Data names the units holding the keywords too, which print among the named hosts.
+  const byKeywords = conditional.flatMap((entry) =>
+    entry.keywords?.length && !entry.excludedKeywords?.length && !entry.shared
+      ? [host(`${entry.keywords.map(titled).join(' ')} units`, entry.kind)]
+      : [],
+  )
   return uniqueBy(
     [...record.named.flatMap((target) => rolesOf(target).map((kind) => host(target, kind))), ...byKeywords],
     (related) => `${related.kind}:${unitNameKey(related.name)}`,
@@ -127,13 +118,16 @@ function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
 }
 
 /** The hosts its attachment record lets it lead beside another Leader, and which Leaders, as a datasheet's Leader rule notes them. */
-const vsLeadsBeside = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
-  leadsBesideOf(attachmentIndexFor(loaded, catalogueId).attachments?.[entryId]?.besideAnother)
-
-/** Whether `unit` may print the base VS Data keys to the catalogue entry `entryId`, as the entry's own sheet would. */
-function readsEntryBase(loaded: LoadedCatalogue, entryId: string, unit: Definition<'unit'>) {
-  const entry = loaded.index.definitions.get(entryId)
-  return !entry || readsVsUnit(catalogueNameOf(entry, loaded.index.definitions), unit)
+function vsLeadsBeside(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Pick<Datasheet, 'leadsBeside'> {
+  const beside = attachmentIndexFor(loaded, catalogueId).attachments?.[entryId]?.besideAnother ?? []
+  return beside.length
+    ? {
+        leadsBeside: beside.map(({ targets, besideNames = [], besideKeywords = [] }) => ({
+          hosts: targets,
+          ...(besideNames.length || besideKeywords.length ? { beside: [...besideNames, ...besideKeywords] } : {}),
+        })),
+      }
+    : {}
 }
 
 /**
@@ -227,7 +221,7 @@ function vsUnitSheet(
     // A save that holds against every attack, as `vsDefenderLines` reads one.
     const save = Math.min(...line.saves.flatMap((each) => (each.against || each.conditional ? [] : [each.roll])))
     const base = vsDataBaseSizeSchema.safeParse(definitions.get('unit-profile', line.id)?.data.baseSize)
-    const baseText = base.success ? lineBaseText(base.data, line.modelIds, (model) => definitions.get('model', model)?.name ?? model) : null
+    const baseText = base.success ? lineBaseText(base.data, line.modelIds) : null
     return {
       id: `vs:${line.id}`,
       name: line.name,
@@ -268,9 +262,8 @@ function vsUnitSheet(
     loadout: null,
     wargearOptions: [],
     // VS Data's base for each of the unit's models, as a catalogue datasheet shows it, where its release keys one to the
-    // entry, which a Legends datasheet takes from its own Legends unit alone (`readsVsUnit`); else its stat lines', as for
-    // a unit only VS Data defines.
-    baseSize: (readsEntryBase(loaded, entryId, unit) ? baseSizeOf(loaded, entryId) : null) ?? profileBaseSize(profiles),
+    // entry; else its stat lines', as for a unit only VS Data defines.
+    baseSize: baseSizeOf(loaded, entryId) ?? profileBaseSize(profiles),
     transport: null,
     costs: [],
     attachments: vsOnlyHosts(loaded, catalogueId, entryId),
