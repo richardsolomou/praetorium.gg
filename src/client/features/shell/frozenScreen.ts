@@ -271,8 +271,10 @@ export function freezeOnHistory(history: RouterHistory, router: AnyRouter) {
   history.notify = (action) => {
     // A copy already up belongs to a tab tap going back to the tab's own entry.
     if (!['BACK', 'FORWARD', 'GO'].includes(action.type) || !frozenScreensOn() || frozenScreenShown()) return notify(action)
-    freezeScreen(drawn())
     const href = window.location.pathname + window.location.search + window.location.hash
+    // An entry under the same address, such as a pane over a roster, would get a copy of the screen it leaves.
+    if (href === drawn()) return notify(action)
+    freezeScreen(drawn())
     if (!showFrozenScreen(href)) return notify(action)
     releaseWhenRendered(router, href)
     void afterPaint().then(() => notify(action))
