@@ -579,6 +579,22 @@ describe('a defence against attacks by some models alone', () => {
   }
   it('holds against an attacker with one of those keywords', () => expect(invulnerable(['Daemon'])).toBe(4))
   it('does not hold against any other attacker', () => expect(invulnerable([])).toBeNull())
+  it('takes no defence that holds against some weapons alone, as the attack may make none of them', () => {
+    const defender: CombatMember = {
+      ...member('Inquisitor'),
+      rules: [
+        {
+          name: 'Malefic Wardings',
+          effects: [
+            { role: 'defender', phases: ['ranged'], invulnerable: 6 },
+            { role: 'defender', phases: ['ranged'], requiresWeaponKeyword: 'Psychic', invulnerable: 4 },
+          ],
+        },
+      ],
+    }
+    const matchup = combatMatchup(member('Attacker', 5), defender, { preferences: {}, excluded: noExclusions(), allocation: [] })
+    expect(matchup.defencesIn('ranged', {})?.groups[0]?.invulnerable).toBe(6)
+  })
 })
 
 describe('an effect for some models in a unit', () => {
