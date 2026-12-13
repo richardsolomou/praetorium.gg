@@ -1072,6 +1072,13 @@ const RULED: {
   },
   {
     check: 'datasheet',
+    units: new Set(['chaos-daemons.daemonic-herald', 'chaos-daemons.immortal-champion']),
+    detail: /^characteristics or abilities differ with the default loadout(, Daemonic Wings)?$/,
+    delta: /^only VS Data has ability (Daemon of Excess|Daemonic Wings|Fly)$/,
+    why: 'the Crucible card prints each Patron Specialism, Daemon of Excess by default, and Daemonic Wings as a rule of the model, which VS Data names and types with the FLY it grants (vs-data#356, #357); BSData shows none of them as a rule, linking each Specialism to a Shadow Legion rule it shows only in a Shadow Legion army and applying the Wings as modifiers, and the stat lines and keywords agree',
+  },
+  {
+    check: 'datasheet',
     units: new Set(['adeptus-custodes.aleya']),
     detail: /^characteristics or abilities differ with the default loadout$/,
     delta: /^only VS Data has ability Fights First$/,
