@@ -131,7 +131,9 @@ describe("a unit's movement by its abilities' VS Data records", () => {
     index: { ...worded.index, textFacts },
     vsRoster: {
       ...vsRoster,
-      facts: { 'ability:host.runner.swift': { movementTools: [ADVANCE_AND_CHARGE], unitGeneration: [recordedUnit] } },
+      facts: {
+        'ability:host.runner.swift': { movementTools: [ADVANCE_AND_CHARGE], unitGeneration: [recordedUnit], chargeBonus: 1 },
+      },
       abilities: { records: { byId: { swift: 'ability:host.runner.swift' }, bySheet: {} }, names: {} },
     },
   }
@@ -149,7 +151,7 @@ describe("a unit's movement by its abilities' VS Data records", () => {
 
   it('moves it as its record says over its words, and still by the fixed Advance its words give', async () => {
     const unit = await measured()
-    expect([unit?.movementTools, unit?.advanceAndCharge, unit?.fixedAdvance]).toEqual([[ADVANCE_AND_CHARGE], true, 6])
+    expect([unit?.movementTools, unit?.advanceAndCharge, unit?.fixedAdvance, unit?.chargeBonus]).toEqual([[ADVANCE_AND_CHARGE], true, 6, 1])
   })
 
   it('adds the units its record says, not the ones its words give', async () => {
