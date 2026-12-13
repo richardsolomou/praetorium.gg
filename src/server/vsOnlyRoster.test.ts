@@ -196,6 +196,7 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       { ability: 'super-heavy-walker', models: [`${priest.unit}.model`] },
       { ability: 'damaged', wounds: 3 },
     ],
+    abilities: [`${priest.unit}.damaged`],
   })
   // The squad's stat line and weapons, with the Bolt Rifle as strong as `strength`.
   const squadLines = (strength: number) => ({
@@ -445,8 +446,17 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     expect([abilities(ally.selected), abilities(ally.available)]).toEqual([[], []])
   })
 
-  it('prints the Damaged VS Data types under the bracket a datasheet names it by', () => {
-    const sheets = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1)
+  it('prints the Damaged VS Data types under the bracket a datasheet names it by, once, whatever its record spells', () => {
+    // The Priest's own Damaged record, which VS Data names with a bracket of another spelling.
+    const links = read.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
+    const spelled: LoadedCatalogue = {
+      ...read,
+      vsRoster: {
+        ...read.vsRoster!,
+        abilities: { ...links, names: { ...links.names, [`${priest.unit}.damaged`]: 'Damaged: 1–3 wounds remaining' } },
+      },
+    }
+    const sheets = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1, spelled)
     const damaged = (sheet: { abilities: { name: string; kind: string }[] } | null | undefined) =>
       (sheet?.abilities ?? []).filter(({ name }) => name.startsWith('Damaged')).map(({ name, kind }) => `${kind}: ${name}`)
     expect([damaged(sheets.selected), damaged(sheets.available)]).toEqual([
