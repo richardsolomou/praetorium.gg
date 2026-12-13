@@ -297,14 +297,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   // link marked `data-opens-above` opens its screen over this one instead, and going back returns here.
   useEffect(() => {
     if (!compactChrome()) return
-    let replaying: HTMLAnchorElement | null = null
     const crossTab = (event: globalThis.MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
-      if (link && link === replaying) {
-        replaying = null
-        return
-      }
       if (
         !link ||
         link.closest('[data-native-app-chrome]') ||
@@ -330,12 +325,16 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         if (!copy) return
         event.preventDefault()
         releaseWhenRendered(router, target, copy)
-        // Clicked again once the copy has painted, so the link's own handler and navigation options still run.
-        void afterPaint().then(() => {
-          if (!link.isConnected) return router.navigate({ href: target })
-          replaying = link
-          link.click()
-        })
+        // Clicked again once the copy has painted, so the link's own handler and navigation options still run. The copy
+        // being up lets that click through here.
+        void afterPaint()
+          .then(() => link.click())
+          .then(afterPaint)
+          .then(() => {
+            // A link whose own handler holds the tap, such as a variant while its list saves, goes nowhere, and so does a
+            // link gone from the page: the screen it would open never comes to take the copy's place.
+            if (copy.overlay.isConnected && window.location.pathname !== url.pathname) discardFrozenScreen()
+          })
         return
       }
       rememberCurrentTab()
