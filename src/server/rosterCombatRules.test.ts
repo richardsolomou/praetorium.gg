@@ -199,7 +199,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
       unavailable: [],
       points: [],
       definitions: {
-        faction: { host: record('Host', { armyRules: ['host.creed'] }) },
+        faction: { host: record('Host', { armyRules: ['host.creed', 'host.oath'] }) },
         detachment: {
           'host.cartel': record('Cartel', {
             faction: 'host',
@@ -213,7 +213,8 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
     null,
     () => undefined,
   )
-  // Muster and Withdraw act wholly outside a fight, Feint's record holds no facts yet, and Rapid Ingress's writes no combat.
+  // Oath, Muster and Withdraw act wholly outside a fight, and Feint's record holds no facts yet. Of the core Stratagems,
+  // Rapid Ingress's record writes no combat and Fire Overwatch has none.
   const outside = textFactsOfVsData({ combat: null })
   const loaded = {
     ...hostBook,
@@ -221,6 +222,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
       ...vsRoster,
       facts: {
         'ability:host.creed': shooting,
+        'ability:host.oath': outside,
         'ability:host.cartel.agenda': shooting,
         'ability:host.cartel.muster': outside,
         'ability:host.cartel.volley': shooting,
@@ -232,6 +234,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
         records: { byId: {}, bySheet: {} },
         names: {
           'host.creed': 'Creed',
+          'host.oath': 'Oath',
           'host.cartel.agenda': 'Agenda',
           'host.cartel.muster': 'Muster',
           'host.cartel.feint': 'Feint',
@@ -244,35 +247,48 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
   const rules = {
     ...commandRules,
     byDetachment: new Map([['host', new Map([['cartel', [{ key: 'host.cartel.volley', name: 'Volley', cp: 1, limit: 'phase' }]]])]]),
-    core: [...commandRules.core, { key: 'core.rapid-ingress', name: 'Rapid Ingress', cp: 1, limit: 'phase', phases: ['movement'] }],
+    core: [
+      ...commandRules.core,
+      { key: 'core.rapid-ingress', name: 'Rapid Ingress', cp: 1, limit: 'phase', phases: ['movement'] },
+      { key: 'core.fire-overwatch', name: 'Fire Overwatch', cp: 1, limit: 'turn', phases: ['movement', 'charge'] },
+    ],
   } as Partial<LoadedRules> as LoadedRules
-  const fought = rosterCombatant(loaded, rules, {
-    catalogueId: 'cat',
-    detachmentIds: ['cartel'],
-    picks: [{ entryId: 'warrior' }],
-    pickIndex: 0,
-  })!.rules
+  // Read in each test, so a mutation run attributes what it reaches to that test.
+  const fought = () =>
+    rosterCombatant(loaded, rules, { catalogueId: 'cat', detachmentIds: ['cartel'], picks: [{ entryId: 'warrior' }], pickIndex: 0 })!.rules
 
-  it("fields the army rule and the Detachment's rule under the cards they come from", () =>
+  it("fields the army rule and the Detachment's rule under their cards, without words, leaving out those outside a fight", () =>
     expect(
-      fought
+      fought()
         .filter((rule) => rule.scope === 'detachment')
-        .map(({ id, name, source, appliedAs, vsDataId }) => ({ id, name, source, appliedAs, vsDataId })),
+        .map(({ id, name, source, description, appliedAs, vsDataId }) => ({ id, name, source, description, appliedAs, vsDataId })),
     ).toEqual([
-      { id: 'army:host.creed', name: 'Creed', source: 'Army rule', appliedAs: undefined, vsDataId: 'host.creed' },
-      { id: 'detachment:cartel:Agenda', name: 'Agenda', source: 'Cartel', appliedAs: ['Cartel'], vsDataId: 'host.cartel.agenda' },
+      { id: 'army:host.creed', name: 'Creed', source: 'Army rule', description: '', appliedAs: undefined, vsDataId: 'host.creed' },
+      {
+        id: 'detachment:cartel:Agenda',
+        name: 'Agenda',
+        source: 'Cartel',
+        description: '',
+        appliedAs: ['Cartel'],
+        vsDataId: 'host.cartel.agenda',
+      },
     ]))
 
-  it('names each Stratagem by its cost, or as a Stratagem where the rules version types none, leaving out those outside a fight', () =>
-    expect(fought.filter((rule) => rule.scope === 'stratagem').map(({ name, source }) => [name, source])).toEqual([
+  it('names each Stratagem by its cost, or as a Stratagem where the rules version types none, leaving out those no fight reads', () =>
+    expect(
+      fought()
+        .filter((rule) => rule.scope === 'stratagem')
+        .map(({ name, source }) => [name, source]),
+    ).toEqual([
       ['Volley', '1 CP'],
       ['Feint', 'Stratagem'],
       ['Command Re-roll', '1 CP'],
     ]))
 
   it('lists a Stratagem its record reads nothing for in both phases, as not calculated', () => {
-    const feint = fought.find((rule) => rule.name === 'Feint')
-    expect([feint?.phases, combatRuleRecord([fought], {}).unsupported.includes('Feint')]).toEqual([['ranged', 'melee'], true])
+    const read = fought()
+    const feint = read.find((rule) => rule.name === 'Feint')
+    expect([feint?.phases, combatRuleRecord([read], {}).unsupported.includes('Feint')]).toEqual([['ranged', 'melee'], true])
   })
 })
 
