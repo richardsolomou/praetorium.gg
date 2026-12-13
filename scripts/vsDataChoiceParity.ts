@@ -622,8 +622,14 @@ const RULED: {
   },
   {
     check: 'datasheet',
-    units: new Set(['space-marines.librarian-on-bike', 'space-marines.librarian-with-jump-pack']),
-    detail: /^characteristics or abilities differ with the default loadout(, [A-Za-z -]+)*$/,
+    ...reviewed({
+      'space-marines.librarian-on-bike': [
+        'characteristics or abilities differ with the default loadout, Boltgun, Combi-weapon, Grav-pistol, Plasma pistol, Storm bolter',
+      ],
+      'space-marines.librarian-with-jump-pack': [
+        'characteristics or abilities differ with the default loadout, Boltgun, Combi-weapon, Grav-pistol, Hand flamer, Inferno pistol, Plasma pistol, Storm bolter',
+      ],
+    }),
     delta: /^only BSData has ability Feel No Pain 4\+\*$/,
     why: 'the Psychic Hood’s Feel No Pain 4+ against Psychic Attacks applies only while the Librarian leads a unit (Space Marines Faction Pack v1.2, pp. 105–106 and 149–150), which VS Data keeps conditional; BSData prints it on the Librarian’s own line',
   },
