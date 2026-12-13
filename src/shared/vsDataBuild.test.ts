@@ -239,6 +239,11 @@ describe('a VS pick holding an Enhancement a catalogue association asks about', 
             { id: 'immortals', name: 'Immortals', type: 'unit' },
             { id: 'heavy-destroyers', name: 'Lokhust Heavy Destroyers', type: 'unit' },
           ],
+          // The book's datasheets, the units an association can name as hosts.
+          entryLinks: [
+            { id: 'immortals-link', name: 'Immortals', type: 'selectionEntry', targetId: 'immortals' },
+            { id: 'heavy-link', name: 'Lokhust Heavy Destroyers', type: 'selectionEntry', targetId: 'heavy-destroyers' },
+          ],
         },
       },
     ],
