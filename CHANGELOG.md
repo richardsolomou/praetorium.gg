@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.326.3 (2026-12-13)
+
+### Patch Changes
+
+- 13de1e4: [app] On a phone, Back and the back swipe show the screen you return to at once, while it refreshes behind it.
+
 ## 0.326.2 (2026-12-13)
 
 ### Patch Changes
