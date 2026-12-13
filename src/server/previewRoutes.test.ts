@@ -107,12 +107,12 @@ describe('crawler preview access', () => {
 
   it('reads a group as a signed-out visitor, counting only its accepted members', async () => {
     service.groupService.group.mockResolvedValue({
-      name: 'Tuesday Club',
+      name: 'Tuesday Regulars',
       description: '',
       members: [{ status: 'accepted' }, { status: 'accepted' }, { status: 'pending' }],
     })
     expect(await (await fetchImage(groupImage, { token: 'group-token' })).json()).toMatchObject({
-      card: { kind: 'page', section: 'Group · 2 members', title: 'Tuesday Club' },
+      card: { kind: 'page', section: 'Group · 2 members', title: 'Tuesday Regulars' },
     })
   })
 
