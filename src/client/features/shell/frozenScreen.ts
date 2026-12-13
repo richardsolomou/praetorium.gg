@@ -50,7 +50,7 @@ function deepCopy(element: Element) {
     if (SKIPPED.has(node.tagName)) node.remove()
     else scrub(node)
   }
-  copied += inner.length + 1
+  copied += copy.getElementsByTagName('*').length + 1
   return copy
 }
 
@@ -179,12 +179,16 @@ export function showScreen(href: string, options: { atTop?: boolean } = {}) {
   const hold = (event: Event) => {
     event.preventDefault()
     event.stopPropagation()
-    if (event.type !== 'click') return
+    if (event.type !== 'pointerup' && event.type !== 'click') return
     const { clientX: x, clientY: y } = event as MouseEvent
-    const target = document.elementsFromPoint(x, y).find((element) => overlay.contains(element) && element !== overlay)
-    state.tap = { x, y, text: target?.closest('a, button')?.textContent?.trim() ?? '' }
+    // Hit testing passes over inert content, so the control under the finger is found by its box.
+    const target = [...overlay.querySelectorAll('a, button')].reverse().find((element) => {
+      const rect = element.getBoundingClientRect()
+      return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+    })
+    state.tap = { x, y, text: target?.textContent?.trim() ?? '' }
   }
-  for (const type of ['click', 'pointerdown', 'touchstart', 'touchmove', 'wheel'])
+  for (const type of ['click', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'touchmove', 'wheel'])
     overlay.addEventListener(type, hold, { passive: false, capture: true })
   // After the live page's own scroll elements, so lookups by selector still find those first.
   document.body.appendChild(overlay)
@@ -249,7 +253,10 @@ let replaying = false
  * Frozen screens for any page: every link tap keeps the page being left, and a link back to a page left at its top,
  * or Back to any kept page, shows its copy in the tap's frame and only then lets the router render it.
  */
-export function installPageFreezing(router: LabRouter, sameTab: (href: string) => boolean, current: () => string) {
+export function installPageFreezing(router: LabRouter, sameTab: (href: string) => boolean, initial: () => string) {
+  // The address on screen: the router's own resolved location can lag a navigation that drew with a view transition.
+  let rendered = initial()
+  const current = () => withoutRecoveryKeys(rendered)
   const click = (event: MouseEvent) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
@@ -290,7 +297,11 @@ export function installPageFreezing(router: LabRouter, sameTab: (href: string) =
   }
   document.addEventListener('click', click, true)
   window.addEventListener('popstate', popstate, true)
+  const stopRendered = router.subscribe('onRendered', ({ toLocation }) => {
+    rendered = (toLocation as { href?: string }).href ?? toLocation.pathname
+  })
   return () => {
+    stopRendered()
     document.removeEventListener('click', click, true)
     window.removeEventListener('popstate', popstate, true)
   }

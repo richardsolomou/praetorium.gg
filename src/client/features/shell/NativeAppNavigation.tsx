@@ -203,7 +203,14 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       }
       flushSync(() => setOpening(tab))
       markShown(frozen ? 'frozen' : 'kept')
+      const before = router.history.location.state.__TSR_key
       await afterPaint()
+      // A tap on the revealed screen in that frame navigated on its own; the tab's navigation would undo it.
+      if (router.history.location.state.__TSR_key !== before) {
+        if (kept) syncKeptTabs(router.state.location.pathname)
+        setOpening((current) => (current === tab ? null : current))
+        return
+      }
     }
     let watchdog: number | undefined
     if (frozen || kept) {

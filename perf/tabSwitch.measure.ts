@@ -33,10 +33,12 @@ type TapResult = {
 
 const rounds = Number(process.env.PERF_ROUNDS ?? 7)
 const variants = (process.env.PERF_VARIANTS ?? 'main,frozen,keep').split(',')
-const scenarios = (process.env.PERF_SCENARIOS ?? 'roots,sheet,roster,cover').split(',')
+const scenarios = (process.env.PERF_SCENARIOS ?? 'roots,sheet,roster,cover,links').split(',')
 const resultsDir = path.resolve(process.env.PERF_RESULTS ?? 'perf/results')
 const normalize = (href: string) => new URL(href, 'http://localhost').pathname.replace(/\/$/, '') || '/'
 
+// Links on the open screen: a kept tab hides its screen but leaves it in the document.
+const MAIN = '[data-native-app-content] main:not([data-kept-hidden] main)'
 const tabLink = (page: Page, tab: Tab) => page.locator('[data-native-app-tabs] a').filter({ hasText: tab })
 
 async function open(browser: Browser, baseURL: string, fixture: Fixture, variant: string, native: boolean) {
@@ -128,13 +130,31 @@ async function arm(page: Page, href: string, id: string) {
     let shownHow = 'render'
     let shownHeading: string | null = null
     performance.clearMarks()
-    const click: EventListener = (event) => {
-      if (!(event.target instanceof Element) || !event.target.closest('[data-native-app-tabs] a')) return
+    const start = () => {
+      if (clicked) return
       document.removeEventListener('click', click, true)
       clicked = true
       mark('click')
     }
+    const click: EventListener = (event) => {
+      if (!(event.target instanceof Element) || !event.target.closest('a')) return
+      start()
+    }
+    // Ahead of the app's own capture listeners, which may take the click over.
     document.addEventListener('click', click, true)
+    const down = () => {
+      document.removeEventListener('touchstart', down, true)
+      mark('down')
+    }
+    document.addEventListener('touchstart', down, true)
+    ;(w as unknown as { __labStart: () => void }).__labStart = start
+    for (const [event, phase] of [['onBeforeNavigate', 'navigate'], ['onLoad', 'load']] as const) {
+      const off = router.subscribe(event, ({ toLocation }) => {
+        if (!clicked || !isDestination(toLocation.pathname)) return
+        off()
+        mark(phase)
+      })
+    }
     const onShown = (how: string) => {
       if (shown) return
       shown = true
@@ -193,7 +213,7 @@ function traceTimes(trace: TraceEvent[], id: string) {
   const marks = Object.fromEntries(
     trace.filter((e) => e.name.startsWith(label) && e.cat?.includes('blink.user_timing')).map((e) => [e.name.slice(label.length), e]),
   )
-  const { click, paint, live, complete } = marks
+  const { click, paint, live, complete, down, navigate, load, commit } = marks
   if (!click || !paint || !live || !complete) throw new Error(`Incomplete marks for ${id}: ${Object.keys(marks).join(', ')}`)
   const main = trace.filter((e) => e.pid === click.pid && e.tid === click.tid && e.ph === 'X' && e.name === 'RunTask' && e.dur)
   const within = (from: number, to: number) => main.filter((e) => e.ts < to && e.ts + e.dur! > from)
@@ -201,8 +221,13 @@ function traceTimes(trace: TraceEvent[], id: string) {
   const cover = trace.filter((e) => e.name.startsWith('tab-lab:cover:false') && e.ts > click.ts)[0]
   return {
     paint: (paint.ts - click.ts) / 1_000,
+    fromDown: down && down.ts <= click.ts ? (paint.ts - down.ts) / 1_000 : null,
+    beforeRouter: navigate ? (navigate.ts - click.ts) / 1_000 : null,
+    router: navigate && load ? (load.ts - navigate.ts) / 1_000 : null,
+    commitAt: commit ? (commit.ts - click.ts) / 1_000 : null,
     live: (live.ts - click.ts) / 1_000,
     coverOff: cover ? (cover.ts - click.ts) / 1_000 : null,
+    busyToPaint: within(click.ts, paint.ts).reduce((sum, e) => sum + Math.min(e.ts + e.dur!, paint.ts) - Math.max(e.ts, click.ts), 0) / 1_000,
     busy: within(click.ts, complete.ts).reduce((sum, e) => sum + Math.min(e.ts + e.dur!, complete.ts) - Math.max(e.ts, click.ts), 0) / 1_000,
     longestAfterPaint: afterPaint.reduce((max, e) => Math.max(max, e.dur!), 0) / 1_000,
   }
@@ -233,6 +258,21 @@ async function stripTabKey(page: Page, section: string) {
 
 type Step = { label: string; case: string; tab: Tab; href: string }
 
+const HOLD_MS = Number(process.env.PERF_HOLD ?? 90)
+
+/** A finger tap held for HOLD_MS, as on a phone, so intent preloading on touchstart gets its real head start. */
+async function holdTap(page: Page, cdp: CDPSession, selector: string) {
+  const target = page.locator(selector).first()
+  await target.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(300)
+  const box = await target.boundingBox()
+  if (!box) throw new Error(`No box for ${selector}`)
+  const point = { x: box.x + Math.min(box.width / 2, 40), y: box.y + box.height / 2 }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+  await page.waitForTimeout(HOLD_MS)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
 async function runScenario(browser: Browser, baseURL: string, fixture: Fixture, variant: string, scenario: string, round: number) {
   const native = scenario === 'cover'
   const { context, page } = await open(browser, baseURL, fixture, variant, native)
@@ -262,12 +302,55 @@ async function runScenario(browser: Browser, baseURL: string, fixture: Fixture, 
       await settle(page)
     }
     const follow = async (href: string) => {
-      await page.locator(`[data-native-app-content] main a[href="${href}"]`).first().click()
+      await page.locator(`${MAIN} a[href="${href}"]`).first().click()
       await page.waitForURL((url) => normalize(url.pathname) === normalize(href))
       await settle(page)
     }
     let extra: Record<string, unknown> = {}
-    if (scenario === 'roots') {
+    const measureLink = async (label: string, kase: string, href: string) => {
+      const id = `${round}-${results.length}`
+      await arm(page, href, id)
+      await holdTap(page, cdp, `${MAIN} a[href="${href}"]`)
+      results.push({ ...(await page.evaluate(() => (window as unknown as LabWindow).__labTap)), step: { label, case: kase, tab: 'Home', href }, id })
+      await settle(page)
+    }
+    const measureBack = async (label: string, href: string) => {
+      const id = `${round}-${results.length}`
+      await arm(page, href, id)
+      await page.evaluate(() => {
+        ;(window as unknown as { __labStart: () => void }).__labStart()
+        history.back()
+      })
+      results.push({ ...(await page.evaluate(() => (window as unknown as LabWindow).__labTap)), step: { label, case: 'back', tab: 'Home', href }, id })
+      await settle(page)
+    }
+    if (scenario === 'links') {
+      await move('Factions', '/factions')
+      await measureLink('Faction list → faction', 'link-first', fixture.faction)
+      await measureBack('Back → faction list', '/factions')
+      await measureLink('Faction list → faction (again)', 'link-again', fixture.faction)
+      await measureLink('Faction → datasheet list', 'link-first', fixture.list)
+      await measureLink('Datasheet list → datasheet', 'link-first', fixture.datasheet)
+      await measureBack('Back → datasheet list', fixture.list)
+      await measureBack('Back → faction', fixture.faction)
+      await move('Rosters', '/rosters')
+      await measureLink('Roster list → saved roster', 'link-first', fixture.roster)
+      await measureBack('Back → roster list', '/rosters')
+      await measureLink('Roster list → saved roster (again)', 'link-again', fixture.roster)
+      await move('Battles', '/battles')
+      await measureLink('Battle list → battle', 'link-first', fixture.battle)
+      await measureBack('Back → battle list', '/battles')
+      extra = { linkArea: await page.evaluate(() => {
+        // How much of a list screen a scroll can start on a link: a navigation on touchstart would fire there.
+        let hits = 0
+        let total = 0
+        for (let y = 60; y < innerHeight - 70; y += 20) for (let x = 10; x < innerWidth; x += 20) {
+          total++
+          if (document.elementFromPoint(x, y)?.closest('main a, main button')) hits++
+        }
+        return hits / total
+      }) }
+    } else if (scenario === 'roots') {
       await measure({ label: 'Factions first', case: 'first', tab: 'Factions', href: '/factions' })
       await measure({ label: 'Rosters first', case: 'first', tab: 'Rosters', href: '/rosters' })
       await measure({ label: 'Battles first', case: 'first', tab: 'Battles', href: '/battles' })
@@ -299,7 +382,7 @@ async function runScenario(browser: Browser, baseURL: string, fixture: Fixture, 
       await settle(page, 1_500)
       extra = {
         backTo: await page.evaluate(() => location.pathname),
-        backRows: await page.locator(`[data-native-app-content] main a[href^="${fixture.list}/"]`).count(),
+        backRows: await page.locator(`${MAIN} a[href^="${fixture.list}/"]`).count(),
         covers: native ? await page.evaluate(() => (window as unknown as LabWindow).__labCovers) : undefined,
       }
     } else if (scenario === 'roster') {
@@ -363,6 +446,11 @@ async function checks(browser: Browser, baseURL: string, fixture: Fixture, varia
     }
     out.stale = sawNew
     await page.evaluate(() => (window as unknown as LabWindow).__labTap).catch(() => undefined)
+    await page.reload()
+    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
+    await page.waitForTimeout(1_500)
+    out.staleAfterReload = (await page.locator(MAIN).first().textContent())?.includes(renamed) ? 'new' : 'old'
+    await page.evaluate(() => (window as unknown as LabWindow).__labTap).catch(() => undefined)
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     await settle(page)
 
@@ -377,8 +465,12 @@ async function checks(browser: Browser, baseURL: string, fixture: Fixture, varia
     await tabLink(page, 'Factions').tap()
     const axCount = async () => {
       const { nodes } = await cdp.send('Accessibility.getFullAXTree')
-      const names = nodes.filter((node) => !node.ignored).map((node) => String(node.name?.value ?? ''))
-      return { aeldariLinks: names.filter((name) => /^Aeldari/.test(name)).length, rosterRows: names.filter((name) => /Lab roster 0/.test(name)).length }
+      const shown = nodes.filter((node) => !node.ignored)
+      const names = shown.map((node) => String(node.name?.value ?? ''))
+      return {
+        h1: shown.filter((node) => node.role?.value === 'heading' && node.properties?.some((p) => p.name === 'level' && p.value.value === 1)).map((node) => String(node.name?.value ?? '')),
+        rosterRows: names.filter((name) => /Lab roster 0/.test(name)).length,
+      }
     }
     out.axDuringSwap = await axCount()
     await page.evaluate(() => (window as unknown as LabWindow).__labTap)
@@ -391,9 +483,10 @@ async function checks(browser: Browser, baseURL: string, fixture: Fixture, varia
     await arm(page, '/factions', 'tap-swap')
     await tabLink(page, 'Factions').tap()
     await page.waitForTimeout(30)
-    const link = page.locator('[data-frozen-screen] [data-faction="Aeldari"] a, [data-native-app-content] [data-faction="Aeldari"] a').first()
-    const box = await link.boundingBox()
-    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    const link = page.locator(`[data-frozen-screen] [data-faction="Aeldari"] a, ${MAIN} [data-faction="Aeldari"] a`).first()
+    const box = await link.boundingBox().catch(() => null)
+    out.tapSwapTarget = box ? await link.evaluate((node) => (node.closest('[data-frozen-screen]') ? 'frozen' : 'live')) : 'none'
+    if (box) await page.touchscreen.tap(box.x + Math.min(box.width / 2, 40), box.y + box.height / 2)
     await page.waitForURL((url) => normalize(url.pathname) === normalize(fixture.faction), { timeout: 8_000 }).then(() => (out.tapDuringSwap = 'followed'), () => (out.tapDuringSwap = `stayed at ${page.url()}`))
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     await settle(page)
