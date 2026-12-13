@@ -1,0 +1,68 @@
+{
+  "baseline": {
+    "guardMatches": true,
+    "before": {
+      "skipped": false,
+      "focused": false,
+      "scroll": 0,
+      "exposedLink": true,
+      "matchingNodes": 3
+    },
+    "found": {
+      "matched": true,
+      "selection": true
+    },
+    "afterFind": {
+      "skipped": false,
+      "focused": false,
+      "scroll": 4480,
+      "exposedLink": true,
+      "matchingNodes": 3
+    },
+    "beforeFocus": {
+      "skipped": false,
+      "focused": false,
+      "scroll": 0
+    },
+    "afterFocus": {
+      "skipped": false,
+      "focused": true,
+      "scroll": 4480,
+      "exposedLink": true,
+      "matchingNodes": 3
+    }
+  },
+  "css": {
+    "guardMatches": true,
+    "before": {
+      "skipped": true,
+      "focused": false,
+      "scroll": 0,
+      "exposedLink": false,
+      "matchingNodes": 0
+    },
+    "found": {
+      "matched": true,
+      "selection": true
+    },
+    "afterFind": {
+      "skipped": false,
+      "focused": false,
+      "scroll": 4480,
+      "exposedLink": true,
+      "matchingNodes": 3
+    },
+    "beforeFocus": {
+      "skipped": false,
+      "focused": false,
+      "scroll": 0
+    },
+    "afterFocus": {
+      "skipped": false,
+      "focused": true,
+      "scroll": 4480,
+      "exposedLink": true,
+      "matchingNodes": 3
+    }
+  }
+}
