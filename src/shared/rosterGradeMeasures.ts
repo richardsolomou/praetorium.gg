@@ -653,7 +653,7 @@ export async function measureRosterUnits({
     // An Enhancement such as the Cursed Circlet moves its bearer's unit as its abilities do.
     // An ability's own VS Data record says what it adds and how it moves the unit; its words only where it is no record,
     // and for a fixed Advance, which no record types.
-    const readings = members.flatMap(({ sheet }) =>
+    const readings: (ReturnType<typeof gradeReadingsIn> & { chargeBonus?: number })[] = members.flatMap(({ sheet }) =>
       [...sheet.abilities, ...(sheet.enhancements ?? [])].map((ability) => {
         const worded = gradeReadingsIn(ability.description ?? '', loaded.index.textFacts)
         const recorded = abilityRecordFacts(loaded, ability, sheet.id)
@@ -662,6 +662,7 @@ export async function measureRosterUnits({
           unitGeneration: recorded.unitGeneration ?? [],
           movementTools: recorded.movementTools ?? [],
           ...(worded.fixedAdvance ? { fixedAdvance: worded.fixedAdvance } : {}),
+          ...(recorded.chargeBonus ? { chargeBonus: recorded.chargeBonus } : {}),
         }
       }),
     )
@@ -673,7 +674,12 @@ export async function measureRosterUnits({
         const picked = prepared.vsUnits[pickIndex]?.unit
         for (const ability of picked ? vsHeldAbilities(definitions, picked) : []) {
           const facts = vsRecordFactsOf(loaded, `ability:${ability}`)
-          if (facts) readings.push({ unitGeneration: facts.unitGeneration ?? [], movementTools: facts.movementTools ?? [] })
+          if (facts)
+            readings.push({
+              unitGeneration: facts.unitGeneration ?? [],
+              movementTools: facts.movementTools ?? [],
+              ...(facts.chargeBonus ? { chargeBonus: facts.chargeBonus } : {}),
+            })
         }
       }
     // An attached unit holds the keywords of all its members, as a combat rule's target reads them.
@@ -711,7 +717,9 @@ export async function measureRosterUnits({
       deepStrike: Boolean(formed?.formationOptions.includes('deep-strike')),
       infiltrators: Boolean(formed?.prebattleRules.includes('infiltrators')),
       scouts: Number.isFinite(scouts) ? scouts : 0,
-      chargeBonus: numberIn(abilities.flat(), /\+(\d+) to charge/i),
+      // The most any of its abilities always adds to its charge rolls, by VS Data's record of each, else by a core ability's
+      // name. The largest counts, not their sum, since an all-VS unit reads a held ability by its profile and its record.
+      chargeBonus: Math.max(numberIn(abilities.flat(), /\+(\d+) to charge/i), ...readings.map((reading) => reading.chargeBonus ?? 0)),
       removes,
       shooting,
       ...(without.length ? { without } : {}),
