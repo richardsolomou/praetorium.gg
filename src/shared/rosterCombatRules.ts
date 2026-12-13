@@ -52,7 +52,7 @@ import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords, vsUnitIdOf } from
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
 import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
-import { isVsOnlyEntry } from './vsDataPoints'
+import { isVsOnlyEntry, VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { rosterAttachmentErrors } from './pricing'
@@ -223,6 +223,9 @@ function vsFielding(
   // A VS pick VS Data prints lines for fights on them alone, as its sheet does (`combatSheetIn`); its tree, which holds only
   // the choices a catalogue entry mirrors, gives it no lines, weapons or carriers.
   const own = built && vsOnlyLines(loaded, catalogueId, entryId, built.unit.unit)
+  // Its lines are read by its unit's own entry (`vs:<unit>`), as its panel reads them, which a Legends or Crucible
+  // datasheet's catalogue picks keep to the printed datasheet under (`battleFromDatasheet`).
+  const linesEntry = own ? `${VS_ONLY_ENTRY}${built.unit.unit}` : entryId
   const printed = own ? new Map<string, Set<string>>() : vsPrintedBearerLines(loaded, catalogueId, entryId, pick.vs)
   const printedSheet = own ? null : datasheetIn(loaded, catalogueId, entryId)
   const weapons = (printedSheet?.profiles ?? []).filter(isWeaponProfile)
@@ -230,7 +233,7 @@ function vsFielding(
   const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogueCarriers)
   const fielded = loadoutSheet(sheet, weapons, firing)
   // The weapons VS Data prints stand in for the catalogue's, which a weapon VS Data has none for keeps.
-  const vs = vsDataFiring(loaded.vsProfiles, catalogueId, entryId, firing, fielded.profiles.filter(isWeaponProfile), Boolean(own))
+  const vs = vsDataFiring(loaded.vsProfiles, catalogueId, linesEntry, firing, fielded.profiles.filter(isWeaponProfile), Boolean(own))
   const armed = withEnhancementWeapons(
     loaded,
     pick,
@@ -250,7 +253,7 @@ function vsFielding(
   const lined = onVsLines(
     loaded.vsProfiles,
     catalogueId,
-    entryId,
+    linesEntry,
     { ...armed, sheet: withBearerLines(armed.sheet, printed) },
     vsCharacteristicGrants(loaded),
   )
@@ -902,7 +905,13 @@ function rosterCombatRules(
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     if (heldOutsideArmyFaction(ability)) continue
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
-    const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : undefined
+    // A core ability a VS sheet types prints no words (`vsOnlySheet`), so it reads by VS Data's shared record of it, as
+    // core.stealth gives the Benefit of Cover; a Feel No Pain, which has none, the target reads by its name.
+    const typedCore =
+      !ability.vsDataId && !ability.description && ability.kind === 'core' && ability.id.startsWith('core-ability:')
+        ? vsRecordFactsOf(loaded, `ability:core.${ability.id.slice('core-ability:'.length)}`)
+        : undefined
+    const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : typedCore
     if (!ability.description && !vsFacts) continue
     const grants = vsFacts ? (vsFacts.abilityGrants?.grants ?? []) : abilityGrantsIn(ability.description!, loaded.index.textFacts).grants
     add(

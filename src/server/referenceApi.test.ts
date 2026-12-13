@@ -53,7 +53,7 @@ vi.mock('./app', () => ({
     rulesFor: async () => null,
     factionsFor: async () => null,
     vsDataSummaries: async () => null,
-    textLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [], scanFilesNamedIn: async () => {} }),
+    textLocations: async () => ({ files: {} }),
   }),
 }))
 

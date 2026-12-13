@@ -3,13 +3,16 @@ import {
   dataUpdatesPreview,
   dispositionPreview,
   docPreview,
+  factionDatasheetsPreview,
   factionPreview,
+  isSitePath,
   matchupPreview,
   missionPackPreview,
   ruleDocumentPreview,
   rosterLibraryPreview,
   ruleSectionPreview,
   secondaryMissionPreview,
+  sitePagePreview,
   type LinkPreview,
 } from '../../../client/linkPreview'
 import { PRODUCT_DOCS } from '../../../contracts/productDocs'
@@ -59,10 +62,12 @@ async function missionsPage([packId, kind, ...ids]: string[]) {
   return matchupPreview({ pack: pack.name, you: you.name, opponent: opponent.name, yours: yours.name, theirs: theirs.name })
 }
 
-async function factionPage([catalogueId, ...rest]: string[]) {
-  if (!catalogueId || rest.length) return null
+async function factionPage([catalogueId, list, ...rest]: string[]) {
+  if (!catalogueId || rest.length || (list !== undefined && list !== 'datasheets')) return null
   const faction = await app().factionFor(catalogueId)
-  return faction ? factionPreview(faction.displayName, (await previewFactions())(faction)) : null
+  if (!faction) return null
+  const mark = (await previewFactions())(faction)
+  return list ? factionDatasheetsPreview(faction.displayName, mark) : factionPreview(faction.displayName, mark)
 }
 
 /**
@@ -73,6 +78,8 @@ async function factionPage([catalogueId, ...rest]: string[]) {
  */
 async function referencePagePreview(path: string): Promise<LinkPreview | null> {
   const [area, ...rest] = path.split('/').filter(Boolean)
+  const address = `/${[area, ...rest].join('/')}`
+  if (isSitePath(address)) return sitePagePreview(address)
   if (area === 'rules') return rulesPage(rest)
   if (area === 'missions') return missionsPage(rest)
   if (area === 'factions') return factionPage(rest)
