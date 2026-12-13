@@ -1,5 +1,19 @@
 # praetorium
 
+## 0.324.45 (2026-12-13)
+
+### Patch Changes
+
+- 2facab3: [app] On a phone, ruled lists, rows and tables inside dialogs, drawers and the roster editor's panes run to their edges, with each row's text kept on the padding.
+
+## 0.324.44 (2026-12-13)
+
+### Patch Changes
+
+- 222766a: [rosters] A roster's grade now counts what a unit's abilities always add to its charge rolls, such as Sigismund's Heir, in that unit's chance to charge.
+- 680d5f5: [rosters] New Exalted Champion, Sorcerous Champion, Plague Lord, Plague Sorcerer, Champion of Excess, Excruciator, Flawless Champion and Hyperscientist picks build from VS Data, as their Crucible of Champions datasheets now match.
+- 41b66b5: [reference] A Detachment's Enhancements and Upgrades show their VS Data summaries and link the rules those name, and a list's Strategic Reserves check reads each Enhancement from VS Data.
+
 ## 0.324.43 (2026-12-12)
 
 ### Patch Changes
@@ -2335,128 +2349,3 @@
 ### Patch Changes
 
 - 73e298e: [battles] Pointing at a battle choice's chip, as an Order or a Blessing of Khorne, shows that option's own summary where VS Data writes one.
-
-## 0.280.58 (2026-11-29)
-
-### Patch Changes
-
-- ddb67db: [rosters] Saving a reviewed change in the app no longer fails with "This roster changed after your review" on a list saved before its units moved onto VS Data.
-
-## 0.280.57 (2026-11-29)
-
-### Patch Changes
-
-- 8a4974e: [rosters] View mode and battles no longer count an Exarch's or Sergeant's own weapon as one of the squad's, as a Fire Dragons unit showed 5 Dragon Fusion Guns plus the Exarch's.
-- a6a0bdb: [battles] Choosing Mirrored World or Scrambled Communications now says what the twist does and that both players score the primary it gives them, since the battle doesn't apply it yet, and the battle repeats that beside the twist.
-
-## 0.280.56 (2026-11-29)
-
-### Patch Changes
-
-- ab66eeb: [simulator] A Brôkhyr Iron-master's Ironkin Assistant now attacks with its close combat weapon.
-- ab66eeb: [simulator] Saint Celestine's Geminae Superia now attack with their bolt pistols and power weapons.
-- ab66eeb: [simulator] A Dark Commune's Mindwitch now attacks with her close combat weapon.
-- ab66eeb: [simulator] An Exaction Squad's Cyber-mastiff now attacks with its mechanical bite.
-- ab66eeb: [simulator] The Twin Lance's MV15 Gun Drones now fire their twin pulse blasters.
-- ab66eeb: [simulator] A Vigilant Squad's Cyber-mastiff now attacks with its mechanical bite.
-- 4034e02: [rosters] The Cybernetica Datasmith, Raptors and Tankbustas are now built as the official app prints them, with their sizes, weapon counts and wargear.
-- 4034e02: [rosters] The Archaeopters, Wraithknights, Bullgryn Squad, Grey Knights Thunderhawk Gunship, Einhyr Champion, Kâhl and Tiger Shark are now built as the official app prints them.
-- ab66eeb: [rosters] Destroyers and Wulfen with Storm Shields no longer take their optional Plasmacyte or Death Totem by default.
-
-## 0.280.55 (2026-11-29)
-
-### Patch Changes
-
-- dfe53b6: [battles] An ability alert in a battle shows its rule's summary, as Keep Huntin'! now does, where it showed only the ability's name.
-- ed1efa2: [battles] Blessings of Khorne lists each blessing once, and you pick up to two of them, instead of a chip for every combination.
-
-## 0.280.54 (2026-11-29)
-
-### Patch Changes
-
-- 2ec79aa: [rosters] Units only the official app's data has, such as the Mega Dread and the X-101, can now be added to a list.
-
-## 0.280.53 (2026-11-29)
-
-### Patch Changes
-
-- 57a8d1c: [simulator] Fabius Bile now gets Experimental Augmentations in his Detachment, as his HERETIC ASTARTES keyword allows.
-
-## 0.280.52 (2026-11-29)
-
-### Patch Changes
-
-- 3477414: [rosters] Kroot Hunting Pack armies are no longer limited in points of non-Kroot units, which the Detachment doesn't print.
-- 80fd5ac: [rosters] Agents of the Imperium armies can include up to 1, 2 or 3 Requisitioned units by battle size, as the Assigned Agents card prints.
-
-## 0.280.51 (2026-11-29)
-
-### Patch Changes
-
-- 77ce560: [rosters] Importing a list for Space Marines, Adeptus Custodes and the other armies that also keep an earlier rules version now reads its units as the official app prints them.
-- 822c4ee: [rosters] Space Marines, Adeptus Custodes and the other armies that also keep an earlier rules version now build the units you add as the official app prints them.
-
-## 0.280.50 (2026-11-29)
-
-### Patch Changes
-
-- ea1f210: [rosters] Importing Praetorium's text export of a list on an earlier rules version now reads its units as the official app printed them in that version.
-- ea1f210: [rosters] Lists on an earlier rules version now build the units you add as the official app printed them in that version.
-
-## 0.280.49 (2026-11-29)
-
-### Patch Changes
-
-- 5c07c74: [reference] Brother Corbulo, Captain Tycho, Chaplain Cassius, Ferren Areios and Gabriel Seth list Inner Circle Companions and Deathwatch Veterans among the units they can lead again.
-- 5c07c74: [rosters] Ferren Areios, Chaplain Cassius and the Imperial Space Marine can join a Vanguard Veteran Squad with Jump Packs again.
-
-## 0.280.48 (2026-11-29)
-
-### Patch Changes
-
-- d14d3d4: [rosters] See a shorter import review that shows the export's points when they differ and groups repeated errors.
-- d14d3d4: [rosters] Import ListForge Simple Text with default loadouts and see how to bring in your selected loadouts in the review.
-- d14d3d4: [rosters] Paste New Recruit share links in the same box as roster exports, ListForge links and exchange codes.
-- d14d3d4: [rosters] See a loading message while the roster editor gets your army data.
-
-## 0.280.47 (2026-11-29)
-
-### Patch Changes
-
-- 27c603b: [rosters] Swapping a piece of wargear no longer leaves the piece it replaces on the datasheet, so a Wraithknight's heavy wraithcannon, an Einhyr Champion's teleport crest and a Bullgryn Bone 'ead's brute shield no longer keep the old invulnerable save.
-
-## 0.280.46 (2026-11-29)
-
-### Patch Changes
-
-- d9e45dc: [rosters] The Legends Captain on Bike no longer gets the Relic Shield, which its datasheet doesn't print.
-
-## 0.280.45 (2026-11-29)
-
-### Patch Changes
-
-- 152a872: [battles] An Iron-master or Memnyr Strategist with Fârstrydr Node in Hearthfyre Arsenal now gets Deep Strike in battle setup.
-- 152a872: [battles] A Shadowseer with Mistweave in Fateful Performance now gets Infiltrators in battle setup.
-- ce229d4: [rosters] A saved unit that swapped a piece of wargear, such as a Wraithknight's scattershield for a heavy wraithcannon, no longer also shows the wargear it gave up.
-
-## 0.280.44 (2026-11-29)
-
-### Patch Changes
-
-- d207d91: [battles] The Skull Altar now has Infiltrators, as its datasheet prints.
-- 26722bb: [rosters] Starfangs offer Scouts 7", as their datasheet gives them.
-- 5be842f: [rosters] The Contemptor-Achillus, Phantom Titan, Troupe, Ratlings, Sword Brethren, Atalan Jackals, Inquisitorial Chimera, Space Marine Lieutenant, Triarch Praetorians, Tidewall Shieldline and Watch Master are now built as the official app prints them, with its sizes, weapon counts and wargear.
-- 5be842f: [rosters] The Chaos Reaver, Warbringer Nemesis, Warhound and Warlord Titans are now built as the official app prints them, with its weapon counts and wargear.
-- 5be842f: [rosters] Every book's Defiler is now built as the official app prints it, with its weapon counts and wargear.
-- 5be842f: [rosters] The Victrix Honour Guard is now built as the official app prints it.
-
-## 0.280.43 (2026-11-29)
-
-### Patch Changes
-
-- 2353ea4: [simulator] A Cyber-mastiff in an Exaction or Vigilant Squad built from VS Data now attacks with its mechanical bite.
-- 2353ea4: [simulator] Saint Celestine's Geminae Superia, built from VS Data, now attack with their bolt pistols and power weapons.
-- 2353ea4: [simulator] Brôkhyr Iron-master's Ironkin Assistant, built from VS Data, now fights with its close combat weapon.
-- 2353ea4: [simulator] A Dark Commune's Mindwitch built from VS Data now fights with its close combat weapon.
-- 2353ea4: [simulator] The Twin Lance built from VS Data now shoots its MV15 gun drones' twin pulse blasters.
-- 2353ea4: [simulator] A unit built from VS Data now attacks with VS Data's own weapon profiles, keeping the weapon order, default modes and ability bonuses it had.

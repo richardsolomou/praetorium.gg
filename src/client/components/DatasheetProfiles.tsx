@@ -13,10 +13,12 @@ export function UnitProfile({ profile, invulnerable: showInvulnerable = true }: 
   const invulnerable = showInvulnerable ? invulnerableSaveOf(profile.values) : undefined
   const values = statlineValues(profile.values)
   return (
-    <section data-slot="unit-profile">
+    // A unit's statline is read in a pane or dialog that names its padding as `--gutter`, so on a phone its rules run to
+    // that pane's edges, its outer figures and the save's text kept on the padding.
+    <section data-slot="unit-profile" className="phone-bleed">
       <ProfileGrid values={values} />
       {invulnerable ? (
-        <div className="flex items-center justify-between border-b border-edge px-2 py-2">
+        <div className="flex items-center justify-between border-b border-edge bleed-px-2 py-2">
           <span className="text-xs font-semibold">Invulnerable save</span>
           <span className="readout text-base">
             <ProfileValue value={invulnerable} />
@@ -27,6 +29,9 @@ export function UnitProfile({ profile, invulnerable: showInvulnerable = true }: 
   )
 }
 
+const BLED_OUTER_CELLS =
+  'max-sm:first:pl-[max(--spacing(1),var(--phone-bleed,0px))] max-sm:last:pr-[max(--spacing(1),var(--phone-bleed,0px))]'
+
 export function ProfileGrid({ values, columns = 6 }: { values: readonly DisplayValue[]; columns?: 5 | 6 }) {
   return (
     <div
@@ -34,7 +39,8 @@ export function ProfileGrid({ values, columns = 6 }: { values: readonly DisplayV
       className={`grid ${columns === 5 ? 'grid-cols-5' : 'grid-cols-6'} divide-x divide-edge border-y border-edge`}
     >
       {values.map((value) => (
-        <div key={value.name} data-characteristic={value.name} className="min-w-0 px-1 py-2 text-center">
+        // Inside a `phone-bleed` the outer cells take the gutter as their outer padding, so the figures stay on it.
+        <div key={value.name} data-characteristic={value.name} className={`min-w-0 px-1 py-2 text-center ${BLED_OUTER_CELLS}`}>
           <p className="eyebrow">{value.name}</p>
           <p className="readout mt-0.5 text-base">
             <ProfileValue value={value} />
@@ -73,7 +79,8 @@ export function WeaponSummary({
           <span className="readout text-faint">{count}</span>
         </h2>
       )}
-      <div className="mt-2 border-t border-edge">
+      {/* On a phone its rules run to the pane's edges, each weapon's text kept on the pane's padding. */}
+      <div className="phone-bleed mt-2 border-t border-edge">
         <WeaponProfiles weapons={weapons} rules={rules} mark={mark} />
       </div>
     </section>
@@ -121,7 +128,7 @@ export function WeaponProfiles({
         key={first.id}
         aria-label={`${name} profiles`}
         {...marked(state)}
-        className={`${embedded ? 'mx-2 my-1.5' : 'border-b border-edge px-2 py-2.5'} scroll-mt-2.5 ${state?.fallen ? 'opacity-50' : ''}`}
+        className={`${embedded ? 'mx-2 my-1.5' : 'border-b border-edge bleed-px-2 py-2.5'} scroll-mt-2.5 ${state?.fallen ? 'opacity-50' : ''}`}
       >
         <h3 className="flex items-baseline justify-between gap-2 text-xs">
           {showName ? (
@@ -191,7 +198,7 @@ function WeaponProfile({
   return (
     <div
       {...marked(state)}
-      className={`${embedded ? 'py-1.5' : 'border-b border-edge py-2.5'} scroll-mt-2.5 px-2 ${state?.fallen ? 'opacity-50' : ''}`}
+      className={`${embedded ? 'px-2 py-1.5' : 'border-b border-edge bleed-px-2 py-2.5'} scroll-mt-2.5 ${state?.fallen ? 'opacity-50' : ''}`}
     >
       {showName ? (
         <h3

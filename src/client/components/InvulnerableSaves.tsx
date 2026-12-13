@@ -63,7 +63,8 @@ const LOOKS = {
     save: 'border-b border-edge bleed-px-0 py-2.5',
     value: 'figure text-2xl leading-none font-semibold',
   },
-  panel: { list: '', save: 'border-b border-edge px-2 py-2', value: 'readout text-base' },
+  // So do a pane's, to the edges of the pane or dialog that names its padding as `--gutter`.
+  panel: { list: 'phone-bleed', save: 'border-b border-edge bleed-px-2 py-2', value: 'readout text-base' },
 }
 
 /** Each save with the model it is for, the attacks it is against and its condition, read the same wherever it shows. */
@@ -86,7 +87,7 @@ export function InvulnerableSaves({ saves, look = 'datasheet' }: { saves: readon
   const classes = LOOKS[look]
   const table = saveTable(saves)
   const list = table ? (
-    <SaveTable table={table} bleed={look === 'datasheet'} />
+    <SaveTable table={table} />
   ) : (
     <div className={classes.list}>
       {saves.map((save) => (
@@ -160,10 +161,10 @@ function saveTable(saves: readonly ShownSave[]) {
 }
 
 /** Read like the statline table beside it, so its figures sit at the same size. */
-function SaveTable({ table, bleed }: { table: NonNullable<ReturnType<typeof saveTable>>; bleed: boolean }) {
+function SaveTable({ table }: { table: NonNullable<ReturnType<typeof saveTable>> }) {
   return (
-    // On a datasheet page the table runs to a phone's edges, its first and last columns' text on the gutter.
-    <div className={bleed ? 'phone-bleed' : undefined}>
+    // On a phone the table runs to the page's or pane's edges, its first and last columns' text on the gutter.
+    <div className="phone-bleed">
       <table className="w-full border-y border-edge text-left text-sm">
         <thead className="eyebrow border-b border-edge">
           <tr>

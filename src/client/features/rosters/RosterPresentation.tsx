@@ -273,7 +273,7 @@ export function PickerSkeleton() {
       <ShelfPlaceholder />
       <div className="pt-2">
         {[52, 66, 57, 43, 62, 54].map((width) => (
-          <div key={width} className="flex min-h-[3.1rem] items-center gap-1.5 border-b border-edge px-2.5 py-1.5">
+          <div key={width} className="phone-bleed flex min-h-[3.1rem] items-center gap-1.5 border-b border-edge bleed-px-2.5 py-1.5">
             <div className="min-w-12 flex-1" style={{ maxWidth: `${width}%` }}>
               <TextPlaceholder className="w-full text-sm leading-tight" />
             </div>

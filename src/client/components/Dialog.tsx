@@ -76,12 +76,16 @@ export function DialogHeader({ className, ...props }: ComponentProps<typeof Gene
   return <GeneratedDialogHeader className={cn('shrink-0 border-b border-edge py-4 pr-(--dialog-actions) pl-4', className)} {...props} />
 }
 
+/**
+ * The scrolling body between a dialog's header and footer. It names its padding as `--gutter`, so a `phone-bleed` list
+ * inside runs to the dialog's own edges, not the screen's, with its rows' text kept on the padding.
+ */
 export function DialogBody({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       data-slot="dialog-body"
       className={cn(
-        'grid min-h-0 min-w-0 flex-auto grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto overscroll-contain p-4 empty:hidden',
+        'grid min-h-0 min-w-0 flex-auto grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto overscroll-contain p-(--gutter) [--gutter:--spacing(4)] empty:hidden',
         className,
       )}
       {...props}

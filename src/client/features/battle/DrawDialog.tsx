@@ -29,7 +29,7 @@ type Props = {
 }
 
 /** A drawn or held card, one hairline row each. */
-const ROW = 'border-b border-edge py-2.5 first-of-type:border-t'
+const ROW = 'phone-bleed border-b border-edge bleed-px-0 py-2.5 first-of-type:border-t'
 
 export type DrawSelection = { selecting: boolean; selected: string[] }
 
@@ -185,13 +185,13 @@ export function DrawDialog({
                 <p className="eyebrow">
                   Select {countLabel(owed, 'mission')} · {selected.length}/{owed}
                 </p>
-                <ul className="divide-y divide-edge border-y border-edge">
+                <ul className="phone-bleed divide-y divide-edge border-y border-edge">
                   {side.remainingSecondaries.map((card) => {
                     const chosen = selected.includes(card.key)
                     return (
                       <li
                         key={card.key}
-                        className={`flex min-h-12 items-center justify-between gap-2 px-1 py-1.5 ${chosen ? 'bg-raised' : ''}`}
+                        className={`flex min-h-12 items-center justify-between gap-2 bleed-px-1 py-1.5 ${chosen ? 'bg-raised' : ''}`}
                       >
                         {cardName(card)}
                         <Button

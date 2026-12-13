@@ -327,8 +327,8 @@ export function Loadout({
         <Container
           className={
             embedded
-              ? 'min-w-0 p-2.5'
-              : 'min-h-0 min-w-0 max-w-full flex-1 overflow-hidden [&_[data-slot=scroll-area-viewport]]:touch-pan-y [&_[data-slot=scroll-area-viewport]]:!overflow-x-hidden [&_[data-slot=scroll-area-viewport]]:overscroll-x-none [&_[data-slot=scroll-area-viewport]]:p-2.5'
+              ? 'min-w-0 p-(--gutter) [--gutter:--spacing(2.5)]'
+              : 'min-h-0 min-w-0 max-w-full flex-1 overflow-hidden [&_[data-slot=scroll-area-viewport]]:touch-pan-y [&_[data-slot=scroll-area-viewport]]:!overflow-x-hidden [&_[data-slot=scroll-area-viewport]]:overscroll-x-none [&_[data-slot=scroll-area-viewport]]:p-(--gutter) [--gutter:--spacing(2.5)]'
           }
         >
           <div className="w-full min-w-0 space-y-4">
@@ -584,7 +584,7 @@ function MeleeByModel({
                   <span className="readout normal-case text-dim">{group.count}</span>
                 </p>
               ) : null}
-              <div className="border-t border-edge">
+              <div className="phone-bleed border-t border-edge">
                 {/* A kind of model says only the places its own weapons were taken for. */}
                 <WeaponSlotLabel.Provider value={group.slotOf}>
                   <WeaponProfiles weapons={group.weapons} rules={rules} mark={mark} />
