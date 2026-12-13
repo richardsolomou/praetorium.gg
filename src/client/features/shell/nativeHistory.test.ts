@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { historyBackStaysInTab, openedByTab, tabParents } from './nativeHistory'
+import { historyBackStaysInTab, openedByTab, recordHistoryEntry, stepsBackToTab, tabParents } from './nativeHistory'
 
 describe('native history back', () => {
   it('goes back to the screen that opened this one', () => {
@@ -38,5 +38,60 @@ describe('tab parents', () => {
 
   it('does not climb from More into Home', () => {
     expect(tabParents('/profile', '/more')).toEqual([])
+  })
+})
+
+describe('going back to a reopened tab', () => {
+  const sheet = '/factions/aeldari/datasheets/wraithknight'
+  const parents = tabParents(sheet, '/factions')
+  // Factions opened from Home, down to a datasheet, then Home again.
+  const visit = () => {
+    const pushes: [string, object?][] = [
+      ['/'],
+      ['/factions', { tabEntry: 1 }],
+      ['/factions/aeldari'],
+      ['/factions/aeldari/datasheets'],
+      [sheet],
+      ['/', { tabEntry: 5 }],
+    ]
+    pushes.forEach(([pathname, state], index) => push(index, pathname, state))
+  }
+  const push = (index: number, pathname: string, state: object = {}) =>
+    recordHistoryEntry(index > 0, { pathname, state: { ...state, __TSR_index: index, __TSR_key: `${pathname}@${index}` } })
+
+  it('goes back to the entry the tab was left on, above its parents', () => {
+    visit()
+    expect(stepsBackToTab(`${sheet}@4`, parents, 5)).toBe(-1)
+  })
+
+  it('pushes the parents again once a push has dropped the entry', () => {
+    visit()
+    push(3, '/factions/aeldari/detachments')
+    push(4, '/', { tabEntry: 4 })
+    expect(stepsBackToTab(`${sheet}@4`, parents, 4)).toBeNull()
+  })
+
+  it('pushes the parents again when the entry was reached another way', () => {
+    visit()
+    push(2, '/search')
+    push(3, sheet)
+    push(4, '/', { tabEntry: 4 })
+    expect(stepsBackToTab(`${sheet}@3`, parents, 4)).toBeNull()
+  })
+
+  it('pushes the parents again once the browser has let the entry go', () => {
+    visit()
+    for (let index = 6; index <= 54; index++) push(index, index % 2 ? '/battles' : '/', { tabEntry: index })
+    expect(stepsBackToTab(`${sheet}@4`, parents, 54)).toBeNull()
+  })
+
+  it('pushes the parents again when the tab root does not stop going back', () => {
+    visit()
+    push(1, '/factions')
+    push(2, '/factions/aeldari')
+    push(3, '/factions/aeldari/datasheets')
+    push(4, sheet)
+    push(5, '/', { tabEntry: 5 })
+    expect(stepsBackToTab(`${sheet}@4`, parents, 5)).toBeNull()
   })
 })
