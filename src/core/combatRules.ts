@@ -1406,9 +1406,11 @@ function withUnitSize<Member extends RuledMember>(member: Member, models: number
 }
 
 /** A unit whose members' attacks keep bearer-only effects and effects limited to some models to those models. */
-export function withMemberAttacks<Unit extends SizedMember & { companions?: readonly SizedMember[] }>(unit: Unit): Unit {
+export function withMemberAttacks<Unit extends SizedMember & { companions?: readonly SizedMember[]; unitModels?: number }>(
+  unit: Unit,
+): Unit {
   const bearing = withBearerEffects(unit)
-  const models = [bearing, ...(bearing.companions ?? [])].reduce((total, member) => total + member.models, 0)
+  const models = unit.unitModels ?? [bearing, ...(bearing.companions ?? [])].reduce((total, member) => total + member.models, 0)
   return {
     ...withModelAttacks(withUnitSize(bearing, models)),
     ...(bearing.companions ? { companions: bearing.companions.map((member) => withModelAttacks(withUnitSize(member, models))) } : {}),

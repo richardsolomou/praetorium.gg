@@ -1310,7 +1310,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       if (effect.modelKeywords || effect.excludedModelKeywords) return []
       const bearer = effect.bearerOnly ? { bearerOnly: true as const } : {}
       return [
-        ...(effect.unitStat ? [{ ...effect.unitStat, ...bearer }] : []),
+        // One scaled by the unit's size changes with the unit as it stands, so no datasheet prints it.
+        ...(effect.unitStat && !effect.unitStat.per ? [{ ...effect.unitStat, ...bearer }] : []),
         ...(effect.wounds !== undefined ? [{ kind: 'wounds' as const, add: effect.wounds, ...bearer }] : []),
       ]
     }),
