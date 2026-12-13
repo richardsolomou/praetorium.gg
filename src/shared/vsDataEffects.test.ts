@@ -314,6 +314,22 @@ it('reads a change scaled by the unit’s size for the simulator alone, and prin
   expect([facts.weaponChanges, facts.statChanges, facts.characteristics]).toEqual([undefined, undefined, undefined])
 })
 
+it.each([
+  ['a defender’s', { role: 'defender', attacks: ['melee'], characteristic: { name: 'damage', add: -1, per: { models: 5, in: ['unit'] } } }],
+  ['a set', { role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', set: 6, per: { models: 5, in: ['unit'] } } }],
+  [
+    'a dice',
+    {
+      role: 'attacker',
+      attacks: ['melee'],
+      characteristic: { name: 'attacks', add: { dice: 1, sides: 3, bonus: 0 }, per: { models: 5, in: ['unit'] } },
+    },
+  ],
+])('reads %s change scaled by the unit’s size as not calculated', (_, effect) => {
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [effect] }], default: 1 }))
+  expect(facts.combat!.leaves[0]!.compiled).toBeNull()
+})
+
 it('reads a combat block VS Data holds back as not calculated', () => {
   const unread = textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }).combat!
   expect(unread.leaves[unread.readings['nearby:0:1']![0] as number]).toEqual({
