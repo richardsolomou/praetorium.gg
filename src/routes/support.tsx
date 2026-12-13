@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Support } from '../client/features/legal/Support'
-import { pageHead } from '../client/linkPreview'
+import { sitePageHead } from '../client/linkPreview'
 import { searchText } from '../client/searchParams'
 
 export const Route = createFileRoute('/support')({
@@ -8,12 +8,7 @@ export const Route = createFileRoute('/support')({
   validateSearch: (search: Record<string, unknown>): { conversation?: string } => ({
     conversation: searchText(search.conversation),
   }),
-  head: ({ match }) =>
-    pageHead(match.context.origin, {
-      title: 'Support',
-      description: 'Get help with Praetorium, report a problem, or recover your account.',
-      path: '/support',
-    }),
+  head: ({ match }) => sitePageHead(match.context.origin, '/support'),
   component: SupportRoute,
 })
 
