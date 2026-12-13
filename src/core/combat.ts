@@ -183,6 +183,9 @@ export const DEFAULT_COMBAT_OPTIONS: CombatOptions = {
   lethal: true,
 }
 
+/** A printed Armour Penetration as combat reads it: a dash, which a few cards print for none, is 0. */
+export const printedArmourPenetration = (value: string) => (value.trim() === '-' ? '0' : value)
+
 export function diceExpression(value: string): DiceExpression | null {
   const text = value.replaceAll(/\s/g, '').toUpperCase()
   const match = /^(?:(\d*)D([36])(?:\+(\d+))?|(\d+))$/.exec(text)
