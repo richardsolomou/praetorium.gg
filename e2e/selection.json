@@ -155,6 +155,7 @@
       "roster-print.spec.ts",
       "roster-setup-review.spec.ts",
       "roster-simulator.spec.ts",
+      "saved-lists.spec.ts",
       "saved.spec.ts",
       "telemon-loadout.spec.ts",
       "unit-loadouts.spec.ts",
