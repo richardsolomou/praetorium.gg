@@ -134,8 +134,11 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
     if (selectedIndex !== -1) {
       setPreview(null)
       setSelected(selectedIndex)
-      // From here on the entry names the unit by this mount's key, which follows it while units are removed or moved.
-      if (paneHistory.mount !== mount) pushPaneHistory({ ...paneHistory, selectedKey: picks[selectedIndex]!.key })
+      // From here on the entry names the unit by this mount's key, which follows it while units are removed or moved, and
+      // by where the unit now sits, which the next mount reads; an entry reached by Forward can predate a deletion.
+      if (paneHistory.mount !== mount || paneHistory.position !== selectedIndex) {
+        pushPaneHistory({ ...paneHistory, selectedKey: picks[selectedIndex]!.key })
+      }
       return
     }
     paneHistoryRef.current = null
