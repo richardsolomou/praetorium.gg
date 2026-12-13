@@ -1266,6 +1266,16 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? [{ tool: ADVANCE_AND_CHARGE, recipients: entry.recipientKeywords }]
       : [],
   )
+  // A `movement` entry adding to the rule's own unit's charge rolls is the roster grades' charge bonus. As above, one that
+  // holds only under a condition or within a range of another unit is left out, and so is one reaching other units.
+  const chargeBonus = Math.max(
+    0,
+    ...(blockOf(blocks, 'movement') ?? []).flatMap((entry) =>
+      entry.kind === 'roll' && entry.roll === 'charge' && entry.to === 'unit' && !entry.conditional && entry.withinInches === undefined
+        ? [entry.modifier ?? 0]
+        : [],
+    ),
+  )
   const attachment = blockOf(blocks, 'attachment')
   const options = blockOf(blocks, 'options')
   const combat = blockOf(blocks, 'combat')
@@ -1385,6 +1395,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
     ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),
     ...(scopedMovementTools.length ? { scopedMovementTools } : {}),
+    ...(chargeBonus ? { chargeBonus } : {}),
     ...(attachment?.units
       ? {
           attachment: {
@@ -1440,6 +1451,8 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'fightBlocks',
   'armyFaction',
   'factionReplacement',
+  // Restates a `movement` entry, which never placed a rule in or out of a fight.
+  'chargeBonus',
 ])
 const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value === 'object' && 'unresolved' in (value as object)
 

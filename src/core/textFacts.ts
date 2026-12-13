@@ -152,6 +152,8 @@ export type TextFacts = {
    * unit's keywords must match, as a Detachment's rule scopes it to some of the army.
    */
   scopedMovementTools?: { tool: string; recipients: string[] }[]
+  /** The most VS Data's `movement` entries always add to the rule's own unit's charge rolls, as Sigismund's Heir's 1. */
+  chargeBonus?: number
   /** The distance the text always Advances its own unit, or its one model, in place of the roll. */
   fixedAdvance?: FixedAdvance
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */

@@ -819,6 +819,25 @@ it('reads Advance and charge from a movement entry only with the keywords it is 
   ).toEqual([undefined, undefined, undefined, undefined])
 })
 
+// Sigismund's Heir's shape: +1 to its own unit's charge rolls, which the roster grades count in its chance to charge.
+it('reads a charge bonus only from what a movement entry always adds to its own unit, leaving fights unchanged', () => {
+  const roll = { kind: 'roll', to: 'unit', roll: 'charge', modifier: 1 }
+  const own = textFactsOfVsData({ movement: [roll, { ...roll, modifier: 2, conditional: true }] })
+  // A rule whose one effect is a charge bonus stays listed as not calculated, as it was before the grades read it.
+  expect([own.chargeBonus, actsOutsideCombat(own)]).toEqual([1, false])
+  // Only under a condition, only within range of another unit, for other units, or a re-roll, it is no bonus the unit
+  // always has.
+  expect(
+    [
+      { ...roll, conditional: true },
+      { ...roll, withinInches: 6 },
+      { ...roll, to: 'friendly', recipientKeywords: ['AELDARI'] },
+      { kind: 'roll', to: 'unit', roll: 'charge', reroll: true },
+      { ...roll, roll: 'advance' },
+    ].map((entry) => textFactsOfVsData({ movement: [entry] }).chargeBonus),
+  ).toEqual([undefined, undefined, undefined, undefined, undefined])
+})
+
 // A record Praetorium cannot read all of may act in a fight, however much of it it can read.
 it('leaves no rule out with an effect it cannot read, nor one that only removes a keyword', () => {
   // A rule whose one effect it reads is movement outside a fight, which alone it would leave out.
