@@ -40,6 +40,17 @@ const lanes = {
     ],
     inputs: [catalogueData, comparisonRevisions],
   },
+  // The points lane's check that `src/shared/vsNativeUnits.json` is what the choice parity enrols. The run takes half an
+  // hour and imports most of the domain, so a pull request runs it only for the file, the parity script's own files and the
+  // snapshot pin; main runs it after every merge, which catches a code change that moves what it enrols.
+  choice: {
+    entries: () => [],
+    inputs: [
+      catalogueData,
+      /^src\/shared\/vsNativeUnits\.json$/,
+      /^scripts\/(?:vsDataChoiceParity\.ts|vsDataKeywordRulings\.json|lib\/choiceParity\.ts)$/,
+    ],
+  },
   e2e: {
     // Every application file is an entry, since only some are reached through imports, plus what the build and the test stack run.
     entries: () => [
