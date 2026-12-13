@@ -481,6 +481,14 @@ async function checks(browser: Browser, baseURL: string, fixture: Fixture, varia
     await tabLink(page, 'Home').tap()
     await settle(page)
     await arm(page, '/factions', 'tap-swap')
+    // Every address the router draws, to see what undoes the tapped link.
+    await page.evaluate(() => {
+      const w = window as unknown as LabWindow & { __labPaths: string[] }
+      w.__labPaths = []
+      w.__TSR_ROUTER__.subscribe('onRendered', ({ toLocation }) => w.__labPaths.push(`render ${toLocation.pathname}`))
+      window.addEventListener('popstate', () => w.__labPaths.push(`popstate ${location.pathname}`), true)
+      document.addEventListener('click', (event) => w.__labPaths.push(`click ${(event.target as Element).closest('a')?.getAttribute('href') ?? '-'}${event.defaultPrevented ? ' prevented' : ''}`), true)
+    })
     await tabLink(page, 'Factions').tap()
     await page.waitForTimeout(30)
     const link = page.locator(`[data-frozen-screen] [data-faction="Aeldari"] a, ${MAIN} [data-faction="Aeldari"] a`).first()
@@ -488,6 +496,7 @@ async function checks(browser: Browser, baseURL: string, fixture: Fixture, varia
     out.tapSwapTarget = box ? await link.evaluate((node) => (node.closest('[data-frozen-screen]') ? 'frozen' : 'live')) : 'none'
     if (box) await page.touchscreen.tap(box.x + Math.min(box.width / 2, 40), box.y + box.height / 2)
     await page.waitForURL((url) => normalize(url.pathname) === normalize(fixture.faction), { timeout: 8_000 }).then(() => (out.tapDuringSwap = 'followed'), () => (out.tapDuringSwap = `stayed at ${page.url()}`))
+    out.tapSwapPaths = await page.evaluate(() => (window as unknown as { __labPaths: string[] }).__labPaths)
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     await settle(page)
     out.factionsMemory = await page.evaluate(() => JSON.parse(sessionStorage.getItem('praetorium.native-tab:factions') ?? 'null')?.href)

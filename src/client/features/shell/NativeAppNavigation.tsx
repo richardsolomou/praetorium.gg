@@ -203,30 +203,43 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       }
       flushSync(() => setOpening(tab))
       markShown(frozen ? 'frozen' : 'kept')
-      const before = router.history.location.state.__TSR_key
-      await afterPaint()
-      // A tap on the revealed screen in that frame navigated on its own; the tab's navigation would undo it.
-      if (router.history.location.state.__TSR_key !== before) {
-        if (kept) syncKeptTabs(router.state.location.pathname)
-        setOpening((current) => (current === tab ? null : current))
-        return
-      }
     }
     let watchdog: number | undefined
+    // A kept screen is live, so a link tapped on it before the tab's own navigation lands (a history.go that settles
+    // later) would be undone by it. Hold that tap and follow it once the tab has arrived. The frozen copy holds taps
+    // itself and replays them when it is released.
+    let heldLink: string | undefined
+    const holdLink = (event: MouseEvent) => {
+      const link = (event.target as Element | null)?.closest?.('[data-native-app-content] a[href]')
+      if (!link || link.getAttribute('target')) return
+      event.preventDefault()
+      event.stopPropagation()
+      heldLink = link.getAttribute('href') ?? undefined
+    }
+    if (kept) document.addEventListener('click', holdLink, true)
+    const arrived = () => {
+      document.removeEventListener('click', holdLink, true)
+      if (heldLink) void router.navigate({ href: heldLink })
+      heldLink = undefined
+    }
     if (frozen || kept) {
       const target = destination.split(/[?#]/, 1)[0]!.replace(/\/$/, '') || '/'
       const stop = router.subscribe('onRendered', ({ toLocation }) => {
         if ((toLocation.pathname.replace(/\/$/, '') || '/') !== target) return
         stop()
         window.clearTimeout(watchdog)
+        arrived()
         // Two paints: the live screen's first frame, then any rows it staged after it.
         if (frozen) void afterPaint().then(afterPaint).then(() => releaseScreen('rendered'))
       })
       watchdog = window.setTimeout(() => {
         stop()
+        arrived()
         if (frozen) releaseScreen('watchdog')
         if (kept) syncKeptTabs(router.state.location.pathname)
       }, 2_500)
+      // Let the revealed screen paint before the router starts on the tab's navigation.
+      await afterPaint()
     }
     // Going back to the entry the tab was left on keeps its parents and their swipe previews without drawing them again.
     const steps = memory && stepsBackToTab(memory.key, parents, router.history.location.state.__TSR_index)

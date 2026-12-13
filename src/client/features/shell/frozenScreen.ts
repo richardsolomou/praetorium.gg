@@ -1,3 +1,5 @@
+import { withoutRecoveryKeys } from '../../routeErrors'
+
 // PROTOTYPE (tmp/tab-switch-10x): a frozen copy of a tab's last screen, shown the moment the tab is tapped again and
 // replaced by the live screen once that has drawn. Not production code.
 //
