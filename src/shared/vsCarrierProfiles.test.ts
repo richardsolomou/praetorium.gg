@@ -34,6 +34,15 @@ it('keeps a model fighting with the weapon the datasheet prints first where the 
   expect(weapons.map((weapon) => weapon.name)).toEqual(['First', 'Second'])
 })
 
+it('puts a weapon the catalogue carrier does not hold where the datasheet prints it among those it holds', () => {
+  // The catalogue's default tree arms the claws, cannon and flamer; the pick swapped its missile launcher for a lascannon.
+  const held = (...names: string[]) => names.map((name) => ({ name, count: 1, profileIds: [name.toLowerCase()] }))
+  const catalogue = [{ name: 'Model', models: 1, weapons: held('Claws', 'Cannon', 'Flamer') }]
+  const printed = ['Claws', 'Lascannon', 'Cannon', 'Flamer'].map((name) => profile(name.toLowerCase(), name))
+  const weapons = vsCarriersFiring(carrying('Flamer', 'Lascannon', 'Cannon', 'Claws'), printed, catalogue)[0]!.weapons
+  expect(weapons.map((weapon) => weapon.name)).toEqual(['Claws', 'Lascannon', 'Cannon', 'Flamer'])
+})
+
 it('fires the copy of a weapon the catalogue gives its own model', () => {
   const catalogue = [{ name: 'Model', models: 1, weapons: [{ name: 'Blade', count: 1, profileIds: ['superior'] }] }]
   expect(fires(carrying('Blade'), [profile('trooper', 'Blade'), profile('superior', 'Blade')], catalogue)).toEqual([['superior']])

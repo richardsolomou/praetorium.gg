@@ -51,32 +51,43 @@ export function vsCarriersFiring(
             undefined,
           )
     // A model fights with its first weapon unless the player picks another, so its weapons keep the order the catalogue's
-    // carrier of that model holds them in, then the datasheet's.
+    // carrier of that model holds them in. One that carrier doesn't hold, as a choice in place of a default its datasheet's
+    // default tree arms, goes before the first it holds that the datasheet prints later, so it stands where the datasheet
+    // prints it; else after them all, in the datasheet's order.
     const own = ownCarriers.flatMap((candidate) => candidate.fired)
     // The stand-in is only a guess at the model, so it orders the weapons by name and gives them none of its profiles: two
     // models it is the best guess for may hold different copies of a weapon.
     const order = standIn ? standIn.fired : own
-    const at = (weapon: CombatCarrier['weapons'][number]) => {
+    const weapons = carrier.weapons.map((weapon) => {
+      if (weapon.profileIds) return weapon
       const key = vsWeaponKey(weapon.name)
-      const held = standIn
+      const named = [...new Set(profiles.filter((profile) => spelled(profile.name) === key).map((profile) => profile.id))]
+      const profileIds =
+        own.find((entry) => entry.key === key)?.ids ?? (named.length ? named : fired.find((entry) => entry.key === key)?.ids)
+      return profileIds ? { ...weapon, profileIds } : weapon
+    })
+    const heldAt = (weapon: CombatCarrier['weapons'][number]) => {
+      const key = vsWeaponKey(weapon.name)
+      return standIn
         ? order.findIndex((entry) => entry.key === key)
         : own.findIndex((entry) => entry.ids.some((id) => weapon.profileIds?.includes(id)))
-      const printed = profiles.findIndex((profile) => weapon.profileIds?.includes(profile.id))
-      return held >= 0 ? held : order.length + (printed < 0 ? profiles.length : printed)
     }
-    return {
-      ...carrier,
-      weapons: carrier.weapons
-        .map((weapon) => {
-          if (weapon.profileIds) return weapon
-          const key = vsWeaponKey(weapon.name)
-          const named = [...new Set(profiles.filter((profile) => spelled(profile.name) === key).map((profile) => profile.id))]
-          const profileIds =
-            own.find((entry) => entry.key === key)?.ids ?? (named.length ? named : fired.find((entry) => entry.key === key)?.ids)
-          return profileIds ? { ...weapon, profileIds } : weapon
-        })
-        .toSorted((left, right) => at(left) - at(right)),
+    // The datasheet's own copy of a profile, which `profiles` lists last where a reader puts its tree's before it.
+    const printedAt = (weapon: CombatCarrier['weapons'][number]) =>
+      profiles.findLastIndex((profile) => weapon.profileIds?.includes(profile.id))
+    const held = weapons.flatMap((weapon) => {
+      const at = heldAt(weapon)
+      return at >= 0 ? [{ at, printed: printedAt(weapon) }] : []
+    })
+    // Between the held weapon before it and that one, in the datasheet's order among others placed there too.
+    const at = (weapon: CombatCarrier['weapons'][number]) => {
+      const kept = heldAt(weapon)
+      if (kept >= 0) return kept
+      const printed = printedAt(weapon)
+      const before = printed < 0 ? undefined : held.filter((other) => other.printed > printed).toSorted((a, b) => a.at - b.at)[0]
+      return before ? before.at - 1 + (printed + 1) / (profiles.length + 2) : order.length + (printed < 0 ? profiles.length : printed)
     }
+    return { ...carrier, weapons: weapons.toSorted((left, right) => at(left) - at(right)) }
   })
 }
 
