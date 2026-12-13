@@ -324,9 +324,14 @@ export function releaseWhenRendered(router: AnyRouter, href: string, state: Show
 export function freezeOnHistory(history: RouterHistory, router: AnyRouter) {
   // What is on screen: pushes can run ahead of drawing, such as the parents a tab pushes in one tap.
   const drawn = () => router.state.resolvedLocation?.href ?? router.state.location.href
-  history.subscribe(({ action }) => {
-    // Under a copy, the page may be a parent drawn in passing.
-    if (action.type === 'PUSH' && frozenScreensOn() && !frozenScreenShown()) freezeScreen(drawn())
+  // Listens only once the router has drawn: the router loads a redirect itself only while its history has no listeners,
+  // and the saved app waits on that load before it draws anything.
+  const stop = router.subscribe('onRendered', () => {
+    stop()
+    history.subscribe(({ action }) => {
+      // Under a copy, the page may be a parent drawn in passing.
+      if (action.type === 'PUSH' && frozenScreensOn() && !frozenScreenShown()) freezeScreen(drawn())
+    })
   })
   const notify = history.notify
   // The copy put up for the latest move through history, and a count of moves, so a newer move supersedes a held one.
