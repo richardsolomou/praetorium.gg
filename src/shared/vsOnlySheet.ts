@@ -6,7 +6,7 @@ import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
 import { profileBaseSize } from '../core/datasheetStructure'
-import { normalizedName } from '../core/name'
+import { unitNameKey } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { loadoutSheet } from '../core/combatLoadouts'
 import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
@@ -57,8 +57,8 @@ const isPlainCore = (rule: string): rule is (typeof PLAIN_CORE)[number] => (PLAI
 
 /** The unit only VS Data defines that a book offers under a name, as an attachment record names its hosts. */
 export function vsOnlyEntryNamed(loaded: LoadedCatalogue, catalogueId: string, name: string) {
-  const wanted = normalizedName(name)
-  return vsOnlyUnitsIn(loaded, catalogueId).find(({ unit }) => normalizedName(vsUnitName(unit)) === wanted)?.entryId
+  const wanted = unitNameKey(name)
+  return vsOnlyUnitsIn(loaded, catalogueId).find(({ unit }) => unitNameKey(vsUnitName(unit)) === wanted)?.entryId
 }
 
 /** Whether a record lets its unit join hosts by no name, by their keywords or who leads them, as an X-101 joins any unit a Tech-Priest leads. */
@@ -77,11 +77,11 @@ const roleOf = (record: VsAttachment) => record.kind ?? (record.joins ? 'support
  * whose records let them join hosts they don't name. The list's own check still judges each.
  */
 export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name: string, unnamed = false): DatasheetRelationship[] {
-  const wanted = normalizedName(name)
+  const wanted = unitNameKey(name)
   const records = attachmentIndexFor(loaded, catalogueId).attachments ?? {}
   return vsOnlyUnitsIn(loaded, catalogueId).flatMap(({ entryId, unit }) => {
     const record = records[entryId]
-    if (!record || !(record.named.some((host) => normalizedName(host) === wanted) || (unnamed && joinsUnnamed(record)))) return []
+    if (!record || !(record.named.some((host) => unitNameKey(host) === wanted) || (unnamed && joinsUnnamed(record)))) return []
     return [{ kind: roleOf(record), name: vsUnitName(unit), entryId, route: null }]
   })
 }
@@ -89,7 +89,7 @@ export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name
 /**
  * The hosts a unit's attachment record names, each the catalogue's datasheet of that name or a unit only VS Data defines,
  * in each role the record gives it: the role its entries for some armies give, as a Master of Executions supports Chosen
- * outside Pactbound Zealots, else the record's. A host it joins by keywords alone is named by them, as an Inquisitor
+ * outside Pactbound Zealots, else the record's. Hosts it joins by keywords are named by them too, as an Inquisitor
  * leads BATTLELINE IMPERIUM INFANTRY units.
  */
 function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetRelationship[] {
@@ -105,14 +105,15 @@ function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
     return roles.size ? [...roles] : [roleOf(record)]
   }
   const titled = (keyword: string) => keyword[0]!.toUpperCase() + keyword.slice(1).toLowerCase()
+  // VS Data names the units holding the keywords too, which print among the named hosts.
   const byKeywords = conditional.flatMap((entry) =>
-    entry.keywords?.length && !entry.targets?.length && !entry.excludedKeywords?.length && !entry.shared
+    entry.keywords?.length && !entry.excludedKeywords?.length && !entry.shared
       ? [host(`${entry.keywords.map(titled).join(' ')} units`, entry.kind)]
       : [],
   )
   return uniqueBy(
     [...record.named.flatMap((target) => rolesOf(target).map((kind) => host(target, kind))), ...byKeywords],
-    (related) => `${related.kind}:${normalizedName(related.name)}`,
+    (related) => `${related.kind}:${unitNameKey(related.name)}`,
   )
 }
 
