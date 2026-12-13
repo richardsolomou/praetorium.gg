@@ -12,6 +12,15 @@ import { meQuery } from '../../queries'
 import { restoreNativeTabScroll } from './nativeTabScroll'
 import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
 import { compactChrome } from './useCompactChrome'
+import {
+  forgetFrozenScreens,
+  freezeScreen,
+  frozenScreenShown,
+  frozenScreensOn,
+  releaseFrozenScreen,
+  releaseWhenRendered,
+  showFrozenScreen,
+} from './frozenScreen'
 import { withoutRecoveryKeys } from '../../routeErrors'
 import { useUnreadNotices } from '../notifications/Notifications'
 
@@ -152,8 +161,13 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     return restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
   }, [active, href, moreActive, navigation.back, notFound, path, state])
 
+  // Another account sees other screens.
+  useEffect(forgetFrozenScreens, [me?.id])
+
   const rememberCurrentTab = () => {
-    if (!notFound) rememberTab(href, { scrollY: window.scrollY, regions: regionScroll(), state })
+    if (notFound) return
+    rememberTab(href, { scrollY: window.scrollY, regions: regionScroll(), state })
+    if (frozenScreensOn() && !frozenScreenShown()) freezeScreen(href)
   }
 
   const openTab = async (event: { preventDefault(): void }, root: string, target: string, memory: ReturnType<typeof recallTab>) => {
@@ -162,6 +176,13 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
     const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
+    // A screen seen before shows its copy in this frame, and the router starts on the real one after the copy has painted.
+    const frozen = Boolean(memory) && frozenScreensOn() && showFrozenScreen(destination)
+    if (frozen) {
+      flushSync(() => setOpening(tab))
+      releaseWhenRendered(router, destination)
+      await afterPaint()
+    }
     // Going back to the entry the tab was left on keeps its parents and their swipe previews without drawing them again.
     const steps = memory && stepsBackToTab(memory.key, parents, router.history.location.state.__TSR_index)
     if (steps) {
@@ -193,6 +214,11 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     // Under the cover, drawing each parent lets iOS snapshot it for the back swipe's preview, and timers chained
     // from the tap keep its user activation, without which WebKit skips the parents going back.
     else {
+      // The cover has just captured the copy, and the parents must draw unobstructed for their swipe previews.
+      if (frozen) {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        releaseFrozenScreen()
+      }
       for (const parent of parents)
         void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
       await new Promise<void>((resolve) => {
@@ -218,7 +244,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       })
     }
     // Parents opened without a cover are already on their way, and drawing one now would flash it past.
-    if (!parents.length) {
+    if (!parents.length && !frozen) {
       flushSync(() => setOpening(tab))
       await afterPaint()
     }

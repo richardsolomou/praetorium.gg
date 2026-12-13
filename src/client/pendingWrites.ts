@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { createMiddleware } from '@tanstack/react-start'
+import { forgetFrozenScreens } from './features/shell/frozenScreen'
 
 let held = 0
 
@@ -9,11 +10,17 @@ export function holdingReload<T>(write: Promise<T>): Promise<T> {
   return write.finally(() => held--)
 }
 
+/** Holds reloads like `holdingReload` for a save, and drops the frozen copies of screens it may change. */
+export function holdingSave<T>(write: Promise<T>): Promise<T> {
+  forgetFrozenScreens()
+  return holdingReload(write).finally(forgetFrozenScreens)
+}
+
 const battleCommands = new Map<string, Promise<unknown>>()
 
 /** Holds reloads like `holdingReload`, and lets `battleCommandsSettled` wait for this battle's commands to finish. */
 export function sendingBattleCommands<T>(token: string, write: Promise<T>): Promise<T> {
-  const holding = holdingReload(write)
+  const holding = holdingSave(write)
   const settled = holding.then(
     () => {},
     () => {},
@@ -37,5 +44,5 @@ export const writesPending = (client: QueryClient) => held > 0 || client.isMutat
 
 /** Server function writes post, so a stale page waits for them before it reloads. */
 export const pendingWriteMiddleware = createMiddleware({ type: 'function' }).client(({ method, next }) =>
-  method === 'POST' ? holdingReload(next()) : next(),
+  method === 'POST' ? holdingSave(next()) : next(),
 )
