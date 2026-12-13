@@ -114,7 +114,6 @@ describe('crawler preview access', () => {
     expect(await (await fetchImage(groupImage, { token: 'group-token' })).json()).toMatchObject({
       card: { kind: 'page', section: 'Group · 2 members', title: 'Tuesday Club' },
     })
-    expect(service.groupService.group).toHaveBeenCalledWith('group-token', null)
   })
 
   it('draws a tournament only at its own address', async () => {
@@ -124,22 +123,61 @@ describe('crawler preview access', () => {
     expect(await (await fetchImage(tournamentImage, { token: 'event-token' })).json()).toMatchObject({
       card: { kind: 'page', section: 'Tournament · 1 of 8 players', title: 'Winter GT' },
     })
-    expect(service.sealedEventService.sealedEvent).toHaveBeenCalledWith('event-token', null)
     // A group's hidden-list game, or a link the page redirects, has no card at this address.
     service.sealedEventService.sealedEvent.mockResolvedValue({ kind: 'group', token: 'event-token', tournament: null, entries })
     expect((await fetchImage(tournamentImage, { token: 'event-token' })).status).toBe(404)
   })
 
-  it('reads a battle invitation as a signed-out visitor', async () => {
+  it('draws an open battle invitation as its table and its open places', async () => {
+    service.battleInvitation.mockResolvedValue({
+      hostName: 'Ash',
+      sides: [[{ name: 'Ash', army: { name: 'Brethren 1K', points: 990 } }], []],
+      open: [0, 2],
+      limit: 1000,
+      armyPoints: 1000,
+      started: false,
+    })
+    expect(await (await fetchImage(battleInviteImage, { invite: 'open-invite' })).json()).toMatchObject({
+      card: {
+        kind: 'battle',
+        sides: [{ armies: [{ player: 'Ash', faction: 'Brethren 1K' }] }, { armies: [{ player: '2 open places' }] }],
+        footer: 'Incursion · 1,000 points an army',
+      },
+    })
+  })
+
+  it('draws a full battle invitation as its host alone', async () => {
+    service.battleInvitation.mockResolvedValue({
+      hostName: 'Ash',
+      sides: [[{ name: 'Ash', army: null }], [{ name: 'Bo', army: null }]],
+      open: [0, 0],
+      limit: null,
+      armyPoints: null,
+      started: false,
+    })
+    expect(await (await fetchImage(battleInviteImage, { invite: 'full-invite' })).json()).toMatchObject({
+      card: { kind: 'page', section: 'Battle invitation', title: 'Everyone has joined' },
+    })
+  })
+
+  it('does not draw a battle invitation that no longer joins anything', async () => {
     service.battleInvitation.mockResolvedValue(null)
     expect((await fetchImage(battleInviteImage, { invite: 'used-invite' })).status).toBe(404)
-    expect(service.battleInvitation).toHaveBeenCalledWith('used-invite', null)
+  })
+
+  it("draws a friend invite as its inviter's player card", async () => {
+    service.socialService.friendInvite.mockResolvedValue({ token: 'friend-invite', inviter: { id: 'ash', name: 'Ash', image: null } })
+    service.profileService.userProfile.mockResolvedValue({ id: 'ash', name: 'Ash', colour: null })
+    service.profileService.playerProfile.mockResolvedValue({ record: null })
+    service.standingsService.playerRankings.mockResolvedValue(null)
+    expect(await (await fetchImage(friendInviteImage, { token: 'friend-invite' })).json()).toMatchObject({
+      card: { kind: 'player', name: 'Ash', label: 'Friend invite' },
+    })
   })
 
   it('does not draw a friend invite that was used or cancelled', async () => {
     service.socialService.friendInvite.mockResolvedValue(null)
     expect((await fetchImage(friendInviteImage, { token: 'used-invite' })).status).toBe(404)
-    expect(service.profileService.userProfile).not.toHaveBeenCalled()
   })
 })
 

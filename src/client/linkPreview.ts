@@ -4,7 +4,7 @@ import type { Datasheet } from '../contracts/catalogue'
 import type { RosterVisibility } from '../core/savedRoster'
 import type { ServiceRecord } from '../core/serviceRecord'
 import { playerColour, sideColour } from '../core/playerColours'
-import { clipped, placingLabel } from '../core/text'
+import { clipped, countLabel, placingLabel } from '../core/text'
 import { battleSizeTitle } from '../core/battleFormat'
 import { STATUS_DESCRIPTION } from '../contracts/serviceStatus'
 import { datasheetDescription, datasheetPoints } from './datasheetSummary'
@@ -258,7 +258,7 @@ export function playerPreview(
   player: { id: string; name: string; colour?: string | null },
   record: ServiceRecord | null | undefined,
   rankings: Rankings | null | undefined,
-): LinkPreview {
+): LinkPreview & { card: Extract<PreviewCard, { kind: 'player' }> } {
   const title = clip(player.name)
   const summary = record?.battles ? recordSummary(record) : null
   const rank = rankings?.overall ? `Place ${rankings.overall.place} of ${rankings.overall.of} on the leaderboard` : null
@@ -516,8 +516,6 @@ export const factionDatasheetsPreview = (faction: string, mark: PreviewFaction |
 /** A description its owner typed, cut where the card's two lines would end rather than at a name's length. */
 const typedDescription = (text: string, fallback: string) => clipped(text.trim(), 2 * TEXT_LIMIT) || fallback
 
-const count = (amount: number, one: string, many = `${one}s`) => `${amount.toLocaleString('en')} ${amount === 1 ? one : many}`
-
 /**
  * A group as its name, members and own description. A group's address is its invite link, so its page shows
  * these to anyone holding it, private or not; the card says no more than that.
@@ -525,7 +523,7 @@ const count = (amount: number, one: string, many = `${one}s`) => `${amount.toLoc
 export function groupPreview(group: { name: string; description: string; members: readonly { status: string }[] }): LinkPreview {
   const members = group.members.filter((member) => member.status === 'accepted').length
   const description = typedDescription(group.description, 'A Warhammer 40,000 group on Praetorium.')
-  return referencePage(`Group · ${count(members, 'member')}`, group.name, clip(group.name), description)
+  return referencePage(`Group · ${countLabel(members, 'member')}`, group.name, clip(group.name), description)
 }
 
 /** A tournament as its name, accepted players and own description, as its page shows a signed-out reader. */
@@ -534,7 +532,7 @@ export function tournamentPreview(
   entries: readonly { status: string }[],
 ): LinkPreview {
   const players = entries.filter((entry) => entry.status === 'accepted').length
-  const filled = tournament.playerLimit ? `${players} of ${count(tournament.playerLimit, 'player')}` : count(players, 'player')
+  const filled = tournament.playerLimit ? `${players} of ${countLabel(tournament.playerLimit, 'player')}` : countLabel(players, 'player')
   const description = typedDescription(tournament.description, 'A Warhammer 40,000 tournament on Praetorium.')
   return referencePage(`Tournament · ${filled}`, tournament.name, clip(tournament.name), description)
 }
@@ -598,5 +596,5 @@ export const friendInviteText = (inviter: string) => ({
 /** A friend invite as the card of the player who sent it, labelled as the invitation it is. */
 export function friendInvitePreview(...[player, record, rankings]: Parameters<typeof playerPreview>): LinkPreview {
   const { card } = playerPreview(player, record, rankings)
-  return { ...friendInviteText(player.name), card: card.kind === 'player' ? { ...card, label: 'Friend invite' } : card }
+  return { ...friendInviteText(player.name), card: { ...card, label: 'Friend invite' } }
 }
