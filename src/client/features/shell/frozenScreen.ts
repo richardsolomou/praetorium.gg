@@ -148,6 +148,10 @@ export function forgetFrozenScreens() {
   screens.clear()
 }
 
+export function frozenScreenKept(href: string) {
+  return screens.has(href)
+}
+
 export function frozenScreenShown() {
   return Boolean(shown)
 }

@@ -15,6 +15,7 @@ import { compactChrome } from './useCompactChrome'
 import {
   forgetFrozenScreens,
   freezeScreen,
+  frozenScreenKept,
   frozenScreenPanned,
   frozenScreenShown,
   frozenScreensOn,
@@ -294,7 +295,20 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       if (url.origin !== window.location.origin) return
       const destination = tabLocation(url.pathname)?.section
       // A screen in no tab, such as search, goes back to whatever opened it.
-      if (!destination || !active || tabOf(destination) === tabOf(active)) return
+      if (!destination || !active || tabOf(destination) === tabOf(active)) {
+        const target = url.pathname + url.search + url.hash
+        const current = router.state.location.href
+        // Without a copy to show, the router's push saves the screen being left.
+        if (!frozenScreensOn() || frozenScreenShown() || target === current || !frozenScreenKept(target)) return
+        freezeScreen(current)
+        // A link opens its page at the top, so only a copy left at the top can stand in for it.
+        if (!showFrozenScreen(target, { atTop: true })) return
+        event.preventDefault()
+        releaseWhenRendered(router, target)
+        // The copy has already taken the page's place, so a fade would only show it twice.
+        void afterPaint().then(() => router.navigate({ href: target, viewTransition: false }))
+        return
+      }
       rememberCurrentTab()
       void openTab(
         event,
