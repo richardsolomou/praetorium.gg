@@ -7,11 +7,18 @@ import { useHydrated } from '../../../useClientValue'
 type RosterPaneHistory =
   | { workspace: string; pane: 'picker' }
   | ({ workspace: string; pane: 'loadout'; returnToPicker?: boolean } & (
-      | { selectedKey: number }
+      | PaneUnit
       | { preview: { catalogueId: string; entryId: string; name: string } }
     ))
 
 type RosterLocationState = { rosterPane?: RosterPaneHistory }
+
+type PaneUnit = { selectedKey: number; mount?: string; position?: number }
+
+/** The position in `picks` of the unit a loadout entry names, or -1. */
+export function paneUnitIndex(pane: PaneUnit, picks: readonly { key: number }[], _mount: string) {
+  return picks.findIndex((pick) => pick.key === pane.selectedKey)
+}
 
 const ROSTER_PANE_HASH = 'roster-pane'
 
@@ -95,7 +102,7 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
       setSelected(null)
       return
     }
-    const selectedIndex = picks.findIndex((pick) => pick.key === paneHistory.selectedKey)
+    const selectedIndex = paneUnitIndex(paneHistory, picks, '')
     if (selectedIndex !== -1) {
       setPreview(null)
       setSelected(selectedIndex)
