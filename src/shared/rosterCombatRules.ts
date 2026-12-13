@@ -902,7 +902,13 @@ function rosterCombatRules(
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     if (heldOutsideArmyFaction(ability)) continue
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
-    const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : undefined
+    // A core ability a VS sheet types prints no words (`vsOnlySheet`), so it reads by VS Data's shared record of it, as
+    // core.stealth gives the Benefit of Cover; a Feel No Pain, which has none, the target reads by its name.
+    const typedCore =
+      !ability.vsDataId && !ability.description && ability.kind === 'core' && ability.id.startsWith('core-ability:')
+        ? vsRecordFactsOf(loaded, `ability:core.${ability.id.slice('core-ability:'.length)}`)
+        : undefined
+    const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : typedCore
     if (!ability.description && !vsFacts) continue
     const grants = vsFacts ? (vsFacts.abilityGrants?.grants ?? []) : abilityGrantsIn(ability.description!, loaded.index.textFacts).grants
     add(
