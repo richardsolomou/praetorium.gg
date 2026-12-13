@@ -30,7 +30,15 @@ import {
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
-import { catalogueBearerLines, datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines, withDetachmentGrants } from './catalogue'
+import {
+  catalogueBearerLines,
+  datasheetIn,
+  datasheetAbilitiesIn,
+  vsPrintedBearerLines,
+  withDetachmentGrants,
+  withVsShownCharacteristics,
+  withVsWargearGrants,
+} from './catalogue'
 import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import {
@@ -253,7 +261,7 @@ function vsFielding(
   )
   // A unit no datasheet prints stands on VS Data's lines alone, each model on its own (`vsOnlyCarriers`).
   const lines = printedSheet ? undefined : vsOnlyLines(loaded, catalogueId, entryId)
-  return lines && lined.carriers ? { ...lined, carriers: vsOnlyCarriers(lines, lined.carriers) } : lined
+  return lines && lined.carriers ? { ...lined, carriers: vsOnlyCarriers(lines, lined.carriers, lined.sheet.profiles) } : lined
 }
 
 /**
@@ -269,9 +277,14 @@ function combatSheetIn(
 ) {
   const printed = datasheetIn(loaded, catalogueId, pick.entryId, context)
   if (printed) return printed
-  const sheet = vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
-  // Its grants reach the models VS Data fields it with (`detachmentGrantsIn`).
-  return sheet && context ? withDetachmentGrants(loaded, catalogueId, vs ? { ...context, vsUnit: vs.unit } : context, sheet) : sheet
+  const own = vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
+  // With what the wargear it carries gives its own unit, as its sheet in the list shows (`vsWargearGrantsOf`).
+  const sheet = own && vs ? withVsWargearGrants(loaded, vs.unit, own) : own
+  if (!sheet || !context) return sheet
+  // Its grants reach the models VS Data fields it with (`detachmentGrantsIn`); its lines take what the rules it holds and
+  // stands with change, as its sheet in the list shows them.
+  const fielding = vs ? { ...context, vsUnit: vs.unit } : context
+  return withVsShownCharacteristics(loaded, catalogueId, fielding, withDetachmentGrants(loaded, catalogueId, fielding, sheet))
 }
 
 /**
@@ -889,7 +902,13 @@ function rosterCombatRules(
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     if (heldOutsideArmyFaction(ability)) continue
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
-    const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : undefined
+    // A core ability granted with no words but VS Data's typing of it, as a Shadowloom's Stealth (`vsWargearGrantsOf`), reads
+    // by VS Data's shared record of it, as core.stealth gives the Benefit of Cover.
+    const typedCore =
+      !ability.vsDataId && !ability.description && ability.core
+        ? vsRecordFactsOf(loaded, `ability:core.${ability.core.ability}`)
+        : undefined
+    const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : typedCore
     if (!ability.description && !vsFacts) continue
     const grants = vsFacts ? (vsFacts.abilityGrants?.grants ?? []) : abilityGrantsIn(ability.description!, loaded.index.textFacts).grants
     add(

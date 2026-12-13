@@ -9,7 +9,7 @@ import { profileBaseSize } from '../core/datasheetStructure'
 import { unitNameKey } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { loadoutSheet } from '../core/combatLoadouts'
-import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
+import { vsAbilityId, vsBearerLineId, type VsBuiltUnit } from '../core/vsDataBuild'
 import type { CoreAbility, Definition } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -379,14 +379,19 @@ export function vsOnlyLines(loaded: LoadedCatalogue, catalogueId: string, entryI
  * also holds its line's name among its keywords, which a save only that line holds is limited to (`vsOnlySaves`). A
  * carrier already placed, or of a model no line names, stays as it is.
  */
-export function vsOnlyCarriers(lines: UnitLines, carriers: CombatCarrier[]) {
+export function vsOnlyCarriers(lines: UnitLines, carriers: CombatCarrier[], profiles: readonly Datasheet['profiles'][number][] = []) {
   const lineOf = (model: string | undefined) =>
     lines.length === 1 && !lines[0]!.modelIds ? lines[0] : lines.find((line) => model !== undefined && line.modelIds?.includes(model))
+  const printed = new Set(profiles.map((profile) => profile.id))
   return carriers.map((carrier) => {
     const line = carrier.modelProfileIds || carrier.unitWide ? undefined : lineOf(carrier.model)
     if (!line) return carrier
     const keywords = lines.length > 1 ? { keywords: [...(carrier.keywords ?? []), line.name] } : {}
-    return { ...carrier, modelProfileIds: [`vs:${line.id}`], ...keywords }
+    // A model bearing a piece its line prints a line of its own for, as a Tomb Blade's Shieldvanes, stands on that line
+    // (`withVsShownCharacteristics`).
+    const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => (count > 0 ? [ability] : []))
+    const bearing = held.map((ability) => vsBearerLineId(`vs:${line.id}`, ability)).find((id) => printed.has(id))
+    return { ...carrier, modelProfileIds: [bearing ?? `vs:${line.id}`], ...keywords }
   })
 }
 
