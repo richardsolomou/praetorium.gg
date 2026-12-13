@@ -229,8 +229,9 @@ export function RosterLibraryPage({
   const pageKey = JSON.stringify([search, selectedSort, selectedGrouping])
   const staging = useLightFirstPaint()
   const [page, setPage] = useState({ key: pageKey, visibleCount: staging ? FIRST_PAINT_ROWS : ROSTER_LIBRARY_BATCH_SIZE })
-  if (!staging && page.visibleCount < ROSTER_LIBRARY_BATCH_SIZE) setPage({ ...page, visibleCount: ROSTER_LIBRARY_BATCH_SIZE })
-  const visibleCount = page.key === pageKey ? page.visibleCount : ROSTER_LIBRARY_BATCH_SIZE
+  // Raised in the same render staging ends, so no render checks the whole batch's prices against the first rows alone.
+  const visibleCount =
+    page.key !== pageKey ? ROSTER_LIBRARY_BATCH_SIZE : staging ? page.visibleCount : Math.max(page.visibleCount, ROSTER_LIBRARY_BATCH_SIZE)
   /** How many lists, variants included, carry each tag, as the picker and Manage tags count them. */
   const tagUsage = countBy(saved.flatMap(tagActions.namesOf), (name) => name)
   // Only a search, a period or a facet narrows the lists; the new-roster flags say where the player is.
