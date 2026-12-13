@@ -149,13 +149,13 @@ export function freezeScreen(href: string) {
   for (const key of screens.keys()) if (screens.size > KEPT) screens.delete(key)
 }
 
-/** Drops every copy, after anything that may change what a screen shows, such as a save. */
+/** Drops the kept copies, not the one on screen, after anything that may change what a screen shows, such as a save. */
 export function forgetFrozenScreens() {
   screens.clear()
 }
 
-/** Drops every copy and the one on screen, without replaying a tap made on it, as when another account signs in. */
-export function dropFrozenScreens() {
+/** Drops the kept copies and takes the one on screen away without replaying a tap made on it, as when another account signs in. */
+export function forgetAllFrozenScreens() {
   forgetFrozenScreens()
   discardFrozenScreen()
 }
@@ -258,8 +258,8 @@ export function showFrozenScreen(href: string, { atTop = false } = {}): Shown | 
 
 /**
  * Takes the copy away. A tap made on it is handed to the live control under the same point once the page is drawn, if
- * that control does the same: a link to the same address, or the only shown button of that name, so a tap on one of
- * several rows' "Let in" buttons is never replayed on another row that has moved under it.
+ * that control does the same: a link to the same address, or a header button of that name. Buttons in the page act on
+ * what their row shows, which may have changed under the copy, so a tap on one is dropped.
  */
 function releaseFrozenScreen() {
   const current = shown
@@ -270,10 +270,7 @@ function releaseFrozenScreen() {
   if (!tap || !current.rendered) return
   const live = document.elementFromPoint(tap.x, tap.y)?.closest<HTMLElement>('a, button')
   if (!live || controlOf(live) !== tap.control) return
-  const alike = [...document.querySelectorAll('a, button')].filter(
-    (element) => element.getClientRects().length && controlOf(element) === tap.control,
-  )
-  if (live instanceof HTMLAnchorElement || alike.length === 1) live.click()
+  if (live instanceof HTMLAnchorElement || live.closest('[data-mobile-app-header]')) live.click()
 }
 
 const pathOf = (href: string) => href.split(/[?#]/, 1)[0]!.replace(/\/$/, '') || '/'

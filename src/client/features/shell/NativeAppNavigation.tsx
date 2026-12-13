@@ -14,7 +14,7 @@ import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabL
 import { compactChrome } from './useCompactChrome'
 import {
   discardFrozenScreen,
-  dropFrozenScreens,
+  forgetAllFrozenScreens,
   freezeScreen,
   frozenScreenPanned,
   frozenScreenShown,
@@ -166,7 +166,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   }, [active, href, moreActive, navigation.back, notFound, path, state])
 
   // Another account sees other screens.
-  useEffect(dropFrozenScreens, [me?.id])
+  useEffect(forgetAllFrozenScreens, [me?.id])
 
   const rememberCurrentTab = () => {
     if (notFound) return
@@ -174,9 +174,13 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     if (frozenScreensOn() && !frozenScreenShown()) freezeScreen(href)
   }
 
-  const openTab = async (event: { preventDefault(): void }, root: string, target: string, memory: ReturnType<typeof recallTab>) => {
+  const openTab = async (
+    event: { preventDefault(): void; timeStamp: number },
+    root: string,
+    target: string,
+    memory: ReturnType<typeof recallTab>,
+  ) => {
     event.preventDefault()
-    const tapped = performance.now()
     const destination = memory?.href ?? target
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
@@ -228,7 +232,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
       await new Promise<void>((resolve) => {
         // From the tap, whose user activation the parents need, not from the copy's paint.
-        const deadline = tapped + PARENT_BUDGET_MS
+        const deadline = event.timeStamp + PARENT_BUDGET_MS
         let renderedPath = ''
         let renderedAt = 0
         const stop = router.subscribe('onRendered', ({ toLocation }) => {
@@ -268,8 +272,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const section = memory && tabLocation(memory.href)?.section
     if (memory && parents.length && section && recallTab(section)?.href === memory.href) {
       rememberTab(memory.href, memory)
-      // A pan begun on the copy has already carried the page on from there.
-      if (!copy?.panned) restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
+      // A pan begun on the copy has already carried the page on from there, so only its scroll areas are put back, once.
+      const cancel = restoreNativeTabScroll(copy?.panned ? window.scrollY : memory.scrollY, memory.regions, SCROLL_REGIONS)
+      if (copy?.panned) cancel()
     }
     if (covered) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))

@@ -36,7 +36,7 @@ export function createQueryClient() {
     },
     queryCache: new QueryCache({ onError: reportQueryFailure, onSuccess: (_data, query) => void failing.delete(query) }),
     // Onboarding progress is folded from rows anything can write, so any successful write may have finished a task.
-    // Saves are mutations, offline ones included, so frozen copies of screens are dropped here; `holdingSave` covers the rest.
+    // A save made offline posts nothing, so frozen copies of screens are dropped here as well as by `holdingSave`.
     mutationCache: new MutationCache({
       onMutate: forgetFrozenScreens,
       onSuccess: () => void client.invalidateQueries({ queryKey: onboardingKey() }),

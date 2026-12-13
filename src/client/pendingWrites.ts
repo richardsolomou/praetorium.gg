@@ -43,9 +43,9 @@ export const battleCommandsPending = () => battleCommands.size > 0
 export const writesPending = (client: QueryClient) => held > 0 || client.isMutating() > 0
 
 /**
- * Server function writes post, so a stale page waits for them before it reloads. Some reads post too, so frozen screens
- * are left to the mutations that make the saves.
+ * Server function writes post, so a stale page waits for them before it reloads, and frozen copies of screens are
+ * dropped. A read that posts drops them too, so a copy shows less often but never one a save made stale.
  */
 export const pendingWriteMiddleware = createMiddleware({ type: 'function' }).client(({ method, next }) =>
-  method === 'POST' ? holdingReload(next()) : next(),
+  method === 'POST' ? holdingSave(next()) : next(),
 )
