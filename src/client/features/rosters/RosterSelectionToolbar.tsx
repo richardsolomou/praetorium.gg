@@ -88,7 +88,7 @@ export function RosterSelectionToolbar({
       role="toolbar"
       aria-label="Selected rosters"
       data-print-hide
-      className="fixed bottom-(--toast-bottom) left-[calc(50%+var(--app-chrome-left)/2)] z-40 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-edge bg-raised px-3 py-2 shadow-lg"
+      className="fixed bottom-(--toast-bottom) left-[calc(50%+var(--app-chrome-left)/2)] z-40 flex w-max max-w-[calc(100%-var(--app-chrome-left)-1.5rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-edge bg-raised px-3 py-2 shadow-lg"
     >
       <label className="mr-auto flex cursor-pointer items-center gap-2 pr-2 text-sm font-medium text-bone has-disabled:cursor-not-allowed">
         <input

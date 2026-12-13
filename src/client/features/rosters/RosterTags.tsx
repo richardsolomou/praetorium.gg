@@ -202,7 +202,7 @@ export function TagPicker({
             open
             // Only a name typed in full, or a new one, is chosen on Enter; with neither, Enter never picks a longer tag that
             // contains what was typed.
-            autoHighlight={Boolean(name) && options.length > 0}
+            autoHighlight={Boolean(exact) || lead.length > 0}
             items={options}
             filteredItems={options}
             value={null}
@@ -216,7 +216,9 @@ export function TagPicker({
             }}
             onValueChange={(option) => {
               if (!option) return
-              if (!option.create && stateOf(option.value) === 'on') tags.remove(rosterIds, option.value)
+              const state = option.create ? 'off' : stateOf(option.value)
+              // A partly carried tag that would overfill a list comes off the lists that carry it instead.
+              if (state === 'on' || (state === 'some' && !fits(option.value))) tags.remove(rosterIds, option.value)
               else tags.add(rosterIds, [option.value])
               setTyped('')
             }}
@@ -247,7 +249,7 @@ export function TagPicker({
                       key={option.value}
                       value={option}
                       // A tag that would overfill a list can still be taken off, never put on.
-                      disabled={!option.create && state !== 'on' && !fits(option.value)}
+                      disabled={state === 'off' && !option.create && !fits(option.value)}
                       className={cn(
                         CHOICE,
                         'pr-1.5 data-disabled:text-faint data-highlighted:bg-raised',
@@ -258,6 +260,10 @@ export function TagPicker({
                       {/* A new name is what the player typed, which replays mask as they mask the field it came from. */}
                       <span className={cn('min-w-0 flex-1 break-words', option.create && 'ph-no-capture')}>{option.label}</span>
                       {option.create ? null : <span className="readout mt-0.5 text-2xs text-faint">{detail(option.value)}</span>}
+                      {/* The box is drawn, not a control, so a screen reader hears whether choosing the tag adds or removes it. */}
+                      {option.create ? null : (
+                        <span className="sr-only">{state === 'on' ? ', ticked' : state === 'some' ? ', on some' : ', not ticked'}</span>
+                      )}
                     </ComboboxItem>
                   )
                 }}
