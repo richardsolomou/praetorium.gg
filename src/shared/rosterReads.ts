@@ -4,7 +4,7 @@ import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { attachmentOfUntreedPick, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
-import { datasheetViewsIn, datasheetIn, shownPickSheet, withDetachmentGrants } from './catalogue'
+import { datasheetViewsIn, datasheetIn, shownPickSheet, withDetachmentGrants, withVsWargearGrants } from './catalogue'
 import { detachmentUpgradeRecords } from './abilitySummaryRecords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
@@ -22,13 +22,27 @@ type ListData = {
 
 type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }
 
-export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData & { pickIndex: number | null }, rules: LoadedRules | null) {
+/**
+ * A pick's sheets in its list. A reader of every pick in one list, as its `.ros` export, passes the list's read with each
+ * pick in its own book (`ownBookRoster`), which a VS pick's read builds every pick of the list for, so it builds them once.
+ */
+export function rosterLoadoutDatasheets(
+  loaded: LoadedCatalogue,
+  data: ListData & { pickIndex: number | null },
+  rules: LoadedRules | null,
+  ownBookRoster?: ReturnType<typeof rosterDatasheetSelections>,
+) {
   const { pickIndex } = data
   // A VS pick reads from its VS build alone, as pricing reads it, with each unit it stands with built by its own book's
   // entry, whether or not a catalogue tree stands for it; so does a frozen entry the catalogue no longer defines. Any
   // other pick reads from its tree.
   const untreed = !loaded.index.definitions.has(data.entryId) || isVsPick(data, pickIndex)
-  const roster = pickIndex === null ? undefined : rosterDatasheetSelections(loaded, data, { picksInOwnBook: untreed })
+  const roster =
+    pickIndex === null
+      ? undefined
+      : untreed && ownBookRoster
+        ? ownBookRoster
+        : rosterDatasheetSelections(loaded, data, { picksInOwnBook: untreed })
   const built = roster && pickIndex !== null ? roster.vsUnits[pickIndex] : undefined
   const own = built && roster && pickIndex !== null && untreed ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built) : null
   const context = own ? undefined : rosterDatasheetContext(loaded, data, roster)
@@ -165,7 +179,7 @@ function vsOwnViews(
     vsDefinitions: vsDefinitionsOf(vsReleaseOf(loaded, vs)) ?? undefined,
     ...(data.listCatalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
   }
-  const granted = (sheet: Datasheet) => withDetachmentGrants(loaded, data.catalogueId, context, sheet)
+  const granted = (sheet: Datasheet) => withDetachmentGrants(loaded, data.catalogueId, context, withVsWargearGrants(loaded, vs.unit, sheet))
   return {
     carriers: read.carriers,
     ...fieldedSheets(loaded, data, roster, { selected: granted(read.selected), available: granted(read.available) }),

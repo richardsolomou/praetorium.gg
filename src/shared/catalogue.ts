@@ -2051,6 +2051,15 @@ export function withDetachmentGrants(loaded: LoadedCatalogue, catalogueId: strin
 }
 
 /**
+ * The sheet of a VS pick read from VS Data alone (`vsOnlySheet`) with what the wargear it carries gives its own unit
+ * (`vsWargearGrantsOf`), as a datasheet's VS pick is given it: a Tri-lobe Vector Gifted with Infection its Deadly Demise.
+ */
+export function withVsWargearGrants(loaded: LoadedCatalogue, picked: VsRosterUnit, sheet: Datasheet): Datasheet {
+  const granted = unheldGrants(vsWargearGrantsOf(loaded, picked), sheet.abilities)
+  return granted.length ? { ...sheet, abilities: [...sheet.abilities, ...granted] } : sheet
+}
+
+/**
  * The grants a sheet holds no copy of already. A grant of an ability the unit holds outright, as the catalogue gives an
  * Emissaries Imperatus list's Custodes their Fights First, shows once, as the sheet's own copy, which combat finds the
  * rule applied by (`grantsHeld`); so does one the same as another grant of the unit's. A starred grant, which names its
