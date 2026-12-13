@@ -190,9 +190,12 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   const veteranRecords = sole(veteran, 'Test Veteran', ['gun', 'fist'], [], {
     conditionalKeywords: [{ keywords: ['VANGUARD'], when: { detachment: gladiusTaskForce.id } }],
   })
-  // The Priest is a Super-heavy Walker on its own model only, which VS Data types for that model.
+  // The Priest is a Super-heavy Walker on its own model only, which VS Data types for that model, and Damaged at 3 wounds.
   const priestRecords = sole(priest.unit, 'Ministorum Priest', ['pistol'], ['MINISTORUM'], {
-    coreAbilities: [{ ability: 'super-heavy-walker', models: [`${priest.unit}.model`] }],
+    coreAbilities: [
+      { ability: 'super-heavy-walker', models: [`${priest.unit}.model`] },
+      { ability: 'damaged', wounds: 3 },
+    ],
   })
   // The squad's stat line and weapons, with the Bolt Rifle as strong as `strength`.
   const squadLines = (strength: number) => ({
@@ -440,5 +443,15 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ])
     const ally = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1, shared)
     expect([abilities(ally.selected), abilities(ally.available)]).toEqual([[], []])
+  })
+
+  it('prints the Damaged VS Data types under the bracket a datasheet names it by', () => {
+    const sheets = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1)
+    const damaged = (sheet: { abilities: { name: string; kind: string }[] } | null | undefined) =>
+      (sheet?.abilities ?? []).filter(({ name }) => name.startsWith('Damaged')).map(({ name, kind }) => `${kind}: ${name}`)
+    expect([damaged(sheets.selected), damaged(sheets.available)]).toEqual([
+      ['datasheet: Damaged: 1-3 Wounds Remaining'],
+      ['datasheet: Damaged: 1-3 Wounds Remaining'],
+    ])
   })
 })
