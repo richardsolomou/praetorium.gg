@@ -5,11 +5,19 @@ import { Route as playerImage } from '../routes/api/previews/users.$userId'
 import { Route as datasheetImage } from '../routes/api/previews/datasheets.$catalogueId.$slug'
 import { Route as detachmentImage } from '../routes/api/previews/detachments.$catalogueId.$slug'
 import { Route as pageImage } from '../routes/api/previews/pages.$'
+import { Route as groupImage } from '../routes/api/previews/groups.$token'
+import { Route as tournamentImage } from '../routes/api/previews/tournaments.$token'
+import { Route as battleInviteImage } from '../routes/api/previews/battles.join.$invite'
+import { Route as friendInviteImage } from '../routes/api/previews/invite.$token'
 import { PRODUCT_DOCS } from '../contracts/productDocs'
 
 const { service } = vi.hoisted(() => ({
   service: {
     screen: vi.fn(),
+    battleInvitation: vi.fn(),
+    groupService: { group: vi.fn() },
+    sealedEventService: { sealedEvent: vi.fn() },
+    socialService: { friendInvite: vi.fn() },
     profileService: { userProfile: vi.fn(), playerProfile: vi.fn() },
     standingsService: { playerRankings: vi.fn() },
     rosterService: { rosterAccess: vi.fn() },
@@ -96,6 +104,43 @@ describe('crawler preview access', () => {
     service.profileService.userProfile.mockResolvedValue(null)
     expect((await fetchImage(playerImage, { userId: 'missing-player' })).status).toBe(404)
   })
+
+  it('reads a group as a signed-out visitor, counting only its accepted members', async () => {
+    service.groupService.group.mockResolvedValue({
+      name: 'Tuesday Club',
+      description: '',
+      members: [{ status: 'accepted' }, { status: 'accepted' }, { status: 'pending' }],
+    })
+    expect(await (await fetchImage(groupImage, { token: 'group-token' })).json()).toMatchObject({
+      card: { kind: 'page', section: 'Group · 2 members', title: 'Tuesday Club' },
+    })
+    expect(service.groupService.group).toHaveBeenCalledWith('group-token', null)
+  })
+
+  it('draws a tournament only at its own address', async () => {
+    const tournament = { name: 'Winter GT', description: '', playerLimit: 8, visibility: 'public' }
+    const entries = [{ status: 'accepted' }, { status: 'pending' }]
+    service.sealedEventService.sealedEvent.mockResolvedValue({ kind: 'tournament', token: 'event-token', tournament, entries })
+    expect(await (await fetchImage(tournamentImage, { token: 'event-token' })).json()).toMatchObject({
+      card: { kind: 'page', section: 'Tournament · 1 of 8 players', title: 'Winter GT' },
+    })
+    expect(service.sealedEventService.sealedEvent).toHaveBeenCalledWith('event-token', null)
+    // A group's hidden-list game, or a link the page redirects, has no card at this address.
+    service.sealedEventService.sealedEvent.mockResolvedValue({ kind: 'group', token: 'event-token', tournament: null, entries })
+    expect((await fetchImage(tournamentImage, { token: 'event-token' })).status).toBe(404)
+  })
+
+  it('reads a battle invitation as a signed-out visitor', async () => {
+    service.battleInvitation.mockResolvedValue(null)
+    expect((await fetchImage(battleInviteImage, { invite: 'used-invite' })).status).toBe(404)
+    expect(service.battleInvitation).toHaveBeenCalledWith('used-invite', null)
+  })
+
+  it('does not draw a friend invite that was used or cancelled', async () => {
+    service.socialService.friendInvite.mockResolvedValue(null)
+    expect((await fetchImage(friendInviteImage, { token: 'used-invite' })).status).toBe(404)
+    expect(service.profileService.userProfile).not.toHaveBeenCalled()
+  })
 })
 
 describe('reference preview images', () => {
@@ -142,9 +187,21 @@ describe('reference page preview images', () => {
     })
   })
 
+  it('draws a faction datasheet list under the faction', async () => {
+    expect(await (await fetchImage(pageImage, { _splat: 'factions/necrons/datasheets' })).json()).toMatchObject({
+      card: { kind: 'page', section: 'Datasheets', title: 'Necrons' },
+    })
+  })
+
+  it('draws a site page in its own words', async () => {
+    expect(await (await fetchImage(pageImage, { _splat: 'tournaments/sample' })).json()).toMatchObject({
+      card: { kind: 'page', section: 'Tournaments', title: 'Sample tournament' },
+    })
+  })
+
   it('draws nothing for an address that names no reference page', async () => {
     const statuses = await Promise.all(
-      ['docs/<script>alert(1)</script>', 'factions/squats', 'factions/necrons/datasheets', 'privacy', ''].map(
+      ['docs/<script>alert(1)</script>', 'factions/squats', 'factions/necrons/units', 'admin', ''].map(
         async (_splat) => (await fetchImage(pageImage, { _splat })).status,
       ),
     )
