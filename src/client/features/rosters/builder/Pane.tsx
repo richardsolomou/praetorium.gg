@@ -1,6 +1,6 @@
 import { ChevronLeft, X } from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
-import { useEffect, useRef } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 import { useCompactChrome } from '../../shell/useCompactChrome'
@@ -15,7 +15,10 @@ type Props = {
   backLabel?: string
   onClose: () => void
   actions?: ReactNode
-  /** Icon buttons about the subject rather than its settings, kept beside the title so they hold one place. */
+  /**
+   * Icon buttons about the subject rather than its settings, kept beside the title so they hold one place. Where the
+   * pane covers the screen and a long title needs their room, `usePaneToolsFolded` tells them to fold some behind one button.
+   */
   tools?: ReactNode
   children: ReactNode
   drawer?: boolean
@@ -88,6 +91,7 @@ export function Pane({
    * keeping `aria-modal` and a focus trap here would hide tabs a thumb can reach.
    */
   const screen = useCompactChrome() && compactLoadout
+  const { folded, header, heading, toolsRow } = useFoldedTools(compactLoadout && Boolean(tools), title)
 
   useEffect(() => {
     if (!open) return
@@ -137,16 +141,25 @@ export function Pane({
     <>
       {/* The loadout's deeper bottom padding holds the reason its size stepper gives at the cap, which hangs under it. */}
       <div
+        ref={header}
         className={`relative flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-edge px-3 pt-2 ${
           variant === 'loadout' ? 'pb-3.5 pl-12 roster-split:pl-3' : 'pb-2 pr-12'
         } ${CLOSERS[variant]}`}
       >
         {drawer ? (
-          <DrawerTitle className="min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere">{title}</DrawerTitle>
+          <DrawerTitle ref={heading} className="min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere">
+            {title}
+          </DrawerTitle>
         ) : (
-          <h2 className="min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere">{title}</h2>
+          <h2 ref={heading} className="min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere">
+            {title}
+          </h2>
         )}
-        {tools ? <div className="flex shrink-0 items-center gap-1 self-start">{tools}</div> : null}
+        {tools ? (
+          <div ref={toolsRow} className="flex shrink-0 items-center gap-1 self-start">
+            <ToolsFolded.Provider value={folded}>{tools}</ToolsFolded.Provider>
+          </div>
+        ) : null}
         {actions ? (
           <div
             data-pane-actions
@@ -198,4 +211,48 @@ export function Pane({
       {body}
     </aside>
   )
+}
+
+const ToolsFolded = createContext(false)
+
+/** Whether the pane's tools should fold some of themselves behind one button, so a long title has room. */
+export const usePaneToolsFolded = () => useContext(ToolsFolded)
+
+/**
+ * Whether a title needs the room its tools take: when the title, laid on one line, would not fit beside all of them.
+ * The tools' unfolded width is kept from the last unfolded layout, since folded they take less.
+ */
+function useFoldedTools(enabled: boolean, title: string) {
+  const header = useRef<HTMLDivElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const toolsRow = useRef<HTMLDivElement>(null)
+  const unfoldedWidth = useRef(0)
+  // Keyed by title, so another unit's title lays out unfolded first and is measured afresh.
+  const [fold, setFold] = useState({ title, folded: false })
+  const folded = enabled && fold.title === title && fold.folded
+
+  useLayoutEffect(() => {
+    const headerElement = header.current
+    if (!enabled || !headerElement) return
+    const measure = () => {
+      const headingElement = heading.current
+      const toolsElement = toolsRow.current
+      if (!headingElement || !toolsElement) return
+      if (!folded) unfoldedWidth.current = toolsElement.offsetWidth
+      const style = getComputedStyle(headerElement)
+      const row = headerElement.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      const gap = parseFloat(style.columnGap) || 0
+      // The title's lines, end to end, are as long as the title on one line.
+      const lines = document.createRange()
+      lines.selectNodeContents(headingElement)
+      const titleWidth = [...lines.getClientRects()].reduce((sum, line) => sum + line.width, 0)
+      setFold({ title, folded: titleWidth > row - unfoldedWidth.current - gap })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(headerElement)
+    return () => observer.disconnect()
+  }, [enabled, title, folded])
+
+  return { folded, header, heading, toolsRow }
 }

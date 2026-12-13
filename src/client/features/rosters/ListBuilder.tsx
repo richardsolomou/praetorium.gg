@@ -27,7 +27,6 @@ import { keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../dat
 import { SaveLoadoutDialog } from './builder/SaveLoadoutDialog'
 import { Pane } from './builder/Pane'
 import { useRosterPanes } from './builder/useRosterPanes'
-import { UnitAnnotations } from './builder/UnitAnnotations'
 import { UnitPhoto } from './builder/UnitPhoto'
 import { detachmentRuleOwners, useDetachmentRules } from './builder/useDetachmentRules'
 import { canAddCopy, draftModelKinds, draftModels, unitLimitMessage, usePicks } from './builder/usePicks'
@@ -74,7 +73,6 @@ import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
 import type { PickBases } from './builder/BaseSizes'
-import { CompactLoadoutToggle } from './CompactLoadoutToggle'
 import { useCompactLoadout, useRosterArrangement, useRosterLayout } from './rosterArrangement'
 import { FieldedUnit } from './FieldedUnit'
 import { useRosterSetupEditor } from './useRosterSetupEditor'
@@ -1034,19 +1032,15 @@ export function ListBuilder({
                     showReference={Boolean(inspectedEntryId)}
                     referenceRoute={referenceRoute}
                     unitName={preview?.name ?? frozenSelected?.name ?? selectedUnit?.name}
-                    extra={
-                      building && !preview && selected !== null ? (
-                        <>
-                          <CompactLoadoutToggle compact={compactLoadout} />
-                          {selectedPick ? (
-                            <UnitAnnotations
-                              nickname={selectedPick.nickname}
-                              note={selectedPick.note}
-                              onChange={(field, value) => edit.annotate(selected, field, value)}
-                            />
-                          ) : null}
-                        </>
-                      ) : null
+                    compactLoadout={building && !preview && selected !== null ? compactLoadout : undefined}
+                    annotations={
+                      building && !preview && selected !== null && selectedPick
+                        ? {
+                            nickname: selectedPick.nickname,
+                            note: selectedPick.note,
+                            onChange: (field, value) => edit.annotate(selected, field, value),
+                          }
+                        : undefined
                     }
                   />
                 )

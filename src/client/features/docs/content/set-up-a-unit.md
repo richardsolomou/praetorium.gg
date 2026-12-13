@@ -26,7 +26,7 @@ In a squad where each model takes either a weapon swap or one piece of wargear, 
 
 Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them. An Enhancement your Detachment gives the unit, such as a C'tan's binding in Pantheon of Woe, shows there too, with its points and rule, and can't be changed.
 
-To see more of a unit at once, press the fold button above its loadout, or tick **Compact loadouts** under **Display** in the roster's menu. Each weapon is then tagged **Ranged** or **Melee**, and its profiles fold away until you press **Profile**. The choice is saved on this device for every roster.
+To see more of a unit at once, press the fold button above its loadout (under **⋯** on a phone when the unit's name is long), or tick **Compact loadouts** under **Display** in the roster's menu. Each weapon is then tagged **Ranged** or **Melee**, and its profiles fold away until you press **Profile**. The choice is saved on this device for every roster.
 
 Some units, whose wargear Praetorium doesn't yet read from the current datasheets, count each option instead. If a plus is disabled there, its label says why: **Max 2** means that option is at its cap, and **Group full: 3/3** means the group's other options have used the room.
 
@@ -36,7 +36,7 @@ The first eligible unit you add becomes your Warlord. To move it, press **Warlor
 
 ## Names and notes
 
-Press the **Custom name and note** button at the top of the unit's pane while building.
+Press the **Custom name and note** button at the top of the unit's pane while building. On a phone, a unit with a long name keeps it, with **Compact loadouts** and **Model photos**, under the **⋯** button so the name has room.
 
 **Custom name** renames the unit, up to 40 characters, so you can tell two copies apart. Anyone who can read the roster sees it, including your opponent in a battle and the text export.
 

@@ -73,7 +73,17 @@ export async function closePicker(page: Page) {
 /** Opens the selected unit's custom name and note, which wait behind a button among the unit pane's tools. */
 export async function openUnitAnnotations(page: Page) {
   const fields = page.getByRole('dialog', { name: 'Custom name and note' })
-  if (!(await fields.isVisible())) await page.getByRole('button', { name: 'Custom name and note' }).click()
+  if (!(await fields.isVisible())) {
+    // On a phone, a long unit name folds the button behind the pane's ⋯ menu.
+    const button = page.getByRole('button', { name: 'Custom name and note' })
+    const more = page.getByRole('button', { name: /^More unit tools/ })
+    await expect(button.or(more).first()).toBeVisible()
+    if (await button.isVisible()) await button.click()
+    else {
+      await more.click()
+      await page.getByRole('menuitem', { name: 'Custom name and note' }).click()
+    }
+  }
   await expect(fields).toBeVisible()
   return fields
 }
