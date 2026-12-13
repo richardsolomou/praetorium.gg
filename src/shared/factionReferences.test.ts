@@ -26,3 +26,22 @@ it('lists a book’s army rules as its VS Data records do, each card joined to i
     { name: 'Combat Doctrines', description: 'doctrine words' },
   ])
 })
+
+it('joins a card no record of the book lists to the shared record of its name, and adds no shared record no card names', () => {
+  expect(
+    withVsArmyRules(
+      [
+        { name: 'Synapse', description: 'synapse words' },
+        { name: 'Strategic Commander', description: 'commander words' },
+      ],
+      [{ id: 'tyranids.synapse', name: 'Synapse' }],
+      [
+        { id: 'shared.strategic-commander', name: 'Strategic Commander' },
+        { id: 'shared.super-heavy-walker', name: 'Super-heavy Walker' },
+      ],
+    ),
+  ).toEqual([
+    { name: 'Synapse', description: 'synapse words', vsDataId: 'tyranids.synapse' },
+    { name: 'Strategic Commander', description: 'commander words', vsDataId: 'shared.strategic-commander' },
+  ])
+})
