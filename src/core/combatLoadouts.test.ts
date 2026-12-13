@@ -414,6 +414,31 @@ describe('loadout odds', () => {
     const odds = loadoutProfileOdds({ ...space, carriers: companion.carriers }, { ...scoring, companions: [companion], memberIndex: 1 })
     expect(odds.get('Boltgun')).toMatchObject({ models: 1, result: { meanDamage: expect.closeTo(1 / 3, 12) } })
   })
+  it('scales a leader’s change for every so many models by the whole unit it leads', () => {
+    const tough = { ...target, groups: [{ ...target.groups[0]!, toughness: 6 }] }
+    const powers = {
+      name: 'Powers',
+      effects: [
+        {
+          role: 'attacker' as const,
+          phases: ['ranged' as const],
+          characteristic: { kind: 'strength' as const, add: 1, per: { models: 5, in: ['unit' as const] } },
+        },
+      ],
+    }
+    const companion = {
+      sheet: { ...sheet, profiles: [weapon('Boltgun', 1)] },
+      models: 1,
+      carriers: squad({ Boltgun: 1 }, 1),
+      rules: [powers],
+    }
+    const odds = loadoutProfileOdds(
+      { ...space, carriers: companion.carriers },
+      { ...scoring, models: 10, companions: [companion], memberIndex: 1, phases: { ranged: { ...setup, target: tough }, melee: null } },
+    )
+    // Eleven models make the leader's Boltgun S6, wounding T6 on a 4+.
+    expect(odds.get('Boltgun')?.result.meanDamage).toBeCloseTo(2 * (4 / 6) * (3 / 6) * (3 / 6), 12)
+  })
   it('refuses optimization when a shared defensive source lifetime is unsupported', () => {
     expect(() => optimizeLoadout({ candidates: [] }, { ...scoring, sequenceError: 'Shared defence can expire.' })).toThrow(
       'Shared defence can expire.',

@@ -739,11 +739,13 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
     }
   })
   // The Emperor's Shield is the Lion's one defender rule control: MFM 1.7 retired The Watchers, so no switch is left. VS Data
-  // v0.1.6 adds its activated 3+ invulnerable save as a second choice. It ends on Active, as the numbers below assume.
+  // v0.1.6 adds its activated 3+ invulnerable save as a second choice, and v0.1.9 makes it last one phase, so in this
+  // shooting-then-melee matchup the player picks the phase it is used in. It ends on Active, as the numbers below assume.
   const shield = defender.getByRole('combobox', { name: "Defender The Emperor's Shield", exact: true })
   await expect(shield).toContainText('Active')
-  for (const choice of ['Ability activated', 'Active']) {
+  for (const choice of ['Used in the fight', 'Used in shooting', 'Active']) {
     await shield.click()
+    await expect(page.getByRole('option')).toHaveText(['Off', 'Active', 'Used in the fight', 'Used in shooting'])
     await page.getByRole('option', { name: choice, exact: true }).click()
     await expect(shield).toContainText(choice)
   }

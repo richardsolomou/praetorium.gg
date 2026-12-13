@@ -1,5 +1,29 @@
 # praetorium
 
+## 0.324.51 (2026-12-13)
+
+### Patch Changes
+
+- 80378fb: [app] On a phone, tabs you haven't opened yet now open faster, and going back to a deeper screen in a tab is quicker in the iPhone app.
+
+## 0.324.50 (2026-12-13)
+
+### Patch Changes
+
+- 9d2287d: [simulator] Once-per-battle and other chosen abilities that last one phase, such as The Emperor's Shield, now count in only one phase of the combined shooting and fight estimate: the fight, unless you pick Used in shooting.
+
+## 0.324.49 (2026-12-13)
+
+### Patch Changes
+
+- abb6a37: [simulator] Bonuses for every few models in a unit, as the Warphead's and Wurrband's, now count the unit's models, and Inquisitor Coteaz's Malefic Wardings save now counts against Daemon attacks; against Psychic attacks it isn't counted yet.
+
+## 0.324.48 (2026-12-13)
+
+### Patch Changes
+
+- 0524891: [rosters] On a phone, a unit with a long name keeps its compact loadouts, custom name and note, and model photos buttons under a ⋯ menu, so the name has room.
+
 ## 0.324.47 (2026-12-13)
 
 ### Patch Changes
