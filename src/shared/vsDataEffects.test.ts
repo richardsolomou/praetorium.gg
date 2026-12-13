@@ -177,7 +177,7 @@ it('reads a change scaled by the unit’s size for the simulator alone, and prin
   expect(facts.combat!.leaves[facts.combat!.readings['unit:0:1']![0] as number]!.compiled!.choices[0]!.effects).toEqual([
     { role: 'attacker', phases: ['melee'], characteristic: { kind: 'strength', add: 1, per } },
   ])
-  expect([facts.weaponChanges, facts.statChanges]).toEqual([undefined, undefined])
+  expect([facts.weaponChanges, facts.statChanges, facts.characteristics]).toEqual([undefined, undefined, undefined])
 })
 
 it('reads a combat block VS Data holds back as not calculated', () => {
