@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.53 (2026-12-13)
+
+### Patch Changes
+
+- e71831b: [simulator] The loadout search now tries every wargear choice the list builder accepts, such as two plasma pistols in a Vanguard Veteran Squad with Jump Packs, which it used to skip.
+
 ## 0.324.52 (2026-12-13)
 
 ### Patch Changes
