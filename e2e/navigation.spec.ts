@@ -538,6 +538,29 @@ test('a mission card shows what each of its awards asks for', async ({ page }) =
   await screenshot(page, 'mission-card-awards.png', { fullPage: true })
 })
 
+test('Back on a phone shows a frozen copy of the screen it returns to', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await page.addInitScript(() => {
+    const seen: boolean[] = []
+    Object.assign(window, { frozenCopies: seen })
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node instanceof HTMLElement && node.matches('[data-frozen-screen]')) seen.push(Boolean(node.querySelector('[data-faction]')))
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await page.goto('/factions')
+  await followLink(page.locator('[data-faction="Necrons"] a').first(), '/factions/necrons')
+  await expect(page.locator('a[href="/factions/necrons/detachments/awakened-dynasty"]')).toHaveCount(1)
+
+  await page.goBack()
+  await expect(page).toHaveURL('/factions')
+  // The only copy shown is the factions list's, and it goes once the list is drawn.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { frozenCopies: boolean[] }).frozenCopies)).toEqual([true])
+  await expect(page.locator('[data-frozen-screen]')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Factions')
+})
+
 test('the faction page shows its army rule in full when expanded', async ({ page }) => {
   await page.goto('/factions/necrons')
 

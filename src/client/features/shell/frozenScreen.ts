@@ -1,4 +1,4 @@
-import type { AnyRouter } from '@tanstack/react-router'
+import type { AnyRouter, RouterHistory } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import { bundledPostHog } from '../../../contracts/posthog'
 import { afterPaint } from '../../afterPaint'
@@ -308,7 +308,53 @@ export function releaseWhenRendered(router: AnyRouter, href: string, state: Show
       // A pan made before the page was drawn moved the page being left; the drawn page takes it up from the copy.
       return window.scrollTo(0, state.scrollY + state.pannedBy)
     }
+    // The page takes the copy's place: the router restores no scroll, and on Back the browser restores it against the
+    // page being left.
+    window.scrollTo(0, state.scrollY)
     // The page's first frame, then the frame of any rows it adds after its first paint.
     void afterPaint().then(afterPaint).then(done)
   })
+}
+
+/**
+ * Back, Forward and the back swipe show the copy of the screen they return to. Each push keeps the screen it leaves, and
+ * a move through history reaches the router only after the copy has painted: the browser history hands it on through
+ * its `notify` property, and the router draws within that call.
+ */
+export function freezeOnHistory(history: RouterHistory, router: AnyRouter) {
+  // What is on screen: pushes can run ahead of drawing, such as the parents a tab pushes in one tap.
+  const drawn = () => router.state.resolvedLocation?.href ?? router.state.location.href
+  // Wraps `push` rather than listening to the history: the router loads a redirect itself only while its history has no
+  // listeners, and the saved app waits on that load before it draws anything.
+  const push = history.push
+  history.push = (...args) => {
+    // Under a copy, the page may be a parent drawn in passing.
+    if (frozenScreensOn() && !frozenScreenShown()) freezeScreen(drawn())
+    push(...args)
+  }
+  const notify = history.notify
+  // The copy put up for the latest move through history, and a count of moves, so a newer move supersedes a held one.
+  let held: Shown | null = null
+  let moves = 0
+  history.notify = (action) => {
+    if (!['BACK', 'FORWARD', 'GO'].includes(action.type) || !frozenScreensOn()) return notify(action)
+    const move = ++moves
+    // A second Back before the first one's screen has drawn goes past that screen, so its copy can't wait for it.
+    if (held && shown === held) discardFrozenScreen()
+    held = null
+    // A copy still up belongs to a tab tap going back to the tab's own entry.
+    if (frozenScreenShown()) return notify(action)
+    const href = window.location.pathname + window.location.search + window.location.hash
+    // An entry under the same address, such as a pane over a roster (its hash), would get a copy of the screen it leaves.
+    if (href.split('#')[0] === drawn().split('#')[0]) return notify(action)
+    freezeScreen(drawn())
+    const copy = showFrozenScreen(href)
+    if (!copy) return notify(action)
+    held = copy
+    releaseWhenRendered(router, href, copy)
+    // A newer move has already reached the router, which reads the browser's latest entry, not this move's.
+    void afterPaint().then(() => {
+      if (move === moves) notify(action)
+    })
+  }
 }
