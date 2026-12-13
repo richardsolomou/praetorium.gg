@@ -10,7 +10,8 @@ import { compactChrome } from './useCompactChrome'
  * list takes a phone most of a tab switch to draw.
  *
  * Only a screen opened in the browser stages, decided as it mounts. One the server drew hydrates whole, as the server
- * sent it, and one its tab returns to partway down draws whole, so the scroll it restores has the page's height.
+ * sent it. One opened at a fragment, or one its tab returns to partway down, draws whole, so the part it lands on is
+ * there and the scroll it restores has the page's height.
  */
 export function useLightFirstPaint() {
   const hydrated = useHydrated()
@@ -18,6 +19,7 @@ export function useLightFirstPaint() {
     () =>
       hydrated &&
       compactChrome() &&
+      !window.location.hash &&
       !returnsToScroll(withoutRecoveryKeys(window.location.pathname + window.location.search + window.location.hash)),
   )
   useEffect(() => {

@@ -69,7 +69,7 @@ export function registerReferenceTools(server: AgentTools) {
     {
       title: 'Read one Praetorium reference result',
       description:
-        'Reads the complete bounded document returned by search_reference, with its revisions and attribution. Each section that is a rule, ability, stratagem, enhancement, detachment rule, mission card or core rule carries its ruleSummary: VS Data’s original summary of the rule, never the official text, with a stratagem’s when, target, effect and restrictions apart where its summary is written in parts, and record naming the VS Data record it is. Answer rules questions from it. A section with no summary may still carry textSources, which is deprecated and a later version removes.',
+        'Reads the complete bounded document returned by search_reference, with its revisions and attribution. Each section that is a rule, ability, stratagem, enhancement, detachment rule, mission card or core rule carries its ruleSummary: VS Data’s original summary of the rule, never the official text, with a stratagem’s when, target, effect and restrictions apart where its summary is written in parts, and record naming the VS Data record it is. Answer rules questions from it, and say when a section has none.',
       inputSchema: { id: referenceIdSchema },
       outputSchema: referenceDocumentSchema.shape,
       annotations: READ_ONLY_TOOL,
@@ -87,7 +87,7 @@ export function registerReferenceTools(server: AgentTools) {
     {
       title: 'Read structured Praetorium reference data',
       description:
-        'Returns the structured record behind a search result, including mission cards, force dispositions (missions by opposing disposition, detachments that offer them), deployments, terrain geometry, detachments, and datasheets. Read scoring markers from a terrain record’s objectives or a deployment record’s objectiveSets entry for the chosen layout. Each rule in it, such as an ability, stratagem, enhancement, detachment rule, mission card, award or action, carries its ruleSummary: VS Data’s original summary of the rule, never the official text. A rule with no summary may still carry textSources, which is deprecated and a later version removes.',
+        'Returns the structured record behind a search result, including mission cards, force dispositions (missions by opposing disposition, detachments that offer them), deployments, terrain geometry, detachments, and datasheets. Read scoring markers from a terrain record’s objectives or a deployment record’s objectiveSets entry for the chosen layout. Each rule in it, such as an ability, stratagem, enhancement, detachment rule, mission card, award or action, carries its ruleSummary: VS Data’s original summary of the rule, never the official text, where it has one.',
       inputSchema: { id: referenceIdSchema },
       outputSchema: { document: referenceDocumentSchema, data: z.unknown() },
       annotations: READ_ONLY_TOOL,
@@ -204,7 +204,7 @@ export function registerReferenceTools(server: AgentTools) {
     {
       title: 'Resolve a mission matchup',
       description:
-        'Resolves two force dispositions, in the current mission pack or a named one, to the primary mission each side plays (its card: scoring awards, caps, actions, timing), the terrain layouts and deployments for the pairing, and canonical URLs and reference ids for each. Set includeObjectives to true for the chosen terrain layout’s marker positions and types. Home and expansion markers name the attacker or defender. A null objectives field means the layout’s setup is unavailable. Pass each value by id, slug, or name; an unknown or ambiguous value is refused with the valid options. Each card, award and action carries its ruleSummary, VS Data’s original summary of what it asks for and scores, never the official text; one with no summary may still carry textSources, which is deprecated and a later version removes.',
+        'Resolves two force dispositions, in the current mission pack or a named one, to the primary mission each side plays (its card: scoring awards, caps, actions, timing), the terrain layouts and deployments for the pairing, and canonical URLs and reference ids for each. Set includeObjectives to true for the chosen terrain layout’s marker positions and types. Home and expansion markers name the attacker or defender. A null objectives field means the layout’s setup is unavailable. Pass each value by id, slug, or name; an unknown or ambiguous value is refused with the valid options. Each card, award and action carries its ruleSummary, VS Data’s original summary of what it asks for and scores, never the official text, where it has one.',
       inputSchema: {
         pack: z
           .string()

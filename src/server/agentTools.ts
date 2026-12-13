@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { withTextPointers, withoutTexts } from '../core/sourceText'
+import { withRuleSummaries, withoutTexts } from '../core/sourceText'
 import { publishedTextLocations } from './publishedTextFiles'
 import { answerRuleSummary } from './servedVsData'
 import { trackWork } from './workInFlight'
@@ -31,14 +31,12 @@ type RegisteredTool = {
 }
 
 /**
- * A tool's answer as agents get it: facts, Praetorium's own summaries of the rules it names, and
- * pointers to where withheld rules text lives upstream where none is summarized, never the words.
+ * A tool's answer as agents get it: facts and VS Data's summaries of the rules it names, never the words.
  * JSON text mirrors the structured answer, so it gets the same; any other text only loses its tokens.
  */
 async function published(result: CallToolResult): Promise<CallToolResult> {
-  const locations = await publishedTextLocations()
-  const summaryOf = await answerRuleSummary(result, locations)
-  const publish = <T>(value: T) => withTextPointers(value, locations, summaryOf)
+  const summaryOf = await answerRuleSummary(result, await publishedTextLocations())
+  const publish = <T>(value: T) => withRuleSummaries(value, summaryOf)
   return {
     ...result,
     content: result.content.map((item) =>

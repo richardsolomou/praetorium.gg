@@ -9,6 +9,7 @@ import { captureAppSnapshot, restoreAppSnapshot } from './offline/appSnapshot'
 import { writeAppSnapshot } from './offline/appStorage'
 import { configureLocalRuntime } from './offline/localRuntime'
 import { projectLocalState } from './functions'
+import { forgetFrozenScreens } from './features/shell/frozenScreen'
 import {
   favouriteDatasheetsKey,
   favouriteDetachmentsKey,
@@ -35,9 +36,12 @@ export function createQueryClient() {
     },
     queryCache: new QueryCache({ onError: reportQueryFailure, onSuccess: (_data, query) => void failing.delete(query) }),
     // Onboarding progress is folded from rows anything can write, so any successful write may have finished a task.
+    // A save made offline posts nothing, so frozen copies of screens are dropped here as well as by `holdingSave`.
     mutationCache: new MutationCache({
+      onMutate: forgetFrozenScreens,
       onSuccess: () => void client.invalidateQueries({ queryKey: onboardingKey() }),
       onSettled: async (_data, error) => {
+        forgetFrozenScreens()
         if (!error && typeof window !== 'undefined') {
           await writeAppSnapshot(captureAppSnapshot(client)).catch(() => {})
         }

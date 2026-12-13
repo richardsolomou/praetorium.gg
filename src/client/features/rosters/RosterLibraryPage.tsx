@@ -500,6 +500,11 @@ export function RosterLibraryPage({
           onCheckedChange: (checked: boolean) => setSelectedIds((current) => toggled(current, roster.id, checked)),
         }
       : undefined
+  const canSelect = Boolean(me && !libraryPending && !libraryError && shown.length && !selecting)
+  const startSelecting = (roster: SavedRoster) => {
+    setSelectedIds(new Set([roster.id]))
+    setSelecting(true)
+  }
 
   // A visitor's list lives on this device, so choosing who can open it asks them to sign up first.
   const libraryShare = (roster: SavedRoster, title: string): RosterShareChoices => ({
@@ -563,6 +568,7 @@ export function RosterLibraryPage({
         onDelete={() => setDeleting({ rosters: [roster], together: false })}
         onNeedsAccount={guest ? account.ask : undefined}
         selection={selectionOf(roster)}
+        onSelect={canSelect ? () => startSelecting(roster) : undefined}
         onEditTags={
           guest
             ? undefined
@@ -713,7 +719,7 @@ export function RosterLibraryPage({
               <span className="readout font-sans text-sm font-semibold text-faint">{libraryError ? '—' : listCount}</span>
             )}
             <span className="mr-auto" />
-            {me && !libraryPending && !libraryError && shown.length && !selecting ? (
+            {canSelect ? (
               // The negative margin keeps the header its text's height, so the button arriving with the rosters moves nothing below it.
               <Button
                 variant="ghost"
@@ -750,6 +756,7 @@ export function RosterLibraryPage({
               onSelectAll={(all) => setSelectedIds(new Set(all ? selectable : []))}
               onDone={stopSelecting}
               allSelected={selectable.length > 0 && selectable.every((id) => selectedIds.has(id))}
+              someSelected={selectable.some((id) => selectedIds.has(id))}
             />
           ) : null}
           {/* Only areas that render take part in the gap, so an absent strip leaves no space behind. */}
@@ -890,6 +897,8 @@ export function RosterLibraryPage({
             </CollapsibleContent>
           </Collapsible>
         ) : null}
+        {/* Room under the last roster for the floating selection bar, so it never covers one. */}
+        {selecting ? <div aria-hidden className="h-16" /> : null}
       </PageContent>
 
       {/* Keyed by the account, so another signing in drops anything half done, a confirmation included. */}
