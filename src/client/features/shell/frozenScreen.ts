@@ -252,6 +252,12 @@ const paint = () => new Promise<void>((resolve) => requestAnimationFrame(() => s
 
 let replaying = false
 
+// The router's history listens for popstate from the moment it is created, and React draws an update made in a
+// popstate listener before the listener returns. Listeners on the window run in the order they were added, so this one
+// is added when the module loads, ahead of the router, to show a copy before the router draws.
+let onPopstate: ((event: PopStateEvent) => void) | null = null
+if (typeof window !== 'undefined') window.addEventListener('popstate', (event) => onPopstate?.(event))
+
 /**
  * Frozen screens for any page: every link tap keeps the page being left, and a link back to a page left at its top,
  * or Back to any kept page, shows its copy in the tap's frame and only then lets the router render it.
@@ -312,11 +318,11 @@ export function installPageFreezing(router: LabRouter, sameTab: (href: string) =
     })
   }
   document.addEventListener('click', click, true)
-  window.addEventListener('popstate', popstate, true)
+  onPopstate = popstate
   return () => {
     stopHistory()
     document.removeEventListener('click', click, true)
-    window.removeEventListener('popstate', popstate, true)
+    if (onPopstate === popstate) onPopstate = null
   }
 }
 
