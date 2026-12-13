@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { Ellipsis, House, ScrollText, Swords, UsersRound } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
@@ -14,6 +14,9 @@ import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabL
 import { compactChrome } from './useCompactChrome'
 import { withoutRecoveryKeys } from '../../routeErrors'
 import { useUnreadNotices } from '../notifications/Notifications'
+import { captureScreen, forgetScreens, frozenScreenShown, releaseScreen, showScreen } from './frozenScreen'
+import { revealKeptTab, syncKeptTabs } from './KeepAliveOutlet'
+import { markShown, tabLabVariant } from './tabLab'
 
 type Tab = { icon: ComponentType<{ className?: string }>; label: string; section: NativeSection; to: string }
 
@@ -153,8 +156,22 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   }, [active, href, moreActive, navigation.back, notFound, path, state])
 
   const rememberCurrentTab = () => {
-    if (!notFound) rememberTab(href, { scrollY: window.scrollY, regions: regionScroll(), state })
+    if (notFound) return
+    rememberTab(href, { scrollY: window.scrollY, regions: regionScroll(), state })
+    // PROTOTYPE: the frozen variant keeps the screen being left, to show the moment its tab is tapped again.
+    // A copy taken while one is still up would show the half-drawn screen under it.
+    if (tabLabVariant() === 'frozen' && !frozenScreenShown()) captureScreen(moreActive ? 'more' : tabOf(active!), href)
   }
+
+  // PROTOTYPE: a change saved anywhere may show on any kept screen, and sign-in or out changes every screen.
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    if (tabLabVariant() !== 'frozen') return
+    return queryClient.getMutationCache().subscribe((event) => {
+      if (event.type === 'updated' && event.action.type === 'success') forgetScreens('mutation')
+    })
+  }, [queryClient])
+  useEffect(() => forgetScreens('account'), [me?.id])
 
   const openTab = async (event: { preventDefault(): void }, root: string, target: string, memory: ReturnType<typeof recallTab>) => {
     event.preventDefault()
@@ -162,6 +179,38 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
     const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
+    // PROTOTYPE: show the destination in this frame, from a frozen copy or a kept screen, and only then navigate.
+    const lab = tabLabVariant()
+    const frozen = lab === 'frozen' && Boolean(memory) && showScreen(tab, destination)
+    const kept = lab === 'keep' && Boolean(memory) && revealKeptTab(tab, destination)
+    if (frozen || kept) {
+      if (kept && memory) {
+        window.scrollTo(0, memory.scrollY)
+        for (const [name, top] of Object.entries(memory.regions)) {
+          const element = document.querySelector<HTMLElement>(SCROLL_REGIONS[name as keyof typeof SCROLL_REGIONS] ?? '')
+          if (element) element.scrollTop = top
+        }
+      }
+      flushSync(() => setOpening(tab))
+      markShown(frozen ? 'frozen' : 'kept')
+      await afterPaint()
+    }
+    let watchdog: number | undefined
+    if (frozen || kept) {
+      const target = destination.split(/[?#]/, 1)[0]!.replace(/\/$/, '') || '/'
+      const stop = router.subscribe('onRendered', ({ toLocation }) => {
+        if ((toLocation.pathname.replace(/\/$/, '') || '/') !== target) return
+        stop()
+        window.clearTimeout(watchdog)
+        // Two paints: the live screen's first frame, then any rows it staged after it.
+        if (frozen) void afterPaint().then(afterPaint).then(() => releaseScreen('rendered'))
+      })
+      watchdog = window.setTimeout(() => {
+        stop()
+        if (frozen) releaseScreen('watchdog')
+        if (kept) syncKeptTabs(router.state.location.pathname)
+      }, 2_500)
+    }
     // Going back to the entry the tab was left on keeps its parents and their swipe previews without drawing them again.
     const steps = memory && stepsBackToTab(memory.key, parents, router.history.location.state.__TSR_index)
     if (steps) {
@@ -193,6 +242,12 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     // Under the cover, drawing each parent lets iOS snapshot it for the back swipe's preview, and timers chained
     // from the tap keep its user activation, without which WebKit skips the parents going back.
     else {
+      // PROTOTYPE: parents must draw unobstructed for WebKit's swipe previews, so the frozen copy gives way to the
+      // native cover, which has just captured it.
+      if (frozen) {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        releaseScreen('cover')
+      }
       for (const parent of parents)
         void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
       await new Promise<void>((resolve) => {
@@ -218,7 +273,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       })
     }
     // Parents opened without a cover are already on their way, and drawing one now would flash it past.
-    if (!parents.length) {
+    if (!parents.length && !frozen && !kept) {
       flushSync(() => setOpening(tab))
       await afterPaint()
     }

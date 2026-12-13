@@ -1486,3 +1486,15 @@ html:active-view-transition-type(page) {
     bottom: calc(4rem + env(safe-area-inset-bottom));
   }
 }
+
+/* PROTOTYPE (tmp/tab-switch-10x): a kept tab's screen keeps its style and layout while hidden. */
+[data-keep-alive-tab][data-kept-hidden] {
+  content-visibility: hidden;
+  flex: 0 0 0px;
+  min-height: 0;
+  height: 0;
+}
+
+html[data-tab-lab-hide='display'] [data-keep-alive-tab][data-kept-hidden] {
+  display: none;
+}
