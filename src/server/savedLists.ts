@@ -24,9 +24,7 @@ async function sourceOf(list: DiscoverList, viewerId: string, factions?: Readonl
       return found && { source: 'played' as const, found }
     }
     case 'tournament': {
-      // The lists Discover shows answer at once; the read that opens one stands in while the first import still runs.
-      const found =
-        instance.winningLists.lists().lists?.find(({ id }) => id === list.id) ?? (await instance.winningLists.list(list.id))?.list
+      const found = (await instance.winningLists.list(list.id))?.list
       return found ? { source: 'tournament' as const, found } : null
     }
   }
@@ -85,9 +83,8 @@ export async function savedListsPage(viewerId: string, before: SavedListCursor |
     const batch = lists.slice(index, index + READ_BATCH)
     const found = await Promise.all(batch.map((list) => savedRow(list, viewerId, factions)))
     for (const [at, row] of found.entries()) {
-      const { listKey: key, savedAt } = page[index + at]!
-      const list = batch[at]!
-      rows.push(row ? { ...row, key, savedAt, saved: list } : { source: 'unavailable' as const, key, savedAt, saved: list })
+      const key = page[index + at]!.listKey
+      rows.push(row ? { ...row, key } : { source: 'unavailable' as const, key, saved: batch[at]! })
     }
   }
   const last = page.at(-1)
