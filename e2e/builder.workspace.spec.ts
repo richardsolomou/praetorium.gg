@@ -6,6 +6,7 @@ import {
   seededRoster,
   signUp,
   waitForRosterSave,
+  followLink,
   expectNoPageOverflow,
   addUnit,
   openRosterSetup,
@@ -262,6 +263,73 @@ test('the roster tab comes back to the unit it was left on, even after another u
 
   await context.close()
 })
+
+test(
+  'the app returns from a full datasheet to the unit Forward reopened after an earlier unit was deleted',
+  { tag: '@catalogue' },
+  async ({ browser }) => {
+    const context = await browser.newContext({ viewport: PHONE })
+    await context.addInitScript({ content: NATIVE_SHELL_SCRIPT })
+    const page = await context.newPage()
+    await openBuilder(page)
+    await addUnit(page, 'Immortals')
+    await addUnit(page, 'Lychguard')
+    await addUnit(page, 'Necron Warriors')
+    const rosterPath = new URL(page.url()).pathname
+    // Opened from the Rosters list, as a player would, so the tab can step back to the roster past the list's entry.
+    await page.goto('/rosters')
+    await followLink(page.locator(`a[href="${rosterPath}"]`), rosterPath)
+    await closePicker(page)
+    const rosterUrl = page.url()
+    const sections = page.getByRole('navigation', { name: 'Application sections' })
+    // Role queries skip a frozen copy of a screen, which is hidden from assistive technology, so each finds the live page.
+    const loadout = page.getByRole('complementary', { name: 'Loadout' })
+    const loadoutOf = (name: string) => loadout.getByRole('heading', { name, exact: true })
+
+    await page.locator('[data-unit="Lychguard"]').getByRole('button', { name: 'Lychguard', exact: true }).click()
+    await expect(loadoutOf('Lychguard')).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(rosterUrl)
+    await expect(loadout).toBeHidden()
+
+    // The loadout entry Forward returns to was written while Lychguard was the second unit.
+    await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Unit actions for Immortals' }).click()
+    await waitForRosterSave(page, () => page.getByRole('menuitem', { name: 'Delete unit' }).click())
+    await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(0)
+    await page.goForward()
+    await expect(page).toHaveURL(`${rosterUrl}#roster-pane`)
+    await expect(loadoutOf('Lychguard')).toBeVisible()
+
+    await page.getByRole('link', { name: 'Open full datasheet', exact: true }).click()
+    await expect(page).toHaveURL((url) => url.pathname.includes('/datasheets/'))
+    await expect(page.getByRole('heading', { level: 1, name: 'Lychguard' })).toBeVisible()
+
+    // From the tap on, records a push of the Rosters list and any of its rows drawn, a frozen copy's included.
+    await page.evaluate(() => {
+      const seen = new Set<string>()
+      Object.assign(window, { rostersList: seen })
+      const push = history.pushState.bind(history)
+      history.pushState = (...args: Parameters<History['pushState']>) => {
+        if (args[2] && new URL(args[2], location.href).pathname === '/rosters') seen.add('pushed')
+        push(...args)
+      }
+      new MutationObserver(() => {
+        if (document.querySelector('[data-roster]')) seen.add('drawn')
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    await sections.getByRole('link', { name: 'Rosters' }).click()
+    await expect(page).toHaveURL(`${rosterUrl}#roster-pane`)
+    await expect(loadoutOf('Lychguard')).toBeVisible()
+    await expect(page.locator('[data-frozen-screen]')).toHaveCount(0)
+    expect(await page.evaluate(() => [...(window as unknown as { rostersList: Set<string> }).rostersList])).toEqual([])
+
+    await page.goBack()
+    await expect(page).toHaveURL(rosterUrl)
+    await expect(page.locator('[data-unit="Lychguard"]').getByRole('button', { name: 'Lychguard', exact: true })).toBeVisible()
+
+    await context.close()
+  },
+)
 
 test('native roster details use pane history without adding a route back action', { tag: '@catalogue' }, async ({ page }) => {
   await openBuilder(page)
