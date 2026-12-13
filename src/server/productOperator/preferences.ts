@@ -8,6 +8,7 @@ import { recentMatchupSchema, type RecentMatchup } from '../../core/recentMatchu
 import { abilityReminderSchema, type AbilityReminder } from '../../core/reminders'
 import { battleChoicePicksSchema, type BattleChoicePicks } from '../../core/battleChoicePicks'
 import { unitLoadoutSchema, type UnitLoadout } from '../../core/unitLoadouts'
+import type { DiscoverList } from '../../core/rosterTrending'
 import type { ProductBase } from './client'
 
 const calendarFeedDates = z.object({
@@ -25,6 +26,7 @@ const favouriteDetachmentRow = z.object({
   detachmentId: z.string(),
   at: z.number().int(),
 })
+const savedListRow = z.object({ listKey: z.string(), list: z.string(), savedAt: z.number().int() })
 const unitLoadoutRow = unitLoadoutSchema.extend({ id: z.string(), name: z.string(), catalogueId: z.string(), createdAt: z.number().int() })
 
 export function withPreferences<B extends ProductBase>(Base: B) {
@@ -64,6 +66,20 @@ export function withPreferences<B extends ProductBase>(Base: B) {
 
     async removeFavouriteDatasheet(userId: string, entryId: string) {
       await this.call('remove_favourite_datasheet', [userId, entryId])
+    }
+
+    /** Newest save first, each list as its stored `DiscoverList` JSON. */
+    async savedListsByUser(userId: string) {
+      return this.read('saved_lists_by_user', [userId], z.array(savedListRow))
+    }
+
+    async saveList(userId: string, list: DiscoverList) {
+      return this.read('save_list', [userId, JSON.stringify(list)], z.enum(['saved', 'already', 'full']))
+    }
+
+    /** Whether the list was saved before. */
+    async unsaveList(userId: string, listKey: string) {
+      return this.read('unsave_list', [userId, listKey], z.boolean())
     }
 
     async unitLoadoutsByUser(userId: string) {

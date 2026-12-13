@@ -1,5 +1,35 @@
 # praetorium
 
+## 0.325.2 (2026-12-13)
+
+### Patch Changes
+
+- d50ebda: [app] On the phone app, switching back to a tab you left on a deeper screen, such as a datasheet, now returns to it much faster.
+
+## 0.325.1 (2026-12-13)
+
+### Patch Changes
+
+- 1d2571d: [reference] The Daemon of Blood, Daemon of Change, Daemon of Excess and Daemon of Plague summaries now say which keywords and characteristics each gives, in place of a Shadow Legion rule they repeated.
+
+## 0.325.0 (2026-12-13)
+
+### Minor Changes
+
+- e95e534: [rosters] Save a list from Discover, or someone else's roster, to find it under the new Saved tab on Rosters without making a copy.
+
+## 0.324.54 (2026-12-13)
+
+### Patch Changes
+
+- 88c620d: [reference] Strategic Commander under a faction's abilities now shows its rule when you open it, instead of an empty panel.
+
+## 0.324.53 (2026-12-13)
+
+### Patch Changes
+
+- e71831b: [simulator] The loadout search now tries every wargear choice the list builder accepts, such as two plasma pistols in a Vanguard Veteran Squad with Jump Packs, which it used to skip.
+
 ## 0.324.52 (2026-12-13)
 
 ### Patch Changes

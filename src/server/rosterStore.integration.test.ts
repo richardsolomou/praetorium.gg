@@ -650,6 +650,22 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await store.collectionByUser(userId)).toEqual([])
   })
 
+  it('saves a list once per player and removes it once', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const list = { source: 'played' as const, id: randomUUID(), playerId: randomUUID() }
+    expect(await store.saveList(userId, list)).toBe('saved')
+    expect(await store.saveList(userId, list)).toBe('already')
+    expect(await store.saveList('other', list)).toBe('saved')
+    const [saved, ...more] = await store.savedListsByUser(userId)
+    expect(more).toEqual([])
+    expect(JSON.parse(saved!.list)).toEqual(list)
+    expect(await store.unsaveList(userId, saved!.listKey)).toBe(true)
+    expect(await store.unsaveList(userId, saved!.listKey)).toBe(false)
+    expect(await store.savedListsByUser(userId)).toEqual([])
+    expect(await store.savedListsByUser('other')).toHaveLength(1)
+  })
+
   it('replaces and removes favourites and recent pairings saved under an earlier rules version’s IDs by the current ones they read as', async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()

@@ -36,6 +36,7 @@ import { RosterExchangeDialog } from './RosterExchangeDialog'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
 import { useOrigin } from '../../useOrigin'
 import { RosterLoanDialog } from './RosterLoanDialog'
+import { SaveListToggle } from './SaveListToggle'
 import { type PresentedFaction, RosterBody, RosterHeader, RosterOutline, RosterShell } from './RosterPresentation'
 import { type AttachDirection, useCardRelationships } from './RosterUnitCard'
 import type { AttachChoice } from './builder/UnitCard'
@@ -837,6 +838,12 @@ export function ListBuilder({
               variantCount={variants.length}
               actions={actions}
               variantMenu={variantMenu}
+              saveToggle={
+                // Someone else's list, opened from its link rather than as a battle or event fielded it.
+                savedId && resolvePersistedRoster && !editable && !locked && !frozen && !fielded && !guest ? (
+                  <SaveListToggle list={{ source: 'community', id: savedId }} name={shownName || 'Roster'} />
+                ) : undefined
+              }
               onAsk={account.ask}
               onSetup={openSetup}
               onShare={() => setSharing(true)}
