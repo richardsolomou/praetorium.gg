@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Check, Merge, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react'
+import { Check, EllipsisVertical, Merge, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Combobox, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -29,6 +30,7 @@ import { buttonClass } from '../../components/buttonClass'
 import { FactionMark, type FactionPresentation } from '../../components/FactionMark'
 import { ChoiceBox, CHOICE, CHOICE_ROW, CHOICE_SIDE_BUTTON } from '../../components/FilterBar'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { DropdownMenuItem } from '../../components/Menu'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { SearchField } from '../../components/SearchField'
@@ -39,7 +41,6 @@ import { rosterTagsQuery } from '../../queries'
 import { countLabel, matchesSearch } from '../../text'
 import { UNTAGGED } from './rosterSearch'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
-import { TAG_CHIP } from './RosterSummary'
 
 type Listed = { id: string; baseRosterId?: string | null }
 
@@ -111,10 +112,10 @@ export type TagTarget = { rosterIds: string[]; title: string }
 type TagOption = { value: string; label: string; create: boolean }
 
 /**
- * Tags lists in a dialog named for them, as Notion's multi-select does: their tags as chips to take off, then a search
- * over the tags in use, the most used first, with a new name made as it is typed. Each change saves as it is made. A tag only some of the lists carry
- * shows as partly chosen, and choosing it puts it on the rest. The search and its choices are the app's combobox, which
- * keeps the highlighted choice in view and announces it.
+ * Tags lists in a dialog named for them, as GitHub's labels and Linear's do: one checklist of every tag, the ones the
+ * lists carry ticked and first, filtered by a search that offers to make a name it doesn't find. Each change saves as it
+ * is made. A tag only some of the lists carry is partly ticked, and ticking it puts it on the rest. The search and its
+ * choices are the app's combobox, which keeps the highlighted choice in view and announces it.
  */
 export function TagPicker({
   target,
@@ -135,84 +136,73 @@ export function TagPicker({
   const rosterIds = target?.rosterIds ?? []
   const carries = (id: string, name: string) => tags.namesOf({ id }).some((used) => sameTagName(used, name))
   const carrying = (name: string) => rosterIds.filter((id) => carries(id, name)).length
+  const stateOf = (name: string) => {
+    const count = carrying(name)
+    return count === 0 ? 'off' : count === rosterIds.length ? 'on' : 'some'
+  }
   const room = (id: string) => tags.namesOf({ id }).length < ROSTER_TAGS_PER_LIST_MAX
   /** Whether every list that lacks the tag has room for another. */
   const fits = (name: string) => rosterIds.every((id) => carries(id, name) || room(id))
-  const chosen = tags.names.filter((name) => carrying(name))
+  // The tags carried as the picker opened lead it, held there so a row ticked or unticked stays where it was tapped.
+  const [opened, setOpened] = useState<{ target: TagTarget; carried: ReadonlySet<string> } | null>(null)
+  if (target && opened?.target !== target) {
+    setOpened({ target, carried: new Set(tags.names.filter((used) => carrying(used))) })
+  }
+  const carried = opened?.carried ?? new Set<string>()
   const name = typed.trim()
   const exact = tags.names.find((used) => sameTagName(used, name))
-  const offered = tags.names
-    .filter((used) => carrying(used) < rosterIds.length && fits(used) && matchesSearch(used, typed))
-    .toSorted((left, right) => (usage.get(right) ?? 0) - (usage.get(left) ?? 0) || left.localeCompare(right))
+  const listed = tags.names
+    .filter((used) => matchesSearch(used, typed))
+    .toSorted(
+      (left, right) =>
+        Number(sameTagName(right, name)) - Number(sameTagName(left, name)) ||
+        Number(carried.has(right)) - Number(carried.has(left)) ||
+        (usage.get(right) ?? 0) - (usage.get(left) ?? 0) ||
+        left.localeCompare(right),
+    )
   // Why what was typed cannot be added, said rather than refused without a word.
   const refusal = !name
     ? null
     : exact
-      ? fits(exact)
+      ? stateOf(exact) === 'on' || fits(exact)
         ? null
-        : `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Remove one to add ${exact}.`
+        : `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Untick one to add ${exact}.`
       : isReservedTagName(name)
         ? `${UNTAGGED_NAME} is kept for rosters with no tags.`
         : tags.names.length >= ROSTER_TAGS_MAX
           ? `You have ${ROSTER_TAGS_MAX} tags, as many as you can keep. Delete one in Manage tags to make another.`
           : !rosterIds.every(room)
-            ? `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Remove one to add another.`
+            ? `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Untick one to add another.`
             : null
-  // The tag typed leads, so Enter adds it, or makes it when it is new, rather than the nearest tag that contains it.
-  const lead: TagOption[] = refusal
-    ? []
-    : exact
-      ? carrying(exact) < rosterIds.length
-        ? [{ value: exact, label: exact, create: false }]
-        : []
-      : name
-        ? [{ value: name, label: `Create “${name}”`, create: true }]
-        : []
-  const options = [...lead, ...offered.filter((used) => used !== exact).map((used) => ({ value: used, label: used, create: false }))]
+  // A new name leads, so Enter makes it, rather than the nearest tag that contains it.
+  const lead: TagOption[] = name && !exact && !refusal ? [{ value: name, label: `Create “${name}”`, create: true }] : []
+  const options = [...lead, ...listed.map((used) => ({ value: used, label: used, create: false }))]
+  /** What a ticked row says beside its name: how many lists carry it, or for several, how many of them. */
+  const detail = (used: string) => {
+    const count = carrying(used)
+    if (rosterIds.length < 2 || !count) return String(usage.get(used) ?? 0)
+    return count === rosterIds.length ? `on all ${count}` : `on ${count} of ${rosterIds.length}`
+  }
+  const close = () => {
+    setTyped('')
+    setOpened(null)
+    onClose()
+  }
   return (
-    <Dialog
-      open={Boolean(target)}
-      onOpenChange={(open) => {
-        if (open) return
-        setTyped('')
-        onClose()
-      }}
-    >
-      {/* Opening it is for typing, so the search takes the focus rather than the first chip's ×. */}
+    <Dialog open={Boolean(target)} onOpenChange={(open) => !open && close()}>
+      {/* Opening it is for typing, so the search takes the focus. */}
       <DialogContent fit initialFocus={search}>
         <DialogHeader>
           <DialogTitle>Tags</DialogTitle>
           <DialogDescription className="break-words">{target?.title}</DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-2">
-          {chosen.length ? (
-            // Many long tags across a selection scroll, so the search below them stays on a phone screen.
-            <ul aria-label="Tags" className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
-              {chosen.map((used) => {
-                const count = carrying(used)
-                const some = count < rosterIds.length
-                return (
-                  <li key={used} className={cn(TAG_CHIP, some && 'border-dashed text-dim')}>
-                    <span>{some ? `${used} (${count})` : used}</span>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${used}`}
-                      onClick={() => tags.remove(rosterIds, used)}
-                      className="text-faint hover:text-bone"
-                    >
-                      <X className="size-3" aria-hidden />
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : null}
           <Combobox<TagOption>
             inline
             open
-            // Only the tag typed, or a new one, is chosen on Enter; with neither, Enter never picks a longer tag that contains
-            // what was typed.
-            autoHighlight={lead.length > 0}
+            // Only a name typed in full, or a new one, is chosen on Enter; with neither, Enter never picks a longer tag that
+            // contains what was typed.
+            autoHighlight={Boolean(name) && options.length > 0}
             items={options}
             filteredItems={options}
             value={null}
@@ -226,62 +216,59 @@ export function TagPicker({
             }}
             onValueChange={(option) => {
               if (!option) return
-              tags.add(rosterIds, [option.value])
+              if (!option.create && stateOf(option.value) === 'on') tags.remove(rosterIds, option.value)
+              else tags.add(rosterIds, [option.value])
               setTyped('')
             }}
           >
             <ComboboxInput
               ref={search}
               onKeyDown={(event) => {
-                // A highlight the list set for a name typed earlier can outlast it, so with no tag typed to lead, Enter
-                // takes only a choice the player moved to.
-                if (event.key === 'Enter' && !lead.length && highlightedBy.current === 'none') event.preventBaseUIHandler()
+                // A highlight the list set for a name typed earlier can outlast it, so with nothing typed, Enter takes only
+                // a choice the player moved to.
+                if (event.key === 'Enter' && !name && highlightedBy.current === 'none') event.preventBaseUIHandler()
               }}
-              placeholder="Find or add a tag…"
-              aria-label="Find or add a tag"
+              placeholder="Find or create a tag…"
+              aria-label="Find or create a tag"
               maxLength={ROSTER_TAG_NAME_MAX_LENGTH}
               showTrigger={false}
             />
-            {refusal ? <p className="px-1 text-xs text-dim">{refusal}</p> : null}
+            {refusal ? (
+              <p className="px-1 text-xs text-dim">{refusal}</p>
+            ) : !name && !rosterIds.every(room) ? (
+              <p className="px-1 text-xs text-dim">{`A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Untick one to add another.`}</p>
+            ) : null}
             {options.length ? (
-              <ComboboxList aria-label="Tags to add" className="-mx-1 max-h-52 p-0">
-                {(option: TagOption) => (
-                  <ComboboxItem
-                    key={option.value}
-                    value={option}
-                    className={cn(CHOICE, 'pr-1.5 data-highlighted:bg-raised', option.create && 'text-parchment')}
-                  >
-                    {option.create ? (
-                      <Plus className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    ) : (
-                      <ChoiceBox state={carrying(option.value) ? 'some' : 'off'} />
-                    )}
-                    {/* A new name is what the player typed, which replays mask as they mask the field it came from. */}
-                    <span className={cn('min-w-0 flex-1 break-words', option.create && 'ph-no-capture')}>{option.label}</span>
-                    {option.create ? null : <span className="readout mt-0.5 text-2xs text-faint">{usage.get(option.value) ?? 0}</span>}
-                  </ComboboxItem>
-                )}
+              <ComboboxList aria-label="Tags" className="-mx-1 max-h-64 p-0">
+                {(option: TagOption) => {
+                  const state = option.create ? 'off' : stateOf(option.value)
+                  return (
+                    <ComboboxItem
+                      key={option.value}
+                      value={option}
+                      // A tag that would overfill a list can still be taken off, never put on.
+                      disabled={!option.create && state !== 'on' && !fits(option.value)}
+                      className={cn(
+                        CHOICE,
+                        'pr-1.5 data-disabled:text-faint data-highlighted:bg-raised',
+                        option.create && 'text-parchment',
+                      )}
+                    >
+                      {option.create ? <Plus className="mt-0.5 size-4 shrink-0" aria-hidden /> : <ChoiceBox state={state} />}
+                      {/* A new name is what the player typed, which replays mask as they mask the field it came from. */}
+                      <span className={cn('min-w-0 flex-1 break-words', option.create && 'ph-no-capture')}>{option.label}</span>
+                      {option.create ? null : <span className="readout mt-0.5 text-2xs text-faint">{detail(option.value)}</span>}
+                    </ComboboxItem>
+                  )
+                }}
               </ComboboxList>
             ) : refusal ? null : (
-              <p className="px-1 text-xs text-dim">
-                {!rosterIds.every(room)
-                  ? `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Remove one to add another.`
-                  : tags.names.length
-                    ? 'Every tag is on already. Type a name to add a new one.'
-                    : 'Type a name to add a tag.'}
-              </p>
+              <p className="px-1 text-xs text-dim">Type a name to add a tag.</p>
             )}
           </Combobox>
         </DialogBody>
         <DialogFooter>
-          <Button
-            onClick={() => {
-              setTyped('')
-              onClose()
-            }}
-          >
-            Done
-          </Button>
+          <Button onClick={close}>Done</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -410,38 +397,34 @@ export function ManageTagsDialog({
                 </li>
               ) : (
                 <li key={name} className={CHOICE_ROW}>
-                  <span className={CHOICE}>
-                    <span className="min-w-0 flex-1 break-words">{name}</span>
-                    <span className="readout mt-0.5 text-2xs text-faint">{usage.get(name) ?? 0}</span>
-                  </span>
+                  {/* The name is the quickest way to rename, as a file's is; the rest waits in its menu, as a roster's does. */}
                   <button
                     type="button"
                     aria-label={`Rename ${name}`}
-                    title="Rename"
-                    className={CHOICE_SIDE_BUTTON}
+                    className={cn(CHOICE, 'cursor-text')}
                     onClick={() => setRenaming({ name, to: name })}
                   >
-                    <Pencil className="size-3.5" aria-hidden />
+                    <span className="min-w-0 flex-1 break-words">{name}</span>
+                    <span className="mt-0.5 text-xs text-faint">{lists(name)}</span>
                   </button>
-                  <button
-                    type="button"
-                    aria-label={`Merge ${name} into another tag`}
-                    title="Merge into…"
-                    className={CHOICE_SIDE_BUTTON}
-                    disabled={tags.names.length < 2}
-                    onClick={() => setMerging(name)}
-                  >
-                    <Merge className="size-3.5" aria-hidden />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete ${name}`}
-                    title="Delete"
-                    className={CHOICE_SIDE_BUTTON}
-                    onClick={() => setConfirming({ kind: 'delete', name })}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden />
-                  </button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={<button type="button" aria-label={`Actions for ${name}`} className={CHOICE_SIDE_BUTTON} />}
+                    >
+                      <EllipsisVertical className="size-4" aria-hidden />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-max">
+                      <DropdownMenuItem onClick={() => setRenaming({ name, to: name })}>
+                        <Pencil /> Rename
+                      </DropdownMenuItem>
+                      <DropdownMenuItem disabled={tags.names.length < 2} onClick={() => setMerging(name)}>
+                        <Merge /> Merge into…
+                      </DropdownMenuItem>
+                      <DropdownMenuItem variant="destructive" onClick={() => setConfirming({ kind: 'delete', name })}>
+                        <Trash2 /> Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </li>
               ),
             )}
@@ -720,7 +703,13 @@ export function NewTagDialog({
                         aria-pressed={already || chosen.has(roster.id)}
                         disabled={already || noRoom}
                         onClick={() => setChosen((current) => toggled(current, roster.id))}
-                        className={cn(CHOICE, (already || noRoom) && 'text-faint')}
+                        // A roster picked here is outlined as a ticked roster is in the library.
+                        className={cn(
+                          CHOICE,
+                          'rounded-md',
+                          (already || noRoom) && 'text-faint',
+                          !already && chosen.has(roster.id) && 'bg-parchment/10 ring-2 ring-parchment/70 ring-inset',
+                        )}
                       >
                         <ChoiceBox state={already || chosen.has(roster.id) ? 'on' : 'off'} />
                         {roster.faction ? <FactionMark faction={roster.faction} size="sm" /> : null}
