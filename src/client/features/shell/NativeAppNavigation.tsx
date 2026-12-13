@@ -4,7 +4,7 @@ import { Ellipsis, House, ScrollText, Swords, UsersRound } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { afterPaint } from '../../afterPaint'
-import { afterInitialScreen } from '../../offline/background'
+import { afterInitialScreen, usableConnection } from '../../offline/background'
 import { setNativeAccount, setNativeHistoryBack, setNativeNavigation, setNativeScreenCover } from '../../nativeBridge'
 import { historyBackStaysInTab, openedByTab, tabParents } from './nativeHistory'
 import { nativeNavigation, type NativeSection } from './nativeNavigation'
@@ -95,9 +95,10 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     if (document.documentElement.dataset.nativeShell === 'true') setNativeAccount(me?.name, me?.image)
   }, [me?.image, me?.name])
 
-  // Once the app is idle, every other tab's screen loads its code and data ahead of a tap, one per idle slot so none
-  // competes with input. Tab roots load for visitors too, and a remembered screen the account can no longer open
-  // throws a not-found, which a preload drops silently; any other failure waits for the tap to show it.
+  // Once the app is idle, every other tab's screen loads its code and data ahead of a tap, a second apart and in an idle
+  // slot where the browser has them (WebKit doesn't), so none competes with input; offline, under Data Saver or on a
+  // slow connection, nothing loads. Tab roots load for visitors too, and a remembered screen the account can no longer
+  // open throws a not-found, which a preload drops silently; any other failure waits for the tap to show it.
   useEffect(() => {
     if (!compactChrome()) return
     const queue: (NativeSection | 'more')[] = [...PRIMARY_TABS.map(({ section }) => section), 'more']
@@ -105,16 +106,21 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     let cancel: (() => void) | undefined
     const preloadNext = () => {
       if (stopped || !queue.length) return
-      cancel = afterInitialScreen(router, () => {
-        const open = tabAt(router.state.location.href)
-        let tab = queue.shift()
-        if (tab === open) tab = queue.shift()
-        if (!tab) return
-        void router
-          .preloadRoute({ href: reopenedHref(tab) } as Parameters<typeof router.preloadRoute>[0])
-          .catch(() => undefined)
-          .finally(preloadNext)
-      })
+      cancel = afterInitialScreen(
+        router,
+        () => {
+          if (!usableConnection()) return
+          const open = tabAt(router.state.location.href)
+          let tab = queue.shift()
+          if (tab === open) tab = queue.shift()
+          if (!tab) return
+          void router
+            .preloadRoute({ href: reopenedHref(tab) } as Parameters<typeof router.preloadRoute>[0])
+            .catch(() => undefined)
+            .finally(preloadNext)
+        },
+        1_000,
+      )
     }
     preloadNext()
     return () => {
