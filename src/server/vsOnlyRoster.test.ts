@@ -220,6 +220,8 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         [`${priest.unit}.pistol`]: record('Test Pistol'),
       },
       'unit-profile': squadLines(4)['unit-profile'],
+      // The Veteran rides with a Firing Deck of its own, which VS Data types on its transport profile.
+      'transport-profile': { [`${veteran}.transport`]: record('Test Veteran', { unit: veteran, firingDeck: 2 }) },
       'weapon-profile': {
         ...squadLines(4)['weapon-profile'],
         [`${veteran}.gun`]: weapon(veteran, `${veteran}.gun`, 'Test Gun'),
@@ -402,6 +404,32 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     expect([attached, alone].map((views) => [holds('Fights First', views.selected), holds('Fights First', views.available)])).toEqual([
       [true, true],
       [false, false],
+    ])
+  })
+
+  it('prints the shared rules VS Data gives the unit and its Firing Deck, as a treed sheet does', () => {
+    // VS Data gives the Veteran Strategic Commander and Super-heavy Walker as rules it shares with other units.
+    const links = read.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
+    const shared: LoadedCatalogue = {
+      ...read,
+      vsRoster: {
+        ...read.vsRoster!,
+        abilities: {
+          ...links,
+          names: { ...links.names, 'shared.strategic-commander': 'Strategic Commander', 'shared.super-heavy-walker': 'Super-Heavy Walker' },
+          unitRules: { [veteran]: ['shared.strategic-commander', 'shared.super-heavy-walker'] },
+        },
+      },
+    }
+    const sheets = loadout([picked(`vs:${veteran}`)], 0, shared)
+    const abilities = (sheet: { abilities: { name: string; kind: string }[] } | null | undefined) =>
+      (sheet?.abilities ?? [])
+        .filter(({ name }) => ['Firing Deck 2', 'Strategic Commander', 'Super-Heavy Walker'].includes(name))
+        .map(({ name, kind }) => `${kind}: ${name}`)
+        .toSorted()
+    expect([abilities(sheets.selected), abilities(sheets.available)]).toEqual([
+      ['core: Firing Deck 2', 'core: Super-Heavy Walker', 'faction: Strategic Commander'],
+      ['core: Firing Deck 2', 'core: Super-Heavy Walker', 'faction: Strategic Commander'],
     ])
   })
 })
