@@ -23,6 +23,7 @@ const units: Record<string, [name: string, keywords: string[]]> = {
   'host.apothecary': ['Apothecary', ['CHARACTER', 'INFANTRY']],
   'host.guard': ['Guard', ['INFANTRY']],
   'host.squad': ['Squad', ['INFANTRY']],
+  'host.troopers': ['Troopers', ['BATTLELINE', 'INFANTRY']],
   'host.technomancer': ['Technomancer', ['CHARACTER', 'INFANTRY', 'CRYPTEK']],
   'host.chronomancer': ['Chronomancer', ['CHARACTER', 'INFANTRY', 'CRYPTEK']],
   'host.warriors': ['Warriors', ['INFANTRY']],
@@ -318,7 +319,7 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     expect([hosts('host.prime'), sheet('host.prime')?.leadsBeside, hosts('host.inquisitor')]).toEqual([
       ['leader: Squad', 'support: Guard'],
       [{ hosts: ['Squad'], beside: ['Lord'] }],
-      ['leader: Battleline Infantry units'],
+      ['leader: Troopers', 'leader: Battleline Infantry units'],
     ])
   })
 
