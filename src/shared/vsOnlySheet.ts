@@ -135,9 +135,16 @@ function vsUnitSheet(
   ]
   const names = loaded.vsRoster?.abilities?.names ?? {}
   const carried = offered ? vsOfferedAbilities(definitions, unit.id) : vsCarriedAbilities(definitions, picked)
+  // Its Damaged ability by the name a datasheet prints it under, with the wounds VS Data types it at.
+  const wounds = unit.data.coreAbilities?.flatMap((typed) => (typed.ability === 'damaged' ? [typed.wounds] : []))[0]
+  const damaged = wounds === undefined ? undefined : `Damaged: 1-${wounds} Wounds Remaining`
+  const nameOf = (id: string) => {
+    const name = names[id] ?? id
+    return damaged && name.toLowerCase() === 'damaged' ? damaged : name
+  }
   const ability = (id: string, kind: AbilityKind): Datasheet['abilities'][number] => ({
     id: vsAbilityId(id),
-    name: names[id] ?? id,
+    name: nameOf(id),
     description: null,
     kind,
     vsDataId: id,
@@ -191,7 +198,15 @@ function vsUnitSheet(
         ],
       }
     }),
-    abilities: [...core, ...shared, ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet'))],
+    abilities: [
+      ...core,
+      ...shared,
+      ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet')),
+      // A Damaged VS Data types with no record of the unit's own to read it by.
+      ...(damaged && !held.some((id) => nameOf(id) === damaged)
+        ? [{ id: 'core-ability:damaged', name: damaged, description: null, kind: 'datasheet' as const }]
+        : []),
+    ],
     ...(picked.enhancement ? { enhancements: [ability(picked.enhancement, 'upgrade')] } : {}),
     composition: [],
     loadout: null,
