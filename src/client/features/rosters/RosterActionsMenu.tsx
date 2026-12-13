@@ -63,6 +63,7 @@ export function RosterActionsMenu({
   variantCount,
   actions: { take, duplicateRoster, splitVariant, createVariant, lockRoster, archiveRoster },
   variantMenu,
+  saveToggle,
   onAsk,
   onSetup,
   onShare,
@@ -95,6 +96,8 @@ export function RosterActionsMenu({
   variantCount: number
   actions: RosterActions
   variantMenu: ReactNode
+  /** Saves someone else's list under Saved, beside the menu of a list the reader cannot edit. */
+  saveToggle?: ReactNode
   onAsk: (reason: AccountReason) => void
   onSetup: () => void
   onShare: () => void
@@ -311,6 +314,7 @@ export function RosterActionsMenu({
   ) : (
     <>
       {locked ? variantMenu : null}
+      {saveToggle}
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Roster actions" />}>
           <EllipsisVertical />

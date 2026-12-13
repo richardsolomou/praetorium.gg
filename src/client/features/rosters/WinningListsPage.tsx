@@ -49,6 +49,7 @@ import { openWinningImport } from './winningListImport'
 import { WINNING_FACETS, type DiscoverSearch, type WinningSearch } from './rosterSearch'
 import { winningListCounts, winningListFilters, winningListMatches, type WinningListFacts } from './winningListCounts'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
+import { SaveListToggle } from './SaveListToggle'
 
 export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
 
@@ -326,7 +327,8 @@ export function WinningListCard({
   onImport: () => void
   discoverySearch?: DiscoverSearch
   onOpen?: () => void
-  activity?: RosterActivity
+  /** Null leaves the counts out, for a row shown outside Discover's feed. */
+  activity?: RosterActivity | null
 }) {
   const roster = { ...list, pointsBudget: null, waivedRules: [], updatedAt: Date.parse(list.event.date) }
   const title = rosterTitle(roster, faction)
@@ -369,10 +371,11 @@ export function WinningListCard({
           <span className="shrink-0">was {list.reportedPoints} points</span>
         ) : null}
         <span className={ROSTER_ROW_ACTIONS}>
+          <SaveListToggle list={{ source: 'tournament', id: list.id }} name={title} />
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Duplicate ${title}`}>
             <Copy /> {opening ? 'Opening…' : 'Duplicate'}
           </Button>
-          {discoverySearch ? <RosterActivityCounts activity={activity} /> : null}
+          {discoverySearch && activity !== null ? <RosterActivityCounts activity={activity} /> : null}
         </span>
       </div>
     </article>

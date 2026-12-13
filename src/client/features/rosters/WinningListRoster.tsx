@@ -11,6 +11,7 @@ import { countLabel } from '../../text'
 import { ListBuilder } from './ListBuilder'
 import { NO_PREP } from './rosterDraft'
 import { openWinningImport } from './winningListImport'
+import { SaveListToggle } from './SaveListToggle'
 import { placingLabel } from '../../text'
 import { useHydrated } from '../../useClientValue'
 import type { DiscoverSearch, RostersSearch } from './rosterSearch'
@@ -77,9 +78,12 @@ export function WinningListRoster({ id }: { id: string }) {
           <span className="min-w-0 truncate">{list.event.name}</span>
         )}
         {list.event.players ? <span className="shrink-0">{countLabel(list.event.players, 'player')}</span> : null}
-        <Button size="sm" className="ml-auto" disabled={open.isPending} onClick={() => open.mutate()}>
-          <Copy /> {open.isPending ? 'Opening…' : 'Duplicate'}
-        </Button>
+        <span className="ml-auto flex items-center gap-1">
+          <SaveListToggle list={{ source: 'tournament', id: list.id }} name={list.name} />
+          <Button size="sm" disabled={open.isPending} onClick={() => open.mutate()}>
+            <Copy /> {open.isPending ? 'Opening…' : 'Duplicate'}
+          </Button>
+        </span>
       </div>
       {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}
       <ListBuilder

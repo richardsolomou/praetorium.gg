@@ -30,6 +30,8 @@ import {
 } from '../../../core/reminders'
 import { isGuestSeat } from '../../../core/newBattle'
 import { UNIT_LOADOUTS_MAX, unitLoadoutNameSchema, unitLoadoutSchema } from '../../../core/unitLoadouts'
+import { discoverListKey, discoverListSchema } from '../../../core/rosterTrending'
+import { SAVED_LISTS_MAX } from '../../../core/savedLists'
 import { SenderError, t, type Context, procedure, readProcedure } from '../runtime'
 import {
   addFavouriteDatasheetIn,
@@ -89,6 +91,35 @@ export const addFavouriteDatasheet = procedure({ userId: t.string(), entryId: t.
 
 export const removeFavouriteDatasheet = procedure({ userId: t.string(), entryId: t.string() }, async (ctx, input) => {
   await removeFavouriteDatasheetIn(ctx, [input.userId, input.entryId])
+})
+
+/** A player's saved Discover lists, newest save first; a tie, saved in one instant, follows the list key's code units. */
+export const savedListsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
+  return (await tx.db.savedLists.userId.filter(userId))
+    .toSorted((left, right) =>
+      left.savedAt === right.savedAt ? (left.listKey < right.listKey ? -1 : 1) : left.savedAt > right.savedAt ? -1 : 1,
+    )
+    .map(({ listKey, list, savedAt }) => ({ listKey, list, savedAt }))
+})
+
+/** Saves a Discover list once, keeping the first save's time; `already` and `full` change nothing. */
+export const saveList = procedure({ userId: t.string(), list: t.string() }, async (ctx, input) => {
+  const [userId, payload] = z.tuple([idInput, z.string().max(400)]).parse([input.userId, input.list])
+  const list = decodePayload(discoverListSchema, payload, 'Invalid saved list')
+  const listKey = discoverListKey(list)
+  const key = JSON.stringify([userId, listKey])
+  if (await ctx.db.savedLists.key.find(key)) return 'already'
+  if ((await ctx.db.savedLists.userId.filter(userId)).length >= SAVED_LISTS_MAX) return 'full'
+  await ctx.db.savedLists.insert({ key, userId, listKey, list: JSON.stringify(list), savedAt: nowMs(ctx) })
+  await touchProduct(ctx, userId, 'saved-lists')
+  return 'saved'
+})
+
+export const unsaveList = procedure({ userId: t.string(), listKey: t.string() }, async (ctx, input) => {
+  const [userId, listKey] = z.tuple([idInput, z.string().max(400)]).parse([input.userId, input.listKey])
+  const removed = await ctx.db.savedLists.key.delete(JSON.stringify([userId, listKey]))
+  if (removed) await touchProduct(ctx, userId, 'saved-lists')
+  return removed
 })
 
 export const recentMatchupsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {

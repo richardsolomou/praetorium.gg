@@ -182,6 +182,17 @@ export class RosterService {
     return owner ? { owner, summary: readerSummaries([row])[0]!, priceable: rosterFromRow(row) } : null
   }
 
+  /**
+   * A roster as a Discover row shows it, for a reader who saved it: only while opening it would (`rosterAccess`), so an
+   * unlisted list stays readable from its link and one made private or deleted since reads as null.
+   */
+  async savedRoster(id: string, viewerId: string) {
+    const row = await this.repository.roster(id)
+    if (!row || !(await this.accessToRow(row, viewerId))) return null
+    const owner = (await this.repository.profilesByIds([row.userId])).get(row.userId)
+    return owner ? { owner, summary: readerSummaries([row])[0]!, priceable: rosterFromRow(row), own: row.userId === viewerId } : null
+  }
+
   /** Every list an audience holds, grouped by the facts its filters count. */
   async discoveryGroups(audience: RosterAudience, viewerId: string | null) {
     const { groups } = await this.repository.discoverRosters({
