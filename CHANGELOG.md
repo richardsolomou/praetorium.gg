@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.326.4 (2026-12-13)
+
+### Patch Changes
+
+- e6ebf9f: [app] On a phone, a link back to a screen you left at its top shows that screen at once, while it refreshes behind it.
+
 ## 0.326.3 (2026-12-13)
 
 ### Patch Changes
