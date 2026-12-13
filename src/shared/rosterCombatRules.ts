@@ -219,14 +219,17 @@ function vsFielding(
       carriers,
     }
   const { entryId } = pick
-  const printed = vsPrintedBearerLines(loaded, catalogueId, entryId, pick.vs)
-  const printedSheet = datasheetIn(loaded, catalogueId, entryId)
+  // A VS pick VS Data prints lines for fights on them alone, as its sheet does (`combatSheetIn`); its tree, which holds only
+  // the choices a catalogue entry mirrors, gives it no lines, weapons or carriers.
+  const own = built && vsOnlyLines(loaded, catalogueId, entryId, built.unit.unit)
+  const printed = own ? new Map<string, Set<string>>() : vsPrintedBearerLines(loaded, catalogueId, entryId, pick.vs)
+  const printedSheet = own ? null : datasheetIn(loaded, catalogueId, entryId)
   const weapons = (printedSheet?.profiles ?? []).filter(isWeaponProfile)
-  const catalogueCarriers = catalogue()
+  const catalogueCarriers = own ? [] : catalogue()
   const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogueCarriers)
   const fielded = loadoutSheet(sheet, weapons, firing)
   // The weapons VS Data prints stand in for the catalogue's, which a weapon VS Data has none for keeps.
-  const vs = vsDataFiring(loaded.vsProfiles, catalogueId, entryId, firing, fielded.profiles.filter(isWeaponProfile))
+  const vs = vsDataFiring(loaded.vsProfiles, catalogueId, entryId, firing, fielded.profiles.filter(isWeaponProfile), Boolean(own))
   const armed = withEnhancementWeapons(
     loaded,
     pick,
@@ -251,13 +254,14 @@ function vsFielding(
     vsCharacteristicGrants(loaded),
   )
   // A unit no datasheet prints stands on VS Data's lines alone, each model on its own (`vsOnlyCarriers`).
-  const lines = printedSheet ? undefined : vsOnlyLines(loaded, catalogueId, entryId)
+  const lines = own || (printedSheet ? undefined : vsOnlyLines(loaded, catalogueId, entryId))
   return lines && lined.carriers ? { ...lined, carriers: vsOnlyCarriers(lines, lined.carriers) } : lined
 }
 
 /**
- * The datasheet a pick fights from: its catalogue datasheet, or for a unit only VS Data defines, which has none, the one
- * VS Data's records make (`vsOnlySheet`), with what its list's Detachment rules give it.
+ * The datasheet a pick fights from: for a VS pick, the one VS Data's records make (`vsOnlySheet`), with what its list's
+ * Detachment rules give it, as its sheet in the list reads; for any other pick, or a VS pick VS Data prints no lines for,
+ * its catalogue datasheet.
  */
 function combatSheetIn(
   loaded: LoadedCatalogue,
@@ -266,11 +270,10 @@ function combatSheetIn(
   vs: VsBuiltUnit | undefined,
   context: Parameters<typeof datasheetIn>[3],
 ) {
-  const printed = datasheetIn(loaded, catalogueId, pick.entryId, context)
-  if (printed) return printed
   const sheet = vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
+  if (!sheet) return datasheetIn(loaded, catalogueId, pick.entryId, context)
   // Its grants reach the models VS Data fields it with (`detachmentGrantsIn`).
-  return sheet && context ? withDetachmentGrants(loaded, catalogueId, vs ? { ...context, vsUnit: vs.unit } : context, sheet) : sheet
+  return context ? withDetachmentGrants(loaded, catalogueId, vs ? { ...context, vsUnit: vs.unit } : context, sheet) : sheet
 }
 
 /**
@@ -430,7 +433,7 @@ export function foughtCombatant(
       const prefix = attachedProfilePrefix(pickIndex)
       const carriers = member.carriers ?? catalogueCarriers(unit.selectionIndex)
       return [
-        vsOnlySaved(loaded, data.catalogueId, pick, {
+        vsOnlySaved(loaded, data.catalogueId, pick, unit.vs, {
           pickIndex,
           models: unit.models,
           selected: namespaceSheet(selected, prefix),
@@ -454,8 +457,8 @@ export function foughtCombatant(
   const keywords = data.picks.map((pick, index) => {
     const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     if (!unit) return undefined
-    // A unit only VS Data defines has no catalogue keywords; its VS pick's are its own.
-    if (isVsOnlyEntry(pick.entryId)) return vsKeywordsAt(loaded, data, context, index) ?? undefined
+    // A VS pick's keywords are VS Data's, as its sheet's are; a unit only VS Data defines has no catalogue keywords at all.
+    if (isVsOnlyEntry(pick.entryId) || unit.vs) return vsKeywordsAt(loaded, data, context, index) ?? undefined
     const catalogueId = pick.catalogueId ?? data.catalogueId
     const ids = remember(keywordIds, catalogueId, () =>
       keywordIdsBySelection(context.selections, loaded.index, { primaryCatalogueId: catalogueId }),
@@ -573,7 +576,7 @@ export function foughtCombatant(
   const attachmentReplacements = attachmentChoices
     ? Object.fromEntries(members.filter((index) => data.picks[index]?.attachedTo === hostIndex).map((index) => [index, optionsFor(index)]))
     : {}
-  return vsOnlySaved(loaded, data.catalogueId, selectedPick, {
+  return vsOnlySaved(loaded, data.catalogueId, selectedPick, selectedUnit?.vs, {
     selected: sheet,
     /**
      * Whether the unit and every unit standing with it are VS picks, whose sheets leave to their rules what those rules
@@ -610,9 +613,15 @@ export function foughtCombatant(
   })
 }
 
-/** A member a unit only VS Data defines fields, with the invulnerable saves its lines print (`vsOnlySaves`); any other as it is. */
-function vsOnlySaved<T extends Parameters<typeof withSaves>[0]>(loaded: LoadedCatalogue, catalogueId: string, pick: RosterPick, member: T) {
-  const lines = isVsOnlyEntry(pick.entryId) ? vsOnlyLines(loaded, catalogueId, pick.entryId) : undefined
+/** A member a VS pick fields, with the invulnerable saves its lines print (`vsOnlySaves`); any other as it is. */
+function vsOnlySaved<T extends Parameters<typeof withSaves>[0]>(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  pick: RosterPick,
+  vs: VsBuiltUnit | undefined,
+  member: T,
+) {
+  const lines = isVsOnlyEntry(pick.entryId) || vs ? vsOnlyLines(loaded, catalogueId, pick.entryId, vs?.unit.unit) : undefined
   return lines ? withSaves(member, vsOnlySaves(lines)) : member
 }
 
@@ -729,22 +738,26 @@ function rosterNeighbours(
     if (unit.pickIndex === data.pickIndex || data.inactivePicks?.includes(unit.pickIndex)) return []
     const pick = data.picks[unit.pickIndex]!
     const vs = vsOnly(unit.pickIndex)
+    // A VS pick brings what its VS sheet holds, as it fights from it; any other pick what its catalogue datasheet does.
+    const own = unit.vs ? vsOnlyLines(loaded, data.catalogueId, pick.entryId, unit.vs.unit.unit) : undefined
     const source = remember(
       context.supportSources,
       unit.selectionIndex,
       () =>
-        datasheetAbilitiesIn(loaded, pick.catalogueId ?? data.catalogueId, pick.entryId, {
-          selections: context.selections,
-          unitSelectionIndex: unit.selectionIndex,
-          ...(vs ? { vsAtSelection: context.vsAtSelection, vsRoster: context.vsRoster } : {}),
-        }) ?? vsOnlySource(loaded, data.catalogueId, pick, unit.vs),
+        (own
+          ? null
+          : datasheetAbilitiesIn(loaded, pick.catalogueId ?? data.catalogueId, pick.entryId, {
+              selections: context.selections,
+              unitSelectionIndex: unit.selectionIndex,
+              ...(vs ? { vsAtSelection: context.vsAtSelection, vsRoster: context.vsRoster } : {}),
+            })) ?? vsOnlySource(loaded, data.catalogueId, pick, unit.vs),
     )
     // A VS pick's keywords are VS Data's, as its own sheet's are, and stand with the unit it joins with no sheet to read.
     const keywords = vsKeywordsAt(loaded, data, context, unit.pickIndex)
     const read = source ?? (keywords ? { name: pick.entryId, abilities: [], enhancements: [], keywords } : null)
     // A unit only VS Data defines has no catalogue words to read, so its rules read by VS Data's facts even in a unit the
     // catalogue builds the rest of, as a Ministorum Priest's Holy Hatred reaches the Sisters of Battle Squad it leads.
-    return [{ unit, vs: vs || isVsOnlyEntry(pick.entryId), source: read && keywords ? { ...read, keywords } : read }]
+    return [{ unit, vs: vs || isVsOnlyEntry(pick.entryId) || Boolean(own), source: read && keywords ? { ...read, keywords } : read }]
   })
   const unitKeywords = [
     ...new Set([

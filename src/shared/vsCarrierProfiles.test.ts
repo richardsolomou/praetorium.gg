@@ -189,6 +189,19 @@ it('fires a Hunter mode VS Data limits to some targets against those targets alo
   expect(fired?.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['MONSTER', 'VEHICLE']])
 })
 
+it('leaves out a Hunter mode VS Data names no targets for when the pick fights on VS Data alone', () => {
+  const hunter = { ...blade, id: 'vs-hunter', name: '➤ Blade - Hunter', values: { keywords: 'Devastating Wounds' } }
+  const modes: VsProfilesIndex = { units: { entry: 'unit' }, lines: { unit: { models: [], unit: [], weapons: [blade, hunter] } } }
+  const carriers = [
+    { name: 'trooper', models: 1, weapons: [{ name: 'Blade', count: 1, profileIds: ['trooper', 'hunt'], wargear: ['vs-wargear'] }] },
+  ]
+  const profiles = [printed('trooper', 'Lethal Hits'), { ...printed('hunt', 'Devastating Wounds'), name: '➤ Blade - Hunter' }]
+  expect(vsDataFiring(modes, 'book', 'entry', carriers, profiles)).toBeNull()
+  const alone = vsDataFiring(modes, 'book', 'entry', carriers, profiles, true)
+  expect(alone?.weapons.map((weapon) => weapon.name)).toEqual(['Blade'])
+  expect(alone?.carriers[0]?.weapons[0]?.profileIds).toEqual(['vs-blade'])
+})
+
 describe('a weapon whose VS Data profiles in a phase share a name, as a Deathwing chainfist’s', () => {
   const fist = (id: string, extra: object = {}) => ({
     id,
