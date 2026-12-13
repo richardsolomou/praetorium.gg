@@ -26,14 +26,25 @@ const singleText = (size: VsDataSingleBase) =>
 
 /**
  * The Base characteristic of one VS Data stat line, as a datasheet's Unit profile prints it for its models: the size a
- * base gives those of `modelIds` it names, else the base the line's models take without other wargear. Null where VS
- * Data types none.
+ * base gives those of `modelIds` it names, else the base the line's models take without other wargear. Where the line's
+ * models stand on different bases, each is labelled by its models' names (`modelName`), as `baseSizeText` labels them.
+ * Null where VS Data types none.
  */
-export function lineBaseText(size: VsDataBaseSize | null | undefined, modelIds: readonly string[] | undefined): string | null {
+export function lineBaseText(
+  size: VsDataBaseSize | null | undefined,
+  modelIds: readonly string[] | undefined,
+  modelName: (id: string) => string = (id) => id,
+): string | null {
   if (!size) return null
   if (typeof size === 'object' && 'byModel' in size) {
-    const part = size.byModel.find((each) => modelIds?.some((model) => each.models.includes(model))) ?? size.byModel[0]
-    return part ? lineBaseText(part.size, modelIds) : null
+    const matching = size.byModel.filter((each) => modelIds?.some((model) => each.models.includes(model)))
+    // A line naming none of its models stands for every one of them.
+    const shown = (matching.length ? matching : size.byModel).flatMap((part) => {
+      const text = lineBaseText(part.size, modelIds, modelName)
+      return text ? [[named(part.models.map(modelName)), text] as const] : []
+    })
+    if (new Set(shown.map(([, text]) => text)).size <= 1) return shown[0]?.[1] ?? null
+    return shown.map(([label, text]) => `${label}: ${text}`).join(', ')
   }
   return singleText(typeof size === 'object' && 'withWargear' in size ? size.size : size)
 }

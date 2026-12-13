@@ -62,6 +62,17 @@ export type KeywordSet = { keywords: string[]; excluded?: string[] }
 /** Bodyguards in `targets` it leads beside another leader, which must be one of `besideNames` or hold one of `besideKeywords` where given. */
 export type BesideAnother = { targets: string[]; besideNames?: string[]; besideKeywords?: string[] }
 
+/** The bodyguards a Leader leads beside another, and which Leaders, as its datasheet's Leader rule notes them. */
+export const leadsBesideOf = (beside: readonly BesideAnother[] = []) =>
+  beside.length
+    ? {
+        leadsBeside: beside.map(({ targets, besideNames = [], besideKeywords = [] }) => ({
+          hosts: targets,
+          ...(besideNames.length || besideKeywords.length ? { beside: [...besideNames, ...besideKeywords] } : {}),
+        })),
+      }
+    : {}
+
 /**
  * Units a unit joins as part of them: those named, those holding every keyword, or any where it gives neither (`anyHost`),
  * once a leader holding every `ledBy` keyword leads them, beside no other joined unit holding one of `exclusive`.
