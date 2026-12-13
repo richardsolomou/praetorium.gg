@@ -3,14 +3,12 @@ import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { compileCanonicalCatalogueFromSnapshot, loadCanonicalCatalogue } from '../src/server/canonicalCatalogue'
 import { loadCatalogue } from '../src/server/catalogueIndex'
-import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadRules } from '../src/server/rules'
-import { recordIdsIn, textSourceFiles, textSourcePaths } from '../src/server/sourceTexts'
 import { compiledGlobalSearchIndex, type GlobalSearchIndex } from '../src/server/globalSearch'
 import type { ReferenceSearchResponse, ServedRuleSummary } from '../src/contracts/reference'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { factionsFor } from '../src/shared/factionReferences'
-import { hasTextTokens, type TextPointer } from '../src/core/sourceText'
+import { hasTextTokens } from '../src/core/sourceText'
 import { completeSteps } from '../src/shared/steps'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { namesIn, normal, sourceProse, stringsIn } from './lib/sourceProse.fixtures'
@@ -27,7 +25,6 @@ vi.stubEnv('CATALOGUE_DIR', root)
 
 const { createAgentTools } = await import('../src/server/createAgentTools')
 const { referenceRecordResponse, referenceSearchResponse } = await import('../src/server/referenceApi')
-const { TEXT_NOT_PUBLISHED } = await import('../src/server/referenceCorpus')
 const { textLocationsIn } = await import('../src/server/publishedTextFiles')
 const { REFERENCE_QUERY_MAX_LENGTH, REFERENCE_RESULT_MAX, searchReference } = await import('../src/server/referenceSearch')
 
@@ -43,20 +40,16 @@ const leadingWords = (text: string) =>
       '',
     )
 
-function pointersIn(value: unknown, found: TextPointer[] = []): TextPointer[] {
-  if (Array.isArray(value)) for (const entry of value) pointersIn(entry, found)
-  else if (value && typeof value === 'object') {
-    const record = value as Record<string, unknown>
-    if (Array.isArray(record.textSources)) found.push(...(record.textSources as TextPointer[]))
-    for (const [key, entry] of Object.entries(record)) if (key !== 'textSources') pointersIn(entry, found)
-  }
-  return found
+/** Whether a value or anything in it names upstream rules text by the `textSources` field 1.4.0 removed. */
+function hasPointers(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasPointers)
+  if (!value || typeof value !== 'object') return false
+  return 'textSources' in value || Object.values(value).some(hasPointers)
 }
 
 describe.skipIf(!exists)('what agents get from Praetorium', () => {
   const answers: { name: string; value: unknown }[] = []
   let prose: Set<string>
-  let localFile: Map<string, string>
   /** A search only what one published section's VS Data summary says answers, and that section with its summary. */
   let summarised: { answer: string; document: string; section: string; summary: ServedRuleSummary } | null = null
 
@@ -87,7 +80,6 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
       textLocations: async () => textLocations,
     }
     prose = sourceProse(root, ['definitions', 'datacards'])
-    localFile = new Map(textSourcePaths(root, readCatalogueComposition(root)).map((file) => [file.url, file.path]))
 
     const tools = createAgentTools(null)
     const call = async (name: string, input: Record<string, unknown>) =>
@@ -189,26 +181,11 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
     expect(leaks.slice(0, 20)).toEqual([])
   })
 
-  it('points every withheld text at a pinned upstream file that holds its record', { timeout: 120_000 }, () => {
-    const files = Object.values(textSourceFiles(root, readCatalogueComposition(root)))
-    const known = new Set(files.map((file) => file.url))
-    const pointers = answers.flatMap(({ value }) => pointersIn(value))
-    expect(pointers.length).toBeGreaterThan(0)
-    const ids = new Map<string, ReadonlySet<string>>()
-    const wrong = pointers.filter((pointer) => {
-      if (!known.has(pointer.url) || !/^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/[0-9a-f]{40}\//.test(pointer.url)) return true
-      const file = localFile.get(pointer.url)
-      if (!file) return true
-      if (!ids.has(file)) ids.set(file, recordIdsIn(file))
-      return pointer.id !== undefined && !ids.get(file)!.has(pointer.id)
-    })
-    expect(wrong.slice(0, 20)).toEqual([])
-  })
-
-  it('says where to read every section it withholds', { timeout: 120_000 }, () => {
-    const bare = answers.flatMap(({ name, value }) =>
-      stringsIn(value).includes(TEXT_NOT_PUBLISHED) && pointersIn(value).length === 0 ? [name] : [],
+  it('points no answer at upstream rules text', { timeout: 120_000 }, () => {
+    // Text content mirrors the structured answer as JSON or Markdown, so a pointer there counts as well.
+    const pointing = answers.flatMap(({ name, value }) =>
+      hasPointers(value) || stringsIn(value).some((text) => text.includes('textSources')) ? [name] : [],
     )
-    expect(bare.slice(0, 20)).toEqual([])
+    expect(pointing.slice(0, 20)).toEqual([])
   })
 })

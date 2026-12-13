@@ -1,7 +1,15 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { notFound, redirect } from '@tanstack/react-router'
 import { factionReferenceHref } from '../../../../core/factionReferenceRoute'
-import { datasheetPreview, detachmentPreview, factionPreview, pageHead, previewImage, referencePageHead } from '../../../linkPreview'
+import {
+  datasheetPreview,
+  detachmentPreview,
+  factionDatasheetsPreview,
+  factionPreview,
+  pageHead,
+  previewImage,
+  referencePageHead,
+} from '../../../linkPreview'
 import {
   datasheetHomeQuery,
   datasheetSlugQuery,
@@ -40,9 +48,7 @@ export async function loadFactionDatasheets(queryClient: QueryClient, catalogueI
 export function factionDatasheetsHead(loaderData: Awaited<ReturnType<typeof loadFactionDatasheets>> | undefined, origin: string) {
   if (!loaderData) return {}
   const { faction } = loaderData
-  return pageHead(origin, {
-    title: `${faction.displayName} datasheets`,
-    description: `${faction.displayName} datasheets, unit profiles, weapons, wargear and points.`,
+  return referencePageHead(origin, factionDatasheetsPreview(faction.displayName), {
     path: factionReferenceHref(faction, '/datasheets'),
     breadcrumbs: [
       { name: 'Factions', path: '/factions' },

@@ -7,11 +7,22 @@ import { useHydrated } from '../../../useClientValue'
 type RosterPaneHistory =
   | { workspace: string; pane: 'picker' }
   | ({ workspace: string; pane: 'loadout'; returnToPicker?: boolean } & (
-      | { selectedKey: number }
+      | PaneUnit
       | { preview: { catalogueId: string; entryId: string; name: string } }
     ))
 
 type RosterLocationState = { rosterPane?: RosterPaneHistory }
+
+type PaneUnit = { selectedKey: number; mount?: string; position?: number }
+
+/**
+ * The position in `picks` of the unit a loadout entry names, or -1. Each mount of a roster numbers its units afresh, so
+ * an entry an earlier mount wrote, such as one gone back to from a datasheet, names its unit by position instead.
+ */
+export function paneUnitIndex(pane: PaneUnit, picks: readonly { key: number }[], mount: string) {
+  if (pane.mount === undefined || pane.mount === mount) return picks.findIndex((pick) => pick.key === pane.selectedKey)
+  return pane.position !== undefined && pane.position >= 0 && pane.position < picks.length ? pane.position : -1
+}
 
 const ROSTER_PANE_HASH = 'roster-pane'
 
@@ -64,6 +75,30 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
     [navigate, path, router],
   )
 
+  const [mount] = useState(() => crypto.randomUUID())
+  // Read when a pane opens rather than a dependency, so opening a pane keeps the callbacks the roster's cards hold.
+  const shownPaneHistory = useRef(paneHistory)
+  const shownPicks = useRef(picks)
+  useLayoutEffect(() => {
+    shownPaneHistory.current = paneHistory
+    shownPicks.current = picks
+  }, [paneHistory, picks])
+  const pushPaneHistory = useCallback(
+    (next: RosterPaneHistory, stack = false) => {
+      const pane =
+        'selectedKey' in next ? { ...next, mount, position: shownPicks.current.findIndex((pick) => pick.key === next.selectedKey) } : next
+      paneHistoryRef.current = pane
+      void navigate({
+        href: `${path}#${ROSTER_PANE_HASH}`,
+        hashScrollIntoView: false,
+        replace: Boolean(shownPaneHistory.current) && !stack,
+        resetScroll: false,
+        state: (current) => ({ ...current, rosterPane: pane }) as typeof current,
+      })
+    },
+    [mount, navigate, path],
+  )
+
   useEffect(() => {
     if (!paneHistory) {
       paneHistoryBackPending.current = false
@@ -95,10 +130,15 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
       setSelected(null)
       return
     }
-    const selectedIndex = picks.findIndex((pick) => pick.key === paneHistory.selectedKey)
+    const selectedIndex = paneUnitIndex(paneHistory, picks, mount)
     if (selectedIndex !== -1) {
       setPreview(null)
       setSelected(selectedIndex)
+      // From here on the entry names the unit by this mount's key, which follows it while units are removed or moved, and
+      // by where the unit now sits, which the next mount reads; an entry reached by Forward can predate a deletion.
+      if (paneHistory.mount !== mount || paneHistory.position !== selectedIndex) {
+        pushPaneHistory({ ...paneHistory, selectedKey: picks[selectedIndex]!.key })
+      }
       return
     }
     paneHistoryRef.current = null
@@ -106,25 +146,7 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
     setPreview(null)
     setSelected(null)
     backFromPane()
-  }, [backFromPane, loadoutInline, paneHistory, picks])
-  // Read when a pane opens rather than a dependency, so opening a pane keeps the callbacks the roster's cards hold.
-  const shownPaneHistory = useRef(paneHistory)
-  useLayoutEffect(() => {
-    shownPaneHistory.current = paneHistory
-  }, [paneHistory])
-  const pushPaneHistory = useCallback(
-    (pane: RosterPaneHistory, stack = false) => {
-      paneHistoryRef.current = pane
-      void navigate({
-        href: `${path}#${ROSTER_PANE_HASH}`,
-        hashScrollIntoView: false,
-        replace: Boolean(shownPaneHistory.current) && !stack,
-        resetScroll: false,
-        state: (current) => ({ ...current, rosterPane: pane }) as typeof current,
-      })
-    },
-    [navigate, path],
-  )
+  }, [backFromPane, loadoutInline, mount, paneHistory, picks, pushPaneHistory])
 
   const closePane = useCallback(() => {
     if (paneHistory) backFromPane()

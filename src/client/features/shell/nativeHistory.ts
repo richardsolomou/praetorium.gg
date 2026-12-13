@@ -44,15 +44,18 @@ type HistoryEntry = { key: string; pathname: string; state: unknown }
 const entries = new Map<number, HistoryEntry>()
 
 /**
- * Chromium keeps a tab's last 50 history entries and WebKit more; going to an older one does nothing, not even a
- * popstate, so the ledger forgets them too.
+ * Chromium keeps a tab's last 50 history entries and WebKit, which every iOS browser and the installed app run on, its
+ * last 100; going to an older one does nothing, not even a popstate, so the ledger forgets them too.
  */
-const KEPT_ENTRIES = 50
+const keptEntries = () => (globalThis.navigator?.vendor?.startsWith('Apple') ? 100 : 50)
 
 export function recordHistoryEntry(push: boolean, location: { pathname: string; state: { __TSR_index: number; __TSR_key?: string } }) {
   const { __TSR_index: index, __TSR_key: key } = location.state
   // A push drops every entry ahead of it, as the browser does, and the oldest past what it keeps.
-  if (push) for (const at of entries.keys()) if (at >= index || at <= index - KEPT_ENTRIES) entries.delete(at)
+  if (push) {
+    const kept = keptEntries()
+    for (const at of entries.keys()) if (at >= index || at <= index - kept) entries.delete(at)
+  }
   if (key) entries.set(index, { key, pathname: location.pathname, state: location.state })
   else entries.delete(index)
 }
@@ -64,13 +67,24 @@ export function recordHistoryEntry(push: boolean, location: { pathname: string; 
 export function stepsBackToTab(key: string | undefined, parents: string[], current: number) {
   const index = key ? [...entries].find(([, entry]) => entry.key === key)?.[0] : undefined
   if (index === undefined || index >= current || !parents.length) return null
-  const root = index - parents.length
+  // A pane a phone opens over a roster, such as a unit's loadout, is its own entry above the roster's; the tab's parents
+  // sit beneath the first entry for that roster.
+  const pathname = entries.get(index)!.pathname
+  let screen = index
+  while (rosterPaneEntry(entries.get(screen)) && entries.get(screen - 1)?.pathname === pathname) screen--
+  const root = screen - parents.length
   for (let at = root; at <= index; at++) {
     const entry = entries.get(at)
     if (!entry || historyBackStaysInTab(at, entry.state) !== at > root) return null
-    if (at < index && entry.pathname !== new URL(parents[at - root]!, 'https://praetorium.invalid').pathname) return null
+    if (at < screen && entry.pathname !== new URL(parents[at - root]!, 'https://praetorium.invalid').pathname) return null
   }
   return index - current
+}
+
+/** Whether an entry holds a pane of the roster it shows; screens opened from it copy the pane state for another path. */
+function rosterPaneEntry(entry: HistoryEntry | undefined) {
+  const pane = entry?.state && typeof entry.state === 'object' && 'rosterPane' in entry.state ? entry.state.rosterPane : undefined
+  return Boolean(pane && typeof pane === 'object' && 'workspace' in pane && pane.workspace === entry!.pathname)
 }
 
 function navigationAt(href: string) {

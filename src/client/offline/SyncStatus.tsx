@@ -17,6 +17,7 @@ import { invalidateSyncedQueries } from '../productSignals'
 import { downloadFile } from '../downloadFile'
 import { errorMessage } from '../queryClient'
 import { countLabel } from '../text'
+import { forgetFrozenScreens } from '../features/shell/frozenScreen'
 
 /** Opens the sync dialog; a `'sign-out'` detail asks before signing out with local changes. */
 export const OPEN_SYNC_EVENT = 'praetorium-open-sync'
@@ -134,6 +135,8 @@ export function SyncStatus() {
         dropped = current.operations.length - next.operations.length
         return next
       })
+      // Changes kept on this device post nothing when they go, so copies of screens that showed them are dropped here.
+      forgetFrozenScreens()
       posthog.capture('local_work_discarded', { scope: resource === '*' ? 'all' : 'item', operations: dropped })
       await restoreLocalWork()
       void client.resetQueries({
@@ -154,6 +157,8 @@ export function SyncStatus() {
     setBusy(true)
     try {
       await saveRoster({ data: { ...roster, id: undefined, name: `${roster.name || 'Roster'} (offline copy)`.slice(0, 80) } })
+      // Offline, the save is queued on this device and posts nothing, so the copies are dropped here too.
+      forgetFrozenScreens()
       posthog.capture('offline_work_resolved', { action: 'kept-copy' })
       setDiscard(resource)
     } catch (error) {

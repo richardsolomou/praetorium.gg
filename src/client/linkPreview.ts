@@ -4,7 +4,9 @@ import type { Datasheet } from '../contracts/catalogue'
 import type { RosterVisibility } from '../core/savedRoster'
 import type { ServiceRecord } from '../core/serviceRecord'
 import { playerColour, sideColour } from '../core/playerColours'
-import { clipped, placingLabel } from '../core/text'
+import { clipped, countLabel, placingLabel } from '../core/text'
+import { battleSizeTitle } from '../core/battleFormat'
+import { STATUS_DESCRIPTION } from '../contracts/serviceStatus'
 import { datasheetDescription, datasheetPoints } from './datasheetSummary'
 import { recordSummary } from './features/profile/recordSummary'
 import type { Rankings } from './features/profile/PlayerRankings'
@@ -256,7 +258,7 @@ export function playerPreview(
   player: { id: string; name: string; colour?: string | null },
   record: ServiceRecord | null | undefined,
   rankings: Rankings | null | undefined,
-): LinkPreview {
+): LinkPreview & { card: Extract<PreviewCard, { kind: 'player' }> } {
   const title = clip(player.name)
   const summary = record?.battles ? recordSummary(record) : null
   const rank = rankings?.overall ? `Place ${rankings.overall.place} of ${rankings.overall.of} on the leaderboard` : null
@@ -358,4 +360,241 @@ export function rosterLibraryPreview(view: string | undefined): LinkPreview & { 
   const known = view && Object.hasOwn(ROSTER_LIBRARY_PAGES, view) ? (view as keyof typeof ROSTER_LIBRARY_PAGES) : null
   const page = known ? ROSTER_LIBRARY_PAGES[known] : rosterBuilderPage
   return { ...referencePage('Army lists', page.name, page.title, page.description), view: known }
+}
+
+/** A page on the site that is the same for every reader: its card names the part of the site it sits in, then the page. */
+type SitePage = { section: string; name: string; title: string; description: string; noindex?: boolean }
+
+/** An account page shows a signed-out reader only a way to sign in, so search engines skip it. */
+const accountPage = (name: string, description: string): SitePage => ({ section: 'Account', name, title: name, description, noindex: true })
+
+/**
+ * The site's own pages by address, each with the words its head uses and its card draws, so neither can drift
+ * from the other. `/api/previews/pages/$` draws the card at the page's own address.
+ */
+const SITE_PAGES = {
+  '/battles': {
+    section: 'Battles',
+    name: 'Battle tracker',
+    title: 'Warhammer 40,000 battle tracker',
+    description:
+      'Track Warhammer 40,000 phases, scores and command points with friends, play practice games, and watch or replay public battles.',
+  },
+  '/leaderboard': {
+    section: 'Battles',
+    name: 'Leaderboard',
+    title: 'Leaderboard',
+    description: 'Who is winning: players ranked by rating over recent public Warhammer 40,000 battles.',
+  },
+  '/groups': {
+    section: 'Groups',
+    name: 'Groups',
+    title: 'Groups',
+    description: 'A permanent leaderboard for your group or friend group, rating the battles members play each other.',
+  },
+  '/tournaments': {
+    section: 'Tournaments',
+    name: 'Tournaments',
+    title: 'Tournaments',
+    description: 'Collect sealed rosters for a tournament, then reveal every accepted list together.',
+  },
+  '/tournaments/sample': {
+    section: 'Tournaments',
+    name: 'Sample tournament',
+    title: 'Sample tournament',
+    description:
+      'See how a Swiss tournament runs on Praetorium, from sealed lists and the reveal to paired rounds and standings, with made-up players.',
+  },
+  '/simulator': {
+    section: 'Tools',
+    name: 'Combat simulator',
+    title: 'Combat simulator',
+    description: 'Compare Warhammer 40,000 unit loadouts and estimate damage, casualties, and kill probabilities.',
+  },
+  '/search': {
+    section: 'Search',
+    name: 'Search Praetorium',
+    title: 'Search Praetorium',
+    description: 'Search factions, datasheets, detachments, missions, rules, rosters and battles.',
+    noindex: true,
+  },
+  '/factions': {
+    section: 'Reference',
+    name: 'Factions',
+    title: 'Factions',
+    description: 'Browse Warhammer 40,000 faction rules, detachments, datasheets, loadouts and points.',
+  },
+  '/rules': {
+    section: 'Reference',
+    name: 'Rules',
+    title: 'Rules',
+    description: 'The Warhammer 40,000 core rules, mission sequence and event rules, searchable by name or rule number.',
+  },
+  '/data-updates': {
+    section: 'Reference',
+    name: 'Data updates',
+    title: 'Data updates',
+    description: 'The points, datasheets and detachments each Warhammer 40,000 army data update changed.',
+  },
+  '/docs': {
+    section: 'Docs',
+    name: 'Praetorium docs',
+    title: 'Praetorium docs',
+    description: 'How to build and import Warhammer 40,000 army lists, compare loadouts, track battles and connect an AI assistant.',
+  },
+  '/whats-new': {
+    section: 'Praetorium',
+    name: "What's new",
+    title: "What's new",
+    description: 'Recent changes to the Praetorium army builder, combat simulator and battle tracker.',
+  },
+  '/apps': {
+    section: 'Praetorium',
+    name: 'Apps',
+    title: 'Apps',
+    description: 'Praetorium for iPhone, iPad, Apple Watch and Android, and in ChatGPT, Claude, Gemini and other AI assistants.',
+  },
+  '/sources': {
+    section: 'Praetorium',
+    name: 'Data sources',
+    title: 'Data sources',
+    description: 'The community data sources, licences, attribution, and trademark notice for Praetorium.',
+  },
+  '/status': { section: 'Help', name: 'Status', title: 'Status', description: STATUS_DESCRIPTION },
+  '/support': {
+    section: 'Help',
+    name: 'Support',
+    title: 'Support',
+    description: 'Get help with Praetorium, report a problem, or recover your account.',
+  },
+  '/privacy': {
+    section: 'Legal',
+    name: 'Privacy policy',
+    title: 'Privacy policy',
+    description: 'What Praetorium collects, who can see your lists and battles, and how to have it deleted.',
+  },
+  '/terms': {
+    section: 'Legal',
+    name: 'Terms of service',
+    title: 'Terms of service',
+    description: 'The terms that govern using praetorium.gg: accounts, acceptable use, your lists, and liability.',
+  },
+  '/delete-account': {
+    section: 'Account',
+    name: 'Delete account',
+    title: 'Delete account',
+    description: 'Permanently delete a Praetorium account and its associated data.',
+  },
+  '/sign-in': accountPage('Sign in', 'Sign in to save army lists, track battles and play in groups and tournaments.'),
+  '/reset-password': accountPage('Reset password', 'Choose a new password for your Praetorium account.'),
+  '/profile': accountPage('Profile', 'Your name, colour, sign-in methods and defaults on Praetorium.'),
+  '/friends': accountPage('Friends', 'The players you play with on Praetorium, and the link that adds a friend.'),
+  '/notifications': accountPage('Notifications', 'Battle invitations, friend requests, group and tournament news, and points changes.'),
+  '/collection': accountPage('Collection', 'The Warhammer 40,000 miniatures you own, and how far along each one is.'),
+  '/more': accountPage('More', 'Every other part of Praetorium, from the leaderboard and reference to your account.'),
+  '/mcp-consent': accountPage('Connect an AI assistant', 'Let an AI assistant read and change your Praetorium lists and battles.'),
+} as const satisfies Record<string, SitePage>
+
+export type SitePath = keyof typeof SITE_PAGES
+
+export const isSitePath = (path: string): path is SitePath => Object.hasOwn(SITE_PAGES, path)
+
+export function sitePagePreview(path: SitePath) {
+  const page: SitePage = SITE_PAGES[path]
+  return referencePage(page.section, page.name, page.title, page.description)
+}
+
+/** A site page's head with its card. `page.path` may drop the canonical address, as an older page of a list does, while the card keeps it. */
+export const sitePageHead = (origin: string, path: SitePath, page: Omit<Page, 'title' | 'description' | 'image'> = {}) => {
+  const { noindex }: SitePage = SITE_PAGES[path]
+  return referencePageHead(origin, sitePagePreview(path), { path, ...(noindex ? { noindex } : {}), ...page }, path)
+}
+
+export const factionDatasheetsPreview = (faction: string, mark: PreviewFaction | null = null) =>
+  referencePage('Datasheets', faction, `${faction} datasheets`, `${faction} datasheets, unit profiles, weapons, wargear and points.`, mark)
+
+/** A description its owner typed, cut where the card's two lines would end rather than at a name's length. */
+const typedDescription = (text: string, fallback: string) => clipped(text.trim(), 2 * TEXT_LIMIT) || fallback
+
+/**
+ * A group as its name, members and own description. A group's address is its invite link, so its page shows
+ * these to anyone holding it, private or not; the card says no more than that.
+ */
+export function groupPreview(group: { name: string; description: string; members: readonly { status: string }[] }): LinkPreview {
+  const members = group.members.filter((member) => member.status === 'accepted').length
+  const description = typedDescription(group.description, 'A Warhammer 40,000 group on Praetorium.')
+  return referencePage(`Group · ${countLabel(members, 'member')}`, group.name, clip(group.name), description)
+}
+
+/** A tournament as its name, accepted players and own description, as its page shows a signed-out reader. */
+export function tournamentPreview(
+  tournament: { name: string; description: string; playerLimit: number | null },
+  entries: readonly { status: string }[],
+): LinkPreview {
+  const players = entries.filter((entry) => entry.status === 'accepted').length
+  const filled = tournament.playerLimit ? `${players} of ${countLabel(tournament.playerLimit, 'player')}` : countLabel(players, 'player')
+  const description = typedDescription(tournament.description, 'A Warhammer 40,000 tournament on Praetorium.')
+  return referencePage(`Tournament · ${filled}`, tournament.name, clip(tournament.name), description)
+}
+
+/**
+ * A battle's link as who invited you, who is already at the table and the places still open, the
+ * same things its join page shows whoever opens it before they join. Nothing else of the battle is.
+ * A battle with no place left to join shows only who invited you, as its page does.
+ */
+export function battleInvitePreview(invitation: {
+  hostName: string | null
+  sides: readonly (readonly { name: string; army: { name: string } | null }[])[]
+  open: readonly number[]
+  limit: number | null
+  armyPoints: number | null
+  started: boolean
+}): LinkPreview {
+  const host = clip(invitation.hostName ?? 'A player')
+  // A full or begun battle's join page names only its host, so its card does too.
+  if (invitation.started || invitation.open.every((places) => places === 0))
+    return referencePage('Battle invitation', 'Everyone has joined', `Join ${host}’s battle`, `${host}’s battle has no open places left.`)
+  const size = invitation.limit === null ? null : battleSizeTitle(invitation.limit)
+  const footer =
+    [size && size !== 'Battle' ? size : null, invitation.armyPoints ? `${invitation.armyPoints.toLocaleString('en')} points an army` : null]
+      .filter(Boolean)
+      .join(' · ') || null
+  const sides = [0, 1].map((side) => ({
+    score: null,
+    armies: [
+      ...(invitation.sides[side] ?? []).map((player) => ({
+        player: clip(player.name),
+        faction: player.army ? clip(player.army.name) : null,
+        colour: null,
+        mark: null,
+      })),
+      ...((invitation.open[side] ?? 0) > 0
+        ? [
+            {
+              player: invitation.open[side] === 1 ? 'Open place' : `${invitation.open[side]} open places`,
+              faction: null,
+              colour: null,
+              mark: null,
+            },
+          ]
+        : []),
+    ],
+  }))
+  return {
+    title: `Join ${host}’s battle`,
+    description: [`${host} invited you to a Warhammer 40,000 battle on Praetorium.`, footer].filter(Boolean).join(' '),
+    card: { kind: 'battle', stage: 'Battle invitation', status: `${host} invited you`, sides, footer },
+  }
+}
+
+/** A friend invite's words, from the name its page shows anyone holding the link. */
+export const friendInviteText = (inviter: string) => ({
+  title: `Friend invite from ${clip(inviter)}`,
+  description: `${clip(inviter)} invited you to be friends on Praetorium.`,
+})
+
+/** A friend invite as the card of the player who sent it, labelled as the invitation it is. */
+export function friendInvitePreview(...[player, record, rankings]: Parameters<typeof playerPreview>): LinkPreview {
+  const { card } = playerPreview(player, record, rankings)
+  return { ...friendInviteText(player.name), card: { ...card, label: 'Friend invite' } }
 }

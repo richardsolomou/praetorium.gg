@@ -20,7 +20,7 @@ it('resolves named page links such as the simulator link', () => {
 })
 
 it('preserves external source URLs and non-URL strings', () => {
-  const input = { textSources: [{ url: 'https://upstream.example/rules.json' }], text: '/rules is a route', name: 'Praetorium' }
+  const input = { citations: [{ url: 'https://upstream.example/rules.json' }], text: '/rules is a route', name: 'Praetorium' }
 
   expect(absoluteAgentLinks(input, 'https://praetorium.gg')).toEqual(input)
 })

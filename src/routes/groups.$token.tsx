@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { GroupPage } from '../client/features/groups/GroupPage'
+import { groupPreview, pageHead, previewImage } from '../client/linkPreview'
 import {
   groupQuery,
   groupLeagueQuery,
@@ -40,6 +41,20 @@ export const Route = createFileRoute('/groups/$token')({
         .slice(0, PRELOADED_GAMES)
         .map((game) => context.queryClient.query({ ...sealedEventQuery(game.token), staleTime: 'static' }).catch(() => null)),
     )
+    return { preview: groupPreview(group), visibility: group.visibility }
+  },
+  // A group's address is its invite link: anyone holding it sees the group, but only a public one is for search engines.
+  head: ({ loaderData, match, params }) => {
+    if (!loaderData) return {}
+    const { preview, visibility } = loaderData
+    const path = `/groups/${params.token}`
+    return pageHead(match.context.origin, {
+      title: preview.title,
+      description: preview.description,
+      path,
+      image: previewImage(path, preview.title),
+      noindex: visibility !== 'public',
+    })
   },
   component: GroupRoute,
 })

@@ -10,7 +10,7 @@ const { ownRoster, deleteRoster, copySavedRoster, capture, counts, countsAs } = 
 }))
 vi.mock('./saveOwnedRoster', () => ({ copySavedRoster, saveOwnedRoster: vi.fn() }))
 vi.mock('./publishedTextFiles', () => ({
-  publishedTextLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [] }),
+  publishedTextLocations: async () => ({ files: {} }),
 }))
 vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null, answerRuleSummary: async () => () => null }))
 vi.mock('./app', () => ({

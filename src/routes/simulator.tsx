@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { SimulatorRoute } from '../client/features/simulator/SimulatorRoute'
-import { pageHead } from '../client/linkPreview'
+import { sitePageHead } from '../client/linkPreview'
 import { factionIndexQuery } from '../client/queries'
 import { searchText } from '../client/searchParams'
 
@@ -13,12 +13,7 @@ export const Route = createFileRoute('/simulator')({
     return { ...(s ? { s } : {}), ...(search.from === 'datasheet' ? { from: search.from } : {}) }
   },
   loader: ({ context }) => context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' }),
-  head: ({ match }) =>
-    pageHead(match.context.origin, {
-      title: 'Combat simulator',
-      description: 'Compare Warhammer 40,000 unit loadouts and estimate damage, casualties, and kill probabilities.',
-      path: '/simulator',
-    }),
+  head: ({ match }) => sitePageHead(match.context.origin, '/simulator'),
   component: SimulatorPage,
 })
 
