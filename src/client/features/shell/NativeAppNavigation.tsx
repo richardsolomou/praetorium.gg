@@ -324,8 +324,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         // What is on screen, rather than a navigation still loading.
         const current = router.state.resolvedLocation?.href ?? router.state.location.href
         // Without a copy to show, the router's push saves the screen being left. A link to a place in a page scrolls
-        // there, which a copy of the page's top would hide.
-        if (!frozenScreensOn() || frozenScreenShown() || url.hash || target === current || !frozenScreenKept(target)) return
+        // there, which a copy of the page's top would hide. A link to the page under a pane, such as a roster's own entry
+        // with its pane open (its hash), changes only the hash, which the router never draws.
+        if (!frozenScreensOn() || frozenScreenShown() || url.hash || target === current.split('#')[0] || !frozenScreenKept(target)) return
         freezeScreen(current)
         // A link opens its page at the top, so only a copy left at the top can stand in for it.
         const copy = showFrozenScreen(target, { atTop: true })
