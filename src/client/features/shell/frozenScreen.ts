@@ -22,7 +22,7 @@ type Frozen = {
   takenAt: number
 }
 
-export type Shown = {
+type Shown = {
   overlay: HTMLElement
   rendered: boolean
   panned: boolean
