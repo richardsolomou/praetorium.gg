@@ -31,6 +31,8 @@ type Shown = {
   pannedBy: number
   touch?: { x: number; y: number }
   tap?: { x: number; y: number; control: string }
+  /** Aborted when the copy goes, to end what watches it. */
+  gone: AbortController
 }
 
 const screens = new Map<string, Frozen>()
@@ -163,6 +165,7 @@ export function forgetAllFrozenScreens() {
 /** Takes the copy on screen away without replaying a tap made on it, as when another tab is opened before it drew. */
 export function discardFrozenScreen() {
   shown?.overlay.remove()
+  shown?.gone.abort()
   shown = null
 }
 
@@ -210,7 +213,7 @@ export function showFrozenScreen(href: string, { atTop = false } = {}): Shown | 
   content.setAttribute('inert', '')
   content.style.cssText += `;position:absolute;top:${screen.top}px;left:${screen.left}px;width:${screen.width}px;margin:0`
   overlay.appendChild(content)
-  const state: Shown = { overlay, rendered: false, panned: false, scrollY: screen.scrollY, pannedBy: 0 }
+  const state: Shown = { overlay, rendered: false, panned: false, scrollY: screen.scrollY, pannedBy: 0, gone: new AbortController() }
   // Inert content can't be the target of a tap, so a tap lands on the overlay, and the control under it is found by its box.
   overlay.addEventListener('click', (event) => {
     event.preventDefault()
@@ -270,6 +273,7 @@ function releaseFrozenScreen() {
   if (!current) return
   shown = null
   current.overlay.remove()
+  current.gone.abort()
   const { tap } = current
   if (!tap || !current.rendered) return
   const live = document.elementFromPoint(tap.x, tap.y)?.closest<HTMLElement>('a, button')
@@ -278,6 +282,17 @@ function releaseFrozenScreen() {
 }
 
 const pathOf = (href: string) => href.split(/[?#]/, 1)[0]!.replace(/\/$/, '') || '/'
+
+/**
+ * Takes `state`'s copy away at once when a move through history, such as a back swipe, lands anywhere but `href`, as it
+ * would otherwise cover that screen and take its taps until the watchdog. The tab's own move to `href` keeps it.
+ */
+export function discardOnHistoryMove(state: Shown, href: string) {
+  const moved = () => {
+    if (shown === state && pathOf(window.location.pathname) !== pathOf(href)) discardFrozenScreen()
+  }
+  window.addEventListener('popstate', moved, { signal: state.gone.signal })
+}
 
 /** Takes `state`'s copy away once the router has drawn `href` and the browser has painted it, or after a watchdog. */
 export function releaseWhenRendered(router: AnyRouter, href: string, state: Shown) {
@@ -288,6 +303,8 @@ export function releaseWhenRendered(router: AnyRouter, href: string, state: Show
   }
   const watchdog = window.setTimeout(done, 2_500)
   const stop = router.subscribe('onRendered', ({ toLocation }) => {
+    // Taken away already, such as by a back swipe, so neither a tap nor a pan made on it carries over.
+    if (shown !== state) return done()
     if (pathOf(toLocation.pathname) !== pathOf(href)) return
     state.rendered = true
     if (state.panned) {

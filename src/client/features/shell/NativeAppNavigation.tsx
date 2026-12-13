@@ -14,6 +14,7 @@ import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabL
 import { compactChrome } from './useCompactChrome'
 import {
   discardFrozenScreen,
+  discardOnHistoryMove,
   forgetAllFrozenScreens,
   freezeScreen,
   frozenScreenKept,
@@ -191,6 +192,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     discardFrozenScreen()
     const copy = memory && frozenScreensOn() ? showFrozenScreen(destination) : null
     const frozen = Boolean(copy)
+    if (copy) discardOnHistoryMove(copy, destination)
     if (frozen) {
       flushSync(() => setOpening(tab))
       await afterPaint()
