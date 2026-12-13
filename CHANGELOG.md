@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.48 (2026-12-13)
+
+### Patch Changes
+
+- 0524891: [rosters] On a phone, a unit with a long name keeps its compact loadouts, custom name and note, and model photos buttons under a ⋯ menu, so the name has room.
+
 ## 0.324.47 (2026-12-13)
 
 ### Patch Changes
