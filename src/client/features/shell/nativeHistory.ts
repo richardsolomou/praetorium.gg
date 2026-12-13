@@ -43,10 +43,16 @@ type HistoryEntry = { key: string; pathname: string; state: unknown }
  */
 const entries = new Map<number, HistoryEntry>()
 
+/**
+ * Chromium keeps a tab's last 50 history entries and WebKit more; going to an older one does nothing, not even a
+ * popstate, so the ledger forgets them too.
+ */
+const KEPT_ENTRIES = 50
+
 export function recordHistoryEntry(push: boolean, location: { pathname: string; state: { __TSR_index: number; __TSR_key?: string } }) {
   const { __TSR_index: index, __TSR_key: key } = location.state
-  // A push drops every entry ahead of it, as the browser does.
-  if (push) for (const at of entries.keys()) if (at >= index) entries.delete(at)
+  // A push drops every entry ahead of it, as the browser does, and the oldest past what it keeps.
+  if (push) for (const at of entries.keys()) if (at >= index || at <= index - KEPT_ENTRIES) entries.delete(at)
   if (key) entries.set(index, { key, pathname: location.pathname, state: location.state })
   else entries.delete(index)
 }

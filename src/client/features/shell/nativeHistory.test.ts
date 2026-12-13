@@ -79,6 +79,12 @@ describe('going back to a reopened tab', () => {
     expect(stepsBackToTab(`${sheet}@3`, parents, 4)).toBeNull()
   })
 
+  it('pushes the parents again once the browser has let the entry go', () => {
+    visit()
+    for (let index = 6; index <= 54; index++) push(index, index % 2 ? '/battles' : '/', { tabEntry: index })
+    expect(stepsBackToTab(`${sheet}@4`, parents, 54)).toBeNull()
+  })
+
   it('pushes the parents again when the tab root does not stop going back', () => {
     visit()
     push(1, '/factions')
