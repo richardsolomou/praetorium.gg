@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.325.3 (2026-12-13)
+
+### Patch Changes
+
+- c210938: [rosters] Blightlord Terminators you add are now built from VS Data, like most Death Guard units, and The Red Terror you add takes its catalogue datasheet again, so the combat simulator counts its Gaping maw.
+
 ## 0.325.2 (2026-12-13)
 
 ### Patch Changes
