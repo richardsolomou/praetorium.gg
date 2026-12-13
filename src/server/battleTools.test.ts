@@ -24,7 +24,7 @@ const { submit, seatedBattle, createBattle, capture, rules, summaries } = vi.hoi
   summaries: { value: null } as { value: VsDataSummaries | null },
 }))
 vi.mock('./publishedTextFiles', () => ({
-  publishedTextLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [] }),
+  publishedTextLocations: async () => ({ files: {} }),
 }))
 // Alerts read their summaries as the server does, from the VS Data summaries `app` serves.
 vi.mock('./servedVsData', async (importActual) => ({

@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { REFERENCE_KINDS } from '../contracts/reference'
-import { TEXT_SOURCES } from '../core/sourceText'
 import { REFERENCE_EXCERPT_MAX_LENGTH, REFERENCE_RESULT_MAX } from './referenceSearch'
 
 /**
@@ -30,12 +29,6 @@ export const referenceIndexSchema = z.looseObject({
   ruleDocuments: z.array(
     z.looseObject({ id: z.string(), slug: z.string(), title: z.string(), sections: z.number().int().nonnegative(), url: z.string() }),
   ),
-})
-
-export const textSourcesSchema = z.array(z.looseObject({ source: z.enum(TEXT_SOURCES), url: z.url(), id: z.string().optional() })).meta({
-  deprecated: true,
-  description:
-    'Deprecated: a later version removes these pointers once every rule has a VS Data summary. Given only where Praetorium has no summary of the rule.',
 })
 
 const summarySourceSchema = z
@@ -97,7 +90,6 @@ export const referenceSectionSchema = z.looseObject({
   text: z.string(),
   url: z.string(),
   ruleSummary: ruleSummarySchema.optional(),
-  textSources: textSourcesSchema.optional(),
 })
 
 export const referenceDocumentSchema = z.looseObject({
@@ -122,7 +114,6 @@ export const referenceSearchResultSchema = z.looseObject({
     title: z.string(),
     url: z.string(),
     ruleSummary: ruleSummarySchema.optional(),
-    textSources: textSourcesSchema.optional(),
   }),
   excerpt: z.string().max(REFERENCE_EXCERPT_MAX_LENGTH),
   revisions: revisionsSchema,

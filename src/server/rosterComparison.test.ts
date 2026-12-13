@@ -22,7 +22,7 @@ const book = bookOf({
 // Their invulnerable saves are the catalogue's, as these units have no VS Data unit.
 vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null, answerRuleSummary: async () => () => null }))
 vi.mock('./publishedTextFiles', () => ({
-  publishedTextLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [] }),
+  publishedTextLocations: async () => ({ files: {} }),
 }))
 vi.mock('./app', () => ({
   app: () => ({

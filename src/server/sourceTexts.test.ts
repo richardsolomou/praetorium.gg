@@ -5,18 +5,8 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { catalogueSources } from './catalogueSources'
 import type { CatalogueComposition } from './catalogueComposition'
-import {
-  publishedTexts,
-  sourceTexts,
-  textFileId,
-  textFileIdsIn,
-  textRecordsSteps,
-  textSourceFiles,
-  upstreamUrl,
-  withDefinitionTokens,
-} from './sourceTexts'
+import { publishedTexts, sourceTexts, textFileId, textSourceFiles, upstreamUrl, withDefinitionTokens } from './sourceTexts'
 import { resolvedText, textTokensIn } from '../core/sourceText'
-import { completeSteps } from '../shared/steps'
 
 const base = {
   ...catalogueSources,
@@ -126,42 +116,6 @@ describe('the files a reader can load', () => {
   })
 })
 
-describe('the records holding a file’s texts', () => {
-  const hashOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16)
-  const records = (parsed: unknown) => {
-    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-text-records-')), 'file.json')
-    fs.writeFileSync(file, JSON.stringify(parsed))
-    return completeSteps(textRecordsSteps(file))
-  }
-
-  it('names no record for a text the file holds by its own id', () => {
-    expect(records({ id: 'catalogue', name: 'Words.' }).get(hashOf('Words.'))).toBeUndefined()
-  })
-
-  it('names the innermost record holding a text', () => {
-    expect(records({ id: 'catalogue', rules: [{ id: 'rule', description: 'Words.' }] }).get(hashOf('Words.'))).toEqual(['rule'])
-  })
-
-  it('names a top-level record in a file with no id of its own', () => {
-    expect(records({ stratagems: [{ id: 'stratagem', effect: 'Words.' }] }).get(hashOf('Words.'))).toEqual(['stratagem'])
-  })
-
-  it('names a detachment rule keyed by detachment name by that detachment’s id', () => {
-    expect(
-      records({
-        detachments: [{ id: 'detachment', name: { en: 'Guardians' } }],
-        rules: { detachment: [{ detachment: 'Guardians', rules: [{ text: 'Words.' }] }] },
-      }).get(hashOf('Words.')),
-    ).toEqual(['detachment'])
-  })
-
-  it('names a detachment rule by the detachment it belongs to', () => {
-    expect(records({ id: 'faction', rules: [{ detachment_id: 'detachment', rule: 'Words.' }] }).get(hashOf('Words.'))).toEqual([
-      'detachment',
-    ])
-  })
-})
-
 describe('the tokens a snapshot file publishes', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-published-texts-'))
   fs.writeFileSync(
@@ -211,21 +165,4 @@ describe('publishing a canonical record', () => {
     const profile = { kind: 'unit', values: [{ name: 'M', value: 'While 6"' }] }
     expect(withDefinitionTokens({ profiles: [profile] }, token).profiles[0]!.values[0]!.value).toBe('While 6"')
   })
-})
-
-it('names only the source files a value holds tokens from', () => {
-  const named = sourceTexts('https://example.test/named.json')('Words.', 'prose')
-  const nested = sourceTexts('https://example.test/nested.json')('More words.', 'prose')
-
-  expect(completeSteps(textFileIdsIn([{ rules: [named] }, new Map([['key', { text: nested }]]), 'plain']))).toEqual(
-    new Set([textFileId('https://example.test/named.json'), textFileId('https://example.test/nested.json')]),
-  )
-})
-
-it('pauses while scanning a long source file, so requests can run between its steps', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'text-records-'))
-  const file = path.join(directory, 'long.json')
-  fs.writeFileSync(file, JSON.stringify({ rules: Array.from({ length: 2_000 }, (_, at) => ({ id: `rule-${at}`, text: `Words ${at}.` })) }))
-
-  expect([...textRecordsSteps(file)].length).toBeGreaterThan(1)
 })

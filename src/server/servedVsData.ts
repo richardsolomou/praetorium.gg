@@ -36,7 +36,7 @@ async function answerSummaryFinder(answer: unknown, locations: TextLocations) {
 /**
  * A battle with each alert of the seat's own roster carrying the summary its battle screen shows (`reminderSummary`),
  * naming its VS Data record, as the words it prints alone mostly find none; null where the screen shows it by its name
- * alone, so the answer points at where its words are instead.
+ * alone.
  */
 export async function withReminderSummaries<T extends { view: BattleView }>(screen: T): Promise<T> {
   const { players } = screen.view

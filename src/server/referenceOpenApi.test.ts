@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { CANONICAL_SOURCE_NAMES } from '../contracts/catalogue'
 import { referenceOpenApi } from './referenceOpenApi'
 
 it('publishes concrete OpenAPI response contracts', () => {
@@ -67,5 +68,22 @@ it('leaves every response object open, so an older client accepts the optional f
   const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'))
 
   expect(closedObjects(openApi.components.schemas, '#/components/schemas')).toEqual([])
-  expect(openApi.components.schemas.TextSources).toMatchObject({ deprecated: true })
+})
+
+it('publishes no pointers to upstream rules text', () => {
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'))
+
+  expect(openApi.info.version).toBe('1.4.0')
+  expect(JSON.stringify(openApi.components)).not.toContain('TextSources')
+  expect(JSON.stringify(openApi.components)).not.toContain('textSources')
+})
+
+it('accepts every source a datasheet field can cite in its provenance, VS Data summaries included', () => {
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json')) as {
+    components: { schemas: Record<string, { properties?: Record<string, { items?: { enum?: string[] } }> }> }
+  }
+  // A hand-copied list once lacked `summaries`, so 1.2.0 rejected every datasheet whose base size or loadout VS Data gave.
+  expect(openApi.components.schemas.CanonicalFieldResolution?.properties?.sources?.items?.enum).toEqual(
+    expect.arrayContaining([...CANONICAL_SOURCE_NAMES, 'summaries']),
+  )
 })

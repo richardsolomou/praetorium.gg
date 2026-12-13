@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import composition from '../../catalogue/composition.json' with { type: 'json' }
 import type { CanonicalCatalogue, CanonicalDatasheet } from '../contracts/catalogue'
-import { textToken, withTextPointers } from '../core/sourceText'
+import { textToken, withRuleSummaries } from '../core/sourceText'
 import { completeSteps } from '../shared/steps'
 import { bookOf, card, withCards } from './catalogue.fixtures'
 import { readCatalogueComposition } from './catalogueComposition'
@@ -106,16 +106,14 @@ function agentAnswer(summary: string, data?: Record<string, unknown>, id = 'necr
     ruleDocuments: [],
     issues: [],
   }
-  const locations = { files, holds: () => false, recordsHolding: () => [] }
   const corpus = referenceCorpusFor({
     canonicalCatalogue: () => catalogue,
     catalogue: () => null,
     rules: () => null,
-    textLocations: locations,
     summaries,
   })!
   const finder = ruleSummaryFinder(summaries)
-  const published = <T>(value: T) => withTextPointers(value, locations, printedRuleSummary(finder))
+  const published = <T>(value: T) => withRuleSummaries(value, printedRuleSummary(finder))
   return {
     finder,
     published,

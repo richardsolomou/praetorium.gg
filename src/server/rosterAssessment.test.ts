@@ -23,7 +23,7 @@ vi.mock('./app', () => ({
     canonicalCatalogueFor: async () => null,
     rulesFor: async () => null,
     vsDataSummaries: async () => null,
-    textLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [], scanFilesNamedIn: async () => {} }),
+    textLocations: async () => ({ files: {} }),
     factionsFor: async () => ({ factions: [] }),
     factionFor: async () => ({
       displayName: 'Army',

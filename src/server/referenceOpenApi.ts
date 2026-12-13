@@ -11,7 +11,6 @@ import {
   referenceSearchResultSchema,
   referenceSectionSchema,
   ruleSummarySchema,
-  textSourcesSchema,
   unitIndexDetachmentSchema,
   unitSummarySchema,
 } from './referenceSchemas'
@@ -22,9 +21,9 @@ export function referenceOpenApi(request: Request) {
     openapi: '3.1.0',
     info: {
       title: 'Praetorium game reference API',
-      version: '1.3.0',
+      version: '1.4.0',
       description:
-        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried.',
+        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place.',
     },
     servers: [{ url: origin }],
     paths: withFormat({
@@ -152,7 +151,6 @@ export function referenceOpenApi(request: Request) {
         ReferenceDocumentSummary: jsonSchema(documentSummarySchema),
         FactionSummary: jsonSchema(factionSummarySchema),
         ReferenceIndex: jsonSchema(referenceIndexSchema),
-        TextSources: jsonSchema(textSourcesSchema),
         RuleSummary: jsonSchema(ruleSummarySchema),
         ReferenceSection: jsonSchema(referenceSectionSchema),
         ReferenceDocument: jsonSchema(referenceDocumentSchema),
@@ -282,7 +280,6 @@ export function referenceOpenApi(request: Request) {
             faction: { type: 'string' },
             attribution: nullable({ type: 'string' }),
             provenance: schemaRef('DatasheetProvenance'),
-            textSources: schemaRef('TextSources'),
           },
           [
             'id',
@@ -489,8 +486,8 @@ const jsonSchema = (schema: z.ZodType) => {
 
 const schemaRef = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 
-/** What a rule an endpoint returns carries in place of its words: Praetorium's summary, or where the words live upstream. */
-const ruleWords = { ruleSummary: schemaRef('RuleSummary'), textSources: schemaRef('TextSources') }
+/** What a rule an endpoint returns carries in place of its words: VS Data's summary, where it has one. */
+const ruleWords = { ruleSummary: schemaRef('RuleSummary') }
 
 /** An answer object, open to properties it doesn't name, as every reference schema is (see `referenceSchemas.ts`). */
 const objectSchema = (properties: Record<string, unknown>, required: string[]) => ({
