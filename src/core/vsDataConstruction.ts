@@ -100,6 +100,8 @@ export type UnitData = {
   faction: string
   /** Its datasheet's own unit abilities, by VS Data id, where the release links them. */
   abilities?: string[]
+  /** The army rules its datasheet prints, by VS Data id, where the release links them (vs-data#359). */
+  armyRules?: string[]
   keywords: string[]
   /** Those of `keywords` the datasheet prints as faction keywords. */
   factionKeywords?: string[]

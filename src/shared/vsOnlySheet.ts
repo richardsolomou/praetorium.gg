@@ -161,7 +161,8 @@ function vsUnitSheet(
   // faction abilities (`vsReleasedAbilities`); one that is a core ability, as Super-heavy Walker on a Knight, among its core
   // abilities, once. The unit's own typing or record of it wins, as for its typed core abilities: a typing for some of
   // its models only doesn't become the whole unit's.
-  const shared = (loaded.vsRoster?.abilities?.unitRules?.[unit.id] ?? []).flatMap((id): Datasheet['abilities'] => {
+  const unitRules = loaded.vsRoster?.abilities?.unitRules?.[unit.id] ?? []
+  const shared = unitRules.flatMap((id): Datasheet['abilities'] => {
     if (held.includes(id)) return []
     const rule = id.slice(id.indexOf('.') + 1)
     if (!isPlainCore(rule)) return [ability(id, 'faction')]
@@ -169,6 +170,10 @@ function vsUnitSheet(
     const typed = unit.data.coreAbilities?.some((each) => each.ability === rule)
     return typed || recorded.has(name.toLowerCase()) ? [] : [{ id: `core-ability:${rule}`, name, description: null, kind: 'core' }]
   })
+  // The army rules its datasheet prints (vs-data#359), among its faction abilities as a treed sheet prints them, once.
+  const armyRules = (unit.data.armyRules ?? []).flatMap((id) =>
+    held.includes(id) || unitRules.includes(id) ? [] : [ability(id, 'faction')],
+  )
   // Its transport's Firing Deck, which VS Data types on the transport profile rather than among its core abilities.
   const firingDeck = definitions.get('transport-profile', unit.id)?.data.firingDeck
   if (firingDeck && !recorded.has(`firing deck ${firingDeck}`)) {
@@ -200,6 +205,7 @@ function vsUnitSheet(
     abilities: [
       ...core,
       ...shared,
+      ...armyRules,
       ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet')),
       // A Damaged VS Data types with no record of the unit's own to read it by.
       ...(damaged && !held.some(isDamaged)
