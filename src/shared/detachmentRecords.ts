@@ -93,6 +93,16 @@ export function vsArmyRules(loaded: Loaded, catalogueId: string): VsRuleRef[] {
 }
 
 /**
+ * The `shared.*` rules VS Data publishes once for units of several factions rather than on a faction's record, as
+ * Strategic Commander: an army rule card a book's own records do not list may be one of them (`withVsArmyRules`).
+ */
+export function vsSharedRules(loaded: Loaded): VsRuleRef[] {
+  const abilities = loaded.vsRoster?.abilities
+  const ids = new Set([...Object.keys(abilities?.shared ?? {}), ...Object.values(abilities?.unitRules ?? {}).flat()])
+  return [...ids].map((id) => ({ id, name: nameOf(loaded, id) }))
+}
+
+/**
  * A Stratagem a Detachment's record names, as the rules version types it: as a Detachment's pool files it, else as the
  * VS Data releases type one no pool files (`unfiledStratagems`), so a record-listed card still plays by its cost, timing,
  * windows and limit.
