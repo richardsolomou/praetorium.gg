@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.326.1 (2026-12-13)
+
+### Patch Changes
+
+- f354f1c: [app] On a phone, a tab you have already opened shows its last screen the moment you tap it, while the screen refreshes behind it.
+- aeea30a: [app] In the iPhone app, switching back to a tab no longer flashes the screens on the way to the one you left it on.
+
 ## 0.326.0 (2026-12-13)
 
 ### Minor Changes
