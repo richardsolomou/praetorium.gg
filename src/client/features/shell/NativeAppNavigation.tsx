@@ -111,7 +111,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         if (tab === open) tab = queue.shift()
         if (!tab) return
         void router
-          .preloadRoute({ href: reopenedHref(tab) })
+          .preloadRoute({ href: reopenedHref(tab) } as Parameters<typeof router.preloadRoute>[0])
           .catch(() => undefined)
           .finally(preloadNext)
       })
