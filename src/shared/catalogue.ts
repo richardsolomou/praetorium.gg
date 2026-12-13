@@ -1175,7 +1175,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
             grantedCharacteristics.map((grant) => (split.grants.includes(grant) ? { ...grant, bearers: [], bearerIds: [] } : grant)),
             changedName.value,
             annotation,
-            vsLine?.models ? { ...vsLine, models: vsLine.models, alone } : undefined,
+            vsLine?.models ? { ...vsLine, models: vsLine.models, ...(alone ? { alone: lineModelsAt[at]! } : {}) } : undefined,
             { from: profile.name, marked: renamedFor },
           )
         : baseValues
@@ -3275,8 +3275,11 @@ export function withGrantedCharacteristics(
   granted: readonly GrantedCharacteristics[],
   model: string,
   annotation: string,
-  /** `alone` where no other line of the sheet stands for any of `models` (`bearerSplitsOf`). */
-  line?: { models: readonly string[]; values: VsStatValues; alone?: boolean },
+  /**
+   * `alone`: the VS Data models this line stands for (`models` less those another line is named for), where no other
+   * line of the sheet stands for any of them (`bearerSplitsOf`).
+   */
+  line?: { models: readonly string[]; values: VsStatValues; alone?: readonly string[] },
   /** The line's own name, where the catalogue renames it for the pieces it carries (`marked`), as "Mortifier w/ sarcophagus". */
   renamed?: { from: string; marked: (grant: GrantedCharacteristics) => boolean },
 ) {
@@ -3284,14 +3287,15 @@ export function withGrantedCharacteristics(
   // A line the catalogue annotates with a piece taken in place of the change's own, as "Bullgryn (Brute shield)" beside the
   // Slabshield, is that piece's bearers', so the change is not theirs; a line annotated otherwise keeps it. A line renamed
   // for the piece bringing the change is its bearers' under its own name.
-  // A line that alone stands for its VS Data models, every one of which bears the change, bears it whatever the catalogue
-  // names the line, as a Crucible Exalted Champion's "Exalted Champion (Crucible)" line is VS Data's Exalted Champion.
-  const standsForBearers = (grant: GrantedCharacteristics) =>
-    Boolean(line?.alone) && line!.models.length > 0 && line!.models.every((id) => grant.bearerIds?.includes(id))
+  const displaced = (grant: GrantedCharacteristics) => Boolean(annotation) && grant.displacedBy.some((piece) => same(piece, annotation))
   const bears = (grant: GrantedCharacteristics) =>
-    (grant.bearers.some((bearer) => same(bearer, model) || (renamed?.marked(grant) && same(bearer, renamed.from))) ||
-      standsForBearers(grant)) &&
-    !(annotation && grant.displacedBy.some((piece) => same(piece, annotation)))
+    grant.bearers.some((bearer) => same(bearer, model) || (renamed?.marked(grant) && same(bearer, renamed.from))) && !displaced(grant)
+  // A line that alone stands for its VS Data models, every one of which bears the change, bears it whatever the catalogue
+  // names the line, as a Crucible Exalted Champion's "Exalted Champion (Crucible)" line is VS Data's Exalted Champion. It
+  // is judged by the models the line itself stands for, so a "Terminator w/ Storm Shield" line beside a "Terminator" one
+  // never takes the Terminators' change by ID.
+  const standsForBearers = (grant: GrantedCharacteristics) =>
+    Boolean(line?.alone?.length) && line!.alone!.every((id) => grant.bearerIds?.includes(id)) && !displaced(grant)
   // A line the catalogue names for the models VS Data names otherwise, as "Assault Terminator Sergeant w/ Storm Shield" for
   // the Terminator Sergeant, bears the change where it stands for a bearer and its name names the change, so a sergeant
   // and a Terminator taking the same shield both have its wound; the line for the claws they gave up does not.
@@ -3310,7 +3314,10 @@ export function withGrantedCharacteristics(
       .filter(({ source }) => !printed.modifiers?.some((credited) => same(credited, source)))
       .flatMap((grant) =>
         grant.changes
-          .filter((change) => change.kind === kind && (!change.bearerOnly || bears(grant) || (named(grant) && !printedApart)))
+          .filter(
+            (change) =>
+              change.kind === kind && (!change.bearerOnly || bears(grant) || ((named(grant) || standsForBearers(grant)) && !printedApart)),
+          )
           .map((change) => ({ source: grant.source, change })),
       )
       // A set goes before an add, as VS Data defines.
