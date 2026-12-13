@@ -37,7 +37,8 @@ export function postHogOptions(environment: PostHogEnvironment, hostname: string
     mask_personal_data_properties: true,
     // Password reset and invitation links carry their secret in `token`.
     custom_personal_data_properties: ['token'],
-    session_recording: { maskAllInputs: true },
+    // `false` keeps request and response headers and bodies out of replay even if the project setting turns payload capture on.
+    session_recording: { maskAllInputs: true, recordHeaders: false, recordBody: false },
     // Only this origin's requests carry the person and session headers, so no third party learns them.
     tracing_headers: [hostname],
     logs: service,

@@ -72,6 +72,13 @@ export function recallTab(section: NativeSection) {
   return stored(section)
 }
 
+/** Whether opening this address puts its tab back down a page it was scrolled down, which the page's full height has to be there for. */
+export function returnsToScroll(href: string) {
+  const location = tabLocation(href)
+  const memory = location && stored(location.section)
+  return Boolean(memory && memory.href === location.href && memory.scrollY > 0)
+}
+
 const MORE_TAB = `${TAB_PREFIX}more`
 
 /** Remembers the last screen opened from More, which spans several sections and screens that have none. */

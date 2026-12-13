@@ -9,7 +9,11 @@ describe('shared infrastructure conformance', () => {
     })
   })
 
-  it('masks only form inputs in session replay', () => {
-    expect(POSTHOG_BROWSER_OPTIONS.session_recording).toEqual({ maskAllInputs: true })
+  it('masks only form inputs and records no network headers or bodies in session replay', () => {
+    expect(POSTHOG_BROWSER_OPTIONS.session_recording).toEqual({
+      maskAllInputs: true,
+      recordHeaders: false,
+      recordBody: false,
+    })
   })
 })
