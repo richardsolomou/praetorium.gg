@@ -230,7 +230,7 @@ function vsFielding(
   const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogueCarriers)
   const fielded = loadoutSheet(sheet, weapons, firing)
   // The weapons VS Data prints stand in for the catalogue's, which a weapon VS Data has none for keeps.
-  const vs = vsDataFiring(loaded.vsProfiles, catalogueId, entryId, firing, fielded.profiles.filter(isWeaponProfile))
+  const vs = vsDataFiring(loaded.vsProfiles, catalogueId, entryId, firing, fielded.profiles.filter(isWeaponProfile), Boolean(own))
   const armed = withEnhancementWeapons(
     loaded,
     pick,

@@ -190,7 +190,7 @@ const profileOf = (line: WeaponLine, catalogue: Profile | undefined): Profile =>
  * A VS pick's weapons as VS Data prints them, with each carried weapon firing the VS Data profiles of the wargear it is,
  * in the order `catalogueFiring` (`vsCarriersFiring`) keeps; null where VS Data prints no weapon profiles for the
  * datasheet, or a weapon the catalogue fires has none or one it cannot read, which leaves the unit to the catalogue's
- * profiles.
+ * profiles. A pick that fights on VS Data `alone`, with no catalogue profiles to leave it to, fires none it cannot read.
  */
 export function vsDataFiring(
   index: VsProfilesIndex | undefined,
@@ -198,6 +198,7 @@ export function vsDataFiring(
   entryId: string,
   catalogueFiring: readonly CombatCarrier[],
   catalogueProfiles: readonly Datasheet['profiles'][number][],
+  alone = false,
 ): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } | null {
   const unit = vsUnitOf(index, catalogueId, entryId)
   const lines = unit ? index?.lines[unit]?.weapons : undefined
@@ -236,6 +237,8 @@ export function vsDataFiring(
       .filter((line) => (/ - hunter$/i.test(line.name) && !line.onlyAgainst) || (line.wargear && named.get(alike(line))! > 1))
       .map((line) => line.id),
   )
+  // A Hunter mode VS Data gives no targets for, as the Indomitors' Melta Rifle's, is left out rather than fired at all.
+  if (alone) for (const weapons of firing) weapons.forEach((ids, step) => (weapons[step] = ids.filter((id) => !unreadable.has(id))))
   // Models the catalogue prints the weapon differently for, as a Stormboy's Slugga with Lethal Hits beside the Nob's
   // without, cannot share VS Data's one line, so the unit keeps the catalogue's profiles.
   const printing = (profile: Profile) => JSON.stringify(profile.values.map(({ name, value }) => [name, value]))
@@ -256,9 +259,10 @@ export function vsDataFiring(
     }),
   }))
   return {
-    weapons: inOrderOf(catalogueProfiles, lines).map((line) =>
-      profileOf(line, standsFor.get(line.id)?.[0] ?? printedAs(catalogueProfiles, line)),
-    ),
+    weapons: inOrderOf(
+      catalogueProfiles,
+      lines.filter((line) => !alone || !unreadable.has(line.id)),
+    ).map((line) => profileOf(line, standsFor.get(line.id)?.[0] ?? printedAs(catalogueProfiles, line))),
     carriers,
   }
 }
