@@ -97,8 +97,8 @@ export function vsArmyRules(loaded: Loaded, catalogueId: string): VsRuleRef[] {
  * Strategic Commander: an army rule card a book's own records do not list may be one of them (`withVsArmyRules`).
  */
 export function vsSharedRules(loaded: Loaded): VsRuleRef[] {
-  const abilities = loaded.vsRoster?.abilities
-  const ids = new Set([...Object.keys(abilities?.shared ?? {}), ...Object.values(abilities?.unitRules ?? {}).flat()])
+  // `unitRules` holds each unit's `shared.<rule>` records by its VS Data id; `shared` is keyed by unit, not rule.
+  const ids = new Set(Object.values(loaded.vsRoster?.abilities?.unitRules ?? {}).flat())
   return [...ids].map((id) => ({ id, name: nameOf(loaded, id) }))
 }
 
