@@ -1268,7 +1268,8 @@ function PlayedOutcome({
         {showSource ? 'Fielded by' : 'By'} <OwnerLink owner={owner} />
       </span>
       <span className={ROSTER_ROW_ACTIONS}>
-        {/* Kept together, so Open battle stays beside Duplicate when a phone wraps the line. */}
+        {/* Kept together, so Open battle stays beside Duplicate when a phone wraps the line. A phone shows only its icon,
+            so the three buttons fit beside the counts, as a community card's two do. */}
         <span className="flex items-center gap-1">
           <Link
             to="/battles/$token"
@@ -1276,7 +1277,7 @@ function PlayedOutcome({
             className={buttonClass({ variant: 'ghost', size: 'sm' })}
             onClick={showSource ? () => posthog.capture('roster_discovery_battle_opened') : undefined}
           >
-            <Eye /> Open battle
+            <Eye /> <span className="max-sm:sr-only">Open battle</span>
           </Link>
           {children}
         </span>
