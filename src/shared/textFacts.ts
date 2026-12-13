@@ -6,15 +6,13 @@ import { fixedAdvanceIn } from '../core/unitReach'
 import { readText, statedIn, type TextFacts, type TextFactsByKey } from '../core/textFacts'
 
 /**
- * The facts a card text states that VS Data does not state yet: whether it frees its own unit from the Strategic
- * Reserves points limit, the wargear it says the unit holds, and the rules it marks out, which a datasheet lists beside
- * it (#2007). Everything else a text does is VS Data's (`vsDataEffects`).
+ * The facts a card text states that VS Data does not state yet: the wargear it says the unit holds, and the rules it marks
+ * out, which a datasheet lists beside it (#2007). Everything else a text does is VS Data's (`vsDataEffects`).
  */
 export function textFactsOf(words: string): TextFacts | null {
   const references = referencedRuleNames(words)
   const unitHeld = unitHeldWargearIn(words)
   const facts: TextFacts = {
-    ...(grantsStrategicReserveExemption(words) ? { reserveExemption: true as const } : {}),
     ...(references.length ? { references } : {}),
     ...(unitHeld.length ? { unitHeldWargear: unitHeld } : {}),
   }
@@ -159,31 +157,12 @@ export function weaponGrantsIn(text: string | null, facts?: TextFactsByKey) {
   return statedIn(text, facts).recorded.flatMap((fact) => fact.weaponGrants ?? [])
 }
 
-export function grantsReserveExemptionIn(text: string | null, facts?: TextFactsByKey) {
-  if (!text) return false
-  const { words, recorded } = statedIn(text, facts)
-  return recorded.some((fact) => fact.reserveExemption) || grantsStrategicReserveExemption(words)
-}
-
 export function referencesIn(texts: readonly (string | null)[], facts?: TextFactsByKey) {
   return texts.flatMap((text) => {
     if (!text) return []
     const { words, recorded } = statedIn(text, facts)
     return [...recorded.flatMap((fact) => fact.references ?? []), ...referencedRuleNames(words)]
   })
-}
-
-const normalizedRuleText = (description: string) =>
-  description
-    .normalize('NFKC')
-    .replaceAll(/\*\*|<\/?[bkiu]>/giu, '')
-    .replaceAll(/\s+/g, ' ')
-    .trim()
-
-function grantsStrategicReserveExemption(description: string): boolean {
-  return /points value does not count towards the combined points (?:value|limit).+strategic reserves?/iu.test(
-    normalizedRuleText(description),
-  )
 }
 
 /** The rule names a text marks out: in bold, between carets, or in brackets. */
