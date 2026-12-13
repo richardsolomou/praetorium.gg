@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.326.0 (2026-12-13)
+
+### Minor Changes
+
+- 448f45d: [app] Links to groups, tournaments, battle and friend invites, and every other page now show a picture of what they lead to when shared in a chat, instead of the general Praetorium card.
+
 ## 0.325.8 (2026-12-13)
 
 ### Patch Changes

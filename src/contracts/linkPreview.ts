@@ -32,7 +32,8 @@ export type PreviewCard =
       spent: { points: number; limit: number } | null
       mark: PreviewFaction | null
     }
-  | { kind: 'player'; name: string; record: string | null; rank: string | null; colour: string }
+  /** A player; `label` names what the card is for where it is not their profile, such as a friend invite. */
+  | { kind: 'player'; name: string; record: string | null; rank: string | null; colour: string; label?: string }
   | {
       kind: 'reference'
       label: 'Datasheet' | 'Detachment'
