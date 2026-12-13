@@ -222,9 +222,6 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       flushSync(() => setOpening(tab))
       await afterPaint()
     }
-    // Passing through the parents reset the tab's memory. Given back before the screen mounts, it draws whole and
-    // restores its scroll as it opens; one that no longer exists forgets it again.
-    if (memory && parents.length) rememberTab(memory.href, memory)
     await navigate({
       href: destination,
       // A tab with no memory opens at its top rather than at the last tab's scroll.
@@ -233,6 +230,12 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       viewTransition: false,
       state: (current) => ({ ...current, ...memory?.state, tabEntry: opened.tabEntry }) as typeof current,
     }).finally(() => setOpening((current) => (current === tab ? null : current)))
+    // Passing through the parents reset the tab's scroll memory, so the reopened screen restores it here unless it no longer exists.
+    const section = memory && tabLocation(memory.href)?.section
+    if (memory && parents.length && section && recallTab(section)?.href === memory.href) {
+      rememberTab(memory.href, memory)
+      restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
+    }
     if (covered) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       setNativeScreenCover(false)
