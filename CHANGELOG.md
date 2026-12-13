@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.47 (2026-12-13)
+
+### Patch Changes
+
+- c7e9578: [rosters] Roster pages on phones start scrolling with your finger right away instead of pausing while the page loads.
+
 ## 0.324.46 (2026-12-13)
 
 ### Patch Changes
