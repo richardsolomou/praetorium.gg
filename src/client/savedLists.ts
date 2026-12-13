@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { withMember } from '../core/collections'
@@ -26,21 +26,14 @@ export function useSavedLists(enabled: boolean) {
     mutationFn: ({ list, save }: { list: DiscoverList; save: boolean }) => (save ? saveList({ data: list }) : unsaveList({ data: list })),
     onMutate: async ({ list, save }) => {
       await queryClient.cancelQueries({ queryKey: query.queryKey })
-      // The array the cache holds, which structural sharing can make a different one from the array passed in.
-      const written = queryClient.setQueryData<string[]>(query.queryKey, (current) =>
-        withMember(current ?? [], discoverListKey(list), save),
-      )
-      return { written }
+      return { written: writeSavedKey(queryClient, list, save) }
     },
     onSuccess: (_result, { save }) => {
       if (save) toast.success('Saved. Find it under Saved on Rosters.')
     },
-    // Turns the button back only while the keys are still the ones this save wrote, such as offline, where the refetch
-    // on settle fails too. Keys refetched since, or loaded for another account after a sign-out, stay as they are.
+    // Offline the refetch on settle fails too, so without this a failed Save would keep reading Saved.
     onError: (error, { list, save }, context) => {
-      queryClient.setQueryData<string[]>(query.queryKey, (current) =>
-        current && current === context?.written ? withMember(current, discoverListKey(list), !save) : current,
-      )
+      undoSavedKey(queryClient, list, save, context?.written)
       toast.error(errorMessage(error))
     },
     onSettled: () =>
@@ -57,4 +50,24 @@ export function useSavedLists(enabled: boolean) {
     toggle: (list: DiscoverList) => mutation.mutate({ list, save: !saved.has(discoverListKey(list)) }),
     remove: (list: DiscoverList) => mutation.mutate({ list, save: false }),
   }
+}
+
+/** Writes a save or removal into the cached keys, and returns the array the cache now holds. */
+export function writeSavedKey(queryClient: QueryClient, list: DiscoverList, save: boolean) {
+  // The returned array, not the one passed in: structural sharing can store a different one.
+  return queryClient.setQueryData<string[]>(savedListKeysQuery().queryKey, (current) =>
+    withMember(current ?? [], discoverListKey(list), save),
+  )
+}
+
+/**
+ * Turns a failed write back, but only while the cache still holds the very array `writeSavedKey` returned. Keys removed
+ * at sign-out, loaded again for another account, or refetched with other keys are a different array and stay as they
+ * are. It compares identity on purpose: another account's equal list would pass a content check. Only this one key
+ * flips back, so the rest of the array is untouched.
+ */
+export function undoSavedKey(queryClient: QueryClient, list: DiscoverList, save: boolean, written: string[] | undefined) {
+  queryClient.setQueryData<string[]>(savedListKeysQuery().queryKey, (current) =>
+    current && current === written ? withMember(current, discoverListKey(list), !save) : current,
+  )
 }
