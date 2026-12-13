@@ -1,4 +1,5 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
+import { useLightFirstPaint } from '../shell/useLightFirstPaint'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
@@ -133,6 +134,8 @@ type FilterableFaction =
 type EditingSession = { rosterId: string; draft: RosterSetup }
 
 const WORKSPACE_PATH = '/rosters/'
+/** How many rows a phone draws before it first paints the library, enough to fill its screen; the rest of the batch follows. */
+const FIRST_PAINT_ROWS = 6
 
 /**
  * A visitor's one list on this device, read once the page is in the browser; `pending` holds its row's place until then.
@@ -224,7 +227,9 @@ export function RosterLibraryPage({
   }, [droppedTag])
   const facets = facetsOf(search, LIBRARY_FACETS)
   const pageKey = JSON.stringify([search, selectedSort, selectedGrouping])
-  const [page, setPage] = useState({ key: pageKey, visibleCount: ROSTER_LIBRARY_BATCH_SIZE })
+  const staging = useLightFirstPaint()
+  const [page, setPage] = useState({ key: pageKey, visibleCount: staging ? FIRST_PAINT_ROWS : ROSTER_LIBRARY_BATCH_SIZE })
+  if (!staging && page.visibleCount < ROSTER_LIBRARY_BATCH_SIZE) setPage({ ...page, visibleCount: ROSTER_LIBRARY_BATCH_SIZE })
   const visibleCount = page.key === pageKey ? page.visibleCount : ROSTER_LIBRARY_BATCH_SIZE
   /** How many lists, variants included, carry each tag, as the picker and Manage tags count them. */
   const tagUsage = countBy(saved.flatMap(tagActions.namesOf), (name) => name)
@@ -427,7 +432,7 @@ export function RosterLibraryPage({
   }, [noticesKnown, olderLists, changedLists])
   // A filtered address shows a different count, so only the plain library teaches the skeleton its size.
   const unfiltered = Object.values(search).every((value) => value === undefined)
-  const shownRows = !libraryPending && !libraryError && unfiltered ? groups.length : undefined
+  const shownRows = !staging && !libraryPending && !libraryError && unfiltered ? groups.length : undefined
   useEffect(() => {
     if (shownRows !== undefined) setRosterCookie(ROSTER_ROWS_COOKIE, shownRows === DEFAULT_ROSTER_ROWS ? null : String(shownRows))
   }, [shownRows])
@@ -823,7 +828,8 @@ export function RosterLibraryPage({
                   {/* Every list is already loaded; the next ones join once the shown rows are priced, so pricing stays one batch at a time. */}
                   {more && !pricingFailed ? (
                     <MoreRosters
-                      loading={pageResults.some((result) => result.isPending)}
+                      // While the first rows paint, the rest of their batch is already on its way.
+                      loading={staging || pageResults.some((result) => result.isPending)}
                       onLoad={() => setPage({ key: pageKey, visibleCount: visibleCount + ROSTER_LIBRARY_BATCH_SIZE })}
                     />
                   ) : null}
