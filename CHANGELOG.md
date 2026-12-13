@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.325.8 (2026-12-13)
+
+### Patch Changes
+
+- 2592f0b: [rosters] Selecting rosters in the library now puts the checkbox on the left, outlines the rosters you've ticked, keeps the selection bar floating at the foot of the screen with one box to tick or clear them all, and adds Select to each roster's menu so you don't have to scroll back to the top.
+- 208a5db: [rosters] Tags… now shows every tag as one checklist you tick and untick, Manage tags keeps rename, merge and delete in each tag’s ⋮ menu, and New tag outlines the rosters you pick.
+
 ## 0.325.7 (2026-12-13)
 
 ### Patch Changes

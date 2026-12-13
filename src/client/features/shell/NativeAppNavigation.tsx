@@ -13,7 +13,8 @@ import { restoreNativeTabScroll } from './nativeTabScroll'
 import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
 import { compactChrome } from './useCompactChrome'
 import {
-  forgetFrozenScreens,
+  discardFrozenScreen,
+  forgetAllFrozenScreens,
   freezeScreen,
   frozenScreenKept,
   frozenScreenPanned,
@@ -166,7 +167,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   }, [active, href, moreActive, navigation.back, notFound, path, state])
 
   // Another account sees other screens.
-  useEffect(forgetFrozenScreens, [me?.id])
+  useEffect(forgetAllFrozenScreens, [me?.id])
 
   const rememberCurrentTab = () => {
     if (notFound) return
@@ -174,14 +175,22 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     if (frozenScreensOn() && !frozenScreenShown()) freezeScreen(href)
   }
 
-  const openTab = async (event: { preventDefault(): void }, root: string, target: string, memory: ReturnType<typeof recallTab>) => {
+  const openTab = async (
+    event: { preventDefault(): void; timeStamp: number },
+    root: string,
+    target: string,
+    memory: ReturnType<typeof recallTab>,
+  ) => {
     event.preventDefault()
     const destination = memory?.href ?? target
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
     const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
     // A screen seen before shows its copy in this frame, and the router starts on the real one after the copy has painted.
-    const frozen = Boolean(memory) && frozenScreensOn() && showFrozenScreen(destination)
+    // A copy still up from an earlier tap goes either way, as this tap leaves its screen.
+    discardFrozenScreen()
+    const copy = memory && frozenScreensOn() ? showFrozenScreen(destination) : null
+    const frozen = Boolean(copy)
     if (frozen) {
       flushSync(() => setOpening(tab))
       await afterPaint()
@@ -194,7 +203,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         stop()
         setOpening((current) => (current === tab ? null : current))
       })
-      if (frozen) releaseWhenRendered(router, destination)
+      if (copy) releaseWhenRendered(router, destination, copy)
       router.history.go(steps)
       return
     }
@@ -207,22 +216,24 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         ignoreBlocker: true,
         state: (current) => ({ ...current, tabEntry: opened.tabEntry }) as typeof current,
       })
-    const covered = parents.length > 0 && setNativeScreenCover(true)
-    // Without a cover, the parents join history within the tap without drawing, so none of them flashes past;
-    // flushing each stops the router's history merging pushes from one tick into one entry.
+    // The iOS cover is posted without waiting for the shell to put it up, so a late or empty snapshot shows whatever draws
+    // under it. Parents are drawn only beneath a frozen copy of the destination.
+    const covered = frozen && parents.length > 0 && setNativeScreenCover(true)
+    // Otherwise the parents join history within the tap without drawing, so none of them flashes past, though their
+    // back-swipe previews may be stale; flushing each stops the router's history merging pushes from one tick into one entry.
     if (!covered)
       for (const parent of parents) {
         openParent(parent)
         router.history.flush()
       }
-    // Under the cover, drawing each parent lets iOS snapshot it for the back swipe's preview, and timers chained
-    // from the tap keep its user activation, without which WebKit skips the parents going back. A frozen copy stays
-    // over them, so none flashes past when the cover is late or missing; their swipe previews then show the copy.
+    // Under the cover and the copy, drawing each parent lets iOS snapshot it for the back swipe's preview, and timers
+    // chained from the tap keep its user activation, without which WebKit skips the parents going back.
     else {
       for (const parent of parents)
         void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
       await new Promise<void>((resolve) => {
-        const deadline = performance.now() + PARENT_BUDGET_MS
+        // From the tap, whose user activation the parents need, not from the copy's paint.
+        const deadline = event.timeStamp + PARENT_BUDGET_MS
         let renderedPath = ''
         let renderedAt = 0
         const stop = router.subscribe('onRendered', ({ toLocation }) => {
@@ -249,7 +260,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       await afterPaint()
     }
     // Watched from here, so its watchdog can't take the copy away while the parents are still drawing.
-    if (frozen) releaseWhenRendered(router, destination)
+    if (copy) releaseWhenRendered(router, destination, copy)
     await navigate({
       href: destination,
       // A tab with no memory opens at its top rather than at the last tab's scroll.
@@ -262,7 +273,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const section = memory && tabLocation(memory.href)?.section
     if (memory && parents.length && section && recallTab(section)?.href === memory.href) {
       rememberTab(memory.href, memory)
-      restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
+      // A pan begun on the copy has already carried the page on from there, so only its scroll areas are put back, once.
+      const cancel = restoreNativeTabScroll(copy?.panned ? window.scrollY : memory.scrollY, memory.regions, SCROLL_REGIONS)
+      if (copy?.panned) cancel()
     }
     if (covered) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -306,9 +319,10 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         if (!frozenScreensOn() || frozenScreenShown() || target === current || !frozenScreenKept(target)) return
         freezeScreen(current)
         // A link opens its page at the top, so only a copy left at the top can stand in for it.
-        if (!showFrozenScreen(target, { atTop: true })) return
+        const copy = showFrozenScreen(target, { atTop: true })
+        if (!copy) return
         event.preventDefault()
-        releaseWhenRendered(router, target)
+        releaseWhenRendered(router, target, copy)
         // The copy has already taken the page's place, so a fade would only show it twice.
         void afterPaint().then(() => router.navigate({ href: target, viewTransition: false }))
         return
