@@ -1,11 +1,12 @@
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import type { RuleSummary } from '../contracts/rules'
-import type { VsAttachment } from '../core/attach'
-import { cachedIn, remember } from '../core/collections'
+import type { Attachment, VsAttachment } from '../core/attach'
+import { cachedIn, remember, uniqueBy } from '../core/collections'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
-import { normalizedName } from '../core/name'
+import { profileBaseSize } from '../core/datasheetStructure'
+import { unitNameKey } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { loadoutSheet } from '../core/combatLoadouts'
 import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
@@ -13,7 +14,8 @@ import type { CoreAbility, Definition } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
-import type { VsDataInvulnerableSave } from './vsData'
+import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
+import { baseSizeOf, lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
@@ -55,8 +57,8 @@ const isPlainCore = (rule: string): rule is (typeof PLAIN_CORE)[number] => (PLAI
 
 /** The unit only VS Data defines that a book offers under a name, as an attachment record names its hosts. */
 export function vsOnlyEntryNamed(loaded: LoadedCatalogue, catalogueId: string, name: string) {
-  const wanted = normalizedName(name)
-  return vsOnlyUnitsIn(loaded, catalogueId).find(({ unit }) => normalizedName(vsUnitName(unit)) === wanted)?.entryId
+  const wanted = unitNameKey(name)
+  return vsOnlyUnitsIn(loaded, catalogueId).find(({ unit }) => unitNameKey(vsUnitName(unit)) === wanted)?.entryId
 }
 
 /** Whether a record lets its unit join hosts by no name, by their keywords or who leads them, as an X-101 joins any unit a Tech-Priest leads. */
@@ -75,22 +77,57 @@ const roleOf = (record: VsAttachment) => record.kind ?? (record.joins ? 'support
  * whose records let them join hosts they don't name. The list's own check still judges each.
  */
 export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name: string, unnamed = false): DatasheetRelationship[] {
-  const wanted = normalizedName(name)
+  const wanted = unitNameKey(name)
   const records = attachmentIndexFor(loaded, catalogueId).attachments ?? {}
   return vsOnlyUnitsIn(loaded, catalogueId).flatMap(({ entryId, unit }) => {
     const record = records[entryId]
-    if (!record || !(record.named.some((host) => normalizedName(host) === wanted) || (unnamed && joinsUnnamed(record)))) return []
+    if (!record || !(record.named.some((host) => unitNameKey(host) === wanted) || (unnamed && joinsUnnamed(record)))) return []
     return [{ kind: roleOf(record), name: vsUnitName(unit), entryId, route: null }]
   })
 }
 
-/** The hosts a unit's attachment record names, each the catalogue's datasheet of that name or a unit only VS Data defines. */
+/**
+ * The hosts a unit's attachment record names, each the catalogue's datasheet of that name or a unit only VS Data defines,
+ * in each role the record gives it: the role its entries for some armies give, as a Master of Executions supports Chosen
+ * outside Pactbound Zealots, else the record's. Hosts it joins by keywords are named by them too, as an Inquisitor
+ * leads BATTLELINE IMPERIUM INFANTRY units.
+ */
 function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetRelationship[] {
   const record = attachmentIndexFor(loaded, catalogueId).attachments?.[entryId]
-  return (record?.named ?? []).map((target) => {
-    const related = relationshipFor(loaded, catalogueId, target, record ? roleOf(record) : 'leader')
+  if (!record) return []
+  const host = (target: string, kind: Attachment['kind']) => {
+    const related = relationshipFor(loaded, catalogueId, target, kind)
     return related.entryId ? related : { ...related, entryId: vsOnlyEntryNamed(loaded, catalogueId, target) ?? null }
-  })
+  }
+  const conditional = record.conditional ?? []
+  const rolesOf = (target: string) => {
+    const roles = new Set(conditional.flatMap((entry) => (entry.targets?.includes(target) ? [entry.kind] : [])))
+    return roles.size ? [...roles] : [roleOf(record)]
+  }
+  const titled = (keyword: string) => keyword[0]!.toUpperCase() + keyword.slice(1).toLowerCase()
+  // VS Data names the units holding the keywords too, which print among the named hosts.
+  const byKeywords = conditional.flatMap((entry) =>
+    entry.keywords?.length && !entry.excludedKeywords?.length && !entry.shared
+      ? [host(`${entry.keywords.map(titled).join(' ')} units`, entry.kind)]
+      : [],
+  )
+  return uniqueBy(
+    [...record.named.flatMap((target) => rolesOf(target).map((kind) => host(target, kind))), ...byKeywords],
+    (related) => `${related.kind}:${unitNameKey(related.name)}`,
+  )
+}
+
+/** The hosts its attachment record lets it lead beside another Leader, and which Leaders, as a datasheet's Leader rule notes them. */
+function vsLeadsBeside(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Pick<Datasheet, 'leadsBeside'> {
+  const beside = attachmentIndexFor(loaded, catalogueId).attachments?.[entryId]?.besideAnother ?? []
+  return beside.length
+    ? {
+        leadsBeside: beside.map(({ targets, besideNames = [], besideKeywords = [] }) => ({
+          hosts: targets,
+          ...(besideNames.length || besideKeywords.length ? { beside: [...besideNames, ...besideKeywords] } : {}),
+        })),
+      }
+    : {}
 }
 
 /**
@@ -179,29 +216,37 @@ function vsUnitSheet(
   if (firingDeck && !recorded.has(`firing deck ${firingDeck}`)) {
     core.push({ id: 'core-ability:firing-deck', name: `Firing Deck ${firingDeck}`, description: null, kind: 'core' })
   }
+  const factionKeywords = new Set(unit.data.factionKeywords)
+  const profiles: Datasheet['profiles'] = lines.map((line) => {
+    // A save that holds against every attack, as `vsDefenderLines` reads one.
+    const save = Math.min(...line.saves.flatMap((each) => (each.against || each.conditional ? [] : [each.roll])))
+    const base = vsDataBaseSizeSchema.safeParse(definitions.get('unit-profile', line.id)?.data.baseSize)
+    const baseText = base.success ? lineBaseText(base.data, line.modelIds) : null
+    return {
+      id: `vs:${line.id}`,
+      name: line.name,
+      type: 'Unit',
+      values: [
+        ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
+          const value = line.values[kind as keyof typeof UNIT_NAMES]
+          return value === undefined ? [] : [{ name, value }]
+        }),
+        ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
+        // Its models' base, as a datasheet's Unit profile prints it in its Base column.
+        ...(baseText ? [{ name: 'Base', value: baseText }] : []),
+      ],
+    }
+  })
   return {
     id: entryId,
     slug: '',
     referenceRoute: null,
     name: unitName,
     points: null,
-    keywords: unit.data.keywords ?? [],
-    profiles: lines.map((line) => {
-      // A save that holds against every attack, as `vsDefenderLines` reads one.
-      const save = Math.min(...line.saves.flatMap((each) => (each.against || each.conditional ? [] : [each.roll])))
-      return {
-        id: `vs:${line.id}`,
-        name: line.name,
-        type: 'Unit',
-        values: [
-          ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
-            const value = line.values[kind as keyof typeof UNIT_NAMES]
-            return value === undefined ? [] : [{ name, value }]
-          }),
-          ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
-        ],
-      }
-    }),
+    vsUnitId: unit.id,
+    // Its faction keywords as a datasheet prints them, apart from the others.
+    keywords: (unit.data.keywords ?? []).map((keyword) => (factionKeywords.has(keyword) ? `Faction: ${keyword}` : keyword)),
+    profiles,
     abilities: [
       ...core,
       ...shared,
@@ -216,10 +261,13 @@ function vsUnitSheet(
     composition: [],
     loadout: null,
     wargearOptions: [],
-    baseSize: null,
+    // VS Data's base for each of the unit's models, as a catalogue datasheet shows it, where its release keys one to the
+    // entry; else its stat lines', as for a unit only VS Data defines.
+    baseSize: baseSizeOf(loaded, entryId) ?? profileBaseSize(profiles),
     transport: null,
     costs: [],
     attachments: vsOnlyHosts(loaded, catalogueId, entryId),
+    ...vsLeadsBeside(loaded, catalogueId, entryId),
     leaders: relatedBy('leader', related.leaders),
     supporters: relatedBy('support', related.supporters),
     keywordRules: [],
