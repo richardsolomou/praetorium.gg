@@ -1,4 +1,5 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
+import { useLightFirstPaint } from '../shell/useLightFirstPaint'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
@@ -133,6 +134,8 @@ type FilterableFaction =
 type EditingSession = { rosterId: string; draft: RosterSetup }
 
 const WORKSPACE_PATH = '/rosters/'
+/** How many rows a phone draws before it first paints the library, enough to fill its screen; the rest of the batch follows. */
+const FIRST_PAINT_ROWS = 6
 
 /**
  * A visitor's one list on this device, read once the page is in the browser; `pending` holds its row's place until then.
@@ -224,8 +227,11 @@ export function RosterLibraryPage({
   }, [droppedTag])
   const facets = facetsOf(search, LIBRARY_FACETS)
   const pageKey = JSON.stringify([search, selectedSort, selectedGrouping])
-  const [page, setPage] = useState({ key: pageKey, visibleCount: ROSTER_LIBRARY_BATCH_SIZE })
-  const visibleCount = page.key === pageKey ? page.visibleCount : ROSTER_LIBRARY_BATCH_SIZE
+  const staging = useLightFirstPaint()
+  const [page, setPage] = useState({ key: pageKey, visibleCount: staging ? FIRST_PAINT_ROWS : ROSTER_LIBRARY_BATCH_SIZE })
+  // Raised in the same render staging ends, so no render checks the whole batch's prices against the first rows alone.
+  const visibleCount =
+    page.key !== pageKey ? ROSTER_LIBRARY_BATCH_SIZE : staging ? page.visibleCount : Math.max(page.visibleCount, ROSTER_LIBRARY_BATCH_SIZE)
   /** How many lists, variants included, carry each tag, as the picker and Manage tags count them. */
   const tagUsage = countBy(saved.flatMap(tagActions.namesOf), (name) => name)
   // Only a search, a period or a facet narrows the lists; the new-roster flags say where the player is.
@@ -359,8 +365,9 @@ export function RosterLibraryPage({
   )
   const pageResults = pages.results
   const pricingFailed = pageResults.some((result) => result.isError) || guestRow.failed
-  // Before hydration the rows are held back, so an empty page must not count as every visible row priced.
-  if (!rowsSettled && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
+  // Before hydration the rows are held back, so an empty page must not count as every visible row priced, nor may the
+  // first rows a phone draws alone count for the batch they start.
+  if (!rowsSettled && !staging && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
   const pageById = guest
     ? new Map([
         [
@@ -427,7 +434,7 @@ export function RosterLibraryPage({
   }, [noticesKnown, olderLists, changedLists])
   // A filtered address shows a different count, so only the plain library teaches the skeleton its size.
   const unfiltered = Object.values(search).every((value) => value === undefined)
-  const shownRows = !libraryPending && !libraryError && unfiltered ? groups.length : undefined
+  const shownRows = !staging && !libraryPending && !libraryError && unfiltered ? groups.length : undefined
   useEffect(() => {
     if (shownRows !== undefined) setRosterCookie(ROSTER_ROWS_COOKIE, shownRows === DEFAULT_ROSTER_ROWS ? null : String(shownRows))
   }, [shownRows])
@@ -824,6 +831,8 @@ export function RosterLibraryPage({
                   {more && !pricingFailed ? (
                     <MoreRosters
                       loading={pageResults.some((result) => result.isPending)}
+                      // While the first rows paint, the rest of their batch is already on its way.
+                      held={staging}
                       onLoad={() => setPage({ key: pageKey, visibleCount: visibleCount + ROSTER_LIBRARY_BATCH_SIZE })}
                     />
                   ) : null}
@@ -1020,10 +1029,13 @@ export function RosterLibraryPage({
   )
 }
 
-/** The rosters still to show, as rows the library adds once they come within reach of the screen. */
-function MoreRosters({ loading, onLoad }: { loading: boolean; onLoad: () => void }) {
+/**
+ * The rosters still to show, as rows the library adds once they come within reach of the screen. `held` holds them
+ * back without saying so, so the status a screen reader follows stays as it is.
+ */
+function MoreRosters({ loading, held, onLoad }: { loading: boolean; held: boolean; onLoad: () => void }) {
   const [rows, setRows] = useState<HTMLDivElement | null>(null)
-  useLoadNear(rows, loading, onLoad)
+  useLoadNear(rows, loading || held, onLoad)
   return (
     // Rows of the same stack as the cards above: pulled up past the section's gap so they meet the last card's rule.
     <div ref={setRows} aria-busy={loading} className="-mt-[calc(0.75rem+1px)] phone-bleed card-stack">
