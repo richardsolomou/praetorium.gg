@@ -35,6 +35,38 @@ export function tabParents(href: string, root: string) {
   }
 }
 
+type HistoryEntry = { key: string; pathname: string; state: unknown }
+
+/**
+ * This document's history entries by index, as the router moved through them. A reload starts afresh: traversing to
+ * an entry an earlier document pushed would load the page again.
+ */
+const entries = new Map<number, HistoryEntry>()
+
+export function recordHistoryEntry(push: boolean, location: { pathname: string; state: { __TSR_index: number; __TSR_key?: string } }) {
+  const { __TSR_index: index, __TSR_key: key } = location.state
+  // A push drops every entry ahead of it, as the browser does.
+  if (push) for (const at of entries.keys()) if (at >= index) entries.delete(at)
+  if (key) entries.set(index, { key, pathname: location.pathname, state: location.state })
+  else entries.delete(index)
+}
+
+/**
+ * How many entries back from `current` the entry keyed `key` is, when it still sits on `parents` exactly as a reopened
+ * tab would push them, the first a tab boundary; otherwise null, and the tab pushes its parents again.
+ */
+export function stepsBackToTab(key: string | undefined, parents: string[], current: number) {
+  const index = key ? [...entries].find(([, entry]) => entry.key === key)?.[0] : undefined
+  if (index === undefined || index >= current || !parents.length) return null
+  const root = index - parents.length
+  for (let at = root; at <= index; at++) {
+    const entry = entries.get(at)
+    if (!entry || historyBackStaysInTab(at, entry.state) !== at > root) return null
+    if (at < index && entry.pathname !== new URL(parents[at - root]!, 'https://praetorium.invalid').pathname) return null
+  }
+  return index - current
+}
+
 function navigationAt(href: string) {
   const url = new URL(href, 'https://praetorium.invalid')
   return nativeNavigation(url.pathname, Object.fromEntries(url.searchParams))
