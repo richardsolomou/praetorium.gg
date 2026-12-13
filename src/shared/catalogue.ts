@@ -2088,7 +2088,9 @@ export function withVsShownCharacteristics(
   ]
   if (!granted.length) return sheet
   const models = definitions.modelsOf(picked.unit)
-  const fielded = (model: string) => picked.models?.[model] ?? 0
+  // How many of each VS Data model the pick fields, an omitted one at its minimum, as its bearers are counted.
+  const counts = vsModelCounts(definitions, picked)
+  const fielded = (model: string) => counts.get(model) ?? 0
   const lineOf = new Map(lines.map((line) => [`vs:${line.id}`, line]))
   const profiles = sheet.profiles.flatMap((profile) => {
     const line = profile.type === 'Unit' ? lineOf.get(profile.id) : undefined
