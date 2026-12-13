@@ -227,7 +227,7 @@ export function frozenScreenShown() {
 type LabRouter = {
   subscribe(event: 'onRendered', handler: (event: { toLocation: { pathname: string } }) => void): () => void
   navigate(options: { href: string; viewTransition?: boolean }): Promise<void>
-  history: { location: { href: string } }
+  history: { location: { href: string }; subscribe(handler: () => void): () => void }
   state: { resolvedLocation?: { href: string }; location: { href: string } }
 }
 
@@ -257,10 +257,19 @@ let replaying = false
  * or Back to any kept page, shows its copy in the tap's frame and only then lets the router render it.
  */
 export function installPageFreezing(router: LabRouter, sameTab: (href: string) => boolean, initial: () => string) {
-  // The address being left: the history's own location, which moves with each push before the browser's address does
-  // (pushes are batched) and, in a popstate listener that runs ahead of the router's, is still the previous entry. The
-  // router's resolved location lags a navigation that drew with a view transition.
+  // The address on screen: the history's own location, which moves with each push before the browser's address does
+  // (pushes are batched). The router's resolved location lags a navigation that drew with a view transition.
   const current = () => withoutRecoveryKeys(router.history.location.href || initial())
+  // The router's popstate listener can run ahead of this one (Chromium ran it first in the lab), so keep the entry
+  // before the latest one as well: that is the page being left when the history has already moved.
+  let now = current()
+  let before = now
+  const stopHistory = router.history.subscribe(() => {
+    const next = current()
+    if (next === now) return
+    before = now
+    now = next
+  })
   const click = (event: MouseEvent) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
@@ -280,17 +289,20 @@ export function installPageFreezing(router: LabRouter, sameTab: (href: string) =
     })
   }
   const popstate = (event: PopStateEvent) => {
-    if (replaying) return
-    const href = window.location.pathname + window.location.search + window.location.hash
+    // A copy already up belongs to a tab tap that is going back through history to the tab's entry.
+    if (replaying || frozenScreenShown()) return
+    const href = withoutRecoveryKeys(window.location.pathname + window.location.search + window.location.hash)
     if (!frozenScreenFor(href)) return
+    const handled = current() === href
     // The page on screen is still the one being left; the address has already moved.
-    if (!frozenScreenShown()) captureScreen(current())
+    captureScreen(handled ? before : current())
     if (!showScreen(href)) return
+    markShownLink('frozen-back')
+    releaseOnRender(router, href)
+    if (handled) return
     // Ahead of the router's own listener: hold the event until the copy has painted, then hand it on.
     event.stopImmediatePropagation()
-    markShownLink('frozen-back')
     void paint().then(() => {
-      releaseOnRender(router, href)
       replaying = true
       try {
         window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
@@ -302,6 +314,7 @@ export function installPageFreezing(router: LabRouter, sameTab: (href: string) =
   document.addEventListener('click', click, true)
   window.addEventListener('popstate', popstate, true)
   return () => {
+    stopHistory()
     document.removeEventListener('click', click, true)
     window.removeEventListener('popstate', popstate, true)
   }
