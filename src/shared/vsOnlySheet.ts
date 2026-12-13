@@ -138,10 +138,9 @@ function vsUnitSheet(
   // Its Damaged ability by the name a datasheet prints it under, with the wounds VS Data types it at.
   const wounds = unit.data.coreAbilities?.flatMap((typed) => (typed.ability === 'damaged' ? [typed.wounds] : []))[0]
   const damaged = wounds === undefined ? undefined : `Damaged: 1-${wounds} Wounds Remaining`
-  const nameOf = (id: string) => {
-    const name = names[id] ?? id
-    return damaged && name.toLowerCase() === 'damaged' ? damaged : name
-  }
+  // The unit's own Damaged record, by its ID or by a name VS Data may already give a bracket in any spelling.
+  const isDamaged = (id: string) => id.endsWith('.damaged') || /^damaged\b/i.test(names[id] ?? id)
+  const nameOf = (id: string) => (damaged && isDamaged(id) ? damaged : (names[id] ?? id))
   const ability = (id: string, kind: AbilityKind): Datasheet['abilities'][number] => ({
     id: vsAbilityId(id),
     name: nameOf(id),
@@ -203,7 +202,7 @@ function vsUnitSheet(
       ...shared,
       ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet')),
       // A Damaged VS Data types with no record of the unit's own to read it by.
-      ...(damaged && !held.some((id) => nameOf(id) === damaged)
+      ...(damaged && !held.some(isDamaged)
         ? [{ id: 'core-ability:damaged', name: damaged, description: null, kind: 'datasheet' as const }]
         : []),
     ],
