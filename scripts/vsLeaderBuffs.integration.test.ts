@@ -97,7 +97,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
 
   it('gives a VS unit the weapon ability of the VS leader whose rule names that leader, in the simulator and its grade', () => {
     const aestred = led(/Adepta Sororitas/, 'Celestian Sacresants', 'Aestred Thurga and Agathae Dolan')
-    const rule = "Auto-Tapestry of the Emperor's Judgement"
+    // VS Data's spelling, which names the combat rule of a VS pick.
+    const rule = 'Auto-Tapestry of the Emperor’s Judgement'
     expect([
       attacking(aestred, rule, 'Hallowed mace', true).Keywords?.includes('Devastating Wounds'),
       attacking(aestred, rule, 'Hallowed mace', false).Keywords?.includes('Devastating Wounds') ?? false,
@@ -119,23 +120,31 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
     ]).toEqual([[5], [], true])
   })
 
-  // A pair one of whose members the catalogue builds reads as it always has: its sheet shows the leader's Attacks and
-  // Strength, and the simulator adds the leader's rule to them again while it is on.
-  it.each([
-    ['the unit', { unitAsCatalogue: true }],
-    ['the leader', { leaderAsCatalogue: true }],
-  ])('reads a pair whose %s the catalogue builds as before, in its sheet and the simulator', (_, as) => {
-    const helbrecht = led(/Black Templars/, 'Sword Brethren Squad', 'High Marshal Helbrecht', as)
+  // A unit the catalogue builds reads as it always has: its sheet shows the leader's Attacks and Strength, and the
+  // simulator adds the leader's rule to them again while it is on.
+  it('reads a pair whose unit the catalogue builds as before, in its sheet and the simulator', () => {
+    const helbrecht = led(/Black Templars/, 'Sword Brethren Squad', 'High Marshal Helbrecht', { unitAsCatalogue: true })
     const sheet = shown(helbrecht, 'Chainsword')
     const on = attacking(helbrecht, 'Crusade of Wrath', 'Chainsword', true)
     const off = attacking(helbrecht, 'Crusade of Wrath', 'Chainsword', false)
     expect([sheet.A, sheet.S, on.A, on.S]).toEqual([off.A, off.S, String(Number(off.A) + 1), String(Number(off.S) + 1)])
   })
 
+  // A VS unit fights from VS Data's lines, which leave the leader's Attacks and Strength to its rule, so a leader the
+  // catalogue builds adds them once: the simulator with the rule on reads as its sheet does.
+  it('adds the leader’s Attacks and Strength once to a VS unit whose leader the catalogue builds', () => {
+    const helbrecht = led(/Black Templars/, 'Sword Brethren Squad', 'High Marshal Helbrecht', { leaderAsCatalogue: true })
+    const sheet = shown(helbrecht, 'Chainsword')
+    const on = attacking(helbrecht, 'Crusade of Wrath', 'Chainsword', true)
+    const off = attacking(helbrecht, 'Crusade of Wrath', 'Chainsword', false)
+    expect([on.A, on.S, off.A, off.S]).toEqual([sheet.A, sheet.S, String(Number(sheet.A) - 1), String(Number(sheet.S) - 1)])
+  })
+
+  // A VS unit fights from VS Data's lines, which leave the leader's save to its rule, so it is made once.
   it.each([
-    ['the unit', { unitAsCatalogue: true }],
-    ['the leader', { leaderAsCatalogue: true }],
-  ])('gives a pair whose %s the catalogue builds the leader’s save on its sheet and in the simulator, as before', (_, as) => {
+    ['the unit', { unitAsCatalogue: true }, '4+'],
+    ['the leader', { leaderAsCatalogue: true }, undefined],
+  ])('gives a pair whose %s the catalogue builds the leader’s save on its sheet and in the simulator', (_, as, line) => {
     const azrael = led(/Dark Angels/, 'Inner Circle Companions', 'Azrael', as)
     const unitSave = (sheet: Datasheet | null | undefined) =>
       sheet?.profiles.find((profile) => profile.type === 'Unit')?.values.find((value) => value.name === 'InSv')?.value
@@ -152,7 +161,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
       unitSave(combatant.selected),
       defending(true),
       defending(false),
-    ]).toEqual(['4+', '4+', true, false])
+    ]).toEqual(['4+', line, true, false])
   })
 
   it.each([

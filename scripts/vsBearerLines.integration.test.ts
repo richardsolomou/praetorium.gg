@@ -73,7 +73,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
   it('moves and saves as its sarcophagus says on the line the catalogue renames for it, the save in play left to the rule', () =>
     expect(linesOf('Adepta Sororitas', 'Mortifiers', sarcophagus)).toMatchObject({
       sheet: ['Mortifier w/ sarcophagus: M 7", Sv 3+, W 5, InSv 6+'],
-      combat: ['Mortifier w/ sarcophagus: M 7", Sv 4+, W 5, InSv 6+'],
+      // A VS pick fights on VS Data's line, under VS Data's name.
+      combat: ['Mortifiers: M 7", Sv 4+, W 5, InSv 6+'],
       target: ['1: Sv 3+, W 5, InSv 6+'],
     }))
 
@@ -134,7 +135,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       linesOf('Necrons', 'Tomb Blades', { 'necrons.tomb-blades.tomb-blade-wargear-2': { 'necrons.tomb-blades.shieldvanes': 1 } }),
     ).toMatchObject({
       sheet: ['Tomb Blade: M 12", Sv 4+, W 2', 'Tomb Blade (Shieldvanes): M 8", Sv 3+, W 2'],
-      combat: ['Tomb Blade: M 12", Sv 4+, W 2', 'Tomb Blade (Shieldvanes): M 8", Sv 4+, W 2'],
+      combat: ['Tomb Blades: M 12", Sv 4+, W 2', 'Tomb Blades (Shieldvanes): M 8", Sv 4+, W 2'],
       target: ['2: Sv 4+, W 2', '1: Sv 3+, W 2'],
     }))
 
@@ -171,10 +172,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       `Crisis ${kind} Shas’ui (Shield Drone): M 10", Sv 3+, W 5${save}`,
       `Crisis ${kind} Shas’vre: M 10", Sv 3+, W 4${save}`,
     ]
+    // VS Data prints one line for the unit, which the Shield Drone's bearer leaves for a line of its own.
+    const combat = [
+      `Crisis ${kind} Battlesuits: M 10", Sv 3+, W 4${save}`,
+      `Crisis ${kind} Battlesuits (Shield Drone): M 10", Sv 3+, W 5${save}`,
+    ]
     expect(
       linesOf('au Empire', `Crisis ${kind} Battlesuits`, {
         [`${unit}.crisis-${kind.toLowerCase()}-shasui-wargear`]: { [`${unit}.shield-drone`]: 1 },
       }),
-    ).toMatchObject({ sheet: lines, combat: lines, target: [`2: Sv 3+, W 4${save}`, `1: Sv 3+, W 5${save}`] })
+    ).toMatchObject({ sheet: lines, combat, target: [`2: Sv 3+, W 4${save}`, `1: Sv 3+, W 5${save}`] })
   })
 })

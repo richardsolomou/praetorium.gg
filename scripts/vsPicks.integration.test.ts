@@ -173,8 +173,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
       ])
     })
 
-    // The Voidreaver and the Felarch keep their power swords from different entries, one each, so the two lines match.
-    it('prints the power sword of each kind of model that keeps one, where their counts match', () => {
+    // The Voidreaver and the Felarch keep their power swords from different entries, one each; VS Data prints the
+    // unit's power swords on one line, so it counts both.
+    it('counts the power sword of each kind of model that keeps one', () => {
       const unit = 'aeldari.corsair-voidreavers'
       const vs = {
         models: { [`${unit}.corsair-voidreaver`]: 4, [`${unit}.voidreaver-felarch`]: 1 },
@@ -182,10 +183,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
       }
       const swords = (sheet: Datasheet | null) =>
         sheet?.profiles.flatMap((profile) => (profile.name === 'Power sword' ? [profile.count] : []))
-      expect(shownFor('Aeldari', voidreavers, vs).map(swords)).toEqual([
-        [1, 1],
-        [1, 1],
-      ])
+      expect(shownFor('Aeldari', voidreavers, vs).map(swords)).toEqual([[2], [2]])
     })
   })
 
