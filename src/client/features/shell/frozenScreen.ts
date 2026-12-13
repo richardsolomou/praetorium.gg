@@ -316,16 +316,28 @@ export function freezeOnHistory(history: RouterHistory, router: AnyRouter) {
     if (action.type === 'PUSH' && frozenScreensOn() && !frozenScreenShown()) freezeScreen(drawn())
   })
   const notify = history.notify
+  // The copy put up for the latest move through history, and a count of moves, so a newer move supersedes a held one.
+  let held: Shown | null = null
+  let moves = 0
   history.notify = (action) => {
-    // A copy already up belongs to a tab tap going back to the tab's own entry.
-    if (!['BACK', 'FORWARD', 'GO'].includes(action.type) || !frozenScreensOn() || frozenScreenShown()) return notify(action)
+    if (!['BACK', 'FORWARD', 'GO'].includes(action.type) || !frozenScreensOn()) return notify(action)
+    const move = ++moves
+    // A second Back before the first one's screen has drawn goes past that screen, so its copy can't wait for it.
+    if (held && shown === held) discardFrozenScreen()
+    held = null
+    // A copy still up belongs to a tab tap going back to the tab's own entry.
+    if (frozenScreenShown()) return notify(action)
     const href = window.location.pathname + window.location.search + window.location.hash
     // An entry under the same address, such as a pane over a roster, would get a copy of the screen it leaves.
     if (href === drawn()) return notify(action)
     freezeScreen(drawn())
     const copy = showFrozenScreen(href)
     if (!copy) return notify(action)
+    held = copy
     releaseWhenRendered(router, href, copy)
-    void afterPaint().then(() => notify(action))
+    // A newer move has already reached the router, which reads the browser's latest entry, not this move's.
+    void afterPaint().then(() => {
+      if (move === moves) notify(action)
+    })
   }
 }
