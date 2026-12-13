@@ -13,17 +13,19 @@ import { useSavedLists } from '../../savedLists'
  */
 export function SaveListToggle({ list, name }: { list: DiscoverList; name: string }) {
   const { data: me } = useQuery(meQuery())
-  const { saved, loading, pendingKey, toggle } = useSavedLists(Boolean(me))
+  const { saved, unknown, pendingKey, toggle } = useSavedLists(Boolean(me))
   if (!me) return <SignInToSave name={name} />
   const key = discoverListKey(list)
   const on = saved.has(key)
   return (
+    // Whether a list is saved is the player's own, so replay and autocapture leave it out wherever the button shows.
     <Button
       variant="ghost"
       size="sm"
+      className="ph-no-capture"
       aria-pressed={on}
       aria-label={on ? `Remove ${name} from Saved` : `Save ${name}`}
-      disabled={loading || pendingKey === key}
+      disabled={unknown || pendingKey === key}
       onClick={() => toggle(list)}
     >
       <Bookmark className={on ? 'fill-current' : undefined} /> {on ? 'Saved' : 'Save'}

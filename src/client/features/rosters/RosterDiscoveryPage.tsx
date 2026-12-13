@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Bookmark, Copy, Eye, ScrollText, Swords, Users, X } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
@@ -911,6 +911,56 @@ const SAVED_SOURCE: Record<DiscoverList['source'], { label: string; gone: string
 }
 
 /**
+ * Keeps keyboard focus in Saved when the row that held it goes, as a removed list's does: on the row that took its
+ * place, else the one above, else the section's heading. A removal disables its button first, which drops focus to the
+ * page, so the row is remembered from the last focus inside the list.
+ *
+ * The row is remembered by its key, not by how many rows there were: with more lists than one page holds, the refetch
+ * after a removal fills the page back up, so the count stays the same while the row is gone.
+ */
+function useFocusAfterRemoval(section: RefObject<HTMLElement | null>, list: RefObject<HTMLDivElement | null>, keys: readonly string[]) {
+  const last = useRef<{ key: string; index: number } | null>(null)
+  const shown = useRef(keys)
+  useEffect(() => {
+    shown.current = keys
+  }, [keys])
+  useEffect(() => {
+    const element = section.current
+    if (!element) return
+    const remember = (event: FocusEvent) => {
+      const rows = list.current
+      const row = rows && event.target instanceof Element ? event.target.closest('article') : null
+      const index = rows && row?.parentElement === rows ? [...rows.children].indexOf(row) : -1
+      const key = shown.current[index]
+      last.current = key === undefined ? null : { key, index }
+    }
+    // Focus that moves elsewhere on purpose is the player's own, so it is never pulled back.
+    const forget = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && !element.contains(event.relatedTarget)) last.current = null
+    }
+    element.addEventListener('focusin', remember)
+    element.addEventListener('focusout', forget)
+    return () => {
+      element.removeEventListener('focusin', remember)
+      element.removeEventListener('focusout', forget)
+    }
+  }, [section, list])
+  useEffect(() => {
+    const removed = last.current
+    if (!removed || keys.includes(removed.key)) return
+    last.current = null
+    const active = document.activeElement
+    if (active && active !== document.body && document.contains(active)) return
+    const rows = list.current?.children ?? []
+    const next = rows[Math.min(removed.index, rows.length - 1)]?.querySelector<HTMLElement>('a[href], button:not(:disabled)')
+    const heading = section.current?.querySelector<HTMLElement>('h2')
+    if (!next && heading) heading.tabIndex = -1
+    const target = next ?? heading
+    target?.focus()
+  }, [keys, section, list])
+}
+
+/**
  * The lists a player saved from Discover, newest save first, each drawn as Discover draws its source and read as that
  * source shows it now. One its source no longer shows them stays as a row they can remove, so they can see it went.
  */
@@ -954,10 +1004,17 @@ function SavedLists({
     mutationFn: async (list: WinningList) =>
       openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { view: 'saved' }),
   })
+  const sectionRef = useRef<HTMLElement>(null)
+  const rowsRef = useRef<HTMLDivElement>(null)
+  useFocusAfterRemoval(
+    sectionRef,
+    rowsRef,
+    rows.map((row) => row.key),
+  )
   return (
     // Saved can list unlisted rosters' links, which grant read access, so replay and autocapture leave it out; opens
     // still send their own event.
-    <section className="ph-no-capture space-y-3">
+    <section ref={sectionRef} className="ph-no-capture space-y-3">
       <div>
         <SectionHeading title="Saved" className="mb-1" />
         <p className="text-xs text-dim">
@@ -1000,7 +1057,7 @@ function SavedLists({
         </div>
       ) : rows.length ? (
         <>
-          <div className={BLED_ROWS}>
+          <div ref={rowsRef} className={BLED_ROWS}>
             {rows.map((row) => {
               switch (row.source) {
                 case 'community':
@@ -1074,9 +1131,14 @@ function SavedLists({
               }
             })}
           </div>
+          {result.isFetchNextPageError ? <Problem>Could not load more saved lists: {errorMessage(result.error)}</Problem> : null}
           {result.hasNextPage ? (
             <Button variant="outline" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
-              {result.isFetchingNextPage ? 'Loading…' : 'Show more saved lists'}
+              {result.isFetchingNextPage
+                ? 'Loading…'
+                : result.isFetchNextPageError
+                  ? 'Retry loading more saved lists'
+                  : 'Show more saved lists'}
             </Button>
           ) : null}
         </>
@@ -1268,7 +1330,8 @@ function PlayedOutcome({
         {showSource ? 'Fielded by' : 'By'} <OwnerLink owner={owner} />
       </span>
       <span className={ROSTER_ROW_ACTIONS}>
-        {/* Kept together, so Open battle stays beside Duplicate when a phone wraps the line. */}
+        {/* Kept together, so Open battle stays beside Duplicate when a phone wraps the line. A phone shows only its icon,
+            so the three buttons fit beside the counts, as a community card's two do. */}
         <span className="flex items-center gap-1">
           <Link
             to="/battles/$token"
@@ -1276,7 +1339,7 @@ function PlayedOutcome({
             className={buttonClass({ variant: 'ghost', size: 'sm' })}
             onClick={showSource ? () => posthog.capture('roster_discovery_battle_opened') : undefined}
           >
-            <Eye /> Open battle
+            <Eye /> <span className="max-sm:sr-only">Open battle</span>
           </Link>
           {children}
         </span>
