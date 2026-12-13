@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.52 (2026-12-13)
+
+### Patch Changes
+
+- 2fa8910: [app] On a phone, Battles and Rosters show up sooner when you switch to them, drawing the first cards straight away and the rest a moment later.
+
 ## 0.324.51 (2026-12-13)
 
 ### Patch Changes
