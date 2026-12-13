@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Globe } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { Problem } from '../../components/Problem'
 import { declineRosterSharing, setRosterVisibility } from '../../functions'
 import { invalidateSavedRosters, savedRosterSummariesQuery } from '../../queries'
@@ -14,6 +15,7 @@ export function RosterSharingCard({
   error,
   onPublish,
   onDecline,
+  className,
 }: {
   name: string
   /** A line on what exactly gets shared, where that can differ from what the screen shows. */
@@ -22,12 +24,13 @@ export function RosterSharingCard({
   error: unknown
   onPublish: () => void
   onDecline: () => void
+  className?: string
 }) {
   return (
     <section
       data-roster-sharing
       aria-label="Roster sharing"
-      className="flex flex-col gap-3 border-y border-edge py-4 md:flex-row md:items-center md:gap-6"
+      className={cn('flex flex-col gap-3 border-y border-edge py-4 md:flex-row md:items-center md:gap-6', className)}
     >
       <div className="flex min-w-0 flex-1 gap-3">
         <Globe className="mt-0.5 size-5 shrink-0 text-info" aria-hidden />

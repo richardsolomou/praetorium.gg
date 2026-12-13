@@ -57,9 +57,10 @@ export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 
 }
 
 const LOOKS = {
+  // A datasheet page's saves run to a phone's edges, as its other tables do, their text kept on the gutter.
   datasheet: {
-    list: 'grid border-t border-edge md:grid-cols-2 md:gap-x-6',
-    save: 'border-b border-edge py-2.5',
+    list: 'phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6',
+    save: 'border-b border-edge bleed-px-0 py-2.5',
     value: 'figure text-2xl leading-none font-semibold',
   },
   panel: { list: '', save: 'border-b border-edge px-2 py-2', value: 'readout text-base' },
@@ -85,7 +86,7 @@ export function InvulnerableSaves({ saves, look = 'datasheet' }: { saves: readon
   const classes = LOOKS[look]
   const table = saveTable(saves)
   const list = table ? (
-    <SaveTable table={table} />
+    <SaveTable table={table} bleed={look === 'datasheet'} />
   ) : (
     <div className={classes.list}>
       {saves.map((save) => (
@@ -159,31 +160,34 @@ function saveTable(saves: readonly ShownSave[]) {
 }
 
 /** Read like the statline table beside it, so its figures sit at the same size. */
-function SaveTable({ table }: { table: NonNullable<ReturnType<typeof saveTable>> }) {
+function SaveTable({ table, bleed }: { table: NonNullable<ReturnType<typeof saveTable>>; bleed: boolean }) {
   return (
-    <table className="w-full border-y border-edge text-left text-sm">
-      <thead className="eyebrow border-b border-edge">
-        <tr>
-          <th className="px-3 py-2 font-semibold">Model</th>
-          {table.scopes.map((scope) => (
-            <th key={scope} className="w-24 px-3 py-2 text-right font-semibold">
-              {scope}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-edge">
-        {table.rows.map((row) => (
-          <tr key={row.models.join()} data-slot="invulnerable-save">
-            <th className="px-3 py-2.5 font-semibold text-bone">{row.models.filter(Boolean).join(', ') || 'Every model'}</th>
-            {row.values.map((save, at) => (
-              <td key={table.scopes[at]} className="readout px-3 py-2.5 text-right text-base text-bone">
-                {save}
-              </td>
+    // On a datasheet page the table runs to a phone's edges, its first and last columns' text on the gutter.
+    <div className={bleed ? 'phone-bleed' : undefined}>
+      <table className="w-full border-y border-edge text-left text-sm">
+        <thead className="eyebrow border-b border-edge">
+          <tr>
+            <th className="bleed-px-3 py-2 font-semibold">Model</th>
+            {table.scopes.map((scope) => (
+              <th key={scope} className="w-24 px-3 py-2 text-right font-semibold last:bleed-px-3">
+                {scope}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody className="divide-y divide-edge">
+          {table.rows.map((row) => (
+            <tr key={row.models.join()} data-slot="invulnerable-save">
+              <th className="bleed-px-3 py-2.5 font-semibold text-bone">{row.models.filter(Boolean).join(', ') || 'Every model'}</th>
+              {row.values.map((save, at) => (
+                <td key={table.scopes[at]} className="readout px-3 py-2.5 text-right text-base text-bone last:bleed-px-3">
+                  {save}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }

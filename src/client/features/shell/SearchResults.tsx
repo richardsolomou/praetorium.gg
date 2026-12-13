@@ -117,7 +117,7 @@ function ResultList({
               style={{ transform: `translateY(${item.start - leadHeight}px)` }}
             >
               {row.kind === 'heading' ? (
-                <h2 className="px-3 pt-3 pb-1 text-xs font-medium text-faint">{row.label}</h2>
+                <h2 className="bleed-px-3 pt-3 pb-1 text-xs font-medium text-faint">{row.label}</h2>
               ) : onSelect ? (
                 <button
                   type="button"
@@ -136,7 +136,7 @@ function ResultList({
                 <Link
                   to={row.result.href}
                   onClick={() => rememberSearch(row.result)}
-                  className="flex min-w-0 items-center gap-2 border-b border-edge px-3 py-3 hover:bg-raised"
+                  className="flex min-w-0 items-center gap-2 border-b border-edge bleed-px-3 py-3 hover:bg-raised"
                 >
                   {content}
                 </Link>

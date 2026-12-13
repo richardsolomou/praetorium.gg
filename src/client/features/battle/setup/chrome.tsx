@@ -49,7 +49,12 @@ export function SideSwitch({ sides, renderSide }: { sides: Side[]; renderSide: (
   const focus = useSideSwitch(sides)
   if (!focus) return null
   return (
-    <fieldset className="grid grid-cols-2">
+    /*
+     * On a phone the switch's rules run to the screen's edges while its two buttons keep their boxes: each draws its rules
+     * on over the gutter beside it, with the rule beneath for the side not shown. That gutter takes the outer end of the
+     * side's blend, stretched so only its end colour shows, so a team side's rule doesn't start its blend over again.
+     */
+    <fieldset className="phone-bleed grid grid-cols-2 bleed-px-0">
       <legend className="sr-only">Show side</legend>
       {sides.map((side, position) => {
         const shown = focus.side === side.index
@@ -60,11 +65,16 @@ export function SideSwitch({ sides, renderSide }: { sides: Side[]; renderSide: (
             type="button"
             aria-pressed={shown}
             className={cn(
-              'min-h-12 min-w-0 border-t-[3px] px-3 py-2 transition-opacity',
+              'relative min-h-12 min-w-0 border-t-[3px] px-3 py-2 transition-opacity',
+              'max-sm:before:pointer-events-none max-sm:before:absolute max-sm:before:-top-[3px] max-sm:before:w-(--phone-bleed) max-sm:before:bg-(image:--edge-blend) max-sm:before:bg-size-[2000%_2px] max-sm:before:bg-no-repeat',
               tint(side.index).edge,
-              position ? 'text-right' : 'text-left',
+              position
+                ? 'text-right max-sm:before:left-full max-sm:before:bg-top-right'
+                : 'text-left max-sm:before:right-full max-sm:before:bg-top-left',
               // Faded rather than darkened, since a darker tab reads as the pressed one.
-              !shown && 'border-b border-b-edge opacity-50 hover:opacity-80',
+              shown
+                ? 'max-sm:before:h-0.5'
+                : 'border-b border-b-edge opacity-50 hover:opacity-80 max-sm:before:-bottom-px max-sm:before:border-b max-sm:before:border-b-edge',
             )}
             onClick={() => focus.show(side.index)}
           >
@@ -148,9 +158,10 @@ export function SetupSidePanel({
 }) {
   const focus = useContext(SideFocus)
   return (
+    // On a phone its rule runs to the screen's edges, its contents kept on the gutter.
     <div
       className={cn(
-        'min-w-0 space-y-2 border-t-[3px] pt-3',
+        'phone-bleed min-w-0 space-y-2 border-t-[3px] bleed-px-0 pt-3',
         tint(side.index).edge,
         // On a phone the switch above already carries the side's colour and name.
         focus && (focus.side === side.index ? 'max-md:border-t-0 max-md:pt-0' : 'max-md:hidden'),

@@ -118,7 +118,11 @@ function FinishedBattle({
       missions={missions}
       timeline={screen.timeline}
       lead={
-        <div className="space-y-3">
+        /*
+         * Each prompt is ruled off below. On a phone its rules run to the screen's edges, its text on the gutter, and it
+         * draws no top rule: the one above, the scoreboard's or the prompt before it, already separates it.
+         */
+        <div className="space-y-3 *:phone-bleed *:bleed-px-0 max-sm:*:border-t-0">
           {sawEnd ? <BattleFeedbackAsk token={view.token} /> : null}
           {practicedAlone(view) ? (
             <PracticeNextGame />

@@ -129,7 +129,9 @@ export function UnitCard({
   editable = true,
   fallen = false,
 }: Props) {
-  const rowClassName = `relative min-w-0 max-w-full border-b border-edge px-2 transition-colors [contain:layout_style] ${
+  // Inside a `phone-bleed` shelf the row's rule runs to the screen's edges and its padding grows by the bleed, so what it
+  // holds stays where it was; a row indented under another sets `--phone-bleed-start` to keep its own left edge.
+  const rowClassName = `relative min-w-0 max-w-full border-b border-edge ${BLEED_PX_2} transition-colors [contain:layout_style] ${
     selected ? 'bg-raised' : 'hover:bg-panel/60'
   }`
   const gate = selected ? 'current' : undefined
@@ -312,6 +314,8 @@ const NONE: never[] = []
 
 /** A line under the unit's name: who it is standing with, or what can be done with it. */
 const ROW = 'flex items-center -mt-1.5 pb-1.5'
+/** `px-2`, widened on each side by the bleed of a `phone-bleed` shelf the row sits in. */
+const BLEED_PX_2 = 'pr-[calc(--spacing(2)+var(--phone-bleed,0px))] pl-[calc(--spacing(2)+var(--phone-bleed-start,var(--phone-bleed,0px)))]'
 const MENU = 'w-44'
 
 export function UnitActionMenu({ name, className, children }: { name: string; className?: string; children: ReactNode }) {
