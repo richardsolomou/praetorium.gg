@@ -1,7 +1,7 @@
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import type { RuleSummary } from '../contracts/rules'
-import type { VsAttachment } from '../core/attach'
-import { cachedIn, remember } from '../core/collections'
+import type { Attachment, VsAttachment } from '../core/attach'
+import { cachedIn, remember, uniqueBy } from '../core/collections'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
@@ -86,13 +86,47 @@ export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name
   })
 }
 
-/** The hosts a unit's attachment record names, each the catalogue's datasheet of that name or a unit only VS Data defines. */
+/**
+ * The hosts a unit's attachment record names, each the catalogue's datasheet of that name or a unit only VS Data defines,
+ * in each role the record gives it: the role its entries for some armies give, as a Master of Executions supports Chosen
+ * outside Pactbound Zealots, else the record's. A host it joins by keywords alone is named by them, as an Inquisitor
+ * leads BATTLELINE IMPERIUM INFANTRY units.
+ */
 function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetRelationship[] {
   const record = attachmentIndexFor(loaded, catalogueId).attachments?.[entryId]
-  return (record?.named ?? []).map((target) => {
-    const related = relationshipFor(loaded, catalogueId, target, record ? roleOf(record) : 'leader')
+  if (!record) return []
+  const host = (target: string, kind: Attachment['kind']) => {
+    const related = relationshipFor(loaded, catalogueId, target, kind)
     return related.entryId ? related : { ...related, entryId: vsOnlyEntryNamed(loaded, catalogueId, target) ?? null }
-  })
+  }
+  const conditional = record.conditional ?? []
+  const rolesOf = (target: string) => {
+    const roles = new Set(conditional.flatMap((entry) => (entry.targets?.includes(target) ? [entry.kind] : [])))
+    return roles.size ? [...roles] : [roleOf(record)]
+  }
+  const titled = (keyword: string) => keyword[0]!.toUpperCase() + keyword.slice(1).toLowerCase()
+  const byKeywords = conditional.flatMap((entry) =>
+    entry.keywords?.length && !entry.targets?.length && !entry.excludedKeywords?.length && !entry.shared
+      ? [host(`${entry.keywords.map(titled).join(' ')} units`, entry.kind)]
+      : [],
+  )
+  return uniqueBy(
+    [...record.named.flatMap((target) => rolesOf(target).map((kind) => host(target, kind))), ...byKeywords],
+    (related) => `${related.kind}:${normalizedName(related.name)}`,
+  )
+}
+
+/** The hosts its attachment record lets it lead beside another Leader, and which Leaders, as a datasheet's Leader rule notes them. */
+function vsLeadsBeside(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Pick<Datasheet, 'leadsBeside'> {
+  const beside = attachmentIndexFor(loaded, catalogueId).attachments?.[entryId]?.besideAnother ?? []
+  return beside.length
+    ? {
+        leadsBeside: beside.map(({ targets, besideNames = [], besideKeywords = [] }) => ({
+          hosts: targets,
+          ...(besideNames.length || besideKeywords.length ? { beside: [...besideNames, ...besideKeywords] } : {}),
+        })),
+      }
+    : {}
 }
 
 /**
@@ -230,6 +264,7 @@ function vsUnitSheet(
     transport: null,
     costs: [],
     attachments: vsOnlyHosts(loaded, catalogueId, entryId),
+    ...vsLeadsBeside(loaded, catalogueId, entryId),
     leaders: relatedBy('leader', related.leaders),
     supporters: relatedBy('support', related.supporters),
     keywordRules: [],
