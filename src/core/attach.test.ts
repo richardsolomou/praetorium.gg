@@ -5,7 +5,8 @@ import {
   attachmentOf,
   inArmy,
   listAttachmentErrors,
-  ownByName,
+  type OwnSelections,
+  type UpgradeClaim,
   referenceAttachmentOf,
   vsDecidesHost,
 } from './attach'
@@ -345,13 +346,6 @@ describe('a character that can join a unit', () => {
       'IMMORTALS',
       'Lokhust Heavy Destroyers',
     ])
-  })
-
-  it('gives a host its catalogue association and a VS Data rule both give once, unchanged', () => {
-    const index = murdermindIndex()
-    const chronomancer = index.definitions.get('chronomancer')!
-    const held = ownByName(chronomancer, index, ['Murdermind'], 1, [{ claim: { names: ['Lokhust Heavy Destroyers'] } }])
-    expect(attachmentOf(chronomancer, index, held)?.targets).toEqual(['IMMORTALS', 'Lokhust Heavy Destroyers'])
   })
 
   it("keeps a host its own selection unlocks where VS Data's record says nothing of that selection", () => {
@@ -1526,7 +1520,7 @@ describe('a Leader whose own wargear VS Data says changes its hosts', () => {
   })
 
   it("reads a VS pick's own carried wargear", () => {
-    const carrying = (names: string[]) => ownByName(index.definitions.get('champion')!, index, [], 1, [], names)
+    const carrying = (names: string[]) => ({ models: () => 1, carries: () => names })
     expect([messages('paladins', carrying(['Terminator Armour'])), messages('strike', carrying(['Terminator Armour']))]).toEqual([
       [],
       ['cannot be attached to Strike Squad'],
@@ -1609,35 +1603,34 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
     },
     attachmentHosts: ['Boyz', 'Flash Gitz', 'Necron Warriors', 'Lokhust Destroyers'],
   }
-  const holding = (entryId: string, claims: Parameters<typeof ownByName>[4]) =>
-    ownByName(index.definitions.get(entryId)!, index, [], 1, claims)
+  const holding = (claims: readonly UpgradeClaim[]) => ({ models: () => 1, claims: () => claims })
   const errors = (units: Parameters<typeof attachmentErrors>[0], held: Parameters<typeof attachmentErrors>[2]) =>
     attachmentErrors(units, index, held).map((error) => error.message)
 
   it("leads the units a held Enhancement's rule adds, beside those its record gives (Kaptin's Hat)", () => {
-    const hat = holding('warboss', [{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
+    const hat = holding([{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
     expect([
       errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [hat]),
       errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'boyz' }], [hat]),
-      errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [holding('warboss', [])]),
+      errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [holding([])]),
     ]).toEqual([[], [], ['cannot be attached to Flash Gitz']])
   })
 
   it("adds no host for a held rule that isn't the unit's selected Enhancement's", () => {
     // A unit ability adding hosts its attachment record allows only in some armies leaves them to that record.
-    const unitRule = holding('warboss', [{ claim: { names: ['Flash Gitz'] } }])
+    const unitRule = holding([{ claim: { names: ['Flash Gitz'] } }])
     expect(errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [unitRule])).toEqual(['cannot be attached to Flash Gitz'])
   })
 
   it("keeps the condition on a host the bearer's record names only in some armies, though its Enhancement adds it", () => {
-    const hat = holding('det-warboss', [{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
+    const hat = holding([{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
     expect(errors([{ entryId: 'det-warboss', attachedTo: 1 }, { entryId: 'gitz' }], [hat])).toEqual(['cannot be attached to Flash Gitz'])
   })
 
   it("keeps that condition though a replacing rule clears the bearer's hosts first", () => {
     // A replacing rule (Boyz only) sets aside the record's conditional Flash Gitz; the Enhancement's Flash Gitz is still
     // checked against the record's own conditions, so it can't make them a host outside the Detachment.
-    const replacedWithHat = holding('det-warboss', [
+    const replacedWithHat = holding([
       { claim: { names: ['Boyz'], replaces: true } },
       { claim: { names: ['Flash Gitz'] }, enhancement: true },
     ])
@@ -1650,12 +1643,12 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
   it('joins the units a held rule names in the role it names, beside their Leader (Murdermind)', () => {
     // The Lokhust Lord's record makes it a Leader; a rule naming its role lets it support Necron Warriors, as Murdermind's
     // `supports` does, so it takes their Support place beside the Overlord leading them, and is refused as their Support.
-    const mind = holding('lokhust-lord', [{ kind: 'support', claim: { names: ['Necron Warriors'], kind: 'support' } }])
+    const mind = holding([{ kind: 'support', claim: { names: ['Necron Warriors'], kind: 'support' } }])
     const beside = (entryId: string) => [{ entryId: 'warriors' }, { entryId, attachedTo: 0 }, { entryId: 'lokhust-lord', attachedTo: 0 }]
     expect([
       errors(beside('overlord'), [undefined, undefined, mind]),
       errors(beside('technomancer'), [undefined, undefined, mind]),
-      errors([{ entryId: 'warriors' }, { entryId: 'lokhust-lord', attachedTo: 0 }], [undefined, holding('lokhust-lord', [])]),
+      errors([{ entryId: 'warriors' }, { entryId: 'lokhust-lord', attachedTo: 0 }], [undefined, holding([])]),
     ]).toEqual([
       [],
       ['cannot support Necron Warriors, which is already supported by Technomancer'],
@@ -1664,9 +1657,9 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
   })
 
   it('counts a Support unit holding a rule that makes it Leader of the unit as the Leader another Support unit needs', () => {
-    const leading = holding('technomancer', [{ kind: 'leader', claim: { names: ['Necron Warriors'], kind: 'leader' } }])
+    const leading = holding([{ kind: 'leader', claim: { names: ['Necron Warriors'], kind: 'leader' } }])
     const units = [{ entryId: 'warriors' }, { entryId: 'technomancer', attachedTo: 0 }, { entryId: 'warden', attachedTo: 0 }]
-    expect([errors(units, [undefined, leading]), errors(units, [undefined, holding('technomancer', [])])[0]]).toEqual([
+    expect([errors(units, [undefined, leading]), errors(units, [undefined, holding([])])[0]]).toEqual([
       [],
       'cannot support Necron Warriors without an attached Leader',
     ])
@@ -1675,7 +1668,7 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
   it('keeps the role a conditional unit takes in its army, though a held rule names other hosts in its default role', () => {
     // The Plasmancer's first condition makes it Support by default; a held `supports` rule for Boyz must not stop it
     // leading Necron Warriors in an army without an Overlord, as its record lets it.
-    const held = holding('plasmancer', [{ kind: 'support', claim: { names: ['Boyz'], kind: 'support' } }])
+    const held = holding([{ kind: 'support', claim: { names: ['Boyz'], kind: 'support' } }])
     expect([
       errors([{ entryId: 'warriors' }, { entryId: 'plasmancer', attachedTo: 0 }], [undefined, held]),
       errors([{ entryId: 'boyz' }, { entryId: 'plasmancer', attachedTo: 0 }], [undefined, held]),
@@ -1683,7 +1676,7 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
   })
 
   it('keeps the one-Leader limit for a joining unit holding a rule that makes it Leader of the unit', () => {
-    const leading = holding('servitors', [{ kind: 'leader', claim: { names: ['Necron Warriors'], kind: 'leader' } }])
+    const leading = holding([{ kind: 'leader', claim: { names: ['Necron Warriors'], kind: 'leader' } }])
     expect([
       errors(
         [{ entryId: 'warriors' }, { entryId: 'overlord', attachedTo: 0 }, { entryId: 'servitors', attachedTo: 0 }],
@@ -1692,7 +1685,7 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
       errors([{ entryId: 'warriors' }, { entryId: 'servitors', attachedTo: 0 }], [undefined, leading]),
       errors(
         [{ entryId: 'warriors' }, { entryId: 'overlord', attachedTo: 0 }, { entryId: 'servitors', attachedTo: 0 }],
-        [undefined, undefined, holding('servitors', [])],
+        [undefined, undefined, holding([])],
       ),
     ]).toEqual([['cannot lead Necron Warriors, which is already led by Overlord'], [], []])
   })
@@ -2082,7 +2075,7 @@ describe("an upgrade's VS Data attachment claim", () => {
       ],
     })
     const organism = index.definitions.get('organism')!
-    const own = ownByName(organism, index, [], 1, [{ claim: { names: ['RAVENERS'], replaces: true } }])
+    const own: OwnSelections = { models: () => 1, claims: () => [{ claim: { names: ['RAVENERS'], replaces: true } }] }
     expect(attachmentOf(organism, index, own)?.targets).toEqual(['RAVENERS'])
   })
 

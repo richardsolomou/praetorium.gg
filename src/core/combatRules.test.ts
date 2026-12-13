@@ -903,6 +903,18 @@ describe('combat rule effects', () => {
     it('leaves them out against any other target', () =>
       expect(combatRuleOptions(optics, 'attacker', 'ranged', ['Infantry']).singleRerolls).toBeUndefined())
   })
+  describe('a defender’s roll change against some attackers alone', () => {
+    const wardings = [
+      {
+        name: 'Wardings',
+        effects: [{ role: 'defender' as const, phases: ['ranged' as const], attackerKeywords: ['DAEMON'], options: { hitModifier: -1 } }],
+      },
+    ]
+    it('applies it against an attacker with the keyword', () =>
+      expect(combatRuleOptions(wardings, 'defender', 'ranged', ['Daemon']).hitModifier).toBe(-1))
+    it('leaves it out against any other attacker', () =>
+      expect(combatRuleOptions(wardings, 'defender', 'ranged', ['Infantry']).hitModifier).toBeUndefined())
+  })
   it('stacks damage reduction from distinct rules', () => {
     const effects = [{ role: 'defender' as const, phases: ['ranged' as const], damageReduction: 1 }]
     expect(

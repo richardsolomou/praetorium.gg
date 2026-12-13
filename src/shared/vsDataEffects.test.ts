@@ -302,6 +302,34 @@ it('reads the summary VS Data gives each option of a rule', () => {
   expect(facts.combat!.leaves[0]!.optionSummaries).toEqual({ 'TAKE AIM!': 'Ranged attacks get +1 BS.' })
 })
 
+it('reads a change scaled by the unit’s size for the simulator alone, and prints none of it', () => {
+  const per = { models: 5, in: ['unit'] }
+  const strength = { role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', add: 1, per } }
+  const scaledLeadership = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'leadership', add: -1, per } }
+  const choices = [{ conditions: [], effects: [strength, scaledLeadership] }]
+  const facts = textFactsOfVsData(combat({ choices, default: 1, shown: { choices, default: 1 } }))
+  expect(facts.combat!.leaves[facts.combat!.readings['unit:0:1']![0] as number]!.compiled!.choices[0]!.effects).toEqual([
+    { role: 'attacker', phases: ['melee'], characteristic: { kind: 'strength', add: 1, per } },
+  ])
+  expect([facts.weaponChanges, facts.statChanges, facts.characteristics]).toEqual([undefined, undefined, undefined])
+})
+
+it.each([
+  ['a defender’s', { role: 'defender', attacks: ['melee'], characteristic: { name: 'damage', add: -1, per: { models: 5, in: ['unit'] } } }],
+  ['a set', { role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', set: 6, per: { models: 5, in: ['unit'] } } }],
+  [
+    'a dice',
+    {
+      role: 'attacker',
+      attacks: ['melee'],
+      characteristic: { name: 'attacks', add: { dice: 1, sides: 3, bonus: 0 }, per: { models: 5, in: ['unit'] } },
+    },
+  ],
+])('reads %s change scaled by the unit’s size as not calculated', (_, effect) => {
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [effect] }], default: 1 }))
+  expect(facts.combat!.leaves[0]!.compiled).toBeNull()
+})
+
 it('reads a combat block VS Data holds back as not calculated', () => {
   const unread = textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }).combat!
   expect(unread.leaves[unread.readings['nearby:0:1']![0] as number]).toEqual({

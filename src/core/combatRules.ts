@@ -112,6 +112,10 @@ export type CombatRuleEffect = {
     set?: number | DiceExpression
     multiply?: number
     divide?: number
+    /** `add` applies once for every `models` models in the attacking unit; `withMemberAttacks` scales it and drops this. */
+    per?: { models: number; in: ('unit' | 'embarked')[] }
+    /** An `add` scaled to the unit's size, which no printed value holds, so it applies beside a change the catalogue prints. */
+    unitScaled?: true
   }
   weapon?: string
   /** Weapons the effect leaves out, by name. */
@@ -121,6 +125,8 @@ export type CombatRuleEffect = {
   lacksWeaponKeyword?: string
   targetKeywords?: string[]
   excludedTargetKeywords?: string[]
+  /** On a defender's effect: it holds only against attacks by models matching one of these, as "attacks made by DAEMON models". */
+  attackerKeywords?: string[]
   condition?: 'stronger' | 'not-stronger' | 'double-strength' | 'critical-wound'
   ignoreHitModifiers?: boolean
   ignoreWoundModifiers?: boolean
@@ -844,7 +850,8 @@ export function combatRuleProfiles(
       for (const { rule, role: effectRole, keywords } of scoped)
         for (const effect of rule.effects) {
           const added = plainAdd(effect.characteristic)
-          if (added === undefined || effectRole !== role || !reaches(effect, effectRole, keywords)) continue
+          if (added === undefined || effect.characteristic!.unitScaled || effectRole !== role || !reaches(effect, effectRole, keywords))
+            continue
           const original = originalOf(effect.characteristic!.kind)
           if (!unitCredited(original) || !combatRuleProjected(rule, original.modifiers)) continue
           const kind = effect.characteristic!.kind
@@ -893,7 +900,11 @@ export function combatRuleProfiles(
           if (effect.characteristic) {
             const modifier = effect.characteristic
             const original = originalOf(modifier.kind)
-            if (effectRole !== role || !(combatRuleProjected(rule, original?.modifiers) || spendsUnitCredit(rule, modifier))) {
+            if (
+              modifier.unitScaled ||
+              effectRole !== role ||
+              !(combatRuleProjected(rule, original?.modifiers) || spendsUnitCredit(rule, modifier))
+            ) {
               const adjustment = adjustments.get(modifier.kind) ?? { positive: 0, negative: 0, exclusive: 0, dice: [], sources: [] }
               const add = modifier.add ?? 0
               if (modifier.set !== undefined) adjustment.set = modifier.set
@@ -1122,6 +1133,7 @@ export function combatRuleOptions(
   for (const rule of rules)
     for (const effect of rule.effects) {
       if (effect.role !== role || !effect.phases.includes(phase) || !effect.options || effect.condition || weaponScoped(effect)) continue
+      if (!answersAttacker(effect, targetKeywords)) continue
       // Every attack in a matchup has the one target, so a single-die re-roll for some targets holds for all of them or none.
       if (effect.targetKeywords || effect.excludedTargetKeywords) {
         if (effect.options.singleRerolls && matchesEffectTarget(effect, targetKeywords))
@@ -1152,8 +1164,17 @@ export function combatRuleDefences(
   attackRules: readonly ActiveCombatRule[] = [],
   /** Whether an effect limited to some models reaches a group, which every other effect does. */
   reaches: (effect: CombatRuleEffect, group: number) => boolean = () => true,
+  /** The attacking unit's keywords, which an effect against some attackers alone needs to hold. */
+  attackerKeywords: readonly string[] = [],
 ): CombatInput['target'] {
-  const defending = (effect: CombatRuleEffect) => effect.role === 'defender' && effect.phases.includes(phase)
+  // A defence against some weapons alone, as a 4+ invulnerable save against Psychic attacks, is left out: the unit's
+  // defences hold for every weapon of the attack, which may carry none of those.
+  const defending = (effect: CombatRuleEffect) =>
+    effect.role === 'defender' &&
+    effect.phases.includes(phase) &&
+    answersAttacker(effect, attackerKeywords) &&
+    !effect.requiresWeaponKeyword &&
+    !effect.lacksWeaponKeyword
   const within = (where: (effect: CombatRuleEffect) => boolean) =>
     rules.map((rule) => ({ ...rule, effects: rule.effects.filter((effect) => defending(effect) && where(effect)) }))
   const everywhere = within((effect) => target.groups.every((_, at) => reaches(effect, at)))
@@ -1260,10 +1281,25 @@ function unitDefences(rules: readonly ActiveCombatRule[], start: UnitDefences): 
   }
 }
 
+/**
+ * Whether an effect holds against the opposing unit's keywords: the target's for an attacker's effect, the attacker's for
+ * a defender's, whose `attackerKeywords` then hold only where the attacker is known and matches.
+ */
 function matchesEffectTarget(effect: CombatRuleEffect, keywords: readonly string[]) {
   const held = keywords.map(combatTextKey)
   const matches = (phrase: string) => combatKeywordPhraseMatches(combatTextKey(phrase), held)
-  return (!effect.targetKeywords || effect.targetKeywords.some(matches)) && !effect.excludedTargetKeywords?.some(matches)
+  return (
+    (!effect.targetKeywords || effect.targetKeywords.some(matches)) &&
+    !effect.excludedTargetKeywords?.some(matches) &&
+    answersAttacker(effect, keywords)
+  )
+}
+
+/** Whether a defender's effect limited to some attackers holds against an attacker with these keywords; none is unknown. */
+export function answersAttacker(effect: CombatRuleEffect, attackerKeywords: readonly string[]) {
+  if (effect.role !== 'defender' || !effect.attackerKeywords) return true
+  const held = attackerKeywords.map(combatTextKey)
+  return effect.attackerKeywords.some((phrase) => combatKeywordPhraseMatches(combatTextKey(phrase), held))
 }
 
 /** How many of its own models the attacker destroys for its abilities before attacking the target in a phase. */
@@ -1334,6 +1370,7 @@ export function withBearerEffects<Unit extends RuledMember & { companions?: read
 }
 
 type CarriedMember = RuledMember & { carriers: readonly CombatCarrier[] }
+type SizedMember = CarriedMember & { models: number }
 
 /**
  * How many of a carrier's models an effect reaches, or undefined where it reaches all of them: models matching one of its
@@ -1409,12 +1446,34 @@ export function withModelAttacks<Member extends CarriedMember>(member: Member): 
   }
 }
 
+/**
+ * A member whose attacker effects scaled by the unit's size, as +1 Strength for every 5 models in the unit, hold as many
+ * times as the attacking unit's models allow, an Attached unit's every model counted. The simulator has no embarked
+ * units, so models counted only where embarked count none.
+ */
+function withUnitSize<Member extends RuledMember>(member: Member, models: number): Member {
+  if (!member.rules?.some((rule) => rule.effects.some((effect) => effect.characteristic?.per))) return member
+  const scaled = (effect: CombatRuleEffect): CombatRuleEffect => {
+    if (!effect.characteristic?.per) return effect
+    const { per, ...characteristic } = effect.characteristic
+    const times = per.in.includes('unit') ? Math.floor(models / per.models) : 0
+    const { characteristic: _unscaled, ...rest } = effect
+    return times && typeof characteristic.add === 'number'
+      ? { ...rest, characteristic: { ...characteristic, add: characteristic.add * times, unitScaled: true } }
+      : rest
+  }
+  return { ...member, rules: member.rules.map((rule) => ({ ...rule, effects: rule.effects.map(scaled) })) }
+}
+
 /** A unit whose members' attacks keep bearer-only effects and effects limited to some models to those models. */
-export function withMemberAttacks<Unit extends CarriedMember & { companions?: readonly CarriedMember[] }>(unit: Unit): Unit {
+export function withMemberAttacks<Unit extends SizedMember & { companions?: readonly SizedMember[]; unitModels?: number }>(
+  unit: Unit,
+): Unit {
   const bearing = withBearerEffects(unit)
+  const models = unit.unitModels ?? [bearing, ...(bearing.companions ?? [])].reduce((total, member) => total + member.models, 0)
   return {
-    ...withModelAttacks(bearing),
-    ...(bearing.companions ? { companions: bearing.companions.map((member) => withModelAttacks(member)) } : {}),
+    ...withModelAttacks(withUnitSize(bearing, models)),
+    ...(bearing.companions ? { companions: bearing.companions.map((member) => withModelAttacks(withUnitSize(member, models))) } : {}),
   }
 }
 
