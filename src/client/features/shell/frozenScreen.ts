@@ -277,7 +277,8 @@ export function freezeOnHistory(history: RouterHistory, router: AnyRouter) {
   // What is on screen: pushes can run ahead of drawing, such as the parents a tab pushes in one tap.
   const drawn = () => router.state.resolvedLocation?.href ?? router.state.location.href
   history.subscribe(({ action }) => {
-    if (action.type === 'PUSH' && frozenScreensOn()) freezeScreen(drawn())
+    // Under a copy, the page may be a parent drawn in passing.
+    if (action.type === 'PUSH' && frozenScreensOn() && !frozenScreenShown()) freezeScreen(drawn())
   })
   const notify = history.notify
   history.notify = (action) => {
