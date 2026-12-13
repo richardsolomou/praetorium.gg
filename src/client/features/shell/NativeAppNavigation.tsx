@@ -83,8 +83,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   // The tab a press is opening, lit before its screen renders: a screen takes a phone a few hundred milliseconds to
   // draw, and until the tab lights the press seems not to have landed.
   const [opening, setOpening] = useState<NativeSection | 'more' | null>(null)
-  // The parents a tab rebuilds under a remembered screen it reopens, which pass through on the way.
-  const passing = useRef<readonly string[]>([])
+  // The remembered screen a tab is reopening above its rebuilt parents, which pass through on the way.
+  const returning = useRef<string | null>(null)
   const lit = opening ?? (moreActive ? 'more' : active)
 
   useEffect(() => {
@@ -147,10 +147,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     // More returns to the last screen opened from it; sign-in and other screens with no way back are not part of it.
     if (moreActive && (path === '/more' || navigation.back)) rememberMoreTab(href)
     // A parent the tab passes through is not where the tab was left, and remembering it would lose the scroll the
-    // reopened screen restores and the full height it draws with. Any other screen, the reopened one or one that
-    // interrupted it, ends the pass.
-    if (passing.current.includes(href)) return
-    passing.current = []
+    // reopened screen restores and the full height it draws with.
+    if (returning.current && returning.current !== href) return
     const memory = active ? recallTab(active) : null
     const followsHash = href.includes('#') && memory?.href !== href
     rememberTab(href, { state })
@@ -189,7 +187,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         ignoreBlocker: true,
         state: (current) => ({ ...current, tabEntry: opened.tabEntry }) as typeof current,
       })
-    if (memory) passing.current = parents
+    if (memory && parents.length) returning.current = destination
     const covered = parents.length > 0 && setNativeScreenCover(true)
     // Without a cover, the parents join history within the tap without drawing, so none of them flashes past;
     // flushing each stops the router's history merging pushes from one tick into one entry.
@@ -239,7 +237,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       state: (current) => ({ ...current, ...memory?.state, tabEntry: opened.tabEntry }) as typeof current,
     }).finally(() => {
       setOpening((current) => (current === tab ? null : current))
-      if (passing.current === parents) passing.current = []
+      if (returning.current === destination) returning.current = null
     })
     if (covered) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
