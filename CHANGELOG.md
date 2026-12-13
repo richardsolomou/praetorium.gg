@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.325.7 (2026-12-13)
+
+### Patch Changes
+
+- e0701bf: [app] In the phone app, a unit's full datasheet opens over your roster, and Rosters or Back takes you straight back to the roster with its loadout still open.
+
 ## 0.325.6 (2026-12-13)
 
 ### Patch Changes
