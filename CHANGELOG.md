@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.324.54 (2026-12-13)
+
+### Patch Changes
+
+- 88c620d: [reference] Strategic Commander under a faction's abilities now shows its rule when you open it, instead of an empty panel.
+
 ## 0.324.53 (2026-12-13)
 
 ### Patch Changes
