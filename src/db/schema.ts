@@ -860,6 +860,22 @@ export const favouriteDatasheets = pgTable(
   (table) => [index('favourite_datasheets_user_id_idx').on(table.userId)],
 )
 
+/**
+ * Discover lists a player keeps to come back to: a bookmark of the list as its source shows it, never a copy. `key` is
+ * the player and `listKey` (`discoverListKey`), so a list is saved once; `list` is the `DiscoverList` it reads.
+ */
+export const savedLists = pgTable(
+  'saved_lists',
+  {
+    key: text('key').primaryKey(),
+    userId: text('user_id').notNull(),
+    listKey: text('list_key').notNull(),
+    list: text('list').notNull(),
+    savedAt: bigint('saved_at', { mode: 'bigint' }).notNull(),
+  },
+  (table) => [index('saved_lists_user_id_idx').on(table.userId)],
+)
+
 export const unitLoadouts = pgTable(
   'unit_loadouts',
   {

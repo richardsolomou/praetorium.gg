@@ -289,6 +289,33 @@ describe('the roster a copy came from', () => {
   })
 })
 
+describe('a roster under Saved', () => {
+  const saved = (visibility: 'private' | 'unlisted' | 'public') => {
+    const picks = JSON.stringify([{ entryId: 'intercessors', nickname: 'Alpha', note: 'Hold home.' }])
+    const roster = vi
+      .fn()
+      .mockResolvedValue({ ...row, picks, prep: JSON.stringify({ stratagems: [], secondaries: [], shareNotes: true }), visibility })
+    const usableRoster = vi.fn().mockResolvedValue(null)
+    const profilesByIds = vi.fn().mockResolvedValue(new Map([['user-1', { id: 'user-1', name: 'Owner', image: null }]]))
+    return new RosterService({ roster, usableRoster, profilesByIds } as unknown as RepositoryPort, () => 0)
+  }
+
+  it('refuses a roster its owner made private', async () => {
+    expect(await saved('private').savedRoster('roster-1', 'user-2')).toBeNull()
+  })
+
+  it('shows an unlisted roster to the player who saved its link, without its notes or its owner', async () => {
+    const found = await saved('unlisted').savedRoster('roster-1', 'user-2')
+    expect(found).toMatchObject({ own: false, owner: null })
+    expect(JSON.stringify(found!.summary)).not.toMatch(/Hold home/)
+    expect((await saved('public').savedRoster('roster-1', 'user-2'))?.owner).toMatchObject({ name: 'Owner' })
+  })
+
+  it('tells its owner the roster is their own', async () => {
+    expect((await saved('private').savedRoster('roster-1', 'user-1'))?.own).toBe(true)
+  })
+})
+
 describe('saved unit loadouts', () => {
   const loadout = { id: '00000000-0000-4000-8000-000000000001', name: 'Plasma Captain', catalogueId: 'sm', pick: { entryId: 'captain' } }
   const refusal = async (outcome: string) => {

@@ -9,6 +9,7 @@ import type { PlayedArmyFilter, RosterAudience, RosterDiscoveryCursor, RosterDis
 import type { RosterSort } from '../../core/rosterSort'
 import type { TournamentDiscoveryCursor, TournamentDiscoveryFilter } from '../../core/tournamentDiscovery'
 import type { TrendingCursor, TrendingFilters } from '../../core/rosterTrending'
+import type { SavedListCursor } from '../../core/savedLists'
 import {
   collection,
   collectionCounts,
@@ -32,6 +33,8 @@ import {
   winningLists,
   rosterViewCounts,
   discoverCounts,
+  savedListKeys,
+  savedLists,
   factionDatasheets,
   homeRosters,
   loadoutDatasheets,
@@ -77,6 +80,8 @@ import {
   sharedRosterKey,
   unitLoadoutsKey,
   rosterPriceKey,
+  savedListKeysKey,
+  savedListsKey,
 } from './queryKeys'
 
 /** The player's saved unit loadouts, which the builder offers to every roster of the same army. */
@@ -143,6 +148,23 @@ export const trendingRostersQuery = (filters: TrendingFilters) =>
     getNextPageParam: (page) => page.nextCursor,
     staleTime: SSR_STALE_TIME,
   })
+
+/**
+ * The player's saved Discover lists, newest save first, each read through its source now. Never kept for offline reading:
+ * a list its owner hides since must read as unavailable.
+ */
+export const savedListsQuery = () =>
+  infiniteQueryOptions({
+    queryKey: savedListsKey(),
+    queryFn: ({ pageParam }) => savedLists({ data: { before: pageParam } }),
+    initialPageParam: null as SavedListCursor | null,
+    getNextPageParam: (page) => page.nextCursor,
+    staleTime: SSR_STALE_TIME,
+  })
+
+/** The key (`discoverListKey`) of every list the player has saved, which turns each Save button on. */
+export const savedListKeysQuery = () =>
+  queryOptions({ queryKey: savedListKeysKey(), queryFn: () => savedListKeys(), staleTime: SSR_STALE_TIME })
 
 /** Where published tournament lists come from. */
 export const TOURNAMENT_LIST_SOURCES = [
