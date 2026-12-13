@@ -263,6 +263,9 @@ export function releaseWhenRendered(router: AnyRouter, href: string) {
       // A pan made before the page was drawn moved the page being left; the drawn page takes it up from the copy.
       return window.scrollTo(0, state.scrollY + state.pannedBy)
     }
+    // The page takes the copy's place: the router restores no scroll, and on Back the browser restores it against the
+    // page being left.
+    window.scrollTo(0, state.scrollY)
     // The page's first frame, then the frame of any rows it adds after its first paint.
     void afterPaint().then(afterPaint).then(done)
   })
