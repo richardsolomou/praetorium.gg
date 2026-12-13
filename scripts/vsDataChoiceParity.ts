@@ -263,8 +263,8 @@ const ACASTUS_KNIGHTS = [
 /**
  * Differences settled against the rules version's app build, where VS Data's reading stands: a check, the datasheets by
  * name (any book's) or VS Data unit ID (one book's), and the detail each difference states. Add a row only for a ruling the VS Data gaps work recorded
- * (the K1 and K2 settlements of the VS Data gaps), or for an erratum of the rules version, or a change of the app build,
- * that VS Data reads and BSData doesn't yet, citing the erratum or the build.
+ * (the K1, K2 and K4 settlements of the VS Data gaps), or for an erratum of the rules version, or a change of the app build,
+ * that VS Data reads and BSData doesn't yet, citing the erratum, the build or the dated publisher source.
  */
 const RULED: {
   check: string
@@ -603,6 +603,47 @@ const RULED: {
     detail: /^characteristics or abilities differ with the default loadout(, Tremor shells)?$/,
     delta: /^only VS Data has ability (Destabilising Quakes|Geomantic Hunters)$/,
     why: 'the app lists Destabilising Quakes and Geomantic Hunters as datasheet abilities, as VS Data does, where BSData nests them under the Tremor shells and Breacher ordnance wargear',
+  },
+  // K4 settlements (richardsolomou-hedge#154, praetorium.gg#3351): app build 1008 prints none of these datasheets, so each
+  // reads the dated Faction Pack VS Data sources the unit from, and the MFM 1.7 Core Rules.
+  {
+    check: 'datasheet',
+    units: new Set(['astra-militarum.hells-last']),
+    detail: /^characteristics or abilities differ with the default loadout$/,
+    delta: /^(Minka Lesk|Lesk's Veterans) \(Regimental Banner\) LD: BSData 7\+, VS Data 6\+$/,
+    why: 'Lesk’s Heroes, a datasheet ability, adds 1 to the Leadership of the unit’s models (Astra Militarum Faction Pack v1.3, pp. 32–33), and improving Ld takes 1 from the number before the plus (Core Rules 02.02.01), so VS Data’s 6+ stands; the Regimental Banner in the line is only BSData’s loadout name',
+  },
+  {
+    check: 'datasheet',
+    units: new Set(['necrons.canoptek-tomb-sentinel', 'necrons.canoptek-tomb-stalker']),
+    detail: /^characteristics or abilities differ with the default loadout$/,
+    delta: /^only VS Data has ability Feel No Pain 4\+\*$/,
+    why: 'every model carries a Gloom Prism, an aura giving friendly NECRONS units within 6" Feel No Pain 4+ against Psychic Attacks (Necrons Faction Pack v1.3, pp. 50–53), and a model is always within range of its own aura (Core Rules 22.01), so the bearer’s unit has it, as VS Data shows',
+  },
+  {
+    check: 'datasheet',
+    units: new Set(['space-marines.librarian-on-bike', 'space-marines.librarian-with-jump-pack']),
+    detail: /^characteristics or abilities differ with the default loadout(, [A-Za-z -]+)*$/,
+    delta: /^only BSData has ability Feel No Pain 4\+\*$/,
+    why: 'the Psychic Hood’s Feel No Pain 4+ against Psychic Attacks applies only while the Librarian leads a unit (Space Marines Faction Pack v1.2, pp. 105–106 and 149–150), which VS Data keeps conditional; BSData prints it on the Librarian’s own line',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'imperial-agents.enthroned-agent': [
+        'only VS Data offers force-weapon',
+        'only VS Data offers warp-grasp',
+        'only VS Data offers psychic-shock-wave',
+        'only VS Data offers unholy-gaze',
+      ],
+      'imperial-agents.martial-agent': [
+        'only VS Data offers force-weapon',
+        'only VS Data offers warp-grasp',
+        'only VS Data offers psychic-shock-wave',
+        'only VS Data offers unholy-gaze',
+      ],
+    }),
+    why: 'BSData offers the same four weapons behind the same two steps, an Ordo specialism that unlocks Oracular Gifts and Oracular Gifts making the agent a PSYKER, a build this comparison’s reach doesn’t take; VS Data gates them the same way',
   },
   // Xenos and Chaos rulings (O1-b): MFM 1.7 readings the O1 triage settled against the December 2026 errata and the app,
   // each scoped to its unit and the exact difference its review read.
