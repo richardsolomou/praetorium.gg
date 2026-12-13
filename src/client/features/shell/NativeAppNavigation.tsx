@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { Ellipsis, House, ScrollText, Swords, UsersRound } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { afterPaint } from '../../afterPaint'
 import { afterInitialScreen, usableConnection } from '../../offline/background'
@@ -83,8 +83,6 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   // The tab a press is opening, lit before its screen renders: a screen takes a phone a few hundred milliseconds to
   // draw, and until the tab lights the press seems not to have landed.
   const [opening, setOpening] = useState<NativeSection | 'more' | null>(null)
-  // The remembered screen a tab is reopening above its rebuilt parents, which pass through on the way.
-  const returning = useRef<string | null>(null)
   const lit = opening ?? (moreActive ? 'more' : active)
 
   useEffect(() => {
@@ -146,9 +144,6 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     }
     // More returns to the last screen opened from it; sign-in and other screens with no way back are not part of it.
     if (moreActive && (path === '/more' || navigation.back)) rememberMoreTab(href)
-    // A parent the tab passes through is not where the tab was left, and remembering it would lose the scroll the
-    // reopened screen restores and the full height it draws with.
-    if (returning.current && returning.current !== href) return
     const memory = active ? recallTab(active) : null
     const followsHash = href.includes('#') && memory?.href !== href
     rememberTab(href, { state })
@@ -187,7 +182,6 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         ignoreBlocker: true,
         state: (current) => ({ ...current, tabEntry: opened.tabEntry }) as typeof current,
       })
-    if (memory && parents.length) returning.current = destination
     const covered = parents.length > 0 && setNativeScreenCover(true)
     // Without a cover, the parents join history within the tap without drawing, so none of them flashes past;
     // flushing each stops the router's history merging pushes from one tick into one entry.
@@ -228,6 +222,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       flushSync(() => setOpening(tab))
       await afterPaint()
     }
+    // Passing through the parents reset the tab's memory. Given back before the screen mounts, it draws whole and
+    // restores its scroll as it opens; one that no longer exists forgets it again.
+    if (memory && parents.length) rememberTab(memory.href, memory)
     await navigate({
       href: destination,
       // A tab with no memory opens at its top rather than at the last tab's scroll.
@@ -235,10 +232,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       // Like a native tab bar, switching tabs cuts rather than fading through the screens on the way.
       viewTransition: false,
       state: (current) => ({ ...current, ...memory?.state, tabEntry: opened.tabEntry }) as typeof current,
-    }).finally(() => {
-      setOpening((current) => (current === tab ? null : current))
-      if (returning.current === destination) returning.current = null
-    })
+    }).finally(() => setOpening((current) => (current === tab ? null : current)))
     if (covered) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       setNativeScreenCover(false)
