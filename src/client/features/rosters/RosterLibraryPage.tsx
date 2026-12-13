@@ -364,8 +364,9 @@ export function RosterLibraryPage({
   )
   const pageResults = pages.results
   const pricingFailed = pageResults.some((result) => result.isError) || guestRow.failed
-  // Before hydration the rows are held back, so an empty page must not count as every visible row priced.
-  if (!rowsSettled && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
+  // Before hydration the rows are held back, so an empty page must not count as every visible row priced, nor may the
+  // first rows a phone draws alone count for the batch they start.
+  if (!rowsSettled && !staging && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
   const pageById = guest
     ? new Map([
         [
@@ -828,8 +829,9 @@ export function RosterLibraryPage({
                   {/* Every list is already loaded; the next ones join once the shown rows are priced, so pricing stays one batch at a time. */}
                   {more && !pricingFailed ? (
                     <MoreRosters
+                      loading={pageResults.some((result) => result.isPending)}
                       // While the first rows paint, the rest of their batch is already on its way.
-                      loading={staging || pageResults.some((result) => result.isPending)}
+                      held={staging}
                       onLoad={() => setPage({ key: pageKey, visibleCount: visibleCount + ROSTER_LIBRARY_BATCH_SIZE })}
                     />
                   ) : null}
@@ -1026,10 +1028,13 @@ export function RosterLibraryPage({
   )
 }
 
-/** The rosters still to show, as rows the library adds once they come within reach of the screen. */
-function MoreRosters({ loading, onLoad }: { loading: boolean; onLoad: () => void }) {
+/**
+ * The rosters still to show, as rows the library adds once they come within reach of the screen. `held` holds them
+ * back without saying so, so the status a screen reader follows stays as it is.
+ */
+function MoreRosters({ loading, held, onLoad }: { loading: boolean; held: boolean; onLoad: () => void }) {
   const [rows, setRows] = useState<HTMLDivElement | null>(null)
-  useLoadNear(rows, loading, onLoad)
+  useLoadNear(rows, loading || held, onLoad)
   return (
     // Rows of the same stack as the cards above: pulled up past the section's gap so they meet the last card's rule.
     <div ref={setRows} aria-busy={loading} className="-mt-[calc(0.75rem+1px)] phone-bleed card-stack">
