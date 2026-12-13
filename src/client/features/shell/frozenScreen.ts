@@ -26,6 +26,9 @@ type Shown = {
   overlay: HTMLElement
   rendered: boolean
   panned: boolean
+  /** The page's scroll in the copy, and how far a pan on the copy has moved it since. */
+  scrollY: number
+  pannedBy: number
   touch?: { x: number; y: number }
   tap?: { x: number; y: number; text: string }
 }
@@ -136,7 +139,8 @@ export function freezeScreen(href: string) {
     width: rect.width,
     scrollY: window.scrollY,
     scrolls: scrollers.map((element) => ({ top: element.scrollTop, left: element.scrollLeft })),
-    background: getComputedStyle(document.body).backgroundColor,
+    // The page's colour is on the root element; the body is see-through, which would let the page below show through.
+    background: getComputedStyle(document.documentElement).backgroundColor,
     viewport: viewport(),
     takenAt: Date.now(),
   })
@@ -178,7 +182,7 @@ export function showFrozenScreen(href: string, { atTop = false } = {}) {
   content.setAttribute('inert', '')
   content.style.cssText += `;position:absolute;top:${screen.top}px;left:${screen.left}px;width:${screen.width}px;margin:0`
   overlay.appendChild(content)
-  const state: Shown = { overlay, rendered: false, panned: false }
+  const state: Shown = { overlay, rendered: false, panned: false, scrollY: screen.scrollY, pannedBy: 0 }
   // Inert content can't be the target of a tap, so a tap lands on the overlay, and the control under it is found by its box.
   overlay.addEventListener('click', (event) => {
     event.preventDefault()
@@ -202,14 +206,22 @@ export function showFrozenScreen(href: string, { atTop = false } = {}) {
     'touchmove',
     ({ touches }) => {
       const { touch } = state
-      if (!touch || state.panned) return
+      if (!touch) return
+      state.pannedBy = touch.y - touches[0]!.clientY
       const dx = Math.abs(touches[0]!.clientX - touch.x)
-      const dy = Math.abs(touches[0]!.clientY - touch.y)
-      if (dy > PAN_PX && dy > dx) pan()
+      const dy = Math.abs(state.pannedBy)
+      if (!state.panned && dy > PAN_PX && dy > dx) pan()
     },
     { passive: true },
   )
-  overlay.addEventListener('wheel', pan, { passive: true })
+  overlay.addEventListener(
+    'wheel',
+    ({ deltaY }) => {
+      state.pannedBy += deltaY
+      pan()
+    },
+    { passive: true },
+  )
   document.body.appendChild(overlay)
   content.querySelectorAll<HTMLElement>('[data-frozen-scroll]').forEach((element) => {
     const scroll = screen.scrolls[Number(element.dataset.frozenScroll)]
@@ -246,7 +258,11 @@ export function releaseWhenRendered(router: AnyRouter, href: string) {
   const stop = router.subscribe('onRendered', ({ toLocation }) => {
     if (pathOf(toLocation.pathname) !== pathOf(href)) return
     state.rendered = true
-    if (state.panned) return done()
+    if (state.panned) {
+      done()
+      // A pan made before the page was drawn moved the page being left; the drawn page takes it up from the copy.
+      return window.scrollTo(0, state.scrollY + state.pannedBy)
+    }
     // The page's first frame, then the frame of any rows it adds after its first paint.
     void afterPaint().then(afterPaint).then(done)
   })

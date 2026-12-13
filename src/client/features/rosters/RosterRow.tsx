@@ -8,6 +8,7 @@ import {
   EllipsisVertical,
   GitBranchPlus,
   HandHelping,
+  ListChecks,
   Lock,
   LockOpen,
   Pencil,
@@ -95,6 +96,7 @@ export function RosterRow({
   showVisibility = true,
   onNeedsAccount,
   selection,
+  onSelect,
   onEditTags,
   variantOf,
   variantHeading,
@@ -127,6 +129,8 @@ export function RosterRow({
   /** A visitor's list on this device, whose account-only actions ask them to sign up instead. */
   onNeedsAccount?: (reason: AccountReason) => void
   selection?: RosterRowSelection
+  /** Starts choosing rosters with this one ticked, so a long library needn't be scrolled back to its Select button. */
+  onSelect?: () => void
   /** Tags the list, with its variants, in a picker beside the row; absent for a visitor's list on this device. */
   onEditTags?: () => void
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
@@ -150,6 +154,7 @@ export function RosterRow({
     onDelete,
     onNeedsAccount,
     onEditTags,
+    onSelect,
     legal: points != null && !pointsLoading && !problem,
   }
 
@@ -172,6 +177,8 @@ export function RosterRow({
         />
       }
     >
+      {/* Holds the box's place at the head of the row, where lists put it; the box itself sits in the overlay below. */}
+      {selection ? <span aria-hidden className="ml-1 size-5 shrink-0" /> : null}
       <Link
         to="/rosters/$id"
         params={{ id: roster.id }}
@@ -222,8 +229,8 @@ export function RosterRow({
         <EllipsisVertical />
       </rosterMenus.Trigger>
       {selection ? (
-        // Covers the whole row so a tap selects rather than opens it, with the box where the menu sat so nothing moves.
-        <label className="absolute inset-0 flex cursor-pointer items-center justify-end pr-[calc(var(--card-px,--spacing(1))+--spacing(2))] has-disabled:cursor-not-allowed">
+        // Covers the whole row so a tap selects rather than opens it, and outlines the row once it is chosen.
+        <label className="absolute inset-0 flex cursor-pointer items-center pl-[calc(var(--card-px,--spacing(1))+--spacing(1))] has-checked:bg-parchment/10 has-checked:ring-2 has-checked:ring-parchment/70 has-checked:ring-inset has-disabled:cursor-not-allowed">
           <input
             type="checkbox"
             className="size-5 accent-parchment"
@@ -254,6 +261,7 @@ function RosterActionItems({
   onDelete,
   onNeedsAccount,
   onEditTags,
+  onSelect,
   legal,
 }: {
   Item: RowMenuParts['Item']
@@ -271,6 +279,7 @@ function RosterActionItems({
   onDelete: () => void
   onNeedsAccount?: (reason: AccountReason) => void
   onEditTags?: () => void
+  onSelect?: () => void
   /** Priced and fieldable under the current army data, so ready to take to the table. */
   legal: boolean
 }) {
@@ -278,6 +287,14 @@ function RosterActionItems({
   const orAccount = (reason: AccountReason, action: () => void) => (onNeedsAccount ? () => onNeedsAccount(reason) : action)
   return (
     <>
+      {onSelect ? (
+        <>
+          <Item onClick={onSelect}>
+            <ListChecks /> Select
+          </Item>
+          <Separator />
+        </>
+      ) : null}
       <MenuSection label="Play">
         <Item disabled={!roster.unitCount} onClick={orAccount('battle', onStartBattle)}>
           <Swords /> Start a battle
