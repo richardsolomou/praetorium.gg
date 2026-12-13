@@ -12,6 +12,17 @@ import { meQuery } from '../../queries'
 import { restoreNativeTabScroll } from './nativeTabScroll'
 import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
 import { compactChrome } from './useCompactChrome'
+import {
+  discardFrozenScreen,
+  discardOnHistoryMove,
+  forgetAllFrozenScreens,
+  freezeScreen,
+  frozenScreenPanned,
+  frozenScreenShown,
+  frozenScreensOn,
+  releaseWhenRendered,
+  showFrozenScreen,
+} from './frozenScreen'
 import { withoutRecoveryKeys } from '../../routeErrors'
 import { useUnreadNotices } from '../notifications/Notifications'
 
@@ -149,19 +160,42 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     rememberTab(href, { state })
     if (followsHash) return
     if (!memory || memory.href !== href) return
-    return restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
+    const cancel = restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
+    // A pan begun on the frozen copy carries on from where the copy showed the screen, without retries pulling it back.
+    if (frozenScreenPanned()) cancel()
+    return cancel
   }, [active, href, moreActive, navigation.back, notFound, path, state])
 
+  // Another account sees other screens.
+  useEffect(forgetAllFrozenScreens, [me?.id])
+
   const rememberCurrentTab = () => {
-    if (!notFound) rememberTab(href, { scrollY: window.scrollY, regions: regionScroll(), state })
+    if (notFound) return
+    rememberTab(href, { scrollY: window.scrollY, regions: regionScroll(), state })
+    if (frozenScreensOn() && !frozenScreenShown()) freezeScreen(href)
   }
 
-  const openTab = async (event: { preventDefault(): void }, root: string, target: string, memory: ReturnType<typeof recallTab>) => {
+  const openTab = async (
+    event: { preventDefault(): void; timeStamp: number },
+    root: string,
+    target: string,
+    memory: ReturnType<typeof recallTab>,
+  ) => {
     event.preventDefault()
     const destination = memory?.href ?? target
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
     const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
+    // A screen seen before shows its copy in this frame, and the router starts on the real one after the copy has painted.
+    // A copy still up from an earlier tap goes either way, as this tap leaves its screen.
+    discardFrozenScreen()
+    const copy = memory && frozenScreensOn() ? showFrozenScreen(destination) : null
+    const frozen = Boolean(copy)
+    if (copy) discardOnHistoryMove(copy, destination)
+    if (frozen) {
+      flushSync(() => setOpening(tab))
+      await afterPaint()
+    }
     // Going back to the entry the tab was left on keeps its parents and their swipe previews without drawing them again.
     const steps = memory && stepsBackToTab(memory.key, parents, router.history.location.state.__TSR_index)
     if (steps) {
@@ -170,6 +204,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         stop()
         setOpening((current) => (current === tab ? null : current))
       })
+      if (copy) releaseWhenRendered(router, destination, copy)
       router.history.go(steps)
       return
     }
@@ -182,21 +217,24 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         ignoreBlocker: true,
         state: (current) => ({ ...current, tabEntry: opened.tabEntry }) as typeof current,
       })
-    const covered = parents.length > 0 && setNativeScreenCover(true)
-    // Without a cover, the parents join history within the tap without drawing, so none of them flashes past;
-    // flushing each stops the router's history merging pushes from one tick into one entry.
+    // The iOS cover is posted without waiting for the shell to put it up, so a late or empty snapshot shows whatever draws
+    // under it. Parents are drawn only beneath a frozen copy of the destination.
+    const covered = frozen && parents.length > 0 && setNativeScreenCover(true)
+    // Otherwise the parents join history within the tap without drawing, so none of them flashes past, though their
+    // back-swipe previews may be stale; flushing each stops the router's history merging pushes from one tick into one entry.
     if (!covered)
       for (const parent of parents) {
         openParent(parent)
         router.history.flush()
       }
-    // Under the cover, drawing each parent lets iOS snapshot it for the back swipe's preview, and timers chained
-    // from the tap keep its user activation, without which WebKit skips the parents going back.
+    // Under the cover and the copy, drawing each parent lets iOS snapshot it for the back swipe's preview, and timers
+    // chained from the tap keep its user activation, without which WebKit skips the parents going back.
     else {
       for (const parent of parents)
         void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
       await new Promise<void>((resolve) => {
-        const deadline = performance.now() + PARENT_BUDGET_MS
+        // From the tap, whose user activation the parents need, not from the copy's paint.
+        const deadline = event.timeStamp + PARENT_BUDGET_MS
         let renderedPath = ''
         let renderedAt = 0
         const stop = router.subscribe('onRendered', ({ toLocation }) => {
@@ -218,10 +256,12 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       })
     }
     // Parents opened without a cover are already on their way, and drawing one now would flash it past.
-    if (!parents.length) {
+    if (!parents.length && !frozen) {
       flushSync(() => setOpening(tab))
       await afterPaint()
     }
+    // Watched from here, so its watchdog can't take the copy away while the parents are still drawing.
+    if (copy) releaseWhenRendered(router, destination, copy)
     await navigate({
       href: destination,
       // A tab with no memory opens at its top rather than at the last tab's scroll.
@@ -234,7 +274,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const section = memory && tabLocation(memory.href)?.section
     if (memory && parents.length && section && recallTab(section)?.href === memory.href) {
       rememberTab(memory.href, memory)
-      restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
+      // A pan begun on the copy has already carried the page on from there, so only its scroll areas are put back, once.
+      const cancel = restoreNativeTabScroll(copy?.panned ? window.scrollY : memory.scrollY, memory.regions, SCROLL_REGIONS)
+      if (copy?.panned) cancel()
     }
     if (covered) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -252,13 +294,20 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     void openTab(event, to, to, recallTab(section))
   }
 
-  // A link into another tab opens its screen in that tab, above that tab's parents, so going back never crosses tabs.
+  // A link into another tab opens its screen in that tab, above that tab's parents, so going back never crosses tabs. A
+  // link marked `data-opens-above` opens its screen over this one instead, and going back returns here.
   useEffect(() => {
     if (!compactChrome()) return
     const crossTab = (event: globalThis.MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
-      if (!link || link.closest('[data-native-app-chrome]') || (link.target && link.target !== '_self') || link.hasAttribute('download'))
+      if (
+        !link ||
+        link.closest('[data-native-app-chrome]') ||
+        link.hasAttribute('data-opens-above') ||
+        (link.target && link.target !== '_self') ||
+        link.hasAttribute('download')
+      )
         return
       const url = new URL(link.href)
       if (url.origin !== window.location.origin) return

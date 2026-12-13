@@ -1,5 +1,38 @@
 # praetorium
 
+## 0.326.1 (2026-12-13)
+
+### Patch Changes
+
+- f354f1c: [app] On a phone, a tab you have already opened shows its last screen the moment you tap it, while the screen refreshes behind it.
+- aeea30a: [app] In the iPhone app, switching back to a tab no longer flashes the screens on the way to the one you left it on.
+
+## 0.326.0 (2026-12-13)
+
+### Minor Changes
+
+- 448f45d: [app] Links to groups, tournaments, battle and friend invites, and every other page now show a picture of what they lead to when shared in a chat, instead of the general Praetorium card.
+
+## 0.325.8 (2026-12-13)
+
+### Patch Changes
+
+- 2592f0b: [rosters] Selecting rosters in the library now puts the checkbox on the left, outlines the rosters you've ticked, keeps the selection bar floating at the foot of the screen with one box to tick or clear them all, and adds Select to each roster's menu so you don't have to scroll back to the top.
+- 208a5db: [rosters] Tags… now shows every tag as one checklist you tick and untick, Manage tags keeps rename, merge and delete in each tag’s ⋮ menu, and New tag outlines the rosters you pick.
+
+## 0.325.7 (2026-12-13)
+
+### Patch Changes
+
+- e0701bf: [app] In the phone app, a unit's full datasheet opens over your roster, and Rosters or Back takes you straight back to the roster with its loadout still open.
+
+## 0.325.6 (2026-12-13)
+
+### Patch Changes
+
+- 48e2642: [app] On a phone, a datasheet opens sooner, drawing its characteristics and weapons straight away and the sections below them a moment later.
+- e4b798a: [assistant] The reference API and AI assistants no longer get the deprecated `textSources` links to upstream rules files; a rule with no summary now carries its name and numbers alone.
+
 ## 0.325.5 (2026-12-13)
 
 ### Patch Changes
