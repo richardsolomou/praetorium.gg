@@ -12,6 +12,7 @@ import { meQuery } from '../../queries'
 import { restoreNativeTabScroll } from './nativeTabScroll'
 import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
 import { compactChrome } from './useCompactChrome'
+import { tickForPress } from './PressHaptics'
 import {
   discardFrozenScreen,
   discardOnHistoryMove,
@@ -331,15 +332,31 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         // A link opens its page at the top, so only a copy left at the top can stand in for it.
         const copy = showFrozenScreen(target, { atTop: true })
         if (!copy) return
+        // The tap is clicked again once the copy has painted, so the link's own handler and navigation options still
+        // run. Until then nothing else hears it, so analytics, replay and the page's handlers each see one click, at
+        // the place tapped.
         event.preventDefault()
+        event.stopPropagation()
+        tickForPress(event.target)
         releaseWhenRendered(router, target, copy)
-        // Clicked again once the copy has painted, so the link's own handler and navigation options still run.
+        const tapped = event.target instanceof Element && link.contains(event.target) ? event.target : link
+        const again = new globalThis.MouseEvent('click', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          view: window,
+          detail: event.detail,
+          screenX: event.screenX,
+          screenY: event.screenY,
+          clientX: event.clientX,
+          clientY: event.clientY,
+        })
         void afterPaint()
           .then(() => {
             // A link gone from the page would load its page afresh, past the router and the link's own handler.
             if (!link.isConnected) return false
             replaying = link
-            link.click()
+            ;(tapped.isConnected ? tapped : link).dispatchEvent(again)
             return afterPaint().then(() => router.state.location.pathname === url.pathname)
           })
           .then((opened) => {
@@ -357,9 +374,10 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         null,
       )
     }
-    // Capturing runs before the router's link handler, which then sees the click as handled.
-    document.addEventListener('click', crossTab, true)
-    return () => document.removeEventListener('click', crossTab, true)
+    // Capturing on the window runs before the router's link handler, which then sees the click as handled, and before
+    // the document's listeners, such as analytics and haptics, which a revisit's tap is held from.
+    window.addEventListener('click', crossTab, true)
+    return () => window.removeEventListener('click', crossTab, true)
   })
 
   // From another tab, More reopens where it was left; tapped again inside More, it returns to the More screen.
