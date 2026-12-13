@@ -49,6 +49,7 @@ import { openWinningImport } from './winningListImport'
 import { WINNING_FACETS, type DiscoverSearch, type WinningSearch } from './rosterSearch'
 import { winningListCounts, winningListFilters, winningListMatches, type WinningListFacts } from './winningListCounts'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
+import { SaveListToggle } from './SaveListToggle'
 
 export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
 
@@ -315,6 +316,7 @@ export function WinningListCard({
   disabled,
   onImport,
   discoverySearch,
+  fromSaved,
   onOpen,
   activity,
 }: {
@@ -325,8 +327,11 @@ export function WinningListCard({
   disabled: boolean
   onImport: () => void
   discoverySearch?: DiscoverSearch
+  /** Opened from Saved, so the list's page leads back there. */
+  fromSaved?: boolean
   onOpen?: () => void
-  activity?: RosterActivity
+  /** Null leaves the counts out, for a row shown outside Discover's feed. */
+  activity?: RosterActivity | null
 }) {
   const roster = { ...list, pointsBudget: null, waivedRules: [], updatedAt: Date.parse(list.event.date) }
   const title = rosterTitle(roster, faction)
@@ -338,7 +343,7 @@ export function WinningListCard({
         params={{ listId: list.id }}
         preload={false}
         onClick={onOpen}
-        state={(state) => ({ ...state, fromWinningLists: true, discoverySearch })}
+        state={(state) => ({ ...state, fromWinningLists: true, discoverySearch, fromSaved })}
         className={ROSTER_ROW_LINK}
       >
         <RosterSummary
@@ -369,10 +374,11 @@ export function WinningListCard({
           <span className="shrink-0">was {list.reportedPoints} points</span>
         ) : null}
         <span className={ROSTER_ROW_ACTIONS}>
+          <SaveListToggle list={{ source: 'tournament', id: list.id }} name={title} />
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Duplicate ${title}`}>
             <Copy /> {opening ? 'Opening…' : 'Duplicate'}
           </Button>
-          {discoverySearch ? <RosterActivityCounts activity={activity} /> : null}
+          {discoverySearch && activity !== null ? <RosterActivityCounts activity={activity} /> : null}
         </span>
       </div>
     </article>

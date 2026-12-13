@@ -1,6 +1,6 @@
 import { forwarding } from './area'
 
-/** Saved rosters, their loadouts, loans and the favourites a player builds from. */
+/** Saved rosters, their loadouts, loans, the favourites a player builds from and the Discover lists they keep. */
 export const withRosters = forwarding([
   'syncRoster',
   'saveRoster',
@@ -35,6 +35,9 @@ export const withRosters = forwarding([
   'favouriteDetachmentsByUser',
   'addFavouriteDetachment',
   'removeFavouriteDetachment',
+  'savedListsByUser',
+  'saveList',
+  'unsaveList',
   'deleteRoster',
   'lendRoster',
   'endRosterLoan',

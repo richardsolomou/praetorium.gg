@@ -74,6 +74,7 @@ it.each([
     'Discover lists',
     { view: 'discover', source: 'played,tournament', faction: 'necrons', q: 'Szarekh' },
   ],
+  ['Saved', { fromWinningLists: true, fromSaved: true, discoverySearch: {} }, 'Saved lists', { view: 'saved' }],
 ])('draws the back link as the server did, then returns a reloaded page to %s', async (_from, historyState, label, destination) => {
   const container = document.createElement('div')
   document.body.append(container)

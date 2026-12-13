@@ -27,6 +27,7 @@ const queryFamilies = {
     'unit-loadouts',
     'sealed-event-roster-sharing',
     'achievement-news',
+    'saved-lists',
   ],
   collection: [
     'collection',
@@ -41,6 +42,7 @@ const queryFamilies = {
     'achievement-news',
   ],
   favourites: ['favourite-factions', 'favourite-detachments', 'favourite-datasheets', 'achievement-news'],
+  'saved-lists': ['saved-lists', 'saved-list-keys'],
   friends: [
     'friendships',
     'friend-battles',
@@ -60,6 +62,7 @@ const queryFamilies = {
     'public-battles',
     'friend-battles',
     'played-armies',
+    'saved-lists',
     'roster-view-counts',
     'trending-rosters',
     'roster-tags',
@@ -87,6 +90,7 @@ const queryFamilies = {
     'player-profile',
     'sealed-event-battles',
     'played-armies',
+    'saved-lists',
     'roster-view-counts',
     'trending-rosters',
     'battle-groups',
@@ -111,10 +115,19 @@ const publicQueryFamilies = {
     'group-league',
     'saved-roster-plays',
     'played-armies',
+    'saved-lists',
     'roster-view-counts',
     'trending-rosters',
   ],
-  rosters: ['player-rosters', 'shared-roster', 'roster-access', 'discovered-rosters', 'roster-view-counts', 'trending-rosters'],
+  rosters: [
+    'player-rosters',
+    'shared-roster',
+    'roster-access',
+    'discovered-rosters',
+    'roster-view-counts',
+    'trending-rosters',
+    'saved-lists',
+  ],
   'sealed-events': [
     'sealed-events',
     'sealed-event',
@@ -130,7 +143,13 @@ const publicQueryFamilies = {
 
 type ProductScope = keyof typeof queryFamilies
 
-const followRosterSignals = new Set<string>(['discovered-rosters', 'roster-view-counts', 'roster-loans', 'rosters-lent-to-me'])
+const followRosterSignals = new Set<string>([
+  'discovered-rosters',
+  'roster-view-counts',
+  'roster-loans',
+  'rosters-lent-to-me',
+  'saved-lists',
+])
 /** What a roster write refreshes; live roster signals refresh discovery and loans, so the write does not wait on them. */
 export const savedRosterFamilies = new Set<string>(queryFamilies.rosters.filter((family) => !followRosterSignals.has(family)))
 

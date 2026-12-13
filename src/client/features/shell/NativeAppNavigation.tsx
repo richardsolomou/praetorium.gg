@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom'
 import { afterPaint } from '../../afterPaint'
 import { afterInitialScreen, usableConnection } from '../../offline/background'
 import { setNativeAccount, setNativeHistoryBack, setNativeNavigation, setNativeScreenCover } from '../../nativeBridge'
-import { historyBackStaysInTab, openedByTab, tabParents } from './nativeHistory'
+import { historyBackStaysInTab, openedByTab, recordHistoryEntry, stepsBackToTab, tabParents } from './nativeHistory'
 import { nativeNavigation, type NativeSection } from './nativeNavigation'
 import { meQuery } from '../../queries'
 import { restoreNativeTabScroll } from './nativeTabScroll'
@@ -95,6 +95,12 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     if (document.documentElement.dataset.nativeShell === 'true') setNativeAccount(me?.name, me?.image)
   }, [me?.image, me?.name])
 
+  // Not only in compact chrome: a push missed while wider would leave an entry here the browser has dropped.
+  useEffect(() => {
+    recordHistoryEntry(false, router.history.location)
+    return router.history.subscribe(({ location, action }) => recordHistoryEntry(action.type === 'PUSH', location))
+  }, [router])
+
   // Once the app is idle, every other tab's screen loads its code and data ahead of a tap, a second apart and in an idle
   // slot where the browser has them (WebKit doesn't), so none competes with input; offline, under Data Saver or on a
   // slow connection, nothing loads. Tab roots load for visitors too, and a remembered screen the account can no longer
@@ -155,6 +161,18 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const destination = memory?.href ?? target
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
+    const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
+    // Going back to the entry the tab was left on keeps its parents and their swipe previews without drawing them again.
+    const steps = memory && stepsBackToTab(memory.key, parents, router.history.location.state.__TSR_index)
+    if (steps) {
+      flushSync(() => setOpening(tab))
+      const stop = router.subscribe('onRendered', () => {
+        stop()
+        setOpening((current) => (current === tab ? null : current))
+      })
+      router.history.go(steps)
+      return
+    }
     const openParent = (parent: string) =>
       void navigate({
         href: parent,
@@ -199,7 +217,6 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         step()
       })
     }
-    const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
     // Parents opened without a cover are already on their way, and drawing one now would flash it past.
     if (!parents.length) {
       flushSync(() => setOpening(tab))
