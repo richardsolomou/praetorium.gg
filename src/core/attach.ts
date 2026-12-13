@@ -273,7 +273,7 @@ const constraintName = (constraint: { childId?: string; childName?: string }, in
 /**
  * What a VS pick holds of its own, read from VS Data rather than a catalogue tree: its size, for the capacity a bodyguard
  * gains as it grows, the attachment claims of the rules it holds, and the wargear it carries. A catalogue association asks
- * about a tree's selections, which a VS pick has none of, so its VS Data record and these claims alone say whom it joins.
+ * about a tree's selections, which a VS pick has none of, so the hosts its selections add come from these claims alone.
  */
 export type OwnSelections = {
   models: () => number
@@ -290,13 +290,12 @@ export type OwnSelections = {
 export type UpgradeClaim = { kind?: Attachment['kind']; claim: AttachmentClaim; enhancement?: true }
 
 /** What a catalogue tree holds of its own, which an association asks about the unit itself, as Murdermind on a Chronomancer. */
-type TreeSelections = { holds: (childId: string | undefined, deep: boolean) => boolean; models: () => number }
+type TreeSelections = { holds: (childId: string | undefined, deep: boolean) => boolean }
 
 const isOwn = (selection: Selection | OwnSelections): selection is OwnSelections => !('id' in selection)
 
 const treeOf = (selection: Selection, index: CatalogueIndex): TreeSelections => ({
   holds: (childId, deep) => selectionHas(selection, childId, deep, index),
-  models: () => modelCountOf(selection, index),
 })
 
 /**
@@ -334,8 +333,10 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
   const vsData = vsAttachmentOf(definition, index)
   if (!selection) return remember(caches.merged, definition, () => withVsData(attachment, vsData, index))
 
-  // A VS pick holds no catalogue selections for an association to ask about: its record and its rules' claims decide.
-  const associated = isOwn(selection) ? null : attachmentFromAssociations(definition, treeOf(selection, index), index)
+  // A VS pick holds no catalogue selections for an association to ask about, so it reads the associations of its bare
+  // datasheet, as the datasheet's page does; the hosts its Enhancement or allegiance add come from their rules' claims.
+  const tree = isOwn(selection) ? { id: definition.id } : selection
+  const associated = attachmentFromAssociations(definition, treeOf(tree, index), index)
   const claims = isOwn(selection) ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)
   const upgrades = claims.filter(({ claim }) => claim.replaces || claim.bearerKeywords)
   // A claim that only adds hosts gives them where it names their role (VS Data's `role`), whatever rule holds it, as the
