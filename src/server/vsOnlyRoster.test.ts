@@ -186,9 +186,11 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       }),
     },
   })
-  // The Veteran is VANGUARD only in a list of the Gladius Task Force, a keyword its record doesn't print.
+  // The Veteran is VANGUARD only in a list of the Gladius Task Force, a keyword its record doesn't print. Its datasheet
+  // prints an army rule of its faction, and Strategic Commander, which VS Data also gives it as a shared rule.
   const veteranRecords = sole(veteran, 'Test Veteran', ['gun', 'fist'], [], {
     conditionalKeywords: [{ keywords: ['VANGUARD'], when: { detachment: gladiusTaskForce.id } }],
+    armyRules: ['shared.strategic-commander', 'space-marines.test-oath'],
   })
   // The Priest is a Super-heavy Walker on its own model only, which VS Data types for that model, and Damaged at 3 wounds.
   const priestRecords = sole(priest.unit, 'Ministorum Priest', ['pistol'], ['MINISTORUM'], {
@@ -414,7 +416,7 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ])
   })
 
-  it('prints the shared rules VS Data gives the unit and its Firing Deck, as a treed sheet does, never over its own typing', () => {
+  it('prints the army and shared rules VS Data gives the unit and its Firing Deck, as a treed sheet does, once, never over its own typing', () => {
     // VS Data gives the Veteran Strategic Commander and Super-heavy Walker as rules it shares with other units, and the
     // Priest Super-heavy Walker too, which the Priest types for its own model only.
     const links = read.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
@@ -424,7 +426,12 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         ...read.vsRoster!,
         abilities: {
           ...links,
-          names: { ...links.names, 'shared.strategic-commander': 'Strategic Commander', 'shared.super-heavy-walker': 'Super-Heavy Walker' },
+          names: {
+            ...links.names,
+            'shared.strategic-commander': 'Strategic Commander',
+            'shared.super-heavy-walker': 'Super-Heavy Walker',
+            'space-marines.test-oath': 'Test Oath',
+          },
           unitRules: {
             [veteran]: ['shared.strategic-commander', 'shared.super-heavy-walker'],
             [priest.unit]: ['shared.super-heavy-walker'],
@@ -435,12 +442,12 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     const sheets = loadout([picked(`vs:${veteran}`)], 0, shared)
     const abilities = (sheet: { abilities: { name: string; kind: string }[] } | null | undefined) =>
       (sheet?.abilities ?? [])
-        .filter(({ name }) => ['Firing Deck 2', 'Strategic Commander', 'Super-Heavy Walker'].includes(name))
+        .filter(({ name }) => ['Firing Deck 2', 'Strategic Commander', 'Super-Heavy Walker', 'Test Oath'].includes(name))
         .map(({ name, kind }) => `${kind}: ${name}`)
         .toSorted()
     expect([abilities(sheets.selected), abilities(sheets.available)]).toEqual([
-      ['core: Firing Deck 2', 'core: Super-Heavy Walker', 'faction: Strategic Commander'],
-      ['core: Firing Deck 2', 'core: Super-Heavy Walker', 'faction: Strategic Commander'],
+      ['core: Firing Deck 2', 'core: Super-Heavy Walker', 'faction: Strategic Commander', 'faction: Test Oath'],
+      ['core: Firing Deck 2', 'core: Super-Heavy Walker', 'faction: Strategic Commander', 'faction: Test Oath'],
     ])
     const ally = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1, shared)
     expect([abilities(ally.selected), abilities(ally.available)]).toEqual([[], []])

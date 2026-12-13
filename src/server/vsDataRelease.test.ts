@@ -1014,6 +1014,27 @@ it('gives a faction each army rule filed under its id', () => {
   ).toEqual(['necrons.command-protocols', 'necrons.reanimation-protocols'])
 })
 
+// A faction's army rules aren't all printed on each of its datasheets, so a unit holds only those whose entries name it.
+it('gives a unit the army rules whose identity entries reference it, and none of its faction’s others', () => {
+  fs.rmSync(directory, { recursive: true })
+  const blades = { kind: 'unit', id: 'necrons.blades', name: 'Blades', aliases: [], category: 'rosters', data: { faction: 'necrons' } }
+  const armyRule = (id: string) => ({ kind: 'ability', id, name: id, aliases: [], data: { ruleType: 'army-rule' } })
+  const linked = {
+    kind: 'ability',
+    id: 'necrons.reanimation-protocols',
+    name: 'Reanimation Protocols',
+    references: [{ kind: 'unit', id: 'necrons.blades' }],
+  }
+  writeFiles(
+    directory,
+    vsDataReleaseFiles([blades, armyRule('necrons.reanimation-protocols'), armyRule('necrons.command-protocols')], 'MFM 1.6', [linked]),
+  )
+  const file = `${directory}.construction.json`
+  writeVsDataConstruction(directory, file)
+  const unit = vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions.unit?.['necrons.blades']?.data
+  expect([unit?.armyRules, unit?.abilities]).toEqual([['necrons.reanimation-protocols'], undefined])
+})
+
 it('names the units the identity marks absent from the rules version as unavailable', () => {
   fs.rmSync(directory, { recursive: true })
   writeFiles(directory, vsDataReleaseFiles([record], 'MFM 1.6', [{ kind: 'unit', id: 'necrons.dropped', name: 'Dropped', absent: true }]))
