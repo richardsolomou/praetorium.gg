@@ -110,7 +110,7 @@ export function rosterDatasheet(
   context: ReturnType<typeof rosterDatasheetContext>,
   everyWeapon: boolean,
   rules: LoadedRules | null,
-) {
+): ReturnType<typeof describeDatasheetAbilities> {
   const { picks, pickIndex } = data
   // A VS pick's sheet in its list is its loadout read's: every weapon it may take, or those it carries. That read asks
   // this one, with no list context, only for a pick it has no VS read of.
