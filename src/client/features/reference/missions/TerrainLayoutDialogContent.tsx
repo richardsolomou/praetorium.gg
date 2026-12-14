@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../components/Dialog'
+import { PlannerPrototype } from './prototype/PlannerPrototype'
 import { measurementColours, type MeasurementSource, TerrainBoard } from './TerrainBoard'
 import {
   deploymentObjectiveMarkers,
@@ -36,18 +37,187 @@ type Props = {
   }
   templates: TerrainTemplate[]
   ariaLabel?: string
+  /** PROTOTYPE (#166): show the deployment planner variants. */
+  planner?: boolean
 }
 
 /** The one full-size terrain inspection surface used during setup and in mission references. */
-export function TerrainLayoutDialogContent({ title, description, layout, deployment, templates, ariaLabel }: Props) {
+export function TerrainLayoutDialogContent({ title, description, layout, deployment, templates, ariaLabel, planner }: Props) {
   const terrainObjectives = layout.geometry?.areas.some((area) => area.objective) ?? false
   const deploymentObjectives = deploymentObjectiveMarkers(layout.geometry, deployment?.objectives ?? [])
   const objectiveTerrain = terrainObjectives || deploymentObjectives.some((objective) => objective.kind === 'terrain')
   const objectiveMarkers = deploymentObjectives.some((objective) => objective.kind !== 'terrain')
   const measurements = layout.geometry?.areas.flatMap((area) => area.measurements) ?? []
   const joinedFootprints = layout.geometry ? terrainAreaJoins(layout.geometry).length > 0 : false
-  const [show, setShow] = useState<MeasurementSource[]>(['published'])
+  const [show, setShow] = useState<MeasurementSource[]>(planner ? [] : ['published'])
   const placing = show.includes('terrain') || show.includes('lines')
+  const measureRow = (
+    <>
+      {layout.geometry ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="text-xs text-dim">Measure to</span>
+          <ToggleGroup
+            multiple
+            value={show}
+            onValueChange={(value) => {
+              const shown = value.filter((source): source is MeasurementSource => sources.includes(source))
+              posthog.capture('terrain_measurements_changed', { shown })
+              setShow(shown)
+            }}
+            variant="outline"
+            size="sm"
+            className="flex-wrap"
+            aria-label="Measurements to show"
+          >
+            <ToggleGroupItem value="terrain" className={cn(pressed, measurementColours.terrain.border)}>
+              <Tick source="terrain" show={show} />
+              Other terrain
+            </ToggleGroupItem>
+            {deployment?.zones.length ? (
+              <ToggleGroupItem value="lines" className={cn(pressed, measurementColours.lines.border)}>
+                <Tick source="lines" show={show} />
+                Deployment lines
+              </ToggleGroupItem>
+            ) : null}
+            <ToggleGroupItem value="mat" className={cn(pressed, measurementColours.mat.border)}>
+              <Tick source="mat" show={show} />
+              Mat ruler
+            </ToggleGroupItem>
+            <ToggleGroupItem value="published" className={cn(pressed, measurementColours.published.border)}>
+              <Tick source="published" show={show} />
+              Published distances
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+      ) : null}
+    </>
+  )
+  const legend = (
+    <>
+      <div className="phone-bleed flex flex-wrap gap-x-5 gap-y-2 border-y border-edge bleed-px-0 py-2 text-xs text-dim">
+        <span className="flex items-center gap-2">
+          <span className="size-3 border border-parchment bg-raised" /> Terrain area footprint
+        </span>
+        {joinedFootprints ? (
+          <span className="flex items-center gap-2">
+            <Eye className="size-3 text-bone" aria-hidden /> Footprints joined into one terrain area
+          </span>
+        ) : null}
+        <span className="flex items-center gap-2">
+          <span className="flex size-3 overflow-hidden border border-edge">
+            <span className="w-1/2 bg-side-a/60" />
+            <span className="w-1/2 bg-side-b/60" />
+          </span>
+          Deployment zones
+        </span>
+        {deployment?.attackerTerritory ? (
+          <span className="flex items-center gap-2">
+            <span className="flex size-3 overflow-hidden border border-edge">
+              <span className="w-1/2 bg-side-a/30" />
+              <span className="w-1/2 bg-side-b/30" />
+            </span>
+            Territories
+          </span>
+        ) : null}
+        <span className="flex items-center gap-2">
+          <span className="h-1 w-4 bg-achieved" /> Dense terrain
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="h-1 w-4 bg-discarded" /> Light terrain
+        </span>
+        {objectiveTerrain ? (
+          <span className="flex items-center gap-2">
+            <span className="size-3 rounded-full border border-bone bg-void" /> Objective terrain
+          </span>
+        ) : null}
+        {objectiveMarkers ? (
+          <span className="flex items-center gap-2">
+            <span className="size-3 rounded-full border border-bone bg-void" />{' '}
+            {layout.geometry ? '40 mm objective marker · outside terrain' : '40 mm objective marker'}
+          </span>
+        ) : null}
+        {placing ? (
+          <span className="flex items-center gap-2">
+            <span className="flex size-3 items-center justify-center rounded-full border border-bone bg-void text-[0.5rem] font-bold text-bone">
+              1
+            </span>
+            Placement order · distance from the numbered corner, nearest ½″
+          </span>
+        ) : null}
+        {placing ? (
+          <span className="flex items-center gap-2">
+            <MoveRight aria-hidden className="size-3 text-measure-edges" /> Board edge distance · long ones read off the mat's edge ruler
+          </span>
+        ) : null}
+        {show.includes('mat') ? (
+          <span className="flex items-center gap-2">
+            <span className="size-2 bg-measure-mat" /> Across from the left edge · up from the bottom edge
+          </span>
+        ) : null}
+        {show.includes('published') && measurements.some((measurement) => !measurement.approximate) ? (
+          <span className="flex items-center gap-2">
+            <span className="h-px w-4 bg-measure-published" />
+            {layout.publisherUrl ? 'Deployment depth' : 'Placement distance · nearest ⅛″'}
+          </span>
+        ) : null}
+        {show.includes('published') && measurements.some((measurement) => measurement.approximate) ? (
+          <span className="flex items-center gap-2">
+            <span className="h-px w-4 bg-measure-published" /> ≈ Approximate placement · nearest ⅛″
+          </span>
+        ) : null}
+        <span>
+          {layout.geometry ? `${layout.geometry.board.width}″ × ${layout.geometry.board.height}″ board · ` : ''}
+          Grid: 1″ · heavier line every 5″
+        </span>
+      </div>
+      {placing ? (
+        <p className="text-xs text-dim">
+          Put the pieces down in numbered order. Measure square from the board edge or a line, or with a tape straight from the two marked
+          corners of pieces already down to the numbered corner. A tilted piece has one more distance at a second corner to set its angle.
+        </p>
+      ) : null}
+      {show.includes('mat') ? (
+        <p className="text-xs text-dim">
+          Read each pair off a mat with printed inch marks: find the first number along the bottom edge and the second up the left edge,
+          then place the marked corner or objective where they cross.
+        </p>
+      ) : null}
+      {show.includes('published') && layout.publisherUrl && measurements.some((measurement) => measurement.approximate) ? (
+        <p className="text-xs text-dim">
+          Measure to the marked wall corners and objective centres. Keep the ruin walls parallel to the board edges.
+        </p>
+      ) : null}
+      {show.includes('published') && !layout.publisherUrl && layout.geometry?.areas.some((area) => area.measurements.length > 2) ? (
+        <p className="text-xs text-dim">
+          For tilted terrain, match the two distances at the first marked corner, then the distance at the second corner.
+        </p>
+      ) : null}
+      {layout.publisherObjectiveUrl && layout.publisherTerrainUrl ? (
+        <p className="flex flex-wrap gap-4 text-sm text-info">
+          <a href={layout.publisherObjectiveUrl} target="_blank" rel="noopener noreferrer" className="underline">
+            Publisher objective diagram
+          </a>
+          <a href={layout.publisherTerrainUrl} target="_blank" rel="noopener noreferrer" className="underline">
+            Publisher terrain diagram
+          </a>
+        </p>
+      ) : null}
+    </>
+  )
+  if (planner)
+    return (
+      <PlannerPrototype
+        title={title}
+        description={description}
+        layout={layout}
+        deployment={deployment}
+        templates={templates}
+        ariaLabel={ariaLabel}
+        show={show}
+        measureRow={measureRow}
+        legend={legend}
+      />
+    )
   return (
     <DialogContent size="lg">
       <DialogHeader>
@@ -55,43 +225,7 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        {layout.geometry ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="text-xs text-dim">Measure to</span>
-            <ToggleGroup
-              multiple
-              value={show}
-              onValueChange={(value) => {
-                const shown = value.filter((source): source is MeasurementSource => sources.includes(source))
-                posthog.capture('terrain_measurements_changed', { shown })
-                setShow(shown)
-              }}
-              variant="outline"
-              size="sm"
-              className="flex-wrap"
-              aria-label="Measurements to show"
-            >
-              <ToggleGroupItem value="terrain" className={cn(pressed, measurementColours.terrain.border)}>
-                <Tick source="terrain" show={show} />
-                Other terrain
-              </ToggleGroupItem>
-              {deployment?.zones.length ? (
-                <ToggleGroupItem value="lines" className={cn(pressed, measurementColours.lines.border)}>
-                  <Tick source="lines" show={show} />
-                  Deployment lines
-                </ToggleGroupItem>
-              ) : null}
-              <ToggleGroupItem value="mat" className={cn(pressed, measurementColours.mat.border)}>
-                <Tick source="mat" show={show} />
-                Mat ruler
-              </ToggleGroupItem>
-              <ToggleGroupItem value="published" className={cn(pressed, measurementColours.published.border)}>
-                <Tick source="published" show={show} />
-                Published distances
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-        ) : null}
+        {measureRow}
         {/* A grid row sizes a bare svg shorter than it draws, so the legend below would overlap the board's bottom edge. */}
         <div>
           <TerrainBoard
@@ -104,114 +238,7 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
             ariaLabel={ariaLabel}
           />
         </div>
-        <div className="phone-bleed flex flex-wrap gap-x-5 gap-y-2 border-y border-edge bleed-px-0 py-2 text-xs text-dim">
-          <span className="flex items-center gap-2">
-            <span className="size-3 border border-parchment bg-raised" /> Terrain area footprint
-          </span>
-          {joinedFootprints ? (
-            <span className="flex items-center gap-2">
-              <Eye className="size-3 text-bone" aria-hidden /> Footprints joined into one terrain area
-            </span>
-          ) : null}
-          <span className="flex items-center gap-2">
-            <span className="flex size-3 overflow-hidden border border-edge">
-              <span className="w-1/2 bg-side-a/60" />
-              <span className="w-1/2 bg-side-b/60" />
-            </span>
-            Deployment zones
-          </span>
-          {deployment?.attackerTerritory ? (
-            <span className="flex items-center gap-2">
-              <span className="flex size-3 overflow-hidden border border-edge">
-                <span className="w-1/2 bg-side-a/30" />
-                <span className="w-1/2 bg-side-b/30" />
-              </span>
-              Territories
-            </span>
-          ) : null}
-          <span className="flex items-center gap-2">
-            <span className="h-1 w-4 bg-achieved" /> Dense terrain
-          </span>
-          <span className="flex items-center gap-2">
-            <span className="h-1 w-4 bg-discarded" /> Light terrain
-          </span>
-          {objectiveTerrain ? (
-            <span className="flex items-center gap-2">
-              <span className="size-3 rounded-full border border-bone bg-void" /> Objective terrain
-            </span>
-          ) : null}
-          {objectiveMarkers ? (
-            <span className="flex items-center gap-2">
-              <span className="size-3 rounded-full border border-bone bg-void" />{' '}
-              {layout.geometry ? '40 mm objective marker · outside terrain' : '40 mm objective marker'}
-            </span>
-          ) : null}
-          {placing ? (
-            <span className="flex items-center gap-2">
-              <span className="flex size-3 items-center justify-center rounded-full border border-bone bg-void text-[0.5rem] font-bold text-bone">
-                1
-              </span>
-              Placement order · distance from the numbered corner, nearest ½″
-            </span>
-          ) : null}
-          {placing ? (
-            <span className="flex items-center gap-2">
-              <MoveRight aria-hidden className="size-3 text-measure-edges" /> Board edge distance · long ones read off the mat's edge ruler
-            </span>
-          ) : null}
-          {show.includes('mat') ? (
-            <span className="flex items-center gap-2">
-              <span className="size-2 bg-measure-mat" /> Across from the left edge · up from the bottom edge
-            </span>
-          ) : null}
-          {show.includes('published') && measurements.some((measurement) => !measurement.approximate) ? (
-            <span className="flex items-center gap-2">
-              <span className="h-px w-4 bg-measure-published" />
-              {layout.publisherUrl ? 'Deployment depth' : 'Placement distance · nearest ⅛″'}
-            </span>
-          ) : null}
-          {show.includes('published') && measurements.some((measurement) => measurement.approximate) ? (
-            <span className="flex items-center gap-2">
-              <span className="h-px w-4 bg-measure-published" /> ≈ Approximate placement · nearest ⅛″
-            </span>
-          ) : null}
-          <span>
-            {layout.geometry ? `${layout.geometry.board.width}″ × ${layout.geometry.board.height}″ board · ` : ''}
-            Grid: 1″ · heavier line every 5″
-          </span>
-        </div>
-        {placing ? (
-          <p className="text-xs text-dim">
-            Put the pieces down in numbered order. Measure square from the board edge or a line, or with a tape straight from the two marked
-            corners of pieces already down to the numbered corner. A tilted piece has one more distance at a second corner to set its angle.
-          </p>
-        ) : null}
-        {show.includes('mat') ? (
-          <p className="text-xs text-dim">
-            Read each pair off a mat with printed inch marks: find the first number along the bottom edge and the second up the left edge,
-            then place the marked corner or objective where they cross.
-          </p>
-        ) : null}
-        {show.includes('published') && layout.publisherUrl && measurements.some((measurement) => measurement.approximate) ? (
-          <p className="text-xs text-dim">
-            Measure to the marked wall corners and objective centres. Keep the ruin walls parallel to the board edges.
-          </p>
-        ) : null}
-        {show.includes('published') && !layout.publisherUrl && layout.geometry?.areas.some((area) => area.measurements.length > 2) ? (
-          <p className="text-xs text-dim">
-            For tilted terrain, match the two distances at the first marked corner, then the distance at the second corner.
-          </p>
-        ) : null}
-        {layout.publisherObjectiveUrl && layout.publisherTerrainUrl ? (
-          <p className="flex flex-wrap gap-4 text-sm text-info">
-            <a href={layout.publisherObjectiveUrl} target="_blank" rel="noopener noreferrer" className="underline">
-              Publisher objective diagram
-            </a>
-            <a href={layout.publisherTerrainUrl} target="_blank" rel="noopener noreferrer" className="underline">
-              Publisher terrain diagram
-            </a>
-          </p>
-        ) : null}
+        {legend}
       </DialogBody>
     </DialogContent>
   )

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { Fragment } from 'react'
 import { MapPinned, Maximize2 } from 'lucide-react'
 import { BackLink } from '../BackLink'
@@ -165,11 +165,13 @@ function TerrainLayout({
   label: string
 }) {
   const description = deployment?.name ?? layout.description ?? layout.name
+  // PROTOTYPE (#166): `?layout=A` opens that layout's dialog, so a planner variant can be shared.
+  const openLayout = useSearch({ strict: false, select: (search) => (search as { layout?: string }).layout })
 
   return (
     <div id={`terrain-${layout.id}`} className="h-full scroll-mt-header">
       {deployment ? <span id={`deployment-${deployment.id}`} className="block scroll-mt-header" /> : null}
-      <Dialog>
+      <Dialog defaultOpen={openLayout === label}>
         <DialogTrigger
           render={
             <button
@@ -192,6 +194,7 @@ function TerrainLayout({
           layout={layout}
           deployment={deployment}
           templates={templates}
+          planner
         />
       </Dialog>
     </div>

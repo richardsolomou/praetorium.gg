@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react'
+import { type ReactNode, useId, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { groupBy } from '../../../../core/collections'
 import { placingLabel } from '../../../text'
@@ -69,6 +69,7 @@ export function TerrainBoard({
   detailed = false,
   show = publishedOnly,
   ariaLabel,
+  overlay,
 }: {
   layout: { name: string; pieces: TerrainPiece[]; geometry: TerrainGeometry | null; publisherUrl?: string }
   templates: TerrainTemplate[]
@@ -81,6 +82,8 @@ export function TerrainBoard({
   detailed?: boolean
   show?: MeasurementSource[]
   ariaLabel?: string
+  /** PROTOTYPE (#166): drawn in board inches above the terrain, for the deployment planner. */
+  overlay?: ReactNode
 }) {
   const patternId = useId().replaceAll(':', '')
   const board = layout.geometry?.board ?? { width: 60, height: 44 }
@@ -192,6 +195,7 @@ export function TerrainBoard({
               />
             ))
         )}
+        {overlay}
       </g>
       {detailed && layout.geometry ? (
         <TerrainMeasurements
