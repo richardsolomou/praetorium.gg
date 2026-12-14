@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { deleteDeploymentPlan, deploymentPlans, saveDeploymentPlan } from '../functions'
+import { deleteDeploymentPlan, deploymentPlans, deploymentPlanUnits, saveDeploymentPlan } from '../functions'
 
 const mocks = vi.hoisted(() => ({
   viewerId: null as string | null,
   wrappers: [] as string[],
-  service: { deploymentPlans: vi.fn(), saveDeploymentPlan: vi.fn(), deleteDeploymentPlan: vi.fn() },
+  service: { deploymentPlans: vi.fn(), deploymentPlanUnits: vi.fn(), saveDeploymentPlan: vi.fn(), deleteDeploymentPlan: vi.fn() },
 }))
 vi.mock('@tanstack/react-start', () => {
   const builder = () => ({ validator: () => builder(), handler: (handler: unknown) => handler })
@@ -39,7 +39,9 @@ beforeEach(() => {
 
 it('lists no plans for a visitor, without asking for any', async () => {
   expect(await (deploymentPlans as unknown as Call)({ data: { rosterId: 'roster-1', layoutId: 'layout-1' } })).toEqual([])
+  expect(await (deploymentPlanUnits as unknown as Call)({ data: { rosterId: 'roster-1' } })).toBeNull()
   expect(mocks.service.deploymentPlans).not.toHaveBeenCalled()
+  expect(mocks.service.deploymentPlanUnits).not.toHaveBeenCalled()
 })
 
 it('writes plans only through the origin-checked path, as the signed-in player', async () => {

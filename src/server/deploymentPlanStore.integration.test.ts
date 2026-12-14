@@ -6,8 +6,12 @@ import { ProductOperator } from './productOperator'
 
 describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
+  // The fingerprint the planner reads for a roster of TWO_UNITS, which every plan here is saved against.
+  let twoUnits: string
   beforeAll(async () => {
     fresh = await freshDatabase()
+    const store = new ProductOperator(fresh.database)
+    twoUnits = (await store.deploymentPlanUnits(await roster(store, randomUUID())))!
   })
   afterAll(() => fresh?.close())
 
@@ -39,6 +43,7 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
   const plan = (rosterId: string) => ({
     id: randomUUID(),
     rosterId,
+    rosterUnits: twoUnits,
     layoutId: 'layout-a',
     side: 'attacker',
     name: 'Hold the left',
@@ -133,9 +138,15 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
 
     await saveRoster(store, owner, rosterId, { picks: '[{"entryId":"b"},{"entryId":"a"}]' })
     expect(await changed()).toEqual([true, true])
-    // Saved again, the plan is placed on the roster's units as they are now.
-    await store.saveDeploymentPlan(reader, saved)
+    // Placements made on the units before the reorder would put each on the other unit: the save is refused.
+    expect(await store.saveDeploymentPlan(reader, { ...saved, name: 'Swapped' })).toBe('changed')
+    expect(await store.deploymentPlan(saved.id, reader)).toMatchObject({ name: saved.name, unitsChanged: true })
+    // Saved again from the units as they are now, the plan fits them.
+    const reordered = (await store.deploymentPlanUnits(rosterId))!
+    expect(reordered).not.toBe(twoUnits)
+    expect(await store.saveDeploymentPlan(reader, { ...saved, rosterUnits: reordered })).toBe('saved')
     expect(await changed()).toEqual([false, false])
+    expect(await store.deploymentPlanUnits(randomUUID())).toBeNull()
   })
 
   // The service checks access before the store's transaction: a deletion landing in between must still leave no plan.

@@ -158,6 +158,19 @@ export const deploymentPlansByRoster = readProcedure(
   },
 )
 
+/** The fingerprint of a roster's units as stored now, which a plan's save is checked against; null once it's gone. */
+export const deploymentPlanUnits = readProcedure({ rosterId: t.string() }, async (tx, { rosterId }) => {
+  const roster = await tx.db.rosters.id.find(rosterId)
+  return roster ? rosterUnits(roster.picks) : null
+})
+
+/** How many plans the player keeps on each roster, which the plan limit is counted from. */
+export const deploymentPlanRosterCounts = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
+  const counts = new Map<string, number>()
+  for (const plan of await tx.db.deploymentPlans.userId.filter(userId)) counts.set(plan.rosterId, (counts.get(plan.rosterId) ?? 0) + 1)
+  return [...counts].map(([rosterId, plans]) => ({ rosterId, plans }))
+})
+
 /** One of the player's plans with its placements, as stored; null for a plan that isn't theirs. */
 export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
   const plan = await tx.db.deploymentPlans.id.find(id)
@@ -168,41 +181,52 @@ export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string
 })
 
 /**
- * Writes a new plan, or the player's own again on its roster and layout, on the roster's units as they are now. `full`
- * and `refused`, for another player's plan, one moved to another roster or layout, or a roster that's gone, change
- * nothing.
+ * Writes a new plan, or the player's own again on its roster and layout, on the roster's units as they are now. `full`,
+ * `changed`, for units that changed since the planner read them, and `refused`, for another player's plan, one moved to
+ * another roster or layout, or a roster that's gone, change nothing. Plans on `hiddenRosterIds`, rosters the player can
+ * no longer open, don't count towards the limit: they can't see them to delete them.
  */
-export const saveDeploymentPlan = procedure({ userId: t.string(), payload: t.string() }, async (ctx, input) => {
-  if (!validId(input.userId)) throw new SenderError('Invalid deployment plan')
-  const plan = decodePayload(deploymentPlanSaveSchema, input.payload, 'Invalid deployment plan')
-  // The service checked access before this transaction; the account's and the roster's deletion each run in their own,
-  // so a save racing either conflicts and reads it here on retry, and leaves no plan behind. The units are read here too,
-  // so they're the roster's units this plan is written against.
-  const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, input.userId)).limit(1)
-  if (deleted) throw new SenderError('Invalid user ID')
-  const roster = await ctx.db.rosters.id.find(plan.rosterId)
-  if (!roster) return 'refused'
-  const current = await ctx.db.deploymentPlans.id.find(plan.id)
-  if (current && (current.userId !== input.userId || current.rosterId !== plan.rosterId || current.layoutId !== plan.layoutId))
-    return 'refused'
-  const now = nowMs(ctx)
-  const row = {
-    id: plan.id,
-    userId: input.userId,
-    rosterId: plan.rosterId,
-    rosterUnits: rosterUnits(roster.picks),
-    layoutId: plan.layoutId,
-    side: plan.side,
-    name: plan.name,
-    placements: JSON.stringify(plan.placements),
-    savedAt: now,
-  }
-  if (current) await ctx.db.deploymentPlans.id.update({ ...row, createdAt: current.createdAt })
-  else if ((await ctx.db.deploymentPlans.userId.filter(input.userId)).length >= DEPLOYMENT_PLANS_MAX) return 'full'
-  else await ctx.db.deploymentPlans.insert({ ...row, createdAt: now })
-  await touchProduct(ctx, input.userId, 'deployment-plans')
-  return 'saved'
-})
+const hiddenRosterIdsSchema = z.array(z.string().max(128)).max(DEPLOYMENT_PLANS_MAX)
+export const saveDeploymentPlan = procedure(
+  { userId: t.string(), payload: t.string(), hiddenRosterIds: t.string() },
+  async (ctx, input) => {
+    if (!validId(input.userId)) throw new SenderError('Invalid deployment plan')
+    const plan = decodePayload(deploymentPlanSaveSchema, input.payload, 'Invalid deployment plan')
+    const hidden = new Set(decodePayload(hiddenRosterIdsSchema, input.hiddenRosterIds, 'Invalid deployment plan'))
+    // The service checked access before this transaction; the account's and the roster's deletion each run in their own,
+    // so a save racing either conflicts and reads it here on retry, and leaves no plan behind. The units are read here too,
+    // so they're the roster's units this plan is written against.
+    const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, input.userId)).limit(1)
+    if (deleted) throw new SenderError('Invalid user ID')
+    const roster = await ctx.db.rosters.id.find(plan.rosterId)
+    if (!roster) return 'refused'
+    const current = await ctx.db.deploymentPlans.id.find(plan.id)
+    if (current && (current.userId !== input.userId || current.rosterId !== plan.rosterId || current.layoutId !== plan.layoutId))
+      return 'refused'
+    const units = rosterUnits(roster.picks)
+    if (plan.rosterUnits !== units) return 'changed'
+    const now = nowMs(ctx)
+    const row = {
+      id: plan.id,
+      userId: input.userId,
+      rosterId: plan.rosterId,
+      rosterUnits: units,
+      layoutId: plan.layoutId,
+      side: plan.side,
+      name: plan.name,
+      placements: JSON.stringify(plan.placements),
+      savedAt: now,
+    }
+    if (current) await ctx.db.deploymentPlans.id.update({ ...row, createdAt: current.createdAt })
+    else if (
+      (await ctx.db.deploymentPlans.userId.filter(input.userId)).filter((kept) => !hidden.has(kept.rosterId)).length >= DEPLOYMENT_PLANS_MAX
+    )
+      return 'full'
+    else await ctx.db.deploymentPlans.insert({ ...row, createdAt: now })
+    await touchProduct(ctx, input.userId, 'deployment-plans')
+    return 'saved'
+  },
+)
 
 /** Whether the player had this plan. */
 export const deleteDeploymentPlan = procedure({ id: t.string(), userId: t.string() }, async (ctx, { id, userId }) => {

@@ -1,5 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
-import { deploymentPlanIdSchema, deploymentPlanSaveSchema, deploymentPlansQuerySchema } from '../../contracts/deploymentPlans'
+import {
+  deploymentPlanIdSchema,
+  deploymentPlanRosterSchema,
+  deploymentPlanSaveSchema,
+  deploymentPlansQuerySchema,
+} from '../../contracts/deploymentPlans'
 import { app } from '../app'
 import { forSignedIn, requireUserId } from '../playerSession'
 import { mutationRpc, rpc } from '../rpc'
@@ -12,6 +17,11 @@ export const deploymentPlans = createServerFn({ method: 'GET' })
   .handler(({ data }) =>
     rpc(() => forSignedIn([], (userId) => app().service.rosterService.deploymentPlans(userId, data.rosterId, data.layoutId))),
   )
+
+/** The fingerprint of a roster's units the planner sends back with a save; null for a visitor or a roster they can't open. */
+export const deploymentPlanUnits = createServerFn({ method: 'GET' })
+  .validator(deploymentPlanRosterSchema)
+  .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => app().service.rosterService.deploymentPlanUnits(userId, data.rosterId))))
 
 export const deploymentPlan = createServerFn({ method: 'GET' })
   .validator(deploymentPlanIdSchema)
