@@ -223,6 +223,7 @@ export function ListBuilder({
   const [lending, setLending] = useState(false)
   const [grading, setGrading] = useState(false)
   const [planning, setPlanning] = useState(false)
+  const lineup = useMemo(() => positioned.map((pick) => `${pick.catalogueId ?? ''}/${pick.entryId}`).join('\n'), [positioned])
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
   const automaticPrint = useRef(false)
@@ -273,9 +274,7 @@ export function ListBuilder({
 
   const savedId = initial.id
   // Plans are saved to the signed-in player's account against a saved roster; a draft or a guest plans in memory only.
-  // A list taken in whole numbers its picks afresh, so its keys may name other units; the count keeps them apart.
-  const pickIds = useMemo(() => picks.map((pick) => `${takenIn}:${pick.key}`), [picks, takenIn])
-  const deploymentPlans = useDeploymentPlans(savedId && me && !guest ? savedId : undefined, planning, pickIds)
+  const deploymentPlans = useDeploymentPlans(savedId && me && !guest ? savedId : undefined, planning, lineup)
   // An unsaved list has no id, so its in-battle picks belong to this open builder alone.
   const draftId = useId()
 

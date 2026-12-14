@@ -62,38 +62,34 @@ export type KeptBoard = { plan: DeploymentPlan; identity: PlanIdentity }
 const lastPlannedLayoutQuery = (rosterId: string) =>
   queryOptions({ queryKey: lastPlannedLayoutKey(rosterId), queryFn: () => lastPlannedLayout({ data: { rosterId } }) })
 
-type KeptPlan = { side: string; units: { id: string; models: DeploymentPlan['units'][number]['models'] }[]; identity: PlanIdentity }
-
 /**
- * `pickIds` names each pick, at its position, for as long as it stays in the list. A plan places picks by position,
- * and positions shift when a pick before them goes, so boards are kept against the ids and read back at the picks'
- * current positions: a removed pick's placement goes with it rather than passing to the pick that takes its place.
+ * `lineup` names the roster's units in pick order. A plan places picks by position, so a board's placements come back
+ * only while the lineup is the one they were placed on: once a unit is added, removed or moved, a position may name
+ * another unit, even an identical squad, and the board keeps its side but starts with nothing placed. Saving the
+ * roster's setup keeps its lineup, and so its placements. A saved plan the board opened was saved on that lineup, so
+ * once it changes the plan reads as stale, as the server will say on the next read, rather than quietly emptying.
  */
-export function useDeploymentPlans(rosterId: string | undefined, planning: boolean, pickIds: readonly string[]): DeploymentPlans {
-  const kept = useRef({ byLayout: new Map<string, KeptPlan>(), last: null as PlannedLayout | null })
+export function useDeploymentPlans(rosterId: string | undefined, planning: boolean, lineup: string): DeploymentPlans {
+  const kept = useRef({ byLayout: new Map<string, KeptBoard & { lineup: string }>(), last: null as PlannedLayout | null })
   const boards = useMemo(
     () => ({
       last: () => kept.current.last,
       plan: (layout: PlannedLayout) => {
         const plan = kept.current.byLayout.get(plannedLayoutKey(layout))
         if (!plan) return undefined
-        const units = plan.units.flatMap(({ id, models }) => {
-          const pick = pickIds.indexOf(id)
-          return pick < 0 ? [] : [{ pick, models }]
-        })
-        return { plan: { side: plan.side, units }, identity: plan.identity }
+        if (plan.lineup === lineup) return { plan: plan.plan, identity: plan.identity }
+        const { opened } = plan.identity
+        return {
+          plan: { side: plan.plan.side, units: [] },
+          identity: { ...plan.identity, opened: opened && { ...opened, unitsChanged: true } },
+        }
       },
       keep: (layout: PlannedLayout, board: KeptBoard | null) => {
         kept.current.last = layout
-        if (!board) return
-        const units = board.plan.units.flatMap(({ pick, models }) => {
-          const id = pickIds[pick]
-          return id === undefined ? [] : [{ id, models }]
-        })
-        kept.current.byLayout.set(plannedLayoutKey(layout), { side: board.plan.side, units, identity: board.identity })
+        if (board) kept.current.byLayout.set(plannedLayoutKey(layout), { ...board, lineup })
       },
     }),
-    [pickIds],
+    [lineup],
   )
   // Read when the planner opens, so an editor that never plans asks nothing.
   const saved = useQuery({ ...lastPlannedLayoutQuery(rosterId ?? ''), enabled: Boolean(rosterId) && planning, retry: false })
