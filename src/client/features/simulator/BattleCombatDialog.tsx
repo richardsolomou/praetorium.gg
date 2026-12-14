@@ -73,6 +73,8 @@ function BattleUnitCombatDialog({ view, selection }: Props) {
           key={`${first.player.id}:${second.player.id}`}
           roster={roster}
           opponentRoster={second.roster}
+          firstRosterId={first.player.id}
+          secondRosterId={second.player.id}
           inDialog
           firstArmyControl={
             chooseArmy ? (

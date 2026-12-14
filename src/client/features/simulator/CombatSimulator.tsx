@@ -331,6 +331,8 @@ export function CombatSimulatorMatchup({
   secondArmyControl,
   firstRosters,
   secondRosters,
+  firstRosterId,
+  secondRosterId,
   inDialog = false,
   initial,
   onChange,
@@ -344,6 +346,9 @@ export function CombatSimulatorMatchup({
   /** The standalone page's way into each side's rosters. */
   firstRosters?: RosterNavigation
   secondRosters?: RosterNavigation
+  /** In a dialog, the roster comparison's id for each side's roster, so its card can compare the whole roster. */
+  firstRosterId?: string
+  secondRosterId?: string
   inDialog?: boolean
   initial?: SimulatorState | null
   onChange?: (state: SimulatorState) => void
@@ -489,6 +494,7 @@ export function CombatSimulatorMatchup({
           combatant={attacker}
           armyControl={reversed ? secondArmyControl : firstArmyControl}
           rosters={reversed ? secondRosters : firstRosters}
+          rosterId={reversed ? secondRosterId : firstRosterId}
           headingAction={
             <ControlTooltip
               label={
@@ -521,6 +527,7 @@ export function CombatSimulatorMatchup({
           combatant={defender}
           armyControl={reversed ? firstArmyControl : secondArmyControl}
           rosters={reversed ? firstRosters : secondRosters}
+          rosterId={reversed ? firstRosterId : secondRosterId}
         />
       }
       attackerBuffs={<CombatBuffControls side="Attacker" combatant={attacker} opponent={defender} />}

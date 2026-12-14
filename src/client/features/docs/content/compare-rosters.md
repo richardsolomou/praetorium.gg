@@ -12,6 +12,8 @@ Pairings start at full health, or current health in a battle. Supported always-o
 
 **Test targets** in the roster menu (**Roster actions**) opens the same table for the list you're editing.
 
+In the simulator you open from a roster or a battle, a side's unit picker has **The whole roster** for that side's army, and **Compare rosters** for the other lists you can choose.
+
 ## Read the table
 
 **Show** switches between wounds lost, average damage, models lost, uncapped kills and destruction chance. Click any cell to open that matchup in full.
