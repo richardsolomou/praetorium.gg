@@ -803,8 +803,9 @@ test('Legends visibility follows a player between Datasheets, Add units and the 
   const ark = page.getByRole('option', { name: /^Tesseract Ark/ })
   const searchSimulator = async () => {
     await page.goto('/simulator')
-    await chooseOption(page, 'Attacking with', 'Single unit')
-    await page.getByPlaceholder('Search units…').fill('Tesseract Ark')
+    const search = page.getByPlaceholder('Search units…')
+    await retryUntilVisible(search, () => page.getByRole('combobox', { name: 'Attacker unit', exact: true }).click())
+    await search.fill('Tesseract Ark')
   }
 
   await page.goto(datasheets)

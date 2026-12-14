@@ -287,7 +287,8 @@ export const CombatSimulator = memo(function CombatSimulator({
               field: (attacker, defender) => void fieldUnits(attacker, defender),
             },
             matchup: (
-              <div className="mt-4 space-y-6">
+              // The page header's rule already sits above the matchup, so its own first rule is left off.
+              <div className="space-y-6 [&>[aria-label='Combat_matchup']>:first-child]:border-t-0">
                 {problem ? <output className="block text-sm text-dim">{problem}</output> : null}
                 {loadingRoster ? (
                   <p className="part p-4 text-sm text-dim">Loading roster…</p>
