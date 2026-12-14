@@ -101,7 +101,7 @@ function CollectionGroups({
             <ArmyHeader
               name={group.name}
               faction={group.catalogueId ? { slug: group.catalogueId, displayName: group.name, icon } : undefined}
-              datasheets={group.entries.length}
+              detail={countLabel(group.entries.length, 'datasheet')}
               totals={totals}
             />
             <CollectionCardGrid>

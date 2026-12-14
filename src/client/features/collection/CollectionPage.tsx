@@ -6,7 +6,7 @@ import {
   type CollectionEntry as ShelfEntry,
 } from '../../../core/collection'
 import { useQuery } from '@tanstack/react-query'
-import { Boxes, Star, Trash2 } from 'lucide-react'
+import { Boxes, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -32,7 +32,7 @@ import {
 } from '../../queries'
 import { useCollectionMutation, useCollectionWantedMutation } from '../../useCollection'
 import { ArmyHeader } from './ArmyHeader'
-import { ArmySuggestions, type Suggestion } from './ArmySuggestions'
+import { ArmyFold, type Suggestion, type Wish } from './ArmyFold'
 import { CollectionEntry, type Datasheet } from './CollectionEntry'
 import { CollectionExchange } from './CollectionExchange'
 import { CountsAsDialog } from './CollectionCountsAs'
@@ -48,7 +48,10 @@ type Army = {
   catalogueId: string
   faction: string
   presentation?: Datasheet['presentation']
+  /** On the shelf. */
   entries: Datasheet[]
+  /** Wanted with none on the shelf. */
+  wishes: Wish[]
   suggestions: Suggestion[]
 }
 
@@ -92,6 +95,7 @@ export function CollectionPage() {
       faction: sheet.faction,
       presentation: sheet.presentation,
       entries: [],
+      wishes: [],
       suggestions: [],
     }
     armies.set(sheet.catalogueId, army)
@@ -99,7 +103,11 @@ export function CollectionPage() {
   }
   for (const id of new Set([...owned, ...Object.keys(wanted)])) {
     const sheet = datasheets.get(id)
-    if (sheet) armyOf(sheet).entries.push(sheet)
+    if (!sheet) continue
+    if (owned.has(id)) armyOf(sheet).entries.push(sheet)
+    // The army's wishlist lists every datasheet wanted, those on the shelf too, so the player can shop from one list.
+    if (wanted[id])
+      armyOf(sheet).wishes.push({ sheet, wanted: wanted[id], onShelf: !owned.has(id) ? 0 : counts.isPending ? null : countOf(id) })
   }
   // Suggestions leave out what the player can already field or already wants; a datasheet both lists name shows once, from battles.
   const suggestible = (sheet: Datasheet) => showsOptionalDatasheet(sheet, hidden) && !usable.has(sheet.id) && !wanted[sheet.id]
@@ -119,13 +127,11 @@ export function CollectionPage() {
     const sheet = { ...base, catalogueId: army.id, faction: army.displayName, presentation: army }
     armyOf(sheet).suggestions.push({ sheet, from: 'players', rosters, of })
   }
-  // Within an army, what is on the shelf leads and what is only wanted follows.
-  const shelfFirst = (a: Datasheet, b: Datasheet) => Number(!owned.has(a.id)) - Number(!owned.has(b.id)) || a.name.localeCompare(b.name)
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
   // Armies with models on the shelf lead; those only wanted or suggested follow.
-  const shelved = (army: Army) => army.entries.some((sheet) => owned.has(sheet.id))
   const sortedArmies = [...armies.values()]
-    .map((army) => ({ ...army, entries: army.entries.toSorted(shelfFirst) }))
-    .toSorted((a, b) => Number(!shelved(a)) - Number(!shelved(b)) || a.faction.localeCompare(b.faction))
+    .map((army) => ({ ...army, entries: army.entries.toSorted(byName), wishes: army.wishes.toSorted((a, b) => byName(a.sheet, b.sheet)) }))
+    .toSorted((a, b) => Number(!a.entries.length) - Number(!b.entries.length) || a.faction.localeCompare(b.faction))
 
   const retired = [...new Set([...owned, ...Object.keys(wanted)])].filter((id) => !datasheets.has(id))
   const totals = (entryIds: readonly string[]) =>
@@ -231,17 +237,22 @@ export function CollectionPage() {
         ) : (
           <div className="space-y-14">
             {sortedArmies.map((army) => {
-              const ownedHere = army.entries.filter((sheet) => owned.has(sheet.id)).map((sheet) => sheet.id)
-              const wantedHere = army.entries.reduce((sum, sheet) => sum + (wanted[sheet.id] ?? 0), 0)
+              const ownedHere = army.entries.map((sheet) => sheet.id)
+              const wantedHere = army.wishes.reduce((sum, { wanted: models }) => sum + models, 0)
+              const wantedOnly = army.wishes.filter(({ sheet }) => !owned.has(sheet.id)).length
               return (
                 <section key={army.catalogueId} aria-label={army.faction} className="@container/army space-y-5">
                   <ArmyHeader
                     name={army.faction}
                     faction={army.presentation}
-                    datasheets={army.entries.length}
-                    totals={
-                      ownedHere.length ? { ...totals(ownedHere), ...(wantedHere ? { wanted: wantedHere } : {}) } : { wanted: wantedHere }
+                    detail={
+                      ownedHere.length
+                        ? countLabel(ownedHere.length, 'datasheet')
+                        : wantedOnly
+                          ? `${countLabel(wantedOnly, 'datasheet')} wanted`
+                          : undefined
                     }
+                    totals={{ ...(ownedHere.length ? totals(ownedHere) : {}), ...(wantedHere ? { wanted: wantedHere } : {}) }}
                     pending={counts.isPending || progress.isPending}
                   />
                   {/* Each datasheet sits beside a square of the player's photo. A column needs room for the photo, a caption
@@ -254,7 +265,6 @@ export function CollectionPage() {
                         <CollectionEntry
                           key={sheet.id}
                           sheet={sheet}
-                          owned={owned.has(sheet.id)}
                           army={armySheets.get(sheet.catalogueId) ?? []}
                           onCountsAs={() => setLinking(sheet)}
                           onRemove={() => setRemoving(sheet)}
@@ -262,9 +272,10 @@ export function CollectionPage() {
                       ))}
                     </ul>
                   ) : null}
-                  {army.suggestions.length ? (
-                    <ArmySuggestions
+                  {army.wishes.length || army.suggestions.length ? (
+                    <ArmyFold
                       army={army}
+                      wishes={army.wishes}
                       suggestions={army.suggestions}
                       openByDefault={!army.entries.length}
                       onAdd={add}
@@ -283,10 +294,8 @@ export function CollectionPage() {
                       <span className="min-w-0 flex-1">A datasheet from earlier rules</span>
                       {/* A retired wish keeps its counter and its move to the shelf, as models bought for it still arrive. */}
                       {wanted[entryId] ? (
-                        <span className="flex items-center gap-2">
-                          <span className="flex items-center gap-1 text-xs text-info">
-                            <Star aria-hidden className="size-3" /> Wanted
-                          </span>
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs text-info">Wanted</span>
                           <ModelCounter
                             count={wanted[entryId]}
                             label="wanted models of this datasheet"
