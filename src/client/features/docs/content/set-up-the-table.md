@@ -55,14 +55,14 @@ Distances are given to the nearest half inch. Corners are only measured from whe
 - **Deployment lines** suits a mat with the deployment zones printed on it.
 - **Mat ruler** suits a mat with inch marks printed on it.
 
-## Try a deployment
+## Plan a deployment
 
-Under [Missions](/missions), open a pairing of two primaries and press one of its terrain layouts. Signed in, you can place one of your saved rosters on it before a game. Nothing you place is saved.
+In the roster editor, choose **Plan deployment** from the roster's ⋮ menu to place the roster on a mission's terrain layout before a game. Pick the pairing you play, then one of its layouts. A roster whose detachments leave its force disposition open asks for it first. The planner reopens on the layout you last planned on, with your units where you left them, until you leave the editor. The back arrow returns to the layouts and the pairings.
 
-Choose a roster, and the side to deploy in. Changing either clears the board. The plus beside a unit puts it in its own block at the free spot nearest the middle of your zone, wholly inside it and off the ruins where there's room. Where no spot fits, it goes in the middle of your zone for you to move. **Place all** places every unit. The list splits into units **To place** and units **On the board**. The bin beside a placed unit takes it off again, and **Clear** empties the board.
+Choose the side to deploy in; changing it clears the board. The plus beside a unit puts it in its own block at the free spot nearest the middle of your zone, wholly inside it and off the ruins where there's room. Where no spot fits, it goes in the middle of your zone for you to move. **Place all** places every unit. The list splits into units **To place** and units **On the board**. The bin beside a placed unit takes it off again, and **Clear** empties the board.
 
 Drag a model to move it. **Whole unit** moves its unit with it, and **One model** moves only that model. The selected unit says how many of its models aren't wholly in your zone.
 
-On a phone, the roster and side sit above the board. Under the board, swipe the strip of units and tap one to place it, or to select it once it's down; a dot marks the placed ones. The selected unit shows in a bar under the board. **Measure** picks the distances to draw, and **Key** opens the board's key. Pinch the board to zoom and drag with one finger to look around.
+On a phone, the side sits above the board. Under the board, swipe the strip of units and tap one to place it, or to select it once it's down; a dot marks the placed ones. The selected unit shows in a bar under the board. **Measure** picks the distances to draw, and **Key** opens the board's key. Pinch the board to zoom and drag with one finger to look around.
 
 Each model stands on the base its loadout needs. A base whose size isn't known, such as a vehicle's hull, is drawn as a 32mm stand-in with an amber dot, and its unit says so. A unit whose model count isn't known can't be placed.

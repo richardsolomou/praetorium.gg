@@ -1,7 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { Link, useRouterState } from '@tanstack/react-router'
 import { Plus, Trash2, X } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -9,20 +7,17 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import type { DeploymentPlacements } from '../../../../contracts/deploymentPlans'
 import type { Point } from '../../../../contracts/terrain'
-import { pointsLabel } from '../../../../core/battleFormat'
 import { DialogBody } from '../../../components/Dialog'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
-import { useListFactions } from '../../../listFactions'
-import { factionIndexQuery, meQuery, savedRosterSummariesQuery } from '../../../queries'
 import { useMediaQuery } from '../../../useMediaQuery'
-import { useRosterPages } from '../../rosters/rosterPages'
-import { rosterTitle } from '../../rosters/RosterSummary'
 import { autoPlace, baseOfKey, boardShift, type PlannedBase, whollyWithin } from './deploymentPlanner'
-import { type PlannerUnit, useRosterBases } from './useRosterBases'
+import type { PlannerUnit } from './useRosterBases'
 
 type Zone = { player: string; name: string; points: Point[] }
 type Placed = DeploymentPlacements['units'][number]
 type Selection = { pick: number; model: number }
+/** One layout's plan: the zone the roster deploys in and where each placed unit's models stand. */
+export type DeploymentPlan = DeploymentPlacements & { side: string }
 
 const pressed = 'data-[pressed]:bg-bone/10 data-[pressed]:text-bone'
 const sideFill = (player: string) => (player === 'defender' ? 'fill-side-b/70 stroke-side-b' : 'fill-side-a/70 stroke-side-a')
@@ -30,17 +25,17 @@ const sideDot = (player: string) => (player === 'defender' ? 'bg-side-b' : 'bg-s
 /** The board a layout without its own size is drawn on, in inches. */
 const STRIKE_FORCE_BOARD = { width: 60, height: 44 }
 const NO_FOOTPRINTS: Point[][] = []
-const sideBorder = (player: string) => (player === 'defender' ? 'data-[pressed]:border-side-b' : 'data-[pressed]:border-side-a')
+const NO_UNITS: readonly PlannerUnit[] = []
 /** Tailwind's `lg`, where the planner's controls move into a panel beside the board. */
 const WIDE = '(min-width: 64rem)'
 
 /**
- * The layout dialog's planner: the player puts one of their saved rosters' units into a deployment zone, each model on
- * its base to scale, and drags them about. Nothing is saved; closing the dialog clears the board.
+ * The roster editor's planner: the player puts the roster's units into a deployment zone of one layout, each model on
+ * its base to scale, and drags them about. The plan lives with its parent, which keeps it per layout.
  *
- * On a wide screen the controls sit in a panel beside the board. On a phone the roster and side come first, then the
- * board, with the selected unit, a strip of the roster's units and the measurement menu just under it, so the board
- * stays near the top; the key and the full unit list follow.
+ * On a wide screen the controls sit in a panel beside the board, each scrolling on its own. On a phone the side comes
+ * first, then the board, with the selected unit, a strip of the roster's units and the measurement menu just under it,
+ * so the board stays near the top; the key and the full unit list follow.
  */
 export function DeploymentPlanner({
   zones,
@@ -50,6 +45,10 @@ export function DeploymentPlanner({
   measureRow,
   measureMenu,
   legend,
+  units: roster,
+  failed,
+  plan,
+  onPlan,
 }: {
   zones: Zone[]
   boardSize?: { width: number; height: number }
@@ -59,18 +58,22 @@ export function DeploymentPlanner({
   measureRow: ReactNode
   measureMenu: ReactNode
   legend: ReactNode
+  /** The roster's units, undefined until its price is in. */
+  units: readonly PlannerUnit[] | undefined
+  failed: boolean
+  plan: DeploymentPlan
+  onPlan: Dispatch<SetStateAction<DeploymentPlan>>
 }) {
   const wide = useMediaQuery(WIDE)
-  const [rosterId, setRosterId] = useState<string | null>(null)
-  const [side, setSide] = useState(zones[0]!.player)
-  const [stored, setPlaced] = useState<Placed[]>([])
   const [selected, setSelected] = useState<Selection | null>(null)
   const [dragOne, setDragOne] = useState(false)
-  const roster = useRosterBases(rosterId)
+  const side = zones.some((each) => each.player === plan.side) ? plan.side : zones[0]!.player
+  const stored = plan.units
+  const setPlaced = (next: (current: Placed[]) => Placed[]) => onPlan((current) => ({ ...current, units: next(current.units) }))
   const zone = zones.find((each) => each.player === side) ?? zones[0]!
-  const units = roster.units ?? []
+  const units = roster ?? NO_UNITS
   const unitOf = (pick: number) => units.find((unit) => unit.pick === pick)
-  // A roster edited elsewhere refetches with other bases; a unit whose models no longer match is hidden until placed again.
+  // An edit to the roster reprices it with other bases; a unit whose models no longer match is hidden until placed again.
   // Edits write to `stored`, never this view, so a unit whose bases are only reloading keeps its spot.
   const placed = stored.filter((unit) => {
     const bases = unitOf(unit.pick)?.bases
@@ -78,7 +81,7 @@ export function DeploymentPlanner({
   })
   const isPlaced = (pick: number) => placed.some((unit) => unit.pick === pick)
   const clear = () => {
-    setPlaced([])
+    setPlaced(() => [])
     setSelected(null)
   }
 
@@ -174,19 +177,30 @@ export function DeploymentPlanner({
       onMove={move}
     />
   )
-  const rosterSelect = (
-    <RosterSelect
-      value={rosterId}
-      onChange={(id) => {
-        setRosterId(id)
-        clear()
-      }}
-    />
-  )
   const changeSide = (next: string) => {
-    setSide(next)
-    clear()
+    onPlan({ side: next, units: [] })
+    setSelected(null)
   }
+  const sideSelect =
+    zones.length > 1 ? (
+      <Select
+        items={zones.map((each) => ({ value: each.player, label: each.name }))}
+        value={side}
+        onValueChange={(next) => typeof next === 'string' && changeSide(next)}
+      >
+        <SelectTrigger aria-label="Deploy in" className="w-full min-w-0">
+          <span className={cn('size-2 shrink-0 rounded-full', sideDot(side))} aria-hidden />
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {zones.map((each) => (
+            <SelectItem key={each.player} value={each.player}>
+              {each.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    ) : null
   const placeAllButton = (
     <Button
       variant="outline"
@@ -228,7 +242,7 @@ export function DeploymentPlanner({
       )}
     </section>
   )
-  const unitList = rosterId ? (
+  const unitList = (
     <section className="space-y-3 border-t border-edge pt-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="rubric text-base">Units</h3>
@@ -239,10 +253,10 @@ export function DeploymentPlanner({
           </div>
         ) : null}
       </div>
-      {roster.loading ? (
-        <p className="py-2 text-sm text-dim">Loading the roster’s units…</p>
-      ) : roster.failed ? (
+      {failed && !roster ? (
         <p className="py-2 text-sm text-dim">This roster’s units could not be loaded. Try again shortly.</p>
+      ) : !roster ? (
+        <p className="py-2 text-sm text-dim">Loading the roster’s units…</p>
       ) : !units.length ? (
         <p className="py-2 text-sm text-dim">This roster has no units to place.</p>
       ) : (
@@ -252,38 +266,27 @@ export function DeploymentPlanner({
         </>
       )}
     </section>
-  ) : null
+  )
 
   if (wide)
     return (
-      <DialogBody className="grid-cols-[minmax(0,1fr)_18rem] items-start">
-        <div className="grid min-w-0 gap-4">
-          {measureRow}
-          <BoardZoom>{board(layer)}</BoardZoom>
-          {legend}
-        </div>
-        {/* The panel scrolls on its own, so a long unit list never scrolls the board away. */}
-        <aside className="sticky top-0 grid max-h-[calc(100dvh-13rem)] min-w-0 grid-cols-1 content-start gap-4 overflow-y-auto overscroll-contain border-l border-edge pl-4">
-          <section className="space-y-2">
-            <h3 className="rubric text-base">Deploy</h3>
-            {rosterSelect}
-            {zones.length > 1 ? (
-              <ToggleGroup
-                value={[side]}
-                onValueChange={(value) => value[0] && changeSide(value[0])}
-                variant="outline"
-                size="sm"
-                aria-label="Deploy in"
-              >
-                {zones.map((each) => (
-                  <ToggleGroupItem key={each.player} value={each.player} className={cn(pressed, sideBorder(each.player))}>
-                    {each.name}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            ) : null}
-          </section>
-          <section className="space-y-2 border-t border-edge pt-3">
+      // Board and panel each scroll on their own, so a long unit list never scrolls the board away.
+      <div className="grid min-h-0 flex-auto grid-cols-[minmax(0,1fr)_18rem] grid-rows-[minmax(0,1fr)]">
+        <DialogBody>
+          <div className="grid min-w-0 gap-4">
+            {measureRow}
+            <BoardZoom>{board(layer)}</BoardZoom>
+            {legend}
+          </div>
+        </DialogBody>
+        <DialogBody className="overflow-x-hidden border-l border-edge">
+          {sideSelect ? (
+            <section className="space-y-2">
+              <h3 className="rubric text-base">Deploy in</h3>
+              {sideSelect}
+            </section>
+          ) : null}
+          <section className={cn('space-y-2', sideSelect && 'border-t border-edge pt-3')}>
             <h3 className="rubric text-base">Selected</h3>
             {showing && selectedUnit && selected ? (
               <>
@@ -299,37 +302,20 @@ export function DeploymentPlanner({
             )}
           </section>
           {unitList}
-        </aside>
-      </DialogBody>
+        </DialogBody>
+      </div>
     )
 
   return (
     <DialogBody>
       {/* One grid child: the dialog body shrinks a row whose child clips its overflow, which would squash the board. */}
       <div className="grid min-w-0 gap-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="min-w-0 flex-1">{rosterSelect}</div>
-          {rosterId && zones.length > 1 ? (
-            <Select
-              // The closed picker names only the side, which leaves the roster's name the room.
-              items={zones.map((each) => ({ value: each.player, label: each.player.charAt(0).toUpperCase() + each.player.slice(1) }))}
-              value={side}
-              onValueChange={(next) => typeof next === 'string' && changeSide(next)}
-            >
-              <SelectTrigger aria-label="Deploy in" className="shrink-0">
-                <span className={cn('size-2 shrink-0 rounded-full', sideDot(side))} aria-hidden />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {zones.map((each) => (
-                  <SelectItem key={each.player} value={each.player}>
-                    {each.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
-        </div>
+        {sideSelect ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-xs text-dim">Deploy in</span>
+            <div className="min-w-0 flex-1">{sideSelect}</div>
+          </div>
+        ) : null}
         <BoardZoom>{board(layer)}</BoardZoom>
         {showing && selectedUnit && selected ? (
           <div className="space-y-1">
@@ -346,7 +332,7 @@ export function DeploymentPlanner({
             {outsideNote}
           </div>
         ) : null}
-        {rosterId && units.length ? (
+        {units.length ? (
           // Swiped sideways: one press places a unit, or picks out one already down.
           <ul className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Units to place or select">
             {units.map((unit) => {
@@ -371,13 +357,9 @@ export function DeploymentPlanner({
         ) : null}
         <div className="flex items-center gap-1">
           {measureMenu}
-          {rosterId ? (
-            <>
-              <span className="flex-1" />
-              {placeAllButton}
-              {clearButton}
-            </>
-          ) : null}
+          <span className="flex-1" />
+          {placeAllButton}
+          {clearButton}
         </div>
         <Collapsible className="border-t border-edge">
           <CollapsibleTrigger className="group flex w-full items-center gap-1 py-2 text-left text-sm text-dim hover:text-bone">
@@ -391,84 +373,6 @@ export function DeploymentPlanner({
         {unitList}
       </div>
     </DialogBody>
-  )
-}
-
-/** The player's saved rosters, newest first, each with its faction and points once the list is opened. */
-function RosterSelect({ value, onChange }: { value: string | null; onChange: (id: string) => void }) {
-  const me = useQuery(meQuery())
-  const here = useRouterState({ select: (state) => state.location.href })
-  const saved = useQuery({ ...savedRosterSummariesQuery(), enabled: Boolean(me.data) })
-  // Pricing every saved list for its points, and naming its faction, waits until the player opens the list.
-  const [opened, setOpened] = useState(false)
-  const rosters = (saved.data ?? []).filter((roster) => !roster.archived).toSorted((one, two) => two.updatedAt - one.updatedAt)
-  const pages = useRosterPages(
-    rosters.map((roster) => roster.id),
-    opened && rosters.length > 0,
-  )
-  const index = useQuery({ ...factionIndexQuery(), enabled: opened })
-  const factions = useListFactions(
-    index.data,
-    rosters.map((roster) => roster.catalogueId),
-  )
-  if (!me.isPending && !me.data)
-    return (
-      <p className="text-sm text-dim">
-        <Link to="/sign-in" search={{ next: here }} className="text-info underline">
-          Sign in
-        </Link>{' '}
-        to place one of your saved rosters.
-      </p>
-    )
-  if (saved.isError && !saved.data)
-    return (
-      <p className="text-sm text-dim">
-        Your saved rosters couldn’t be loaded.{' '}
-        <button type="button" className="text-info underline" onClick={() => void saved.refetch()}>
-          Try again
-        </button>
-      </p>
-    )
-  if (saved.data && !rosters.length)
-    return (
-      <p className="text-sm text-dim">
-        No saved rosters yet.{' '}
-        <Link to="/rosters" className="text-info underline">
-          Build one
-        </Link>{' '}
-        to place it here.
-      </p>
-    )
-  const title = (roster: (typeof rosters)[number]) =>
-    rosterTitle(roster, factions.factionOf(roster.catalogueId), pages.byId.get(roster.id)?.label)
-  const facts = (roster: (typeof rosters)[number]) => {
-    const points = pages.byId.get(roster.id)?.points
-    return [factions.factionOf(roster.catalogueId)?.displayName, typeof points === 'number' ? pointsLabel(points) : null]
-      .filter(Boolean)
-      .join(' · ')
-  }
-  return (
-    <Select
-      items={rosters.map((roster) => ({ value: roster.id, label: title(roster) }))}
-      value={value}
-      onValueChange={(next) => typeof next === 'string' && onChange(next)}
-      onOpenChange={(open) => open && setOpened(true)}
-    >
-      <SelectTrigger aria-label="Roster" className="w-full min-w-0" disabled={!saved.data}>
-        <SelectValue placeholder={saved.data ? 'Choose a roster' : 'Loading your rosters…'} />
-      </SelectTrigger>
-      <SelectContent>
-        {rosters.map((roster) => (
-          <SelectItem key={roster.id} value={roster.id}>
-            {/* The name gets the whole first line, so a long one isn't cut short by its faction and points. */}
-            <span className="grid min-w-0">
-              <span className="whitespace-normal">{title(roster)}</span>
-              <span className="text-xs text-dim">{facts(roster) || '\u00a0'}</span>
-            </span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   )
 }
 

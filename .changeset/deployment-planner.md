@@ -1,5 +1,5 @@
 ---
-'praetorium.gg': patch
+'praetorium.gg': minor
 ---
 
-[reference] You can place one of your saved rosters in a deployment zone on a mission's terrain layout.
+[rosters] You can plan a roster's deployment on a mission's terrain layout from the roster editor's menu.
