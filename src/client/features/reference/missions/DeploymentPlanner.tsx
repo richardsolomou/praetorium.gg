@@ -52,7 +52,8 @@ export function DeploymentPlanner({
   const zone = zones.find((each) => each.player === side) ?? zones[0]!
   const units = roster.units ?? []
   const unitOf = (pick: number) => units.find((unit) => unit.pick === pick)
-  // A roster edited elsewhere refetches with other bases; a unit whose models no longer match comes off the board.
+  // A roster edited elsewhere refetches with other bases; a unit whose models no longer match is hidden until placed again.
+  // Edits write to `stored`, never this view, so a unit whose bases are only reloading keeps its spot.
   const placed = stored.filter((unit) => {
     const bases = unitOf(unit.pick)?.bases
     return bases?.length === unit.models.length && unit.models.every((model, index) => model.base === bases[index]!.key)
@@ -73,14 +74,31 @@ export function DeploymentPlanner({
   }
   const toggle = (unit: PlannerUnit) => {
     if (isPlaced(unit.pick)) {
-      setPlaced(placed.filter((other) => other.pick !== unit.pick))
+      setPlaced((current) => current.filter((other) => other.pick !== unit.pick))
       if (selected?.pick === unit.pick) setSelected(null)
     } else {
-      setPlaced(placing(unit, placed))
+      setPlaced((current) =>
+        placing(
+          unit,
+          current.filter((other) => other.pick !== unit.pick),
+        ),
+      )
       setSelected({ pick: unit.pick, model: 0 })
     }
   }
-  const placeAll = () => setPlaced(units.filter((unit) => !isPlaced(unit.pick)).reduce((current, unit) => placing(unit, current), placed))
+  const placeAll = () =>
+    setPlaced((current) =>
+      units
+        .filter((unit) => !isPlaced(unit.pick) && unit.bases?.length)
+        .reduce(
+          (next, unit) =>
+            placing(
+              unit,
+              next.filter((other) => other.pick !== unit.pick),
+            ),
+          current,
+        ),
+    )
   const move = (pick: number, models: Set<number>, delta: Point) =>
     setPlaced((current) =>
       current.map((unit) => {
