@@ -821,3 +821,13 @@ it('settles a save VS Data types against some attacks where BSData prints the sa
     'invulnerable save: BSData 5+*, VS Data none',
   ])
 })
+
+it('keeps a transport capacity VS Data types other than the one BSData’s Transport profile prints', () => {
+  const printed = 'This model has a transport capacity of 12 Adeptus Astartes Infantry models.'
+  const rhino = { lines: [{ name: 'Rhino', unit: false, values: [{ name: 'Capacity', value: printed }] }], abilities: [] }
+  const vs = (transportCapacity: number) => ({ lines: [], abilities: [{ name: 'Transport' }], transportCapacity })
+  expect([classDelta(vs(10), rhino).left, [...classDelta(vs(12), rhino).classes]]).toEqual([
+    ['transport capacity: BSData 12, VS Data 10'],
+    ['transport'],
+  ])
+})

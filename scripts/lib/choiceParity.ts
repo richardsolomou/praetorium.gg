@@ -361,6 +361,8 @@ export type ClassedSheet = {
   unplaced?: readonly BearerSave[]
   /** VS Data's typed invulnerable saves, which a sheet shows apart from its InSv column when one holds only against some attacks or under a condition. */
   typedSaves?: readonly { roll: number; against?: string; conditional?: boolean }[]
+  /** VS Data's typed main transport capacity, which its sheet shows in a Transport ability rather than on a line. */
+  transportCapacity?: number
 }
 
 /** A name as `spelling` folds it: Unicode forms, apostrophes, hyphens, asterisks, case, spacing and a trailing bracket. */
@@ -399,6 +401,11 @@ const INVULNERABLE = /invulnerable save/i
 export const TRANSPORT = /^(capacity|transport)$/i
 /** The invulnerable saves a name or value states, keeping the asterisk BSData marks a save against only some attacks with ("5+*"). */
 export const savesNamed = (name: string) => [...name.matchAll(/(\d)\+(\*?)/g)].map((match) => `${match[1]}+${match[2]}`)
+/** The main capacity a transport's text states ("a transport capacity of 12 …"), as BSData's Transport profile prints it. */
+export const capacityIn = (text: string) => {
+  const capacity = text.match(/capacity of (\d+)/i)?.[1]
+  return capacity === undefined ? undefined : Number(capacity)
+}
 
 /** An ability's name as the ruled classes pair it: folded and singular, a Damaged ability by its wounds alone. */
 export const classedAbilityName = (name: string) => {
@@ -419,7 +426,14 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
   const isTransportAbility = (ability: ClassedSheet['abilities'][number]) => foldedName(ability.name) === 'transport'
   const catalogueTransport = catalogue.lines.some(isTransportLine) || catalogue.abilities.some(isTransportAbility)
   const vsTransport = vs.abilities.some(isTransportAbility) || vs.lines.some(isTransportLine)
-  if (catalogueTransport && vsTransport) classes.add('transport')
+  // Its main capacity where each sheet states one: VS Data's typed limit, else a Transport line's text, as BSData's is.
+  const capacityOf = (sheet: ClassedSheet) =>
+    sheet.transportCapacity ??
+    sheet.lines.filter(isTransportLine).flatMap((line) => line.values.flatMap((value) => capacityIn(value.value) ?? []))[0]
+  const [vsCapacity, catalogueCapacity] = [capacityOf(vs), capacityOf(catalogue)]
+  if (catalogueTransport && vsTransport && vsCapacity !== undefined && catalogueCapacity !== undefined && vsCapacity !== catalogueCapacity)
+    left.push(`transport capacity: BSData ${catalogueCapacity}, VS Data ${vsCapacity}`)
+  else if (catalogueTransport && vsTransport) classes.add('transport')
   else if (catalogueTransport || vsTransport) left.push(`only ${vsTransport ? 'VS Data' : 'BSData'} has a transport capacity`)
   // Each sheet's invulnerable saves, from its lines' InSv and the abilities naming one, each with the asterisk BSData marks
   // a save against only some attacks with ("5+*"), so it never meets a save against every attack.

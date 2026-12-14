@@ -92,6 +92,7 @@ import {
   classedAbilityName,
   foldedBase,
   savesNamed,
+  capacityIn,
   TRANSPORT,
   type SheetClass,
   sizesWithOptionalModels,
@@ -131,6 +132,8 @@ const constructionFile = path.join(
 )
 if (!fs.existsSync(constructionFile)) throw new Error(`${version.edition.id} keeps no VS Data release`)
 const definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(constructionFile, 'utf8'))))
+/** A VS Data unit's typed main transport capacity: its transport profile's first pool, where it has one. */
+const vsCapacityOf = (unit: string): number | undefined => definitions.get('transport-profile', unit)?.data.capacity?.loads[0]?.[0]?.limit
 function versionSnapshot() {
   if (version!.base) return loadSnapshot(directory)
   const editions = catalogueEditionLoaders(
@@ -2130,7 +2133,15 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       }
       // The saves VS Data types for the unit's lines, which its sheet shows by their scope or condition.
       const typedSaves = (loaded.vsProfiles?.lines[unit.unit]?.unit ?? []).flatMap((line) => line.saves)
-      const { left, classes } = classDelta({ ...classedOf(vsSheet, own, bearingFor(unit), shown), typedSaves }, classedOf(catalogueSheet))
+      const transportCapacity = vsCapacityOf(unit.unit)
+      const { left, classes } = classDelta(
+        {
+          ...classedOf(vsSheet, own, bearingFor(unit), shown),
+          typedSaves,
+          ...(transportCapacity === undefined ? {} : { transportCapacity }),
+        },
+        classedOf(catalogueSheet),
+      )
       if (left.length) {
         deltas.push(...left)
         return false
@@ -2361,8 +2372,11 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
             const record = recordOf(ability)
             const key = record ? `ability:${record}` : `named:${same(ability.name)}`
             if (ability.kind === 'faction') return [[key, 'army rule']]
-            if (/invulnerable save/i.test(ability.name))
-              return [[key, savesNamed(ability.name).every((save) => vsSaves.has(save)) ? 'invulnerable save' : null]]
+            if (/invulnerable save/i.test(ability.name)) {
+              // An ability that names no roll states no save to meet, so it never settles.
+              const named = savesNamed(ability.name)
+              return [[key, named.length && named.every((save) => vsSaves.has(save)) ? 'invulnerable save' : null]]
+            }
             const name = classedAbilityName(ability.name)
             return [[key, vsNames.has(name) ? (name.startsWith('damaged ') ? 'damaged' : 'spelling') : null]]
           }),
@@ -2370,7 +2384,12 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       )
       const settledByClass = (key: string): SheetClass | null => {
         if (key.startsWith('characteristic:')) {
-          if (transportLines.has(key)) return vsNames.has('transport') ? 'transport' : null
+          if (transportLines.has(key)) {
+            // A Transport profile settles only where no VS build states another main capacity.
+            const capacity = capacityIn(valuesPart(key))
+            const differs = capacity !== undefined && builds.some((build) => ![undefined, capacity].includes(vsCapacityOf(build.unit)))
+            return vsNames.has('transport') && !differs ? 'transport' : null
+          }
           return vsValues.has(valuesPart(key)) ? 'model line' : null
         }
         return settledAbility.get(key) ?? null
