@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.326.10 (2026-12-14)
+
+### Patch Changes
+
+- bd8c642: [rosters] Pox Riders, the Deathwing Strikemaster, the Commander in Crisis Battlesuit and XV9 Hazard Battlesuits you add are now built from VS Data, like most units.
+
+## 0.326.9 (2026-12-14)
+
+### Patch Changes
+
+- 567ccca: [battles] An alert set on a unit only VS Data defines now counts on its card and fires in battle.
+
+## 0.326.8 (2026-12-14)
+
+### Patch Changes
+
+- c4c19ef: [rosters] A unit only VS Data defines now shows its faction keywords apart and its models' base size, as other datasheets do.
+
 ## 0.326.7 (2026-12-14)
 
 ### Patch Changes

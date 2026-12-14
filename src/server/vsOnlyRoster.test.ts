@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick, VsPick } from '../core/roster'
+import { reminderKey } from '../core/reminders'
 import { calculateRosterPrice } from '../shared/pricing'
+import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminderAbilities'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { rosterLoadoutDatasheets, savedPickRead } from '../shared/rosterReads'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
@@ -188,7 +190,8 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   })
   // The Veteran is VANGUARD only in a list of the Gladius Task Force, a keyword its record doesn't print. Its datasheet
   // prints an army rule of its faction, and Strategic Commander, which VS Data also gives it as a shared rule.
-  const veteranRecords = sole(veteran, 'Test Veteran', ['gun', 'fist'], [], {
+  const veteranRecords = sole(veteran, 'Test Veteran', ['gun', 'fist'], ['ADEPTUS ASTARTES'], {
+    factionKeywords: ['ADEPTUS ASTARTES'],
     conditionalKeywords: [{ keywords: ['VANGUARD'], when: { detachment: gladiusTaskForce.id } }],
     armyRules: ['shared.strategic-commander', 'space-marines.test-oath'],
   })
@@ -228,7 +231,11 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         [`${veteran}.fist`]: record('Test Fist'),
         [`${priest.unit}.pistol`]: record('Test Pistol'),
       },
-      'unit-profile': squadLines(4)['unit-profile'],
+      'unit-profile': {
+        ...squadLines(4)['unit-profile'],
+        // The Veteran stands on a 40mm base.
+        [`${veteran}.line`]: record('Test Veteran', { unit: veteran, ...stats, baseSize: { diameter: 40 } }),
+      },
       // The Veteran rides with a Firing Deck of its own, which VS Data types on its transport profile.
       'transport-profile': { [veteran]: record('Test Veteran', { unit: veteran, firingDeck: 2 }) },
       'weapon-profile': {
@@ -396,6 +403,16 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ])
   })
 
+  it('prints its faction keywords apart, its stat line with its models’ base, and its VS Data unit, as a datasheet does', () => {
+    const { selected } = loadout([picked(`vs:${veteran}`)], 0)
+    expect([
+      selected?.keywords.filter((keyword) => keyword.includes('ASTARTES')),
+      selected?.profiles.flatMap((profile) => profile.values.flatMap((value) => (value.name === 'Base' ? [value.value] : []))),
+      selected?.baseSize,
+      selected?.vsUnitId,
+    ]).toEqual([['Faction: ADEPTUS ASTARTES'], ['40mm'], '40mm', veteran])
+  })
+
   it('reads an ally by its own book, which its entry is mapped in, and with the Detachment its list buys from the list’s', () => {
     const ally = picked(priest.entryId, sororitas.catalogueId)
     const sheets = loadout([swapped, ally], 1)
@@ -451,6 +468,18 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ])
     const ally = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1, shared)
     expect([abilities(ally.selected), abilities(ally.available)]).toEqual([[], []])
+  })
+
+  it('names, for alerts, the abilities its loadout shows, by the keys their alert buttons save, and fields one', () => {
+    // Its alerts were keyed by a catalogue tree it has none of, so none counted on its card or fired in battle.
+    const roster = { ...list, picks: [picked(`vs:${veteran}`)] }
+    const shown = (loadout(roster.picks, 0).selected?.abilities ?? []).map((ability) => reminderKey(ability))
+    const army = shown.find((key) => key.startsWith('faction:'))
+    expect([army, datasheetReminderAbilities(read, null, roster)]).toEqual([expect.any(String), [[0, [...new Set(shown)]]]])
+    const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+    const units = [{ key: 0, name: 'Test Veteran', choices: [] }]
+    const setting = { key: army!, ability: 'Test Oath', description: '', timings }
+    expect(fieldingReminders(read, null, roster, units, [setting]).map(({ key }) => key)).toEqual([`${army}:army`])
   })
 
   it('prints the Damaged VS Data types under the bracket a datasheet names it by, once, whatever its record spells', () => {
