@@ -8,6 +8,7 @@ import {
   listAttachmentErrors,
   type OwnSelections,
   type UpgradeClaim,
+  type VsAttachment,
   referenceAttachmentOf,
   vsDecidesHost,
 } from './attach'
@@ -1809,7 +1810,7 @@ it("takes VS Data's role over the catalogue's", () => {
 })
 
 describe('a joiner VS Data has a record for', () => {
-  const captainWith = (record: Record<string, unknown>) => {
+  const captainWith = (record: VsAttachment) => {
     const index = {
       ...indexOf({
         sharedSelectionEntries: [
@@ -1826,7 +1827,7 @@ describe('a joiner VS Data has a record for', () => {
     }
     return attachmentOf(index.definitions.get('captain')!, index)
   }
-  const captain = (vsData: Record<string, unknown>) =>
+  const captain = (vsData: Partial<VsAttachment>) =>
     captainWith({ kind: 'leader' as const, targets: ['Intercessor Squad'], named: ['Intercessor Squad'], ...vsData })?.targets
 
   it('takes only the hosts VS Data names, not one it defines without naming nor one it has no unit for, as a Tactical Squad', () => {
