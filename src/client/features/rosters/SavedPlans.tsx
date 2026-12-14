@@ -15,7 +15,7 @@ import { formatAgo } from '../../dates'
 import { errorMessage } from '../../queryClient'
 import { planFit } from '../reference/missions/deploymentPlans'
 import type { PlannerUnit } from '../reference/missions/useRosterBases'
-import { useSavedPlans } from './useDeploymentPlans'
+import { type usePlannedUnits, useSavedPlans } from './useDeploymentPlans'
 
 /**
  * The planner's saved plans for the roster on this planned layout: Save keeps the board under the plan's name, opening a
@@ -29,6 +29,7 @@ export function SavedPlans({
   sideName,
   placed,
   units,
+  rosterUnits,
   initial,
   onOpen,
   onNew,
@@ -40,6 +41,8 @@ export function SavedPlans({
   placed: DeploymentPlacements['units']
   /** The roster's units, undefined until its price is in. */
   units: readonly PlannerUnit[] | undefined
+  /** The fingerprint of the roster's units the planner read on opening, which every save sends back. */
+  rosterUnits: ReturnType<typeof usePlannedUnits>
   /** The plan the board opened with, if any. */
   initial: DeploymentPlan | null
   onOpen: (plan: DeploymentPlan) => void
@@ -76,9 +79,19 @@ export function SavedPlans({
       setOpening(null)
     }
   }
+  const fingerprint = rosterUnits.data
   const save = () =>
+    fingerprint &&
     plans.save.mutate(
-      { id: planId, rosterId, layoutId, side, name: name.trim() || `Plan ${saved.length + 1}`, placements: { units: placed } },
+      {
+        id: planId,
+        rosterId,
+        rosterUnits: fingerprint,
+        layoutId,
+        side,
+        name: name.trim() || `Plan ${saved.length + 1}`,
+        placements: { units: placed },
+      },
       { onSuccess: (_result, plan) => setName(plan.name) },
     )
 
@@ -99,17 +112,21 @@ export function SavedPlans({
           onChange={(event) => setName(event.target.value)}
           className="min-w-0 flex-1"
         />
-        <Button size="sm" onClick={save} disabled={!placed.length || stale || plans.save.isPending}>
+        <Button size="sm" onClick={save} disabled={!placed.length || stale || !fingerprint || plans.save.isPending}>
           {plans.save.isPending ? 'Saving…' : 'Save'}
         </Button>
         <Button variant="ghost" size="sm" onClick={startNew}>
           New
         </Button>
       </div>
-      {plans.list.isError && !plans.list.data ? (
+      {(plans.list.isError && !plans.list.data) || rosterUnits.isError ? (
         <p className="text-sm text-dim">
           Your saved plans couldn’t be loaded.{' '}
-          <button type="button" className="text-info underline" onClick={() => void plans.list.refetch()}>
+          <button
+            type="button"
+            className="text-info underline"
+            onClick={() => void Promise.all([plans.list.isError && plans.list.refetch(), rosterUnits.isError && rosterUnits.refetch()])}
+          >
             Try again
           </button>
         </p>

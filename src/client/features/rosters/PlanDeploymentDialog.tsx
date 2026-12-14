@@ -16,9 +16,10 @@ import { MeasureMenu, MeasureToggles, TerrainKey, useMeasurements } from '../ref
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
 import { SavedPlans } from './SavedPlans'
-import { type DeploymentPlans, type PlannedLayout, plannedLayoutKey, useNewestPlan } from './useDeploymentPlans'
+import { type DeploymentPlans, type PlannedLayout, plannedLayoutKey, useNewestPlan, usePlannedUnits } from './useDeploymentPlans'
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
+type PlannedUnits = ReturnType<typeof usePlannedUnits>
 
 /** The matchup rows of the force disposition reference, as buttons. */
 const MATCHUP_ROW =
@@ -35,6 +36,7 @@ export function PlanDeploymentDialog({
   disposition,
   dispositions,
   plans,
+  synced,
   onClose,
 }: {
   roster: PlannedRoster
@@ -44,18 +46,23 @@ export function PlanDeploymentDialog({
   /** The dispositions its detachments allow, where they leave a choice. */
   dispositions: readonly string[] | undefined
   plans: DeploymentPlans
+  /** Whether the editor's roster is saved as it shows it, so its stored units are the ones placed. */
+  synced: boolean
   onClose: () => void
 }) {
   const settled = disposition ?? (dispositions?.length === 1 ? dispositions[0] : undefined)
   const [chosen, setStep] = useState<Step | null>(null)
   const { data } = useQuery(gameReferencesQuery())
+  const rosterUnits = usePlannedUnits(plans.rosterId, synced)
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
   const last = plans.ready && data ? plans.last() : null
   const reopens =
     last &&
     data?.packs.some((each) => each.id === last.packId) &&
     [last.you, last.opponent].every((id) => data.dispositions.some((each) => each.id === id)) &&
-    (!dispositions?.length || dispositions.includes(last.you))
+    (!dispositions?.length || dispositions.includes(last.you)) &&
+    // The last layout was planned as a disposition; once the roster settles on another, the pairings start from that.
+    (!settled || last.you === settled)
   const step: Step = chosen ?? (reopens ? last : { you: settled })
   const terrain = useQuery({
     ...terrainReferencesQuery(terrainMatchupIds(step.you && step.opponent ? [step.you, step.opponent] : [])),
@@ -189,6 +196,7 @@ export function PlanDeploymentDialog({
         roster={roster}
         priceFailed={priceFailed}
         plans={plans}
+        rosterUnits={rosterUnits}
       />
     )
   }
@@ -254,6 +262,7 @@ type PlanBoardProps = {
   roster: PlannedRoster
   priceFailed: boolean
   plans: DeploymentPlans
+  rosterUnits: PlannedUnits
 }
 
 function PlannedBoard({
@@ -264,6 +273,7 @@ function PlannedBoard({
   roster,
   priceFailed,
   plans,
+  rosterUnits,
   initial,
   saved,
 }: PlanBoardProps & { initial: DeploymentPlan | undefined; saved: SavedPlan | null }) {
@@ -315,6 +325,7 @@ function PlannedBoard({
             sideName={(player) => zones.find((each) => each.player === player)?.name ?? player}
             placed={plan.units}
             units={units}
+            rosterUnits={rosterUnits}
             initial={saved}
             onOpen={(opened) => setPlan({ side: opened.side, units: opened.placements.units })}
             onNew={() => setPlan((current) => ({ side: current.side, units: [] }))}

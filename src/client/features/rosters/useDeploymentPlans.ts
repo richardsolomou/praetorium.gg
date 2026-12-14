@@ -1,10 +1,17 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import type { DeploymentPlanSave, DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
-import { deleteDeploymentPlan, deploymentPlan, deploymentPlans, lastPlannedLayout, saveDeploymentPlan } from '../../functions'
+import {
+  deleteDeploymentPlan,
+  deploymentPlan,
+  deploymentPlans,
+  deploymentPlanUnits,
+  lastPlannedLayout,
+  saveDeploymentPlan,
+} from '../../functions'
 import { AFTER_WRITE } from '../../productSignals'
-import { deploymentPlanKey, deploymentPlansKey, lastPlannedLayoutKey } from '../../queries'
+import { deploymentPlanKey, deploymentPlansKey, deploymentPlanUnitsKey, lastPlannedLayoutKey } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import type { DeploymentPlan } from '../reference/missions/DeploymentPlanner'
 
@@ -47,29 +54,65 @@ export type DeploymentPlans = {
 const lastPlannedLayoutQuery = (rosterId: string) =>
   queryOptions({ queryKey: lastPlannedLayoutKey(rosterId), queryFn: () => lastPlannedLayout({ data: { rosterId } }) })
 
-export function useDeploymentPlans(rosterId: string | undefined, planning: boolean): DeploymentPlans {
-  const [boards] = useState(() => {
-    const byLayout = new Map<string, DeploymentPlan>()
-    let last: PlannedLayout | null = null
-    return {
-      last: () => last,
-      plan: (layout: PlannedLayout) => byLayout.get(plannedLayoutKey(layout)),
-      keep: (layout: PlannedLayout, plan: DeploymentPlan) => {
-        last = layout
-        byLayout.set(plannedLayoutKey(layout), plan)
+type KeptPlan = { side: string; units: { id: string; models: DeploymentPlan['units'][number]['models'] }[] }
+
+/**
+ * `pickIds` names each pick, at its position, for as long as it stays in the list. A plan places picks by position,
+ * and positions shift when a pick before them goes, so boards are kept against the ids and read back at the picks'
+ * current positions: a removed pick's placement goes with it rather than passing to the pick that takes its place.
+ */
+export function useDeploymentPlans(rosterId: string | undefined, planning: boolean, pickIds: readonly string[]): DeploymentPlans {
+  const kept = useRef({ byLayout: new Map<string, KeptPlan>(), last: null as PlannedLayout | null })
+  const boards = useMemo(
+    () => ({
+      last: () => kept.current.last,
+      plan: (layout: PlannedLayout) => {
+        const plan = kept.current.byLayout.get(plannedLayoutKey(layout))
+        if (!plan) return undefined
+        const units = plan.units.flatMap(({ id, models }) => {
+          const pick = pickIds.indexOf(id)
+          return pick < 0 ? [] : [{ pick, models }]
+        })
+        return { side: plan.side, units }
       },
-    }
-  })
+      keep: (layout: PlannedLayout, plan: DeploymentPlan) => {
+        kept.current.last = layout
+        const units = plan.units.flatMap(({ pick, models }) => {
+          const id = pickIds[pick]
+          return id === undefined ? [] : [{ id, models }]
+        })
+        kept.current.byLayout.set(plannedLayoutKey(layout), { side: plan.side, units })
+      },
+    }),
+    [pickIds],
+  )
   // Read when the planner opens, so an editor that never plans asks nothing.
   const saved = useQuery({ ...lastPlannedLayoutQuery(rosterId ?? ''), enabled: Boolean(rosterId) && planning, retry: false })
-  return {
-    rosterId,
-    // A failed read reopens on the first step, like a roster never planned.
-    ready: !rosterId || saved.isFetched,
-    last: () => boards.last() ?? plannedLayoutOf(saved.data),
-    plan: boards.plan,
-    keep: boards.keep,
-  }
+  // A failed read reopens on the first step, like a roster never planned.
+  const ready = !rosterId || saved.isFetched
+  const savedLayout = saved.data
+  return useMemo(
+    () => ({ rosterId, ready, last: () => boards.last() ?? plannedLayoutOf(savedLayout), plan: boards.plan, keep: boards.keep }),
+    [boards, rosterId, ready, savedLayout],
+  )
+}
+
+/**
+ * The fingerprint of the roster's units, read once the planner opens on a roster saved as the editor shows it, and held
+ * while it stays open. Every save sends it back, so a save on units that changed elsewhere since is refused rather than
+ * stored against units its placements weren't made on. Never refetched while open; read afresh on the next opening.
+ */
+export function usePlannedUnits(rosterId: string | undefined, synced: boolean) {
+  return useQuery({
+    queryKey: deploymentPlanUnitsKey(rosterId ?? ''),
+    queryFn: () => deploymentPlanUnits({ data: { rosterId: rosterId ?? '' } }),
+    enabled: Boolean(rosterId) && synced,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  })
 }
 
 const savedPlansQuery = (rosterId: string, layoutId: string) =>
