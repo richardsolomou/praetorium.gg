@@ -68,6 +68,15 @@ describe('deploymentSight', () => {
     expect(sees([[halves[0]!], [halves[1]!]], { x: 2, y: 5 }, { x: 11, y: 5 })).toBe(false)
   })
 
+  it('stops where overlapping footprints of one area cross', () => {
+    const overlapping = [[square(8, 3, 12, 7), square(10, 1, 14, 5)]]
+    expect(sees(overlapping, { x: 2, y: 4 }, { x: 12.2, y: 5.02 })).toBe(false)
+  })
+
+  it('blocks with a footprint whose outline repeats its first point', () => {
+    expect(sees([[[...ruin, ruin[0]!]]], { x: 2, y: 5 }, { x: 15, y: 5 })).toBe(false)
+  })
+
   it('sees from any part of the base, past a ruin that hides the ground from its centre', () => {
     const corner = [[square(8, 0, 12, 5)]]
     const target = { x: 15, y: 5.5 }
