@@ -230,6 +230,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
   await expect(menu.getByRole('menuitem')).toHaveText([
     'Track a battle',
     'Test targets',
+    'Plan deployment',
     'Grade this roster',
     'Edit roster setup',
     'Lock roster',
@@ -243,6 +244,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
   ])
   await expect(menu.getByRole('menuitem', { name: 'Track a battle', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Test targets', exact: true })).toHaveAttribute('aria-disabled', 'true')
+  await expect(menu.getByRole('menuitem', { name: 'Plan deployment', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Grade this roster', exact: true })).toHaveAttribute('aria-disabled', 'true')
   // Grouped under headings; a list with no attached unit has nothing to display differently.
   await expect(menu.getByRole('group')).toHaveText([/^Play/, /^Edit/, /^Share/, /^Copy/])
