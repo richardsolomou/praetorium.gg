@@ -163,9 +163,10 @@ export function DatasheetPanel({
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
       <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} vsUnitId={sheet.vsUnitId} abilities={sheet.abilities} />
       {sheet.referenceRoute ? (
-        <div className="phone-bleed border-t border-edge bleed-px-0 pt-3">
-          <UnitKeywords className="min-w-0" sheet={sheet} />
-        </div>
+        <section className="phone-bleed border-t border-edge bleed-px-0 pt-3">
+          <h2 className="rubric">Keywords</h2>
+          <UnitKeywords className="mt-2 min-w-0" sheet={sheet} />
+        </section>
       ) : null}
       <RelationshipSummary sheet={sheet} hiddenSources={hiddenAttachmentSources} onSelect={onRelationshipSelect} />
     </div>
