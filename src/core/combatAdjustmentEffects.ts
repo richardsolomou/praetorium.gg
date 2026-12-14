@@ -75,7 +75,7 @@ function adjustmentLeaves(adjustments: CombatAdjustments): Leaf[] {
               value,
               phases: COMBAT_PHASES,
               field,
-              without: { ...adjustments, target: without(adjustments.target!, field) },
+              without: { ...adjustments, target: without(adjustments.target, field) },
             },
           ],
     ),
