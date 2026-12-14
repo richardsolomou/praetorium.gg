@@ -62,9 +62,10 @@ export function PlanDeploymentDialog({
   const rosterUnits = usePlannedUnits(plans.rosterId, synced)
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
   const last = plans.ready && data ? plans.last() : null
-  const lastPack = last ? data?.packs.find((each) => each.id === last.packId) : undefined
+  const lastPack = last && data ? data.packs.find((each) => each.id === last.packId) : undefined
   const reopens =
     last &&
+    data &&
     lastPack &&
     // A reference update can drop the pairing from its pack while both dispositions stay.
     matchupMission(lastPack, last.you, last.opponent) &&
