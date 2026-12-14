@@ -32,9 +32,11 @@ test("Pantheon of Woe adds a C'tan shard's required enhancement", async ({ page 
   await expect(unit.getByRole('button', { name: 'Feel No Pain 5+', exact: true })).toBeVisible()
   await expect(unit.getByRole('button', { name: 'Deadly Demise D6', exact: true })).toBeVisible()
   await shot(unit, 'pantheon-datasheet-abilities.png')
-  const matrix = unit.getByRole('heading', { name: 'Singularity Matrix' }).locator('xpath=ancestor::article')
-  // VS Data names the ability the Enhancement gives Lord of Deceit, where the catalogue printed Lord of Deceit (Aura).
-  await expect(matrix).toContainText('Lord of Deceit')
+  // The shard reads VS Data's sheet, which prints the ability the Enhancement gives on the Enhancement's own card rather
+  // than again among the unit's abilities.
+  const matrix = unit.getByRole('group', { name: "C'tan Shard of the Deceiver Enhancement" }).getByRole('article')
+  await expect(matrix).toContainText('Singularity Matrix')
+  await expect(matrix).toContainText('Lord of Deceit (Aura)')
   await shot(matrix, 'pantheon-singularity-matrix.png')
 
   await page.getByLabel('Add a unit').fill('Imotekh the Stormlord')
