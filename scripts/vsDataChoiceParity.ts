@@ -88,6 +88,12 @@ import {
   optionalModelGroups,
   profileFamiliesAgree,
   sheetDelta,
+  classDelta,
+  classedAbilityName,
+  foldedBase,
+  savesNamed,
+  TRANSPORT,
+  type SheetClass,
   sizesWithOptionalModels,
   vsAlternateFieldings,
   vsChoiceWitness,
@@ -598,8 +604,8 @@ const RULED: {
     check: 'datasheet',
     units: new Set(['orks.big-mek-in-mega-armour']),
     detail: /^characteristics or abilities differ with Kustom Force Field$/,
-    delta: /^Big Mek in Mega Armour InSv: BSData 4\+\*, VS Data none$/,
-    why: 'the Kustom Force Field’s 4+ invulnerable save is against ranged attacks only, which VS Data keeps in its typed effect; BSData prints it as the general invulnerable save',
+    delta: /^invulnerable save: BSData 4\+\*, VS Data none$/,
+    why: 'the Kustom Force Field’s 4+ invulnerable save is against ranged attacks only, which VS Data keeps in its typed effect; BSData prints it on the line, marked 4+*',
   },
   {
     check: 'datasheet',
@@ -1147,10 +1153,10 @@ const RULED: {
     check: 'datasheet',
     ...reviewed({
       'thousand-sons.brayherd-shaman': [
-        'characteristics or abilities differ with Brayherd Shaman:6"/4/5+/4/7+/1/4+/32mm (VS builds show 6"/4/5+/4/7+/1/5+/32mm or 10"/4/5+/4/7+/1/5+/32mm) and arcaneshieldpsychic, which no VS build reaches',
+        'characteristics or abilities differ with Brayherd Shaman:6"/4/5+/4/7+/1/4+/32mm (VS builds show 6"/4/5+/4/7+/1/5+/32mm or 10"/4/5+/4/7+/1/5+/32mm), which no VS build reaches',
       ],
       'thousand-sons.magister': [
-        'characteristics or abilities differ with Magister:6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/5+/40mm or 10"/4/3+/4/6+/1/5+/40mm or 5"/5/2+/5/6+/1/4+/40mm) and arcaneshieldpsychic, which no VS build reaches',
+        'characteristics or abilities differ with Magister:6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/5+/40mm or 10"/4/3+/4/6+/1/5+/40mm or 5"/5/2+/5/6+/1/4+/40mm), which no VS build reaches',
       ],
     }),
     why: 'BSData shows the Crucible Arcane Shield, and the 4+ invulnerable save it gives, on the bearer with no condition, where its printed text gives it to the unit the bearer leads; VS Data keeps the bearer’s own invulnerable save',
@@ -1323,6 +1329,8 @@ const settled: SettledDifference[] = []
 /** What kept each simulator override (`SIMULATED_AS`) the comparison reached from fielding its VS build, by VS Data unit ID. */
 const overrideFaults = new Map<string, string[]>()
 /** Each check's differences, by VS Data unit ID; one a ruling settles is filed apart. */
+/** The datasheets each ruled class of sheet difference settled (`classDelta`), by VS Data unit ID. */
+const classed = new Map<SheetClass, Set<string>>()
 const differ = (check: string, unit: string, detail: string, delta?: readonly string[]) => {
   const name = definitions.get('unit', unit)?.name ?? unit
   const rulings = RULED.flatMap((row, at) =>
@@ -1913,7 +1921,11 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     ) => {
       const { lines, unplaced } = linesOf(sheet, bearing, printed)
       return [
-        ...lines.map((line) => `${line.name}:${line.values.map((value) => value.value).join('/')}`),
+        // A base as BSData prints it, its shape left off (`foldedBase`), as the ruled `base` class reads it.
+        ...lines.map(
+          (line) =>
+            `${line.name}:${line.values.map((value) => (value.name.toUpperCase() === 'BASE' ? foldedBase(value.value) : value.value)).join('/')}`,
+        ),
         ...unshown(unplaced, shown).map((save) => `${save.model} (${save.source}, on no line):${save.value}`),
       ]
     }
@@ -2034,6 +2046,18 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       const kept = lines.filter((line) => !bearer.has(line))
       return JSON.stringify(kept) === JSON.stringify(catalogueLines) && abilitiesAgree(abilities, catalogueAbilities, own)
     }
+    // A sheet as the ruled classes read it (`classDelta`): its non-weapon lines and the abilities `abilityNames` keeps, with
+    // their kinds, leaving out those a VS build's selected wargear brings by its own records where the catalogue prints none.
+    const classedOf = (sheet: Sheet, own: ReadonlySet<string> = new Set(), bearing?: Bearing, shown: readonly string[] = []) => {
+      const built = linesOf(sheet, bearing)
+      return {
+        lines: built.lines,
+        abilities: sheet.abilities.filter(
+          (ability) => !weaponRule(ability.name) && !heldOnlyWhileChosen(ability) && !own.has(ability.name),
+        ),
+        unplaced: unshown(built.unplaced, shown),
+      }
+    }
     // What differs where a VS build's sheet disagrees with a catalogue pick's, item by item (`sheetDelta`), for a ruling
     // to settle only the difference it names.
     const deltas: string[] = []
@@ -2098,8 +2122,19 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         return true
       }
       if (familiesAgree(unit, catalogueSheet)) return true
-      deltas.push(...deltaOf(unit, catalogueSheet))
-      return false
+      // What still differs once the ruled classes are settled (`classDelta`); a sheet with nothing left agrees.
+      const vsSheet = playerSheet(vsPickOf(unit))
+      if (!vsSheet || !catalogueSheet) {
+        deltas.push(...deltaOf(unit, catalogueSheet))
+        return false
+      }
+      const { left, classes } = classDelta(classedOf(vsSheet, own, bearingFor(unit), shown), classedOf(catalogueSheet))
+      if (left.length) {
+        deltas.push(...left)
+        return false
+      }
+      for (const ruled of classes) classed.set(ruled, (classed.get(ruled) ?? new Set()).add(unitId))
+      return true
     }
     const choiceAt = new Map(plain.choices.map((choice) => [choice.key, choice]))
     // As many of the option as a VS build takes, up to the choice's room, as 5 Lychguard's shields taken together.
@@ -2295,8 +2330,56 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         vsBuilds.map(({ lines }) => lines),
         definitions.modelsOf(unitId).map((model) => model.name),
       )
+      // A line or ability the ruled classes settle (a Transport profile by its whole key, as its capacity text holds colons) (`classDelta`): a line whose characteristics a VS build's line has
+      // under another name, a Transport profile where a VS build has the Transport ability, an army rule, an invulnerable
+      // save a VS build's lines or abilities state, and an ability a VS build names in another spelling or Damaged form.
+      const catalogueSheets = catalogueBuilds.flatMap((pick) => playerSheet(pick) ?? [])
+      const vsSheets = builds.flatMap((unit) => playerSheet(vsPickOf(unit)) ?? [])
+      const valuesPart = (key: string) => key.slice(key.lastIndexOf(':') + 1)
+      const vsValues = new Set([...reachedByVs].flatMap((key) => (key.startsWith('characteristic:') ? [valuesPart(key)] : [])))
+      const vsNames = new Set(vsSheets.flatMap((sheet) => sheet.abilities.map((ability) => classedAbilityName(ability.name))))
+      const vsSaves = new Set(
+        vsSheets.flatMap((sheet) => [
+          ...sheet.profiles.flatMap((profile) => profile.values.flatMap((value) => (value.name === 'InSv' ? savesNamed(value.value) : []))),
+          ...sheet.abilities.flatMap((ability) => (/invulnerable save/i.test(ability.name) ? savesNamed(ability.name) : [])),
+        ]),
+      )
+      const transportLines = new Set(
+        catalogueSheets.flatMap((sheet) =>
+          linesOf(sheet).lines.flatMap((line) =>
+            line.unit || !line.values.some((value) => TRANSPORT.test(value.name))
+              ? []
+              : [`characteristic:${line.name}:${line.values.map((value) => value.value).join('/')}`],
+          ),
+        ),
+      )
+      const settledAbility = new Map(
+        catalogueSheets.flatMap((sheet) =>
+          sheet.abilities.flatMap((ability): [string, SheetClass | null][] => {
+            const record = recordOf(ability)
+            const key = record ? `ability:${record}` : `named:${same(ability.name)}`
+            if (ability.kind === 'faction') return [[key, 'army rule']]
+            if (/invulnerable save/i.test(ability.name))
+              return [[key, savesNamed(ability.name).every((save) => vsSaves.has(save)) ? 'invulnerable save' : null]]
+            const name = classedAbilityName(ability.name)
+            return [[key, vsNames.has(name) ? (name.startsWith('damaged ') ? 'damaged' : 'spelling') : null]]
+          }),
+        ),
+      )
+      const settledByClass = (key: string): SheetClass | null => {
+        if (key.startsWith('characteristic:')) {
+          if (transportLines.has(key)) return vsNames.has('transport') ? 'transport' : null
+          return vsValues.has(valuesPart(key)) ? 'model line' : null
+        }
+        return settledAbility.get(key) ?? null
+      }
       const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter((key) => {
         if (reachedByVs.has(key) || bearerLines.has(key) || wargearLines.has(key) || modelLines.has(key)) return false
+        const byClass = settledByClass(key)
+        if (byClass) {
+          classed.set(byClass, (classed.get(byClass) ?? new Set()).add(unitId))
+          return false
+        }
         const changes = putBackLines.get(key)
         if (changes) statChanges.push(...changes)
         return !changes
@@ -2450,6 +2533,9 @@ for (const [check, total] of [...checked].filter(([name]) => name !== 'models'))
 }
 const differing = new Set([...differences].flatMap(([check, byUnit]) => (accepted(check) ? [] : [...byUnit.keys()])))
 console.log(`${units - differing.size} of ${units} agree on every check, or differ only where VS Data follows the app`)
+// The datasheets whose sheets agree only once a ruled class of difference is settled (`SheetClass`), by class.
+for (const [ruled, datasheets] of [...classed].toSorted(([one], [two]) => one.localeCompare(two)))
+  console.log(`datasheet class ${ruled}: ${datasheets.size} datasheets`)
 console.log(`${checked.get('models') ?? 0} datasheets divide their size between freely counted models`)
 for (const [check, byUnit] of differences) {
   if (!checked.has(check)) console.log(`${check}: ${byUnit.size} datasheets`)
