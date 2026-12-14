@@ -20,6 +20,18 @@ export function useVsDataUnit(catalogueId: string, entryId: string, enabled = tr
   return unitIn(useVsDataUnits(catalogueId, enabled), entryId, vsUnitId)
 }
 
+/**
+ * `useVsDataUnit` for any pick of a list, from the one answer for its rules version: the unit an entry of a book, the
+ * list's own or an ally's, names.
+ */
+export function useVsDataUnitLookup(catalogueId: string, enabled = true) {
+  const units = useEditionUnits(catalogueEditionId(catalogueId), enabled)
+  return useMemo(() => {
+    const books = new Map<string, VsDataUnits>()
+    return (book: string, entryId: string) => unitIn(units && remember(books, book, () => unitsInBook(units, book)), entryId)
+  }, [units])
+}
+
 /** The VS Data units of the rules version `catalogueId` is of, as its book reads them (`unitsInBook`). */
 function useVsDataUnits(catalogueId: string, enabled: boolean): VsDataUnits | null | undefined {
   const units = useEditionUnits(catalogueEditionId(catalogueId), enabled)

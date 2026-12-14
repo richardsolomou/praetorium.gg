@@ -1,0 +1,109 @@
+import type { Point } from '../../../../contracts/terrain'
+import { baseFootprint, type BaseNeed } from '../../rosters/builder/baseNeeds'
+
+const MM = 1 / 25.4
+/** What a model whose base VS Data gives no size for, or whose count it leaves open, is drawn on. */
+const STAND_IN_MM = 32
+/** Room left between bases a placement puts down, in inches. */
+const GAP = 0.1
+const PER_ROW = 5
+/** How finely auto-placement searches the zone for a free spot, in inches. */
+const STEP = 0.5
+
+/** A model's base as the planner draws it: `key` as a plan stores it, sizes in inches, width along the board's width. */
+export type PlannedBase = { key: string; width: number; depth: number; standIn: boolean }
+
+const STAND_IN: PlannedBase = { key: 'stand-in', width: STAND_IN_MM * MM, depth: STAND_IN_MM * MM, standIn: true }
+
+function drawnBase(sizes: BaseNeed['sizes']): PlannedBase {
+  // A hull, a unique base or a choice of sizes has no one footprint to draw.
+  const footprint = sizes.length === 1 ? baseFootprint(sizes[0]!) : null
+  if (!footprint) return STAND_IN
+  const { width, depth } = footprint
+  return { key: width === depth ? `r${width}` : `o${width}x${depth}`, width: width * MM, depth: depth * MM, standIn: false }
+}
+
+/**
+ * Every model of a pick in order, on its base: each base row's models in row order. Where VS Data leaves a size or a
+ * row's count open, nothing is guessed: the pick's whole model count stands on stand-ins. Null where that count isn't
+ * known either, so the pick can't be placed.
+ */
+export function plannedBases(needs: readonly BaseNeed[] | null, models: number): PlannedBase[] | null {
+  const counted = needs?.every((need) => need.count !== null)
+  if (needs && counted) return needs.flatMap((need) => Array.from({ length: need.count! }, () => drawnBase(need.sizes)))
+  return Number.isInteger(models) && models > 0 ? Array.from({ length: models }, () => STAND_IN) : null
+}
+
+function insidePolygon(point: Point, polygon: readonly Point[]) {
+  let within = false
+  for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index++) {
+    const a = polygon[index]!
+    const b = polygon[previous]!
+    if (a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) within = !within
+  }
+  return within
+}
+
+function distanceToSegment(point: Point, a: Point, b: Point) {
+  const [dx, dy] = [b.x - a.x, b.y - a.y]
+  const along = dx || dy ? Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy))) : 0
+  return Math.hypot(point.x - (a.x + along * dx), point.y - (a.y + along * dy))
+}
+
+/**
+ * Whether a base centred on `at` lies wholly within the zone, its edge touching the zone's edge at most. An oval is
+ * squashed into a circle, zone and all, which keeps what lies inside what.
+ */
+export function whollyWithin(at: Point, base: PlannedBase, zone: readonly Point[]) {
+  const squash = base.width / base.depth
+  const centre = { x: at.x, y: at.y * squash }
+  const squashed = zone.map((point) => ({ x: point.x, y: point.y * squash }))
+  const radius = base.width / 2 - 1e-9
+  return (
+    insidePolygon(centre, squashed) &&
+    squashed.every((point, index) => distanceToSegment(centre, point, squashed[(index + 1) % squashed.length]!) >= radius)
+  )
+}
+
+/** A model already down, for a new unit to keep clear of. */
+export type PlacedBase = { at: Point; base: PlannedBase }
+
+const reach = (base: PlannedBase) => Math.max(base.width, base.depth) / 2
+
+/** Rows of up to five bases centred on `centre`, running along x, or along y where `upright`. */
+function formation(bases: readonly PlannedBase[], centre: Point, upright: boolean): Point[] {
+  const cell = Math.max(...bases.map((base) => Math.max(base.width, base.depth))) + GAP
+  const perRow = Math.min(PER_ROW, bases.length)
+  const rows = Math.ceil(bases.length / perRow)
+  return bases.map((_, index) => {
+    const along = ((index % perRow) - (perRow - 1) / 2) * cell
+    const across = (Math.floor(index / perRow) - (rows - 1) / 2) * cell
+    return upright ? { x: centre.x + across, y: centre.y + along } : { x: centre.x + along, y: centre.y + across }
+  })
+}
+
+/**
+ * Where a new unit's models go: the free spot nearest the zone's middle where every base lies wholly in the zone and
+ * clear of the bases already down, in rows along the zone's long side. Where no spot fits, the unit stands in the
+ * zone's middle for the player to move.
+ */
+export function autoPlace(bases: readonly PlannedBase[], zone: readonly Point[], placed: readonly PlacedBase[]): Point[] {
+  if (!bases.length) return []
+  const xs = zone.map((point) => point.x)
+  const ys = zone.map((point) => point.y)
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+  const upright = maxY - minY > maxX - minX
+  const middle = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 }
+  // Spots on a grid through the middle, so a zone only just deep enough for a base still has a row down its centre.
+  const candidates: Point[] = []
+  for (let x = middle.x - Math.floor((middle.x - minX) / STEP) * STEP; x <= maxX; x += STEP)
+    for (let y = middle.y - Math.floor((middle.y - minY) / STEP) * STEP; y <= maxY; y += STEP) candidates.push({ x, y })
+  candidates.sort((one, two) => Math.hypot(one.x - middle.x, one.y - middle.y) - Math.hypot(two.x - middle.x, two.y - middle.y))
+  const clear = (at: Point, base: PlannedBase) =>
+    placed.every((other) => Math.hypot(other.at.x - at.x, other.at.y - at.y) >= reach(other.base) + reach(base) + GAP)
+  for (const candidate of candidates) {
+    const spots = formation(bases, candidate, upright)
+    if (spots.every((at, index) => whollyWithin(at, bases[index]!, zone) && clear(at, bases[index]!))) return spots
+  }
+  return formation(bases, middle, upright)
+}

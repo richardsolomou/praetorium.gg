@@ -54,3 +54,13 @@ Distances are given to the nearest half inch. Corners are only measured from whe
 - **Other terrain** measures from the pieces already down, or the board edge when no piece is nearer. It works on a blank mat.
 - **Deployment lines** suits a mat with the deployment zones printed on it.
 - **Mat ruler** suits a mat with inch marks printed on it.
+
+## Try a deployment
+
+Under [Missions](/missions), open a pairing of two primaries and press one of its terrain layouts. Signed in, you can place one of your saved rosters on it before a game. Nothing you place is saved.
+
+Choose a roster under **Deploy**, and the side to deploy in. Changing either clears the board. The plus beside a unit puts it in the nearest free spot wholly inside your zone, and **Place all** places every unit. The bin beside a placed unit takes it off again, and **Clear** empties the board.
+
+Drag a model to move it. **Whole unit** moves its unit with it, and **One model** moves only that model. The selected unit says how many of its models aren't wholly in your zone. On a phone, pinch the board to zoom and drag with one finger to look around.
+
+Each model stands on the base its loadout needs. A base whose size isn't known, such as a vehicle's hull, is drawn as a 32mm stand-in with an amber dot, and its unit says so. A unit whose model count isn't known can't be placed.

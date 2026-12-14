@@ -192,6 +192,7 @@ function TerrainLayout({
           layout={layout}
           deployment={deployment}
           templates={templates}
+          planner
         />
       </Dialog>
     </div>
