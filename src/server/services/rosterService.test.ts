@@ -370,3 +370,60 @@ it('refuses to save a unit loadout on an archived rules version', async () => {
   const loadout = { id: 'loadout-1', name: 'Spear', catalogueId: 'retired~faction', pick: { entryId: 'captain' } }
   await expect(service.saveUnitLoadout('user-1', loadout)).rejects.toMatchObject({ status: 409 })
 })
+
+describe('deployment plans', () => {
+  const picks = JSON.stringify([{ entryId: 'intercessors' }, { entryId: 'captain' }])
+  const plan = {
+    id: '00000000-0000-4000-8000-000000000002',
+    rosterId: 'roster-1',
+    rosterVersion: 2,
+    layoutId: 'layout-1',
+    side: 'attacker',
+    name: 'Refused flank',
+    placements: { units: [{ pick: 1, models: [{ x: 10, y: 4, base: 'r40' }] }] },
+  }
+  const store = (visibility: 'private' | 'unlisted') => {
+    const saveDeploymentPlan = vi.fn().mockResolvedValue('saved')
+    const deploymentPlan = vi.fn().mockResolvedValue({ ...plan, savedAt: 5 })
+    const repository = {
+      roster: vi.fn().mockResolvedValue({ ...row, picks, visibility }),
+      usableRoster: vi.fn().mockResolvedValue(null),
+      saveDeploymentPlan,
+      deploymentPlan,
+    }
+    return { service: new RosterService(repository as unknown as RepositoryPort, () => 0), saveDeploymentPlan }
+  }
+  const status = (work: Promise<unknown>) =>
+    work.then(
+      () => null,
+      (caught: unknown) => (caught instanceof Response ? caught.status : caught),
+    )
+
+  it('saves a plan of a roster the player can open under the signed-in player', async () => {
+    const { service, saveDeploymentPlan } = store('unlisted')
+    await service.saveDeploymentPlan('user-2', plan)
+    expect(saveDeploymentPlan).toHaveBeenCalledWith('user-2', plan)
+  })
+
+  it('refuses a plan of a roster the player can’t open, and stores nothing', async () => {
+    const { service, saveDeploymentPlan } = store('private')
+    expect(await status(service.saveDeploymentPlan('user-2', plan))).toBe(404)
+    expect(saveDeploymentPlan).not.toHaveBeenCalled()
+  })
+
+  it('refuses a plan placed on an earlier version of the roster', async () => {
+    const { service, saveDeploymentPlan } = store('private')
+    expect(await status(service.saveDeploymentPlan('user-1', { ...plan, rosterVersion: 1 }))).toBe(409)
+    expect(saveDeploymentPlan).not.toHaveBeenCalled()
+  })
+
+  it('refuses a plan that places a unit the roster doesn’t hold', async () => {
+    const units = [{ pick: 2, models: [{ x: 10, y: 4, base: 'r32' }] }]
+    expect(await status(store('private').service.saveDeploymentPlan('user-1', { ...plan, placements: { units } }))).toBe(400)
+  })
+
+  it('opens a plan only while its player can still open its roster', async () => {
+    expect(await status(store('unlisted').service.deploymentPlan('user-2', plan.id))).toBeNull()
+    expect(await status(store('private').service.deploymentPlan('user-2', plan.id))).toBe(404)
+  })
+})

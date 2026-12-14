@@ -34,6 +34,7 @@ import { isGuestSeat } from '../../../core/newBattle'
 import { UNIT_LOADOUTS_MAX, unitLoadoutNameSchema, unitLoadoutSchema } from '../../../core/unitLoadouts'
 import { discoverListKey, discoverListSchema } from '../../../core/rosterTrending'
 import { SAVED_LISTS_MAX } from '../../../core/savedLists'
+import { DEPLOYMENT_PLANS_MAX, deploymentPlanSaveSchema } from '../../../contracts/deploymentPlans'
 import { SenderError, t, type Context, procedure, readProcedure } from '../runtime'
 import {
   addFavouriteDatasheetIn,
@@ -126,6 +127,61 @@ export const unsaveList = procedure({ userId: t.string(), listKey: t.string() },
   const removed = await ctx.db.savedLists.key.delete(JSON.stringify([userId, listKey]))
   if (removed) await touchProduct(ctx, userId, 'saved-lists')
   return removed
+})
+
+/** A player's plans for one roster on one layout, newest save first, without their placements. */
+export const deploymentPlansByRoster = readProcedure(
+  { userId: t.string(), rosterId: t.string(), layoutId: t.string() },
+  async (tx, { userId, rosterId, layoutId }) =>
+    (await tx.db.deploymentPlans.userId.filter(userId))
+      .filter((plan) => plan.rosterId === rosterId && plan.layoutId === layoutId)
+      .toSorted((left, right) => Number(right.savedAt - left.savedAt) || left.id.localeCompare(right.id))
+      .map(({ id, name, side, rosterVersion, savedAt }) => ({ id, name, side, rosterVersion, savedAt })),
+)
+
+/** One of the player's plans with its placements, as stored; null for a plan that isn't theirs. */
+export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
+  const plan = await tx.db.deploymentPlans.id.find(id)
+  if (plan?.userId !== userId) return null
+  const { rosterId, layoutId, name, side, rosterVersion, savedAt, placements } = plan
+  return { id, rosterId, layoutId, name, side, rosterVersion, savedAt, placements: JSON.parse(placements) as unknown }
+})
+
+/**
+ * Writes a new plan, or the player's own again on its roster and layout. `full` and `refused`, for another player's
+ * plan or one moved to another roster or layout, change nothing.
+ */
+export const saveDeploymentPlan = procedure({ userId: t.string(), payload: t.string() }, async (ctx, input) => {
+  if (!validId(input.userId)) throw new SenderError('Invalid deployment plan')
+  const plan = decodePayload(deploymentPlanSaveSchema, input.payload, 'Invalid deployment plan')
+  const current = await ctx.db.deploymentPlans.id.find(plan.id)
+  if (current && (current.userId !== input.userId || current.rosterId !== plan.rosterId || current.layoutId !== plan.layoutId))
+    return 'refused'
+  const now = nowMs(ctx)
+  const row = {
+    id: plan.id,
+    userId: input.userId,
+    rosterId: plan.rosterId,
+    rosterVersion: BigInt(plan.rosterVersion),
+    layoutId: plan.layoutId,
+    side: plan.side,
+    name: plan.name,
+    placements: JSON.stringify(plan.placements),
+    savedAt: now,
+  }
+  if (current) await ctx.db.deploymentPlans.id.update({ ...row, createdAt: current.createdAt })
+  else if ((await ctx.db.deploymentPlans.userId.filter(input.userId)).length >= DEPLOYMENT_PLANS_MAX) return 'full'
+  else await ctx.db.deploymentPlans.insert({ ...row, createdAt: now })
+  await touchProduct(ctx, input.userId, 'deployment-plans')
+  return 'saved'
+})
+
+/** Whether the player had this plan. */
+export const deleteDeploymentPlan = procedure({ id: t.string(), userId: t.string() }, async (ctx, { id, userId }) => {
+  if ((await ctx.db.deploymentPlans.id.find(id))?.userId !== userId) return false
+  await ctx.db.deploymentPlans.id.delete(id)
+  await touchProduct(ctx, userId, 'deployment-plans')
+  return true
 })
 
 export const recentMatchupsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {

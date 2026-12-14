@@ -9,6 +9,7 @@ import { abilityReminderSchema, type AbilityReminder } from '../../core/reminder
 import { battleChoicePicksSchema, type BattleChoicePicks } from '../../core/battleChoicePicks'
 import { unitLoadoutSchema, type UnitLoadout } from '../../core/unitLoadouts'
 import type { DiscoverList } from '../../core/rosterTrending'
+import { deploymentPlacementsSchema, type DeploymentPlanSave } from '../../contracts/deploymentPlans'
 import type { ProductBase } from './client'
 
 const calendarFeedDates = z.object({
@@ -27,6 +28,19 @@ const favouriteDetachmentRow = z.object({
   at: z.number().int(),
 })
 const savedListRow = z.object({ listKey: z.string(), list: z.string(), savedAt: z.number().int() })
+const deploymentPlanSummaryRow = z.object({
+  id: z.string(),
+  name: z.string(),
+  side: z.string(),
+  rosterVersion: z.number().int(),
+  savedAt: z.number().int(),
+})
+// A stored plan's placements read through the schema its save was checked by.
+const deploymentPlanRow = deploymentPlanSummaryRow.extend({
+  rosterId: z.string(),
+  layoutId: z.string(),
+  placements: deploymentPlacementsSchema,
+})
 const unitLoadoutRow = unitLoadoutSchema.extend({ id: z.string(), name: z.string(), catalogueId: z.string(), createdAt: z.number().int() })
 
 export function withPreferences<B extends ProductBase>(Base: B) {
@@ -80,6 +94,25 @@ export function withPreferences<B extends ProductBase>(Base: B) {
     /** Whether the list was saved before. */
     async unsaveList(userId: string, listKey: string) {
       return this.read('unsave_list', [userId, listKey], z.boolean())
+    }
+
+    /** The player's plans for a roster on a layout, newest save first. */
+    async deploymentPlansByRoster(userId: string, rosterId: string, layoutId: string) {
+      return this.read('deployment_plans_by_roster', [userId, rosterId, layoutId], z.array(deploymentPlanSummaryRow))
+    }
+
+    /** One of the player's plans; null for one that isn't theirs. */
+    async deploymentPlan(id: string, userId: string) {
+      return this.read('deployment_plan_of', [id, userId], deploymentPlanRow.nullable())
+    }
+
+    async saveDeploymentPlan(userId: string, plan: DeploymentPlanSave) {
+      return this.read('save_deployment_plan', [userId, JSON.stringify(plan)], z.enum(['saved', 'full', 'refused']))
+    }
+
+    /** Whether the player had this plan. */
+    async deleteDeploymentPlan(id: string, userId: string) {
+      return this.read('delete_deployment_plan', [id, userId], z.boolean())
     }
 
     async unitLoadoutsByUser(userId: string) {

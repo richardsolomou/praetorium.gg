@@ -1,16 +1,68 @@
 import { z } from 'zod'
 
+/** As many units as a roster holds (`ROSTER_PICKS_MAX`). */
+const UNITS_MAX = 100
+/** Far more models than any one pick fields, or a whole army. */
+const MODELS_PER_UNIT_MAX = 200
+const MODELS_MAX = 1_000
+/** Board inches with room past the largest board's edges, where a unit dragged off it can still stand in part. */
+const coordinate = z.number().min(-100).max(200)
+
 /**
  * Where a roster's models stand on a layout, in board inches. `pick` is the pick's stored position in the roster (the
  * price's `unit.key`), and `models` follow the pick's ordered base expansion (`plannedBases`), each with the base it was
  * drawn on (`r32`, `o60x35.5`, `stand-in`), so a plan reopened after the roster changes can tell it no longer fits.
+ * It validates a save and every stored plan read back.
  */
 export const deploymentPlacementsSchema = z.object({
-  units: z.array(
-    z.object({
-      pick: z.number().int().nonnegative(),
-      models: z.array(z.object({ x: z.number(), y: z.number(), base: z.string() })),
-    }),
-  ),
+  units: z
+    .array(
+      z.object({
+        pick: z
+          .number()
+          .int()
+          .nonnegative()
+          .max(UNITS_MAX - 1),
+        models: z
+          .array(z.object({ x: coordinate, y: coordinate, base: z.string().min(1).max(24) }))
+          .min(1)
+          .max(MODELS_PER_UNIT_MAX),
+      }),
+    )
+    .max(UNITS_MAX)
+    .refine((units) => new Set(units.map((unit) => unit.pick)).size === units.length, 'A unit is placed twice.')
+    .refine((units) => units.reduce((total, unit) => total + unit.models.length, 0) <= MODELS_MAX, 'Too many models are placed.'),
 })
 export type DeploymentPlacements = z.infer<typeof deploymentPlacementsSchema>
+
+export const DEPLOYMENT_PLAN_NAME_MAX = 60
+/** Plans one player keeps across all their rosters and layouts. */
+export const DEPLOYMENT_PLANS_MAX = 200
+
+export const deploymentPlanNameSchema = z.string().trim().min(1).max(DEPLOYMENT_PLAN_NAME_MAX)
+
+const key = z.string().min(1).max(128)
+
+/**
+ * A plan as the player saves it. `id` is made on the device, so a retried save writes the same plan; `rosterVersion` is
+ * the roster's `updatedAt` its placements were made on, and a save from any other version is refused. `side` is the
+ * deployment zone's player, which lives only here.
+ */
+export const deploymentPlanSaveSchema = z.object({
+  id: z.uuid(),
+  rosterId: key,
+  rosterVersion: z.number().int().nonnegative(),
+  layoutId: key,
+  side: z.string().min(1).max(32),
+  name: deploymentPlanNameSchema,
+  placements: deploymentPlacementsSchema,
+})
+export type DeploymentPlanSave = z.infer<typeof deploymentPlanSaveSchema>
+
+export const deploymentPlansQuerySchema = z.object({ rosterId: key, layoutId: key })
+export const deploymentPlanIdSchema = z.object({ id: z.uuid() })
+
+/** A saved plan in a roster and layout's list, newest save first. */
+export type DeploymentPlanSummary = { id: string; name: string; side: string; rosterVersion: number; savedAt: number }
+/** A saved plan opened to place its models again. */
+export type DeploymentPlan = DeploymentPlanSummary & { rosterId: string; layoutId: string; placements: DeploymentPlacements }
