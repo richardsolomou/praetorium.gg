@@ -4,7 +4,7 @@ import { printedKeyword } from '../../core/printedKeyword'
 import { ruleReferenceMatches } from '../../core/ruleReference'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
 import { useDatasheetAbilitySummary, useVsDataSummaryRead } from './UnitFromVsData'
-import { useAbilitySummary, useKeywordSummary, useProfileKeywords } from '../ruleSummaries'
+import { useAbilitySummary, useKeywordSummary, useProfileKeywords, useUnitKeywordRecord } from '../ruleSummaries'
 import { HoverTooltip } from './HoverTooltip'
 
 export type KeywordRule = { name: string; description: string }
@@ -245,6 +245,8 @@ export function UnitKeywords({
       return [keyword.toUpperCase(), { note: `Added by ${sources.join(', ')}`, grantedBy }]
     }),
   )
+  // A core keyword VS Data explains, as MOBILE, reads that record before the rule granting it, here and on a reference page.
+  const recordOf = useUnitKeywordRecord()
   const tags = (keywords: readonly string[]) =>
     keywords.map((keyword) => {
       const grant = granted.get(keyword.toUpperCase())
@@ -257,6 +259,7 @@ export function UnitKeywords({
           note={grant?.note}
           highlightNote={false}
           grantedBy={grant?.grantedBy}
+          summaryKey={recordOf(keyword)}
         />
       )
     })
