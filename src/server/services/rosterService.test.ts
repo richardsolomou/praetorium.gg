@@ -386,7 +386,8 @@ describe('deployment plans', () => {
     const saveDeploymentPlan = vi.fn().mockResolvedValue('saved')
     const deploymentPlan = vi.fn().mockResolvedValue({ ...plan, savedAt: 5 })
     const repository = {
-      roster: vi.fn().mockResolvedValue({ ...row, picks, visibility }),
+      // The owner's read parses `prep`, which the shared row fills with text that isn't JSON.
+      roster: vi.fn().mockResolvedValue({ ...row, picks, prep: null, visibility }),
       usableRoster: vi.fn().mockResolvedValue(null),
       saveDeploymentPlan,
       deploymentPlan,

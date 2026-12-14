@@ -148,12 +148,20 @@ export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string
 })
 
 /**
- * Writes a new plan, or the player's own again on its roster and layout. `full` and `refused`, for another player's
- * plan or one moved to another roster or layout, change nothing.
+ * Writes a new plan, or the player's own again on its roster and layout. `full`, `changed`, for a roster no longer at
+ * the plan's version, and `refused`, for another player's plan, one moved to another roster or layout, or a roster
+ * that's gone, change nothing.
  */
 export const saveDeploymentPlan = procedure({ userId: t.string(), payload: t.string() }, async (ctx, input) => {
   if (!validId(input.userId)) throw new SenderError('Invalid deployment plan')
   const plan = decodePayload(deploymentPlanSaveSchema, input.payload, 'Invalid deployment plan')
+  // The service checked access before this transaction; the account's and the roster's deletion each run in their own,
+  // so a save racing either conflicts and reads it here on retry, and leaves no plan behind.
+  const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, input.userId)).limit(1)
+  if (deleted) throw new SenderError('Invalid user ID')
+  const roster = await ctx.db.rosters.id.find(plan.rosterId)
+  if (!roster) return 'refused'
+  if (roster.updatedAt !== BigInt(plan.rosterVersion)) return 'changed'
   const current = await ctx.db.deploymentPlans.id.find(plan.id)
   if (current && (current.userId !== input.userId || current.rosterId !== plan.rosterId || current.layoutId !== plan.layoutId))
     return 'refused'

@@ -31,12 +31,12 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
       source: 'editable',
       now: Date.now(),
     })
-    return id
+    return { id, version: (await store.roster(id))!.updatedAt }
   }
-  const plan = (rosterId: string) => ({
+  const plan = ({ id: rosterId, version }: { id: string; version: number }) => ({
     id: randomUUID(),
     rosterId,
-    rosterVersion: 1,
+    rosterVersion: version,
     layoutId: 'layout-a',
     side: 'attacker',
     name: 'Hold the left',
@@ -87,12 +87,35 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
   it('deletes every player’s plans of a roster with the roster', async () => {
     const store = new ProductOperator(fresh.database)
     const [owner, reader] = [randomUUID(), randomUUID()]
-    const rosterId = await roster(store, owner)
-    const [own, read] = [plan(rosterId), plan(rosterId)]
+    const planned = await roster(store, owner)
+    const [own, read] = [plan(planned), plan(planned)]
     await store.saveDeploymentPlan(owner, own)
     await store.saveDeploymentPlan(reader, read)
-    await store.deleteRoster(rosterId, owner)
+    await store.deleteRoster(planned.id, owner)
     expect(await store.deploymentPlan(own.id, owner)).toBeNull()
     expect(await store.deploymentPlan(read.id, reader)).toBeNull()
+  })
+
+  // The service checks access and version before the store's transaction: a deletion or an edit landing in between
+  // must still leave no plan.
+  it('stores no plan for a roster deleted or edited after the save was checked', async () => {
+    const store = new ProductOperator(fresh.database)
+    const [owner, reader] = [randomUUID(), randomUUID()]
+    const edited = await roster(store, owner)
+    await store.setRosterLocked(edited.id, owner, true, Date.now())
+    expect(await store.saveDeploymentPlan(reader, plan(edited))).toBe('changed')
+    const deleted = await roster(store, owner)
+    await store.deleteRoster(deleted.id, owner)
+    expect(await store.saveDeploymentPlan(reader, plan(deleted))).toBe('refused')
+    expect(await store.deploymentPlansByRoster(reader, deleted.id, 'layout-a')).toEqual([])
+  })
+
+  it('stores no plan for an account whose deletion has begun', async () => {
+    const store = new ProductOperator(fresh.database)
+    const [owner, leaving] = [randomUUID(), randomUUID()]
+    const planned = await roster(store, owner)
+    await store.deleteUserData(leaving)
+    await expect(store.saveDeploymentPlan(leaving, plan(planned))).rejects.toThrow(/Invalid user ID$/)
+    expect(await store.deploymentPlansByRoster(leaving, planned.id, 'layout-a')).toEqual([])
   })
 })

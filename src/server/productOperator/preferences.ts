@@ -107,7 +107,7 @@ export function withPreferences<B extends ProductBase>(Base: B) {
     }
 
     async saveDeploymentPlan(userId: string, plan: DeploymentPlanSave) {
-      return this.read('save_deployment_plan', [userId, JSON.stringify(plan)], z.enum(['saved', 'full', 'refused']))
+      return this.read('save_deployment_plan', [userId, JSON.stringify(plan)], z.enum(['saved', 'full', 'changed', 'refused']))
     }
 
     /** Whether the player had this plan. */
