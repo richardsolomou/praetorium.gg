@@ -762,8 +762,7 @@ it('keeps a Leadership, a core ability and a save that differ, but not a Leader 
   ])
 })
 
-it('reads a psychic power BSData prints as a profile as VS Data’s ability, and a line VS Data lacks as a difference', () => {
-  // A model's line only one sheet prints settles where the other sheet prints a line of its characteristics.
+it('reads a psychic power BSData prints as a profile as VS Data’s ability, and a model line one sheet lacks as its form', () => {
   const power = { name: 'Wreathed in Shadows (Aura, Psychic)', unit: false, values: [{ name: 'Range', value: '6"' }] }
   const herald = { ...sisters('LD', '120x92mm')[0]!, name: 'Daemonic Herald' }
   expect(
@@ -772,13 +771,52 @@ it('reads a psychic power BSData prints as a profile as VS Data’s ability, and
       { lines: [...sisters('LD', '120x92mm'), herald, power], abilities: [] },
     ),
   ).toEqual({ left: [], classes: new Set(['ability line', 'model line']) })
-  expect(classDelta({ lines: [], abilities: [] }, { lines: sisters('LD', '120x92mm'), abilities: [] }).left).toEqual([
-    'only BSData has line Battle Sister',
-  ])
+  // A Unit line only one sheet prints stands, whatever it prints (ruling 1); a profile that is no Unit's and names no
+  // ability of VS Data's is still a difference.
   const tough = { ...herald, values: herald.values.map((value) => (value.name === 'T' ? { ...value, value: '4' } : value)) }
+  const orders = { name: 'Orders', unit: false, values: [{ name: 'Description', value: 'Issue one Order.' }] }
   expect(
-    classDelta({ lines: sisters('LD', '120x92mm'), abilities: [] }, { lines: [...sisters('LD', '120x92mm'), tough], abilities: [] }).left,
-  ).toEqual(['only BSData has line Daemonic Herald'])
+    classDelta(
+      { lines: sisters('LD', '120x92mm'), abilities: [] },
+      { lines: [...sisters('LD', '120x92mm'), tough, orders], abilities: [] },
+    ),
+  ).toEqual({ left: ['only BSData has line Orders'], classes: new Set(['model line']) })
+})
+
+it('settles the abilities VS Data holds in its own form, and keeps one the two sheets print with other values', () => {
+  const vs = {
+    lines: sisters('LD', '120x92mm'),
+    abilities: [
+      { name: 'Support', kind: 'core' },
+      { name: 'Shield of Faith' },
+      { name: 'Damaged: 1-7 Wounds Remaining' },
+      { name: 'Scouts 6"', kind: 'core' },
+    ],
+    granted: ['Feel No Pain 5+'],
+    offered: ['Storm Shield'],
+    armyRules: ['Cabal of Sorcerers'],
+  }
+  const catalogue = {
+    lines: sisters('LD', '120x92mm'),
+    abilities: [
+      { name: 'Leader', kind: 'core' },
+      { name: 'Feel No Pain 5+*', kind: 'core' },
+      { name: 'Storm Shield', kind: 'wargear' },
+      { name: 'Cabal of Sorcerers' },
+      { name: 'Damaged: 1-6 wounds remaining' },
+      { name: 'Scouts 9"', kind: 'core' },
+      { name: 'Lone Operative', kind: 'core' },
+    ],
+  }
+  const { left, classes } = classDelta(vs, catalogue)
+  expect([left, [...classes].toSorted()]).toEqual([
+    [
+      'ability: BSData Damaged: 1-6 wounds remaining, VS Data Damaged: 1-7 Wounds Remaining',
+      'ability: BSData Scouts 9", VS Data Scouts 6"',
+      'only BSData has ability Lone Operative',
+    ],
+    ['VS-only ability', 'army rule', 'granted', 'option wargear', 'support'],
+  ])
 })
 
 it('compares the one model line each sheet names differently value by value', () => {
