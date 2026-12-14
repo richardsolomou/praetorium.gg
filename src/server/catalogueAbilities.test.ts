@@ -1372,6 +1372,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         id: 'tyrant',
         name: 'Tyrant',
         type: 'unit',
+        categoryLinks: [{ id: 'tyrant-synapse', targetId: 'keyword-synapse', name: 'synapse' }],
         selectionEntries: [modelOf('tyrant-model', 'Tyrant', [weaponOf('talons', 'Talons', 'Melee Weapons', '')])],
       },
       {
@@ -2133,9 +2134,11 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
     ).toEqual(['Burst cannon', 'Range 24", A 3, S 4']))
 
   it('changes the weapons of a unit its army’s rule reaches by its keywords', () =>
-    expect(profilesOf('tyrant', {}, [{ id: 'tyrant', selections: [{ id: 'tyrant-model', selections: [{ id: 'talons' }] }] }])?.[1]).toEqual(
-      ['Talons', 'Range Melee, A 3, S 5'],
-    ))
+    expect(
+      profilesOf('tyrant', { models: { 'host.tyrant.tyrant': 1 } }, [
+        { id: 'tyrant', selections: [{ id: 'tyrant-model', selections: [{ id: 'talons' }] }] },
+      ])?.[1],
+    ).toEqual(['Talons', 'Range Melee, A 3, S 5']))
 })
 
 it('offers a wargear rule the sheet prints once, whichever apostrophe VS Data spells its name with', () => {
