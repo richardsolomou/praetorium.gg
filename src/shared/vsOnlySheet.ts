@@ -24,8 +24,11 @@ import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
 import { unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
 
-/** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
-const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const
+/**
+ * The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them, so a VS pick's panel
+ * labels its Leadership LD, as the datasheet page beside it does.
+ */
+const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'LD', 'objective-control': 'OC' } as const
 
 /** A core ability VS Data types for the whole unit, by the name a datasheet prints it under; none for one it prints otherwise. */
 function coreName(core: CoreAbility): string | undefined {

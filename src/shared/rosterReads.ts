@@ -10,6 +10,7 @@ import {
   shownPickSheet,
   vsDataAbilityIdOf,
   withDetachmentGrants,
+  withVsListGrants,
   withVsShownCharacteristics,
 } from './catalogue'
 import { reminderKey } from '../core/reminders'
@@ -225,11 +226,20 @@ function vsOwnViews(
   }
   // A pick a catalogue tree stands for keeps its printed datasheet's page, which the panel's keywords and its full
   // datasheet link read, and its lines take what its wargear and the rules it stands with change, as the simulator
-  // fields it (`withVsShownCharacteristics`), as a Tomb Blade's Shieldvanes.
+  // fields it (`withVsShownCharacteristics`), as a Tomb Blade's Shieldvanes, and its weapons and abilities what its list
+  // gives them (`withVsListGrants`), as a Detachment's Assault.
   const printed = datasheetIn(loaded, data.catalogueId, data.entryId)
   const placed = printed ? rosterDatasheetContext(loaded, data, roster) : undefined
   const shown = (sheet: Datasheet) =>
-    placed ? withVsShownCharacteristics(loaded, data.catalogueId, { ...placed, ...context }, sheet) : sheet
+    placed
+      ? withVsListGrants(
+          loaded,
+          data.catalogueId,
+          { ...placed, ...context },
+          withVsShownCharacteristics(loaded, data.catalogueId, { ...placed, ...context }, sheet),
+          read.carriers,
+        )
+      : sheet
   const granted = (sheet: Datasheet) =>
     withCatalogueAlertKeys(
       loaded,

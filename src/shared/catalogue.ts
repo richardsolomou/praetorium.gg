@@ -2131,6 +2131,67 @@ export function withVsShownCharacteristics(
 }
 
 /**
+ * The sheet of a VS pick read from VS Data alone (`vsOnlySheet`) with what its list gives it beyond its stat lines, as a
+ * datasheet's VS pick is given it (`datasheetIn`): the weapon abilities its Detachments, its own rules and its leaders
+ * give (an Assault, a HUNTER), what VS Data's shown readings change on its weapons (Cold Fervour's Strength), and the
+ * abilities its leaders and its wargear give its unit (a leader's Feel No Pain). `carriers` are its models as its build
+ * fields them, which a change to some models' weapons reads.
+ */
+export function withVsListGrants(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  context: DatasheetContext,
+  sheet: Datasheet,
+  carriers: readonly CombatCarrier[],
+): Datasheet {
+  const at = context.unitSelectionIndex
+  const picked = at === undefined ? undefined : context.vsAtSelection?.[at]
+  if (at === undefined || !picked) return sheet
+  const weaponGrants = [
+    ...weaponAbilitiesFromDetachments(context.selections, at, loaded, catalogueId, context.keywordIds, context.listCatalogueId),
+    ...weaponAbilitiesInSelectedUnit(context, loaded),
+    ...weaponAbilitiesInAttachedUnit(context, loaded),
+  ]
+  const keywords = sheet.keywords.map((keyword) => keyword.replace(/^Faction: /, ''))
+  const shown = vsShownChanges(loaded, context, catalogueId, keywords, sheet.modelKeywords)
+  const carriedBy = new Map<string, Set<string>>()
+  for (const carrier of carriers)
+    for (const weapon of carrier.weapons)
+      for (const id of weapon.profileIds ?? []) carriedBy.set(id, new Set([...(carriedBy.get(id) ?? []), carrier.name]))
+  // A weapon no model carries yet, as one an option offers, is any model's that could take it.
+  const anyModel = new Set(sheet.profiles.filter((profile) => profile.type === 'Unit').map((profile) => profile.name))
+  const profiles = sheet.profiles.map((profile) => {
+    if (profile.type !== 'Ranged Weapons' && profile.type !== 'Melee Weapons') return profile
+    const values = withShownWeaponChanges(
+      addGrantedWeaponAbilities(profile.values, profile.type, weaponGrants),
+      {
+        type: profile.type,
+        names: [profile.name, ...(profile.equipmentName ? [profile.equipmentName] : [])],
+        carriers: carriedBy.get(profile.id) ?? anyModel,
+      },
+      shown,
+    )
+    return values === profile.values ? profile : { ...profile, values }
+  })
+  const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
+  const granted = [
+    ...grantedAbilitiesInAttachedUnit(
+      context.selections,
+      at,
+      context.companions ?? [],
+      loaded.index,
+      catalogueId,
+      context.keywordIds,
+      undefined,
+      vsOnlyAt(context, at) ? (place) => vsHoldingAt(loaded, context, place) : undefined,
+    ),
+    ...vsWargearGrantsOf(loaded, picked),
+  ].filter((ability) => !removed.has(abilityKey(ability.name)))
+  const added = unheldGrants(granted, sheet.abilities)
+  return { ...sheet, profiles, ...(added.length ? { abilities: [...sheet.abilities, ...added] } : {}) }
+}
+
+/**
  * The grants a sheet holds no copy of already. A grant of an ability the unit holds outright, as the catalogue gives an
  * Emissaries Imperatus list's Custodes their Fights First, shows once, as the sheet's own copy, which combat finds the
  * rule applied by (`grantsHeld`); so does one the same as another grant of the unit's. A starred grant, which names its
