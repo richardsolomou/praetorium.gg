@@ -1286,7 +1286,8 @@ const differ = (check: string, unit: string, detail: string, delta?: readonly st
   const ruled = whole.length > 0 || itemized
   if (whole.length) settled.push({ unit, rulings: whole })
   else if (itemized) for (const rows of byItem) settled.push({ unit, rulings: rows })
-  if (delta?.length) deltasOf.set(unit, delta)
+  // A unit can differ in more than one comparison, as each book's copy; --list shows every item of each.
+  if (delta?.length) deltasOf.set(unit, [...new Set([...(deltasOf.get(unit) ?? []), ...delta])])
   const filed = ruled ? `${check}${RULED_SUFFIX}` : check
   const byUnit = differences.get(filed) ?? new Map<string, string[]>()
   differences.set(filed, byUnit)

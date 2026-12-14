@@ -172,6 +172,10 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'chaos-space-marines.chaos-thunderhawk': [
     'Chaos Thunderhawk M: BSData 20"+, VS Data 20"',
     'Chaos Thunderhawk OC: BSData 0, VS Data -',
+    'no VS build reaches Aerial Assault',
+    'no VS build reaches Chaos Thunderhawk:20"+/12/2+/30/6+/0/hull (VS builds show 20"/12/2+/30/6+/-/hull)',
+    'no VS build reaches Thunderhawk Cluster Bombs',
+    'no VS build reaches damaged110woundsremaining',
     'only BSData has ability Aerial Assault',
     'only BSData has ability Damaged: 1-10 wounds remaining',
     'only BSData has ability Thunderhawk cluster bombs',
@@ -188,10 +192,15 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
     'no VS build reaches Exalted Champion (Crucible):9"/4/3+/4/6+/1/5+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm)',
   ],
   'chaos-space-marines.gellerpox-infected': ['only BSData has ability Fearsome (Aura)'],
-  'chaos-space-marines.hell-blade': ['Hell Blade M: BSData 20+", VS Data -', 'Hell Blade OC: BSData 0, VS Data -'],
+  'chaos-space-marines.hell-blade': [
+    'Hell Blade M: BSData 20+", VS Data -',
+    'Hell Blade OC: BSData 0, VS Data -',
+    'only BSData has ability Cabal of Sorcerers',
+  ],
   'chaos-space-marines.hell-talon': [
     'Hell Talon M: BSData 20+", VS Data -',
     'Hell Talon OC: BSData 0, VS Data -',
+    'only BSData has ability Cabal of Sorcerers',
     'only BSData has ability Damaged: 1-5 wounds remaining',
   ],
   'chaos-space-marines.kharybdis-assault-claw': ['only BSData has ability Damaged: 1-7 wounds remaining'],
