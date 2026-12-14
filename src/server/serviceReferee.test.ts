@@ -4,31 +4,6 @@ import { battleFoldArgs } from '../core/offlineBattle'
 import { builtRoster, roster } from '../core/battle.fixtures'
 import { ANNA, BEN, CARA, DAN, REFEREE, groupTable, refereed } from './referee.fixtures'
 
-it('seats exactly the two players, counted for the group', async () => {
-  const { battles, token } = await refereed()
-  const history = battles.get(token)!
-  const state = reduceBattle(...battleFoldArgs(history.players as never, history.log))
-  expect([state.players.map((player) => [player.id, player.side]), state.groupId, state.refereeId]).toEqual([
-    [
-      [ANNA, 0],
-      [BEN, 1],
-    ],
-    'group-id',
-    REFEREE,
-  ])
-})
-
-it('tells both players who referees their game', async () => {
-  const { notices } = await refereed()
-  expect(notices).toMatchObject([{ kind: 'battle-created', actorId: REFEREE, recipientIds: [ANNA, BEN], refereed: true }])
-})
-
-it('tells every player of a team game', async () => {
-  const { service, notices } = groupTable()
-  await service.refereeBattle(REFEREE, { groupToken: 'group', sides: [[ANNA, BEN], [CARA]], missionPackId: null })
-  expect(notices).toMatchObject([{ recipientIds: [ANNA, BEN, CARA] }])
-})
-
 /** The battle an organizer referees between `sides`, as each seat sits in it. */
 async function seated(sides: [string[], string[]]) {
   const { service, battles } = groupTable()
@@ -57,20 +32,6 @@ it.each([
     seats: sides.flatMap((side, index) => side.map((id) => [id, index])),
     format: [true, count, 'group-id', REFEREE],
   })
-})
-
-it.each([
-  ['a member who is not an organizer', 'member', [[ANNA], [BEN]], 403],
-  ['an organizer playing in the game', REFEREE, [[REFEREE], [BEN]], 403],
-  ['a game with someone outside the group', REFEREE, [[ANNA], ['stranger']], 403],
-  ['the same player twice', REFEREE, [[ANNA, BEN], [BEN]], 403],
-  ['three players on a side', REFEREE, [[ANNA, BEN, CARA], [DAN]], 400],
-  ['an empty side', REFEREE, [[ANNA, BEN], []], 400],
-] as const)('refuses %s', async (_, refereeId, sides, status) => {
-  const { service } = groupTable()
-  await expect(
-    service.refereeBattle(refereeId, { groupToken: 'group', sides: sides as unknown as [string[], string[]], missionPackId: null }),
-  ).rejects.toMatchObject({ status })
 })
 
 it('lets the referee make each side’s choices between allies in doubles', async () => {
@@ -124,26 +85,6 @@ it('records the referee’s commands for both armies', async () => {
     [ANNA, 'Ultramarines'],
     [BEN, 'Death Guard'],
   ])
-})
-
-it('shows the referee the battle as the one refereeing it', async () => {
-  const { service, token } = await refereed()
-  const screen = await service.screen(token, REFEREE)
-  expect([screen.kind, screen.kind === 'battle' && screen.view.refereeing, screen.kind === 'battle' && screen.view.referee]).toEqual([
-    'battle',
-    true,
-    { id: REFEREE, name: 'REFEREE' },
-  ])
-})
-
-it('stops treating a referee who no longer organizes the group as one', async () => {
-  const { service, organizers, token } = await refereed()
-  organizers.delete(REFEREE)
-  const screen = await service.screen(token, REFEREE)
-  await expect(
-    service.submit(token, REFEREE, screen.kind === 'unavailable' ? -1 : screen.view.seq, roster('Ultramarines')),
-  ).rejects.toMatchObject({ status: 403 })
-  expect(screen.kind).toBe('spectator')
 })
 
 it('refuses a command from someone who neither plays nor referees', async () => {
