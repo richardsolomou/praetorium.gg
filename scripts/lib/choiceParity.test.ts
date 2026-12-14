@@ -721,7 +721,7 @@ it('settles the differences of form the ruled classes name, and keeps what a pla
     abilities: [
       { name: 'Acts of Faith', kind: 'faction' },
       { name: 'Damaged 4' },
-      { name: 'Invulnerable Save (5+*)' },
+      { name: 'Invulnerable Save (5+)' },
       { name: "Purge the Heretic's Flame" },
     ],
   }
@@ -734,8 +734,10 @@ it('settles the differences of form the ruled classes name, and keeps what a pla
     [],
     ['army rule', 'base', 'damaged', 'invulnerable save', 'label', 'model line', 'spelling', 'transport'],
   ])
-  // A Leadership, a core ability and a save that differ are no difference of form. BSData's second Leader, the profile
-  // listing whom it leads, is no ability VS Data lacks.
+})
+
+it('keeps a Leadership, a core ability and a save that differ, but not a Leader profile VS Data shows among its leaders', () => {
+  // BSData's second Leader, the profile listing whom it leads, is no ability VS Data lacks.
   const read = classDelta(
     {
       lines: sisters('Ld', '120x92mm').map((each) => ({
@@ -758,8 +760,10 @@ it('settles the differences of form the ruled classes name, and keeps what a pla
     'Battle Sister LD: BSData 7+, VS Data 6+',
     'only BSData has ability Lone Operative',
   ])
-  // A psychic power BSData prints as a profile is VS Data's ability; a model's line only one sheet prints is per profile,
-  // but a sheet that prints no line at all still differs.
+})
+
+it('reads a psychic power BSData prints as a profile as VS Data’s ability, and a line VS Data lacks as a difference', () => {
+  // A model's line only one sheet prints settles where the other sheet prints a line of its characteristics.
   const power = { name: 'Wreathed in Shadows (Aura, Psychic)', unit: false, values: [{ name: 'Range', value: '6"' }] }
   const herald = { ...sisters('LD', '120x92mm')[0]!, name: 'Daemonic Herald' }
   expect(
@@ -771,4 +775,37 @@ it('settles the differences of form the ruled classes name, and keeps what a pla
   expect(classDelta({ lines: [], abilities: [] }, { lines: sisters('LD', '120x92mm'), abilities: [] }).left).toEqual([
     'only BSData has line Battle Sister',
   ])
+  const tough = { ...herald, values: herald.values.map((value) => (value.name === 'T' ? { ...value, value: '4' } : value)) }
+  expect(
+    classDelta({ lines: sisters('LD', '120x92mm'), abilities: [] }, { lines: [...sisters('LD', '120x92mm'), tough], abilities: [] }).left,
+  ).toEqual(['only BSData has line Daemonic Herald'])
+})
+
+it('compares the one model line each sheet names differently value by value', () => {
+  const renamed = (toughness: string) =>
+    sisters('LD', '120x92mm').map((each) => ({
+      ...each,
+      name: 'Celestian',
+      values: each.values.map((value) => (value.name === 'T' ? { ...value, value: toughness } : value)),
+    }))
+  expect(classDelta({ lines: renamed('3'), abilities: [] }, { lines: sisters('LD', '120x92mm'), abilities: [] })).toEqual({
+    left: [],
+    classes: new Set(['model line']),
+  })
+  expect(classDelta({ lines: renamed('4'), abilities: [] }, { lines: sisters('LD', '120x92mm'), abilities: [] }).left).toEqual([
+    'Celestian T: BSData 3, VS Data 4',
+  ])
+})
+
+it('flags an invulnerable save on another model’s line, and one BSData marks as against only some attacks', () => {
+  const superior = (save?: string) => ({ ...sisters('LD', '120x92mm', save)[0]!, name: 'Sister Superior' })
+  expect(
+    classDelta(
+      { lines: [...sisters('LD', '120x92mm', '4+'), superior()], abilities: [] },
+      { lines: [...sisters('LD', '120x92mm'), superior('4+')], abilities: [] },
+    ).left,
+  ).toEqual(['Battle Sister InSv: BSData none, VS Data 4+', 'Sister Superior InSv: BSData 4+, VS Data none'])
+  expect(
+    classDelta({ lines: sisters('LD', '120x92mm', '5+'), abilities: [] }, { lines: sisters('LD', '120x92mm', '5+*'), abilities: [] }).left,
+  ).toEqual(['invulnerable save: BSData 5+*, VS Data 5+', 'Battle Sister InSv: BSData 5+*, VS Data 5+'])
 })

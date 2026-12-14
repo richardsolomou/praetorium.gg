@@ -418,18 +418,24 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
   const vsTransport = vs.abilities.some(isTransportAbility) || vs.lines.some(isTransportLine)
   if (catalogueTransport && vsTransport) classes.add('transport')
   else if (catalogueTransport || vsTransport) left.push(`only ${vsTransport ? 'VS Data' : 'BSData'} has a transport capacity`)
-  // Each sheet's invulnerable saves, from its lines' InSv and the abilities naming one.
+  // Each sheet's invulnerable saves, from its lines' InSv and the abilities naming one, each with the asterisk BSData marks
+  // a save against only some attacks with ("5+*"), so it never meets a save against every attack.
+  const marked = (text: string) => [...text.matchAll(/(\d)\+(\*?)/g)].map((match) => `${match[1]}+${match[2]}`)
   const saves = (sheet: ClassedSheet) =>
     [
       ...new Set([
-        ...sheet.lines.flatMap((line) => line.values.flatMap((value) => (value.name === 'InSv' ? savesNamed(value.value) : []))),
-        ...sheet.abilities.flatMap((ability) => (INVULNERABLE.test(ability.name) ? savesNamed(ability.name) : [])),
+        ...sheet.lines.flatMap((line) => line.values.flatMap((value) => (value.name === 'InSv' ? marked(value.value) : []))),
+        ...sheet.abilities.flatMap((ability) => (INVULNERABLE.test(ability.name) ? marked(ability.name) : [])),
       ]),
     ].toSorted()
   const vsSaves = saves(vs).join(', ')
   const catalogueSaves = saves(catalogue).join(', ')
   if (vsSaves !== catalogueSaves) left.push(`invulnerable save: BSData ${catalogueSaves || 'none'}, VS Data ${vsSaves || 'none'}`)
-  // A line's characteristics as the classes compare them: labels in one case, bases folded, invulnerable saves apart.
+  // A line's characteristics as the classes compare them: labels in one case, bases folded. Its invulnerable save is
+  // compared where both sheets print saves on their lines, so a save on another model's line is a difference; where one
+  // sheet states its saves by an ability alone, the sheets' saves are compared as a whole above.
+  const printsSaves = (sheet: ClassedSheet) => sheet.lines.some((line) => line.values.some((value) => value.name === 'InSv'))
+  const linesSaves = printsSaves(vs) && printsSaves(catalogue)
   const characteristics = (line: UnitLine) =>
     new Map(
       line.values.flatMap((value) =>
@@ -438,6 +444,7 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
           : [[value.name.toUpperCase(), value.name.toUpperCase() === 'BASE' ? foldedBase(value.value) : value.value] as const],
       ),
     )
+  const lineSave = (line: UnitLine) => marked(line.values.find((value) => value.name === 'InSv')?.value ?? '').join(', ') || 'none'
   const tuple = (line: UnitLine) =>
     JSON.stringify(
       [...characteristics(line)]
@@ -456,7 +463,7 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
   )
     classes.add('label')
   const unpaired = [...catalogueLines]
-  const vsUnpaired: UnitLine[] = []
+  const vsUnpaired: ClassedSheet['lines'][number][] = []
   for (const line of vsLines) {
     const at = unpaired.findIndex((other) => singular(other.name) === singular(line.name))
     if (at < 0) {
@@ -465,8 +472,46 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
     }
     const [other] = unpaired.splice(at, 1)
     if (other!.name !== line.name) classes.add('spelling')
+    compared(line, other!)
+  }
+  // A line one sheet names and the other doesn't, whose characteristics a line the other sheet prints has.
+  const tuples = (lines: readonly UnitLine[]) => new Set(lines.map(tuple))
+  const vsTuples = tuples(vsLines)
+  const catalogueTuples = tuples(catalogueLines)
+  // An ability BSData prints as a profile of its own, as a psychic power, which VS Data prints among the unit's abilities.
+  const asAbility = new Set<string>()
+  const abilityNamed = (line: ClassedSheet['lines'][number]) =>
+    line.unit === false && vs.abilities.find((ability) => !asAbility.has(ability.name) && singular(ability.name) === singular(line.name))
+  const unitLine = (line: ClassedSheet['lines'][number]) => line.unit !== false
+  // The one Unit line each sheet leaves unpaired is one model's line under two names, compared value by value.
+  const renamed = vsUnpaired.filter(unitLine).length === 1 && unpaired.filter(unitLine).length === 1
+  if (renamed) {
+    const line = vsUnpaired.find(unitLine)!
+    const other = unpaired.find(unitLine)!
+    vsUnpaired.splice(vsUnpaired.indexOf(line), 1)
+    unpaired.splice(unpaired.indexOf(other), 1)
+    const before = left.length
+    compared(line, other)
+    if (left.length === before) classes.add('model line')
+  }
+  // A model's line only one sheet prints, as one line for a squad where BSData prints one per model, settles only where
+  // the other sheet prints a line of its characteristics.
+  for (const line of vsUnpaired)
+    if (catalogueTuples.has(tuple(line))) classes.add('model line')
+    else left.push(`only VS Data has line ${line.name}`)
+  for (const line of unpaired) {
+    const ability = abilityNamed(line)
+    if (ability) {
+      asAbility.add(ability.name)
+      classes.add('ability line')
+    } else if (vsTuples.has(tuple(line))) classes.add('model line')
+    else left.push(`only BSData has line ${line.name}`)
+  }
+  function compared(line: UnitLine, other: UnitLine) {
     const own = characteristics(line)
-    const theirs = characteristics(other!)
+    const theirs = characteristics(other)
+    if (linesSaves && lineSave(line) !== lineSave(other))
+      left.push(`${line.name} InSv: BSData ${lineSave(other)}, VS Data ${lineSave(line)}`)
     for (const name of new Set([...theirs.keys(), ...own.keys()])) {
       const bs = theirs.get(name)
       const value = own.get(name)
@@ -481,30 +526,8 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
     }
     if (own.get('BASE') !== undefined && own.get('BASE') === theirs.get('BASE')) {
       const raw = (each: UnitLine) => each.values.find((value) => value.name.toUpperCase() === 'BASE')?.value
-      if (raw(line) !== raw(other!)) classes.add('base')
+      if (raw(line) !== raw(other)) classes.add('base')
     }
-  }
-  // A line one sheet names and the other doesn't, whose characteristics a line the other sheet prints has.
-  const tuples = (lines: readonly UnitLine[]) => new Set(lines.map(tuple))
-  const vsTuples = tuples(vsLines)
-  const catalogueTuples = tuples(catalogueLines)
-  // An ability BSData prints as a profile of its own, as a psychic power, which VS Data prints among the unit's abilities.
-  const asAbility = new Set<string>()
-  const abilityNamed = (line: ClassedSheet['lines'][number]) =>
-    line.unit === false && vs.abilities.find((ability) => !asAbility.has(ability.name) && singular(ability.name) === singular(line.name))
-  // A model's line only one sheet prints is a per-profile difference the ruling accepts, where the other sheet prints a
-  // line of its own; a sheet with no line at all is no such difference.
-  const unitLines = (lines: readonly ClassedSheet['lines'][number][]) => lines.filter((line) => line.unit !== false).length
-  for (const line of vsUnpaired as ClassedSheet['lines'][number][])
-    if (catalogueTuples.has(tuple(line)) || (line.unit !== false && unitLines(catalogueLines))) classes.add('model line')
-    else left.push(`only VS Data has line ${line.name}`)
-  for (const line of unpaired) {
-    const ability = abilityNamed(line)
-    if (ability) {
-      asAbility.add(ability.name)
-      classes.add('ability line')
-    } else if (vsTuples.has(tuple(line)) || (line.unit !== false && unitLines(vsLines))) classes.add('model line')
-    else left.push(`only BSData has line ${line.name}`)
   }
   // Abilities, apart from the transport's and the invulnerable saves', paired by their folded names. A name a sheet prints
   // twice reads as one: BSData prints a Leader's core rule and, under the same name, the profile listing whom it leads,

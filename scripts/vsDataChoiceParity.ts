@@ -604,8 +604,8 @@ const RULED: {
     check: 'datasheet',
     units: new Set(['orks.big-mek-in-mega-armour']),
     detail: /^characteristics or abilities differ with Kustom Force Field$/,
-    delta: /^invulnerable save: BSData 4\+, VS Data none$/,
-    why: 'the Kustom Force Field’s 4+ invulnerable save is against ranged attacks only, which VS Data keeps in its typed effect; BSData prints it as the general invulnerable save',
+    delta: /^invulnerable save: BSData 4\+\*, VS Data none$/,
+    why: 'the Kustom Force Field’s 4+ invulnerable save is against ranged attacks only, which VS Data keeps in its typed effect; BSData prints it on the line, marked 4+*',
   },
   {
     check: 'datasheet',
