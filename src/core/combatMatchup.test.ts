@@ -79,6 +79,10 @@ it('carries every state one attacker leaves into the next', () => {
     [0.25, 0.5, 0.25],
   ])
   expect(results[1]!.wipe).toBeCloseTo(0.25, 12)
+
+  const refused = calculateCombatSteps([attack, { ...attack, options: { ...attack.options, commandReroll: 'damage' } }])
+  expect(refused.results.map((result) => result.damage.map((chance) => Number(chance.toFixed(12))))).toEqual([[0.5, 0.5, 0]])
+  expect(refused.failed).toMatchObject({ phase: 1, error: expect.stringContaining('Command Re-roll on a damage roll') })
 })
 
 it('does not combine a single phase', () => {

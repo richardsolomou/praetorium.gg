@@ -1369,28 +1369,36 @@ export function calculateCombatSteps(
 ): { results: CombatResult[]; failed?: { phase: number; error: string } } {
   const results: CombatResult[] = []
   const message = (error: unknown) => (error instanceof Error ? error.message : 'The simulation failed.')
-  // Each phase is checked alone first, so a refusal names the phase at fault rather than the sequence.
+  // Each phase is checked alone first, so a refusal names the phase at fault rather than the sequence, and the phases
+  // before it still resolve.
+  let failed: { phase: number; error: string } | undefined
   for (const [phase, scenario] of scenarios.entries()) {
     try {
       sequenceInputs([scenario], [afterLosses[phase]])
     } catch (error) {
-      return { results, failed: { phase, error: message(error) } }
+      failed = { phase, error: message(error) }
+      break
     }
   }
-  const { inputs, variants } = sequenceInputs(scenarios, afterLosses)
-  const target = inputs[0]!.target
-  const differs = inputs.findIndex(
-    (input, phase) => !sameStart(input.target, target) || variants[phase]?.some((variant) => !sameStart(variant.input.target, target)),
+  const valid = failed?.phase ?? scenarios.length
+  if (!valid) return { results, failed }
+  const checked = sequenceInputs(scenarios.slice(0, valid), afterLosses.slice(0, valid))
+  const target = checked.inputs[0]!.target
+  const differs = checked.inputs.findIndex(
+    (input, phase) =>
+      !sameStart(input.target, target) || checked.variants[phase]?.some((variant) => !sameStart(variant.input.target, target)),
   )
-  if (differs >= 0) return { results, failed: { phase: differs, error: SAME_START } }
+  if (differs >= 0) failed = { phase: differs, error: SAME_START }
+  const end = failed?.phase ?? scenarios.length
+  if (!end) return { results, failed }
   try {
-    resolveSequence(inputs, maxWork, targetModels(target), variants, [], (state, layout) =>
+    resolveSequence(checked.inputs.slice(0, end), maxWork, targetModels(target), checked.variants.slice(0, end), [], (state, layout) =>
       results.push(combatResult(state, layout, target)),
     )
   } catch (error) {
     return { results, failed: { phase: results.length, error: message(error) } }
   }
-  return { results }
+  return failed ? { results, failed } : { results }
 }
 
 /**
