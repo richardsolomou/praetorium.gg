@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.327.2 (2026-12-14)
+
+### Patch Changes
+
+- 8fdbc88: [simulator] Plague Drones' Death's Heads now fight in the combat simulator instead of being left out.
+- 8fdbc88: [simulator] Units led by Kayvaan Shrike or Junith Eruita now fight with the Stealth their leader gives them.
+
 ## 0.327.1 (2026-12-14)
 
 ### Patch Changes
