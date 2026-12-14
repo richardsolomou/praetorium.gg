@@ -93,6 +93,7 @@ it('exposes every MCP tool and both resources and prompts for a signed-in player
       'list_reference',
       'list_units',
       'simulate_combat',
+      'simulate_focus_fire',
       'optimize_loadout',
       'compare_enhancements',
       'get_unit_options',

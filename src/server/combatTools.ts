@@ -1191,6 +1191,18 @@ function sharedSide({ resolved }: Combatant, rules: SideInput['rules']) {
   }
 }
 
+// What simulate_focus_fire (`focusFireTools.ts`) shares with simulate_combat, so the two build and report sides alike.
+export {
+  COMBAT_TOOL_MAX_WORK,
+  REFERENCE_UNAVAILABLE,
+  combatant,
+  outcome as combatOutcome,
+  refused as combatRefused,
+  ruleSummary as combatRuleSummary,
+  simulateCombatInputSchema,
+  type Combatant,
+}
+
 export function registerCombatTools(tools: AgentTools) {
   tools.registerTool(
     'simulate_combat',

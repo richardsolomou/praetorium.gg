@@ -3,6 +3,7 @@ import {
   DEFAULT_COMBAT_OPTIONS,
   calculateCombat,
   calculateCombatSequence,
+  calculateCombatSteps,
   bestReroll,
   hitRollNeeded,
   type CombatAfterLosses,
@@ -45,9 +46,18 @@ export type CombatRequest = Record<CombatPhase, CombatInput | null> & {
    * Such a request is answered with the two turns alone.
    */
   sustained?: { phases: CombatPhase[]; recovery: CombatRecovery[]; rangedAfterLosses?: CombatAfterLosses[] }
+  /**
+   * Several attackers' attacks on one defender in order, each against what the earlier ones leave, as
+   * `calculateCombatSteps` takes them (`focusFireSteps`). Such a request is answered with them alone.
+   */
+  steps?: { inputs: CombatInput[]; afterLosses: (CombatAfterLosses[] | undefined)[] }
 }
 type CombatPhaseAnswer = { result?: CombatResult; error?: string } | null
-export type CombatAnswer = Record<CombatPhase, CombatPhaseAnswer> & { combined?: CombatPhaseAnswer; sustained?: CombatPhaseAnswer }
+export type CombatAnswer = Record<CombatPhase, CombatPhaseAnswer> & {
+  combined?: CombatPhaseAnswer
+  sustained?: CombatPhaseAnswer
+  steps?: ReturnType<typeof calculateCombatSteps>
+}
 
 /**
  * How one unit's attacks meet another: the defender's allocation order, both units' rule options, and the
@@ -131,6 +141,29 @@ function phasesWithLosses(attacker: CombatantSnapshot | null, defender: Combatan
       return input ? [{ units, input }] : []
     })
   return { matchup, afterLosses, afterLossesIn }
+}
+
+/** One attacker of a focus fire: the phase it attacks in, its situational adjustments and its weapon choices. */
+export type FocusFireAttack = {
+  attacker: CombatantSnapshot
+  phase: CombatPhase
+  adjustments: CombatAdjustments
+  preferences: Readonly<Record<string, string>>
+}
+
+/**
+ * Each attacker's attacks on one defender as a sequence resolves them in order: every step's matchup, its calculation, and
+ * its attacks once earlier steps destroy members whose defences the rest of the defender shared. Rules apply as a
+ * shoot-then-fight sequence applies them (`ruleInSequence`), so a rule used in one phase of the battle holds in every
+ * step of that phase alone. A `steps` request resolves the inputs in order.
+ */
+export function focusFireSteps(defender: CombatantSnapshot, attacks: readonly FocusFireAttack[]) {
+  const target = inSequence(defender)
+  return attacks.map(({ attacker, phase, adjustments, preferences }) => {
+    const choices = { preferences: { ...preferences }, excluded: noExclusions(), allocation: [] }
+    const { matchup, afterLossesIn } = phasesWithLosses(inSequence(attacker), target, choices)
+    return { matchup, input: matchup.scenario(phase, adjustments), afterLosses: afterLossesIn(phase, adjustments) }
+  })
 }
 
 const usedInOnePhase = (unit: CombatMember | null) =>
@@ -436,6 +469,8 @@ function sustainedAnswer(request: CombatRequest, sustained: NonNullable<CombatRe
 export function resolveCombatRequest(request: CombatRequest, maxWork?: number): CombatAnswer {
   // A request for two turns is answered with them alone, so grading pays for no single phase it does not read.
   if (request.sustained) return { ranged: null, melee: null, sustained: sustainedAnswer(request, request.sustained, maxWork) }
+  if (request.steps)
+    return { ranged: null, melee: null, steps: calculateCombatSteps(request.steps.inputs, maxWork, request.steps.afterLosses) }
   const answer: CombatAnswer = {
     ranged: request.ranged ? resolved(() => calculateCombat(request.ranged!, maxWork)) : null,
     melee: request.melee ? resolved(() => calculateCombat(request.melee!, maxWork)) : null,
