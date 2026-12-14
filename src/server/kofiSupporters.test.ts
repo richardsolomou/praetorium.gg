@@ -31,13 +31,15 @@ async function deliver(request: Request) {
 it('makes a one-off tip support the project for 30 days', async () => {
   expect(await deliver(payment())).toEqual({
     status: 200,
-    recorded: [{ discordId: '123456789012345678', public: true, expiresAt: Date.parse(PAID_AT) + 30 * DAY }],
+    recorded: [{ discordId: '123456789012345678', public: true, paidAt: Date.parse(PAID_AT), expiresAt: Date.parse(PAID_AT) + 30 * DAY }],
   })
 })
 
 it('makes a membership payment last 35 days, so a renewal lands before it ends', async () => {
   const { recorded } = await deliver(payment({ type: 'Subscription', is_subscription_payment: true, is_public: false }))
-  expect(recorded).toEqual([{ discordId: '123456789012345678', public: false, expiresAt: Date.parse(PAID_AT) + 35 * DAY }])
+  expect(recorded).toEqual([
+    { discordId: '123456789012345678', public: false, paidAt: Date.parse(PAID_AT), expiresAt: Date.parse(PAID_AT) + 35 * DAY },
+  ])
 })
 
 it('refuses a payment that does not carry the verification token', async () => {
@@ -50,6 +52,14 @@ it.each([
   ['a payment without a Discord field', { discord_userid: null }],
 ])('acknowledges %s without making a supporter, so Ko-fi stops retrying', async (_, overrides) => {
   expect(await deliver(payment(overrides))).toEqual({ status: 200, recorded: [] })
+})
+
+it('refuses an oversized body before reading the token out of it', async () => {
+  const request = new Request('https://praetorium.gg/api/kofi', {
+    method: 'POST',
+    body: new URLSearchParams({ data: JSON.stringify({ verification_token: TOKEN, padding: 'x'.repeat(100_000) }) }),
+  })
+  expect(await deliver(request)).toEqual({ status: 413, recorded: [] })
 })
 
 it('rejects a body that is not a Ko-fi payment', async () => {

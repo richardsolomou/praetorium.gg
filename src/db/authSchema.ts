@@ -139,6 +139,8 @@ export const kofiSupporter = pgTable('kofiSupporter', {
   discordId: text('discordId').primaryKey().notNull(),
   /** Whether the latest payment was public; a private one shows no badge. */
   public: flag('public').notNull(),
+  /** When the latest payment was made, so an older one delivered late leaves `public` alone. */
+  paidAt: bigint('paidAt', { mode: 'number' }).notNull(),
   expiresAt: bigint('expiresAt', { mode: 'number' }).notNull(),
 })
 

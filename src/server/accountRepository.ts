@@ -135,14 +135,22 @@ export class AccountRepository {
     return row ?? null
   }
 
-  /** Records a Ko-fi payment; an earlier payment that still runs longer keeps its expiry. */
+  /**
+   * Records a Ko-fi payment. Visibility follows the latest payment by when it was
+   * made, and an earlier payment that still runs longer keeps its expiry, so a
+   * late or repeated delivery changes nothing.
+   */
   async recordKofiSupporter(supporter: KofiSupporter) {
     await this.database
       .insert(kofiSupporter)
       .values(supporter)
       .onConflictDoUpdate({
         target: kofiSupporter.discordId,
-        set: { public: supporter.public, expiresAt: sql`greatest(${kofiSupporter.expiresAt}, excluded."expiresAt")` },
+        set: {
+          public: sql`case when excluded."paidAt" >= ${kofiSupporter.paidAt} then excluded."public" else ${kofiSupporter.public} end`,
+          paidAt: sql`greatest(${kofiSupporter.paidAt}, excluded."paidAt")`,
+          expiresAt: sql`greatest(${kofiSupporter.expiresAt}, excluded."expiresAt")`,
+        },
       })
   }
 

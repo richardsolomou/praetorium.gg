@@ -1138,7 +1138,7 @@ async function playerWithDiscord(email: string, discordId: string) {
 it('reads Ko-fi support through the linked Discord account only until it expires', async () => {
   const accounts = new AccountRepository(local.database)
   const userId = await playerWithDiscord('kofi-supporter@example.com', '7001')
-  await accounts.recordKofiSupporter({ discordId: '7001', public: true, expiresAt: 2_000 })
+  await accounts.recordKofiSupporter({ discordId: '7001', public: true, paidAt: 0, expiresAt: 2_000 })
 
   expect([await accounts.kofiSupport(userId, 1_999), await accounts.kofiSupport(userId, 2_000)]).toEqual([
     { public: true, expiresAt: 2_000 },
@@ -1146,19 +1146,28 @@ it('reads Ko-fi support through the linked Discord account only until it expires
   ])
 })
 
-it('keeps the later expiry when a shorter Ko-fi payment arrives, and takes its visibility', async () => {
+it('keeps the later expiry when a newer, shorter Ko-fi payment arrives, and takes its visibility', async () => {
   const accounts = new AccountRepository(local.database)
   const userId = await playerWithDiscord('kofi-member@example.com', '7002')
-  await accounts.recordKofiSupporter({ discordId: '7002', public: true, expiresAt: 5_000 })
-  await accounts.recordKofiSupporter({ discordId: '7002', public: false, expiresAt: 3_000 })
+  await accounts.recordKofiSupporter({ discordId: '7002', public: true, paidAt: 1_000, expiresAt: 5_000 })
+  await accounts.recordKofiSupporter({ discordId: '7002', public: false, paidAt: 2_000, expiresAt: 3_000 })
 
   expect(await accounts.kofiSupport(userId, 0)).toEqual({ public: false, expiresAt: 5_000 })
+})
+
+it('keeps the visibility of the newer payment when Ko-fi delivers an older one late or again', async () => {
+  const accounts = new AccountRepository(local.database)
+  const userId = await playerWithDiscord('kofi-retry@example.com', '7004')
+  await accounts.recordKofiSupporter({ discordId: '7004', public: false, paidAt: 2_000, expiresAt: 6_000 })
+  await accounts.recordKofiSupporter({ discordId: '7004', public: true, paidAt: 1_000, expiresAt: 5_000 })
+
+  expect(await accounts.kofiSupport(userId, 0)).toEqual({ public: false, expiresAt: 6_000 })
 })
 
 it('finds no Ko-fi support through a GitHub account with the same ID', async () => {
   const accounts = new AccountRepository(local.database)
   const userId = await playerWithGithub('kofi-github@example.com', '7003')
-  await accounts.recordKofiSupporter({ discordId: '7003', public: true, expiresAt: 5_000 })
+  await accounts.recordKofiSupporter({ discordId: '7003', public: true, paidAt: 0, expiresAt: 5_000 })
 
   expect(await accounts.kofiSupport(userId, 0)).toBeNull()
 })

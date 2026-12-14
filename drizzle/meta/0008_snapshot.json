@@ -1,5 +1,5 @@
 {
-  "id": "56a02c36-7cb1-4c1d-9641-44cafe71b5c3",
+  "id": "783fa077-61fe-4f66-b7a1-3da75efddfb5",
   "prevId": "ed90793b-7030-4975-ac63-a494cbfab5d7",
   "version": "7",
   "dialect": "postgresql",
@@ -5392,6 +5392,12 @@
         "public": {
           "name": "public",
           "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "paidAt": {
+          "name": "paidAt",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true
         },

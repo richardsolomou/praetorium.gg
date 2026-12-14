@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { DAY_MS } from '../core/listFilter'
+import { boundedText } from './boundedBody'
 
 /** A one-off tip lasts as long as a one-time GitHub sponsorship. */
 const DONATION_DAYS = 30
@@ -25,10 +26,14 @@ const paymentSchema = z.object({
 /** A Discord snowflake; Ko-fi sends an empty string when the supporter never connected Discord. */
 const DISCORD_ID = /^\d{1,20}$/
 
+/** A payment is a few hundred bytes; a shop order lists its items, so this leaves room for a long one. */
+const BODY_LIMIT = 64 * 1024
+
 /** Shop orders and commissions buy something; only a tip or a membership is support. */
 const SUPPORT_TYPES = new Set(['Donation', 'Subscription'])
 
-export type KofiSupporter = { discordId: string; public: boolean; expiresAt: number }
+/** `paidAt` orders payments, since Ko-fi may deliver them out of order or again on a retry. */
+export type KofiSupporter = { discordId: string; public: boolean; paidAt: number; expiresAt: number }
 
 export type KofiWebhookDeps = {
   token: string
@@ -43,7 +48,8 @@ const sameToken = (given: string, expected: string) =>
 export function supporterFromPayment(payment: z.infer<typeof paymentSchema>): KofiSupporter | null {
   if (!SUPPORT_TYPES.has(payment.type) || !payment.discord_userid || !DISCORD_ID.test(payment.discord_userid)) return null
   const days = payment.is_subscription_payment ? MEMBERSHIP_DAYS : DONATION_DAYS
-  return { discordId: payment.discord_userid, public: payment.is_public, expiresAt: Date.parse(payment.timestamp) + days * DAY_MS }
+  const paidAt = Date.parse(payment.timestamp)
+  return { discordId: payment.discord_userid, public: payment.is_public, paidAt, expiresAt: paidAt + days * DAY_MS }
 }
 
 /**
@@ -51,9 +57,11 @@ export function supporterFromPayment(payment: z.infer<typeof paymentSchema>): Ko
  * payment that is valid but not support is still acknowledged.
  */
 export async function kofiWebhookResponse(request: Request, { token, record }: KofiWebhookDeps): Promise<Response> {
-  const form = await request.formData().catch(() => null)
-  const data = form?.get('data')
-  if (typeof data !== 'string') return new Response(null, { status: 400 })
+  // The token is inside the body, so the body is read before anything is checked; the limit keeps that cheap.
+  const body = await boundedText(request, BODY_LIMIT)
+  if (body === null) return new Response(null, { status: 413 })
+  const data = new URLSearchParams(body).get('data')
+  if (data === null) return new Response(null, { status: 400 })
   let json: unknown
   try {
     json = JSON.parse(data)
