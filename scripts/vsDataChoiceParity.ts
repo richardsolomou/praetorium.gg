@@ -1227,10 +1227,17 @@ const RULED: {
   },
   {
     check: 'datasheet',
-    units: new Set(['death-guard.great-unclean-one', 'necrons.the-silent-king']),
+    units: new Set([
+      'chaos-space-marines.huron-blackheart',
+      'necrons.catacomb-command-barge',
+      'death-guard.great-unclean-one',
+      'chaos-space-marines.noctilith-crown',
+      'necrons.the-silent-king',
+    ]),
     detail: /^characteristics or abilities differ/,
-    delta: /^(Great Unclean One T: BSData 12, VS Data 13|(Szarekh|Triarchal Menhir) LD: BSData 6\+, VS Data 5\+)$/,
-    why: 'a standing aura reaches the unit that has it, which VS Data shows on its sheet (Daemon Lord of Nurgle’s Toughness on the Death Guard copy, and the Silent King’s aura on Szarekh’s and the Menhirs’ Leadership) where BSData prints the base characteristic',
+    delta:
+      /^(Huron Blackheart OC: BSData 1, VS Data 2|Catacomb Command Barge OC: BSData 3, VS Data 4|Great Unclean One T: BSData 12, VS Data 13|(Noctilith Crown|Szarekh|Triarchal Menhir) LD: BSData 6\+, VS Data 5\+)$/,
+    why: 'a standing aura reaches the unit that has it, which VS Data shows on its sheet (Lord of Badab’s and Carrier Wave’s OC, Daemon Lord of Nurgle’s Toughness on the Death Guard copy, Malevolent Locus’s Leadership, and the Silent King’s aura on Szarekh’s and the Menhirs’ Leadership) where BSData prints the base characteristic',
   },
   ruledItems(
     'the rulings on richardsolomou-hedge#155: VS Data’s sheet stands where the printed datasheet agrees with it, prints neither side’s item, prints it only inside another ability or as an option’s wargear, or is not on hand',
