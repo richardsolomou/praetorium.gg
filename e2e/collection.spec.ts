@@ -840,7 +840,7 @@ test('an army suggests unowned datasheets other players field that none of the p
   // With nothing of the army on the shelf or wanted, its suggestions start open.
   await expect(necrons.locator('[data-army-fold] h3 button')).toHaveAttribute('aria-expanded', 'true')
   await showAll()
-  await expect(suggestion).toContainText(/in \d+ of \d+ public rosters?/)
+  await expect(suggestion).toContainText(/In \d+ of \d+ recent public rosters?/)
   await expect(page.locator('[data-suggestion="Necron Warriors"]')).toHaveCount(0)
   // Lokhust Destroyers stay suggested throughout, so the open fold proves Immortals left it rather than the fold closing.
   const other = page.locator('[data-suggestion="Lokhust Destroyers"]')
