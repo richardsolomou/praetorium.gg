@@ -56,7 +56,7 @@ export function ArmySuggestions({
             <li
               key={suggestion.sheet.id}
               data-suggestion={suggestion.sheet.name}
-              className="flex min-w-0 items-center gap-1 rounded-full border border-dashed border-edge py-0.5 pr-1 pl-3 text-sm"
+              className="flex max-w-full min-w-0 flex-wrap items-center gap-1 rounded-2xl border border-dashed border-edge py-0.5 pr-1 pl-3 text-sm"
             >
               {suggestion.from === 'battles' ? (
                 <Swords aria-hidden className="size-3.5 shrink-0 text-faint" />
@@ -70,25 +70,28 @@ export function ArmySuggestions({
               >
                 {suggestion.sheet.name}
               </FactionReferenceLink>
-              <span className="shrink-0 text-xs text-faint">{reason(suggestion)}</span>
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                className="text-dim hover:text-bone"
-                aria-label={`Add ${suggestion.sheet.name} to your collection`}
-                onClick={() => onAdd(suggestion.sheet.id)}
-              >
-                <Plus />
-              </Button>
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                className="text-dim hover:text-info"
-                aria-label={`Add ${suggestion.sheet.name} to your wishlist`}
-                onClick={() => onWant(suggestion.sheet.id)}
-              >
-                <Star />
-              </Button>
+              {/* With large text on a narrow phone, the reason and its buttons wrap under the name together. */}
+              <span className="ml-auto flex items-center gap-1">
+                <span className="text-xs text-faint">{reason(suggestion)}</span>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  className="text-dim hover:text-bone"
+                  aria-label={`Add ${suggestion.sheet.name} to your collection`}
+                  onClick={() => onAdd(suggestion.sheet.id)}
+                >
+                  <Plus />
+                </Button>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  className="text-dim hover:text-info"
+                  aria-label={`Add ${suggestion.sheet.name} to your wishlist`}
+                  onClick={() => onWant(suggestion.sheet.id)}
+                >
+                  <Star />
+                </Button>
+              </span>
             </li>
           ))}
         </ul>

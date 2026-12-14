@@ -804,22 +804,33 @@ test('an army suggests unowned datasheets other players field that none of the p
   await savedArmy(publisher, 'Wishlist publisher', { name: 'Published', visibility: 'public' })
   await publisher.close()
   const source = (await (await productOperator()).roster('preview-necrons-cursed-skyshroud'))!
-  const picks = (JSON.parse(source.picks) as { entryId: string }[]).filter((pick) => pick.entryId !== '821d-665-499f-e895')
+  const picks = (JSON.parse(source.picks) as { entryId: string }[]).filter(
+    (pick) => !['821d-665-499f-e895', 'd8f0-1727-fcdd-7ee9'].includes(pick.entryId),
+  )
   await savedArmy(page, 'Wishlist suggestions', { name: 'Without Immortals', picks: JSON.stringify(picks) })
   await page.goto('/collection')
   const suggestion = page.locator('[data-suggestion="Immortals"]')
   // With nothing of the army on the shelf or wanted, its suggestions start open.
   await expect(suggestion).toContainText(/in \d+ of \d+ public rosters?/)
   await expect(page.locator('[data-suggestion="Necron Warriors"]')).toHaveCount(0)
+  // Lokhust Destroyers stay suggested throughout, so the open fold proves Immortals left it rather than the fold closing.
+  const other = page.locator('[data-suggestion="Lokhust Destroyers"]')
+  const fold = page.locator('[data-army-suggestions] > button')
+  const openFold = async () => {
+    if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
+    await expect(other).toBeVisible()
+  }
   await addDatasheet(page, 'Immortals', 'Necrons')
-  await expect(suggestion).toBeHidden()
+  await openFold()
+  await expect(suggestion).toHaveCount(0)
   await expectWorkSynced(page)
   await page.reload()
   await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
-  await expect(suggestion).toBeHidden()
+  await openFold()
+  await expect(suggestion).toHaveCount(0)
   await screenshot(page, 'owned-wishlist-desktop.png', { fullPage: true })
   await page.setViewportSize(PHONE)
-  await expect(suggestion).toBeHidden()
+  await expect(suggestion).toHaveCount(0)
   await expectNoHorizontalOverflow(page.locator('main'))
   await screenshot(page, 'owned-wishlist-phone.png', { fullPage: true })
   await removeFromCollection(page, 'Immortals')
@@ -827,7 +838,8 @@ test('an army suggests unowned datasheets other players field that none of the p
   await expect(suggestion).toBeVisible()
   await suggestion.getByRole('button', { name: 'Add Immortals to your wishlist', exact: true }).click()
   await expect(page.getByRole('spinbutton', { name: 'Immortals models wanted', exact: true })).toHaveValue('1')
-  await expect(suggestion).toBeHidden()
+  await openFold()
+  await expect(suggestion).toHaveCount(0)
   await addDatasheet(page, 'Immortals', 'Necrons')
   await expect(page.getByRole('spinbutton', { name: 'Immortals models wanted', exact: true })).toHaveValue('1')
   for (const width of [1440, 768, 390, 320]) {

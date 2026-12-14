@@ -1,10 +1,17 @@
-import { boundedProgress, collectionDatasheets, usableDatasheets, type CollectionEntry as ShelfEntry } from '../../../core/collection'
+import {
+  boundedProgress,
+  collectionDatasheets,
+  MAX_COLLECTION_MODELS,
+  usableDatasheets,
+  type CollectionEntry as ShelfEntry,
+} from '../../../core/collection'
 import { useQuery } from '@tanstack/react-query'
-import { Boxes, Trash2 } from 'lucide-react'
+import { Boxes, Star, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { HobbyKitCard } from '../../components/HobbyKitCard'
+import { ModelCounter } from '../../components/ModelCounter'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { SectionHeading } from '../../components/SectionHeading'
@@ -31,6 +38,7 @@ import { CollectionExchange } from './CollectionExchange'
 import { CountsAsDialog } from './CollectionCountsAs'
 import { RemoveFromCollection } from './RemoveFromCollection'
 import { ShelfLine } from './ShelfLine'
+import { WishToCollection } from './WishToCollection'
 import { groupBy } from '../../../core/collections'
 import { countLabel, percentLabel } from '../../text'
 import { GuideHelp } from '../onboarding/GuideHelp'
@@ -271,10 +279,31 @@ export function CollectionPage() {
                 <SectionHeading title="No longer in the rules" count={retired.length} />
                 <ul className="phone-bleed divide-y divide-edge border-y border-edge">
                   {retired.map((entryId) => (
-                    <li key={entryId} className="flex min-h-12 items-center gap-2 bleed-px-1 py-1.5 text-sm text-dim">
-                      <span className="min-w-0 flex-1">
-                        A datasheet from earlier rules{owned.has(entryId) ? '' : `, ${countLabel(wanted[entryId] ?? 0, 'model')} wanted`}
-                      </span>
+                    <li key={entryId} className="flex min-h-12 flex-wrap items-center gap-2 bleed-px-1 py-1.5 text-sm text-dim">
+                      <span className="min-w-0 flex-1">A datasheet from earlier rules</span>
+                      {/* A retired wish keeps its counter and its move to the shelf, as models bought for it still arrive. */}
+                      {wanted[entryId] ? (
+                        <span className="flex items-center gap-2">
+                          <span className="flex items-center gap-1 text-xs text-info">
+                            <Star aria-hidden className="size-3" /> Wanted
+                          </span>
+                          <ModelCounter
+                            count={wanted[entryId]}
+                            label="wanted models of this datasheet"
+                            inputLabel="Models of this datasheet wanted"
+                            min={0}
+                            max={MAX_COLLECTION_MODELS}
+                            blocked={`Up to ${MAX_COLLECTION_MODELS.toLocaleString()} models`}
+                            onChange={(next) => want.mutateAsync({ entryId, wanted: next })}
+                          />
+                          <WishToCollection
+                            entryId={entryId}
+                            name="this datasheet"
+                            wanted={wanted[entryId]}
+                            onShelf={owned.has(entryId) ? (counts.isPending ? null : countOf(entryId)) : 0}
+                          />
+                        </span>
+                      ) : null}
                       <Button
                         variant="ghost"
                         size="icon-sm"
