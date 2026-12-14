@@ -1225,6 +1225,13 @@ const RULED: {
     delta: /^(only BSData has ability Storm Shield|no VS build reaches stormshield)$/,
     why: 'the card gives these Wulfen no shield wargear and prints no Storm Shield ability: their 4+ invulnerable save is on the datasheet, as VS Data reads it',
   },
+  {
+    check: 'datasheet',
+    units: new Set(['death-guard.great-unclean-one', 'necrons.the-silent-king']),
+    detail: /^characteristics or abilities differ/,
+    delta: /^(Great Unclean One T: BSData 12, VS Data 13|(Szarekh|Triarchal Menhir) LD: BSData 6\+, VS Data 5\+)$/,
+    why: 'a standing aura reaches the unit that has it, which VS Data shows on its sheet (Daemon Lord of Nurgle’s Toughness on the Death Guard copy, and the Silent King’s aura on Szarekh’s and the Menhirs’ Leadership) where BSData prints the base characteristic',
+  },
   ruledItems(
     'the rulings on richardsolomou-hedge#155: VS Data’s sheet stands where the printed datasheet agrees with it, prints neither side’s item, prints it only inside another ability or as an option’s wargear, or is not on hand',
     VS_DATA_STANDS,

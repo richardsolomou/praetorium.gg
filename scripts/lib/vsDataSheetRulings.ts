@@ -12,38 +12,21 @@
  */
 export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'adepta-sororitas.inspiring-devotee': [
-    'no VS build reaches Inspiring Devotee:12"/3/3+/3/6+/1/6+/32mm (VS builds show 6"/3/3+/3/6+/1/6+/32mm)',
-    'no VS build reaches Inspiring Devotee:6"/3/3+/3/6+/1/4+/32mm (VS builds show 6"/3/3+/3/6+/1/6+/32mm)',
+    'no VS build reaches Inspiring Devotee:6"/3/3+/3/6+/1/4+/32mm (VS builds show 6"/3/3+/3/6+/1/6+/32mm or 12"/3/3+/3/6+/1/6+/32mm)',
   ],
-  'adepta-sororitas.militant-commander': [
-    'no VS build reaches Militant Commander:12"/3/3+/4/7+/1/4+/32mm (VS builds show 6"/3/3+/4/7+/1/4+/32mm)',
-  ],
-  'adepta-sororitas.mortifiers': ['Mortifiers M: BSData 7", VS Data 8"', 'Mortifiers SV: BSData 3+, VS Data 4+'],
   'adeptus-custodes.aleya': ['only BSData has ability Feel No Pain 3+*'],
-  'adeptus-custodes.allarus-custodians': ['Allarus Custodians OC: BSData 3, VS Data 2'],
   'adeptus-custodes.aquilon-terminators-with-solarite-power-talons': [
     'no VS build reaches Aquilon Terminators with Solarite Power Talons:7"/8/2+/6/5+/2/4+ (VS builds show 7"/8/2+/6/5+/2/4+/50mm)',
   ],
-  'adeptus-custodes.custodian-guard-sodality': ['Custodian Guard Sodality OC: BSData 4, VS Data 3'],
   'adeptus-custodes.custodian-wardens': [
-    'no VS build reaches Custodian Wardens:8"/7/2+/6/5+/2/4+ (VS builds show 8"/7/2+/6/5+/2/4+/40mm)',
-    'no VS build reaches Custodian Wardens:8"/7/2+/6/5+/3/4+ (VS builds show 8"/7/2+/6/5+/2/4+/40mm)',
+    'no VS build reaches Custodian Wardens:8"/7/2+/6/5+/2/4+ (VS builds show 8"/7/2+/6/5+/2/4+/40mm or 8"/7/2+/6/5+/3/4+/40mm)',
+    'no VS build reaches Custodian Wardens:8"/7/2+/6/5+/3/4+ (VS builds show 8"/7/2+/6/5+/2/4+/40mm or 8"/7/2+/6/5+/3/4+/40mm)',
   ],
   'adeptus-custodes.gyrfalcon-jetbike-sodality': [
     'no VS build reaches Gyrfalcon Jetbike Sodality:12"/8/2+/9/5+/2/4+ (VS builds show 12"/8/2+/9/5+/2/4+/75x42mm)',
   ],
-  'adeptus-custodes.knight-centura': ['Knight‑Centura M: BSData 9", VS Data 7"'],
-  'adeptus-custodes.sentinel-guard-sodality': ['Sentinel Guard Sodality OC: BSData 4, VS Data 3'],
   'adeptus-custodes.vertus-praetors': [
     'no VS build reaches Vertus Praetors:12"/8/2+/7/5+/2/4+ (VS builds show 12"/8/2+/7/5+/2/4+/75x42mm)',
-  ],
-  'adeptus-mechanicus.cohort-commander': [
-    'no VS build reaches Cohort Commander:12"/3/4+/3/6+/1/5+/32mm (VS builds show 6"/3/4+/3/6+/1/5+/32mm)',
-    'no VS build reaches Cohort Commander:8"/3/4+/3/6+/1/5+/32mm (VS builds show 6"/3/4+/3/6+/1/5+/32mm)',
-  ],
-  'adeptus-mechanicus.magos': [
-    'no VS build reaches Magos:12"/4/2+/4/7+/1/5+/50mm (VS builds show 6"/4/2+/4/7+/1/5+/50mm)',
-    'no VS build reaches Magos:8"/4/2+/4/7+/1/5+/50mm (VS builds show 6"/4/2+/4/7+/1/5+/50mm)',
   ],
   'adeptus-mechanicus.onager-dunecrawler': ['only BSData has ability Emanatus Forcefield (Aura)'],
   'adeptus-mechanicus.pteraxii-sterylizors': ['only BSData has ability Searing Conflagaration'],
@@ -56,17 +39,12 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
     'ability: BSData Damaged: 1-5 wounds remaining, VS Data Damaged',
     'only BSData has ability Deadly Demise',
   ],
-  'aeldari-2.craftworld-warleader': [
-    'no VS build reaches Craftworld Warleader:14"/3/3+/4/6+/1/4+/32mm (VS builds show 7"/3/6+/4/6+/1/4+/32mm)',
-    'no VS build reaches Craftworld Warleader:7"/3/3+/4/6+/1/4+/32mm (VS builds show 7"/3/6+/4/6+/1/4+/32mm)',
-  ],
   'aeldari-2.firestorm': ['only BSData has a transport capacity', 'only BSData has ability Damaged: 1-4 Wounds Remaining'],
   'aeldari-2.illic-nightspear': ['invulnerable save: BSData 5+, VS Data none'],
   'aeldari-2.lynx': ['only BSData has ability Damaged: 1-5 Wounds Remaining'],
   'aeldari-2.nightwing': ['only BSData has ability Damaged: 1-4 Wounds Remaining'],
   'aeldari-2.phoenix': ['only BSData has ability Damaged: 1-5 wounds remaining'],
   'aeldari-2.skathach-wraithknight': ['invulnerable save: BSData 4+, VS Data none'],
-  'aeldari-2.skyrunner': ['no VS build reaches Skyrunner:14"/4/3+/5/6+/2/4+/60x35.5mm (VS builds show 14"/4/6+/5/6+/2/4+/60x35.5mm)'],
   'aeldari-2.vampire-hunter': ['invulnerable save: BSData 4+, VS Data none', 'only BSData has ability Damaged: 1-10 Wounds Remaining'],
   'aeldari-2.vampire-raider': ['invulnerable save: BSData 4+, VS Data none', 'only BSData has ability Damaged: 1-10 Wounds Remaining'],
   'aeldari-2.warp-hunter': ['only BSData has ability Damaged: 1-4 Wounds Remaining'],
@@ -87,9 +65,7 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'astra-militarum.armageddon-pattern-medusa': ['only BSData has ability Damaged: 1-4 Wounds Remaining'],
   'astra-militarum.banehammer': ['only BSData has ability Banehammer', 'only VS Data has a transport capacity'],
   'astra-militarum.bullgryn-squad': ['Bullgryn Squad W: BSData 4, VS Data 3', 'invulnerable save: BSData 4+, VS Data none'],
-  'astra-militarum.cadian-command-squad': ['Cadian Commander OC: BSData 2, VS Data 1', 'Cadian Veteran Guardsman OC: BSData 2, VS Data 1'],
   'astra-militarum.carnodon': ['only BSData has ability Damaged: 1-4 Wounds Remaining'],
-  'astra-militarum.catachan-command-squad': ['Catachan Commander OC: BSData 2, VS Data 1', 'Veteran Guardsman OC: BSData 2, VS Data 1'],
   'astra-militarum.catachan-heavy-weapons-squad': ['Catachan Heavy Weapons Squad BASE: BSData 50mm, VS Data 60mm'],
   'astra-militarum.ciaphas-cain': ['only BSData has line Orders'],
   'astra-militarum.colossus': ['only BSData has ability Damaged: 1-4 Wounds Remaining'],
@@ -100,12 +76,11 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'astra-militarum.front-line-commander': ['no VS build reaches Orders:⟦216196d8:plain:e7eaee5a5a484c2a⟧', 'only BSData has line Orders'],
   'astra-militarum.gorgon-heavy-transport': ['only BSData has ability Damaged: 1-7 Wounds Remaining', 'only BSData has ability Mount Up!'],
   'astra-militarum.hells-last': [
-    'Lesk’s Veterans OC: BSData 2, VS Data 1',
-    'Minka Lesk OC: BSData 2, VS Data 1',
+    'Lesk’s Veterans LD: BSData 7+, VS Data 6+',
+    'Minka Lesk LD: BSData 7+, VS Data 6+',
     'only BSData has line Orders',
   ],
   'astra-militarum.iron-hand-straken': ['only BSData has line Orders'],
-  'astra-militarum.krieg-command-squad': ['Lord Commissar OC: BSData 2, VS Data 1', 'Veteran Guardsman OC: BSData 2, VS Data 1'],
   'astra-militarum.macharius': ['only BSData has ability Damaged: 1-7 Wounds Remaining'],
   'astra-militarum.macharius-omega': [
     'no VS build reaches Damaged: 1-7 Wounds Remaining',
@@ -117,10 +92,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'astra-militarum.malcador-defender': ['only BSData has ability Damaged: 1-6 Wounds Remaining'],
   'astra-militarum.malcador-infernus': ['only BSData has ability Damaged: 1-6 Wounds Remaining'],
   'astra-militarum.marauder-destroyer': ['only BSData has ability Damaged: 1-7 Wounds Remaining'],
-  'astra-militarum.militarum-tempestus-command-squad': [
-    'Tempestor Prime OC: BSData 2, VS Data 1',
-    'Tempestus Scion OC: BSData 2, VS Data 1',
-  ],
   'astra-militarum.minotaur': ['only BSData has ability Damaged: 1-6 Wounds Remaining'],
   'astra-militarum.ogryn-bodyguard': ['invulnerable save: BSData 4+, VS Data none'],
   'astra-militarum.sentinel-commander': ['no VS build reaches Orders:⟦216196d8:plain:4530f2a24b6b4161⟧', 'only BSData has line Orders'],
@@ -143,7 +114,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   ],
   'blood-angels.death-company-marines-with-boltguns-and-jump-packs': ['only BSData has ability Beserk Fury'],
   'blood-angels.gabriel-seth': ['only BSData has ability Whirlwind of Rage'],
-  'blood-angels.sanguinary-priest': ['Sanguinary Priest T: BSData 6, VS Data 5'],
   'blood-angels.the-sanguinor': ['only BSData has ability Miraculous Savior'],
   'chaos-daemons.aetaosraukeres': ['only BSData has ability Damaged: 1-8 wounds remaining'],
   'chaos-daemons.belakor': [
@@ -151,20 +121,7 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
     'only BSData has ability Dark Pacts',
     'only BSData has ability Shadow Form',
   ],
-  'chaos-daemons.bloodcrushers': [
-    'no VS build reaches Bloodcrushers:10"/7/3+/4/6+/2/5+/90x52.5mm (VS builds show 10"/7/3+/4/7+/2/5+/90x52.5mm)',
-  ],
-  'chaos-daemons.bloodletters': ['no VS build reaches Bloodletters:8"/4/7+/1/6+/2/5+/32mm (VS builds show 8"/4/7+/1/7+/2/5+/32mm)'],
-  'chaos-daemons.daemonettes': ['no VS build reaches Daemonettes:9"/3/7+/1/6+/2/5+/25mm (VS builds show 9"/3/7+/1/7+/2/5+/25mm)'],
   'chaos-daemons.exalted-seeker-chariot': ['only BSData has ability Infernal Engines of Torment'],
-  'chaos-daemons.great-unclean-one': ['Great Unclean One T: BSData 13, VS Data 12'],
-  'chaos-daemons.keeper-of-secrets': ['Keeper of Secrets SV: BSData 3+, VS Data 5+'],
-  'chaos-daemons.pink-horrors': ['Pink Horror LD: BSData 6+, VS Data 7+'],
-  'chaos-daemons.plague-drones': [
-    'no VS build reaches Plague Drones:10"/8/6+/5/6+/2/5+/60mm flying (VS builds show 10"/8/6+/5/7+/2/5+/60mm flying)',
-  ],
-  'chaos-daemons.plaguebearers': ['no VS build reaches Plaguebearers:5"/5/7+/2/6+/2/5+/32mm (VS builds show 5"/5/7+/2/7+/2/5+/32mm)'],
-  'chaos-daemons.pox-riders': ['no VS build reaches Pox Riders:7"/8/6+/5/6+/2/5+/60mm (VS builds show 7"/8/6+/5/7+/2/5+/60mm)'],
   'chaos-daemons.scabeiathrax-the-bloated': ['only BSData has ability Damaged: 1-7 wounds remaining'],
   'chaos-daemons.zarakynel': ['only BSData has ability Damaged: 1-7 wounds remaining'],
   'chaos-space-marines.abaddon-the-despoiler': ['only BSData has ability The Warmaster'],
@@ -185,11 +142,9 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
     'only BSData has ability Damaged: 1-4 wounds remaining',
   ],
   'chaos-space-marines.exalted-champion-2': [
-    'no VS build reaches Exalted Champion (Crucible):12"/4/3+/4/6+/1/40mm (VS builds show 6"/4/3+/4/6+/1/40mm)',
-    'no VS build reaches Exalted Champion (Crucible):12"/5/3+/5/6+/1/40mm (VS builds show 6"/4/3+/4/6+/1/40mm)',
-    'no VS build reaches Exalted Champion (Crucible):5"/5/2+/5/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm)',
-    'no VS build reaches Exalted Champion (Crucible):6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm)',
-    'no VS build reaches Exalted Champion (Crucible):9"/4/3+/4/6+/1/5+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm)',
+    'no VS build reaches Exalted Champion (Crucible):5"/5/2+/5/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm or 12"/5/3+/5/6+/1/40mm or 9"/4/3+/4/6+/1/40mm or 12"/4/3+/4/6+/1/40mm or 5"/5/2+/5/6+/1/40mm)',
+    'no VS build reaches Exalted Champion (Crucible):6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm or 12"/5/3+/5/6+/1/40mm or 9"/4/3+/4/6+/1/40mm or 12"/4/3+/4/6+/1/40mm or 5"/5/2+/5/6+/1/40mm)',
+    'no VS build reaches Exalted Champion (Crucible):9"/4/3+/4/6+/1/5+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm or 12"/5/3+/5/6+/1/40mm or 9"/4/3+/4/6+/1/40mm or 12"/4/3+/4/6+/1/40mm or 5"/5/2+/5/6+/1/40mm)',
   ],
   'chaos-space-marines.gellerpox-infected': ['only BSData has ability Fearsome (Aura)'],
   'chaos-space-marines.hell-blade': [
@@ -214,11 +169,9 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   ],
   'chaos-space-marines.renegade-plague-ogryns': ['only BSData has a transport capacity'],
   'chaos-space-marines.sorcerous-champion': [
-    'no VS build reaches Sorcerous Champion (Crucible):12"/4/3+/4/6+/1/40mm (VS builds show 6"/4/3+/4/6+/1/40mm)',
-    'no VS build reaches Sorcerous Champion (Crucible):12"/5/3+/5/6+/1/40mm (VS builds show 6"/4/3+/4/6+/1/40mm)',
-    'no VS build reaches Sorcerous Champion (Crucible):5"/5/2+/5/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm)',
-    'no VS build reaches Sorcerous Champion (Crucible):6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm)',
-    'no VS build reaches Sorcerous Champion (Crucible):9"/4/3+/4/6+/1/5+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm)',
+    'no VS build reaches Sorcerous Champion (Crucible):5"/5/2+/5/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm or 12"/5/3+/5/6+/1/40mm or 9"/4/3+/4/6+/1/40mm or 12"/4/3+/4/6+/1/40mm or 5"/5/2+/5/6+/1/40mm)',
+    'no VS build reaches Sorcerous Champion (Crucible):6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm or 12"/5/3+/5/6+/1/40mm or 9"/4/3+/4/6+/1/40mm or 12"/4/3+/4/6+/1/40mm or 5"/5/2+/5/6+/1/40mm)',
+    'no VS build reaches Sorcerous Champion (Crucible):9"/4/3+/4/6+/1/5+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm or 12"/5/3+/5/6+/1/40mm or 9"/4/3+/4/6+/1/40mm or 12"/4/3+/4/6+/1/40mm or 5"/5/2+/5/6+/1/40mm)',
   ],
   'chaos-space-marines.soul-forge-tyrant': [
     'no VS build reaches Soul Forge Tyrant (Crucible):10"/9/2+/10/6+/4/4+/120x92mm (VS builds show 10"/9/2+/10/6+/4/5+/120x92mm)',
@@ -234,9 +187,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   ],
   'death-guard.death-guard-chaos-lord': ['only BSData has ability Dessication Conduit (Aura)'],
   'death-guard.death-guard-chaos-lord-in-terminator-armour': ['only BSData has ability Dessication Conduit (Aura)'],
-  'death-guard.plague-drones': [
-    'no VS build reaches Plague Drones:10"/8/6+/5/6+/2/5+/60mm flying (VS builds show 10"/8/6+/5/7+/2/5+/60mm flying)',
-  ],
   'death-guard.plague-lord': [
     'Plague Lord SV: BSData 2+, VS Data 3+',
     'Plague Lord T: BSData 7, VS Data 6',
@@ -248,28 +198,14 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
     'Plague Sorcerer W: BSData 5, VS Data 4',
     'invulnerable save: BSData 4+, VS Data none',
   ],
-  'death-guard.plaguebearers': ['no VS build reaches Plaguebearers:5"/5/7+/2/6+/2/5+/32mm (VS builds show 5"/5/7+/2/7+/2/5+/32mm)'],
   'death-guard.tallyman': ['only BSData has ability Seven-fold Chant'],
   'death-guard.typhus': ['only BSData has ability The Destroyer Hive'],
   'deathwatch.decimus-kill-team': ['only BSData has ability Astartes shield'],
-  'drukhari.archtormentor': [
-    'no VS build reaches Archtormentor:14"/3/6+/4/7+/1/4+/32mm (VS builds show 8"/3/6+/4/7+/1/4+/32mm)',
-    'no VS build reaches Archtormentor:14"/4/6+/5/7+/1/4+/32mm (VS builds show 8"/3/6+/4/7+/1/4+/32mm)',
-    'no VS build reaches Archtormentor:16"/4/6+/5/7+/1/4+/32mm (VS builds show 8"/3/6+/4/7+/1/4+/32mm)',
-    'no VS build reaches Archtormentor:7"/3/6+/4/6+/1/4+/32mm (VS builds show 8"/3/6+/4/7+/1/4+/32mm)',
-  ],
   'drukhari.court-of-the-archon': ['only BSData has ability Court of the Archon [Legends]'],
   'drukhari.flesh-crafter': ['Flesh Crafter M: BSData 14", VS Data 7"', 'only BSData has ability Pain Adept'],
   'drukhari.reaper': ['only BSData has ability Electromagnetic Cascade (Pain)'],
   'drukhari.tantalus': ['only BSData has ability Damaged: 1-6 Wounds Remaining'],
   'drukhari.wyches': ['invulnerable save: BSData 4+*, 6+, VS Data none'],
-  'emperors-children.champion-of-excess': [
-    'Champion of Excess M: BSData 6", VS Data 7"',
-    'Champion of Excess SV: BSData 2+, VS Data 3+',
-    'Champion of Excess T: BSData 5, VS Data 4',
-    'Champion of Excess W: BSData 5, VS Data 4',
-  ],
-  'emperors-children.daemonettes': ['no VS build reaches Daemonettes:9"/3/7+/1/6+/1/5+/25mm (VS builds show 9"/3/7+/1/7+/1/5+/25mm)'],
   'emperors-children.excruciator': [
     'Excruciator M: BSData 6", VS Data 7"',
     'Excruciator SV: BSData 2+, VS Data 3+',
@@ -283,7 +219,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
     'Flawless Champion SV: BSData 2+, VS Data 3+',
     'invulnerable save: BSData 4+, VS Data 5+',
   ],
-  'emperors-children.keeper-of-secrets': ['Keeper of Secrets SV: BSData 3+, VS Data 5+'],
   'grey-knights.champion-of-titan': ['no VS build reaches Tactical Leader', 'no VS build reaches tacticalleader'],
   'grey-knights.dreadknight-champion': [
     'no VS build reaches Surge of Wrath',
@@ -294,7 +229,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'grey-knights.venerable-daemon-slayer': ['no VS build reaches Tactical Leader', 'no VS build reaches tacticalleader'],
   'imperial-agents.enthroned-agent': ['no VS build reaches Enthroned Agent:8"/7/3+/9/6+/3/4+/- (VS builds show 8"/7/3+/9/6+/3/4+)'],
   'imperial-agents.exaction-squad': ['only BSData has ability Nuncio-aquila'],
-  'imperial-agents.grey-knights-terminator-squad': ['Grey Knights Terminator Squad OC: BSData 3, VS Data 2'],
   'imperial-agents.imperial-navy-breachers': ['invulnerable save: BSData 4+, VS Data none'],
   'imperial-agents.inquisitor-eisenhorn': ['only BSData has ability Authority of the Inquisition'],
   'imperial-agents.inquisitor-in-terminator-armour': [
@@ -312,7 +246,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'imperial-agents.janus-draik': ['only BSData has ability Backroom Deals'],
   'imperial-agents.neyam-shai-murad': ['only BSData has ability Backroom Deals'],
   'imperial-agents.sanctifiers': ['only BSData has ability Attached Unit'],
-  'imperial-agents.sisters-of-battle-squad': ['Sisters of Battle Squad LD: BSData 6+, VS Data 7+'],
   'imperial-agents.ur-025': ['only BSData has ability Self Repair'],
   'imperial-agents.vigilant-squad': ['only BSData has ability Nuncio-aquila'],
   'imperial-agents.voidsmen-at-arms': [
@@ -342,17 +275,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   ],
   'leagues-of-votann.hekaton-land-fortress': ['only BSData has ability Pan spectral scanner'],
   'leagues-of-votann.hernkyn-pioneers': ['only BSData has ability Pan-spectral scanner'],
-  'leagues-of-votann.kinhost-commander': [
-    'no VS build reaches Kinhost Commander:12"/6/3+/4/7+/1/4+/40mm (VS builds show 5"/5/3+/4/7+/1/4+/40mm)',
-    'no VS build reaches Kinhost Commander:5"/5/2+/4/7+/1/4+/40mm (VS builds show 5"/5/3+/4/7+/1/4+/40mm)',
-    'no VS build reaches Kinhost Commander:5"/6/3+/4/7+/1/4+/40mm (VS builds show 5"/5/3+/4/7+/1/4+/40mm)',
-    'no VS build reaches Kinhost Commander:6"/5/5+/4/7+/1/4+/40mm (VS builds show 5"/5/3+/4/7+/1/4+/40mm)',
-    'no VS build reaches Kinhost Commander:6"/6/5+/4/7+/1/4+/40mm (VS builds show 5"/5/3+/4/7+/1/4+/40mm)',
-  ],
-  'leagues-of-votann.living-ancestor': [
-    'no VS build reaches Living Ancestor:12"/6/4+/4/6+/1/4+/40mm (VS builds show 5"/5/4+/4/6+/1/4+/40mm)',
-    'no VS build reaches Living Ancestor:6"/5/5+/4/6+/1/4+/40mm (VS builds show 5"/5/4+/4/6+/1/4+/40mm)',
-  ],
   'necrons.dynastic-conqueror': [
     'no VS build reaches Dynastic Conqueror:10"/5/3+/6/6+/1/4+/40mm (VS builds show 5"/5/3+/6/6+/1/4+/40mm)',
     'no VS build reaches Dynastic Conqueror:5"/5/2+/6/6+/1/4+/40mm (VS builds show 5"/5/3+/6/6+/1/4+/40mm)',
@@ -360,7 +282,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
     'no VS build reaches tacticalleader',
   ],
   'necrons.geomancer': ['Geomancer BASE: BSData 40mm, VS Data 50mm'],
-  'necrons.hyperscientist': ['no VS build reaches Hyperscientist:10"/4/4+/4/6+/1/40mm (VS builds show 5"/4/4+/4/6+/1/40mm)'],
   'necrons.lord': ['only BSData has ability Resurrection orb'],
   'necrons.lychguard': ['no VS build reaches Lychguard:5"/5/3+/2/7+/1/4+/32mm (VS builds show 5"/5/3+/2/7+/1/32mm)'],
   'necrons.night-shroud': ['Night Shroud M: BSData 20+", VS Data 20"', 'Night Shroud OC: BSData 0, VS Data -'],
@@ -401,18 +322,12 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'orks.wazdakka-gutsmek': ['Wazdakka Gutsmek BASE: BSData 120x92mm, VS Data 120mm'],
   'space-marines.aethon-shaan': ['Aethon Shaan BASE: BSData 40mm, VS Data 50mm'],
   'space-marines.aggressor-squad': ['only BSData has ability Close-quarters Firepower'],
-  'space-marines.ancient': ['Ancient OC: BSData 3, VS Data 2'],
   'space-marines.ancient-on-bike': ['only BSData has ability Raise the Banner'],
   'space-marines.bike-squad': ['no VS build reaches Turbo-boost', 'only BSData has ability Turbo Boost'],
   'space-marines.caestus-assault-ram': ['only BSData has ability Into the Foe'],
-  'space-marines.captain': ['no VS build reaches Captain:6"/5/3+/6/6+/1/4+/40mm (VS builds show 6"/5/3+/5/6+/1/4+/40mm)'],
-  'space-marines.captain-with-jump-pack': [
-    'no VS build reaches Captain with Jump Pack:12"/5/3+/6/6+/1/4+/40mm (VS builds show 12"/5/3+/5/6+/1/4+/40mm)',
-  ],
   'space-marines.carab-culln-the-risen': ['only BSData has ability Strategic Acumen'],
   'space-marines.cato-sicarius': ['only BSData has ability Support'],
   'space-marines.chaplain-cassius': ['only BSData has ability Inspired Retribution'],
-  'space-marines.chaplain-in-terminator-armour': ['Chaplain in Terminator Armour W: BSData 6, VS Data 5'],
   'space-marines.chaplain-kastiel': ['only BSData has ability Litany of Hate', "only BSData has ability Zealot's Fervour"],
   'space-marines.chaplain-venerable-dreadnought': [
     'no VS build reaches Spiritual Leader (Once per battle round, per unit)',
@@ -480,7 +395,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'space-wolves.venerable-dreadnought': [
     'no VS build reaches Venerable Dreadnought:8"/9/2+/8/6+/3/4+/60mm (VS builds show 8"/9/2+/8/6+/3/60mm)',
   ],
-  'space-wolves.wolf-guard-battle-leader': ['Wolf Guard Battle Leader W: BSData 6, VS Data 5'],
   'space-wolves.wolf-guard-battle-leader-on-thunderwolf': [
     'no VS build reaches Wolf Guard Battle Leader on Thunderwolf:10"/6/3+/5/6+/2/4+/40mm (VS builds show 10"/6/3+/5/6+/2/40mm)',
   ],
@@ -492,8 +406,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   ],
   'space-wolves.wulfen-dreadnought': ['invulnerable save: BSData 4+, VS Data none'],
   'tau-empire.barracuda': ['no VS build reaches damaged15woundsremaining', 'only BSData has ability Damaged: 1-5 Wounds Remaining'],
-  'tau-empire.cadre-fireblade': ['Cadre Fireblade W: BSData 4, VS Data 3'],
-  'tau-empire.ethereal': ['Ethereal M: BSData 10", VS Data 6"', 'Ethereal W: BSData 4, VS Data 3'],
   'tau-empire.longstrike': [
     'no VS build reaches Armour Hunter',
     'no VS build reaches Targeting Array',
@@ -506,13 +418,9 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'tau-empire.shasnel': ['Shas\'nel M: BSData 7", VS Data 6"', 'only BSData has ability Volley Fire'],
   'tau-empire.tiger-shark': ['only BSData has a transport capacity'],
   'tau-empire.yvahra-battlesuit': ['no VS build reaches damaged15woundsremaining', 'only BSData has ability Damaged: 1-5 Wounds Remaining'],
-  'thousand-sons.brayherd-chieftain': [
-    'no VS build reaches Brayherd Chieftain:10"/4/5+/4/7+/1/5+/32mm (VS builds show 6"/4/5+/4/7+/1/5+/32mm)',
-  ],
   'thousand-sons.brayherd-shaman': [
     'no VS build reaches Bestial Prophet',
-    'no VS build reaches Brayherd Shaman:10"/4/5+/4/7+/1/5+/32mm (VS builds show 6"/4/5+/4/7+/1/5+/32mm)',
-    'no VS build reaches Brayherd Shaman:6"/4/5+/4/7+/1/4+/32mm (VS builds show 6"/4/5+/4/7+/1/5+/32mm)',
+    'no VS build reaches Brayherd Shaman:6"/4/5+/4/7+/1/4+/32mm (VS builds show 6"/4/5+/4/7+/1/5+/32mm or 10"/4/5+/4/7+/1/5+/32mm)',
     'only BSData has ability Bestial Prophet',
   ],
   'thousand-sons.chaos-spawn': ['only BSData has ability Lone Operative'],
@@ -520,11 +428,9 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'thousand-sons.heldrake': ['only BSData has ability Hover'],
   'thousand-sons.kairos-fateweaver': ['only BSData has ability Tactical Leader'],
   'thousand-sons.magister': [
-    'no VS build reaches Magister:10"/4/3+/4/6+/1/5+/40mm (VS builds show 6"/4/3+/4/6+/1/5+/40mm)',
-    'no VS build reaches Magister:5"/5/2+/5/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/5+/40mm)',
-    'no VS build reaches Magister:6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/5+/40mm)',
+    'no VS build reaches Magister:5"/5/2+/5/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/5+/40mm or 10"/4/3+/4/6+/1/5+/40mm or 5"/5/2+/5/6+/1/5+/40mm)',
+    'no VS build reaches Magister:6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/5+/40mm or 10"/4/3+/4/6+/1/5+/40mm or 5"/5/2+/5/6+/1/5+/40mm)',
   ],
-  'thousand-sons.pink-horrors': ['Pink Horror LD: BSData 6+, VS Data 7+'],
   'thousand-sons.sorcerer': ['Sorcerer BASE: BSData 40mm, VS Data 32mm'],
   'tyranids.barbed-hierodule': ['only BSData has ability Damaged: 1-6 Wounds Remaining'],
   'tyranids.dimachaeron': ['only BSData has ability Damaged: 1-5 Wounds Remaining'],
@@ -533,18 +439,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'tyranids.scythed-hierodule': ['only BSData has ability Damaged: 1-6 Wounds Remaining'],
   'unaligned-forces.fortress-of-redemption': ['ability: BSData Firing Deck 15, VS Data Firing Deck 20', 'no VS build reaches firingdeck15'],
   'world-eaters.angron': ['only BSData has line Overwhelming Wrath (Aura)'],
-  'world-eaters.bloodcrushers': [
-    'no VS build reaches Bloodcrushers:10"/7/3+/4/6+/2/5+/90x52.5mm (VS builds show 10"/7/3+/4/7+/2/5+/90x52.5mm)',
-  ],
-  'world-eaters.bloodcult-champion': [
-    'no VS build reaches Bloodcult Champion:9"/4/6+/3/6+/1/5+/32mm (VS builds show 7"/4/6+/3/6+/1/5+/32mm)',
-  ],
-  'world-eaters.bloodletters': ['no VS build reaches Bloodletters:8"/4/7+/1/6+/1/5+/32mm (VS builds show 8"/4/7+/1/7+/1/5+/32mm)'],
-  'world-eaters.butcherlord': [
-    'no VS build reaches Butcherlord:10"/4/3+/5/6+/1/4+/40mm (VS builds show 8"/4/3+/5/6+/1/4+/40mm)',
-    'no VS build reaches Butcherlord:12"/4/3+/5/6+/1/4+/40mm (VS builds show 8"/4/3+/5/6+/1/4+/40mm)',
-    'no VS build reaches Butcherlord:7"/5/2+/5/6+/1/4+/40mm (VS builds show 8"/4/3+/5/6+/1/4+/40mm)',
-  ],
   'world-eaters.kharn-the-betrayer': ['only BSData has ability Berserker Frenzy'],
 }
 
