@@ -36,6 +36,8 @@ describe('whether a saved plan still places its roster', () => {
     expect(planFit(plan, [bigger, tank])).toBe('stale')
     expect(planFit(plan, [unit(0, [need(5, { diameter: 32 }), need(1, { diameter: 40 })], 6), tank])).toBe('stale')
     expect(planFit(plan, [squad])).toBe('stale')
+    // A unit that gained a model still starts with the bases the plan placed.
+    expect(planFit(plan, [squad, unit(2, [need(2, 'hull')], 2)])).toBe('stale')
   })
 
   it('can’t tell while a placed unit’s bases are still loading', () => {

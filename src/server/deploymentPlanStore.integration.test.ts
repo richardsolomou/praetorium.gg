@@ -64,9 +64,13 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
 
     expect(await store.deploymentPlan(saved.id, owner)).toMatchObject({ name: saved.name, placements: saved.placements })
     expect(await store.deploymentPlansByRoster(owner, saved.rosterId, 'layout-a')).toMatchObject([{ id: saved.id }])
+    expect(await store.deploymentPlansByRoster(owner, saved.rosterId, 'layout-b')).toEqual([])
     expect(await store.deploymentPlan(saved.id, other)).toBeNull()
     expect(await store.deploymentPlansByRoster(other, saved.rosterId, 'layout-a')).toEqual([])
     expect(await store.saveDeploymentPlan(other, { ...saved, name: 'Taken' })).toBe('refused')
+    // A plan stays on the roster and layout it was made for, even for its own player.
+    expect(await store.saveDeploymentPlan(owner, { ...saved, layoutId: 'layout-b' })).toBe('refused')
+    expect(await store.saveDeploymentPlan(owner, { ...saved, rosterId: await roster(store, owner) })).toBe('refused')
     expect(await store.deleteDeploymentPlan(saved.id, other)).toBe(false)
     expect(await store.deploymentPlan(saved.id, owner)).toMatchObject({ name: saved.name })
 
@@ -96,6 +100,20 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     await store.deleteRoster(rosterId, owner)
     expect(await store.deploymentPlan(own.id, owner)).toBeNull()
     expect(await store.deploymentPlan(read.id, reader)).toBeNull()
+  })
+
+  it('deletes an account’s plans, and every reader’s plans of its rosters, with the account', async () => {
+    const store = new ProductOperator(fresh.database)
+    const [leaving, reader] = [randomUUID(), randomUUID()]
+    const [theirs, readers] = [await roster(store, leaving), await roster(store, reader)]
+    const [own, read, onReaders] = [plan(theirs), plan(theirs), plan(readers)]
+    await store.saveDeploymentPlan(leaving, own)
+    await store.saveDeploymentPlan(reader, read)
+    await store.saveDeploymentPlan(leaving, onReaders)
+    await store.deleteUserData(leaving)
+    expect(await store.deploymentPlan(read.id, reader)).toBeNull()
+    expect(await store.deploymentPlan(onReaders.id, leaving)).toBeNull()
+    expect(await store.deploymentPlan(own.id, leaving)).toBeNull()
   })
 
   it('marks a plan stale once its roster’s units change, and never for a lock or rename', async () => {

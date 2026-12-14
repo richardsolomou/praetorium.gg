@@ -416,6 +416,19 @@ describe('deployment plans', () => {
     expect(await status(store('private').service.saveDeploymentPlan('user-1', { ...plan, placements: { units } }))).toBe(400)
   })
 
+  it('tells the player why a checked save was refused', async () => {
+    const refusal = async (outcome: 'full' | 'refused') => {
+      const { service, saveDeploymentPlan } = store('unlisted')
+      saveDeploymentPlan.mockResolvedValue(outcome)
+      return service.saveDeploymentPlan('user-2', plan).then(
+        () => null,
+        async (caught: Response) => [caught.status, await caught.text()],
+      )
+    }
+    expect(await refusal('full')).toEqual([409, 'You can keep up to 200 deployment plans. Delete one first.'])
+    expect(await refusal('refused')).toEqual([404, 'That plan is no longer available.'])
+  })
+
   it('opens a plan only while its player can still open its roster', async () => {
     expect(await status(store('unlisted').service.deploymentPlan('user-2', plan.id))).toBeNull()
     expect(await status(store('private').service.deploymentPlan('user-2', plan.id))).toBe(404)
