@@ -5,7 +5,9 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
 import { sealedTextFacts } from '../shared/rosterFiles'
 import { rosterCombatant } from '../shared/rosterCombatRules'
-import { rosterLoadoutDatasheets } from '../shared/rosterReads'
+import { datasheetIn } from '../shared/catalogue'
+import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
+import { rosterDatasheet, rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
@@ -352,4 +354,17 @@ it("keeps a VS-only transport's capacity and Transport ability for a battle, rea
       transportAbility: 'host.rhino.transport',
     },
   ])
+})
+
+it("keeps a treed VS pick's printed page on its panel's sheet, which its keywords and full datasheet link read", () => {
+  const data = {
+    catalogueId: 'cat',
+    entryId: 'guard',
+    detachmentIds: [],
+    picks: [{ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }],
+    pickIndex: 0,
+  }
+  const sheet = rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, null)
+  expect([sheet?.vsUnitId, sheet?.referenceRoute]).toEqual(['host.guard', datasheetIn(loaded, 'cat', 'guard')?.referenceRoute])
+  expect(sheet?.referenceRoute).not.toBeNull()
 })

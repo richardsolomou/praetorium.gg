@@ -4,7 +4,14 @@ import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { attachmentOfUntreedPick, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
-import { datasheetViewsIn, datasheetIn, shownPickSheet, vsDataAbilityIdOf, withDetachmentGrants } from './catalogue'
+import {
+  datasheetViewsIn,
+  datasheetIn,
+  shownPickSheet,
+  vsDataAbilityIdOf,
+  withDetachmentGrants,
+  withVsShownCharacteristics,
+} from './catalogue'
 import { reminderKey } from '../core/reminders'
 import { detachmentUpgradeRecords } from './abilitySummaryRecords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
@@ -216,8 +223,23 @@ function vsOwnViews(
     vsDefinitions: vsDefinitionsOf(vsReleaseOf(loaded, vs)) ?? undefined,
     ...(data.listCatalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
   }
+  // A pick a catalogue tree stands for keeps its printed datasheet's page, which the panel's keywords and its full
+  // datasheet link read, and its lines take what its wargear and the rules it stands with change, as the simulator
+  // fields it (`withVsShownCharacteristics`), as a Tomb Blade's Shieldvanes.
+  const printed = datasheetIn(loaded, data.catalogueId, data.entryId)
+  const placed = printed ? rosterDatasheetContext(loaded, data, roster) : undefined
+  const shown = (sheet: Datasheet) =>
+    placed ? withVsShownCharacteristics(loaded, data.catalogueId, { ...placed, ...context }, sheet) : sheet
   const granted = (sheet: Datasheet) =>
-    withCatalogueAlertKeys(loaded, data.catalogueId, data.entryId, withDetachmentGrants(loaded, data.catalogueId, context, sheet))
+    withCatalogueAlertKeys(
+      loaded,
+      data.catalogueId,
+      data.entryId,
+      shown({
+        ...withDetachmentGrants(loaded, data.catalogueId, context, sheet),
+        ...(printed ? { slug: printed.slug, referenceRoute: printed.referenceRoute } : {}),
+      }),
+    )
   return {
     carriers: read.carriers,
     ...fieldedSheets(loaded, data, roster, { selected: granted(read.selected), available: granted(read.available) }),
