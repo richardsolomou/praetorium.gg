@@ -809,3 +809,15 @@ it('flags an invulnerable save on another model’s line, and one BSData marks a
     classDelta({ lines: sisters('LD', '120x92mm', '5+'), abilities: [] }, { lines: sisters('LD', '120x92mm', '5+*'), abilities: [] }).left,
   ).toEqual(['invulnerable save: BSData 5+*, VS Data 5+', 'Battle Sister InSv: BSData 5+*, VS Data 5+'])
 })
+
+it('settles a save VS Data types against some attacks where BSData prints the same roll marked', () => {
+  // VS Data shows such a save by its scope, never as InSv; BSData prints it there marked ("5+*").
+  const knight = (save: string) => ({ lines: sisters('LD', '120x92mm', save), abilities: [] })
+  expect(classDelta({ ...knight(''), typedSaves: [{ roll: 5, against: 'ranged' }] }, knight('5+*'))).toEqual({
+    left: [],
+    classes: new Set(['invulnerable save']),
+  })
+  expect(classDelta({ ...knight(''), typedSaves: [{ roll: 4, against: 'ranged' }] }, knight('5+*')).left).toEqual([
+    'invulnerable save: BSData 5+*, VS Data none',
+  ])
+})
