@@ -286,9 +286,12 @@ export function RosterCombatComparison({
     if (units?.active) {
       units.onActiveChange(false)
       // A side left as the single unit keeps the rosters it last held; on the standalone page, where that is an empty
-      // card, the attacker waits for a choice and benchmarks defend.
-      if (attacker[0] === SINGLE_UNIT) attacker = units.fielding ? [] : attackerIds
-      if (defender[0] === SINGLE_UNIT) defender = units.fielding ? [BENCHMARKS] : defenderIds
+      // card, the attacker waits for a choice and benchmarks defend. A dialog's unit matchup may have been swapped since,
+      // so when the other side last held the chosen roster, the sides' last rosters change places.
+      const [own, other] = side === 'attacker' ? [attackerIds, defenderIds] : [defenderIds, attackerIds]
+      const swapped = other.includes(id) && !own.includes(id)
+      if (attacker[0] === SINGLE_UNIT) attacker = units.fielding ? [] : swapped ? defenderIds : attackerIds
+      if (defender[0] === SINGLE_UNIT) defender = units.fielding ? [BENCHMARKS] : swapped ? attackerIds : defenderIds
     }
     select(attacker, defender)
   }
