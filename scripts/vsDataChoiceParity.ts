@@ -300,12 +300,6 @@ const RULED: {
     why: 'VS Data follows the app (build 995): its plural and name keywords stand, and Recon Augury, Harlequin Allies and the categories BSData gives wargear such as Terminator Armour are no keywords any source prints',
   },
   {
-    check: 'datasheet',
-    units: new Set(['adeptus-mechanicus.archaeopter-stratoraptor', 'adeptus-mechanicus.archaeopter-transvector']),
-    detail: /^characteristics or abilities differ with Chaff Launcher$/,
-    why: 'the app (build 995) gives the Chaff Launcher’s bearer SMOKE, which VS Data grants (vs-data-tools#300; gdc:unit-ability:a4830798-deae-5bf2-9f49-4b5e5e5bd4bb, gdc:unit-ability:b8f2f15a-f7ca-5d18-a8fd-9532d26292c7)',
-  },
-  {
     check: 'keywords',
     units: new Set(['tau-empire.tiger-shark']),
     detail: /^BSData aircraft,fly,tauempire,tigershark,vehicle, VS Data aircraft,fly,tauempire,tigershark,transport,vehicle$/,
@@ -373,12 +367,6 @@ const RULED: {
     units: new Set(['black-templars.emperors-champion']),
     detail: /.*/,
     why: 'the Emperor’s Champion’s own BSData entry prints VS Data’s keywords; only its Anointed copy differs',
-  },
-  {
-    check: 'datasheet',
-    units: new Set(['necrons.ophydian-destroyers', 'necrons.skorpekh-destroyers', 'space-wolves.wulfen-with-storm-shields']),
-    detail: /^characteristics or abilities differ with the default loadout$/,
-    why: 'Slice 1’s optional wargear ruling: the Plasmacyte and the Death Totem come only with the choice that takes them, so a pick without it holds neither’s ability',
   },
   {
     check: 'wargear',
@@ -578,71 +566,8 @@ const RULED: {
     }),
     why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, six Wolf Scouts where BSData fields twelve',
   },
-  {
-    check: 'datasheet',
-    units: new Set([
-      'chaos-space-marines.huron-blackheart',
-      'chaos-space-marines.noctilith-crown',
-      'death-guard.great-unclean-one',
-      'necrons.catacomb-command-barge',
-      'necrons.the-silent-king',
-    ]),
-    detail:
-      /^characteristics or abilities differ with the default loadout(, Tesla cannon, Overlord’s blade, Resurrection Orb|, Doomsday bell, Bileblade)?$/,
-    delta:
-      /^(Huron Blackheart OC: BSData 1, VS Data 2|Catacomb Command Barge OC: BSData 3, VS Data 4|Great Unclean One T: BSData 12, VS Data 13|(Noctilith Crown|Szarekh|Triarchal Menhir) LD: BSData 6\+, VS Data 5\+)$/,
-    why: 'a standing aura reaches the unit that has it, which VS Data shows on its sheet (Lord of Badab’s and Carrier Wave’s OC, Daemon Lord of Nurgle’s Toughness on the Death Guard copy, Malevolent Locus’s Leadership, and the Silent King’s aura on Szarekh’s and the Menhirs’ Leadership) where BSData prints the base characteristic',
-  },
-  {
-    check: 'datasheet',
-    units: new Set(['death-guard.plague-lord', 'death-guard.plague-sorcerer']),
-    detail: /^characteristics or abilities differ with Sickening Vitality, Unclean Icon$/,
-    delta: /^Plague (Lord|Sorcerer) (M: BSData 6", VS Data 5"|OC: BSData 2, VS Data 1)$/,
-    why: 'Sickening Vitality’s 1" of Move and Unclean Icon’s 1 OC reach the unit the Crucible champion leads, while it leads, as their text and VS Data say; BSData’s modifiers add them to the champion’s own line',
-  },
-  {
-    check: 'datasheet',
-    units: new Set(['orks.big-mek-in-mega-armour']),
-    detail: /^characteristics or abilities differ with Kustom Force Field$/,
-    delta: /^invulnerable save: BSData 4\+\*, VS Data none$/,
-    why: 'the Kustom Force Field’s 4+ invulnerable save is against ranged attacks only, which VS Data keeps in its typed effect; BSData prints it on the line, marked 4+*',
-  },
-  {
-    check: 'datasheet',
-    units: new Set(['leagues-of-votann.cthonian-earthshakers']),
-    detail: /^characteristics or abilities differ with the default loadout(, Tremor shells)?$/,
-    delta: /^only VS Data has ability (Destabilising Quakes|Geomantic Hunters)$/,
-    why: 'the app lists Destabilising Quakes and Geomantic Hunters as datasheet abilities, as VS Data does, where BSData nests them under the Tremor shells and Breacher ordnance wargear',
-  },
   // K4 settlements (richardsolomou-hedge#154, praetorium.gg#3351): app build 1008 prints none of these datasheets, so each
   // reads the dated Faction Pack VS Data sources the unit from, and the MFM 1.7 Core Rules.
-  {
-    check: 'datasheet',
-    units: new Set(['astra-militarum.hells-last']),
-    detail: /^characteristics or abilities differ with the default loadout$/,
-    delta: /^(Minka Lesk|Lesk's Veterans) \(Regimental Banner\) LD: BSData 7\+, VS Data 6\+$/,
-    why: 'Lesk’s Heroes, a datasheet ability, adds 1 to the Leadership of the unit’s models (Astra Militarum Faction Pack v1.3, pp. 32–33), and improving Ld takes 1 from the number before the plus (Core Rules 02.02.01), so VS Data’s 6+ stands; the Regimental Banner in the line is only BSData’s loadout name',
-  },
-  {
-    check: 'datasheet',
-    units: new Set(['necrons.canoptek-tomb-sentinel', 'necrons.canoptek-tomb-stalker']),
-    detail: /^characteristics or abilities differ with the default loadout$/,
-    delta: /^only VS Data has ability Feel No Pain 4\+\*$/,
-    why: 'every model carries a Gloom Prism, an aura giving friendly NECRONS units within 6" Feel No Pain 4+ against Psychic Attacks (Necrons Faction Pack v1.3, pp. 50–53), and a model is always within range of its own aura (Core Rules 22.01), so the bearer’s unit has it, as VS Data shows',
-  },
-  {
-    check: 'datasheet',
-    ...reviewed({
-      'space-marines.librarian-on-bike': [
-        'characteristics or abilities differ with the default loadout, Boltgun, Combi-weapon, Grav-pistol, Plasma pistol, Storm bolter',
-      ],
-      'space-marines.librarian-with-jump-pack': [
-        'characteristics or abilities differ with the default loadout, Boltgun, Combi-weapon, Grav-pistol, Hand flamer, Inferno pistol, Plasma pistol, Storm bolter',
-      ],
-    }),
-    delta: /^only BSData has ability Feel No Pain 4\+\*$/,
-    why: 'the Psychic Hood’s Feel No Pain 4+ against Psychic Attacks applies only while the Librarian leads a unit (Space Marines Faction Pack v1.2, pp. 105–106 and 149–150), which VS Data keeps conditional; BSData prints it on the Librarian’s own line',
-  },
   {
     check: 'wargear',
     ...reviewed({
@@ -660,14 +585,6 @@ const RULED: {
       ],
     }),
     why: 'BSData offers the same four weapons behind the same two steps, an Ordo specialism that unlocks Oracular Gifts and Oracular Gifts making the agent a PSYKER, a build this comparison’s reach doesn’t take; VS Data gates them the same way',
-  },
-  // Owner ruling: only the Crucible of Champions book prints the Ghost Warrior, and no app build or stored source does.
-  {
-    check: 'datasheet',
-    units: new Set(['aeldari-2.ghost-warrior']),
-    detail: /^characteristics or abilities differ with the default loadout$/,
-    delta: /^only VS Data has ability Superlative Strategist$/,
-    why: 'the owner ruled on 2026-12-13 (richardsolomou-hedge#154) that Superlative Strategist is part of the Ghost Warrior’s default loadout, as VS Data has it, not an optional 0-1 ability',
   },
   // Xenos and Chaos rulings (O1-b): MFM 1.7 readings the O1 triage settled against the December 2026 errata and the app,
   // each scoped to its unit and the exact difference its review read.
@@ -729,13 +646,6 @@ const RULED: {
     check: 'wargear counts',
     ...reviewed({ 'chaos-space-marines.decimator': ['decimator-claw: BSData up to 1, VS Data up to 2 at 1'] }),
     why: 'the app lets each of the Decimator’s two butcher cannons become a hellflamer and a decimator claw, so it can carry two claws, where BSData offers one',
-  },
-  {
-    check: 'datasheet',
-    units: new Set(['deathwatch.deathwatch-veterans']),
-    detail:
-      /^characteristics or abilities differ with Watch Sergeant \(Storm shield\):6"\/5\/3\+\/2\/6\+\/2\/4\+\/32mm, which no VS build reaches$/,
-    why: 'the app lets only Deathwatch Veterans take a storm shield, as VS Data does, where BSData also offers one to the Watch Sergeant',
   },
   {
     check: 'simulator',
@@ -1102,13 +1012,6 @@ const RULED: {
   },
   {
     check: 'datasheet',
-    units: new Set(['space-marines.centurion-assault-squad']),
-    detail: /^characteristics or abilities differ with the default loadout, Twin Meltagun, Twin Meltagun$/,
-    delta: /^only BSData has ability (Centurion Assault Launchers|Explosives)$/,
-    why: 'BSData prints the assault launcher’s ability and EXPLOSIVES on builds that carry Centurion bolters, as the default and the twin meltagun swaps do; the app (build 995) gives neither to a squad without the launcher',
-  },
-  {
-    check: 'datasheet',
     units: new Set(['space-marines.company-veterans-on-bikes']),
     detail: /^characteristics or abilities differ with the default loadout, Power fist, Power weapon, Thunder hammer$/,
     delta: /^only BSData has ability Storm Shield$/,
@@ -1134,32 +1037,6 @@ const RULED: {
       'tau-empire.great-knarloc': ['only BSData offers kroot-bolt-thrower-and-kroot-rifle'],
     }),
     why: 'the Librarian on Bike’s Smite profile is one neither its composition nor any option gives, which VS Data leaves unlinked as printed (VS Data DECISIONS, “three sheets that contradict themselves”); and VS Data takes the Great Knarloc’s bolt thrower and rifle as the two pieces of wargear they are, where BSData bundles them as one',
-  },
-  {
-    check: 'datasheet',
-    units: new Set(['chaos-daemons.daemonic-herald', 'chaos-daemons.immortal-champion']),
-    detail: /^characteristics or abilities differ with the default loadout(, Daemonic Wings)?$/,
-    delta: /^only VS Data has ability (Daemon of Excess|Daemonic Wings|Fly)$/,
-    why: 'the Crucible card prints each Patron Specialism, Daemon of Excess by default, and Daemonic Wings as a rule of the model, which VS Data names and types with the FLY it grants (vs-data#356, #357); BSData shows none of them as a rule, linking each Specialism to a Shadow Legion rule it shows only in a Shadow Legion army and applying the Wings as modifiers, and the stat lines and keywords agree',
-  },
-  {
-    check: 'datasheet',
-    units: new Set(['adeptus-custodes.aleya']),
-    detail: /^characteristics or abilities differ with the default loadout$/,
-    delta: /^only VS Data has ability Fights First$/,
-    why: 'the app (build 995) gives Aleya Fights First, which BSData’s sheet leaves off',
-  },
-  {
-    check: 'datasheet',
-    ...reviewed({
-      'thousand-sons.brayherd-shaman': [
-        'characteristics or abilities differ with Brayherd Shaman:6"/4/5+/4/7+/1/4+/32mm (VS builds show 6"/4/5+/4/7+/1/5+/32mm or 10"/4/5+/4/7+/1/5+/32mm), which no VS build reaches',
-      ],
-      'thousand-sons.magister': [
-        'characteristics or abilities differ with Magister:6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/5+/40mm or 10"/4/3+/4/6+/1/5+/40mm or 5"/5/2+/5/6+/1/4+/40mm), which no VS build reaches',
-      ],
-    }),
-    why: 'BSData shows the Crucible Arcane Shield, and the 4+ invulnerable save it gives, on the bearer with no condition, where its printed text gives it to the unit the bearer leads; VS Data keeps the bearer’s own invulnerable save',
   },
   // Imperium: the MFM 1.7 errata (Warhammer Community rules updates, v1.7 of 9 December 2026), which VS Data reads and
   // BSData doesn't yet.
@@ -1247,21 +1124,6 @@ const RULED: {
       'necrons.triarchal-overseer': ['only BSData offers my-will-be-done'],
     }),
     why: 'the v1.7 Grey Knights and Necrons errata replace Warrior Strategist and My Will Be Done with Tactical Leader, so VS Data offers neither as a Crucible ability (vs-data 44732d198f)',
-  },
-  {
-    check: 'datasheet',
-    ...reviewed(
-      Object.fromEntries(
-        [
-          'grey-knights.champion-of-titan',
-          'grey-knights.dreadknight-champion',
-          'grey-knights.venerable-daemon-slayer',
-          'necrons.dynastic-conqueror',
-          'necrons.triarchal-overseer',
-        ].map((unit) => [unit, ['characteristics or abilities differ with Tactical Leader and tacticalleader, which no VS build reaches']]),
-      ),
-    ),
-    why: 'BSData shows its retired Warrior Strategist and My Will Be Done choices as Tactical Leader, which the errata give only the Grand Masters and Overlords',
   },
   {
     check: 'enhancements',
