@@ -1,4 +1,5 @@
 import { ruleSummaryBlocks, type RuleSummaries, type RuleSummary } from '../contracts/rules'
+import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { hasTextTokens, type TextToken, textToken, textTokensIn } from '../core/sourceText'
 
 /** A summary describes a whole rule, so it stands in only for tokens showing whole strings, not one bullet of a list. */
@@ -62,5 +63,8 @@ export function abilityKeysNamed(name: string): string[] {
   const unqualified: string[] = name.includes(':')
     ? abilityKeysNamed(name.slice(0, name.indexOf(':'))).map((key) => key.slice(key.indexOf(':') + 1))
     : []
-  return [...new Set([slug, plain, ...unqualified])].flatMap((key) => [`weapon-ability:${key}`, `core-ability:${key}`, `core-rule:${key}`])
+  return [...new Set([slug, plain, ...unqualified])].flatMap((key) => [
+    ...KEYWORD_RECORD_KINDS.map((kind) => `${kind}:${key}`),
+    `core-rule:${key}`,
+  ])
 }
