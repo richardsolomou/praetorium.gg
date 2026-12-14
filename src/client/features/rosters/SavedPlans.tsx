@@ -95,42 +95,26 @@ export function SavedPlans({
     }
   }
   const fingerprint = rosterUnits.data
-  const save = () =>
-    fingerprint &&
-    plans.save.mutate(
-      {
-        id: planId,
-        rosterId,
-        rosterUnits: fingerprint,
-        layoutId,
-        side,
-        name: name.trim() || `Plan ${saved.length + 1}`,
-        placements: { units: [...placed] },
-      },
-      // The board now holds the plan as saved, so a later change to the roster's units reads it as stale rather than letting
-      // the next save write over it. The board may have moved on to another plan while this one saved.
-      {
-        onSuccess: (_result, plan) =>
-          onIdentity((current) =>
-            current.planId === plan.id
-              ? {
-                  ...current,
-                  name: plan.name,
-                  opened: {
-                    id: plan.id,
-                    rosterId: plan.rosterId,
-                    layoutId: plan.layoutId,
-                    side: plan.side,
-                    name: plan.name,
-                    placements: plan.placements,
-                    savedAt: Date.now(),
-                    unitsChanged: false,
-                  },
-                }
-              : current,
-          ),
-      },
-    )
+  const save = () => {
+    if (!fingerprint) return
+    const plan = {
+      id: planId,
+      rosterId,
+      rosterUnits: fingerprint,
+      layoutId,
+      side,
+      name: name.trim() || `Plan ${saved.length + 1}`,
+      placements: { units: [...placed] },
+    }
+    // The board holds the plan as it saves it, so a later change to the roster's units reads it as stale rather than
+    // letting the next save write over it. Held before the save answers: the planner can close or change layout while it
+    // saves, and a callback given to a closed planner never runs. A failed save puts back what the board held before.
+    const held = { ...plan, savedAt: Date.now(), unitsChanged: false }
+    onIdentity((current) => (current.planId === plan.id ? { ...current, name: plan.name, opened: held } : current))
+    plans.save.mutate(plan, {
+      onError: () => onIdentity((current) => (current.opened === held ? { ...current, opened } : current)),
+    })
+  }
 
   return (
     <section className="space-y-2 border-t border-edge pt-3">
