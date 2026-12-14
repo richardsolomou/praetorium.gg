@@ -1,12 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
-import { Eye, MoveRight, Square, SquareCheck } from 'lucide-react'
+import { Eye, MoveRight, Ruler, Square, SquareCheck } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../components/Dialog'
-import { meQuery } from '../../../queries'
-import { DeploymentPlanner } from './DeploymentPlanner'
+import { DropdownMenuCheckboxItem, MenuSection } from '../../../components/Menu'
 import { measurementColours, type MeasurementSource, TerrainBoard } from './TerrainBoard'
 import {
   deploymentObjectiveMarkers,
@@ -17,6 +17,13 @@ import {
 } from './terrainGeometry'
 
 const sources: string[] = ['terrain', 'lines', 'mat', 'published'] satisfies MeasurementSource[]
+
+const sourceNames: Record<MeasurementSource, string> = {
+  terrain: 'Other terrain',
+  lines: 'Deployment lines',
+  mat: 'Mat ruler',
+  published: 'Published distances',
+}
 
 const pressed = 'data-[pressed]:bg-bone/10 data-[pressed]:text-bone'
 
@@ -39,65 +46,118 @@ type Props = {
   }
   templates: TerrainTemplate[]
   ariaLabel?: string
-  /** Lets the player place one of their saved rosters in a deployment zone, as the mission reference does. */
-  planner?: boolean
 }
 
 /** The one full-size terrain inspection surface used during setup and in mission references. */
-export function TerrainLayoutDialogContent({ title, description, layout, deployment, templates, ariaLabel, planner }: Props) {
+export function TerrainLayoutDialogContent({ title, description, layout, deployment, templates, ariaLabel }: Props) {
+  const measures = useMeasurements(['published'])
+  return (
+    <DialogContent size="lg">
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <MeasureToggles layout={layout} deployment={deployment} measures={measures} />
+        {/* A grid row sizes a bare svg shorter than it draws, so the legend below would overlap the board's bottom edge. */}
+        <div>
+          <TerrainBoard
+            layout={layout}
+            deployment={deployment}
+            templates={templates}
+            className="mx-auto w-full max-w-5xl"
+            detailed
+            show={measures.show}
+            ariaLabel={ariaLabel}
+          />
+        </div>
+        <TerrainKey layout={layout} deployment={deployment} show={measures.show} />
+      </DialogBody>
+    </DialogContent>
+  )
+}
+
+type Measures = ReturnType<typeof useMeasurements>
+type Shown = { layout: Props['layout']; deployment?: Props['deployment'] }
+
+/** Which measurements the board draws, starting from `initial`; each change is counted. */
+export function useMeasurements(initial: MeasurementSource[]) {
+  const [show, setShow] = useState(initial)
+  const change = (value: readonly string[]) => {
+    const shown = value.filter((source): source is MeasurementSource => sources.includes(source))
+    posthog.capture('terrain_measurements_changed', { shown })
+    setShow(shown)
+  }
+  return { show, change }
+}
+
+/** The measurements a layout offers: deployment lines only where it has zones to measure from. */
+const offeredFor = (deployment: Shown['deployment']) =>
+  (sources as MeasurementSource[]).filter((source) => source !== 'lines' || deployment?.zones.length)
+
+/** The "Measure to" toggles, whose ticks take each measurement's colour on the board. */
+export function MeasureToggles({ layout, deployment, measures: { show, change } }: Shown & { measures: Measures }) {
+  if (!layout.geometry) return null
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <span className="text-xs text-dim">Measure to</span>
+      <ToggleGroup
+        multiple
+        value={show}
+        onValueChange={change}
+        variant="outline"
+        size="sm"
+        className="flex-wrap"
+        aria-label="Measurements to show"
+      >
+        {offeredFor(deployment).map((source) => (
+          <ToggleGroupItem key={source} value={source} className={cn(pressed, measurementColours[source].border)}>
+            <Tick source={source} show={show} />
+            {sourceNames[source]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  )
+}
+
+/** The same choices folded into one menu, for a phone where the toggles would push the board down. */
+export function MeasureMenu({ layout, deployment, measures: { show, change } }: Shown & { measures: Measures }) {
+  if (!layout.geometry) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+        <Ruler />
+        Measure{show.length ? ` · ${show.length}` : ''}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        <MenuSection label="Measure to">
+          {offeredFor(deployment).map((source) => (
+            <DropdownMenuCheckboxItem
+              key={source}
+              checked={show.includes(source)}
+              onCheckedChange={(on) => change(on ? [...show, source] : show.filter((each) => each !== source))}
+            >
+              <span className={cn('size-2 rounded-full bg-current', measurementColours[source].text)} aria-hidden />
+              {sourceNames[source]}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </MenuSection>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** The board's key, then how to read the measurements shown, then the publisher's own diagrams. */
+export function TerrainKey({ layout, deployment, show }: Shown & { show: MeasurementSource[] }) {
   const terrainObjectives = layout.geometry?.areas.some((area) => area.objective) ?? false
   const deploymentObjectives = deploymentObjectiveMarkers(layout.geometry, deployment?.objectives ?? [])
   const objectiveTerrain = terrainObjectives || deploymentObjectives.some((objective) => objective.kind === 'terrain')
   const objectiveMarkers = deploymentObjectives.some((objective) => objective.kind !== 'terrain')
   const measurements = layout.geometry?.areas.flatMap((area) => area.measurements) ?? []
   const joinedFootprints = layout.geometry ? terrainAreaJoins(layout.geometry).length > 0 : false
-  const me = useQuery({ ...meQuery(), enabled: Boolean(planner) })
-  // The planner fills the board with bases, so measurements start off. Without zones, or signed out, there is no
-  // planner to place with, so the published distances show as they do elsewhere.
-  const [show, setShow] = useState<MeasurementSource[]>(planner && deployment?.zones.length && me.data ? [] : ['published'])
   const placing = show.includes('terrain') || show.includes('lines')
-  const measureRow = (
-    <>
-      {layout.geometry ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="text-xs text-dim">Measure to</span>
-          <ToggleGroup
-            multiple
-            value={show}
-            onValueChange={(value) => {
-              const shown = value.filter((source): source is MeasurementSource => sources.includes(source))
-              posthog.capture('terrain_measurements_changed', { shown })
-              setShow(shown)
-            }}
-            variant="outline"
-            size="sm"
-            className="flex-wrap"
-            aria-label="Measurements to show"
-          >
-            <ToggleGroupItem value="terrain" className={cn(pressed, measurementColours.terrain.border)}>
-              <Tick source="terrain" show={show} />
-              Other terrain
-            </ToggleGroupItem>
-            {deployment?.zones.length ? (
-              <ToggleGroupItem value="lines" className={cn(pressed, measurementColours.lines.border)}>
-                <Tick source="lines" show={show} />
-                Deployment lines
-              </ToggleGroupItem>
-            ) : null}
-            <ToggleGroupItem value="mat" className={cn(pressed, measurementColours.mat.border)}>
-              <Tick source="mat" show={show} />
-              Mat ruler
-            </ToggleGroupItem>
-            <ToggleGroupItem value="published" className={cn(pressed, measurementColours.published.border)}>
-              <Tick source="published" show={show} />
-              Published distances
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-      ) : null}
-    </>
-  )
-  const legend = (
+  return (
     <>
       <div className="phone-bleed flex flex-wrap gap-x-5 gap-y-2 border-y border-edge bleed-px-0 py-2 text-xs text-dim">
         <span className="flex items-center gap-2">
@@ -208,37 +268,6 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
         </p>
       ) : null}
     </>
-  )
-  const board = (overlay?: ReactNode) => (
-    <TerrainBoard
-      layout={layout}
-      deployment={deployment}
-      templates={templates}
-      className="mx-auto w-full max-w-5xl"
-      detailed
-      show={show}
-      ariaLabel={ariaLabel}
-      overlay={overlay}
-    />
-  )
-  const zones = planner ? (deployment?.zones ?? []) : []
-  return (
-    <DialogContent size="lg">
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </DialogHeader>
-      {zones.length ? (
-        <DeploymentPlanner zones={zones} boardSize={layout.geometry?.board} board={board} measureRow={measureRow} legend={legend} />
-      ) : (
-        <DialogBody>
-          {measureRow}
-          {/* A grid row sizes a bare svg shorter than it draws, so the legend below would overlap the board's bottom edge. */}
-          <div>{board()}</div>
-          {legend}
-        </DialogBody>
-      )}
-    </DialogContent>
   )
 }
 
