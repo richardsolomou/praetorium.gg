@@ -74,7 +74,8 @@ import { readsVsUnit, type VsStatValues, vsStatLineModelsOf, vsStatLinesOf } fro
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
-import { vsRecordFactsOf } from './vsDataLegality'
+import { vsDataBook, vsRecordFactsOf } from './vsDataLegality'
+import { joinsArmyByRule, vsArmyRules } from './detachmentRecords'
 import { outsideArmyFaction } from './vsDataOffers'
 import { inBook } from './vsDataPoints'
 import { vsDataRecordOfBsdata } from './vsData'
@@ -2729,9 +2730,9 @@ function characteristicsInSelectedUnit(
 }
 
 /**
- * The changes a rule a VS pick holds, or one of its Detachments' rules, makes to the pick's weapons and characteristics,
- * credited to the rule: `bearers` names the models bearing what brings it, null where every model does, as in a unit of
- * one model; a rule no wargear brings has no bearer otherwise.
+ * The changes a rule a VS pick holds, or one of its Detachments' rules or army rules, makes to the pick's weapons and
+ * characteristics, credited to the rule: `bearers` names the models bearing what brings it, null where every model does,
+ * as in a unit of one model; a rule no wargear brings has no bearer otherwise.
  */
 type ShownChanges = {
   source: string
@@ -2751,10 +2752,35 @@ type ShownChanges = {
 const sameModel = (one: string, other: string) => normalizedNameVariants(one).includes(normalizedName(other))
 
 /**
+ * The list's army rules (`vsArmyRules`) that reach a VS pick as the simulator fields them (`rosterCombatRules`), with
+ * their facts: none on an ally, a unit VS Data files under none of the book's factions, unless one of the rules makes it
+ * the army's own (`joinsArmyByRule`); none held under another Army Faction (`outsideArmyFaction`); and none the pick or a
+ * character standing with it holds as its own ability, whose own reading is drawn already.
+ */
+function vsArmyRulesReaching(loaded: LoadedCatalogue, context: DatasheetContext, listCatalogueId: string, keywords: readonly string[]) {
+  const at = context.unitSelectionIndex
+  const picked = at === undefined ? undefined : context.vsAtSelection?.[at]
+  if (at === undefined || !picked) return []
+  const faction = vsDefinitionsOf(loaded)?.get('unit', picked.unit)?.data.faction
+  const own = vsDataBook(loaded.vsRoster, listCatalogueId)?.own.has(faction)
+  if (!own && !joinsArmyByRule(loaded, listCatalogueId, keywords)) return []
+  const standing = new Set(
+    [at, ...(context.companions ?? [])].flatMap((place) =>
+      (vsHoldingAt(loaded, context, place)?.held() ?? []).map(({ ability }) => ability),
+    ),
+  )
+  return vsArmyRules(loaded, listCatalogueId).flatMap(({ id, name }) => {
+    const facts = vsRecordFactsOf(loaded, `ability:${id}`)
+    return standing.has(id) || outsideArmyFaction(loaded, listCatalogueId, facts) ? [] : [{ id, name, facts }]
+  })
+}
+
+/**
  * What VS Data's shown readings change on a VS pick (`weaponChanges`, `statChanges`), in place of the catalogue's
  * modifiers: those of the abilities it holds, its own, its wargear's and its Enhancement's, under the option its
- * allegiance takes, and those of its Detachments' rules that reach a unit with its keywords. A characteristic its
- * carried wargear always changes is left to `characteristicsInSelectedUnit`, which prints it already.
+ * allegiance takes, and those of its Detachments' rules and its army rules (`vsArmyRulesReaching`) that reach a unit with
+ * its keywords, as Synapse gives a SYNAPSE unit +1 Strength in melee. A characteristic its carried wargear always changes
+ * is left to `characteristicsInSelectedUnit`, which prints it already.
  */
 function vsShownChanges(
   loaded: LoadedCatalogue,
@@ -2826,7 +2852,10 @@ function vsShownChanges(
     loaded.index,
   ).filter((definition) => optionIds.has(definition.id))
   const army = uniqueBy(
-    detachments.flatMap((definition) => vsDetachmentRules(loaded, listCatalogueId, definition.id) ?? []),
+    [
+      ...detachments.flatMap((definition) => vsDetachmentRules(loaded, listCatalogueId, definition.id) ?? []),
+      ...vsArmyRulesReaching(loaded, context, listCatalogueId, keywords),
+    ],
     (rule) => rule.id,
   ).flatMap(({ id, name, facts }) => {
     const weapons = (facts?.weaponChanges ?? []).filter(

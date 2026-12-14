@@ -2,10 +2,13 @@ import type { CanonicalDetachment } from '../contracts/catalogue'
 import type { DetachmentRulesDetail } from '../contracts/factions'
 import type { Stratagem } from '../core/battle'
 import { currentStratagemId } from '../core/legacyStratagemIds'
+import { matchesKeywordSelector } from '../core/keywords'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { sameRuleName } from './catalogueDescriptions'
+import { vsRecordFactsOf } from './vsDataLegality'
+import { armyFactionKey, vsArmyFactionKeywords } from './vsDataOffers'
 
 // The single builder of a rules version's Detachments and army rules from VS Data's records, by VS Data id: the rules
 // reference reads it, and reminders (P17) and the simulator (P18) move onto it before the card-built
@@ -90,6 +93,22 @@ export function vsArmyRules(loaded: Loaded, catalogueId: string): VsRuleRef[] {
   const shared = Object.entries(SHARED_ARMY_RULES).flatMap(([rule, factions]) => (factions.includes(faction) ? [rule] : []))
   const ids = [...new Set([...(record.data.armyRules ?? []), ...(parent?.data.armyRules ?? []), ...shared])]
   return ids.map((id) => ({ id, name: nameOf(loaded, id) }))
+}
+
+/**
+ * Whether one of a book's army rules gives a unit with these keywords the army's Faction keyword, as Cults of the Dark
+ * Gods gives a Chaos Space Marines list's Khorne Berzerkers, so the unit is the army's own though another book holds it.
+ */
+export function joinsArmyByRule(loaded: LoadedCatalogue, catalogueId: string, keywords: readonly string[]) {
+  const armyFactions = vsArmyFactionKeywords(loaded, catalogueId)
+  return vsArmyRules(loaded, catalogueId).some((rule) => {
+    const replacement = vsRecordFactsOf(loaded, `ability:${rule.id}`)?.factionReplacement
+    return Boolean(
+      replacement &&
+      armyFactions?.has(armyFactionKey(replacement.keyword)) &&
+      replacement.units.some((selector) => matchesKeywordSelector(selector, keywords)),
+    )
+  })
 }
 
 /**
