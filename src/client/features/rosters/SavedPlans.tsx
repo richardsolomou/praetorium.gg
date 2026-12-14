@@ -107,8 +107,29 @@ export function SavedPlans({
         name: name.trim() || `Plan ${saved.length + 1}`,
         placements: { units: [...placed] },
       },
-      // The board may have moved on to another plan while this one saved.
-      { onSuccess: (_result, plan) => onIdentity((current) => (current.planId === plan.id ? { ...current, name: plan.name } : current)) },
+      // The board now holds the plan as saved, so a later change to the roster's units reads it as stale rather than letting
+      // the next save write over it. The board may have moved on to another plan while this one saved.
+      {
+        onSuccess: (_result, plan) =>
+          onIdentity((current) =>
+            current.planId === plan.id
+              ? {
+                  ...current,
+                  name: plan.name,
+                  opened: {
+                    id: plan.id,
+                    rosterId: plan.rosterId,
+                    layoutId: plan.layoutId,
+                    side: plan.side,
+                    name: plan.name,
+                    placements: plan.placements,
+                    savedAt: Date.now(),
+                    unitsChanged: false,
+                  },
+                }
+              : current,
+          ),
+      },
     )
 
   return (
