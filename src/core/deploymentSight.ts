@@ -16,9 +16,9 @@ export type SightInput = {
 
 /** Points round the base's edge that sight starts from, besides its centre. */
 const BASE_SAMPLES = 16
-/** Evenly spaced rays per origin; corner rays make the shadow edges exact. */
+/** Evenly spaced rays per origin; rays at each bend point make the shadow edges exact. */
 const SWEEP_RAYS = 360
-/** Radians either side of a corner, so a ray passes each side of it. */
+/** Radians either side of a bend point, so a ray passes each side of it. */
 const CORNER_OFFSET = 1e-4
 /** How far either side of a ray a point must be inside a footprint for the ray to count as inside it. */
 const NUDGE = 1e-6
@@ -27,7 +27,39 @@ const EPSILON = 1e-9
 /** One polygon per sight origin; together they are the ground the viewer can see. */
 export function deploymentSight({ board, areas, viewer }: SightInput): Point[][] {
   const blocking = areas.filter((footprints) => !footprints.some((footprint) => insideOrOn(viewer.centre, footprint)))
-  return origins(viewer, board).map((origin) => sightFrom(origin, blocking, board))
+  const bends = bendPoints(blocking, board)
+  return origins(viewer, board).map((origin) => sightFrom(origin, blocking, bends, board))
+}
+
+/** Every point where the edge of what a viewer sees can bend: footprint and board corners, and where edges cross. */
+function bendPoints(areas: Point[][][], board: SightInput['board']) {
+  const outline = (polygon: Point[]) => polygon.map((a, index) => [a, polygon[(index + 1) % polygon.length]!] as const)
+  const boardCorners = [
+    { x: 0, y: 0 },
+    { x: board.width, y: 0 },
+    { x: board.width, y: board.height },
+    { x: 0, y: board.height },
+  ]
+  const edges = [...outline(boardCorners), ...areas.flat().flatMap(outline)]
+  const meetings = edges.flatMap(([a, b], index) => edges.slice(index + 1).flatMap(([c, d]) => meeting(a, b, c, d)))
+  // Neighbouring edges meet at their shared corner, so the same point comes up more than once.
+  const unique = new Map(
+    [...boardCorners, ...areas.flat(2), ...meetings].map((point) => [`${point.x.toFixed(6)},${point.y.toFixed(6)}`, point]),
+  )
+  return [...unique.values()]
+}
+
+/** Where segments ab and cd cross, when they cross at one point. */
+function meeting(a: Point, b: Point, c: Point, d: Point): Point[] {
+  const one = { x: b.x - a.x, y: b.y - a.y }
+  const two = { x: d.x - c.x, y: d.y - c.y }
+  const denominator = cross(one, two)
+  if (Math.abs(denominator) < EPSILON) return []
+  const offset = { x: c.x - a.x, y: c.y - a.y }
+  const along = cross(offset, two) / denominator
+  const across = cross(offset, one) / denominator
+  if (along < 0 || along > 1 || across < 0 || across > 1) return []
+  return [{ x: a.x + one.x * along, y: a.y + one.y * along }]
 }
 
 function origins({ centre, radius }: SightInput['viewer'], board: SightInput['board']) {
@@ -38,14 +70,8 @@ function origins({ centre, radius }: SightInput['viewer'], board: SightInput['bo
   return [centre, ...edge].map(({ x, y }) => ({ x: clamp(x, 0, board.width), y: clamp(y, 0, board.height) }))
 }
 
-function sightFrom(origin: Point, areas: Point[][][], board: SightInput['board']) {
-  const corners = [
-    { x: 0, y: 0 },
-    { x: board.width, y: 0 },
-    { x: board.width, y: board.height },
-    { x: 0, y: board.height },
-    ...areas.flat(2),
-  ].filter((corner) => Math.hypot(corner.x - origin.x, corner.y - origin.y) > EPSILON)
+function sightFrom(origin: Point, areas: Point[][][], bends: Point[], board: SightInput['board']) {
+  const corners = bends.filter((corner) => Math.hypot(corner.x - origin.x, corner.y - origin.y) > EPSILON)
   const directions = [
     ...Array.from({ length: SWEEP_RAYS }, (_, index) => fromAngle((index / SWEEP_RAYS) * Math.PI * 2)),
     ...corners.flatMap((corner) => {
@@ -115,10 +141,11 @@ function inside({ x, y }: Point, footprint: Point[]) {
 }
 
 function onSegment(point: Point, a: Point, b: Point) {
-  const length = Math.hypot(b.x - a.x, b.y - a.y)
-  const distance = Math.abs(cross({ x: b.x - a.x, y: b.y - a.y }, { x: point.x - a.x, y: point.y - a.y })) / (length || 1)
-  const along = (point.x - a.x) * (b.x - a.x) + (point.y - a.y) * (b.y - a.y)
-  return distance < EPSILON && along >= -EPSILON && along <= length * length + EPSILON
+  const edge = { x: b.x - a.x, y: b.y - a.y }
+  const lengthSquared = edge.x * edge.x + edge.y * edge.y
+  // A repeated point in an outline makes a zero-length edge: measure to the point itself.
+  const along = lengthSquared ? clamp(((point.x - a.x) * edge.x + (point.y - a.y) * edge.y) / lengthSquared, 0, 1) : 0
+  return Math.hypot(point.x - (a.x + edge.x * along), point.y - (a.y + edge.y * along)) < EPSILON
 }
 
 function toBoardEdge(origin: Point, direction: Point, board: SightInput['board']) {
