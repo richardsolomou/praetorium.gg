@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
 import { Eye, MoveRight, Square, SquareCheck } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { type ReactNode, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../components/Dialog'
+import { meQuery } from '../../../queries'
 import { DeploymentPlanner } from './DeploymentPlanner'
 import { measurementColours, type MeasurementSource, TerrainBoard } from './TerrainBoard'
 import {
@@ -49,8 +51,10 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
   const objectiveMarkers = deploymentObjectives.some((objective) => objective.kind !== 'terrain')
   const measurements = layout.geometry?.areas.flatMap((area) => area.measurements) ?? []
   const joinedFootprints = layout.geometry ? terrainAreaJoins(layout.geometry).length > 0 : false
-  // The planner fills the board with bases, so measurements start off; without zones there is no planner.
-  const [show, setShow] = useState<MeasurementSource[]>(planner && deployment?.zones.length ? [] : ['published'])
+  const me = useQuery({ ...meQuery(), enabled: Boolean(planner) })
+  // The planner fills the board with bases, so measurements start off. Without zones, or signed out, there is no
+  // planner to place with, so the published distances show as they do elsewhere.
+  const [show, setShow] = useState<MeasurementSource[]>(planner && deployment?.zones.length && me.data ? [] : ['published'])
   const placing = show.includes('terrain') || show.includes('lines')
   const measureRow = (
     <>
