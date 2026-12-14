@@ -22,6 +22,7 @@ import type { RosterCombatUnit } from './rosterCombat'
 import type { RosterCombatSummary } from '../../../core/rosterCombatTable'
 import { RosterCombatTable } from './RosterCombatTable'
 import { BenchmarkTargets } from './BenchmarkTargets'
+import { CompareRostersContext, type CompareRosters } from './SideUnitPicker'
 import { MatchupSidePicker, parseUnitChoice, SINGLE_UNIT, type UnitSources } from './MatchupSidePicker'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { benchmarkRosters, defaultBenchmarkTargets, parseBenchmarkTargets, type BenchmarkTarget } from './benchmarks'
@@ -77,7 +78,8 @@ export function RosterCombatComparison({
     onActiveChange: (active: boolean) => void
     /**
      * Lets either side field one unit on its own, from any datasheet or roster; without it, "Single unit" switches both
-     * sides to the unit matchup at once.
+     * sides to the unit matchup at once. With it, the unit matchup's own pickers choose each side, so the sides row is
+     * left out of it.
      */
     fielding?: UnitSources & {
       /** The unit each side fields in the unit matchup, or the empty single unit. */
@@ -290,6 +292,13 @@ export function RosterCombatComparison({
     }
     select(attacker, defender)
   }
+  const compare: CompareRosters = {
+    roster: (side, option) => {
+      if (!options.some(({ id }) => id === option.id)) setFound((current) => [...current.filter(({ id }) => id !== option.id), option])
+      add(side ? 'defender' : 'attacker', option.id)
+    },
+    benchmarks: (side) => add(side ? 'defender' : 'attacker', BENCHMARKS),
+  }
   const remove = (side: 'attacker' | 'defender', id: string) =>
     select(
       side === 'attacker' ? attackerIds.filter((candidate) => candidate !== id) : attackerIds,
@@ -493,10 +502,12 @@ export function RosterCombatComparison({
     return (
       // Siblings with no spacing of their own: a wrapper or margin here lifts a dialog's results summary off its bottom edge.
       <>
-        <section aria-label="Matchup sides" className="pb-3">
-          {sides}
-        </section>
-        {units.matchup}
+        {units.fielding ? null : (
+          <section aria-label="Matchup sides" className="pb-3">
+            {sides}
+          </section>
+        )}
+        <CompareRostersContext value={units.fielding ? compare : null}>{units.matchup}</CompareRostersContext>
       </>
     )
   return (
