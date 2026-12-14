@@ -1034,14 +1034,12 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   const { keywords: printedKeywords, modelKeywords } = selection
     ? unitKeywordsIn(loaded, catalogueId, entryId, { selection, roster: selectedUnit ? context?.selections : undefined })
     : unitKeywordsIn(loaded, catalogueId, entryId)
-  // What the unit's selections and wargear give it beyond what the catalogue prints, each with the rules naming it.
+  // What the unit's selections and wargear give it, each with the rules naming it, as the catalogue may also link the
+  // keyword's category on the wargear, as on a Marker Drone: the sheet lists it once and still names what added it.
   const printedKeys = new Set(printedKeywords.map((keyword) => keyword.toUpperCase()))
-  const grantedKeywords = [...granted.keywords].flatMap(([keyword, sources]) =>
-    printedKeys.has(keyword.toUpperCase()) ? [] : [{ keyword, sources: [...sources].toSorted() }],
-  )
-  const keywords = grantedKeywords.length
-    ? [...printedKeywords, ...grantedKeywords.map(({ keyword }) => keyword)].toSorted()
-    : printedKeywords
+  const grantedKeywords = [...granted.keywords].map(([keyword, sources]) => ({ keyword, sources: [...sources].toSorted() }))
+  const unprinted = grantedKeywords.filter(({ keyword }) => !printedKeys.has(keyword.toUpperCase()))
+  const keywords = unprinted.length ? [...printedKeywords, ...unprinted.map(({ keyword }) => keyword)].toSorted() : printedKeywords
   const catalogueOptions = choices.map((choice) => ({
     name: choice.name,
     options: choice.options.map((option) => option.name).join('; '),

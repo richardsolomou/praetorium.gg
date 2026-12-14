@@ -28,7 +28,7 @@ export type Datasheet = {
   keywords: string[]
   /** Keywords only some models have, such as a command squad's CHARACTER officer; `keywords` also lists them. */
   modelKeywords?: { models: string[]; keywords: string[] }[]
-  /** Keywords the unit's wargear gives it beyond what its datasheet prints, as a Marker Drone's MARKERLIGHT; `keywords` also lists them. */
+  /** Keywords the unit's selections or wargear give it, with the rules that do, as a Marker Drone's MARKERLIGHT; `keywords` also lists them. */
   grantedKeywords?: { keyword: string; sources: string[] }[]
   profiles: {
     id: string
