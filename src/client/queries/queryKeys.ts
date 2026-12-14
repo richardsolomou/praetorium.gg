@@ -15,6 +15,10 @@ export const unitLoadoutsKey = () => ['unit-loadouts']
 /** Discover lists the player keeps under Saved, as their sources show them now. */
 export const savedListsKey = () => ['saved-lists']
 export const savedListKeysKey = () => ['saved-list-keys']
+/** The player's deployment plans for a roster on a planned layout, the layout it was last planned on, and one plan. */
+export const deploymentPlansKey = (rosterId: string, layoutId: string) => ['deployment-plans', rosterId, layoutId]
+export const lastPlannedLayoutKey = (rosterId: string) => ['deployment-plans', 'last', rosterId]
+export const deploymentPlanKey = (id: string) => ['deployment-plan', id]
 export const rulesTextKey = (sha256: string | undefined) => ['rules-text', sha256]
 export const rosterAccessKey = (id: string) => ['roster-access', id]
 export const rosterBootstrapKey = (id: string) => ['roster-bootstrap', id]

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, MapPinned } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import type { DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
@@ -14,7 +15,8 @@ import { TerrainBoard } from '../reference/missions/TerrainBoard'
 import { MeasureMenu, MeasureToggles, TerrainKey, useMeasurements } from '../reference/missions/TerrainLayoutDialogContent'
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
-import type { DeploymentPlans, PlannedLayout } from './useDeploymentPlans'
+import { SavedPlans } from './SavedPlans'
+import { type DeploymentPlans, type PlannedLayout, plannedLayoutKey, useNewestPlan } from './useDeploymentPlans'
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
 
@@ -24,7 +26,8 @@ const MATCHUP_ROW =
 
 /**
  * The roster editor's deployment planner: the player picks the pairing they play, then one of its terrain layouts, and
- * places the roster on it. It reopens on the layout the roster was last planned on, with that plan.
+ * places the roster on it. It reopens on the layout the roster was last planned on, with that plan; a saved roster
+ * reopens on the layout it was last saved on, with its newest plan there.
  */
 export function PlanDeploymentDialog({
   roster,
@@ -44,8 +47,16 @@ export function PlanDeploymentDialog({
   onClose: () => void
 }) {
   const settled = disposition ?? (dispositions?.length === 1 ? dispositions[0] : undefined)
-  const [step, setStep] = useState<Step>(() => plans.last() ?? { you: settled })
+  const [chosen, setStep] = useState<Step | null>(null)
   const { data } = useQuery(gameReferencesQuery())
+  // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
+  const last = plans.ready && data ? plans.last() : null
+  const reopens =
+    last &&
+    data?.packs.some((each) => each.id === last.packId) &&
+    [last.you, last.opponent].every((id) => data.dispositions.some((each) => each.id === id)) &&
+    (!dispositions?.length || dispositions.includes(last.you))
+  const step: Step = chosen ?? (reopens ? last : { you: settled })
   const terrain = useQuery({
     ...terrainReferencesQuery(terrainMatchupIds(step.you && step.opponent ? [step.you, step.opponent] : [])),
     enabled: Boolean(step.you && step.opponent),
@@ -69,7 +80,7 @@ export function PlanDeploymentDialog({
   let description = 'Choose the force disposition this roster plays as.'
   let body: ReactNode = null
   let fill = false
-  if (!data)
+  if (!data || !plans.ready)
     body = (
       <PageState
         className="min-h-64"
@@ -207,16 +218,35 @@ export function PlanDeploymentDialog({
   )
 }
 
-/** One layout's board with the roster's units to place, its plan kept as the player changes it. */
-function PlanBoard({
-  planned,
-  layout,
-  deployment,
-  templates,
-  roster,
-  priceFailed,
-  plans,
-}: {
+/**
+ * One layout's board with the roster's units to place, its plan kept as the player changes it. A board the player
+ * hasn't worked on this session opens with the roster's newest saved plan there.
+ */
+function PlanBoard(props: PlanBoardProps) {
+  const { planned, plans } = props
+  const kept = plans.plan(planned)
+  const newest = useNewestPlan(plans.rosterId, plannedLayoutKey(planned), !kept)
+  if (!newest.ready)
+    return (
+      <PageState
+        className="min-h-64"
+        headingLevel={2}
+        loading
+        title="Opening your plan"
+        explanation="Your newest plan for this layout will be on the board shortly."
+        icon={MapPinned}
+      />
+    )
+  return (
+    <PlannedBoard
+      {...props}
+      initial={kept ?? (newest.plan ? { side: newest.plan.side, units: newest.plan.placements.units } : undefined)}
+      saved={newest.plan}
+    />
+  )
+}
+
+type PlanBoardProps = {
   planned: PlannedLayout
   layout: TerrainLayout
   deployment: Deployment | undefined
@@ -224,12 +254,24 @@ function PlanBoard({
   roster: PlannedRoster
   priceFailed: boolean
   plans: DeploymentPlans
-}) {
+}
+
+function PlannedBoard({
+  planned,
+  layout,
+  deployment,
+  templates,
+  roster,
+  priceFailed,
+  plans,
+  initial,
+  saved,
+}: PlanBoardProps & { initial: DeploymentPlan | undefined; saved: SavedPlan | null }) {
   // The bases fill the board, so measurements start off.
   const measures = useMeasurements([])
   const units = useRosterBases(roster)
   const zones = deployment?.zones ?? []
-  const [plan, setPlan] = useState<DeploymentPlan>(() => plans.plan(planned.layoutId) ?? { side: zones[0]?.player ?? '', units: [] })
+  const [plan, setPlan] = useState<DeploymentPlan>(() => initial ?? { side: zones[0]?.player ?? '', units: [] })
   // Opening a layout makes it the one the roster reopens on, before anything is placed.
   useEffect(() => plans.keep(planned, plan), [plans, planned, plan])
   const board = (overlay?: ReactNode) => (
@@ -264,6 +306,21 @@ function PlanBoard({
       failed={priceFailed}
       plan={plan}
       onPlan={setPlan}
+      savedPlans={
+        plans.rosterId ? (
+          <SavedPlans
+            rosterId={plans.rosterId}
+            layoutId={plannedLayoutKey(planned)}
+            side={plan.side}
+            sideName={(player) => zones.find((each) => each.player === player)?.name ?? player}
+            placed={plan.units}
+            units={units}
+            initial={saved}
+            onOpen={(opened) => setPlan({ side: opened.side, units: opened.placements.units })}
+            onNew={() => setPlan((current) => ({ side: current.side, units: [] }))}
+          />
+        ) : undefined
+      }
     />
   )
 }

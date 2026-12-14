@@ -66,3 +66,9 @@ Drag a model to move it. **Whole unit** moves its unit with it, and **One model*
 On a phone, the side sits above the board. Under the board, swipe the strip of units and tap one to place it, or to select it once it's down; a dot marks the placed ones. The selected unit shows in a bar under the board. **Measure** picks the distances to draw, and **Key** opens the board's key. Pinch the board to zoom and drag with one finger to look around.
 
 Each model stands on the base its loadout needs. A base whose size isn't known, such as a vehicle's hull, is drawn as a 32mm stand-in with an amber dot, and its unit says so. A unit whose model count isn't known can't be placed.
+
+### Saved plans
+
+Signed in, a saved roster's plans can be kept. **Save** under **Saved plans** keeps the board under the name you give it, for that roster on that pairing and layout. Press a saved plan to put every model back where it stood, then **Save** again to update it. **New** clears the board for another plan, and the bin beside a plan deletes it. Saving needs a connection.
+
+Next time you open the planner, it starts on the layout you last saved a plan on, with your newest plan there. A plan whose roster has gained, lost, reordered or re-equipped a unit since says so when you open it, and can't be saved over. Start a new plan to place the roster as it is now. Locking, sharing or renaming the roster keeps its plans.

@@ -49,6 +49,7 @@ export function DeploymentPlanner({
   failed,
   plan,
   onPlan,
+  savedPlans,
 }: {
   zones: Zone[]
   boardSize?: { width: number; height: number }
@@ -63,6 +64,8 @@ export function DeploymentPlanner({
   failed: boolean
   plan: DeploymentPlan
   onPlan: Dispatch<SetStateAction<DeploymentPlan>>
+  /** The roster's saved plans on this layout, where it has any to keep: shown under the selected unit, or under the board on a phone. */
+  savedPlans?: ReactNode
 }) {
   const wide = useMediaQuery(WIDE)
   const [selected, setSelected] = useState<Selection | null>(null)
@@ -301,6 +304,7 @@ export function DeploymentPlanner({
               <p className="text-sm text-dim">Place a unit, then tap one of its models to move it.</p>
             )}
           </section>
+          {savedPlans}
           {unitList}
         </DialogBody>
       </div>
@@ -361,6 +365,7 @@ export function DeploymentPlanner({
           {placeAllButton}
           {clearButton}
         </div>
+        {savedPlans}
         <Collapsible className="border-t border-edge">
           <CollapsibleTrigger className="group flex w-full items-center gap-1 py-2 text-left text-sm text-dim hover:text-bone">
             <DisclosureChevron />
