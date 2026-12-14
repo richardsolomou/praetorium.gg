@@ -16,7 +16,14 @@ export type PrivateRosterReader = () => Promise<string | null>
 export const NO_PRIVATE_READER: PrivateRosterReader = async () => null
 
 /** The tools that read a caller's own private roster by id, and the grant they read it under. */
-export const ROSTER_READ_SCOPES = { check_roster: 'mcp:read', grade_roster: 'mcp:read', compare_rosters: 'mcp:read' } as const
+export const ROSTER_READ_SCOPES = {
+  check_roster: 'mcp:read',
+  grade_roster: 'mcp:read',
+  compare_rosters: 'mcp:read',
+  simulate_combat: 'mcp:read',
+  optimize_loadout: 'mcp:read',
+  compare_enhancements: 'mcp:read',
+} as const
 
 /**
  * A pick as an agent sends it. A field the pick doesn't hold is refused by name rather than stripped, which would let a
@@ -110,7 +117,7 @@ function isPraetoriumHost(hostname: string) {
 }
 
 /** The roster id a link or bare id names, or null for a link that names no Praetorium roster. */
-function rosterIdOf(reference: string) {
+export function rosterIdOf(reference: string) {
   // Only a reference with its scheme is a link: a saved id may hold anything else a link would. A pasted link can carry
   // spaces around it, which an id keeps.
   if (!/^https?:\/\//i.test(reference.trim())) return reference

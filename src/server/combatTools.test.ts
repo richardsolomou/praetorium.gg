@@ -273,11 +273,25 @@ vi.mock('./referenceApi', () => ({
   activeReferenceCorpus: async () => reference.corpus,
   currentFactionIds: async () => new Set(['cat', 'cat-1']),
 }))
+const SAVED_ROSTER = 'saved-roster'
+const savedRoster = {
+  name: 'Saved',
+  catalogueId: 'cat',
+  detachmentIds: [],
+  disposition: null,
+  limit: 2000,
+  picks: [{ entryId: 'squad', models: 10 }, { entryId: 'leader', attachedTo: 0 }, { entryId: 'beast' }],
+  prep: null,
+}
 vi.mock('./app', () => ({
   app: () => ({
     catalogueFor: async () => loaded,
     rulesFor: async () => null,
     combatUnitsFor: async () => combatUnitsFor(loaded, null),
+    service: {
+      rosterService: { rosterAccess: async (id: string) => (id === SAVED_ROSTER ? { roster: savedRoster } : null) },
+      sealedEventService: { ownRoster: async () => null },
+    },
   }),
 }))
 
@@ -680,6 +694,34 @@ describe('a damaged unit', () => {
     expect((await simulateCombat({ attacker: squad, defender })).structuredContent).toEqual({
       refused: ['Gunners cannot lose models: its models carry different wargear, so which ones fell is unknown.'],
     })
+  })
+})
+
+describe('a unit of a saved roster', () => {
+  const fielded = (entry: number) => simulateCombat({ attacker: { roster: SAVED_ROSTER, entry }, defender: beast })
+
+  it('fields the entry with the units attached to it', async () => {
+    expect((await fielded(1)).structuredContent).toMatchObject({
+      attacker: {
+        units: [
+          { name: 'Squad', entry: 1, models: 10 },
+          { name: 'Leader', entry: 2 },
+        ],
+      },
+    })
+  })
+
+  it('refuses an attached entry, naming the unit it joins', async () => {
+    expect((await fielded(2)).structuredContent).toEqual({
+      refused: [
+        'Entry 2, Leader, is attached to entry 1, Squad; pass entry 1 to field them together. Its main units are entries 1 (Squad), 3 (Beast).',
+      ],
+    })
+  })
+
+  it('refuses naming the unit beside the roster', async () => {
+    const result = await simulateCombat({ attacker: { roster: SAVED_ROSTER, entry: 1, unit: 'Squad' }, defender: beast })
+    expect(result).toMatchObject({ isError: true })
   })
 })
 
