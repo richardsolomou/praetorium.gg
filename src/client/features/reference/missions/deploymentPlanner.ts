@@ -120,13 +120,35 @@ const SHARED_EDGE = 0.05
 /**
  * Each terrain area's footprints as the sight rule reads them. A footprint is hand-traced with a couple of hundred
  * points, so it keeps only the points it needs to stay within 0.05″ of its tracing, which makes sight quick enough to
- * work out on a phone.
+ * work out on a phone. Footprints of one area are traced up to 0.05″ apart where they meet, and sight stops where it
+ * leaves its area, so each of them grows by that much: the seam between them never stops sight.
  */
 export function sightAreas(geometry: TerrainGeometry): Point[][][] {
   return [...groupBy(geometry.areas, (area) => area.group ?? area.id).values()].map((footprints) =>
-    footprints.map((footprint) => outlineWithin(footprint.points, SHARED_EDGE)),
+    footprints.map((footprint) => {
+      const outline = outlineWithin(footprint.points, SHARED_EDGE)
+      return footprints.length > 1 ? grown(outline, SHARED_EDGE) : outline
+    }),
   )
 }
+
+/** The outline with each edge moved `by` outwards and each corner where its two edges meet again, at most `4 × by` out. */
+function grown(outline: readonly Point[], by: number): Point[] {
+  const turn = Math.sign(outline.reduce((sum, a, index) => sum + cross(a, outline[(index + 1) % outline.length]!), 0))
+  const outward = (from: Point, to: Point) => {
+    const length = Math.hypot(to.x - from.x, to.y - from.y) || 1
+    return { x: ((to.y - from.y) / length) * turn, y: (-(to.x - from.x) / length) * turn }
+  }
+  return outline.map((corner, index) => {
+    const before = outward(outline.at(index - 1)!, corner)
+    const after = outward(corner, outline[(index + 1) % outline.length]!)
+    const bisector = { x: before.x + after.x, y: before.y + after.y }
+    const out = Math.min(by / Math.max(bisector.x * before.x + bisector.y * before.y, 1e-6), 4 * by)
+    return { x: corner.x + bisector.x * out, y: corner.y + bisector.y * out }
+  })
+}
+
+const cross = (one: Point, two: Point) => one.x * two.y - one.y * two.x
 
 /** The fewest of a closed outline's points that keep every point of it within `tolerance` of the outline they make. */
 function outlineWithin(points: readonly Point[], tolerance: number): Point[] {
