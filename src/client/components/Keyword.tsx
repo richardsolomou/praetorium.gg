@@ -3,7 +3,7 @@ import type { Datasheet } from '../../core/datasheet'
 import { ruleReferenceMatches } from '../../core/ruleReference'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
 import { useDatasheetAbilitySummary, useVsDataSummaryRead } from './UnitFromVsData'
-import { useAbilitySummary, useKeywordSummary, useProfileKeywords } from '../ruleSummaries'
+import { useAbilitySummary, useKeywordSummary, useProfileKeywords, useUnitKeywordRecord } from '../ruleSummaries'
 import { HoverTooltip } from './HoverTooltip'
 
 export type KeywordRule = { name: string; description: string }
@@ -217,6 +217,7 @@ export function UnitKeywords({
   const added = new Map(
     (sheet.grantedKeywords ?? []).map(({ keyword, sources }) => [keyword.toUpperCase(), `Added by ${sources.join(', ')}`]),
   )
+  const recordOf = useUnitKeywordRecord()
   const tags = (keywords: readonly string[]) =>
     keywords.map((keyword) => (
       <Keyword
@@ -225,6 +226,7 @@ export function UnitKeywords({
         rules={sheet.keywordRules}
         className={KEYWORD_TAG_CLASS}
         note={added.get(keyword.toUpperCase())}
+        summaryKey={recordOf(keyword)}
       />
     ))
   if (!groups.length) {
