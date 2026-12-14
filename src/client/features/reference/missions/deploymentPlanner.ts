@@ -6,8 +6,10 @@ import { pointInPolygon, pointToSegmentDistance, SHARED_EDGE } from './terrainGe
 const MM = 1 / 25.4
 /** What a model whose base VS Data gives no size for, or whose count it leaves open, is drawn on. */
 const STAND_IN_MM = 32
-/** Room left between bases a placement puts down, in inches. */
+/** Room left between a unit's own bases, in inches. */
 const GAP = 0.1
+/** Room auto-placement leaves between one unit's block and the next, in inches, so each unit reads as its own. */
+const UNIT_GAP = 1
 const PER_ROW = 5
 /** How finely auto-placement searches the zone for a free spot, in inches. */
 const STEP = 0.5
@@ -16,6 +18,13 @@ const STEP = 0.5
 export type PlannedBase = { key: string; width: number; depth: number; standIn: boolean }
 
 const STAND_IN: PlannedBase = { key: 'stand-in', width: STAND_IN_MM * MM, depth: STAND_IN_MM * MM, standIn: true }
+
+/** The base a stored key names: `r32`, `o60x35.5` or `stand-in`, read back to its size. */
+export function baseOfKey(key: string): PlannedBase {
+  const [width, depth = width] = key.slice(1).split('x').map(Number)
+  if (key === 'stand-in' || !width || !depth) return STAND_IN
+  return { key, width: width * MM, depth: depth * MM, standIn: false }
+}
 
 function drawnBase(sizes: BaseNeed['sizes']): PlannedBase {
   // A hull, a unique base or a choice of sizes has no one footprint to draw.
@@ -76,10 +85,9 @@ export type PlacedBase = { at: Point; base: PlannedBase }
 
 const reach = (base: PlannedBase) => Math.max(base.width, base.depth) / 2
 
-/** Rows of up to five bases centred on `centre`, running along x, or along y where `upright`. */
-function formation(bases: readonly PlannedBase[], centre: Point, upright: boolean): Point[] {
+/** `perRow` bases to a row, the rows stacked, centred on `centre`; rows run along x, or along y where `upright`. */
+function formation(bases: readonly PlannedBase[], centre: Point, upright: boolean, perRow: number): Point[] {
   const cell = Math.max(...bases.map((base) => Math.max(base.width, base.depth))) + GAP
-  const perRow = Math.min(PER_ROW, bases.length)
   const rows = Math.ceil(bases.length / perRow)
   return bases.map((_, index) => {
     const along = ((index % perRow) - (perRow - 1) / 2) * cell
@@ -88,12 +96,40 @@ function formation(bases: readonly PlannedBase[], centre: Point, upright: boolea
   })
 }
 
+type Box = { minX: number; minY: number; maxX: number; maxY: number }
+
+const boxOf = (points: readonly Point[]): Box => {
+  const xs = points.map((point) => point.x)
+  const ys = points.map((point) => point.y)
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) }
+}
+
 /**
- * Where a new unit's models go: the free spot nearest the zone's middle where every base lies wholly in the zone and
- * clear of the bases already down, in rows along the zone's long side. Where no spot fits, the unit stands in the
- * zone's middle for the player to move.
+ * Whether a base centred on `at` stays off a terrain footprint, its rim touching the footprint's edge at most. Most
+ * footprints lie nowhere near a given spot, so their bounding box rules them out before their outline is walked.
  */
-export function autoPlace(bases: readonly PlannedBase[], zone: readonly Point[], placed: readonly PlacedBase[]): Point[] {
+const offFootprint = (at: Point, base: PlannedBase, footprint: { points: readonly Point[]; box: Box }) => {
+  const rim = reach(base)
+  const { box, points } = footprint
+  if (at.x + rim <= box.minX || at.x - rim >= box.maxX || at.y + rim <= box.minY || at.y - rim >= box.maxY) return true
+  return (
+    !pointInPolygon(at, points) &&
+    points.every((point, index) => pointToSegmentDistance(at, point, points[(index + 1) % points.length]!) >= rim)
+  )
+}
+
+/**
+ * Where a new unit's models go: its own block, as square as the zone lets it be, at the free spot nearest the zone's
+ * middle where every base lies wholly in the zone, an inch clear of the units already down and off every terrain
+ * footprint. Where the footprints leave no room it may stand on them, and where no spot fits at all, the unit stands in
+ * the zone's middle for the player to move.
+ */
+export function autoPlace(
+  bases: readonly PlannedBase[],
+  zone: readonly Point[],
+  placed: readonly PlacedBase[],
+  footprints: readonly (readonly Point[])[] = [],
+): Point[] {
   if (!bases.length) return []
   const xs = zone.map((point) => point.x)
   const ys = zone.map((point) => point.y)
@@ -106,12 +142,30 @@ export function autoPlace(bases: readonly PlannedBase[], zone: readonly Point[],
     for (let y = middle.y - Math.floor((middle.y - minY) / STEP) * STEP; y <= maxY; y += STEP) candidates.push({ x, y })
   candidates.sort((one, two) => Math.hypot(one.x - middle.x, one.y - middle.y) - Math.hypot(two.x - middle.x, two.y - middle.y))
   const clear = (at: Point, base: PlannedBase) =>
-    placed.every((other) => Math.hypot(other.at.x - at.x, other.at.y - at.y) >= reach(other.base) + reach(base) + GAP)
-  for (const candidate of candidates) {
-    const spots = formation(bases, candidate, upright)
-    if (spots.every((at, index) => whollyWithin(at, bases[index]!, zone) && clear(at, bases[index]!))) return spots
-  }
-  return formation(bases, middle, upright)
+    placed.every((other) => Math.hypot(other.at.x - at.x, other.at.y - at.y) >= reach(other.base) + reach(base) + UNIT_GAP)
+  const terrain = footprints.map((points) => ({ points, box: boxOf(points) }))
+  const inBox = (at: Point, base: PlannedBase) =>
+    at.x - base.width / 2 >= minX && at.x + base.width / 2 <= maxX && at.y - base.depth / 2 >= minY && at.y + base.depth / 2 <= maxY
+  // The squarest block first, then longer rows for a zone too shallow for it.
+  const block = Math.min(PER_ROW, Math.ceil(Math.sqrt(bases.length)))
+  const shapes = Array.from({ length: Math.max(1, Math.min(PER_ROW, bases.length) - block + 1) }, (_, extra) => block + extra)
+  for (const avoid of [terrain, []])
+    for (const perRow of shapes)
+      for (const candidate of candidates) {
+        const spots = formation(bases, candidate, upright, perRow)
+        const fits = spots.every((at, index) => {
+          const base = bases[index]!
+          // The cheap tests first: most spots fail on the zone's box or a unit already down.
+          return (
+            inBox(at, base) &&
+            clear(at, base) &&
+            avoid.every((footprint) => offFootprint(at, base, footprint)) &&
+            whollyWithin(at, base, zone)
+          )
+        })
+        if (fits) return spots
+      }
+  return formation(bases, middle, upright, block)
 }
 
 /**
