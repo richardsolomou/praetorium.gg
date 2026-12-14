@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.328.0 (2026-12-14)
+
+### Minor Changes
+
+- c744631: [app] Show the supporter badge for public Ko-fi supporters whose linked Discord account they connected on Ko-fi.
+
 ## 0.327.7 (2026-12-14)
 
 ### Patch Changes
