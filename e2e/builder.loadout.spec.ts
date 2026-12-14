@@ -1086,7 +1086,8 @@ async function orkLoadoutVariants(page: Page) {
   await page.getByRole('button', { name: 'View', exact: true }).click()
   const melee = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Melee/ }) })
   const ranged = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Ranged$/ }) })
-  await expect(melee.getByRole('heading', { name: 'Kustom Choppa (War Horde)', exact: true })).toBeVisible()
+  // The Boyz read VS Data's sheet, whose line keeps the weapon's name where the catalogue renamed it for War Horde.
+  await expect(melee.getByRole('heading', { name: 'Kustom Choppa', exact: true })).toBeVisible()
   await expect(ranged.getByRole('region', { name: /kombi-skorcha profiles/i })).toBeVisible()
   await expect(loadout.getByRole('button', { name: 'Fewer Kustom Choppa', exact: true })).toHaveCount(0)
   await page.goto(datasheetHref!)

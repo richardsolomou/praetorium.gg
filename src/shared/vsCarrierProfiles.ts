@@ -169,13 +169,20 @@ function modified(kind: keyof VsStatValues, value: string, catalogue: Profile['v
   return added.length ? { value: [value, ...added].filter(Boolean).join(', '), baseValue: value, ...sources } : { value }
 }
 
+/** A keyword VS Data writes in capitals as a datasheet prints it, each word capitalised: MONSTER as Monster. */
+const printedKeyword = (keyword: string) =>
+  keyword.replaceAll(/\b(\p{Lu})([\p{Lu}']+)\b/gu, (_, first: string, rest: string) => first + rest.toLowerCase())
+
 /**
  * A VS Data weapon profile as a datasheet prints one, its skill the one its phase uses, with the catalogue's changes, and
- * the targets it is limited to named as the catalogue names a Hunter profile's, which `hunterTargets` reads.
+ * the targets it is limited to named as the datasheet names a Hunter profile's, which `hunterTargets` reads: VS Data's
+ * "Melta Rifle - Hunter" against MONSTER and VEHICLE prints as "Melta Rifle HUNTER:Monster/Vehicle".
  */
 const profileOf = (line: WeaponLine, catalogue: Profile | undefined): Profile => ({
   id: line.id,
-  name: line.onlyAgainst ? `${line.name} (Hunter: ${line.onlyAgainst.join('/')})` : line.name,
+  name: line.onlyAgainst
+    ? `${line.name.replace(/\s+-\s+hunter$/i, '')} HUNTER:${line.onlyAgainst.map(printedKeyword).join('/')}`
+    : line.name,
   type: line.melee ? 'Melee Weapons' : 'Ranged Weapons',
   values: (Object.keys(LABELS) as (keyof typeof LABELS)[]).flatMap((kind) => {
     // A weapon VS Data prints without keywords can still be given some.
