@@ -34,12 +34,17 @@ export type RosterNavigation = {
 export type CompareRosters = {
   roster: (side: 0 | 1, option: RosterOption) => void
   benchmarks: (side: 0 | 1) => void
+  /**
+   * In a dialog, where a card can't open other rosters, what a side can compare instead, and the other players' rosters
+   * a search may find.
+   */
+  choices?: { groups: readonly RosterGroup[]; searchListed?: ReadonlySet<string> }
 }
 export const CompareRostersContext = createContext<CompareRosters | null>(null)
 
 const WHOLE = 'whole'
 
-type Level = { kind: 'units' } | { kind: 'rosters' } | { kind: 'roster'; key: string }
+type Level = { kind: 'units' } | { kind: 'rosters' } | { kind: 'roster'; key: string } | { kind: 'compare' }
 
 /**
  * A side's unit, chosen from every datasheet or, a level down, from one of the player's rosters.
@@ -49,6 +54,7 @@ export function SideUnitPicker({
   side,
   combatant,
   rosters,
+  rosterId,
   catalogue,
   factionIcon,
   loading,
@@ -56,6 +62,8 @@ export function SideUnitPicker({
   side: string
   combatant: Combatant
   rosters?: RosterNavigation
+  /** In a dialog, the comparison's id for the roster this side fields, so the card can compare that whole roster. */
+  rosterId?: string
   catalogue: Pick<Parameters<typeof UnitPicker>[0], 'emptyText' | 'extraBooks' | 'selected'> & { index: CombatShelf[] }
   factionIcon: (catalogueId: string | undefined) => ReactNode
   loading: boolean
@@ -76,6 +84,13 @@ export function SideUnitPicker({
     setOpened(false)
   }
   const rosterCount = rosters?.groups.reduce((total, group) => total + group.options.length, 0) ?? 0
+  const choices = rosters ? undefined : compare?.choices
+  const compareLink = choices ? (
+    <LevelLink onClick={() => go({ kind: 'compare' })}>
+      <ScrollText className="size-4 text-info" aria-hidden />
+      Compare rosters
+    </LevelLink>
+  ) : undefined
   const levelKey = JSON.stringify(shown)
   const shared = {
     ariaLabel: `${side} unit`,
@@ -115,7 +130,9 @@ export function SideUnitPicker({
                 </LevelLink>
               ) : null}
             </>
-          ) : undefined
+          ) : (
+            compareLink
+          )
         }
         onUnitChange={(catalogueId, entryId) => {
           settle()
@@ -146,6 +163,35 @@ export function SideUnitPicker({
       />
     )
 
+  if (shown.kind === 'compare' && choices && compare) {
+    const listed = choices.groups.flatMap((group) => group.options)
+    const choose = (option: RosterOption) => {
+      settle()
+      compare.roster(role, option)
+    }
+    return (
+      <RosterPicker
+        key={levelKey}
+        {...shared}
+        searchPlaceholder="Search rosters…"
+        value=""
+        header={
+          <LevelLink onClick={() => go(home)}>
+            <ChevronLeft className="size-4 text-info" aria-hidden />
+            {combatant.roster ? 'Roster units' : 'All units'}
+          </LevelLink>
+        }
+        groups={choices.groups}
+        searchListed={choices.searchListed}
+        onFound={choose}
+        onValueChange={(id) => {
+          const option = listed.find((candidate) => candidate.id === id)
+          if (option) choose(option)
+        }}
+      />
+    )
+  }
+
   const current = shown.kind === 'roster' && shown.key === rosters?.current
   const rosterKey = shown.kind === 'roster' ? shown.key : ''
   const rosterOption = [...(rosters?.groups.flatMap((group) => group.options) ?? []), ...(found ? [found] : [])].find(
@@ -159,10 +205,10 @@ export function SideUnitPicker({
       combatant={current || !rosters ? combatant : null}
       wholeSelected={false}
       onWhole={
-        compare
+        compare && (rosters || rosterId)
           ? () => {
               settle()
-              compare.roster(role, rosterOption)
+              compare.roster(role, rosters ? rosterOption : { id: rosterId!, label: 'Roster' })
             }
           : undefined
       }
@@ -174,7 +220,9 @@ export function SideUnitPicker({
             <ChevronLeft className="size-4 text-info" aria-hidden />
             Rosters
           </LevelLink>
-        ) : undefined
+        ) : (
+          compareLink
+        )
       }
       onChoose={(index) => {
         settle()
