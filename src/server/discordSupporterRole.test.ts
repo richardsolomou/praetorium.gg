@@ -82,6 +82,15 @@ it('waits out a rate limit as long as Discord asks, and still takes back lapsed 
   expect([waits, [...server.holders], [...store.grants.keys()]]).toEqual([[1500], ['1'], ['1']])
 })
 
+it('takes back lapsed roles even when Discord then fails a grant', async () => {
+  const server = discordServer(['1', '2'], ['2'])
+  const store = memoryStore(['1'], ['2'])
+  const request = async (input: string, init: RequestInit) =>
+    init.method === 'PUT' ? new Response(null, { status: 500 }) : server.request(input, init)
+  await expect(discordSupporterRoleSync(CONFIG, store, { request }).sync()).rejects.toThrow('500')
+  expect([[...server.holders], [...store.grants.keys()]]).toEqual([[], []])
+})
+
 it('takes the role back from a member it gave it to once they stop supporting, and leaves roles given by hand', async () => {
   const server = discordServer(['1', '2'], ['1', '2'])
   const store = memoryStore([], ['1'])

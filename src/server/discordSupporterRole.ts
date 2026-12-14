@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
+import { fetchWithRetry } from './fetch'
 
 const DISCORD_API = 'https://discord.com/api/v10'
 
@@ -52,7 +53,8 @@ type Request = (input: string, init: RequestInit) => Promise<Response>
 
 export type DiscordRoleSync = { configured: boolean; sync: () => Promise<void> }
 
-const timedFetch: Request = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(15_000) })
+// Transient failures retry as everywhere else; a 429 comes back so the sync can wait as long as Discord asks.
+const discordFetch: Request = (input, init) => fetchWithRetry(input, init, { returnRateLimits: true })
 
 /**
  * Gives the Supporter role to every public supporter in the server, and takes it
@@ -70,7 +72,7 @@ export function discordSupporterRoleSync(
   config: DiscordRoleConfig | null,
   store: DiscordRoleStore,
   {
-    request = timedFetch,
+    request = discordFetch,
     now = Date.now,
     wait = (ms: number) => sleep(ms),
   }: { request?: Request; now?: () => number; wait?: (ms: number) => Promise<unknown> } = {},
