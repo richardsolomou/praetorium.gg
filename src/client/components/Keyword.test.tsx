@@ -9,14 +9,15 @@ import { UnitKeywords } from './Keyword'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
+const summary = (text: string): RuleSummary => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
+
 it('opens the core keyword a reference datasheet prints, but not a core ability its name keyword shares a name with', async () => {
-  const summary = { blocks: [] } as unknown as RuleSummary
   const client = new QueryClient()
   const { queryKey } = ruleAbilitySummariesQuery()
   client.setQueryDefaults(queryKey, { staleTime: Infinity })
   client.setQueryData(queryKey, {
-    'core-keyword:mobile': summary,
-    'core-ability:infiltrators': summary,
+    'core-keyword:mobile': summary('MOBILE models pass through dense terrain features horizontally.'),
+    'core-ability:infiltrators': summary('Deploy anywhere more than 9" from the enemy.'),
   })
   const container = document.createElement('div')
   document.body.append(container)
@@ -29,7 +30,10 @@ it('opens the core keyword a reference datasheet prints, but not a core ability 
       </QueryClientProvider>,
     ),
   )
-  expect([...container.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Mobile'])
+  const chips = [...container.querySelectorAll('button')]
+  expect(chips.map((chip) => chip.textContent)).toEqual(['Mobile'])
+  await act(async () => chips[0]!.click())
+  expect(document.querySelector('[role=tooltip]')?.textContent).toContain('MOBILE models pass through dense terrain features')
   await act(async () => root.unmount())
   container.remove()
 })
