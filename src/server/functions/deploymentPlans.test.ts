@@ -40,7 +40,10 @@ type Call = (input: { data: unknown }) => Promise<unknown>
 const plan = {
   id: '00000000-0000-4000-8000-000000000003',
   rosterId: 'roster-1',
+  rosterUnits: 'units-1',
   layoutId: 'layout-1',
+  side: 'attacker',
+  name: 'Hold the left',
   placements: {
     units: [
       { pick: 0, models: [{ x: 3, y: 2, base: 'r32' }] },

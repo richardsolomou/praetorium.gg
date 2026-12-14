@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,12 +15,13 @@ import { formatAgo } from '../../dates'
 import { errorMessage } from '../../queryClient'
 import { planFit } from '../reference/missions/deploymentPlans'
 import type { PlannerUnit } from '../reference/missions/useRosterBases'
-import { type usePlannedUnits, useSavedPlans } from './useDeploymentPlans'
+import { type PlanIdentity, type usePlannedUnits, useSavedPlans } from './useDeploymentPlans'
 
 /**
  * The planner's saved plans for the roster on this planned layout: Save keeps the board under the plan's name, opening a
  * plan puts its models back where they stood, and New starts another. A plan whose roster's units changed since opens
- * with a note to start a new one; it is never fitted to the changed roster.
+ * with a note to start a new one; it is never fitted to the changed roster. Which plan the board saves as is held with
+ * the board, since this section remounts whenever the planner's layout switches between phone and wide.
  */
 export function SavedPlans({
   rosterId,
@@ -30,7 +31,8 @@ export function SavedPlans({
   placed,
   units,
   rosterUnits,
-  initial,
+  identity,
+  onIdentity,
   onOpen,
   onNew,
 }: {
@@ -38,45 +40,48 @@ export function SavedPlans({
   layoutId: string
   side: string
   sideName: (side: string) => string
-  placed: DeploymentPlacements['units']
+  /** The placements the board shows: a unit hidden until it's placed again is left out. */
+  placed: readonly DeploymentPlacements['units'][number][]
   /** The roster's units, undefined until its price is in. */
   units: readonly PlannerUnit[] | undefined
   /** The fingerprint of the roster's units the planner read on opening, which every save sends back. */
   rosterUnits: ReturnType<typeof usePlannedUnits>
-  /** The plan the board opened with, if any. */
-  initial: DeploymentPlan | null
+  identity: PlanIdentity
+  onIdentity: (next: (current: PlanIdentity) => PlanIdentity) => void
   onOpen: (plan: DeploymentPlan) => void
   onNew: () => void
 }) {
   const plans = useSavedPlans(rosterId, layoutId)
-  const [planId, setPlanId] = useState(() => initial?.id ?? crypto.randomUUID())
-  const [name, setName] = useState(initial?.name ?? '')
-  const [opened, setOpened] = useState<DeploymentPlan | null>(initial)
+  const { planId, name, opened } = identity
+  const setName = (next: string) => onIdentity((current) => ({ ...current, name: next }))
   const [opening, setOpening] = useState<string | null>(null)
+  // Bumped whenever the board moves on to another plan, so an open that answers after it is dropped.
+  const turn = useRef(0)
   const [deleting, setDeleting] = useState<DeploymentPlanSummary | null>(null)
   const saved = plans.list.data ?? []
   const stale = opened?.id === planId && units !== undefined && planFit(opened, units) === 'stale'
 
   const startNew = () => {
-    setPlanId(crypto.randomUUID())
-    setName('')
-    setOpened(null)
+    turn.current++
+    setOpening(null)
+    onIdentity(() => ({ planId: crypto.randomUUID(), name: '', opened: null }))
     onNew()
   }
   const open = async (summary: DeploymentPlanSummary) => {
+    const at = ++turn.current
     setOpening(summary.id)
     try {
       const plan = await plans.open(summary.id)
-      setPlanId(plan.id)
-      setName(plan.name)
-      setOpened(plan)
+      if (at !== turn.current) return
+      onIdentity(() => ({ planId: plan.id, name: plan.name, opened: plan }))
       onOpen(plan)
     } catch (error) {
+      if (at !== turn.current) return
       toast.error(errorMessage(error))
       // A plan deleted elsewhere leaves the list.
       void plans.list.refetch()
     } finally {
-      setOpening(null)
+      if (at === turn.current) setOpening(null)
     }
   }
   const fingerprint = rosterUnits.data
@@ -90,9 +95,10 @@ export function SavedPlans({
         layoutId,
         side,
         name: name.trim() || `Plan ${saved.length + 1}`,
-        placements: { units: placed },
+        placements: { units: [...placed] },
       },
-      { onSuccess: (_result, plan) => setName(plan.name) },
+      // The board may have moved on to another plan while this one saved.
+      { onSuccess: (_result, plan) => onIdentity((current) => (current.planId === plan.id ? { ...current, name: plan.name } : current)) },
     )
 
   return (
@@ -172,10 +178,9 @@ export function SavedPlans({
           plans.remove.mutate(deleting.id, {
             onSuccess: () => {
               // The board stays; a save after this makes a new plan rather than bringing the deleted one back.
-              if (deleting.id === planId) {
-                setPlanId(crypto.randomUUID())
-                setOpened(null)
-              }
+              onIdentity((current) =>
+                current.planId === deleting.id ? { ...current, planId: crypto.randomUUID(), opened: null } : current,
+              )
               setDeleting(null)
             },
           })

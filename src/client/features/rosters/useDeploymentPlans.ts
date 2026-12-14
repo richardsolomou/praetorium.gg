@@ -47,14 +47,22 @@ export type DeploymentPlans = {
   /** Whether the last planned layout is known yet. */
   ready: boolean
   last: () => PlannedLayout | null
-  plan: (layout: PlannedLayout) => DeploymentPlan | undefined
-  keep: (layout: PlannedLayout, plan: DeploymentPlan) => void
+  plan: (layout: PlannedLayout) => KeptBoard | undefined
+  /** Makes the layout the one the planner reopens on, and keeps its board once the player has worked on it. */
+  keep: (layout: PlannedLayout, board: KeptBoard | null) => void
 }
+
+/**
+ * Which saved plan a board saves as: the plan's id, the name in its field, and the plan as it was opened, if it was one,
+ * which says whether it's stale. Kept with the board, so the board and the plan it saves over never come apart.
+ */
+export type PlanIdentity = { planId: string; name: string; opened: SavedPlan | null }
+export type KeptBoard = { plan: DeploymentPlan; identity: PlanIdentity }
 
 const lastPlannedLayoutQuery = (rosterId: string) =>
   queryOptions({ queryKey: lastPlannedLayoutKey(rosterId), queryFn: () => lastPlannedLayout({ data: { rosterId } }) })
 
-type KeptPlan = { side: string; units: { id: string; models: DeploymentPlan['units'][number]['models'] }[] }
+type KeptPlan = { side: string; units: { id: string; models: DeploymentPlan['units'][number]['models'] }[]; identity: PlanIdentity }
 
 /**
  * `pickIds` names each pick, at its position, for as long as it stays in the list. A plan places picks by position,
@@ -73,15 +81,16 @@ export function useDeploymentPlans(rosterId: string | undefined, planning: boole
           const pick = pickIds.indexOf(id)
           return pick < 0 ? [] : [{ pick, models }]
         })
-        return { side: plan.side, units }
+        return { plan: { side: plan.side, units }, identity: plan.identity }
       },
-      keep: (layout: PlannedLayout, plan: DeploymentPlan) => {
+      keep: (layout: PlannedLayout, board: KeptBoard | null) => {
         kept.current.last = layout
-        const units = plan.units.flatMap(({ pick, models }) => {
+        if (!board) return
+        const units = board.plan.units.flatMap(({ pick, models }) => {
           const id = pickIds[pick]
           return id === undefined ? [] : [{ id, models }]
         })
-        kept.current.byLayout.set(plannedLayoutKey(layout), { side: plan.side, units })
+        kept.current.byLayout.set(plannedLayoutKey(layout), { side: board.plan.side, units, identity: board.identity })
       },
     }),
     [pickIds],
@@ -121,20 +130,28 @@ const savedPlansQuery = (rosterId: string, layoutId: string) =>
 const savedPlanQuery = (id: string) => queryOptions({ queryKey: deploymentPlanKey(id), queryFn: () => deploymentPlan({ data: { id } }) })
 
 /**
- * The newest saved plan for a roster on a planned layout, read fresh, which a board the player hasn't touched this
- * session opens with. Ready once it's known whether there is one; a failed read opens an empty board.
+ * The newest saved plan for a roster on a planned layout, which a board the player hasn't worked on this session opens
+ * with. Both reads are fresh: a cached copy can predate a save from this device or another, and the board never takes
+ * a later answer once it's open. Ready once it's known whether there is one; a failed read opens an empty board.
  */
 export function useNewestPlan(
   rosterId: string | undefined,
   layoutId: string,
   enabled: boolean,
 ): { ready: boolean; plan: SavedPlan | null } {
-  const list = useQuery({ ...savedPlansQuery(rosterId ?? '', layoutId), enabled: Boolean(rosterId) && enabled })
-  const newest = list.data?.[0]
+  const list = useQuery({
+    ...savedPlansQuery(rosterId ?? '', layoutId),
+    enabled: Boolean(rosterId) && enabled,
+    staleTime: 0,
+    retry: false,
+  })
+  const newest = list.isFetchedAfterMount ? list.data?.[0] : undefined
   const plan = useQuery({ ...savedPlanQuery(newest?.id ?? ''), enabled: Boolean(newest) && enabled, staleTime: 0, retry: false })
   if (!rosterId || !enabled) return { ready: true, plan: null }
-  if (list.isError || (list.data && !newest) || plan.isError) return { ready: true, plan: null }
-  return { ready: Boolean(plan.data), plan: plan.data ?? null }
+  if (!list.isFetchedAfterMount) return { ready: false, plan: null }
+  if (list.isError || !newest) return { ready: true, plan: null }
+  if (!plan.isFetchedAfterMount) return { ready: false, plan: null }
+  return { ready: true, plan: plan.isError ? null : (plan.data ?? null) }
 }
 
 /**

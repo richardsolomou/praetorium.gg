@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, MapPinned } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import type { DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
@@ -16,7 +15,14 @@ import { MeasureMenu, MeasureToggles, TerrainKey, useMeasurements } from '../ref
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
 import { SavedPlans } from './SavedPlans'
-import { type DeploymentPlans, type PlannedLayout, plannedLayoutKey, useNewestPlan, usePlannedUnits } from './useDeploymentPlans'
+import {
+  type DeploymentPlans,
+  type PlanIdentity,
+  type PlannedLayout,
+  plannedLayoutKey,
+  useNewestPlan,
+  usePlannedUnits,
+} from './useDeploymentPlans'
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
 type PlannedUnits = ReturnType<typeof usePlannedUnits>
@@ -56,9 +62,12 @@ export function PlanDeploymentDialog({
   const rosterUnits = usePlannedUnits(plans.rosterId, synced)
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
   const last = plans.ready && data ? plans.last() : null
+  const lastPack = last ? data?.packs.find((each) => each.id === last.packId) : undefined
   const reopens =
     last &&
-    data?.packs.some((each) => each.id === last.packId) &&
+    lastPack &&
+    // A reference update can drop the pairing from its pack while both dispositions stay.
+    matchupMission(lastPack, last.you, last.opponent) &&
     [last.you, last.opponent].every((id) => data.dispositions.some((each) => each.id === id)) &&
     (!dispositions?.length || dispositions.includes(last.you)) &&
     // The last layout was planned as a disposition; once the roster settles on another, the pairings start from that.
@@ -227,8 +236,8 @@ export function PlanDeploymentDialog({
 }
 
 /**
- * One layout's board with the roster's units to place, its plan kept as the player changes it. A board the player
- * hasn't worked on this session opens with the roster's newest saved plan there.
+ * One layout's board with the roster's units to place, kept with the saved plan it saves as once the player works on
+ * it. A board the player hasn't worked on this session opens with the roster's newest saved plan there.
  */
 function PlanBoard(props: PlanBoardProps) {
   const { planned, plans } = props
@@ -245,13 +254,11 @@ function PlanBoard(props: PlanBoardProps) {
         icon={MapPinned}
       />
     )
-  return (
-    <PlannedBoard
-      {...props}
-      initial={kept ?? (newest.plan ? { side: newest.plan.side, units: newest.plan.placements.units } : undefined)}
-      saved={newest.plan}
-    />
-  )
+  const initial = kept ?? {
+    plan: newest.plan ? { side: newest.plan.side, units: newest.plan.placements.units } : undefined,
+    identity: { planId: newest.plan?.id ?? crypto.randomUUID(), name: newest.plan?.name ?? '', opened: newest.plan },
+  }
+  return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} />
 }
 
 type PlanBoardProps = {
@@ -275,15 +282,24 @@ function PlannedBoard({
   plans,
   rosterUnits,
   initial,
-  saved,
-}: PlanBoardProps & { initial: DeploymentPlan | undefined; saved: SavedPlan | null }) {
+  worked: workedBefore,
+}: PlanBoardProps & { initial: { plan: DeploymentPlan | undefined; identity: PlanIdentity }; worked: boolean }) {
   // The bases fill the board, so measurements start off.
   const measures = useMeasurements([])
   const units = useRosterBases(roster)
   const zones = deployment?.zones ?? []
-  const [plan, setPlan] = useState<DeploymentPlan>(() => initial ?? { side: zones[0]?.player ?? '', units: [] })
+  const [plan, setPlan] = useState<DeploymentPlan>(() => initial.plan ?? { side: zones[0]?.player ?? '', units: [] })
+  const [identity, setIdentity] = useState(initial.identity)
+  // A board is kept only once worked on, so one opened after a failed read still takes the newest plan next time.
+  const [worked, setWorked] = useState(workedBefore)
+  const work =
+    <T,>(set: Dispatch<SetStateAction<T>>) =>
+    (next: SetStateAction<T>) => {
+      setWorked(true)
+      set(next)
+    }
   // Opening a layout makes it the one the roster reopens on, before anything is placed.
-  useEffect(() => plans.keep(planned, plan), [plans, planned, plan])
+  useEffect(() => plans.keep(planned, worked ? { plan, identity } : null), [plans, planned, plan, identity, worked])
   const board = (overlay?: ReactNode) => (
     <TerrainBoard
       layout={layout}
@@ -315,22 +331,25 @@ function PlannedBoard({
       units={units}
       failed={priceFailed}
       plan={plan}
-      onPlan={setPlan}
-      savedPlans={
-        plans.rosterId ? (
-          <SavedPlans
-            rosterId={plans.rosterId}
-            layoutId={plannedLayoutKey(planned)}
-            side={plan.side}
-            sideName={(player) => zones.find((each) => each.player === player)?.name ?? player}
-            placed={plan.units}
-            units={units}
-            rosterUnits={rosterUnits}
-            initial={saved}
-            onOpen={(opened) => setPlan({ side: opened.side, units: opened.placements.units })}
-            onNew={() => setPlan((current) => ({ side: current.side, units: [] }))}
-          />
-        ) : undefined
+      onPlan={work(setPlan)}
+      renderSavedPlans={
+        plans.rosterId
+          ? (placed) => (
+              <SavedPlans
+                rosterId={plans.rosterId!}
+                layoutId={plannedLayoutKey(planned)}
+                side={plan.side}
+                sideName={(player) => zones.find((each) => each.player === player)?.name ?? player}
+                placed={placed}
+                units={units}
+                rosterUnits={rosterUnits}
+                identity={identity}
+                onIdentity={work(setIdentity)}
+                onOpen={(opened) => work(setPlan)({ side: opened.side, units: opened.placements.units })}
+                onNew={() => work(setPlan)((current) => ({ side: current.side, units: [] }))}
+              />
+            )
+          : undefined
       }
     />
   )
