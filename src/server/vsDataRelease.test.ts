@@ -1035,6 +1035,56 @@ it('gives a unit the army rules whose identity entries reference it, and none of
   expect([unit?.armyRules, unit?.abilities]).toEqual([['necrons.reanimation-protocols'], undefined])
 })
 
+it('gives a Crucible unit the provisional abilities that reference it and name no wargear, and no other unit any', () => {
+  fs.rmSync(directory, { recursive: true })
+  const unit = (id: string, data = {}) => ({
+    kind: 'unit',
+    id,
+    name: id,
+    aliases: [],
+    category: 'rosters',
+    data: { faction: 'necrons', ...data },
+  })
+  const provisional = (id: string) => ({
+    kind: 'ability',
+    id,
+    name: id,
+    aliases: [],
+    data: { ruleType: 'unit-ability', provisional: true },
+  })
+  const referencing = (id: string, ...references: { kind: string; id: string }[]) => ({ kind: 'ability', id, name: id, references })
+  writeFiles(
+    directory,
+    vsDataReleaseFiles(
+      [
+        unit('necrons.champion', { crucible: true }),
+        unit('necrons.blades'),
+        provisional('necrons.champion.duel'),
+        provisional('necrons.champion.blade-rite'),
+        provisional('necrons.blades.duel'),
+      ],
+      'MFM 1.6',
+      [
+        referencing('necrons.champion.duel', { kind: 'unit', id: 'necrons.champion' }),
+        // One tied to wargear may be a choice VS Data does not state yet.
+        referencing(
+          'necrons.champion.blade-rite',
+          { kind: 'unit', id: 'necrons.champion' },
+          { kind: 'wargear', id: 'necrons.champion.blade' },
+        ),
+        referencing('necrons.blades.duel', { kind: 'unit', id: 'necrons.blades' }),
+      ],
+    ),
+  )
+  const file = `${directory}.construction.json`
+  writeVsDataConstruction(directory, file)
+  const units = vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions.unit
+  expect([units?.['necrons.champion']?.data.abilities, units?.['necrons.blades']?.data.abilities]).toEqual([
+    ['necrons.champion.duel'],
+    undefined,
+  ])
+})
+
 it('names the units the identity marks absent from the rules version as unavailable', () => {
   fs.rmSync(directory, { recursive: true })
   writeFiles(directory, vsDataReleaseFiles([record], 'MFM 1.6', [{ kind: 'unit', id: 'necrons.dropped', name: 'Dropped', absent: true }]))
