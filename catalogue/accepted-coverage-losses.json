@@ -7034,5 +7034,29 @@
       "world-eaters / Vessels of Wrath construction cards: description of Archslaughterer",
       "world-eaters / Vessels of Wrath construction cards: description of Gateways to Glory"
     ]
+  },
+  {
+    "reason": "A keyword a rule grants its own unit outright, as a Marker Drone's MARKERLIGHT, now joins the datasheet's keywords instead of showing as an ability with no text, so these keywords leave its abilities.",
+    "entries": [
+      "blood-angels / Centurion Assault Squad [Legends] abilities: Explosives",
+      "deathwatch / Centurion Assault Squad [Legends] abilities: Explosives",
+      "iron-hands / Centurion Assault Squad [Legends] abilities: Explosives",
+      "salamanders / Centurion Assault Squad [Legends] abilities: Explosives",
+      "space-wolves / Centurion Assault Squad [Legends] abilities: Explosives",
+      "white-scars / Centurion Assault Squad [Legends] abilities: Explosives",
+      "white-scars / Suboden Khan abilities: Mobile",
+      "genestealer-cults / Achilles Ridgerunners abilities: Smoke",
+      "genestealer-cults / Macro Organism [Crucible] abilities: Vanguard Invader",
+      "genestealer-cults / Node Organism [Crucible] abilities: Vanguard Invader",
+      "genestealer-cults / Prime Organism [Crucible] abilities: Vanguard Invader",
+      "tau-empire / Tiger Shark abilities: Transport",
+      "black-templars / Centurion Assault Squad [Legends] abilities: Explosives",
+      "dark-angels / Centurion Assault Squad [Legends] abilities: Explosives",
+      "dark-angels / Sammael abilities: Mobile",
+      "imperial-fists / Centurion Assault Squad [Legends] abilities: Explosives",
+      "raven-guard / Centurion Assault Squad [Legends] abilities: Explosives",
+      "space-marines / Centurion Assault Squad [Legends] abilities: Explosives",
+      "ultramarines / Centurion Assault Squad [Legends] abilities: Explosives"
+    ]
   }
 ]
