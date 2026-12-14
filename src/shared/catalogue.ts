@@ -407,13 +407,13 @@ export function vsEnhancementGrantsOf(loaded: LoadedCatalogue, picked: VsRosterU
 }
 
 /**
- * What the wargear a VS pick carries gives its own unit outright by VS Data's facts, as a Marker Drone's Markerlight, which
- * its catalogue tree holds no profile for, and which pricing reads for its deployment abilities, as a Crucible
- * Craftworld Warleader's Cameleoline Cloak gives Infiltrators. Only a grant it gives outright counts (`grantedOutright`),
- * and an ability to its bearer only where every model bears it (`borneByEveryModel`): a Tomb Blade's Shadowloom gives
- * its unit Stealth only where each Tomb Blade carries one, while a keyword, as a Grenade Harness's GRENADES, is the unit's
- * from any model. An ability that holds model by model (`heldPerModel`), as Deadly Demise, shows for the models bearing
- * it where only some do, under the condition that names them (`onBearers`).
+ * The abilities the wargear a VS pick carries gives its own unit outright by VS Data's facts, which its catalogue tree
+ * holds no profile for, and which pricing reads for its deployment abilities, as a Crucible Craftworld Warleader's
+ * Cameleoline Cloak gives Infiltrators. Only a grant it gives outright counts (`grantedOutright`), and only to its bearer
+ * where every model bears it (`borneByEveryModel`): a Tomb Blade's Shadowloom gives its unit Stealth only where each Tomb
+ * Blade carries one. An ability that holds model by model (`heldPerModel`), as Deadly Demise, shows for the models bearing
+ * it where only some do, under the condition that names them (`onBearers`). A keyword it grants is no ability, so it
+ * joins the sheet's keywords instead (`vsWargearKeywordsOf`).
  */
 export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): Datasheet['abilities'] {
   const definitions = vsDefinitionsOf(loaded)
@@ -422,8 +422,8 @@ export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit)
   return [...vsCarriedAbilities(definitions, picked)].flatMap((ability) => {
     const share = vsAbilityShare(definitions, picked, ability)
     return (vsRecordFactsOf(loaded, `ability:${ability}`)?.abilityGrants?.grants ?? []).flatMap((grant) => {
-      if (!grantedOutright(grant)) return []
-      const partly = grant.recipient === 'bearer' && !grant.keyword && !borneByEveryModel(share)
+      if (!grantedOutright(grant) || grant.keyword) return []
+      const partly = grant.recipient === 'bearer' && !borneByEveryModel(share)
       if (partly && !heldPerModel(grant.written)) return []
       return [
         {
@@ -438,6 +438,21 @@ export function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit)
       ]
     })
   })
+}
+
+/**
+ * The keywords the wargear a VS pick carries gives its own unit outright by VS Data's facts, as a Marker Drone's
+ * MARKERLIGHT, which its catalogue tree links no category for: the unit's from any model that carries it, as a Grenade
+ * Harness's GRENADES.
+ */
+function vsWargearKeywordsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): string[] {
+  const definitions = vsDefinitionsOf(loaded)
+  if (!definitions) return []
+  return [...vsCarriedAbilities(definitions, picked)].flatMap((ability) =>
+    (vsRecordFactsOf(loaded, `ability:${ability}`)?.abilityGrants?.grants ?? []).flatMap((grant) =>
+      grantedOutright(grant) && grant.keyword ? [grant.written] : [],
+    ),
+  )
 }
 
 /**
@@ -1003,9 +1018,14 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
 
   const name = nameOf(root, loaded.index.definitions)
   const characteristicNames = loaded.characteristicNames
-  const { keywords, modelKeywords } = selection
+  const { keywords: printedKeywords, modelKeywords } = selection
     ? unitKeywordsIn(loaded, catalogueId, entryId, { selection, roster: selectedUnit ? context?.selections : undefined })
     : unitKeywordsIn(loaded, catalogueId, entryId)
+  const held = new Set(printedKeywords.map((keyword) => keyword.toUpperCase()))
+  const wargearKeywords = [...new Set(vsPicked ? vsWargearKeywordsOf(loaded, vsPicked) : [])].filter(
+    (keyword) => !held.has(keyword.toUpperCase()),
+  )
+  const keywords = wargearKeywords.length ? [...printedKeywords, ...wargearKeywords].toSorted() : printedKeywords
   const catalogueOptions = choices.map((choice) => ({
     name: choice.name,
     options: choice.options.map((option) => option.name).join('; '),
