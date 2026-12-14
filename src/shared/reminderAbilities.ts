@@ -10,6 +10,7 @@ import { detachmentReference } from './detachmentReference'
 import { boughtDetachmentIds } from './rosterDetachments'
 import type { LoadedRules } from './rules'
 import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
+import { readsOwnVsSheet, rosterLoadoutDatasheets } from './rosterReads'
 
 type ReminderRoster = { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] }
 type FieldedUnit = {
@@ -55,17 +56,47 @@ function heldReminderAbilities(
   const upgradeNames = detachmentUpgradeNames(loaded, roster.catalogueId, rules)
   const recordOf = abilitySummaryRecords(loaded, rules, roster)
   return pickSheets(loaded, roster).flatMap(({ pickIndex, catalogueId, entryId, context }) => {
-    const sheet = datasheetAbilitiesIn(loaded, catalogueId, entryId, context)
+    const own = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId })
+    const sheet = own ?? datasheetAbilitiesIn(loaded, catalogueId, entryId, context)
     if (!sheet) return []
     const held = new Map<string, string | undefined>()
     for (const ability of sheet.abilities) {
-      const described = { ...ability, kind: describedAbilityKind(ability, upgradeNames) }
-      const key = reminderKey(described)
-      held.set(key, held.get(key) ?? recordOf(described, { entryId, catalogueId }))
+      const described = own ? ability : { ...ability, kind: describedAbilityKind(ability, upgradeNames) }
+      const record = recordOf(described, { entryId, catalogueId })
+      for (const key of alertKeysOf(described)) held.set(key, held.get(key) ?? record)
     }
     return [[pickIndex, held]]
   })
 }
+
+/**
+ * The sheet a pick that reads its VS build alone (`readsOwnVsSheet`) shows in its loadout, whose abilities its alerts are
+ * set on; null for any other pick, whose alerts are keyed by its catalogue tree.
+ */
+function ownVsSheet(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  roster: ReminderRoster,
+  pick: { pickIndex: number; catalogueId: string; entryId: string },
+) {
+  if (!readsOwnVsSheet(loaded, { ...pick, picks: roster.picks })) return null
+  const data = {
+    catalogueId: pick.catalogueId,
+    ...(pick.catalogueId === roster.catalogueId ? {} : { listCatalogueId: roster.catalogueId }),
+    entryId: pick.entryId,
+    detachmentIds: [...roster.detachmentIds],
+    picks: [...roster.picks],
+    pickIndex: pick.pickIndex,
+  }
+  return rosterLoadoutDatasheets(loaded, data, rules).selected
+}
+
+/** Every alert key a shown ability answers to: its own, and those of the copies and chips it shows for (`subjectReminder`). */
+const alertKeysOf = (ability: ReminderSubject & { id: string }) => [
+  reminderKey(ability),
+  ...(ability.mergedIds ?? []).map((id) => reminderKey({ ...ability, id })),
+  ...(ability.mergedKeys ?? []),
+]
 
 /**
  * The VS Data record each unit's alerts freeze, by unit and alert key: its datasheet abilities' (`heldReminderAbilities`)
@@ -102,8 +133,14 @@ function currentDescriptions(
   const add = (subject: ReminderSubject) => {
     if (subject.description) descriptions.set(reminderKey(subject), subject.description)
   }
-  for (const { catalogueId, entryId, context } of pickSheets(loaded, roster))
-    describeDatasheetAbilities(loaded, catalogueId, datasheetIn(loaded, catalogueId, entryId, context), rules)?.abilities.forEach(add)
+  for (const { pickIndex, catalogueId, entryId, context } of pickSheets(loaded, roster)) {
+    const own = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId })
+    if (own) {
+      for (const ability of own.abilities)
+        if (ability.description) for (const key of alertKeysOf(ability)) descriptions.set(key, ability.description)
+    } else
+      describeDatasheetAbilities(loaded, catalogueId, datasheetIn(loaded, catalogueId, entryId, context), rules)?.abilities.forEach(add)
+  }
   for (const { id, cards } of detachments) cards.forEach((rule) => add(detachmentRuleSubject(id, rule)))
   for (const { choices, fixedEnhancements = [] } of units) {
     for (const { kind, chosen, options: chosenFrom } of choices) {

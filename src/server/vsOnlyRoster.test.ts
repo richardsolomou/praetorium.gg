@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick, VsPick } from '../core/roster'
+import { reminderKey } from '../core/reminders'
 import { calculateRosterPrice } from '../shared/pricing'
+import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminderAbilities'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { rosterLoadoutDatasheets, savedPickRead } from '../shared/rosterReads'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
@@ -466,6 +468,18 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ])
     const ally = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1, shared)
     expect([abilities(ally.selected), abilities(ally.available)]).toEqual([[], []])
+  })
+
+  it('names, for alerts, the abilities its loadout shows, by the keys their alert buttons save, and fields one', () => {
+    // Its alerts were keyed by a catalogue tree it has none of, so none counted on its card or fired in battle.
+    const roster = { ...list, picks: [picked(`vs:${veteran}`)] }
+    const shown = (loadout(roster.picks, 0).selected?.abilities ?? []).map((ability) => reminderKey(ability))
+    const army = shown.find((key) => key.startsWith('faction:'))
+    expect([army, datasheetReminderAbilities(read, null, roster)]).toEqual([expect.any(String), [[0, [...new Set(shown)]]]])
+    const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+    const units = [{ key: 0, name: 'Test Veteran', choices: [] }]
+    const setting = { key: army!, ability: 'Test Oath', description: '', timings }
+    expect(fieldingReminders(read, null, roster, units, [setting]).map(({ key }) => key)).toEqual([`${army}:army`])
   })
 
   it('prints the Damaged VS Data types under the bracket a datasheet names it by, once, whatever its record spells', () => {

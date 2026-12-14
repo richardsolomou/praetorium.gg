@@ -6,7 +6,7 @@ import { writesPending } from './client/pendingWrites'
 import { staleBuildRelease } from './client/releaseUpdate'
 import { completedRouteRecovery, reloadStaleBuild, reportRouteError, routeRecoveryPending } from './client/routeErrors'
 import { prefersReducedMotion } from './client/useMediaQuery'
-import { freezeOnHistory } from './client/features/shell/frozenScreen'
+import { freezeOnHistory, frozenScreenShown } from './client/features/shell/frozenScreen'
 import { siteOrigin } from './server/requestOrigin'
 import { routeTree } from './routeTree.gen'
 import type { DiscoverList } from './core/rosterTrending'
@@ -22,10 +22,14 @@ export function getRouter() {
     context: { queryClient, origin: siteOrigin() },
     defaultPreload: 'intent',
     // A transition holds input until it ends, so it runs only between pages: never for a filter rewriting the address.
-    // Nor going back, which a back swipe has already animated; fading after it flashes the page being left.
+    // Nor going back, which a back swipe has already animated; fading after it flashes the page being left. Nor under a
+    // frozen copy, which has already taken the page's place.
     defaultViewTransition: {
       types: ({ pathChanged, fromLocation, toLocation }) =>
-        pathChanged && !(fromLocation && toLocation.state.__TSR_index < fromLocation.state.__TSR_index) && !prefersReducedMotion()
+        pathChanged &&
+        !(fromLocation && toLocation.state.__TSR_index < fromLocation.state.__TSR_index) &&
+        !prefersReducedMotion() &&
+        !frozenScreenShown()
           ? ['page']
           : false,
     },
