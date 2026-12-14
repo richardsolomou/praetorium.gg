@@ -55,8 +55,9 @@ function heldReminderAbilities(
 ): [number, Map<string, string | undefined>][] {
   const upgradeNames = detachmentUpgradeNames(loaded, roster.catalogueId, rules)
   const recordOf = abilitySummaryRecords(loaded, rules, roster)
+  const ownRosterOf = ownRosterOnce(loaded, roster)
   return pickSheets(loaded, roster).flatMap(({ pickIndex, catalogueId, entryId, context }) => {
-    const own = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId })
+    const own = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId }, ownRosterOf)
     const sheet = own ?? datasheetAbilitiesIn(loaded, catalogueId, entryId, context)
     if (!sheet) return []
     const held = new Map<string, string | undefined>()
@@ -70,6 +71,20 @@ function heldReminderAbilities(
 }
 
 /**
+ * The list's picks built in their own books (`picksInOwnBook`), which every pick that reads its own sheet reads the same:
+ * built once per read of the roster, at the first such pick, rather than once per pick.
+ */
+function ownRosterOnce(loaded: LoadedCatalogue, roster: ReminderRoster) {
+  let built: ReturnType<typeof rosterDatasheetSelections> | undefined
+  return () =>
+    (built ??= rosterDatasheetSelections(
+      loaded,
+      { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: [...roster.picks] },
+      { picksInOwnBook: true },
+    ))
+}
+
+/**
  * The sheet a pick that reads its VS build alone (`readsOwnVsSheet`) shows in its loadout, whose abilities its alerts are
  * set on; null for any other pick, whose alerts are keyed by its catalogue tree.
  */
@@ -78,6 +93,7 @@ function ownVsSheet(
   rules: LoadedRules | null,
   roster: ReminderRoster,
   pick: { pickIndex: number; catalogueId: string; entryId: string },
+  ownRosterOf: () => ReturnType<typeof rosterDatasheetSelections>,
 ) {
   if (!readsOwnVsSheet(loaded, { ...pick, picks: roster.picks })) return null
   const data = {
@@ -88,7 +104,7 @@ function ownVsSheet(
     picks: [...roster.picks],
     pickIndex: pick.pickIndex,
   }
-  return rosterLoadoutDatasheets(loaded, data, rules).selected
+  return rosterLoadoutDatasheets(loaded, data, rules, ownRosterOf()).selected
 }
 
 /** Every alert key a shown ability answers to: its own, and those of the copies and chips it shows for (`subjectReminder`). */
@@ -133,8 +149,9 @@ function currentDescriptions(
   const add = (subject: ReminderSubject) => {
     if (subject.description) descriptions.set(reminderKey(subject), subject.description)
   }
+  const ownRosterOf = ownRosterOnce(loaded, roster)
   for (const { pickIndex, catalogueId, entryId, context } of pickSheets(loaded, roster)) {
-    const own = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId })
+    const own = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId }, ownRosterOf)
     if (own) {
       for (const ability of own.abilities)
         if (ability.description) for (const key of alertKeysOf(ability)) descriptions.set(key, ability.description)

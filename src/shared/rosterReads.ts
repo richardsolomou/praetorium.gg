@@ -23,10 +23,20 @@ type ListData = {
 
 type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }
 
-export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData & { pickIndex: number | null }, rules: LoadedRules | null) {
+/**
+ * `ownRoster` is the list's picks each built in its own book (`picksInOwnBook`), which a reader of every pick builds once
+ * for the list rather than once per pick: it depends on the list alone.
+ */
+export function rosterLoadoutDatasheets(
+  loaded: LoadedCatalogue,
+  data: ListData & { pickIndex: number | null },
+  rules: LoadedRules | null,
+  ownRoster?: ReturnType<typeof rosterDatasheetSelections>,
+) {
   const { pickIndex } = data
   const untreed = readsOwnVsSheet(loaded, data)
-  const roster = pickIndex === null ? undefined : rosterDatasheetSelections(loaded, data, { picksInOwnBook: untreed })
+  const roster =
+    pickIndex === null ? undefined : untreed && ownRoster ? ownRoster : rosterDatasheetSelections(loaded, data, { picksInOwnBook: untreed })
   const built = roster && pickIndex !== null ? roster.vsUnits[pickIndex] : undefined
   const own = built && roster && pickIndex !== null && untreed ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built) : null
   const context = own ? undefined : rosterDatasheetContext(loaded, data, roster)
