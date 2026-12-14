@@ -403,7 +403,7 @@ describe('deployment plans', () => {
       deploymentPlanUnits: vi.fn().mockResolvedValue('units-1'),
       deploymentPlanRosterCounts: vi.fn().mockResolvedValue(counts),
     }
-    return { service: new RosterService(repository as unknown as RepositoryPort, () => 0), saveDeploymentPlan, roster }
+    return { service: new RosterService(repository as unknown as RepositoryPort, () => 0), saveDeploymentPlan, roster, repository }
   }
   const status = (work: Promise<unknown>) =>
     work.then(
@@ -460,6 +460,16 @@ describe('deployment plans', () => {
   it('reads a roster’s units for the planner only while the player can open the roster', async () => {
     expect(await store('unlisted').service.deploymentPlanUnits('user-2', 'roster-1')).toBe('units-1')
     expect(await store('private').service.deploymentPlanUnits('user-2', 'roster-1')).toBeNull()
+  })
+
+  it('reads no units for a roster its owner makes private while they are read', async () => {
+    const hidden: string[] = []
+    const { service, repository } = store('unlisted', [], hidden)
+    repository.deploymentPlanUnits.mockImplementation(async () => {
+      hidden.push('roster-1')
+      return 'units-2'
+    })
+    expect(await service.deploymentPlanUnits('user-2', 'roster-1')).toBeNull()
   })
 
   it('opens a plan only while its player can still open its roster', async () => {
