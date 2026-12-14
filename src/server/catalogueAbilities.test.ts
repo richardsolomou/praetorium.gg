@@ -1284,6 +1284,31 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
   const allegiance = 'host.prince.allegiance'
   const craft = 'host.cadre.craft'
   const synapse = 'host.synapse'
+  // An army rule of another Army Faction, which this list never holds.
+  const rival = 'host.rival'
+  // As VS Data's effect block states the army rule: +1 Strength in melee always for a SYNAPSE unit, which is in its own
+  // Synapse Range, and only within range for any other.
+  const synapseBlocks = {
+    combat: {
+      readings: [
+        {
+          choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', add: 1 } }] }],
+          default: 1,
+        },
+        {
+          choices: [
+            {
+              conditions: [{ kind: 'stated', label: 'Within Synapse Range' }],
+              effects: [{ role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', add: 1 } }],
+            },
+          ],
+          default: 0,
+        },
+      ],
+      trees: [[{ ask: { unitHas: 'SYNAPSE' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 1 }]],
+      contexts: { 'own.many.known': 0, 'army.many.known': 0 },
+    },
+  }
   const mistshield = 'host.band.mistshield'
   const rage = 'host.spawn.rage'
   const field = 'host.jet.field'
@@ -1374,6 +1399,20 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         type: 'unit',
         categoryLinks: [{ id: 'tyrant-synapse', targetId: 'keyword-synapse', name: 'synapse' }],
         selectionEntries: [modelOf('tyrant-model', 'Tyrant', [weaponOf('talons', 'Talons', 'Melee Weapons', '')])],
+      },
+      {
+        id: 'stranger',
+        name: 'Stranger',
+        type: 'unit',
+        categoryLinks: [{ id: 'stranger-synapse', targetId: 'keyword-synapse', name: 'synapse' }],
+        selectionEntries: [modelOf('stranger-model', 'Stranger', [weaponOf('stranger-talons', 'Talons', 'Melee Weapons', '')])],
+      },
+      {
+        id: 'hive',
+        name: 'Hive',
+        type: 'unit',
+        categoryLinks: [{ id: 'hive-synapse', targetId: 'keyword-synapse', name: 'synapse' }],
+        selectionEntries: [modelOf('hive-model', 'Hive', [weaponOf('hive-talons', 'Talons', 'Melee Weapons', '')])],
       },
       {
         id: 'guard',
@@ -1502,7 +1541,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           unavailable: [],
           points: [],
           definitions: {
-            faction: { host: record('Host', { armyRules: [synapse] }) },
+            faction: { host: record('Host', { armyRules: [synapse, rival] }), stranger: record('Stranger', {}) },
             detachment: { 'host.cadre': record('Prototype Cadre', { faction: 'host', rules: [craft] }) },
             allegiance: { 'host.khorne': record('Khorne', {}), 'host.nurgle': record('Nurgle', {}) },
             unit: {
@@ -1511,6 +1550,9 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.suit': record('Suit', { faction: 'host', keywords: ['BATTLESUIT'], sizes: [1] }),
               // A SYNAPSE unit prints Synapse as its army's rule, which VS Data files apart from its own abilities.
               'host.tyrant': record('Tyrant', { faction: 'host', keywords: ['SYNAPSE'], sizes: [1], armyRules: [synapse] }),
+              // A SYNAPSE ally, filed under a faction the book does not own, and one holding Synapse as its own ability.
+              'host.stranger': record('Stranger', { faction: 'stranger', keywords: ['SYNAPSE'], sizes: [1] }),
+              'host.hive': record('Hive', { faction: 'host', keywords: ['SYNAPSE'], sizes: [1], abilities: [synapse] }),
               'host.band': record('Band', { faction: 'host', keywords: [], sizes: [5] }),
               // A Guard sworn to Khorne is a CHARACTER, as an allegiance makes a unit one.
               'host.guard': record('Guard', {
@@ -1536,6 +1578,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.prince.prince': record('Prince', { unit: 'host.prince', min: 1, max: 1, wargear: {} }),
               'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
               'host.tyrant.tyrant': record('Tyrant', { unit: 'host.tyrant', min: 1, max: 1, wargear: {} }),
+              'host.stranger.stranger': record('Stranger', { unit: 'host.stranger', min: 1, max: 1, wargear: {} }),
+              'host.hive.hive': record('Hive', { unit: 'host.hive', min: 1, max: 1, wargear: {} }),
               'host.guard.guard': record('Guard', { unit: 'host.guard', min: 5, max: 5, wargear: { 'host.guard.rifle': 1 } }),
               'host.mob.mob': record('Mob', { unit: 'host.mob', min: 5, max: 5, wargear: {} }),
               'host.riders.rider': record('Rider', { unit: 'host.riders', min: 2, max: 2, wargear: {} }),
@@ -1594,6 +1638,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
             prince: 'host.prince',
             suit: 'host.suit',
             tyrant: 'host.tyrant',
+            stranger: 'host.stranger',
+            hive: 'host.hive',
             band: 'host.band',
             spawn: 'host.spawn',
             jet: 'host.jet',
@@ -1843,31 +1889,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           ],
           statChanges: [{ scope: 'own', option: 'NURGLE', bearerOnly: true, kind: 'toughness', add: 1, inCombat: true }],
         },
-        // As VS Data's effect block states the army rule: +1 Strength in melee always for a SYNAPSE unit, which is in its own
-        // Synapse Range, and only within range for any other.
-        [`ability:${synapse}`]: textFactsOfVsData({
-          combat: {
-            readings: [
-              {
-                choices: [
-                  { conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', add: 1 } }] },
-                ],
-                default: 1,
-              },
-              {
-                choices: [
-                  {
-                    conditions: [{ kind: 'stated', label: 'Within Synapse Range' }],
-                    effects: [{ role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', add: 1 } }],
-                  },
-                ],
-                default: 0,
-              },
-            ],
-            trees: [[{ ask: { unitHas: 'SYNAPSE' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 1 }]],
-            contexts: { 'own.many.known': 0, 'army.many.known': 0 },
-          },
-        }),
+        [`ability:${synapse}`]: textFactsOfVsData(synapseBlocks),
+        [`ability:${rival}`]: textFactsOfVsData({ ...synapseBlocks, armyFaction: 'STRANGERS' }),
         [`ability:${craft}`]: {
           weaponChanges: [
             {
@@ -1886,6 +1909,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           [allegiance]: 'Daemonic Allegiance',
           [craft]: 'Superior Craftsmanship',
           [synapse]: 'Synapse',
+          [rival]: 'Rival Swarm',
           [mistshield]: 'Mistshield',
           [rage]: 'Relentless Rage',
           [field]: 'Force Field',
@@ -2133,12 +2157,23 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
       profilesOf('suit', {}, [{ id: 'cadre' }, { id: 'suit', selections: [{ id: 'suit-model', selections: [{ id: 'burst' }] }] }])?.[1],
     ).toEqual(['Burst cannon', 'Range 24", A 3, S 4']))
 
-  it('changes the weapons of a unit its army’s rule reaches by its keywords', () =>
+  // A unit its army's rule reaches shows the change once: on the roster's sheet, never on an ally, never from a rule
+  // another Army Faction holds, never twice for a unit holding it itself, and not on the simulator's sheet, which counts it.
+  it.each([
+    ['a unit of the army, by its own Army Faction’s rule alone', 'tyrant', 'talons', {}, 'S 5'],
+    ['a unit of the army on the simulator’s sheet, which counts the rule itself', 'tyrant', 'talons', { forCombat: true }, 'S 4'],
+    ['an ally', 'stranger', 'stranger-talons', {}, 'S 4'],
+    ['a unit holding the rule as its own', 'hive', 'hive-talons', {}, 'S 5'],
+  ])('shows an army rule’s change to the weapons of %s once', (_, unit, weapon, extra, strength) =>
     expect(
-      profilesOf('tyrant', { models: { 'host.tyrant.tyrant': 1 } }, [
-        { id: 'tyrant', selections: [{ id: 'tyrant-model', selections: [{ id: 'talons' }] }] },
-      ])?.[1],
-    ).toEqual(['Talons', 'Range Melee, A 3, S 5']))
+      profilesOf(
+        unit,
+        { models: { [`host.${unit}.${unit}`]: 1 } },
+        [{ id: unit, selections: [{ id: `${unit}-model`, selections: [{ id: weapon }] }] }],
+        extra,
+      )?.[1],
+    ).toEqual(['Talons', `Range Melee, A 3, ${strength}`]),
+  )
 })
 
 it('offers a wargear rule the sheet prints once, whichever apostrophe VS Data spells its name with', () => {
