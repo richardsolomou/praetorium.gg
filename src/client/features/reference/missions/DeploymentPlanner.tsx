@@ -13,7 +13,7 @@ import { DialogBody } from '../../../components/Dialog'
 import { meQuery, savedRosterSummariesQuery } from '../../../queries'
 import { useRosterPages } from '../../rosters/rosterPages'
 import { rosterTitle } from '../../rosters/RosterSummary'
-import { autoPlace, type PlannedBase, whollyWithin } from './deploymentPlanner'
+import { autoPlace, boardShift, type PlannedBase, whollyWithin } from './deploymentPlanner'
 import { type PlannerUnit, useRosterBases } from './useRosterBases'
 
 type Zone = { player: string; name: string; points: Point[] }
@@ -45,13 +45,18 @@ export function DeploymentPlanner({
 }) {
   const [rosterId, setRosterId] = useState<string | null>(null)
   const [side, setSide] = useState(zones[0]!.player)
-  const [placed, setPlaced] = useState<Placed[]>([])
+  const [stored, setPlaced] = useState<Placed[]>([])
   const [selected, setSelected] = useState<Selection | null>(null)
   const [dragOne, setDragOne] = useState(false)
   const roster = useRosterBases(rosterId)
   const zone = zones.find((each) => each.player === side) ?? zones[0]!
   const units = roster.units ?? []
   const unitOf = (pick: number) => units.find((unit) => unit.pick === pick)
+  // A roster edited elsewhere refetches with other bases; a unit whose models no longer match comes off the board.
+  const placed = stored.filter((unit) => {
+    const bases = unitOf(unit.pick)?.bases
+    return bases?.length === unit.models.length && unit.models.every((model, index) => model.base === bases[index]!.key)
+  })
   const isPlaced = (pick: number) => placed.some((unit) => unit.pick === pick)
   const clear = () => {
     setPlaced([])
@@ -78,22 +83,18 @@ export function DeploymentPlanner({
   const placeAll = () => setPlaced(units.filter((unit) => !isPlaced(unit.pick)).reduce((current, unit) => placing(unit, current), placed))
   const move = (pick: number, models: Set<number>, delta: Point) =>
     setPlaced((current) =>
-      current.map((unit) =>
-        unit.pick !== pick
-          ? unit
-          : {
-              ...unit,
-              models: unit.models.map((model, index) =>
-                models.has(index)
-                  ? {
-                      ...model,
-                      x: Math.min(boardSize.width, Math.max(0, model.x + delta.x)),
-                      y: Math.min(boardSize.height, Math.max(0, model.y + delta.y)),
-                    }
-                  : model,
-              ),
-            },
-      ),
+      current.map((unit) => {
+        if (unit.pick !== pick) return unit
+        const shift = boardShift(
+          unit.models.filter((_, index) => models.has(index)),
+          delta,
+          boardSize,
+        )
+        return {
+          ...unit,
+          models: unit.models.map((model, index) => (models.has(index) ? { ...model, x: model.x + shift.x, y: model.y + shift.y } : model)),
+        }
+      }),
     )
 
   const selectedUnit = selected ? unitOf(selected.pick) : undefined
@@ -200,7 +201,13 @@ export function DeploymentPlanner({
             <div className="flex items-center justify-between gap-2">
               <h3 className="rubric text-base">Units</h3>
               <div className="flex gap-1">
-                <Button variant="outline" size="sm" onClick={placeAll} disabled={!units.some((unit) => unit.bases?.length)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={placeAll}
+                  // Until every unit's bases are in, Place all would skip the ones still loading.
+                  disabled={units.some((unit) => unit.bases === undefined) || !units.some((unit) => unit.bases?.length)}
+                >
                   Place all
                 </Button>
                 <Button variant="ghost" size="sm" onClick={clear} disabled={!placed.length}>
@@ -212,6 +219,8 @@ export function DeploymentPlanner({
               <p className="py-2 text-sm text-dim">Loading the roster’s units…</p>
             ) : roster.failed ? (
               <p className="py-2 text-sm text-dim">This roster’s units could not be loaded. Try again shortly.</p>
+            ) : !units.length ? (
+              <p className="py-2 text-sm text-dim">This roster has no units to place.</p>
             ) : (
               <ul>
                 {units.map((unit) => (
@@ -238,10 +247,12 @@ function RosterSelect({ value, onChange }: { value: string | null; onChange: (id
   const me = useQuery(meQuery())
   const here = useRouterState({ select: (state) => state.location.href })
   const saved = useQuery({ ...savedRosterSummariesQuery(), enabled: Boolean(me.data) })
+  // Pricing every saved list for its points waits until the player opens the list.
+  const [opened, setOpened] = useState(false)
   const rosters = (saved.data ?? []).filter((roster) => !roster.archived).toSorted((one, two) => two.updatedAt - one.updatedAt)
   const pages = useRosterPages(
     rosters.map((roster) => roster.id),
-    rosters.length > 0,
+    opened && rosters.length > 0,
   )
   if (!me.isPending && !me.data)
     return (
@@ -250,6 +261,15 @@ function RosterSelect({ value, onChange }: { value: string | null; onChange: (id
           Sign in
         </Link>{' '}
         to place one of your saved rosters.
+      </p>
+    )
+  if (saved.isError && !saved.data)
+    return (
+      <p className="text-sm text-dim">
+        Your saved rosters couldn’t be loaded.{' '}
+        <button type="button" className="text-info underline" onClick={() => void saved.refetch()}>
+          Try again
+        </button>
       </p>
     )
   if (saved.data && !rosters.length)
@@ -272,6 +292,7 @@ function RosterSelect({ value, onChange }: { value: string | null; onChange: (id
       items={rosters.map((roster) => ({ value: roster.id, label: label(roster) }))}
       value={value}
       onValueChange={(next) => typeof next === 'string' && onChange(next)}
+      onOpenChange={(open) => open && setOpened(true)}
     >
       <SelectTrigger aria-label="Roster" className="w-full min-w-0" disabled={!saved.data}>
         <SelectValue placeholder={saved.data ? 'Choose a roster' : 'Loading your rosters…'} />
@@ -322,13 +343,17 @@ function UnitRow({
   return (
     <li className={cn('flex items-center gap-2 border-b border-edge py-2', current && 'bg-raised')}>
       <button type="button" className="min-w-0 flex-1 px-1 text-left disabled:cursor-default" disabled={!placed} onClick={onSelect}>
-        <span className={cn('block truncate text-sm', placed ? 'text-bone' : 'text-dim')}>{unit.name}</span>
+        <span className={cn('block truncate text-sm', placed ? 'text-bone' : 'text-dim')} title={unit.name}>
+          {unit.name}
+        </span>
         <span className="block text-xs text-faint">
-          {unit.bases === undefined
-            ? 'Loading bases…'
-            : unit.bases?.length
-              ? basesText(unit.bases)
-              : 'Its model count isn’t known, so it can’t be placed'}
+          {unit.failed
+            ? 'Its bases couldn’t be loaded. Try again shortly.'
+            : unit.bases === undefined
+              ? 'Loading bases…'
+              : unit.bases?.length
+                ? basesText(unit.bases)
+                : 'Its model count isn’t known, so it can’t be placed'}
           {standIn ? <span className="text-discarded"> · base size not known, drawn on a stand-in</span> : null}
         </span>
       </button>
@@ -526,7 +551,8 @@ function BoardZoom({ children, over }: { children: ReactNode; /** Drawn over the
       }}
     >
       <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, transformOrigin: '0 0' }}>{children}</div>
-      {over}
+      {/* Its controls take their own presses, never the board's pan. */}
+      {over ? <div onPointerDown={(event) => event.stopPropagation()}>{over}</div> : null}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import type { Point } from '../../../../contracts/terrain'
 import { baseFootprint, type BaseNeed } from '../../rosters/builder/baseNeeds'
+import { pointInPolygon, pointToSegmentDistance } from './terrainGeometry'
 
 const MM = 1 / 25.4
 /** What a model whose base VS Data gives no size for, or whose count it leaves open, is drawn on. */
@@ -34,22 +35,6 @@ export function plannedBases(needs: readonly BaseNeed[] | null, models: number):
   return Number.isInteger(models) && models > 0 ? Array.from({ length: models }, () => STAND_IN) : null
 }
 
-function insidePolygon(point: Point, polygon: readonly Point[]) {
-  let within = false
-  for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index++) {
-    const a = polygon[index]!
-    const b = polygon[previous]!
-    if (a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) within = !within
-  }
-  return within
-}
-
-function distanceToSegment(point: Point, a: Point, b: Point) {
-  const [dx, dy] = [b.x - a.x, b.y - a.y]
-  const along = dx || dy ? Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy))) : 0
-  return Math.hypot(point.x - (a.x + along * dx), point.y - (a.y + along * dy))
-}
-
 /**
  * Whether a base centred on `at` lies wholly within the zone, its edge touching the zone's edge at most. An oval is
  * squashed into a circle, zone and all, which keeps what lies inside what.
@@ -60,9 +45,29 @@ export function whollyWithin(at: Point, base: PlannedBase, zone: readonly Point[
   const squashed = zone.map((point) => ({ x: point.x, y: point.y * squash }))
   const radius = base.width / 2 - 1e-9
   return (
-    insidePolygon(centre, squashed) &&
-    squashed.every((point, index) => distanceToSegment(centre, point, squashed[(index + 1) % squashed.length]!) >= radius)
+    pointInPolygon(centre, squashed) &&
+    squashed.every((point, index) => pointToSegmentDistance(centre, point, squashed[(index + 1) % squashed.length]!) >= radius)
   )
+}
+
+/**
+ * `delta` cut short so no moved model's centre leaves the board. The models move together, so a unit dragged
+ * against an edge stops there in formation rather than piling up along it.
+ */
+export function boardShift(models: readonly Point[], delta: Point, board: { width: number; height: number }): Point {
+  const along = (move: number, values: number[], size: number) => Math.min(size - Math.max(...values), Math.max(-Math.min(...values), move))
+  return {
+    x: along(
+      delta.x,
+      models.map((model) => model.x),
+      board.width,
+    ),
+    y: along(
+      delta.y,
+      models.map((model) => model.y),
+      board.height,
+    ),
+  }
 }
 
 /** A model already down, for a new unit to keep clear of. */

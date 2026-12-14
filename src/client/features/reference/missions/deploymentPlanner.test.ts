@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Point } from '../../../../contracts/terrain'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
-import { autoPlace, plannedBases, type PlannedBase } from './deploymentPlanner'
+import { autoPlace, boardShift, plannedBases, type PlannedBase } from './deploymentPlanner'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
 const keys = (bases: PlannedBase[] | null) => bases?.map((base) => base.key) ?? null
@@ -13,7 +13,7 @@ describe('plannedBases', () => {
   })
 
   it('stands a hull, unique or either-size row on stand-ins and keeps the other rows’ bases', () => {
-    const rows = [need(1, 'hull'), need(2, { diameter: 40 }), need(1, { alternatives: [{ diameter: 50 }, { diameter: 60 }] })]
+    const rows = [need(1, 'hull'), need(2, { diameter: 40 }), need(1, { diameter: 50 }, { diameter: 60 })]
     expect(keys(plannedBases(rows, 4))).toEqual(['stand-in', 'r40', 'r40', 'stand-in'])
   })
 
@@ -84,5 +84,17 @@ describe('autoPlace', () => {
       expect(wholly(at, bases[index]!, boxes)).toBe(true)
       expect(Math.hypot(at.x - down.at.x, at.y - down.at.y)).toBeGreaterThan(down.base.width / 2 + bases[index]!.width / 2)
     })
+  })
+})
+
+describe('boardShift', () => {
+  it('stops a unit dragged against the board edge in formation', () => {
+    const models = [
+      { x: 1, y: 10 },
+      { x: 2, y: 10 },
+      { x: 3, y: 10 },
+    ]
+    expect(boardShift(models, { x: -5, y: 2 }, { width: 60, height: 44 })).toEqual({ x: -1, y: 2 })
+    expect(boardShift(models, { x: 0, y: 40 }, { width: 60, height: 44 })).toEqual({ x: 0, y: 34 })
   })
 })

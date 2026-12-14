@@ -6,8 +6,11 @@ import { basesTellModelsApart, baseNeeds, pickKinds } from '../../rosters/builde
 import { normalisePicks } from '../../rosters/rosterPicks'
 import { plannedBases, type PlannedBase } from './deploymentPlanner'
 
-/** A unit of the roster to place: undefined bases while they load, null where its models can't be counted. */
-export type PlannerUnit = { pick: number; name: string; bases: PlannedBase[] | null | undefined }
+/**
+ * A unit of the roster to place: undefined bases while they load, null where its models can't be counted or, with
+ * `failed`, where a read they need failed.
+ */
+export type PlannerUnit = { pick: number; name: string; bases: PlannedBase[] | null | undefined; failed?: boolean }
 
 const readStates = (results: readonly { data?: unknown; isPending: boolean; isError: boolean }[]) =>
   results.map((result) => ({
@@ -27,7 +30,7 @@ export function useRosterBases(rosterId: string | null) {
   const roster = rosterId ? (saved.data ?? null) : null
   const picks = useMemo(() => (roster ? normalisePicks(roster.picks) : []), [roster])
   const price = useQuery({ ...setupPriceQuery(roster ?? NO_SETUP, picks), enabled: picks.length > 0 })
-  const vsUnit = useVsDataUnitLookup(roster?.catalogueId ?? '', Boolean(roster))
+  const { lookup: vsUnit, failed: vsFailed } = useVsDataUnitLookup(roster?.catalogueId ?? '', Boolean(roster))
   const priced = price.data?.units
   const bookOf = useCallback((pick: number) => picks[pick]?.catalogueId ?? roster?.catalogueId ?? '', [picks, roster])
   const read = useMemo(
@@ -46,13 +49,15 @@ export function useRosterBases(rosterId: string | null) {
       priced?.map((unit): PlannerUnit => {
         const vs = vsUnit(bookOf(unit.key), unit.entryId)
         const sheets = reads[read.indexOf(unit)]
+        // A failed read is not an answer that the sizes are unknown, so it never draws stand-ins.
+        if (vsFailed || sheets?.failed) return { pick: unit.key, name: unit.name, bases: null, failed: true }
         // A pending answer is still loading, never a stand-in.
         if (vs === undefined || sheets?.pending) return { pick: unit.key, name: unit.name, bases: undefined }
         const kinds = pickKinds(unit, sheets?.data, Boolean(picks[unit.key]?.vs))
-        const needs = sheets?.failed ? null : baseNeeds(vs?.bases, kinds, unit.size.models)
+        const needs = baseNeeds(vs?.bases, kinds, unit.size.models)
         return { pick: unit.key, name: unit.name, bases: plannedBases(needs, unit.size.models) }
       }),
-    [priced, picks, vsUnit, bookOf, read, reads],
+    [priced, picks, vsUnit, vsFailed, bookOf, read, reads],
   )
   return {
     units,

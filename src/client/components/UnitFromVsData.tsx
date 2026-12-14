@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { createContext, useContext, useMemo } from 'react'
+import { createContext, useCallback, useContext, useMemo } from 'react'
 import type { RuleSummary, RuleSummaryBlock } from '../../contracts/rules'
 import { catalogueEditionId } from '../../core/catalogueEdition'
 import { remember } from '../../core/collections'
@@ -22,14 +22,12 @@ export function useVsDataUnit(catalogueId: string, entryId: string, enabled = tr
 
 /**
  * `useVsDataUnit` for any pick of a list, from the one answer for its rules version: the unit an entry of a book, the
- * list's own or an ally's, names.
+ * list's own or an ally's, names. `failed` says the read failed, which is not an answer that VS Data holds nothing.
  */
 export function useVsDataUnitLookup(catalogueId: string, enabled = true) {
-  const units = useEditionUnits(catalogueEditionId(catalogueId), enabled)
-  return useMemo(() => {
-    const books = new Map<string, VsDataUnits>()
-    return (book: string, entryId: string) => unitIn(units && remember(books, book, () => unitsInBook(units, book)), entryId)
-  }, [units])
+  const { units, failed } = useEditionAnswer(catalogueEditionId(catalogueId), enabled)
+  const lookup = useCallback((book: string, entryId: string) => unitIn(units && bookOf(units, book), entryId), [units])
+  return { lookup, failed }
 }
 
 /** The VS Data units of the rules version `catalogueId` is of, as its book reads them (`unitsInBook`). */
