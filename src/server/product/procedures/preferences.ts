@@ -37,6 +37,7 @@ import { discoverListKey, discoverListSchema } from '../../../core/rosterTrendin
 import { SAVED_LISTS_MAX } from '../../../core/savedLists'
 import { DEPLOYMENT_PLANS_MAX, deploymentPlanSaveSchema } from '../../../contracts/deploymentPlans'
 import { picksSchema } from '../../../contracts/schemas'
+import { withoutUnitNotes } from '../../../core/unitNotes'
 import { SenderError, t, type Context, procedure, readProcedure } from '../runtime'
 import {
   addFavouriteDatasheetIn,
@@ -133,9 +134,11 @@ export const unsaveList = procedure({ userId: t.string(), listKey: t.string() },
 
 /**
  * A fingerprint of a roster's units as stored, in the picks schema's key order, so a plan reads as stale once a unit is
- * added, removed, reordered or re-equipped, and never for a change that leaves the picks alone, such as a lock.
+ * added, removed, reordered or re-equipped, and never for a change that leaves the units alone, such as a lock or a
+ * note. Readers of a shared roster read this fingerprint, so it hashes the picks as they read them, without the owner's
+ * unit notes: a hash over the notes would let a reader confirm a guess at one.
  */
-const rosterUnits = (picks: string) => hash('sha256', JSON.stringify(picksSchema.parse(JSON.parse(picks))), 'base64url')
+const rosterUnits = (picks: string) => hash('sha256', JSON.stringify(withoutUnitNotes(picksSchema.parse(JSON.parse(picks)))), 'base64url')
 
 /** Whether the roster's units are no longer those the plan was saved on; true once the roster is gone. */
 const unitsChangedOf = (roster: { picks: string } | null) => {
@@ -180,13 +183,15 @@ export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string
   return { id, rosterId, layoutId, name, side, savedAt, unitsChanged, placements: JSON.parse(placements) as unknown }
 })
 
+// Unbounded: hidden plans don't count toward the limit, so a player can keep plans on more hidden rosters than it allows.
+const hiddenRosterIdsSchema = z.array(z.string().max(128))
+
 /**
  * Writes a new plan, or the player's own again on its roster and layout, on the roster's units as they are now. `full`,
  * `changed`, for units that changed since the planner read them, and `refused`, for another player's plan, one moved to
  * another roster or layout, or a roster that's gone, change nothing. Plans on `hiddenRosterIds`, rosters the player can
  * no longer open, don't count towards the limit: they can't see them to delete them.
  */
-const hiddenRosterIdsSchema = z.array(z.string().max(128)).max(DEPLOYMENT_PLANS_MAX)
 export const saveDeploymentPlan = procedure(
   { userId: t.string(), payload: t.string(), hiddenRosterIds: t.string() },
   async (ctx, input) => {

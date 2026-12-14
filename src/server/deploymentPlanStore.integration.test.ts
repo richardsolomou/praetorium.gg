@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { DEPLOYMENT_PLANS_MAX } from '../contracts/deploymentPlans'
 import { freshDatabase } from '../db/testDatabase'
 import { callProduct } from './product/dispatch'
 import { ProductOperator } from './productOperator'
@@ -89,7 +90,7 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     const saved = plan(await roster(store, userId))
     const twice = { units: [saved.placements.units[0]!, saved.placements.units[0]!] }
     const call = (placements: unknown) =>
-      callProduct(fresh.database, () => {}, 'save_deployment_plan', [userId, JSON.stringify({ ...saved, placements })])
+      callProduct(fresh.database, () => {}, 'save_deployment_plan', [userId, JSON.stringify({ ...saved, placements }), '[]'])
     await expect(call(twice)).rejects.toThrow('Invalid deployment plan')
     await expect(call({ units: [{ pick: 0, models: [{ x: 1e9, y: 0, base: 'r32' }] }] })).rejects.toThrow('Invalid deployment plan')
     expect(await store.deploymentPlansByRoster(userId, saved.rosterId, 'layout-a')).toEqual([])
@@ -121,7 +122,7 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     expect(await store.deploymentPlan(own.id, leaving)).toBeNull()
   })
 
-  it('marks a plan stale once its roster’s units change, and never for a lock or rename', async () => {
+  it('marks a plan stale once its roster’s units change, and never for a lock, rename or note', async () => {
     const store = new ProductOperator(fresh.database)
     const [owner, reader] = [randomUUID(), randomUUID()]
     const rosterId = await roster(store, owner)
@@ -135,6 +136,10 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     await store.setRosterLocked(rosterId, owner, false, Date.now())
     await saveRoster(store, owner, rosterId, { name: 'Renamed' })
     expect(await changed()).toEqual([false, false])
+    // Readers read the fingerprint, so the owner's notes stay out of it.
+    await saveRoster(store, owner, rosterId, { picks: '[{"entryId":"a","note":"Hold the ruins"},{"entryId":"b"}]' })
+    expect(await changed()).toEqual([false, false])
+    expect(await store.deploymentPlanUnits(rosterId)).toBe(twoUnits)
 
     await saveRoster(store, owner, rosterId, { picks: '[{"entryId":"b"},{"entryId":"a"}]' })
     expect(await changed()).toEqual([true, true])
@@ -147,6 +152,13 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     expect(await store.saveDeploymentPlan(reader, { ...saved, rosterUnits: reordered })).toBe('saved')
     expect(await changed()).toEqual([false, false])
     expect(await store.deploymentPlanUnits(randomUUID())).toBeNull()
+  })
+
+  it('saves a plan for a player with plans on more hidden rosters than the limit allows', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const hidden = Array.from({ length: DEPLOYMENT_PLANS_MAX + 1 }, () => randomUUID())
+    expect(await store.saveDeploymentPlan(userId, plan(await roster(store, userId)), hidden)).toBe('saved')
   })
 
   // The service checks access before the store's transaction: a deletion landing in between must still leave no plan.
