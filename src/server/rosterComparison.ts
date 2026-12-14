@@ -2,6 +2,21 @@ import { z } from 'zod'
 import { servedVsDataUnits } from './servedVsData'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { saveRosterSchema } from '../contracts/schemas'
+import { combatRuleChoicesSchema } from '../contracts/simulatorState'
+import { uniqueBy } from '../core/collections'
+import type { CombatResult } from '../core/combat'
+import { ignoredAdjustments, type IgnoredAdjustment } from '../core/combatAdjustmentEffects'
+import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatAdjustments'
+import { unquotedLabel } from '../core/combatReading'
+import {
+  combatEffectAppliesTo,
+  combatRuleChoices,
+  combatRuleKey,
+  combatRuleNotCalculated,
+  combatRuleSelections,
+  type CombatRule,
+  type CombatRuleEffect,
+} from '../core/combatRules'
 import type { CombatRequest } from '../core/combatMatchup'
 import { noExclusions, strongestWeaponPreferences, type CombatantSnapshot } from '../core/combatMatchup'
 import {
@@ -13,7 +28,8 @@ import {
   type RosterCombatSummary,
 } from '../core/rosterCombatTable'
 import { forEachConcurrently } from '../shared/forEachConcurrently'
-import { defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
+import { calculateRosterPrice } from '../shared/pricing'
+import { combatantSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
 import { rosterCombatants } from '../shared/rosterCombatants'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
@@ -45,14 +61,26 @@ const MEASURES = {
 } as const satisfies Record<string, CombatMetric>
 type Measure = keyof typeof MEASURES
 
+const SHARES = ['woundsLostShare', 'pointsRemovedShare'] as const
+type Rank = Measure | (typeof SHARES)[number]
+
 const phaseNames = Object.keys(PHASES) as [Phase, ...Phase[]]
 const measureNames = Object.keys(MEASURES) as [Measure, ...Measure[]]
+const rankNames = [...measureNames, ...SHARES] as [Rank, ...Rank[]]
 
 const inputSchema = z.object({
   attacker: rosterSourceSchema('The attacking roster, in the shape save_roster and check_roster take.'),
   attackerPatch: rosterPatchSchema.optional().describe("Changes to try on the attacking roster, in the shape check_roster's patch takes."),
+  attackerRules: combatRuleChoicesSchema
+    .optional()
+    .describe(
+      "Rules and stratagems to switch on for every attacking unit that has them, by rule id from simulate_combat's rules for one of those units: 0 turns a rule off and n selects its nth option, as there.",
+    ),
   defender: rosterSourceSchema('The defending roster, in the same shape.'),
   defenderPatch: rosterPatchSchema.optional().describe("Changes to try on the defending roster, in the shape check_roster's patch takes."),
+  defenderRules: combatRuleChoicesSchema
+    .optional()
+    .describe('Rules and stratagems to switch on for every defending unit that has them, in the same shape as attackerRules.'),
   phases: z.array(z.enum(phaseNames)).min(1).max(phaseNames.length).optional().describe('Phases to return; defaults to all three.'),
   measures: z
     .array(z.enum(measureNames))
@@ -60,7 +88,17 @@ const inputSchema = z.object({
     .max(measureNames.length)
     .optional()
     .describe('Numbers each pairing holds, in this order; defaults to all three.'),
-  rankBy: z.enum(measureNames).default('expectedWoundsLost').describe('The measure best targets and best attackers are ranked by.'),
+  modifiers: combatAdjustmentsSchema
+    .optional()
+    .describe(
+      'Situational modifiers applied to every pairing, in the shape simulate_combat\'s modifiers take, such as { "melee": { "charged": true } } for an army that charges or { "ranged": { "distance": 18 } }. ignoredModifiers lists each one that changes nothing in a pairing, with those pairings, or everyPairing when it changes nothing anywhere.',
+    ),
+  rankBy: z
+    .enum(rankNames)
+    .default('expectedWoundsLost')
+    .describe(
+      "What bestTargetOf and bestAttackerOf rank by. expectedModelsDestroyed, expectedWoundsLost (the default) and destroyedChance rank by that measure as cells hold it. woundsLostShare ranks by expected wounds lost divided by the defender's total wounds, its wounds in defenders, so 10 wounds off a 10-wound unit outranks 12 off a 40-wound one. pointsRemovedShare ranks by the expected points removed divided by the defender's points, its points in defenders, where each model is worth its own unit's points shared evenly among that unit's models and an attached unit's Characters are destroyed after its other models. A defender without wounds or points in defenders counts as nothing done in a ranking by that share.",
+    ),
 })
 type Roster = z.output<typeof saveRosterSchema>
 type Input = Omit<z.output<typeof inputSchema>, 'attacker' | 'attackerPatch' | 'defender' | 'defenderPatch'> & {
@@ -68,17 +106,54 @@ type Input = Omit<z.output<typeof inputSchema>, 'attacker' | 'attackerPatch' | '
   defender: Roster
 }
 
-type TableUnit = { name: string; entries: number[]; models: number; snapshot: CombatantSnapshot | null; error?: string }
+type Role = CombatRuleEffect['role']
+type RuleChoices = Readonly<Record<string, number>>
+/**
+ * A unit as the table fields it. `rules` holds every rule it and its attached units bring, each once, and `field`
+ * fields it again with its passive rules and `choices` by rule id.
+ */
+type TableUnit = {
+  name: string
+  entries: number[]
+  models: number
+  snapshot: CombatantSnapshot | null
+  rules: readonly CombatRule[]
+  field?: (choices: RuleChoices) => CombatantSnapshot
+  /** The unit's points, and each model's share of them in the order attacks destroy its models; absent when unpriced. */
+  points?: number
+  modelPoints?: number[]
+  error?: string
+}
+
+const isCharacter = (sheet: { keywords: readonly string[] }) => sheet.keywords.some((keyword) => keyword.toLowerCase() === 'character')
 
 /**
- * Each unit the roster fields with its attached units, as the simulator's whole-roster table fields it at full strength;
- * `unknown` when the loaded army data has no such catalogue and null when there is no army data to read.
+ * Each model's share of its own unit's points, in the order attacks destroy an attached unit's models: its Characters
+ * last, as the matchup allocates attacks to them (`phaseMatchup`); null when any member is unpriced.
+ */
+function modelPointsOf(
+  members: readonly { models: number; selected: { keywords: readonly string[] } }[],
+  points: readonly (number | undefined)[],
+) {
+  if (points.some((value) => value === undefined)) return null
+  return members
+    .map((member, index) => ({ member, points: points[index]! }))
+    .toSorted((left, right) => Number(isCharacter(left.member.selected)) - Number(isCharacter(right.member.selected)))
+    .flatMap(({ member, points: total }) => Array.from({ length: member.models }, () => total / member.models))
+}
+
+/**
+ * Each unit the roster fields with its attached units, as the simulator's whole-roster table fields it at full strength
+ * with its passive rules; `unknown` when the loaded army data has no such catalogue and null when there is no army data
+ * to read.
  */
 async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | null> {
   const instance = app()
   const [loaded, rules] = await Promise.all([instance.catalogueFor(roster.catalogueId), instance.rulesFor(roster.catalogueId)])
   if (!loaded) return (await instance.factionsFor()) && !(await instance.factionFor(roster.catalogueId)) ? 'unknown' : null
   const units = await servedVsDataUnits(roster.catalogueId)
+  const price = calculateRosterPrice({ ...roster, units: roster.picks }, loaded, rules)
+  const pointsOf = new Map((price?.units ?? []).map((unit) => [unit.key, unit.points]))
   const pickIndices = rosterCombatIndices(roster.picks)
   const projections = rosterCombatants(loaded, rules, {
     catalogueId: roster.catalogueId,
@@ -96,6 +171,7 @@ async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | nul
         entries: [pickIndex + 1],
         models: 0,
         snapshot: null,
+        rules: [],
         error: 'This unit is missing from the current army data.',
       }
     const projection = withVsDataSaves(fielded, units)
@@ -106,17 +182,93 @@ async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | nul
       models: members.reduce((total, member) => total + member.models, 0),
     }
     if (projection.refusedModels !== undefined)
-      return { ...unit, snapshot: null, error: `This unit cannot field ${projection.refusedModels} models; use a legal unit size.` }
-    const snapshot = { ...defaultSnapshot(projection), allocationRequired: projection.attachmentErrors.length > 0 }
+      return {
+        ...unit,
+        snapshot: null,
+        rules: [],
+        error: `This unit cannot field ${projection.refusedModels} models; use a legal unit size.`,
+      }
+    const memberRules = members.flatMap((member) => member.rules)
+    const field = (choices: RuleChoices) => ({
+      ...combatantSnapshot(projection, combatRuleSelections(memberRules, choices)),
+      allocationRequired: projection.attachmentErrors.length > 0,
+    })
+    const memberPoints = [pickIndex, ...projection.companions.map((member) => member.pickIndex)].map((index) => pointsOf.get(index))
+    const modelPoints = modelPointsOf(members, memberPoints)
+    const priced = modelPoints ? { points: memberPoints.reduce((total: number, value) => total + value!, 0), modelPoints } : {}
     const error = projection.attachmentErrors.map((problem) => `${problem.entryName} ${problem.message}.`).join(' ')
-    return { ...unit, snapshot, ...(error ? { error } : {}) }
+    return { ...unit, snapshot: field({}), rules: uniqueBy(memberRules, combatRuleKey), field, ...priced, ...(error ? { error } : {}) }
   })
+}
+
+/**
+ * The side's units with `chosen` rules switched on wherever they hold them, and which units each rule reached, so an
+ * agent never reads a rule as applied where it was not: `units` where the choice took effect, `notCalculated` where the
+ * simulator recognises the rule but cannot apply it, and `noEffect` where the unit holds it but the choice changes
+ * nothing for this side, such as a defensive Stratagem on an attacking unit, an option for units of other keywords or a
+ * rule its profile already counts. A rule no unit holds is `notOffered`. A choice past a rule's last option is refused,
+ * since it would otherwise switch nothing on unnoticed.
+ */
+function withChosenRules(units: readonly TableUnit[], chosen: RuleChoices, role: Role) {
+  const choices = units.map((): Record<string, number> => ({}))
+  const refusals: string[] = []
+  const reach = Object.entries(chosen).map(([id, choice]) => {
+    const holders = units.flatMap((unit, index) =>
+      unit.rules.filter((rule) => rule.id === id).map((rule) => ({ index, rule, options: rule.included ? [] : combatRuleChoices(rule) })),
+    )
+    if (!holders.length) return { id, choice, units: [], notOffered: true as const }
+    // A unit's keywords leave out the options meant for others (`forUnit`), so one number can name another option on
+    // another unit: the choice is the option the unit with the most options numbers so, found on each by its label.
+    const widest = holders.reduce((most, holder) => (holder.options.length > most.options.length ? holder : most))
+    const picked = widest.options[choice - 1]
+    if (choice > widest.options.length && widest.options.length)
+      refusals.push(
+        `${widest.rule.name} (${id}) has ${widest.options.length} options; choose 0 to turn it off or 1 to ${widest.options.length}.`,
+      )
+    const reached = new Set<number>()
+    const notCalculated = new Set<number>()
+    const noEffect = new Set<number>()
+    for (const { index, rule, options } of holders) {
+      const at = picked ? options.findIndex((option) => option.label === picked.label) + 1 : 0
+      const acts =
+        options.length &&
+        (!picked || (at > 0 && options[at - 1]!.effects.some((effect) => effect.activates?.length || combatEffectAppliesTo(effect, role))))
+      if (acts) {
+        choices[index]![id] = at
+        reached.add(index)
+      } else if (!options.length && combatRuleNotCalculated(rule, [role])) notCalculated.add(index)
+      else noEffect.add(index)
+    }
+    return {
+      id,
+      name: widest.rule.name,
+      choice,
+      ...(widest.options.length ? { option: picked ? unquotedLabel(picked.label, widest.rule.description) : 'Off' } : {}),
+      units: [...reached],
+      ...(notCalculated.size ? { notCalculated: [...notCalculated] } : {}),
+      ...(noEffect.size ? { noEffect: [...noEffect].filter((index) => !reached.has(index)) } : {}),
+    }
+  })
+  return {
+    units: units.map((unit, index) =>
+      unit.field && Object.keys(choices[index]!).length ? { ...unit, snapshot: unit.field(choices[index]!) } : unit,
+    ),
+    reach,
+    refusals,
+  }
 }
 
 const BUSY = 'The calculation service is busy.'
 
-/** Every pairing of the two sides' units it could finish before `signal` aborts, keyed by `row:column`. */
-async function calculateTable(attackers: TableUnit[], defenders: TableUnit[], signal: AbortSignal) {
+/**
+ * A pairing's summary, each phase's chances of each number of models destroyed, which a points share reads, and the
+ * modifiers that changed nothing in it.
+ */
+type Pairing = { summary: RosterCombatSummary; kills: Partial<Record<keyof RosterCombatSummary, number[]>>; ignored: IgnoredAdjustment[] }
+const SUMMARY_PHASES = ['ranged', 'melee', 'combined'] as const
+
+/** Every pairing of the two sides' units under `adjustments` it could finish before `signal` aborts, keyed by `row:column`. */
+async function calculateTable(attackers: TableUnit[], defenders: TableUnit[], adjustments: CombatAdjustments, signal: AbortSignal) {
   const stop = new AbortController()
   const abort = () => stop.abort(signal.reason)
   signal.addEventListener('abort', abort, { once: true })
@@ -139,8 +291,8 @@ async function calculateTable(attackers: TableUnit[], defenders: TableUnit[], si
   }
   const rows = attackers.map(identity)
   const columns = defenders.map(identity)
-  const pairings = new Map<string, Promise<RosterCombatSummary>>()
-  const results = new Map<string, RosterCombatSummary>()
+  const pairings = new Map<string, Promise<Pairing>>()
+  const results = new Map<string, Pairing>()
   let stoppedBy: string | undefined
   const cells = [...attackers.keys()].flatMap((row) => [...defenders.keys()].map((column) => [row, column] as const))
   try {
@@ -158,16 +310,27 @@ async function calculateTable(attackers: TableUnit[], defenders: TableUnit[], si
               attacker.snapshot,
               defender.snapshot,
               { preferences: {}, excluded: noExclusions(), allocation: [] },
-              {},
+              adjustments,
               calculate,
             )
-            const { request, unavailable } = rosterCombatRequest(
+            const { request, unavailable, matchup } = rosterCombatRequest(
               attacker.snapshot,
               defender.snapshot,
               attacker.error ?? defender.error,
               preferences,
+              adjustments,
             )
-            return summarizeRosterCombat(await combatCalculationPool.calculate(request, stop.signal), unavailable)
+            const answer = await combatCalculationPool.calculate(request, stop.signal)
+            return {
+              summary: summarizeRosterCombat(answer, unavailable),
+              kills: Object.fromEntries(
+                SUMMARY_PHASES.flatMap((phase) => {
+                  const result = answer[phase]?.result
+                  return result ? [[phase, result.kills]] : []
+                }),
+              ),
+              ignored: Object.keys(adjustments).length ? ignoredAdjustments(adjustments, matchup.scenario) : [],
+            }
           })()
         pairings.set(key, pairing)
         try {
@@ -182,7 +345,7 @@ async function calculateTable(attackers: TableUnit[], defenders: TableUnit[], si
             return
           }
           const failed = { error: message }
-          results.set(`${row}:${column}`, { ranged: failed, melee: failed, combined: failed })
+          results.set(`${row}:${column}`, { summary: { ranged: failed, melee: failed, combined: failed }, kills: {}, ignored: [] })
         }
       },
       stop.signal,
@@ -191,6 +354,28 @@ async function calculateTable(attackers: TableUnit[], defenders: TableUnit[], si
     signal.removeEventListener('abort', abort)
   }
   return { results, stoppedBy: stoppedBy ?? (signal.aborted ? 'The table reached its time limit.' : undefined) }
+}
+
+/**
+ * A calculated pairing's number for `rank`: a measure as cells hold it, or the share of the defender it removes, which is
+ * undefined where the defender's wounds or points are unknown.
+ */
+function rankScore(
+  rank: Rank,
+  result: Pick<CombatResult, CombatMetric>,
+  kills: number[] | undefined,
+  defender: TableUnit,
+  wounds: number | null,
+) {
+  if (rank === 'woundsLostShare') return wounds ? result.meanDamage / wounds : undefined
+  if (rank === 'pointsRemovedShare') {
+    if (!kills || !defender.points || !defender.modelPoints) return undefined
+    // removed[n] is the points of the first n models destroyed.
+    const removed = [0]
+    for (const points of defender.modelPoints) removed.push(removed.at(-1)! + points)
+    return kills.reduce((total, chance, killed) => total + chance * removed[Math.min(killed, removed.length - 1)]!, 0) / defender.points
+  }
+  return result[MEASURES[rank]]
 }
 
 const rounded = (measure: Measure, value: number) => {
@@ -209,10 +394,10 @@ export async function compareRosters(input: Input, signal: AbortSignal) {
       return toolError('refused', `The ${side} roster cannot be compared: ${(error as Error).message}`)
     }
   }
-  const [attackers, defenders] = await Promise.all([tableUnits(input.attacker), tableUnits(input.defender)])
+  const [passiveAttackers, passiveDefenders] = await Promise.all([tableUnits(input.attacker), tableUnits(input.defender)])
   for (const [side, units, roster] of [
-    ['attacking', attackers, input.attacker],
-    ['defending', defenders, input.defender],
+    ['attacking', passiveAttackers, input.attacker],
+    ['defending', passiveDefenders, input.defender],
   ] as const) {
     if (units === 'unknown')
       return toolError(
@@ -220,22 +405,49 @@ export async function compareRosters(input: Input, signal: AbortSignal) {
         `No army uses the ${side} roster's catalogueId ${roster.catalogueId}. Take it from import_roster, get_my_roster or list_units.`,
       )
   }
-  if (!attackers || !defenders || attackers === 'unknown' || defenders === 'unknown')
+  if (!passiveAttackers || !passiveDefenders || passiveAttackers === 'unknown' || passiveDefenders === 'unknown')
     return toolError('unavailable', 'Praetorium army data is temporarily unavailable.')
-  if (!attackers.length || !defenders.length) return toolError('refused', 'Both rosters need at least one unit.')
+  if (!passiveAttackers.length || !passiveDefenders.length) return toolError('refused', 'Both rosters need at least one unit.')
+  const attackerReach = input.attackerRules && withChosenRules(passiveAttackers, input.attackerRules, 'attacker')
+  const defenderReach = input.defenderRules && withChosenRules(passiveDefenders, input.defenderRules, 'defender')
+  const refusals = [
+    ...(attackerReach?.refusals ?? []).map((refusal) => `attackerRules: ${refusal}`),
+    ...(defenderReach?.refusals ?? []).map((refusal) => `defenderRules: ${refusal}`),
+  ]
+  if (refusals.length) return toolError('validation', refusals.join(' '))
+  const attackers = attackerReach?.units ?? passiveAttackers
+  const defenders = defenderReach?.units ?? passiveDefenders
   const total = attackers.length * defenders.length
   if (total > MAX_PAIRINGS)
     return toolError(
       'refused',
       `These rosters make ${total} pairings; compare at most ${MAX_PAIRINGS}. Pass a smaller roster, such as part of a list.`,
     )
-  const { results, stoppedBy } = await calculateTable(attackers, defenders, signal)
+  const adjustments = input.modifiers ?? {}
+  const { results, stoppedBy } = await calculateTable(attackers, defenders, adjustments, signal)
+  const wounds = (units: readonly TableUnit[]) => units.map(({ snapshot }) => snapshot && unitTotal(snapshot, 'wounds'))
+  const [attackerWounds, defenderWounds] = [wounds(attackers), wounds(defenders)]
   const phases = input.phases ?? phaseNames
   const measures = input.measures ?? measureNames
   const notCalculated = new Map<string, { phase: Phase; reason: string; pairings: [number, number][] }>()
   const table = (phase: Phase) => {
     const key = PHASES[phase]
-    const cell = (row: number, column: number) => results.get(`${row}:${column}`)?.[key]
+    const cell = (row: number, column: number) => results.get(`${row}:${column}`)?.summary[key]
+    // A pairing's rank score, an error where it was not calculated, or undefined while it is unfinished.
+    const scored = (row: number, column: number) => {
+      const answer = cell(row, column)
+      if (!answer) return undefined
+      if (!answer.result) return { error: answer.error }
+      const score = rankScore(
+        input.rankBy,
+        answer.result,
+        results.get(`${row}:${column}`)!.kills[key],
+        defenders[column]!,
+        defenderWounds[column] ?? null,
+      )
+      // A share without the defender's wounds or points counts as nothing done.
+      return { result: { score: score ?? 0 } }
+    }
     const rows = [...attackers.keys()]
     const columns = [...defenders.keys()]
     const cells = rows.map((row) =>
@@ -249,40 +461,68 @@ export async function compareRosters(input: Input, signal: AbortSignal) {
         return null
       }),
     )
-    const metric = MEASURES[input.rankBy]
     return {
       cells,
       bestTargetOf: rows.map((row) =>
         bestRosterMatches(
-          columns.map((column) => cell(row, column)),
-          metric,
+          columns.map((column) => scored(row, column)),
+          'score',
         ),
       ),
       bestAttackerOf: columns.map((column) =>
         bestRosterMatches(
-          rows.map((row) => cell(row, column)),
-          metric,
+          rows.map((row) => scored(row, column)),
+          'score',
         ),
       ),
     }
   }
-  const unit = ({ name, entries, models, snapshot }: TableUnit) => ({
-    name,
-    entries,
-    models,
-    ...(snapshot ? { wounds: unitTotal(snapshot, 'wounds') } : {}),
-  })
+  // A modifier that changes nothing is named once with the pairings it changes nothing in, not once per cell.
+  const ignored = new Map<string, IgnoredAdjustment & { pairings: [number, number][] }>()
+  for (const [cellKey, { ignored: unchanged }] of results) {
+    const [row, column] = cellKey.split(':').map(Number) as [number, number]
+    for (const modifier of unchanged) {
+      const key = JSON.stringify([modifier.modifier, modifier.value, modifier.reason])
+      const group = ignored.get(key) ?? { ...modifier, pairings: [] }
+      group.pairings.push([row, column])
+      ignored.set(key, group)
+    }
+  }
+  const unit =
+    (side: readonly (number | null)[]) =>
+    ({ name, entries, models, snapshot, points }: TableUnit, index: number) => ({
+      name,
+      entries,
+      models,
+      ...(snapshot ? { wounds: side[index] } : {}),
+      ...(points !== undefined ? { points } : {}),
+    })
   return structured({
     status: results.size === total ? 'complete' : 'partial',
     ...(stoppedBy && results.size < total ? { stoppedBy } : {}),
     pairings: total,
     calculated: results.size,
-    attackers: attackers.map(unit),
-    defenders: defenders.map(unit),
+    attackers: attackers.map(unit(attackerWounds)),
+    defenders: defenders.map(unit(defenderWounds)),
     measures,
     rankBy: input.rankBy,
+    ...(attackerReach || defenderReach
+      ? {
+          chosenRules: {
+            ...(attackerReach ? { attacker: attackerReach.reach } : {}),
+            ...(defenderReach ? { defender: defenderReach.reach } : {}),
+          },
+        }
+      : {}),
     ...Object.fromEntries(phases.map((phase) => [phase, table(phase)])),
     notCalculated: [...notCalculated.values()],
+    ...(input.modifiers
+      ? {
+          ignoredModifiers: [...ignored.values()].map(({ pairings, ...modifier }) =>
+            pairings.length === total ? { ...modifier, everyPairing: true } : { ...modifier, pairings },
+          ),
+        }
+      : {}),
   })
 }
 
@@ -298,7 +538,7 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
     {
       title: 'Compare two rosters in combat',
       description:
-        "Runs every unit of one roster, with its attached units, against every unit of another in Praetorium's exact combat simulator, as the simulator's whole-roster table does: one call instead of a simulate_combat call per pairing. attackers and defenders list the units in roster order, entries giving their 1-based roster entries as check_roster numbers them. Each phase's cells[attacker][defender] holds the measures in the order measures names, or null when that pairing could not be calculated; notCalculated groups those by phase and reason. bestTargetOf[attacker] lists the defenders that attacker does most to, and bestAttackerOf[defender] the attackers that do most to that defender, by rankBy; each is judged alone, ignores pairings it could not calculate, and is empty while any pairing in its row or column is unfinished or nothing does damage. Units start at full strength in default conditions: passive rules apply, while stratagems, conditional rules, cover and range bonuses stay off, and each weapon choice takes the option that does most against that target. A partial status means the table stopped early, as stoppedBy says; its finished pairings stand. Two 2,000-point lists take a second or two, and the table stops after 30 seconds. Drill into one pairing with simulate_combat to choose rules, modifiers or losses. Either side takes a saved roster's id or link instead of the roster, with its own patch.",
+        "Runs every unit of one roster, with its attached units, against every unit of another in Praetorium's exact combat simulator, as the simulator's whole-roster table does: one call instead of a simulate_combat call per pairing. attackers and defenders list the units in roster order, entries giving their 1-based roster entries as check_roster numbers them, with their total wounds and, where the list prices them, points. Each phase's cells[attacker][defender] holds the measures in the order measures names, or null when that pairing could not be calculated; notCalculated groups those by phase and reason. bestTargetOf[attacker] lists the defenders that attacker does most to, and bestAttackerOf[defender] the attackers that do most to that defender, by rankBy; each is judged alone, ignores pairings it could not calculate, and is empty while any pairing in its row or column is unfinished or nothing does damage. Units start at full strength: passive rules apply, while stratagems and conditional rules stay off unless attackerRules or defenderRules choose them, conditions such as cover, range or a charge stay off unless modifiers set them, and each weapon choice takes the option that does most against that target. modifiers apply to every pairing, as simulate_combat's do, and ignoredModifiers names each that changes nothing, with the pairings it changes nothing in, or everyPairing; never read one as applied there. attackerRules and defenderRules switch on rules and stratagems for a whole side, by the rule ids and choice numbers simulate_combat's rules list for a unit of that side, such as a Detachment rule at one option: each applies to every unit of that side holding it. chosenRules then lists, per side and in the order chosen, the units (indices into attackers or defenders) each rule reached; notCalculated the units holding a rule the simulator cannot calculate, so their cells leave it out; noEffect the units holding it where that choice changes nothing for their side; and notOffered a rule no unit holds. Never read a rule as applied to a unit chosenRules does not list under units. Each cell is judged alone, so a stratagem or Command Re-roll used once per phase is counted in every cell, which overstates what one phase allows: read it as what one unit gains from it. A partial status means the table stopped early, as stoppedBy says; its finished pairings stand. Two 2,000-point lists take a second or two, and the table stops after 30 seconds. Drill into one pairing with simulate_combat for losses, weapon modes or a rule only one unit gets. Either side takes a saved roster's id or link instead of the roster, with its own patch.",
       inputSchema,
       annotations: READ_ONLY_TOOL,
     },

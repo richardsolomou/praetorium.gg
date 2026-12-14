@@ -17,6 +17,7 @@ const book = bookOf({
     model('gunner', { T: '4', Sv: '3+', W: '2' }, { A: '2', BS: '3+', S: '4', AP: '0', D: '1' }),
     model('trooper', { T: '4', Sv: '3+', W: '2' }),
     model('beast', { T: '8', Sv: '3+', W: '12' }),
+    model('brute', { T: '4', Sv: '3+', W: '6' }),
   ],
 })
 // Their invulnerable saves are the catalogue's, as these units have no VS Data unit.
@@ -81,6 +82,15 @@ it('keeps the finished pairings when the table stops early and claims no best be
     shooting: { cells: [[expect.any(Array), null]], bestTargetOf: [[]], bestAttackerOf: [[0], []] },
     notCalculated: [{ phase: 'shooting', reason: 'Not finished before the table stopped.', pairings: [[0, 1]] }],
   })
+})
+
+it('ranks targets by the share of their wounds an attack removes, not the wounds alone', async () => {
+  // The gunner does the same wounds to both, so the trooper, with a third of the brute's wounds, loses three times the share.
+  const result = await compareRosters(
+    { attacker: roster(['gunner']), defender: roster(['trooper', 'brute']), phases: ['shooting'], rankBy: 'woundsLostShare' },
+    AbortSignal.timeout(1_000),
+  )
+  expect(result.structuredContent).toMatchObject({ shooting: { bestTargetOf: [[0]], bestAttackerOf: [[0], [0]] } })
 })
 
 it('names an unknown catalogueId instead of calling the army data unavailable', async () => {

@@ -9,7 +9,18 @@
   "check_roster": ["roster", "patch"],
   "choose_hidden_list_side": ["token", "eventToken", "side"],
   "compare_enhancements": ["attacker", "defender", "modifiers", "mode", "points"],
-  "compare_rosters": ["attacker", "attackerPatch", "defender", "defenderPatch", "phases", "measures", "rankBy"],
+  "compare_rosters": [
+    "attacker",
+    "attackerPatch",
+    "attackerRules",
+    "defender",
+    "defenderPatch",
+    "defenderRules",
+    "phases",
+    "measures",
+    "modifiers",
+    "rankBy"
+  ],
   "copy_roster": ["id", "variant"],
   "create_battle": [
     "opponentId",

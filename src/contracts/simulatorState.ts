@@ -28,6 +28,10 @@ const pickIndexSchema = z.int().min(0).max(500)
  * numbers every combination of them, so up to ten options take 1023.
  */
 export const combatRuleChoiceSchema = z.int().min(0).max(1023)
+/** Rule choices by rule id, as simulate_combat takes them for one unit and compare_rosters for a whole side. */
+export const combatRuleChoicesSchema = z
+  .record(key, combatRuleChoiceSchema)
+  .refine((choices) => Object.keys(choices).length <= 60, 'Choose at most 60 rules.')
 
 const sideSchema = z.object({
   catalogueId: idSchema,

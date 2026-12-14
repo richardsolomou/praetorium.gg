@@ -37,7 +37,7 @@ import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import type { UnavailableSelection } from '../core/rosterSelections'
 import { combatAtHealth } from '../core/combatSurvivors'
 import { combatTarget } from '../core/combatProfiles'
-import { combatRuleChoiceSchema, encodeSimulatorState } from '../contracts/simulatorState'
+import { combatRuleChoicesSchema, encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
 import { fuzzyNameScore } from '../core/datasheetSearch'
 import type { ToolErrorType } from '../contracts/agentTools'
@@ -77,9 +77,6 @@ const MAX_NEARBY = 3
 type Role = 'attacker' | 'defender'
 
 const name = z.string().trim().min(1).max(400)
-const ruleChoicesSchema = z
-  .record(z.string().max(400), combatRuleChoiceSchema)
-  .refine((choices) => Object.keys(choices).length <= 60, 'Choose at most 60 rules.')
 const memberShape = {
   unit: name.describe('Unit id, slug, name, or referenceId from list_units.'),
   models: z.int().min(1).max(60).optional().describe('Model count; must be a legal unit size. Defaults to the minimum size.'),
@@ -143,7 +140,7 @@ const sideSchema = z.object({
     .max(160)
     .optional()
     .describe('Detachment id, slug, or name from list_units, to field its rules and offer its stratagems; omit it for none.'),
-  rules: ruleChoicesSchema
+  rules: combatRuleChoicesSchema
     .optional()
     .describe('Rule choices by rule id from a previous result: 0 turns a rule off and n selects its nth option.'),
 })
