@@ -223,9 +223,8 @@ export function ListBuilder({
   const [lending, setLending] = useState(false)
   const [grading, setGrading] = useState(false)
   const [planning, setPlanning] = useState(false)
-  // A list taken in whole numbers its picks afresh, so its keys may name other units; the count keeps them apart.
-  const pickIds = useMemo(() => picks.map((pick) => `${takenIn}:${pick.key}`), [picks, takenIn])
-  const deploymentPlans = useDeploymentPlans(pickIds)
+  const lineup = useMemo(() => positioned.map((pick) => `${pick.catalogueId ?? ''}/${pick.entryId}`).join('\n'), [positioned])
+  const deploymentPlans = useDeploymentPlans(lineup)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
   const automaticPrint = useRef(false)

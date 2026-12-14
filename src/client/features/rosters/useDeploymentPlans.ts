@@ -14,36 +14,27 @@ export type DeploymentPlans = {
   keep: (layout: PlannedLayout, plan: DeploymentPlan) => void
 }
 
-type KeptPlan = { side: string; units: { id: string; models: DeploymentPlan['units'][number]['models'] }[] }
-
 /**
- * `pickIds` names each pick, at its position, for as long as it stays in the list. A plan places picks by position,
- * and positions shift when a pick before them goes, so plans are kept against the ids and read back at the picks'
- * current positions: a removed pick's placement goes with it rather than passing to the pick that takes its place.
+ * `lineup` names the roster's units in pick order. A plan places picks by position, so its placements come back only
+ * while the lineup is the one they were placed on: once a unit is added, removed or moved, a position may name another
+ * unit, even an identical squad, and the plan keeps its side but starts with nothing placed. Saving the roster's setup
+ * keeps its lineup, and so its placements.
  */
-export function useDeploymentPlans(pickIds: readonly string[]): DeploymentPlans {
-  const kept = useRef({ byLayout: new Map<string, KeptPlan>(), last: null as PlannedLayout | null })
+export function useDeploymentPlans(lineup: string): DeploymentPlans {
+  const kept = useRef({ byLayout: new Map<string, DeploymentPlan & { lineup: string }>(), last: null as PlannedLayout | null })
   return useMemo(
     () => ({
       last: () => kept.current.last,
       plan: (layoutId) => {
         const plan = kept.current.byLayout.get(layoutId)
         if (!plan) return undefined
-        const units = plan.units.flatMap(({ id, models }) => {
-          const pick = pickIds.indexOf(id)
-          return pick < 0 ? [] : [{ pick, models }]
-        })
-        return { side: plan.side, units }
+        return { side: plan.side, units: plan.lineup === lineup ? plan.units : [] }
       },
       keep: (layout, plan) => {
         kept.current.last = layout
-        const units = plan.units.flatMap(({ pick, models }) => {
-          const id = pickIds[pick]
-          return id === undefined ? [] : [{ id, models }]
-        })
-        kept.current.byLayout.set(layout.layoutId, { side: plan.side, units })
+        kept.current.byLayout.set(layout.layoutId, { ...plan, lineup })
       },
     }),
-    [pickIds],
+    [lineup],
   )
 }
