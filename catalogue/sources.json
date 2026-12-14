@@ -96,13 +96,13 @@
   },
   "summaries": {
     "repository": "richardsolomou/vs-data",
-    "release": "rules-mfm-1-7-v0.1.12",
-    "asset": "vs-data-mfm-1-7-rule-summaries-v0.1.12.tar",
+    "release": "rules-mfm-1-7-v0.1.13",
+    "asset": "vs-data-mfm-1-7-rule-summaries-v0.1.13.tar",
     "license": "MIT",
     "licenseUrl": "https://github.com/richardsolomou/vs-data/blob/main/LICENSE",
     "attribution": "Rules summaries from VS Data",
     "description": "Original plain-language summaries of the rules of each rules version, each citing the official sources it was checked against.",
-    "revision": "f492abff8125c6003625e73c4060b9c9ced7bb5c362ae4be3127b2bc0e358a41",
+    "revision": "1fec7f13492a1b25eb392cff91675ee30400b00fc308d6af92e98d5d89c908bc",
     "earlier": []
   }
 }
