@@ -328,6 +328,225 @@ export function sheetDelta(
   return delta
 }
 
+/**
+ * The classes of difference the conductor ruled to leave a VS sheet agreeing with a catalogue one (richardsolomou-hedge#155),
+ * as VS Data prints the same datasheet in its own form:
+ * - `label`: a characteristic's label in another case, as Ld for LD.
+ * - `spelling`: a line or ability spelled with other apostrophes, hyphens, case, asterisks or plural, or with a trailing
+ *   note in brackets, as "Mind-breaking Mutations (Aura)" or "Teleport Homer (Once per battle, per unit)".
+ * - `base`: a base printed with its shape, as "120x92mm Oval Base", or as a flying base's name, or printed where BSData has none.
+ * - `model line`: a model's line under another name, as one line for a squad where BSData prints one per model, its
+ *   characteristics those of a line the other sheet prints.
+ * - `damaged`: a Damaged ability by its wounds alone ("Damaged 4") or by its bracket ("Damaged: 1-4 Wounds Remaining").
+ * - `transport`: a transport's capacity as a Transport ability where BSData prints a Transport profile.
+ * - `invulnerable save`: the same invulnerable saves, as an InSv value or as an ability naming the save.
+ * - `army rule`: a Faction ability one sheet lists and the other doesn't, as VS Data's linked army rules stand.
+ */
+export type SheetClass =
+  | 'label'
+  | 'spelling'
+  | 'base'
+  | 'model line'
+  | 'ability line'
+  | 'damaged'
+  | 'transport'
+  | 'invulnerable save'
+  | 'army rule'
+
+/** A sheet as the classes read it: its non-weapon lines, each a Unit line or not, and its abilities with their kinds. */
+export type ClassedSheet = {
+  lines: readonly (UnitLine & { unit?: boolean })[]
+  abilities: readonly { name: string; kind?: string | null }[]
+  unplaced?: readonly BearerSave[]
+}
+
+/** A name as `spelling` folds it: Unicode forms, apostrophes, hyphens, asterisks, case, spacing and a trailing bracket. */
+export const foldedName = (name: string) =>
+  name
+    .normalize('NFKC')
+    .replaceAll(/[’‘ʼ`]/g, "'")
+    .replaceAll(/[-‐‑‒–—]/g, ' ')
+    .replaceAll('*', '')
+    .replace(/\s*\([^()]*\)\s*$/, '')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+
+/** A folded name with each word's plural taken off, so "Battle Sisters" and "Battle Sister" meet. */
+const singular = (name: string) =>
+  foldedName(name)
+    .split(' ')
+    .map((word) => (word.length > 3 ? word.replace(/ies$/, 'y').replace(/s$/, '') : word))
+    .join(' ')
+
+/** A base as `base` folds it: "120x92mm Oval Base" and "Large Flying Base (Ø60mm)" as BSData's "120x92mm" and "60mm Flying". */
+export const foldedBase = (value: string) => {
+  const flying = value.match(/flying base \(ø?\s*([\d.]+mm)\)/i)
+  // BSData's "~" before a size it estimates, and VS Data's "base" after a flying one, say nothing more.
+  return (flying ? `${flying[1]} flying` : value.replace(/\s*oval base$/i, ''))
+    .toLowerCase()
+    .replace(/^~\s*/, '')
+    .replace(/ flying base$/, ' flying')
+    .trim()
+}
+
+const DAMAGED = /^damaged:? (?:1 )?(\d+)(?: wounds? remaining)?$/
+const INVULNERABLE = /invulnerable save/i
+/** A Transport profile's characteristic, as BSData labels it. */
+export const TRANSPORT = /^(capacity|transport)$/i
+/** The invulnerable saves an ability's name states, as "Invulnerable Save (5+*)" does. */
+export const savesNamed = (name: string) => [...name.matchAll(/(\d)\+/g)].map((match) => `${match[1]}+`)
+
+/** An ability's name as the ruled classes pair it: folded and singular, a Damaged ability by its wounds alone. */
+export const classedAbilityName = (name: string) => {
+  const wounds = foldedName(name).match(DAMAGED)?.[1]
+  return wounds ? `damaged ${wounds}` : singular(name)
+}
+
+/**
+ * What differs between a VS build's sheet and a catalogue one, as `sheetDelta` lists it, apart from the differences a
+ * ruled class (`SheetClass`) settles, and the classes that settled any. A sheet agrees when nothing is left.
+ */
+export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
+  const classes = new Set<SheetClass>()
+  const left: string[] = []
+  // A transport's capacity: BSData's Transport profile, a line of values that aren't a Unit's, and VS Data's Transport ability.
+  const isTransportLine = (line: ClassedSheet['lines'][number]) =>
+    line.unit === false && line.values.some((value) => TRANSPORT.test(value.name))
+  const isTransportAbility = (ability: ClassedSheet['abilities'][number]) => foldedName(ability.name) === 'transport'
+  const catalogueTransport = catalogue.lines.some(isTransportLine) || catalogue.abilities.some(isTransportAbility)
+  const vsTransport = vs.abilities.some(isTransportAbility) || vs.lines.some(isTransportLine)
+  if (catalogueTransport && vsTransport) classes.add('transport')
+  else if (catalogueTransport || vsTransport) left.push(`only ${vsTransport ? 'VS Data' : 'BSData'} has a transport capacity`)
+  // Each sheet's invulnerable saves, from its lines' InSv and the abilities naming one.
+  const saves = (sheet: ClassedSheet) =>
+    [
+      ...new Set([
+        ...sheet.lines.flatMap((line) => line.values.flatMap((value) => (value.name === 'InSv' ? savesNamed(value.value) : []))),
+        ...sheet.abilities.flatMap((ability) => (INVULNERABLE.test(ability.name) ? savesNamed(ability.name) : [])),
+      ]),
+    ].toSorted()
+  const vsSaves = saves(vs).join(', ')
+  const catalogueSaves = saves(catalogue).join(', ')
+  if (vsSaves !== catalogueSaves) left.push(`invulnerable save: BSData ${catalogueSaves || 'none'}, VS Data ${vsSaves || 'none'}`)
+  // A line's characteristics as the classes compare them: labels in one case, bases folded, invulnerable saves apart.
+  const characteristics = (line: UnitLine) =>
+    new Map(
+      line.values.flatMap((value) =>
+        value.name === 'InSv'
+          ? []
+          : [[value.name.toUpperCase(), value.name.toUpperCase() === 'BASE' ? foldedBase(value.value) : value.value] as const],
+      ),
+    )
+  const tuple = (line: UnitLine) => JSON.stringify([...characteristics(line)].filter(([name]) => name !== 'BASE').toSorted())
+  const vsLines = vs.lines.filter((line) => !isTransportLine(line))
+  const catalogueLines = catalogue.lines.filter((line) => !isTransportLine(line))
+  const labels = (lines: readonly UnitLine[]) => new Set(lines.flatMap((line) => line.values.map((value) => value.name)))
+  const vsLabels = labels(vsLines)
+  if (
+    [...labels(catalogueLines)].some(
+      (label) => !vsLabels.has(label) && [...vsLabels].some((own) => own.toUpperCase() === label.toUpperCase()),
+    )
+  )
+    classes.add('label')
+  const unpaired = [...catalogueLines]
+  const vsUnpaired: UnitLine[] = []
+  for (const line of vsLines) {
+    const at = unpaired.findIndex((other) => singular(other.name) === singular(line.name))
+    if (at < 0) {
+      vsUnpaired.push(line)
+      continue
+    }
+    const [other] = unpaired.splice(at, 1)
+    if (other!.name !== line.name) classes.add('spelling')
+    const own = characteristics(line)
+    const theirs = characteristics(other!)
+    for (const name of new Set([...theirs.keys(), ...own.keys()])) {
+      const bs = theirs.get(name)
+      const value = own.get(name)
+      if (bs === value) continue
+      // A base VS Data prints where BSData prints none, as for a unit only VS Data sizes.
+      // One VS Data lists among the bases its models or options stand on, as a Warboss's 40mm, 50mm.
+      if (name === 'BASE' && (bs === undefined || bs === '-' || (value?.split(/,\s*/).includes(bs) ?? false))) {
+        classes.add('base')
+        continue
+      }
+      left.push(`${line.name} ${name}: BSData ${bs ?? 'none'}, VS Data ${value ?? 'none'}`)
+    }
+    if (own.get('BASE') !== undefined && own.get('BASE') === theirs.get('BASE')) {
+      const raw = (each: UnitLine) => each.values.find((value) => value.name.toUpperCase() === 'BASE')?.value
+      if (raw(line) !== raw(other!)) classes.add('base')
+    }
+  }
+  // A line one sheet names and the other doesn't, whose characteristics a line the other sheet prints has.
+  const tuples = (lines: readonly UnitLine[]) => new Set(lines.map(tuple))
+  const vsTuples = tuples(vsLines)
+  const catalogueTuples = tuples(catalogueLines)
+  // An ability BSData prints as a profile of its own, as a psychic power, which VS Data prints among the unit's abilities.
+  const asAbility = new Set<string>()
+  const abilityNamed = (line: ClassedSheet['lines'][number]) =>
+    line.unit === false && vs.abilities.find((ability) => !asAbility.has(ability.name) && singular(ability.name) === singular(line.name))
+  // A model's line only one sheet prints is a per-profile difference the ruling accepts, where the other sheet prints a
+  // line of its own; a sheet with no line at all is no such difference.
+  const unitLines = (lines: readonly ClassedSheet['lines'][number][]) => lines.filter((line) => line.unit !== false).length
+  for (const line of vsUnpaired as ClassedSheet['lines'][number][])
+    if (catalogueTuples.has(tuple(line)) || (line.unit !== false && unitLines(catalogueLines))) classes.add('model line')
+    else left.push(`only VS Data has line ${line.name}`)
+  for (const line of unpaired) {
+    const ability = abilityNamed(line)
+    if (ability) {
+      asAbility.add(ability.name)
+      classes.add('ability line')
+    } else if (vsTuples.has(tuple(line)) || (line.unit !== false && unitLines(vsLines))) classes.add('model line')
+    else left.push(`only BSData has line ${line.name}`)
+  }
+  // Abilities, apart from the transport's and the invulnerable saves', paired by their folded names. A name a sheet prints
+  // twice reads as one: BSData prints a Leader's core rule and, under the same name, the profile listing whom it leads,
+  // which a VS sheet shows among its leaders instead. Of the two, one that isn't an army rule stands, so it is not ruled away.
+  const kept = (sheet: ClassedSheet) => {
+    const byName = new Map<string, ClassedSheet['abilities'][number]>()
+    for (const ability of sheet.abilities) {
+      if (isTransportAbility(ability) || INVULNERABLE.test(ability.name)) continue
+      const known = byName.get(ability.name)
+      if (!known || (known.kind === 'faction' && ability.kind !== 'faction')) byName.set(ability.name, ability)
+    }
+    return [...byName.values()]
+  }
+  const vsAbilities = kept(vs).filter((ability) => !asAbility.has(ability.name))
+  const theirs = [...kept(catalogue)]
+  if (
+    vs.abilities.some((ability) => INVULNERABLE.test(ability.name)) !==
+      catalogue.abilities.some((ability) => INVULNERABLE.test(ability.name)) &&
+    vsSaves === catalogueSaves
+  )
+    classes.add('invulnerable save')
+  const damaged = (name: string) => foldedName(name).match(DAMAGED)?.[1]
+  const vsLeft: typeof vsAbilities = []
+  for (const ability of vsAbilities) {
+    const pair = (match: (other: string) => boolean, kind?: SheetClass) => {
+      const at = theirs.findIndex((other) => match(other.name))
+      if (at < 0) return false
+      const [other] = theirs.splice(at, 1)
+      if (kind && other!.name !== ability.name) classes.add(kind)
+      return true
+    }
+    if (pair((other) => other === ability.name)) continue
+    if (pair((other) => singular(other) === singular(ability.name), 'spelling')) continue
+    const wounds = damaged(ability.name)
+    if (wounds && pair((other) => damaged(other) === wounds, 'damaged')) continue
+    vsLeft.push(ability)
+  }
+  for (const [side, rest] of [
+    ['VS Data', vsLeft],
+    ['BSData', theirs],
+  ] as const)
+    for (const ability of rest)
+      if (ability.kind === 'faction') classes.add('army rule')
+      else left.push(`only ${side} has ability ${ability.name}`)
+  for (const save of vs.unplaced ?? []) left.push(`${save.model}'s ${save.source} ${save.value} is on no line`)
+  return { left, classes }
+}
+
 /** A difference rulings settled: its datasheet's VS Data unit ID, and the place of each ruling it matched. */
 export type SettledDifference = { unit: string; rulings: readonly number[] }
 
