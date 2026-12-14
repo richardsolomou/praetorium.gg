@@ -438,7 +438,13 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
           : [[value.name.toUpperCase(), value.name.toUpperCase() === 'BASE' ? foldedBase(value.value) : value.value] as const],
       ),
     )
-  const tuple = (line: UnitLine) => JSON.stringify([...characteristics(line)].filter(([name]) => name !== 'BASE').toSorted())
+  const tuple = (line: UnitLine) =>
+    JSON.stringify(
+      [...characteristics(line)]
+        .filter(([name]) => name !== 'BASE')
+        .map((pair) => pair.join('='))
+        .toSorted((one, other) => one.localeCompare(other)),
+    )
   const vsLines = vs.lines.filter((line) => !isTransportLine(line))
   const catalogueLines = catalogue.lines.filter((line) => !isTransportLine(line))
   const labels = (lines: readonly UnitLine[]) => new Set(lines.flatMap((line) => line.values.map((value) => value.name)))
