@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.327.7 (2026-12-14)
+
+### Patch Changes
+
+- efa1d94: [simulator] The simulator you open from a roster or a battle now has one unit picker per side too, which can switch that side to its whole roster or to another list.
+
+## 0.327.6 (2026-12-14)
+
+### Patch Changes
+
+- d6f8f85: [reference] Mobile now opens the rule that gives it meaning on reference datasheets too, and in the roster builder it shows that rule again above what added it.
+
+## 0.327.5 (2026-12-14)
+
+### Patch Changes
+
+- f6ce88d: [app] Your collection keeps each army's wishlist and suggestions in one folded line, two to a row on wide screens, and each datasheet you own shows a small Want more button instead of a Wanted counter.
+
 ## 0.327.4 (2026-12-14)
 
 ### Patch Changes

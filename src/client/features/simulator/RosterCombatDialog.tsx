@@ -26,7 +26,7 @@ export function RosterCombatDialog({
           units={{
             active: !comparingRosters,
             onActiveChange: (active) => setComparingRosters(!active),
-            matchup: <CombatSimulatorMatchup source="roster" roster={roster} inDialog />,
+            matchup: <CombatSimulatorMatchup source="roster" roster={roster} firstRosterId="current" inDialog />,
           }}
         />
       )}
@@ -57,7 +57,8 @@ export function CombatDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <DialogBody data-simulator-scroll className="block px-4 pt-4 pb-0">
+        {/* The header's rule already sits above a unit matchup, so the matchup's own first rule is left off. */}
+        <DialogBody data-simulator-scroll className="block px-4 pt-4 pb-0 [&>[aria-label='Combat_matchup']>:first-child]:border-t-0">
           {children}
         </DialogBody>
       </Content>
