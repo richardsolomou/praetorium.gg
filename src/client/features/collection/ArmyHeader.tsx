@@ -1,22 +1,25 @@
 import { Skeleton } from '@/components/ui/skeleton'
 import { FactionMark, type FactionPresentation } from '../../components/FactionMark'
-import { countLabel } from '../../text'
 import { ShelfLine } from './ShelfLine'
 
 type Totals = { owned: number; built: number; painted: number }
 
-/** An army's heading on a shelf; owned models get their shelf line as the heading’s rule; wanted ones take the hairline of the list beneath. */
+/**
+ * An army's heading on a shelf; owned models get their shelf line as the heading’s rule. An army the player only wants from
+ * or is only suggested has no shelf line, and one only suggested carries no totals, since every one would read zero.
+ */
 export function ArmyHeader({
   name,
   faction,
-  datasheets,
+  detail,
   totals,
   pending = false,
 }: {
   name: string
   faction?: FactionPresentation
-  datasheets: number
-  totals: (Totals & { wanted?: number }) | { wanted: number }
+  /** What the army holds, such as "2 datasheets"; absent for an army only suggested. */
+  detail?: string
+  totals: (Totals & { wanted?: number }) | { wanted?: number }
   pending?: boolean
 }) {
   return (
@@ -26,7 +29,7 @@ export function ArmyHeader({
           {faction ? <FactionMark faction={faction} size="md" /> : null}
           <div className="min-w-0">
             <h2 className="rubric break-words text-bone">{name}</h2>
-            <p className="mt-0.5 text-xs text-dim">{countLabel(datasheets, 'datasheet')}</p>
+            {detail ? <p className="mt-0.5 text-xs text-dim">{detail}</p> : null}
           </div>
         </div>
         <dl className="flex flex-wrap gap-x-4 gap-y-1">
