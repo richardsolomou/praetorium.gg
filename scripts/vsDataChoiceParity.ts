@@ -1243,14 +1243,12 @@ const RULED: {
     'the rulings on richardsolomou-hedge#155: VS Data’s sheet stands where the printed datasheet agrees with it, prints neither side’s item, prints it only inside another ability or as an option’s wargear, or is not on hand',
     VS_DATA_STANDS,
   ),
-  // ---- v0.1.13 gaps (richardsolomou-hedge#160) ----
-  // VS Data's sheet lacks or misreads an item the printed datasheet decides, which VS Data v0.1.13 fixes. Remove this
-  // ruling with the v0.1.13 pin: the unused-ruling guard reports each item the pin settles.
-  ruledItems(
-    'richardsolomou-hedge#160: a VS Data v0.1.13 gap, where the printed datasheet decides the item against VS Data’s sheet',
-    VS_DATA_GAPS,
-  ),
-  // ---- end of the v0.1.13 gaps ----
+  // ---- VS Data gaps (richardsolomou-hedge#160) ----
+  // VS Data's sheet lacks or misreads an item the printed datasheet decides. v0.1.14 fixed the god-legion daemons';
+  // these wait on a later release (vs-data#374 among them). Remove this ruling with the pin that fixes the last: the
+  // unused-ruling guard reports each item a pin settles.
+  ruledItems('richardsolomou-hedge#160: a VS Data gap, where the printed datasheet decides the item against VS Data’s sheet', VS_DATA_GAPS),
+  // ---- end of the VS Data gaps ----
 ]
 /**
  * Datasheets whose VS Data first fielding is another build than the catalogue's default, by VS Data unit ID, with the VS
