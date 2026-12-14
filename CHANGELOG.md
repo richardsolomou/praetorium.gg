@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.327.1 (2026-12-14)
+
+### Patch Changes
+
+- 9de164c: [simulator] Each side now has one unit picker, which can also switch that side to a whole roster or the benchmark targets.
+
 ## 0.327.0 (2026-12-14)
 
 ### Minor Changes
