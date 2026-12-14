@@ -563,8 +563,16 @@ describe('a weapon ability the simulator cannot calculate', () => {
 
   it('names the ability in each refused phase', async () => {
     expect((await unsupported()).structuredContent).toMatchObject({
-      shooting: { status: 'refused', reasons: ['Warp gun: Unsupported: Unheard Of.'] },
-      melee: { status: 'refused', reasons: ['Warp blade: Unsupported: Unheard Of.'] },
+      shooting: {
+        status: 'refused',
+        reasons: ['Warp gun: Unsupported: Unheard Of. Pass "Warp gun" in the attacker\'s excludedWeapons to estimate the unit without it.'],
+      },
+      melee: {
+        status: 'refused',
+        reasons: [
+          'Warp blade: Unsupported: Unheard Of. Pass "Warp blade" in the attacker\'s excludedWeapons to estimate the unit without it.',
+        ],
+      },
     })
   })
 })
@@ -689,10 +697,31 @@ describe('a damaged unit', () => {
     })
   })
 
-  it('refuses losing models when its models carry different wargear', async () => {
-    const defender = { faction: 'test', unit: 'gunners', spreads: { 'gunner-models': { gunner: 2, specialist: 1 } }, modelsLost: 1 }
-    expect((await simulateCombat({ attacker: squad, defender })).structuredContent).toEqual({
-      refused: ['Gunners cannot lose models: its models carry different wargear, so which ones fell is unknown.'],
+  const gunners = { faction: 'test', unit: 'gunners', spreads: { 'gunner-models': { gunner: 2, specialist: 1 } } }
+  const refusedCount = async () =>
+    ((await simulateCombat({ attacker: squad, defender: { ...gunners, modelsLost: 1 } })).structuredContent as { refused: string[] })
+      .refused[0]!
+
+  it('refuses losing a count of models when its models carry different wargear', async () => {
+    expect(await refusedCount()).toMatch(
+      /^Gunners cannot lose models by count: its models carry different wargear, so which ones fell is unknown\. Name how many of each loadout fell instead/,
+    )
+  })
+
+  it('loses the models of the loadout named', async () => {
+    const specialist = (await refusedCount()).match(/"([^"]+)" \(1 model\)/)![1]!
+    const result = await simulateCombat({ attacker: { ...gunners, modelsLost: [{ loadout: specialist, models: 1 }] }, defender: beast })
+    expect(result.structuredContent).toMatchObject({
+      attacker: { units: [{ models: 2 }] },
+      shooting: { weapons: [{ name: 'Gun', count: 2 }] },
+    })
+  })
+
+  it('refuses a loadout the unit does not have, naming its loadouts', async () => {
+    const result = await simulateCombat({ attacker: squad, defender: { ...gunners, modelsLost: [{ loadout: 'Veteran', models: 1 }] } })
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: { refused: [expect.stringMatching(/^Gunners has no loadout named Veteran\. Its loadouts are: /)] },
     })
   })
 })
@@ -726,6 +755,28 @@ describe('a unit of a saved roster', () => {
   it('refuses naming the unit beside the roster', async () => {
     const result = await simulateCombat({ attacker: { roster: SAVED_ROSTER, entry: 1, unit: 'Squad' }, defender: beast })
     expect(result).toMatchObject({ isError: true })
+  })
+})
+
+describe('leaving weapons out', () => {
+  const attacker = { ...squad, attached: [{ unit: 'Leader' }] }
+
+  it('estimates the attack without them and lists them', async () => {
+    const result = await simulateCombat({ attacker: { ...attacker, excludedWeapons: ['Pistol'] }, defender: beast, mode: 'ranged' })
+    expect(result.structuredContent).toMatchObject({
+      attacker: { excludedWeapons: ['Pistol'] },
+      shooting: { weapons: [{ name: 'Rifle' }], excludedWeapons: [{ name: 'Pistol', count: 1 }] },
+    })
+  })
+
+  it('refuses a weapon the attacker does not field, listing its weapons', async () => {
+    const result = await simulateCombat({ attacker: { ...attacker, excludedWeapons: ['Lance'] }, defender: beast })
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: {
+        refused: [expect.stringMatching(/^The attacker fields no weapon named Lance; excludedWeapons takes one of its weapons: .*Pistol/)],
+      },
+    })
   })
 })
 
