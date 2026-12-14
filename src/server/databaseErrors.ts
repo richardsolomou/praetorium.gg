@@ -8,9 +8,6 @@ import { PostgresError } from 'postgres'
  */
 const POSTGRES_FIELDS = ['code', 'severity', 'constraint_name', 'table_name', 'column_name', 'schema_name', 'routine', 'query'] as const
 
-/** Ends a cleaned Postgres message, which PostHog keeps when it drops the error's other fields. */
-const DIAGNOSIS = ' (SQLSTATE '
-
 /**
  * `error` as it may be logged, captured, or sent to the browser: a failed query keeps its SQL, SQLSTATE, and constraint,
  * but not the values it was sent with, which are a player's own data. An error that wraps one, as a cause or as one of
@@ -33,11 +30,11 @@ export function withoutBoundValues(error: unknown, cleaned = new Map<unknown, un
 
 /**
  * One message of an exception as PostHog received it, for an error that skipped `withoutBoundValues`: Drizzle's params
- * are cut, and a raw Postgres message, whose SQLSTATE PostHog does not carry, has every quoted run masked.
+ * are cut, and a Postgres message, whose SQLSTATE PostHog does not carry, has its rejected value masked.
  */
 export function withoutValuesInMessage(type: unknown, message: string) {
   const cut = message.replace(/\nparams: [\s\S]*$/, '')
-  return type === 'PostgresError' && !cut.includes(DIAGNOSIS) ? withoutQuotedValues(cut) : cut
+  return type === 'PostgresError' ? withoutQuotedValue(cut) : cut
 }
 
 function withoutParams(error: DrizzleQueryError, cleaned: Map<unknown, unknown>) {
@@ -46,9 +43,10 @@ function withoutParams(error: DrizzleQueryError, cleaned: Map<unknown, unknown>)
 }
 
 function withoutRow(error: PostgresError) {
-  const text = dataException(error.code) ? withoutQuotedValues(error.message) : error.message
+  const text = dataException(error.code) ? withoutQuotedValue(error.message) : error.message
   const constraint = error.constraint_name ? `, constraint ${error.constraint_name}` : ''
-  const cleaned = copyOf(error, `${text}${DIAGNOSIS}${error.code}${constraint})`)
+  // PostHog keeps an error's name, message and stack but not its fields, so the message carries what names the failure.
+  const cleaned = copyOf(error, `${text} (SQLSTATE ${error.code}${constraint})`)
   for (const field of POSTGRES_FIELDS) if (error[field] !== undefined) Object.assign(cleaned, { [field]: error[field] })
   return cleaned
 }
@@ -66,13 +64,29 @@ function withCleanParts(error: Error, cleaned: Map<unknown, unknown>) {
 /** SQLSTATE class 22, data exceptions, whose messages quote the rejected value, as in `invalid input syntax for type uuid: "…"`. */
 const dataException = (code: string | undefined) => code?.startsWith('22') ?? false
 
-const withoutQuotedValues = (message: string) => message.replace(/"(?:[^"]|"")*"/g, '"…"')
+/**
+ * Postgres quotes a rejected value after a colon without escaping its quotes, so everything from there to the last quote
+ * is masked; identifiers it quotes, such as a constraint's name, follow a word instead.
+ */
+const withoutQuotedValue = (message: string) => message.replace(/: "[\s\S]*"/, ': "…"')
 
-/** A plain error named like `error` with `message`, whose stack keeps only the original's frames. */
+/**
+ * A plain error named like `error` with `message`, whose stack keeps only the original's frames. The original message
+ * is cut off the stack first, since a bound value in it can hold lines shaped like frames; a stack that does not
+ * repeat it keeps none.
+ */
 function copyOf(error: Error, message: string, cause?: unknown, cleaned: Error = new Error(message)) {
   cleaned.name = error.name
   if (cause !== undefined) cleaned.cause = cause
-  const frames = error.stack?.split('\n').filter((line) => /^\s+at /.test(line)) ?? []
+  const stack = error.stack ?? ''
+  const end = stack.indexOf(error.message)
+  const frames =
+    end < 0
+      ? []
+      : stack
+          .slice(end + error.message.length)
+          .split('\n')
+          .filter((line) => /^\s+at /.test(line))
   cleaned.stack = [`${error.name}: ${message}`, ...frames].join('\n')
   return cleaned
 }
