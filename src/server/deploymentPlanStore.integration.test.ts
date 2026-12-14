@@ -78,6 +78,27 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     expect(await store.deploymentPlan(saved.id, owner)).toBeNull()
   })
 
+  it('reopens a roster on the layout its player last saved a plan on', async () => {
+    const store = new ProductOperator(fresh.database)
+    const [owner, reader] = [randomUUID(), randomUUID()]
+    const rosterId = await roster(store, owner)
+    // Saves a millisecond apart, so each is the newest when it lands.
+    const save = async (userId: string, saved: ReturnType<typeof plan>) => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      expect(await store.saveDeploymentPlan(userId, saved)).toBe('saved')
+    }
+    expect(await store.lastDeploymentPlanLayout(owner, rosterId)).toBeNull()
+    const first = plan(rosterId)
+    await save(owner, first)
+    await save(owner, { ...plan(rosterId), layoutId: 'layout-b' })
+    await save(reader, { ...plan(rosterId), layoutId: 'layout-c' })
+    expect(await store.lastDeploymentPlanLayout(owner, rosterId)).toBe('layout-b')
+    await save(owner, { ...first, name: 'Hold the right' })
+    expect(await store.lastDeploymentPlanLayout(owner, rosterId)).toBe('layout-a')
+    expect(await store.lastDeploymentPlanLayout(reader, rosterId)).toBe('layout-c')
+    expect(await store.lastDeploymentPlanLayout(owner, await roster(store, owner))).toBeNull()
+  })
+
   it('refuses placements its schema doesn’t accept', async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()

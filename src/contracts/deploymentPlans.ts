@@ -66,6 +66,7 @@ export type DeploymentPlanSave = z.infer<typeof deploymentPlanSaveSchema>
 
 export const deploymentPlansQuerySchema = z.object({ rosterId: key, layoutId: key })
 export const deploymentPlanIdSchema = z.object({ id: z.uuid() })
+export const deploymentPlanRosterSchema = z.object({ rosterId: key })
 
 /** A saved plan in a roster and layout's list, newest save first; `unitsChanged` once the roster's units differ. */
 export type DeploymentPlanSummary = { id: string; name: string; side: string; savedAt: number; unitsChanged: boolean }

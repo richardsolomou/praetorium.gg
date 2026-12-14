@@ -237,6 +237,12 @@ export class RosterService {
     return this.repository.deploymentPlansByRoster(userId, rosterId, layoutId)
   }
 
+  /** The layout the reader last planned a roster on; null before their first plan, or once they can't open the roster. */
+  async lastPlannedLayout(userId: string, rosterId: string) {
+    if (!(await this.rosterAccess(rosterId, userId))) return null
+    return this.repository.lastDeploymentPlanLayout(userId, rosterId)
+  }
+
   /** One of the reader's deployment plans, while they can still open its roster. */
   async deploymentPlan(userId: string, id: string) {
     const plan = await this.repository.deploymentPlan(id, userId)
