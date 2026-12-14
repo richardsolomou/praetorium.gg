@@ -200,6 +200,8 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     coreAbilities: [
       { ability: 'super-heavy-walker', models: [`${priest.unit}.model`] },
       { ability: 'damaged', wounds: 3 },
+      // And a Lone Operative at a distance, as a Ravenwing Darkshroud's.
+      { ability: 'lone-operative', inches: 15 },
     ],
     abilities: [`${priest.unit}.damaged`],
   })
@@ -410,7 +412,9 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       selected?.profiles.flatMap((profile) => profile.values.flatMap((value) => (value.name === 'Base' ? [value.value] : []))),
       selected?.baseSize,
       selected?.vsUnitId,
-    ]).toEqual([['Faction: ADEPTUS ASTARTES'], ['40mm'], '40mm', veteran])
+      // Its Leadership under the name a datasheet's Unit profile gives it.
+      selected?.profiles.filter((profile) => profile.type === 'Unit').flatMap((profile) => profile.values.map((value) => value.name)),
+    ]).toEqual([['Faction: ADEPTUS ASTARTES'], ['40mm'], '40mm', veteran, ['M', 'T', 'Sv', 'W', 'LD', 'OC', 'Base']])
   })
 
   it('reads an ally by its own book, which its entry is mapped in, and with the Detachment its list buys from the list’s', () => {
@@ -499,6 +503,13 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       ['datasheet: Damaged: 1-3 Wounds Remaining'],
       ['datasheet: Damaged: 1-3 Wounds Remaining'],
     ])
+  })
+
+  it('prints the distance a core ability is given at with it, as a Ravenwing Darkshroud’s Lone Operative 15"', () => {
+    const sheets = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1)
+    const lone = (sheet: { abilities: { name: string }[] } | null | undefined) =>
+      (sheet?.abilities ?? []).flatMap(({ name }) => (name.startsWith('Lone Operative') ? [name] : []))
+    expect([lone(sheets.selected), lone(sheets.available)]).toEqual([['Lone Operative 15"'], ['Lone Operative 15"']])
   })
 
   it('names and fields the alert of an ability only its VS Data sheet prints, where its entry also has a catalogue tree', () => {

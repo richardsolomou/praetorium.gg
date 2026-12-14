@@ -251,6 +251,11 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
   }
   const carrier = (model: string, models: number): CombatCarrier => ({ name: `VS ${model}`, model, models, weapons: [] })
 
+  it('prints each line under the names a datasheet’s Unit profile gives its characteristics, its Leadership LD', () =>
+    expect(
+      vsDefenderLines(withLines([line('a', ['a'], '2')]), 'book', 'entry', [carrier('a', 1)])?.profiles[0]?.values.map(({ name }) => name),
+    ).toEqual(['M', 'T', 'Sv', 'W', 'LD', 'OC']))
+
   it('places a model VS Data names apart from the catalogue, as Celestine is Saint Celestine', () =>
     expect(
       groups([line('celestine', ['celestine'], '6'), line('geminae', ['geminae'], '2')], [carrier('celestine', 1), carrier('geminae', 2)]),
