@@ -954,6 +954,7 @@ describe('the abilities and wargear a datasheet lists', () => {
 
     expect(sheet?.abilities.filter((shown) => shown.id.startsWith('granted:'))).toEqual([])
     expect(sheet?.keywords).toContain('Markerlight')
+    expect(sheet?.grantedKeywords).toEqual([{ keyword: 'Markerlight', sources: ['Drone'] }])
   })
 
   /**

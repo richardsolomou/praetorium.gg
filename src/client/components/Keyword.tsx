@@ -211,10 +211,14 @@ export function KeywordList({
 export function UnitKeywords({
   sheet,
   ...props
-}: { sheet: Pick<Datasheet, 'keywords' | 'modelKeywords' | 'keywordRules'> } & ComponentProps<'div'>) {
+}: { sheet: Pick<Datasheet, 'keywords' | 'modelKeywords' | 'grantedKeywords' | 'keywordRules'> } & ComponentProps<'div'>) {
   const groups = sheet.modelKeywords ?? []
+  // A keyword the unit's wargear gives it, rather than its datasheet prints, names that wargear as an upgrade's weapon keyword does.
+  const added = new Map((sheet.grantedKeywords ?? []).map(({ keyword, sources }) => [keyword, `Added by ${sources.join(', ')}`]))
   const tags = (keywords: readonly string[]) =>
-    keywords.map((keyword) => <Keyword key={keyword} name={keyword} rules={sheet.keywordRules} className={KEYWORD_TAG_CLASS} />)
+    keywords.map((keyword) => (
+      <Keyword key={keyword} name={keyword} rules={sheet.keywordRules} className={KEYWORD_TAG_CLASS} note={added.get(keyword)} />
+    ))
   if (!groups.length) {
     return (
       <div {...props} className={`flex flex-wrap gap-1 ${props.className ?? ''}`}>
