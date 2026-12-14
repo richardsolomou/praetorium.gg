@@ -272,8 +272,9 @@ export class RosterService {
 
   /** The fingerprint of a roster's units the planner reads before placing them, so a save can tell they changed since. */
   async deploymentPlanUnits(userId: string, rosterId: string) {
-    if (!(await this.rosterAccess(rosterId, userId))) return null
-    return this.repository.deploymentPlanUnits(rosterId)
+    // Read before the access check, so a roster made private while it's read answers nothing, not its new units.
+    const units = await this.repository.deploymentPlanUnits(rosterId)
+    return (await this.rosterAccess(rosterId, userId)) ? units : null
   }
 
   async deleteDeploymentPlan(userId: string, id: string) {
