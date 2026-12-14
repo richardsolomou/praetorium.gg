@@ -49,8 +49,8 @@ export const summaryPlainText = (summary: RuleSummary) =>
     .join('\n\n')
 
 /**
- * The keys a weapon or core ability, or a core rule such as Benefit of Cover that an ability grants, named on a
- * datasheet may have: its name, then without the value it takes, as "Feel No Pain 5+" is the core ability Feel No Pain.
+ * The keys a weapon or core ability, a core keyword such as MOBILE, or a core rule such as Benefit of Cover that an
+ * ability grants, named on a datasheet may have: its name, then without the value it takes, as "Feel No Pain 5+" is the core ability Feel No Pain.
  */
 export function abilityKeysNamed(name: string): string[] {
   const slug = name
