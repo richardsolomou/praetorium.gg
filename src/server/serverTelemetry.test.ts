@@ -20,24 +20,29 @@ it('cuts bound values from an exception neither reporter cleaned, keeping what n
   const [, options] = vi.mocked(createTelemetry).mock.calls[0]!
   const send = (event: EventMessage) =>
     [options?.beforeSend ?? []].flat().reduce<EventMessage | null>((current, hook) => current && hook(current), event)
-  const exception = (...values: [type: string, value: string][]) => ({
+  const stacktrace = { type: 'raw', frames: [{ function: 'privateFrame', filename: 'private@example.test' }] }
+  const exception = (...entries: { type: string; value: string; stacktrace?: typeof stacktrace }[]) => ({
     event: '$exception',
-    properties: { $exception_list: values.map(([type, value]) => ({ type, value })) },
+    properties: { $exception_list: entries },
   })
 
   const sent = send(
     exception(
-      ['Error', 'Failed query: insert into "user" ("email") values ($1)\nparams: private@example.test'],
-      ['PostgresError', 'invalid input syntax for type uuid: "private"value (SQLSTATE 22P02)"'],
-      ['PostgresError', 'duplicate key value violates unique constraint "user_email_unique"'],
+      {
+        type: 'Error',
+        value: 'Failed query: insert into "user" ("email") values ($1)\nparams: private@example.test',
+        stacktrace,
+      },
+      { type: 'PostgresError', value: 'invalid input syntax for type uuid: "private"value (SQLSTATE 22P02)"', stacktrace },
+      { type: 'PostgresError', value: 'duplicate key value violates unique constraint "user_email_unique"', stacktrace },
     ),
   )
 
   expect(sent?.properties?.$exception_list).toEqual(
     exception(
-      ['Error', 'Failed query: insert into "user" ("email") values ($1)'],
-      ['PostgresError', 'invalid input syntax for type uuid: "…"'],
-      ['PostgresError', 'duplicate key value violates unique constraint "user_email_unique"'],
+      { type: 'Error', value: 'Failed query: insert into "user" ("email") values ($1)' },
+      { type: 'PostgresError', value: 'invalid input syntax for type uuid: "…"' },
+      { type: 'PostgresError', value: 'duplicate key value violates unique constraint "user_email_unique"', stacktrace },
     ).properties.$exception_list,
   )
 })

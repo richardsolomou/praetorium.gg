@@ -22,13 +22,21 @@ export const serverTelemetry = () =>
 
 export const SERVER_TELEMETRY = 'praetorium.posthog'
 
-/** Exception autocapture sends an uncaught failed query as it was thrown, so its values are cut from each message it carries. */
+/**
+ * Exception autocapture sends an uncaught failed query as it was thrown, so its values are cut from each message it
+ * carries. PostHog parses frames from the stack, which repeats the message, and any message line holding `at ` becomes a
+ * frame, so an entry that lost values loses its stack too.
+ */
 function withoutExceptionValues(event: EventMessage): EventMessage {
   const list: unknown = event.properties?.$exception_list
   if (event.event !== '$exception' || !Array.isArray(list)) return event
-  const $exception_list = list.map((entry: { type?: unknown; value?: unknown }) =>
-    typeof entry.value === 'string' ? { ...entry, value: withoutValuesInMessage(entry.type, entry.value) } : entry,
-  )
+  const $exception_list = list.map((entry: { type?: unknown; value?: unknown; stacktrace?: unknown }) => {
+    if (typeof entry.value !== 'string') return entry
+    const value = withoutValuesInMessage(entry.type, entry.value)
+    if (value === entry.value) return entry
+    const { stacktrace: _, ...rest } = entry
+    return { ...rest, value }
+  })
   return { ...event, properties: { ...event.properties, $exception_list } }
 }
 
