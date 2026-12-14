@@ -1,4 +1,5 @@
-import type { Point } from '../../../../contracts/terrain'
+import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
+import { groupBy } from '../../../../core/collections'
 import { baseFootprint, type BaseNeed } from '../../rosters/builder/baseNeeds'
 import { pointInPolygon, pointToSegmentDistance } from './terrainGeometry'
 
@@ -111,4 +112,47 @@ export function autoPlace(bases: readonly PlannedBase[], zone: readonly Point[],
     if (spots.every((at, index) => whollyWithin(at, bases[index]!, zone) && clear(at, bases[index]!))) return spots
   }
   return formation(bases, middle, upright)
+}
+
+/** How far apart two footprints' edges may lie, in inches, and still meet, as the board draws them. */
+const SHARED_EDGE = 0.05
+
+/**
+ * Each terrain area's footprints as the sight rule reads them. A footprint is hand-traced with a couple of hundred
+ * points, so it keeps only the points it needs to stay within 0.05″ of its tracing, which makes sight quick enough to
+ * work out on a phone.
+ */
+export function sightAreas(geometry: TerrainGeometry): Point[][][] {
+  return [...groupBy(geometry.areas, (area) => area.group ?? area.id).values()].map((footprints) =>
+    footprints.map((footprint) => outlineWithin(footprint.points, SHARED_EDGE)),
+  )
+}
+
+/** The fewest of a closed outline's points that keep every point of it within `tolerance` of the outline they make. */
+function outlineWithin(points: readonly Point[], tolerance: number): Point[] {
+  const at = (index: number) => points[index % points.length]!
+  const kept = new Set<number>()
+  // The farthest point between two kept ones stays while it lies beyond the tolerance, until none does.
+  const keep = (from: number, to: number) => {
+    let farthest = { index: -1, distance: tolerance }
+    for (let index = from + 1; index < to; index++) {
+      const distance = pointToSegmentDistance(at(index), at(from), at(to))
+      if (distance > farthest.distance) farthest = { index, distance }
+    }
+    if (farthest.index < 0) return
+    kept.add(farthest.index)
+    keep(from, farthest.index)
+    keep(farthest.index, to)
+  }
+  // Split the outline at its first point and the point farthest from it, then keep what each half needs.
+  const opposite = points.reduce(
+    (best, point, index) =>
+      Math.hypot(point.x - at(0).x, point.y - at(0).y) > Math.hypot(at(best).x - at(0).x, at(best).y - at(0).y) ? index : best,
+    0,
+  )
+  if (opposite === 0) return [...points]
+  kept.add(0).add(opposite)
+  keep(0, opposite)
+  keep(opposite, points.length)
+  return [...kept].toSorted((one, two) => one - two).map(at)
 }

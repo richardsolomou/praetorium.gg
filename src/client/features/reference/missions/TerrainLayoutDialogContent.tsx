@@ -225,7 +225,7 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       {zones.length ? (
-        <DeploymentPlanner zones={zones} boardSize={layout.geometry?.board} board={board} measureRow={measureRow} legend={legend} />
+        <DeploymentPlanner zones={zones} geometry={layout.geometry} board={board} measureRow={measureRow} legend={legend} />
       ) : (
         <DialogBody>
           {measureRow}

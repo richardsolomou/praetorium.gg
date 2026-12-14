@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { Point } from '../../../../contracts/terrain'
+import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
+import { deploymentSight } from '../../../../core/deploymentSight'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
-import { autoPlace, boardShift, plannedBases, type PlannedBase } from './deploymentPlanner'
+import { autoPlace, boardShift, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanner'
+import { pointInPolygon } from './terrainGeometry'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
 const keys = (bases: PlannedBase[] | null) => bases?.map((base) => base.key) ?? null
@@ -96,5 +98,37 @@ describe('boardShift', () => {
     ]
     expect(boardShift(models, { x: -5, y: 2 }, { width: 60, height: 44 })).toEqual({ x: -1, y: 2 })
     expect(boardShift(models, { x: 0, y: 40 }, { width: 60, height: 44 })).toEqual({ x: 0, y: 34 })
+  })
+})
+
+describe('sightAreas', () => {
+  const footprint = (id: string, group: string | null, [minX, minY, maxX, maxY]: number[]): TerrainGeometry['areas'][number] => ({
+    id,
+    name: id,
+    points: [
+      { x: minX!, y: minY! },
+      { x: maxX!, y: minY! },
+      { x: maxX!, y: maxY! },
+      { x: minX!, y: maxY! },
+    ],
+    markers: [],
+    objective: null,
+    group,
+    measurements: [],
+    parts: [],
+  })
+  const seen = (geometry: TerrainGeometry, centre: Point) =>
+    deploymentSight({ board: geometry.board, areas: sightAreas(geometry), viewer: { centre, radius: { x: 0.63, y: 0.63 } } })
+  const sees = (sight: Point[][], point: Point) => sight.some((polygon) => pointInPolygon(point, polygon))
+
+  it('lets sight on through the seam of two footprints of one ruin traced a hair apart, and stops it at the ruin’s far side', () => {
+    // Real layouts' footprints of one terrain area meet along edges a few thousandths of an inch apart.
+    const geometry: TerrainGeometry = {
+      board: { width: 60, height: 44 },
+      areas: [footprint('near', 'ruin', [20, 10, 25, 20]), footprint('far', 'ruin', [25.003, 10, 30, 20])],
+    }
+    const sight = seen(geometry, { x: 15, y: 15 })
+    expect(sees(sight, { x: 27.5, y: 15 })).toBe(true)
+    expect(sees(sight, { x: 35, y: 15 })).toBe(false)
   })
 })
