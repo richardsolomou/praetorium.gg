@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.326.11 (2026-12-14)
+
+### Patch Changes
+
+- a23b6fa: [rosters] Tyranids SYNAPSE units, such as the Neurotyrant and the Swarmlord, now show Synapse's +1 Strength on their melee weapons in the roster editor.
+
 ## 0.326.10 (2026-12-14)
 
 ### Patch Changes
