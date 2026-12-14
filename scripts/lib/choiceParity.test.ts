@@ -781,6 +781,13 @@ it('reads a psychic power BSData prints as a profile as VS Data’s ability, and
       { lines: [...sisters('LD', '120x92mm'), tough, orders], abilities: [] },
     ),
   ).toEqual({ left: ['only BSData has line Orders'], classes: new Set(['model line']) })
+  // And the same where only VS Data's sheet prints them.
+  expect(
+    classDelta(
+      { lines: [...sisters('LD', '120x92mm'), tough, orders], abilities: [] },
+      { lines: sisters('LD', '120x92mm'), abilities: [] },
+    ),
+  ).toEqual({ left: ['only VS Data has line Orders'], classes: new Set(['model line']) })
 })
 
 it('settles the abilities VS Data holds in its own form, and keeps one the two sheets print with other values', () => {
