@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.326.12 (2026-12-14)
+
+### Patch Changes
+
+- dea1fc2: [battles] Rosters with an odd custom points budget can be added to a battle again.
+
 ## 0.326.11 (2026-12-14)
 
 ### Patch Changes
