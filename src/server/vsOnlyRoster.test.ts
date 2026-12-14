@@ -500,4 +500,28 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       ['datasheet: Damaged: 1-3 Wounds Remaining'],
     ])
   })
+
+  it('names and fields the alert of an ability only its VS Data sheet prints, where its entry also has a catalogue tree', () => {
+    // A VS pick reads its VS sheet over its tree, so the tree's keys would leave the VS sheet's own Damaged unalerted.
+    const treedDefinitions = new Map(read.index.definitions).set(priest.entryId, {
+      id: priest.entryId,
+      name: 'Ministorum Priest',
+      type: 'unit',
+    } as never)
+    const treed: LoadedCatalogue = { ...read, index: { ...read.index, definitions: treedDefinitions } }
+    const roster = { ...list, picks: [swapped, picked(priest.entryId, sororitas.catalogueId)] }
+    const damaged = datasheetReminderAbilities(treed, null, roster)
+      .find(([index]) => index === 1)?.[1]
+      .find((key) => key.endsWith('.damaged'))
+    const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+    const units = [
+      { key: 0, name: 'Intercessor Squad', choices: [] },
+      { key: 1, name: 'Ministorum Priest', choices: [] },
+    ]
+    const setting = { key: damaged!, ability: 'Damaged', description: '', timings }
+    expect([damaged, fieldingReminders(treed, null, roster, units, [setting]).map(({ key }) => key)]).toEqual([
+      `datasheet:vs:${priest.unit}.damaged`,
+      [`datasheet:vs:${priest.unit}.damaged:1`],
+    ])
+  })
 })
