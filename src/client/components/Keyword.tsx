@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react'
 import type { Datasheet } from '../../core/datasheet'
+import { printedKeyword } from '../../core/printedKeyword'
 import { ruleReferenceMatches } from '../../core/ruleReference'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
 import { useDatasheetAbilitySummary, useVsDataSummaryRead } from './UnitFromVsData'
@@ -206,13 +207,6 @@ export function KeywordList({
     </span>
   ))
 }
-
-/**
- * A keyword as a datasheet prints it, each word capitalised: VS Data writes a VS pick's in capitals, as INFANTRY and
- * Faction: C'TAN, where the datasheet page beside it prints Infantry and Faction: C'tan.
- */
-const printedKeyword = (keyword: string) =>
-  keyword.replaceAll(/\b(\p{Lu})([\p{Lu}']+)\b/gu, (_, first: string, rest: string) => first + rest.toLowerCase())
 
 /** A datasheet's keywords, split into every model's and those only some models have. */
 export function UnitKeywords({

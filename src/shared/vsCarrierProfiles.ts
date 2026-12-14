@@ -8,6 +8,7 @@ import { normalizedName, normalizedNameVariants } from '../core/name'
 import { groupBy } from '../core/collections'
 import { plainQuotes } from '../core/text'
 import { splitWeaponKeywords } from '../core/ruleReference'
+import { printedKeyword } from '../core/printedKeyword'
 import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, type WeaponLine } from './vsDataProfiles'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { type GrantedCharacteristics, withGrantedCharacteristics } from './catalogue'
@@ -168,10 +169,6 @@ function modified(kind: keyof VsStatValues, value: string, catalogue: Profile['v
   )
   return added.length ? { value: [value, ...added].filter(Boolean).join(', '), baseValue: value, ...sources } : { value }
 }
-
-/** A keyword VS Data writes in capitals as a datasheet prints it, each word capitalised: MONSTER as Monster. */
-const printedKeyword = (keyword: string) =>
-  keyword.replaceAll(/\b(\p{Lu})([\p{Lu}']+)\b/gu, (_, first: string, rest: string) => first + rest.toLowerCase())
 
 /**
  * A VS Data weapon profile as a datasheet prints one, its skill the one its phase uses, with the catalogue's changes, and
@@ -336,7 +333,7 @@ export const withBearerLines = <Sheet extends Datasheet>(sheet: Sheet, printed: 
   printed.size ? { ...sheet, bearerLines: Object.fromEntries([...printed].map(([ability, lines]) => [ability, [...lines]])) } : sheet
 
 /** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
-const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const
+const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'LD', 'objective-control': 'OC' } as const
 
 /** A VS Data ability's changes to its holders' characteristics, under the name a line credits them to. */
 export type VsCharacteristicGrant = { source: string; changes: readonly CharacteristicChange[] }
