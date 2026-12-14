@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { inRange, type CombatPhase, type CombatResult } from '../core/combat'
-import type { CombatAdjustments } from '../core/combatAdjustments'
+import { combineAttackAdjustments, type CombatAdjustments } from '../core/combatAdjustments'
 import { ignoredAdjustments, type IgnoredAdjustment } from '../core/combatAdjustmentEffects'
 import { focusFireSteps, noExclusions, resolveCombatRequest, strongestWeaponPreferences, type CombatAnswer } from '../core/combatMatchup'
 import { combatRuleChoices, combatRuleKey, combatRuleOptions, ruleInSequence, woundsRemainingRange } from '../core/combatRules'
@@ -57,10 +57,11 @@ const sofar = (result: CombatResult) => ({
 
 /** Whether the adjustments spend the attacker's or the defender's Command Re-roll in `phase`. */
 function commandRerolls(adjustments: CombatAdjustments, phase: CombatPhase) {
-  const kinds = [adjustments.all?.commandReroll, adjustments[phase]?.commandReroll]
+  // The phase's own choice replaces the shared one, as the calculation combines them.
+  const { commandReroll } = combineAttackAdjustments(adjustments.all ?? {}, adjustments[phase] ?? {})
   return {
-    attacker: kinds.some((kind) => kind && kind !== 'save'),
-    defender: Boolean(adjustments.target?.commandReroll) || kinds.includes('save'),
+    attacker: Boolean(commandReroll && commandReroll !== 'save'),
+    defender: Boolean(adjustments.target?.commandReroll) || commandReroll === 'save',
   }
 }
 
@@ -111,8 +112,20 @@ function carryProblems(input: FocusFireInput, attackers: readonly Combatant[], d
       )
   }
   const defenceRules = (defender.snapshot.rules ?? []).map(ruleInSequence)
+  // The compiled rule keeps no duration, and most defensive Stratagems last until one attacking unit has finished.
+  const stratagems = defender.rules.filter((rule) => rule.scope === 'stratagem' && (defender.choices[combatRuleKey(rule)] ?? 0) > 0)
   for (const phase of ['shooting', 'melee'] as const) {
     const steps = input.attackers.flatMap((attack, at) => (attack.phase === phase ? [at] : []))
+    for (const stratagem of stratagems)
+      if (
+        steps.length > 1 &&
+        combatRuleChoices(stratagem).some((choice) =>
+          choice.effects.some((effect) => effect.role === 'defender' && effect.phases.includes(PHASES[phase])),
+        )
+      )
+        problems[steps[1]!]!.push(
+          `${stratagem.name} is used against one attacking unit, and the simulator cannot tell which ${phase} attacker it is used against.`,
+        )
     const rerolls = steps.some(
       (at) => combatRuleOptions(defenceRules, 'defender', PHASES[phase], combatUnitKeywords(attackers[at]!.snapshot)).singleRerolls?.length,
     )
@@ -299,7 +312,7 @@ export function registerFocusFireTools(tools: AgentTools) {
     'simulate_focus_fire',
     {
       title: 'Estimate several units attacking one unit',
-      description: `Runs Praetorium's exact combat simulator for up to ${MAX_FOCUS_FIRE_ATTACKERS} attacking units, in order, against one defending unit: each later attacker meets the exact distribution of models lost and wounds on the damaged model the earlier ones leave, never an average. Use it for what it takes to destroy a unit, instead of feeding one simulate_combat result into the next. Each entry of attackers is a simulate_combat attacker side with its own phase, shooting or melee, modifiers and weaponModes; list every shooting attacker before every melee one, as a turn shoots before it fights. A Command Re-roll or a Stratagem is used once per phase, so give each to one attacker of a phase; the defender's rules and Stratagems hold against every attacker. Returns, for the whole sequence, the chance the defender is destroyed, expected models destroyed and wounds lost, atLeastModelsDestroyedChance, and modelsDestroyedChance and woundsLostChance, the exact chance of each number of models destroyed and wounds lost; and steps, one per attacker, with its status, sofar (the chance destroyed and expected models and wounds lost once it has attacked), its weapons and weapon modes, its and the defender's notCalculated rules and its ignoredModifiers, as simulate_combat reports them; a modifier for the phase it does not attack in is listed there too. Rules the simulator cannot calculate are never approximated: a step it cannot calculate is refused with its reasons, the steps before it keep their sofar, the steps after it are not reached, and the whole sequence is refused, so explain the gap rather than retrying with averages. It also refuses a defender whose state it cannot carry from one attacker to the next, such as one whose defences change as it loses wounds. A weapon choice left out of weaponModes takes the option that does most against the defender at its starting strength. Errors are reserved for unknown factions or units, illegal unit sizes, wargear, attachments, enhancements or losses, attackers out of order, a Command Re-roll or Stratagem used twice in a phase, and unavailable reference data.`,
+      description: `Runs Praetorium's exact combat simulator for up to ${MAX_FOCUS_FIRE_ATTACKERS} attacking units, in order, against one defending unit: each later attacker meets the exact distribution of models lost and wounds on the damaged model the earlier ones leave, never an average. Use it for what it takes to destroy a unit, instead of feeding one simulate_combat result into the next. Each entry of attackers is a simulate_combat attacker side with its own phase, shooting or melee, modifiers and weaponModes; list every shooting attacker before every melee one, as a turn shoots before it fights. A Command Re-roll or a Stratagem is used once per phase, so give each to one attacker of a phase, and choose a once-per-battle ability on one attacker only. The defender's rules hold against every attacker; a Stratagem the defender uses holds against one attacking unit, so it is refused when several attackers share its phase. Returns, for the whole sequence, the chance the defender is destroyed, expected models destroyed and wounds lost, atLeastModelsDestroyedChance, and modelsDestroyedChance and woundsLostChance, the exact chance of each number of models destroyed and wounds lost; and steps, one per attacker, with its status, sofar (the chance destroyed and expected models and wounds lost once it has attacked), its weapons and weapon modes, its and the defender's notCalculated rules and its ignoredModifiers, as simulate_combat reports them; a modifier for the phase it does not attack in is listed there too. Rules the simulator cannot calculate are never approximated: a step it cannot calculate is refused with its reasons, the steps before it keep their sofar, the steps after it are not reached, and the whole sequence is refused, so explain the gap rather than retrying with averages. It also refuses a defender whose state it cannot carry from one attacker to the next, such as one whose defences change as it loses wounds. A weapon choice left out of weaponModes takes the option that does most against the defender at its starting strength. Errors are reserved for unknown factions or units, illegal unit sizes, wargear, attachments, enhancements or losses, attackers out of order, a Command Re-roll or Stratagem used twice in a phase, and unavailable reference data.`,
       inputSchema: focusFireInputSchema,
       annotations: READ_ONLY_TOOL,
     },

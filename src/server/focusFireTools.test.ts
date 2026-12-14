@@ -172,4 +172,13 @@ it('refuses shooting after the fight and a Command Re-roll spent twice in a phas
     defender: target,
   })
   expect(twice).toMatchObject({ isError: true })
+  // The phase's own choice replaces the shared one, so the first attacker spends the defender's re-roll on a save.
+  const overridden = await simulateFocusFire({
+    attackers: [
+      { attacker: squad, phase: 'shooting', modifiers: { all: { commandReroll: 'hit' }, ranged: { commandReroll: 'save' } } },
+      { attacker: squad, phase: 'shooting', modifiers: { ranged: { commandReroll: 'hit' } } },
+    ],
+    defender: target,
+  })
+  expect(overridden).not.toHaveProperty('isError')
 })
