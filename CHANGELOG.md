@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.327.0 (2026-12-14)
+
+### Minor Changes
+
+- 989a40b: [app] Your collection now shows each army in one place: the models you want sit on each datasheet under owned, built and painted, and suggestions from your battles and other players fold into one line under the army.
+
 ## 0.326.13 (2026-12-14)
 
 ### Patch Changes
