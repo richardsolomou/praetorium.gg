@@ -40,12 +40,21 @@ export function tickForPress(target: EventTarget | null) {
  * whatever the page does first. A press that may make no click ticks for nothing at its lift: a finger that moved, that
  * the browser took for a scroll, that caught a moving list, or that was held, or a button other than the main one, or a
  * control that has since disabled itself. A click with no tap before it, such as from a key or a label, ticks on its own.
+ *
+ * Only a finger or a pen ticks at its lift, because the browser holds it to the control it pressed, so a lift within the
+ * slop still clicks that control. A mouse or trackpad isn't held: one let go just off a button clicks nothing, so it
+ * ticks on its click.
  */
 export function PressHaptics() {
   useEffect(() => {
     const down = (event: PointerEvent) => {
       liftedAt = -Infinity
-      const tap = event.isPrimary && event.button === 0 && event.timeStamp - scrolledAt > SCROLLED_MS && pressable(event.target)
+      const tap =
+        (event.pointerType === 'touch' || event.pointerType === 'pen') &&
+        event.isPrimary &&
+        event.button === 0 &&
+        event.timeStamp - scrolledAt > SCROLLED_MS &&
+        pressable(event.target)
       press = tap ? { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, target: event.target as Element } : null
     }
     const cancel = () => (press = null)
