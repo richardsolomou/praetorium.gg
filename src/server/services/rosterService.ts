@@ -11,7 +11,7 @@ import { picksSchema } from '../../contracts/schemas'
 import { optionalRulesFrom, readerRosterFromRow, rosterFromRow, rosterRow, waivedRulesFrom } from '../rosterPersistence'
 import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslations } from '../savedPicks'
 import { detachmentIds } from '../../core/savedRoster'
-import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
+import { LOCKED_ROSTER_MESSAGE, STALE_SAVE_MESSAGE } from '../../core/rosterLock'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 import { favouriteDetachmentFamily, favouriteFactionFamily, type ServedFactionId } from '../preferenceIds'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
@@ -108,6 +108,8 @@ export class RosterService {
       source: RosterSource
       /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
       printedDefaults?: true
+      /** The updatedAt of the read this save was written against; a roster saved since is refused and left as it is. */
+      expectedUpdatedAt?: number
     },
   ) {
     if (await this.archived(roster.catalogueId)) throw new Response(RETIRED_RULES_VERSION, { status: 409 })
@@ -123,6 +125,7 @@ export class RosterService {
     })
     if (!saved) throw new Response('you do not own this roster', { status: 403 })
     if (saved === 'locked') throw new Response(LOCKED_ROSTER_MESSAGE, { status: 409 })
+    if (saved === 'stale') throw new Response(STALE_SAVE_MESSAGE, { status: 409 })
     return { id, created: saved === 'inserted', updatedAt: await this.storedUpdatedAt(id, userId) }
   }
 

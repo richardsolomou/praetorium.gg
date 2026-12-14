@@ -211,6 +211,13 @@ it('does not count an agent’s edit of a saved roster as a creation', async () 
   expect(events()).toEqual([])
 })
 
+// An edit written against an older read of the list would undo what the player changed in the app since.
+it('sends an agent’s baseUpdatedAt with its save, which refuses it over a roster saved since', async () => {
+  saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 3 })
+  await call('player-1', 'save_roster', { ...roster, id: 'roster-1', baseUpdatedAt: 2 })
+  expect(saveOwnedRoster).toHaveBeenLastCalledWith('player-1', expect.objectContaining({ expectedUpdatedAt: 2 }))
+})
+
 it('reports a visibility change an agent makes', async () => {
   await call('player-1', 'set_roster_visibility', { id: 'roster-1', visibility: 'public' })
   expect(capture).toHaveBeenLastCalledWith('player-1', 'roster_visibility_updated', {

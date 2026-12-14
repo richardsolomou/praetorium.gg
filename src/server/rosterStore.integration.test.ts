@@ -459,6 +459,20 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     now,
   })
 
+  it('refuses a save written against an older version of the roster and leaves the roster as it is', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const input = { ...lockedInput(userId), expectedUpdatedAt: 0 }
+    expect(await store.saveRoster(input)).toBe('inserted')
+    const read = (await store.roster(input.id))!.updatedAt
+    expect(await store.saveRoster({ ...input, name: 'Player edit', now: input.now + 1 })).toBe('updated')
+    expect(await store.saveRoster({ ...input, name: 'Agent edit', expectedUpdatedAt: read, now: input.now + 2 })).toBe('stale')
+    expect((await store.roster(input.id))?.name).toBe('Player edit')
+    const current = (await store.roster(input.id))!.updatedAt
+    expect(await store.saveRoster({ ...input, name: 'Agent edit', expectedUpdatedAt: current, now: input.now + 3 })).toBe('updated')
+    expect((await store.roster(input.id))?.name).toBe('Agent edit')
+  })
+
   it('refuses direct content saves to a locked roster while visibility and deletion stay available', async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()

@@ -458,9 +458,16 @@ export async function saveRosterIn(tx: Context, input: ReturnType<typeof parseRo
   return 'inserted'
 }
 
-export const saveRoster = procedure({ payload: t.string() }, (tx, { payload }) => {
+export const saveRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {
   if (payload.length > 1_200_000) throw new SenderError('Roster is too large')
-  return saveRosterIn(tx, parseRoster(payload))
+  const input = parseRoster(payload)
+  // In the save's own transaction, so an edit the player makes after the read a save was written against is never
+  // overwritten by it. A roster not saved yet, or another player's, falls through to `saveRosterIn`.
+  if (input.expectedUpdatedAt !== undefined) {
+    const current = await tx.db.rosters.id.find(input.id)
+    if (current?.userId === input.userId && safeNumber(current.updatedAt) !== input.expectedUpdatedAt) return 'stale'
+  }
+  return saveRosterIn(tx, input)
 })
 
 export const syncRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {
