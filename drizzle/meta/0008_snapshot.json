@@ -1,5 +1,5 @@
 {
-  "id": "5d62961d-9b5b-4f44-b794-620d9544ad4e",
+  "id": "a67f1a5c-5133-47ee-9446-f66c0a4c0862",
   "prevId": "ed90793b-7030-4975-ac63-a494cbfab5d7",
   "version": "7",
   "dialect": "postgresql",
@@ -1287,9 +1287,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "roster_version": {
-          "name": "roster_version",
-          "type": "bigint",
+        "roster_units": {
+          "name": "roster_units",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },

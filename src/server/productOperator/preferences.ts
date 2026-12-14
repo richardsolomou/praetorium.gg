@@ -32,8 +32,8 @@ const deploymentPlanSummaryRow = z.object({
   id: z.string(),
   name: z.string(),
   side: z.string(),
-  rosterVersion: z.number().int(),
   savedAt: z.number().int(),
+  unitsChanged: z.boolean(),
 })
 // A stored plan's placements read through the schema its save was checked by.
 const deploymentPlanRow = deploymentPlanSummaryRow.extend({
@@ -107,7 +107,7 @@ export function withPreferences<B extends ProductBase>(Base: B) {
     }
 
     async saveDeploymentPlan(userId: string, plan: DeploymentPlanSave) {
-      return this.read('save_deployment_plan', [userId, JSON.stringify(plan)], z.enum(['saved', 'full', 'changed', 'refused']))
+      return this.read('save_deployment_plan', [userId, JSON.stringify(plan)], z.enum(['saved', 'full', 'refused']))
     }
 
     /** Whether the player had this plan. */

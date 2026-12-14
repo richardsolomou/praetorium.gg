@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { deletedUser } from '../../../db/authSchema'
@@ -35,6 +36,7 @@ import { UNIT_LOADOUTS_MAX, unitLoadoutNameSchema, unitLoadoutSchema } from '../
 import { discoverListKey, discoverListSchema } from '../../../core/rosterTrending'
 import { SAVED_LISTS_MAX } from '../../../core/savedLists'
 import { DEPLOYMENT_PLANS_MAX, deploymentPlanSaveSchema } from '../../../contracts/deploymentPlans'
+import { picksSchema } from '../../../contracts/schemas'
 import { SenderError, t, type Context, procedure, readProcedure } from '../runtime'
 import {
   addFavouriteDatasheetIn,
@@ -129,39 +131,57 @@ export const unsaveList = procedure({ userId: t.string(), listKey: t.string() },
   return removed
 })
 
+/**
+ * A fingerprint of a roster's units as stored, in the picks schema's key order, so a plan reads as stale once a unit is
+ * added, removed, reordered or re-equipped, and never for a change that leaves the picks alone, such as a lock.
+ */
+const rosterUnits = (picks: string) => hash('sha256', JSON.stringify(picksSchema.parse(JSON.parse(picks))), 'base64url')
+
+/** Whether the roster's units are no longer those the plan was saved on; true once the roster is gone. */
+const unitsChangedOf = (roster: { picks: string } | null) => {
+  const units = roster ? rosterUnits(roster.picks) : null
+  return (plan: { rosterUnits: string }) => plan.rosterUnits !== units
+}
+
 /** A player's plans for one roster on one layout, newest save first, without their placements. */
 export const deploymentPlansByRoster = readProcedure(
   { userId: t.string(), rosterId: t.string(), layoutId: t.string() },
-  async (tx, { userId, rosterId, layoutId }) =>
-    (await tx.db.deploymentPlans.userId.filter(userId))
-      .filter((plan) => plan.rosterId === rosterId && plan.layoutId === layoutId)
+  async (tx, { userId, rosterId, layoutId }) => {
+    const plans = (await tx.db.deploymentPlans.userId.filter(userId)).filter(
+      (plan) => plan.rosterId === rosterId && plan.layoutId === layoutId,
+    )
+    if (!plans.length) return []
+    const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId))
+    return plans
       .toSorted((left, right) => Number(right.savedAt - left.savedAt) || left.id.localeCompare(right.id))
-      .map(({ id, name, side, rosterVersion, savedAt }) => ({ id, name, side, rosterVersion, savedAt })),
+      .map((plan) => ({ id: plan.id, name: plan.name, side: plan.side, savedAt: plan.savedAt, unitsChanged: unitsChanged(plan) }))
+  },
 )
 
 /** One of the player's plans with its placements, as stored; null for a plan that isn't theirs. */
 export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
   const plan = await tx.db.deploymentPlans.id.find(id)
   if (plan?.userId !== userId) return null
-  const { rosterId, layoutId, name, side, rosterVersion, savedAt, placements } = plan
-  return { id, rosterId, layoutId, name, side, rosterVersion, savedAt, placements: JSON.parse(placements) as unknown }
+  const { rosterId, layoutId, name, side, savedAt, placements } = plan
+  const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId))(plan)
+  return { id, rosterId, layoutId, name, side, savedAt, unitsChanged, placements: JSON.parse(placements) as unknown }
 })
 
 /**
- * Writes a new plan, or the player's own again on its roster and layout. `full`, `changed`, for a roster no longer at
- * the plan's version, and `refused`, for another player's plan, one moved to another roster or layout, or a roster
- * that's gone, change nothing.
+ * Writes a new plan, or the player's own again on its roster and layout, on the roster's units as they are now. `full`
+ * and `refused`, for another player's plan, one moved to another roster or layout, or a roster that's gone, change
+ * nothing.
  */
 export const saveDeploymentPlan = procedure({ userId: t.string(), payload: t.string() }, async (ctx, input) => {
   if (!validId(input.userId)) throw new SenderError('Invalid deployment plan')
   const plan = decodePayload(deploymentPlanSaveSchema, input.payload, 'Invalid deployment plan')
   // The service checked access before this transaction; the account's and the roster's deletion each run in their own,
-  // so a save racing either conflicts and reads it here on retry, and leaves no plan behind.
+  // so a save racing either conflicts and reads it here on retry, and leaves no plan behind. The units are read here too,
+  // so they're the roster's units this plan is written against.
   const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, input.userId)).limit(1)
   if (deleted) throw new SenderError('Invalid user ID')
   const roster = await ctx.db.rosters.id.find(plan.rosterId)
   if (!roster) return 'refused'
-  if (roster.updatedAt !== BigInt(plan.rosterVersion)) return 'changed'
   const current = await ctx.db.deploymentPlans.id.find(plan.id)
   if (current && (current.userId !== input.userId || current.rosterId !== plan.rosterId || current.layoutId !== plan.layoutId))
     return 'refused'
@@ -170,7 +190,7 @@ export const saveDeploymentPlan = procedure({ userId: t.string(), payload: t.str
     id: plan.id,
     userId: input.userId,
     rosterId: plan.rosterId,
-    rosterVersion: BigInt(plan.rosterVersion),
+    rosterUnits: rosterUnits(roster.picks),
     layoutId: plan.layoutId,
     side: plan.side,
     name: plan.name,

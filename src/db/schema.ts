@@ -878,7 +878,8 @@ export const savedLists = pgTable(
 
 /**
  * A player's deployment plans, each for one roster on one mission layout: where its models stand (`placements`, the
- * `deploymentPlacements` JSON) in one side's zone. `rosterVersion` is the roster's `updatedAt` the plan was made on.
+ * `deploymentPlacements` JSON) in one side's zone. `rosterUnits` fingerprints the roster's picks when it was saved, so a
+ * plan reads as stale once its units change, and never for a lock, rename or visibility change.
  * Owner-only; a plan goes with its roster or its owner's account.
  */
 export const deploymentPlans = pgTable(
@@ -887,7 +888,7 @@ export const deploymentPlans = pgTable(
     id: text('id').primaryKey(),
     userId: text('user_id').notNull(),
     rosterId: text('roster_id').notNull(),
-    rosterVersion: bigint('roster_version', { mode: 'bigint' }).notNull(),
+    rosterUnits: text('roster_units').notNull(),
     layoutId: text('layout_id').notNull(),
     side: text('side').notNull(),
     name: text('name').notNull(),

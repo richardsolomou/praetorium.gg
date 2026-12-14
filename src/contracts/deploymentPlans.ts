@@ -50,14 +50,13 @@ export const deploymentPlanNameSchema = z.string().trim().pipe(text(DEPLOYMENT_P
 const key = text(128)
 
 /**
- * A plan as the player saves it. `id` is made on the device, so a retried save writes the same plan; `rosterVersion` is
- * the roster's `updatedAt` its placements were made on, and a save from any other version is refused. `side` is the
+ * A plan as the player saves it. `id` is made on the device, so a retried save writes the same plan. The server stores
+ * a fingerprint of the roster's units with it, so a plan reopened after a unit changes reads as stale. `side` is the
  * deployment zone's player, which lives only here.
  */
 export const deploymentPlanSaveSchema = z.object({
   id: z.uuid(),
   rosterId: key,
-  rosterVersion: z.number().int().nonnegative(),
   layoutId: key,
   side: text(32),
   name: deploymentPlanNameSchema,
@@ -68,7 +67,7 @@ export type DeploymentPlanSave = z.infer<typeof deploymentPlanSaveSchema>
 export const deploymentPlansQuerySchema = z.object({ rosterId: key, layoutId: key })
 export const deploymentPlanIdSchema = z.object({ id: z.uuid() })
 
-/** A saved plan in a roster and layout's list, newest save first. */
-export type DeploymentPlanSummary = { id: string; name: string; side: string; rosterVersion: number; savedAt: number }
+/** A saved plan in a roster and layout's list, newest save first; `unitsChanged` once the roster's units differ. */
+export type DeploymentPlanSummary = { id: string; name: string; side: string; savedAt: number; unitsChanged: boolean }
 /** A saved plan opened to place its models again. */
 export type DeploymentPlan = DeploymentPlanSummary & { rosterId: string; layoutId: string; placements: DeploymentPlacements }

@@ -25,7 +25,6 @@ type SavedPrep = {
 }
 const PROFILE_ROSTER_LIMIT = 50
 const PLAN_UNAVAILABLE = 'That plan is no longer available.'
-const PLAN_ROSTER_CHANGED = 'This roster has changed since its units were placed. Start a new plan.'
 
 type SummaryRow = Awaited<ReturnType<RepositoryPort['rosterSummariesByUser']>>[number]
 type FullRow = Awaited<ReturnType<RepositoryPort['rostersByUser']>>[number]
@@ -245,19 +244,13 @@ export class RosterService {
     return plan
   }
 
-  /**
-   * Saves a deployment plan of a roster the reader can open, placed on the roster as it is now: a plan made on an
-   * earlier version, or placing a unit the roster doesn't hold, is refused.
-   */
+  /** Saves a deployment plan of a roster the reader can open; a plan placing a unit the roster doesn't hold is refused. */
   async saveDeploymentPlan(userId: string, plan: DeploymentPlanSave) {
     const access = await this.rosterAccess(plan.rosterId, userId)
     if (!access) throw new Response('That roster is not available.', { status: 404 })
-    if (access.roster.updatedAt !== plan.rosterVersion) throw new Response(PLAN_ROSTER_CHANGED, { status: 409 })
     if (plan.placements.units.some((unit) => unit.pick >= access.roster.picks.length))
       throw new Response('A placed unit is not in this roster.', { status: 400 })
-    // The store checks the roster's version again in the transaction that writes, for an edit landing after this read.
     const outcome = await this.repository.saveDeploymentPlan(userId, plan)
-    if (outcome === 'changed') throw new Response(PLAN_ROSTER_CHANGED, { status: 409 })
     if (outcome === 'full')
       throw new Response(`You can keep up to ${DEPLOYMENT_PLANS_MAX} deployment plans. Delete one first.`, { status: 409 })
     if (outcome === 'refused') throw new Response(PLAN_UNAVAILABLE, { status: 404 })

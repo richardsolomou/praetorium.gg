@@ -2,7 +2,7 @@ CREATE TABLE "deployment_plans" (
 	"id" text PRIMARY KEY NOT NULL,
 	"user_id" text NOT NULL,
 	"roster_id" text NOT NULL,
-	"roster_version" bigint NOT NULL,
+	"roster_units" text NOT NULL,
 	"layout_id" text NOT NULL,
 	"side" text NOT NULL,
 	"name" text NOT NULL,

@@ -5,16 +5,13 @@ import type { PlannerUnit } from './useRosterBases'
 export type PlanFit = 'fits' | 'stale' | 'unknown'
 
 /**
- * A plan fits only the roster version it was made on, and only while each unit it placed still expands to the same
- * bases in the same order. Keeping a list's translations can change a pick's bases at the same version, so the version
- * alone can't tell. A stale plan is never remapped: the player makes a new one.
+ * A plan fits only while its roster's units are those it was saved on (the server's `unitsChanged`), and each unit it
+ * placed still expands to the same bases in the same order. A catalogue update can change a pick's bases while the
+ * stored units stay the same, so the server's check alone can't tell. A stale plan is never remapped: the player makes
+ * a new one.
  */
-export function planFit(
-  plan: Pick<DeploymentPlan, 'rosterVersion' | 'placements'>,
-  rosterVersion: number,
-  units: readonly PlannerUnit[],
-): PlanFit {
-  if (plan.rosterVersion !== rosterVersion) return 'stale'
+export function planFit(plan: Pick<DeploymentPlan, 'unitsChanged' | 'placements'>, units: readonly PlannerUnit[]): PlanFit {
+  if (plan.unitsChanged) return 'stale'
   let unknown = false
   for (const placed of plan.placements.units) {
     const unit = units.find((each) => each.pick === placed.pick)

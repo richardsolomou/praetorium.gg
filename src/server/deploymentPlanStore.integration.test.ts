@@ -11,17 +11,17 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
   })
   afterAll(() => fresh?.close())
 
-  const roster = async (store: ProductOperator, userId: string) => {
-    const id = randomUUID()
-    await store.saveRoster({
+  const TWO_UNITS = '[{"entryId":"a"},{"entryId":"b"}]'
+  const saveRoster = (store: ProductOperator, userId: string, id: string, edit: { name?: string; picks?: string } = {}) =>
+    store.saveRoster({
       id,
       userId,
-      name: 'Planned',
+      name: edit.name ?? 'Planned',
       catalogueId: 'catalogue-proof',
       detachmentId: null,
       disposition: null,
       limit: 1_000,
-      picks: '[{"entryId":"a"},{"entryId":"b"}]',
+      picks: edit.picks ?? TWO_UNITS,
       prep: null,
       tags: '[]',
       waivedRules: '[]',
@@ -31,12 +31,14 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
       source: 'editable',
       now: Date.now(),
     })
-    return { id, version: (await store.roster(id))!.updatedAt }
+  const roster = async (store: ProductOperator, userId: string) => {
+    const id = randomUUID()
+    await saveRoster(store, userId, id)
+    return id
   }
-  const plan = ({ id: rosterId, version }: { id: string; version: number }) => ({
+  const plan = (rosterId: string) => ({
     id: randomUUID(),
     rosterId,
-    rosterVersion: version,
     layoutId: 'layout-a',
     side: 'attacker',
     name: 'Hold the left',
@@ -87,35 +89,53 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
   it('deletes every player’s plans of a roster with the roster', async () => {
     const store = new ProductOperator(fresh.database)
     const [owner, reader] = [randomUUID(), randomUUID()]
-    const planned = await roster(store, owner)
-    const [own, read] = [plan(planned), plan(planned)]
+    const rosterId = await roster(store, owner)
+    const [own, read] = [plan(rosterId), plan(rosterId)]
     await store.saveDeploymentPlan(owner, own)
     await store.saveDeploymentPlan(reader, read)
-    await store.deleteRoster(planned.id, owner)
+    await store.deleteRoster(rosterId, owner)
     expect(await store.deploymentPlan(own.id, owner)).toBeNull()
     expect(await store.deploymentPlan(read.id, reader)).toBeNull()
   })
 
-  // The service checks access and version before the store's transaction: a deletion or an edit landing in between
-  // must still leave no plan.
-  it('stores no plan for a roster deleted or edited after the save was checked', async () => {
+  it('marks a plan stale once its roster’s units change, and never for a lock or rename', async () => {
     const store = new ProductOperator(fresh.database)
     const [owner, reader] = [randomUUID(), randomUUID()]
-    const edited = await roster(store, owner)
-    await store.setRosterLocked(edited.id, owner, true, Date.now())
-    expect(await store.saveDeploymentPlan(reader, plan(edited))).toBe('changed')
-    const deleted = await roster(store, owner)
-    await store.deleteRoster(deleted.id, owner)
-    expect(await store.saveDeploymentPlan(reader, plan(deleted))).toBe('refused')
-    expect(await store.deploymentPlansByRoster(reader, deleted.id, 'layout-a')).toEqual([])
+    const rosterId = await roster(store, owner)
+    const saved = plan(rosterId)
+    await store.saveDeploymentPlan(reader, saved)
+    const changed = async () => [
+      (await store.deploymentPlan(saved.id, reader))?.unitsChanged,
+      (await store.deploymentPlansByRoster(reader, rosterId, 'layout-a'))[0]?.unitsChanged,
+    ]
+    await store.setRosterLocked(rosterId, owner, true, Date.now())
+    await store.setRosterLocked(rosterId, owner, false, Date.now())
+    await saveRoster(store, owner, rosterId, { name: 'Renamed' })
+    expect(await changed()).toEqual([false, false])
+
+    await saveRoster(store, owner, rosterId, { picks: '[{"entryId":"b"},{"entryId":"a"}]' })
+    expect(await changed()).toEqual([true, true])
+    // Saved again, the plan is placed on the roster's units as they are now.
+    await store.saveDeploymentPlan(reader, saved)
+    expect(await changed()).toEqual([false, false])
+  })
+
+  // The service checks access before the store's transaction: a deletion landing in between must still leave no plan.
+  it('stores no plan for a roster deleted after the save was checked', async () => {
+    const store = new ProductOperator(fresh.database)
+    const [owner, reader] = [randomUUID(), randomUUID()]
+    const rosterId = await roster(store, owner)
+    await store.deleteRoster(rosterId, owner)
+    expect(await store.saveDeploymentPlan(reader, plan(rosterId))).toBe('refused')
+    expect(await store.deploymentPlansByRoster(reader, rosterId, 'layout-a')).toEqual([])
   })
 
   it('stores no plan for an account whose deletion has begun', async () => {
     const store = new ProductOperator(fresh.database)
     const [owner, leaving] = [randomUUID(), randomUUID()]
-    const planned = await roster(store, owner)
+    const rosterId = await roster(store, owner)
     await store.deleteUserData(leaving)
-    await expect(store.saveDeploymentPlan(leaving, plan(planned))).rejects.toThrow(/Invalid user ID$/)
-    expect(await store.deploymentPlansByRoster(leaving, planned.id, 'layout-a')).toEqual([])
+    await expect(store.saveDeploymentPlan(leaving, plan(rosterId))).rejects.toThrow(/Invalid user ID$/)
+    expect(await store.deploymentPlansByRoster(leaving, rosterId, 'layout-a')).toEqual([])
   })
 })

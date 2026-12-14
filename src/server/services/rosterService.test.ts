@@ -376,7 +376,6 @@ describe('deployment plans', () => {
   const plan = {
     id: '00000000-0000-4000-8000-000000000002',
     rosterId: 'roster-1',
-    rosterVersion: 2,
     layoutId: 'layout-1',
     side: 'attacker',
     name: 'Refused flank',
@@ -409,12 +408,6 @@ describe('deployment plans', () => {
   it('refuses a plan of a roster the player can’t open, and stores nothing', async () => {
     const { service, saveDeploymentPlan } = store('private')
     expect(await status(service.saveDeploymentPlan('user-2', plan))).toBe(404)
-    expect(saveDeploymentPlan).not.toHaveBeenCalled()
-  })
-
-  it('refuses a plan placed on an earlier version of the roster', async () => {
-    const { service, saveDeploymentPlan } = store('private')
-    expect(await status(service.saveDeploymentPlan('user-1', { ...plan, rosterVersion: 1 }))).toBe(409)
     expect(saveDeploymentPlan).not.toHaveBeenCalled()
   })
 
