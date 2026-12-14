@@ -4,7 +4,8 @@ import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { attachmentOfUntreedPick, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
-import { datasheetViewsIn, datasheetIn, shownPickSheet, withDetachmentGrants } from './catalogue'
+import { datasheetViewsIn, datasheetIn, shownPickSheet, vsDataAbilityIdOf, withDetachmentGrants } from './catalogue'
+import { reminderKey } from '../core/reminders'
 import { detachmentUpgradeRecords } from './abilitySummaryRecords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
@@ -22,13 +23,20 @@ type ListData = {
 
 type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }
 
-export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData & { pickIndex: number | null }, rules: LoadedRules | null) {
+/**
+ * `ownRoster` is the list's picks each built in its own book (`picksInOwnBook`), which a reader of every pick builds once
+ * for the list rather than once per pick: it depends on the list alone.
+ */
+export function rosterLoadoutDatasheets(
+  loaded: LoadedCatalogue,
+  data: ListData & { pickIndex: number | null },
+  rules: LoadedRules | null,
+  ownRoster?: ReturnType<typeof rosterDatasheetSelections>,
+) {
   const { pickIndex } = data
-  // A VS pick reads from its VS build alone, as pricing reads it, with each unit it stands with built by its own book's
-  // entry, whether or not a catalogue tree stands for it; so does a frozen entry the catalogue no longer defines. Any
-  // other pick reads from its tree.
-  const untreed = !loaded.index.definitions.has(data.entryId) || isVsPick(data, pickIndex)
-  const roster = pickIndex === null ? undefined : rosterDatasheetSelections(loaded, data, { picksInOwnBook: untreed })
+  const untreed = readsOwnVsSheet(loaded, data)
+  const roster =
+    pickIndex === null ? undefined : untreed && ownRoster ? ownRoster : rosterDatasheetSelections(loaded, data, { picksInOwnBook: untreed })
   const built = roster && pickIndex !== null ? roster.vsUnits[pickIndex] : undefined
   const own = built && roster && pickIndex !== null && untreed ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built) : null
   const context = own ? undefined : rosterDatasheetContext(loaded, data, roster)
@@ -138,6 +146,49 @@ export function rosterDatasheet(
 }
 
 /**
+ * Whether a pick reads its sheet from its VS build alone (`vsOwnViews`), as pricing reads it, with each unit it stands
+ * with built by its own book's entry: a VS pick, whether or not a catalogue tree stands for it, and a frozen entry the
+ * catalogue no longer defines. Any other pick reads from its tree. Its alerts are keyed by that sheet
+ * (`datasheetReminderAbilities`), as its loadout shows them.
+ */
+export const readsOwnVsSheet = (
+  loaded: LoadedCatalogue,
+  data: { entryId: string; picks?: readonly RosterPick[]; pickIndex?: number | null },
+) => !loaded.index.definitions.has(data.entryId) || isVsPick(data, data.pickIndex)
+
+/**
+ * A VS pick's sheet with the alert keys its entry's catalogue profiles had (`mergedKeys`), each on the ability that stands
+ * for the VS Data record its profile does: a player's alert saved while the pick read its catalogue tree is keyed by that
+ * profile's ID, which a VS Data ability's key never matches. The alert keeps its key, so nothing saved is rewritten; the
+ * ability shows it as its own, and its unit fields it. An entry with no catalogue tree has no such keys.
+ */
+function withCatalogueAlertKeys(loaded: LoadedCatalogue, catalogueId: string, entryId: string, sheet: Datasheet): Datasheet {
+  const printed = loaded.index.definitions.has(entryId) ? datasheetIn(loaded, catalogueId, entryId) : null
+  if (!printed) return sheet
+  const byRecord = new Map<string, Set<string>>()
+  for (const ability of printed.abilities) {
+    // Core and army rules are keyed by name, alike on both sheets.
+    if (ability.kind === 'core' || ability.kind === 'faction') continue
+    for (const id of [ability.id, ...(ability.mergedIds ?? [])]) {
+      const record = vsDataAbilityIdOf(loaded, catalogueId, entryId, id)
+      // A wargear profile that is a Detachment's Upgrade was shown, and keyed, as the Upgrade.
+      const kinds = ability.kind === 'wargear' ? (['wargear', 'upgrade'] as const) : [ability.kind]
+      if (record)
+        for (const kind of kinds) byRecord.set(record, (byRecord.get(record) ?? new Set()).add(reminderKey({ ...ability, id, kind })))
+    }
+  }
+  let changed = false
+  const abilities = sheet.abilities.map((ability) => {
+    const own = reminderKey(ability)
+    const keys = [...(ability.vsDataId ? (byRecord.get(ability.vsDataId) ?? []) : [])].filter((key) => key !== own)
+    if (!keys.length) return ability
+    changed = true
+    return { ...ability, mergedKeys: [...new Set([...(ability.mergedKeys ?? []), ...keys])] }
+  })
+  return changed ? { ...sheet, abilities } : sheet
+}
+
+/**
  * The views of a VS pick with no catalogue tree (`vsOnlyLoadout`) in its list: with the abilities its list's Detachment
  * rules give it by the models and keywords VS Data fields it with and the units it stands with, as the simulator reads
  * it (`withDetachmentGrants`), and the keywords they give it (`fieldedSheets`). The list buys its Detachments from its
@@ -165,7 +216,8 @@ function vsOwnViews(
     vsDefinitions: vsDefinitionsOf(vsReleaseOf(loaded, vs)) ?? undefined,
     ...(data.listCatalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
   }
-  const granted = (sheet: Datasheet) => withDetachmentGrants(loaded, data.catalogueId, context, sheet)
+  const granted = (sheet: Datasheet) =>
+    withCatalogueAlertKeys(loaded, data.catalogueId, data.entryId, withDetachmentGrants(loaded, data.catalogueId, context, sheet))
   return {
     carriers: read.carriers,
     ...fieldedSheets(loaded, data, roster, { selected: granted(read.selected), available: granted(read.available) }),
