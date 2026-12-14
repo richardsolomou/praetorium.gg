@@ -22,7 +22,6 @@ const NAMED = new Map([REFEREE, ANNA, BEN, CARA, DAN, 'member', 'stranger'].map(
  * with the sequence its operation already holds and appends nothing.
  */
 export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, CARA, DAN, 'member'] } = {}) {
-  // Who organizes the group as each request reads it, so a test can demote someone after the battle starts.
   const organizers = new Set(admins)
   const battles = new Map<string, { battle: { id: string; token: string; createdAt: number }; players: object[]; log: LoggedCommand[] }>()
   // The payload fingerprint each offline operation was appended with, which `submit_battle` keeps in the stored body.
@@ -116,14 +115,12 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
       }
     },
   } as unknown as RepositoryPort
-  const notices: unknown[] = []
   const service = new PraetoriumService(
     repository,
     () => 0,
     () => 0,
-    { notify: (sent: unknown[]) => void notices.push(...sent) } as never,
   )
-  return { service, battles, notices, organizers }
+  return { service, battles }
 }
 
 /** A battle the referee set up between Anna and Ben. */
