@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.327.7 (2026-12-14)
+
+### Patch Changes
+
+- efa1d94: [simulator] The simulator you open from a roster or a battle now has one unit picker per side too, which can switch that side to its whole roster or to another list.
+
 ## 0.327.6 (2026-12-14)
 
 ### Patch Changes
