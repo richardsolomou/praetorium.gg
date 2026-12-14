@@ -15,7 +15,7 @@ it('attributes logs, metrics and spans to the public deployment host', () => {
   )
 })
 
-it('cuts bound values from an exception neither reporter cleaned, keeping what names the failure', () => {
+it('cuts bound values and the stack parsed from them from an exception neither reporter cleaned', () => {
   // Mock calls are cleared between tests, so the client is created again to read the options it was given.
   ;(globalThis as unknown as Record<symbol, Map<string, unknown> | undefined>)[Symbol.for('praetorium.singletons')]?.delete(
     SERVER_TELEMETRY,
@@ -38,7 +38,8 @@ it('cuts bound values from an exception neither reporter cleaned, keeping what n
         stacktrace,
       },
       { type: 'PostgresError', value: 'invalid input syntax for type uuid: "private"value (SQLSTATE 22P02)"', stacktrace },
-      { type: 'PostgresError', value: 'duplicate key value violates unique constraint "user_email_unique"', stacktrace },
+      { type: 'PostgresError', value: 'value "2147483648" is out of range for type integer', stacktrace },
+      { type: 'TypeError', value: 'roster is undefined', stacktrace },
     ),
   )
 
@@ -46,7 +47,8 @@ it('cuts bound values from an exception neither reporter cleaned, keeping what n
     exception(
       { type: 'Error', value: 'Failed query: insert into "user" ("email") values ($1)' },
       { type: 'PostgresError', value: 'invalid input syntax for type uuid: "…"' },
-      { type: 'PostgresError', value: 'duplicate key value violates unique constraint "user_email_unique"', stacktrace },
+      { type: 'PostgresError', value: 'value "…" is out of range for type integer' },
+      { type: 'TypeError', value: 'roster is undefined', stacktrace },
     ).properties.$exception_list,
   )
 })

@@ -30,7 +30,8 @@ export function withoutBoundValues(error: unknown, cleaned = new Map<unknown, un
 
 /**
  * One message of an exception as PostHog received it, for an error that skipped `withoutBoundValues`: Drizzle's params
- * are cut, and a Postgres message, whose SQLSTATE PostHog does not carry, has its rejected value masked.
+ * are cut, and a Postgres message, whose SQLSTATE PostHog does not carry, has every quoted part masked, a constraint's
+ * name included.
  */
 export function withoutValuesInMessage(type: unknown, message: string) {
   const cut = message.replace(/\nparams: [\s\S]*$/, '')
@@ -65,10 +66,10 @@ function withCleanParts(error: Error, cleaned: Map<unknown, unknown>) {
 const dataException = (code: string | undefined) => code?.startsWith('22') ?? false
 
 /**
- * Postgres quotes a rejected value after a colon without escaping its quotes, so everything from there to the last quote
- * is masked; identifiers it quotes, such as a constraint's name, follow a word instead.
+ * Postgres quotes a rejected value without escaping its quotes, and where it sits differs between messages (`for type
+ * uuid: "…"`, `value "…" is out of range`), so everything from the first quote to the last is masked.
  */
-const withoutQuotedValue = (message: string) => message.replace(/: "[\s\S]*"/, ': "…"')
+const withoutQuotedValue = (message: string) => message.replace(/"[\s\S]*"/, '"…"')
 
 /**
  * A plain error named like `error` with `message`, whose stack keeps only the original's frames. The original message
