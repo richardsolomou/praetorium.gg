@@ -1,5 +1,24 @@
 # praetorium
 
+## 0.327.2 (2026-12-14)
+
+### Patch Changes
+
+- 8fdbc88: [simulator] Plague Drones' Death's Heads now fight in the combat simulator instead of being left out.
+- 8fdbc88: [simulator] Units led by Kayvaan Shrike or Junith Eruita now fight with the Stealth their leader gives them.
+
+## 0.327.1 (2026-12-14)
+
+### Patch Changes
+
+- 9de164c: [simulator] Each side now has one unit picker, which can also switch that side to a whole roster or the benchmark targets.
+
+## 0.327.0 (2026-12-14)
+
+### Minor Changes
+
+- 989a40b: [app] Your collection now shows each army in one place: the models you want sit on each datasheet under owned, built and painted, and suggestions from your battles and other players fold into one line under the army.
+
 ## 0.326.13 (2026-12-14)
 
 ### Patch Changes

@@ -1,8 +1,10 @@
 To run every unit in one list against every unit in another:
 
 1. Open the [simulator](/simulator).
-2. Under **Attacking with**, choose a roster, then **The whole roster**.
-3. Do the same under **Defending with**.
+2. On the **Attacker** side, open the unit picker, choose **From a roster**, then the roster and **The whole roster**. The page switches to the roster table, with benchmark targets defending.
+3. Under **Defending with**, choose a roster, then **The whole roster**.
+
+To test a list against the benchmark targets straight away, choose **Benchmark targets** in either side's unit picker instead.
 
 The table fills in as soon as both sides are chosen. **Cancel** stops it and keeps the finished pairings.
 

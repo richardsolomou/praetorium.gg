@@ -32,7 +32,12 @@ for (const choice of ['other side', 'same side', 'example'] as const)
       if (choice === 'same side') {
         await page.getByRole('button', { name: 'Rosters', exact: true }).click()
         await page.getByRole('option', { name: /Second selection/ }).click()
-        await page.getByRole('listbox').getByRole('option').first().click()
+        await page
+          .getByRole('listbox')
+          .getByRole('option')
+          .filter({ hasNotText: /^The whole roster$/ })
+          .first()
+          .click()
         await expect(firstRoster).toContainText('Second selection')
       } else {
         await page.keyboard.press('Escape')

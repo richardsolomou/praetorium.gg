@@ -638,7 +638,8 @@ test('imports a reviewed collection file without overwriting saved counts unless
   await expect(owned(page, 'Overlord')).toHaveValue('1')
   await expect(owned(page, 'Necron Warriors')).toHaveValue('20')
   await expect(progress(page, 'Necron Warriors', 'painted')).toHaveValue('5')
-  await expect(page.locator('[data-wish="Skorpekh Destroyers"]')).toBeVisible()
+  await expect(owned(page, 'Skorpekh Destroyers')).toHaveValue('0')
+  await expect(page.getByRole('spinbutton', { name: 'Skorpekh Destroyers models wanted', exact: true })).toHaveValue('3')
 
   await page.locator('input[type=file]').setInputFiles(csv(file))
   await review.getByLabel(/Replace my saved counts/).check()
@@ -692,21 +693,24 @@ test('wishlist models move onto the shelf', async ({ page }) => {
   await pickDatasheet(page, 'wishlist', 'Immortals', 'Necrons')
   await setCount(page.getByRole('spinbutton', { name: 'Immortals models wanted', exact: true }), '10')
   await pickDatasheet(page, 'wishlist', 'Canoptek Reanimator', 'Necrons')
-  await expect(page.locator('[data-wish="Canoptek Reanimator"]')).toBeVisible()
+  // A datasheet only wanted takes a shelf card at none owned.
+  await expect(owned(page, 'Canoptek Reanimator')).toHaveValue('0')
   await page.getByRole('button', { name: 'Move Immortals to your collection', exact: true }).click()
   const dialog = page.getByRole('alertdialog')
   await setCount(dialog.getByRole('spinbutton', { name: 'Immortals models to move', exact: true }), '5')
   await dialog.getByRole('button', { name: 'Move 5 models', exact: true }).click()
   await expect(dialog).toBeHidden()
   await page.getByRole('button', { name: 'Move Canoptek Reanimator to your collection', exact: true }).click()
-  await expect(page.locator('[data-wish="Canoptek Reanimator"]')).toHaveCount(0)
+  await expect(owned(page, 'Canoptek Reanimator')).toHaveValue('1')
+  await expect(page.getByRole('spinbutton', { name: 'Canoptek Reanimator models wanted', exact: true })).toHaveValue('0')
   await expectWorkSynced(page)
   await screenshot(page, 'wishlist-move.png', { fullPage: true })
   await page.reload()
   await expect(owned(page, 'Immortals')).toHaveValue('7')
   await expect(owned(page, 'Canoptek Reanimator')).toHaveValue('1')
   await expect(page.getByRole('spinbutton', { name: 'Immortals models wanted', exact: true })).toHaveValue('5')
-  await expect(page.locator('[data-wish="Canoptek Reanimator"]')).toHaveCount(0)
+  await expect(page.getByRole('spinbutton', { name: 'Canoptek Reanimator models wanted', exact: true })).toHaveValue('0')
+  await expect(page.locator('[data-unit]')).toHaveCount(2)
 })
 
 test('models that can also be another datasheet fill it in a roster and show as owned in the picker', async ({ page }) => {
@@ -795,26 +799,38 @@ test('photos of another build stay with the models they show and appear on that 
   await expect(unlinked.getByLabel('Choose photos of your Immortals')).toHaveCount(0)
 })
 
-test('the wishlist suggests unowned datasheets other players field that none of the player’s rosters use', async ({ page, browser }) => {
+test('an army suggests unowned datasheets other players field that none of the player’s rosters use', async ({ page, browser }) => {
   const publisher = await browser.newPage()
   await savedArmy(publisher, 'Wishlist publisher', { name: 'Published', visibility: 'public' })
   await publisher.close()
   const source = (await (await productOperator()).roster('preview-necrons-cursed-skyshroud'))!
-  const picks = (JSON.parse(source.picks) as { entryId: string }[]).filter((pick) => pick.entryId !== '821d-665-499f-e895')
+  const picks = (JSON.parse(source.picks) as { entryId: string }[]).filter(
+    (pick) => !['821d-665-499f-e895', 'd8f0-1727-fcdd-7ee9'].includes(pick.entryId),
+  )
   await savedArmy(page, 'Wishlist suggestions', { name: 'Without Immortals', picks: JSON.stringify(picks) })
   await page.goto('/collection')
-  const suggestion = page.locator('[data-wish-suggestion="Immortals"]')
-  await expect(suggestion).toContainText(/In \d+ of \d+ recent public Necrons rosters?/)
-  await expect(page.locator('[data-wish-suggestion="Necron Warriors"]')).toHaveCount(0)
+  const suggestion = page.locator('[data-suggestion="Immortals"]')
+  // With nothing of the army on the shelf or wanted, its suggestions start open.
+  await expect(suggestion).toContainText(/in \d+ of \d+ public rosters?/)
+  await expect(page.locator('[data-suggestion="Necron Warriors"]')).toHaveCount(0)
+  // Lokhust Destroyers stay suggested throughout, so the open fold proves Immortals left it rather than the fold closing.
+  const other = page.locator('[data-suggestion="Lokhust Destroyers"]')
+  const fold = page.locator('[data-army-suggestions] > button')
+  const openFold = async () => {
+    if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
+    await expect(other).toBeVisible()
+  }
   await addDatasheet(page, 'Immortals', 'Necrons')
-  await expect(suggestion).toBeHidden()
+  await openFold()
+  await expect(suggestion).toHaveCount(0)
   await expectWorkSynced(page)
   await page.reload()
   await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
-  await expect(suggestion).toBeHidden()
+  await openFold()
+  await expect(suggestion).toHaveCount(0)
   await screenshot(page, 'owned-wishlist-desktop.png', { fullPage: true })
   await page.setViewportSize(PHONE)
-  await expect(suggestion).toBeHidden()
+  await expect(suggestion).toHaveCount(0)
   await expectNoHorizontalOverflow(page.locator('main'))
   await screenshot(page, 'owned-wishlist-phone.png', { fullPage: true })
   await removeFromCollection(page, 'Immortals')
@@ -822,13 +838,14 @@ test('the wishlist suggests unowned datasheets other players field that none of 
   await expect(suggestion).toBeVisible()
   await suggestion.getByRole('button', { name: 'Add Immortals to your wishlist', exact: true }).click()
   await expect(page.getByRole('spinbutton', { name: 'Immortals models wanted', exact: true })).toHaveValue('1')
-  await expect(suggestion).toBeHidden()
+  await openFold()
+  await expect(suggestion).toHaveCount(0)
   await addDatasheet(page, 'Immortals', 'Necrons')
   await expect(page.getByRole('spinbutton', { name: 'Immortals models wanted', exact: true })).toHaveValue('1')
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expectNoHorizontalOverflow(page.locator('main'))
-    await page.locator('[aria-labelledby="wishlist-heading"]').scrollIntoViewIfNeeded()
+    await page.getByRole('region', { name: 'Necrons', exact: true }).scrollIntoViewIfNeeded()
     await screenshot(page, `wishlist-${width}.png`, { fullPage: true })
   }
   await page.addStyleTag({ content: 'html { font-size: 200% }' })
@@ -837,11 +854,11 @@ test('the wishlist suggests unowned datasheets other players field that none of 
   await expect(page.getByRole('spinbutton', { name: 'Immortals models wanted', exact: true })).toHaveValue('2')
 })
 
-test('an army whose every roster is archived keeps its collection but leaves the wishlist suggestions', async ({ page }) => {
+test('an army whose every roster is archived keeps its collection but leaves the suggestions', async ({ page }) => {
   const { id, userId, operator } = await savedArmy(page, 'Archived wishlist', { name: 'Retired Necrons' })
   await operator.setRosterArchived(id, userId, true, Date.now())
   await operator.addToCollection({ userId, entryId: '821d-665-499f-e895', now: Date.now() })
   await page.goto('/collection', { waitUntil: 'networkidle' })
   await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
-  await expect(page.locator('[data-wish-suggestion]')).toHaveCount(0)
+  await expect(page.locator('[data-army-suggestions]')).toHaveCount(0)
 })
