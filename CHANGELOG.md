@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.327.3 (2026-12-14)
+
+### Patch Changes
+
+- 50a9024: [rosters] A keyword a unit's wargear grants now shows as a blue granted chip, and its tooltip explains the rule that grants it.
+
 ## 0.327.2 (2026-12-14)
 
 ### Patch Changes
