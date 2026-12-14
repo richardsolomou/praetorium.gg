@@ -127,7 +127,7 @@ export function registerReferenceTools(server: AgentTools) {
       if (!result) return notFound(id)
       if (sections || layout !== undefined) {
         const filtered = filterReferenceRecord(result, { sections, layout })
-        if ('error' in filtered) return toolError('validation', filtered.error)
+        if (filtered.error !== undefined) return toolError('validation', filtered.error)
         return structured(filtered.record, { filtered: true, large: false })
       }
       const note = largeRecordNote(result, JSON.stringify(result).length)
