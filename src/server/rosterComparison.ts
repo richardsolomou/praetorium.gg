@@ -74,7 +74,7 @@ const inputSchema = z.object({
   attackerRules: combatRuleChoicesSchema
     .optional()
     .describe(
-      "Rules and stratagems to switch on for every attacking unit that has them, by rule id from simulate_combat's rules for those units: 0 turns a rule off and n selects its nth option, as there. A unit lists only the options its keywords allow, so where units list different options of one rule, n counts them on the unit that lists the most, and each other unit takes that same option when it lists it; chosenRules names the option taken.",
+      "Rules and stratagems to switch on for every attacking unit that has them, by rule id from simulate_combat's rules for those units: 0 turns a rule off and n selects its nth option, as there. A unit lists only the options its keywords allow, so where units list different options of one rule, n counts them on the unit that lists the most, and each other unit takes that same option when it lists it, or keeps its default; a number two units with as many options read as different options is refused. chosenRules names the option taken.",
     ),
   defender: rosterSourceSchema('The defending roster, in the same shape.'),
   defenderPatch: rosterPatchSchema.optional().describe("Changes to try on the defending roster, in the shape check_roster's patch takes."),
@@ -207,7 +207,10 @@ async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | nul
  * simulator recognises the rule but cannot apply it, and `noEffect` where the unit holds it but the choice changes
  * nothing for this side, such as a defensive Stratagem on an attacking unit, an option for units of other keywords or a
  * rule its profile already counts. A rule no unit holds is `notOffered`. A choice past a rule's last option is refused,
- * since it would otherwise switch nothing on unnoticed.
+ * since it would otherwise switch nothing on unnoticed, and so is a number two units with as many options read as
+ * different options, which no one numbering settles. The choice replaces the default of each holder that lists it, as on a
+ * unit that starts in one state, so such a unit never keeps an option the side did not choose; a holder without that
+ * option keeps the default it fields, such as a Detachment rule that is simply active.
  */
 function withChosenRules(units: readonly TableUnit[], chosen: RuleChoices, role: Role) {
   const choices = units.map((): Record<string, number> => ({}))
@@ -225,6 +228,12 @@ function withChosenRules(units: readonly TableUnit[], chosen: RuleChoices, role:
       refusals.push(
         `${widest.rule.name} (${id}) has ${widest.options.length} options; choose 0 to turn it off or 1 to ${widest.options.length}.`,
       )
+    const rival =
+      picked && holders.find(({ options }) => options.length === widest.options.length && options[choice - 1]!.label !== picked.label)
+    if (rival)
+      refusals.push(
+        `${widest.rule.name} (${id}) lists different options on ${units[widest.index]!.name} and ${units[rival.index]!.name}, so choice ${choice} names a different option on each; compare those units with simulate_combat instead.`,
+      )
     const reached = new Set<number>()
     const notCalculated = new Set<number>()
     const noEffect = new Set<number>()
@@ -233,10 +242,9 @@ function withChosenRules(units: readonly TableUnit[], chosen: RuleChoices, role:
       const acts =
         options.length &&
         (!picked || (at > 0 && options[at - 1]!.effects.some((effect) => effect.activates?.length || combatEffectAppliesTo(effect, role))))
-      if (acts) {
-        choices[index]![id] = at
-        reached.add(index)
-      } else if (!options.length && combatRuleNotCalculated(rule, [role])) notCalculated.add(index)
+      if (options.length && (!picked || at > 0)) choices[index]![id] = at
+      if (acts) reached.add(index)
+      else if (!options.length && combatRuleNotCalculated(rule, [role])) notCalculated.add(index)
       else noEffect.add(index)
     }
     return {
