@@ -44,7 +44,11 @@ export function PlanDeploymentDialog({
   onClose: () => void
 }) {
   const settled = disposition ?? (dispositions?.length === 1 ? dispositions[0] : undefined)
-  const [step, setStep] = useState<Step>(() => plans.last() ?? { you: settled })
+  const [step, setStep] = useState<Step>(() => {
+    const last = plans.last()
+    // The last layout was planned as a disposition; once the roster settles on another, the pairings start from that.
+    return last && (!settled || last.you === settled) ? last : { you: settled }
+  })
   const { data } = useQuery(gameReferencesQuery())
   const terrain = useQuery({
     ...terrainReferencesQuery(terrainMatchupIds(step.you && step.opponent ? [step.you, step.opponent] : [])),
