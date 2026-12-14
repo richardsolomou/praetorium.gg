@@ -22,8 +22,6 @@ const SWEEP_RAYS = 360
 const CORNER_OFFSET = 1e-4
 /** How far either side of a ray a point must be inside a footprint for the ray to count as inside it. */
 const NUDGE = 1e-6
-/** Footprints of one area closer than this, in inches, still count as joined: their points are rounded to 0.001″. */
-const JOIN = 0.01
 const EPSILON = 1e-9
 
 /** One polygon per sight origin; together they are the ground the viewer can see. */
@@ -73,7 +71,7 @@ function firstExit(origin: Point, direction: Point, footprints: Point[][], limit
     if (to - from < EPSILON) continue
     const middle = { x: origin.x + direction.x * ((from + to) / 2), y: origin.y + direction.y * ((from + to) / 2) }
     if (covered(middle, direction, footprints)) exit = to
-    else if (exit !== Infinity && to - from > JOIN) return exit
+    else if (exit !== Infinity) return exit
   }
   return exit
 }
