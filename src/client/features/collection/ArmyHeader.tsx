@@ -16,7 +16,7 @@ export function ArmyHeader({
   name: string
   faction?: FactionPresentation
   datasheets: number
-  totals: Totals | { wanted: number }
+  totals: (Totals & { wanted?: number }) | { wanted: number }
   pending?: boolean
 }) {
   return (
@@ -40,7 +40,13 @@ export function ArmyHeader({
           ))}
         </dl>
       </div>
-      {'owned' in totals ? pending ? <div className="h-px bg-edge" /> : <ShelfLine {...totals} /> : null}
+      {'owned' in totals ? (
+        pending ? (
+          <div className="h-px bg-edge" />
+        ) : (
+          <ShelfLine owned={totals.owned} built={totals.built} painted={totals.painted} />
+        )
+      ) : null}
     </header>
   )
 }
