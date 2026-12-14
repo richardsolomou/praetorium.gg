@@ -50,13 +50,16 @@ export const deploymentPlanNameSchema = z.string().trim().pipe(text(DEPLOYMENT_P
 const key = text(128)
 
 /**
- * A plan as the player saves it. `id` is made on the device, so a retried save writes the same plan. The server stores
- * a fingerprint of the roster's units with it, so a plan reopened after a unit changes reads as stale. `side` is the
- * deployment zone's player, which lives only here.
+ * A plan as the player saves it. `id` is made on the device, so a retried save writes the same plan. `rosterUnits` is
+ * the fingerprint of the roster's units the planner read (`deploymentPlanUnits`) before placing them: a save whose
+ * roster's units changed since is refused, since its picks may now name other units. The server stores the fingerprint
+ * with the plan, so a plan reopened after a unit changes reads as stale. `side` is the deployment zone's player, which
+ * lives only here.
  */
 export const deploymentPlanSaveSchema = z.object({
   id: z.uuid(),
   rosterId: key,
+  rosterUnits: text(64),
   layoutId: key,
   side: text(32),
   name: deploymentPlanNameSchema,

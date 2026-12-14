@@ -1,10 +1,16 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { deleteDeploymentPlan, deploymentPlans, lastPlannedLayout, saveDeploymentPlan } from '../functions'
+import { deleteDeploymentPlan, deploymentPlans, deploymentPlanUnits, lastPlannedLayout, saveDeploymentPlan } from '../functions'
 
 const mocks = vi.hoisted(() => ({
   viewerId: null as string | null,
   wrappers: [] as string[],
-  service: { deploymentPlans: vi.fn(), lastPlannedLayout: vi.fn(), saveDeploymentPlan: vi.fn(), deleteDeploymentPlan: vi.fn() },
+  service: {
+    deploymentPlans: vi.fn(),
+    deploymentPlanUnits: vi.fn(),
+    lastPlannedLayout: vi.fn(),
+    saveDeploymentPlan: vi.fn(),
+    deleteDeploymentPlan: vi.fn(),
+  },
   captureWrite: vi.fn(),
 }))
 vi.mock('@tanstack/react-start', () => {
@@ -58,8 +64,10 @@ beforeEach(() => {
 it('lists no plans for a visitor, without asking for any', async () => {
   expect(await (deploymentPlans as unknown as Call)({ data: { rosterId: 'roster-1', layoutId: 'layout-1' } })).toEqual([])
   expect(await (lastPlannedLayout as unknown as Call)({ data: { rosterId: 'roster-1' } })).toBeNull()
+  expect(await (deploymentPlanUnits as unknown as Call)({ data: { rosterId: 'roster-1' } })).toBeNull()
   expect(mocks.service.deploymentPlans).not.toHaveBeenCalled()
   expect(mocks.service.lastPlannedLayout).not.toHaveBeenCalled()
+  expect(mocks.service.deploymentPlanUnits).not.toHaveBeenCalled()
 })
 
 it('writes plans only through the origin-checked path, as the signed-in player', async () => {

@@ -111,8 +111,22 @@ export function withPreferences<B extends ProductBase>(Base: B) {
       return this.read('deployment_plan_of', [id, userId], deploymentPlanRow.nullable())
     }
 
-    async saveDeploymentPlan(userId: string, plan: DeploymentPlanSave) {
-      return this.read('save_deployment_plan', [userId, JSON.stringify(plan)], z.enum(['saved', 'full', 'refused']))
+    /** The fingerprint of a roster's units as stored now; null once it's gone. */
+    async deploymentPlanUnits(rosterId: string) {
+      return this.read('deployment_plan_units', [rosterId], z.string().nullable())
+    }
+
+    async deploymentPlanRosterCounts(userId: string) {
+      return this.read('deployment_plan_roster_counts', [userId], z.array(z.object({ rosterId: z.string(), plans: z.number() })))
+    }
+
+    /** `hiddenRosterIds` are rosters the player can no longer open, whose plans don't count towards the limit. */
+    async saveDeploymentPlan(userId: string, plan: DeploymentPlanSave, hiddenRosterIds: readonly string[] = []) {
+      return this.read(
+        'save_deployment_plan',
+        [userId, JSON.stringify(plan), JSON.stringify(hiddenRosterIds)],
+        z.enum(['saved', 'full', 'changed', 'refused']),
+      )
     }
 
     /** Whether the player had this plan. */

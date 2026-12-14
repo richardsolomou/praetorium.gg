@@ -24,6 +24,11 @@ export const lastPlannedLayout = createServerFn({ method: 'GET' })
   .validator(deploymentPlanRosterSchema)
   .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => app().service.rosterService.lastPlannedLayout(userId, data.rosterId))))
 
+/** The fingerprint of a roster's units the planner sends back with a save; null for a visitor or a roster they can't open. */
+export const deploymentPlanUnits = createServerFn({ method: 'GET' })
+  .validator(deploymentPlanRosterSchema)
+  .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => app().service.rosterService.deploymentPlanUnits(userId, data.rosterId))))
+
 export const deploymentPlan = createServerFn({ method: 'GET' })
   .validator(deploymentPlanIdSchema)
   .handler(({ data }) => rpc(async () => app().service.rosterService.deploymentPlan(await requireUserId(), data.id)))

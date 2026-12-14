@@ -25,6 +25,7 @@ type SavedPrep = {
 }
 const PROFILE_ROSTER_LIMIT = 50
 const PLAN_UNAVAILABLE = 'That plan is no longer available.'
+const PLAN_ROSTER_CHANGED = 'This roster changed since the planner opened. Reload it to save this plan.'
 
 type SummaryRow = Awaited<ReturnType<RepositoryPort['rosterSummariesByUser']>>[number]
 type FullRow = Awaited<ReturnType<RepositoryPort['rostersByUser']>>[number]
@@ -256,11 +257,29 @@ export class RosterService {
     if (!access) throw new Response('That roster is not available.', { status: 404 })
     if (plan.placements.units.some((unit) => unit.pick >= access.roster.picks.length))
       throw new Response('A placed unit is not in this roster.', { status: 400 })
-    const outcome = await this.repository.saveDeploymentPlan(userId, plan)
+    const outcome = await this.repository.saveDeploymentPlan(userId, plan, await this.hiddenPlanRosters(userId))
     if (outcome === 'full')
       throw new Response(`You can keep up to ${DEPLOYMENT_PLANS_MAX} deployment plans. Delete one first.`, { status: 409 })
+    if (outcome === 'changed') throw new Response(PLAN_ROSTER_CHANGED, { status: 409 })
     if (outcome === 'refused') throw new Response(PLAN_UNAVAILABLE, { status: 404 })
     return null
+  }
+
+  /**
+   * Rosters the player keeps plans on but can no longer open, whose plans the limit leaves out. Only looked up once the
+   * player is at the limit, since every roster's access is read.
+   */
+  private async hiddenPlanRosters(userId: string) {
+    const counts = await this.repository.deploymentPlanRosterCounts(userId)
+    if (counts.reduce((total, each) => total + each.plans, 0) < DEPLOYMENT_PLANS_MAX) return []
+    const hidden = await Promise.all(counts.map(async ({ rosterId }) => ((await this.rosterAccess(rosterId, userId)) ? null : rosterId)))
+    return hidden.filter((rosterId) => rosterId !== null)
+  }
+
+  /** The fingerprint of a roster's units the planner reads before placing them, so a save can tell they changed since. */
+  async deploymentPlanUnits(userId: string, rosterId: string) {
+    if (!(await this.rosterAccess(rosterId, userId))) return null
+    return this.repository.deploymentPlanUnits(rosterId)
   }
 
   async deleteDeploymentPlan(userId: string, id: string) {

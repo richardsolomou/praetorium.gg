@@ -43,6 +43,8 @@ export const withRosters = forwarding([
   'unsaveList',
   'deploymentPlansByRoster',
   'lastDeploymentPlanLayout',
+  'deploymentPlanUnits',
+  'deploymentPlanRosterCounts',
   'deploymentPlan',
   'saveDeploymentPlan',
   'deleteDeploymentPlan',
