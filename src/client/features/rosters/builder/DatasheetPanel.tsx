@@ -9,7 +9,7 @@ import type { Datasheet, DatasheetRelationship } from '../../../../contracts/cat
 import { datasheetQuery, type Fielded } from '../../../queries'
 import { useSettled } from '../../../useSettled'
 import { UnitProfile, WeaponSummary } from '../../../components/DatasheetProfiles'
-import { Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
+import { GRANTED_TAG_CLASS, Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
 import {
   abilitySectionOf,
   abilitySections,
@@ -306,11 +306,7 @@ export function AbilitySummary({
                   <Keyword
                     name={ability.name}
                     rules={described}
-                    className={
-                      ability.source
-                        ? 'chip inline-flex min-h-6 items-center justify-center border-info/50 bg-info/10 py-0.5 leading-none !text-info hover:!text-bone'
-                        : KEYWORD_TAG_CLASS
-                    }
+                    className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
                     note={note}
                     condition={ability.condition}
                     grantSource={ability.source}
