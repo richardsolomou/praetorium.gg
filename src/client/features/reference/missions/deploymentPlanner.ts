@@ -175,22 +175,21 @@ export function autoPlace(
  * are traced up to `SHARED_EDGE` apart where they meet, and sight stops where it leaves its area, so each of them grows
  * by that much: the seam between them never stops sight.
  *
- * Whether the viewer stands in an area, so that it never blocks, is read from the tracing, with a seam counting as
- * inside its area. An area it doesn't stand in falls back to its plain then traced outlines where the trimmed or grown
- * one would hold the viewer's centre, since `deploymentSight` lets an area that holds it through.
+ * Whether the viewer stands in an area, so that it never blocks, is read from the tracing. Where the viewer stands
+ * outside, a footprint whose grown or trimmed outline would hold its centre falls back to its plain then traced
+ * outline, since `deploymentSight` lets an area that holds the centre through; its neighbours still grow across the
+ * seam between them.
  */
 export function sightAreas(geometry: TerrainGeometry): (centre: Point) => Point[][][] {
   const areas = [...groupBy(geometry.areas, (area) => area.group ?? area.id).values()].map((footprints) => {
     const traced = footprints.map((footprint) => footprint.points)
     const plain = traced.map((points) => outlineWithin(points, SHARED_EDGE))
-    const grownOutlines = traced.length > 1 ? plain.map((outline) => grown(outline, SHARED_EDGE)) : plain
-    return { traced, outlines: [grownOutlines, plain] }
+    return { traced, plain, wide: traced.length > 1 ? plain.map((outline) => grown(outline, SHARED_EDGE)) : plain }
   })
   return (centre) =>
-    areas.flatMap(({ traced, outlines }) => {
-      const near = traced.filter((points) => outlineDistance(centre, points) <= SHARED_EDGE).length
-      if (traced.some((points) => insideOrOn(centre, points)) || near > 1) return []
-      return [outlines.find((footprints) => !footprints.some((outline) => insideOrOn(centre, outline))) ?? traced]
+    areas.flatMap(({ traced, plain, wide }) => {
+      if (traced.some((points) => insideOrOn(centre, points))) return []
+      return [traced.map((points, index) => [wide[index]!, plain[index]!].find((outline) => !insideOrOn(centre, outline)) ?? points)]
     })
 }
 

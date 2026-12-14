@@ -159,13 +159,16 @@ describe('sightAreas', () => {
     expect(sees(sight, { x: 35, y: 15 })).toBe(false)
   })
 
-  it('counts a model in that ruin only when its centre is in a footprint or the seam, not just outside the ruin', () => {
+  it('lets a model just outside that ruin see across its seam but never through the ruin', () => {
     const geometry: TerrainGeometry = {
       board: { width: 60, height: 44 },
       areas: [footprint('near', 'ruin', [20, 10, 25, 20]), footprint('far', 'ruin', [25.003, 10, 30, 20])],
     }
-    expect(sees(seen(geometry, { x: 19.97, y: 15 }), { x: 35, y: 15 })).toBe(false)
-    expect(sees(seen(geometry, { x: 25.0015, y: 15 }), { x: 35, y: 15 })).toBe(true)
+    // Against the near wall, and at the seam's outer end: inside the grown outlines, outside the traced footprints.
+    const against = seen(geometry, { x: 19.97, y: 15 })
+    expect(sees(against, { x: 27.5, y: 15 })).toBe(true)
+    expect(sees(against, { x: 35, y: 15 })).toBe(false)
+    expect(sees(seen(geometry, { x: 25.0015, y: 9.97 }), { x: 22.5, y: 25 })).toBe(false)
   })
 
   it('trims a densely traced footprint and still stops sight at its far side', () => {
