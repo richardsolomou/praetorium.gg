@@ -12,11 +12,12 @@ import { PASSWORD_MIN_LENGTH, SOCIAL_AUTH_PROVIDER_NAMES, SOCIAL_PROVIDERS, type
 import { revokeMcpConnection, setOwnPassword, unlinkOwnAccount } from '../../functions'
 import { authClient } from '../../authClient'
 import { requestNativeAuth, useGithubAuthAvailability } from '../../nativeAuth'
-import { accountMethodsQuery, mcpConnectionsQuery, meQuery } from '../../queries'
+import { accountMethodsQuery, kofiSupportQuery, mcpConnectionsQuery, meQuery } from '../../queries'
 import { AuthMethodIcon } from './AuthMethodIcon'
 import { captureAuthFailure } from './authFailureReason'
 import { ConnectedAppIcon } from './ConnectedAppIcon'
 import { GithubSupporter } from './GithubSupporter'
+import { KofiSupporter } from './KofiSupporter'
 import {
   Dialog,
   DialogBody,
@@ -64,6 +65,8 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: accountMethodsQuery().queryKey }),
       queryClient.invalidateQueries({ queryKey: meQuery().queryKey }),
+      // Unlinking Discord ends the Ko-fi support it carried.
+      queryClient.invalidateQueries({ queryKey: kofiSupportQuery().queryKey }),
     ])
   }
   const closeAndRefresh = async () => {
@@ -189,6 +192,7 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
                   }
                 />
                 {provider === 'github' ? <GithubSupporter /> : null}
+                {provider === 'discord' ? <KofiSupporter /> : null}
               </div>
             ))}
             <SettingRow

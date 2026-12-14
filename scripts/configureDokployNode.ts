@@ -72,6 +72,8 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     for (const name of ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'GITHUB_SPONSORS_TOKEN']) {
       if (environment[name]) entries[name] = requiredEnv(name, environment)
     }
+    // Ko-fi posts payments to one webhook URL, which is production's.
+    if (environment.KOFI_VERIFICATION_TOKEN) entries.KOFI_VERIFICATION_TOKEN = requiredEnv('KOFI_VERIFICATION_TOKEN', environment)
     // Android verifies app links only on production's domain.
     if (environment.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS)
       entries.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS = requiredEnv('ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS', environment)

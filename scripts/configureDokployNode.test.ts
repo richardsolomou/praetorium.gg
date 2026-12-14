@@ -98,6 +98,15 @@ it('leaves GitHub sponsor linking out of staging, whose address the OAuth app do
   expect(nodeEnvironment({ ...environment, ...github }, 'staging')).not.toContain('GITHUB_')
 })
 
+it('passes the Ko-fi webhook token to production only, whose address Ko-fi posts to', () => {
+  const kofi = { KOFI_VERIFICATION_TOKEN: 'kofi-token' }
+  expect(
+    [nodeEnvironment({ ...environment, ...apple, ...kofi }, 'production'), nodeEnvironment({ ...environment, ...kofi }, 'staging')].map(
+      (config) => config.includes('KOFI_VERIFICATION_TOKEN=kofi-token'),
+    ),
+  ).toEqual([true, false])
+})
+
 it('passes the IndexNow key to production', () => {
   expect(nodeEnvironment({ ...environment, ...apple, INDEXNOW_KEY: 'index-key' }, 'production')).toContain('INDEXNOW_KEY=index-key')
 })

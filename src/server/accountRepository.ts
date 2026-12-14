@@ -1,10 +1,11 @@
-import { and, asc, count, desc, eq, exists, inArray, isNull, lt, ne, not, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, ne, not, notInArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { AppDatabase } from '../db/database'
-import { account, githubSponsor, user } from '../db/authSchema'
+import { account, githubSponsor, kofiSupporter, user } from '../db/authSchema'
 import { byId, remember } from '../core/collections'
 import { DAY_MS } from '../core/listFilter'
 import type { GithubSponsor } from './githubSponsors'
+import type { KofiSupporter } from './kofiSupporters'
 import { ADMIN_USER_ROLES, type AdminUser, type AdminUserCountSort, type AdminUserSort, type AdminUsersRequest } from '../admin'
 
 const APP_USE_WINDOW_MS = 30 * DAY_MS
@@ -121,6 +122,36 @@ export class AccountRepository {
       await transaction.delete(githubSponsor)
       if (sponsors.length) await transaction.insert(githubSponsor).values([...sponsors])
     })
+  }
+
+  /** The player's unexpired Ko-fi support through their linked Discord account at `now`, or null when there is none. */
+  async kofiSupport(userId: string, now: number): Promise<{ public: boolean; expiresAt: number } | null> {
+    const [row] = await this.database
+      .select({ public: kofiSupporter.public, expiresAt: kofiSupporter.expiresAt })
+      .from(account)
+      .innerJoin(kofiSupporter, eq(kofiSupporter.discordId, account.accountId))
+      .where(and(eq(account.userId, userId), eq(account.providerId, 'discord'), gt(kofiSupporter.expiresAt, now)))
+      .limit(1)
+    return row ?? null
+  }
+
+  /**
+   * Records a Ko-fi payment. Visibility follows the latest payment by when it was
+   * made, and an earlier payment that still runs longer keeps its expiry, so a
+   * late or repeated delivery changes nothing.
+   */
+  async recordKofiSupporter(supporter: KofiSupporter) {
+    await this.database
+      .insert(kofiSupporter)
+      .values(supporter)
+      .onConflictDoUpdate({
+        target: kofiSupporter.discordId,
+        set: {
+          public: sql`case when excluded."paidAt" >= ${kofiSupporter.paidAt} then excluded."public" else ${kofiSupporter.public} end`,
+          paidAt: sql`greatest(${kofiSupporter.paidAt}, excluded."paidAt")`,
+          expiresAt: sql`greatest(${kofiSupporter.expiresAt}, excluded."expiresAt")`,
+        },
+      })
   }
 
   async profilesByIds(ids: readonly string[]) {
