@@ -114,7 +114,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'chaos-daemons.aetaosraukeres': ['only BSData has ability Damaged: 1-8 wounds remaining'],
   'chaos-daemons.belakor': [
     'ability: BSData Damaged: 1-6 wounds remaining, VS Data Damaged: 1-7 Wounds Remaining',
-    'only BSData has ability Dark Pacts',
     'only BSData has ability Shadow Form',
   ],
   'chaos-daemons.exalted-seeker-chariot': ['only BSData has ability Infernal Engines of Torment'],
@@ -143,15 +142,10 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
     'no VS build reaches Exalted Champion (Crucible):9"/4/3+/4/6+/1/5+/40mm (VS builds show 6"/4/3+/4/6+/1/40mm or 12"/5/3+/5/6+/1/40mm or 9"/4/3+/4/6+/1/40mm or 12"/4/3+/4/6+/1/40mm or 5"/5/2+/5/6+/1/40mm)',
   ],
   'chaos-space-marines.gellerpox-infected': ['only BSData has ability Fearsome (Aura)'],
-  'chaos-space-marines.hell-blade': [
-    'Hell Blade M: BSData 20+", VS Data -',
-    'Hell Blade OC: BSData 0, VS Data -',
-    'only BSData has ability Cabal of Sorcerers',
-  ],
+  'chaos-space-marines.hell-blade': ['Hell Blade M: BSData 20+", VS Data -', 'Hell Blade OC: BSData 0, VS Data -'],
   'chaos-space-marines.hell-talon': [
     'Hell Talon M: BSData 20+", VS Data -',
     'Hell Talon OC: BSData 0, VS Data -',
-    'only BSData has ability Cabal of Sorcerers',
     'only BSData has ability Damaged: 1-5 wounds remaining',
   ],
   'chaos-space-marines.kharybdis-assault-claw': ['only BSData has ability Damaged: 1-7 wounds remaining'],
@@ -383,7 +377,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   ],
   'tau-empire.rvarna-battlesuit': ['no VS build reaches damaged15woundsremaining', 'only BSData has ability Damaged: 1-5 Wounds Remaining'],
   'tau-empire.shasnel': ['only BSData has ability Volley Fire'],
-  'tau-empire.tiger-shark': ['only BSData has a transport capacity'],
   'tau-empire.yvahra-battlesuit': ['no VS build reaches damaged15woundsremaining', 'only BSData has ability Damaged: 1-5 Wounds Remaining'],
   'thousand-sons.brayherd-shaman': [
     'no VS build reaches Bestial Prophet',
