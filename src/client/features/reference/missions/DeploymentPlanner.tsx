@@ -318,7 +318,8 @@ export function DeploymentPlanner({
         ) : null}
         <BoardZoom>{board(layer)}</BoardZoom>
         {showing && selectedUnit && selected ? (
-          <div className="space-y-1">
+          // A grid item sizes to its content by default, and the card's one-line name would widen the whole column.
+          <div className="min-w-0 space-y-1">
             <div className="flex min-w-0 items-center gap-2 rounded-lg border border-edge bg-panel py-1 pr-1 pl-3">
               <p className="min-w-0 flex-1 truncate text-sm">
                 <span className="font-semibold text-bone">{selectedUnit.name}</span>{' '}
