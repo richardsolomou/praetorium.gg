@@ -74,18 +74,18 @@ export const rosterPatchSchema = z
       .array(z.int().min(1).max(100))
       .max(100)
       .optional()
-      .describe('Entries to take out, numbered from 1 as check_roster numbers them.'),
+      .describe('Entries to take out, numbered from 1 as check_roster numbers them, unlike the 0-based attachedTo and embarkedIn.'),
     replace: z
       .array(z.object({ entry: z.int().min(1).max(100), pick: patchPickSchema }))
       .max(100)
       .optional()
       .describe(
-        'Entries to swap for a new pick, numbered from 1; the pick replaces the entry whole, so repeat its attachedTo to keep it joined.',
+        'Entries to swap for a new pick, numbered from 1 as check_roster numbers them; the pick replaces the entry whole, so repeat its attachedTo, a 0-based index, to keep it joined.',
       ),
     add: z.array(patchPickSchema).max(100).optional().describe('Picks to add after the last entry.'),
   })
   .describe(
-    "Changes to try on the roster without saving them, applied in one step. Every pick's attachedTo and embarkedIn index the roster's picks followed by the added ones, before anything is removed; they are renumbered once removed entries close up, and a pick left joined to a removed entry is refused.",
+    "Changes to try on the roster without saving them, applied in one step. remove and replace name entries numbered from 1, while every pick's attachedTo and embarkedIn are 0-based indexes, so entry 3 is index 2. They index the roster's picks followed by the added ones, before anything is removed; they are renumbered once removed entries close up, and a pick left joined to a removed entry is refused.",
   )
 
 type Roster = z.output<typeof saveRosterSchema>

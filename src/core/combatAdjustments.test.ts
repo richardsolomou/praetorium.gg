@@ -9,7 +9,14 @@ import {
   type CombatInput,
   type CombatWeapon,
 } from './combat'
-import { adjustCombatTarget, adjustCombatWeapon, combineAttackAdjustments, combineWeaponAdjustments } from './combatAdjustments'
+import {
+  adjustCombatTarget,
+  adjustCombatWeapon,
+  combineAttackAdjustments,
+  combineWeaponAdjustments,
+  type CombatAdjustments,
+} from './combatAdjustments'
+import { ignoredAdjustments } from './combatAdjustmentEffects'
 
 const weapon = (overrides: Partial<CombatWeapon> = {}): CombatWeapon => ({
   count: 1,
@@ -166,4 +173,34 @@ describe('target adjustments', () => {
   it('passes save re-rolls to the calculation', () => expect(adjustCombatTarget(target(), { saveReroll: 'ones' }).saveReroll).toBe('ones'))
   it('keeps a better printed save re-roll', () =>
     expect(adjustCombatTarget({ ...target(), saveReroll: 'failed' }, { saveReroll: 'ones' }).saveReroll).toBe('failed'))
+})
+
+describe('ignoredAdjustments', () => {
+  const fusion = weapon({ damage: { dice: 1, sides: 6, bonus: 0 }, woundReroll: 'failed' })
+  // Builds the shooting phase as the matchup does: weapon steps over the printed profile, the phase's re-roll over All's.
+  const scenario = (phase: CombatInput['options']['phase'], adjustments: CombatAdjustments): CombatInput | null =>
+    phase === 'melee'
+      ? null
+      : {
+          target: target(),
+          weapons: [
+            adjustCombatWeapon(fusion, combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.ranged ?? {})),
+          ],
+          options: { ...DEFAULT_COMBAT_OPTIONS, phase, ...combineAttackAdjustments(adjustments.all ?? {}, adjustments.ranged ?? {}) },
+        }
+  const ignored = (adjustments: CombatAdjustments) => ignoredAdjustments(adjustments, scenario).map((entry) => entry.modifier)
+
+  it('reports a Command Re-roll on a roll every attack already re-rolls, and keeps one that can take a die', () => {
+    expect(ignored({ ranged: { commandReroll: 'wound' } })).toEqual(['ranged.commandReroll'])
+    expect(ignored({ ranged: { commandReroll: 'hit' } })).toEqual([])
+  })
+
+  it('reports a damage step a random Damage cannot hold', () => {
+    expect(ignored({ weapons: { ranged: { damage: -1 } } })).toEqual(['weapons.ranged.damage'])
+    expect(ignored({ weapons: { ranged: { damage: 1 } } })).toEqual([])
+  })
+
+  it('reports the All choice a phase replaces, never the phase choice', () => {
+    expect(ignored({ all: { commandReroll: 'hit' }, ranged: { commandReroll: 'hit' } })).toEqual(['all.commandReroll'])
+  })
 })

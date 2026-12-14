@@ -1,0 +1,160 @@
+import { COMBAT_PHASES, inRange, rerollRank, type CombatInput, type CombatPhase } from './combat'
+import type { CombatAdjustments } from './combatAdjustments'
+
+/** One situational modifier a caller set, by its path in the adjustments, such as `weapons.ranged.damage`. */
+export type IgnoredAdjustment = { modifier: string; value: unknown; reason: string }
+
+type Scope = 'all' | CombatPhase
+type Leaf = { path: string; value: unknown; phases: readonly CombatPhase[]; without: CombatAdjustments; scope?: Scope; field: string }
+
+/** A value that turns nothing on: an unset field, a false switch, or a zero step. */
+const inactive = (value: unknown) => value === undefined || value === false || value === 0
+
+const without = <Holder extends object>(holder: Holder | undefined, field: string): Holder =>
+  Object.fromEntries(Object.entries(holder ?? {}).filter(([key]) => key !== field)) as Holder
+
+// Numeric steps add up across scopes, while every other choice a phase makes replaces the one All makes.
+const ADDS = new Set(['hitModifier', 'woundModifier', 'skill', 'strength', 'attacks', 'ap', 'damage'])
+/** A phase's own choice of a field All also chooses is judged against neither, so the two never hide each other. */
+const alsoAll = (scope: Scope, field: string) => scope !== 'all' && !ADDS.has(field)
+
+/** Every modifier the adjustments turn on, with the phases it reaches and the adjustments without it. */
+function adjustmentLeaves(adjustments: CombatAdjustments): Leaf[] {
+  const scopes = ['all', ...COMBAT_PHASES] as const
+  const reach = (scope: Scope) => (scope === 'all' ? COMBAT_PHASES : [scope])
+  return [
+    ...scopes.flatMap((scope) =>
+      Object.entries(adjustments[scope] ?? {}).flatMap(([field, value]) =>
+        inactive(value)
+          ? []
+          : [
+              {
+                path: `${scope}.${field}`,
+                value,
+                phases: reach(scope),
+                scope,
+                field,
+                without: {
+                  ...adjustments,
+                  [scope]: without(adjustments[scope], field),
+                  ...(alsoAll(scope, field) ? { all: without(adjustments.all, field) } : {}),
+                },
+              },
+            ],
+      ),
+    ),
+    ...scopes.flatMap((scope) =>
+      Object.entries(adjustments.weapons?.[scope] ?? {}).flatMap(([field, value]) =>
+        inactive(value)
+          ? []
+          : [
+              {
+                path: `weapons.${scope}.${field}`,
+                value,
+                phases: reach(scope),
+                scope,
+                field,
+                without: {
+                  ...adjustments,
+                  weapons: {
+                    ...adjustments.weapons,
+                    [scope]: without(adjustments.weapons?.[scope], field),
+                    ...(alsoAll(scope, field) ? { all: without(adjustments.weapons?.all, field) } : {}),
+                  },
+                },
+              },
+            ],
+      ),
+    ),
+    ...Object.entries(adjustments.target ?? {}).flatMap(([field, value]) =>
+      inactive(value)
+        ? []
+        : [
+            {
+              path: `target.${field}`,
+              value,
+              phases: COMBAT_PHASES,
+              field,
+              without: { ...adjustments, target: without(adjustments.target!, field) },
+            },
+          ],
+    ),
+    ...(adjustments.feelNoPain
+      ? [
+          {
+            path: 'feelNoPain',
+            value: adjustments.feelNoPain,
+            phases: COMBAT_PHASES,
+            field: 'feelNoPain',
+            without: { ...adjustments, feelNoPain: undefined },
+          },
+        ]
+      : []),
+  ]
+}
+
+/** Whether every attack that reaches the target can already re-roll that roll, so a Command Re-roll has no die left to take. */
+function alreadyRerolled(input: CombatInput, kind: 'hit' | 'wound') {
+  const full = rerollRank.failed
+  return input.weapons
+    .filter((weapon) => inRange(weapon, input.options))
+    .every((weapon) => {
+      if (kind === 'hit' && weapon.torrent) return true
+      const option = kind === 'hit' ? input.options.hitReroll : input.options.woundReroll
+      const printed = kind === 'hit' ? weapon.hitReroll : weapon.twinLinked ? 'failed' : weapon.woundReroll
+      return Math.max(rerollRank[option], rerollRank[printed ?? 'none']) >= full
+    })
+}
+
+function ignoredReason(
+  leaf: Leaf,
+  reached: readonly CombatPhase[],
+  adjustments: CombatAdjustments,
+  scenarios: Partial<Record<CombatPhase, CombatInput>>,
+) {
+  if (leaf.scope === 'all' && !ADDS.has(leaf.field)) {
+    const own = (phase: CombatPhase) =>
+      leaf.path.startsWith('weapons.') ? adjustments.weapons?.[phase]?.[leaf.field as never] : adjustments[phase]?.[leaf.field as never]
+    if (reached.every((phase) => own(phase) !== undefined)) return `The ${reached.join(' and ')} choice replaces this one.`
+  }
+  if (leaf.field === 'commandReroll' && (leaf.value === 'hit' || leaf.value === 'wound')) {
+    const kind = leaf.value
+    if (reached.every((phase) => alreadyRerolled(scenarios[phase]!, kind)))
+      return `Every attack here can already re-roll its ${kind === 'hit' ? 'Hit' : 'Wound'} roll, and a die is never re-rolled twice.`
+  }
+  if (
+    leaf.path.startsWith('weapons.') &&
+    (leaf.field === 'damage' || leaf.field === 'attacks') &&
+    typeof leaf.value === 'number' &&
+    leaf.value < 0
+  )
+    return leaf.field === 'damage'
+      ? 'A Damage of 1 cannot go lower, and a random Damage such as D6 keeps its dice. For −1 Damage to attacks against the defender, set target.damageReduction instead.'
+      : 'An Attacks of 1 cannot go lower, and a random Attacks such as D6 keeps its dice.'
+  return 'It changes no attack in this matchup.'
+}
+
+/**
+ * The modifiers the adjustments turn on that change nothing in any phase they reach, each with why, so a caller never
+ * reads a result that silently left one out. `scenario` builds a phase's calculation under the given adjustments.
+ */
+export function ignoredAdjustments(
+  adjustments: CombatAdjustments,
+  scenario: (phase: CombatPhase, adjustments: CombatAdjustments) => CombatInput | null,
+): IgnoredAdjustment[] {
+  const scenarios = Object.fromEntries(
+    COMBAT_PHASES.flatMap((phase) => [[phase, scenario(phase, adjustments)]]).filter(([, input]) => input),
+  ) as Partial<Record<CombatPhase, CombatInput>>
+  return adjustmentLeaves(adjustments).flatMap((leaf) => {
+    const reached = leaf.phases.filter((phase) => scenarios[phase])
+    if (!reached.length) return []
+    const unchanged = reached.every((phase) => JSON.stringify(scenario(phase, leaf.without)) === JSON.stringify(scenarios[phase]))
+    const rerolled =
+      leaf.field === 'commandReroll' &&
+      (leaf.value === 'hit' || leaf.value === 'wound') &&
+      reached.every((phase) => alreadyRerolled(scenarios[phase]!, leaf.value as 'hit' | 'wound'))
+    return unchanged || rerolled
+      ? [{ modifier: leaf.path, value: leaf.value, reason: ignoredReason(leaf, reached, adjustments, scenarios) }]
+      : []
+  })
+}

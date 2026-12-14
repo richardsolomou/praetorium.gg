@@ -5,6 +5,7 @@ import { deadlineWorkSlots } from './agentPoolWork'
 import { z } from 'zod'
 import { inRange, type CombatResult, type CombatPhase } from '../core/combat'
 import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatAdjustments'
+import { ignoredAdjustments } from '../core/combatAdjustmentEffects'
 import { attachmentHost } from '../core/attachedUnits'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import type { PriceInput } from '../contracts/schemas'
@@ -152,7 +153,7 @@ const simulateCombatInputSchema = z.object({
   modifiers: combatAdjustmentsSchema
     .optional()
     .describe(
-      'Situational modifiers the simulator page offers, such as { "all": { "cover": true, "hitModifier": -1 } }, { "melee": { "charged": true } }, { "ranged": { "distance": 18 } }, or { "target": { "invulnerable": 4 } }. distance is the inches to the target: weapons that cannot reach it make no attacks and are marked outOfRange, and each weapon is within half range by its own Range. commandReroll spends the attacker\'s Command Re-roll each phase on the first failed hit or wound roll, or the first single-die Attacks roll below its average; { "target": { "commandReroll": true } } spends the defender\'s on the first failed save each phase, and the two stack; compare with a run without them to judge the CP.',
+      'Situational modifiers the simulator page offers, such as { "all": { "cover": true, "hitModifier": -1 } }, { "melee": { "charged": true } }, { "ranged": { "distance": 18 } }, or { "target": { "invulnerable": 4 } }. distance is the inches to the target: weapons that cannot reach it make no attacks and are marked outOfRange, and each weapon is within half range by its own Range. commandReroll spends the attacker\'s Command Re-roll each phase on the first failed hit or wound roll, or the first single-die Attacks roll below its average; { "target": { "commandReroll": true } } spends the defender\'s on the first failed save each phase, and the two stack; compare with a run without them to judge the CP. A Command Re-roll is used once per phase across the whole army, so give it to one attacking unit. weapons changes the attacker\'s weapon characteristics, such as { "weapons": { "ranged": { "damage": 1 } } }; −1 Damage to attacks against the defender is { "target": { "damageReduction": true } }, never a negative weapons damage. Modifiers that change nothing are listed under ignoredModifiers.',
     ),
   weaponModes: z
     .record(z.string().max(400), z.string().max(200))
@@ -508,6 +509,7 @@ async function combatant(corpus: ReferenceCorpus, side: SideInput, role: Role, c
       ...(models < startingModels ? { startingModels } : {}),
       ...(damage ? { woundsLost: damage } : {}),
       wargear: priced?.wargear.map(({ name: piece, count }) => ({ name: piece, count })) ?? [],
+      ...(defaultLoadout(requested[index]) ? { loadout: 'default' as const } : {}),
       ...(enhancement ? { enhancement } : {}),
       ...datasheetCitation(corpus, sheet),
     }
@@ -521,6 +523,10 @@ async function combatant(corpus: ReferenceCorpus, side: SideInput, role: Role, c
 }
 
 type Combatant = Awaited<ReturnType<typeof combatant>>
+
+/** A unit named without choices, spreads or vs fields its datasheet's default loadout, which a saved list rarely matches. */
+const defaultLoadout = (member: Partial<Pick<SideInput, 'choices' | 'spreads' | 'vs'>> | undefined) =>
+  !member?.choices && !member?.spreads && !member?.vs
 
 /**
  * A named faction's unit at full strength with its passive rules, or null when the reference data cannot field it.
@@ -542,8 +548,25 @@ export async function namedCombatant(
   }
 }
 
-/** The rules a side can change and the recognised rules the calculation cannot apply. */
-function ruleSummary(side: Pick<Combatant, 'rules' | 'choices' | 'role'>, opponent: { snapshot: CombatantSnapshot }) {
+const COMMAND_REROLL = 'stratagem:core.command-re-roll'
+
+/** Whether the adjustments spend the side's own Command Re-roll; a save is the defender's roll, so it is the defender's. */
+function spendsCommandReroll(adjustments: CombatAdjustments, role: Role) {
+  const attackers = [adjustments.all?.commandReroll, adjustments.ranged?.commandReroll, adjustments.melee?.commandReroll]
+  return role === 'attacker'
+    ? attackers.some((kind) => kind && kind !== 'save')
+    : Boolean(adjustments.target?.commandReroll) || attackers.includes('save')
+}
+
+/**
+ * The rules a side can change and the recognised rules the calculation cannot apply. Command Re-roll is calculated by the
+ * commandReroll modifier rather than as a rule, so it is left out once spent and otherwise names that modifier.
+ */
+function ruleSummary(
+  side: Pick<Combatant, 'rules' | 'choices' | 'role'>,
+  opponent: { snapshot: CombatantSnapshot },
+  adjustments: CombatAdjustments = {},
+) {
   const keywords = combatUnitKeywords(opponent.snapshot)
   const options = (rule: CombatRule) =>
     combatRuleChoices(rule)
@@ -564,7 +587,16 @@ function ruleSummary(side: Pick<Combatant, 'rules' | 'choices' | 'role'>, oppone
       })),
     notCalculated: side.rules
       .filter((rule) => combatRuleNotCalculated(rule, [side.role]))
-      .map((rule) => ({ id: rule.id, name: rule.name, source: rule.source, scope: rule.scope })),
+      .filter((rule) => rule.id !== COMMAND_REROLL || !spendsCommandReroll(adjustments, side.role))
+      .map((rule) => ({
+        id: rule.id,
+        name: rule.name,
+        source: rule.source,
+        scope: rule.scope,
+        ...(rule.id === COMMAND_REROLL
+          ? { calculateWith: side.role === 'attacker' ? 'modifiers.all.commandReroll' : 'modifiers.target.commandReroll' }
+          : {}),
+      })),
   }
 }
 
@@ -650,17 +682,23 @@ async function combatSimulation(input: SimulateCombatInput) {
   )
   const shooting = phase('ranged')
   const fight = phase('melee')
+  const ignoredModifiers = ignoredAdjustments(adjustments, matchup.scenario)
   const phaseRefusals = [...new Set([shooting, fight].flatMap((part) => (part.status === 'refused' ? part.reasons : [])))]
   const citations = [...attacker.units, ...defender.units]
   const documents = citations.flatMap((unit) => (unit.referenceId && corpus.byId.get(unit.referenceId)) || [])
   const result = {
-    attacker: { units: attacker.units, ...(attacker.nearby.length ? { nearby: attacker.nearby } : {}), ...ruleSummary(attacker, defender) },
+    attacker: {
+      units: attacker.units,
+      ...(attacker.nearby.length ? { nearby: attacker.nearby } : {}),
+      ...ruleSummary(attacker, defender, adjustments),
+    },
     defender: {
       units: defender.units,
       ...(defender.nearby.length ? { nearby: defender.nearby } : {}),
       models: matchup.target?.target?.groups.reduce((total, group) => total + group.models, 0) ?? 0,
-      ...ruleSummary(defender, attacker),
+      ...ruleSummary(defender, attacker, adjustments),
     },
+    ...(ignoredModifiers.length ? { ignoredModifiers } : {}),
     shooting,
     melee: fight,
     shootingThenMelee: answer.combined?.result
@@ -1159,7 +1197,7 @@ export function registerCombatTools(tools: AgentTools) {
     {
       title: 'Estimate combat between two units',
       description:
-        "Runs Praetorium's exact combat simulator for one attacking unit, with any attached leaders, against one defending unit: shooting, melee, and shooting followed by melee. Returns expected models destroyed, expected wounds lost, the chance to destroy the unit, cumulative odds, weapons used, the wargear each unit fielded, the rule and weapon-mode choices each side can change, datasheet citations, and a simulator link. Each unit takes its default loadout unless given choices and spreads; to field a unit from get_my_roster, pass its pick's entryId as unit with the pick's models, choices and spreads, its attached picks under attached, and the roster's detachment. Units start at full strength unless modelsLost or woundsLost say otherwise. Passive datasheet rules apply by default; stratagems and conditional rules, including below-strength ones, stay off until chosen in rules. A modifier never chooses a rule: charged and heavy change only weapon abilities such as [LANCE] and [HEAVY], so a rule whose option needs the unit to have charged or remained stationary must also be chosen. Rules the simulator cannot calculate are never approximated: a phase it cannot estimate has status refused with its reasons, and recognised rules it leaves out are listed under notCalculated, so explain those gaps rather than retrying; when the player wants one calculated, offer to report it with send_feedback, passing its id. Errors are reserved for unknown factions or units, illegal unit sizes, wargear, attachments, enhancements, or losses, and unavailable reference data. A weapon choice left out of weaponModes takes the option that does most against this defender. A side fields a detachment's rules and offers its stratagems only when its detachment is named, an enhancement applies only when named for its unit or among its choices, and another unit's aura applies only when that unit is listed in nearby and its rule chosen. The simulator link keeps loadouts but opens every unit at full strength.",
+        "Runs Praetorium's exact combat simulator for one attacking unit, with any attached leaders, against one defending unit: shooting, melee, and shooting followed by melee. Returns expected models destroyed, expected wounds lost, the chance to destroy the unit, cumulative odds, weapons used, the wargear each unit fielded, the rule and weapon-mode choices each side can change, datasheet citations, and a simulator link. Each unit takes its datasheet's default loadout unless given choices and spreads or vs, and is then marked loadout default in units, which a saved list rarely matches; to field a unit from get_my_roster or a saved roster, pass its pick's entryId as unit with the pick's vs, or its models, choices and spreads, its attached picks under attached, and the roster's detachment. Units start at full strength unless modelsLost or woundsLost say otherwise. Passive datasheet rules apply by default; stratagems and conditional rules, including below-strength ones, stay off until chosen in rules. A modifier never chooses a rule: charged and heavy change only weapon abilities such as [LANCE] and [HEAVY], so a rule whose option needs the unit to have charged or remained stationary must also be chosen. Rules the simulator cannot calculate are never approximated: a phase it cannot estimate has status refused with its reasons, and recognised rules it leaves out are listed under notCalculated, so explain those gaps rather than retrying; a rule there with calculateWith is calculated by that modifier instead. A modifier that changes nothing in this matchup is listed under ignoredModifiers with why, so never read it as applied; when the player wants one calculated, offer to report it with send_feedback, passing its id. Errors are reserved for unknown factions or units, illegal unit sizes, wargear, attachments, enhancements, or losses, and unavailable reference data. A weapon choice left out of weaponModes takes the option that does most against this defender. A side fields a detachment's rules and offers its stratagems only when its detachment is named, an enhancement applies only when named for its unit or among its choices, and another unit's aura applies only when that unit is listed in nearby and its rule chosen. The simulator link keeps loadouts but opens every unit at full strength.",
       inputSchema: simulateCombatInputSchema,
       annotations: READ_ONLY_TOOL,
     },
