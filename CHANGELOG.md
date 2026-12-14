@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.327.5 (2026-12-14)
+
+### Patch Changes
+
+- f6ce88d: [app] Your collection keeps each army's wishlist and suggestions in one folded line, two to a row on wide screens, and each datasheet you own shows a small Want more button instead of a Wanted counter.
+
 ## 0.327.4 (2026-12-14)
 
 ### Patch Changes
