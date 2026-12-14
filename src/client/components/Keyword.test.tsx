@@ -26,7 +26,7 @@ it('opens the core keyword a reference datasheet prints, but not a core ability 
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
-        <UnitKeywords sheet={{ keywords: ['Infantry', 'Infiltrators', 'Mobile'], keywordRules: [] }} />
+        <UnitKeywords sheet={{ keywords: ['Infantry', 'Infiltrators', 'Mobile'], keywordRules: [], abilities: [] }} />
       </QueryClientProvider>,
     ),
   )

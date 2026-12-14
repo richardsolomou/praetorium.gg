@@ -45,8 +45,8 @@ export function useProfileKeywords(value: string): ProfileKeyword[] {
 }
 
 /**
- * The VS Data core keyword each unit keyword is, by `core-keyword:id` (`keywordRecordKey`), whose summary its chip reads
- * where no grant names it, as on a reference datasheet: null until the abilities are answered, and where VS Data has none.
+ * The VS Data core keyword each unit keyword is, by `core-keyword:id` (`keywordRecordKey`), whose summary its chip reads,
+ * granted or printed: null until the abilities are answered, and where VS Data has none.
  * Only a core keyword, as a unit's keyword can be its name, as Sicarian Infiltrators' INFILTRATORS, which no ability is.
  */
 export function useUnitKeywordRecord(): (keyword: string) => string | null {
