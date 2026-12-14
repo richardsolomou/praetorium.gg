@@ -1,6 +1,8 @@
 import packageJson from '../../package.json' with { type: 'json' }
+import type { EventMessage } from 'posthog-node'
 import { deploymentHost, reportsToTelemetry, serverEventContext } from '../adapters/posthog'
 import { globalSingleton } from '../lib/globalSingleton'
+import { withoutBoundValues, withoutValuesInMessage } from './databaseErrors'
 import { createTelemetry } from './telemetry'
 import { trackWork } from './workInFlight'
 
@@ -14,16 +16,30 @@ export const serverTelemetry = () =>
     return createTelemetry(reportsToTelemetry ? process.env : {}, {
       serviceVersion: packageJson.version,
       resourceAttributes: host ? { 'deployment.host': host } : {},
-      beforeSend: serverEventContext(host),
+      beforeSend: [withoutExceptionValues, serverEventContext(host)],
     })
   })
 
 export const SERVER_TELEMETRY = 'praetorium.posthog'
 
+/** Exception autocapture sends an uncaught failed query as it was thrown, so its values are cut from each message it carries. */
+function withoutExceptionValues(event: EventMessage): EventMessage {
+  const list: unknown = event.properties?.$exception_list
+  if (event.event !== '$exception' || !Array.isArray(list)) return event
+  const $exception_list = list.map((entry: { type?: unknown; value?: unknown }) =>
+    typeof entry.value === 'string' ? { ...entry, value: withoutValuesInMessage(entry.type, entry.value) } : entry,
+  )
+  return { ...event, properties: { ...event.properties, $exception_list } }
+}
+
 type FailureRecord = { event: string; error?: unknown } & Record<string, unknown>
 
-/** Logs a failure no request is waiting on and reports it by its event name, leaving the detail in the server log. */
-export function reportServerFailure(record: FailureRecord, severity: 'warn' | 'error' = 'error') {
+/**
+ * Logs a failure no request is waiting on and reports it by its event name, leaving the detail, but not a failed query's
+ * values, in the server log.
+ */
+export function reportServerFailure(failure: FailureRecord, severity: 'warn' | 'error' = 'error') {
+  const record = 'error' in failure ? { ...failure, error: withoutBoundValues(failure.error) } : failure
   if (severity === 'warn') console.warn(record)
   else console.error(record)
   if (!reportsToTelemetry) return
