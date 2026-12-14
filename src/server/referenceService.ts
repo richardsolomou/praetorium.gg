@@ -16,6 +16,12 @@ import { dispositionMatchups, gameReferencesFor, matchupMission } from '../share
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import { offeredDetachments } from '../shared/vsDataOffers'
 import { isOfferedToLists } from '../shared/vsDataPicks'
+import { isVsOnlyEntry, vsCostRows, vsUnitPrice } from '../shared/vsDataPoints'
+import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
+import { vsCompositionOf } from '../shared/catalogue'
+import { attachmentIndexFor } from '../shared/vsBookAttachments'
+import { mfmCopyLabel } from '../shared/mfm'
+import type { VsAttachment } from '../core/attach'
 import { CRUCIBLE_UNITS_PER_ROSTER } from '../core/vsDataRoster'
 import { terrainMatchupIds } from '../contracts/terrainReference'
 import { datasheetRoute, referenceDocument, type ReferenceCorpus, versionRecords } from './referenceCorpus'
@@ -88,7 +94,13 @@ export function referenceUnits(
     isOfferedToLists(loaded, foundFaction.id, unit.id),
   )
   const offeredIds = new Set(offered.map((unit) => unit.id))
-  const all = offered.map((unit) => unitReference(corpus, unit, sheets.get(unit.id), offeredIds))
+  const all = withVsOnlyLeaders(
+    offered.map((unit) => {
+      const sheet = sheets.get(unit.id)
+      const vsOnly = sheet || !isVsOnlyEntry(unit.id) ? undefined : vsOnlyFacts(loaded, foundFaction.id, unit, offered)
+      return unitReference(corpus, unit, sheet, offeredIds, vsOnly)
+    }),
+  )
   const units = wanted ? queriedUnits(all, wanted) : all
   return {
     faction: foundFaction,
@@ -257,7 +269,88 @@ export function datasheetCitation(corpus: ReferenceCorpus, sheet: CanonicalDatas
   }
 }
 
-function unitReference(corpus: ReferenceCorpus, unit: UnitSummary, sheet: CanonicalDatasheet | undefined, offered: ReadonlySet<string>) {
+/**
+ * What list_units says of a unit only VS Data defines (`vs:<unit>`), which has no catalogue datasheet: its record's
+ * keywords, model counts and cost rows, and the units it leads or supports and is led or supported by as the book's
+ * attachment index reads VS Data's records, each named as this answer names the units a list may take.
+ */
+type VsOnlyFacts = Pick<CanonicalDatasheet, 'keywords' | 'composition' | 'costs'> & {
+  canLead: string[]
+  canSupport: string[]
+  canBeLedBy: string[]
+  canBeSupportedBy: string[]
+}
+
+function vsOnlyFacts(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  unit: UnitSummary,
+  offered: readonly UnitSummary[],
+): VsOnlyFacts | undefined {
+  const definitions = vsDefinitionsOf(loaded)
+  const unitId = vsUnitIdOf(loaded, catalogueId, unit.id)
+  const record = unitId ? definitions?.get('unit', unitId) : undefined
+  if (!definitions || !unitId || !record) return undefined
+  // VS Data's spelling, a Faction keyword marked as the catalogue's datasheets mark one.
+  const factionKeywords = new Set(record.data.factionKeywords ?? [])
+  const keywords = (record.data.keywords ?? [])
+    .map((keyword) => (factionKeywords.has(keyword) ? `Faction: ${keyword}` : keyword))
+    .toSorted()
+  const costs = (vsCostRows(loaded.vsPoints, catalogueId, unit.id, vsUnitPrice(definitions, unitId)) ?? []).map((row) =>
+    row.copies ? { ...row, copies: mfmCopyLabel(row.copies) } : row,
+  )
+  const attachments = attachmentIndexFor(loaded, catalogueId).attachments ?? {}
+  const names = new Set(offered.map((other) => other.name))
+  const hostsIn = (attachment: VsAttachment | undefined, kind: 'leader' | 'support') =>
+    attachment && !attachment.joins
+      ? [
+          ...(attachment.kind === kind ? attachment.targets : []),
+          ...(attachment.conditional ?? []).flatMap((entry) => (entry.kind === kind ? (entry.targets ?? []) : [])),
+        ]
+      : []
+  const own = attachments[unit.id]
+  const listed = (hosts: readonly string[]) => [...new Set(hosts)].filter((name) => names.has(name))
+  const joiners = (kind: 'leader' | 'support') =>
+    listed(
+      offered.flatMap((other) => (other.id !== unit.id && hostsIn(attachments[other.id], kind).includes(unit.name) ? [other.name] : [])),
+    )
+  return {
+    keywords,
+    composition: vsCompositionOf(loaded, catalogueId, unit.id) ?? [],
+    costs,
+    canLead: listed(hostsIn(own, 'leader')),
+    canSupport: listed(hostsIn(own, 'support')),
+    canBeLedBy: joiners('leader'),
+    canBeSupportedBy: joiners('support'),
+  }
+}
+
+/**
+ * Each unit a `vs:` unit leads or supports names it among its leaders or supporters, as a catalogue datasheet's page
+ * names only the catalogue's datasheets.
+ */
+function withVsOnlyLeaders<
+  T extends { id: string; name: string; canLead: string[]; canSupport: string[]; canBeLedBy: string[]; canBeSupportedBy: string[] },
+>(units: T[]): T[] {
+  const joiners = units.filter((unit) => isVsOnlyEntry(unit.id) && (unit.canLead.length || unit.canSupport.length))
+  if (!joiners.length) return units
+  const named = (held: readonly string[], joining: readonly T[]) => [...new Set([...held, ...joining.map((joiner) => joiner.name)])]
+  return units.map((host) => {
+    const leaders = joiners.filter((joiner) => joiner.canLead.includes(host.name))
+    const supporters = joiners.filter((joiner) => joiner.canSupport.includes(host.name))
+    return leaders.length || supporters.length
+      ? { ...host, canBeLedBy: named(host.canBeLedBy, leaders), canBeSupportedBy: named(host.canBeSupportedBy, supporters) }
+      : host
+  })
+}
+
+function unitReference(
+  corpus: ReferenceCorpus,
+  unit: UnitSummary,
+  sheet: CanonicalDatasheet | undefined,
+  offered: ReadonlySet<string>,
+  vsOnly?: VsOnlyFacts,
+) {
   // A relationship names only a unit this list can take, so a Legends leader stays out of a matched play list, and so
   // does a target no datasheet the list may take answers to.
   const names = (relationships: readonly DatasheetRelationship[]) =>
@@ -266,11 +359,11 @@ function unitReference(corpus: ReferenceCorpus, unit: UnitSummary, sheet: Canoni
       .map((relationship) => relationship.name)
   return {
     ...unit,
-    keywords: sheet?.keywords ?? [],
+    keywords: vsOnly?.keywords ?? sheet?.keywords ?? [],
     // Composition is often withheld rules text, which would publish as empty strings.
-    composition: (sheet?.composition ?? []).map(publishedFacts).filter(Boolean),
+    composition: (vsOnly?.composition ?? sheet?.composition ?? []).map(publishedFacts).filter(Boolean),
     // Most costs apply to any list, so a condition is named only where one applies.
-    costs: (sheet?.costs ?? []).map(({ keyword, faction, detachment, allied, mix, ...cost }) => ({
+    costs: (vsOnly?.costs ?? sheet?.costs ?? []).map(({ keyword, faction, detachment, allied, mix, ...cost }) => ({
       ...cost,
       ...(keyword ? { keyword } : {}),
       ...(faction ? { faction } : {}),
@@ -278,10 +371,11 @@ function unitReference(corpus: ReferenceCorpus, unit: UnitSummary, sheet: Canoni
       ...(allied ? { allied } : {}),
       ...(mix ? { mix } : {}),
     })),
-    canLead: names(sheet?.attachments.filter((relationship) => relationship.kind === 'leader') ?? []),
-    canSupport: names(sheet?.attachments.filter((relationship) => relationship.kind === 'support') ?? []),
-    canBeLedBy: names(sheet?.leaders ?? []),
-    canBeSupportedBy: names(sheet?.supporters ?? []),
+    canLead: vsOnly?.canLead ?? names(sheet?.attachments.filter((relationship) => relationship.kind === 'leader') ?? []),
+    canSupport: vsOnly?.canSupport ?? names(sheet?.attachments.filter((relationship) => relationship.kind === 'support') ?? []),
+    canBeLedBy: vsOnly?.canBeLedBy ?? names(sheet?.leaders ?? []),
+    canBeSupportedBy: vsOnly?.canBeSupportedBy ?? names(sheet?.supporters ?? []),
+    // A unit only VS Data defines has no datasheet page to cite.
     ...datasheetCitation(corpus, sheet),
   }
 }

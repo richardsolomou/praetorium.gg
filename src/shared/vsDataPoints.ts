@@ -95,62 +95,8 @@ export function vsPointsIndex(
   nameOf: (id: string) => string | undefined,
 ): VsPointsIndex {
   const units: VsPointsIndex['units'] = {}
-  const unitPrice = (entryId: string, saved: string): VsPointsIndex['units'][string] => {
-    const id = definitions.current(saved)
-    const unit = definitions.get('unit', id)
-    const name = nameOf(datasheetOf(entryId))
-    if (!unit || !name || definitions.unavailable.has(id)) return null
-    const row = definitions.points
-      .flatMap((snapshot) => snapshot.factions.find((faction) => faction.id === unit.data.faction)?.units ?? [])
-      .find((candidate) => candidate.id === id)
-    if (!row) return null
-    // In the order VS Data writes the mix, as its composition reads.
-    const mixNames = (mix: Readonly<Record<string, number>>) =>
-      Object.entries(mix)
-        .flatMap(([model, n]) => (n ? [modelLine(definitions.get('model', model)?.name ?? model, n)] : []))
-        .join(', ')
-    const tiers = row.tiers.map((tier) => ({
-      copies: tier.copies,
-      costs: tier.costs.flatMap((cost) => {
-        const points = priced(cost.points)
-        return points === null
-          ? []
-          : [
-              {
-                models: cost.models,
-                points,
-                ...(cost.composition ? { composition: cost.composition } : {}),
-                ...(cost.mix ? { mix: cost.mix, mixNames: mixNames(cost.mix) } : {}),
-              },
-            ]
-      }),
-    }))
-    const wargear = (row.wargear ?? []).flatMap((item) => {
-      const points = priced(item.points)
-      const free = freeDefaultWargear(id, item.item)
-      return points === null ? [] : [{ item: definitions.get('wargear', item.item)?.name ?? item.item, points, ...(free ? { free } : {}) }]
-    })
-    // A size priced by a mix of models no `mix` names, which the field manual's shape cannot say, leaves the datasheet to
-    // it; one whose rows give their mixes leaves only that size unpriced, for a pick read by its size alone.
-    if (
-      tiers.some((tier) =>
-        tier.costs.some(
-          (cost) =>
-            !circumstance(cost.composition) &&
-            tier.costs.some(
-              (other) =>
-                other !== cost &&
-                other.models === cost.models &&
-                !circumstance(other.composition) &&
-                other.points !== cost.points &&
-                !(cost.mix && other.mix),
-            ),
-        ),
-      )
-    )
-      return null
-    return { faction: unit.data.faction, tiers, wargear }
-  }
+  const unitPrice = (entryId: string, saved: string) =>
+    nameOf(datasheetOf(entryId)) ? vsUnitPrice(definitions, definitions.current(saved)) : null
   for (const [entryId, saved] of idsIn(ids.units, edition)) {
     const found = unitPrice(entryId, saved)
     if (found || entryId.includes('/')) units[entryId] = found
@@ -196,6 +142,66 @@ export function vsPointsIndex(
   return { books: Object.fromEntries(idsIn(ids.books, edition)), factions, units, detachments }
 }
 
+/**
+ * A current VS Data unit's price as the points index holds a datasheet's (`VsPointsIndex['units']`), by its own ID, as
+ * a unit only VS Data defines (`vs:<unit>`) is held; null where the release prices it nowhere or its sizes need mixes no
+ * row names.
+ */
+export function vsUnitPrice(definitions: VsDataDefinitions, id: string): VsPointsIndex['units'][string] {
+  const unit = definitions.get('unit', id)
+  if (!unit || definitions.unavailable.has(id)) return null
+  const row = definitions.points
+    .flatMap((snapshot) => snapshot.factions.find((faction) => faction.id === unit.data.faction)?.units ?? [])
+    .find((candidate) => candidate.id === id)
+  if (!row) return null
+  // In the order VS Data writes the mix, as its composition reads.
+  const mixNames = (mix: Readonly<Record<string, number>>) =>
+    Object.entries(mix)
+      .flatMap(([model, n]) => (n ? [modelLine(definitions.get('model', model)?.name ?? model, n)] : []))
+      .join(', ')
+  const tiers = row.tiers.map((tier) => ({
+    copies: tier.copies,
+    costs: tier.costs.flatMap((cost) => {
+      const points = priced(cost.points)
+      return points === null
+        ? []
+        : [
+            {
+              models: cost.models,
+              points,
+              ...(cost.composition ? { composition: cost.composition } : {}),
+              ...(cost.mix ? { mix: cost.mix, mixNames: mixNames(cost.mix) } : {}),
+            },
+          ]
+    }),
+  }))
+  const wargear = (row.wargear ?? []).flatMap((item) => {
+    const points = priced(item.points)
+    const free = freeDefaultWargear(id, item.item)
+    return points === null ? [] : [{ item: definitions.get('wargear', item.item)?.name ?? item.item, points, ...(free ? { free } : {}) }]
+  })
+  // A size priced by a mix of models no `mix` names, which the field manual's shape cannot say, leaves the datasheet to
+  // it; one whose rows give their mixes leaves only that size unpriced, for a pick read by its size alone.
+  if (
+    tiers.some((tier) =>
+      tier.costs.some(
+        (cost) =>
+          !circumstance(cost.composition) &&
+          tier.costs.some(
+            (other) =>
+              other !== cost &&
+              other.models === cost.models &&
+              !circumstance(other.composition) &&
+              other.points !== cost.points &&
+              !(cost.mix && other.mix),
+          ),
+      ),
+    )
+  )
+    return null
+  return { faction: unit.data.faction, tiers, wargear }
+}
+
 const rangeOf = ({ from, to }: Tier['copies']) => (to === undefined ? `[${from},)` : `[${from},${to}]`)
 
 /**
@@ -237,10 +243,16 @@ export function vsMfmUnit(
 /**
  * A datasheet's VS Data cost rows as its page prints them, for a list of the book `catalogueId`: every size of every
  * copy tier, its `copies` as that tier's range, and a row for another army, a Detachment or an army it is taken into
- * labelled with VS Data's name for it, or for one mix of models with their names (`mix`).
+ * labelled with VS Data's name for it, or for one mix of models with their names (`mix`). A unit only VS Data defines,
+ * which the index holds no datasheet key for, passes its own price (`vsUnitPrice`).
  */
-export function vsCostRows(index: VsPointsIndex | undefined, catalogueId: string, entryId: string) {
-  const unit = inBook(index?.units, catalogueId, entryId)
+export function vsCostRows(
+  index: VsPointsIndex | undefined,
+  catalogueId: string,
+  entryId: string,
+  price: VsPointsIndex['units'][string] = inBook(index?.units, catalogueId, entryId) ?? null,
+) {
+  const unit = price
   if (!index || !unit) return null
   const armyOf = (name: string) =>
     Object.entries(index.factions).find(([id, faction]) => sameName(id.replaceAll('-', ' '), name) || sameName(faction.name, name))
