@@ -497,8 +497,8 @@ export function app(): App {
     const discordRole = discordSupporterRoleSync(discordRoleConfig(), {
       supporters: (now) => accounts.publicSupporterDiscordIds(now),
       granted: () => accounts.discordSupporterGrants(),
-      recordGrant: (discordId) => accounts.recordDiscordSupporterGrant(discordId),
-      forgetGrant: (discordId) => accounts.forgetDiscordSupporterGrant(discordId),
+      recordGrant: (grant) => accounts.recordDiscordSupporterGrant(grant),
+      forgetGrant: (grant) => accounts.forgetDiscordSupporterGrant(grant),
     })
     // A failed sync leaves the roles as they were; the next one, at the latest within the hour, carries on.
     const syncDiscordRole = () =>

@@ -1180,7 +1180,7 @@ it('lists the Discord IDs of public supporters by either route, for the Discord 
   for (const [userId, githubId] of [
     [publicSponsor, '8101'],
     [privateSponsor, '8102'],
-  ])
+  ] as const)
     await local.database
       .insert(account)
       .values({ id: randomUUID(), accountId: githubId, providerId: 'github', userId, createdAt: new Date(), updatedAt: new Date() })
@@ -1194,6 +1194,18 @@ it('lists the Discord IDs of public supporters by either route, for the Discord 
 
   const ids = new Set(await accounts.publicSupporterDiscordIds(1_000))
   expect(['8001', '8002', '8003', '8201', '8202', '8203'].filter((id) => ids.has(id))).toEqual(['8001', '8201'])
+})
+
+it('keeps a Discord role grant another sync renewed after this one read it', async () => {
+  const accounts = new AccountRepository(local.database)
+  await accounts.recordDiscordSupporterGrant({ discordId: '8301', grantedAt: 1 })
+  const read = (await accounts.discordSupporterGrants()).find((grant) => grant.discordId === '8301')
+  await accounts.recordDiscordSupporterGrant({ discordId: '8301', grantedAt: 2 })
+  await accounts.forgetDiscordSupporterGrant(read!)
+
+  expect((await accounts.discordSupporterGrants()).filter((grant) => grant.discordId === '8301')).toEqual([
+    { discordId: '8301', grantedAt: 2 },
+  ])
 })
 
 it('recognizes administrators without depending on their GitHub link', async () => {

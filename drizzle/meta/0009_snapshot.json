@@ -1,5 +1,5 @@
 {
-  "id": "71799f61-5316-4126-b055-6828f914b8b5",
+  "id": "152d6a18-d5fd-4af0-9ef3-3086bad28fde",
   "prevId": "783fa077-61fe-4f66-b7a1-3da75efddfb5",
   "version": "7",
   "dialect": "postgresql",
@@ -5307,6 +5307,12 @@
           "name": "discordId",
           "type": "text",
           "primaryKey": true,
+          "notNull": true
+        },
+        "grantedAt": {
+          "name": "grantedAt",
+          "type": "bigint",
+          "primaryKey": false,
           "notNull": true
         }
       },

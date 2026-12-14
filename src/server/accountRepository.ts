@@ -5,6 +5,7 @@ import { account, discordSupporterGrant, githubSponsor, kofiSupporter, user } fr
 import { byId, remember } from '../core/collections'
 import { DAY_MS } from '../core/listFilter'
 import type { GithubSponsor } from './githubSponsors'
+import type { DiscordRoleGrant } from './discordSupporterRole'
 import type { KofiSupporter } from './kofiSupporters'
 import { ADMIN_USER_ROLES, type AdminUser, type AdminUserCountSort, type AdminUserSort, type AdminUsersRequest } from '../admin'
 
@@ -173,15 +174,21 @@ export class AccountRepository {
   }
 
   async discordSupporterGrants() {
-    return (await this.database.select().from(discordSupporterGrant)).map((row) => row.discordId)
+    return this.database.select().from(discordSupporterGrant)
   }
 
-  async recordDiscordSupporterGrant(discordId: string) {
-    await this.database.insert(discordSupporterGrant).values({ discordId }).onConflictDoNothing()
+  async recordDiscordSupporterGrant(grant: DiscordRoleGrant) {
+    await this.database
+      .insert(discordSupporterGrant)
+      .values(grant)
+      .onConflictDoUpdate({ target: discordSupporterGrant.discordId, set: { grantedAt: sql`excluded."grantedAt"` } })
   }
 
-  async forgetDiscordSupporterGrant(discordId: string) {
-    await this.database.delete(discordSupporterGrant).where(eq(discordSupporterGrant.discordId, discordId))
+  /** Forgets the grant only if no sync renewed it since it was read. */
+  async forgetDiscordSupporterGrant({ discordId, grantedAt }: DiscordRoleGrant) {
+    await this.database
+      .delete(discordSupporterGrant)
+      .where(and(eq(discordSupporterGrant.discordId, discordId), eq(discordSupporterGrant.grantedAt, grantedAt)))
   }
 
   async profilesByIds(ids: readonly string[]) {
