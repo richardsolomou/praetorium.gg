@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { type RefObject, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,8 +29,10 @@ export function SavedPlans({
   side,
   sideName,
   placed,
+  unresolved,
   units,
   rosterUnits,
+  turnRef,
   identity,
   onIdentity,
   onOpen,
@@ -42,10 +44,20 @@ export function SavedPlans({
   sideName: (side: string) => string
   /** The placements the board shows: a unit hidden until it's placed again is left out. */
   placed: readonly DeploymentPlacements['units'][number][]
+  /**
+   * Whether the board holds placements of a unit whose bases are still loading or couldn't be read. The board hides
+   * them until it can check them, so a save then would drop placements that may still fit.
+   */
+  unresolved: boolean
   /** The roster's units, undefined until its price is in. */
   units: readonly PlannerUnit[] | undefined
   /** The fingerprint of the roster's units the planner read on opening, which every save sends back. */
   rosterUnits: ReturnType<typeof usePlannedUnits>
+  /**
+   * Bumped whenever the board moves on to another plan, so an open that answers after it is dropped. Held by the board,
+   * which outlives this section's remount, so a New pressed after the layout switches still drops an earlier open.
+   */
+  turnRef: RefObject<number>
   identity: PlanIdentity
   onIdentity: (next: (current: PlanIdentity) => PlanIdentity) => void
   onOpen: (plan: DeploymentPlan) => void
@@ -55,33 +67,31 @@ export function SavedPlans({
   const { planId, name, opened } = identity
   const setName = (next: string) => onIdentity((current) => ({ ...current, name: next }))
   const [opening, setOpening] = useState<string | null>(null)
-  // Bumped whenever the board moves on to another plan, so an open that answers after it is dropped.
-  const turn = useRef(0)
   const [deleting, setDeleting] = useState<DeploymentPlanSummary | null>(null)
   const saved = plans.list.data ?? []
   const stale = opened?.id === planId && units !== undefined && planFit(opened, units) === 'stale'
 
   const startNew = () => {
-    turn.current++
+    turnRef.current++
     setOpening(null)
     onIdentity(() => ({ planId: crypto.randomUUID(), name: '', opened: null }))
     onNew()
   }
   const open = async (summary: DeploymentPlanSummary) => {
-    const at = ++turn.current
+    const at = ++turnRef.current
     setOpening(summary.id)
     try {
       const plan = await plans.open(summary.id)
-      if (at !== turn.current) return
+      if (at !== turnRef.current) return
       onIdentity(() => ({ planId: plan.id, name: plan.name, opened: plan }))
       onOpen(plan)
     } catch (error) {
-      if (at !== turn.current) return
+      if (at !== turnRef.current) return
       toast.error(errorMessage(error))
       // A plan deleted elsewhere leaves the list.
       void plans.list.refetch()
     } finally {
-      if (at === turn.current) setOpening(null)
+      if (at === turnRef.current) setOpening(null)
     }
   }
   const fingerprint = rosterUnits.data
@@ -118,7 +128,7 @@ export function SavedPlans({
           onChange={(event) => setName(event.target.value)}
           className="min-w-0 flex-1"
         />
-        <Button size="sm" onClick={save} disabled={!placed.length || stale || !fingerprint || plans.save.isPending}>
+        <Button size="sm" onClick={save} disabled={!placed.length || unresolved || stale || !fingerprint || plans.save.isPending}>
           {plans.save.isPending ? 'Saving…' : 'Save'}
         </Button>
         <Button variant="ghost" size="sm" onClick={startNew}>

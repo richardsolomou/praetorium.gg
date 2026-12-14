@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, MapPinned } from 'lucide-react'
-import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState } from 'react'
+import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
@@ -293,6 +293,7 @@ function PlannedBoard({
   const [identity, setIdentity] = useState(initial.identity)
   // A board is kept only once worked on, so one opened after a failed read still takes the newest plan next time.
   const [worked, setWorked] = useState(workedBefore)
+  const turnRef = useRef(0)
   const work =
     <T,>(set: Dispatch<SetStateAction<T>>) =>
     (next: SetStateAction<T>) => {
@@ -342,8 +343,16 @@ function PlannedBoard({
                 side={plan.side}
                 sideName={(player) => zones.find((each) => each.player === player)?.name ?? player}
                 placed={placed}
+                unresolved={
+                  !units ||
+                  plan.units.some((stored) => {
+                    const unit = units.find((each) => each.pick === stored.pick)
+                    return unit !== undefined && (unit.bases === undefined || Boolean(unit.failed))
+                  })
+                }
                 units={units}
                 rosterUnits={rosterUnits}
+                turnRef={turnRef}
                 identity={identity}
                 onIdentity={work(setIdentity)}
                 onOpen={(opened) => work(setPlan)({ side: opened.side, units: opened.placements.units })}
