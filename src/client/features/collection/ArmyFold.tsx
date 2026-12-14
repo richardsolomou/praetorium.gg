@@ -173,15 +173,12 @@ function SuggestionRow({
         </span>
       </span>
       <span className="ml-auto flex items-center gap-1.5">
-        <Button variant="outline" size="xs" onClick={() => onAdd(sheet.id)}>
-          <span>
-            I have it<span className="sr-only">: {sheet.name}</span>
-          </span>
+        {/* Labelled outright: Chromium reads a visually hidden span as a separate word, so ": name" would gain a space. */}
+        <Button variant="outline" size="xs" aria-label={`I have it: ${sheet.name}`} onClick={() => onAdd(sheet.id)}>
+          I have it
         </Button>
-        <Button variant="outline" size="xs" onClick={() => onWant(sheet.id)}>
-          <span>
-            Want it<span className="sr-only">: {sheet.name}</span>
-          </span>
+        <Button variant="outline" size="xs" aria-label={`Want it: ${sheet.name}`} onClick={() => onWant(sheet.id)}>
+          Want it
         </Button>
       </span>
     </li>
