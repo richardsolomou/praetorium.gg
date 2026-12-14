@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { Eye, MoveRight, Square, SquareCheck } from 'lucide-react'
+import { Eye, MoveRight, Ruler, Square, SquareCheck } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { type ReactNode, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../components/Dialog'
+import { DropdownMenuCheckboxItem, MenuSection } from '../../../components/Menu'
 import { meQuery } from '../../../queries'
 import { DeploymentPlanner } from './DeploymentPlanner'
 import { measurementColours, type MeasurementSource, TerrainBoard } from './TerrainBoard'
@@ -17,6 +20,12 @@ import {
 } from './terrainGeometry'
 
 const sources: string[] = ['terrain', 'lines', 'mat', 'published'] satisfies MeasurementSource[]
+const sourceNames: Record<MeasurementSource, string> = {
+  terrain: 'Other terrain',
+  lines: 'Deployment lines',
+  mat: 'Mat ruler',
+  published: 'Published distances',
+}
 
 const pressed = 'data-[pressed]:bg-bone/10 data-[pressed]:text-bone'
 
@@ -56,6 +65,12 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
   // planner to place with, so the published distances show as they do elsewhere.
   const [show, setShow] = useState<MeasurementSource[]>(planner && deployment?.zones.length && me.data ? [] : ['published'])
   const placing = show.includes('terrain') || show.includes('lines')
+  const offered = (sources as MeasurementSource[]).filter((source) => source !== 'lines' || deployment?.zones.length)
+  const changeShown = (value: string[]) => {
+    const shown = value.filter((source): source is MeasurementSource => sources.includes(source))
+    posthog.capture('terrain_measurements_changed', { shown })
+    setShow(shown)
+  }
   const measureRow = (
     <>
       {layout.geometry ? (
@@ -64,39 +79,46 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
           <ToggleGroup
             multiple
             value={show}
-            onValueChange={(value) => {
-              const shown = value.filter((source): source is MeasurementSource => sources.includes(source))
-              posthog.capture('terrain_measurements_changed', { shown })
-              setShow(shown)
-            }}
+            onValueChange={changeShown}
             variant="outline"
             size="sm"
             className="flex-wrap"
             aria-label="Measurements to show"
           >
-            <ToggleGroupItem value="terrain" className={cn(pressed, measurementColours.terrain.border)}>
-              <Tick source="terrain" show={show} />
-              Other terrain
-            </ToggleGroupItem>
-            {deployment?.zones.length ? (
-              <ToggleGroupItem value="lines" className={cn(pressed, measurementColours.lines.border)}>
-                <Tick source="lines" show={show} />
-                Deployment lines
+            {offered.map((source) => (
+              <ToggleGroupItem key={source} value={source} className={cn(pressed, measurementColours[source].border)}>
+                <Tick source={source} show={show} />
+                {sourceNames[source]}
               </ToggleGroupItem>
-            ) : null}
-            <ToggleGroupItem value="mat" className={cn(pressed, measurementColours.mat.border)}>
-              <Tick source="mat" show={show} />
-              Mat ruler
-            </ToggleGroupItem>
-            <ToggleGroupItem value="published" className={cn(pressed, measurementColours.published.border)}>
-              <Tick source="published" show={show} />
-              Published distances
-            </ToggleGroupItem>
+            ))}
           </ToggleGroup>
         </div>
       ) : null}
     </>
   )
+  // On a phone the planner folds the toggles into one menu, so the board sits near the top of the dialog.
+  const measureMenu = layout.geometry ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+        <Ruler />
+        Measure{show.length ? ` · ${show.length}` : ''}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        <MenuSection label="Measure to">
+          {offered.map((source) => (
+            <DropdownMenuCheckboxItem
+              key={source}
+              checked={show.includes(source)}
+              onCheckedChange={(on) => changeShown(on ? [...show, source] : show.filter((each) => each !== source))}
+            >
+              <span className={cn('size-2 rounded-full bg-current', measurementColours[source].text)} aria-hidden />
+              {sourceNames[source]}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </MenuSection>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null
   const legend = (
     <>
       <div className="phone-bleed flex flex-wrap gap-x-5 gap-y-2 border-y border-edge bleed-px-0 py-2 text-xs text-dim">
@@ -229,7 +251,15 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       {zones.length ? (
-        <DeploymentPlanner zones={zones} boardSize={layout.geometry?.board} board={board} measureRow={measureRow} legend={legend} />
+        <DeploymentPlanner
+          zones={zones}
+          boardSize={layout.geometry?.board}
+          footprints={layout.geometry?.areas.map((area) => area.points) ?? []}
+          board={board}
+          measureRow={measureRow}
+          measureMenu={measureMenu}
+          legend={legend}
+        />
       ) : (
         <DialogBody>
           {measureRow}
