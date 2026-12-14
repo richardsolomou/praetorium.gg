@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { EventMessage } from 'posthog-node'
 import { createTelemetry } from './telemetry'
-import { serverTelemetry } from './serverTelemetry'
+import { SERVER_TELEMETRY, serverTelemetry } from './serverTelemetry'
 
 vi.mock('./telemetry', () => ({ createTelemetry: vi.fn(() => ({})) }))
 afterEach(() => vi.unstubAllEnvs())
@@ -16,8 +16,12 @@ it('attributes logs, metrics and spans to the public deployment host', () => {
 })
 
 it('cuts bound values from an exception neither reporter cleaned, keeping what names the failure', () => {
+  // Mock calls are cleared between tests, so the client is created again to read the options it was given.
+  ;(globalThis as unknown as Record<symbol, Map<string, unknown> | undefined>)[Symbol.for('praetorium.singletons')]?.delete(
+    SERVER_TELEMETRY,
+  )
   serverTelemetry()
-  const [, options] = vi.mocked(createTelemetry).mock.calls[0]!
+  const [, options] = vi.mocked(createTelemetry).mock.lastCall!
   const send = (event: EventMessage) =>
     [options?.beforeSend ?? []].flat().reduce<EventMessage | null>((current, hook) => current && hook(current), event)
   const stacktrace = { type: 'raw', frames: [{ function: 'privateFrame', filename: 'private@example.test' }] }
