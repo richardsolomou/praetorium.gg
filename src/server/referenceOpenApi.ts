@@ -254,7 +254,10 @@ export function referenceOpenApi(request: Request) {
               items: objectSchema({ instruction: { type: 'string' }, options: stringArray() }, ['instruction', 'options']),
             },
             baseSize: nullable({ type: 'string' }),
-            transport: nullable({ type: 'string' }),
+            transport: {
+              ...nullable({ type: 'string' }),
+              description: 'What the transport carries, in Praetorium’s words from VS Data; null where VS Data records no capacity.',
+            },
             modelCount: { type: 'string', description: 'How many models the composition prints, such as "1 model".' },
             costs: {
               type: 'array',
