@@ -1172,6 +1172,30 @@ it('finds no Ko-fi support through a GitHub account with the same ID', async () 
   expect(await accounts.kofiSupport(userId, 0)).toBeNull()
 })
 
+it('lists the Discord IDs of public supporters by either route, for the Discord role', async () => {
+  const accounts = new AccountRepository(local.database)
+  const publicSponsor = await playerWithDiscord('role-public-sponsor@example.com', '8001')
+  const privateSponsor = await playerWithDiscord('role-private-sponsor@example.com', '8002')
+  await playerWithDiscord('role-not-sponsor@example.com', '8003')
+  for (const [userId, githubId] of [
+    [publicSponsor, '8101'],
+    [privateSponsor, '8102'],
+  ])
+    await local.database
+      .insert(account)
+      .values({ id: randomUUID(), accountId: githubId, providerId: 'github', userId, createdAt: new Date(), updatedAt: new Date() })
+  await accounts.replaceGithubSponsors([
+    { githubId: '8101', public: true },
+    { githubId: '8102', public: false },
+  ])
+  await accounts.recordKofiSupporter({ discordId: '8201', public: true, paidAt: 0, expiresAt: 2_000 })
+  await accounts.recordKofiSupporter({ discordId: '8202', public: false, paidAt: 0, expiresAt: 2_000 })
+  await accounts.recordKofiSupporter({ discordId: '8203', public: true, paidAt: 0, expiresAt: 1_000 })
+
+  const ids = new Set(await accounts.publicSupporterDiscordIds(1_000))
+  expect(['8001', '8002', '8003', '8201', '8202', '8203'].filter((id) => ids.has(id))).toEqual(['8001', '8201'])
+})
+
 it('recognizes administrators without depending on their GitHub link', async () => {
   const accounts = new AccountRepository(local.database)
   const admin = await playerWithGithub('badge-admin@example.com', null)

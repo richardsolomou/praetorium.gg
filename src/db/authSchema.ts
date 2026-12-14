@@ -144,6 +144,11 @@ export const kofiSupporter = pgTable('kofiSupporter', {
   expiresAt: bigint('expiresAt', { mode: 'number' }).notNull(),
 })
 
+/** Discord members the Supporter role sync gave the role to, so it takes the role back only from them. */
+export const discordSupporterGrant = pgTable('discordSupporterGrant', {
+  discordId: text('discordId').primaryKey().notNull(),
+})
+
 /** Every account deleted, so a restore from an older product backup can delete that player's data again. */
 export const deletedUser = pgTable('deletedUser', {
   id: text('id').primaryKey().notNull(),

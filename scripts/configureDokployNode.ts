@@ -74,6 +74,10 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     }
     // Ko-fi posts payments to one webhook URL, which is production's.
     if (environment.KOFI_VERIFICATION_TOKEN) entries.KOFI_VERIFICATION_TOKEN = requiredEnv('KOFI_VERIFICATION_TOKEN', environment)
+    // Previews' seeded players must not hand out roles in the real server.
+    for (const name of ['DISCORD_BOT_TOKEN', 'DISCORD_GUILD_ID', 'DISCORD_SUPPORTER_ROLE_ID']) {
+      if (environment[name]) entries[name] = requiredEnv(name, environment)
+    }
     // Android verifies app links only on production's domain.
     if (environment.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS)
       entries.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS = requiredEnv('ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS', environment)

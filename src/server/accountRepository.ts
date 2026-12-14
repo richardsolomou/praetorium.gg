@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, ne, not, notInArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { AppDatabase } from '../db/database'
-import { account, githubSponsor, kofiSupporter, user } from '../db/authSchema'
+import { account, discordSupporterGrant, githubSponsor, kofiSupporter, user } from '../db/authSchema'
 import { byId, remember } from '../core/collections'
 import { DAY_MS } from '../core/listFilter'
 import type { GithubSponsor } from './githubSponsors'
@@ -152,6 +152,36 @@ export class AccountRepository {
           expiresAt: sql`greatest(${kofiSupporter.expiresAt}, excluded."expiresAt")`,
         },
       })
+  }
+
+  /** Discord user IDs of every public supporter at `now`: GitHub sponsors through their linked Discord account, and Ko-fi supporters. */
+  async publicSupporterDiscordIds(now: number): Promise<string[]> {
+    const github = alias(account, 'githubAccount')
+    const [sponsors, kofi] = await Promise.all([
+      this.database
+        .selectDistinct({ discordId: account.accountId })
+        .from(account)
+        .innerJoin(github, and(eq(github.userId, account.userId), eq(github.providerId, 'github')))
+        .innerJoin(githubSponsor, and(eq(githubSponsor.githubId, github.accountId), eq(githubSponsor.public, true)))
+        .where(eq(account.providerId, 'discord')),
+      this.database
+        .select({ discordId: kofiSupporter.discordId })
+        .from(kofiSupporter)
+        .where(and(eq(kofiSupporter.public, true), gt(kofiSupporter.expiresAt, now))),
+    ])
+    return [...new Set([...sponsors, ...kofi].map((row) => row.discordId))]
+  }
+
+  async discordSupporterGrants() {
+    return (await this.database.select().from(discordSupporterGrant)).map((row) => row.discordId)
+  }
+
+  async recordDiscordSupporterGrant(discordId: string) {
+    await this.database.insert(discordSupporterGrant).values({ discordId }).onConflictDoNothing()
+  }
+
+  async forgetDiscordSupporterGrant(discordId: string) {
+    await this.database.delete(discordSupporterGrant).where(eq(discordSupporterGrant.discordId, discordId))
   }
 
   async profilesByIds(ids: readonly string[]) {
