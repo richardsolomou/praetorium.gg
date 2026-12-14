@@ -693,7 +693,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/collection',
     title: 'Owned, built, painted',
     description:
-      'Set how many models you own, then how many of those are built and painted. Each army, and the shelf at the top, totals them.',
+      'Set how many models you own, then how many of those are built and painted. Each army, and the shelf at the top, totals them. Wanted counts the ones you still mean to buy.',
     placement: 'bottom',
     optional: true,
     next: 'collection-menu',
@@ -719,8 +719,8 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/collection',
     title: 'Plan what to buy',
     description:
-      'The wishlist keeps models you mean to buy apart from those you own. When they arrive, Move to collection puts them on your shelf.',
-    placement: 'top',
+      'Want a datasheet… adds models you mean to buy. Each datasheet counts them under Wanted, apart from those you own, and Move to collection puts them on your shelf when they arrive.',
+    placement: 'bottom',
     next: 'collection-exchange',
     nextLabel: 'Next',
   },

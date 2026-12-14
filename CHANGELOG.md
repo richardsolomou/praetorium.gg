@@ -1,5 +1,36 @@
 # praetorium
 
+## 0.327.1 (2026-12-14)
+
+### Patch Changes
+
+- 9de164c: [simulator] Each side now has one unit picker, which can also switch that side to a whole roster or the benchmark targets.
+
+## 0.327.0 (2026-12-14)
+
+### Minor Changes
+
+- 989a40b: [app] Your collection now shows each army in one place: the models you want sit on each datasheet under owned, built and painted, and suggestions from your battles and other players fold into one line under the army.
+
+## 0.326.13 (2026-12-14)
+
+### Patch Changes
+
+- 2cee806: [rosters] The keywords on a roster unit's datasheet now sit under a Keywords heading, like its other sections.
+- 692414a: [rosters] A keyword a unit's wargear grants, such as a Marker Drone's Markerlight, now shows among the unit's keywords, marked with what added it, instead of as an ability with no description.
+
+## 0.326.12 (2026-12-14)
+
+### Patch Changes
+
+- dea1fc2: [battles] Rosters with an odd custom points budget can be added to a battle again.
+
+## 0.326.11 (2026-12-14)
+
+### Patch Changes
+
+- a23b6fa: [rosters] Tyranids SYNAPSE units, such as the Neurotyrant and the Swarmlord, now show Synapse's +1 Strength on their melee weapons in the roster editor.
+
 ## 0.326.10 (2026-12-14)
 
 ### Patch Changes

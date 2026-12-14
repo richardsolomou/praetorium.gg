@@ -1,12 +1,11 @@
 import { vsDataRecordOfBsdata } from './vsData'
-import { vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
-import { alliedSource, armyFactionKey, outsideArmyFaction, vsArmyFactionKeywords, vsOnlyUnitOf, vsUnitName } from './vsDataOffers'
+import { joinsArmyByRule, vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
+import { alliedSource, outsideArmyFaction, vsOnlyUnitOf, vsUnitName } from './vsDataOffers'
 import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
 import { feelNoPainRoll } from '../core/combatProfiles'
 import { uniqueBy } from '../core/collections'
 import { currentStratagemId } from '../core/legacyStratagemIds'
-import { matchesKeywordSelector } from '../core/keywords'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
 import { readText, type TextFacts } from '../core/textFacts'
@@ -310,7 +309,11 @@ function withVsKeywords(
   if (!keywords) return sheet
   const { modelKeywords: _catalogue, ...rest } = sheet
   const modelKeywords = vsPickModelKeywords(loaded, built)
-  return { ...rest, keywords, ...(modelKeywords.length ? { modelKeywords } : {}) }
+  // A keyword its wargear grants is the unit's from any model that bears it, which VS Data's keywords count only where
+  // the unit fields one model (`withKeywordChanges`), as an assault launcher's EXPLOSIVES on one Centurion of three.
+  const held = new Set(keywords.map((keyword) => keyword.toUpperCase()))
+  const granted = (sheet.grantedKeywords ?? []).flatMap(({ keyword }) => (held.has(keyword.toUpperCase()) ? [] : [keyword]))
+  return { ...rest, keywords: [...keywords, ...granted], ...(modelKeywords.length ? { modelKeywords } : {}) }
 }
 
 /** A VS pick's keywords in its list, as `vsPickKeywords` reads them; null for any other pick. */
@@ -850,7 +853,6 @@ function rosterCombatRules(
   const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
   // A datasheet's copy of an army rule holds only in a list of the Army Faction its record names, as a War Dog's Harbingers
   // of Dread does in a Chaos Knights list and not in a Titanicus Traitoris one.
-  const armyFactions = vsArmyFactionKeywords(loaded, data.catalogueId)
   // A Detachment rule that grants the rule regardless, as Disciples of Be'lakor grants Dark Pacts, lifts no condition here:
   // the datasheet copies such grants reach link no record, so they read as they did.
   const heldOutsideArmyFaction = (ability: (typeof sheet.abilities)[number]) => {
@@ -1023,15 +1025,8 @@ function rosterCombatRules(
     // army's own where one of its army rules gives the unit the army's Faction keyword, as Cults of the Dark Gods gives a
     // Chaos Space Marines list's Khorne Berzerkers.
     const armyRules = vsArmyRules(loaded, data.catalogueId)
-    const joins = armyRules.some((rule) => {
-      const replacement = factsOf(rule.id)?.factionReplacement
-      return Boolean(
-        replacement &&
-        armyFactions?.has(armyFactionKey(replacement.keyword)) &&
-        replacement.units.some((selector) => matchesKeywordSelector(selector, sheet.keywords)),
-      )
-    })
-    const allied = Boolean(alliedSource(loaded, data.catalogueId, selectedPick.entryId)) && !joins
+    const allied =
+      Boolean(alliedSource(loaded, data.catalogueId, selectedPick.entryId)) && !joinsArmyByRule(loaded, data.catalogueId, sheet.keywords)
     for (const rule of allied ? [] : armyRules) {
       const facts = recorded(factsOf(rule.id))
       if (!facts) continue
