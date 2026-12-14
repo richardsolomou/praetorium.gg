@@ -135,14 +135,11 @@ function currentDescriptions(
   }
   for (const { pickIndex, catalogueId, entryId, context } of pickSheets(loaded, roster)) {
     const own = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId })
-    if (own)
+    if (own) {
       for (const ability of own.abilities)
-        for (const key of alertKeysOf(ability))
-          if (ability.description) descriptions.set(key, ability.description)
-          else
-            describeDatasheetAbilities(loaded, catalogueId, datasheetIn(loaded, catalogueId, entryId, context), rules)?.abilities.forEach(
-              add,
-            )
+        if (ability.description) for (const key of alertKeysOf(ability)) descriptions.set(key, ability.description)
+    } else
+      describeDatasheetAbilities(loaded, catalogueId, datasheetIn(loaded, catalogueId, entryId, context), rules)?.abilities.forEach(add)
   }
   for (const { id, cards } of detachments) cards.forEach((rule) => add(detachmentRuleSubject(id, rule)))
   for (const { choices, fixedEnhancements = [] } of units) {

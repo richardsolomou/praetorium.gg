@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.326.9 (2026-12-14)
+
+### Patch Changes
+
+- 567ccca: [battles] An alert set on a unit only VS Data defines now counts on its card and fires in battle.
+
 ## 0.326.8 (2026-12-14)
 
 ### Patch Changes
