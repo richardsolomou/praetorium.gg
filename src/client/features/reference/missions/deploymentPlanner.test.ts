@@ -118,7 +118,7 @@ describe('sightAreas', () => {
     parts: [],
   })
   const seen = (geometry: TerrainGeometry, centre: Point) =>
-    deploymentSight({ board: geometry.board, areas: sightAreas(geometry), viewer: { centre, radius: { x: 0.63, y: 0.63 } } })
+    deploymentSight({ board: geometry.board, areas: sightAreas(geometry)(centre), viewer: { centre, radius: { x: 0.63, y: 0.63 } } })
   const sees = (sight: Point[][], point: Point) => sight.some((polygon) => pointInPolygon(point, polygon))
 
   it('lets sight on through the seam of two footprints of one ruin traced a hair apart, and stops it at the ruin’s far side', () => {
@@ -130,5 +130,30 @@ describe('sightAreas', () => {
     const sight = seen(geometry, { x: 15, y: 15 })
     expect(sees(sight, { x: 27.5, y: 15 })).toBe(true)
     expect(sees(sight, { x: 35, y: 15 })).toBe(false)
+  })
+
+  it('counts a model in that ruin only when its centre is in a footprint or the seam, not just outside the ruin', () => {
+    const geometry: TerrainGeometry = {
+      board: { width: 60, height: 44 },
+      areas: [footprint('near', 'ruin', [20, 10, 25, 20]), footprint('far', 'ruin', [25.003, 10, 30, 20])],
+    }
+    expect(sees(seen(geometry, { x: 19.97, y: 15 }), { x: 35, y: 15 })).toBe(false)
+    expect(sees(seen(geometry, { x: 25.0015, y: 15 }), { x: 35, y: 15 })).toBe(true)
+  })
+
+  it('trims a densely traced footprint and still stops sight at its far side', () => {
+    // Real footprints are traced with hundreds of points; sight over them all is too slow to work out on a phone.
+    const ruin = footprint('ruin', null, [20, 10, 25, 20])
+    const edge = (from: Point, to: Point) =>
+      Array.from({ length: 100 }, (_, step) => ({
+        x: from.x + ((to.x - from.x) * step) / 100 + (step % 2) * 0.002,
+        y: from.y + ((to.y - from.y) * step) / 100 + (step % 2) * 0.002,
+      }))
+    const points = ruin.points.flatMap((corner, index) => edge(corner, ruin.points[(index + 1) % ruin.points.length]!))
+    const geometry: TerrainGeometry = { board: { width: 60, height: 44 }, areas: [{ ...ruin, points }] }
+    expect(sightAreas(geometry)({ x: 15, y: 15 })[0]![0]!.length).toBeLessThan(10)
+    const sight = seen(geometry, { x: 15, y: 15 })
+    expect(sees(sight, { x: 22.5, y: 15 })).toBe(true)
+    expect(sees(sight, { x: 28, y: 15 })).toBe(false)
   })
 })

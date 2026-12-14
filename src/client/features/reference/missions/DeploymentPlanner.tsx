@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { Plus, Trash2, X } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { type ReactNode, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
@@ -56,10 +56,11 @@ export function DeploymentPlanner({
   const [selected, setSelected] = useState<Selection | null>(null)
   const [dragOne, setDragOne] = useState(false)
   const [shade, setShade] = useState(false)
-  // A drag keeps the shade where it was when the drag began (the viewer, as `viewerKey` writes it); it is worked out
-  // again once the drag ends.
-  const [dragFrom, setDragFrom] = useState<{ viewer: string | null } | null>(null)
-  const areas = useMemo(() => (geometry ? sightAreas(geometry) : null), [geometry])
+  // A drag keeps the shade where it was when the drag began (its viewer, or none when the drag picked another model);
+  // it is worked out again once the drag ends.
+  const [dragFrom, setDragFrom] = useState<{ viewer: SightInput['viewer'] | null } | null>(null)
+  const [sight, setSight] = useState<{ selection: string; polygons: Point[][] } | null>(null)
+  const areasFor = useMemo(() => (geometry ? sightAreas(geometry) : null), [geometry])
   const roster = useRosterBases(rosterId)
   const zone = zones.find((each) => each.player === side) ?? zones[0]!
   const units = roster.units ?? []
@@ -136,18 +137,29 @@ export function DeploymentPlanner({
   const selectedBase = selected ? selectedUnit?.bases?.[selected.model] : undefined
   const selectedAt = selected ? selectedModels?.[selected.model] : undefined
   const viewer: SightInput['viewer'] | null =
-    selectedBase && selectedAt
+    selectedAt && selectedBase
       ? { centre: { x: selectedAt.x, y: selectedAt.y }, radius: { x: selectedBase.width / 2, y: selectedBase.depth / 2 } }
       : null
-  const viewerKey = viewer ? JSON.stringify(viewer) : null
-  // Deferred, so a drag's release draws before the sight it ends with is worked out.
-  const sightKey = useDeferredValue(shade && areas ? (dragFrom ? dragFrom.viewer : viewerKey) : null)
-  const sight = useMemo(
-    () => (areas && sightKey ? deploymentSight({ board: boardSize, areas, viewer: JSON.parse(sightKey) as SightInput['viewer'] }) : null),
-    [areas, sightKey, boardSize],
-  )
+  const selection = selected ? `${selected.pick}:${selected.model}` : null
+  const sightOf = shade ? (dragFrom ? dragFrom.viewer : viewer) : null
+  // The effect keys on the numbers, not the viewer, which is a new object on every render.
+  const [x, y] = [sightOf?.centre.x, sightOf?.centre.y]
+  const [across, down] = [sightOf?.radius.x, sightOf?.radius.y]
+  useEffect(() => {
+    if (!areasFor || !selection || x === undefined || y === undefined || across === undefined || down === undefined) return
+    const from = { centre: { x, y }, radius: { x: across, y: down } }
+    // After the paint, so a drag's release draws before the sight it ends with is worked out, and outside render,
+    // where a pointer move that comes first would throw the half-worked sight away and start it again.
+    const timer = setTimeout(
+      () => setSight({ selection, polygons: deploymentSight({ board: boardSize, areas: areasFor(from.centre), viewer: from }) }),
+      0,
+    )
+    return () => clearTimeout(timer)
+  }, [areasFor, selection, boardSize, x, y, across, down])
+  // The selected model's last shade stays up while the next one is worked out.
+  const shown = sightOf && sight?.selection === selection ? sight.polygons : null
   const sightSwitch =
-    areas && viewer ? (
+    areasFor && viewer ? (
       <div className="flex items-center gap-2 text-sm text-bone">
         <Switch
           aria-label="Shade what it can’t see"
@@ -158,6 +170,8 @@ export function DeploymentPlanner({
                 units_placed: placed.length,
                 in_terrain: geometry!.areas.some((area) => pointInPolygon(viewer.centre, area.points)),
               })
+            // Off forgets the shade, so turning it on after a move never shows the old one.
+            else setSight(null)
             setShade(on)
           }}
         />
@@ -187,7 +201,7 @@ export function DeploymentPlanner({
 
   const layer = (
     <>
-      {sight && viewer ? <SightShade sight={sight} board={boardSize} /> : null}
+      {shown ? <SightShade sight={shown} board={boardSize} /> : null}
       <PlannerLayer
         placed={placed}
         unitOf={unitOf}
@@ -195,7 +209,7 @@ export function DeploymentPlanner({
         selected={selected}
         onPick={(pick, model) => {
           setSelected({ pick, model })
-          setDragFrom({ viewer: viewerKey })
+          setDragFrom({ viewer: selected?.pick === pick && selected.model === model ? viewer : null })
           const unit = placed.find((each) => each.pick === pick)
           return dragOne ? new Set([model]) : new Set(unit?.models.map((_, index) => index))
         }}
@@ -226,7 +240,7 @@ export function DeploymentPlanner({
           {board(layer)}
         </BoardZoom>
         {legend}
-        {sight && viewer ? (
+        {shown ? (
           <p className="text-xs text-dim">
             Shaded ground is out of sight of every part of the selected model’s base. This is a planning aid, not a ruling: terrain
             footprints block sight, which enters a footprint but not through it, and heights, windows and the models’ own size are not
