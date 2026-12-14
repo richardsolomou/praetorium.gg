@@ -306,6 +306,7 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'space-wolves.wolf-lord-on-thunderwolf': ['no VS build reaches Strategic Acumen', 'only BSData has ability Strategic Acumen'],
   'space-wolves.wulfen-dreadnought': ['invulnerable save: BSData 4+, VS Data none'],
   'tau-empire.shasnel': ['only BSData has ability Volley Fire'],
+  'tau-empire.tiger-shark': ['only VS Data has a transport capacity'],
   'thousand-sons.brayherd-shaman': [
     'no VS build reaches Bestial Prophet',
     'no VS build reaches Brayherd Shaman:6"/4/5+/4/7+/1/4+/32mm (VS builds show 6"/4/5+/4/7+/1/5+/32mm or 10"/4/5+/4/7+/1/5+/32mm)',
