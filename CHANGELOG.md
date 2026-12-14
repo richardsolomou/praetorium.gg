@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.326.13 (2026-12-14)
+
+### Patch Changes
+
+- 2cee806: [rosters] The keywords on a roster unit's datasheet now sit under a Keywords heading, like its other sections.
+- 692414a: [rosters] A keyword a unit's wargear grants, such as a Marker Drone's Markerlight, now shows among the unit's keywords, marked with what added it, instead of as an ability with no description.
+
 ## 0.326.12 (2026-12-14)
 
 ### Patch Changes
