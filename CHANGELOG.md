@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.327.4 (2026-12-14)
+
+### Patch Changes
+
+- 536b4c3: [rosters] Mobile now shows the rule that gives it meaning, as on White Scars units with Skilled Riders.
+
 ## 0.327.3 (2026-12-14)
 
 ### Patch Changes
