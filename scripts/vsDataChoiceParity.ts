@@ -2164,11 +2164,6 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     })
     if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
     const changing: string[] = []
-    // A reason with no items of its own, as a choice that loses an ability, is one item, so no itemized ruling passes it.
-    const changingAlone = (reason: string) => {
-      changing.push(reason)
-      deltas.push(reason)
-    }
     if (!agrees(first, { entryId })) changing.push('the default loadout')
     for (const option of vsUnitOptions(definitions, first))
       for (const choice of option.choices) {
@@ -2206,7 +2201,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     for (const take of takes) {
       const name = definitions.get('wargear', take.choice)?.name ?? take.choice
       const missing = take.most > 1 ? lost(vsWithChoice(definitions, first, take.option, { [take.choice]: take.most }), take.gives) : []
-      if (missing.length) changingAlone(`${name} at ${take.most}, which loses ${missing.join(', ')}`)
+      if (missing.length) changing.push(`${name} at ${take.most}, which loses ${missing.join(', ')}`)
     }
     takes.forEach((one, at) =>
       takes.slice(at + 1).forEach((other) => {
@@ -2214,7 +2209,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         const both = vsPairFielding(definitions, first, sizes, one, other)
         if (!both) return
         const missing = lost(both, [...one.gives, ...other.gives])
-        if (missing.length) changingAlone(`${one.choice} with ${other.choice}, which loses ${missing.join(', ')}`)
+        if (missing.length) changing.push(`${one.choice} with ${other.choice}, which loses ${missing.join(', ')}`)
       }),
     )
     const unplaced = vsUnitOptions(definitions, first).flatMap((option) =>
@@ -2408,7 +2403,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         const extra = [...shown].filter((id) => !held.has(id))
         const missing = [...held].filter((id) => brought.has(id) && !shown.has(id))
         if (extra.length || missing.length)
-          changingAlone(
+          changing.push(
             `${definitions.get('wargear', choice)?.name ?? choice}, whose datasheet ${[
               ...(missing.length ? [`lacks ${missing.map((id) => links?.names[id] ?? id).join(' and ')}`] : []),
               ...(extra.length ? [`also shows ${extra.map((id) => links?.names[id] ?? id).join(' and ')}`] : []),
