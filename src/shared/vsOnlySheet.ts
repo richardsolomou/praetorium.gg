@@ -272,7 +272,8 @@ function vsUnitSheet(
     // VS Data's base for each of the unit's models, as a catalogue datasheet shows it, where its release keys one to the
     // entry and the entry stands for this unit, as an alias for another unit's never does; else its stat lines', as for a
     // unit only VS Data defines.
-    baseSize: (vsUnitOf(loaded.vsProfiles, catalogueId, entryId) === unit.id ? baseSizeOf(loaded, entryId) : null) ?? profileBaseSize(profiles),
+    baseSize:
+      (vsUnitOf(loaded.vsProfiles, catalogueId, entryId) === unit.id ? baseSizeOf(loaded, entryId) : null) ?? profileBaseSize(profiles),
     transport: null,
     costs: [],
     attachments: vsOnlyHosts(loaded, catalogueId, entryId),
