@@ -339,7 +339,8 @@ export function sheetDelta(
  *   characteristics those of a line the other sheet prints.
  * - `damaged`: a Damaged ability by its wounds alone ("Damaged 4") or by its bracket ("Damaged: 1-4 Wounds Remaining").
  * - `transport`: a transport's capacity as a Transport ability where BSData prints a Transport profile.
- * - `invulnerable save`: the same invulnerable saves, as an InSv value or as an ability naming the save.
+ * - `invulnerable save`: the same invulnerable saves, as an InSv value, an ability naming the save, or a save VS Data
+ *   types against some attacks or under a condition, which a sheet shows with its scope rather than as InSv.
  * - `army rule`: a Faction ability one sheet lists and the other doesn't, as VS Data's linked army rules stand.
  */
 export type SheetClass =
@@ -358,6 +359,8 @@ export type ClassedSheet = {
   lines: readonly (UnitLine & { unit?: boolean })[]
   abilities: readonly { name: string; kind?: string | null }[]
   unplaced?: readonly BearerSave[]
+  /** VS Data's typed invulnerable saves, which a sheet shows apart from its InSv column when one holds only against some attacks or under a condition. */
+  typedSaves?: readonly { roll: number; against?: string; conditional?: boolean }[]
   /** VS Data's typed main transport capacity, which its sheet shows in a Transport ability rather than on a line. */
   transportCapacity?: number
 }
@@ -396,8 +399,8 @@ const DAMAGED = /^damaged:? (?:1 )?(\d+)(?: wounds? remaining)?$/
 const INVULNERABLE = /invulnerable save/i
 /** A Transport profile's characteristic, as BSData labels it. */
 export const TRANSPORT = /^(capacity|transport)$/i
-/** The invulnerable saves an ability's name states, as "Invulnerable Save (5+*)" does. */
-export const savesNamed = (name: string) => [...name.matchAll(/(\d)\+/g)].map((match) => `${match[1]}+`)
+/** The invulnerable saves a name or value states, keeping the asterisk BSData marks a save against only some attacks with ("5+*"). */
+export const savesNamed = (name: string) => [...name.matchAll(/(\d)\+(\*?)/g)].map((match) => `${match[1]}+${match[2]}`)
 /** The main capacity a transport's text states ("a transport capacity of 12 …"), as BSData's Transport profile prints it. */
 export const capacityIn = (text: string) => {
   const capacity = text.match(/capacity of (\d+)/i)?.[1]
@@ -434,17 +437,21 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
   else if (catalogueTransport || vsTransport) left.push(`only ${vsTransport ? 'VS Data' : 'BSData'} has a transport capacity`)
   // Each sheet's invulnerable saves, from its lines' InSv and the abilities naming one, each with the asterisk BSData marks
   // a save against only some attacks with ("5+*"), so it never meets a save against every attack.
-  const marked = (text: string) => [...text.matchAll(/(\d)\+(\*?)/g)].map((match) => `${match[1]}+${match[2]}`)
   const saves = (sheet: ClassedSheet) =>
     [
       ...new Set([
-        ...sheet.lines.flatMap((line) => line.values.flatMap((value) => (value.name === 'InSv' ? marked(value.value) : []))),
-        ...sheet.abilities.flatMap((ability) => (INVULNERABLE.test(ability.name) ? marked(ability.name) : [])),
+        ...sheet.lines.flatMap((line) => line.values.flatMap((value) => (value.name === 'InSv' ? savesNamed(value.value) : []))),
+        ...sheet.abilities.flatMap((ability) => (INVULNERABLE.test(ability.name) ? savesNamed(ability.name) : [])),
       ]),
     ].toSorted()
   const vsSaves = saves(vs).join(', ')
   const catalogueSaves = saves(catalogue).join(', ')
-  if (vsSaves !== catalogueSaves) left.push(`invulnerable save: BSData ${catalogueSaves || 'none'}, VS Data ${vsSaves || 'none'}`)
+  // A save VS Data types against some attacks or under a condition is shown with its scope, never in the InSv column,
+  // where BSData prints it marked ("5+*"); such saves settle the difference when they hold the rolls BSData marks.
+  const scoped = (vs.typedSaves ?? []).flatMap((save) => (save.against || save.conditional ? [`${save.roll}+*`] : []))
+  const shown = [...new Set([...saves(vs), ...scoped])].toSorted().join(', ')
+  if (vsSaves !== catalogueSaves && scoped.length && shown === catalogueSaves) classes.add('invulnerable save')
+  else if (vsSaves !== catalogueSaves) left.push(`invulnerable save: BSData ${catalogueSaves || 'none'}, VS Data ${vsSaves || 'none'}`)
   // A line's characteristics as the classes compare them: labels in one case, bases folded. Its invulnerable save is
   // compared where both sheets print saves on their lines, so a save on another model's line is a difference; where one
   // sheet states its saves by an ability alone, the sheets' saves are compared as a whole above.
@@ -458,7 +465,7 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
           : [[value.name.toUpperCase(), value.name.toUpperCase() === 'BASE' ? foldedBase(value.value) : value.value] as const],
       ),
     )
-  const lineSave = (line: UnitLine) => marked(line.values.find((value) => value.name === 'InSv')?.value ?? '').join(', ') || 'none'
+  const lineSave = (line: UnitLine) => savesNamed(line.values.find((value) => value.name === 'InSv')?.value ?? '').join(', ') || 'none'
   const tuple = (line: UnitLine) =>
     JSON.stringify(
       [...characteristics(line)]

@@ -1993,10 +1993,13 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         deltas.push(...deltaOf(unit, catalogueSheet))
         return false
       }
+      // The saves VS Data types for the unit's lines, which its sheet shows by their scope or condition.
+      const typedSaves = (loaded.vsProfiles?.lines[unit.unit]?.unit ?? []).flatMap((line) => line.saves)
       const transportCapacity = vsCapacityOf(unit.unit)
       const { left, classes } = classDelta(
         {
           ...classedOf(vsSheet, own, bearingFor(unit), shown),
+          typedSaves,
           ...(transportCapacity === undefined ? {} : { transportCapacity }),
         },
         classedOf(catalogueSheet),
