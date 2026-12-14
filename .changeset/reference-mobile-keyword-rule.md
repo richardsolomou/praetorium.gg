@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[reference] A datasheet's Mobile keyword now opens its rule, as it does in the roster builder.
+[reference] Mobile now opens the rule that gives it meaning on reference datasheets too, and in the roster builder it shows that rule again above what added it.
