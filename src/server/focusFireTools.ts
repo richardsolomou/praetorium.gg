@@ -113,16 +113,15 @@ function carryProblems(input: FocusFireInput, attackers: readonly Combatant[], d
   }
   const defenceRules = (defender.snapshot.rules ?? []).map(ruleInSequence)
   // The compiled rule keeps no duration, and most defensive Stratagems last until one attacking unit has finished.
-  const stratagems = defender.rules.filter((rule) => rule.scope === 'stratagem' && (defender.choices[combatRuleKey(rule)] ?? 0) > 0)
+  // A choice counts from 1, and 0 leaves the Stratagem unused.
+  const stratagems = defender.rules.flatMap((rule) => {
+    const chosen = rule.scope === 'stratagem' ? combatRuleChoices(rule)[(defender.choices[combatRuleKey(rule)] ?? 0) - 1] : undefined
+    return chosen ? [{ name: rule.name, effects: chosen.effects }] : []
+  })
   for (const phase of ['shooting', 'melee'] as const) {
     const steps = input.attackers.flatMap((attack, at) => (attack.phase === phase ? [at] : []))
     for (const stratagem of stratagems)
-      if (
-        steps.length > 1 &&
-        combatRuleChoices(stratagem).some((choice) =>
-          choice.effects.some((effect) => effect.role === 'defender' && effect.phases.includes(PHASES[phase])),
-        )
-      )
+      if (steps.length > 1 && stratagem.effects.some((effect) => effect.role === 'defender' && effect.phases.includes(PHASES[phase])))
         problems[steps[1]!]!.push(
           `${stratagem.name} is used against one attacking unit, and the simulator cannot tell which ${phase} attacker it is used against.`,
         )
