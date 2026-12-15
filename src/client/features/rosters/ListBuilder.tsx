@@ -1199,7 +1199,9 @@ export function ListBuilder({
         ) : null}
         {planning ? (
           <PlanDeploymentDialog
-            roster={{ catalogueId, detachmentIds, picks: positioned, units: priced ? units : undefined }}
+            // A placeholder price stands for picks by datasheet alone, so a squad can wear a deleted squad's bases until the
+            // list is repriced: the planner waits for the real price rather than prune a placement against them.
+            roster={{ catalogueId, detachmentIds, picks: positioned, units: priced && !pricePending ? units : undefined }}
             priceFailed={priceFailed}
             disposition={priced?.disposition ?? disposition}
             dispositions={priced?.dispositions}
