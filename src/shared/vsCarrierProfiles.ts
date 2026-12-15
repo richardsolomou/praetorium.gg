@@ -91,6 +91,7 @@ const LABELS = {
   damage: 'D',
   keywords: 'Keywords',
 } as const satisfies Partial<Record<keyof VsStatValues, string>>
+const labelled = (kind: string): kind is keyof typeof LABELS => Object.hasOwn(LABELS, kind)
 
 type Profile = Datasheet['profiles'][number]
 
@@ -168,6 +169,21 @@ function modified(kind: keyof VsStatValues, value: string, catalogue: Profile['v
     (keyword) => !base.has(keyword.toLowerCase()) && !own.has(keyword.toLowerCase()),
   )
   return added.length ? { value: [value, ...added].filter(Boolean).join(', '), baseValue: value, ...sources } : { value }
+}
+
+/**
+ * A VS Data weapon profile with the changes the catalogue makes to `catalogue`, the profile it stands for, as `profileOf`
+ * makes them: a VS pick fighting on VS Data's lines alone takes them from the datasheet the catalogue prints of it.
+ */
+export function withCatalogueChanges(profile: Profile, catalogue: Profile): Profile {
+  return {
+    ...profile,
+    values: profile.values.map((entry) => {
+      const kind: string = datasheetCharacteristicKind(entry.name)
+      if (!labelled(kind)) return entry
+      return { name: entry.name, ...modified(kind, entry.baseValue ?? entry.value, characteristic(catalogue, kind)) }
+    }),
+  }
 }
 
 /**
