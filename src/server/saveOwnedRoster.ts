@@ -10,7 +10,7 @@ import { currentRosterIds, sentRosterIds } from '../core/retiredCatalogueIds'
 
 export async function saveOwnedRoster(
   userId: string,
-  data: z.infer<typeof saveRosterSchema>,
+  data: z.infer<typeof saveRosterSchema> & { expectedUpdatedAt?: number },
   baseRosterId: string | null = null,
   copiedFromRosterId: string | null = null,
 ) {

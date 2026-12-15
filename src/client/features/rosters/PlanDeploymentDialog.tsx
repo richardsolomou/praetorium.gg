@@ -1,0 +1,366 @@
+import { useQuery } from '@tanstack/react-query'
+import { ChevronLeft, MapPinned } from 'lucide-react'
+import { type ReactNode, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
+import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { PageState } from '../../components/PageState'
+import { dispositionTag } from '../../components/rosterSetup'
+import { gameReferencesQuery, terrainMatchupIds, terrainReferencesQuery } from '../../queries'
+import { type DeploymentPlan, DeploymentPlanner } from '../reference/missions/DeploymentPlanner'
+import { TERRAIN_LAYOUT_TILE, TerrainLayoutFace } from '../reference/missions/MissionMatchupPage'
+import { TerrainBoard } from '../reference/missions/TerrainBoard'
+import { MeasureMenu, MeasureToggles, TerrainKey, useMeasurements } from '../reference/missions/TerrainLayoutDialogContent'
+import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
+import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
+import { SavedPlans } from './SavedPlans'
+import {
+  type DeploymentPlans,
+  type PlanIdentity,
+  type PlannedLayout,
+  plannedLayoutKey,
+  useBoardPlan,
+  useNewestPlan,
+  usePlannedUnits,
+} from './useDeploymentPlans'
+
+type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
+type PlannedUnits = ReturnType<typeof usePlannedUnits>
+
+/** The matchup rows of the force disposition reference, as buttons. */
+const MATCHUP_ROW =
+  'grid min-h-11 w-full grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-3 bleed-px-2 py-2 text-left transition-colors hover:bg-raised sm:grid-cols-[12rem_minmax(0,1fr)]'
+
+/**
+ * The roster editor's deployment planner: the player picks the pairing they play, then one of its terrain layouts, and
+ * places the roster on it. It reopens on the layout the roster was last planned on, with that plan; a saved roster
+ * reopens on the layout it was last saved on, with its newest plan there.
+ */
+export function PlanDeploymentDialog({
+  roster,
+  priceFailed,
+  disposition,
+  dispositions,
+  plans,
+  synced,
+  onClose,
+}: {
+  roster: PlannedRoster
+  priceFailed: boolean
+  /** The disposition the roster plays as, where its detachments settle one. */
+  disposition: string | null | undefined
+  /** The dispositions its detachments allow, where they leave a choice. */
+  dispositions: readonly string[] | undefined
+  plans: DeploymentPlans
+  /** Whether the editor's roster is saved as it shows it, so its stored units are the ones placed. */
+  synced: boolean
+  onClose: () => void
+}) {
+  const settled = disposition ?? (dispositions?.length === 1 ? dispositions[0] : undefined)
+  const [chosen, setStep] = useState<Step | null>(null)
+  const { data } = useQuery(gameReferencesQuery())
+  const rosterUnits = usePlannedUnits(plans.rosterId, synced)
+  // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
+  const last = plans.ready && data ? plans.last() : null
+  const lastPack = last && data ? data.packs.find((each) => each.id === last.packId) : undefined
+  const reopens =
+    last &&
+    data &&
+    lastPack &&
+    // A reference update can drop the pairing from its pack while both dispositions stay.
+    matchupMission(lastPack, last.you, last.opponent) &&
+    [last.you, last.opponent].every((id) => data.dispositions.some((each) => each.id === id)) &&
+    (!dispositions?.length || dispositions.includes(last.you)) &&
+    // The last layout was planned as a disposition; once the roster settles on another, the pairings start from that.
+    (!settled || last.you === settled)
+  const step: Step = chosen ?? (reopens ? last : { you: settled })
+  const terrain = useQuery({
+    ...terrainReferencesQuery(terrainMatchupIds(step.you && step.opponent ? [step.you, step.opponent] : [])),
+    enabled: Boolean(step.you && step.opponent),
+  })
+  const nameOf = (id: string | undefined) => data?.dispositions.find((each) => each.id === id)?.name ?? ''
+  const pack = data?.packs.find((each) => each.id === step.packId)
+  const mission = pack && step.you && step.opponent ? matchupMission(pack, step.you, step.opponent) : undefined
+  const layouts = terrain.data?.layouts ?? []
+  const layoutAt = layouts.findIndex((each) => each.id === step.layoutId)
+  const layout = layouts[layoutAt]
+  const deploymentOf = (each: TerrainLayout) => data?.deployments.find((entry) => entry.id === each.deploymentId)
+  const back = step.layoutId
+    ? () => setStep({ ...step, layoutId: undefined })
+    : step.opponent
+      ? () => setStep({ you: step.you })
+      : step.you && !settled
+        ? () => setStep({})
+        : null
+
+  let title = 'Plan deployment'
+  let description = 'Choose the force disposition this roster plays as.'
+  let body: ReactNode = null
+  let fill = false
+  if (!data || !plans.ready)
+    body = (
+      <PageState
+        className="min-h-64"
+        headingLevel={2}
+        loading
+        title="Loading missions"
+        explanation="The pairings will be available shortly."
+        icon={MapPinned}
+      />
+    )
+  else if (!step.you)
+    body = (
+      <div className="phone-bleed divide-y divide-edge border-b border-edge">
+        {(dispositions?.length ? data.dispositions.filter((each) => dispositions.includes(each.id)) : data.dispositions).map((each) => (
+          <button key={each.id} type="button" className={MATCHUP_ROW} onClick={() => setStep({ you: each.id })}>
+            <span className={`justify-self-start ${dispositionTag(each.id)}`}>{each.name}</span>
+          </button>
+        ))}
+      </div>
+    )
+  else if (!step.opponent || !step.packId) {
+    description = `As ${nameOf(step.you)}, choose your opponent’s force disposition.`
+    body = dispositionMatchups(data, step.you).map(({ pack: each, matchups }) => (
+      <section key={each.id} className="space-y-2">
+        {data.packs.length > 1 ? <h3 className="eyebrow pt-3 text-dim">{each.name}</h3> : null}
+        <div className="phone-bleed divide-y divide-edge border-b border-edge">
+          {matchups.map(({ opponent, mission: found }) => (
+            <button
+              key={opponent.id}
+              type="button"
+              className={MATCHUP_ROW}
+              onClick={() => setStep({ you: step.you, opponent: opponent.id, packId: each.id })}
+            >
+              <span className={`justify-self-start ${dispositionTag(opponent.id)}`}>vs {opponent.name}</span>
+              <span className="min-w-0 font-medium break-words text-bone">{found.name}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    ))
+  } else if (!layout) {
+    title = `${nameOf(step.you)} vs ${nameOf(step.opponent)}`
+    description = mission ? `${mission.name} · choose a terrain layout.` : 'Choose a terrain layout.'
+    body = terrain.isPending ? (
+      <PageState
+        className="min-h-64"
+        headingLevel={2}
+        loading
+        title="Loading terrain layouts"
+        explanation="Layouts for this mission will be available shortly."
+        icon={MapPinned}
+      />
+    ) : terrain.isError ? (
+      <PageState
+        className="min-h-64"
+        headingLevel={2}
+        title="Terrain layouts unavailable"
+        explanation="The layouts could not be loaded. Try again shortly."
+        icon={MapPinned}
+      />
+    ) : layouts.length ? (
+      <div className="phone-bleed grid gap-x-6 sm:grid-cols-3">
+        {layouts.map((each, index) => {
+          const deployment = deploymentOf(each)
+          const label = String.fromCharCode(65 + index)
+          const shown = deployment?.name ?? each.description ?? each.name
+          return (
+            <button
+              key={each.id}
+              type="button"
+              className={TERRAIN_LAYOUT_TILE}
+              aria-label={`Plan on terrain layout ${label}: ${shown}`}
+              onClick={() => setStep({ ...step, layoutId: each.id })}
+            >
+              <TerrainLayoutFace
+                layout={each}
+                deployment={deployment}
+                templates={terrain.data?.templates ?? []}
+                label={label}
+                description={shown}
+              />
+            </button>
+          )
+        })}
+      </div>
+    ) : (
+      <PageState
+        headingLevel={2}
+        title="No layouts available"
+        explanation="No terrain layout is available for this matchup."
+        icon={MapPinned}
+      />
+    )
+  } else {
+    const deployment = deploymentOf(layout)
+    title = `Layout ${String.fromCharCode(65 + layoutAt)} · ${layout.name}`
+    description = [mission?.name, deployment?.name].filter(Boolean).join(' · ')
+    fill = Boolean(deployment?.zones.length)
+    body = (
+      <PlanBoard
+        key={layout.id}
+        planned={{ packId: step.packId, you: step.you, opponent: step.opponent, layoutId: layout.id }}
+        layout={layout}
+        deployment={deployment}
+        templates={terrain.data?.templates ?? []}
+        roster={roster}
+        priceFailed={priceFailed}
+        plans={plans}
+        rosterUnits={rosterUnits}
+      />
+    )
+  }
+
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent size="lg" fill={fill}>
+        <DialogHeader className="flex-row items-center gap-2">
+          {back ? (
+            <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Back" onClick={back}>
+              <ChevronLeft aria-hidden />
+            </Button>
+          ) : null}
+          <div className="min-w-0 space-y-1.5">
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
+          </div>
+        </DialogHeader>
+        {fill ? (
+          body
+        ) : (
+          // The lists start under the header's own rule rather than drawing a second one.
+          <DialogBody className={layout ? undefined : 'pt-0'}>{body}</DialogBody>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * One layout's board with the roster's units to place, kept with the saved plan it saves as once the player works on
+ * it. A board the player hasn't worked on this session opens with the roster's newest saved plan there.
+ */
+function PlanBoard(props: PlanBoardProps) {
+  const { planned, plans } = props
+  const kept = plans.plan(planned)
+  const newest = useNewestPlan(plans.rosterId, plannedLayoutKey(planned), !kept)
+  if (!newest.ready)
+    return (
+      <PageState
+        className="min-h-64"
+        headingLevel={2}
+        loading
+        title="Opening your plan"
+        explanation="Your newest plan for this layout will be on the board shortly."
+        icon={MapPinned}
+      />
+    )
+  const initial = kept ?? {
+    plan: newest.plan ? { side: newest.plan.side, units: newest.plan.placements.units } : undefined,
+    identity: { planId: newest.plan?.id ?? crypto.randomUUID(), name: newest.plan?.name ?? '', opened: newest.plan },
+  }
+  return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} />
+}
+
+type PlanBoardProps = {
+  planned: PlannedLayout
+  layout: TerrainLayout
+  deployment: Deployment | undefined
+  templates: TerrainTemplate[]
+  roster: PlannedRoster
+  priceFailed: boolean
+  plans: DeploymentPlans
+  rosterUnits: PlannedUnits
+}
+
+function PlannedBoard({
+  planned,
+  layout,
+  deployment,
+  templates,
+  roster,
+  priceFailed,
+  plans,
+  rosterUnits,
+  initial,
+  worked,
+}: PlanBoardProps & { initial: { plan: DeploymentPlan | undefined; identity: PlanIdentity }; worked: boolean }) {
+  // The bases fill the board, so measurements start off.
+  const measures = useMeasurements([])
+  const units = useRosterBases(roster)
+  const zones = deployment?.zones ?? []
+  const {
+    board: { plan, identity },
+    setPlan,
+    setIdentity,
+  } = useBoardPlan(
+    plans,
+    planned,
+    () => ({ plan: initial.plan ?? { side: zones[0]?.player ?? '', units: [] }, identity: initial.identity }),
+    worked,
+  )
+  const turnRef = useRef(0)
+  const board = (overlay?: ReactNode) => (
+    <TerrainBoard
+      layout={layout}
+      deployment={deployment}
+      templates={templates}
+      className="mx-auto w-full max-w-5xl"
+      detailed
+      show={measures.show}
+      overlay={overlay}
+    />
+  )
+  if (!zones.length)
+    return (
+      <>
+        <p className="text-sm text-dim">This layout has no deployment zones to place the roster in.</p>
+        <div>{board()}</div>
+        <TerrainKey layout={layout} deployment={deployment} show={measures.show} />
+      </>
+    )
+  return (
+    <DeploymentPlanner
+      zones={zones}
+      boardSize={layout.geometry?.board}
+      footprints={layout.geometry?.areas.map((area) => area.points) ?? []}
+      geometry={layout.geometry ?? null}
+      board={board}
+      measureRow={<MeasureToggles layout={layout} deployment={deployment} measures={measures} />}
+      measureMenu={<MeasureMenu layout={layout} deployment={deployment} measures={measures} />}
+      legend={<TerrainKey layout={layout} deployment={deployment} show={measures.show} />}
+      units={units}
+      failed={priceFailed}
+      plan={plan}
+      onPlan={setPlan}
+      renderSavedPlans={
+        plans.rosterId
+          ? (placed) => (
+              <SavedPlans
+                rosterId={plans.rosterId!}
+                layoutId={plannedLayoutKey(planned)}
+                side={plan.side}
+                sideName={(player) => zones.find((each) => each.player === player)?.name ?? player}
+                placed={placed}
+                unresolved={
+                  !units ||
+                  plan.units.some((stored) => {
+                    const unit = units.find((each) => each.pick === stored.pick)
+                    return unit !== undefined && (unit.bases === undefined || Boolean(unit.failed))
+                  })
+                }
+                units={units}
+                rosterUnits={rosterUnits}
+                turnRef={turnRef}
+                identity={identity}
+                onIdentity={setIdentity}
+                onOpen={(opened) => setPlan({ side: opened.side, units: opened.placements.units })}
+                onNew={() => setPlan((current) => ({ side: current.side, units: [] }))}
+              />
+            )
+          : undefined
+      }
+    />
+  )
+}

@@ -26,11 +26,19 @@ const simple = [
   'precision',
   'one shot',
   'conversion',
+  'harpooned',
 ] as const
 const numberedKinds = ['sustained hits', 'rapid fire', 'melta', 'blast', 'cleave', 'anti'] as const
 type KeywordKind = (typeof simple)[number] | (typeof numberedKinds)[number]
 /** Every weapon ability a rule can give, by the name its rule goes by. */
 export const WEAPON_ABILITY_KINDS: readonly KeywordKind[] = [...simple, ...numberedKinds]
+/**
+ * What a weapon keyword the simulator reads does outside the attacks it calculates, which an answer reports as not
+ * modelled: HARPOONED changes no attack, only a later charge roll.
+ */
+export const KEYWORD_EFFECTS_NOT_MODELLED: Partial<Record<KeywordKind, string>> = {
+  harpooned: "the +2 to its unit's charge roll against a MONSTER or VEHICLE unit it hit this turn is not modelled",
+}
 type CombatKeyword = {
   kind: KeywordKind
   amount?: number | DiceExpression

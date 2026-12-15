@@ -3,12 +3,14 @@ import type { DetachmentRulesDetail } from '../contracts/factions'
 import type { Stratagem } from '../core/battle'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { matchesKeywordSelector } from '../core/keywords'
+import { enhancementBearer } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { sameRuleName } from './catalogueDescriptions'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { armyFactionKey, vsArmyFactionKeywords } from './vsDataOffers'
+import { remember } from '../core/collections'
 
 // The single builder of a rules version's Detachments and army rules from VS Data's records, by VS Data id: the rules
 // reference reads it, and reminders (P17) and the simulator (P18) move onto it before the card-built
@@ -70,6 +72,35 @@ export function vsDetachmentRecord(
 }
 
 /**
+ * Who may take an Enhancement (`enhancementBearer`, the rule `enhancementAdmits` holds a bearer to), in words, by its VS
+ * Data record: VS Data's summary names the keywords its bearer needs, never whether it must be a CHARACTER or may be an
+ * EPIC HERO. Empty where VS Data keeps no record of it.
+ */
+export function enhancementBearerOf(loaded: Loaded, vsDataId: string | undefined): { bearer?: string } {
+  const eligibility = vsDataId ? vsDefinitionsOf(loaded)?.get('enhancement', vsDataId)?.data.eligibility : undefined
+  if (!eligibility) return {}
+  const { character, epicHero } = enhancementBearer(eligibility)
+  if (character) return { bearer: epicHero ? 'a CHARACTER, EPIC HEROES included' : 'a CHARACTER that is not an EPIC HERO' }
+  return { bearer: epicHero ? 'any unit, CHARACTER or not, EPIC HEROES included' : 'any unit, CHARACTER or not, that is not an EPIC HERO' }
+}
+
+/**
+ * A Detachment's Enhancements, each with who may take it (`enhancementBearerOf`), where `loaded` is its book's rules
+ * version; as they are where it is another's, whose records may differ.
+ */
+export function withEnhancementBearers<Detachment extends { catalogueId: string; enhancements: readonly { vsDataId?: string }[] }>(
+  loaded: Loaded & Pick<LoadedCatalogue, 'index'>,
+  detachment: Detachment,
+): Detachment {
+  if (!loaded.index.catalogues.has(detachment.catalogueId)) return detachment
+  const enhancements = detachment.enhancements.map((enhancement) => ({
+    ...enhancement,
+    ...enhancementBearerOf(loaded, enhancement.vsDataId),
+  }))
+  return { ...detachment, enhancements }
+}
+
+/**
  * Stand-ins for two converter gaps VS Data has queued fixes for; remove each once its fix ships. `aeldari-2` holds 26
  * Aeldari Legends units the converter split off by the name "Aeldari" (they are `aeldari`'s, with its army rule), and
  * `shared.super-heavy-walker` is an army rule of the Knight and Titan factions that names no faction.
@@ -93,6 +124,20 @@ export function vsArmyRules(loaded: Loaded, catalogueId: string): VsRuleRef[] {
   const shared = Object.entries(SHARED_ARMY_RULES).flatMap(([rule, factions]) => (factions.includes(faction) ? [rule] : []))
   const ids = [...new Set([...(record.data.armyRules ?? []), ...(parent?.data.armyRules ?? []), ...shared])]
   return ids.map((id) => ({ id, name: nameOf(loaded, id) }))
+}
+
+const printedByRoster = new WeakMap<object, ReadonlySet<string> | null>()
+
+/**
+ * The army rules some datasheet of the rules version prints (vs-data#359), by VS Data id; null for a release that records
+ * none for any datasheet, as those before VS Data did, which says nothing of what a datasheet prints.
+ */
+export function vsPrintedArmyRules(loaded: Loaded): ReadonlySet<string> | null {
+  if (!loaded.vsRoster) return null
+  return remember(printedByRoster, loaded.vsRoster, () => {
+    const printed = new Set((vsDefinitionsOf(loaded)?.all('unit') ?? []).flatMap((unit) => unit.data.armyRules ?? []))
+    return printed.size ? printed : null
+  })
 }
 
 /**

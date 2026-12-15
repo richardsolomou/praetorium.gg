@@ -142,12 +142,7 @@ function DispositionBadge({ disposition }: { disposition: { id: string; name: st
   )
 }
 
-function TerrainLayout({
-  layout,
-  deployment,
-  templates,
-  label,
-}: {
+type LayoutTile = {
   layout: {
     id: string
     name: string
@@ -163,7 +158,27 @@ function TerrainLayout({
     objectives: { x: number; y: number }[]
   }
   label: string
-}) {
+}
+
+/** A layout's tile: a button that opens it full size, here and in the roster's deployment planner. */
+export const TERRAIN_LAYOUT_TILE =
+  'group flex h-full w-full flex-col border-b border-edge bleed-px-0 py-3 text-left focus-visible:ring-2 focus-visible:ring-info focus-visible:outline-none'
+
+/** What a layout's tile shows: its letter, its deployment and the board at a glance. */
+export function TerrainLayoutFace({ layout, deployment, templates, label, description }: LayoutTile & { description: string }) {
+  return (
+    <>
+      <span className="flex items-center gap-2">
+        <span className="figure text-lg">{label} </span>
+        <span className="min-w-0 flex-1 truncate text-sm text-dim transition-colors group-hover:text-bone">{description}</span>
+        <Maximize2 className="size-4 shrink-0 text-dim transition-colors group-hover:text-info" aria-hidden />
+      </span>
+      <TerrainBoard layout={layout} deployment={deployment} templates={templates} className="mt-2 w-full" />
+    </>
+  )
+}
+
+function TerrainLayout({ layout, deployment, templates, label }: LayoutTile) {
   const description = deployment?.name ?? layout.description ?? layout.name
 
   return (
@@ -171,20 +186,9 @@ function TerrainLayout({
       {deployment ? <span id={`deployment-${deployment.id}`} className="block scroll-mt-header" /> : null}
       <Dialog>
         <DialogTrigger
-          render={
-            <button
-              type="button"
-              className="group flex h-full w-full flex-col border-b border-edge bleed-px-0 py-3 text-left focus-visible:ring-2 focus-visible:ring-info focus-visible:outline-none"
-              aria-label={`Enlarge terrain layout ${label}: ${description}`}
-            />
-          }
+          render={<button type="button" className={TERRAIN_LAYOUT_TILE} aria-label={`Enlarge terrain layout ${label}: ${description}`} />}
         >
-          <span className="flex items-center gap-2">
-            <span className="figure text-lg">{label} </span>
-            <span className="min-w-0 flex-1 truncate text-sm text-dim transition-colors group-hover:text-bone">{description}</span>
-            <Maximize2 className="size-4 shrink-0 text-dim transition-colors group-hover:text-info" aria-hidden />
-          </span>
-          <TerrainBoard layout={layout} deployment={deployment} templates={templates} className="mt-2 w-full" />
+          <TerrainLayoutFace layout={layout} deployment={deployment} templates={templates} label={label} description={description} />
         </DialogTrigger>
         <TerrainLayoutDialogContent
           title={`Layout ${label} · ${layout.name}`}
