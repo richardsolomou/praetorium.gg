@@ -9,7 +9,7 @@ import { currentStratagemId } from '../core/legacyStratagemIds'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
 import { readText, type TextFacts } from '../core/textFacts'
-import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
+import { recoveryIn, type CombatRecovery, type RecoveryReading } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
 import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 import { actsOutsideCombat, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
@@ -676,6 +676,27 @@ export type RosterRecoveryRule = {
 /** The unit's recovery rules, and those of its own and its leaders' rules that restore wounds in a way no reader types yet. */
 export type RosterRecovery = { rules: RosterRecoveryRule[]; unread: { name: string; source: string }[] }
 
+/**
+ * The recovery a rule on a VS sheet, which prints no words (`vsOnlySheet`), has by its VS Data record's `heals`
+ * (`recoveryOfHeals`), each activation named as its record is, as a catalogue rule's words name it, so an Orb's heal and a
+ * Reanimator's extra meet the Reanimation Protocols of a unit read either way.
+ */
+function vsRecordRecovery(loaded: LoadedCatalogue, record: string): RecoveryReading | null {
+  const reading = vsRecordFactsOf(loaded, `ability:${record}`)?.recovery
+  if (!reading || 'unread' in reading) return reading ?? null
+  const names = loaded.vsRoster?.abilities?.names ?? {}
+  const named = (id: string) => names[id] ?? id
+  return {
+    recovery: reading.recovery.map((effect) =>
+      'extra' in effect
+        ? { ...effect, extra: named(effect.extra) }
+        : effect.activates
+          ? { ...effect, activates: named(effect.activates) }
+          : effect,
+    ),
+  }
+}
+
 function rosterRecovery(
   loaded: LoadedCatalogue,
   sheet: Datasheet,
@@ -705,8 +726,11 @@ function rosterRecovery(
   const unread: RosterRecovery['unread'] = []
   for (const holder of holders)
     for (const ability of holder.abilities) {
-      if (!ability.description) continue
-      const reading = readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null)
+      const reading = ability.description
+        ? readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null)
+        : ability.vsDataId
+          ? vsRecordRecovery(loaded, ability.vsDataId)
+          : null
       if (!reading) continue
       const own = holder.scope !== 'nearby'
       if ('unread' in reading) {
