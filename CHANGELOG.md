@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.337.0 (2026-12-15)
+
+### Minor Changes
+
+- 74b1145: [rosters] With Whole unit on, the deployment planner's shade now covers only the ground none of the selected unit's models can see.
+
+### Patch Changes
+
+- 376c1d9: [rosters] Planning a deployment, each opponent's force disposition is now a card naming the primary mission it gives you, in a narrower dialog.
+- 74b1145: [rosters] The deployment planner's shade switch and Whole unit / One model toggle now sit in one strip along the top of the board that stays in view as you scroll it, next to the selected unit's name.
+- 41a70a5: [rosters] The deployment planner's sight shade appears faster, most of all for large units.
+- 74b1145: [reference] Terrain footprint outlines are now drawn just inside their edge, so a base that touches the line really stands on the terrain.
+
 ## 0.336.2 (2026-12-15)
 
 ### Patch Changes
