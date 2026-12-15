@@ -2100,8 +2100,20 @@ export function withDetachmentGrants(loaded: LoadedCatalogue, catalogueId: strin
  * (`vsWargearGrantsOf`), as a datasheet's VS pick is given it: a Tri-lobe Vector Gifted with Infection its Deadly Demise.
  */
 export function withVsWargearGrants(loaded: LoadedCatalogue, picked: VsRosterUnit, sheet: Datasheet): Datasheet {
-  const granted = unheldGrants(vsWargearGrantsOf(loaded, picked), sheet.abilities)
-  return granted.length ? { ...sheet, abilities: [...sheet.abilities, ...granted] } : sheet
+  // A keyword its wargear gives the unit outright is the unit's, as a datasheet lists it (`splitGrantedKeywords`): an
+  // assault launcher's EXPLOSIVES on one Centurion of three, which the roster's keywords then add (`withVsKeywords`).
+  const { abilities, keywords } = splitGrantedKeywords(vsWargearGrantsOf(loaded, picked))
+  const granted = unheldGrants(abilities, sheet.abilities)
+  const held = new Set((sheet.grantedKeywords ?? []).map(({ keyword }) => keyword.toUpperCase()))
+  const grantedKeywords = [...keywords].flatMap(([keyword, sources]) =>
+    held.has(keyword.toUpperCase()) ? [] : [{ keyword, sources: [...sources].toSorted() }],
+  )
+  if (!granted.length && !grantedKeywords.length) return sheet
+  return {
+    ...sheet,
+    abilities: [...sheet.abilities, ...granted],
+    ...(grantedKeywords.length ? { grantedKeywords: [...(sheet.grantedKeywords ?? []), ...grantedKeywords] } : {}),
+  }
 }
 
 /**

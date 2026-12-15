@@ -9,7 +9,7 @@ import { currentStratagemId } from '../core/legacyStratagemIds'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
 import { readText, type TextFacts } from '../core/textFacts'
-import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
+import { recoveryIn, type CombatRecovery, type RecoveryReading } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
 import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 import { actsOutsideCombat, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
@@ -47,6 +47,7 @@ import {
   vsCarriersOnBearerLines,
   vsCharacteristicGrants,
   vsDataFiring,
+  vsGivenWeaponProfile,
   withBearerLines,
 } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
@@ -161,11 +162,12 @@ function battleChoiceAllowancesFor(
 
 /**
  * A VS pick armed with the weapons its Enhancement gives, held by the model the catalogue gives them to, at the
- * catalogue's profiles. VS Data's Enhancement records carry no wargear, so its carriers never hold them; a bearer whose
- * VS Data carrier already holds the weapon, by name since VS Data fires its own line IDs, is not given it twice.
+ * catalogue's profiles, or, where no catalogue carrier holds one, the weapon VS Data's record types it giving. VS Data's
+ * Enhancement records carry no wargear, so its carriers never hold them; a bearer whose VS Data carrier already holds
+ * the weapon, by name since VS Data fires its own line IDs, is not given it twice.
  */
 export function withEnhancementWeapons(
-  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>,
+  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster' | 'keywords'>,
   pick: RosterPick,
   sheet: Datasheet,
   catalogue: readonly CombatCarrier[],
@@ -197,7 +199,17 @@ export function withEnhancementWeapons(
       .filter((weapon) => weapon.profileIds?.some((id) => granted.has(id)) && !holds(at, weapon.name))
       .map((weapon) => ({ at, weapon }))
   })
-  if (!given.length) return armed
+  if (!given.length) {
+    // A pick no catalogue carrier arms, as one fighting on VS Data's lines alone, takes the weapon VS Data's record of the
+    // Enhancement gives (`givenWeapon`), held by the unit's first model.
+    const catalogueArms = catalogue.some((carrier) => carrier.weapons.some((weapon) => weapon.profileIds?.some((id) => granted.has(id))))
+    const typed = catalogueArms ? undefined : vsRecordFactsOf(loaded, `ability:${enhancement}`)?.givenWeapon
+    if (!typed || first < 0 || holds(first, typed.weapon)) return armed
+    const profile = vsGivenWeaponProfile(`given:${enhancement}`, typed, loaded.keywords ?? [])
+    const weapon = { name: typed.weapon, count: 1, profileIds: [profile.id] }
+    const carriers = armed.carriers.map((carrier, at) => (at === first ? { ...carrier, weapons: [...carrier.weapons, weapon] } : carrier))
+    return { sheet: loadoutSheet(armed.sheet, [...armed.sheet.profiles.filter(isWeaponProfile), profile], carriers), carriers }
+  }
   const carriers = armed.carriers.map((carrier, at) => {
     const borne = given.filter((entry) => entry.at === at).map(({ weapon }) => weapon)
     return borne.length ? { ...carrier, weapons: [...carrier.weapons, ...borne] } : carrier
@@ -664,6 +676,26 @@ export type RosterRecoveryRule = {
 /** The unit's recovery rules, and those of its own and its leaders' rules that restore wounds in a way no reader types yet. */
 export type RosterRecovery = { rules: RosterRecoveryRule[]; unread: { name: string; source: string }[] }
 
+/**
+ * A recovery reading with each activation VS Data's `heals` names by its record ID (`recoveryOfHeals`) named as the record
+ * is, as a catalogue rule's words name it, so an Orb's heal and a Reanimator's extra meet a unit's Reanimation Protocols
+ * however each was read: by its words, by the facts its words join, or by its record alone on a VS sheet.
+ */
+function namedRecovery(loaded: LoadedCatalogue, reading: RecoveryReading | null | undefined): RecoveryReading | null {
+  if (!reading || 'unread' in reading) return reading ?? null
+  const names = loaded.vsRoster?.abilities?.names ?? {}
+  const named = (id: string) => names[id] ?? id
+  return {
+    recovery: reading.recovery.map((effect) =>
+      'extra' in effect
+        ? { ...effect, extra: named(effect.extra) }
+        : effect.activates
+          ? { ...effect, activates: named(effect.activates) }
+          : effect,
+    ),
+  }
+}
+
 function rosterRecovery(
   loaded: LoadedCatalogue,
   sheet: Datasheet,
@@ -693,8 +725,15 @@ function rosterRecovery(
   const unread: RosterRecovery['unread'] = []
   for (const holder of holders)
     for (const ability of holder.abilities) {
-      if (!ability.description) continue
-      const reading = readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null)
+      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record's `heals` alone.
+      const reading = namedRecovery(
+        loaded,
+        ability.description
+          ? readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null)
+          : ability.vsDataId
+            ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.recovery
+            : null,
+      )
       if (!reading) continue
       const own = holder.scope !== 'nearby'
       if ('unread' in reading) {

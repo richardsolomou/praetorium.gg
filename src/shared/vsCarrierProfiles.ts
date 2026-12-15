@@ -1,6 +1,6 @@
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { Datasheet } from '../core/datasheet'
-import type { CharacteristicChange } from '../core/textFacts'
+import type { CharacteristicChange, TextFacts } from '../core/textFacts'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizeCombatKeyword } from '../core/combatKeywords'
 import { vsBearerLineId } from '../core/vsDataBuild'
@@ -9,7 +9,7 @@ import { groupBy } from '../core/collections'
 import { plainQuotes } from '../core/text'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { printedKeyword } from '../core/printedKeyword'
-import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, type WeaponLine } from './vsDataProfiles'
+import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, vsWeaponValues, type WeaponLine } from './vsDataProfiles'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { type GrantedCharacteristics, withGrantedCharacteristics } from './catalogue'
 import { vsRecordFactsOf, type VsRosterData } from './vsDataLegality'
@@ -189,6 +189,14 @@ const profileOf = (line: WeaponLine, catalogue: Profile | undefined): Profile =>
     return written.value ? [{ name: LABELS[kind], ...written }] : []
   }),
 })
+
+/** The weapon a VS Data record gives a model (`givenWeapon`), as a datasheet prints it, under the profile ID `id`. */
+export const vsGivenWeaponProfile = (
+  id: string,
+  { weapon, profile }: NonNullable<TextFacts['givenWeapon']>,
+  glossary: readonly string[],
+): Profile =>
+  profileOf({ keys: [], melee: profile.range === 'melee', values: vsWeaponValues(profile, glossary), id, name: weapon }, undefined)
 
 /**
  * A VS pick's weapons as VS Data prints them, with each carried weapon firing the VS Data profiles of the wargear it is,

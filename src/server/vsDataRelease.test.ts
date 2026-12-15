@@ -779,13 +779,13 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
 // blocks it reads, and the simulator never takes such a rule as acting only outside a fight.
 it('keeps a field it cannot read as a marker beside the blocks it reads', () => {
   fs.rmSync(directory, { recursive: true })
-  const fields = { roster: { movement: ['advance-and-charge'] }, givenWeapon: { name: 'Spectral blade' }, detail: 'Words.' }
+  const fields = { roster: { movement: ['advance-and-charge'] }, restores: { entries: [{ kind: 'return' }] }, detail: 'Words.' }
   writeFiles(directory, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
   const file = `${directory}.json`
   compactVsDataRelease(directory, file)
   expect(JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']).toEqual({
     roster: { movement: ['advance-and-charge'] },
-    unread: ['givenWeapon'],
+    unread: ['restores'],
   })
 })
 
