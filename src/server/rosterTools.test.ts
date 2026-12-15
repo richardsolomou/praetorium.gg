@@ -216,6 +216,6 @@ it('names a stray VS Data ID only in a pick the caller adds', async () => {
     '1 unit is missing from the current army data',
   ])
   expect(added).toEqual([
-    `Intercessor Squad: it has no model ${intercessorSquad.unit}.x under vs.models; it takes ${intercessorSquad.sergeant}, ${intercessorSquad.intercessor}`,
+    `Intercessor Squad: it has no model ${intercessorSquad.unit}.x under vs.models; it takes ${intercessorSquad.intercessor}, ${intercessorSquad.sergeant}`,
   ])
 })
