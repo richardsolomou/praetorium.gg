@@ -172,6 +172,12 @@ it('refuses shooting after the fight and a Command Re-roll spent twice in a phas
     defender: target,
   })
   expect(twice).toMatchObject({ isError: true })
+  // The sides share simulate_combat's schema, but the sequence would fire an excluded weapon anyway.
+  const excluded = await simulateFocusFire({
+    attackers: [{ attacker: { ...squad, excludedWeapons: ['Rifle'] }, phase: 'shooting' }],
+    defender: target,
+  })
+  expect(excluded).toMatchObject({ isError: true })
   // The phase's own choice replaces the shared one, so the first attacker spends the defender's re-roll on a save.
   const overridden = await simulateFocusFire({
     attackers: [
