@@ -35,6 +35,7 @@ import {
   datasheetAbilitiesIn,
   vsPrintedBearerLines,
   withDetachmentGrants,
+  withVsLeaderGrants,
   withVsShownCharacteristics,
   withVsWargearGrants,
 } from './catalogue'
@@ -286,10 +287,11 @@ function combatSheetIn(
   // With what the wargear it carries gives its own unit, as its sheet in the list shows (`vsWargearGrantsOf`).
   const sheet = vs ? withVsWargearGrants(loaded, vs.unit, own) : own
   if (!context) return sheet
-  // Its grants reach the models VS Data fields it with (`detachmentGrantsIn`); its lines take what the rules it holds and
-  // stands with change, as its sheet in the list shows them.
+  // Its grants reach the models VS Data fields it with (`detachmentGrantsIn`), with those its leaders give it; its lines
+  // take what the rules it holds and stands with change, as its sheet in the list shows them.
   const fielding = vs ? { ...context, vsUnit: vs.unit } : context
-  return withVsShownCharacteristics(loaded, catalogueId, fielding, withDetachmentGrants(loaded, catalogueId, fielding, sheet))
+  const granted = withVsLeaderGrants(loaded, catalogueId, fielding, withDetachmentGrants(loaded, catalogueId, fielding, sheet))
+  return withVsShownCharacteristics(loaded, catalogueId, fielding, granted)
 }
 
 /**
