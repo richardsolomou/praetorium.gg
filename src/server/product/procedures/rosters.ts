@@ -346,11 +346,18 @@ export function nextVersion(current: StoredRoster | null, now: bigint) {
   return current && current.updatedAt >= now ? current.updatedAt + 1n : now
 }
 
+/** Every reader's deployment plans for a roster, which place nothing once it is gone. */
+export async function deleteRosterPlans(ctx: Context, rosterId: string) {
+  for (const plan of await ctx.db.deploymentPlans.rosterId.filter(rosterId)) await touchProduct(ctx, plan.userId, 'deployment-plans')
+  await ctx.db.deploymentPlans.rosterId.delete(rosterId)
+}
+
 export async function deleteRosterRow(ctx: Context, roster: StoredRoster) {
   await endLoans(ctx, roster.id)
   await ctx.db.rosterPointsMarks.rosterId.delete(roster.id)
   await ctx.db.rosterConversions.rosterId.delete(roster.id)
   await ctx.db.armySummaries.key.delete(roster.id)
+  await deleteRosterPlans(ctx, roster.id)
   await ctx.db.rosters.id.delete(roster.id)
   // After the roster, so a price write that read it for share has committed (`storeRosterPrices`).
   await ctx.db.rosterPrices.rosterId.delete(roster.id)
