@@ -102,11 +102,24 @@ export type OptimizedLoadout = {
 /** The best of some candidates, and how many could not be estimated, with the first reason why. */
 export type LoadoutOptimization = { best?: OptimizedLoadout; skipped: number; reason?: string }
 
+/**
+ * The picks with each optimized member's wargear in place. A member keeps the size its loadout was scored at: spreads
+ * on a pick that names no size grow the unit by the models they hold, so Purgators given four psycannons and no size
+ * came back as nine models rather than five.
+ */
 export function applyOptimizedLoadout<T extends RosterPick>(picks: readonly T[], optimized: OptimizedLoadout['picks']): T[] {
   const updates = new Map(optimized.map((member) => [member.pickIndex, member.pick]))
   return picks.map((pick, index) => {
     const update = updates.get(index)
-    return update ? { ...pick, choices: update.choices, spreads: update.spreads, ...(update.vs ? { vs: update.vs } : {}) } : pick
+    return update
+      ? {
+          ...pick,
+          ...(update.models === undefined ? {} : { models: update.models }),
+          choices: update.choices,
+          spreads: update.spreads,
+          ...(update.vs ? { vs: update.vs } : {}),
+        }
+      : pick
   })
 }
 export type LoadoutScore = Record<CombatPhase, CombatResult | null>

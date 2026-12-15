@@ -7,6 +7,8 @@ import { patchedPicks } from '../core/rosterPatch'
 import { withHeldVs } from '../core/savedPicks'
 import { toolError } from './agentTools'
 import { app } from './app'
+import { datasheetName } from '../shared/vsDataNames'
+import { staleRosterMessage } from '../core/rosterLock'
 import { configuredOrigin, loopback } from './origins'
 
 /**
@@ -91,9 +93,16 @@ export const rosterPatchSchema = z
         'Entries to swap for a new pick, numbered from 1 as check_roster numbers them; the pick replaces the entry whole, so repeat its attachedTo, a 0-based index, to keep it joined.',
       ),
     add: z.array(patchPickSchema).max(100).optional().describe('Picks to add after the last entry.'),
+    baseUpdatedAt: z
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        "The saved roster's updatedAt as the read this patch is written against gave it: get_my_roster's roster.updatedAt, or check_roster's updatedAt for a roster passed by id or link. The patch is refused when the saved roster has changed since, as when the player edits it in the app, since its entry numbers may then name other units. A roster passed whole has no saved version: the patch applies to the picks as sent, and baseUpdatedAt is not checked.",
+      ),
   })
   .describe(
-    "Changes to try on the roster without saving them, applied in one step. remove and replace name entries numbered from 1, while every pick's attachedTo and embarkedIn are 0-based indexes, so entry 3 is index 2. They index the roster's picks followed by the added ones, before anything is removed; they are renumbered once removed entries close up, and a pick left joined to a removed entry is refused.",
+    "Changes to try on the roster without saving them, applied in one step. remove and replace name entries numbered from 1, while every pick's attachedTo and embarkedIn are 0-based indexes, so entry 3 is index 2. They index the roster's picks followed by the added ones, before anything is removed; they are renumbered once removed entries close up, and a pick left joined to a removed entry is refused. The answer's patched names each entry removed or replaced, by its number and unit name before the patch: check it is the unit you meant.",
   )
 
 type Roster = z.output<typeof saveRosterSchema>
@@ -146,7 +155,14 @@ async function savedRoster(id: string, reader: PrivateRosterReader) {
   return readerId ? sealedEventService.ownRoster(readerId, id) : null
 }
 
-type Read = { roster: Roster } | { refusal: ReturnType<typeof toolError> }
+/**
+ * A roster a tool reads: a saved one's `updatedAt`, which a patch's `baseUpdatedAt` is checked against, and once patched
+ * the entries the patch changed, as they were before it.
+ */
+type Read =
+  | { roster: Roster; updatedAt?: number; changed?: { removed: ChangedEntry[]; replaced: ChangedEntry[] } }
+  | { refusal: ReturnType<typeof toolError> }
+type ChangedEntry = { entry: number; pick: Roster['picks'][number] }
 
 /**
  * How a saved roster is read. `held` reads each pick as the builder prices and fields it, the translation its reader
@@ -172,7 +188,7 @@ export async function rosterOfSource(
   const read = saveRosterSchema.safeParse(held ? { ...saved, picks: saved.picks.map(withHeldVs) } : saved)
   if (!read.success)
     return { refusal: toolError('refused', 'This saved roster can no longer be read as a roster; open it on Praetorium to fix it.') }
-  return { roster: read.data }
+  return { roster: read.data, ...(typeof saved.updatedAt === 'number' ? { updatedAt: saved.updatedAt } : {}) }
 }
 
 /**
@@ -194,16 +210,53 @@ export function rostersOfSources(
   )
 }
 
-/** A read roster with the patch applied in one step, or why it can't apply. */
+const STALE_PATCH = staleRosterMessage('patch', "the patch's entry numbers may name other units")
+
+/**
+ * A read roster with the patch applied in one step, or why it can't apply: a saved roster that changed since the
+ * patch's `baseUpdatedAt` is refused, while a roster passed whole has no saved version to check.
+ */
 export function patchedRoster(read: Read, patch: Patch | undefined): Read {
   if ('refusal' in read || !patch) return read
-  const { roster } = read
+  const { roster, updatedAt } = read
+  if (patch.baseUpdatedAt !== undefined && updatedAt !== undefined && patch.baseUpdatedAt !== updatedAt)
+    return { refusal: toolError('refused', STALE_PATCH) }
   const patched = patchedPicks(roster.picks, patch)
   if ('refused' in patched) return { refusal: toolError('validation', patched.refused) }
   const parsed = saveRosterSchema.safeParse({ ...roster, picks: patched.picks })
   if (!parsed.success)
     return { refusal: toolError('validation', 'The patched roster is not one save_roster takes, such as one with more than 100 picks.') }
-  return { roster: parsed.data }
+  // patchedPicks refuses an entry past the roster's picks, so each names one of them.
+  const changed = (entries: readonly number[]) => entries.map((entry) => ({ entry, pick: roster.picks[entry - 1]! }))
+  return {
+    roster: parsed.data,
+    ...(updatedAt === undefined ? {} : { updatedAt }),
+    changed: { removed: changed(patch.remove ?? []), replaced: changed((patch.replace ?? []).map((swap) => swap.entry)) },
+  }
+}
+
+/**
+ * The entries a patch removed and replaced, each by its number and its unit's name as the roster held them before the
+ * patch, so an agent sees a patch written against another read of the list land on other units; none for an unpatched
+ * read. A unit keeps its nickname beside its name, as two copies of a datasheet are told apart.
+ */
+export async function patchedEntries(read: Read) {
+  if ('refusal' in read || !read.changed) return undefined
+  const { catalogueId } = read.roster
+  const loaded = await app().catalogueFor(catalogueId)
+  const named = ({ entry, pick }: ChangedEntry) => ({
+    entry,
+    name: (loaded && datasheetName(loaded, catalogueId, pick.entryId)) ?? pick.entryId,
+    ...(pick.nickname ? { nickname: pick.nickname } : {}),
+  })
+  return { removed: read.changed.removed.map(named), replaced: read.changed.replaced.map(named) }
+}
+
+/** What a tool's answer says of the roster it read: a saved roster's `updatedAt`, and the entries its patch changed. */
+export async function rosterReadFacts(read: Read) {
+  if ('refusal' in read) return {}
+  const patched = await patchedEntries(read)
+  return { ...(read.updatedAt === undefined ? {} : { updatedAt: read.updatedAt }), ...(patched ? { patched } : {}) }
 }
 
 /** The roster a tool works on, read and then patched. */

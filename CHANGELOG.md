@@ -1,5 +1,44 @@
 # praetorium
 
+## 0.330.7 (2026-12-15)
+
+### Patch Changes
+
+- a348b02: [rosters] You can save a roster's deployment plan to your account, and the planner reopens on the layout you last saved, with every model where you left it.
+
+## 0.330.6 (2026-12-15)
+
+### Patch Changes
+
+- b04d09e: [assistant] When an assistant finds the best wargear for a unit, it now gives the unit's size and datasheet with it, so adding that loadout to a list keeps the unit at the size it was tested at instead of adding models.
+
+## 0.330.5 (2026-12-15)
+
+### Patch Changes
+
+- c1238ca: [rosters] The deployment planner keeps each placement on the unit it was placed on: a squad added in place of a deleted identical one no longer takes its spot, a copy of the roster saved in another tab starts the plan over instead of moving placements onto other units, and a placement the planner no longer shows no longer blocks Place all or Clear.
+
+## 0.330.4 (2026-12-15)
+
+### Patch Changes
+
+- c9234d2: [assistant] An assistant that saves your roster is now told when the saved list doesn't hold every unit it sent, instead of being told the save worked, and learns whether it made a new roster or changed the one it named.
+
+## 0.330.3 (2026-12-15)
+
+### Patch Changes
+
+- 252fa1f: [assistant] An assistant trying a change on a saved roster now hears which units its change removed or replaced, and an assistant's change or save is refused if the roster was edited since the assistant last read it.
+
+## 0.330.2 (2026-12-15)
+
+### Patch Changes
+
+- 3e6d252: [assistant] When an assistant lists the units an army can take, a unit only VS Data defines, such as the Blood Angels Chaplain with Jump Pack, now comes with its keywords, models, points and the units it can lead instead of blank.
+- fd09a38: [rosters] The deployment planner can shade the ground a selected model can't see, with terrain footprints blocking sight.
+- 111f50e: [simulator] Weapon abilities a datasheet only explains, such as The Twin Lance's Sustained Hits and Ignores Cover, no longer show among the rules the simulator can't calculate.
+- 111f50e: [simulator] Shooting with a Harpooned weapon, such as the Norn Assimilator's Toxinjecter Harpoon, is now calculated, and assistants are told its bonus to a later charge roll isn't included.
+
 ## 0.330.1 (2026-12-15)
 
 ### Patch Changes

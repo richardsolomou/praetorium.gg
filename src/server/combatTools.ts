@@ -1610,6 +1610,7 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput, reader:
     sidePrice(loaded, rules, resolved.catalogueId, resolved.detachmentIds, applyOptimizedLoadout(resolved.picks, loadout.picks))
   const described = (loadout: OptimizedLoadout) => {
     const priced = price(loadout)
+    const pricedUnit = (pickIndex: number) => priced?.units.find((unit) => unit.key === pickIndex)
     return {
       units: loadout.picks.map(({ pickIndex, pick }) => ({
         name: loaded.index.definitions.get(pick.entryId)?.name ?? pick.entryId,
@@ -1618,8 +1619,10 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput, reader:
         ...(pick.choices && Object.keys(pick.choices).length ? { choices: pick.choices } : {}),
         ...(pick.spreads && Object.keys(pick.spreads).length ? { spreads: pick.spreads } : {}),
         ...(pick.vs ? { vs: pick.vs } : {}),
-        wargear:
-          priced?.units.find((unit) => unit.key === pickIndex)?.wargear.map(({ name: piece, count }) => ({ name: piece, count })) ?? [],
+        // The rest of a roster pick, so the unit pastes into one as it fought: spreads alone grow a pick that names no size.
+        entryId: pick.entryId,
+        ...(pick.vs ? {} : { models: pricedUnit(pickIndex)?.size.models }),
+        wargear: pricedUnit(pickIndex)?.wargear.map(({ name: piece, count }) => ({ name: piece, count })) ?? [],
       })),
       weaponModes: loadout.preferences,
       outcome: outcome(loadout.result),
