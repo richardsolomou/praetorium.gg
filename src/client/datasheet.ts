@@ -112,6 +112,13 @@ export function referenceAbilities<T extends Ability>(abilities: readonly T[], a
 export const separateTransport = ({ transport, abilities }: { transport: string | null; abilities: readonly Pick<Ability, 'name'>[] }) =>
   abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT') ? null : transport
 
+/**
+ * Whether the card prints a transport rule. A compiled reference sheet says so in `transportRule`, as its `transport`
+ * states VS Data's capacity instead; a catalogue sheet's `transport` is the printed rule itself.
+ */
+export const printsTransportRule = (sheet: Pick<Datasheet, 'transport'> & { transportRule?: boolean }) =>
+  sheet.transportRule ?? Boolean(sheet.transport)
+
 type AttachmentSheet = Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
 
 const orList = (items: readonly string[]) => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(items)
