@@ -730,7 +730,9 @@ function rosterRecovery(
         loaded,
         ability.description
           ? readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null)
-          : ability.vsDataId && vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.recovery,
+          : ability.vsDataId
+            ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.recovery
+            : null,
       )
       if (!reading) continue
       const own = holder.scope !== 'nearby'
