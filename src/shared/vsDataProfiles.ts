@@ -103,7 +103,11 @@ function spelledKeyword(keyword: string, glossary: readonly string[]) {
   return named ? `${named}${keyword.slice(named.length)}` : keyword
 }
 
-function weaponValue(kind: keyof typeof WEAPON_FIELDS, data: WeaponProfileData, glossary: readonly string[]): string | undefined {
+function weaponValue(
+  kind: keyof typeof WEAPON_FIELDS,
+  data: Omit<WeaponProfileData, 'unit'>,
+  glossary: readonly string[],
+): string | undefined {
   const field = WEAPON_FIELDS[kind]
   if (data.gaps?.some((gap) => gap.field === field)) return undefined
   if (field === 'keywords') {
@@ -116,6 +120,16 @@ function weaponValue(kind: keyof typeof WEAPON_FIELDS, data: WeaponProfileData, 
   // A skill no roll can make, as the 7 some flamers carry in place of none, reads as no value VS Data prints.
   if (field === 'skill') return value === null ? 'N/A' : (value as number) > 6 ? undefined : roll(value as number)
   return String(value)
+}
+
+/** A VS Data weapon profile's characteristics as a datasheet prints them, its keywords spelled as `glossary` names them. */
+export function vsWeaponValues(data: Omit<WeaponProfileData, 'unit'>, glossary: readonly string[]): VsStatValues {
+  const values: VsStatValues = {}
+  for (const kind of Object.keys(WEAPON_FIELDS) as (keyof typeof WEAPON_FIELDS)[]) {
+    const value = weaponValue(kind, data, glossary)
+    if (value !== undefined) values[kind] = value
+  }
+  return values
 }
 
 /**
@@ -260,11 +274,7 @@ export function vsProfilesIndex(
         profiles.set(data.wargear, (profiles.get(data.wargear) ?? 0) + 1)
       }
     const weaponLines = weapons.map(({ id, name, data }): WeaponLine => {
-      const values: VsStatValues = {}
-      for (const kind of Object.keys(WEAPON_FIELDS) as (keyof typeof WEAPON_FIELDS)[]) {
-        const value = weaponValue(kind, data, glossary)
-        if (value !== undefined) values[kind] = value
-      }
+      const values = vsWeaponValues(data, glossary)
       const wargear = data.wargear ? named('wargear', data.wargear) : undefined
       const count = data.wargear ? (modes.get(phased(data)) ?? 1) : 1
       return {

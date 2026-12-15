@@ -46,6 +46,7 @@ import {
   vsCarriersOnBearerLines,
   vsCharacteristicGrants,
   vsDataFiring,
+  vsGivenWeaponProfile,
   withBearerLines,
 } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
@@ -160,11 +161,12 @@ function battleChoiceAllowancesFor(
 
 /**
  * A VS pick armed with the weapons its Enhancement gives, held by the model the catalogue gives them to, at the
- * catalogue's profiles. VS Data's Enhancement records carry no wargear, so its carriers never hold them; a bearer whose
- * VS Data carrier already holds the weapon, by name since VS Data fires its own line IDs, is not given it twice.
+ * catalogue's profiles, or, where no catalogue carrier holds one, the weapon VS Data's record types it giving. VS Data's
+ * Enhancement records carry no wargear, so its carriers never hold them; a bearer whose VS Data carrier already holds
+ * the weapon, by name since VS Data fires its own line IDs, is not given it twice.
  */
 export function withEnhancementWeapons(
-  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>,
+  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster' | 'keywords'>,
   pick: RosterPick,
   sheet: Datasheet,
   catalogue: readonly CombatCarrier[],
@@ -196,7 +198,17 @@ export function withEnhancementWeapons(
       .filter((weapon) => weapon.profileIds?.some((id) => granted.has(id)) && !holds(at, weapon.name))
       .map((weapon) => ({ at, weapon }))
   })
-  if (!given.length) return armed
+  if (!given.length) {
+    // A pick no catalogue carrier arms, as one fighting on VS Data's lines alone, takes the weapon VS Data's record of the
+    // Enhancement gives (`givenWeapon`), held by the unit's first model.
+    const catalogueArms = catalogue.some((carrier) => carrier.weapons.some((weapon) => weapon.profileIds?.some((id) => granted.has(id))))
+    const typed = catalogueArms ? undefined : vsRecordFactsOf(loaded, `ability:${enhancement}`)?.givenWeapon
+    if (!typed || first < 0 || holds(first, typed.weapon)) return armed
+    const profile = vsGivenWeaponProfile(`given:${enhancement}`, typed, loaded.keywords ?? [])
+    const weapon = { name: typed.weapon, count: 1, profileIds: [profile.id] }
+    const carriers = armed.carriers.map((carrier, at) => (at === first ? { ...carrier, weapons: [...carrier.weapons, weapon] } : carrier))
+    return { sheet: loadoutSheet(armed.sheet, [...armed.sheet.profiles.filter(isWeaponProfile), profile], carriers), carriers }
+  }
   const carriers = armed.carriers.map((carrier, at) => {
     const borne = given.filter((entry) => entry.at === at).map(({ weapon }) => weapon)
     return borne.length ? { ...carrier, weapons: [...carrier.weapons, ...borne] } : carrier

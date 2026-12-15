@@ -797,7 +797,7 @@ it('reads a null combat block as taking no part in combat, and a missing one as 
   const stated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'], combat: null })
   const unstated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'] })
   // VS Data's word that a rule takes no part stands over a field Praetorium cannot read.
-  const statedBeside = textFactsOfVsData({ combat: null, unread: ['givenWeapon'] })
+  const statedBeside = textFactsOfVsData({ combat: null, unread: ['restores'] })
   expect([
     vsDataEffectBlocksSchema.safeParse({ combat: null }).success,
     [stated.combat, stated.noCombat, actsOutsideCombat(stated)],
@@ -872,7 +872,7 @@ it('leaves no rule out with an effect it cannot read, nor one that only removes 
   const movement = { roster: { movement: ['advance-and-charge'] } }
   expect(actsOutsideCombat(textFactsOfVsData(movement))).toBe(true)
   expect([
-    actsOutsideCombat(textFactsOfVsData({ ...movement, unread: ['givenWeapon'] })),
+    actsOutsideCombat(textFactsOfVsData({ ...movement, unread: ['restores'] })),
     actsOutsideCombat(textFactsOfVsData({ ...movement, grants: { unresolved: 'Praetorium cannot read this grants block' } })),
     actsOutsideCombat({ keywordRemovals: [{ keyword: 'Infantry', recipient: 'unit' }] }),
   ]).toEqual([false, false, false])

@@ -509,6 +509,24 @@ const optionsSchema = z.strictObject({
   allowances: z.array(allowanceSchema).min(1).optional(),
 })
 const orUnresolved = <T extends z.ZodType>(schema: T) => z.union([unresolvedSchema, schema])
+/**
+ * The weapon a rule gives its bearer, in VS Data's weapon profile forms. Only a weapon of one mode the bearer gains beside
+ * its own is read: one with several modes, or one it has in place of a weapon of its own (`replaces`), is held back.
+ */
+const givenWeaponSchema = z.strictObject({
+  weapon: z.string().min(1),
+  profiles: z.tuple([
+    z.strictObject({
+      range: z.union([z.literal('melee'), z.int().min(1)]),
+      attacks: z.union([z.int().min(1), z.string().min(1)]),
+      skill: z.int().min(2).max(6).nullable(),
+      strength: z.int().min(1),
+      armourPenetration: z.int().max(0),
+      damage: z.union([z.int().min(1), z.string().min(1)]),
+      keywords: z.array(z.string().min(1)).optional(),
+    }),
+  ]),
+})
 
 /**
  * One record's effect blocks as a compacted release keeps them: `references` as the names of the rules it names, which
@@ -528,6 +546,7 @@ export const vsDataEffectBlocksSchema = z.object({
     }),
   ).optional(),
   upgradesWeapon: orUnresolved(z.literal(true)).optional(),
+  givenWeapon: orUnresolved(givenWeaponSchema).optional(),
   reminder: orUnresolved(reminderSchema).optional(),
   cpGain: orUnresolved(cpGainSchema).optional(),
   movement: orUnresolved(movementSchema).optional(),
@@ -570,6 +589,7 @@ export const EFFECT_BLOCKS = [
   'reserves',
   'invulnerableSave',
   'upgradesWeapon',
+  'givenWeapon',
   'reminder',
   'cpGain',
   'movement',
@@ -1260,6 +1280,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const reminder = blockOf(blocks, 'reminder')
   const cpGain = blockOf(blocks, 'cpGain')
   const battleShock = blockOf(blocks, 'battleShock')
+  const givenWeapon = blockOf(blocks, 'givenWeapon')
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
   const implied = uniqueBy(
     [
@@ -1394,6 +1415,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(weaponChanges.length ? { weaponChanges } : {}),
     ...(statChanges.length ? { statChanges } : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
+    ...(givenWeapon ? { givenWeapon: { weapon: givenWeapon.weapon, profile: givenWeapon.profiles[0] } } : {}),
     ...(reminder
       ? {
           reminder: {
