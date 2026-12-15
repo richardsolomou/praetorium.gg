@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.330.1 (2026-12-15)
+
+### Patch Changes
+
+- 6332c61: [reference] Enhancements now say who can take them, such as a CHARACTER that is not an EPIC HERO, on detachment pages and for assistants, where the summary named only the keywords the bearer needs.
+
+## 0.330.0 (2026-12-15)
+
+### Minor Changes
+
+- 08c5db0: [rosters] You can plan a roster's deployment on a mission's terrain layout from the roster editor's menu.
+
 ## 0.329.2 (2026-12-15)
 
 ### Patch Changes

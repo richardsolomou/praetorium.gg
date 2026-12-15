@@ -22,6 +22,8 @@ import { byId, remember } from '../core/collections'
 import type { MissionSelectionKind } from '../core/missionSelections'
 import { compileCanonicalDetachments, completeStepsCooperatively } from './canonicalCatalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { withEnhancementBearers } from '../shared/detachmentRecords'
+import { enhancementTakenBy } from '../core/vsDataRoster'
 import { dispositionMatchups, gameReferencesFor } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import type { LoadedRules } from '../shared/rules'
@@ -104,6 +106,8 @@ export type ReferenceCorpus = {
   summaries: RuleSummaryFinder
   /** The factions it was built with, which answer to their VS Data faction's names. */
   factions?: ReferenceSources['factions']
+  /** A Detachment with who may take each of its Enhancements, by the rules version it was built with (`withEnhancementBearers`). */
+  bearers?: EnhancementBearers
   /**
    * The army rule documents that repeat another faction's of the same rules version, as each Space Marine chapter's
    * Combat Doctrines repeats the Space Marines': a search naming no faction finds only that one.
@@ -111,8 +115,10 @@ export type ReferenceCorpus = {
   repeatedArmyRules?: ReadonlySet<string>
 }
 
-/** The summaries that stand in for a corpus's withheld words. */
-type CorpusFiles = { summaries: RuleSummaryFinder }
+export type EnhancementBearers = (detachment: CanonicalDetachment) => CanonicalDetachment
+
+/** The summaries that stand in for a corpus's withheld words, and who may take each Enhancement. */
+type CorpusFiles = { summaries: RuleSummaryFinder; bearers: EnhancementBearers }
 type CachedCorpus = {
   catalogue: LoadedCatalogue | null
   rules: LoadedRules | null
@@ -193,7 +199,10 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
   if (!canonical) return null
   const loaded = sources.catalogue()
   const rules = sources.rules()
-  const files: CorpusFiles = { summaries: ruleSummaryFinder(sources.summaries ?? null) }
+  const files: CorpusFiles = {
+    summaries: ruleSummaryFinder(sources.summaries ?? null),
+    bearers: (detachment) => (loaded ? withEnhancementBearers(loaded, detachment) : detachment),
+  }
   const cached = corpora.get(canonical)
   if (cached && isCurrent(cached, sources, loaded, rules)) return cached.corpus
   const compiled =
@@ -249,6 +258,7 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
     revision,
     summaries: files.summaries,
     factions: sources.factions,
+    bearers: files.bearers,
     repeatedArmyRules: armyRules.repeated,
   }
   corpora.set(canonical, {
@@ -785,7 +795,8 @@ function revisionsForDatasheet(sheet: CanonicalDatasheet) {
   })
 }
 
-function detachmentDocument(files: CorpusFiles, detachment: CanonicalDetachment, url: string): ReferenceDocument {
+function detachmentDocument(files: CorpusFiles, stored: CanonicalDetachment, url: string): ReferenceDocument {
+  const detachment = files.bearers(stored)
   const summaries = detachmentSummaries(files.summaries, detachment)
   return {
     id: `detachment:${detachment.factionSlug}:${detachment.slug}`,
@@ -818,9 +829,10 @@ function detachmentDocument(files: CorpusFiles, detachment: CanonicalDetachment,
           url,
           `enhancement-${routeSlug(enhancement.name) || index + 1}`,
           enhancement.name,
-          // One VS Data keeps a record of has no words of its own: its summary says what it does.
+          // One VS Data keeps a record of has no words of its own: its summary says what it does, and its bearer who takes it.
           [
             enhancement.points === null ? null : `${enhancement.points} points`,
+            enhancement.bearer ? enhancementTakenBy(enhancement.bearer) : null,
             enhancement.description ?? (summaries.enhancements[index] ? null : 'Description unavailable.'),
           ],
           summaries.enhancements[index],
