@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.334.0 (2026-12-15)
+
+### Minor Changes
+
+- 3fd2413: [assistant] An assistant can now simulate a unit under several Detachments at once, so the stratagems of each apply together.
+
+### Patch Changes
+
+- 3fd2413: [assistant] An assistant simulating a fight now hears which Detachment upgrade each unit holds, and is told when it names one the unit can't take instead of having it quietly left out.
+
 ## 0.333.1 (2026-12-15)
 
 ### Patch Changes
