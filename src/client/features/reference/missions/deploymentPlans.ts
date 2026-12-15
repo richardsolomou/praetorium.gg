@@ -36,3 +36,18 @@ export function layoutFit(plan: Pick<DeploymentPlan, 'layoutChanged' | 'layoutFi
   if (plan.layoutFingerprint && drawn) return plan.layoutFingerprint === drawn ? 'same' : 'changed'
   return plan.layoutChanged === false ? 'same' : 'unknown'
 }
+
+/**
+ * A saved plan's placements as a board holds them, with the battlefield they were placed on (`battlefield`), so the board
+ * shows them only while it draws that one. A device can draw an older download until the current reference lands, and
+ * the placements stand on the board again once it does. Where only the server knew the battlefield, as for a plan saved
+ * before fingerprints, they count as placed on the one drawn (`drawn`, null until the board knows it). None are held
+ * once the server says the layout changed since.
+ */
+export function plannedPlacements(
+  plan: Pick<DeploymentPlan, 'layoutChanged' | 'layoutFingerprint' | 'placements'>,
+  drawn: string | undefined,
+): { units: DeploymentPlan['placements']['units']; battlefield: string | null } {
+  if (plan.layoutChanged) return { units: [], battlefield: drawn ?? null }
+  return { units: plan.placements.units, battlefield: plan.layoutFingerprint ?? drawn ?? null }
+}

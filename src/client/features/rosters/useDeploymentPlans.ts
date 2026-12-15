@@ -50,7 +50,12 @@ export type DeploymentPlans = {
  * which says whether it's stale. Kept with the board, so the board and the plan it saves over never come apart.
  */
 export type PlanIdentity = { planId: string; name: string; opened: SavedPlan | null }
-export type KeptBoard = { plan: DeploymentPlan; identity: PlanIdentity }
+/**
+ * A board with the fingerprint of the battlefield its placements were placed on (`battlefieldDigest`), so they stand on
+ * it only while it draws that one: a layout can be revised while the editor keeps the board, and a device can draw an
+ * older download until the current reference lands. Null until the board knows the battlefield it draws.
+ */
+export type KeptBoard = { plan: DeploymentPlan; battlefield: string | null; identity: PlanIdentity }
 
 const lastPlannedLayoutQuery = (rosterId: string) =>
   queryOptions({ queryKey: lastPlannedLayoutKey(rosterId), queryFn: () => lastPlannedLayout({ data: { rosterId } }) })
@@ -85,6 +90,7 @@ function moved(board: KeptBoard, from: readonly string[], to: readonly string[])
   if (from === to || from.join('\n') === to.join('\n')) return board
   const { opened } = board.identity
   return {
+    ...board,
     plan: {
       side: board.plan.side,
       units: board.plan.units.flatMap(({ pick, models }) => {
@@ -156,16 +162,35 @@ export function useDeploymentPlans(
   return { plans, ownSave }
 }
 
+/** The placements a board shows on the battlefield it draws: none of those placed on another. */
+function shownPlan(board: KeptBoard, drawn: string | undefined): DeploymentPlan {
+  const shown = board.battlefield === null || board.battlefield === drawn
+  return shown || !board.plan.units.length ? board.plan : { side: board.plan.side, units: [] }
+}
+
 /**
  * The open board for one layout, with the saved plan it saves as, kept with the roster's boards once the player works on
  * it. The roster's units can change while it's open, as when the editor takes in a copy saved in another tab: the board
  * is then read on the new units, so each placement stays with its unit or leaves with it.
+ *
+ * The board shows its placements only on the battlefield they were placed on (`drawn`, the one it draws now). Those
+ * placed on another stay held, `hidden`, and stand on the board again if it draws theirs once more, as when the current
+ * reference lands after an older download answered. Placing or moving a unit places the board as it shows on the
+ * battlefield drawn, so the held ones go.
  */
-export function useBoardPlan(plans: DeploymentPlans, planned: PlannedLayout, initial: () => KeptBoard, workedBefore: boolean) {
+export function useBoardPlan(
+  plans: DeploymentPlans,
+  planned: PlannedLayout,
+  initial: () => KeptBoard,
+  workedBefore: boolean,
+  drawn: string | undefined,
+) {
   const [held, setHeld] = useState(() => ({ units: plans.units, board: initial(), worked: workedBefore }))
   let current = held
-  if (held.units !== plans.units) {
-    current = { ...held, units: plans.units, board: moved(held.board, held.units, plans.units) }
+  const unplaced = held.board.battlefield === null && drawn !== undefined
+  if (held.units !== plans.units || unplaced) {
+    const board = moved(held.board, held.units, plans.units)
+    current = { ...held, units: plans.units, board: unplaced ? { ...board, battlefield: drawn } : board }
     setHeld(current)
   }
   // Opening a layout makes it the one the roster reopens on, before anything is placed. A board is kept only once worked
@@ -173,7 +198,16 @@ export function useBoardPlan(plans: DeploymentPlans, planned: PlannedLayout, ini
   useEffect(() => plans.keep(planned, current.worked ? current.board : null), [plans, planned, current])
   const setPlan = useCallback<Dispatch<SetStateAction<DeploymentPlan>>>(
     (next) =>
-      setHeld((was) => ({ ...was, worked: true, board: { ...was.board, plan: typeof next === 'function' ? next(was.board.plan) : next } })),
+      setHeld((was) => {
+        const plan = typeof next === 'function' ? next(shownPlan(was.board, drawn)) : next
+        return { ...was, worked: true, board: { ...was.board, plan, battlefield: drawn ?? null } }
+      }),
+    [drawn],
+  )
+  /** Puts a saved plan's placements on the board, with the battlefield they were placed on. */
+  const openPlan = useCallback(
+    (plan: DeploymentPlan, battlefield: string | null) =>
+      setHeld((was) => ({ ...was, worked: true, board: { ...was.board, plan, battlefield } })),
     [],
   )
   const setIdentity = useCallback(
@@ -181,7 +215,9 @@ export function useBoardPlan(plans: DeploymentPlans, planned: PlannedLayout, ini
       setHeld((was) => ({ ...was, worked: true, board: { ...was.board, identity: next(was.board.identity) } })),
     [],
   )
-  return { board: current.board, setPlan, setIdentity }
+  const { board } = current
+  const plan = useMemo(() => shownPlan(board, drawn), [board, drawn])
+  return { plan, identity: board.identity, hidden: plan !== board.plan, setPlan, openPlan, setIdentity }
 }
 
 /**
@@ -264,21 +300,21 @@ export function useSavedPlans(rosterId: string, layoutId: string) {
 }
 
 /**
- * The fingerprint of the battlefield the board opened on (`battlefieldDigest`), which every save sends so the server can
- * tell the models were placed on the layout it serves. Terrain and deployments are read apart, and either can be
- * replaced while the board is open, as when a download answers before the online read: the board keeps its placements,
- * but `moved` holds Save until the planner reopens on the new battlefield. Undefined until it's worked out.
+ * The fingerprint of the battlefield the board draws (`battlefieldDigest`), which every save sends so the server can tell
+ * the models were placed on the layout it serves. Terrain and deployments are read apart, and either can be replaced
+ * while the board is open, as when the current reference lands after an older download answered: it's worked out again
+ * then. Undefined until it's first worked out.
  */
-export function useBoardBattlefield(layout: TerrainLayout, deployment: Deployment | undefined, templates: readonly TerrainTemplate[]) {
-  const [digests, setDigests] = useState<{ opened?: string; drawn?: string }>({})
+export function useDrawnBattlefield(layout: TerrainLayout, deployment: Deployment | undefined, templates: readonly TerrainTemplate[]) {
+  const [drawn, setDrawn] = useState<string>()
   useEffect(() => {
     let current = true
-    void battlefieldDigest(layout, deployment, templates).then((drawn) => {
-      if (current) setDigests((was) => (was.drawn === drawn ? was : { opened: was.opened ?? drawn, drawn }))
+    void battlefieldDigest(layout, deployment, templates).then((digest) => {
+      if (current) setDrawn(digest)
     })
     return () => {
       current = false
     }
   }, [layout, deployment, templates])
-  return { fingerprint: digests.opened, drawn: digests.drawn, moved: digests.opened !== digests.drawn }
+  return drawn
 }
