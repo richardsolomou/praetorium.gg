@@ -43,7 +43,7 @@ import { combatTarget } from '../core/combatProfiles'
 import { combatRuleChoiceSchema, encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
 import { fuzzyNameScore } from '../core/datasheetSearch'
-import type { ToolErrorType } from '../contracts/agentTools'
+import { TOOL_ERROR_TYPE_META, type ToolErrorType } from '../contracts/agentTools'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app, type App } from './app'
 import { combatantSnapshot } from '../shared/rosterGradeMeasures'
@@ -126,9 +126,9 @@ const otherUnit = z.object({
 })
 const nearbyUnit = otherUnit.pick({ unit: true, faction: true, enhancement: true })
 const sideSchema = z.object({
+  // Untrimmed, as rosterIdOf reads it: a saved id may hold spaces, and a pasted link's are dropped there.
   roster: z
     .string()
-    .trim()
     .min(1)
     .max(2_000)
     .optional()
@@ -206,6 +206,12 @@ function refused(reasons: readonly string[], type: ToolErrorType) {
 const only = <T>(items: readonly T[]) => (items.length === 1 ? items[0] : undefined)
 
 const REFERENCE_UNAVAILABLE = 'Praetorium reference data is temporarily unavailable.'
+/**
+ * Why a side's roster can't be read, the same for a private roster and a missing one. A side takes only an id or link, so
+ * it never says to pass the roster get_my_roster returns, as the roster tools' answer does.
+ */
+const ROSTER_NOT_FOUND =
+  "No roster you can read has this id or link. A side's roster takes a public or unlisted roster, or one of the player's own when connected over MCP with read access; otherwise name the unit by faction and unit, with its pick's vs from get_my_roster."
 
 const round = (value: number) => Math.round(value * 10_000) / 10_000
 
@@ -471,9 +477,11 @@ function sideShapeProblems(side: SideInput) {
 
 /** Resolves a unit a side names, refusing a faction the simulator does not offer. */
 function unitResolver(corpus: ReferenceCorpus, catalogues: CombatCatalogues) {
-  const shelves = catalogues.combatUnitsFor()
+  // Read once a unit is found, so a side that resolves none never leaves the read's failure unawaited.
+  let shelves: ReturnType<CombatCatalogues['combatUnitsFor']> | undefined
   return async (factionName: string, unitName: string) => {
     const found = await namedUnit(corpus, factionName, unitName, catalogues)
+    shelves ??= catalogues.combatUnitsFor()
     if (!(await shelves).some((shelf) => shelf.catalogueId === found.faction.id))
       throw new CombatRefusal([`The simulator does not offer ${found.faction.name}.`], 'not_found')
     return found
@@ -870,7 +878,10 @@ async function sideRosters(
   const named = sources.filter((source) => source !== undefined)
   const reads = await rostersOfSources(named, reader)
   const refusal = reads.find((read) => 'refusal' in read)
-  if (refusal && 'refusal' in refusal) return { error: refusal.refusal }
+  if (refusal && 'refusal' in refusal)
+    return {
+      error: refusal.refusal._meta[TOOL_ERROR_TYPE_META] === 'not_found' ? toolError('not_found', ROSTER_NOT_FOUND) : refusal.refusal,
+    }
   let next = 0
   const rosters = sources.map((source) => {
     if (source === undefined) return undefined
@@ -882,15 +893,15 @@ async function sideRosters(
 
 /** Both sides built, or the tool error naming every reason either side cannot be. */
 async function combatSides(
-  corpus: ReferenceCorpus,
+  corpora: readonly [ReferenceCorpus, ReferenceCorpus],
   input: Pick<SimulateCombatInput, 'attacker' | 'defender'>,
   rosters: SideRosters,
   swap?: EnhancementSwap,
 ) {
   const catalogues = serverCatalogues()
   const sides = await Promise.allSettled([
-    combatant(corpus, input.attacker, 'attacker', catalogues, rosters[0], swap),
-    combatant(corpus, input.defender, 'defender', catalogues, rosters[1]),
+    combatant(corpora[0], input.attacker, 'attacker', catalogues, rosters[0], swap),
+    combatant(corpora[1], input.defender, 'defender', catalogues, rosters[1]),
   ])
   const refusals = sides.flatMap((side) => {
     if (side.status === 'fulfilled') return []
@@ -907,9 +918,19 @@ async function combatSides(
   return { sides: sides.map((side) => (side as PromiseFulfilledResult<Combatant>).value) as [Combatant, Combatant] }
 }
 
-/** The reference corpus both sides read: the rules version a saved roster stands on, else the current one. */
-const sidesCorpus = (rosters: SideRosters) =>
-  activeReferenceCorpus(rosters.find((saved) => saved && catalogueEditionId(saved.roster.catalogueId))?.roster.catalogueId)
+/**
+ * The reference corpus each side reads: the rules version its saved roster stands on, else the current one, so a named
+ * side finds its faction whatever version the other side's roster stands on. Null while either is unavailable.
+ */
+async function sidesCorpora(rosters: SideRosters): Promise<readonly [ReferenceCorpus, ReferenceCorpus] | null> {
+  const reads = new Map<string, ReturnType<typeof activeReferenceCorpus>>()
+  const corpusOf = (saved: SavedRoster | undefined) => {
+    const edition = saved && catalogueEditionId(saved.roster.catalogueId) ? saved.roster.catalogueId : ''
+    return remember(reads, edition, () => activeReferenceCorpus(edition || undefined))
+  }
+  const [attacker, defender] = await Promise.all([corpusOf(rosters[0]), corpusOf(rosters[1])])
+  return attacker && defender ? [attacker, defender] : null
+}
 
 export async function simulateCombat(input: SimulateCombatInput, reader: PrivateRosterReader = NO_PRIVATE_READER) {
   const read = await sideRosters(input, reader)
@@ -963,9 +984,9 @@ async function calculateMatchup(
 
 /** A simulate_combat answer, or the tool error that stops it. */
 async function combatSimulation(input: SimulateCombatInput, rosters: SideRosters, swap?: EnhancementSwap) {
-  const corpus = await sidesCorpus(rosters)
-  if (!corpus) return { error: refused([REFERENCE_UNAVAILABLE], 'unavailable') }
-  const built = await combatSides(corpus, input, rosters, swap)
+  const corpora = await sidesCorpora(rosters)
+  if (!corpora) return { error: refused([REFERENCE_UNAVAILABLE], 'unavailable') }
+  const built = await combatSides(corpora, input, rosters, swap)
   if (!built.sides) return { error: built.error }
   const [attacker, defender] = built.sides
   const adjustments = input.modifiers ?? {}
@@ -979,8 +1000,9 @@ async function combatSimulation(input: SimulateCombatInput, rosters: SideRosters
   const fight = phase('melee')
   const ignoredModifiers = ignoredAdjustments(adjustments, matchup.scenario)
   const phaseRefusals = [...new Set([shooting, fight].flatMap((part) => (part.status === 'refused' ? part.reasons : [])))]
-  const citations = [...attacker.units, ...defender.units]
-  const documents = citations.flatMap((unit) => (unit.referenceId && corpus.byId.get(unit.referenceId)) || [])
+  const cited = (corpus: ReferenceCorpus, units: Combatant['units']) =>
+    units.flatMap((unit) => (unit.referenceId && corpus.byId.get(unit.referenceId)) || [])
+  const documents = [...cited(corpora[0], attacker.units), ...cited(corpora[1], defender.units)]
   const result = {
     attacker: {
       units: attacker.units,
@@ -1009,7 +1031,8 @@ async function combatSimulation(input: SimulateCombatInput, rosters: SideRosters
       swapped: false,
       matchup: { adjustments, preferences, excluded: noExclusions(), allocation: [] },
     })}`,
-    revisions: corpus.catalogue.revisions,
+    // The attacker's, which the answer is about; a defender's saved roster on another rules version cites its own documents.
+    revisions: corpora[0].catalogue.revisions,
     attribution: [...new Set(documents.flatMap((document) => document.attribution))],
   }
   return { result }
@@ -1196,9 +1219,9 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput, reader:
     return refused(['Optimization compares loadouts at full strength; leave out modelsLost and woundsLost for the attacker.'], 'validation')
   const read = await sideRosters(input, reader)
   if (read.error) return read.error
-  const corpus = await sidesCorpus(read.rosters)
-  if (!corpus) return refused([REFERENCE_UNAVAILABLE], 'unavailable')
-  const built = await combatSides(corpus, input, read.rosters)
+  const corpora = await sidesCorpora(read.rosters)
+  if (!corpora) return refused([REFERENCE_UNAVAILABLE], 'unavailable')
+  const built = await combatSides(corpora, input, read.rosters)
   if (!built.sides) return built.error
   const [attacker, defender] = built.sides
   const { resolved } = attacker
@@ -1412,12 +1435,12 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
   const read = await sideRosters(input, reader)
   if (read.error) return read.error
   const { rosters } = read
-  const corpus = await sidesCorpus(rosters)
-  if (!corpus) return refused([REFERENCE_UNAVAILABLE], 'unavailable')
+  const corpora = await sidesCorpora(rosters)
+  if (!corpora) return refused([REFERENCE_UNAVAILABLE], 'unavailable')
   let offered: { member: number; bearer: string; enhancement: string; points: number }[]
   let detachments: number
   try {
-    const fielding = await sideFielding(corpus, input.attacker, serverCatalogues(), rosters[0], { member: null })
+    const fielding = await sideFielding(corpora[0], input.attacker, serverCatalogues(), rosters[0], { member: null })
     const { loaded, rules, catalogueId, detachmentIds, picks } = fielding
     detachments = detachmentIds.length
     const priced = sidePrice(loaded, rules, catalogueId, detachmentIds, picks)
@@ -1476,7 +1499,8 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
 
 function sharedSide({ resolved }: Combatant, rules: SideInput['rules']) {
   const [pick, ...attached] = resolved.members.map((index) => resolved.picks[index]!)
-  const { attachedTo: _host, ...host } = pick!
+  // A saved pick's note is its owner's alone, and the link is shared, as the simulator page's roster picker leaves it out.
+  const { attachedTo: _host, note: _note, ...host } = pick!
   // A roster side opens its roster, as the simulator page's roster picker does, so the page reads the list as saved.
   if (resolved.roster)
     return {

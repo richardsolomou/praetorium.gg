@@ -280,7 +280,7 @@ const savedRoster = {
   detachmentIds: [],
   disposition: null,
   limit: 2000,
-  picks: [{ entryId: 'squad', models: 10 }, { entryId: 'leader', attachedTo: 0 }, { entryId: 'beast' }],
+  picks: [{ entryId: 'squad', models: 10, note: 'Hold the left flank' }, { entryId: 'leader', attachedTo: 0 }, { entryId: 'beast' }],
   prep: null,
 }
 vi.mock('./app', () => ({
@@ -700,8 +700,9 @@ describe('a damaged unit', () => {
 describe('a unit of a saved roster', () => {
   const fielded = (entry: number) => simulateCombat({ attacker: { roster: SAVED_ROSTER, entry }, defender: beast })
 
-  it('fields the entry with the units attached to it', async () => {
-    expect((await fielded(1)).structuredContent).toMatchObject({
+  it('fields the entry with the units attached to it, keeping its note out of the shared link', async () => {
+    const answer = (await fielded(1)).structuredContent as { simulatorUrl: string }
+    expect(answer).toMatchObject({
       attacker: {
         units: [
           { name: 'Squad', entry: 1, models: 10 },
@@ -709,6 +710,9 @@ describe('a unit of a saved roster', () => {
         ],
       },
     })
+    const side = decodeSimulatorState(new URL(answer.simulatorUrl, 'https://praetorium.gg').searchParams.get('s') ?? undefined)?.sides[0]
+    expect(side).toMatchObject({ roster: { id: SAVED_ROSTER, pickIndex: 0 }, pick: { entryId: 'squad' } })
+    expect(side?.pick).not.toHaveProperty('note')
   })
 
   it('refuses an attached entry, naming the unit it joins', async () => {
