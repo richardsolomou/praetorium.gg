@@ -1,5 +1,53 @@
 # praetorium
 
+## 0.330.4 (2026-12-15)
+
+### Patch Changes
+
+- c9234d2: [assistant] An assistant that saves your roster is now told when the saved list doesn't hold every unit it sent, instead of being told the save worked, and learns whether it made a new roster or changed the one it named.
+
+## 0.330.3 (2026-12-15)
+
+### Patch Changes
+
+- 252fa1f: [assistant] An assistant trying a change on a saved roster now hears which units its change removed or replaced, and an assistant's change or save is refused if the roster was edited since the assistant last read it.
+
+## 0.330.2 (2026-12-15)
+
+### Patch Changes
+
+- 3e6d252: [assistant] When an assistant lists the units an army can take, a unit only VS Data defines, such as the Blood Angels Chaplain with Jump Pack, now comes with its keywords, models, points and the units it can lead instead of blank.
+- fd09a38: [rosters] The deployment planner can shade the ground a selected model can't see, with terrain footprints blocking sight.
+- 111f50e: [simulator] Weapon abilities a datasheet only explains, such as The Twin Lance's Sustained Hits and Ignores Cover, no longer show among the rules the simulator can't calculate.
+- 111f50e: [simulator] Shooting with a Harpooned weapon, such as the Norn Assimilator's Toxinjecter Harpoon, is now calculated, and assistants are told its bonus to a later charge roll isn't included.
+
+## 0.330.1 (2026-12-15)
+
+### Patch Changes
+
+- 6332c61: [reference] Enhancements now say who can take them, such as a CHARACTER that is not an EPIC HERO, on detachment pages and for assistants, where the summary named only the keywords the bearer needs.
+
+## 0.330.0 (2026-12-15)
+
+### Minor Changes
+
+- 08c5db0: [rosters] You can plan a roster's deployment on a mission's terrain layout from the roster editor's menu.
+
+## 0.329.2 (2026-12-15)
+
+### Patch Changes
+
+- 1611ddc: [assistant] An assistant searching the rules for one faction now finds that faction's army rules, such as Combat Doctrines for Blood Angels or Drones for T'au.
+- 287508c: [rosters] Show the points a combined wargear option adds, such as a Dreadknight's "Heavy incinerator and Heavy psycannon", in the builder and to agents, as the list total already charged them.
+- 78cc44b: [simulator] Combat Doctrines and other rules that only change what a unit may do, or its Move, Leadership or Objective Control, no longer show as rules the simulator can't calculate.
+- 78cc44b: [simulator] T'au units no longer list the Drones army rule as not calculated, since each drone a unit fits is read by its own rule.
+
+## 0.329.1 (2026-12-15)
+
+### Patch Changes
+
+- e2d5652: [assistant] When an assistant looks up a transport's datasheet, it now reads what the transport can carry instead of an empty capacity.
+
 ## 0.329.0 (2026-12-15)
 
 ### Minor Changes
