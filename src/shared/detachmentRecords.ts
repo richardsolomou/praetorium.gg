@@ -3,6 +3,7 @@ import type { DetachmentRulesDetail } from '../contracts/factions'
 import type { Stratagem } from '../core/battle'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { matchesKeywordSelector } from '../core/keywords'
+import { enhancementBearer } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { vsDefinitionsOf } from './vsDataBuild'
@@ -68,6 +69,35 @@ export function vsDetachmentRecord(
       }
     }),
   }
+}
+
+/**
+ * Who may take an Enhancement (`enhancementBearer`, the rule `enhancementAdmits` holds a bearer to), in words, by its VS
+ * Data record: VS Data's summary names the keywords its bearer needs, never whether it must be a CHARACTER or may be an
+ * EPIC HERO. Empty where VS Data keeps no record of it.
+ */
+export function enhancementBearerOf(loaded: Loaded, vsDataId: string | undefined): { bearer?: string } {
+  const eligibility = vsDataId ? vsDefinitionsOf(loaded)?.get('enhancement', vsDataId)?.data.eligibility : undefined
+  if (!eligibility) return {}
+  const { character, epicHero } = enhancementBearer(eligibility)
+  if (character) return { bearer: epicHero ? 'a CHARACTER, EPIC HEROES included' : 'a CHARACTER that is not an EPIC HERO' }
+  return { bearer: epicHero ? 'any unit, CHARACTER or not, EPIC HEROES included' : 'any unit, CHARACTER or not, that is not an EPIC HERO' }
+}
+
+/**
+ * A Detachment's Enhancements, each with who may take it (`enhancementBearerOf`), where `loaded` is its book's rules
+ * version; as they are where it is another's, whose records may differ.
+ */
+export function withEnhancementBearers<Detachment extends { catalogueId: string; enhancements: readonly { vsDataId?: string }[] }>(
+  loaded: Loaded & Pick<LoadedCatalogue, 'index'>,
+  detachment: Detachment,
+): Detachment {
+  if (!loaded.index.catalogues.has(detachment.catalogueId)) return detachment
+  const enhancements = detachment.enhancements.map((enhancement) => ({
+    ...enhancement,
+    ...enhancementBearerOf(loaded, enhancement.vsDataId),
+  }))
+  return { ...detachment, enhancements }
 }
 
 /**
