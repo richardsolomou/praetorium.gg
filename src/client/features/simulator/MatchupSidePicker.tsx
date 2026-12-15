@@ -30,6 +30,8 @@ export const parseUnitChoice = (id: string): UnitChoice | null =>
 export type UnitSources = {
   catalogue: ComponentProps<typeof UnitPicker>['index']
   loadRoster: (key: string) => Promise<CombatRoster | null>
+  /** A roster the simulator holds rather than opens, such as a battle army with its losses. */
+  held?: (key: string) => CombatRoster | undefined
 }
 
 type Level = { kind: 'list' } | { kind: 'datasheets' } | { kind: 'roster'; key: string }
@@ -139,6 +141,7 @@ export function MatchupSidePicker({
           rosterKey={shown.key}
           combatant={null}
           load={units.loadRoster}
+          held={units.held?.(shown.key)}
           factionIcon={factionIcon}
           header={back}
           onWhole={() => choose(shown.key)}
@@ -182,6 +185,7 @@ export function MatchupSidePicker({
                 rosterKey={item.value}
                 combatant={null}
                 load={units.loadRoster}
+                held={units.held?.(item.value)}
                 factionIcon={factionIcon}
                 align="start"
                 trigger={

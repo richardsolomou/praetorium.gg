@@ -2,6 +2,7 @@ import { holdsLoadout } from '../core/loadoutItems'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { DatasheetDetails } from './datacards'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { vsOptionLines } from './vsDataOptionLimits'
 import { loadoutLines, type unitLoadout } from './vsDataUnitLines'
 
 /**
@@ -45,4 +46,16 @@ export function vsLoadoutOf(
   if (!card?.loadout) return lines.join('\n')
   const held = [...unit.models.flatMap((model) => model.wargear), ...unit.options.flatMap((option) => option.defaults ?? [])]
   return card.loadoutItems && holdsLoadout(card.loadoutItems, held) ? lines.join('\n') : null
+}
+
+/**
+ * The wargear options the reference API and agents print for a datasheet: VS Data's, each with every limit on it
+ * (`vsOptionLines`), since a card's own option words are rules text that agents read as nothing. Null where VS Data
+ * defines no unit for the datasheet or offers it no option.
+ */
+export function vsWargearOptionsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): string[] | null {
+  const definitions = vsDefinitionsOf(loaded)
+  const unit = definitions && vsUnitIdOf(loaded, catalogueId, entryId)
+  if (!definitions || !unit || !definitions.optionsOf(unit).length) return null
+  return vsOptionLines(definitions, unit)
 }

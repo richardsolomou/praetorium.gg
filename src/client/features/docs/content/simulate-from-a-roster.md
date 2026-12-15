@@ -20,6 +20,10 @@ The pairing joins your **Recent simulations** too, but it reopens at full streng
 
 Once armies are revealed and you've submitted your own list, **Simulate** beside another entrant's army compares the two lists. In a doubles or 2v1 event, it sits on the other pair or side and compares your side's lists against theirs.
 
+## Picking units and rosters
+
+Wherever you open it, the simulator works like the [Combat simulator](/simulator) page. Either side can take any datasheet, a unit from any roster you can open, or a whole roster. The roster, battle or game you came from is listed first.
+
 ## Without a roster
 
 Open [Combat simulator](/simulator) and choose **First matchup guide**. This also works without an account.

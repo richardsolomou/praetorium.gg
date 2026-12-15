@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.335.5 (2026-12-15)
+
+### Patch Changes
+
+- 7a070e2: [assistant] When an assistant looks up a datasheet, it now reads each wargear option with every limit on it, such as how many models can take it at each unit size, instead of an empty entry.
+
+## 0.335.4 (2026-12-15)
+
+### Patch Changes
+
+- 0da74b3: [simulator] The simulator from a roster, a battle or a group now works like the simulator page, so either side can take any unit from any roster you can open, with the roster or battle you came from listed first.
+
+## 0.335.3 (2026-12-15)
+
+### Patch Changes
+
+- 227378b: [assistant] An assistant comparing enhancements now weighs a unit's Detachment upgrade as one of the choices instead of keeping or losing it quietly, names the Detachment behind each one, and is told when a saved list holds two Detachments it can't take together.
+
 ## 0.335.2 (2026-12-15)
 
 ### Patch Changes

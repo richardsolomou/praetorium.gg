@@ -516,7 +516,15 @@ function sideShapeProblems(side: SideInput) {
 function sideDetachmentIds(loaded: LoadedCatalogue, catalogueId: string, side: SideInput) {
   const ids = (side.detachments ?? (side.detachment ? [side.detachment] : [])).map((named) => detachmentId(loaded, catalogueId, named))
   if (new Set(ids).size < ids.length) throw new CombatRefusal(['detachments names the same Detachment twice.'], 'validation')
-  const nameOf = (id: string) => loaded.detachments.get(catalogueId)?.options.find((option) => option.id === id)?.name ?? id
+  refuseExclusiveDetachments(loaded, catalogueId, ids)
+  // A named side has no battle size, so it may spend what the most generous one allows.
+  refuseDetachmentPoints(loaded, ids, largestDetachmentPointBudget(battleSizesOf(loaded)))
+  return ids
+}
+
+/** Refuses Detachments a list can take only one of, named or bought by a saved roster. */
+function refuseExclusiveDetachments(loaded: LoadedCatalogue, catalogueId: string, ids: readonly string[]) {
+  const nameOf = (id: string) => detachmentOptionName(loaded, catalogueId, id) ?? id
   const exclusive = exclusiveDetachments(loaded, catalogueId)
   const clashes = ids.flatMap((id, at) =>
     ids.slice(at + 1).flatMap((other) => {
@@ -525,10 +533,10 @@ function sideDetachmentIds(loaded: LoadedCatalogue, catalogueId: string, side: S
     }),
   )
   if (clashes.length) throw new CombatRefusal(clashes)
-  // A named side has no battle size, so it may spend what the most generous one allows.
-  refuseDetachmentPoints(loaded, ids, largestDetachmentPointBudget(battleSizesOf(loaded)))
-  return ids
 }
+
+const detachmentOptionName = (loaded: LoadedCatalogue, catalogueId: string, id: string) =>
+  loaded.detachments.get(catalogueId)?.options.find((option) => option.id === id)?.name
 
 /** Refuses Detachments that together cost more Detachment points than `allowance`, in check_roster's words. */
 function refuseDetachmentPoints(
@@ -640,6 +648,8 @@ async function rosterFielding(
   ])
   if (!loaded) throw new CombatRefusal([REFERENCE_UNAVAILABLE], 'unavailable')
   const detachmentIds = [...boughtDetachmentIds(loaded, catalogueId, roster.detachmentIds)]
+  // check_roster flags the pair; the simulator would otherwise fire both Detachments' rules.
+  refuseExclusiveDetachments(loaded, catalogueId, detachmentIds)
   refuseDetachmentPoints(loaded, detachmentIds, detachmentPointBudget(roster.limit, battleSizesOf(loaded)), roster.waivedRules)
   const price = sidePrice(loaded, rules, catalogueId, detachmentIds, roster.picks)
   const nameOf = (index: number) => {
@@ -711,9 +721,12 @@ async function rosterFielding(
   }
 }
 
-/** Whether a priced choice holds Enhancements, or for a VS pick its Detachment upgrades, which `vs.enhancement` also takes. */
+/**
+ * Whether a priced choice holds Enhancements or Detachment upgrades, which a VS pick's `vs.enhancement` takes alike. An
+ * upgrade counts as a unit's one Enhancement, so the two are given and taken away together.
+ */
 const enhancementChoice = (choice: { kind?: string; key: string }, vs: boolean) =>
-  choice.kind === 'enhancement' || (vs && (choice.key === VS_ENHANCEMENT || choice.key === VS_UPGRADE))
+  choice.kind === 'enhancement' || choice.kind === 'upgrade' || (vs && (choice.key === VS_ENHANCEMENT || choice.key === VS_UPGRADE))
 
 /** The side with no member holding an Enhancement or Detachment upgrade, before compare_enhancements gives one. */
 function withoutEnhancements(fielding: SideFielding): RosterPick[] {
@@ -1674,10 +1687,19 @@ type PhaseOutcome = {
   destroyedChance?: number
   reasons?: string[]
 }
-type EnhancementRow = { bearer: string; enhancement: string; points: number } & (
-  | { outcome: PhaseOutcome; notCalculated?: true }
-  | { refused: string }
-)
+/**
+ * An enhancement or Detachment upgrade compared, by name and by the choice and option a roster pick takes it as (for a VS
+ * pick, `vs.enhancement` takes the option), with the Detachment that offers it, since two can offer one name.
+ */
+type EnhancementRow = {
+  bearer: string
+  enhancement: string
+  points: number
+  choice: string
+  option: string
+  detachment?: string
+  upgrade?: true
+} & ({ outcome: PhaseOutcome; notCalculated?: true } | { refused: string })
 /** Better first: the likelier kill, then more models, then more wounds; an outcome the simulator could not fully estimate last. */
 const rowRank = (row: EnhancementRow) =>
   'outcome' in row && !row.notCalculated
@@ -1691,26 +1713,43 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
   const { rosters } = read
   const corpora = await sidesCorpora(rosters)
   if (!corpora) return refused([REFERENCE_UNAVAILABLE], 'unavailable')
-  let offered: { member: number; option: Exclude<WantedEnhancement, string>; bearer: string; enhancement: string; points: number }[]
+  let offered: ({ member: number; wanted: Exclude<WantedEnhancement, string> } & Omit<EnhancementRow, 'outcome' | 'refused'>)[]
   let detachments: number
   try {
+    // Every member's own Enhancement and Detachment upgrade comes off first (`withoutEnhancements`), and each of those it
+    // can take is compared in turn, so no row fields a unit holding two.
     const fielding = await sideFielding(corpora[0], input.attacker, serverCatalogues(), rosters[0], { member: null })
     const { loaded, rules, catalogueId, detachmentIds, picks } = fielding
     detachments = detachmentIds.length
     const priced = sidePrice(loaded, rules, catalogueId, detachmentIds, picks)
+    const definitions = vsDefinitionsOf(loaded)
     offered = fielding.members.flatMap((member) => {
       const unit = priced?.units.find((candidate) => candidate.key === member)
+      const vs = Boolean(picks[member]!.vs)
       return (unit?.choices ?? [])
-        .filter((choice) => choice.kind === 'enhancement' || (picks[member]!.vs && choice.key === VS_ENHANCEMENT))
-        .flatMap((choice) => choice.options.map((option) => ({ key: choice.key, option })))
+        .filter((choice) => enhancementChoice(choice, vs))
+        .flatMap((choice) => choice.options.map((option) => ({ choice, option })))
         .filter(({ option }) => input.points === undefined || option.points <= input.points)
-        .map(({ key, option }) => ({
-          member,
-          option: { key, id: option.id, name: option.name },
-          bearer: unit!.name,
-          enhancement: option.name,
-          points: option.points,
-        }))
+        .map(({ choice, option }) => {
+          // Pricing files an Enhancement or upgrade option under the Detachment that offers it.
+          const filed = 'detachment' in option && typeof option.detachment === 'string' ? option.detachment : undefined
+          const detachment = filed && detachmentOptionName(loaded, catalogueId, filed)
+          // An option is an upgrade by its own record, as one catalogue choice can hold an Enhancement and an upgrade.
+          const record = 'vsDataId' in option && typeof option.vsDataId === 'string' ? option.vsDataId : undefined
+          const recordType = record && definitions?.get('enhancement', record)?.data.type
+          const upgrade = recordType ? recordType === 'upgrade' : vs ? choice.key === VS_UPGRADE : choice.kind === 'upgrade'
+          return {
+            member,
+            wanted: { key: choice.key, id: option.id, name: option.name },
+            bearer: unit!.name,
+            enhancement: option.name,
+            points: option.points,
+            choice: choice.key,
+            option: option.id,
+            ...(detachment ? { detachment } : {}),
+            ...(upgrade ? { upgrade: true as const } : {}),
+          }
+        })
     })
   } catch (error) {
     if (error instanceof CombatRefusal) return refused(error.reasons, error.type)
@@ -1719,7 +1758,7 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
   if (!offered.length)
     return refused(
       [
-        `No unit on the attacking side can take an enhancement${input.points === undefined ? '' : ` costing ${input.points} points or less`}${detachments ? ' in this detachment' : '; name the detachment whose enhancements to compare'}.`,
+        `No unit on the attacking side can take an enhancement or Detachment upgrade${input.points === undefined ? '' : ` costing ${input.points} points or less`}${detachments ? ' in this detachment' : '; name the detachment whose enhancements to compare'}.`,
       ],
       'refused',
     )
@@ -1741,14 +1780,14 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
   const without = await simulated({ member: null })
   if (without.error) return without.error
   const rows: EnhancementRow[] = []
-  for (const { member, option: enhancement, ...option } of offered) {
-    const found = await simulated({ member, enhancement })
+  for (const { member, wanted, ...row } of offered) {
+    const found = await simulated({ member, enhancement: wanted })
     if (found.error) {
-      rows.push({ ...option, refused: found.error.content.map((item) => item.text).join(' ') })
+      rows.push({ ...row, refused: found.error.content.map((item) => item.text).join(' ') })
       continue
     }
-    const unestimated = found.result.attacker.notCalculated.some((rule) => joinKey(rule.name) === joinKey(option.enhancement))
-    rows.push({ ...option, outcome: phaseOf(found.result), ...(unestimated ? { notCalculated: true as const } : {}) })
+    const unestimated = found.result.attacker.notCalculated.some((rule) => joinKey(rule.name) === joinKey(row.enhancement))
+    rows.push({ ...row, outcome: phaseOf(found.result), ...(unestimated ? { notCalculated: true as const } : {}) })
   }
   rows.sort((left, right) => {
     const [a, b] = [rowRank(left), rowRank(right)]
@@ -1809,7 +1848,7 @@ export function registerCombatTools(tools: AgentTools, reader: PrivateRosterRead
     {
       title: 'Compare enhancements against a unit',
       description:
-        "Simulates the attacking unit once with each enhancement its characters, including attached leaders, can take in the attacker's detachment, and once with none, against the defender, as simulate_combat does. Takes the same sides as simulate_combat; name the attacker's detachment, since enhancements come from it, or give a saved roster's unit by roster and entry, which takes the roster's Detachments. Any enhancement the attacking unit holds is replaced by the one being compared. points keeps only enhancements costing that much or less, such as the points a list has spare. mode ranks shooting followed by melee (combined), or one phase. Returns without, the result with no enhancement, and enhancements, best first, each with its bearer, points and outcome. An enhancement with notCalculated has rules the simulator cannot estimate, so its outcome leaves them out; say so rather than ranking it. It compares damage against this one defender only, never what an enhancement does for movement, durability elsewhere or scoring.",
+        "Simulates the attacking unit once with each enhancement or Detachment upgrade its units, including attached leaders, can take in the attacker's detachment, and once with none, against the defender, as simulate_combat does. Takes the same sides as simulate_combat; name the attacker's detachment, since enhancements come from it, or give a saved roster's unit by roster and entry, which takes the roster's Detachments. A unit, attached units included, holds one enhancement or upgrade, so any the attacking unit holds is replaced by the one being compared. points keeps only those costing that much or less, such as the points a list has spare. mode ranks shooting followed by melee (combined), or one phase. Returns without, the result with neither, and enhancements, best first, each with its bearer, points, outcome, the Detachment offering it, upgrade when it is a Detachment upgrade, and the choice and option a roster pick takes it as (a pick saved by VS Data IDs takes the option as vs.enhancement). An enhancement with notCalculated has rules the simulator cannot estimate, so its outcome leaves them out; say so rather than ranking it. It compares damage against this one defender only, never what an enhancement does for movement, durability elsewhere or scoring.",
       inputSchema: compareEnhancementsInputSchema,
       annotations: READ_ONLY_TOOL,
     },
