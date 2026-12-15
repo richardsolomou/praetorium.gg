@@ -26,8 +26,8 @@ function seen(polygons: Point[][], { x, y }: Point) {
   })
 }
 
-function sees(areas: Point[][][], centre: Point, target: Point, radius = 0) {
-  return seen(deploymentSight({ board, areas, viewer: { centre, radius: { x: radius, y: radius } } }), target)
+function sees(areas: Point[][][], centre: Point, target: Point, radius = 0, walls: Point[][] = []) {
+  return seen(deploymentSight({ board, areas, walls, viewer: { centre, radius: { x: radius, y: radius } } }), target)
 }
 
 describe('deploymentSight', () => {
@@ -87,5 +87,28 @@ describe('deploymentSight', () => {
   it('passes a ray that only grazes a footprint edge or corner', () => {
     expect(sees([[ruin]], { x: 2, y: 3 }, { x: 15, y: 3 })).toBe(true)
     expect(sees([[ruin]], { x: 4, y: 7 }, { x: 10, y: 1 })).toBe(true)
+  })
+
+  describe('dense walls', () => {
+    /** An L of dense wall inside the ruin, along its top-right corner, with the ruin's other two sides open. */
+    const wall = [
+      { x: 9, y: 4 },
+      { x: 11, y: 4 },
+      { x: 11, y: 6 },
+    ]
+
+    it('stop the sight of a model standing in their own ruin', () => {
+      const viewer = { x: 9.5, y: 5 }
+      expect(sees([[ruin]], viewer, { x: 15, y: 5 }, 0.3)).toBe(true)
+      expect(sees([[ruin]], viewer, { x: 15, y: 5 }, 0.3, [wall])).toBe(false)
+      expect(sees([[ruin]], viewer, { x: 10, y: 1 }, 0.3, [wall])).toBe(false)
+      expect(sees([[ruin]], viewer, { x: 2, y: 5 }, 0.3, [wall])).toBe(true)
+    })
+
+    it('stop sight going into a ruin, and let it on past their open end', () => {
+      expect(sees([[ruin]], { x: 15, y: 5 }, { x: 10, y: 5 }, 0, [wall])).toBe(false)
+      expect(sees([[ruin]], { x: 15, y: 5 }, { x: 11.5, y: 5 }, 0, [wall])).toBe(true)
+      expect(sees([[ruin]], { x: 15, y: 6.5 }, { x: 10, y: 6.5 }, 0, [wall])).toBe(true)
+    })
   })
 })

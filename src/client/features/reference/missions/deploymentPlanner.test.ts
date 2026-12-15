@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { deploymentSight } from '../../../../core/deploymentSight'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
-import { autoPlace, baseOfKey, boardShift, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanner'
+import { autoPlace, baseOfKey, boardShift, collisionShift, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanner'
 import { pointInPolygon } from './terrainGeometry'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
@@ -125,6 +125,48 @@ describe('boardShift', () => {
     ]
     expect(boardShift(models, { x: -5, y: 2 }, { width: 60, height: 44 })).toEqual({ x: -1, y: 2 })
     expect(boardShift(models, { x: 0, y: 40 }, { width: 60, height: 44 })).toEqual({ x: 0, y: 34 })
+  })
+})
+
+describe('collisionShift', () => {
+  const inch: PlannedBase = { key: 'r25.4', width: 1, depth: 1, standIn: false }
+
+  it('stops a dragged model where its base touches another', () => {
+    const shift = collisionShift([{ at: { x: 0, y: 0 }, base: inch }], { x: 5, y: 0 }, [{ at: { x: 3, y: 0 }, base: inch }], [])
+    expect(shift.x).toBeCloseTo(2, 3)
+    expect(shift.y).toBe(0)
+  })
+
+  it('stops a whole unit at the first of its models to touch, in formation', () => {
+    const unit = [
+      { at: { x: 0, y: 0 }, base: inch },
+      { at: { x: 0, y: 2 }, base: inch },
+    ]
+    const shift = collisionShift(unit, { x: 5, y: 0 }, [{ at: { x: 2, y: 2 }, base: inch }], [])
+    expect(shift.x).toBeCloseTo(1, 3)
+  })
+
+  it('lets two ovals stand side by side, touching', () => {
+    const oval: PlannedBase = { key: 'o60x35', width: 60 / 25.4, depth: 35 / 25.4, standIn: false }
+    const shift = collisionShift([{ at: { x: 0, y: 0 }, base: oval }], { x: 0, y: 3 }, [{ at: { x: 0, y: 3 }, base: oval }], [])
+    expect(shift.y).toBeCloseTo(3 - 35 / 25.4, 3)
+  })
+
+  it('stops at a thin wall however far the drag jumps in one move', () => {
+    const wall = {
+      points: [
+        { x: 5, y: -5 },
+        { x: 5, y: 5 },
+      ],
+      thickness: 0.1,
+    }
+    const shift = collisionShift([{ at: { x: 0, y: 0 }, base: inch }], { x: 20, y: 0 }, [], [wall])
+    expect(shift.x).toBeCloseTo(4.45, 3)
+  })
+
+  it('lets a model left overlapping another move off it, and moves freely where nothing is near', () => {
+    const shift = collisionShift([{ at: { x: 0, y: 0 }, base: inch }], { x: -3, y: 0 }, [{ at: { x: 0.5, y: 0 }, base: inch }], [])
+    expect(shift).toEqual({ x: -3, y: 0 })
   })
 })
 

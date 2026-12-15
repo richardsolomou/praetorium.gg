@@ -13,7 +13,18 @@ import { deploymentSight, type SightInput } from '../../../../core/deploymentSig
 import { DialogBody } from '../../../components/Dialog'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { useMediaQuery } from '../../../useMediaQuery'
-import { autoPlace, baseOfKey, boardShift, type PlannedBase, sightAreas, whollyWithin } from './deploymentPlanner'
+import {
+  autoPlace,
+  baseOfKey,
+  boardShift,
+  collisionShift,
+  denseWalls,
+  layoutWalls,
+  type PlannedBase,
+  sightAreas,
+  type Wall,
+  whollyWithin,
+} from './deploymentPlanner'
 import { pointInPolygon, svgPoints } from './terrainGeometry'
 import type { PlannerUnit } from './useRosterBases'
 
@@ -29,6 +40,8 @@ const sideDot = (player: string) => (player === 'defender' ? 'bg-side-b' : 'bg-s
 /** The board a layout without its own size is drawn on, in inches. */
 const STRIKE_FORCE_BOARD = { width: 60, height: 44 }
 const NO_FOOTPRINTS: Point[][] = []
+const NO_LINES: Point[][] = []
+const NO_WALLS: Wall[] = []
 const NO_UNITS: readonly PlannerUnit[] = []
 /** Tailwind's `lg`, where the planner's controls move into a panel beside the board. */
 const WIDE = '(min-width: 64rem)'
@@ -87,6 +100,8 @@ export function DeploymentPlanner({
   const [dragFrom, setDragFrom] = useState<{ viewer: SightInput['viewer'] | null } | null>(null)
   const [sight, setSight] = useState<{ selection: string; polygons: Point[][] } | null>(null)
   const areasFor = useMemo(() => (geometry ? sightAreas(geometry) : null), [geometry])
+  const sightWalls = useMemo(() => (geometry ? denseWalls(geometry) : NO_LINES), [geometry])
+  const walls = useMemo(() => (geometry ? layoutWalls(geometry) : NO_WALLS), [geometry])
   const side = zones.some((each) => each.player === plan.side) ? plan.side : zones[0]!.player
   const stored = plan.units
   const setPlaced = (next: (current: Placed[]) => Placed[]) => onPlan((current) => ({ ...current, units: next(current.units) }))
@@ -154,20 +169,35 @@ export function DeploymentPlanner({
         ),
     )
   const move = (pick: number, models: Set<number>, delta: Point) =>
-    setPlaced((current) =>
-      current.map((unit) => {
+    setPlaced((current) => {
+      const moves = (unit: Placed, index: number) => unit.pick === pick && models.has(index)
+      // Models take room as `placing` gives it them: by the base their stored key names.
+      const down = (keep: (unit: Placed, index: number) => boolean) =>
+        current
+          .filter((unit) => fits(unit) || reloading(unit))
+          .flatMap((unit) =>
+            unit.models.filter((_, index) => keep(unit, index)).map((model) => ({ at: model, base: baseOfKey(model.base) })),
+          )
+      const moving = down(moves)
+      const edged = boardShift(
+        moving.map((model) => model.at),
+        delta,
+        boardSize,
+      )
+      const shift = collisionShift(
+        moving,
+        edged,
+        down((unit, index) => !moves(unit, index)),
+        walls,
+      )
+      return current.map((unit) => {
         if (unit.pick !== pick) return unit
-        const shift = boardShift(
-          unit.models.filter((_, index) => models.has(index)),
-          delta,
-          boardSize,
-        )
         return {
           ...unit,
           models: unit.models.map((model, index) => (models.has(index) ? { ...model, x: model.x + shift.x, y: model.y + shift.y } : model)),
         }
-      }),
-    )
+      })
+    })
 
   const selectedUnit = selected ? unitOf(selected.pick) : undefined
   const selectedModels = selected ? placed.find((unit) => unit.pick === selected.pick)?.models : undefined
@@ -197,11 +227,15 @@ export function DeploymentPlanner({
     // After the paint, so a drag's release draws before the sight it ends with is worked out, and outside render,
     // where a pointer move that comes first would throw the half-worked sight away and start it again.
     const timer = setTimeout(
-      () => setSight({ selection, polygons: deploymentSight({ board: boardSize, areas: areasFor(from.centre), viewer: from }) }),
+      () =>
+        setSight({
+          selection,
+          polygons: deploymentSight({ board: boardSize, areas: areasFor(from.centre), walls: sightWalls, viewer: from }),
+        }),
       0,
     )
     return () => clearTimeout(timer)
-  }, [areasFor, selection, boardSize, x, y, radiusX, radiusY])
+  }, [areasFor, sightWalls, selection, boardSize, x, y, radiusX, radiusY])
   // The selected model's last shade stays up while the next one is worked out.
   const shown = sightOf && sight?.selection === selection ? sight.polygons : null
   const sightSwitch =
@@ -227,7 +261,8 @@ export function DeploymentPlanner({
   const sightNote = shown ? (
     <p className="text-xs text-dim">
       Shaded ground is out of sight of every part of the selected model’s base. This is a planning aid, not a ruling: terrain footprints
-      block sight, which enters a footprint but not through it, and heights, windows and the models’ own size are not drawn.
+      block sight, which enters a footprint but not through it, dense walls block it from any side, and heights, windows and the models’ own
+      size are not drawn.
     </p>
   ) : null
   const dragToggle = (

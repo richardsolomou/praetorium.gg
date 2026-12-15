@@ -1,7 +1,8 @@
 /**
  * The ground a model on a deployment board can see, as a planning aid. Terrain footprints block sight: a ray enters a
  * footprint but stops where it first leaves that footprint's terrain area. The areas the viewer's centre stands in (or
- * on the edge of) never block, for any part of its base. Walls, roofs and heights are not modelled.
+ * on the edge of) never block, for any part of its base. Dense walls block wherever they stand, inside those areas too: a
+ray stops where it first meets a wall's centre line. Other walls, roofs and heights are not modelled.
  *
  * Coordinates are inches on the landscape board, x right and y down.
  */
@@ -11,6 +12,8 @@ export type SightInput = {
   board: { width: number; height: number }
   /** Each terrain area's footprints. */
   areas: Point[][][]
+  /** Each dense wall's centre line, a run of points. */
+  walls?: Point[][]
   viewer: { centre: Point; radius: { x: number; y: number } }
 }
 
@@ -25,26 +28,34 @@ const NUDGE = 1e-6
 const EPSILON = 1e-9
 
 /** One polygon per sight origin; together they are the ground the viewer can see. */
-export function deploymentSight({ board, areas, viewer }: SightInput): Point[][] {
+export function deploymentSight({ board, areas, walls = [], viewer }: SightInput): Point[][] {
   const blocking = areas.filter((footprints) => !footprints.some((footprint) => insideOrOn(viewer.centre, footprint)))
-  const bends = bendPoints(blocking, board)
-  return origins(viewer, board).map((origin) => sightFrom(origin, blocking, bends, board))
+  const wallSegments = walls.flatMap(runOf)
+  const bends = bendPoints(blocking, wallSegments, board)
+  return origins(viewer, board).map((origin) => sightFrom(origin, blocking, wallSegments, bends, board))
 }
 
+type Segment = readonly [Point, Point]
+
+const runOf = (points: Point[]): Segment[] => points.slice(1).map((point, index) => [points[index]!, point] as const)
+
 /** Every point where the edge of what a viewer sees can bend: footprint and board corners, and where edges cross. */
-function bendPoints(areas: Point[][][], board: SightInput['board']) {
-  const outline = (polygon: Point[]) => polygon.map((a, index) => [a, polygon[(index + 1) % polygon.length]!] as const)
+function bendPoints(areas: Point[][][], walls: Segment[], board: SightInput['board']) {
+  const outline = (polygon: Point[]): Segment[] => polygon.map((a, index) => [a, polygon[(index + 1) % polygon.length]!] as const)
   const boardCorners = [
     { x: 0, y: 0 },
     { x: board.width, y: 0 },
     { x: board.width, y: board.height },
     { x: 0, y: board.height },
   ]
-  const edges = [...outline(boardCorners), ...areas.flat().flatMap(outline)]
+  const edges = [...outline(boardCorners), ...areas.flat().flatMap(outline), ...walls]
   const meetings = edges.flatMap(([a, b], index) => edges.slice(index + 1).flatMap(([c, d]) => meeting(a, b, c, d)))
   // Neighbouring edges meet at their shared corner, so the same point comes up more than once.
   const unique = new Map(
-    [...boardCorners, ...areas.flat(2), ...meetings].map((point) => [`${point.x.toFixed(6)},${point.y.toFixed(6)}`, point]),
+    [...boardCorners, ...areas.flat(2), ...walls.flat(), ...meetings].map((point) => [
+      `${point.x.toFixed(6)},${point.y.toFixed(6)}`,
+      point,
+    ]),
   )
   return [...unique.values()]
 }
@@ -70,7 +81,7 @@ function origins({ centre, radius }: SightInput['viewer'], board: SightInput['bo
   return [centre, ...edge].map(({ x, y }) => ({ x: clamp(x, 0, board.width), y: clamp(y, 0, board.height) }))
 }
 
-function sightFrom(origin: Point, areas: Point[][][], bends: Point[], board: SightInput['board']) {
+function sightFrom(origin: Point, areas: Point[][][], walls: Segment[], bends: Point[], board: SightInput['board']) {
   const corners = bends.filter((corner) => Math.hypot(corner.x - origin.x, corner.y - origin.y) > EPSILON)
   const directions = [
     ...Array.from({ length: SWEEP_RAYS }, (_, index) => fromAngle((index / SWEEP_RAYS) * Math.PI * 2)),
@@ -81,7 +92,11 @@ function sightFrom(origin: Point, areas: Point[][][], bends: Point[], board: Sig
   ].toSorted((one, two) => Math.atan2(one.y, one.x) - Math.atan2(two.y, two.x))
   return directions.map((direction) => {
     const limit = toBoardEdge(origin, direction, board)
-    const reach = Math.min(limit, ...areas.map((footprints) => firstExit(origin, direction, footprints, limit)))
+    const reach = Math.min(
+      limit,
+      ...areas.map((footprints) => firstExit(origin, direction, footprints, limit)),
+      ...walls.map(([a, b]) => wallHit(origin, direction, a, b)),
+    )
     return { x: origin.x + direction.x * reach, y: origin.y + direction.y * reach }
   })
 }
@@ -100,6 +115,18 @@ function firstExit(origin: Point, direction: Point, footprints: Point[][], limit
     else if (exit !== Infinity) return exit
   }
   return exit
+}
+
+/** How far along the ray it meets the wall segment ab, or Infinity where it misses it or only starts on it. */
+function wallHit(origin: Point, direction: Point, a: Point, b: Point) {
+  const edge = { x: b.x - a.x, y: b.y - a.y }
+  const offset = { x: a.x - origin.x, y: a.y - origin.y }
+  const denominator = cross(direction, edge)
+  // A ray running along a wall's line grazes it, as a ray along a footprint's outer edge does.
+  if (Math.abs(denominator) < EPSILON) return Infinity
+  const along = cross(offset, direction) / denominator
+  const distance = cross(offset, edge) / denominator
+  return along >= -EPSILON && along <= 1 + EPSILON && distance > EPSILON ? distance : Infinity
 }
 
 /** Distances along the ray where it meets a footprint's edges or corners. */
