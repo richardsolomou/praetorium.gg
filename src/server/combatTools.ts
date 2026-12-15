@@ -1731,7 +1731,9 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
         .flatMap((choice) => choice.options.map((option) => ({ choice, option })))
         .filter(({ option }) => input.points === undefined || option.points <= input.points)
         .map(({ choice, option }) => {
-          const detachment = 'detachment' in option && option.detachment && detachmentOptionName(loaded, catalogueId, option.detachment)
+          // Pricing files an Enhancement or upgrade option under the Detachment that offers it.
+          const filed = 'detachment' in option && typeof option.detachment === 'string' ? option.detachment : undefined
+          const detachment = filed && detachmentOptionName(loaded, catalogueId, filed)
           return {
             member,
             wanted: { key: choice.key, id: option.id, name: option.name },
