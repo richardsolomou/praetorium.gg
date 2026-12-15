@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.330.7 (2026-12-15)
+
+### Patch Changes
+
+- a348b02: [rosters] You can save a roster's deployment plan to your account, and the planner reopens on the layout you last saved, with every model where you left it.
+
 ## 0.330.6 (2026-12-15)
 
 ### Patch Changes
