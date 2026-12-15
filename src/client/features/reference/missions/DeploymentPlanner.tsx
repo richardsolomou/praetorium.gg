@@ -689,9 +689,11 @@ function LiveSight({
         current.out = null
         askNext(current)
       }
-      // A worker that can't start shows no shade; the next move asks again.
+      // A worker that can't start, or can't take the layout, never answers. Drop it, so the next move starts a new one
+      // and asks again; the shade stays off meanwhile.
       current.worker.onerror = () => {
-        current.out = null
+        current.worker.terminate()
+        if (channel.current === current) channel.current = null
       }
       current.worker.postMessage({ geometry } satisfies SightRequest)
       channel.current = current
