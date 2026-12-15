@@ -778,9 +778,9 @@ describe('canonical catalogue', () => {
   })
 
   it.each([
-    { cardCost: '100', strategy: 'sources-agree', conflicts: [] },
+    { models: '1', strategy: 'sources-agree', conflicts: [] },
     {
-      cardCost: '90',
+      models: '5',
       strategy: 'source-priority',
       conflicts: [
         {
@@ -793,11 +793,12 @@ describe('canonical catalogue', () => {
         },
       ],
     },
-  ])('shows the card’s $cardCost points over BSData’s 100 and says how they compare', ({ cardCost, strategy, conflicts }) => {
+  ])('shows a card’s only price, for $models models, and says how it compares with the unit’s price', ({ models, strategy, conflicts }) => {
+    // The card's price replaces BSData's 100 for the one-model unit only where its row prices that size.
     const loaded = catalogue()
     loaded.factionContents
       .get('test-catalogue')!
-      .datasheetDetails.set('Squad', card({ points: [{ models: '1', cost: cardCost, keyword: null, faction: null, detachment: null }] }))
+      .datasheetDetails.set('Squad', card({ points: [{ models, cost: '90', keyword: null, faction: null, detachment: null }] }))
     const compiled = compileCanonicalCatalogue(loaded, revisions)
     const sheet = compiled.datasheets[0]!
 
@@ -805,7 +806,7 @@ describe('canonical catalogue', () => {
       points: sheet.points,
       resolution: sheet.provenance.fields.points,
       conflicts: compiled.issues.filter((entry) => entry.kind === 'source-field-conflict'),
-    }).toEqual({ points: Number(cardCost), resolution: { sources: ['definitions', 'datacards'], strategy }, conflicts })
+    }).toEqual({ points: 90, resolution: { sources: ['definitions', 'datacards'], strategy }, conflicts })
   })
 
   it('reports unclassified characteristics of unit and weapon profiles only, with what they are named', () => {
