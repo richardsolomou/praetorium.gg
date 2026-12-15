@@ -128,6 +128,33 @@ function correctPositions(directory: string, id: string, raw: Layout): Layout {
   return { ...raw, terrain }
 }
 
+type ObjectiveHosts = ReturnType<typeof battlemasterCodedObjectiveHosts>
+
+/**
+ * `hosts` with the marker roles the publisher's map prints where Battlemaster's objective layout codes another.
+ * A Praetorium file names each corrected footprint, since an edit to Battlemaster's own file would not apply again
+ * to the copy a catalogue release keeps of it.
+ */
+function correctObjectiveCodes(directory: string, id: string, raw: Layout, hosts: ObjectiveHosts | null): ObjectiveHosts | null {
+  const corrections = footprintEntries<{ layoutId: string; layoutKey: string; area: string; name: string; from: string; to: string }>(
+    directory,
+    'terrain-objective-codes.json',
+    'praetorium.terrain-objective-code-corrections.v1',
+    id,
+    raw,
+  )
+  if (!corrections.length) return hosts
+  const corrected = [...(hosts ?? [])]
+  for (const { index, from, to } of corrections) {
+    const host = corrected[index]
+    // A paired central marker (c1, c2) is placed with its partner, so a correction sets only single-footprint roles.
+    if (!host || host.code !== from || (to !== 'c' && to !== 'n' && !/^h[brlt]$/.test(to)))
+      throw new Error(`terrain objective code correction does not match ${id}`)
+    corrected[index] = { ...host, code: to as BattlemasterObjectiveCode, group: null, central: to === 'c' }
+  }
+  return corrected
+}
+
 /** Objectives on the footprints a layout without a Chapter Approved objective layout names, each at its footprint's centre. */
 function namedObjectives(directory: string, id: string, raw: Layout, board: TerrainGeometry['board']) {
   const objectives: (TerrainGeometry['areas'][number]['objective'] | undefined)[] = []
@@ -200,6 +227,7 @@ export function battlemasterLayoutGeometry(directory: string, id: string): Battl
     path.join(directory, 'terrain-areas.json'),
     path.join(directory, 'terrain-positions.json'),
     path.join(directory, 'terrain-objectives.json'),
+    path.join(directory, 'terrain-objective-codes.json'),
     path.join(directory, 'catalog.json'),
   ])
     source.update(fs.existsSync(input) ? fs.readFileSync(input) : '').update('\0')
@@ -219,7 +247,12 @@ function readGeometry(directory: string, id: string, file: string, liteFile: str
   const at = (point: Point, area: Footprint, part?: Part) => boardPoint(point, board, area, part)
   const correction = labelCorrection(directory, id, raw)
   const groups = terrainAreaGroups(directory, id, raw)
-  const hosts = fs.existsSync(liteFile) ? battlemasterCodedObjectiveHosts(served, JSON.parse(fs.readFileSync(liteFile, 'utf8')), id) : null
+  const hosts = correctObjectiveCodes(
+    directory,
+    id,
+    raw,
+    fs.existsSync(liteFile) ? battlemasterCodedObjectiveHosts(served, JSON.parse(fs.readFileSync(liteFile, 'utf8')), id) : null,
+  )
   const objectives = hosts ? null : namedObjectives(directory, id, raw, board)
   const objectiveCodes = new Map<string, BattlemasterObjectiveCode>()
   const geometry: TerrainGeometry = {
