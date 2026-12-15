@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
 import { activeCombatRules, effectModels, type CombatRule } from '../core/combatRules'
 import { datasheetFixture } from '../core/datasheet.fixtures'
+import { vsBearerLineId } from '../core/vsDataBuild'
 import type { VsProfilesIndex } from './vsDataProfiles'
 import { withSaves } from './vsDataSaves'
 import { vsOnlyCarriers, vsOnlySaves } from './vsOnlySheet'
@@ -48,6 +49,21 @@ const carriers = () =>
   vsOnlyCarriers(lines, [carrier('host.squad.sergeant', 'Squad Leader', 1), carrier('host.squad.trooper', 'Squad Member', 4)])
 
 describe('a unit only VS Data defines of several stat lines', () => {
+  it('stands a model bearing a piece its line prints a line of its own for on that line, as a Tomb Blade with Shieldvanes', () => {
+    const vanes = 'vs:host.squad.shieldvanes'
+    const borne = vsBearerLineId('vs:host.squad.trooper', vanes)
+    const profiles = [...sheet.profiles, { id: borne, name: 'Trooper (Shieldvanes)', type: 'Unit', values: [{ name: 'Sv', value: '2+' }] }]
+    const placed = vsOnlyCarriers(
+      lines,
+      [
+        carrier('host.squad.trooper', 'Squad Member', 3),
+        { ...carrier('host.squad.trooper', 'Squad Member', 1), abilities: { [vanes]: 1 } },
+      ],
+      profiles,
+    )
+    expect(placed.map((one) => one.modelProfileIds)).toEqual([['vs:host.squad.trooper'], [borne]])
+  })
+
   it('counts each model on its own line', () => {
     expect(
       carriers().map((placed) => [placed.models, carrierModelProfiles(placed, sheet.profiles).map((at) => sheet.profiles[at]!.name)]),

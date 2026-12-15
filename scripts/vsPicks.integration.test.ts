@@ -173,9 +173,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
       ])
     })
 
-    // The Voidreaver and the Felarch keep their power swords from different entries, one each; VS Data prints the
-    // unit's power swords on one line, so it counts both.
-    it('counts the power sword of each kind of model that keeps one', () => {
+    // The Voidreaver and the Felarch keep their power swords from different entries, but the pick's sheet is VS Data's,
+    // which prints the sword once, carried by both.
+    it('prints one power sword line for the models of both kinds that keep one', () => {
       const unit = 'aeldari.corsair-voidreavers'
       const vs = {
         models: { [`${unit}.corsair-voidreaver`]: 4, [`${unit}.voidreaver-felarch`]: 1 },

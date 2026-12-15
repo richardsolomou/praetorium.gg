@@ -30,10 +30,7 @@ test("a sponsor's profile shows the supporter badge to anyone only while the spo
   const userId = await linkedSponsor(page)
   const profile = await visitorProfile(browser, userId)
   try {
-    await expect(profile.page.getByRole('link', { name: 'Supporter' })).toHaveAttribute(
-      'href',
-      'https://github.com/sponsors/richardsolomou',
-    )
+    await expect(profile.page.getByRole('link', { name: 'Supporter' })).toHaveAttribute('href', '/docs/support-praetorium')
     await productSql`UPDATE "githubSponsor" SET public = false WHERE "githubId" = (SELECT "accountId" FROM account WHERE "userId" = ${userId} AND "providerId" = 'github')`
     await profile.page.reload()
     await expect(profile.page.getByRole('heading', { level: 1 })).toBeVisible()

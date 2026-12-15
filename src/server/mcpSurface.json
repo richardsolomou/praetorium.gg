@@ -9,7 +9,18 @@
   "check_roster": ["roster", "patch"],
   "choose_hidden_list_side": ["token", "eventToken", "side"],
   "compare_enhancements": ["attacker", "defender", "modifiers", "mode", "points"],
-  "compare_rosters": ["attacker", "attackerPatch", "defender", "defenderPatch", "phases", "measures", "rankBy"],
+  "compare_rosters": [
+    "attacker",
+    "attackerPatch",
+    "attackerRules",
+    "defender",
+    "defenderPatch",
+    "defenderRules",
+    "phases",
+    "measures",
+    "modifiers",
+    "rankBy"
+  ],
   "copy_roster": ["id", "variant"],
   "create_battle": [
     "opponentId",
@@ -82,7 +93,7 @@
   "get_public_battle": ["token", "after"],
   "get_public_roster": ["id"],
   "get_reference": ["id"],
-  "get_reference_record": ["id"],
+  "get_reference_record": ["id", "sections", "layout"],
   "get_roster_loans": ["id"],
   "get_skill": ["name"],
   "get_unit_options": ["faction", "units", "battleSize", "detachment"],

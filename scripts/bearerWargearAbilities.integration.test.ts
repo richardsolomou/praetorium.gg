@@ -70,7 +70,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
   })
 
   // A keyword the wargear gives its bearer is the unit's from any model, as a unit has every keyword any model has: an
-  // assault launcher gives its bearer EXPLOSIVES.
+  // assault launcher gives its bearer EXPLOSIVES, which the sheet lists among its keywords.
   const explosive = (pick: Omit<RosterPick, 'entryId'>) => {
     const bookId = [...loaded.index.catalogues.values()].find(
       (catalogue) => catalogue.name === 'Imperium - Adeptus Astartes - Dark Angels',
@@ -82,7 +82,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
       picks: [{ entryId: unitId, ...pick }],
       pickIndices: [0],
       inactivePicks: [],
-    })[0]!.selected.abilities.some((ability) => ability.name === 'Explosives')
+    })[0]!.selected.keywords.some((keyword) => keyword.toUpperCase() === 'EXPLOSIVES')
   }
 
   it('gives the unit a keyword from one bearer of three, on a VS pick', { timeout: 60_000 }, () => {

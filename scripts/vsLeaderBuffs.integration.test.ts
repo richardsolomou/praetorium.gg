@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { activeCombatRules, combatRuleKey, combatRuleProfiles } from '../src/core/combatRules'
+import { activeCombatRules, combatRuleKey, combatRuleOptions, combatRuleProfiles } from '../src/core/combatRules'
 import type { RosterPick } from '../src/core/roster'
 import type { Datasheet } from '../src/contracts/catalogue'
 import { datasheetIn } from '../src/shared/catalogue'
@@ -181,5 +181,19 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
       grantRecord: undefined,
       grantStatedIn: 'thousand-sons.changehost-of-deceit.mortal-sorcery-aura',
     })
+  })
+
+  // Since VS Data v0.1.14 these leaders' rules name the Core Stealth record they grant; the simulator fought with the
+  // Stealth before that, and must keep doing so.
+  it.each([
+    ['Kayvaan Shrike', /Raven Guard/, 'Assault Intercessors with Jump Packs'],
+    ['Junith Eruita', /Adepta Sororitas/, 'Battle Sisters Squad'],
+  ])('gives a unit %s leads the Core Stealth the leader grants, on its sheet and against shooting', (leader, book, unit) => {
+    const combatant = combatantOf(led(book, unit, leader))
+    const chip = combatant.selected.abilities.find((ability) => ability.id.startsWith('granted:') && ability.name === 'Stealth')
+    expect({
+      statedIn: chip?.grantStatedIn,
+      stealth: combatRuleOptions(activeCombatRules(combatant.rules, {}), 'defender', 'ranged').stealth,
+    }).toEqual({ statedIn: 'core.stealth', stealth: true })
   })
 })

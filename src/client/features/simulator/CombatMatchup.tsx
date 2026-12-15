@@ -253,9 +253,9 @@ export function CombatMatchup({
     () => ({
       ...(JSON.parse(optimizationKey) as Omit<LoadoutOptimization, 'apply'>),
       apply: (optimizedPreferences: Record<string, string>) => {
+        // The search scored every loadout without the weapons switched off, so they stay off for the loadout it found.
         setPreferences(optimizedPreferences)
         setInvalidatedChoice(false)
-        setExcludedWeapons(noExclusions())
       },
     }),
     [optimizationKey, setPreferences],

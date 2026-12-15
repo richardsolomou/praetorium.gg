@@ -332,7 +332,7 @@ export const referenceDetachmentResponse = rateLimited(async (request: Request, 
     canonicalUrl: document?.url ?? `/factions/${data.factionSlug}/detachments/${data.slug}`,
     revisions: document?.revisions ?? corpus.catalogue.revisions,
     attribution: document?.attribution ?? [data.attribution],
-    data: detachmentWithSummaries(corpus.summaries, data),
+    data: detachmentWithSummaries(corpus.summaries, data, corpus.bearers),
   })
 })
 

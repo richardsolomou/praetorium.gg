@@ -32,8 +32,10 @@ const singleText = (size: VsDataSingleBase) =>
 export function lineBaseText(size: VsDataBaseSize | null | undefined, modelIds: readonly string[] | undefined): string | null {
   if (!size) return null
   if (typeof size === 'object' && 'byModel' in size) {
-    const part = size.byModel.find((each) => modelIds?.some((model) => each.models.includes(model))) ?? size.byModel[0]
-    return part ? lineBaseText(part.size, modelIds) : null
+    // A line that stands for models of different bases prints each, as one line for a Sergeant and their squad.
+    const parts = size.byModel.filter((each) => modelIds?.some((model) => each.models.includes(model)))
+    const texts = [...new Set((parts.length ? parts : size.byModel.slice(0, 1)).flatMap((part) => lineBaseText(part.size, modelIds) ?? []))]
+    return texts.length ? texts.join(', ') : null
   }
   return singleText(typeof size === 'object' && 'withWargear' in size ? size.size : size)
 }

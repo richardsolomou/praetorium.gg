@@ -1152,7 +1152,7 @@ function checkedCombat(scenario: CombatInput) {
     )
   if (input.options.commandReroll === 'damage')
     throw new Error(
-      'A Command Re-roll on a damage roll is not calculated, since which damage roll is worth re-rolling depends on how damage is allocated.',
+      'A Command Re-roll on a damage roll is not calculated, since which damage roll is worth re-rolling depends on how damage is allocated. Spend it on a Hit or Wound roll instead.',
     )
   if (input.options.commandReroll === 'attacks' && input.weapons.some((weapon) => weapon.attacks.dice > 1))
     throw new Error(

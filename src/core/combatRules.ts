@@ -300,6 +300,21 @@ export const combatRuleHasAppliedSharedDefence = (rule: CombatRule) => rule.scop
 export type CombatRuleRecord = { applied: string[]; off: string[]; unsupported: string[] }
 
 /**
+ * Whether a rule's reading changes no roll while what it shows a datasheet states what it gives: weapon abilities that
+ * change no roll, characteristics no attack reads, or what a unit may do, as Combat Doctrines' [ASSAULT] and Advancing
+ * before a charge. It acts outside the damage calculation, so nothing is left uncalculated; it stays among the unit's
+ * rules, so a rule reading its state keeps its choices. Options that all show nothing, as Prototype Weapon System's
+ * choice of Lethal or Sustained Hits, say nothing of what they give, so they stay uncalculated.
+ */
+const actsBesideDamage = ({ reading }: CombatRule) =>
+  Boolean(
+    reading?.compiled &&
+    !reading.compiled.choices.length &&
+    !reading.legacy.length &&
+    reading.shown?.choices.some((choice) => choice.effects.length),
+  )
+
+/**
  * Whether a rule does something for one of `roles` that the simulator recognises but cannot apply: nothing counts it in
  * the profile, and it offers no choice to apply.
  */
@@ -307,6 +322,7 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
   !rule.included &&
   !rule.appliedDefences?.length &&
   !combatRuleChoices(rule).length &&
+  !actsBesideDamage(rule) &&
   (ruleRoles(rule).some((role) => roles.includes(role)) ||
     // A token rule with no reading recorded does something unknown; a stratagem stays off anyway.
     (rule.scope !== 'stratagem' && !rule.reading && hasTextTokens(rule.description)))

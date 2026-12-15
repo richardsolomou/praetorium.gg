@@ -1,5 +1,4 @@
 import { posthog } from 'posthog-js'
-import { noExclusions } from '../../../core/combatMatchup'
 import { loadoutSearch } from '../../functions'
 import CombatWorker from './combatWorker'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -136,7 +135,14 @@ export function useLoadoutOptimizer(combatant: Combatant) {
       const notes: string[] = []
       const apply = (optimized: OptimizedLoadout) => {
         const picks = applyOptimizedLoadout(combatant.picks.positioned, optimized.picks)
-        job.key = JSON.stringify([combatant.identity, picks, combatant.ruleSelections, context.key, optimized.preferences, noExclusions()])
+        job.key = JSON.stringify([
+          combatant.identity,
+          picks,
+          combatant.ruleSelections,
+          context.key,
+          optimized.preferences,
+          context.excluded,
+        ])
         applied.current = job.key
         latest.current = job.key
         context.apply(optimized.preferences)

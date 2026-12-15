@@ -65,10 +65,10 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
   })
 
   it('keeps a character the builder doesn’t add by VS Data', () => {
-    // A Commander in Crisis Battlesuit: MFM 1.7's choice parity leaves it out of the builder's VS picks, because its sheet
-    // differs with a Marker Drone and a Shield Drone, so the import keeps the catalogue pick before it reads anything else.
-    const commander = { entryId: '24e5-68d6-6823-a46f', models: 1 }
-    expect(imported('d81a-61dd-6d27-a3ce', commander)).toEqual({ pick: commander, fallbacks: ['not-native'] })
+    // An Iron Hands Captain on Bike [Legends]: MFM 1.7's choice parity leaves it out of the builder's VS picks, so the
+    // import keeps the catalogue pick before it reads anything else.
+    const captain = { entryId: '3497-256c-f286-a424', models: 1 }
+    expect(imported('f27e-18c0-b73e-748e', captain)).toEqual({ pick: captain, fallbacks: ['not-native'] })
   })
 
   it('keeps a character whose Enhancement no one VS Data Enhancement files in the list’s Detachments', () => {

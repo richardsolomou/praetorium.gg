@@ -14,6 +14,9 @@ export { objectiveTerrainMarkers, pointInPolygon } from '../../../../shared/terr
 
 export type { Point, TerrainGeometry, TerrainPiece, TerrainTemplate } from '../../../../contracts/terrain'
 
+/** How far apart, in inches, two footprints' edges may be traced and still meet: their area is joined across them. */
+export const SHARED_EDGE = 0.05
+
 /** How far a marker's centre keeps from an objective marker's so neither covers the other. */
 const objectiveClearance = 2.4
 
@@ -57,19 +60,18 @@ export function terrainAreaJoins(geometry: TerrainGeometry) {
 
 /** The point nearest the middle of the longest edge two polygons share that clears every objective marker, or null when they share no edge. */
 function sharedEdgeJoin(one: Point[], two: Point[], objectives: Point[]): Point | null {
-  const tolerance = 0.05
   let best: { length: number; start: Point; direction: Point; from: number; to: number } | null = null
   for (const [start, end] of polygonEdges(one)) {
     const length = Math.hypot(end.x - start.x, end.y - start.y)
     if (!length) continue
     const direction = { x: (end.x - start.x) / length, y: (end.y - start.y) / length }
     for (const edge of polygonEdges(two)) {
-      if (edge.some((point) => lineDistance(point, start, direction) > tolerance)) continue
+      if (edge.some((point) => lineDistance(point, start, direction) > SHARED_EDGE)) continue
       const [from, to] = edge
         .map((point) => (point.x - start.x) * direction.x + (point.y - start.y) * direction.y)
         .sort((left, right) => left - right) as [number, number]
       const overlap = Math.min(length, to) - Math.max(0, from)
-      if (overlap <= tolerance || (best && best.length >= overlap)) continue
+      if (overlap <= SHARED_EDGE || (best && best.length >= overlap)) continue
       best = { length: overlap, start, direction, from: Math.max(0, from), to: Math.min(length, to) }
     }
   }
@@ -190,7 +192,7 @@ function markerPositionIsOpen(
   )
 }
 
-function pointToSegmentDistance(point: Point, start: Point, end: Point) {
+export function pointToSegmentDistance(point: Point, start: Point, end: Point) {
   const nearest = nearestOnSegment(point, start, end)
   return Math.hypot(point.x - nearest.x, point.y - nearest.y)
 }

@@ -40,12 +40,15 @@ export function CombatantCard({
   combatant,
   armyControl,
   rosters,
+  rosterId,
   headingAction,
 }: {
   side: string
   combatant: Combatant
   armyControl?: ReactNode
   rosters?: RosterNavigation
+  /** In a dialog, the comparison's id for the roster this side fields. */
+  rosterId?: string
   headingAction?: ReactNode
 }) {
   const [loadoutIndex, setLoadoutIndex] = useState<number | null>(null)
@@ -130,6 +133,7 @@ export function CombatantCard({
       side={side}
       combatant={combatant}
       rosters={rosters}
+      rosterId={rosterId}
       factionIcon={factionIcon}
       loading={Boolean(pick) && !ready}
       catalogue={{

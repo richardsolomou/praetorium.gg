@@ -4,7 +4,15 @@ import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { attachmentOfUntreedPick, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
-import { datasheetViewsIn, datasheetIn, shownPickSheet, vsDataAbilityIdOf, withDetachmentGrants } from './catalogue'
+import {
+  datasheetViewsIn,
+  datasheetIn,
+  shownPickSheet,
+  vsDataAbilityIdOf,
+  withDetachmentGrants,
+  withVsListGrants,
+  withVsShownCharacteristics,
+} from './catalogue'
 import { reminderKey } from '../core/reminders'
 import { detachmentUpgradeRecords } from './abilitySummaryRecords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
@@ -161,32 +169,55 @@ export const readsOwnVsSheet = (
  * for the VS Data record its profile does: a player's alert saved while the pick read its catalogue tree is keyed by that
  * profile's ID, which a VS Data ability's key never matches. The alert keeps its key, so nothing saved is rewritten; the
  * ability shows it as its own, and its unit fields it. An entry with no catalogue tree has no such keys.
+ *
+ * A profile with no VS Data record lends its keys by name instead, to the one ability its sheet prints under that name
+ * apart from its value (`abilityNameStem`): the two sheets type some abilities apart, as the tree's Leader and Bondsman
+ * against VS Data's core Leader and army rule Bondsman, or the tree's core Damaged 4 against VS Data's Damaged: 1-4 Wounds
+ * Remaining. An ability the VS Data sheet doesn't print, as one an errata deleted, keeps no key. Only this read knows the
+ * old keys, so an alert saved on the VS Data key isn't read by a build that keys the pick by its tree.
  */
 function withCatalogueAlertKeys(loaded: LoadedCatalogue, catalogueId: string, entryId: string, sheet: Datasheet): Datasheet {
   const printed = loaded.index.definitions.has(entryId) ? datasheetIn(loaded, catalogueId, entryId) : null
   if (!printed) return sheet
   const byRecord = new Map<string, Set<string>>()
+  const byName = new Map<string, Set<string>>()
+  const lend = (to: Map<string, Set<string>>, at: string, keys: readonly string[]) => to.set(at, new Set([...(to.get(at) ?? []), ...keys]))
   for (const ability of printed.abilities) {
-    // Core and army rules are keyed by name, alike on both sheets.
-    if (ability.kind === 'core' || ability.kind === 'faction') continue
     for (const id of [ability.id, ...(ability.mergedIds ?? [])]) {
-      const record = vsDataAbilityIdOf(loaded, catalogueId, entryId, id)
       // A wargear profile that is a Detachment's Upgrade was shown, and keyed, as the Upgrade.
       const kinds = ability.kind === 'wargear' ? (['wargear', 'upgrade'] as const) : [ability.kind]
-      if (record)
-        for (const kind of kinds) byRecord.set(record, (byRecord.get(record) ?? new Set()).add(reminderKey({ ...ability, id, kind })))
+      const keys = kinds.map((kind) => reminderKey({ ...ability, id, kind }))
+      lend(byName, abilityNameStem(ability.name), keys)
+      // Core and army rules have no record of their own.
+      const record = ability.kind === 'core' || ability.kind === 'faction' ? null : vsDataAbilityIdOf(loaded, catalogueId, entryId, id)
+      if (record) lend(byRecord, record, keys)
     }
   }
+  const named = new Map<string, number>()
+  for (const ability of sheet.abilities) named.set(abilityNameStem(ability.name), (named.get(abilityNameStem(ability.name)) ?? 0) + 1)
   let changed = false
   const abilities = sheet.abilities.map((ability) => {
     const own = reminderKey(ability)
-    const keys = [...(ability.vsDataId ? (byRecord.get(ability.vsDataId) ?? []) : [])].filter((key) => key !== own)
+    const stem = abilityNameStem(ability.name)
+    const keys = [
+      ...(ability.vsDataId ? (byRecord.get(ability.vsDataId) ?? []) : []),
+      ...(stem && named.get(stem) === 1 ? (byName.get(stem) ?? []) : []),
+    ].filter((key) => key !== own)
     if (!keys.length) return ability
     changed = true
     return { ...ability, mergedKeys: [...new Set([...(ability.mergedKeys ?? []), ...keys])] }
   })
   return changed ? { ...sheet, abilities } : sheet
 }
+
+/** An ability's name apart from the value it prints and its punctuation: "Damaged: 1-4 Wounds Remaining" and "Damaged 4" are "damaged". */
+const abilityNameStem = (name: string) =>
+  name
+    .toLowerCase()
+    .split(/[:(\d"]/)[0]!
+    .replace(/[^a-z' ]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
 
 /**
  * The views of a VS pick with no catalogue tree (`vsOnlyLoadout`) in its list: with the abilities its list's Detachment
@@ -216,8 +247,32 @@ function vsOwnViews(
     vsDefinitions: vsDefinitionsOf(vsReleaseOf(loaded, vs)) ?? undefined,
     ...(data.listCatalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
   }
+  // A pick a catalogue tree stands for keeps its printed datasheet's page, which the panel's keywords and its full
+  // datasheet link read, and its lines take what its wargear and the rules it stands with change, as the simulator
+  // fields it (`withVsShownCharacteristics`), as a Tomb Blade's Shieldvanes, and its weapons and abilities what its list
+  // gives them (`withVsListGrants`), as a Detachment's Assault.
+  const printed = datasheetIn(loaded, data.catalogueId, data.entryId)
+  const placed = printed ? rosterDatasheetContext(loaded, data, roster) : undefined
+  const shown = (sheet: Datasheet) =>
+    placed
+      ? withVsListGrants(
+          loaded,
+          data.catalogueId,
+          { ...placed, ...context },
+          withVsShownCharacteristics(loaded, data.catalogueId, { ...placed, ...context }, sheet),
+          read.carriers,
+        )
+      : sheet
   const granted = (sheet: Datasheet) =>
-    withCatalogueAlertKeys(loaded, data.catalogueId, data.entryId, withDetachmentGrants(loaded, data.catalogueId, context, sheet))
+    withCatalogueAlertKeys(
+      loaded,
+      data.catalogueId,
+      data.entryId,
+      shown({
+        ...withDetachmentGrants(loaded, data.catalogueId, context, sheet),
+        ...(printed ? { slug: printed.slug, referenceRoute: printed.referenceRoute } : {}),
+      }),
+    )
   return {
     carriers: read.carriers,
     ...fieldedSheets(loaded, data, roster, { selected: granted(read.selected), available: granted(read.available) }),
