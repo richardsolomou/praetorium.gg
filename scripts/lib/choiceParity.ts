@@ -339,8 +339,18 @@ export function sheetDelta(
  *   characteristics those of a line the other sheet prints.
  * - `damaged`: a Damaged ability by its wounds alone ("Damaged 4") or by its bracket ("Damaged: 1-4 Wounds Remaining").
  * - `transport`: a transport's capacity as a Transport ability where BSData prints a Transport profile.
- * - `invulnerable save`: the same invulnerable saves, as an InSv value or as an ability naming the save.
- * - `army rule`: a Faction ability one sheet lists and the other doesn't, as VS Data's linked army rules stand.
+ * - `invulnerable save`: the same invulnerable saves, as an InSv value, an ability naming the save, or a save VS Data
+ *   types against some attacks or under a condition, which a sheet shows with its scope rather than as InSv.
+ * - `army rule`: a Faction ability one sheet lists and the other doesn't, as VS Data's linked army rules stand: its kind
+ *   alone decides it, as every army rule BSData prints among a datasheet's abilities is typed Faction.
+ * - `granted`: an ability BSData prints that VS Data grants inside another of the unit's abilities, as a Feel No Pain
+ *   that holds only under its source ability's condition.
+ * - `option wargear`: an ability BSData prints for wargear VS Data offers the unit only as an option the build leaves out.
+ * - `support`: BSData's Leader where VS Data types the unit's role as Support.
+ * - `VS-only ability`: an ability only VS Data's sheet shows.
+ *
+ * Model lines only one sheet prints are `model line` too. The classes come from the conductor's rulings on #155: VS
+ * Data's form stands wherever the printed datasheet doesn't decide otherwise, which the rulings name unit by unit.
  */
 export type SheetClass =
   | 'label'
@@ -352,12 +362,24 @@ export type SheetClass =
   | 'transport'
   | 'invulnerable save'
   | 'army rule'
+  | 'granted'
+  | 'option wargear'
+  | 'support'
+  | 'VS-only ability'
 
 /** A sheet as the classes read it: its non-weapon lines, each a Unit line or not, and its abilities with their kinds. */
 export type ClassedSheet = {
   lines: readonly (UnitLine & { unit?: boolean })[]
   abilities: readonly { name: string; kind?: string | null }[]
   unplaced?: readonly BearerSave[]
+  /** VS Data's typed invulnerable saves, which a sheet shows apart from its InSv column when one holds only against some attacks or under a condition. */
+  typedSaves?: readonly { roll: number; against?: string; conditional?: boolean }[]
+  /** VS Data's typed main transport capacity, which its sheet shows in a Transport ability rather than on a line. */
+  transportCapacity?: number
+  /** The abilities, as written, that the unit's VS Data records grant inside another of its abilities. */
+  granted?: readonly string[]
+  /** The abilities the wargear VS Data offers the unit brings, where the build carries none of it. */
+  offered?: readonly string[]
 }
 
 /** A name as `spelling` folds it: Unicode forms, apostrophes, hyphens, asterisks, case, spacing and a trailing bracket. */
@@ -394,8 +416,19 @@ const DAMAGED = /^damaged:? (?:1 )?(\d+)(?: wounds? remaining)?$/
 const INVULNERABLE = /invulnerable save/i
 /** A Transport profile's characteristic, as BSData labels it. */
 export const TRANSPORT = /^(capacity|transport)$/i
-/** The invulnerable saves an ability's name states, as "Invulnerable Save (5+*)" does. */
-export const savesNamed = (name: string) => [...name.matchAll(/(\d)\+/g)].map((match) => `${match[1]}+`)
+/** The invulnerable saves a name or value states, keeping the asterisk BSData marks a save against only some attacks with ("5+*"). */
+export const savesNamed = (name: string) => [...name.matchAll(/(\d)\+(\*?)/g)].map((match) => `${match[1]}+${match[2]}`)
+/** The main capacity a transport's text states ("a transport capacity of 12 …"), as BSData's Transport profile prints it. */
+export const capacityIn = (text: string) => {
+  const capacity = text.match(/capacity of (\d+)/i)?.[1]
+  return capacity === undefined ? undefined : Number(capacity)
+}
+
+/**
+ * An ability's name apart from the value it prints ("Feel No Pain 5+", "Scouts 6\"", "Damaged: 1-7 Wounds Remaining"),
+ * folded and singular, so two sheets giving one ability other values, or one giving none, still meet.
+ */
+export const abilityBase = (name: string) => singular(foldedName(name).replace(/:? (?:1 )?d?\d+\+?"?(?: wounds? remaining)?$/, ''))
 
 /** An ability's name as the ruled classes pair it: folded and singular, a Damaged ability by its wounds alone. */
 export const classedAbilityName = (name: string) => {
@@ -416,21 +449,32 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
   const isTransportAbility = (ability: ClassedSheet['abilities'][number]) => foldedName(ability.name) === 'transport'
   const catalogueTransport = catalogue.lines.some(isTransportLine) || catalogue.abilities.some(isTransportAbility)
   const vsTransport = vs.abilities.some(isTransportAbility) || vs.lines.some(isTransportLine)
-  if (catalogueTransport && vsTransport) classes.add('transport')
+  // Its main capacity where each sheet states one: VS Data's typed limit, else a Transport line's text, as BSData's is.
+  const capacityOf = (sheet: ClassedSheet) =>
+    sheet.transportCapacity ??
+    sheet.lines.filter(isTransportLine).flatMap((line) => line.values.flatMap((value) => capacityIn(value.value) ?? []))[0]
+  const [vsCapacity, catalogueCapacity] = [capacityOf(vs), capacityOf(catalogue)]
+  if (catalogueTransport && vsTransport && vsCapacity !== undefined && catalogueCapacity !== undefined && vsCapacity !== catalogueCapacity)
+    left.push(`transport capacity: BSData ${catalogueCapacity}, VS Data ${vsCapacity}`)
+  else if (catalogueTransport && vsTransport) classes.add('transport')
   else if (catalogueTransport || vsTransport) left.push(`only ${vsTransport ? 'VS Data' : 'BSData'} has a transport capacity`)
   // Each sheet's invulnerable saves, from its lines' InSv and the abilities naming one, each with the asterisk BSData marks
   // a save against only some attacks with ("5+*"), so it never meets a save against every attack.
-  const marked = (text: string) => [...text.matchAll(/(\d)\+(\*?)/g)].map((match) => `${match[1]}+${match[2]}`)
   const saves = (sheet: ClassedSheet) =>
     [
       ...new Set([
-        ...sheet.lines.flatMap((line) => line.values.flatMap((value) => (value.name === 'InSv' ? marked(value.value) : []))),
-        ...sheet.abilities.flatMap((ability) => (INVULNERABLE.test(ability.name) ? marked(ability.name) : [])),
+        ...sheet.lines.flatMap((line) => line.values.flatMap((value) => (value.name === 'InSv' ? savesNamed(value.value) : []))),
+        ...sheet.abilities.flatMap((ability) => (INVULNERABLE.test(ability.name) ? savesNamed(ability.name) : [])),
       ]),
     ].toSorted()
   const vsSaves = saves(vs).join(', ')
   const catalogueSaves = saves(catalogue).join(', ')
-  if (vsSaves !== catalogueSaves) left.push(`invulnerable save: BSData ${catalogueSaves || 'none'}, VS Data ${vsSaves || 'none'}`)
+  // A save VS Data types against some attacks or under a condition is shown with its scope, never in the InSv column,
+  // where BSData prints it marked ("5+*"); such saves settle the difference when they hold the rolls BSData marks.
+  const scoped = (vs.typedSaves ?? []).flatMap((save) => (save.against || save.conditional ? [`${save.roll}+*`] : []))
+  const shown = [...new Set([...saves(vs), ...scoped])].toSorted().join(', ')
+  if (vsSaves !== catalogueSaves && scoped.length && shown === catalogueSaves) classes.add('invulnerable save')
+  else if (vsSaves !== catalogueSaves) left.push(`invulnerable save: BSData ${catalogueSaves || 'none'}, VS Data ${vsSaves || 'none'}`)
   // A line's characteristics as the classes compare them: labels in one case, bases folded. Its invulnerable save is
   // compared where both sheets print saves on their lines, so a save on another model's line is a difference; where one
   // sheet states its saves by an ability alone, the sheets' saves are compared as a whole above.
@@ -444,7 +488,7 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
           : [[value.name.toUpperCase(), value.name.toUpperCase() === 'BASE' ? foldedBase(value.value) : value.value] as const],
       ),
     )
-  const lineSave = (line: UnitLine) => marked(line.values.find((value) => value.name === 'InSv')?.value ?? '').join(', ') || 'none'
+  const lineSave = (line: UnitLine) => savesNamed(line.values.find((value) => value.name === 'InSv')?.value ?? '').join(', ') || 'none'
   const tuple = (line: UnitLine) =>
     JSON.stringify(
       [...characteristics(line)]
@@ -496,15 +540,16 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
   }
   // A model's line only one sheet prints, as one line for a squad where BSData prints one per model, settles only where
   // the other sheet prints a line of its characteristics.
+  // Any other Unit line only one sheet prints stands as that sheet's form of the unit's models.
   for (const line of vsUnpaired)
-    if (catalogueTuples.has(tuple(line))) classes.add('model line')
+    if (catalogueTuples.has(tuple(line)) || unitLine(line)) classes.add('model line')
     else left.push(`only VS Data has line ${line.name}`)
   for (const line of unpaired) {
     const ability = abilityNamed(line)
     if (ability) {
       asAbility.add(ability.name)
       classes.add('ability line')
-    } else if (vsTuples.has(tuple(line))) classes.add('model line')
+    } else if (vsTuples.has(tuple(line)) || unitLine(line)) classes.add('model line')
     else left.push(`only BSData has line ${line.name}`)
   }
   function compared(line: UnitLine, other: UnitLine) {
@@ -565,15 +610,36 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
     if (wounds && pair((other) => damaged(other) === wounds, 'damaged')) continue
     vsLeft.push(ability)
   }
-  for (const [side, rest] of [
-    ['VS Data', vsLeft],
-    ['BSData', theirs],
-  ] as const)
-    for (const ability of rest)
-      if (ability.kind === 'faction') classes.add('army rule')
-      else left.push(`only ${side} has ability ${ability.name}`)
+  // One ability the two sheets print with other values, or one with none, is one difference, for the printed sheet to decide.
+  for (const ability of [...vsLeft]) {
+    const at = theirs.findIndex((other) => other.kind !== 'faction' && abilityBase(other.name) === abilityBase(ability.name))
+    if (ability.kind === 'faction' || at < 0) continue
+    const [other] = theirs.splice(at, 1)
+    vsLeft.splice(vsLeft.indexOf(ability), 1)
+    left.push(`ability: BSData ${other!.name}, VS Data ${ability.name}`)
+  }
+  const among = (names: readonly string[] | undefined, name: string) =>
+    (names ?? []).some((other) => abilityBase(other) === abilityBase(name))
+  const supports = vs.abilities.some((ability) => abilityBase(ability.name) === 'support')
+  for (const ability of theirs)
+    if (ability.kind === 'faction') classes.add('army rule')
+    else if (among(vs.granted, ability.name)) classes.add('granted')
+    else if (among(vs.offered, ability.name)) classes.add('option wargear')
+    else if (supports && abilityBase(ability.name) === 'leader') classes.add('support')
+    else left.push(`only BSData has ability ${ability.name}`)
+  for (const ability of vsLeft) classes.add(ability.kind === 'faction' ? 'army rule' : 'VS-only ability')
   for (const save of vs.unplaced ?? []) left.push(`${save.model}'s ${save.source} ${save.value} is on no line`)
   return { left, classes }
+}
+
+/**
+ * Files a reason a datasheet differs by that has no items of its own, as a choice that loses an ability, as one item of
+ * its difference too: a ruling settles a difference item by item, so a reason that isn't an item would pass unread once
+ * rulings settle every other item.
+ */
+export function changeAlone(reasons: string[], items: string[], reason: string) {
+  reasons.push(reason)
+  items.push(reason)
 }
 
 /** A difference rulings settled: its datasheet's VS Data unit ID, and the place of each ruling it matched. */

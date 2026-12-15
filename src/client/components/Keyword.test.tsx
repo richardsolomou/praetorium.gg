@@ -37,3 +37,22 @@ it('opens the core keyword a reference datasheet prints, but not a core ability 
   await act(async () => root.unmount())
   container.remove()
 })
+
+it('prints the keywords a VS Data sheet gives in capitals in the case a datasheet prints them', async () => {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <UnitKeywords sheet={{ keywords: ['EPIC HERO', 'VOIDSMEN-AT-ARMS', 'UR-025'], keywordRules: [], abilities: [] }} />
+      </QueryClientProvider>,
+    ),
+  )
+  expect(container.textContent).toContain('Epic Hero')
+  expect(container.textContent).toContain('Voidsmen-at-Arms')
+  expect(container.textContent).toContain('UR-025')
+  expect(container.textContent).not.toContain('EPIC HERO')
+  await act(async () => root.unmount())
+  container.remove()
+})

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { baseSizeText, baseSizesByEntry } from './vsDataBaseSizes'
+import { baseSizeText, baseSizesByEntry, lineBaseText } from './vsDataBaseSizes'
 import type { VsDataUnit } from './vsData'
 
 it.each<[string, VsDataUnit['bases'], string | null]>([
@@ -96,4 +96,15 @@ it('gives a datasheet the frozen units map joins to a unit that unit’s base, w
     '0b2e-ab25-9a8a-82b9': 'Large Flying Base (Ø60mm)',
     'copy-of-falcon': 'Large Flying Base (Ø60mm)',
   })
+})
+
+it('prints each base of the models one stat line stands for', () => {
+  // One line for a Nodebeast and its Neurogaunts, whose bases differ: neither is the whole line's.
+  const size = {
+    byModel: [
+      { models: ['nodebeast'], size: { diameter: 28.5 } },
+      { models: ['neurogaunt'], size: { diameter: 25 } },
+    ],
+  }
+  expect([lineBaseText(size, ['nodebeast', 'neurogaunt']), lineBaseText(size, ['neurogaunt'])]).toEqual(['28.5mm, 25mm', '25mm'])
 })

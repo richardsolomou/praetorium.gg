@@ -1,5 +1,21 @@
 # praetorium
 
+## 0.335.2 (2026-12-15)
+
+### Patch Changes
+
+- bc80ca0: [simulator] A unit built from VS Data now fights with the abilities its wargear gives it and the characteristics its wargear and leader change, on lines of their own for the models that bear them.
+- f682aee: [rosters] A unit built from VS Data now shows its datasheet as VS Data prints it, with one stat line per profile, VS Data's names and base sizes, and who it can lead or join from VS Data's records.
+  [rosters] Ability alerts you saved on a unit before its datasheet came from VS Data keep firing where VS Data prints that ability under another name or type, as a Knight's Bondsman or a Damaged bracket.
+- 4b98ef3: [rosters] An exported list marks an invulnerable save that holds only against some attacks as "5+*", as BattleScribe does, instead of leaving it out.
+  [rosters] Datasheets built from VS Data show a Lone Operative range, every base a stat line stands for, and each unit a character can join under every role it joins it in.
+
+## 0.335.1 (2026-12-15)
+
+### Patch Changes
+
+- 472968b: [assistant] An assistant simulating a fight is now told when the Detachments it fields cost more Detachment points than the battle size allows, instead of getting estimates for a list that can't be played.
+
 ## 0.335.0 (2026-12-15)
 
 ### Minor Changes
