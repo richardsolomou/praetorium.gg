@@ -22,6 +22,7 @@ import { combatCalculationPool } from './combatCalculationPool'
 import {
   NO_PRIVATE_READER,
   patchedRoster,
+  rosterReadFacts,
   rostersOfSources,
   rosterPatchSchema,
   rosterSourceSchema,
@@ -298,7 +299,7 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
     {
       title: 'Compare two rosters in combat',
       description:
-        "Runs every unit of one roster, with its attached units, against every unit of another in Praetorium's exact combat simulator, as the simulator's whole-roster table does: one call instead of a simulate_combat call per pairing. attackers and defenders list the units in roster order, entries giving their 1-based roster entries as check_roster numbers them. Each phase's cells[attacker][defender] holds the measures in the order measures names, or null when that pairing could not be calculated; notCalculated groups those by phase and reason. bestTargetOf[attacker] lists the defenders that attacker does most to, and bestAttackerOf[defender] the attackers that do most to that defender, by rankBy; each is judged alone, ignores pairings it could not calculate, and is empty while any pairing in its row or column is unfinished or nothing does damage. Units start at full strength in default conditions: passive rules apply, while stratagems, conditional rules, cover and range bonuses stay off, and each weapon choice takes the option that does most against that target. A partial status means the table stopped early, as stoppedBy says; its finished pairings stand. Two 2,000-point lists take a second or two, and the table stops after 30 seconds. Drill into one pairing with simulate_combat to choose rules, modifiers or losses. Either side takes a saved roster's id or link instead of the roster, with its own patch.",
+        "Runs every unit of one roster, with its attached units, against every unit of another in Praetorium's exact combat simulator, as the simulator's whole-roster table does: one call instead of a simulate_combat call per pairing. attackers and defenders list the units in roster order, entries giving their 1-based roster entries as check_roster numbers them. Each phase's cells[attacker][defender] holds the measures in the order measures names, or null when that pairing could not be calculated; notCalculated groups those by phase and reason. bestTargetOf[attacker] lists the defenders that attacker does most to, and bestAttackerOf[defender] the attackers that do most to that defender, by rankBy; each is judged alone, ignores pairings it could not calculate, and is empty while any pairing in its row or column is unfinished or nothing does damage. Units start at full strength in default conditions: passive rules apply, while stratagems, conditional rules, cover and range bonuses stay off, and each weapon choice takes the option that does most against that target. A partial status means the table stopped early, as stoppedBy says; its finished pairings stand. Two 2,000-point lists take a second or two, and the table stops after 30 seconds. Drill into one pairing with simulate_combat to choose rules, modifiers or losses. Either side takes a saved roster's id or link instead of the roster, with its own patch; updatedAt.attacker and updatedAt.defender give a saved side's version, which its patch's baseUpdatedAt names, and patched.attacker and patched.defender name each entry a side's patch removed or replaced.",
       inputSchema,
       annotations: READ_ONLY_TOOL,
     },
@@ -309,10 +310,23 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
       if ('refusal' in attacking) return refusedSide('Attacking', attacking.refusal)
       if ('refusal' in defending) return refusedSide('Defending', defending.refusal)
       const rosters = { ...input, attacker: attacking.roster, defender: defending.roster }
-      return (
-        (await agentPoolWork(() => compareRosters(rosters, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)))) ??
-        toolError('unavailable', 'The simulator is busy with other roster comparisons just now. Try again shortly.')
-      )
+      const compared = await agentPoolWork(() => compareRosters(rosters, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)))
+      if (!compared) return toolError('unavailable', 'The simulator is busy with other roster comparisons just now. Try again shortly.')
+      if ('isError' in compared) return compared
+      // Each saved side's version, a patch's baseUpdatedAt, and the entries its patch removed or replaced, as check_roster gives them.
+      const [attackerFacts, defenderFacts] = await Promise.all([rosterReadFacts(attacking), rosterReadFacts(defending)])
+      const bySide = <T>(attackerValue: T | undefined, defenderValue: T | undefined) =>
+        attackerValue === undefined && defenderValue === undefined
+          ? undefined
+          : {
+              ...(attackerValue === undefined ? {} : { attacker: attackerValue }),
+              ...(defenderValue === undefined ? {} : { defender: defenderValue }),
+            }
+      const updatedAt = bySide(attackerFacts.updatedAt, defenderFacts.updatedAt)
+      const patched = bySide(attackerFacts.patched, defenderFacts.patched)
+      return updatedAt || patched
+        ? structured({ ...compared.structuredContent, ...(updatedAt ? { updatedAt } : {}), ...(patched ? { patched } : {}) })
+        : compared
     },
   )
 }

@@ -19,6 +19,7 @@ import {
   battleState,
   clearSquads,
   clearTeamPicks,
+  deleteRosterPlans,
   dropCollectionPhoto,
   dropScoringDrafts,
   eventPoints,
@@ -744,6 +745,7 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   for (const row of ownedRosters) {
     if (row.visibility !== 'private') await touchPublic(ctx, 'rosters')
     await endLoans(ctx, row.id)
+    await deleteRosterPlans(ctx, row.id)
     await ctx.db.rosters.id.delete(row.id)
   }
   if (ownedRosters.length) touchAdmin(ctx)
@@ -762,6 +764,7 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   for (const row of await ctx.db.favouriteDetachments.userId.filter(userId)) await ctx.db.favouriteDetachments.key.delete(row.key)
   for (const row of await ctx.db.favouriteDatasheets.userId.filter(userId)) await ctx.db.favouriteDatasheets.key.delete(row.key)
   for (const row of await ctx.db.savedLists.userId.filter(userId)) await ctx.db.savedLists.key.delete(row.key)
+  await ctx.db.deploymentPlans.userId.delete(userId)
   for (const row of await ctx.db.unitLoadouts.userId.filter(userId)) await ctx.db.unitLoadouts.id.delete(row.id)
   for (const row of await ctx.db.recentMatchups.userId.filter(userId)) await ctx.db.recentMatchups.key.delete(row.key)
   for (const row of await ctx.db.abilityReminders.userId.filter(userId)) await ctx.db.abilityReminders.key.delete(row.key)

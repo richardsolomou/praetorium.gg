@@ -31,7 +31,7 @@ const saved = vi.hoisted(
     ]),
 )
 for (const row of saved.values()) row.roster = roster()
-saved.get('public-pair')!.roster = roster([{ entryId: 'gunner' }, { entryId: 'trooper' }])
+saved.get('public-pair')!.roster = { ...roster([{ entryId: 'gunner' }, { entryId: 'trooper' }]), updatedAt: 1000 }
 
 vi.mock('./app', () => ({
   app: () => ({
@@ -155,6 +155,23 @@ it('renumbers a pick that joins an added entry past the 100th position before re
     { name: 'Leader', entry: 99, attachedToEntry: 98 },
     { name: 'Trooper', entry: 100, attachedToEntry: undefined },
   ])
+})
+
+// A patch written against an older read of a saved roster may name other units by now, so it is refused; one that applies
+// names the units it took out, so an agent sees a patch land on entries it did not mean.
+it('refuses a patch against a stale read of a saved roster and names the entries a patch changes', async () => {
+  const [stale, current] = await Promise.all([
+    tools().execute('check_roster', { roster: 'public-pair', patch: { remove: [1], baseUpdatedAt: 999 } }),
+    tools().execute('check_roster', {
+      roster: 'public-pair',
+      patch: { remove: [1], replace: [{ entry: 2, pick: { entryId: 'beast' } }], baseUpdatedAt: 1000 },
+    }),
+  ])
+  expect(stale).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^The saved roster has changed since/) }] })
+  expect(current.structuredContent).toMatchObject({
+    updatedAt: 1000,
+    patched: { removed: [{ entry: 1, name: 'Gunner' }], replaced: [{ entry: 2, name: 'Trooper' }] },
+  })
 })
 
 it('grades a saved roster with its patch applied', async () => {
