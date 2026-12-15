@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.332.0 (2026-12-15)
+
+### Minor Changes
+
+- a020021: [assistant] An assistant can now simulate a fight with a unit straight from a saved list, fielded with its leaders, wargear, enhancement and Detachments as saved.
+
 ## 0.331.1 (2026-12-15)
 
 ### Patch Changes
