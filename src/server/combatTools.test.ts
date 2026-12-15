@@ -724,6 +724,18 @@ describe('a damaged unit', () => {
       structuredContent: { refused: [expect.stringMatching(/^Gunners has no loadout named Veteran\. Its loadouts are: /)] },
     })
   })
+
+  it('refuses a loadout named twice, even within its models', async () => {
+    const twice = [
+      { loadout: 'Gunner', models: 1 },
+      { loadout: 'Gunner', models: 1 },
+    ]
+    const result = await simulateCombat({ attacker: squad, defender: { ...gunners, modelsLost: twice } })
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: { refused: [expect.stringMatching(/^modelsLost names Gunners's loadout Gunner twice; give each loadout once\./)] },
+    })
+  })
 })
 
 describe('a unit of a saved roster', () => {
@@ -799,6 +811,14 @@ describe('the best loadout', () => {
 
   it('gives the specialist his plasma gun against a tough target', async () => {
     expect((await optimized()).best.units[0]!.spreads['gunner-models']).toMatchObject({ gunner: 2, specialist: 1 })
+  })
+
+  it('scores every loadout without the weapons left out', async () => {
+    const attacker = { ...gunners, spreads: { 'gunner-models': { gunner: 2, specialist: 1 } }, excludedWeapons: ['Plasma gun'] }
+    const result = (await optimizeCombatLoadout({ attacker, defender: beast, mode: 'ranged' })).structuredContent as {
+      best: { units: { spreads: Record<string, Record<string, number>> }[] }
+    }
+    expect(result.best.units[0]!.spreads['gunner-models']).toMatchObject({ gunner: 3 })
   })
 
   it('claims an optimum only after checking every loadout', async () => {
