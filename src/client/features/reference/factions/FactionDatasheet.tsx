@@ -39,7 +39,7 @@ import { AddToRoster } from '../../rosters/ReferenceRosterActions'
 import { DatasheetPhotos } from './DatasheetPhotos'
 import { SimulateDatasheet } from '../../simulator/SimulateDatasheet'
 import { ModelPhotosLink } from '../../../components/ModelPhotosLink'
-import { Keyword, KEYWORD_TAG_CLASS, KeywordList, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
+import { GRANTED_TAG_CLASS, Keyword, KEYWORD_TAG_CLASS, KeywordList, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
 import { ProfileRules } from '../../rosters/ProfileRules'
 import { RuleText, SummaryById } from '../../../components/RuleText'
 import { Blocks, blocksText, RuleSummarySkeleton, Runs, textOf } from '../../../components/RuleSummaryText'
@@ -216,11 +216,7 @@ export function Abilities({
                 <Keyword
                   name={ability.name}
                   rules={ability.description ? [{ name: ability.name, description: ability.description }] : []}
-                  className={
-                    ability.source
-                      ? 'chip inline-flex min-h-6 items-center justify-center border-info/50 bg-info/10 py-0.5 leading-none !text-info hover:!text-bone'
-                      : KEYWORD_TAG_CLASS
-                  }
+                  className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
                   note={ability.source ? `Added by ${ability.source}` : undefined}
                   condition={ability.condition}
                   grantSource={ability.source}

@@ -1,3 +1,4 @@
+import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { summaryBlocks } from '../core/summaryMarkdown'
 import { type VsDataConstruction, vsDataConstructionSchema } from '../core/vsDataConstruction'
 import { abilityKey } from '../shared/vsDataAbilities'
@@ -129,7 +130,7 @@ const MISSION_PACKS = 'mission-packs'
 const MISSION_OBJECTIVES = 'mission-objectives'
 const TERRAIN = 'terrain'
 const STRATAGEM_RULE_TYPES = new Set(['stratagem', 'core-stratagem'])
-const KEYWORD_KINDS = new Set(['weapon-ability', 'core-ability'])
+const KEYWORD_KINDS: ReadonlySet<string> = new Set(KEYWORD_RECORD_KINDS)
 const IDENTITY = 'identity.json'
 
 /** The release's manifest, or null where the folder holds no VS Data catalogue release. */

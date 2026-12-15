@@ -3,7 +3,7 @@ import type { Datasheet } from '../../core/datasheet'
 import { ruleReferenceMatches } from '../../core/ruleReference'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
 import { useDatasheetAbilitySummary, useVsDataSummaryRead } from './UnitFromVsData'
-import { useAbilitySummary, useKeywordSummary, useProfileKeywords } from '../ruleSummaries'
+import { useAbilitySummary, useKeywordSummary, useProfileKeywords, useUnitKeywordRecord } from '../ruleSummaries'
 import { HoverTooltip } from './HoverTooltip'
 
 export type KeywordRule = { name: string; description: string }
@@ -11,6 +11,11 @@ export type KeywordRule = { name: string; description: string }
 export type KeywordRecord = { catalogueId: string; id: string }
 export const KEYWORD_TAG_CLASS =
   'chip inline-flex min-h-6 items-center justify-center border-parchment/50 bg-parchment/10 py-0.5 leading-none text-parchment'
+/** A chip for what something else in the list gives the unit, as a leader's ability or a wargear's keyword. */
+export const GRANTED_TAG_CLASS =
+  'chip inline-flex min-h-6 items-center justify-center border-info/50 bg-info/10 py-0.5 leading-none !text-info hover:!text-bone'
+/** The unit's own ability that grants a keyword, by its name and BSData id, whose rule the keyword's tooltip reads. */
+export type GrantingAbility = { name: string; abilityId?: string }
 
 /** A granted ability's name with the asterisk its condition gives it. */
 export const conditionalName = (name: string, condition: string | undefined) => (condition ? `${name.replace(/\*$/, '')}*` : name)
@@ -27,6 +32,7 @@ export function Keyword({
   record,
   grantRecord,
   abilityId,
+  grantedBy,
 }: {
   name: string
   rules: KeywordRule[]
@@ -50,6 +56,8 @@ export function Keyword({
   grantRecord?: KeywordRecord
   /** The datasheet ability's BSData id, which VS Data's aliases tie to its record (`useDatasheetAbilitySummary`). */
   abilityId?: string
+  /** The unit's ability granting the keyword, as a Marker Drone grants MARKERLIGHT, read where the keyword has no rule. */
+  grantedBy?: GrantingAbility
 }) {
   const shown = conditionalName(name, condition)
   const rule = matchingRule(referenceName(name, condition), rules)
@@ -70,6 +78,7 @@ export function Keyword({
           record={record}
           grantRecord={grantRecord}
           abilityId={abilityId}
+          grantedBy={grantedBy}
         />
       }
       note={note}
@@ -97,6 +106,7 @@ export function KeywordExplanation({
   record,
   grantRecord,
   abilityId,
+  grantedBy,
 }: {
   name: string
   rules: KeywordRule[]
@@ -111,13 +121,16 @@ export function KeywordExplanation({
   grantRecord?: KeywordRecord
   /** The datasheet ability's BSData id, as `Keyword` takes it. */
   abilityId?: string
+  /** The unit's ability granting the keyword, as `Keyword` takes it. */
+  grantedBy?: GrantingAbility
 }) {
   // Only expand the catalogue's source-only condition. Other conditions can describe a specific attack or loadout choice.
   const grant = useDatasheetAbilitySummary(grantSource && condition === `while ${grantSource} applies` ? grantSource : undefined)
   // A keyword VS Data's ability answers to, or one something else in the list grants, has no text, so its summary is found
   // by its record, or failing one by name.
   const reference = referenceName(name, condition)
-  const explained = matchingRule(reference, rules) ?? (note || summaryKey || record ? { name: reference, description: '' } : null)
+  const matched = matchingRule(reference, rules)
+  const explained = matched ?? (note || summaryKey || record ? { name: reference, description: '' } : null)
   if (!condition && !explained) return null
   const className = condition ? 'mt-1.5 text-xs' : 'mt-0 text-xs'
   return (
@@ -131,11 +144,20 @@ export function KeywordExplanation({
         <KeyedRuleSummary summaryKey={summaryKey} className={className} />
       ) : record ? (
         <RecordRuleSummary record={record} className={className} />
+      ) : grantedBy && !matched ? (
+        <GrantingRuleSummary grantedBy={grantedBy} className={className} />
       ) : explained ? (
         <KeywordRuleSummary rule={explained} className={className} grantRecord={grantRecord} abilityId={abilityId} />
       ) : null}
     </>
   )
+}
+
+/** A granted keyword's rule as the unit's ability granting it states it, as a Marker Drone's MARKERLIGHT, which has none of its own. */
+function GrantingRuleSummary({ grantedBy, className }: { grantedBy: GrantingAbility; className: string }) {
+  const summary = useDatasheetAbilitySummary(grantedBy.name, grantedBy.abilityId)
+  if (summary === undefined) return <RuleSummarySkeleton className={className} />
+  return summary ? <RuleSummaryText summary={summary} className={className} abilities={false} /> : null
 }
 
 /** A keyword's rule by the VS Data ability it is, by its id in its rules version. */
@@ -211,10 +233,35 @@ export function KeywordList({
 export function UnitKeywords({
   sheet,
   ...props
-}: { sheet: Pick<Datasheet, 'keywords' | 'modelKeywords' | 'keywordRules'> } & ComponentProps<'div'>) {
+}: { sheet: Pick<Datasheet, 'keywords' | 'modelKeywords' | 'grantedKeywords' | 'keywordRules' | 'abilities'> } & ComponentProps<'div'>) {
   const groups = sheet.modelKeywords ?? []
+  // A keyword the unit's selections or wargear give it shows as a granted ability does: the granted chip, naming what adds
+  // it, with that ability's rule, as a keyword such as MARKERLIGHT has no rule of its own.
+  const granted = new Map(
+    (sheet.grantedKeywords ?? []).map(({ keyword, sources }) => {
+      const source = sheet.abilities.find((ability) => sources.includes(ability.name))
+      const grantedBy = source ? { name: source.name, abilityId: source.id } : undefined
+      return [keyword.toUpperCase(), { note: `Added by ${sources.join(', ')}`, grantedBy }]
+    }),
+  )
+  // A core keyword VS Data explains, as MOBILE, reads that record before the rule granting it, here and on a reference page.
+  const recordOf = useUnitKeywordRecord()
   const tags = (keywords: readonly string[]) =>
-    keywords.map((keyword) => <Keyword key={keyword} name={keyword} rules={sheet.keywordRules} className={KEYWORD_TAG_CLASS} />)
+    keywords.map((keyword) => {
+      const grant = granted.get(keyword.toUpperCase())
+      return (
+        <Keyword
+          key={keyword}
+          name={keyword}
+          rules={sheet.keywordRules}
+          className={grant ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
+          note={grant?.note}
+          highlightNote={false}
+          grantedBy={grant?.grantedBy}
+          summaryKey={recordOf(keyword)}
+        />
+      )
+    })
   if (!groups.length) {
     return (
       <div {...props} className={`flex flex-wrap gap-1 ${props.className ?? ''}`}>

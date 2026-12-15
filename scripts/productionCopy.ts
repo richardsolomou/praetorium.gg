@@ -31,15 +31,33 @@ const SECRET_TABLES = [
 ]
 
 /**
- * Runs on the production host. It finds the Postgres service the production web service's `DATABASE_URL` names, then
- * either dumps it without the rows of the tables its third argument lists (`dump`) or runs the SQL in that argument (`query`),
- * on stdout. A dump never carries a secret table's rows off the host.
+ * Runs on the production host. It waits out a deploy of the production web service and prints the state it settles in,
+ * then finds the Postgres service the web service's `DATABASE_URL` names and either dumps it without the rows of the
+ * tables its third argument lists (`dump`) or runs the SQL in that argument (`query`), on stdout. A dump never carries a
+ * secret table's rows off the host.
  */
 const hostScript = String.raw`
-import base64, json, shlex, subprocess, sys
+import base64, json, shlex, subprocess, sys, time
 from urllib.parse import urlsplit
 web, mode = sys.argv[1], sys.argv[2]
-env = dict(item.split("=", 1) for item in json.loads(subprocess.check_output(["docker", "service", "inspect", web]))[0]["Spec"]["TaskTemplate"]["ContainerSpec"]["Env"])
+def inspect():
+    return json.loads(subprocess.check_output(["docker", "service", "inspect", web]))[0]
+# A deploy in progress waits here, on the host, so a caller needs no other connection to see how the service stands, and
+# the spec is read only once it settles, since a rollback swaps it for the previous one. A state that is not settling,
+# such as a failed deploy left paused, goes ahead at once: the caller records it.
+def update_state():
+    return (inspect().get("UpdateStatus") or {}).get("State", "completed")
+settling = ("updating", "rollback_started")
+deadline = time.time() + 600
+state = update_state()
+while state in settling and time.time() < deadline:
+    print(f"waiting for {web} ({state})", file=sys.stderr, flush=True)
+    time.sleep(10)
+    state = update_state()
+if state in settling:
+    raise SystemExit(f"{web} is still deploying ({state}); try again once it settles")
+print(f"web service {web}: {state}", file=sys.stderr, flush=True)
+env = dict(item.split("=", 1) for item in inspect()["Spec"]["TaskTemplate"]["ContainerSpec"]["Env"])
 if env.get("APP_URL") != "https://praetorium.gg":
     raise SystemExit("Selected service is not the production Praetorium application")
 service = urlsplit(env["DATABASE_URL"]).hostname
@@ -55,7 +73,7 @@ else:
 sys.exit(subprocess.run(["docker", "exec", "-i", containers[0], "sh", "-c", command], input=given).returncode)
 `
 
-/** Runs `hostScript` over SSH, writing its stdout to `file`. */
+/** Runs `hostScript` over SSH, writing its stdout to `file` and passing its wait and state lines to the console. */
 export async function overProductionSsh(mode: 'dump' | 'query', argument: string, file: string) {
   const host = process.env.PRODUCTION_SSH_HOST ?? 'hera'
   const webService = process.env.PRODUCTION_WEB_SERVICE ?? 'praetoriumgg-web-ecmusg'
@@ -77,7 +95,15 @@ export async function overProductionSsh(mode: 'dump' | 'query', argument: string
     { stdio: ['pipe', 'pipe', 'pipe'] },
   )
   let failure = ''
-  child.stderr.on('data', (chunk: Buffer) => (failure = (failure + chunk.toString()).slice(-2_000)))
+  // A chunk can end mid-line, so the unfinished line waits for the next one.
+  let pending = ''
+  child.stderr.on('data', (chunk: Buffer) => {
+    const text = chunk.toString()
+    const lines = (pending + text).split('\n')
+    pending = lines.pop()!
+    for (const line of lines) if (/^(web service|waiting for) /.test(line)) console.log(line)
+    failure = (failure + text).slice(-2_000)
+  })
   child.stdin.end(hostScript)
   const exited = new Promise<number | null>((resolve) => child.once('close', resolve))
   await pipeline(child.stdout, createWriteStream(file, { mode: 0o600 }))
