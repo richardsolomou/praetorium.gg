@@ -125,6 +125,7 @@ const canonicalDatasheetSchema = z.object({
   wargearGroups: z.array(z.object({ instruction: z.string(), options: z.array(z.string()) })).optional(),
   baseSize: z.string().nullable(),
   transport: z.string().nullable(),
+  transportRule: z.boolean().optional(),
   costs: z.array(
     z.object({
       models: z.string(),
@@ -519,6 +520,7 @@ export function* canonicalCatalogueSteps(
         composition: vsComposition ?? cardsComposition,
         loadout: vsLoadout ?? described.loadout,
         transport,
+        transportRule: Boolean(described.transport),
         costs: sourceCosts,
         provenance: {
           definitions: { revision: revisions.definitions ?? loaded.index.revision, entryId },

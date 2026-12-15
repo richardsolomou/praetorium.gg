@@ -21,9 +21,9 @@ export function referenceOpenApi(request: Request) {
     openapi: '3.1.0',
     info: {
       title: 'Praetorium game reference API',
-      version: '1.4.0',
+      version: '1.5.0',
       description:
-        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place.',
+        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place. Version 1.5.0 states a datasheet’s transport from VS Data and adds its optional transportRule, whether its card prints a transport rule.',
     },
     servers: [{ url: origin }],
     paths: withFormat({
@@ -258,6 +258,7 @@ export function referenceOpenApi(request: Request) {
               ...nullable({ type: 'string' }),
               description: 'What the transport carries, in Praetorium’s words from VS Data; null where VS Data records no capacity.',
             },
+            transportRule: { type: 'boolean', description: 'Whether the datasheet’s card prints a transport rule.' },
             modelCount: { type: 'string', description: 'How many models the composition prints, such as "1 model".' },
             costs: {
               type: 'array',
