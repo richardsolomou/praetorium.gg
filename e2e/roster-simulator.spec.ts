@@ -9,6 +9,7 @@ import {
   expectNoPageOverflow,
   chooseOption,
   takeWargear,
+  retryUntilVisible,
 } from './account'
 
 async function choose(page: Page, control: string, name: string) {
@@ -54,6 +55,14 @@ test('selected friendly support names its source and stays chosen through a swap
   await simulator.getByRole('button', { name: 'Swap attacker and defender' }).click()
   await openCombatControls(simulator)
   await expect(buff).toBeChecked()
+  // The defender can take a unit from a roster, as on the simulator page.
+  const rosters = page.getByRole('button', { name: 'Rosters', exact: true })
+  await retryUntilVisible(rosters, () => simulator.getByRole('combobox', { name: 'Defender unit', exact: true }).click())
+  await rosters.click()
+  await page.getByRole('option').filter({ hasText: 'Current roster' }).first().click()
+  await page.getByRole('option', { name: 'Spiritseer' }).first().click()
+  await expect(simulator.getByLabel('Defender roster', { exact: true })).toContainText('Current roster')
+  await expect(simulator.getByLabel('Attacker roster', { exact: true })).toContainText('Current roster')
 })
 
 test('roster simulations preserve the saved loadout', async ({ browser, page }) => {
@@ -94,7 +103,7 @@ test('roster simulations preserve the saved loadout', async ({ browser, page }) 
   const melee = simulator.getByRole('region', { name: 'Melee results' })
   await pane.getByRole('button', { name: 'Simulate combat', exact: true }).click()
   await expect(simulator.getByLabel('Attacker models', { exact: true })).toHaveText('10')
-  await expect(simulator.getByLabel('Attacker faction', { exact: true })).toContainText('Space Marines')
+  await expect(simulator.getByLabel('Attacker roster', { exact: true })).toContainText('Current roster')
   await chooseCombatUnit(page, 'Defender', 'Necrons', 'Canoptek Reanimator')
   await expect(shooting).toHaveAttribute('aria-busy', 'false')
   await noOverflow(page)
@@ -132,7 +141,7 @@ test('roster simulations preserve the saved loadout', async ({ browser, page }) 
   await simulator.getByRole('button', { name: 'Swap attacker and defender' }).click()
   await openCombatControls(simulator)
   await expect(simulator.getByLabel('Defender models', { exact: true })).toHaveText('5')
-  await expect(simulator.getByLabel('Defender faction', { exact: true })).toContainText('Space Marines')
+  await expect(simulator.getByLabel('Defender roster', { exact: true })).toContainText('Current roster')
   await expect(shooting).toHaveAttribute('aria-busy', 'false')
   await page.keyboard.press('Escape')
   await expect(pane.getByLabel('Intercessor Squad models', { exact: true })).toHaveText('10')
