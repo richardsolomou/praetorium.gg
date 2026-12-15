@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.336.1 (2026-12-15)
+
+### Patch Changes
+
+- 065ee73: [rosters] In the deployment planner, picking up another unit no longer scrolls the dialog away from the board.
+- 065ee73: [rosters] In the deployment planner, the shade of what a model can't see now follows it while you drag it.
+
 ## 0.336.0 (2026-12-15)
 
 ### Minor Changes
