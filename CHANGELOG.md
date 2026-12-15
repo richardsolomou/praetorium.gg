@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.330.2 (2026-12-15)
+
+### Patch Changes
+
+- 3e6d252: [assistant] When an assistant lists the units an army can take, a unit only VS Data defines, such as the Blood Angels Chaplain with Jump Pack, now comes with its keywords, models, points and the units it can lead instead of blank.
+- fd09a38: [rosters] The deployment planner can shade the ground a selected model can't see, with terrain footprints blocking sight.
+- 111f50e: [simulator] Weapon abilities a datasheet only explains, such as The Twin Lance's Sustained Hits and Ignores Cover, no longer show among the rules the simulator can't calculate.
+- 111f50e: [simulator] Shooting with a Harpooned weapon, such as the Norn Assimilator's Toxinjecter Harpoon, is now calculated, and assistants are told its bonus to a later charge roll isn't included.
+
 ## 0.330.1 (2026-12-15)
 
 ### Patch Changes
