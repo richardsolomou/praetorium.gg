@@ -292,6 +292,54 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
   })
 })
 
+// T'au Drones: no datasheet prints it, as each drone a unit fits prints its own rule, and its record reads only roles.
+describe('an army rule no datasheet prints, whose record reads nothing but roles', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const hostBook = bookOf({
+    selectionEntries: [{ id: 'warrior', name: 'Warrior', type: 'model', categoryLinks: categories('Faction: Host', 'Infantry') }],
+  })
+  const rolesOnly = {
+    combat: {
+      judging: { target: null },
+      readings: {},
+      leaves: [{ compiled: null, legacy: [], legacyDefault: 0, roles: ['attacker', 'defender'] }],
+    } as unknown as CombatFacts,
+  }
+  const armyRuleIds = (printing: readonly string[]) => {
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', { armyRules: ['host.creed', 'host.drones'] }) },
+          unit: { 'host.scout': record('Scout', { faction: 'host', keywords: [], sizes: [1], armyRules: printing }) },
+        },
+      },
+      { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const loaded = {
+      ...hostBook,
+      vsRoster: {
+        ...vsRoster,
+        facts: { 'ability:host.creed': shooting, 'ability:host.drones': rolesOnly },
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.creed': 'Creed', 'host.drones': 'Drones' } },
+      },
+    } as typeof hostBook
+    return rosterCombatant(loaded, commandRules, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'warrior' }], pickIndex: 0 })!
+      .rules.filter((rule) => rule.id.startsWith('army:'))
+      .map((rule) => rule.id)
+  }
+
+  it('is left to what the datasheets print', () => expect(armyRuleIds(['host.creed'])).toEqual(['army:host.creed']))
+
+  it('stays listed where the release records no datasheet printing any army rule', () =>
+    expect(armyRuleIds([])).toEqual(['army:host.creed', 'army:host.drones']))
+})
+
 describe('an enhancement from a shared list', () => {
   const linked = bookOf({
     sharedSelectionEntryGroups: [
@@ -357,6 +405,39 @@ describe("a unit's own Feel No Pain", () => {
   // The simulator applies it however the book cases or brackets its name, so it offers no switch for it as well.
   it('counts it as projected whatever case or brackets its name prints', () =>
     expect([ruleNamed('Feel No Pain 5+')?.included, ruleNamed('[FEEL NO PAIN 5+]')?.included]).toEqual([true, true]))
+})
+
+// The Twin Lance links Sustained Hits so its sheet explains what Exemplars of Mont'ka gives; the unit itself has no such rule.
+it("shows a weapon ability's definition a sheet links without fielding it as the unit's rule", () => {
+  const text = 'Each time a critical hit is scored with a weapon with this ability, that attack scores 1 additional hit.'
+  // Any reading the rule's words have, which a rule of the unit's own would field.
+  const combat = {
+    readings: [{ choices: [{ effects: [{ role: 'defender', attacks: ['ranged', 'melee'], feelNoPain: 5 }] }], default: 0 }],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+  }
+  const combatant = rosterCombatant(
+    bookWithFacts(
+      {
+        sharedRules: [{ id: 'sustained', name: 'Sustained Hits', description: text, alias: ['SUSTAINED HITS'] }],
+        selectionEntries: [
+          {
+            id: 'lance',
+            name: 'Lance',
+            type: 'model',
+            infoGroups: [{ id: 'core', name: 'Core', infoLinks: [{ id: 'sustained-link', targetId: 'sustained', type: 'rule' }] }],
+          },
+        ],
+      },
+      { [text]: { combat } },
+    ),
+    null,
+    { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'lance' }], pickIndex: 0 },
+  )
+  expect({
+    shown: combatant?.selected.abilities.map((ability) => ability.name),
+    fielded: combatant?.rules.map((rule) => rule.name),
+  }).toEqual({ shown: ['Sustained Hits'], fielded: [] })
 })
 
 describe('a Feel No Pain a rule gives models only under one of its options', () => {

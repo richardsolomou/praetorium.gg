@@ -68,6 +68,8 @@ import { useRosterPrice } from './useRosterPrice'
 import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
 import { RosterActionsMenu } from './RosterActionsMenu'
+import { PlanDeploymentDialog } from './PlanDeploymentDialog'
+import { useDeploymentPlans } from './useDeploymentPlans'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
@@ -220,6 +222,9 @@ export function ListBuilder({
   const [reference, setReference] = useState<{ entryId: string; route: Datasheet['referenceRoute'] | undefined } | null>(null)
   const [lending, setLending] = useState(false)
   const [grading, setGrading] = useState(false)
+  const [planning, setPlanning] = useState(false)
+  const lineup = useMemo(() => positioned.map((pick) => `${pick.catalogueId ?? ''}/${pick.entryId}`).join('\n'), [positioned])
+  const deploymentPlans = useDeploymentPlans(lineup)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
   const automaticPrint = useRef(false)
@@ -851,6 +856,7 @@ export function ListBuilder({
               onGrade={() => setGrading(true)}
               onDelete={() => setDeleting(true)}
               onTestTargets={() => openCombat(0, true)}
+              onPlanDeployment={() => setPlanning(true)}
               onReadOnlyMode={setReadOnlyMode}
             />
           }
@@ -1188,6 +1194,16 @@ export function ListBuilder({
         ) : null}
         {combatRoster ? (
           <RosterCombatDialog roster={combatRoster} startWithRosters={compareTargets} onClose={() => setCombatRoster(null)} />
+        ) : null}
+        {planning ? (
+          <PlanDeploymentDialog
+            roster={{ catalogueId, detachmentIds, picks: positioned, units: priced ? units : undefined }}
+            priceFailed={priceFailed}
+            disposition={priced?.disposition ?? disposition}
+            dispositions={priced?.dispositions}
+            plans={deploymentPlans}
+            onClose={() => setPlanning(false)}
+          />
         ) : null}
         {reminders.dialog}
       </RosterShell>

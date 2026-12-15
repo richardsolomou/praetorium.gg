@@ -41,7 +41,7 @@ import { vsUnitProblems } from '../core/vsDataUnit'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import type { UnavailableSelection } from '../core/rosterSelections'
 import { combatAtHealth, lineSurvivors } from '../core/combatSurvivors'
-import { combatTarget } from '../core/combatProfiles'
+import { combatTarget, keywordEffectsNotModelled } from '../core/combatProfiles'
 import { combatRuleChoiceSchema, encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
 import { fuzzyNameScore } from '../core/datasheetSearch'
@@ -1150,6 +1150,15 @@ async function calculateMatchup(
     const left = plan.used.filter((entry) => excluded[key].includes(wargearKey(entry.profile.name, true)))
     const leftOut = left.length ? { excludedWeapons: left.map((entry) => ({ name: entry.profile.name, count: entry.count })) } : {}
     const modes = plan.choices.map((choice) => ({ key: choice.key, label: choice.label, value: choice.value, options: choice.options }))
+    // What the weapons' keywords do beyond the attacks calculated, as HARPOONED's charge bonus.
+    const notModelled = [
+      ...new Set(
+        plan.active.flatMap((entry) =>
+          keywordEffectsNotModelled(entry.profile).map(({ keyword, effect }) => `${entry.profile.name} [${keyword}]: ${effect}.`),
+        ),
+      ),
+    ]
+    const shown = { weapons, ...leftOut, weaponModes: modes, ...(notModelled.length ? { notModelled } : {}) }
     const result = answer[key]
     // A weapon the simulator cannot calculate stops its phase, so its reason says the rest can be estimated without it.
     const excludable = new Map(
@@ -1160,12 +1169,12 @@ async function calculateMatchup(
         ? `${reason} Pass "${excludable.get(reason)}" in the attacker's excludedWeapons to estimate the unit without it.`
         : reason,
     )
-    if (errors.length) return { status: 'refused' as const, reasons: errors, weapons, ...leftOut, weaponModes: modes }
-    if (!result) return { status: 'refused' as const, reasons: ['This phase could not be built.'], weapons, ...leftOut, weaponModes: modes }
-    if (result.error) return { status: 'refused' as const, reasons: [result.error], weapons, ...leftOut, weaponModes: modes }
+    if (errors.length) return { status: 'refused' as const, reasons: errors, ...shown }
+    if (!result) return { status: 'refused' as const, reasons: ['This phase could not be built.'], ...shown }
+    if (result.error) return { status: 'refused' as const, reasons: [result.error], ...shown }
     if (!request[key]!.weapons.some((weapon) => inRange(weapon, request[key]!.options)) && !request[key]!.mortalWounds?.length)
       return { status: 'no attacks' as const, ...leftOut }
-    return { status: 'estimated' as const, ...outcome(result.result!), weapons, ...leftOut, weaponModes: modes }
+    return { status: 'estimated' as const, ...outcome(result.result!), ...shown }
   }
   return { matchup, answer, phase, preferences }
 }
@@ -1720,7 +1729,7 @@ export function registerCombatTools(tools: AgentTools, reader: PrivateRosterRead
     {
       title: 'Estimate combat between two units',
       description:
-        "Runs Praetorium's exact combat simulator for one attacking unit, with any attached leaders, against one defending unit: shooting, melee, and shooting followed by melee. Returns expected models destroyed, expected wounds lost, the chance to destroy the unit, cumulative odds, weapons used, the wargear each unit fielded, the rule and weapon-mode choices each side can change, datasheet citations, and a simulator link. To field a unit of a saved roster, give the side roster (the roster's id or link) and entry (check_roster's 1-based number of a main unit) instead of faction and unit: it fields the unit as saved, with its attached units, wargear, enhancement and the roster's Detachments, and units give each one's entry. A side named by faction and unit takes its datasheet's default loadout unless given choices and spreads or vs, and is then marked loadout default in units, which a saved list rarely matches. Give detachments to field several Detachments a list buys together. Units start at full strength unless modelsLost or woundsLost say otherwise; when a unit's models carry different wargear, modelsLost names how many of each loadout fell. Passive datasheet rules apply by default; stratagems and conditional rules, including below-strength ones, stay off until chosen in rules. A modifier never chooses a rule: charged and heavy change only weapon abilities such as [LANCE] and [HEAVY], so a rule whose option needs the unit to have charged or remained stationary must also be chosen. Rules the simulator cannot calculate are never approximated: a phase it cannot estimate has status refused with its reasons, and a weapon whose rule stops it can be left out with the attacker's excludedWeapons, which the answer then lists under the attacker and each phase, so report that result as the unit without those weapons; and recognised rules it leaves out are listed under notCalculated, so explain those gaps rather than retrying; a rule there with calculateWith is calculated by that modifier instead. units name each unit's enhancement and Detachment upgrade; a rule that cannot affect this defender, such as one that excludes its keywords, is in neither rules nor notCalculated. A modifier that leaves every attack's characteristics unchanged in this matchup is listed under ignoredModifiers with why, so never read it as applied; when the player wants one calculated, offer to report it with send_feedback, passing its id. Errors are reserved for unknown factions, units, rosters, entries or weapons, illegal unit sizes, wargear, attachments, Detachments, enhancements, or losses, and unavailable reference data. A weapon choice left out of weaponModes takes the option that does most against this defender. A side fields a detachment's rules and offers its stratagems only when its detachment is named, an enhancement applies only when named for its unit or among its choices, and another unit's aura applies only when that unit is listed in nearby and its rule chosen. The simulator link keeps loadouts but opens every unit at full strength.",
+        "Runs Praetorium's exact combat simulator for one attacking unit, with any attached leaders, against one defending unit: shooting, melee, and shooting followed by melee. Returns expected models destroyed, expected wounds lost, the chance to destroy the unit, cumulative odds, weapons used, the wargear each unit fielded, the rule and weapon-mode choices each side can change, datasheet citations, and a simulator link. To field a unit of a saved roster, give the side roster (the roster's id or link) and entry (check_roster's 1-based number of a main unit) instead of faction and unit: it fields the unit as saved, with its attached units, wargear, enhancement and the roster's Detachments, and units give each one's entry. A side named by faction and unit takes its datasheet's default loadout unless given choices and spreads or vs, and is then marked loadout default in units, which a saved list rarely matches. Give detachments to field several Detachments a list buys together. Units start at full strength unless modelsLost or woundsLost say otherwise; when a unit's models carry different wargear, modelsLost names how many of each loadout fell. Passive datasheet rules apply by default; stratagems and conditional rules, including below-strength ones, stay off until chosen in rules. A modifier never chooses a rule: charged and heavy change only weapon abilities such as [LANCE] and [HEAVY], so a rule whose option needs the unit to have charged or remained stationary must also be chosen. Rules the simulator cannot calculate are never approximated: a phase it cannot estimate has status refused with its reasons, and a weapon whose rule stops it can be left out with the attacker's excludedWeapons, which the answer then lists under the attacker and each phase, so report that result as the unit without those weapons; and recognised rules it leaves out are listed under notCalculated, so explain those gaps rather than retrying; a rule there with calculateWith is calculated by that modifier instead. units name each unit's enhancement and Detachment upgrade; a rule that cannot affect this defender, such as one that excludes its keywords, is in neither rules nor notCalculated. A modifier that leaves every attack's characteristics unchanged in this matchup is listed under ignoredModifiers with why, so never read it as applied; when the player wants one calculated, offer to report it with send_feedback, passing its id. A weapon keyword whose effect lies outside the attacks, as [HARPOONED]'s charge bonus, is named in that phase's notModelled. Errors are reserved for unknown factions, units, rosters, entries or weapons, illegal unit sizes, wargear, attachments, Detachments, enhancements, or losses, and unavailable reference data. A weapon choice left out of weaponModes takes the option that does most against this defender. A side fields a detachment's rules and offers its stratagems only when its detachment is named, an enhancement applies only when named for its unit or among its choices, and another unit's aura applies only when that unit is listed in nearby and its rule chosen. The simulator link keeps loadouts but opens every unit at full strength.",
       inputSchema: simulateCombatInputSchema,
       annotations: READ_ONLY_TOOL,
     },
