@@ -96,6 +96,8 @@ type SaveRosterInput = {
   printedDefaults?: boolean
   visibility: RosterVisibility
   source: RosterSource
+  /** The version the save was written against; a roster saved since comes back `stale` and is left as it is. */
+  expectedUpdatedAt?: number
   now: number
 }
 
@@ -213,7 +215,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
             printedDefaults: input.printedDefaults === true ? true : undefined,
           }),
         ],
-        z.enum(['inserted', 'updated', 'forbidden', 'locked']),
+        z.enum(['inserted', 'updated', 'forbidden', 'locked', 'stale']),
       )
       return outcome === 'forbidden' ? null : outcome
     }

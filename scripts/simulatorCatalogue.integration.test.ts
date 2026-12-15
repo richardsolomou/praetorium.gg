@@ -319,6 +319,31 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     }).toEqual({ read: true, unread: false })
   })
 
+  // Death's Heads reaches a Death Guard Plague Drones pick through its own VS Data record, which v0.1.12 left out.
+  it("calculates Death's Heads for Plague Drones picked as the builder adds them, and it adds to their damage", () => {
+    const book = index.find((candidate) => candidate.name === 'Death Guard')!
+    const list = { catalogueId: book.catalogueId, detachmentIds: [snapshot.catalogue.detachments.get(book.catalogueId)!.options[0]!.id] }
+    const entryId = book.units.find((candidate) => candidate.name === 'Plague Drones')!.id
+    const projection = rosterCombatant(snapshot.catalogue, snapshot.rules, {
+      ...list,
+      picks: [{ entryId, vs: vsFirstPickOf(snapshot.catalogue, list, entryId) }],
+      pickIndex: 0,
+    })!
+    const rule = projection.rules.find((candidate) => candidate.name === 'Death’s Heads' && candidate.scope === 'unit')
+    const dealt = (on: boolean) => {
+      const drones = {
+        snapshot: combatantSnapshot(projection, combatRuleSelections(projection.rules, rule ? { [rule.id]: on ? 1 : 0 } : {})),
+        rules: projection.rules,
+      }
+      const { answer } = fight(drones, marines())
+      return (answer.ranged?.result?.meanDamage ?? 0) + (answer.melee?.result?.meanDamage ?? 0)
+    }
+    expect({ calculates: rule && calculates(combatRuleChoices(rule)), adds: dealt(true) > dealt(false) }).toEqual({
+      calculates: true,
+      adds: true,
+    })
+  })
+
   it("lists Cronos's Pain Parasite, which its record reads no combat for", () => {
     const rule = side('Drukhari', ['Cronos']).rules.find((candidate) => candidate.name === 'Pain Parasite (Pain)')
     expect(rule && combatRuleChoices(rule).filter((choice) => choice.effects.length)).toEqual([])

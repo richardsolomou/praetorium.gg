@@ -6,6 +6,7 @@ import { detachmentDetailQuery } from '../../../queries'
 import { RuleText, SummaryById } from '../../../components/RuleText'
 import type { KeywordRule } from '../../../components/Keyword'
 import { stratagemWindowsLabel } from '../../../../core/reminders'
+import { enhancementTakenBy } from '../../../../core/vsDataRoster'
 import { DatasheetUnit, detachmentRulesOwner, useVsDataSummaries } from '../../../components/UnitFromVsData'
 import { dispositionTag } from '../../../components/rosterSetup'
 import { FactionMark, type FactionPresentation } from '../../../components/FactionMark'
@@ -124,6 +125,8 @@ export function DetachmentReference({
                       <h2 className="text-base">{enhancement.name}</h2>
                       {enhancement.points === null ? null : <Cost value={enhancement.points} unit="pts" />}
                     </div>
+                    {/* VS Data's summary names only the keywords its bearer needs, never whether it must be a CHARACTER. */}
+                    {enhancement.bearer ? <p className="mt-1 text-sm text-dim">{enhancementTakenBy(enhancement.bearer)}</p> : null}
                     <CardSummary card={enhancement} catalogueId={catalogueId} rules={detachment.keywordRules} />
                   </article>
                 ))}

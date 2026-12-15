@@ -225,6 +225,7 @@ export type ProductScope =
   | 'collection'
   | 'favourites'
   | 'saved-lists'
+  | 'deployment-plans'
   | 'friends'
   | 'invites'
   | 'onboarding'
