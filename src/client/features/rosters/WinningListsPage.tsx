@@ -319,6 +319,7 @@ export function WinningListCard({
   fromSaved,
   onOpen,
   activity,
+  sample = false,
 }: {
   list: WinningList
   faction?: RosterSummaryFaction
@@ -332,31 +333,40 @@ export function WinningListCard({
   onOpen?: () => void
   /** Null leaves the counts out, for a row shown outside Discover's feed. */
   activity?: RosterActivity | null
+  /** A made-up list, as the features page shows one: it has no page to open and nothing to save. */
+  sample?: boolean
 }) {
   const roster = { ...list, pointsBudget: null, waivedRules: [], updatedAt: Date.parse(list.event.date) }
   const title = rosterTitle(roster, faction)
+  const summary = (
+    <RosterSummary
+      roster={roster}
+      faction={faction}
+      dispositionName={dispositionName}
+      points={list.points}
+      problem={list.problem}
+      showLock={false}
+      showLegality
+      dateLabel={discoverySearch ? 'event' : 'played'}
+    />
+  )
   return (
     <article data-winning-list={title} className={ROSTER_ROW} style={rosterCardStyle(faction)}>
-      {/* Opening a list imports it on the server, so passing a pointer or a finger over cards must not ask for each. */}
-      <Link
-        to="/rosters/winning/$listId"
-        params={{ listId: list.id }}
-        preload={false}
-        onClick={onOpen}
-        state={(state) => ({ ...state, fromWinningLists: true, discoverySearch, fromSaved })}
-        className={ROSTER_ROW_LINK}
-      >
-        <RosterSummary
-          roster={roster}
-          faction={faction}
-          dispositionName={dispositionName}
-          points={list.points}
-          problem={list.problem}
-          showLock={false}
-          showLegality
-          dateLabel={discoverySearch ? 'event' : 'played'}
-        />
-      </Link>
+      {sample ? (
+        <div className={ROSTER_ROW_LINK}>{summary}</div>
+      ) : (
+        // Opening a list imports it on the server, so passing a pointer or a finger over cards must not ask for each.
+        <Link
+          to="/rosters/winning/$listId"
+          params={{ listId: list.id }}
+          preload={false}
+          onClick={onOpen}
+          state={(state) => ({ ...state, fromWinningLists: true, discoverySearch, fromSaved })}
+          className={ROSTER_ROW_LINK}
+        >
+          {summary}
+        </Link>
+      )}
       <div className={ROSTER_ROW_FOOT}>
         {discoverySearch ? <span className="chip shrink-0">Tournament list</span> : null}
         <span className="chip shrink-0">{placingLabel(list.placing)}</span>
@@ -374,7 +384,7 @@ export function WinningListCard({
           <span className="shrink-0">was {list.reportedPoints} points</span>
         ) : null}
         <span className={ROSTER_ROW_ACTIONS}>
-          <SaveListToggle list={{ source: 'tournament', id: list.id }} name={title} />
+          {sample ? null : <SaveListToggle list={{ source: 'tournament', id: list.id }} name={title} />}
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Duplicate ${title}`}>
             <Copy /> {opening ? 'Opening…' : 'Duplicate'}
           </Button>

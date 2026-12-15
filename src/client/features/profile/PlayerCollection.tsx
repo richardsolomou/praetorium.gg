@@ -133,7 +133,7 @@ function CollectionGroups({
 }
 
 /** Read-only counts in the collection page's caption-and-figure style, named for their datasheet. */
-function Counts({ counts, label }: { counts: Record<string, number>; label: string }) {
+export function Counts({ counts, label }: { counts: Record<string, number>; label: string }) {
   return (
     <dl className="flex flex-wrap gap-x-4 gap-y-1">
       {Object.entries(counts).map(([caption, value]) => (

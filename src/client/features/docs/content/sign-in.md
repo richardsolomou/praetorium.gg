@@ -1,5 +1,7 @@
 You can build one list, browse the reference and run the simulator without an account. You need one to save rosters, start battles, join tournaments and add friends. Accounts are free and for players aged 13 and over.
 
+To see what Praetorium does before you sign up, open [Features](/features). Each feature is shown working on sample data, with a link to try it.
+
 ## Create an account
 
 1. Open the account menu and choose **Sign in**. On a computer it's at the bottom of the side menu. On a phone it's the picture button at the top right.

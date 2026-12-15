@@ -139,7 +139,8 @@ export function RosterSummary({
 }) {
   const { date } = useDateFormatting()
   const detachments = detachmentNames(roster, faction)
-  const waivers = rosterWaivers(roster, useBattleSizes(null, faction?.edition?.id))
+  // Only a waived restriction's description reads the sizes, so a list that waives none never asks for them.
+  const waivers = rosterWaivers(roster, useBattleSizes(null, faction?.edition?.id, roster.waivedRules.length > 0))
 
   return (
     // A phone runs the name around the mark and the total, whose legality and visibility move to the details line, so

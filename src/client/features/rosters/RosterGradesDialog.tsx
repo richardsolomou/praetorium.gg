@@ -157,7 +157,7 @@ function AssessmentLoading() {
   )
 }
 
-function AssessmentResults({ review }: { review: RosterReview }) {
+export function AssessmentResults({ review }: { review: RosterReview }) {
   return (
     <>
       <section aria-label="Scores" className="grid gap-4 border-b border-edge pb-4">

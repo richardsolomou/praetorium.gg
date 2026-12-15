@@ -1,84 +1,15 @@
 import { Link } from '@tanstack/react-router'
-import {
-  Bell,
-  Boxes,
-  ClipboardCheck,
-  ClipboardPaste,
-  Code,
-  Coffee,
-  Crosshair,
-  Heart,
-  RefreshCw,
-  RotateCcw,
-  Swords,
-  Trophy,
-  Users,
-  WandSparkles,
-} from 'lucide-react'
+import { ClipboardPaste, Code, Coffee, Heart } from 'lucide-react'
 import { buttonClass } from '../../components/buttonClass'
 import { KOFI, SOURCE, SPONSOR } from '../../projectLinks'
+import { FEATURES, type FeatureId } from '../features/featureList'
 
+const byId = (ids: readonly FeatureId[]) => ids.map((id) => FEATURES.find((feature) => feature.id === id)!)
+
+// Each entry opens its section on the features page. King of the Colosseum is a list format there; home keeps it with games.
 const COLUMNS = [
-  {
-    heading: 'Lists',
-    features: [
-      {
-        icon: WandSparkles,
-        title: 'Optimize your wargear',
-        text: 'Find the loadout that does most against a target, or run one whole list against another.',
-      },
-      {
-        icon: ClipboardCheck,
-        title: 'Roster grades',
-        text: 'Score a list out of 100 against tournament lists of the same size, centred on your faction’s, and see what it lacks.',
-      },
-      {
-        icon: Trophy,
-        title: 'Tournament lists',
-        text: 'Browse tournament lists from recent events that are still legal today, and copy one to edit.',
-      },
-      {
-        icon: RefreshCw,
-        title: 'Points updates',
-        text: 'Saved lists a points or datasheet update changed are flagged, so nothing is out of date on game day.',
-      },
-      {
-        icon: Boxes,
-        title: 'Your collection',
-        text: 'Mark the models you own and filter the builder to them.',
-      },
-    ],
-  },
-  {
-    heading: 'Games',
-    features: [
-      {
-        icon: Bell,
-        title: 'Ability reminders',
-        text: 'Your abilities come up in the phase they apply to, only on your screen.',
-      },
-      {
-        icon: RotateCcw,
-        title: 'Replay and record',
-        text: 'Every turn is kept, so a disagreement can be settled afterwards. Games against friends count in your record.',
-      },
-      {
-        icon: Swords,
-        title: 'Play your way',
-        text: 'Play 1v1, 2v1 or 2v2 with friends, or a practice game on your own to learn the tracker.',
-      },
-      {
-        icon: Users,
-        title: 'Groups, leagues and tournaments',
-        text: 'Keep a running table with your group, or run a tournament where everyone seals a list first.',
-      },
-      {
-        icon: Crosshair,
-        title: 'King of the Colosseum',
-        text: 'The 600-point format, with its own limits in the builder and its own battlefield at the table.',
-      },
-    ],
-  },
+  { heading: 'Lists', features: byId(['optimizer', 'grades', 'tournament-lists', 'points-updates', 'collection']) },
+  { heading: 'Games', features: byId(['reminders', 'replay', 'play-your-way', 'groups', 'colosseum']) },
 ]
 
 export function HomeFeatures() {
@@ -90,14 +21,16 @@ export function HomeFeatures() {
           <div key={heading} className="min-w-0">
             <h3 className="eyebrow text-faint">{heading}</h3>
             <ul className="runner phone-bleed mt-2">
-              {features.map(({ icon: Icon, title, text }) => (
+              {features.map(({ id, icon: Icon, title, text }) => (
                 <li
-                  key={title}
+                  key={id}
                   className="min-w-0 border-b border-edge py-3.5 pr-(--phone-bleed) pl-[max(--spacing(2),var(--phone-bleed,0px))] last:border-0"
                 >
-                  <h4 className="flex items-center gap-2 font-sans text-base leading-tight font-bold normal-case">
-                    <Icon className="size-4 shrink-0 text-dim" aria-hidden />
-                    {title}
+                  <h4 className="font-sans text-base leading-tight font-bold normal-case">
+                    <Link to="/features" hash={id} className="inline-flex items-center gap-2 hover:text-parchment">
+                      <Icon className="size-4 shrink-0 text-dim" aria-hidden />
+                      {title}
+                    </Link>
                   </h4>
                   <p className="mt-1 text-sm leading-relaxed text-dim">{text}</p>
                 </li>

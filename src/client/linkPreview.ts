@@ -448,6 +448,13 @@ const SITE_PAGES = {
     title: "What's new",
     description: 'Recent changes to the Praetorium army builder, combat simulator and battle tracker.',
   },
+  '/features': {
+    section: 'Praetorium',
+    name: 'Features',
+    title: 'Features',
+    description:
+      'See what Praetorium does, from the roster builder and combat simulator to the battle tracker and tournaments, each shown working on sample data.',
+  },
   '/apps': {
     section: 'Praetorium',
     name: 'Apps',

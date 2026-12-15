@@ -112,6 +112,7 @@ export function BattleCard({
   compact = false,
   ref,
   children,
+  sample = false,
 }: {
   battle: Battle
   viewerId?: string
@@ -122,6 +123,8 @@ export function BattleCard({
   compact?: boolean
   ref?: Ref<HTMLElement>
   children?: ReactNode
+  /** A made-up battle, as the features page shows one: it has no page to open. */
+  sample?: boolean
 }) {
   const { idle, when } = useBattleWhen(battle)
   // The feed names the battlefield itself; only a battle read without the rules, or cached before it did, looks it up.
@@ -133,6 +136,98 @@ export function BattleCard({
   const lost = (side?: SummarySide) => side !== undefined && sideLost(battle, side.index)
   const size = battle.settings.manual ? 'Manual tracking' : battle.settings.limit ? pointsLabel(battle.settings.limit) : null
   const battlefield = battle.battlefield !== undefined ? battle.battlefield : deploymentName(battle.deploymentId, deployments)
+  const frame = cn('@container relative block min-w-0 pl-3 @lg:pl-3.5', compact ? 'py-2 pr-9' : 'pt-2.5 pr-3 pb-2 @lg:pr-3.5')
+  const content = (
+    <>
+      {/*
+       * Narrow, as on a phone, the card reads like a scoreboard: where the game stands on top, then a row per side
+       * with its score at the end. From @md the sides face each other across the score. The middle's wrappers are
+       * `contents` while narrow, so the score's numbers and the status land in the grid's own cells.
+       */}
+      <span
+        className={cn(
+          "relative z-[2] grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 [grid-template-areas:'st_st'_'a_sa'_'b_sb']",
+          "@md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:items-start @md:gap-y-0 @md:[grid-template-areas:'a_mid_b'] @lg:gap-x-3",
+        )}
+      >
+        <Side side={ours} viewerId={viewerId} className="[grid-area:a]" />
+        <span
+          className={cn(
+            'contents @md:flex @md:flex-col @md:items-center @md:gap-0.5 @md:self-center @md:[grid-area:mid]',
+            !compact && '@md:min-w-19 @lg:min-w-24',
+          )}
+        >
+          {battle.status === 'setup' ? (
+            <span className={cn('figure hidden leading-none text-faint @md:inline', compact ? 'text-base' : 'text-lg @lg:text-xl')}>
+              vs
+            </span>
+          ) : (
+            <span
+              className={cn(
+                'figure contents leading-none whitespace-nowrap @md:block',
+                compact ? 'text-lg @md:text-xl' : 'text-xl @md:text-[1.375rem] @lg:text-[1.625rem]',
+              )}
+            >
+              <span className={cn('text-right [grid-area:sa]', lost(ours) && 'text-faint')}>{ours?.score ?? 0}</span>
+              <span className="hidden px-1 align-[0.2em] text-[0.65em] text-faint @md:inline">–</span>
+              <span className={cn('text-right [grid-area:sb]', lost(theirs) && 'text-faint')}>{theirs?.score ?? 0}</span>
+            </span>
+          )}
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 [grid-area:st] @md:flex-col @md:gap-0.5">
+            <Status battle={battle} viewerId={viewerId} idle={idle} sides={[ours, theirs]} />
+            {lead && battle.status === 'playing' ? (
+              <span className="text-2xs text-dim">
+                {battle.phase.charAt(0).toUpperCase()}
+                {battle.phase.slice(1)} phase
+              </span>
+            ) : null}
+            {compact ? (
+              <span className="truncate text-2xs text-faint">
+                {label ? (
+                  <>
+                    {label}
+                    <span className="px-1 text-runner-hi">·</span>
+                  </>
+                ) : null}
+                {when}
+              </span>
+            ) : null}
+          </span>
+        </span>
+        <Side side={theirs} viewerId={viewerId} mirrored className="[grid-area:b]" />
+      </span>
+      {compact ? null : (
+        /*
+         * Spread across the card in the sides' own columns, so the size sits under the score. Only the right column
+         * clears the chevron or actions button, so the middle stays centred on the card. Narrow, the facts wrap as they fit.
+         */
+        <span className="relative z-[2] mt-2 flex flex-wrap gap-x-4 pr-8 text-2xs text-faint @md:grid @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:gap-x-3 @md:pr-0">
+          <span className="min-w-0 truncate">
+            {label ? (
+              <>
+                {label}
+                <span className="px-1 text-runner-hi">·</span>
+              </>
+            ) : null}
+            {when}
+          </span>
+          {size ? <span className="text-center whitespace-nowrap">{size}</span> : <span className="hidden @md:block" />}
+          {battlefield ? <span className="min-w-0 truncate @md:pr-8 @md:text-right">{battlefield}</span> : null}
+        </span>
+      )}
+      {/* After the content, so a lookup for a side's mark finds the small one beside its army first. */}
+      <Emblem
+        side={ours}
+        compact={compact}
+        className="top-[40%] right-8 @md:top-1/2 @md:right-[calc(50%+4rem)] @lg:right-[calc(50%+6rem)]"
+      />
+      <Emblem
+        side={theirs}
+        compact={compact}
+        className="top-[75%] right-8 @md:top-1/2 @md:right-auto @md:left-[calc(50%+4rem)] @lg:left-[calc(50%+6rem)]"
+      />
+    </>
+  )
   return (
     <article
       ref={ref}
@@ -148,111 +243,31 @@ export function BattleCard({
         ].join(', '),
       }}
     >
-      <Link
-        to="/battles/$token"
-        params={{ token: battle.token }}
-        data-battle-status={battle.status}
-        // A compact card's right padding clears the chevron beside it; a full card keeps its chevron or actions button
-        // in the footer's corner, so only the footer makes room for it.
-        className={cn('@container relative block min-w-0 pl-3 @lg:pl-3.5', compact ? 'py-2 pr-9' : 'pt-2.5 pr-3 pb-2 @lg:pr-3.5')}
-      >
-        {/*
-         * Narrow, as on a phone, the card reads like a scoreboard: where the game stands on top, then a row per side
-         * with its score at the end. From @md the sides face each other across the score. The middle's wrappers are
-         * `contents` while narrow, so the score's numbers and the status land in the grid's own cells.
-         */}
-        <span
-          className={cn(
-            "relative z-[2] grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 [grid-template-areas:'st_st'_'a_sa'_'b_sb']",
-            "@md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:items-start @md:gap-y-0 @md:[grid-template-areas:'a_mid_b'] @lg:gap-x-3",
-          )}
+      {sample ? (
+        <div className={frame}>{content}</div>
+      ) : (
+        <Link
+          to="/battles/$token"
+          params={{ token: battle.token }}
+          data-battle-status={battle.status}
+          // A compact card's right padding clears the chevron beside it; a full card keeps its chevron or actions button
+          // in the footer's corner, so only the footer makes room for it.
+          className={frame}
         >
-          <Side side={ours} viewerId={viewerId} className="[grid-area:a]" />
-          <span
-            className={cn(
-              'contents @md:flex @md:flex-col @md:items-center @md:gap-0.5 @md:self-center @md:[grid-area:mid]',
-              !compact && '@md:min-w-19 @lg:min-w-24',
-            )}
-          >
-            {battle.status === 'setup' ? (
-              <span className={cn('figure hidden leading-none text-faint @md:inline', compact ? 'text-base' : 'text-lg @lg:text-xl')}>
-                vs
-              </span>
-            ) : (
-              <span
-                className={cn(
-                  'figure contents leading-none whitespace-nowrap @md:block',
-                  compact ? 'text-lg @md:text-xl' : 'text-xl @md:text-[1.375rem] @lg:text-[1.625rem]',
-                )}
-              >
-                <span className={cn('text-right [grid-area:sa]', lost(ours) && 'text-faint')}>{ours?.score ?? 0}</span>
-                <span className="hidden px-1 align-[0.2em] text-[0.65em] text-faint @md:inline">–</span>
-                <span className={cn('text-right [grid-area:sb]', lost(theirs) && 'text-faint')}>{theirs?.score ?? 0}</span>
-              </span>
-            )}
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 [grid-area:st] @md:flex-col @md:gap-0.5">
-              <Status battle={battle} viewerId={viewerId} idle={idle} sides={[ours, theirs]} />
-              {lead && battle.status === 'playing' ? (
-                <span className="text-2xs text-dim">
-                  {battle.phase.charAt(0).toUpperCase()}
-                  {battle.phase.slice(1)} phase
-                </span>
-              ) : null}
-              {compact ? (
-                <span className="truncate text-2xs text-faint">
-                  {label ? (
-                    <>
-                      {label}
-                      <span className="px-1 text-runner-hi">·</span>
-                    </>
-                  ) : null}
-                  {when}
-                </span>
-              ) : null}
-            </span>
-          </span>
-          <Side side={theirs} viewerId={viewerId} mirrored className="[grid-area:b]" />
-        </span>
-        {compact ? null : (
-          /*
-           * Spread across the card in the sides' own columns, so the size sits under the score. Only the right column
-           * clears the chevron or actions button, so the middle stays centred on the card. Narrow, the facts wrap as they fit.
-           */
-          <span className="relative z-[2] mt-2 flex flex-wrap gap-x-4 pr-8 text-2xs text-faint @md:grid @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:gap-x-3 @md:pr-0">
-            <span className="min-w-0 truncate">
-              {label ? (
-                <>
-                  {label}
-                  <span className="px-1 text-runner-hi">·</span>
-                </>
-              ) : null}
-              {when}
-            </span>
-            {size ? <span className="text-center whitespace-nowrap">{size}</span> : <span className="hidden @md:block" />}
-            {battlefield ? <span className="min-w-0 truncate @md:pr-8 @md:text-right">{battlefield}</span> : null}
-          </span>
-        )}
-        {/* After the content, so a lookup for a side's mark finds the small one beside its army first. */}
-        <Emblem
-          side={ours}
-          compact={compact}
-          className="top-[40%] right-8 @md:top-1/2 @md:right-[calc(50%+4rem)] @lg:right-[calc(50%+6rem)]"
-        />
-        <Emblem
-          side={theirs}
-          compact={compact}
-          className="top-[75%] right-8 @md:top-1/2 @md:right-auto @md:left-[calc(50%+4rem)] @lg:left-[calc(50%+6rem)]"
-        />
-      </Link>
-      {children ?? (
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            'pointer-events-none absolute right-[calc(--spacing(2.5)+var(--card-bleed))] size-4.5 text-faint',
-            compact ? 'top-1/2 -translate-y-1/2' : 'bottom-2',
-          )}
-        />
+          {content}
+        </Link>
       )}
+      {sample
+        ? null
+        : (children ?? (
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'pointer-events-none absolute right-[calc(--spacing(2.5)+var(--card-bleed))] size-4.5 text-faint',
+                compact ? 'top-1/2 -translate-y-1/2' : 'bottom-2',
+              )}
+            />
+          ))}
     </article>
   )
 }

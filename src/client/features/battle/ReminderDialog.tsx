@@ -13,6 +13,7 @@ import { useMissionSummary } from '../../ruleSummaries'
 import { MISSION_ACTION_REMINDER_PREFIX } from '../../missionActionReminders'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { DropdownMenuItem } from '../../components/Menu'
+import { ReminderList } from './ReminderList'
 
 export function ReminderDialog({
   reminders,
@@ -41,22 +42,19 @@ export function ReminderDialog({
         </DialogHeader>
 
         <DialogBody>
-          <div className="phone-bleed divide-y divide-edge border-y border-edge">
-            {groups.map(({ reminder, members, units }) => (
-              <article key={reminder.key} className="bleed-px-0 py-3">
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="text-sm font-semibold text-bone">{reminder.ability}</h3>
-                  {groups.length > 1 ? <HideFor ability={reminder.ability} onHide={(scope) => onDismiss(members, scope)} /> : null}
-                </div>
-                {units ? <p className="mt-0.5 text-xs text-dim">{units}</p> : null}
-                {reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX) ? (
-                  <MissionActionText id={reminder.description} />
-                ) : (
-                  <ReminderRule reminder={reminder} source={summarySource(reminder)} />
-                )}
-              </article>
-            ))}
-          </div>
+          <ReminderList
+            rows={groups.map(({ reminder, members, units }) => ({
+              key: reminder.key,
+              ability: reminder.ability,
+              units,
+              action: groups.length > 1 ? <HideFor ability={reminder.ability} onHide={(scope) => onDismiss(members, scope)} /> : null,
+              rule: reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX) ? (
+                <MissionActionText id={reminder.description} />
+              ) : (
+                <ReminderRule reminder={reminder} source={summarySource(reminder)} />
+              ),
+            }))}
+          />
         </DialogBody>
 
         {/* One reminder's Hide for… sits beside the button that closes it, both under the thumb. */}

@@ -6,20 +6,39 @@ import type { BattleView } from '../../../core/battleView'
 import { battleResult } from '../../battleOutcome'
 import { completedSideRound } from './battleProgress'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
-import type { Side } from '../../sides'
+import type { Army, Side } from '../../sides'
 import { PlayerTint } from './battleColours'
 import { SideNames } from './PlayerName'
 import { tint } from './battleTints'
 import { Elapsed, Remaining } from './Elapsed'
 
-type Props = { view: BattleView; clock: BattleClock; sides: Side[] }
+/** What the strip reads of the battle: a live view carries it all, and a sample on the features page only this. */
+export type ScoreboardBattle = Pick<BattleView, 'status' | 'round' | 'rounds' | 'phase' | 'result' | 'firstPlayerId' | 'activePlayerId'> & {
+  players: readonly Pick<BattleView['players'][number], 'id' | 'name' | 'side' | 'isActive'>[]
+}
+
+/** What the strip reads of each side. */
+export type ScoreboardSide = Pick<Side, 'index' | 'total' | 'cp' | 'isActive'> & {
+  armies: readonly Pick<Army, 'playerId' | 'playerName' | 'playerImage' | 'automated'>[]
+  rounds: readonly { round: number }[]
+}
+
+type Props = {
+  view: ScoreboardBattle
+  /** Null leaves out each side's turn time, as before the battle starts. */
+  clock: BattleClock | null
+  sides: readonly ScoreboardSide[]
+  /** The phase or result is the battle screen's own heading; a page that shows the strip as one part of many lowers it. */
+  heading?: 'h1' | 'h3'
+  className?: string
+}
 
 /**
  * The one line worth glancing at mid-turn: who is ahead, whose turn it is, and how
  * far through the battle everyone is. The same component at every width, so a phone
  * and a laptop never disagree about the score.
  */
-export function Scoreboard({ view, clock, sides }: Props) {
+export function Scoreboard({ view, clock, sides, heading: Heading = 'h1', className }: Props) {
   const active = view.players.find((player) => player.isActive)
   const finished = view.status === 'finished'
 
@@ -28,7 +47,7 @@ export function Scoreboard({ view, clock, sides }: Props) {
       data-onboarding="battle-live-score"
       data-scoreboard
       aria-label="Battle scoreboard"
-      className="@container sticky top-(--app-header) z-20 -mx-3 border-b border-edge bg-sunken/95 px-3 py-2 backdrop-blur"
+      className={cn('@container sticky top-(--app-header) z-20 -mx-3 border-b border-edge bg-sunken/95 px-3 py-2 backdrop-blur', className)}
     >
       {/*
        * A finished battle gives the whole strip to its result on a phone. Each side's
@@ -66,17 +85,17 @@ export function Scoreboard({ view, clock, sides }: Props) {
           )}
         >
           {finished ? (
-            <Result view={view} sides={sides} />
+            <Result view={view} sides={sides} heading={Heading} />
           ) : (
             <>
               <p className="eyebrow shrink-0">
                 Round <span data-stat="round">{view.round}</span> of {view.rounds}
               </p>
               {/* Sentence case on screen, and still "command phase" to a screen reader. */}
-              <h1 className="shrink-0 font-display text-lg leading-tight font-bold sm:text-xl">
+              <Heading className="shrink-0 font-display text-lg leading-tight font-bold sm:text-xl">
                 <span className="inline-block first-letter:uppercase">{view.phase}</span>
                 <span className="sr-only"> phase</span>
-              </h1>
+              </Heading>
               <p
                 className={cn(
                   'mt-0.5 min-w-0 text-2xs leading-tight font-semibold text-balance',
@@ -99,13 +118,13 @@ export function Scoreboard({ view, clock, sides }: Props) {
  * The winner is named in their own tint, and the score sits under the name rather
  * than inside the sentence. The heading still reads as one line for a screen reader.
  */
-function Result({ view, sides }: Omit<Props, 'clock'>) {
+function Result({ view, sides, heading: Heading }: Pick<Props, 'view' | 'sides'> & { heading: 'h1' | 'h3' }) {
   const result = battleResult(sides, view)
-  if (result.kind !== 'win') return <h1 className="font-display text-lg leading-tight font-bold text-balance">{result.detail}</h1>
+  if (result.kind !== 'win') return <Heading className="font-display text-lg leading-tight font-bold text-balance">{result.detail}</Heading>
   const winner = result.side
   const colours = tint(winner.index)
   return (
-    <h1 className="font-display text-lg leading-tight font-bold text-balance sm:text-xl">
+    <Heading className="font-display text-lg leading-tight font-bold text-balance sm:text-xl">
       <span className={colours.text}>
         <SideNames side={winner} />
       </span>{' '}
@@ -115,7 +134,7 @@ function Result({ view, sides }: Omit<Props, 'clock'>) {
       ) : (
         <span className="text-dim">{result.detail}</span>
       )}
-    </h1>
+    </Heading>
   )
 }
 
@@ -127,7 +146,7 @@ function SideScore({
   align,
   className = '',
 }: {
-  side: Side
+  side: ScoreboardSide
   completedRound: number
   playing: boolean
   clock: BattleClock | null
