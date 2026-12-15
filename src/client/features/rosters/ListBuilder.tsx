@@ -306,6 +306,8 @@ export function ListBuilder({
     discoverySource,
     remindersPending: abilityAlerts.pending,
     reload: () => {
+      // The roster's own setup save, written to this device, can arrive here before the save returns: its units are still the ones the planner placed.
+      if (setupSaving) keepPlansThroughSave()
       resetPicks(initial.picks)
       adoptSetup(rosterSetupOf(initial))
       setSavedPrep(prep)
@@ -507,7 +509,7 @@ export function ListBuilder({
     [attachCandidates, pickerFilters, held, limitUnlocks, unitLimits, room],
   )
   const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, embarks)
-  const { openSetup, convertSetup, setupDialog } = useRosterSetupEditor({
+  const { openSetup, convertSetup, setupDialog, setupSaving } = useRosterSetupEditor({
     workspacePath,
     editable,
     guest,

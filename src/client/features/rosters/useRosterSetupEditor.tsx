@@ -120,5 +120,7 @@ export function useRosterSetupEditor({
       setSetupMode('convert')
     },
     setupDialog,
+    /** Whether a reviewed save is on its way; a device save can bring its row back to the builder before it returns. */
+    setupSaving: setupSave.isPending,
   }
 }
