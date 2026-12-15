@@ -199,16 +199,27 @@ it('does not return a roster the player does not own', async () => {
   expect(response.result.isError).toBe(true)
 })
 
-it('counts a roster an agent creates', async () => {
+it('answers a save whose roster reads back without one of three identical units as an error naming where, never as saved', async () => {
+  saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', created: false, updatedAt: 1 })
+  const squad = { entryId: 'strike-squad' }
+  ownRoster.mockResolvedValueOnce({ ...roster, id: 'roster-1', picks: [squad, squad] })
+  const response = await call('player-1', 'save_roster', { ...roster, id: 'roster-1', picks: [squad, squad, squad] })
+  expect(response.result.isError).toBe(true)
+  expect(response.result.content[0].text).toContain('holds 2 entries, not the 3 you sent, differing from entry 3')
+})
+
+it('counts a roster an agent creates, and tells the agent it made a new one', async () => {
   saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', created: true, updatedAt: 1 })
-  await call('player-1', 'save_roster', roster)
+  const response = await call('player-1', 'save_roster', roster)
   expect(events()).toEqual(['roster_created'])
+  expect(response.result.structuredContent.created).toBe(true)
 })
 
 it('does not count an agent’s edit of a saved roster as a creation', async () => {
   saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', created: false, updatedAt: 1 })
-  await call('player-1', 'save_roster', { ...roster, id: 'roster-1' })
+  const response = await call('player-1', 'save_roster', { ...roster, id: 'roster-1' })
   expect(events()).toEqual([])
+  expect(response.result.structuredContent.created).toBe(false)
 })
 
 it('reports a visibility change an agent makes', async () => {
