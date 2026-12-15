@@ -12,7 +12,6 @@ import {
   type CombatResult,
   type CombatPhase,
   type CombatTargetGroup,
-  type CombatWorkBudget,
 } from './combat'
 import { uniqueBy } from './collections'
 import { recoverBetweenTurns, type CombatRecovery } from './combatRecovery'
@@ -171,7 +170,7 @@ const usedInOnePhase = (unit: CombatMember | null) =>
   Boolean(unit && [unit, ...(unit.companions ?? [])].some((member) => member.rules?.some((rule) => rule.usedIn)))
 
 /** A unit with each rule used in one phase (`usedIn`) as the sequence applies it (`ruleInSequence`). */
-export function inSequence(unit: CombatantSnapshot | null): CombatantSnapshot | null {
+function inSequence(unit: CombatantSnapshot | null): CombatantSnapshot | null {
   if (!unit) return null
   return {
     ...unit,
@@ -450,7 +449,7 @@ const resolved = (calculate: () => CombatResult) => {
  * later phases, and the second turn's first, attack what survives as a combined phase does, so a defender the sequence
  * cannot represent (`sequenceError`) is refused, as a combined phase refuses it.
  */
-function sustainedAnswer(request: CombatRequest, sustained: NonNullable<CombatRequest['sustained']>, maxWork?: number | CombatWorkBudget) {
+function sustainedAnswer(request: CombatRequest, sustained: NonNullable<CombatRequest['sustained']>, maxWork?: number) {
   if (request.sequenceError) return { error: request.sequenceError }
   const turn = sustained.phases.map((phase) => request[phase])
   if (!turn.length || turn.some((input) => !input)) return { error: 'This attacker has no attacks for every phase of its turn.' }
@@ -467,7 +466,7 @@ function sustainedAnswer(request: CombatRequest, sustained: NonNullable<CombatRe
 }
 
 /** Each requested phase alone, then shooting carried into melee when both resolve and the sequence is supported. */
-export function resolveCombatRequest(request: CombatRequest, maxWork?: number | CombatWorkBudget): CombatAnswer {
+export function resolveCombatRequest(request: CombatRequest, maxWork?: number): CombatAnswer {
   // A request for two turns is answered with them alone, so grading pays for no single phase it does not read.
   if (request.sustained) return { ranged: null, melee: null, sustained: sustainedAnswer(request, request.sustained, maxWork) }
   if (request.steps)

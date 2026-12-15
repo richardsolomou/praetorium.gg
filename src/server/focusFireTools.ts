@@ -2,16 +2,8 @@ import { z } from 'zod'
 import { inRange, type CombatPhase, type CombatResult } from '../core/combat'
 import { combineAttackAdjustments, type CombatAdjustments } from '../core/combatAdjustments'
 import { ignoredAdjustments, type IgnoredAdjustment } from '../core/combatAdjustmentEffects'
-import {
-  focusFireSteps,
-  inSequence,
-  noExclusions,
-  resolveCombatRequest,
-  strongestWeaponPreferences,
-  type CombatAnswer,
-} from '../core/combatMatchup'
+import { focusFireSteps, noExclusions, resolveCombatRequest, strongestWeaponPreferences, type CombatAnswer } from '../core/combatMatchup'
 import { combatRuleChoices, combatRuleKey, combatRuleOptions, ruleInSequence, woundsRemainingRange } from '../core/combatRules'
-import { keywordEffectsNotModelled } from '../core/combatProfiles'
 import { combatUnitKeywords } from '../core/combatUnit'
 import { READ_ONLY_TOOL, structured, type AgentTools } from './agentTools'
 import {
@@ -191,22 +183,18 @@ export async function simulateFocusFire(input: FocusFireInput) {
   const invalid = orderProblems(input, attackers)
   if (invalid.length) return combatRefused(invalid, 'validation')
 
-  // One budget bounds the whole call: every attacker's weapon-choice search and then the sequence take from it, so more
-  // attackers never multiply the work one call can spend on the shared server.
-  const work = { left: COMBAT_TOOL_MAX_WORK }
   const attacks = await Promise.all(
     input.attackers.map(async (attack, at) => {
       const phase = PHASES[attack.phase]
       const adjustments = attack.modifiers ?? {}
-      // Weapon choices are settled against the defender at the start, in this phase alone, with each rule applied as the
-      // steps apply it (`inSequence`), so a choice is best against the defence the step meets.
+      // Weapon choices are settled against the defender at the start, as simulate_combat settles them, in this phase alone.
       const preferences = await strongestWeaponPreferences(
-        inSequence(attackers[at]!.snapshot),
-        inSequence(defender.snapshot),
+        attackers[at]!.snapshot,
+        defender.snapshot,
         { preferences: attack.weaponModes ?? {}, excluded: noExclusions(), allocation: [] },
         adjustments,
         async (requests) =>
-          requests.map((request) => (request[phase] ? resolveCombatRequest(request, work) : { ranged: null, melee: null })),
+          requests.map((request) => (request[phase] ? resolveCombatRequest(request, COMBAT_TOOL_MAX_WORK) : { ranged: null, melee: null })),
       )
       return { attacker: attackers[at]!.snapshot, phase, adjustments, preferences }
     }),
@@ -230,7 +218,7 @@ export async function simulateFocusFire(input: FocusFireInput) {
             afterLosses: calculable.map((step, at) => (at ? step.afterLosses : undefined)),
           },
         },
-        work,
+        COMBAT_TOOL_MAX_WORK,
       ).steps!
     : { results: [] }
   if (calculated.failed) refusals[calculated.failed.phase]!.push(calculated.failed.error)
@@ -245,14 +233,6 @@ export async function simulateFocusFire(input: FocusFireInput) {
       count: entry.count,
       ...(!entry.weapon || !calculation || inRange(entry.weapon, calculation.options) ? {} : { outOfRange: true }),
     }))
-    // What the weapons' keywords do beyond the attacks calculated, as simulate_combat names it.
-    const notModelled = [
-      ...new Set(
-        (plan?.active ?? []).flatMap((entry) =>
-          keywordEffectsNotModelled(entry.profile).map(({ keyword, effect }) => `${entry.profile.name} [${keyword}]: ${effect}.`),
-        ),
-      ),
-    ]
     const weaponModes = (plan?.choices ?? []).map((choice) => ({
       key: choice.key,
       label: choice.label,
@@ -288,7 +268,6 @@ export async function simulateFocusFire(input: FocusFireInput) {
       ...status,
       weapons,
       weaponModes,
-      ...(notModelled.length ? { notModelled } : {}),
     }
   })
 
@@ -332,7 +311,7 @@ export function registerFocusFireTools(tools: AgentTools) {
     'simulate_focus_fire',
     {
       title: 'Estimate several units attacking one unit',
-      description: `Runs Praetorium's exact combat simulator for up to ${MAX_FOCUS_FIRE_ATTACKERS} attacking units, in order, against one defending unit: each later attacker meets the exact distribution of models lost and wounds on the damaged model the earlier ones leave, never an average. Use it for what it takes to destroy a unit, instead of feeding one simulate_combat result into the next. Each entry of attackers is a simulate_combat attacker side with its own phase, shooting or melee, modifiers and weaponModes; list every shooting attacker before every melee one, as a turn shoots before it fights. A Command Re-roll or a Stratagem is used once per phase, so give each to one attacker of a phase, and choose a once-per-battle ability on one attacker only. The defender's rules hold against every attacker; a Stratagem the defender uses holds against one attacking unit, so it is refused when several attackers share its phase. Returns, for the whole sequence, the chance the defender is destroyed, expected models destroyed and wounds lost, atLeastModelsDestroyedChance, and modelsDestroyedChance and woundsLostChance, the exact chance of each number of models destroyed and wounds lost; and steps, one per attacker, with its status, sofar (the chance destroyed and expected models and wounds lost once it has attacked), its weapons and weapon modes, the weapon keywords whose effect lies outside the attacks under notModelled, its and the defender's notCalculated rules and its ignoredModifiers, as simulate_combat reports them; a modifier for the phase it does not attack in is listed there too. Rules the simulator cannot calculate are never approximated: a step it cannot calculate is refused with its reasons, the steps before it keep their sofar, the steps after it are not reached, and the whole sequence is refused, so explain the gap rather than retrying with averages. It also refuses a defender whose state it cannot carry from one attacker to the next, such as one whose defences change as it loses wounds. A weapon choice left out of weaponModes takes the option that does most against the defender at its starting strength. One work limit bounds the whole call, so a sequence too large to calculate is refused rather than slowed. Errors are reserved for unknown factions or units, illegal unit sizes, wargear, attachments, enhancements or losses, attackers out of order, a Command Re-roll or Stratagem used twice in a phase, and unavailable reference data.`,
+      description: `Runs Praetorium's exact combat simulator for up to ${MAX_FOCUS_FIRE_ATTACKERS} attacking units, in order, against one defending unit: each later attacker meets the exact distribution of models lost and wounds on the damaged model the earlier ones leave, never an average. Use it for what it takes to destroy a unit, instead of feeding one simulate_combat result into the next. Each entry of attackers is a simulate_combat attacker side with its own phase, shooting or melee, modifiers and weaponModes; list every shooting attacker before every melee one, as a turn shoots before it fights. A Command Re-roll or a Stratagem is used once per phase, so give each to one attacker of a phase, and choose a once-per-battle ability on one attacker only. The defender's rules hold against every attacker; a Stratagem the defender uses holds against one attacking unit, so it is refused when several attackers share its phase. Returns, for the whole sequence, the chance the defender is destroyed, expected models destroyed and wounds lost, atLeastModelsDestroyedChance, and modelsDestroyedChance and woundsLostChance, the exact chance of each number of models destroyed and wounds lost; and steps, one per attacker, with its status, sofar (the chance destroyed and expected models and wounds lost once it has attacked), its weapons and weapon modes, its and the defender's notCalculated rules and its ignoredModifiers, as simulate_combat reports them; a modifier for the phase it does not attack in is listed there too. Rules the simulator cannot calculate are never approximated: a step it cannot calculate is refused with its reasons, the steps before it keep their sofar, the steps after it are not reached, and the whole sequence is refused, so explain the gap rather than retrying with averages. It also refuses a defender whose state it cannot carry from one attacker to the next, such as one whose defences change as it loses wounds. A weapon choice left out of weaponModes takes the option that does most against the defender at its starting strength. Errors are reserved for unknown factions or units, illegal unit sizes, wargear, attachments, enhancements or losses, attackers out of order, a Command Re-roll or Stratagem used twice in a phase, and unavailable reference data.`,
       inputSchema: focusFireInputSchema,
       annotations: READ_ONLY_TOOL,
     },

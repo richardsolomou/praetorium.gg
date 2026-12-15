@@ -381,12 +381,6 @@ export type Weights = number[]
 
 const MAX_COMBAT_WORK = 2_000_000_000
 
-/**
- * Work several calculations share, so one caller bounds them together: each takes the work it spends from `left`, and
- * one that would need more than is left is refused. A number bounds each calculation on its own.
- */
-export type CombatWorkBudget = { left: number }
-
 export function convolve(left: Weights, right: Weights) {
   const result: Weights = Array.from({ length: left.length + right.length - 1 }, () => 0)
   left.forEach((first, i) => {
@@ -1277,7 +1271,7 @@ function mostKills(input: CombatInput, models: number) {
   return attacks + mortals
 }
 
-function uncappedMeans(inputs: readonly CombatInput[], capped: CombatResult, maxWork: number | CombatWorkBudget) {
+function uncappedMeans(inputs: readonly CombatInput[], capped: CombatResult, maxWork: number) {
   if (inputs.some((input) => input.target.groups.length !== 1)) return undefined
   const models = targetModels(inputs[0]!.target)
   const reach = inputs.reduce((total, input) => total + mostKills(input, models), 0)
@@ -1329,7 +1323,7 @@ export type CombatBetweenPhases = (lost: number[]) => number[]
  */
 export function calculateCombatSequence(
   scenarios: readonly CombatInput[],
-  maxWork: number | CombatWorkBudget = MAX_COMBAT_WORK,
+  maxWork = MAX_COMBAT_WORK,
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
   { uncapped = true, between = [] }: { uncapped?: boolean; between?: readonly (CombatBetweenPhases | undefined)[] } = {},
 ): CombatResult {
@@ -1370,7 +1364,7 @@ function sequenceInputs(scenarios: readonly CombatInput[], afterLosses: readonly
  */
 export function calculateCombatSteps(
   scenarios: readonly CombatInput[],
-  maxWork: number | CombatWorkBudget = MAX_COMBAT_WORK,
+  maxWork = MAX_COMBAT_WORK,
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
 ): { results: CombatResult[]; failed?: { phase: number; error: string } } {
   const results: CombatResult[] = []
@@ -1413,7 +1407,7 @@ export function calculateCombatSteps(
  */
 function resolveSequence(
   inputs: readonly CombatInput[],
-  maxWork: number | CombatWorkBudget,
+  maxWork: number,
   attackModels = targetModels(inputs[0]!.target),
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
   between: readonly (CombatBetweenPhases | undefined)[] = [],
@@ -1422,7 +1416,7 @@ function resolveSequence(
   const layout = allocation(inputs[0]!.target)
   let state: State = new Float64Array(layout.total + 1)
   state[0] = 1
-  const budget = typeof maxWork === 'number' ? { left: maxWork } : maxWork
+  let work = 0
   for (const [phase, base] of inputs.entries()) {
     const step = between[phase]
     if (step) state = Float64Array.from(step([...state]))
@@ -1465,10 +1459,8 @@ function resolveSequence(
     }
     // A variant can change a group's defences, so each part needs the layout of its own target.
     const parts = [...byModels.values()].map((part) => ({ ...part, layout: allocation(part.input.target) }))
-    const work = parts.reduce((total, part) => total + workOf(part.input, part.layout), 0)
-    // Refused before it is spent, so a calculation refused for its size leaves what it did not spend to the next.
-    if (work > budget.left) throw new Error('This attack is too large to simulate. Select fewer weapons or models.')
-    budget.left -= work
+    for (const part of parts) work += workOf(part.input, part.layout)
+    if (work > maxWork) throw new Error('This attack is too large to simulate. Select fewer weapons or models.')
     const next = new Float64Array(state.length)
     next[layout.total] = state[layout.total]!
     for (const part of parts) addInto(next, resolveCombat(part.input, part.layout, part.state, part.models))
@@ -1479,6 +1471,6 @@ function resolveSequence(
 }
 
 /** The exact distribution of wounds lost and models destroyed after every attack resolves. */
-export function calculateCombat(scenario: CombatInput, maxWork?: number | CombatWorkBudget): CombatResult {
+export function calculateCombat(scenario: CombatInput, maxWork?: number): CombatResult {
   return calculateCombatSequence([scenario], maxWork)
 }
