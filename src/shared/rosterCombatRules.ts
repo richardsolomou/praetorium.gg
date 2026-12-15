@@ -490,7 +490,7 @@ function asPrinted(
           const index = carrier.weapons.indexOf(weapon)
           if (!weapon.profileIds) return weapon
           // Its modes in the order the catalogue's model of it fires them, else the datasheet's.
-          const { theirs, paired } = modes[at]![index] ?? { theirs: [], paired: new Map() }
+          const { theirs, paired } = modes[at]![index] ?? { theirs: [] as SheetProfile[], paired: new Map<SheetProfile, SheetProfile>() }
           const mode = (id: string) => {
             const line = ownById.get(id)
             const profile = (line && paired.get(line)) ?? shownById.get(id)

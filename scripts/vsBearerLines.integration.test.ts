@@ -131,7 +131,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     const catalogueId = [...loaded.index.datasheets.keys()].find((id) => loaded.index.catalogues.get(id)?.name.endsWith(book))!
     const list = { catalogueId, detachmentIds: [] }
     const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => loaded.index.definitions.get(id)?.name.replace(/\s*\[[^\]]*\]$/, '') === unit,
+      (id) => (loaded.index.definitions.get(id)?.name ?? '').replace(/\s*\[[^\]]*\]$/, '') === unit,
     )!
     const fights = (pick: RosterPick) => {
       const combatant = rosterCombatant(loaded, rules, { ...list, picks: [pick], pickIndex: 0 }, undefined, { attachmentChoices: false })!
