@@ -105,7 +105,11 @@ export type CanonicalDetachment = {
   /** A card's `vsDataId` is the VS Data ability whose summary it shows, as a published Stratagem's `id` is. */
   /** A rule only the catalogue prints carries its `bsdataId`, by which VS Data's alias names its record. */
   rules: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[]
-  enhancements: { name: string; points: number | null; description: string | null; vsDataId?: string }[]
+  /**
+   * `bearer` says who may take it beyond the keywords its summary's Bearer line names (`enhancementBearerOf`). Served only:
+   * it is added as the reference is read, never compiled into the catalogue.
+   */
+  enhancements: { name: string; points: number | null; description: string | null; vsDataId?: string; bearer?: string }[]
   upgrades: { name: string; points: number | null; description: string | null; vsDataId?: string }[]
   stratagems: {
     id: string

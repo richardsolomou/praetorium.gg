@@ -230,6 +230,15 @@ it('leaves unrelated units and attachment identities unchanged when applying a r
   ])
 })
 
+it('keeps the size a loadout was scored at when its pick named none', () => {
+  // Spreads on a pick without a size grow the unit by the models they hold, so the size must come back with them.
+  const [applied] = applyOptimizedLoadout(
+    [{ entryId: 'gunners' }],
+    [{ pickIndex: 0, pick: { entryId: 'gunners', models: 5, spreads: { 'gunner-models': { gunner: 1, specialist: 4 } } } }],
+  )
+  expect(applied).toMatchObject({ models: 5, spreads: { 'gunner-models': { gunner: 1, specialist: 4 } } })
+})
+
 it('stops discovery without emitting candidates after cancellation', async () => {
   const controller = new AbortController()
   const search = combatLoadoutCandidates(book, request, controller.signal)

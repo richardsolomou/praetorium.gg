@@ -1,6 +1,16 @@
 import { cachedIn } from './collections'
 import { matchesKeywordSelector } from './keywords'
-import type { Definition, Per, Requirement, UnitData, VsDataDefinitions, When, OptionData, Bounds } from './vsDataConstruction'
+import type {
+  Bounds,
+  Definition,
+  EnhancementData,
+  OptionData,
+  Per,
+  Requirement,
+  UnitData,
+  VsDataDefinitions,
+  When,
+} from './vsDataConstruction'
 import { costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
 
 /**
@@ -288,6 +298,21 @@ export function countedEnhancements(definitions: VsDataDefinitions, units: reado
 }
 
 /**
+ * Who may bear an Enhancement beyond the keywords its eligibility names: a CHARACTER unless `nonCharacters` and some
+ * keyword selector admits a unit without CHARACTER (Archraider's `nonCharacters` still names CHARACTER in each), and never
+ * an EPIC HERO unless `epicHeroes`. `enhancementAdmits` holds each bearer to it, and the reference states it beside VS
+ * Data's summary, whose Bearer line names only the keywords.
+ */
+export const enhancementBearer = ({ nonCharacters, epicHeroes, anyOf }: EnhancementData['eligibility']) => ({
+  character:
+    !nonCharacters || anyOf.every((entry) => upper([...(entry.keywords ?? []), ...(entry.factionKeywords ?? [])]).includes('CHARACTER')),
+  epicHero: Boolean(epicHeroes),
+})
+
+/** An Enhancement's bearer in words as a line of its own, as its page and reference record print it beside its summary. */
+export const enhancementTakenBy = (bearer: string) => `Taken by ${bearer}.`
+
+/**
  * Whether an Enhancement's eligibility admits this unit, before the roster's Warlord is considered. `keywords` are the
  * unit's before its own Enhancement (`keywordsOf` on `beforeEnhancement`), so a unit is admitted by no keyword an
  * Enhancement or upgrade it holds grants.
@@ -301,10 +326,11 @@ export function enhancementAdmits(
   const unit = definitions.get('unit', picked.unit)
   if (!unit || unit.data.enhancements === false) return false
   const { eligibility } = enhancement.data
+  const bearer = enhancementBearer(eligibility)
   const bears = (keywordsHeld: readonly string[]) => {
     const held = upper(keywordsHeld)
-    if (!eligibility.nonCharacters && !held.includes('CHARACTER')) return false
-    if (!eligibility.epicHeroes && held.includes('EPIC HERO')) return false
+    if (bearer.character && !held.includes('CHARACTER')) return false
+    if (!bearer.epicHero && held.includes('EPIC HERO')) return false
     if ((eligibility.excludedKeywords ?? []).some((keyword) => held.includes(keyword.toUpperCase()))) return false
     return eligibility.anyOf.some(
       (entry) =>

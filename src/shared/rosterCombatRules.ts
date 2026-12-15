@@ -889,7 +889,8 @@ function rosterCombatRules(
     candidates.splice(0, candidates.length, ...kept)
   }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
-    if (heldOutsideArmyFaction(ability)) continue
+    // A weapon ability's definition the sheet links only explains what the unit's own rules and weapons give (`weaponRule`).
+    if (ability.weaponRule || heldOutsideArmyFaction(ability)) continue
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
     const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : undefined
     if (!ability.description && !vsFacts) continue
