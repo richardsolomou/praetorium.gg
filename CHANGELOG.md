@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.337.1 (2026-12-15)
+
+### Patch Changes
+
+- 4ad20b7: [rosters] A deployment board kept in the roster editor no longer brings back units placed on a layout that has since been updated, **New** on a plan whose layout changed keeps the units you placed since, and a saved plan's models return once the current layout loads.
+
 ## 0.337.0 (2026-12-15)
 
 ### Minor Changes
