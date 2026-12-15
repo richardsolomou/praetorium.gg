@@ -762,7 +762,7 @@ describe('leaving weapons out', () => {
   const attacker = { ...squad, attached: [{ unit: 'Leader' }] }
 
   it('estimates the attack without them and lists them', async () => {
-    const result = await simulateCombat({ attacker: { ...attacker, excludedWeapons: ['Pistol'] }, defender: beast, mode: 'ranged' })
+    const result = await simulateCombat({ attacker: { ...attacker, excludedWeapons: ['Pistol'] }, defender: beast })
     expect(result.structuredContent).toMatchObject({
       attacker: { excludedWeapons: ['Pistol'] },
       shooting: { weapons: [{ name: 'Rifle' }], excludedWeapons: [{ name: 'Pistol', count: 1 }] },
