@@ -378,14 +378,24 @@ describe('deployment plans', () => {
     rosterId: 'roster-1',
     rosterUnits: 'units-1',
     layoutId: 'layout-1',
+    layoutFingerprint: 'board-1',
     side: 'attacker',
     name: 'Refused flank',
     placements: { units: [{ pick: 1, models: [{ x: 10, y: 4, base: 'r40' }] }] },
   }
-  // `hidden` names rosters that are private to another player; every other roster is unlisted.
-  const store = (visibility: 'private' | 'unlisted', counts: { rosterId: string; plans: number }[] = [], hidden: string[] = []) => {
+  // `hidden` names rosters that are private to another player; every other roster is unlisted. `served` is the
+  // fingerprint of the battlefield each layout key serves now.
+  const store = (
+    visibility: 'private' | 'unlisted',
+    counts: { rosterId: string; plans: number }[] = [],
+    hidden: string[] = [],
+    served: (layoutKey: string) => string | null = () => 'board-1',
+  ) => {
     const saveDeploymentPlan = vi.fn().mockResolvedValue('saved')
-    const deploymentPlan = vi.fn().mockResolvedValue({ ...plan, savedAt: 5 })
+    const { rosterUnits: _units, ...stored } = plan
+    const deploymentPlan = vi.fn().mockResolvedValue({ ...stored, savedAt: 5, unitsChanged: false })
+    const { placements: _placements, rosterId: _rosterId, layoutId: _layoutId, ...summary } = stored
+    const deploymentPlansByRoster = vi.fn().mockResolvedValue([{ ...summary, savedAt: 5, unitsChanged: false }])
     const roster = vi.fn(async (id: string) => ({
       ...row,
       id,
@@ -399,11 +409,18 @@ describe('deployment plans', () => {
       usableRoster: vi.fn().mockResolvedValue(null),
       saveDeploymentPlan,
       deploymentPlan,
+      deploymentPlansByRoster,
       lastDeploymentPlanLayout: vi.fn().mockResolvedValue('layout-1'),
       deploymentPlanUnits: vi.fn().mockResolvedValue('units-1'),
       deploymentPlanRosterCounts: vi.fn().mockResolvedValue(counts),
     }
-    return { service: new RosterService(repository as unknown as RepositoryPort, () => 0), saveDeploymentPlan, roster, repository }
+    const service = new RosterService(
+      repository as unknown as RepositoryPort,
+      () => 0,
+      async () => false,
+      async (layoutKey) => served(layoutKey),
+    )
+    return { service, saveDeploymentPlan, roster, repository }
   }
   const status = (work: Promise<unknown>) =>
     work.then(
@@ -440,6 +457,58 @@ describe('deployment plans', () => {
     expect(await refusal('full')).toEqual([409, 'You can keep up to 200 deployment plans. Delete one first.'])
     expect(await refusal('changed')).toEqual([409, 'This roster changed since the planner opened. Reload it to save this plan.'])
     expect(await refusal('refused')).toEqual([404, 'That plan is no longer available.'])
+  })
+
+  it('refuses a plan placed on a battlefield other than the one its layout serves now, and stores nothing', async () => {
+    const refusal = async (saved: typeof plan | Omit<typeof plan, 'layoutFingerprint'>, served: string | null) => {
+      const { service, saveDeploymentPlan } = store('unlisted', [], [], () => served)
+      const outcome = await service.saveDeploymentPlan('user-2', saved).then(
+        () => null,
+        async (caught: Response) => [caught.status, await caught.text()],
+      )
+      return { outcome, stored: saveDeploymentPlan.mock.calls.length }
+    }
+    const { layoutFingerprint: _fingerprint, ...fromOlderTab } = plan
+    const refused = { outcome: [409, 'This layout changed since the planner opened. Reload the page to save a plan on it.'], stored: 0 }
+    // A board drawn before the layout was revised, or from an older download.
+    expect(await refusal(plan, 'board-2')).toEqual(refused)
+    // A tab from before boards were fingerprinted.
+    expect(await refusal(fromOlderTab, 'board-1')).toEqual(refused)
+    // A layout the server no longer serves for this pairing.
+    expect(await refusal(plan, null)).toEqual(refused)
+    expect(await refusal(plan, 'board-1')).toEqual({ outcome: null, stored: 1 })
+  })
+
+  it('reads a plan’s layout as changed once its layout serves another battlefield', async () => {
+    const read = async (served: string | null) => {
+      const { service } = store('unlisted', [], [], () => served)
+      const [listed] = await service.deploymentPlans('user-2', 'roster-1', 'layout-1')
+      const opened = await service.deploymentPlan('user-2', plan.id)
+      return [listed?.layoutChanged, opened.layoutChanged, opened.layoutFingerprint]
+    }
+    expect(await read('board-1')).toEqual([false, false, 'board-1'])
+    expect(await read('board-2')).toEqual([true, true, 'board-1'])
+    expect(await read(null)).toEqual([null, null, 'board-1'])
+  })
+
+  it('reads a plan saved before boards were fingerprinted against the battlefield its layout served then', async () => {
+    // Disruption / Disruption Layout A as the September 2026 Chapter Approved layouts drew it.
+    const september = '-WERTbO9kqbDjpESKOIf1Rkz7c97dbDT_1KBf1rj4UM'
+    const layoutKey = (layoutId: string) => `chapter-approved-2026-2027/disruption/disruption/${encodeURIComponent(layoutId)}`
+    const read = async (layoutId: string, served: string | null) => {
+      const { service, repository } = store('unlisted', [], [], () => served)
+      const legacy = { ...plan, layoutId: layoutKey(layoutId), layoutFingerprint: null, savedAt: 5, unitsChanged: false }
+      repository.deploymentPlan.mockResolvedValue(legacy)
+      repository.deploymentPlansByRoster.mockResolvedValue([legacy])
+      const [listed] = await service.deploymentPlans('user-2', 'roster-1', layoutKey(layoutId))
+      const opened = await service.deploymentPlan('user-2', plan.id)
+      return [listed?.layoutChanged, opened.layoutChanged, opened.layoutFingerprint]
+    }
+    const disruptionA = 'chapter-approved-2026-2027.disruption-disruption-layout-a'
+    expect(await read(disruptionA, september)).toEqual([false, false, september])
+    expect(await read(disruptionA, 'revised')).toEqual([true, true, september])
+    // A layout the September catalogue didn't serve can't be told.
+    expect(await read('chapter-approved-2026-2027.disruption-disruption-layout-d', 'revised')).toEqual([null, null, null])
   })
 
   it('leaves plans on rosters the player can no longer open out of the plan limit', async () => {

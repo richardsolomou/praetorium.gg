@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
-import { deploymentSight } from '../../../../core/deploymentSight'
+import { deploymentSight, type SightInput } from '../../../../core/deploymentSight'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
-import { autoPlace, baseOfKey, boardShift, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanner'
+import { autoPlace, baseOfKey, boardShift, clashes, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanner'
 import { pointInPolygon } from './terrainGeometry'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
@@ -128,6 +128,85 @@ describe('boardShift', () => {
   })
 })
 
+describe('clashes', () => {
+  const inch: PlannedBase = { key: 'r25.4', width: 1, depth: 1, standIn: false }
+  const oval: PlannedBase = { key: 'o60x35', width: 60 / 25.4, depth: 35 / 25.4, standIn: false }
+  const marked = (models: [number, number, PlannedBase?][], walls: Parameters<typeof clashes>[1] = []) =>
+    [
+      ...clashes(
+        models.map(([x, y, base = inch], index) => ({ key: `m${index}`, at: { x, y }, base })),
+        walls,
+      ),
+    ].toSorted()
+
+  it('marks bases that overlap, and lets bases stand in contact, a drag’s hair inside it included', () => {
+    expect(
+      marked([
+        [0, 0],
+        [0.9, 0],
+        [5, 0],
+        [6 - 1e-5, 0],
+      ]),
+    ).toEqual(['m0', 'm1'])
+  })
+
+  it('reads an oval as the ellipse it is drawn as: side by side in contact, or diagonally close but clear', () => {
+    expect(
+      marked([
+        [0, 0, oval],
+        [0, 35 / 25.4, oval],
+      ]),
+    ).toEqual([])
+    expect(
+      marked([
+        [0, 0, oval],
+        [0, 35 / 25.4 - 0.05, oval],
+      ]),
+    ).toEqual(['m0', 'm1'])
+    // 48mm across and 24mm down: clear of each other, though a capsule round each would overlap.
+    expect(
+      marked([
+        [0, 0, oval],
+        [48 / 25.4, 24 / 25.4, oval],
+      ]),
+    ).toEqual([])
+  })
+
+  it('marks a base partway through a wall, and not one touching it or standing in the open beyond it', () => {
+    const wall = {
+      points: [
+        { x: 5, y: -5 },
+        { x: 5, y: 5 },
+      ],
+      thickness: 0.1,
+    }
+    expect(
+      marked(
+        [
+          [5.3, 0],
+          [4.45, 2],
+          [7, -2],
+          [5, 6],
+        ],
+        [wall],
+      ),
+    ).toEqual(['m0'])
+  })
+
+  it('marks a base over the square end a wall is drawn with, and not one clear of its corner', () => {
+    const wall = {
+      points: [
+        { x: 7, y: 5 },
+        { x: 9, y: 5 },
+      ],
+      thickness: 0.25,
+    }
+    const twoInch: PlannedBase = { key: 'r50.8', width: 2, depth: 2, standIn: false }
+    expect(marked([[6, 5.55, twoInch]], [wall])).toEqual(['m0'])
+    expect(marked([[6, 5.75, twoInch]], [wall])).toEqual([])
+  })
+})
+
 describe('sightAreas', () => {
   const footprint = (id: string, group: string | null, [minX, minY, maxX, maxY]: number[]): TerrainGeometry['areas'][number] => ({
     id,
@@ -144,8 +223,10 @@ describe('sightAreas', () => {
     measurements: [],
     parts: [],
   })
-  const seen = (geometry: TerrainGeometry, centre: Point) =>
-    deploymentSight({ board: geometry.board, areas: sightAreas(geometry)(centre), viewer: { centre, radius: { x: 0.63, y: 0.63 } } })
+  const seen = (geometry: TerrainGeometry, centre: Point) => {
+    const viewer = { centre, radius: { x: 0.63, y: 0.63 } }
+    return deploymentSight({ board: geometry.board, areas: sightAreas(geometry)(viewer), viewer })
+  }
   const sees = (sight: Point[][], point: Point) => sight.some((polygon) => pointInPolygon(point, polygon))
 
   it('lets sight on through the seam of two footprints of one ruin traced a hair apart, and stops it at the ruin’s far side', () => {
@@ -164,11 +245,22 @@ describe('sightAreas', () => {
       board: { width: 60, height: 44 },
       areas: [footprint('near', 'ruin', [20, 10, 25, 20]), footprint('far', 'ruin', [25.003, 10, 30, 20])],
     }
-    // Against the near wall, and at the seam's outer end: inside the grown outlines, outside the traced footprints.
-    const against = seen(geometry, { x: 19.97, y: 15 })
+    // Bases whose rims reach the grown outlines but not the traced footprints: against the near wall, and at the seam's
+    // outer end.
+    const against = seen(geometry, { x: 19.34, y: 15 })
     expect(sees(against, { x: 27.5, y: 15 })).toBe(true)
     expect(sees(against, { x: 35, y: 15 })).toBe(false)
-    expect(sees(seen(geometry, { x: 25.0015, y: 9.97 }), { x: 22.5, y: 25 })).toBe(false)
+    expect(sees(seen(geometry, { x: 25.0015, y: 9.34 }), { x: 22.5, y: 25 })).toBe(false)
+  })
+
+  it('lets a base that only overlaps a ruin’s edge, its centre outside, see through that ruin', () => {
+    const geometry: TerrainGeometry = { board: { width: 60, height: 44 }, areas: [footprint('ruin', null, [20, 10, 25, 20])] }
+    const through = (viewer: SightInput['viewer'], target: Point) =>
+      sees(deploymentSight({ board: geometry.board, areas: sightAreas(geometry)(viewer), viewer }), target)
+    expect(through({ centre: { x: 19.5, y: 15 }, radius: { x: 0.63, y: 0.63 } }, { x: 35, y: 15 })).toBe(true)
+    // An oval reaches the ruin along its depth only.
+    expect(through({ centre: { x: 22.5, y: 20.9 }, radius: { x: 0.3, y: 1 } }, { x: 22.5, y: 5 })).toBe(true)
+    expect(through({ centre: { x: 22.5, y: 21.1 }, radius: { x: 0.3, y: 1 } }, { x: 22.5, y: 5 })).toBe(false)
   })
 
   it('trims a densely traced footprint and still stops sight at its far side', () => {
@@ -181,7 +273,7 @@ describe('sightAreas', () => {
       }))
     const points = ruin.points.flatMap((corner, index) => edge(corner, ruin.points[(index + 1) % ruin.points.length]!))
     const geometry: TerrainGeometry = { board: { width: 60, height: 44 }, areas: [{ ...ruin, points }] }
-    expect(sightAreas(geometry)({ x: 15, y: 15 })[0]![0]!.length).toBeLessThan(10)
+    expect(sightAreas(geometry)({ centre: { x: 15, y: 15 }, radius: { x: 0.63, y: 0.63 } })[0]![0]!.length).toBeLessThan(10)
     const sight = seen(geometry, { x: 15, y: 15 })
     expect(sees(sight, { x: 22.5, y: 15 })).toBe(true)
     expect(sees(sight, { x: 28, y: 15 })).toBe(false)

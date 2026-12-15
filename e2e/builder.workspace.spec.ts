@@ -237,6 +237,8 @@ test('the roster tab comes back to the unit it was left on, even after another u
   await expect(page).toHaveURL('/battles')
   await sections.getByRole('link', { name: 'Rosters' }).click()
   await expect(page).toHaveURL((url) => url.pathname === new URL(rosterUrl).pathname)
+  // The tab tap puts up a frozen copy of the roster, whose rows the CSS locator also matches, until the live one paints.
+  await expect(page.locator('[data-frozen-screen]')).toHaveCount(0)
   await expect(page.locator('[data-unit="Lychguard"]')).toBeVisible()
 
   await page.goto(rosterUrl)

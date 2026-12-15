@@ -1,4 +1,5 @@
 import { attachmentHost } from './attachedUnits'
+import type { CombatAdjustments } from './combatAdjustments'
 import { COMBAT_PHASES, type CombatPhase, type CombatResult } from './combat'
 import { combatMatchup, noExclusions, type CombatAnswer, type CombatantSnapshot } from './combatMatchup'
 import type { RosterPick } from './roster'
@@ -15,15 +16,16 @@ export function rosterCombatIndices(picks: readonly RosterPick[]) {
   return picks.flatMap((pick, index) => (pick.attachedTo === undefined ? [index] : []))
 }
 
-/** One pairing's request in default conditions, with why each phase it cannot request is unavailable. */
+/** One pairing's request under `adjustments`, default conditions unless given, with why each phase it cannot request is unavailable. */
 export function rosterCombatRequest(
   attacker: CombatantSnapshot | null,
   defender: CombatantSnapshot | null,
   error?: string,
   preferences: Readonly<Record<string, string>> = {},
+  adjustments: CombatAdjustments = {},
 ) {
   const matchup = combatMatchup(attacker, defender, { preferences, excluded: noExclusions(), allocation: [] })
-  const request = matchup.request({})
+  const request = matchup.request(adjustments)
   const unavailable = Object.fromEntries(
     COMBAT_PHASES.flatMap((phase) =>
       request[phase]
@@ -41,7 +43,7 @@ export function rosterCombatRequest(
           ],
     ),
   ) as Partial<Record<CombatPhase, string>>
-  return { request, unavailable }
+  return { request, unavailable, matchup }
 }
 
 export function summarizeRosterCombat(answer: CombatAnswer, unavailable: Partial<Record<CombatPhase, string>>): RosterCombatSummary {
@@ -67,8 +69,14 @@ export function summarizeRosterCombat(answer: CombatAnswer, unavailable: Partial
   return { ranged: phase('ranged'), melee: phase('melee'), combined: phase('combined') }
 }
 
-/** The calculated pairings with the largest result, or none while any of them is unfinished, since it might be larger. */
-export function bestRosterMatches(results: (RosterCombatSummary[keyof RosterCombatSummary] | undefined)[], metric: CombatMetric) {
+/**
+ * The calculated pairings with the largest result, or none while any of them is unfinished, since it might be larger.
+ * A result without `metric` counts as nothing done.
+ */
+export function bestRosterMatches<Metric extends string = CombatMetric>(
+  results: ({ result?: Readonly<Partial<Record<NoInfer<Metric>, number>>>; error?: string } | undefined)[],
+  metric: Metric,
+) {
   if (results.some((answer) => !answer)) return []
   const best = Math.max(0, ...results.map((answer) => answer?.result?.[metric] ?? 0))
   return best > 0 ? results.flatMap((answer, index) => (answer?.result?.[metric] === best ? [index] : [])) : []

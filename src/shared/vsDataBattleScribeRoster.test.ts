@@ -78,3 +78,27 @@ it('gives what the unit carries apart from its models to the model fielded alone
 it('writes the god a unit swore to as a choice on the unit, as BattleScribe writes a mark', () => {
   expect(xml).toMatch(/name="Nurgle" entryId="nurgle" number="1" type="upgrade"/)
 })
+
+it('marks a save against only some attacks as BSData does, so a reader never takes it for a save against every attack', () => {
+  const line = (invulnerableSave: Record<string, unknown>) =>
+    record('Squad', {
+      unit: 'host.squad',
+      movement: 6,
+      toughness: 4,
+      save: 3,
+      wounds: 2,
+      leadership: 6,
+      objectiveControl: 2,
+      invulnerableSave,
+    })
+  const insv = (save: Record<string, unknown>) =>
+    vsDataUnitXml(
+      { picked, entryId: 'bs-squad', points: 100, abilities: [] },
+      { faction: 'host', detachments: [], units: [picked] },
+      vsDataDefinitions({
+        ...construction,
+        definitions: { ...construction.definitions, 'unit-profile': { 'host.squad.line': line(save) } },
+      }),
+    )!.match(/<characteristic name="InSv">([^<]*)</)?.[1]
+  expect([insv({ roll: 4 }), insv({ roll: 5, against: 'ranged' })]).toEqual(['4+', '5+*'])
+})

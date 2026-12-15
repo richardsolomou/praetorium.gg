@@ -1,5 +1,121 @@
 # praetorium
 
+## 0.337.1 (2026-12-15)
+
+### Patch Changes
+
+- 4ad20b7: [rosters] A deployment board kept in the roster editor no longer brings back units placed on a layout that has since been updated, **New** on a plan whose layout changed keeps the units you placed since, and a saved plan's models return once the current layout loads.
+
+## 0.337.0 (2026-12-15)
+
+### Minor Changes
+
+- 74b1145: [rosters] With Whole unit on, the deployment planner's shade now covers only the ground none of the selected unit's models can see.
+
+### Patch Changes
+
+- 376c1d9: [rosters] Planning a deployment, each opponent's force disposition is now a card naming the primary mission it gives you, in a narrower dialog.
+- 74b1145: [rosters] The deployment planner's shade switch and Whole unit / One model toggle now sit in one strip along the top of the board that stays in view as you scroll it, next to the selected unit's name.
+- 41a70a5: [rosters] The deployment planner's sight shade appears faster, most of all for large units.
+- 74b1145: [reference] Terrain footprint outlines are now drawn just inside their edge, so a base that touches the line really stands on the terrain.
+
+## 0.336.2 (2026-12-15)
+
+### Patch Changes
+
+- 43d22da: [rosters] A saved deployment plan whose layout has been revised since now says so and opens on an empty board, instead of putting your models back where the old terrain or zones stood.
+
+## 0.336.1 (2026-12-15)
+
+### Patch Changes
+
+- 065ee73: [rosters] In the deployment planner, picking up another unit no longer scrolls the dialog away from the board.
+- 065ee73: [rosters] In the deployment planner, the shade of what a model can't see now follows it while you drag it.
+
+## 0.336.0 (2026-12-15)
+
+### Minor Changes
+
+- c731ec0: [rosters] In the deployment planner, dense terrain walls now block a model's sight from any side, even when it stands in their ruin.
+- c731ec0: [rosters] In the deployment planner, a model left standing on another model or partway through a terrain wall is now ringed, so you can see it can't be set up there.
+
+### Patch Changes
+
+- 048795f: [rosters] In the deployment planner, a model whose base stands partly on a ruin now sees past that ruin, as one standing in its middle does.
+
+## 0.335.5 (2026-12-15)
+
+### Patch Changes
+
+- 7a070e2: [assistant] When an assistant looks up a datasheet, it now reads each wargear option with every limit on it, such as how many models can take it at each unit size, instead of an empty entry.
+
+## 0.335.4 (2026-12-15)
+
+### Patch Changes
+
+- 0da74b3: [simulator] The simulator from a roster, a battle or a group now works like the simulator page, so either side can take any unit from any roster you can open, with the roster or battle you came from listed first.
+
+## 0.335.3 (2026-12-15)
+
+### Patch Changes
+
+- 227378b: [assistant] An assistant comparing enhancements now weighs a unit's Detachment upgrade as one of the choices instead of keeping or losing it quietly, names the Detachment behind each one, and is told when a saved list holds two Detachments it can't take together.
+
+## 0.335.2 (2026-12-15)
+
+### Patch Changes
+
+- bc80ca0: [simulator] A unit built from VS Data now fights with the abilities its wargear gives it and the characteristics its wargear and leader change, on lines of their own for the models that bear them.
+- f682aee: [rosters] A unit built from VS Data now shows its datasheet as VS Data prints it, with one stat line per profile, VS Data's names and base sizes, and who it can lead or join from VS Data's records.
+  [rosters] Ability alerts you saved on a unit before its datasheet came from VS Data keep firing where VS Data prints that ability under another name or type, as a Knight's Bondsman or a Damaged bracket.
+- 4b98ef3: [rosters] An exported list marks an invulnerable save that holds only against some attacks as "5+*", as BattleScribe does, instead of leaving it out.
+  [rosters] Datasheets built from VS Data show a Lone Operative range, every base a stat line stands for, and each unit a character can join under every role it joins it in.
+
+## 0.335.1 (2026-12-15)
+
+### Patch Changes
+
+- 472968b: [assistant] An assistant simulating a fight is now told when the Detachments it fields cost more Detachment points than the battle size allows, instead of getting estimates for a list that can't be played.
+
+## 0.335.0 (2026-12-15)
+
+### Minor Changes
+
+- e832835: [assistant] When an assistant sets your list against another, it can now switch on Detachment rules and stratagems for a whole army, play the fight in conditions such as a charge, and rank targets by the share of a unit's wounds or points an attack removes, and it hears which units each rule reached and which modifiers changed nothing.
+
+## 0.334.1 (2026-12-15)
+
+### Patch Changes
+
+- 322a249: [assistant] An assistant that adds a unit with a model, option or wargear id the unit doesn't have is now told that id and the ones to use instead, rather than told a saved choice is no longer available.
+
+## 0.334.0 (2026-12-15)
+
+### Minor Changes
+
+- 3fd2413: [assistant] An assistant can now simulate a unit under several Detachments at once, so the stratagems of each apply together.
+
+### Patch Changes
+
+- 3fd2413: [assistant] An assistant simulating a fight now hears which Detachment upgrade each unit holds, and is told when it names one the unit can't take instead of having it quietly left out.
+
+## 0.333.1 (2026-12-15)
+
+### Patch Changes
+
+- b764fd0: [assistant] When an assistant simulates a fight, a phase re-roll that undoes the All one is no longer listed among the modifiers that changed nothing, and an All modifier that a phase replaces is now listed even when the attacker has no weapons for the other phase.
+
+## 0.333.0 (2026-12-15)
+
+### Minor Changes
+
+- 9566075: [assistant] An assistant can now leave chosen weapons out of a simulated fight, so a unit with a rule the simulator can't calculate still gets an estimate without that weapon.
+
+### Patch Changes
+
+- 9566075: [assistant] An assistant can now simulate a damaged unit whose models carry different wargear by saying how many of each loadout fell.
+- 6e046ed: [simulator] Optimize now finds the best loadout without the weapons you switched off, and they stay off once it applies that loadout.
+
 ## 0.332.0 (2026-12-15)
 
 ### Minor Changes

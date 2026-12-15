@@ -5,7 +5,8 @@ import type { CombatAdjustments } from './combatAdjustments'
 export type IgnoredAdjustment = { modifier: string; value: unknown; reason: string }
 
 type Scope = 'all' | CombatPhase
-type Leaf = { path: string; value: unknown; phases: readonly CombatPhase[]; without: CombatAdjustments; scope?: Scope; field: string }
+/** `without` holds the adjustments that drop this modifier; it changes nothing only when none of them changes a phase. */
+type Leaf = { path: string; value: unknown; phases: readonly CombatPhase[]; without: CombatAdjustments[]; scope?: Scope; field: string }
 
 /** A value that turns nothing on: an unset field, a false switch, or a zero step. */
 const inactive = (value: unknown) => value === undefined || value === false || value === 0
@@ -15,7 +16,11 @@ const without = <Holder extends object>(holder: Holder | undefined, field: strin
 
 // Numeric steps add up across scopes, while every other choice a phase makes replaces the one All makes.
 const ADDS = new Set(['hitModifier', 'woundModifier', 'skill', 'strength', 'attacks', 'ap', 'damage'])
-/** A phase's own choice of a field All also chooses is judged against neither, so the two never hide each other. */
+/**
+ * A phase's own choice of a field All also chooses is judged both against All's choice, which takes over without it, and
+ * against neither, so a phase "none" that undoes All's re-roll counts, and a phase choice equal to All's is never the one
+ * reported: All's is, as the choice it replaces.
+ */
 const alsoAll = (scope: Scope, field: string) => scope !== 'all' && !ADDS.has(field)
 
 /** Every modifier the adjustments turn on, with the phases it reaches and the adjustments without it. */
@@ -34,11 +39,12 @@ function adjustmentLeaves(adjustments: CombatAdjustments): Leaf[] {
                 phases: reach(scope),
                 scope,
                 field,
-                without: {
-                  ...adjustments,
-                  [scope]: without(adjustments[scope], field),
-                  ...(alsoAll(scope, field) ? { all: without(adjustments.all, field) } : {}),
-                },
+                without: [
+                  { ...adjustments, [scope]: without(adjustments[scope], field) },
+                  ...(alsoAll(scope, field)
+                    ? [{ ...adjustments, [scope]: without(adjustments[scope], field), all: without(adjustments.all, field) }]
+                    : []),
+                ],
               },
             ],
       ),
@@ -54,14 +60,21 @@ function adjustmentLeaves(adjustments: CombatAdjustments): Leaf[] {
                 phases: reach(scope),
                 scope,
                 field,
-                without: {
-                  ...adjustments,
-                  weapons: {
-                    ...adjustments.weapons,
-                    [scope]: without(adjustments.weapons?.[scope], field),
-                    ...(alsoAll(scope, field) ? { all: without(adjustments.weapons?.all, field) } : {}),
-                  },
-                },
+                without: [
+                  { ...adjustments, weapons: { ...adjustments.weapons, [scope]: without(adjustments.weapons?.[scope], field) } },
+                  ...(alsoAll(scope, field)
+                    ? [
+                        {
+                          ...adjustments,
+                          weapons: {
+                            ...adjustments.weapons,
+                            [scope]: without(adjustments.weapons?.[scope], field),
+                            all: without(adjustments.weapons?.all, field),
+                          },
+                        },
+                      ]
+                    : []),
+                ],
               },
             ],
       ),
@@ -75,7 +88,7 @@ function adjustmentLeaves(adjustments: CombatAdjustments): Leaf[] {
               value,
               phases: COMBAT_PHASES,
               field,
-              without: { ...adjustments, target: without(adjustments.target, field) },
+              without: [{ ...adjustments, target: without(adjustments.target, field) }],
             },
           ],
     ),
@@ -86,7 +99,7 @@ function adjustmentLeaves(adjustments: CombatAdjustments): Leaf[] {
             value: adjustments.feelNoPain,
             phases: COMBAT_PHASES,
             field: 'feelNoPain',
-            without: { ...adjustments, feelNoPain: undefined },
+            without: [{ ...adjustments, feelNoPain: undefined }],
           },
         ]
       : []),
@@ -145,10 +158,18 @@ export function ignoredAdjustments(
   const scenarios = Object.fromEntries(
     COMBAT_PHASES.flatMap((phase) => [[phase, scenario(phase, adjustments)]]).filter(([, input]) => input),
   ) as Partial<Record<CombatPhase, CombatInput>>
+  // A phase with no attacks, which the builder still returns with its options, can't be changed by any modifier, so only
+  // phases with attacks are compared, and a modifier that reaches no other phase is reported on its own.
+  const attacking = new Set(COMBAT_PHASES.filter((phase) => scenarios[phase]?.weapons.length || scenarios[phase]?.mortalWounds?.length))
   return adjustmentLeaves(adjustments).flatMap((leaf) => {
-    const reached = leaf.phases.filter((phase) => scenarios[phase])
-    if (!reached.length) return []
-    const unchanged = reached.every((phase) => JSON.stringify(scenario(phase, leaf.without)) === JSON.stringify(scenarios[phase]))
+    const built = leaf.phases.filter((phase) => scenarios[phase])
+    if (!built.length) return []
+    const reached = built.filter((phase) => attacking.has(phase))
+    if (!reached.length)
+      return [{ modifier: leaf.path, value: leaf.value, reason: `The attacker makes no ${built.join(' or ')} attacks here.` }]
+    const unchanged = leaf.without.every((other) =>
+      reached.every((phase) => JSON.stringify(scenario(phase, other)) === JSON.stringify(scenarios[phase])),
+    )
     const rerolled =
       leaf.field === 'commandReroll' &&
       (leaf.value === 'hit' || leaf.value === 'wound') &&

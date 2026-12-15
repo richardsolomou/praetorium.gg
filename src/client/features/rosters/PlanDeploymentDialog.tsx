@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, MapPinned } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MapPinned } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
@@ -13,24 +13,30 @@ import { TERRAIN_LAYOUT_TILE, TerrainLayoutFace } from '../reference/missions/Mi
 import { TerrainBoard } from '../reference/missions/TerrainBoard'
 import { MeasureMenu, MeasureToggles, TerrainKey, useMeasurements } from '../reference/missions/TerrainLayoutDialogContent'
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
+import { plannedPlacements } from '../reference/missions/deploymentPlans'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
 import { SavedPlans } from './SavedPlans'
+import { type PlannedLayout, plannedLayoutKey } from '../../../contracts/deploymentPlans'
 import {
   type DeploymentPlans,
-  type PlanIdentity,
-  type PlannedLayout,
-  plannedLayoutKey,
+  type KeptBoard,
   useBoardPlan,
+  useDrawnBattlefield,
   useNewestPlan,
   usePlannedUnits,
 } from './useDeploymentPlans'
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
+const NO_TEMPLATES: TerrainTemplate[] = []
 type PlannedUnits = ReturnType<typeof usePlannedUnits>
 
 /** The matchup rows of the force disposition reference, as buttons. */
 const MATCHUP_ROW =
   'grid min-h-11 w-full grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-3 bleed-px-2 py-2 text-left transition-colors hover:bg-raised sm:grid-cols-[12rem_minmax(0,1fr)]'
+
+/** A pairing the player plays, as a card naming the opponent's disposition and the primary mission it gives. */
+const MATCHUP_CARD =
+  'group flex w-full flex-col items-start gap-2 rounded-lg border border-edge bg-panel p-3 text-left transition-colors hover:border-info/60 hover:bg-raised focus-visible:ring-2 focus-visible:ring-info focus-visible:outline-none'
 
 /**
  * The roster editor's deployment planner: the player picks the pairing they play, then one of its terrain layouts, and
@@ -98,6 +104,10 @@ export function PlanDeploymentDialog({
   let description = 'Choose the force disposition this roster plays as.'
   let body: ReactNode = null
   let fill = false
+  // The disposition steps hold short cards, which a full-width dialog spreads too thin on a wide screen.
+  let narrow = false
+  // The lists start under the header's own rule rather than drawing a second one; cards and the board keep the padding.
+  let flush = true
   if (!data || !plans.ready)
     body = (
       <PageState
@@ -109,7 +119,8 @@ export function PlanDeploymentDialog({
         icon={MapPinned}
       />
     )
-  else if (!step.you)
+  else if (!step.you) {
+    narrow = true
     body = (
       <div className="phone-bleed divide-y divide-edge border-b border-edge">
         {(dispositions?.length ? data.dispositions.filter((each) => dispositions.includes(each.id)) : data.dispositions).map((each) => (
@@ -119,21 +130,26 @@ export function PlanDeploymentDialog({
         ))}
       </div>
     )
-  else if (!step.opponent || !step.packId) {
+  } else if (!step.opponent || !step.packId) {
     description = `As ${nameOf(step.you)}, choose your opponent’s force disposition.`
+    narrow = true
+    flush = false
     body = dispositionMatchups(data, step.you).map(({ pack: each, matchups }) => (
       <section key={each.id} className="space-y-2">
         {data.packs.length > 1 ? <h3 className="eyebrow pt-3 text-dim">{each.name}</h3> : null}
-        <div className="phone-bleed divide-y divide-edge border-b border-edge">
+        <div className="grid gap-2 sm:grid-cols-2">
           {matchups.map(({ opponent, mission: found }) => (
             <button
               key={opponent.id}
               type="button"
-              className={MATCHUP_ROW}
+              className={MATCHUP_CARD}
               onClick={() => setStep({ you: step.you, opponent: opponent.id, packId: each.id })}
             >
-              <span className={`justify-self-start ${dispositionTag(opponent.id)}`}>vs {opponent.name}</span>
-              <span className="min-w-0 font-medium break-words text-bone">{found.name}</span>
+              <span className="flex w-full items-center gap-2">
+                <span className={dispositionTag(opponent.id)}>vs {opponent.name}</span>
+                <ChevronRight className="ml-auto size-4 shrink-0 text-dim transition-colors group-hover:text-info" aria-hidden />
+              </span>
+              <span className="font-semibold break-words text-bone">{found.name}</span>
             </button>
           ))}
         </div>
@@ -194,8 +210,9 @@ export function PlanDeploymentDialog({
     )
   } else {
     const deployment = deploymentOf(layout)
-    title = `Layout ${String.fromCharCode(65 + layoutAt)} · ${layout.name}`
-    description = [mission?.name, deployment?.name].filter(Boolean).join(' · ')
+    // Named as its tile on the layout step names it, and the pairing in the order that step's title gives it.
+    title = `Layout ${String.fromCharCode(65 + layoutAt)} · ${deployment?.name ?? layout.description ?? layout.name}`
+    description = [`${nameOf(step.you)} vs ${nameOf(step.opponent)}`, mission?.name].filter(Boolean).join(' · ')
     fill = Boolean(deployment?.zones.length)
     body = (
       <PlanBoard
@@ -203,7 +220,7 @@ export function PlanDeploymentDialog({
         planned={{ packId: step.packId, you: step.you, opponent: step.opponent, layoutId: layout.id }}
         layout={layout}
         deployment={deployment}
-        templates={terrain.data?.templates ?? []}
+        templates={terrain.data?.templates ?? NO_TEMPLATES}
         roster={roster}
         priceFailed={priceFailed}
         plans={plans}
@@ -214,7 +231,7 @@ export function PlanDeploymentDialog({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent size="lg" fill={fill}>
+      <DialogContent size={narrow ? 'md' : 'lg'} fill={fill}>
         <DialogHeader className="flex-row items-center gap-2">
           {back ? (
             <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Back" onClick={back}>
@@ -226,12 +243,7 @@ export function PlanDeploymentDialog({
             <DialogDescription>{description}</DialogDescription>
           </div>
         </DialogHeader>
-        {fill ? (
-          body
-        ) : (
-          // The lists start under the header's own rule rather than drawing a second one.
-          <DialogBody className={layout ? undefined : 'pt-0'}>{body}</DialogBody>
-        )}
+        {fill ? body : <DialogBody className={layout || !flush ? undefined : 'pt-0'}>{body}</DialogBody>}
       </DialogContent>
     </Dialog>
   )
@@ -239,13 +251,17 @@ export function PlanDeploymentDialog({
 
 /**
  * One layout's board with the roster's units to place, kept with the saved plan it saves as once the player works on
- * it. A board the player hasn't worked on this session opens with the roster's newest saved plan there.
+ * it. A board the player hasn't worked on this session opens with the roster's newest saved plan there. Either shows its
+ * placements only while the board draws the battlefield they were placed on.
  */
 function PlanBoard(props: PlanBoardProps) {
   const { planned, plans } = props
   const kept = plans.plan(planned)
   const newest = useNewestPlan(plans.rosterId, plannedLayoutKey(planned), !kept)
-  if (!newest.ready)
+  const { drawn, known } = useDrawnBattlefield(props.layout, props.deployment, props.templates)
+  // A board with placements opens once it's known which battlefield it draws, so they never show on another for a moment.
+  // Only the first wait shows here: one for refreshed geometry leaves the open board up, holding what it placed.
+  if (!newest.ready || ((kept || newest.plan) && !known))
     return (
       <PageState
         className="min-h-64"
@@ -256,11 +272,13 @@ function PlanBoard(props: PlanBoardProps) {
         icon={MapPinned}
       />
     )
+  const placed = newest.plan ? plannedPlacements(newest.plan, drawn) : undefined
   const initial = kept ?? {
-    plan: newest.plan ? { side: newest.plan.side, units: newest.plan.placements.units } : undefined,
+    plan: newest.plan && placed ? { side: newest.plan.side, units: placed.units } : undefined,
+    battlefield: placed?.battlefield ?? null,
     identity: { planId: newest.plan?.id ?? crypto.randomUUID(), name: newest.plan?.name ?? '', opened: newest.plan },
   }
-  return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} />
+  return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} drawn={drawn} />
 }
 
 type PlanBoardProps = {
@@ -285,20 +303,23 @@ function PlannedBoard({
   rosterUnits,
   initial,
   worked,
-}: PlanBoardProps & { initial: { plan: DeploymentPlan | undefined; identity: PlanIdentity }; worked: boolean }) {
+  drawn,
+}: PlanBoardProps & {
+  initial: Omit<KeptBoard, 'plan'> & { plan: DeploymentPlan | undefined }
+  worked: boolean
+  /** The battlefield the board draws, undefined until it's worked out. */
+  drawn: string | undefined
+}) {
   // The bases fill the board, so measurements start off.
   const measures = useMeasurements([])
   const units = useRosterBases(roster)
   const zones = deployment?.zones ?? []
-  const {
-    board: { plan, identity },
-    setPlan,
-    setIdentity,
-  } = useBoardPlan(
+  const { plan, identity, hidden, setPlan, openPlan, setIdentity } = useBoardPlan(
     plans,
     planned,
-    () => ({ plan: initial.plan ?? { side: zones[0]?.player ?? '', units: [] }, identity: initial.identity }),
+    () => ({ ...initial, plan: initial.plan ?? { side: zones[0]?.player ?? '', units: [] } }),
     worked,
+    drawn,
   )
   const turnRef = useRef(0)
   const board = (overlay?: ReactNode) => (
@@ -352,11 +373,20 @@ function PlannedBoard({
                 }
                 units={units}
                 rosterUnits={rosterUnits}
+                drawn={drawn}
+                hidden={hidden}
                 turnRef={turnRef}
                 identity={identity}
                 onIdentity={setIdentity}
-                onOpen={(opened) => setPlan({ side: opened.side, units: opened.placements.units })}
-                onNew={() => setPlan((current) => ({ side: current.side, units: [] }))}
+                onOpen={(opened) => {
+                  const held = plannedPlacements(opened, drawn)
+                  openPlan({ side: opened.side, units: held.units }, held.battlefield)
+                }}
+                onNew={(keep) => {
+                  // Placing the board as it shows drops the placements it holds off it.
+                  if (keep === 'shown') setPlan((current) => current)
+                  else if (keep === 'none') setPlan((current) => ({ side: current.side, units: [] }))
+                }}
               />
             )
           : undefined

@@ -58,6 +58,93 @@ export function terrainAreaJoins(geometry: TerrainGeometry) {
   return [...joins.values()]
 }
 
+/**
+ * The runs of a footprint's outline that are the outline of its terrain area: every edge but the stretches along
+ * another footprint of the area, `SHARED_EDGE` apart or overlapping it. A footprint that meets none is one closed run.
+ */
+export function areaOutlineRuns(footprint: Point[], others: Point[][]): Point[][] {
+  const near = others.map((other) => ({ other, box: boundingBox(other) }))
+  const nearBox = (point: Point, box: ReturnType<typeof boundingBox>) =>
+    point.x >= box.min.x - SHARED_EDGE &&
+    point.x <= box.max.x + SHARED_EDGE &&
+    point.y >= box.min.y - SHARED_EDGE &&
+    point.y <= box.max.y + SHARED_EDGE
+  const seam = ([start, end]: readonly [Point, Point]) => {
+    const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
+    return near.some(
+      ({ other, box }) =>
+        nearBox(middle, box) &&
+        (pointInPolygon(middle, other) ||
+          polygonEdges(other).some(([from, to]) => pointToSegmentDistance(middle, from, to) <= SHARED_EDGE)),
+    )
+  }
+  // An edge can run along another footprint for only part of its length, so it is cut where another footprint's corner
+  // lies beside it or another footprint's edge crosses it, and each piece is judged on its own.
+  const pieces = polygonEdges(footprint).flatMap(([start, end]) => {
+    const cuts = near.flatMap(({ other, box }) =>
+      segmentCrossesBox(start, end, box)
+        ? [
+            ...other
+              .filter((corner) => pointToSegmentDistance(corner, start, end) <= SHARED_EDGE)
+              .map((corner) => shareAlong(corner, start, end)),
+            ...polygonEdges(other).flatMap(([from, to]) => crossingAlong(start, end, from, to)),
+          ]
+        : [],
+    )
+    const stops = [...new Set([0, ...cuts.filter((at) => at > CUT_MARGIN && at < 1 - CUT_MARGIN), 1])].toSorted((one, two) => one - two)
+    return stops.slice(1).map((to, index) => [between(start, end, stops[index]!), between(start, end, to)] as const)
+  })
+  const first = pieces.findIndex(seam)
+  if (first === -1) return [[...footprint, footprint[0]!]]
+  // Start just after a seam, so no run wraps round the end of the outline.
+  const runs: Point[][] = []
+  let run: Point[] = []
+  for (const piece of [...pieces.slice(first), ...pieces.slice(0, first)]) {
+    if (seam(piece)) {
+      if (run.length) runs.push(run)
+      run = []
+    } else if (run.length) run.push(piece[1])
+    else run = [piece[0], piece[1]]
+  }
+  if (run.length) runs.push(run)
+  return runs
+}
+
+/** How near an edge's ends a cut may fall, as a share of the edge; a cut nearer than that cuts nothing off. */
+const CUT_MARGIN = 1e-6
+
+const between = (start: Point, end: Point, at: number) => ({ x: start.x + (end.x - start.x) * at, y: start.y + (end.y - start.y) * at })
+
+/** How far along the segment, as a share of it, the point nearest `point` lies. */
+function shareAlong(point: Point, start: Point, end: Point) {
+  const dx = end.x - start.x
+  const dy = end.y - start.y
+  const lengthSquared = dx * dx + dy * dy
+  return lengthSquared ? ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared : 0
+}
+
+/** Where segment `from`–`to` crosses segment `start`–`end`, as a share along the latter, when they cross at one point. */
+function crossingAlong(start: Point, end: Point, from: Point, to: Point): number[] {
+  const one = { x: end.x - start.x, y: end.y - start.y }
+  const two = { x: to.x - from.x, y: to.y - from.y }
+  const denominator = one.x * two.y - one.y * two.x
+  if (Math.abs(denominator) < 1e-12) return []
+  const offset = { x: from.x - start.x, y: from.y - start.y }
+  const at = (offset.x * two.y - offset.y * two.x) / denominator
+  const on = (offset.x * one.y - offset.y * one.x) / denominator
+  return at >= 0 && at <= 1 && on >= 0 && on <= 1 ? [at] : []
+}
+
+/** Whether the segment may pass through the box, grown by `SHARED_EDGE`: a cheap test that only rules segments out. */
+function segmentCrossesBox(start: Point, end: Point, box: ReturnType<typeof boundingBox>) {
+  return !(
+    Math.max(start.x, end.x) < box.min.x - SHARED_EDGE ||
+    Math.min(start.x, end.x) > box.max.x + SHARED_EDGE ||
+    Math.max(start.y, end.y) < box.min.y - SHARED_EDGE ||
+    Math.min(start.y, end.y) > box.max.y + SHARED_EDGE
+  )
+}
+
 /** The point nearest the middle of the longest edge two polygons share that clears every objective marker, or null when they share no edge. */
 function sharedEdgeJoin(one: Point[], two: Point[], objectives: Point[]): Point | null {
   let best: { length: number; start: Point; direction: Point; from: number; to: number } | null = null
