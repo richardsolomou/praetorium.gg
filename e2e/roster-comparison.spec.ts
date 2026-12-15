@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test'
 import { addUnit, seededRoster, signUp, expectNoPageOverflow, chooseOption, chooseRosterAction, PHONE } from './account'
-import { holdCombatCalculations, openCombatBreakdown } from './combat'
+import { compareWholeRoster, holdCombatCalculations, openCombatBreakdown } from './combat'
 import { screenshot } from './screenshots'
 
 test('new rosters compare customizable mixed-faction benchmarks and retain the target set', async ({ page }) => {
@@ -164,7 +164,7 @@ test('saved rosters compare every pairing, reverse direction, and open isolated 
   await addUnit(page, 'Terminator Squad')
   const defenderUrl = page.url()
   await page.goto('/simulator')
-  await chooseWholeRoster(page, 'Attacking with', 'Attacking Necrons')
+  await compareWholeRoster(page, 'Attacker', 'Attacking Necrons')
   const comparison = page.getByRole('region', { name: 'Roster comparison' })
   const firstGate = await holdCombatCalculations(page)
   await chooseWholeRoster(page, 'Defending with', 'Defending Marines')
@@ -277,7 +277,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
 })
 
 /** Fields a whole roster on one side of the standalone simulator, which first lists the roster's units. */
-async function chooseWholeRoster(page: Page, side: 'Attacking with' | 'Defending with', roster: string) {
+async function chooseWholeRoster(page: Page, side: 'Defending with', roster: string) {
   await chooseOption(page, side, roster)
   await page.getByRole('option', { name: 'The whole roster', exact: true }).click()
 }

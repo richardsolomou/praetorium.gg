@@ -28,6 +28,8 @@ export type Datasheet = {
   keywords: string[]
   /** Keywords only some models have, such as a command squad's CHARACTER officer; `keywords` also lists them. */
   modelKeywords?: { models: string[]; keywords: string[] }[]
+  /** Keywords the unit's selections or wargear give it, with the rules that do, as a Marker Drone's MARKERLIGHT; `keywords` also lists them. */
+  grantedKeywords?: { keyword: string; sources: string[] }[]
   profiles: {
     id: string
     name: string
@@ -184,8 +186,11 @@ export const costConditions = (cost: CostRow) =>
     (condition): condition is string => Boolean(condition),
   )
 
-/** The kinds of VS Data record a weapon keyword or a core ability chip is, whose summary its tooltip shows. */
-export const KEYWORD_RECORD_KINDS = ['weapon-ability', 'core-ability'] as const
+/**
+ * The kinds of VS Data record a weapon keyword or a core ability chip is, whose summary its tooltip shows: a core keyword
+ * with no rule of its own, as MOBILE, is the record naming the core rules that read it.
+ */
+export const KEYWORD_RECORD_KINDS = ['weapon-ability', 'core-ability', 'core-keyword'] as const
 
 /** A weapon keyword as a profile prints it, with the VS Data ability it is by `kind:id`, or null where VS Data has none. */
 export type ProfileKeyword = { key: string | null; label: string }

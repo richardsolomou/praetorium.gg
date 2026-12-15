@@ -296,7 +296,11 @@ function withVsKeywords(
   if (!keywords) return sheet
   const { modelKeywords: _catalogue, ...rest } = sheet
   const modelKeywords = vsPickModelKeywords(loaded, built)
-  return { ...rest, keywords, ...(modelKeywords.length ? { modelKeywords } : {}) }
+  // A keyword its wargear grants is the unit's from any model that bears it, which VS Data's keywords count only where
+  // the unit fields one model (`withKeywordChanges`), as an assault launcher's EXPLOSIVES on one Centurion of three.
+  const held = new Set(keywords.map((keyword) => keyword.toUpperCase()))
+  const granted = (sheet.grantedKeywords ?? []).flatMap(({ keyword }) => (held.has(keyword.toUpperCase()) ? [] : [keyword]))
+  return { ...rest, keywords: [...keywords, ...granted], ...(modelKeywords.length ? { modelKeywords } : {}) }
 }
 
 /** A VS pick's keywords in its list, as `vsPickKeywords` reads them; null for any other pick. */
