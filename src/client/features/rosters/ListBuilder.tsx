@@ -45,7 +45,7 @@ import type { AssessmentTarget } from '../../../contracts/rosterAssessment'
 import { currentRulesFor } from '../../../core/currentRules'
 import { OutdatedSealedEventRosters } from './OutdatedSealedEventRosters'
 import { DueSealedEventRosters } from './DueSealedEventRosters'
-import { type RosterDraft, rosterSetupOf } from './rosterDraft'
+import { draftKey, type RosterDraft, rosterSetupOf, savedDraft } from './rosterDraft'
 import { RosterBuilderFooter } from './RosterBuilderFooter'
 import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
 import { CompareStrip, VariantsPanel } from './VariantsPanel'
@@ -68,6 +68,8 @@ import { useRosterPrice } from './useRosterPrice'
 import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
 import { RosterActionsMenu } from './RosterActionsMenu'
+import { PlanDeploymentDialog } from './PlanDeploymentDialog'
+import { useDeploymentPlans } from './useDeploymentPlans'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
@@ -220,6 +222,7 @@ export function ListBuilder({
   const [reference, setReference] = useState<{ entryId: string; route: Datasheet['referenceRoute'] | undefined } | null>(null)
   const [lending, setLending] = useState(false)
   const [grading, setGrading] = useState(false)
+  const [planning, setPlanning] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
   const automaticPrint = useRef(false)
@@ -269,6 +272,13 @@ export function ListBuilder({
   const pickerEnabled = workspaceMeasured && pickerOpen
 
   const savedId = initial.id
+  // Plans are saved to the signed-in player's account against a saved roster; a draft or a guest plans in memory only.
+  const { plans: deploymentPlans, ownSave: keepPlansThroughSave } = useDeploymentPlans(
+    savedId && me && !guest ? savedId : undefined,
+    planning,
+    picks,
+    takenIn,
+  )
   // An unsaved list has no id, so its in-battle picks belong to this open builder alone.
   const draftId = useId()
 
@@ -302,6 +312,9 @@ export function ListBuilder({
     discoverySource,
     remindersPending: abilityAlerts.pending,
     reload: () => {
+      // The roster's own setup save, written to this device, can arrive here before the save returns: its units are still
+      // the ones the planner placed. Any other row, such as another tab's save in the meantime, starts the plans over.
+      if (pendingSetupKey === draftKey(savedDraft(initial, prep))) keepPlansThroughSave()
       resetPicks(initial.picks)
       adoptSetup(rosterSetupOf(initial))
       setSavedPrep(prep)
@@ -503,7 +516,7 @@ export function ListBuilder({
     [attachCandidates, pickerFilters, held, limitUnlocks, unitLimits, room],
   )
   const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, embarks)
-  const { openSetup, convertSetup, setupDialog } = useRosterSetupEditor({
+  const { openSetup, convertSetup, setupDialog, pendingSetupKey } = useRosterSetupEditor({
     workspacePath,
     editable,
     guest,
@@ -518,6 +531,7 @@ export function ListBuilder({
     saving,
     markSaved,
     adopt: (saved, nextPicks, nextPrep) => {
+      keepPlansThroughSave()
       resetPicks(nextPicks)
       adoptSetup(saved)
       setSavedPrep(nextPrep)
@@ -851,6 +865,7 @@ export function ListBuilder({
               onGrade={() => setGrading(true)}
               onDelete={() => setDeleting(true)}
               onTestTargets={() => openCombat(0, true)}
+              onPlanDeployment={() => setPlanning(true)}
               onReadOnlyMode={setReadOnlyMode}
             />
           }
@@ -1188,6 +1203,19 @@ export function ListBuilder({
         ) : null}
         {combatRoster ? (
           <RosterCombatDialog roster={combatRoster} startWithRosters={compareTargets} onClose={() => setCombatRoster(null)} />
+        ) : null}
+        {planning ? (
+          <PlanDeploymentDialog
+            // A placeholder price stands for picks by datasheet alone, so a squad can wear a deleted squad's bases until the
+            // list is repriced: the planner waits for the real price rather than prune a placement against them.
+            roster={{ catalogueId, detachmentIds, picks: positioned, units: priced && !pricePending ? units : undefined }}
+            priceFailed={priceFailed}
+            disposition={priced?.disposition ?? disposition}
+            dispositions={priced?.dispositions}
+            plans={deploymentPlans}
+            synced={!save.isPending && applied()}
+            onClose={() => setPlanning(false)}
+          />
         ) : null}
         {reminders.dialog}
       </RosterShell>

@@ -57,6 +57,27 @@
       "when": 1797135498564,
       "tag": "0007_saved_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797290121297,
+      "tag": "0008_kofi_supporters",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797291298274,
+      "tag": "0009_discord_supporter_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797297223749,
+      "tag": "0010_deployment_plans",
+      "breakpoints": true
     }
   ]
 }

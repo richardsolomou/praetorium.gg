@@ -3,6 +3,17 @@ import { detachmentIds } from './savedRoster'
 
 export const LOCKED_ROSTER_MESSAGE = 'This roster is locked. Unlock it to change it, or keep your changes as a new roster.'
 
+/**
+ * The refusal of a change written against an older read of a saved roster, a patch's or a save's, with what applying
+ * it would risk. It never names the saved roster's new updatedAt, so an agent reads the roster again rather than
+ * retrying with it.
+ */
+export const staleRosterMessage = (change: string, risk: string) =>
+  `The saved roster has changed since the read this ${change} was written against (its baseUpdatedAt), as when the player edits it in the app, so ${risk}. Nothing was applied: read the roster again with get_my_roster or check_roster, then write the ${change} against that read and its updatedAt.`
+
+/** An assistant's save refused because the roster was saved after the read it was written against. */
+export const STALE_SAVE_MESSAGE = staleRosterMessage('save', 'saving it would overwrite those changes')
+
 /** Everything a save can change on a roster apart from who can read it. */
 export type RosterContent = {
   name: string

@@ -9,6 +9,8 @@ export type FetchRetryOptions = {
   minTimeoutMs?: number
   /** Runs before every attempt, retries included; what it throws ends the request with that error. */
   beforeAttempt?: () => void
+  /** Hands a 429 back instead of retrying it, for a caller that waits as long as the answer asks. */
+  returnRateLimits?: boolean
 }
 
 class RetryableResponseError extends Error {
@@ -21,7 +23,7 @@ class RetryableResponseError extends Error {
 export function fetchWithRetry(
   input: string | URL,
   init: RequestInit = {},
-  { timeoutMs = 15_000, minTimeoutMs = 250, beforeAttempt }: FetchRetryOptions = {},
+  { timeoutMs = 15_000, minTimeoutMs = 250, beforeAttempt, returnRateLimits = false }: FetchRetryOptions = {},
 ): Promise<Response> {
   const upstream = new URL(input).host
   return withServerSpan(`upstream.${upstream}`, () =>
@@ -35,6 +37,7 @@ export function fetchWithRetry(
           throw error
         })
         countServerMetric('external_request.requests', { upstream, ...requestOutcome(response.status) })
+        if (returnRateLimits && response.status === 429) return response
         if (RETRYABLE_STATUS.has(response.status) || response.status >= 500) {
           await response.body?.cancel()
           throw new RetryableResponseError(response.status)
