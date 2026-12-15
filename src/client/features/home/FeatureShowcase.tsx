@@ -10,6 +10,32 @@ import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { useMediaQuery } from '../../useMediaQuery'
 import { DEMOS } from './FeatureDemos'
 import { FEATURES, type FeatureId } from './featureList'
+import { PrototypeSwitcher, usePrototypeVariant } from '../../components/PrototypeSwitcher'
+import { NAME as NAME_A, VariantA } from './showcasePrototype/VariantA'
+import { NAME as NAME_B, VariantB } from './showcasePrototype/VariantB'
+import { NAME as NAME_C, VariantC } from './showcasePrototype/VariantC'
+
+// PROTOTYPE (throwaway): three redesigns on `/?variant=A|B|C`; `current` is the PR's showcase for comparison.
+const VARIANTS = [
+  { key: 'A', name: NAME_A },
+  { key: 'B', name: NAME_B },
+  { key: 'C', name: NAME_C },
+  { key: 'current', name: 'PR #3507 as is' },
+] as const
+const KEYS = VARIANTS.map((variant) => variant.key)
+
+export function FeatureShowcase() {
+  const [variant, setVariant] = usePrototypeVariant(KEYS)
+  return (
+    <>
+      {variant === 'A' && <VariantA />}
+      {variant === 'B' && <VariantB />}
+      {variant === 'C' && <VariantC />}
+      {variant === 'current' && <CurrentShowcase />}
+      <PrototypeSwitcher variants={VARIANTS} current={variant} onChange={setVariant} />
+    </>
+  )
+}
 
 /*
  * On a phone the names are a row of chips that scrolls sideways above the panel, out to the screen's edges; from a wide
@@ -24,7 +50,7 @@ const TAB =
  * Every feature, one at a time: the names to jump to any, Previous and Next to step, and one panel showing the chosen
  * feature working on made-up data beside its line and a link to try it. Nothing moves on its own.
  */
-export function FeatureShowcase() {
+export function CurrentShowcase() {
   const [current, setCurrent] = useState<FeatureId>(FEATURES[0].id)
   // Arrow keys follow the way the names run: across on a phone, down beside the panel.
   const wide = useMediaQuery('(min-width: 64rem)')
