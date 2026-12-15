@@ -53,6 +53,31 @@ const MATCHES: ((named: string, kind: string) => boolean)[] = [
 const sum = (counts: readonly (number | null)[]) =>
   counts.reduce<number | null>((total, count) => (total === null || count === null ? null : total + count), 0)
 
+type BaseLine = { names: readonly string[] | null; size: VsDataBaseSize }
+
+/** VS Data's base lines, with a size per model group read as a line naming those models. */
+function baseLines(bases: NonNullable<VsDataUnit['bases']>): BaseLine[] {
+  const lines: BaseLine[] = []
+  const flatten = (size: VsDataBaseSize, named: readonly string[] | null) => {
+    if (typeof size === 'object' && 'byModel' in size) size.byModel.forEach((part) => flatten(part.size, part.models))
+    else lines.push({ names: named, size })
+  }
+  bases.forEach((base) => flatten(base.size!, base.models ?? null))
+  return lines
+}
+
+/** The one size every line takes, where no wargear changes it, so the whole pick stands on it whichever models it fields. */
+function sharedSize(lines: readonly BaseLine[]): VsDataSingleBase | null {
+  const [first] = lines
+  if (!first || (typeof first.size === 'object' && 'withWargear' in first.size)) return null
+  const size = JSON.stringify(first.size)
+  return lines.every((line) => JSON.stringify(line.size) === size) ? (first.size as VsDataSingleBase) : null
+}
+
+/** Whether which models a pick fields decides the bases it needs, so they can't be counted without its models. */
+export const basesTellModelsApart = (bases: VsDataUnit['bases']) =>
+  Boolean(bases?.length) && bases!.every((base) => base.size !== null) && sharedSize(baseLines(bases!)) === null
+
 /**
  * The loadout's model cards as kinds. A model holds wargear it took through a choice, since a choice counts the models
  * taking it; and wargear every model of the card carries one of. Where some carry more than one, or one model could
@@ -131,23 +156,18 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
   // their counts say nothing of this pick's, not even in a line's names.
   const total = sum(pick.map((kind) => kind.count)) === models ? models : null
 
-  const lines: { names: readonly string[] | null; size: VsDataBaseSize; kinds: BaseKind[] }[] = []
-  const flatten = (size: VsDataBaseSize, named: readonly string[] | null) => {
-    if (typeof size === 'object' && 'byModel' in size) size.byModel.forEach((part) => flatten(part.size, part.models))
-    else lines.push({ names: named, size, kinds: [] })
-  }
-  bases.forEach((base) => flatten(base.size!, base.models ?? null))
+  const lines = baseLines(bases).map((line) => ({ ...line, kinds: [] as BaseKind[] }))
 
   const sizeOf = (line: (typeof lines)[number]) => JSON.stringify(line.size)
   // Where every line takes one size, the whole pick stands on it, whichever models the lines name: a Bike Squad's
   // Sergeant, whom no line names, rides the bikers' base too, and an Attack Bike it doesn't field needs none. The row
   // names the pick's own models where it has them, and nobody where no line names anyone. Until then it names the lines'
   // models only where every line names some: Hell's Last's unnamed line holds the heroes beside Minka Lesk.
-  const [first] = lines
-  if (first && !(typeof first.size === 'object' && 'withWargear' in first.size) && lines.every((line) => sizeOf(line) === sizeOf(first))) {
+  const shared = sharedSize(lines)
+  if (shared) {
     const named = lines.every((line) => line.names?.length) ? [...new Set(lines.flatMap((line) => line.names!))].join(', ') : null
     const who = lines.some((line) => line.names?.length) ? (total !== null && fielded.length && counted(fielded)) || named : null
-    return [{ count: total, sizes: plains(first.size as VsDataSingleBase), who }]
+    return [{ count: total, sizes: plains(shared), who }]
   }
 
   // Each kind takes the line its most specific match names. It stays unplaced where lines of different sizes name it
