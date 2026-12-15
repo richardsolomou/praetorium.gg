@@ -126,7 +126,7 @@ export const FEATURES = [
     icon: RotateCcw,
     title: 'Replay and record',
     text: 'Every turn is kept, so a disagreement can be settled afterwards. Games against friends count in your record.',
-    tryIt: { label: 'See the leaderboard', link: linkOptions({ to: '/leaderboard' }) },
+    tryIt: { label: 'See the leaderboard', link: linkOptions({ to: '/leaderboard', search: { faction: undefined } }) },
   },
   {
     id: 'play-your-way',
@@ -149,8 +149,8 @@ export const FEATURES = [
     group: 'games',
     icon: Crosshair,
     title: 'King of the Colosseum',
-    text: 'The 600-point format, with its own limits in the builder and its own battlefield at the table.',
-    tryIt: { label: 'Start a 600-point list', link: linkOptions({ to: '/rosters', search: { new: true } }) },
+    text: 'The 600-point format, with its own limits in the builder and its own battlefield at the table. Pick it as the battle size when you start a list.',
+    tryIt: { label: 'Start a list', link: linkOptions({ to: '/rosters', search: { new: true } }) },
   },
 ] as const satisfies readonly Feature[]
 

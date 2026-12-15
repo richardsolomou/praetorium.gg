@@ -9,6 +9,7 @@ import type { HomeRecordData } from './HomeRecord'
 import { type HomeData, HomeView } from './HomeView'
 
 vi.mock('@tanstack/react-router', () => ({
+  linkOptions: <T>(options: T) => options,
   Link: ({ children, 'aria-label': label }: PropsWithChildren<{ 'aria-label'?: string }>) =>
     createElement('a', { 'aria-label': label }, children),
 }))
