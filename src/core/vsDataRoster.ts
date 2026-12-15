@@ -298,12 +298,14 @@ export function countedEnhancements(definitions: VsDataDefinitions, units: reado
 }
 
 /**
- * Who may bear an Enhancement beyond the keywords its eligibility names: a CHARACTER unless `nonCharacters`, and never an
- * EPIC HERO unless `epicHeroes`. `enhancementAdmits` holds each bearer to it, and the reference states it beside VS Data's
- * summary, whose Bearer line names only the keywords.
+ * Who may bear an Enhancement beyond the keywords its eligibility names: a CHARACTER unless `nonCharacters` and some
+ * keyword selector admits a unit without CHARACTER (Archraider's `nonCharacters` still names CHARACTER in each), and never
+ * an EPIC HERO unless `epicHeroes`. `enhancementAdmits` holds each bearer to it, and the reference states it beside VS
+ * Data's summary, whose Bearer line names only the keywords.
  */
-export const enhancementBearer = ({ nonCharacters, epicHeroes }: EnhancementData['eligibility']) => ({
-  character: !nonCharacters,
+export const enhancementBearer = ({ nonCharacters, epicHeroes, anyOf }: EnhancementData['eligibility']) => ({
+  character:
+    !nonCharacters || anyOf.every((entry) => upper([...(entry.keywords ?? []), ...(entry.factionKeywords ?? [])]).includes('CHARACTER')),
   epicHero: Boolean(epicHeroes),
 })
 
