@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { deploymentSight } from '../../../../core/deploymentSight'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
-import { autoPlace, baseOfKey, boardShift, collisionShift, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanner'
+import { autoPlace, baseOfKey, boardShift, clashes, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanner'
 import { pointInPolygon } from './terrainGeometry'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
@@ -128,31 +128,21 @@ describe('boardShift', () => {
   })
 })
 
-describe('collisionShift', () => {
+describe('clashes', () => {
   const inch: PlannedBase = { key: 'r25.4', width: 1, depth: 1, standIn: false }
+  const at = (x: number, y: number, base = inch) => ({ at: { x, y }, base })
 
-  it('stops a dragged model where its base touches another', () => {
-    const shift = collisionShift([{ at: { x: 0, y: 0 }, base: inch }], { x: 5, y: 0 }, [{ at: { x: 3, y: 0 }, base: inch }], [])
-    expect(shift.x).toBeCloseTo(2, 3)
-    expect(shift.y).toBe(0)
+  it('marks bases that overlap, and lets bases stand in contact', () => {
+    expect(clashes([at(0, 0), at(0.9, 0), at(5, 0), at(6, 0)], [])).toEqual([true, true, false, false])
   })
 
-  it('stops a whole unit at the first of its models to touch, in formation', () => {
-    const unit = [
-      { at: { x: 0, y: 0 }, base: inch },
-      { at: { x: 0, y: 2 }, base: inch },
-    ]
-    const shift = collisionShift(unit, { x: 5, y: 0 }, [{ at: { x: 2, y: 2 }, base: inch }], [])
-    expect(shift.x).toBeCloseTo(1, 3)
-  })
-
-  it('lets two ovals stand side by side, touching', () => {
+  it('lets two ovals stand side by side in contact, and marks them a hair closer', () => {
     const oval: PlannedBase = { key: 'o60x35', width: 60 / 25.4, depth: 35 / 25.4, standIn: false }
-    const shift = collisionShift([{ at: { x: 0, y: 0 }, base: oval }], { x: 0, y: 3 }, [{ at: { x: 0, y: 3 }, base: oval }], [])
-    expect(shift.y).toBeCloseTo(3 - 35 / 25.4, 3)
+    expect(clashes([at(0, 0, oval), at(0, 35 / 25.4, oval)], [])).toEqual([false, false])
+    expect(clashes([at(0, 0, oval), at(0, 35 / 25.4 - 0.01, oval)], [])).toEqual([true, true])
   })
 
-  it('stops at a thin wall however far the drag jumps in one move', () => {
+  it('marks a base partway through a wall, and not one touching it or standing in the open beyond it', () => {
     const wall = {
       points: [
         { x: 5, y: -5 },
@@ -160,13 +150,7 @@ describe('collisionShift', () => {
       ],
       thickness: 0.1,
     }
-    const shift = collisionShift([{ at: { x: 0, y: 0 }, base: inch }], { x: 20, y: 0 }, [], [wall])
-    expect(shift.x).toBeCloseTo(4.45, 3)
-  })
-
-  it('lets a model left overlapping another move off it, and moves freely where nothing is near', () => {
-    const shift = collisionShift([{ at: { x: 0, y: 0 }, base: inch }], { x: -3, y: 0 }, [{ at: { x: 0.5, y: 0 }, base: inch }], [])
-    expect(shift).toEqual({ x: -3, y: 0 })
+    expect(clashes([at(5.3, 0), at(4.45, 2), at(7, -2), at(5, 6)], [wall])).toEqual([true, false, false, false])
   })
 })
 

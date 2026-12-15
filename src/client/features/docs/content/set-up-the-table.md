@@ -61,7 +61,7 @@ In the roster editor, choose **Plan deployment** from the roster's ⋮ menu to p
 
 Choose the side to deploy in; changing it clears the board. The plus beside a unit puts it in its own block at the free spot nearest the middle of your zone, wholly inside it and off the ruins where there's room. Where no spot fits, it goes in the middle of your zone for you to move. **Place all** places every unit. The list splits into units **To place** and units **On the board**. The bin beside a placed unit takes it off again, and **Clear** empties the board.
 
-Drag a model to move it. **Whole unit** moves its unit with it, and **One model** moves only that model. A dragged model stops when its base touches another model's base or a terrain wall. The selected unit says how many of its models aren't wholly in your zone.
+Drag a model to move it. **Whole unit** moves its unit with it, and **One model** moves only that model. A model can be dragged across other models and walls, but one left standing on another model's base or partway through a terrain wall is ringed, and the selected unit says how many of its models are. The selected unit says how many of its models aren't wholly in your zone.
 
 On a phone, the side sits above the board. Under the board, swipe the strip of units and tap one to place it, or to select it once it's down; a dot marks the placed ones. The selected unit shows in a bar under the board. **Measure** picks the distances to draw, and **Key** opens the board's key. Pinch the board to zoom and drag with one finger to look around.
 

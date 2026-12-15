@@ -2,4 +2,4 @@
 'praetorium.gg': minor
 ---
 
-[rosters] In the deployment planner, a dragged model now stops when it touches another model or a terrain wall.
+[rosters] In the deployment planner, a model left standing on another model or partway through a terrain wall is now ringed, so you can see it can't be set up there.

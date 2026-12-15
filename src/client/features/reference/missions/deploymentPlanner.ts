@@ -98,9 +98,6 @@ export const denseWalls = (geometry: TerrainGeometry): Point[][] =>
     area.parts.filter((part) => part.material === 'dense').flatMap((part) => part.walls.map((wall) => wall.points)),
   )
 
-/** How far a drag moves its models between overlap checks, in inches: well under any base and wall together. */
-const SWEEP_STEP = 0.05
-
 /**
  * A base as a capsule: the segment its centre may lie on, and how far round it reaches. A round base is a circle; an
  * oval runs along its long side, a close stand-in that keeps two ovals side by side able to touch.
@@ -111,49 +108,24 @@ function capsule({ at, base }: PlacedBase) {
   return { from: { x: at.x - half.x, y: at.y - half.y }, to: { x: at.x + half.x, y: at.y + half.y }, radius }
 }
 
+type Capsule = ReturnType<typeof capsule>
+
+/** Overlapping, not just touching: bases may stand in contact with each other and with a wall. */
+const overlap = (one: Capsule, two: Capsule) => segmentDistance(one.from, one.to, two.from, two.to) < one.radius + two.radius - 1e-6
+
 /**
- * `delta` cut short where the first moved model would run into another model's base or a wall, its edge touching it at
- * most. The models move together, so a unit stops in formation as it does at the board's edge. The path is checked in
- * small steps, so a quick drag can't jump a thin wall. A base already overlapping something, as an older plan may have
- * left it, can still move off it.
+ * Which models stand where no model may be set up: on another model's base, or partway through a wall. Footprints are
+ * open ground, so a base may stand anywhere inside one.
  */
-export function collisionShift(moving: readonly PlacedBase[], delta: Point, others: readonly PlacedBase[], walls: readonly Wall[]): Point {
-  const obstacles = [
-    ...others.map((other) => capsule(other)),
-    ...walls.flatMap((wall) => wall.points.slice(1).map((to, index) => ({ from: wall.points[index]!, to, radius: wall.thickness / 2 }))),
-  ]
-  const overlap = (one: ReturnType<typeof capsule>, two: ReturnType<typeof capsule>) =>
-    segmentDistance(one.from, one.to, two.from, two.to) < one.radius + two.radius - 1e-6
-  const shifted = (model: PlacedBase, by: number) =>
-    capsule({ ...model, at: { x: model.at.x + delta.x * by, y: model.at.y + delta.y * by } })
-  // Each model checks only what it doesn't already overlap, and only what lies near its path.
-  const length = Math.hypot(delta.x, delta.y)
-  const near = moving.map((model) => {
-    const start = shifted(model, 0)
-    const range = reach(model.base) + length
-    return obstacles.filter(
-      (obstacle) =>
-        !overlap(start, obstacle) && segmentDistance(start.from, start.to, obstacle.from, obstacle.to) < range + obstacle.radius,
-    )
-  })
-  const clearAt = (by: number) =>
-    moving.every((model, index) => {
-      const moved = shifted(model, by)
-      return near[index]!.every((obstacle) => !overlap(moved, obstacle))
-    })
-  const steps = Math.ceil(length / SWEEP_STEP)
-  for (let step = 1; step <= steps; step++) {
-    if (clearAt(step / steps)) continue
-    // Close in on the point of contact between the last clear step and this one.
-    let [clear, blocked] = [(step - 1) / steps, step / steps]
-    for (let round = 0; round < 12; round++) {
-      const middle = (clear + blocked) / 2
-      if (clearAt(middle)) clear = middle
-      else blocked = middle
-    }
-    return { x: delta.x * clear, y: delta.y * clear }
-  }
-  return delta
+export function clashes(models: readonly PlacedBase[], walls: readonly Wall[]): boolean[] {
+  const bases = models.map(capsule)
+  const segments = walls.flatMap((wall) =>
+    wall.points.slice(1).map((to, index) => ({ from: wall.points[index]!, to, radius: wall.thickness / 2 })),
+  )
+  return bases.map(
+    (base, index) =>
+      bases.some((other, otherIndex) => otherIndex !== index && overlap(base, other)) || segments.some((segment) => overlap(base, segment)),
+  )
 }
 
 /** `perRow` bases to a row, the rows stacked, centred on `centre`; rows run along x, or along y where `upright`. */

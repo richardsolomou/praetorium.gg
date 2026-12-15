@@ -17,7 +17,7 @@ import {
   autoPlace,
   baseOfKey,
   boardShift,
-  collisionShift,
+  clashes,
   denseWalls,
   layoutWalls,
   type PlannedBase,
@@ -169,35 +169,27 @@ export function DeploymentPlanner({
         ),
     )
   const move = (pick: number, models: Set<number>, delta: Point) =>
-    setPlaced((current) => {
-      const moves = (unit: Placed, index: number) => unit.pick === pick && models.has(index)
-      // Models take room as `placing` gives it them: by the base their stored key names.
-      const down = (keep: (unit: Placed, index: number) => boolean) =>
-        current
-          .filter((unit) => fits(unit) || reloading(unit))
-          .flatMap((unit) =>
-            unit.models.filter((_, index) => keep(unit, index)).map((model) => ({ at: model, base: baseOfKey(model.base) })),
-          )
-      const moving = down(moves)
-      const edged = boardShift(
-        moving.map((model) => model.at),
-        delta,
-        boardSize,
-      )
-      const shift = collisionShift(
-        moving,
-        edged,
-        down((unit, index) => !moves(unit, index)),
-        walls,
-      )
-      return current.map((unit) => {
+    setPlaced((current) =>
+      current.map((unit) => {
         if (unit.pick !== pick) return unit
+        const shift = boardShift(
+          unit.models.filter((_, index) => models.has(index)),
+          delta,
+          boardSize,
+        )
         return {
           ...unit,
           models: unit.models.map((model, index) => (models.has(index) ? { ...model, x: model.x + shift.x, y: model.y + shift.y } : model)),
         }
-      })
-    })
+      }),
+    )
+  // A model may cross anything on its way, as a model being set up may; only where it ends up is marked.
+  const placedModels = placed.flatMap((unit) => unit.models.map((model, index) => ({ key: `${unit.pick}-${index}`, model })))
+  const marks = clashes(
+    placedModels.map(({ model }) => ({ at: model, base: baseOfKey(model.base) })),
+    walls,
+  )
+  const clashing = new Set(placedModels.filter((_, index) => marks[index]).map(({ key }) => key))
 
   const selectedUnit = selected ? unitOf(selected.pick) : undefined
   const selectedModels = selected ? placed.find((unit) => unit.pick === selected.pick)?.models : undefined
@@ -205,11 +197,22 @@ export function DeploymentPlanner({
     selectedUnit?.bases && selectedModels
       ? selectedModels.filter((model, index) => !whollyWithin(model, selectedUnit.bases![index]!, zone.points)).length
       : 0
-  const outsideNote = outside ? (
-    <p className="text-xs text-discarded">
-      {outside} {outside === 1 ? 'model is' : 'models are'} not wholly in {zone.name}
-    </p>
-  ) : null
+  const overlaps = selected ? (selectedModels ?? []).filter((_, index) => clashing.has(`${selected.pick}-${index}`)).length : 0
+  const outsideNote =
+    outside || overlaps ? (
+      <>
+        {outside ? (
+          <p className="text-xs text-discarded">
+            {outside} {outside === 1 ? 'model is' : 'models are'} not wholly in {zone.name}
+          </p>
+        ) : null}
+        {overlaps ? (
+          <p className="text-xs text-discarded">
+            {overlaps} {overlaps === 1 ? 'model stands' : 'models stand'} on another model or a wall
+          </p>
+        ) : null}
+      </>
+    ) : null
   const selectedBase = selected ? selectedUnit?.bases?.[selected.model] : undefined
   const selectedAt = selected ? selectedModels?.[selected.model] : undefined
   const viewer: SightInput['viewer'] | null =
@@ -288,6 +291,7 @@ export function DeploymentPlanner({
       {shown ? <SightShade sight={shown} board={boardSize} /> : null}
       <PlannerLayer
         placed={placed}
+        clashing={clashing}
         unitOf={unitOf}
         side={side}
         selected={selected}
@@ -579,6 +583,7 @@ function modelText(unit: PlannerUnit, model: number) {
 /** The placed bases, drawn to scale in board inches; a press picks a model up and a drag moves it or its whole unit. */
 function PlannerLayer({
   placed,
+  clashing,
   unitOf,
   side,
   selected,
@@ -587,6 +592,8 @@ function PlannerLayer({
   onDrop,
 }: {
   placed: Placed[]
+  /** The models, `pick-index`, standing on another model's base or a wall. */
+  clashing: ReadonlySet<string>
   unitOf: (pick: number) => PlannerUnit | undefined
   side: string
   selected: Selection | null
@@ -615,7 +622,8 @@ function PlannerLayer({
           const base = unitOf(unit.pick)?.bases?.[index]
           if (!base) return null
           const inUnit = selected?.pick === unit.pick
-          const strokeWidth = inUnit && selected.model === index ? 0.28 : inUnit ? 0.16 : 0.08
+          const clash = clashing.has(`${unit.pick}-${index}`)
+          const strokeWidth = inUnit && selected.model === index ? 0.28 : inUnit || clash ? 0.16 : 0.08
           return (
             <g
               // oxlint-disable-next-line react/no-array-index-key -- A unit's models never reorder: a model is its position in the unit.
@@ -644,7 +652,7 @@ function PlannerLayer({
               <ellipse
                 rx={base.width / 2}
                 ry={base.depth / 2}
-                className={cn(sideFill(side), inUnit && 'stroke-parchment')}
+                className={cn(sideFill(side), inUnit && 'stroke-parchment', clash && 'stroke-discarded')}
                 strokeWidth={strokeWidth}
               />
               {base.standIn ? <circle r=".18" className="fill-discarded" /> : null}
