@@ -177,7 +177,8 @@ it('fires a Hunter mode VS Data limits to some targets against those targets alo
   ]
   const huntingProfile = { ...printed('hunt', 'Devastating Wounds'), name: '➤ Blade - Hunter (Hunter: MONSTER/VEHICLE)' }
   const fired = vsDataFiring(modes, 'book', 'entry', carriers, [printed('trooper', 'Lethal Hits'), huntingProfile])
-  expect(fired?.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['MONSTER', 'VEHICLE']])
+  // Named as the datasheet names a Hunter profile, its targets as it prints them; combat reads them in any case.
+  expect(fired?.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['Monster', 'Vehicle']])
 })
 
 describe('a weapon whose VS Data profiles in a phase share a name, as a Deathwing chainfist’s', () => {
@@ -215,7 +216,7 @@ describe('a weapon whose VS Data profiles in a phase share a name, as a Deathwin
   it('fires VS Data’s profiles where VS Data limits one of them to its targets', () =>
     expect(firedFrom([fist('vs-standard'), fist('vs-hunter', { onlyAgainst: ['MONSTER', 'VEHICLE'] })])).toEqual([
       ['Chainfist', null],
-      ['Chainfist (Hunter: MONSTER/VEHICLE)', ['MONSTER', 'VEHICLE']],
+      ['Chainfist HUNTER:Monster/Vehicle', ['Monster', 'Vehicle']],
     ]))
 })
 
@@ -249,6 +250,11 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
     return target.error ?? target.target?.groups.map(({ models, wounds, invulnerable }) => ({ models, wounds, invulnerable }))
   }
   const carrier = (model: string, models: number): CombatCarrier => ({ name: `VS ${model}`, model, models, weapons: [] })
+
+  it('prints each line under the names a datasheet’s Unit profile gives its characteristics, its Leadership LD', () =>
+    expect(
+      vsDefenderLines(withLines([line('a', ['a'], '2')]), 'book', 'entry', [carrier('a', 1)])?.profiles[0]?.values.map(({ name }) => name),
+    ).toEqual(['M', 'T', 'Sv', 'W', 'LD', 'OC']))
 
   it('places a model VS Data names apart from the catalogue, as Celestine is Saint Celestine', () =>
     expect(

@@ -36,13 +36,14 @@ import { unquotedLabel } from '../core/combatReading'
 import { combatUnitKeywords, type CombatMember } from '../core/combatUnit'
 import type { RosterPick } from '../core/roster'
 import { MODEL_LINES_MAX, rosterPickSchema, vsPickSchema } from '../core/commands'
-import { DETACHMENTS_MAX } from '../core/battleFormat'
+import { DETACHMENTS_MAX, detachmentPointBudget, detachmentPointsError, largestDetachmentPointBudget } from '../core/battleFormat'
 import { vsUnitProblems } from '../core/vsDataUnit'
-import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
+import { battleSizesOf, vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
+import { vsMfmDetachment } from '../shared/vsDataPoints'
 import type { UnavailableSelection } from '../core/rosterSelections'
 import { combatAtHealth, lineSurvivors } from '../core/combatSurvivors'
 import { combatTarget, keywordEffectsNotModelled } from '../core/combatProfiles'
-import { combatRuleChoiceSchema, encodeSimulatorState } from '../contracts/simulatorState'
+import { combatRuleChoicesSchema, encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
 import { fuzzyNameScore } from '../core/datasheetSearch'
 import { TOOL_ERROR_TYPE_META, type ToolErrorType } from '../contracts/agentTools'
@@ -85,9 +86,6 @@ const MAX_NEARBY = 3
 type Role = 'attacker' | 'defender'
 
 const name = z.string().trim().min(1).max(400)
-const ruleChoicesSchema = z
-  .record(z.string().max(400), combatRuleChoiceSchema)
-  .refine((choices) => Object.keys(choices).length <= 60, 'Choose at most 60 rules.')
 const factionField = z.string().trim().min(1).max(160).describe('Faction id, URL slug, or display name from list_reference or list_units.')
 const detachmentName = z.string().trim().min(1).max(160)
 const lostByLoadout = z
@@ -182,9 +180,9 @@ const sideSchema = z.object({
     .max(DETACHMENTS_MAX)
     .optional()
     .describe(
-      "Several Detachments a list buys together, each as detachment takes it, to field all their rules and offer all their stratagems. Give detachment or detachments, not both; a combination the faction's lists can't take is refused.",
+      "Several Detachments a list buys together, each as detachment takes it, to field all their rules and offer all their stratagems. Give detachment or detachments, not both; a combination the faction's lists can't take is refused, as is one costing more Detachment points than the largest battle size allows.",
     ),
-  rules: ruleChoicesSchema
+  rules: combatRuleChoicesSchema
     .optional()
     .describe('Rule choices by rule id from a previous result: 0 turns a rule off and n selects its nth option.'),
   excludedWeapons: z
@@ -527,7 +525,21 @@ function sideDetachmentIds(loaded: LoadedCatalogue, catalogueId: string, side: S
     }),
   )
   if (clashes.length) throw new CombatRefusal(clashes)
+  // A named side has no battle size, so it may spend what the most generous one allows.
+  refuseDetachmentPoints(loaded, ids, largestDetachmentPointBudget(battleSizesOf(loaded)))
   return ids
+}
+
+/** Refuses Detachments that together cost more Detachment points than `allowance`, in check_roster's words. */
+function refuseDetachmentPoints(
+  loaded: LoadedCatalogue,
+  detachmentIds: readonly string[],
+  allowance: number | null,
+  waived?: readonly string[],
+) {
+  const priced = detachmentIds.map((id) => ({ points: vsMfmDetachment(loaded.vsPoints, id)?.dp ?? null }))
+  const error = detachmentPointsError(priced, allowance, waived)
+  if (error) throw new CombatRefusal([error])
 }
 
 /** Resolves a unit a side names, refusing a faction the simulator does not offer. */
@@ -628,6 +640,7 @@ async function rosterFielding(
   ])
   if (!loaded) throw new CombatRefusal([REFERENCE_UNAVAILABLE], 'unavailable')
   const detachmentIds = [...boughtDetachmentIds(loaded, catalogueId, roster.detachmentIds)]
+  refuseDetachmentPoints(loaded, detachmentIds, detachmentPointBudget(roster.limit, battleSizesOf(loaded)), roster.waivedRules)
   const price = sidePrice(loaded, rules, catalogueId, detachmentIds, roster.picks)
   const nameOf = (index: number) => {
     const pick = roster.picks[index]!
