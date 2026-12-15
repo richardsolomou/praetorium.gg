@@ -154,13 +154,14 @@ export function transportLines(
   ]
 }
 
+const optionTakers = (option: VsDataUnit['options'][number]) =>
+  option.carrier ? (option.perModels ? `For every ${option.perModels} models, 1 ${option.carrier}` : `Each ${option.carrier}`) : 'The unit'
+
 /** One option a unit's models take, in Praetorium's words: what it allows, then a short list of the limits on its choices. */
-export function unitOption(option: VsDataUnit['options'][number]): RuleSummaryBlock[] {
-  const who = option.carrier
-    ? option.perModels
-      ? `For every ${option.perModels} models, 1 ${option.carrier}`
-      : `Each ${option.carrier}`
-    : 'The unit'
+export const unitOption = (option: VsDataUnit['options'][number]): RuleSummaryBlock[] => optionTakenBy(option)
+
+/** `unitOption` said of `who`, where the option reaches fewer models than its carrier names, as one of them alone. */
+export function optionTakenBy(option: VsDataUnit['options'][number], who = optionTakers(option)): RuleSummaryBlock[] {
   // Semicolons keep a choice of several pieces, as "Holy fire and Plasma gun", from reading as separate choices.
   const comma = option.choices.some((choice) => choice.includes(' and ')) ? ';' : ','
   const how =
@@ -186,18 +187,6 @@ export function unitOption(option: VsDataUnit['options'][number]): RuleSummaryBl
     ...(limits.length ? [{ list: 'unordered' as const, items: limits }] : []),
   ]
 }
-
-/**
- * Each of a unit's options as one plain line, what it allows then its limits, which is how agents, the reference index
- * and the canonical catalogue print them.
- */
-export const optionLines = (options: readonly VsDataUnit['options'][number][]) =>
-  options.map((option) =>
-    unitOption(option)
-      .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
-      .map((runs) => runs.map((run) => run.text).join(''))
-      .join(' '),
-  )
 
 /** `unitLoadout` as plain lines, which is how agents, the reference index and the canonical catalogue print it. */
 export const loadoutLines = (unit: Parameters<typeof unitLoadout>[0]) =>

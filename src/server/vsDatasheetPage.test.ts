@@ -39,10 +39,12 @@ const vsRoster = vsRosterData(
         'host.squad.special': record('Special weapon', {
           unit: 'host.squad',
           carrier: 'host.squad.model',
+          per: 'carrier',
+          uniform: true,
           choose: { min: 0, max: 1 },
           choices: ['host.flamer'],
           replaces: { 'host.bolter': 1 },
-          caps: [{ choices: ['host.flamer'], max: 2, per: { models: 5 } }],
+          caps: [{ choices: ['host.flamer'], max: 2, per: { models: 5 }, bySize: [{ size: 10, max: 1 }] }],
         }),
       },
       attachment: {
@@ -124,10 +126,12 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
     expect(read('squad')).toEqual({ transport: null, capacity: [] })
   })
 
-  it('tells agents each wargear option and its limit from VS Data', () => {
+  it('tells agents each wargear option with every limit VS Data puts on it', () => {
     const sheets = compileCanonicalCatalogue(loaded, {}).datasheets
     const options = (id: string) => sheets.find((candidate) => candidate.id === id)?.wargearOptions
-    expect(options('squad')).toEqual(['Each Trooper can take Flamer in place of Bolter. At most 2 Flamer for every 5 models.'])
+    expect(options('squad')).toEqual([
+      'Each Trooper can take Flamer in place of Bolter. At most 2 Flamer for every 5 models (1 in a unit of 10 models). Every Trooper takes it, or none does.',
+    ])
     expect(options('rhino')).toEqual([])
   })
 })
