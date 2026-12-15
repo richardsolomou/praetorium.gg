@@ -76,9 +76,29 @@ function FeatureRow({ feature, flipped }: { feature: Feature; flipped: boolean }
         </div>
       </div>
       {/* The part sets the gutter, so a demo's edge-to-edge rows reach its sides on a phone as they reach the screen's. */}
-      <div className={cn('relative min-w-0 part p-3 [--gutter:--spacing(3)] sm:p-4 sm:[--gutter:--spacing(4)]', flipped && 'lg:order-1')}>
+      <div
+        ref={nestHeadings}
+        className={cn('relative min-w-0 part p-3 [--gutter:--spacing(3)] sm:p-4 sm:[--gutter:--spacing(4)]', flipped && 'lg:order-1')}
+      >
         <Demo />
       </div>
     </article>
   )
+}
+
+const FEATURE_LEVEL = 3
+const headingLevel = (heading: Element) => Number(heading.tagName.slice(1))
+
+/**
+ * The demos reuse app components whose headings are written for a page of their own, from h2 down. Under the feature's
+ * h3 they would break the outline, so screen readers get them one level below it, in their own order; the look stays.
+ * None of the components takes a heading level, and threading one through each for this page alone would touch eight.
+ */
+function nestHeadings(demo: HTMLElement | null) {
+  if (!demo) return
+  const headings = [...demo.querySelectorAll('h1, h2, h3, h4, h5, h6')]
+  const top = Math.min(...headings.map(headingLevel))
+  for (const heading of headings) {
+    heading.setAttribute('aria-level', String(Math.min(6, FEATURE_LEVEL + 1 + headingLevel(heading) - top)))
+  }
 }
