@@ -91,6 +91,13 @@ export type Datasheet = {
      * a grant VS Data leaves untyped, or one a battle froze before rows held it.
      */
     core?: CoreAbility
+    /**
+     * Set on a link to a weapon ability's definition (a rule carrying the keywords profiles print it as), as The Twin
+     * Lance's Sustained Hits and Ignores Cover: the catalogue links them so the sheet explains what its own rules give, as
+     * Exemplars of Mont'ka gives both, and the unit has neither itself. The sheet shows it as any other; combat reads no
+     * rule for it.
+     */
+    weaponRule?: true
   }[]
   /** For a VS pick, VS Data's own stat lines its models defend on in place of the Unit profiles, which the sheet still shows. */
   defence?: Datasheet['profiles']

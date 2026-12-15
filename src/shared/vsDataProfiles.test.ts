@@ -281,7 +281,7 @@ it('hands nothing from a line the readers can’t take, its save neither', () =>
 // Combat refuses an ability it can't parse wherever it's printed, so a VS Data line holding one never stands in.
 it('keeps the catalogue’s weapon where combat would refuse an ability of VS Data’s', () => {
   const index = indexOf({
-    'weapon-profile': { [`${unit}.rifle`]: record('Rifle', { unit, wargear: `${unit}.rifle`, ...RIFLE, keywords: ['HARPOONED'] }) },
+    'weapon-profile': { [`${unit}.rifle`]: record('Rifle', { unit, wargear: `${unit}.rifle`, ...RIFLE, keywords: ['UNHEARD OF'] }) },
   })
   expect(
     vsStatLinesOf(index, 'book', 'entry', 'Squad', [
@@ -292,7 +292,7 @@ it('keeps the catalogue’s weapon where combat would refuse an ability of VS Da
         strength: '4',
         'armour-penetration': '0',
         damage: '1',
-        keywords: 'Harpooned',
+        keywords: 'Unheard Of',
       }),
     ])[0],
   ).toBeNull()

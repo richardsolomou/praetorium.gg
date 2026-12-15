@@ -15,6 +15,9 @@ export function factionReferenceHref(faction: Pick<ReferenceFaction, 'displayNam
   return `/factions/${routeSlug(faction.displayName)}${suffix}`
 }
 
+/** Where an army rule is on its faction's reference page, which reference search results link to. */
+export const factionArmyRuleAnchor = (name: string) => `army-rule-${routeSlug(name)}`
+
 /**
  * The version-free address of a page once served under `/factions/<id>/rules/<version>`, so the version is dropped
  * whatever it names: the base, a retired version, or one that never existed. The router matches `rules` in any case, so
