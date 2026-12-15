@@ -15,15 +15,17 @@ import { formatAgo } from '../../dates'
 import { errorMessage } from '../../queryClient'
 import { layoutFit, planFit } from '../reference/missions/deploymentPlans'
 import type { PlannerUnit } from '../reference/missions/useRosterBases'
-import { type PlanIdentity, type useBoardBattlefield, type usePlannedUnits, useSavedPlans } from './useDeploymentPlans'
+import { type PlanIdentity, type usePlannedUnits, useSavedPlans } from './useDeploymentPlans'
 
 /**
  * The planner's saved plans for the roster on this planned layout: Save keeps the board under the plan's name, opening a
  * plan puts its models back where they stood, and New starts another. A plan whose roster's units changed since opens
  * with a note to start a new one; it is never fitted to the changed roster. One placed on a battlefield the layout no
- * longer serves opens on an empty board with the same note, since its models may stand outside the new zones. Which
- * plan the board saves as is held with the board, since this section remounts whenever the planner's layout switches
- * between phone and wide.
+ * longer serves opens on an empty board with the same note, since its models may stand outside the new zones; New then
+ * keeps what the player placed since, as none of it came from that plan. One placed on the layout the server serves now,
+ * opened on a device still drawing an older download, waits for the current one with its placements held, and can't be
+ * saved over until then; New keeps them held too, while they fit the roster's units. Which plan the board saves as is held with the board, since this
+ * section remounts whenever the planner's layout switches between phone and wide.
  */
 export function SavedPlans({
   rosterId,
@@ -34,7 +36,8 @@ export function SavedPlans({
   unresolved,
   units,
   rosterUnits,
-  battlefield,
+  drawn,
+  hidden,
   turnRef,
   identity,
   onIdentity,
@@ -56,8 +59,10 @@ export function SavedPlans({
   units: readonly PlannerUnit[] | undefined
   /** The fingerprint of the roster's units the planner read on opening, which every save sends back. */
   rosterUnits: ReturnType<typeof usePlannedUnits>
-  /** The battlefield the board opened on, which every save sends back, and whether it was replaced since. */
-  battlefield: ReturnType<typeof useBoardBattlefield>
+  /** The fingerprint of the battlefield the board draws, which every save sends; undefined until it's worked out. */
+  drawn: string | undefined
+  /** Whether the board holds placements made on another battlefield, which it doesn't show. */
+  hidden: boolean
   /**
    * Bumped whenever the board moves on to another plan, so an open that answers after it is dropped. Held by the board,
    * which outlives this section's remount, so a New pressed after the layout switches still drops an earlier open.
@@ -66,7 +71,8 @@ export function SavedPlans({
   identity: PlanIdentity
   onIdentity: (next: (current: PlanIdentity) => PlanIdentity) => void
   onOpen: (plan: DeploymentPlan) => void
-  onNew: () => void
+  /** Starts the board over (`none`), or keeps what it shows (`shown`), or that and the placements it holds off it (`all`). */
+  onNew: (keep: 'none' | 'shown' | 'all') => void
 }) {
   const plans = useSavedPlans(rosterId, layoutId)
   const { planId, name, opened } = identity
@@ -78,15 +84,23 @@ export function SavedPlans({
   // nothing to write over. Until the list is fresh, or when it fails to load, the plan counts as stored.
   const stored = !plans.list.isFetchedAfterMount || plans.list.isFetching || plans.list.isError || saved.some((each) => each.id === planId)
   const held = opened?.id === planId && stored ? opened : null
-  // Known from the plan alone, so it never waits on the roster's bases.
-  const layout = held ? layoutFit(held, battlefield.drawn) : 'same'
-  const stale = layout === 'changed' || (held !== null && units !== undefined && planFit(held, units) === 'stale')
+  // Known from the plan alone, so it never waits on the roster's bases. The list's verdict is the fresher one once it's
+  // read afresh: a board the editor kept can hold a plan opened before its layout changed.
+  const listed = plans.list.isFetchedAfterMount ? saved.find((each) => each.id === planId) : undefined
+  const layout = held ? layoutFit(listed ? { ...held, layoutChanged: listed.layoutChanged } : held, drawn) : 'same'
+  // A plan waiting for its layout holds its placements off the board until it lands, so nothing saves over it meanwhile.
+  const stale = layout === 'changed' || layout === 'waiting' || (held !== null && units !== undefined && planFit(held, units) === 'stale')
 
   const startNew = () => {
     turnRef.current++
     setOpening(null)
     onIdentity(() => ({ planId: crypto.randomUUID(), name: '', opened: null }))
-    onNew()
+    // None of a changed plan's models stand on the board, so everything on it was placed since. A waiting plan's stay held
+    // with it, to stand on the board if their layout loads, while they still fit the roster's units: the new plan has no
+    // guard against units that changed since. Its verdict can be stale, as when a layout revision lands while the planner
+    // is open, so New is never held back: the player can always start over.
+    const fits = held !== null && units !== undefined && planFit(held, units) === 'fits'
+    onNew(layout === 'waiting' && fits ? 'all' : layout === 'changed' || layout === 'waiting' ? 'shown' : 'none')
   }
   const open = async (summary: DeploymentPlanSummary) => {
     const at = ++turnRef.current
@@ -106,15 +120,15 @@ export function SavedPlans({
     }
   }
   const fingerprint = rosterUnits.data
-  const layoutFingerprint = battlefield.moved ? undefined : battlefield.fingerprint
   const save = () => {
-    if (!fingerprint || !layoutFingerprint) return
+    // The board shows only placements made on the battlefield it draws, so they save as placed on that one.
+    if (!fingerprint || !drawn) return
     const plan = {
       id: planId,
       rosterId,
       rosterUnits: fingerprint,
       layoutId,
-      layoutFingerprint,
+      layoutFingerprint: drawn,
       side,
       name: name.trim() || `Plan ${saved.length + 1}`,
       placements: { units: [...placed] },
@@ -134,6 +148,8 @@ export function SavedPlans({
       <h3 className="rubric text-base">Saved plans</h3>
       {layout === 'changed' ? (
         <p className="text-sm text-discarded">This layout changed since this plan was saved. Start a new plan to place your units.</p>
+      ) : layout === 'waiting' ? (
+        <p className="text-sm text-dim">This plan was saved on another copy of this layout. Its units come back if that copy loads.</p>
       ) : stale ? (
         <p className="text-sm text-discarded">
           This roster’s units have changed since this plan was saved. Start a new plan to place them.
@@ -141,10 +157,8 @@ export function SavedPlans({
       ) : layout === 'unknown' ? (
         <p className="text-sm text-dim">This layout couldn’t be checked against the one this plan was saved on.</p>
       ) : null}
-      {battlefield.moved ? (
-        <p className="text-sm text-dim">
-          This layout was updated while the planner was open. Close and reopen it to save on the new layout.
-        </p>
+      {hidden && layout !== 'changed' && layout !== 'waiting' ? (
+        <p className="text-sm text-dim">This layout was updated since you placed your units. Place them again on the new layout.</p>
       ) : null}
       <div className="flex gap-2">
         <Input
@@ -155,11 +169,7 @@ export function SavedPlans({
           onChange={(event) => setName(event.target.value)}
           className="min-w-0 flex-1"
         />
-        <Button
-          size="sm"
-          onClick={save}
-          disabled={!placed.length || unresolved || stale || !fingerprint || !layoutFingerprint || plans.save.isPending}
-        >
+        <Button size="sm" onClick={save} disabled={!placed.length || unresolved || stale || !fingerprint || !drawn || plans.save.isPending}>
           {plans.save.isPending ? 'Saving…' : 'Save'}
         </Button>
         <Button variant="ghost" size="sm" onClick={startNew}>

@@ -13,21 +13,20 @@ import { TERRAIN_LAYOUT_TILE, TerrainLayoutFace } from '../reference/missions/Mi
 import { TerrainBoard } from '../reference/missions/TerrainBoard'
 import { MeasureMenu, MeasureToggles, TerrainKey, useMeasurements } from '../reference/missions/TerrainLayoutDialogContent'
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
-import { layoutFit } from '../reference/missions/deploymentPlans'
+import { plannedPlacements } from '../reference/missions/deploymentPlans'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
 import { SavedPlans } from './SavedPlans'
 import { type PlannedLayout, plannedLayoutKey } from '../../../contracts/deploymentPlans'
 import {
   type DeploymentPlans,
-  type PlanIdentity,
-  useBoardBattlefield,
+  type KeptBoard,
   useBoardPlan,
+  useDrawnBattlefield,
   useNewestPlan,
   usePlannedUnits,
 } from './useDeploymentPlans'
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
-type BoardBattlefield = ReturnType<typeof useBoardBattlefield>
 const NO_TEMPLATES: TerrainTemplate[] = []
 type PlannedUnits = ReturnType<typeof usePlannedUnits>
 
@@ -252,15 +251,17 @@ export function PlanDeploymentDialog({
 
 /**
  * One layout's board with the roster's units to place, kept with the saved plan it saves as once the player works on
- * it. A board the player hasn't worked on this session opens with the roster's newest saved plan there, on an empty
- * board where that plan was placed on another battlefield.
+ * it. A board the player hasn't worked on this session opens with the roster's newest saved plan there. Either shows its
+ * placements only while the board draws the battlefield they were placed on.
  */
 function PlanBoard(props: PlanBoardProps) {
   const { planned, plans } = props
   const kept = plans.plan(planned)
   const newest = useNewestPlan(plans.rosterId, plannedLayoutKey(planned), !kept)
-  const battlefield = useBoardBattlefield(props.layout, props.deployment, props.templates)
-  if (!newest.ready || (newest.plan && !battlefield.drawn))
+  const { drawn, known } = useDrawnBattlefield(props.layout, props.deployment, props.templates)
+  // A board with placements opens once it's known which battlefield it draws, so they never show on another for a moment.
+  // Only the first wait shows here: one for refreshed geometry leaves the open board up, holding what it placed.
+  if (!newest.ready || ((kept || newest.plan) && !known))
     return (
       <PageState
         className="min-h-64"
@@ -271,12 +272,13 @@ function PlanBoard(props: PlanBoardProps) {
         icon={MapPinned}
       />
     )
-  const placed = newest.plan && layoutFit(newest.plan, battlefield.drawn) !== 'changed' ? newest.plan.placements.units : []
+  const placed = newest.plan ? plannedPlacements(newest.plan, drawn) : undefined
   const initial = kept ?? {
-    plan: newest.plan ? { side: newest.plan.side, units: placed } : undefined,
+    plan: newest.plan && placed ? { side: newest.plan.side, units: placed.units } : undefined,
+    battlefield: placed?.battlefield ?? null,
     identity: { planId: newest.plan?.id ?? crypto.randomUUID(), name: newest.plan?.name ?? '', opened: newest.plan },
   }
-  return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} battlefield={battlefield} />
+  return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} drawn={drawn} />
 }
 
 type PlanBoardProps = {
@@ -301,25 +303,23 @@ function PlannedBoard({
   rosterUnits,
   initial,
   worked,
-  battlefield,
+  drawn,
 }: PlanBoardProps & {
-  initial: { plan: DeploymentPlan | undefined; identity: PlanIdentity }
+  initial: Omit<KeptBoard, 'plan'> & { plan: DeploymentPlan | undefined }
   worked: boolean
-  battlefield: BoardBattlefield
+  /** The battlefield the board draws, undefined until it's worked out. */
+  drawn: string | undefined
 }) {
   // The bases fill the board, so measurements start off.
   const measures = useMeasurements([])
   const units = useRosterBases(roster)
   const zones = deployment?.zones ?? []
-  const {
-    board: { plan, identity },
-    setPlan,
-    setIdentity,
-  } = useBoardPlan(
+  const { plan, identity, hidden, setPlan, openPlan, setIdentity } = useBoardPlan(
     plans,
     planned,
-    () => ({ plan: initial.plan ?? { side: zones[0]?.player ?? '', units: [] }, identity: initial.identity }),
+    () => ({ ...initial, plan: initial.plan ?? { side: zones[0]?.player ?? '', units: [] } }),
     worked,
+    drawn,
   )
   const turnRef = useRef(0)
   const board = (overlay?: ReactNode) => (
@@ -373,17 +373,20 @@ function PlannedBoard({
                 }
                 units={units}
                 rosterUnits={rosterUnits}
-                battlefield={battlefield}
+                drawn={drawn}
+                hidden={hidden}
                 turnRef={turnRef}
                 identity={identity}
                 onIdentity={setIdentity}
-                onOpen={(opened) =>
-                  setPlan({
-                    side: opened.side,
-                    units: layoutFit(opened, battlefield.drawn) === 'changed' ? [] : opened.placements.units,
-                  })
-                }
-                onNew={() => setPlan((current) => ({ side: current.side, units: [] }))}
+                onOpen={(opened) => {
+                  const held = plannedPlacements(opened, drawn)
+                  openPlan({ side: opened.side, units: held.units }, held.battlefield)
+                }}
+                onNew={(keep) => {
+                  // Placing the board as it shows drops the placements it holds off it.
+                  if (keep === 'shown') setPlan((current) => current)
+                  else if (keep === 'none') setPlan((current) => ({ side: current.side, units: [] }))
+                }}
               />
             )
           : undefined
