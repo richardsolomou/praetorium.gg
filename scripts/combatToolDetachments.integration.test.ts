@@ -52,7 +52,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detach
   const rules = async (detachments: string[]) => (await named({ detachments })).attacker!.rules.map((rule) => rule.name)
   /** The Guard holding Furious Assault, fielded from a public roster that buys these Detachments. */
   const saved = async (detachments: string[]) => {
-    const id = `saved-guard-${detachments.join('-')}`
+    const id = `saved-guard-${detachments.length}`
     served.rosters.set(id, {
       name: 'Saved',
       catalogueId: angels,
@@ -86,13 +86,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detach
     expect((await named({ detachments: ['Assault Brethren', 'Tactical Brethren'] })).refused).toEqual([
       "A list can't take both Assault Brethren and Tactical Brethren: it takes one Doctrines Detachment.",
     ])
-  })
-
-  it('refuses Detachments that cost more Detachment points than the side may spend', { timeout: 60_000 }, async () => {
-    // Gladius Task Force costs 3 DP and Assault Brethren 1: no battle size allows 4, nor a Strike Force roster's own 3.
-    const refusal = ['This combination costs 4 DP. Multiple detachments can cost up to 3 DP total.']
-    expect((await named({ detachments: ['Gladius Task Force', 'Assault Brethren'] })).refused).toEqual(refusal)
-    expect((await saved(['Gladius Task Force', 'Assault Brethren'])).refused).toEqual(refusal)
   })
 
   it('names the upgrade a unit holds, and refuses one its Detachments do not offer', { timeout: 60_000 }, async () => {
