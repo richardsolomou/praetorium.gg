@@ -16,7 +16,7 @@ import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { remember, uniqueBy } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
-import { calculateRosterPrice, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
+import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
 import { datasheetName, vsDatasheetName, vsUnitName } from '../shared/vsDataNames'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
@@ -58,19 +58,34 @@ function strayIds(loaded: LoadedCatalogue, catalogueId: string, pick: RosterPick
 }
 
 /**
- * What stops the list being fielded, as check_roster and get_my_roster word it. A saved choice the data no longer offers
- * tells the player to reselect it; in a pick the caller wrote (`written`, by position) the answer names each ID the unit
- * doesn't offer instead, with those it does, as the caller wrote the ID and can correct it.
+ * What stops the list being fielded, as check_roster and get_my_roster word it. A saved choice or datasheet the data no
+ * longer offers tells the player to reselect it; in a pick the caller wrote (`written`, by position) the answer names
+ * each ID the unit doesn't offer instead, with those it does, as the caller wrote the ID and can correct it.
  */
 function listProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCatalogue, written: readonly number[]) {
-  const missing = roster.picks.length - priced.units.length
+  const strays = new Map(
+    written.flatMap((at) => {
+      const named = strayIds(loaded, roster.catalogueId, roster.picks[at]!)
+      return named.length ? [[at, named] as const] : []
+    }),
+  )
+  const built = new Set(priced.units.map((unit) => unit.key))
+  // A pick VS Data alone builds, as in a book BSData has no catalogue for, is left unbuilt by a stray ID, which it names.
+  const missing = roster.picks.filter((_, at) => !built.has(at) && !strays.has(at)).length
   const errors = priced.errors.flatMap((error) => {
-    if (error.message !== SAVED_CHOICE_UNAVAILABLE) return [error]
-    const copies = roster.picks.flatMap((pick, at) => (pick.entryId === error.entryId ? [at] : []))
-    const named = copies.filter((at) => written.includes(at)).flatMap((at) => strayIds(loaded, roster.catalogueId, roster.picks[at]!))
-    // A copy the caller didn't write may be the one whose saved choice went, so the error stays for it.
-    const saved = copies.some((at) => !written.includes(at))
-    return [...uniqueBy(named, (message) => message).map((message) => ({ ...error, message })), ...(saved || !named.length ? [error] : [])]
+    if (error.message !== SAVED_CHOICE_UNAVAILABLE && error.message !== SAVED_DATASHEET_UNAVAILABLE) return [error]
+    // Pricing names the picks an error stands for; VS Data's checker says it once for every copy of the datasheet.
+    const stated =
+      ('picks' in error && Array.isArray(error.picks) && error.picks) ||
+      ('unavailable' in error && Array.isArray(error.unavailable) && error.unavailable.map((problem) => problem.pickIndex))
+    const affected = stated || roster.picks.flatMap((pick, at) => (pick.entryId === error.entryId ? [at] : []))
+    const named = uniqueBy(
+      affected.flatMap((at) => strays.get(at) ?? []),
+      (message) => message,
+    )
+    // A pick the caller didn't write may be the one whose saved choice went, so the error stays for it.
+    const unexplained = affected.some((at) => !strays.has(at) && (stated || !written.includes(at)))
+    return [...named.map((message) => ({ ...error, message })), ...(unexplained || !named.length ? [error] : [])]
   })
   return [
     ...rosterProblems({ ...priced, errors }, roster).map((problem) => problem.message),

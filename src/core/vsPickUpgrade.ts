@@ -54,21 +54,24 @@ export type VsPickStray = {
 export function vsPickStrays(definitions: VsDataDefinitions, unit: string, vs: VsPick): VsPickStray[] {
   const models = definitions.modelsOf(unit).map((model) => model.id)
   const options = definitions.optionsOf(unit)
-  const model = (field: string) => (id: string) => (models.includes(id) ? [] : [{ field, kind: 'model' as const, id, offered: models }])
+  const model =
+    (field: string) =>
+    (id: string): VsPickStray[] =>
+      models.includes(id) ? [] : [{ field, kind: 'model', id, offered: models }]
   return [
     ...Object.keys(vs.models).flatMap(model('vs.models')),
     ...(vs.warlord ? model('vs.warlord')(vs.warlord) : []),
-    ...Object.entries(vs.options).flatMap(([id, counts]) => {
+    ...Object.entries(vs.options).flatMap(([id, counts]): VsPickStray[] => {
       const option = options.find((candidate) => candidate.id === id)
-      if (!option) return [{ field: 'vs.options', kind: 'option' as const, id, offered: options.map((candidate) => candidate.id) }]
+      if (!option) return [{ field: 'vs.options', kind: 'option', id, offered: options.map((candidate) => candidate.id) }]
       const offered = option.data.choices
       // None taken of wargear the option doesn't offer stands in the way only where the rules version doesn't hold it.
       const stray = ([wargear, n]: [string, number]) => !offered.includes(wargear) && (n > 0 || !definitions.get('wargear', wargear))
       return Object.entries(counts)
         .filter(stray)
-        .map(([wargear]) => ({ field: `vs.options.${id}`, kind: 'wargear' as const, id: wargear, offered: [...offered] }))
+        .map(([wargear]): VsPickStray => ({ field: `vs.options.${id}`, kind: 'wargear', id: wargear, offered: [...offered] }))
     }),
-    ...(['enhancement', 'allegiance'] as const).flatMap((kind) => {
+    ...(['enhancement', 'allegiance'] as const).flatMap((kind): VsPickStray[] => {
       const id = vs[kind]
       return id && !definitions.get(kind, id) ? [{ field: `vs.${kind}`, kind, id, offered: [] }] : []
     }),
