@@ -247,6 +247,7 @@ export function SimulatorBody({
     const { roster, name } = linkedRoster(source)
     return listed.has(key) || !roster ? [] : [{ id: key, label: name, catalogueId: roster.catalogueId }]
   })
+  const emptied = (sides ?? []).map(({ side }, index) => (linked?.sides[index]?.roster && !side ? index : '')).join()
   const loadingRoster = [...linkedRosters, ...linkedSealedEventRosters, ...linkedBattleScreens].some((query) => query.isPending)
   const missingRoster =
     !loadingRoster && Boolean(sides?.some(({ side, roster }, index) => linked?.sides[index]?.roster && (!side || !roster)))
@@ -399,7 +400,9 @@ export function SimulatorBody({
               <p className="part p-4 text-sm text-dim">Loading roster…</p>
             ) : (
               <CombatSimulatorMatchup
-                key={session.key}
+                // A side whose roster is gone, such as a battle army with nothing left standing, mounts empty rather
+                // than keeping its last unit as a lone unit.
+                key={`${session.key}:${emptied}`}
                 source={entryPoint}
                 roster={sides?.[0]?.roster}
                 opponentRoster={sides?.[1]?.roster}
