@@ -9,7 +9,7 @@ import { resultOf, WRITE } from './accountToolResult'
 import { additionalAccountScopes } from './additionalAccountTools'
 import type { McpAccountScope } from '../shared/mcpConsent'
 import { rosterActions } from './rosterActions'
-import { reusableRoster, rosterSaveCheck, rosterSummary } from './rosterTools'
+import { reusableRoster, rosterSaveCheck, rosterSummary, unsavedEntries } from './rosterTools'
 import { agentRosterSchema } from './rosterSources'
 import type { PraetoriumService } from './service'
 import { BATTLES_PAGE } from './services/battleFeedService'
@@ -278,15 +278,22 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
           )
         // Checked in the save's transaction (`saveRoster`): an edit written against an older read would undo the player's
         // changes since, and the refusal is a 409 that comes back as refused.
-        const { id, updatedAt } = await rosterActions.save(owner(), {
+        const { id, updatedAt, created } = await rosterActions.save(owner(), {
           ...data,
           printedDefaults: true,
           expectedUpdatedAt: baseUpdatedAt,
         })
         // Read back as get_my_roster reads it, so problems count the translations the save kept beside unchanged picks.
         const saved = await app().service.sealedEventService.ownRoster(owner(), id)
-        const summary = saved && (await rosterSummary(saved))
-        return { id, updatedAt, url: `/rosters/${encodeURIComponent(id)}`, problems: summary ? summary.problems : null }
+        if (!saved)
+          throw new Response(
+            'Saved, but the roster can’t be read back, so another change may have deleted it. Check list_my_rosters before saving it again.',
+            { status: 409 },
+          )
+        const unsaved = unsavedEntries(data, saved.picks)
+        if (unsaved) throw new Response(unsaved, { status: 409 })
+        const summary = await rosterSummary(saved)
+        return { id, created, updatedAt, url: `/rosters/${encodeURIComponent(id)}`, problems: summary ? summary.problems : null }
       }),
   )
   server.registerTool(

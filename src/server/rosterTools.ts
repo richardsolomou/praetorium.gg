@@ -13,6 +13,7 @@ import type { LoadedRules } from '../shared/rules'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { remember, uniqueBy } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
+import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { calculateRosterPrice, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
 import { datasheetName, vsDatasheetName, vsUnitName } from '../shared/vsDataNames'
@@ -78,6 +79,27 @@ export async function rosterSaveCheck(roster: SummarisedRoster) {
     return built ?? datasheetName(loaded, roster.catalogueId, entryId) ?? vsUnitName(loaded, roster.catalogueId, entryId) ?? entryId
   }
   return [...droppedAt].toSorted((left, right) => left - right).map((at) => `${unitName(at)} (entry ${at + 1})`)
+}
+
+/**
+ * Why a save can't answer as done, when the roster read back after it doesn't hold each unit where the save sent it;
+ * null when it does. A save stores every pick it is sent, so a difference means another write reached the roster
+ * between this save and its read, and the agent must hear that rather than a success.
+ */
+export function unsavedEntries(
+  sent: { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] },
+  held: readonly RosterPick[],
+) {
+  // Through the ID maps the store applies to a save, so a moved ID compares as stored.
+  const picks = currentRosterIds(sent).picks
+  const differs = picks.findIndex((pick, at) => held[at]?.entryId !== pick.entryId)
+  const from = differs === -1 && held.length !== picks.length ? picks.length : differs
+  if (from === -1) return null
+  const what =
+    held.length === picks.length
+      ? `a different unit at entry ${from + 1} than you sent`
+      : `${held.length} ${held.length === 1 ? 'entry' : 'entries'}, not the ${picks.length} you sent, differing from entry ${from + 1}`
+  return `Saved, but the roster read back holds ${what}. Another change to it may have landed at the same time. Read it with get_my_roster, then save the whole roster again.`
 }
 
 /** A list as the readable export names it, so an agent never has to resolve catalogue ids itself; null while its army data is unavailable. */
