@@ -110,14 +110,6 @@ export const FEATURES = [
     tryIt: { label: 'Open your collection', link: linkOptions({ to: '/collection' }) },
   },
   {
-    id: 'colosseum',
-    group: 'lists',
-    icon: Crosshair,
-    title: 'King of the Colosseum',
-    text: 'The 600-point format, with its own limits in the builder and its own battlefield at the table.',
-    tryIt: { label: 'Start a 600-point list', link: linkOptions({ to: '/rosters', search: { new: true } }) },
-  },
-  {
     id: 'reminders',
     group: 'games',
     icon: Bell,
@@ -151,6 +143,14 @@ export const FEATURES = [
     title: 'Groups, leagues and tournaments',
     text: 'Keep a running table with your group, or run a tournament where everyone seals a list first.',
     tryIt: { label: 'Open a sample tournament', link: linkOptions({ to: '/tournaments/sample' }) },
+  },
+  {
+    id: 'colosseum',
+    group: 'games',
+    icon: Crosshair,
+    title: 'King of the Colosseum',
+    text: 'The 600-point format, with its own limits in the builder and its own battlefield at the table.',
+    tryIt: { label: 'Start a 600-point list', link: linkOptions({ to: '/rosters', search: { new: true } }) },
   },
 ] as const satisfies readonly Feature[]
 
