@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.329.2 (2026-12-15)
+
+### Patch Changes
+
+- 1611ddc: [assistant] An assistant searching the rules for one faction now finds that faction's army rules, such as Combat Doctrines for Blood Angels or Drones for T'au.
+- 287508c: [rosters] Show the points a combined wargear option adds, such as a Dreadknight's "Heavy incinerator and Heavy psycannon", in the builder and to agents, as the list total already charged them.
+- 78cc44b: [simulator] Combat Doctrines and other rules that only change what a unit may do, or its Move, Leadership or Objective Control, no longer show as rules the simulator can't calculate.
+- 78cc44b: [simulator] T'au units no longer list the Drones army rule as not calculated, since each drone a unit fits is read by its own rule.
+
 ## 0.329.1 (2026-12-15)
 
 ### Patch Changes
