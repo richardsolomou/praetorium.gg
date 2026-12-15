@@ -23,9 +23,9 @@ import { type PlanIdentity, type usePlannedUnits, useSavedPlans } from './useDep
  * with a note to start a new one; it is never fitted to the changed roster. One placed on a battlefield the layout no
  * longer serves opens on an empty board with the same note, since its models may stand outside the new zones; New then
  * keeps what the player placed since, as none of it came from that plan. One placed on the layout the server serves now,
- * opened on a device still drawing an older download, waits for the current one with its placements held: neither Save
- * nor New until then. Which plan the board saves as is held with the board, since this section remounts whenever the
- * planner's layout switches between phone and wide.
+ * opened on a device still drawing an older download, waits for the current one with its placements held, and can't be
+ * saved over until then; New keeps them held too. Which plan the board saves as is held with the board, since this
+ * section remounts whenever the planner's layout switches between phone and wide.
  */
 export function SavedPlans({
   rosterId,
@@ -95,8 +95,10 @@ export function SavedPlans({
     turnRef.current++
     setOpening(null)
     onIdentity(() => ({ planId: crypto.randomUUID(), name: '', opened: null }))
-    // None of a changed plan's models stand on the board, so everything on it was placed since.
-    onNew(layout === 'changed')
+    // None of a changed plan's models stand on the board, so everything on it was placed since. A waiting plan's stay held
+    // with it, to stand on the board if their layout loads. Its verdict can be stale, as when a layout revision lands
+    // while the planner is open, so New is never held back: the player can always start over.
+    onNew(layout === 'changed' || layout === 'waiting')
   }
   const open = async (summary: DeploymentPlanSummary) => {
     const at = ++turnRef.current
@@ -145,9 +147,7 @@ export function SavedPlans({
       {layout === 'changed' ? (
         <p className="text-sm text-discarded">This layout changed since this plan was saved. Start a new plan to place your units.</p>
       ) : layout === 'waiting' ? (
-        <p className="text-sm text-dim">
-          This device still shows an older copy of this layout. The plan’s units come back once the current one loads.
-        </p>
+        <p className="text-sm text-dim">This plan was saved on another copy of this layout. Its units come back if that copy loads.</p>
       ) : stale ? (
         <p className="text-sm text-discarded">
           This roster’s units have changed since this plan was saved. Start a new plan to place them.
@@ -170,8 +170,7 @@ export function SavedPlans({
         <Button size="sm" onClick={save} disabled={!placed.length || unresolved || stale || !fingerprint || !drawn || plans.save.isPending}>
           {plans.save.isPending ? 'Saving…' : 'Save'}
         </Button>
-        {/* New would drop the plan's held placements before they're back on the board. */}
-        <Button variant="ghost" size="sm" onClick={startNew} disabled={layout === 'waiting'}>
+        <Button variant="ghost" size="sm" onClick={startNew}>
           New
         </Button>
       </div>
