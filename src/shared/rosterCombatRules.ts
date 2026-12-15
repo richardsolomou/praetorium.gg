@@ -491,8 +491,8 @@ export function foughtCombatant(
   const keywords = data.picks.map((pick, index) => {
     const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     if (!unit) return undefined
-    // A VS pick's keywords are VS Data's, as its sheet's are; a unit only VS Data defines has no catalogue keywords at all.
-    if (isVsOnlyEntry(pick.entryId) || unit.vs) return vsKeywordsAt(loaded, data, context, index) ?? undefined
+    // A unit only VS Data defines has no catalogue keywords; its VS pick's are its own.
+    if (isVsOnlyEntry(pick.entryId)) return vsKeywordsAt(loaded, data, context, index) ?? undefined
     const catalogueId = pick.catalogueId ?? data.catalogueId
     const ids = remember(keywordIds, catalogueId, () =>
       keywordIdsBySelection(context.selections, loaded.index, { primaryCatalogueId: catalogueId }),

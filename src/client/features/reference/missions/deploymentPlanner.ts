@@ -1,5 +1,6 @@
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { groupBy } from '../../../../core/collections'
+import { baseTouches, type SightInput } from '../../../../core/deploymentSight'
 import { baseFootprint, type BaseNeed } from '../../rosters/builder/baseNeeds'
 import { pointInPolygon, pointToSegmentDistance, SHARED_EDGE } from './terrainGeometry'
 
@@ -85,6 +86,115 @@ export type PlacedBase = { at: Point; base: PlannedBase }
 
 const reach = (base: PlannedBase) => Math.max(base.width, base.depth) / 2
 
+/** A wall as a dragged model bumps into it: its centre line and how thick it stands. */
+export type Wall = { points: readonly Point[]; thickness: number }
+
+/** Every wall of the layout's terrain, whatever it is made of: no model stands in one. */
+export const layoutWalls = (geometry: TerrainGeometry): Wall[] => geometry.areas.flatMap((area) => area.parts.flatMap((part) => part.walls))
+
+/** The centre lines of the dense walls, which `deploymentSight` stops sight at. */
+export const denseWalls = (geometry: TerrainGeometry): Point[][] =>
+  geometry.areas.flatMap((area) =>
+    area.parts.filter((part) => part.material === 'dense').flatMap((part) => part.walls.map((wall) => wall.points)),
+  )
+
+/**
+ * How close, in inches, a base may come to another base or a wall and still count as only touching it: a drag lands a
+ * hair off where it was aimed, and no player sees a gap this small.
+ */
+const CONTACT = 0.01
+/** Points round a base's rim that overlaps are checked at; the arc between two misses far less than `CONTACT`. */
+const RIM_SAMPLES = 64
+
+/** A base as drawn, shrunk by half of `CONTACT`, with its bounding box and points round its rim. */
+function baseShape({ at, base }: PlacedBase) {
+  const radius = { x: base.width / 2 - CONTACT / 2, y: base.depth / 2 - CONTACT / 2 }
+  const rim = Array.from({ length: RIM_SAMPLES }, (_, index) => {
+    const angle = (index / RIM_SAMPLES) * Math.PI * 2
+    return { x: at.x + Math.cos(angle) * radius.x, y: at.y + Math.sin(angle) * radius.y }
+  })
+  return { at, radius, rim, box: { minX: at.x - radius.x, maxX: at.x + radius.x, minY: at.y - radius.y, maxY: at.y + radius.y } }
+}
+
+type BaseShape = ReturnType<typeof baseShape>
+type Box = { minX: number; minY: number; maxX: number; maxY: number }
+
+const apart = (one: Box, two: Box) => one.maxX <= two.minX || two.maxX <= one.minX || one.maxY <= two.minY || two.maxY <= one.minY
+const within = (point: Point, { at, radius }: BaseShape) => ((point.x - at.x) / radius.x) ** 2 + ((point.y - at.y) / radius.y) ** 2 < 1
+
+/** Two bases overlap where a point of either one's rim lies inside the other. */
+const basesOverlap = (one: BaseShape, two: BaseShape) =>
+  !apart(one.box, two.box) && (one.rim.some((point) => within(point, two)) || two.rim.some((point) => within(point, one)))
+
+type WallBlock = { from: Point; to: Point; along: Point; length: number; half: number; corners: Point[]; box: Box }
+
+/** Whether a point lies inside a wall segment's block, the rectangle its square-capped stroke is drawn as. */
+function inBlock(point: Point, { from, along, length, half }: WallBlock) {
+  const dx = point.x - from.x
+  const dy = point.y - from.y
+  const at = dx * along.x + dy * along.y
+  return at > 0 && at < length && Math.abs(dx * along.y - dy * along.x) < half
+}
+
+/**
+ * A base stands partway through a wall where the wall's centre line crosses it, its rim enters the block the wall is
+ * drawn as, or a corner of that block lies inside it, so a corner poking in between two rim points still counts. The base is
+ * squashed into a circle to find where the line crosses it.
+ */
+function throughWall(base: BaseShape, wall: WallBlock) {
+  if (apart(base.box, wall.box)) return false
+  const squash = base.radius.x / base.radius.y
+  const squashed = (point: Point) => ({ x: point.x, y: point.y * squash })
+  return (
+    pointToSegmentDistance(squashed(base.at), squashed(wall.from), squashed(wall.to)) < base.radius.x ||
+    base.rim.some((point) => inBlock(point, wall)) ||
+    wall.corners.some((corner) => within(corner, base))
+  )
+}
+
+/**
+ * The keys of the models that stand where no model may be set up: on another model's base, or partway through a wall.
+ * Footprints are open ground, so a base may stand anywhere inside one.
+ */
+export function clashes(models: readonly (PlacedBase & { key: string })[], walls: readonly Wall[]): Set<string> {
+  const bases = models.map(baseShape)
+  const segments = walls.flatMap((wall) =>
+    wall.points.slice(1).flatMap((end, index): WallBlock[] => {
+      const start = wall.points[index]!
+      const span = Math.hypot(end.x - start.x, end.y - start.y)
+      if (span === 0) return []
+      const half = wall.thickness / 2 - CONTACT / 2
+      const along = { x: (end.x - start.x) / span, y: (end.y - start.y) / span }
+      // Walls are stroked with square caps and mitred joins, so each segment reaches half its thickness past its ends.
+      const from = { x: start.x - along.x * half, y: start.y - along.y * half }
+      const to = { x: end.x + along.x * half, y: end.y + along.y * half }
+      const box = {
+        minX: Math.min(from.x, to.x) - half,
+        maxX: Math.max(from.x, to.x) + half,
+        minY: Math.min(from.y, to.y) - half,
+        maxY: Math.max(from.y, to.y) + half,
+      }
+      const side = { x: -along.y * half, y: along.x * half }
+      const corners = [from, to].flatMap((tip) => [
+        { x: tip.x + side.x, y: tip.y + side.y },
+        { x: tip.x - side.x, y: tip.y - side.y },
+      ])
+      return [{ from, to, along, length: span + half * 2, half, corners, box }]
+    }),
+  )
+  return new Set(
+    models
+      .filter((_, index) => {
+        const base = bases[index]!
+        return (
+          bases.some((other, otherIndex) => otherIndex !== index && basesOverlap(base, other)) ||
+          segments.some((wall) => throughWall(base, wall))
+        )
+      })
+      .map((model) => model.key),
+  )
+}
+
 /** `perRow` bases to a row, the rows stacked, centred on `centre`; rows run along x, or along y where `upright`. */
 function formation(bases: readonly PlannedBase[], centre: Point, upright: boolean, perRow: number): Point[] {
   const cell = Math.max(...bases.map((base) => Math.max(base.width, base.depth))) + GAP
@@ -95,8 +205,6 @@ function formation(bases: readonly PlannedBase[], centre: Point, upright: boolea
     return upright ? { x: centre.x + across, y: centre.y + along } : { x: centre.x + along, y: centre.y + across }
   })
 }
-
-type Box = { minX: number; minY: number; maxX: number; maxY: number }
 
 const boxOf = (points: readonly Point[]): Box => {
   const xs = points.map((point) => point.x)
@@ -169,35 +277,28 @@ export function autoPlace(
 }
 
 /**
- * The terrain areas that block a viewer's sight, as `deploymentSight` reads them, for a viewer whose centre is at the
- * point given. A footprint is hand-traced with a couple of hundred points, so it keeps only the points it needs to stay
- * within `SHARED_EDGE` of its tracing, which makes sight quick enough to work out on a phone. Footprints of one area
- * are traced up to `SHARED_EDGE` apart where they meet, and sight stops where it leaves its area, so each of them grows
- * by that much: the seam between them never stops sight.
+ * The terrain areas that block a viewer's sight, as `deploymentSight` reads them, for the viewer given. A footprint is
+ * hand-traced with a couple of hundred points, so it keeps only the points it needs to stay within `SHARED_EDGE` of its
+ * tracing, which makes sight quick enough to work out on a phone. Footprints of one area are traced up to `SHARED_EDGE`
+ * apart where they meet, and sight stops where it leaves its area, so each of them grows by that much: the seam between
+ * them never stops sight.
  *
- * Whether the viewer stands in an area, so that it never blocks, is read from the tracing. Where the viewer stands
- * outside, a footprint whose grown or trimmed outline would hold its centre falls back to its plain then traced
- * outline, since `deploymentSight` lets an area that holds the centre through; its neighbours still grow across the
- * seam between them.
+ * Whether the viewer's base stands on an area, so that it never blocks, is read from the tracing. Where it stands off
+ * an area, a footprint whose grown or trimmed outline would touch its base falls back to its plain then traced outline,
+ * since `deploymentSight` lets an area that touches the base through; its neighbours still grow across the seam.
  */
-export function sightAreas(geometry: TerrainGeometry): (centre: Point) => Point[][][] {
+export function sightAreas(geometry: TerrainGeometry): (viewer: SightInput['viewer']) => Point[][][] {
   const areas = [...groupBy(geometry.areas, (area) => area.group ?? area.id).values()].map((footprints) => {
     const traced = footprints.map((footprint) => footprint.points)
     const plain = traced.map((points) => outlineWithin(points, SHARED_EDGE))
     return { traced, plain, wide: traced.length > 1 ? plain.map((outline) => grown(outline, SHARED_EDGE)) : plain }
   })
-  return (centre) =>
+  return (viewer) =>
     areas.flatMap(({ traced, plain, wide }) => {
-      if (traced.some((points) => insideOrOn(centre, points))) return []
-      return [traced.map((points, index) => [wide[index]!, plain[index]!].find((outline) => !insideOrOn(centre, outline)) ?? points)]
+      if (traced.some((points) => baseTouches(viewer, points))) return []
+      return [traced.map((points, index) => [wide[index]!, plain[index]!].find((outline) => !baseTouches(viewer, outline)) ?? points)]
     })
 }
-
-/** As `deploymentSight` reads a footprint: a point on its edge stands in it. */
-const insideOrOn = (point: Point, outline: Point[]) => pointInPolygon(point, outline) || outlineDistance(point, outline) < 1e-9
-
-const outlineDistance = (point: Point, outline: Point[]) =>
-  Math.min(...outline.map((start, index) => pointToSegmentDistance(point, start, outline[(index + 1) % outline.length]!)))
 
 /** The outline with each edge moved `by` outwards and each corner where its two edges meet again, at most `4 × by` out. */
 function grown(outline: readonly Point[], by: number): Point[] {

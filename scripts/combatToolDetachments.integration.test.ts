@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { simulateCombat } from '../src/server/combatTools'
+import { compareEnhancements, optimizeCombatLoadout, simulateCombat } from '../src/server/combatTools'
 import type { RosterPick } from '../src/core/roster'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
@@ -40,38 +40,71 @@ vi.mock('../src/server/servedVsData', async (importOriginal) => ({
 const FURIOUS_ASSAULT = 'space-marines.assault-brethren.furious-assault-upgrade'
 type Answer = { refused?: string[]; attacker?: { rules: { name: string }[]; units: { name: string; upgrade?: string }[] } }
 type Side = Parameters<typeof simulateCombat>[0]['attacker']
-const answer = async (attacker: Side) =>
-  (await simulateCombat({ attacker, defender: { faction: 'Space Marines', unit: 'Intercessor Squad' } })).structuredContent as Answer
+const defender = { faction: 'Space Marines', unit: 'Intercessor Squad' }
+const answer = async (attacker: Side) => (await simulateCombat({ attacker, defender })).structuredContent as Answer
+type Compared = { without: object; enhancements: { bearer: string; enhancement: string; choice: string; option: string; upgrade?: true }[] }
+type Optimized = {
+  best: { units: { name: string; role: string; entry: number; choices?: Record<string, string> }[]; outcome: object }
+}
 
 // Sanguinary Guard in a Blood Angels list, which takes Assault Brethren's Furious Assault upgrade, as the live run fielded them.
 describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detachments and upgrades a simulated side fields', () => {
   let angels: string
   let guard: RosterPick
   let detachmentIdOf: (name: string) => string
+  let entryOf: (name: string) => string
+  let vsPickOf: (name: string) => RosterPick
   const named = (side: Partial<Side>) => answer({ faction: 'Blood Angels', unit: 'Sanguinary Guard', ...side })
   const rules = async (detachments: string[]) => (await named({ detachments })).attacker!.rules.map((rule) => rule.name)
-  /** The Guard holding Furious Assault, fielded from a public roster that buys these Detachments. */
-  const saved = async (detachments: string[]) => {
-    const id = `saved-guard-${detachments.join('-')}`
+  /** A public roster of these picks that buys these Detachments, by its id. */
+  const stored = (id: string, detachments: string[], picks: RosterPick[]) => {
     served.rosters.set(id, {
       name: 'Saved',
       catalogueId: angels,
       detachmentIds: detachments.map(detachmentIdOf),
       disposition: null,
       limit: 2000,
-      picks: [{ ...guard, vs: { ...guard.vs!, enhancement: FURIOUS_ASSAULT } }],
+      picks,
       prep: null,
     })
-    return answer({ roster: id, entry: 1 })
+    return id
   }
+  /** The Guard holding Furious Assault, fielded from a public roster that buys these Detachments. */
+  const saved = async (detachments: string[]) =>
+    answer({
+      roster: stored(`saved-guard-${detachments.join('-')}`, detachments, [
+        { ...guard, vs: { ...guard.vs!, enhancement: FURIOUS_ASSAULT } },
+      ]),
+      entry: 1,
+    })
+  /** Assault Intercessors led by a Captain, saved by catalogue choices or VS Data IDs, the squad holding `upgrade` if given. */
+  const led = (format: 'catalogue' | 'vs', upgrade?: { choice: string; option: string }): RosterPick[] => {
+    const [squad, captain] = ['Assault Intercessor Squad', 'Captain'].map((name) =>
+      format === 'vs' ? vsPickOf(name) : { entryId: entryOf(name) },
+    ) as [RosterPick, RosterPick]
+    const held = !upgrade
+      ? squad
+      : squad.vs
+        ? { ...squad, vs: { ...squad.vs, enhancement: upgrade.option } }
+        : { ...squad, choices: { [upgrade.choice]: upgrade.option } }
+    return [held, { ...captain, attachedTo: 0 }]
+  }
+  const compared = async (picks: RosterPick[]) =>
+    (await compareEnhancements({ attacker: { roster: stored('led', ['Assault Brethren'], picks), entry: 1 }, defender, mode: 'melee' }))
+      .structuredContent as Compared
 
   beforeAll(() => {
     const { catalogue, rules: loadedRules } = sharedSnapshot(directory)
     served.source = snapshotCombatSource(directory, catalogue, loadedRules)
     angels = [...catalogue.index.catalogues.values()].find((book) => book.name === 'Imperium - Adeptus Astartes - Blood Angels')!.id
     detachmentIdOf = (name) => catalogue.detachments.get(angels)!.options.find((option) => option.name === name)!.id
-    const entryId = pickerUnitsFor(catalogue, loadedRules, angels, '').find((unit) => unit.name === 'Sanguinary Guard')!.id
-    guard = { entryId, vs: vsFirstPickOf(catalogue, { catalogueId: angels, detachmentIds: [] }, entryId)! }
+    const units = pickerUnitsFor(catalogue, loadedRules, angels, '')
+    entryOf = (name) => units.find((unit) => unit.name === name)!.id
+    vsPickOf = (name) => ({
+      entryId: entryOf(name),
+      vs: vsFirstPickOf(catalogue, { catalogueId: angels, detachmentIds: [] }, entryOf(name))!,
+    })
+    guard = vsPickOf('Sanguinary Guard')
   }, 300_000)
 
   it('fields the rules of every Detachment the side names', { timeout: 60_000 }, async () => {
@@ -82,10 +115,10 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detach
     )
   })
 
-  it('refuses two Detachments a list can take only one of, naming both', { timeout: 60_000 }, async () => {
-    expect((await named({ detachments: ['Assault Brethren', 'Tactical Brethren'] })).refused).toEqual([
-      "A list can't take both Assault Brethren and Tactical Brethren: it takes one Doctrines Detachment.",
-    ])
+  it('refuses two Detachments a list can take only one of, naming both, whether named or saved', { timeout: 60_000 }, async () => {
+    const refusal = ["A list can't take both Assault Brethren and Tactical Brethren: it takes one Doctrines Detachment."]
+    expect((await named({ detachments: ['Assault Brethren', 'Tactical Brethren'] })).refused).toEqual(refusal)
+    expect((await saved(['Assault Brethren', 'Tactical Brethren'])).refused).toEqual(refusal)
   })
 
   it('refuses Detachments that cost more Detachment points than the side may spend', { timeout: 60_000 }, async () => {
@@ -112,4 +145,45 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detach
       expect.stringMatching(/^Sanguinary Guard cannot take \S+ in this side's Detachments.* check_roster flags it in the saved roster\.$/),
     ])
   })
+
+  // An upgrade is the unit's one Enhancement, so the squad's must come off before its Captain takes another.
+  for (const format of ['catalogue', 'vs'] as const)
+    it(
+      `compares a bodyguard's upgrade with its leader's enhancements, never fielding both (${format} picks)`,
+      { timeout: 120_000 },
+      async () => {
+        const plain = await compared(led(format))
+        const furious = plain.enhancements.find(
+          (row) => row.bearer === 'Assault Intercessor Squad' && row.enhancement === 'Furious Assault',
+        )
+        expect(furious).toMatchObject({ upgrade: true, detachment: 'Assault Brethren' })
+        // Marked by its own record, also where a catalogue choice offers it beside the Captain's Enhancements.
+        const offeredFurious = plain.enhancements.filter((row) => row.enhancement.startsWith('Furious Assault'))
+        expect(offeredFurious.map((row) => ({ bearer: row.bearer, upgrade: row.upgrade }))).toEqual(
+          offeredFurious.map((row) => ({ bearer: row.bearer, upgrade: true })),
+        )
+        expect(await compared(led(format, furious))).toEqual(plain)
+      },
+    )
+
+  it(
+    'searches a saved unit at a later entry with its leader, as simulate_combat then fields what it found',
+    { timeout: 120_000 },
+    async () => {
+      const [squad, captain] = led('catalogue') as [RosterPick, RosterPick]
+      const picks = [{ entryId: entryOf('Intercessor Squad') }, squad, { ...captain, attachedTo: 1 }]
+      const found = (await optimizeCombatLoadout({ attacker: { roster: stored('later', [], picks), entry: 2 }, defender, mode: 'melee' }))
+        .structuredContent as Optimized
+      expect(found.best.units).toMatchObject([
+        { name: 'Assault Intercessor Squad', role: 'unit', entry: 2 },
+        { name: 'Captain', role: 'attached', entry: 3 },
+      ])
+      const fielded = picks.map((pick, index) => {
+        const unit = found.best.units.find((candidate) => candidate.entry === index + 1)
+        return unit?.choices ? { ...pick, choices: unit.choices } : pick
+      })
+      const result = await simulateCombat({ attacker: { roster: stored('later-found', [], fielded), entry: 2 }, defender })
+      expect((result.structuredContent as { melee: object }).melee).toMatchObject(found.best.outcome)
+    },
+  )
 })

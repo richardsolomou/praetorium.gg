@@ -6,6 +6,7 @@ import {
   isWrittenInvulnerableSave,
   withInvulnerableColumn,
 } from '../core/datasheetStructure'
+import { uniqueBy } from '../core/collections'
 import type { CombatRule, CombatRuleChoice } from '../core/combatRules'
 import type { VsDataInvulnerableSave, VsDataUnits } from './vsData'
 import { plainQuotes } from '../core/text'
@@ -84,7 +85,11 @@ export function withSaves<T extends Member>(member: T, saves: readonly VsDataInv
   const heldAlone = (save: VsDataInvulnerableSave) =>
     unitProfiles.length > 1 &&
     !unitProfiles.every((profile) => ruled.some((other) => alike(other, save) && (!other.model || sameModel(other.model, profile.name))))
-  const placed = ruled.map((save) => ({ save, model: save.model && heldAlone(save) ? save.model : undefined }))
+  // A save the unit's lines each print alike is one rule, however many lines print it.
+  const placed = uniqueBy(
+    ruled.map((save) => ({ save, model: save.model && heldAlone(save) ? save.model : undefined })),
+    ({ save, model }) => JSON.stringify([model ?? null, save.roll, save.against ?? null, conditionOf(save)]),
+  )
   // Saves of one roll that differ, by whom or what they protect against, are named apart; alike ones stay one rule.
   const qualifierOf = ({ save, model }: (typeof placed)[number]) => {
     const differs = placed.some((other) => other.save.roll === save.roll && (other.model !== model || !alike(other.save, save)))

@@ -87,6 +87,27 @@ describe('a unit only VS Data defines of several stat lines', () => {
     ])
   })
 
+  it('makes a save every line prints alike one rule for the whole unit, as each Howling Banshee’s', () => {
+    const alike = lines.map((line) => ({
+      ...line,
+      saves: [
+        { roll: 5, against: 'ranged' as const },
+        { roll: 4, against: 'melee' as const },
+      ],
+    }))
+    const { rules } = withSaves({ selected: sheet, rules: [] as CombatRule[] }, vsOnlySaves(alike))
+    const placed = carriers()
+    expect(
+      rules.map((rule) => {
+        const reached = effectModels(rule.reading!.compiled!.choices[0]!.effects[0]!, rule, { sheet, carriers: placed })
+        return [rule.name, placed.map((at) => (reached ? reached(at) : at.models))]
+      }),
+    ).toEqual([
+      ['Invulnerable save 5+', [1, 4]],
+      ['Invulnerable save 4+', [1, 4]],
+    ])
+  })
+
   it('protects only the models of the line whose save it is', () => {
     const { rules } = withSaves({ selected: sheet, rules: [] as CombatRule[] }, vsOnlySaves(lines))
     const placed = carriers()

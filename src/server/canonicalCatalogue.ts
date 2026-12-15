@@ -16,7 +16,7 @@ import type {
 } from '../contracts/catalogue'
 import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf } from '../shared/catalogue'
-import { vsLoadoutOf } from '../shared/vsDataLoadout'
+import { vsLoadoutOf, vsWargearOptionsOf } from '../shared/vsDataLoadout'
 import { vsDatasheetTransportLinesOf } from '../shared/vsDatasheetReference'
 import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
@@ -39,7 +39,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 74 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 75 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -267,6 +267,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(71),
     z.literal(72),
     z.literal(73),
+    z.literal(74),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -448,6 +449,10 @@ export function* canonicalCatalogueSteps(
       // The loadout in the reference page's words, from VS Data, where it covers the card's (`vsLoadoutOf`).
       const vsLoadout = vsLoadoutOf(loaded, faction.id, entryId, joined?.details ?? null)
       const cardsComposition = vsComposition ? [] : described.composition.filter((line) => !hasTextTokens(line))
+      // The wargear options in the reference page's words, from VS Data; a card's own option words are rules text, published
+      // only as tokens that agents read as nothing, so none is kept.
+      const vsWargearOptions = vsWargearOptionsOf(loaded, faction.id, entryId)
+      const cardsWargearOptions = vsWargearOptions ? [] : described.wargearOptions.filter((line) => !hasTextTokens(line))
       // What the transport carries in Praetorium's words, from VS Data: the card's transport rule and BSData's Capacity are
       // rules texts, published only as tokens that agents and the reference index read as nothing.
       const transport = vsDatasheetTransportLinesOf(loaded, faction.id, entryId)?.join(' ') ?? null
@@ -480,7 +485,7 @@ export function* canonicalCatalogueSteps(
         cardsComposition.length ||
         cardsCosts.length ||
         (described.loadout && !vsLoadout) ||
-        joined?.details.wargear.length ||
+        (cardsWargearOptions.length && joined?.details.wargear.length) ||
         joined?.details.wargearGroups?.length ||
         abilityContributions.datacards,
       )
@@ -519,6 +524,7 @@ export function* canonicalCatalogueSteps(
         baseSize,
         composition: vsComposition ?? cardsComposition,
         loadout: vsLoadout ?? described.loadout,
+        wargearOptions: vsWargearOptions ?? cardsWargearOptions,
         transport,
         transportRule: Boolean(described.transport),
         costs: sourceCosts,
@@ -542,7 +548,9 @@ export function* canonicalCatalogueSteps(
             abilities: resolution(abilitySources, abilitySources.length > 1 ? 'merged' : 'single-source'),
             composition: sourceOrUnresolved(vsComposition?.length ? 'summaries' : cardsComposition.length ? 'datacards' : null),
             loadout: sourceOrUnresolved(vsLoadout ? 'summaries' : joined && described.loadout ? 'datacards' : null),
-            wargear: sourceOrUnresolved(joined?.details.wargear.length ? 'datacards' : 'definitions', !joined?.details.wargear.length),
+            wargear: vsWargearOptions
+              ? sourceOrUnresolved('summaries')
+              : sourceOrUnresolved(joined?.details.wargear.length ? 'datacards' : 'definitions', !joined?.details.wargear.length),
             baseSize: sourceOrUnresolved(vsDataBaseSize ? 'summaries' : baseSize ? 'definitions' : null),
             transport: sourceOrUnresolved(transport ? 'summaries' : null),
             costs: costsResolution,

@@ -38,17 +38,12 @@ import { DropdownMenuItem } from '../../components/Menu'
 export function CombatantCard({
   side,
   combatant,
-  armyControl,
   rosters,
-  rosterId,
   headingAction,
 }: {
   side: string
   combatant: Combatant
-  armyControl?: ReactNode
   rosters?: RosterNavigation
-  /** In a dialog, the comparison's id for the roster this side fields. */
-  rosterId?: string
   headingAction?: ReactNode
 }) {
   const [loadoutIndex, setLoadoutIndex] = useState<number | null>(null)
@@ -133,7 +128,6 @@ export function CombatantCard({
       side={side}
       combatant={combatant}
       rosters={rosters}
-      rosterId={rosterId}
       factionIcon={factionIcon}
       loading={Boolean(pick) && !ready}
       catalogue={{
@@ -277,7 +271,6 @@ export function CombatantCard({
           ) : null}
         </div>
       </div>
-      {armyControl}
       {/* A saved roster's caption under the unit names it instead. */}
       {combatant.roster && !(rosters && combatant.rosterName && combatant.shared) ? (
         <div className="mb-3 flex h-8 min-w-0 items-center gap-2 text-sm text-dim" aria-label={`${side} faction`}>

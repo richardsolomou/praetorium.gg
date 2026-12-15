@@ -1,12 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { activeCombatRules, combatRuleKey, combatRuleOptions, combatRuleProfiles } from '../src/core/combatRules'
+import { activeCombatRules, combatRuleKey, combatRuleOptions, combatRuleProfiles, type CombatRule } from '../src/core/combatRules'
 import type { RosterPick } from '../src/core/roster'
 import type { Datasheet } from '../src/contracts/catalogue'
 import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import { rosterDatasheet } from '../src/shared/rosterReads'
 import { defaultSnapshot } from '../src/shared/rosterGradeMeasures'
 import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
 import type { LoadedRules } from '../src/shared/rules'
@@ -181,6 +182,26 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
       grantRecord: undefined,
       grantStatedIn: 'thousand-sons.changehost-of-deceit.mortal-sorcery-aura',
     })
+  })
+
+  // A treed VS pick fights from VS Data's lines, which print a save that holds only against some attacks as a rule.
+  it('gives a VS leader the invulnerable save VS Data prints for it, read alone or beside the unit it leads', () => {
+    const judiciar = led(/Space Marines$/, 'Bladeguard Veteran Squad', 'Judiciar')
+    const read = (pickIndex: number) => rosterCombatant(loaded, rules, { ...judiciar, pickIndex }, undefined, { attachmentChoices: false })!
+    const saves = (each: readonly CombatRule[]) => each.filter((rule) => rule.name.startsWith('Invulnerable save')).map((rule) => rule.name)
+    expect([saves(read(1).rules), saves(read(0).companions[0]!.rules)]).toEqual([['Invulnerable save 4+'], ['Invulnerable save 4+']])
+  })
+
+  it('shows on a VS unit’s sheet in its list the abilities its VS leader grants it', () => {
+    const ahriman = led(/Thousand Sons/, 'Rubric Marines', 'Ahriman')
+    const data = { ...ahriman, entryId: ahriman.picks[0]!.entryId, pickIndex: 0 }
+    const sheet = rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, rules)
+    expect(
+      sheet?.abilities
+        .filter((ability) => ability.id.startsWith('granted:'))
+        .map((ability) => ability.name)
+        .toSorted(),
+    ).toEqual(['Cabal of Sorcerers', 'Mortal Sorcery'])
   })
 
   // Since VS Data v0.1.14 these leaders' rules name the Core Stealth record they grant; the simulator fought with the

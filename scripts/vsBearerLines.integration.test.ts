@@ -60,6 +60,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       sheet: shown(sheet?.profiles),
       bearerSaves: sheet?.bearerSaves ?? [],
       combat: shown(combatant.selected.profiles),
+      /** The lines the simulator defends on, which the roster assessment prints too. */
+      defence: shown(combatant.selected.defence),
       target:
         error ??
         target!.groups.map(
@@ -69,6 +71,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
   }
 
   const sarcophagus = { 'adepta-sororitas.mortifiers.mortifier-wargear': { 'adepta-sororitas.mortifiers.anchorite-sarcophagus': 1 } }
+
+  // A Legends datasheet's catalogue picks keep to its printed datasheet; its VS pick's lines are read by its own unit.
+  it('defends a VS pick of a Legends datasheet on the line VS Data prints for its unit', () =>
+    expect(linesOf('Chaos Knights', 'Mutoid Vermin [Legends]', {})).toMatchObject({
+      defence: ['Mutoid Vermin: M 8", Sv 7+, W 1'],
+      target: ['16: Sv 7+, W 1'],
+    }))
 
   it('moves and saves as its sarcophagus says on the line the catalogue renames for it, the save in play left to the rule', () =>
     expect(linesOf('Adepta Sororitas', 'Mortifiers', sarcophagus)).toMatchObject({
