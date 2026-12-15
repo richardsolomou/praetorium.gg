@@ -97,7 +97,6 @@
     "changes": ["update-pages.spec.ts"],
     "collection": ["builder.loadout.spec.ts", "builder.workspace.spec.ts", "collection.spec.ts"],
     "docs": ["discovery.spec.ts", "search.spec.ts"],
-    "features": [],
     "feedback": [],
     "friends": ["account.spec.ts", "notifications.spec.ts"],
     "groups": ["groups.spec.ts", "publication-retention.spec.ts", "sealedEvents.spec.ts"],

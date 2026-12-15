@@ -16,7 +16,7 @@ const BLEED = 'phone-bleed px-[max(0px,var(--phone-bleed,0px)-var(--spacing)*3.5
 const GATE = 'after:absolute after:inset-x-2 after:-bottom-0.5 after:h-[3px] after:animate-draw after:bg-parchment'
 
 /** Keeps the current tab of a scrolling rail in view, on arrival and whenever the current tab changes. */
-function useActiveTabInView<T extends HTMLElement>() {
+export function useActiveTabInView<T extends HTMLElement>() {
   const rail = useRef<T>(null)
   useEffect(() => {
     const element = rail.current

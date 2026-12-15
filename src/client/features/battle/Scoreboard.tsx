@@ -12,7 +12,7 @@ import { SideNames } from './PlayerName'
 import { tint } from './battleTints'
 import { Elapsed, Remaining } from './Elapsed'
 
-/** What the strip reads of the battle: a live view carries it all, and a sample on the features page only this. */
+/** What the strip reads of the battle: a live view carries it all, and a sample on the home showcase only this. */
 export type ScoreboardBattle = Pick<BattleView, 'status' | 'round' | 'rounds' | 'phase' | 'result' | 'firstPlayerId' | 'activePlayerId'> & {
   players: readonly Pick<BattleView['players'][number], 'id' | 'name' | 'side' | 'isActive'>[]
 }

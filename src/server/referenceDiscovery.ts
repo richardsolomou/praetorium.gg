@@ -11,7 +11,6 @@ import { escapeHtml } from './escapeHtml'
 /** Pages anyone may read that no reference document names. */
 const PUBLIC_PAGES = [
   '/',
-  '/features',
   '/battles',
   '/factions',
   '/docs',

@@ -125,7 +125,7 @@ export function BattleCard({
   compact?: boolean
   ref?: Ref<HTMLElement>
   children?: ReactNode
-  /** A made-up battle, as the features page shows one: it has no page to open. */
+  /** A made-up battle, as the home showcase shows one: it has no page to open. */
   sample?: boolean
 }) {
   const { idle, when } = useBattleWhen(battle, sample)

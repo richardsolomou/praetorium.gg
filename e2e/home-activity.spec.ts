@@ -147,7 +147,7 @@ test('explains how it works before public activity and opens an account-free mat
     'Groups, leagues and tournaments',
     'King of the Colosseum',
   ]) {
-    await expect(features.getByRole('heading', { name, exact: true })).toBeVisible()
+    await expect(features.getByRole('tab', { name, exact: true })).toBeVisible()
   }
   const steps = page.getByRole('region', { name: 'From list to final score' })
   const activity = page.locator('[data-battle-shelf="Public games"], [data-public-empty]')

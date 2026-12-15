@@ -333,7 +333,7 @@ export function WinningListCard({
   onOpen?: () => void
   /** Null leaves the counts out, for a row shown outside Discover's feed. */
   activity?: RosterActivity | null
-  /** A made-up list, as the features page shows one: it has no page to open and nothing to save. */
+  /** A made-up list, as the home showcase shows one: it has no page to open and nothing to save. */
   sample?: boolean
 }) {
   const roster = { ...list, pointsBudget: null, waivedRules: [], updatedAt: Date.parse(list.event.date) }

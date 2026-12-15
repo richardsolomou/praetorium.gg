@@ -1,44 +1,20 @@
 import { Link } from '@tanstack/react-router'
+import { lazy, Suspense } from 'react'
 import { ClipboardPaste, Code, Coffee, Heart } from 'lucide-react'
 import { buttonClass } from '../../components/buttonClass'
 import { KOFI, SOURCE, SPONSOR } from '../../projectLinks'
-import { FEATURES, type FeatureId } from '../features/featureList'
-
-const byId = (ids: readonly FeatureId[]) => ids.map((id) => FEATURES.find((feature) => feature.id === id)!)
-
-// Each entry opens its section on the features page.
-const COLUMNS = [
-  { heading: 'Lists', features: byId(['optimizer', 'grades', 'tournament-lists', 'points-updates', 'collection']) },
-  { heading: 'Games', features: byId(['reminders', 'replay', 'play-your-way', 'groups', 'colosseum']) },
-]
+// Only a signed-out visitor sees it, so a signed-in home never downloads the demos.
+const FeatureShowcase = lazy(() => import('./FeatureShowcase').then((module) => ({ default: module.FeatureShowcase })))
 
 export function HomeFeatures() {
   return (
-    <section data-home-features>
-      <h2 className="text-2xl leading-none sm:text-3xl">For your lists and your games</h2>
-      <div className="mt-5 grid gap-x-10 gap-y-6 md:grid-cols-2">
-        {COLUMNS.map(({ heading, features }) => (
-          <div key={heading} className="min-w-0">
-            <h3 className="eyebrow text-faint">{heading}</h3>
-            <ul className="runner phone-bleed mt-2">
-              {features.map(({ id, icon: Icon, title, text }) => (
-                <li
-                  key={id}
-                  className="min-w-0 border-b border-edge py-3.5 pr-(--phone-bleed) pl-[max(--spacing(2),var(--phone-bleed,0px))] last:border-0"
-                >
-                  <h4 className="font-sans text-base leading-tight font-bold normal-case">
-                    <Link to="/features" hash={id} className="inline-flex items-center gap-2 hover:text-parchment">
-                      <Icon className="size-4 shrink-0 text-dim" aria-hidden />
-                      {title}
-                    </Link>
-                  </h4>
-                  <p className="mt-1 text-sm leading-relaxed text-dim">{text}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
+    <section data-home-features aria-labelledby="home-features">
+      <h2 id="home-features" className="text-2xl leading-none sm:text-3xl">
+        For your lists and your games
+      </h2>
+      <Suspense fallback={<div className="mt-5 min-h-96" />}>
+        <FeatureShowcase />
+      </Suspense>
     </section>
   )
 }

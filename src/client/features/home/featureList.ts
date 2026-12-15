@@ -16,12 +16,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-export type FeatureGroup = 'essentials' | 'lists' | 'games'
-
 type Feature = {
-  /** The section's anchor on the features page, `/features#<id>`. */
   id: string
-  group: FeatureGroup
   icon: LucideIcon
   title: string
   text: string
@@ -29,17 +25,10 @@ type Feature = {
   tryIt: { label: string; link: object }
 }
 
-export const FEATURE_GROUPS: readonly { id: FeatureGroup; title: string }[] = [
-  { id: 'essentials', title: 'Essentials' },
-  { id: 'lists', title: 'Lists' },
-  { id: 'games', title: 'Games' },
-]
-
-/** Every feature the features page shows, in its order. The signed-out home lists the lists and games ones from here too. */
+/** Every feature the signed-out home steps through, in its order: the essentials, then lists, then games. */
 export const FEATURES = [
   {
     id: 'builder',
-    group: 'essentials',
     icon: ScrollText,
     title: 'Roster builder',
     text: 'Build a list against the current points and checks, with attached leaders, transports and enhancements shown on each unit. No account needed.',
@@ -47,7 +36,6 @@ export const FEATURES = [
   },
   {
     id: 'simulator',
-    group: 'essentials',
     icon: Calculator,
     title: 'Combat simulator',
     text: 'Pick two units and see the chance to destroy, the wounds and the models lost, shooting and melee together.',
@@ -55,7 +43,6 @@ export const FEATURES = [
   },
   {
     id: 'tracker',
-    group: 'essentials',
     icon: Swords,
     title: 'Battle tracker',
     text: 'Score, command points, phase and whose turn it is, on one strip every player reads across the table.',
@@ -63,7 +50,6 @@ export const FEATURES = [
   },
   {
     id: 'rules',
-    group: 'essentials',
     icon: UsersRound,
     title: 'Rules reference',
     text: 'Every datasheet’s profiles, weapons and keywords, readable offline once downloaded.',
@@ -71,7 +57,6 @@ export const FEATURES = [
   },
   {
     id: 'optimizer',
-    group: 'lists',
     icon: WandSparkles,
     title: 'Optimize your wargear',
     text: 'Find the loadout that does most against a target, or run one whole list against another.',
@@ -79,7 +64,6 @@ export const FEATURES = [
   },
   {
     id: 'grades',
-    group: 'lists',
     icon: ClipboardCheck,
     title: 'Roster grades',
     text: 'Score a list out of 100 against tournament lists of the same size, centred on your faction’s, and see what it lacks.',
@@ -87,7 +71,6 @@ export const FEATURES = [
   },
   {
     id: 'tournament-lists',
-    group: 'lists',
     icon: Trophy,
     title: 'Tournament lists',
     text: 'Browse tournament lists from recent events that are still legal today, and copy one to edit.',
@@ -95,7 +78,6 @@ export const FEATURES = [
   },
   {
     id: 'points-updates',
-    group: 'lists',
     icon: RefreshCw,
     title: 'Points updates',
     text: 'Saved lists a points or datasheet update changed are flagged, so nothing is out of date on game day.',
@@ -103,7 +85,6 @@ export const FEATURES = [
   },
   {
     id: 'collection',
-    group: 'lists',
     icon: Boxes,
     title: 'Your collection',
     text: 'Mark the models you own and filter the builder to them.',
@@ -111,7 +92,6 @@ export const FEATURES = [
   },
   {
     id: 'reminders',
-    group: 'games',
     icon: Bell,
     title: 'Ability reminders',
     text: 'Your abilities come up in the phase they apply to, only on your screen.',
@@ -122,7 +102,6 @@ export const FEATURES = [
   },
   {
     id: 'replay',
-    group: 'games',
     icon: RotateCcw,
     title: 'Replay and record',
     text: 'Every turn is kept, so a disagreement can be settled afterwards. Games against friends count in your record.',
@@ -130,7 +109,6 @@ export const FEATURES = [
   },
   {
     id: 'play-your-way',
-    group: 'games',
     icon: Swords,
     title: 'Play your way',
     text: 'Play 1v1, 2v1 or 2v2 with friends, or a practice game on your own to learn the tracker.',
@@ -138,7 +116,6 @@ export const FEATURES = [
   },
   {
     id: 'groups',
-    group: 'games',
     icon: Users,
     title: 'Groups, leagues and tournaments',
     text: 'Keep a running table with your group, or run a tournament where everyone seals a list first.',
@@ -146,7 +123,6 @@ export const FEATURES = [
   },
   {
     id: 'colosseum',
-    group: 'games',
     icon: Crosshair,
     title: 'King of the Colosseum',
     text: 'The 600-point format, with its own limits in the builder and its own battlefield at the table. Pick it as the battle size when you start a list.',
