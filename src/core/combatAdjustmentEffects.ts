@@ -158,11 +158,15 @@ export function ignoredAdjustments(
   const scenarios = Object.fromEntries(
     COMBAT_PHASES.flatMap((phase) => [[phase, scenario(phase, adjustments)]]).filter(([, input]) => input),
   ) as Partial<Record<CombatPhase, CombatInput>>
-  // A phase with no attacks, which the builder still returns with its options, can't be changed by any modifier.
+  // A phase with no attacks, which the builder still returns with its options, can't be changed by any modifier, so only
+  // phases with attacks are compared, and a modifier that reaches no other phase is reported on its own.
   const attacking = new Set(COMBAT_PHASES.filter((phase) => scenarios[phase]?.weapons.length || scenarios[phase]?.mortalWounds?.length))
   return adjustmentLeaves(adjustments).flatMap((leaf) => {
-    const reached = leaf.phases.filter((phase) => attacking.has(phase))
-    if (!reached.length) return []
+    const built = leaf.phases.filter((phase) => scenarios[phase])
+    if (!built.length) return []
+    const reached = built.filter((phase) => attacking.has(phase))
+    if (!reached.length)
+      return [{ modifier: leaf.path, value: leaf.value, reason: `The attacker makes no ${built.join(' or ')} attacks here.` }]
     const unchanged = leaf.without.every((other) =>
       reached.every((phase) => JSON.stringify(scenario(phase, other)) === JSON.stringify(scenarios[phase])),
     )

@@ -203,6 +203,10 @@ describe('ignoredAdjustments', () => {
     expect(ignored({ all: { commandReroll: 'hit' }, ranged: { commandReroll: 'hit' } })).toEqual(['all.commandReroll'])
   })
 
+  it('reports a modifier that reaches only a phase with no weapons', () => {
+    expect(ignored({ weapons: { melee: { damage: 1 } }, melee: { hitModifier: 1 } })).toEqual(['melee.hitModifier', 'weapons.melee.damage'])
+  })
+
   it('keeps a phase choice that undoes the All one', () => {
     expect(ignored({ all: { hitReroll: 'failed' }, ranged: { hitReroll: 'none' } })).toEqual(['all.hitReroll'])
   })
