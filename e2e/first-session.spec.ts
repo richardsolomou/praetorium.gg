@@ -195,7 +195,7 @@ test('the first-game landing path fits', async ({ page }) => {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(features.getByRole('img')).toHaveCount(0)
-    await expect(features.getByRole('tab', { name: 'Optimize your wargear', exact: true })).toBeVisible()
+    await expect(features.getByRole('tab', { name: 'Roster builder', exact: true })).toBeVisible()
     await features.getByRole('heading', { level: 2 }).scrollIntoViewIfNeeded()
     await screenshot(page, `landing-path-${width}.png`)
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)

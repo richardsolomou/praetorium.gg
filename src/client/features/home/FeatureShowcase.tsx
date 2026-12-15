@@ -4,34 +4,44 @@ import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { cn } from '@/lib/utils'
 import { buttonClass } from '../../components/buttonClass'
 import { useActiveTabInView } from '../../components/PageTabs'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { useMediaQuery } from '../../useMediaQuery'
 import { DEMOS } from './FeatureDemos'
-import { FEATURES, type FeatureId } from './featureList'
+import { FEATURE_GROUPS, FEATURES, type FeatureId } from './featureList'
+
+type Feature = (typeof FEATURES)[number]
+
+const GROUPS = FEATURE_GROUPS.map((name) => ({ name, features: FEATURES.filter((feature) => feature.group === name) }))
 
 /*
- * On a phone the names are a row of chips that scrolls sideways above the panel, out to the screen's edges; from a wide
- * screen they stand in a column beside it.
+ * On a phone the names are one group's row of chips above the stage, scrolling sideways out to the screen's edges, with
+ * the groups toggled over them; from a wide screen every group stands in its own column of rows under the stage, as the
+ * More page lists its links.
  */
 const LIST =
-  'no-scrollbar phone-bleed flex gap-2 overflow-x-auto px-(--phone-bleed) pb-1 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:p-0'
+  'no-scrollbar phone-bleed flex gap-2 overflow-x-auto px-(--phone-bleed) pb-1 lg:order-last lg:mx-0 lg:grid lg:grid-cols-3 lg:items-start lg:gap-6 lg:overflow-visible lg:p-0'
 const TAB =
-  'inline-flex h-9 flex-none items-center gap-2 rounded-full border border-edge px-3 text-sm font-semibold whitespace-nowrap text-dim outline-none hover:text-bone focus-visible:ring-[3px] focus-visible:ring-ring/50 data-active:border-parchment data-active:text-bone lg:h-auto lg:w-full lg:rounded-md lg:border-transparent lg:py-2 lg:data-active:border-transparent lg:data-active:bg-raised [&_svg]:size-4 [&_svg]:shrink-0'
+  'group/tab inline-flex h-9 flex-none items-center gap-2 rounded-full border border-edge px-3 text-sm font-semibold whitespace-nowrap text-dim outline-none hover:text-bone focus-visible:ring-[3px] focus-visible:ring-ring/50 data-active:border-parchment data-active:text-bone lg:h-10 lg:w-full lg:rounded-none lg:border-0 lg:px-2 lg:font-medium lg:hover:bg-raised lg:data-active:bg-raised [&_svg]:size-4 [&_svg]:shrink-0'
+
+/** Fades the stage's last rows out, so a demo cut at its foot reads as one that runs on. */
+const FADE = '[mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)]'
 
 /**
- * Every feature, one at a time: the names to jump to any, Previous and Next to step, and one panel showing the chosen
- * feature working on made-up data beside its line and a link to try it. Nothing moves on its own.
+ * Every feature, one at a time: each drawn at the size the app draws it, on made-up data, on a stage of a fixed height
+ * that cuts it at the foot. A strip across the stage's top names it, with its line, a link to try it, and Previous and
+ * Next; the names, grouped, jump to any. Nothing moves on its own.
  */
 export function FeatureShowcase() {
   const [current, setCurrent] = useState<FeatureId>(FEATURES[0].id)
-  // Arrow keys follow the way the names run: across on a phone, down beside the panel.
+  // Arrow keys follow the way the names run: across on a phone, down the columns on a wide screen.
   const wide = useMediaQuery('(min-width: 64rem)')
-  const rail = useActiveTabInView<HTMLDivElement>()
+  const row = useActiveTabInView<HTMLDivElement>()
   const at = FEATURES.findIndex((feature) => feature.id === current)
   const feature = FEATURES[at] ?? FEATURES[0]
-  const { icon: Icon, tryIt } = feature
   const Demo = DEMOS[feature.id]
   const open = (id: FeatureId) => {
     setCurrent(id)
@@ -51,47 +61,93 @@ export function FeatureShowcase() {
         if (chosen) open(chosen.id)
       }}
       orientation={wide ? 'vertical' : 'horizontal'}
-      className="mt-5 flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:items-start lg:gap-6"
+      className="mt-5 flex flex-col gap-4 lg:gap-6"
     >
-      <TabsPrimitive.List ref={rail} aria-label="Features" className={LIST}>
-        {FEATURES.map(({ id, icon: TabIcon, title }) => (
-          <TabsPrimitive.Tab key={id} value={id} className={TAB}>
-            <TabIcon aria-hidden />
-            {title}
-          </TabsPrimitive.Tab>
+      {/* A group opens on its first feature, so the row of names under the toggle always holds the one shown. */}
+      <ToggleGroup
+        value={[feature.group]}
+        onValueChange={(value) => {
+          const first = GROUPS.find((group) => group.name === value[0])?.features[0]
+          if (first && first.group !== feature.group) open(first.id)
+        }}
+        variant="outline"
+        size="sm"
+        className="w-full lg:hidden"
+        aria-label="Feature groups"
+      >
+        {GROUPS.map(({ name }) => (
+          <ToggleGroupItem key={name} value={name} className="flex-1 whitespace-nowrap">
+            {name}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <TabsPrimitive.List ref={row} aria-label="Features" className={LIST}>
+        {GROUPS.map((group) => (
+          <div key={group.name} role="presentation" className={cn('contents lg:block', group.name !== feature.group && 'max-lg:hidden')}>
+            {/* The toggle names the groups to a screen reader; these labels only show the columns. */}
+            <p aria-hidden className="eyebrow mb-1 px-2 max-lg:hidden">
+              {group.name}
+            </p>
+            <div role="presentation" className="contents lg:block lg:divide-y lg:divide-edge lg:border-t lg:border-edge">
+              {group.features.map(({ id, icon: Icon, title }) => (
+                <TabsPrimitive.Tab key={id} value={id} className={TAB}>
+                  <Icon aria-hidden className="lg:text-faint lg:group-data-active/tab:text-parchment" />
+                  {title}
+                </TabsPrimitive.Tab>
+              ))}
+            </div>
+          </div>
         ))}
       </TabsPrimitive.List>
-      {/* The part sets the gutter, so a demo's edge-to-edge rows reach its sides on a phone as they reach the screen's. */}
-      <TabsPrimitive.Panel value={current} className="min-w-0 part p-3 text-base [--gutter:--spacing(3)] sm:p-4 sm:[--gutter:--spacing(4)]">
-        <h3 className="flex items-center gap-2 font-sans text-xl leading-tight font-bold normal-case">
-          <Icon className="size-4.5 shrink-0 text-dim" aria-hidden />
-          {feature.title}
-        </h3>
-        <p className="mt-2 text-dim">{feature.text}</p>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          {/* A visitor stepping through features is not about to open each one; preloading would fetch its data for nothing. */}
-          <Link {...tryIt.link} preload={false} className={buttonClass({ variant: 'outline', size: 'sm' })}>
-            {tryIt.label} <ArrowRight aria-hidden />
-          </Link>
-          <span className={`${OUTLINE_TAG} border-info/50 text-info`}>Sample</span>
+      <TabsPrimitive.Panel value={current} className="min-w-0">
+        <Strip feature={feature} at={at} step={step} />
+        <div className={`h-96 overflow-hidden pt-4 text-base lg:h-112 lg:pt-5 ${FADE}`}>
+          {/* Keyed, so each feature's demo mounts afresh and its headings are nested again. */}
+          <div key={feature.id} ref={nestHeadings}>
+            <Demo />
+          </div>
         </div>
-        {/* Keyed, so each feature's demo mounts afresh and its headings are nested again. */}
-        <div key={feature.id} ref={nestHeadings} className="mt-4">
-          <Demo />
-        </div>
-        <div className="mt-4 flex items-center justify-between gap-3 border-t border-edge pt-3">
-          <Button variant="ghost" size="sm" disabled={at === 0} onClick={() => step(-1)}>
-            <ChevronLeft aria-hidden /> Previous
-          </Button>
-          <span className="readout text-xs text-faint">
-            {at + 1} of {FEATURES.length}
-          </span>
-          <Button variant="ghost" size="sm" disabled={at === FEATURES.length - 1} onClick={() => step(1)}>
-            Next <ChevronRight aria-hidden />
-          </Button>
+        <div className="border-t border-edge pt-3 lg:hidden">
+          <TryIt feature={feature} />
         </div>
       </TabsPrimitive.Panel>
     </TabsPrimitive.Root>
+  )
+}
+
+/** The stage's head: the feature's name and line, the Sample mark, its Try it link on a wide screen, and the steps. */
+function Strip({ feature, at, step }: { feature: Feature; at: number; step: (by: number) => void }) {
+  const { icon: Icon } = feature
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-edge pb-3">
+      <h3 className="flex min-w-0 items-center gap-2 font-sans text-lg leading-tight font-bold normal-case">
+        <Icon className="size-4.5 shrink-0 text-dim" aria-hidden />
+        {feature.title}
+      </h3>
+      <span className={`${OUTLINE_TAG} border-info/50 text-info`}>Sample</span>
+      <p className="order-last w-full text-sm text-dim lg:order-none lg:w-auto lg:min-w-0 lg:flex-1">{feature.text}</p>
+      <TryIt feature={feature} className="max-lg:hidden" />
+      <span className="ml-auto flex items-center gap-1 lg:ml-0">
+        <Button variant="ghost" size="icon-sm" aria-label="Previous feature" disabled={at === 0} onClick={() => step(-1)}>
+          <ChevronLeft aria-hidden />
+        </Button>
+        <span className="readout text-xs text-faint">
+          {at + 1}/{FEATURES.length}
+        </span>
+        <Button variant="ghost" size="icon-sm" aria-label="Next feature" disabled={at === FEATURES.length - 1} onClick={() => step(1)}>
+          <ChevronRight aria-hidden />
+        </Button>
+      </span>
+    </div>
+  )
+}
+
+function TryIt({ feature, className }: { feature: Feature; className?: string }) {
+  return (
+    // A visitor stepping through features is not about to open each one; preloading would fetch its data for nothing.
+    <Link {...feature.tryIt.link} preload={false} className={buttonClass({ variant: 'outline', size: 'sm', className })}>
+      {feature.tryIt.label} <ArrowRight aria-hidden />
+    </Link>
   )
 }
 

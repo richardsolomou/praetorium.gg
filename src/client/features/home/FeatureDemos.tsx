@@ -55,6 +55,8 @@ import {
   REVIEW,
   SHELVES,
   TRACKER,
+  TRACKER_LOG,
+  TRACKER_PLAYERS,
   UPDATE_GROUPS,
   VIEWER,
   WINNING_LISTS,
@@ -139,8 +141,13 @@ function SimulatorDemo() {
 }
 
 function TrackerDemo() {
-  // The tracker pins its scoreboard under the header; here it sits in the flow, framed like the other demos.
-  return <Scoreboard view={TRACKER.battle} clock={null} sides={TRACKER.sides} heading="h3" className="static mx-0 rounded-lg border" />
+  return (
+    <div className="grid gap-4">
+      {/* The tracker pins its scoreboard under the header; here it sits in the flow, framed like the other demos. */}
+      <Scoreboard view={TRACKER.battle} clock={null} sides={TRACKER.sides} heading="h3" className="static mx-0 rounded-lg border" />
+      <Report token="sample-tracker" players={reportPlayers(TRACKER_PLAYERS)} entries={TRACKER_LOG} />
+    </div>
+  )
 }
 
 function RulesDemo() {
@@ -245,16 +252,19 @@ function ColosseumDemo() {
   })[0]
   const loading = !board && (deployments.isPending || references.isPending)
   return (
-    <div className={board || loading ? 'grid gap-3 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-center' : 'grid gap-3'}>
+    <div className={board || loading ? 'grid gap-3 sm:grid-cols-[minmax(0,24rem)_1fr] sm:items-center' : 'grid gap-3'}>
+      {/* Narrower than a phone's stage, so the format's limits still show under the board. */}
       {board ? (
-        <TerrainBoard
-          layout={board.layout}
-          deployment={board.deployment}
-          templates={references.data?.templates ?? []}
-          ariaLabel={`${board.deployment.name} battlefield`}
-        />
+        <div className="w-full max-sm:mx-auto max-sm:max-w-64">
+          <TerrainBoard
+            layout={board.layout}
+            deployment={board.deployment}
+            templates={references.data?.templates ?? []}
+            ariaLabel={`${board.deployment.name} battlefield`}
+          />
+        </div>
       ) : loading ? (
-        <Skeleton className="aspect-square w-full" />
+        <Skeleton className="aspect-square w-full max-sm:mx-auto max-sm:max-w-64" />
       ) : null}
       <div className="grid gap-2 text-sm">
         <p className="flex flex-wrap items-center gap-2">

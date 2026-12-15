@@ -298,7 +298,7 @@ const winningList = (
   event: { ...fields.event, url: null, rounds: 5, source: '40kstats' },
 })
 
-/** Two tournament placings, each with the faction its card is drawn in. */
+/** Four tournament placings, each with the faction its card is drawn in. */
 export const WINNING_LISTS: { list: WinningList; faction: RosterSummaryFaction }[] = [
   {
     list: winningList({
@@ -328,9 +328,37 @@ export const WINNING_LISTS: { list: WinningList; faction: RosterSummaryFaction }
     }),
     faction: { ...FACTIONS.necrons, detachments: [{ id: 'sample-necrons-detachment', name: 'Awakened Dynasty' }] },
   },
+  {
+    list: winningList({
+      id: 'sample-winning-3',
+      name: 'Swarm of the deep',
+      catalogueId: 'sample-tyranids',
+      detachmentIds: ['sample-tyranids-detachment'],
+      unitCount: 14,
+      points: 1_990,
+      placing: 1,
+      record: '4–0',
+      event: { name: 'Harbour Clash', date: '2026-11-07', players: 32 },
+    }),
+    faction: { ...FACTIONS.tyranids, detachments: [{ id: 'sample-tyranids-detachment', name: 'Invasion Fleet' }] },
+  },
+  {
+    list: winningList({
+      id: 'sample-winning-4',
+      name: 'Big red stompa',
+      catalogueId: 'sample-orks',
+      detachmentIds: ['sample-orks-detachment'],
+      unitCount: 12,
+      points: 2_000,
+      placing: 3,
+      record: '4–1',
+      event: { name: 'Autumn Open', date: '2026-11-21', players: 48 },
+    }),
+    faction: { ...FACTIONS.orks, detachments: [{ id: 'sample-orks-detachment', name: 'War Horde' }] },
+  },
 ]
 
-/** One data update's changes to the army's points. */
+/** One data update's changes to points: the army's, then an opponent's. */
 export const UPDATE_GROUPS: LinkedChangeGroup[] = [
   {
     factions: [{ catalogueId: 'sample-csm', faction: FACTIONS.csm.displayName, slug: FACTIONS.csm.slug }],
@@ -361,6 +389,28 @@ export const UPDATE_GROUPS: LinkedChangeGroup[] = [
       },
     ],
   },
+  {
+    factions: [{ catalogueId: 'sample-necrons', faction: FACTIONS.necrons.displayName, slug: FACTIONS.necrons.slug }],
+    changes: [
+      {
+        kind: 'datasheet-points',
+        id: 'sample-wraiths',
+        name: 'Canoptek Wraiths',
+        rows: [{ models: '3', condition: null, from: '170', to: '180' }],
+        link: null,
+      },
+      {
+        kind: 'datasheet-points',
+        id: 'sample-warriors',
+        name: 'Necron Warriors',
+        rows: [
+          { models: '10', condition: null, from: '90', to: '85' },
+          { models: '20', condition: null, from: '200', to: '190' },
+        ],
+        link: null,
+      },
+    ],
+  },
 ]
 
 /** The army's shelf in the collection: what is owned, built and painted of each datasheet. */
@@ -368,6 +418,12 @@ export const COLLECTION = [
   { name: LEGIONARIES.name, owned: 20, built: 20, painted: 12 },
   { name: TERMINATORS.name, owned: 5, built: 5, painted: 5 },
   { name: HAVOCS.name, owned: 5, built: 3, painted: 0 },
+  { name: LORD.name, owned: 1, built: 1, painted: 1 },
+  { name: CULTISTS.name, owned: 20, built: 10, painted: 0 },
+  { name: PREDATOR.name, owned: 1, built: 1, painted: 0 },
+  { name: RHINO.name, owned: 2, built: 2, painted: 1 },
+  { name: 'Possessed', owned: 5, built: 0, painted: 0 },
+  { name: 'Chaos Bikers', owned: 3, built: 3, painted: 3 },
 ]
 
 /** The alerts the army's abilities raise at the start of its command phase: names and units only, no rules text. */
@@ -474,6 +530,18 @@ export const REPORT: ReportEntry[] = [
   line(5, 2, 'command', PLAYERS.you, 'You scored 8 VP for Take and Hold', 'score'),
   line(6, 2, 'end', PLAYERS.you, 'You scored 5 VP for Assassination', 'score-secondary'),
 ]
+/** The tracker's duel so far this round, as its log reads under the scoreboard. */
+export const TRACKER_LOG: ReportEntry[] = [
+  line(30, 3, 'command', PLAYERS.aurelia, 'Aurelia gained 1 CP', 'adjust-cp'),
+  line(31, 3, 'end', PLAYERS.aurelia, 'Aurelia scored 5 VP for Take and Hold', 'score'),
+  line(32, 3, 'command', PLAYERS.decimus, 'Decimus gained 1 CP', 'adjust-cp'),
+  line(33, 3, 'command', PLAYERS.decimus, 'Decimus scored 10 VP for Take and Hold', 'score'),
+  line(34, 3, 'shooting', PLAYERS.decimus, 'Decimus spent 1 CP', 'adjust-cp'),
+]
+export const TRACKER_PLAYERS = [
+  { ...PLAYERS.decimus, side: 0 },
+  { ...PLAYERS.aurelia, side: 1 },
+]
 export const REPORT_PLAYERS = [
   { ...PLAYERS.you, side: 0 },
   { ...PLAYERS.aurelia, side: 1 },
@@ -540,7 +608,7 @@ const TOMB = { army: 'Tomb world vanguard', faction: FACTIONS.necrons, detachmen
 const SWARM = { army: 'Swarm of the deep', faction: FACTIONS.tyranids, detachment: 'Invasion Fleet' }
 const STOMPA = { army: 'Big red stompa', faction: FACTIONS.orks, detachment: 'War Horde' }
 
-/** One game of each shape: a finished duel, a 2v1 under way and a 2v2 still setting up. */
+/** One game of each shape: a finished duel, a 2v1 under way, a 2v2 still setting up, and a duel lost. */
 export const BATTLES: Battle[] = [
   battle({
     token: 'sample-1v1',
@@ -579,6 +647,18 @@ export const BATTLES: Battle[] = [
       { player: PLAYERS.brutus, ...STOMPA, side: 0, score: 0 },
       { player: PLAYERS.aurelia, ...TOMB, side: 1, score: 0 },
       { player: PLAYERS.cassia, ...SWARM, side: 1, score: 0 },
+    ],
+  }),
+  battle({
+    token: 'sample-1v1-lost',
+    status: 'finished',
+    round: 5,
+    limit: 2_000,
+    battlefield: 'Sweeping Engagement',
+    at: LATELY - 5 * DAY,
+    seats: [
+      { player: PLAYERS.you, ...IRON, side: 0, score: 58 },
+      { player: PLAYERS.cassia, ...SWARM, side: 1, score: 71 },
     ],
   }),
 ]
