@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.333.1 (2026-12-15)
+
+### Patch Changes
+
+- b764fd0: [assistant] When an assistant simulates a fight, a phase re-roll that undoes the All one is no longer listed among the modifiers that changed nothing, and an All modifier that a phase replaces is now listed even when the attacker has no weapons for the other phase.
+
 ## 0.333.0 (2026-12-15)
 
 ### Minor Changes
