@@ -24,8 +24,8 @@ export function createAgentTools(userId: string | null, reader: PrivateRosterRea
   tools.section('community', () => registerPublicPlayTools(tools))
   tools.section('reference', () => registerReferenceTools(tools))
   tools.section('combat', () => {
-    registerCombatTools(tools)
-    registerFocusFireTools(tools)
+    registerCombatTools(tools, reader)
+    registerFocusFireTools(tools, reader)
   })
   tools.section('reference', () => registerChangeTools(tools))
   tools.section('rosters', () => {

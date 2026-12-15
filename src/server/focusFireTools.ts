@@ -14,11 +14,12 @@ import {
   combatOutcome,
   combatRefused,
   combatRuleSummary,
+  rosterCorpora,
+  savedRosters,
   simulateCombatInputSchema,
   type Combatant,
 } from './combatTools'
-import { activeReferenceCorpus } from './referenceApi'
-import type { ReferenceCorpus } from './referenceCorpus'
+import { NO_PRIVATE_READER, type PrivateRosterReader } from './rosterSources'
 
 /** Each attacker adds a calculation and a weapon-choice search on the shared server, so a call takes a handful. */
 export const MAX_FOCUS_FIRE_ATTACKERS = 6
@@ -147,12 +148,19 @@ function otherPhaseModifiers(adjustments: CombatAdjustments, phase: CombatPhase)
   ].flatMap((leaf) => (active(leaf.value) ? [{ ...leaf, reason }] : []))
 }
 
-/** The sides built, or the tool error naming every reason any of them cannot be. */
-async function focusFireSides(corpus: ReferenceCorpus, input: FocusFireInput) {
-  const sides = await Promise.allSettled([
-    combatant(corpus, input.defender, 'defender'),
-    ...input.attackers.map((attack) => combatant(corpus, attack.attacker, 'attacker')),
-  ])
+/**
+ * The sides built, the defender first, each from the corpus of the rules version its saved roster stands on; or the
+ * tool error naming every reason any of them cannot be.
+ */
+async function focusFireSides(input: FocusFireInput, reader: PrivateRosterReader) {
+  const inputs = [input.defender, ...input.attackers.map((attack) => attack.attacker)]
+  const read = await savedRosters(inputs, reader)
+  if (read.error) return { error: read.error }
+  const corpora = await rosterCorpora(read.rosters)
+  if (!corpora) return { error: combatRefused([REFERENCE_UNAVAILABLE], 'unavailable') }
+  const sides = await Promise.allSettled(
+    inputs.map((side, at) => combatant(corpora[at]!, side, at ? 'attacker' : 'defender', undefined, read.rosters[at])),
+  )
   const refusals = sides.flatMap((side) => {
     if (side.status === 'fulfilled') return []
     if (side.reason instanceof CombatRefusal) return [side.reason]
@@ -166,7 +174,7 @@ async function focusFireSides(corpus: ReferenceCorpus, input: FocusFireInput) {
       ),
     }
   const [defender, ...attackers] = sides.map((side) => (side as PromiseFulfilledResult<Combatant>).value)
-  return { sides: { defender: defender!, attackers } }
+  return { sides: { defender: defender!, attackers }, corpora }
 }
 
 /**
@@ -174,12 +182,11 @@ async function focusFireSides(corpus: ReferenceCorpus, input: FocusFireInput) {
  * damaged model the earlier ones leave. A step that cannot be calculated ends the sequence: the steps before it keep
  * their results, and the whole sequence's are left out rather than estimated.
  */
-export async function simulateFocusFire(input: FocusFireInput) {
-  const corpus = await activeReferenceCorpus()
-  if (!corpus) return combatRefused([REFERENCE_UNAVAILABLE], 'unavailable')
-  const built = await focusFireSides(corpus, input)
+export async function simulateFocusFire(input: FocusFireInput, reader: PrivateRosterReader = NO_PRIVATE_READER) {
+  const built = await focusFireSides(input, reader)
   if (!built.sides) return built.error
   const { defender, attackers } = built.sides
+  const { corpora } = built
   const invalid = orderProblems(input, attackers)
   if (invalid.length) return combatRefused(invalid, 'validation')
 
@@ -285,8 +292,9 @@ export async function simulateFocusFire(input: FocusFireInput) {
         woundsLostChance: last.damage.map(round),
       }
     : { status: 'refused' as const, reasons: [...new Set(refusals.flat())] }
-  const citations = [...defender.units, ...attackers.flatMap((attacker) => attacker.units)]
-  const documents = citations.flatMap((unit) => (unit.referenceId && corpus.byId.get(unit.referenceId)) || [])
+  const documents = [defender, ...attackers].flatMap((side, at) =>
+    side.units.flatMap((unit) => (unit.referenceId && corpora[at]!.byId.get(unit.referenceId)) || []),
+  )
   const result = {
     defender: {
       units: defender.units,
@@ -296,7 +304,8 @@ export async function simulateFocusFire(input: FocusFireInput) {
     },
     ...whole,
     steps: summaries,
-    revisions: corpus.catalogue.revisions,
+    // The defender's, which the answer is about; an attacker's saved roster on another rules version cites its own documents.
+    revisions: corpora[0]!.catalogue.revisions,
     attribution: [...new Set(documents.flatMap((document) => document.attribution))],
   }
   return structured(result, {
@@ -306,15 +315,16 @@ export async function simulateFocusFire(input: FocusFireInput) {
   })
 }
 
-export function registerFocusFireTools(tools: AgentTools) {
+/** `reader` lets a side name the caller's own private roster by id; without it, public and unlisted ones only. */
+export function registerFocusFireTools(tools: AgentTools, reader: PrivateRosterReader = NO_PRIVATE_READER) {
   tools.registerTool(
     'simulate_focus_fire',
     {
       title: 'Estimate several units attacking one unit',
-      description: `Runs Praetorium's exact combat simulator for up to ${MAX_FOCUS_FIRE_ATTACKERS} attacking units, in order, against one defending unit: each later attacker meets the exact distribution of models lost and wounds on the damaged model the earlier ones leave, never an average. Use it for what it takes to destroy a unit, instead of feeding one simulate_combat result into the next. Each entry of attackers is a simulate_combat attacker side with its own phase, shooting or melee, modifiers and weaponModes; list every shooting attacker before every melee one, as a turn shoots before it fights. A Command Re-roll or a Stratagem is used once per phase, so give each to one attacker of a phase, and choose a once-per-battle ability on one attacker only. The defender's rules hold against every attacker; a Stratagem the defender uses holds against one attacking unit, so it is refused when several attackers share its phase. Returns, for the whole sequence, the chance the defender is destroyed, expected models destroyed and wounds lost, atLeastModelsDestroyedChance, and modelsDestroyedChance and woundsLostChance, the exact chance of each number of models destroyed and wounds lost; and steps, one per attacker, with its status, sofar (the chance destroyed and expected models and wounds lost once it has attacked), its weapons and weapon modes, its and the defender's notCalculated rules and its ignoredModifiers, as simulate_combat reports them; a modifier for the phase it does not attack in is listed there too. Rules the simulator cannot calculate are never approximated: a step it cannot calculate is refused with its reasons, the steps before it keep their sofar, the steps after it are not reached, and the whole sequence is refused, so explain the gap rather than retrying with averages. It also refuses a defender whose state it cannot carry from one attacker to the next, such as one whose defences change as it loses wounds. A weapon choice left out of weaponModes takes the option that does most against the defender at its starting strength. Errors are reserved for unknown factions or units, illegal unit sizes, wargear, attachments, enhancements or losses, attackers out of order, a Command Re-roll or Stratagem used twice in a phase, and unavailable reference data.`,
+      description: `Runs Praetorium's exact combat simulator for up to ${MAX_FOCUS_FIRE_ATTACKERS} attacking units, in order, against one defending unit: each later attacker meets the exact distribution of models lost and wounds on the damaged model the earlier ones leave, never an average. Use it for what it takes to destroy a unit, instead of feeding one simulate_combat result into the next. Each entry of attackers is a simulate_combat attacker side, and the defender a simulate_combat defender side, so a side can be a saved roster's entry; each attacker has its own phase, shooting or melee, modifiers and weaponModes; list every shooting attacker before every melee one, as a turn shoots before it fights. A Command Re-roll or a Stratagem is used once per phase, so give each to one attacker of a phase, and choose a once-per-battle ability on one attacker only. The defender's rules hold against every attacker; a Stratagem the defender uses holds against one attacking unit, so it is refused when several attackers share its phase. Returns, for the whole sequence, the chance the defender is destroyed, expected models destroyed and wounds lost, atLeastModelsDestroyedChance, and modelsDestroyedChance and woundsLostChance, the exact chance of each number of models destroyed and wounds lost; and steps, one per attacker, with its status, sofar (the chance destroyed and expected models and wounds lost once it has attacked), its weapons and weapon modes, its and the defender's notCalculated rules and its ignoredModifiers, as simulate_combat reports them; a modifier for the phase it does not attack in is listed there too. Rules the simulator cannot calculate are never approximated: a step it cannot calculate is refused with its reasons, the steps before it keep their sofar, the steps after it are not reached, and the whole sequence is refused, so explain the gap rather than retrying with averages. It also refuses a defender whose state it cannot carry from one attacker to the next, such as one whose defences change as it loses wounds. A weapon choice left out of weaponModes takes the option that does most against the defender at its starting strength. Errors are reserved for unknown factions, units, rosters or entries, illegal unit sizes, wargear, attachments, enhancements or losses, attackers out of order, a Command Re-roll or Stratagem used twice in a phase, and unavailable reference data.`,
       inputSchema: focusFireInputSchema,
       annotations: READ_ONLY_TOOL,
     },
-    simulateFocusFire,
+    (input) => simulateFocusFire(input, reader),
   )
 }

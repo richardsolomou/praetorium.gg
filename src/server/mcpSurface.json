@@ -82,7 +82,7 @@
   "get_public_battle": ["token", "after"],
   "get_public_roster": ["id"],
   "get_reference": ["id"],
-  "get_reference_record": ["id"],
+  "get_reference_record": ["id", "sections", "layout"],
   "get_roster_loans": ["id"],
   "get_skill": ["name"],
   "get_unit_options": ["faction", "units", "battleSize", "detachment"],
