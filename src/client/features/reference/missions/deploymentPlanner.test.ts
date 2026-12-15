@@ -130,16 +130,46 @@ describe('boardShift', () => {
 
 describe('clashes', () => {
   const inch: PlannedBase = { key: 'r25.4', width: 1, depth: 1, standIn: false }
-  const at = (x: number, y: number, base = inch) => ({ at: { x, y }, base })
+  const oval: PlannedBase = { key: 'o60x35', width: 60 / 25.4, depth: 35 / 25.4, standIn: false }
+  const marked = (models: [number, number, PlannedBase?][], walls: Parameters<typeof clashes>[1] = []) =>
+    [
+      ...clashes(
+        models.map(([x, y, base = inch], index) => ({ key: `m${index}`, at: { x, y }, base })),
+        walls,
+      ),
+    ].toSorted()
 
-  it('marks bases that overlap, and lets bases stand in contact', () => {
-    expect(clashes([at(0, 0), at(0.9, 0), at(5, 0), at(6, 0)], [])).toEqual([true, true, false, false])
+  it('marks bases that overlap, and lets bases stand in contact, a drag’s hair inside it included', () => {
+    expect(
+      marked([
+        [0, 0],
+        [0.9, 0],
+        [5, 0],
+        [6 - 1e-5, 0],
+      ]),
+    ).toEqual(['m0', 'm1'])
   })
 
-  it('lets two ovals stand side by side in contact, and marks them a hair closer', () => {
-    const oval: PlannedBase = { key: 'o60x35', width: 60 / 25.4, depth: 35 / 25.4, standIn: false }
-    expect(clashes([at(0, 0, oval), at(0, 35 / 25.4, oval)], [])).toEqual([false, false])
-    expect(clashes([at(0, 0, oval), at(0, 35 / 25.4 - 0.01, oval)], [])).toEqual([true, true])
+  it('reads an oval as the ellipse it is drawn as: side by side in contact, or diagonally close but clear', () => {
+    expect(
+      marked([
+        [0, 0, oval],
+        [0, 35 / 25.4, oval],
+      ]),
+    ).toEqual([])
+    expect(
+      marked([
+        [0, 0, oval],
+        [0, 35 / 25.4 - 0.05, oval],
+      ]),
+    ).toEqual(['m0', 'm1'])
+    // 48mm across and 24mm down: clear of each other, though a capsule round each would overlap.
+    expect(
+      marked([
+        [0, 0, oval],
+        [48 / 25.4, 24 / 25.4, oval],
+      ]),
+    ).toEqual([])
   })
 
   it('marks a base partway through a wall, and not one touching it or standing in the open beyond it', () => {
@@ -150,7 +180,17 @@ describe('clashes', () => {
       ],
       thickness: 0.1,
     }
-    expect(clashes([at(5.3, 0), at(4.45, 2), at(7, -2), at(5, 6)], [wall])).toEqual([true, false, false, false])
+    expect(
+      marked(
+        [
+          [5.3, 0],
+          [4.45, 2],
+          [7, -2],
+          [5, 6],
+        ],
+        [wall],
+      ),
+    ).toEqual(['m0'])
   })
 })
 

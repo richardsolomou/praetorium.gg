@@ -2,7 +2,7 @@ import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { groupBy } from '../../../../core/collections'
 import { baseTouches, type SightInput } from '../../../../core/deploymentSight'
 import { baseFootprint, type BaseNeed } from '../../rosters/builder/baseNeeds'
-import { pointInPolygon, pointToSegmentDistance, segmentDistance, SHARED_EDGE } from './terrainGeometry'
+import { pointInPolygon, pointToSegmentDistance, SHARED_EDGE } from './terrainGeometry'
 
 const MM = 1 / 25.4
 /** What a model whose base VS Data gives no size for, or whose count it leaves open, is drawn on. */
@@ -99,32 +99,76 @@ export const denseWalls = (geometry: TerrainGeometry): Point[][] =>
   )
 
 /**
- * A base as a capsule: the segment its centre may lie on, and how far round it reaches. A round base is a circle; an
- * oval runs along its long side, a close stand-in that keeps two ovals side by side able to touch.
+ * How close, in inches, a base may come to another base or a wall and still count as only touching it: a drag lands a
+ * hair off where it was aimed, and no player sees a gap this small.
  */
-function capsule({ at, base }: PlacedBase) {
-  const radius = Math.min(base.width, base.depth) / 2
-  const half = { x: Math.max(0, base.width / 2 - radius), y: Math.max(0, base.depth / 2 - radius) }
-  return { from: { x: at.x - half.x, y: at.y - half.y }, to: { x: at.x + half.x, y: at.y + half.y }, radius }
+const CONTACT = 0.01
+/** Points round a base's rim that overlaps are checked at; the arc between two misses far less than `CONTACT`. */
+const RIM_SAMPLES = 64
+
+/** A base as drawn, shrunk by half of `CONTACT`, with its bounding box and points round its rim. */
+function baseShape({ at, base }: PlacedBase) {
+  const radius = { x: base.width / 2 - CONTACT / 2, y: base.depth / 2 - CONTACT / 2 }
+  const rim = Array.from({ length: RIM_SAMPLES }, (_, index) => {
+    const angle = (index / RIM_SAMPLES) * Math.PI * 2
+    return { x: at.x + Math.cos(angle) * radius.x, y: at.y + Math.sin(angle) * radius.y }
+  })
+  return { at, radius, rim, box: { minX: at.x - radius.x, maxX: at.x + radius.x, minY: at.y - radius.y, maxY: at.y + radius.y } }
 }
 
-type Capsule = ReturnType<typeof capsule>
+type BaseShape = ReturnType<typeof baseShape>
+type Box = { minX: number; minY: number; maxX: number; maxY: number }
 
-/** Overlapping, not just touching: bases may stand in contact with each other and with a wall. */
-const overlap = (one: Capsule, two: Capsule) => segmentDistance(one.from, one.to, two.from, two.to) < one.radius + two.radius - 1e-6
+const apart = (one: Box, two: Box) => one.maxX <= two.minX || two.maxX <= one.minX || one.maxY <= two.minY || two.maxY <= one.minY
+const within = (point: Point, { at, radius }: BaseShape) => ((point.x - at.x) / radius.x) ** 2 + ((point.y - at.y) / radius.y) ** 2 < 1
+
+/** Two bases overlap where a point of either one's rim lies inside the other. */
+const basesOverlap = (one: BaseShape, two: BaseShape) =>
+  !apart(one.box, two.box) && (one.rim.some((point) => within(point, two)) || two.rim.some((point) => within(point, one)))
 
 /**
- * Which models stand where no model may be set up: on another model's base, or partway through a wall. Footprints are
- * open ground, so a base may stand anywhere inside one.
+ * A base stands partway through a wall where the wall's centre line crosses it, or its rim comes within the wall's
+ * half-thickness of that line. The base is squashed into a circle to find where the line crosses it.
  */
-export function clashes(models: readonly PlacedBase[], walls: readonly Wall[]): boolean[] {
-  const bases = models.map(capsule)
-  const segments = walls.flatMap((wall) =>
-    wall.points.slice(1).map((to, index) => ({ from: wall.points[index]!, to, radius: wall.thickness / 2 })),
+function throughWall(base: BaseShape, wall: { from: Point; to: Point; half: number; box: Box }) {
+  if (apart(base.box, wall.box)) return false
+  const squash = base.radius.x / base.radius.y
+  const squashed = (point: Point) => ({ x: point.x, y: point.y * squash })
+  return (
+    pointToSegmentDistance(squashed(base.at), squashed(wall.from), squashed(wall.to)) < base.radius.x ||
+    base.rim.some((point) => pointToSegmentDistance(point, wall.from, wall.to) < wall.half)
   )
-  return bases.map(
-    (base, index) =>
-      bases.some((other, otherIndex) => otherIndex !== index && overlap(base, other)) || segments.some((segment) => overlap(base, segment)),
+}
+
+/**
+ * The keys of the models that stand where no model may be set up: on another model's base, or partway through a wall.
+ * Footprints are open ground, so a base may stand anywhere inside one.
+ */
+export function clashes(models: readonly (PlacedBase & { key: string })[], walls: readonly Wall[]): Set<string> {
+  const bases = models.map(baseShape)
+  const segments = walls.flatMap((wall) =>
+    wall.points.slice(1).map((to, index) => {
+      const from = wall.points[index]!
+      const half = wall.thickness / 2 - CONTACT / 2
+      const box = {
+        minX: Math.min(from.x, to.x) - half,
+        maxX: Math.max(from.x, to.x) + half,
+        minY: Math.min(from.y, to.y) - half,
+        maxY: Math.max(from.y, to.y) + half,
+      }
+      return { from, to, half, box }
+    }),
+  )
+  return new Set(
+    models
+      .filter((_, index) => {
+        const base = bases[index]!
+        return (
+          bases.some((other, otherIndex) => otherIndex !== index && basesOverlap(base, other)) ||
+          segments.some((wall) => throughWall(base, wall))
+        )
+      })
+      .map((model) => model.key),
   )
 }
 
@@ -138,8 +182,6 @@ function formation(bases: readonly PlannedBase[], centre: Point, upright: boolea
     return upright ? { x: centre.x + across, y: centre.y + along } : { x: centre.x + along, y: centre.y + across }
   })
 }
-
-type Box = { minX: number; minY: number; maxX: number; maxY: number }
 
 const boxOf = (points: readonly Point[]): Box => {
   const xs = points.map((point) => point.x)

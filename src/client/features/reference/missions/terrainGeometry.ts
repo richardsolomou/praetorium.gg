@@ -197,7 +197,7 @@ export function pointToSegmentDistance(point: Point, start: Point, end: Point) {
   return Math.hypot(point.x - nearest.x, point.y - nearest.y)
 }
 
-export function segmentDistance(start: Point, end: Point, otherStart: Point, otherEnd: Point) {
+function segmentDistance(start: Point, end: Point, otherStart: Point, otherEnd: Point) {
   const side = (from: Point, to: Point, point: Point) =>
     Math.sign((to.x - from.x) * (point.y - from.y) - (to.y - from.y) * (point.x - from.x))
   const crosses =

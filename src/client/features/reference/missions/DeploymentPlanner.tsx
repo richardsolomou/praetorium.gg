@@ -184,12 +184,10 @@ export function DeploymentPlanner({
       }),
     )
   // A model may cross anything on its way, as a model being set up may; only where it ends up is marked.
-  const placedModels = placed.flatMap((unit) => unit.models.map((model, index) => ({ key: `${unit.pick}-${index}`, model })))
-  const marks = clashes(
-    placedModels.map(({ model }) => ({ at: model, base: baseOfKey(model.base) })),
+  const clashing = clashes(
+    placed.flatMap((unit) => unit.models.map((model, index) => ({ key: `${unit.pick}-${index}`, at: model, base: baseOfKey(model.base) }))),
     walls,
   )
-  const clashing = new Set(placedModels.filter((_, index) => marks[index]).map(({ key }) => key))
 
   const selectedUnit = selected ? unitOf(selected.pick) : undefined
   const selectedModels = selected ? placed.find((unit) => unit.pick === selected.pick)?.models : undefined
@@ -623,7 +621,7 @@ function PlannerLayer({
           if (!base) return null
           const inUnit = selected?.pick === unit.pick
           const clash = clashing.has(`${unit.pick}-${index}`)
-          const strokeWidth = inUnit && selected.model === index ? 0.28 : inUnit || clash ? 0.16 : 0.08
+          const strokeWidth = inUnit && selected.model === index ? 0.28 : inUnit ? 0.16 : 0.08
           return (
             <g
               // oxlint-disable-next-line react/no-array-index-key -- A unit's models never reorder: a model is its position in the unit.
@@ -652,9 +650,20 @@ function PlannerLayer({
               <ellipse
                 rx={base.width / 2}
                 ry={base.depth / 2}
-                className={cn(sideFill(side), inUnit && 'stroke-parchment', clash && 'stroke-discarded')}
+                className={cn(sideFill(side), inUnit && 'stroke-parchment')}
                 strokeWidth={strokeWidth}
               />
+              {/* Outside the base, so a selected model that can't stand here still shows it is selected. */}
+              {clash ? (
+                <ellipse
+                  rx={base.width / 2 + 0.25}
+                  ry={base.depth / 2 + 0.25}
+                  fill="none"
+                  className="stroke-discarded"
+                  strokeWidth=".12"
+                  strokeDasharray=".3 .2"
+                />
+              ) : null}
               {base.standIn ? <circle r=".18" className="fill-discarded" /> : null}
             </g>
           )
