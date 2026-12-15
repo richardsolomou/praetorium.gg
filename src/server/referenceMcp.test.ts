@@ -173,13 +173,14 @@ it('declares which tools need an account', async () => {
   const schemes = Object.fromEntries(tools.map((tool) => [tool.name, tool._meta?.securitySchemes]))
   // The roster tools are public, and read the caller's own private roster once signed in.
   const readsOwn = [{ type: 'noauth' }, { type: 'oauth2', scopes: ['mcp:read'] }]
-  expect([schemes.get_my_roster, schemes.get_reference, schemes.check_roster, schemes.grade_roster, schemes.compare_rosters]).toEqual([
-    [{ type: 'oauth2', scopes: ['mcp:read'] }],
-    [{ type: 'noauth' }],
-    readsOwn,
-    readsOwn,
-    readsOwn,
-  ])
+  expect([
+    schemes.get_my_roster,
+    schemes.get_reference,
+    schemes.check_roster,
+    schemes.grade_roster,
+    schemes.compare_rosters,
+    schemes.simulate_combat,
+  ]).toEqual([[{ type: 'oauth2', scopes: ['mcp:read'] }], [{ type: 'noauth' }], readsOwn, readsOwn, readsOwn, readsOwn])
 })
 
 describe('a signed-in call while the signing keys cannot be read', () => {

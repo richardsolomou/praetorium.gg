@@ -22,7 +22,7 @@ export function createAgentTools(userId: string | null, reader: PrivateRosterRea
   tools.section('battles', () => registerBattleTools(tools, userId))
   tools.section('community', () => registerPublicPlayTools(tools))
   tools.section('reference', () => registerReferenceTools(tools))
-  tools.section('combat', () => registerCombatTools(tools))
+  tools.section('combat', () => registerCombatTools(tools, reader))
   tools.section('reference', () => registerChangeTools(tools))
   tools.section('rosters', () => {
     registerRosterTools(tools, reader)
