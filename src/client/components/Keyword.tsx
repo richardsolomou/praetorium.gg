@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react'
 import type { Datasheet } from '../../core/datasheet'
+import { printedKeyword } from '../../core/printedKeyword'
 import { ruleReferenceMatches } from '../../core/ruleReference'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
 import { useDatasheetAbilitySummary, useVsDataSummaryRead } from './UnitFromVsData'
@@ -252,7 +253,7 @@ export function UnitKeywords({
       return (
         <Keyword
           key={keyword}
-          name={keyword}
+          name={printedKeyword(keyword)}
           rules={sheet.keywordRules}
           className={grant ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
           note={grant?.note}

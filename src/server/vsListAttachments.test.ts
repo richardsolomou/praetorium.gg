@@ -5,7 +5,9 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
 import { sealedTextFacts } from '../shared/rosterFiles'
 import { rosterCombatant } from '../shared/rosterCombatRules'
-import { rosterLoadoutDatasheets } from '../shared/rosterReads'
+import { datasheetIn } from '../shared/catalogue'
+import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
+import { rosterDatasheet, rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
@@ -30,6 +32,7 @@ const units: Record<string, [name: string, keywords: string[]]> = {
   'host.destroyers': ['Lokhust Destroyers', ['INFANTRY', 'DESTROYER CULT']],
   'host.inquisitor': ['Inquisitor', ['CHARACTER', 'INFANTRY']],
   'host.prime': ['Prime', ['CHARACTER', 'INFANTRY']],
+  'host.executioner': ['Executioner', ['CHARACTER', 'INFANTRY']],
   'host.sanctifiers': ['Sanctifiers', ['INFANTRY']],
   'other.sanctifiers': ['Sanctifiers', ['INFANTRY', 'RETINUE']],
   'host.agent': ['Agent', ['CHARACTER', 'INFANTRY']],
@@ -106,6 +109,19 @@ const vsRoster = vsRosterData(
             leads: ['host.squad'],
             conditional: [{ role: 'supports', units: ['host.guard'], when: { withoutDetachment: 'host.bridgehead' } }],
             withAnotherLeader: [{ units: ['host.squad'], besideUnits: ['host.lord'] }],
+          },
+        },
+        // An Executioner leads the Guard and supports it outside Bridgehead too, as a Master of Executions leads Chosen, and
+        // leads units of a keyword of two words.
+        'host.executioner': {
+          name: 'Executioner',
+          data: {
+            unit: 'host.executioner',
+            leads: ['host.guard'],
+            conditional: [
+              { role: 'supports', units: ['host.guard'], when: { withoutDetachment: 'host.bridgehead' } },
+              { role: 'leads', keywords: ['JUMP PACK'] },
+            ],
           },
         },
         // An Inquisitor leads BATTLELINE INFANTRY units, as Inquisitor Greyfax does.
@@ -316,10 +332,11 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
         null,
       ).selected
     const hosts = (unit: string) => sheet(unit)?.attachments.map(({ kind, name }) => `${kind}: ${name}`)
-    expect([hosts('host.prime'), sheet('host.prime')?.leadsBeside, hosts('host.inquisitor')]).toEqual([
+    expect([hosts('host.prime'), sheet('host.prime')?.leadsBeside, hosts('host.inquisitor'), hosts('host.executioner')]).toEqual([
       ['leader: Squad', 'support: Guard'],
       [{ hosts: ['Squad'], beside: ['Lord'] }],
       ['leader: Troopers', 'leader: Battleline Infantry units'],
+      ['leader: Guard', 'support: Guard', 'leader: Jump Pack units'],
     ])
   })
 
@@ -337,4 +354,17 @@ it("keeps a VS-only transport's capacity and Transport ability for a battle, rea
       transportAbility: 'host.rhino.transport',
     },
   ])
+})
+
+it("keeps a treed VS pick's printed page on its panel's sheet, which its keywords and full datasheet link read", () => {
+  const data = {
+    catalogueId: 'cat',
+    entryId: 'guard',
+    detachmentIds: [],
+    picks: [{ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }],
+    pickIndex: 0,
+  }
+  const sheet = rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, null)
+  expect([sheet?.vsUnitId, sheet?.referenceRoute]).toEqual(['host.guard', datasheetIn(loaded, 'cat', 'guard')?.referenceRoute])
+  expect(sheet?.referenceRoute).not.toBeNull()
 })
