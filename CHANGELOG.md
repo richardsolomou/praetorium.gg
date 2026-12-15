@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.335.5 (2026-12-15)
+
+### Patch Changes
+
+- 7a070e2: [assistant] When an assistant looks up a datasheet, it now reads each wargear option with every limit on it, such as how many models can take it at each unit size, instead of an empty entry.
+
 ## 0.335.4 (2026-12-15)
 
 ### Patch Changes
