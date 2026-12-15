@@ -46,7 +46,11 @@ import { gladiusList, intercessorSquad, vsOnlyCatalogue } from './vsOnly.fixture
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 
-beforeEach(() => capture.mockReset())
+beforeEach(() => {
+  capture.mockReset()
+  // A save reads back the roster it stored unless a test says otherwise.
+  ownRoster.mockImplementation(async (_userId: string, id: string) => ({ ...saveOwnedRoster.mock.lastCall?.[1], id }))
+})
 
 const events = () => capture.mock.calls.map(([, event]) => event)
 const roster = { name: '', catalogueId: 'necrons', detachmentIds: [], disposition: null, limit: 1_000, picks: [], prep: null }
@@ -206,6 +210,14 @@ it('answers a save whose roster reads back without one of three identical units 
   const response = await call('player-1', 'save_roster', { ...roster, id: 'roster-1', picks: [squad, squad, squad] })
   expect(response.result.isError).toBe(true)
   expect(response.result.content[0].text).toContain('holds 2 entries, not the 3 you sent, differing from entry 3')
+})
+
+it('answers a save whose roster no longer reads back as an error, never as saved', async () => {
+  saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', created: false, updatedAt: 1 })
+  ownRoster.mockResolvedValueOnce(null)
+  const response = await call('player-1', 'save_roster', { ...roster, id: 'roster-1' })
+  expect(response.result.isError).toBe(true)
+  expect(response.result.content[0].text).toContain('can’t be read back')
 })
 
 it('counts a roster an agent creates, and tells the agent it made a new one', async () => {

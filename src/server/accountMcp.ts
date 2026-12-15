@@ -267,9 +267,14 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
         const { id, updatedAt, created } = await rosterActions.save(owner(), { ...data, printedDefaults: true })
         // Read back as get_my_roster reads it, so problems count the translations the save kept beside unchanged picks.
         const saved = await app().service.sealedEventService.ownRoster(owner(), id)
-        const unsaved = saved && unsavedEntries(data, saved.picks)
+        if (!saved)
+          throw new Response(
+            'Saved, but the roster can’t be read back, so another change may have deleted it. Check list_my_rosters before saving it again.',
+            { status: 409 },
+          )
+        const unsaved = unsavedEntries(data, saved.picks)
         if (unsaved) throw new Response(unsaved, { status: 409 })
-        const summary = saved && (await rosterSummary(saved))
+        const summary = await rosterSummary(saved)
         return { id, created, updatedAt, url: `/rosters/${encodeURIComponent(id)}`, problems: summary ? summary.problems : null }
       }),
   )
