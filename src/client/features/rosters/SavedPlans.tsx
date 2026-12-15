@@ -86,9 +86,7 @@ export function SavedPlans({
     turnRef.current++
     setOpening(null)
     onIdentity(() => ({ planId: crypto.randomUUID(), name: '', opened: null }))
-    // A plan whose layout changed opened on an empty board, so what the board holds was placed on this layout: the
-    // new plan keeps it rather than making the player place it all again.
-    if (layout !== 'changed' || battlefield.moved) onNew()
+    onNew()
   }
   const open = async (summary: DeploymentPlanSummary) => {
     const at = ++turnRef.current
@@ -135,9 +133,7 @@ export function SavedPlans({
     <section className="space-y-2 border-t border-edge pt-3">
       <h3 className="rubric text-base">Saved plans</h3>
       {layout === 'changed' ? (
-        <p className="text-sm text-discarded">
-          This layout changed since this plan was saved. Press New to save what you place as a new plan.
-        </p>
+        <p className="text-sm text-discarded">This layout changed since this plan was saved. Start a new plan to place your units.</p>
       ) : stale ? (
         <p className="text-sm text-discarded">
           This roster’s units have changed since this plan was saved. Start a new plan to place them.
