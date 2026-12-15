@@ -33,6 +33,7 @@ import {
   catalogueBearerLines,
   datasheetIn,
   datasheetAbilitiesIn,
+  treeWordsByRecord,
   vsPrintedBearerLines,
   withDetachmentGrants,
   withVsLeaderGrants,
@@ -622,7 +623,7 @@ export function foughtCombatant(
     refusedModels: selectedUnit!.refusedModels,
     carriers: fielded.carriers ?? catalogueCarriers(context.unitSelectionIndex),
     rules: rosterCombatRules(loaded, rules, data, context, sheet, neighbours, sourcePicks),
-    recovery: rosterRecovery(loaded, sheet, neighbours, sourcePicks),
+    recovery: rosterRecovery(loaded, data, sheet, neighbours, sourcePicks),
     companions,
     attachmentOptions,
     attachmentReplacements,
@@ -678,10 +679,21 @@ export type RosterRecovery = { rules: RosterRecoveryRule[]; unread: { name: stri
 
 function rosterRecovery(
   loaded: LoadedCatalogue,
+  data: Pick<Parameters<typeof rosterDatasheetContext>[1], 'catalogueId' | 'picks' | 'pickIndex'>,
   sheet: Datasheet,
   { attached, others, unitKeywords }: ReturnType<typeof rosterNeighbours>,
   sourcePicks = false,
 ): RosterRecovery {
+  // A VS sheet's ability prints no words (`vsOnlySheet`), and VS Data types the healing of few rules, so one reads by the
+  // words of its tree's profile for the same record (`treeWordsByRecord`), as Reanimation Protocols and a Resurrection Orb.
+  const trees = new Map<number, ReadonlyMap<string, string>>()
+  const wordsOf = (pickIndex: number, ability: Datasheet['abilities'][number]) => {
+    if (ability.description || !ability.vsDataId) return ability.description
+    const pick = data.picks[pickIndex]
+    if (!pick) return null
+    const tree = remember(trees, pickIndex, () => treeWordsByRecord(loaded, pick.catalogueId ?? data.catalogueId, pick.entryId))
+    return tree.get(ability.vsDataId) ?? null
+  }
   const scopeOf = (pickIndex: number) => (attached.includes(pickIndex) ? ('attached' as const) : ('nearby' as const))
   // The unit's own rules, then its leaders', then other units', so a leader's copy of a rule stands ahead of a nearby one's.
   const holders = [
@@ -705,8 +717,9 @@ function rosterRecovery(
   const unread: RosterRecovery['unread'] = []
   for (const holder of holders)
     for (const ability of holder.abilities) {
-      if (!ability.description) continue
-      const reading = readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null)
+      const words = wordsOf(holder.pickIndex < 0 ? data.pickIndex! : holder.pickIndex, ability)
+      if (!words) continue
+      const reading = readText(words, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null)
       if (!reading) continue
       const own = holder.scope !== 'nearby'
       if ('unread' in reading) {

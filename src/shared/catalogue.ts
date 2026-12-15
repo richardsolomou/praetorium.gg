@@ -2100,8 +2100,20 @@ export function withDetachmentGrants(loaded: LoadedCatalogue, catalogueId: strin
  * (`vsWargearGrantsOf`), as a datasheet's VS pick is given it: a Tri-lobe Vector Gifted with Infection its Deadly Demise.
  */
 export function withVsWargearGrants(loaded: LoadedCatalogue, picked: VsRosterUnit, sheet: Datasheet): Datasheet {
-  const granted = unheldGrants(vsWargearGrantsOf(loaded, picked), sheet.abilities)
-  return granted.length ? { ...sheet, abilities: [...sheet.abilities, ...granted] } : sheet
+  // A keyword its wargear gives the unit outright is the unit's, as a datasheet lists it (`splitGrantedKeywords`): an
+  // assault launcher's EXPLOSIVES on one Centurion of three, which the roster's keywords then add (`withVsKeywords`).
+  const { abilities, keywords } = splitGrantedKeywords(vsWargearGrantsOf(loaded, picked))
+  const granted = unheldGrants(abilities, sheet.abilities)
+  const held = new Set((sheet.grantedKeywords ?? []).map(({ keyword }) => keyword.toUpperCase()))
+  const grantedKeywords = [...keywords].flatMap(([keyword, sources]) =>
+    held.has(keyword.toUpperCase()) ? [] : [{ keyword, sources: [...sources].toSorted() }],
+  )
+  if (!granted.length && !grantedKeywords.length) return sheet
+  return {
+    ...sheet,
+    abilities: [...sheet.abilities, ...granted],
+    ...(grantedKeywords.length ? { grantedKeywords: [...(sheet.grantedKeywords ?? []), ...grantedKeywords] } : {}),
+  }
 }
 
 /**
@@ -3798,6 +3810,25 @@ function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId
  */
 export function vsDataAbilityIdOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, profileId: string) {
   return vsAbilityRecordOf(loaded, catalogueId, entryId, profileId)?.record.slice('ability:'.length)
+}
+
+/**
+ * The words of the profiles an entry's catalogue tree prints, by the VS Data record each stands for. A VS pick's sheet
+ * prints its abilities with none (`vsOnlySheet`), and a fixed Advance is still read from the catalogue's words
+ * (`CATALOGUE_FIELDS`), as the Translocation Shroud's 6″, and so is the healing VS Data types for no rule yet, as
+ * Reanimation Protocols'. An entry with no tree has none.
+ */
+export function treeWordsByRecord(loaded: LoadedCatalogue, catalogueId: string, entryId: string): ReadonlyMap<string, string> {
+  const words = new Map<string, string>()
+  const printed = loaded.index.definitions.has(entryId) ? datasheetIn(loaded, catalogueId, entryId) : null
+  for (const ability of printed?.abilities ?? []) {
+    if (!ability.description) continue
+    for (const id of [ability.id, ...(ability.mergedIds ?? [])]) {
+      const record = vsDataAbilityIdOf(loaded, catalogueId, entryId, id)
+      if (record && !words.has(record)) words.set(record, ability.description)
+    }
+  }
+  return words
 }
 
 /**
