@@ -239,13 +239,17 @@ export function DeploymentPlanner({
   // Shown while the shade is on, not only once it is worked out: a note that went while another model's shade is worked
   // out would shorten the board's column and scroll a player at its foot up the dialog.
   const sightNote = sightOf ? (
-    <p className="text-xs text-dim">
-      {dragOne
-        ? 'Shaded ground is out of sight of every part of the selected model’s base.'
-        : 'Shaded ground is out of sight of every model in the selected unit.'}{' '}
-      This is a planning aid, not a ruling: terrain footprints block sight, which enters a footprint but not through it unless the base
-      stands on it, dense walls block it from any side, and heights, windows and the models’ own size are not drawn.
-    </p>
+    <Collapsible className="text-xs text-dim">
+      <CollapsibleTrigger className="flex items-start gap-1 text-left hover:text-bone">
+        <DisclosureChevron className="mt-px size-3.5" />
+        {dragOne ? 'Shaded: out of sight of every part of this model’s base.' : 'Shaded: out of sight of every model in this unit.'} A
+        planning aid, not a ruling.
+      </CollapsibleTrigger>
+      <CollapsibleContent className="pt-1 pl-4.5">
+        Terrain footprints block sight, which enters a footprint but not through it unless the base stands on it. Dense walls block it from
+        any side. Heights, windows and the models’ own size are not drawn.
+      </CollapsibleContent>
+    </Collapsible>
   ) : null
   const dragToggle = (
     <ToggleGroup
@@ -268,12 +272,35 @@ export function DeploymentPlanner({
   )
   const showing = Boolean(selected && selectedUnit?.bases && selectedModels)
   // Pinned at the top of the board's scroll, so a player can flip them while the board is scrolled to where the unit stands.
-  const toolbar = showing ? (
-    <div className="sticky top-2 z-10 flex min-w-0 items-center justify-between gap-3 rounded-lg border border-edge bg-panel/95 py-1 pr-1 pl-3 shadow-md backdrop-blur">
-      {sightSwitch}
-      {dragToggle}
-    </div>
-  ) : null
+  // On a wide screen it also names the selection, which has the room; a phone names it in the card under the board.
+  // A strip across the top of the board, from edge to edge of the dialog, that sticks where the dialog's padding begins.
+  const strip =
+    'sticky top-[calc(var(--gutter)*-1)] z-10 -mx-(--gutter) flex min-h-12 min-w-0 items-center justify-between gap-3 border-b border-edge bg-popover/95 px-(--gutter) py-2 backdrop-blur'
+  const toolbar =
+    showing && selectedUnit && selected ? (
+      <div className={strip}>
+        {wide ? (
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm">
+              <span className="font-semibold text-bone">{selectedUnit.name}</span>{' '}
+              <span className="text-xs text-dim">· {modelText(selectedUnit, selected.model)}</span>
+            </p>
+            {outsideNote}
+          </div>
+        ) : null}
+        {sightSwitch}
+        {dragToggle}
+        {wide ? (
+          <Button variant="ghost" size="icon-sm" aria-label="Deselect" onClick={() => setSelected(null)}>
+            <X />
+          </Button>
+        ) : null}
+      </div>
+    ) : wide ? (
+      <div className={strip}>
+        <p className="text-sm text-dim">Place a unit, then tap one of its models to move it.</p>
+      </div>
+    ) : null
 
   const layer = (
     <>
@@ -380,7 +407,8 @@ export function DeploymentPlanner({
         <p className="py-2 text-sm text-dim">This roster has no units to place.</p>
       ) : (
         <>
-          {unitGroup('To place', toPlace, 'Every unit is on the board.')}
+          {/* Once every unit is down, an empty To place group only pushes the list down. */}
+          {toPlace.length || !onBoard.length ? unitGroup('To place', toPlace, 'Every unit is on the board.') : null}
           {unitGroup('On the board', onBoard, 'Nothing placed yet.')}
         </>
       )}
@@ -394,8 +422,11 @@ export function DeploymentPlanner({
         <DialogBody>
           <div className="grid min-w-0 gap-4">
             {measureRow}
-            {toolbar}
-            <BoardZoom>{board(layer)}</BoardZoom>
+            {/* No gap between them, so the strip reads as the board's own top edge. */}
+            <div>
+              {toolbar}
+              <BoardZoom>{board(layer)}</BoardZoom>
+            </div>
             {legend}
             {sightNote}
           </div>
@@ -407,20 +438,6 @@ export function DeploymentPlanner({
               {sideSelect}
             </section>
           ) : null}
-          <section className={cn('space-y-2', sideSelect && 'border-t border-edge pt-3')}>
-            <h3 className="rubric text-base">Selected</h3>
-            {showing && selectedUnit && selected ? (
-              <>
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-bone">{selectedUnit.name}</p>
-                  <p className="text-xs text-dim">{modelText(selectedUnit, selected.model)}</p>
-                  {outsideNote}
-                </div>
-              </>
-            ) : (
-              <p className="text-sm text-dim">Place a unit, then tap one of its models to move it.</p>
-            )}
-          </section>
           {renderSavedPlans?.(placed)}
           {unitList}
         </DialogBody>
@@ -437,8 +454,10 @@ export function DeploymentPlanner({
             <div className="min-w-0 flex-1">{sideSelect}</div>
           </div>
         ) : null}
-        {toolbar}
-        <BoardZoom>{board(layer)}</BoardZoom>
+        <div>
+          {toolbar}
+          <BoardZoom>{board(layer)}</BoardZoom>
+        </div>
         {showing && selectedUnit && selected ? (
           // A grid item sizes to its content by default, and the card's one-line name would widen the whole column.
           <div className="min-w-0 space-y-1">
@@ -533,7 +552,7 @@ function UnitRow({
 }) {
   const standIn = unit.bases?.some((base) => base.standIn)
   return (
-    <li className={cn('flex items-center gap-2 border-b border-edge py-2', current && 'bg-raised')}>
+    <li className={cn('-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-raised/60', current && 'bg-raised hover:bg-raised')}>
       <button type="button" className="min-w-0 flex-1 px-1 text-left disabled:cursor-default" disabled={!placed} onClick={onSelect}>
         <span className={cn('block truncate text-sm', placed ? 'text-bone' : 'text-dim')} title={unit.name}>
           {unit.name}
