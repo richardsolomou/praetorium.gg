@@ -341,8 +341,8 @@ export function sheetDelta(
  * - `transport`: a transport's capacity as a Transport ability where BSData prints a Transport profile.
  * - `invulnerable save`: the same invulnerable saves, as an InSv value, an ability naming the save, or a save VS Data
  *   types against some attacks or under a condition, which a sheet shows with its scope rather than as InSv.
- * - `army rule`: a Faction ability one sheet lists and the other doesn't, as VS Data's linked army rules stand, or one
- *   BSData prints among a datasheet's abilities under the name of one of VS Data's army rules for the unit or its faction.
+ * - `army rule`: a Faction ability one sheet lists and the other doesn't, as VS Data's linked army rules stand: its kind
+ *   alone decides it, as every army rule BSData prints among a datasheet's abilities is typed Faction.
  * - `granted`: an ability BSData prints that VS Data grants inside another of the unit's abilities, as a Feel No Pain
  *   that holds only under its source ability's condition.
  * - `option wargear`: an ability BSData prints for wargear VS Data offers the unit only as an option the build leaves out.
@@ -380,8 +380,6 @@ export type ClassedSheet = {
   granted?: readonly string[]
   /** The abilities the wargear VS Data offers the unit brings, where the build carries none of it. */
   offered?: readonly string[]
-  /** The names of VS Data's army rules for the unit and its faction. */
-  armyRules?: readonly string[]
 }
 
 /** A name as `spelling` folds it: Unicode forms, apostrophes, hyphens, asterisks, case, spacing and a trailing bracket. */
@@ -624,7 +622,7 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
     (names ?? []).some((other) => abilityBase(other) === abilityBase(name))
   const supports = vs.abilities.some((ability) => abilityBase(ability.name) === 'support')
   for (const ability of theirs)
-    if (ability.kind === 'faction' || among(vs.armyRules, ability.name)) classes.add('army rule')
+    if (ability.kind === 'faction') classes.add('army rule')
     else if (among(vs.granted, ability.name)) classes.add('granted')
     else if (among(vs.offered, ability.name)) classes.add('option wargear')
     else if (supports && abilityBase(ability.name) === 'leader') classes.add('support')

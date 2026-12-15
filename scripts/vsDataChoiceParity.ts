@@ -100,7 +100,6 @@ import {
   abilityBase,
   classedAbilityName,
   foldedBase,
-  savesNamed,
   capacityIn,
   TRANSPORT,
   type SheetClass,
@@ -2293,19 +2292,13 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         definitions.modelsOf(unitId).map((model) => model.name),
       )
       // A line or ability the ruled classes settle (a Transport profile by its whole key, as its capacity text holds colons) (`classDelta`): a line whose characteristics a VS build's line has
-      // under another name, a Transport profile where a VS build has the Transport ability, an army rule, an invulnerable
-      // save a VS build's lines or abilities state, and an ability a VS build names in another spelling or Damaged form.
+      // under another name, a Transport profile where a VS build has the Transport ability, an army rule, and an ability a
+      // VS build names in another spelling or Damaged form.
       const catalogueSheets = catalogueBuilds.flatMap((pick) => playerSheet(pick) ?? [])
       const vsSheets = builds.flatMap((unit) => playerSheet(vsPickOf(unit)) ?? [])
       const valuesPart = (key: string) => key.slice(key.lastIndexOf(':') + 1)
       const vsValues = new Set([...reachedByVs].flatMap((key) => (key.startsWith('characteristic:') ? [valuesPart(key)] : [])))
       const vsNames = new Set(vsSheets.flatMap((sheet) => sheet.abilities.map((ability) => classedAbilityName(ability.name))))
-      const vsSaves = new Set(
-        vsSheets.flatMap((sheet) => [
-          ...sheet.profiles.flatMap((profile) => profile.values.flatMap((value) => (value.name === 'InSv' ? savesNamed(value.value) : []))),
-          ...sheet.abilities.flatMap((ability) => (/invulnerable save/i.test(ability.name) ? savesNamed(ability.name) : [])),
-        ]),
-      )
       const transportLines = new Set(
         catalogueSheets.flatMap((sheet) =>
           linesOf(sheet).lines.flatMap((line) =>
@@ -2315,11 +2308,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
           ),
         ),
       )
-      // VS Data's own forms of the builds' abilities (`vsAbilityForms`), and whether any build types its role as Support.
-      const forms = builds.map(vsAbilityForms)
-      const formNames = (pick: (form: (typeof forms)[number]) => readonly string[]) =>
-        new Set(forms.flatMap((form) => pick(form).map(abilityBase)))
-      const [grantedNames, offeredNames] = [formNames((form) => form.granted), formNames((form) => form.offered)]
+      // Whether any build types its role as Support.
       const supports = vsNames.has('support')
       const settledAbility = new Map(
         catalogueSheets.flatMap((sheet) =>
@@ -2328,14 +2317,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
             const key = record ? `ability:${record}` : `named:${same(ability.name)}`
             const base = abilityBase(ability.name)
             if (ability.kind === 'faction') return [[key, 'army rule']]
-            if (grantedNames.has(base)) return [[key, 'granted']]
-            if (offeredNames.has(base)) return [[key, 'option wargear']]
             if (supports && base === 'leader') return [[key, 'support']]
-            if (/invulnerable save/i.test(ability.name)) {
-              // An ability that names no roll states no save to meet, so it never settles.
-              const named = savesNamed(ability.name)
-              return [[key, named.length && named.every((save) => vsSaves.has(save)) ? 'invulnerable save' : null]]
-            }
             const name = classedAbilityName(ability.name)
             return [[key, vsNames.has(name) ? (name.startsWith('damaged ') ? 'damaged' : 'spelling') : null]]
           }),

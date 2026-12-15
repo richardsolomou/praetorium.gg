@@ -801,7 +801,6 @@ it('settles the abilities VS Data holds in its own form, and keeps one the two s
     ],
     granted: ['Feel No Pain 5+'],
     offered: ['Storm Shield'],
-    armyRules: ['Cabal of Sorcerers'],
   }
   const catalogue = {
     lines: sisters('LD', '120x92mm'),
@@ -809,7 +808,7 @@ it('settles the abilities VS Data holds in its own form, and keeps one the two s
       { name: 'Leader', kind: 'core' },
       { name: 'Feel No Pain 5+*', kind: 'core' },
       { name: 'Storm Shield', kind: 'wargear' },
-      { name: 'Cabal of Sorcerers' },
+      { name: 'Cabal of Sorcerers', kind: 'faction' },
       { name: 'Damaged: 1-6 wounds remaining' },
       { name: 'Scouts 9"', kind: 'core' },
       { name: 'Lone Operative', kind: 'core' },
