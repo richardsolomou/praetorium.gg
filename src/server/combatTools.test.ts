@@ -450,6 +450,17 @@ it('refuses a detachment the faction cannot take, naming those it can', async ()
   })
 })
 
+it('refuses a Detachment named twice, or named in both detachment and detachments', async () => {
+  const refusal = async (side: { detachment?: string; detachments?: string[] }) =>
+    (await simulateCombat({ attacker: { ...squad, ...side }, defender: beast })).structuredContent
+  expect(await refusal({ detachments: ['Vanguard Spearhead', 'vanguard'] })).toEqual({
+    refused: ['detachments names the same Detachment twice.'],
+  })
+  expect(await refusal({ detachment: 'vanguard', detachments: ['vanguard'] })).toEqual({
+    refused: ['Give detachment or detachments, not both.'],
+  })
+})
+
 it('fields a codex unit for a chapter whose lists can take it, citing the codex datasheet', async () => {
   const result = await simulateCombat({ attacker: { faction: 'Chapter', unit: 'Squad' }, defender: beast })
   expect(result.structuredContent).toMatchObject({ attacker: { units: [{ name: 'Squad', referenceId: 'datasheet:test:squad' }] } })
