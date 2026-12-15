@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Point } from './terrainGeometry'
 import {
+  areaOutlineRuns,
   deploymentNeedsFlip,
   footprintCorners,
   formatInches,
@@ -37,6 +38,36 @@ const openArea = (points: { x: number; y: number }[], markers: { label: string; 
 })
 
 const board = { width: 60, height: 44 }
+
+describe('outlining a terrain area', () => {
+  it('outlines a lone footprint all the way round', () => {
+    expect(areaOutlineRuns(square(0, 0, 4), [])).toEqual([[...square(0, 0, 4), { x: 0, y: 0 }]])
+  })
+
+  it('leaves out the edge two footprints of one area share, traced a hair apart', () => {
+    const [near, far] = [square(0, 0, 4), square(4.003, 0, 4)]
+    expect(areaOutlineRuns(near, [far])).toEqual([
+      [
+        { x: 4, y: 4 },
+        { x: 0, y: 4 },
+        { x: 0, y: 0 },
+        { x: 4, y: 0 },
+      ],
+    ])
+  })
+
+  it('leaves out only the stretch of an edge another footprint runs along', () => {
+    expect(areaOutlineRuns(square(10, 10, 4), [square(14, 12, 4)])).toEqual([
+      [
+        { x: 14, y: 14 },
+        { x: 10, y: 14 },
+        { x: 10, y: 10 },
+        { x: 14, y: 10 },
+        { x: 14, y: 12 },
+      ],
+    ])
+  })
+})
 
 describe('reading a polygon', () => {
   it('takes the centroid of a square as its middle', () => {

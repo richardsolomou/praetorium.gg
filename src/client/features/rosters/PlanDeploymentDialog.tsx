@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, MapPinned } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MapPinned } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
@@ -34,6 +34,10 @@ type PlannedUnits = ReturnType<typeof usePlannedUnits>
 /** The matchup rows of the force disposition reference, as buttons. */
 const MATCHUP_ROW =
   'grid min-h-11 w-full grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-3 bleed-px-2 py-2 text-left transition-colors hover:bg-raised sm:grid-cols-[12rem_minmax(0,1fr)]'
+
+/** A pairing the player plays, as a card naming the opponent's disposition and the primary mission it gives. */
+const MATCHUP_CARD =
+  'group flex w-full flex-col items-start gap-2 rounded-lg border border-edge bg-panel p-3 text-left transition-colors hover:border-info/60 hover:bg-raised focus-visible:ring-2 focus-visible:ring-info focus-visible:outline-none'
 
 /**
  * The roster editor's deployment planner: the player picks the pairing they play, then one of its terrain layouts, and
@@ -101,6 +105,10 @@ export function PlanDeploymentDialog({
   let description = 'Choose the force disposition this roster plays as.'
   let body: ReactNode = null
   let fill = false
+  // The disposition steps hold short cards, which a full-width dialog spreads too thin on a wide screen.
+  let narrow = false
+  // The lists start under the header's own rule rather than drawing a second one; cards and the board keep the padding.
+  let flush = true
   if (!data || !plans.ready)
     body = (
       <PageState
@@ -112,7 +120,8 @@ export function PlanDeploymentDialog({
         icon={MapPinned}
       />
     )
-  else if (!step.you)
+  else if (!step.you) {
+    narrow = true
     body = (
       <div className="phone-bleed divide-y divide-edge border-b border-edge">
         {(dispositions?.length ? data.dispositions.filter((each) => dispositions.includes(each.id)) : data.dispositions).map((each) => (
@@ -122,21 +131,26 @@ export function PlanDeploymentDialog({
         ))}
       </div>
     )
-  else if (!step.opponent || !step.packId) {
+  } else if (!step.opponent || !step.packId) {
     description = `As ${nameOf(step.you)}, choose your opponent’s force disposition.`
+    narrow = true
+    flush = false
     body = dispositionMatchups(data, step.you).map(({ pack: each, matchups }) => (
       <section key={each.id} className="space-y-2">
         {data.packs.length > 1 ? <h3 className="eyebrow pt-3 text-dim">{each.name}</h3> : null}
-        <div className="phone-bleed divide-y divide-edge border-b border-edge">
+        <div className="grid gap-2 sm:grid-cols-2">
           {matchups.map(({ opponent, mission: found }) => (
             <button
               key={opponent.id}
               type="button"
-              className={MATCHUP_ROW}
+              className={MATCHUP_CARD}
               onClick={() => setStep({ you: step.you, opponent: opponent.id, packId: each.id })}
             >
-              <span className={`justify-self-start ${dispositionTag(opponent.id)}`}>vs {opponent.name}</span>
-              <span className="min-w-0 font-medium break-words text-bone">{found.name}</span>
+              <span className="flex w-full items-center gap-2">
+                <span className={dispositionTag(opponent.id)}>vs {opponent.name}</span>
+                <ChevronRight className="ml-auto size-4 shrink-0 text-dim transition-colors group-hover:text-info" aria-hidden />
+              </span>
+              <span className="font-semibold break-words text-bone">{found.name}</span>
             </button>
           ))}
         </div>
@@ -197,8 +211,9 @@ export function PlanDeploymentDialog({
     )
   } else {
     const deployment = deploymentOf(layout)
-    title = `Layout ${String.fromCharCode(65 + layoutAt)} · ${layout.name}`
-    description = [mission?.name, deployment?.name].filter(Boolean).join(' · ')
+    // Named as its tile on the layout step names it, and the pairing in the order that step's title gives it.
+    title = `Layout ${String.fromCharCode(65 + layoutAt)} · ${deployment?.name ?? layout.description ?? layout.name}`
+    description = [`${nameOf(step.you)} vs ${nameOf(step.opponent)}`, mission?.name].filter(Boolean).join(' · ')
     fill = Boolean(deployment?.zones.length)
     body = (
       <PlanBoard
@@ -217,7 +232,7 @@ export function PlanDeploymentDialog({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent size="lg" fill={fill}>
+      <DialogContent size={narrow ? 'md' : 'lg'} fill={fill}>
         <DialogHeader className="flex-row items-center gap-2">
           {back ? (
             <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Back" onClick={back}>
@@ -229,12 +244,7 @@ export function PlanDeploymentDialog({
             <DialogDescription>{description}</DialogDescription>
           </div>
         </DialogHeader>
-        {fill ? (
-          body
-        ) : (
-          // The lists start under the header's own rule rather than drawing a second one.
-          <DialogBody className={layout ? undefined : 'pt-0'}>{body}</DialogBody>
-        )}
+        {fill ? body : <DialogBody className={layout || !flush ? undefined : 'pt-0'}>{body}</DialogBody>}
       </DialogContent>
     </Dialog>
   )

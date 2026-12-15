@@ -32,7 +32,46 @@ export function deploymentSight({ board, areas, walls = [], viewer }: SightInput
   const blocking = areas.filter((footprints) => !footprints.some((footprint) => baseTouches(viewer, footprint)))
   const wallSegments = walls.flatMap(runOf)
   const bends = bendPoints(blocking, wallSegments, board)
-  return origins(viewer, board).map((origin) => sightFrom(origin, blocking, wallSegments, bends, board))
+  const boxed = blocking.map(boxArea)
+  return origins(viewer, board).map((origin) => sightFrom(origin, boxed, wallSegments, bends, board))
+}
+
+type Box = { min: Point; max: Point }
+type Footprint = { points: Point[]; box: Box }
+/** A terrain area with the boxes round it and each of its footprints, so a ray skips what it can't reach. */
+type BoxedArea = { footprints: Footprint[]; box: Box }
+
+function boxOf(points: Point[]): Box {
+  const xs = points.map((point) => point.x)
+  const ys = points.map((point) => point.y)
+  // Padded past NUDGE, so a point nudged off a ray inside a footprint is inside its box too.
+  const pad = NUDGE * 10
+  return { min: { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad }, max: { x: Math.max(...xs) + pad, y: Math.max(...ys) + pad } }
+}
+
+function boxArea(footprints: Point[][]): BoxedArea {
+  const boxed = footprints.map((points) => ({ points, box: boxOf(points) }))
+  return { footprints: boxed, box: boxOf(boxed.flatMap(({ box }) => [box.min, box.max])) }
+}
+
+const inBox = ({ x, y }: Point, { min, max }: Box) => x >= min.x && x <= max.x && y >= min.y && y <= max.y
+
+/** How far along the ray it first reaches the box, or Infinity when it misses it within the limit. */
+function boxEntry(origin: Point, direction: Point, { min, max }: Box, limit: number) {
+  let from = 0
+  let to = limit
+  for (const axis of ['x', 'y'] as const) {
+    if (Math.abs(direction[axis]) < EPSILON) {
+      if (origin[axis] < min[axis] || origin[axis] > max[axis]) return Infinity
+      continue
+    }
+    const one = (min[axis] - origin[axis]) / direction[axis]
+    const two = (max[axis] - origin[axis]) / direction[axis]
+    from = Math.max(from, Math.min(one, two))
+    to = Math.min(to, Math.max(one, two))
+    if (from > to) return Infinity
+  }
+  return from
 }
 
 type Segment = readonly [Point, Point]
@@ -81,7 +120,7 @@ function origins({ centre, radius }: SightInput['viewer'], board: SightInput['bo
   return [centre, ...edge].map(({ x, y }) => ({ x: clamp(x, 0, board.width), y: clamp(y, 0, board.height) }))
 }
 
-function sightFrom(origin: Point, areas: Point[][][], walls: Segment[], bends: Point[], board: SightInput['board']) {
+function sightFrom(origin: Point, areas: BoxedArea[], walls: Segment[], bends: Point[], board: SightInput['board']) {
   const corners = bends.filter((corner) => Math.hypot(corner.x - origin.x, corner.y - origin.y) > EPSILON)
   const directions = [
     ...Array.from({ length: SWEEP_RAYS }, (_, index) => fromAngle((index / SWEEP_RAYS) * Math.PI * 2)),
@@ -92,18 +131,30 @@ function sightFrom(origin: Point, areas: Point[][][], walls: Segment[], bends: P
   ].toSorted((one, two) => Math.atan2(one.y, one.x) - Math.atan2(two.y, two.x))
   return directions.map((direction) => {
     const limit = toBoardEdge(origin, direction, board)
-    const reach = Math.min(
-      limit,
-      ...areas.map((footprints) => firstExit(origin, direction, footprints, limit)),
-      ...walls.map(([a, b]) => wallHit(origin, direction, a, b)),
-    )
+    let reach = Math.min(limit, ...walls.map(([a, b]) => wallHit(origin, direction, a, b)))
+    // An area's exit is never nearer than where the ray reaches its box, so the nearest boxes go first and the rest are
+    // skipped once one stops the ray short of them. This only skips work: the reach is the same as trying every area.
+    const ahead = areas
+      .map((area) => ({ area, entry: boxEntry(origin, direction, area.box, limit) }))
+      .filter(({ entry }) => entry <= limit)
+      .toSorted((one, two) => one.entry - two.entry)
+    for (const { area, entry } of ahead) {
+      if (entry > reach) break
+      reach = Math.min(reach, firstExit(origin, direction, area.footprints, limit))
+    }
     return { x: origin.x + direction.x * reach, y: origin.y + direction.y * reach }
   })
 }
 
 /** Where the ray first leaves the area after entering it, or Infinity when it never enters. */
-function firstExit(origin: Point, direction: Point, footprints: Point[][], limit: number) {
-  const stops = [0, limit, ...footprints.flatMap((footprint) => crossings(origin, direction, footprint))]
+function firstExit(origin: Point, direction: Point, footprints: Footprint[], limit: number) {
+  const stops = [
+    0,
+    limit,
+    ...footprints.flatMap(({ points, box }) =>
+      boxEntry(origin, direction, box, limit) <= limit ? crossings(origin, direction, points) : [],
+    ),
+  ]
     .filter((t) => t >= 0 && t <= limit)
     .toSorted((one, two) => one - two)
   let exit = Infinity
@@ -146,11 +197,12 @@ function crossings(origin: Point, direction: Point, footprint: Point[]) {
 }
 
 /** Inside the area on both sides of the ray, so a ray along an outer edge only grazes it. */
-function covered(point: Point, direction: Point, footprints: Point[][]) {
+function covered(point: Point, direction: Point, footprints: Footprint[]) {
   const side = { x: -direction.y * NUDGE, y: direction.x * NUDGE }
-  return [1, -1].every((sign) =>
-    footprints.some((footprint) => inside({ x: point.x + side.x * sign, y: point.y + side.y * sign }, footprint)),
-  )
+  return [1, -1].every((sign) => {
+    const nudged = { x: point.x + side.x * sign, y: point.y + side.y * sign }
+    return footprints.some(({ points, box }) => inBox(nudged, box) && inside(nudged, points))
+  })
 }
 
 /**

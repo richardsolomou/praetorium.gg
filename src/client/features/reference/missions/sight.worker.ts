@@ -3,9 +3,9 @@ import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { deploymentSight, type SightInput } from '../../../../core/deploymentSight'
 import { denseWalls, sightAreas } from './deploymentPlanner'
 
-/** The layout to work sight out on, sent once, then each viewer to work it out for. */
-export type SightRequest = { geometry: TerrainGeometry } | { viewer: SightInput['viewer']; board: SightInput['board'] }
-/** The sight polygons for the viewer asked about, or null where working them out failed. */
+/** The layout to work sight out on, sent once, then each set of viewers to work it out for. */
+export type SightRequest = { geometry: TerrainGeometry } | { viewers: SightInput['viewer'][]; board: SightInput['board'] }
+/** The sight polygons of every viewer asked about, together what any of them sees, or null where working them out failed. */
 export type SightAnswer = Point[][] | null
 
 let layout: { areasFor: ReturnType<typeof sightAreas>; walls: Point[][] } | null = null
@@ -17,8 +17,12 @@ self.onmessage = (event: MessageEvent<SightRequest>) => {
     return
   }
   try {
-    const { viewer, board } = data
-    self.postMessage(deploymentSight({ board, areas: layout!.areasFor(viewer), walls: layout!.walls, viewer }) satisfies SightAnswer)
+    const { viewers, board } = data
+    self.postMessage(
+      viewers.flatMap((viewer) =>
+        deploymentSight({ board, areas: layout!.areasFor(viewer), walls: layout!.walls, viewer }),
+      ) satisfies SightAnswer,
+    )
   } catch {
     self.postMessage(null satisfies SightAnswer)
   }

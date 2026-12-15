@@ -201,10 +201,21 @@ export function DeploymentPlanner({
     selectedAt && selectedBase
       ? { centre: { x: selectedAt.x, y: selectedAt.y }, radius: { x: selectedBase.width / 2, y: selectedBase.depth / 2 } }
       : null
-  const selection = selected ? `${selected.pick}:${selected.model}` : null
-  // The shade follows the selected model while it is dragged. Picking a model up selects it, so a drag that picks up
-  // another unit moves the shade to the model under the pointer: the shade always shows the model being placed.
-  const sightOf = shade && geometry ? viewer : null
+  // While dragging moves the whole unit, the shade is what no model of the unit sees; while it moves one model, what
+  // that model sees.
+  const viewers: SightInput['viewer'][] | null =
+    viewer && dragOne
+      ? [viewer]
+      : selectedUnit?.bases && selectedModels
+        ? selectedModels.map((model, index) => ({
+            centre: { x: model.x, y: model.y },
+            radius: { x: selectedUnit.bases![index]!.width / 2, y: selectedUnit.bases![index]!.depth / 2 },
+          }))
+        : null
+  const selection = selected ? (dragOne ? `${selected.pick}:${selected.model}` : `${selected.pick}`) : null
+  // The shade follows the selection while it is dragged. Picking a model up selects it, so a drag that picks up another
+  // unit moves the shade to the unit or model under the pointer: the shade always shows what is being placed.
+  const sightOf = shade && geometry && viewer ? viewers : null
   const sightSwitch =
     geometry && viewer ? (
       <div className="flex items-center gap-2 text-sm text-bone">
@@ -220,17 +231,25 @@ export function DeploymentPlanner({
             setShade(on)
           }}
         />
-        <span aria-hidden>Shade what it can’t see</span>
+        <span aria-hidden className="whitespace-nowrap">
+          Shade what it can’t see
+        </span>
       </div>
     ) : null
   // Shown while the shade is on, not only once it is worked out: a note that went while another model's shade is worked
   // out would shorten the board's column and scroll a player at its foot up the dialog.
   const sightNote = sightOf ? (
-    <p className="text-xs text-dim">
-      Shaded ground is out of sight of every part of the selected model’s base. This is a planning aid, not a ruling: terrain footprints
-      block sight, which enters a footprint but not through it unless the base stands on it, dense walls block it from any side, and
-      heights, windows and the models’ own size are not drawn.
-    </p>
+    <Collapsible className="text-xs text-dim">
+      <CollapsibleTrigger className="flex items-start gap-1 text-left hover:text-bone">
+        <DisclosureChevron className="mt-px size-3.5" />
+        {dragOne ? 'Shaded: out of sight of every part of this model’s base.' : 'Shaded: out of sight of every model in this unit.'} A
+        planning aid, not a ruling.
+      </CollapsibleTrigger>
+      <CollapsibleContent className="pt-1 pl-4.5">
+        Terrain footprints block sight, which enters a footprint but not through it unless the base stands on it. Dense walls block it from
+        any side. Heights, windows and the models’ own size are not drawn.
+      </CollapsibleContent>
+    </Collapsible>
   ) : null
   const dragToggle = (
     <ToggleGroup
@@ -240,20 +259,55 @@ export function DeploymentPlanner({
       size="sm"
       aria-label="Dragging moves"
     >
+      {/* A phone's row has room for the short words only; the group's label says what they choose. */}
       <ToggleGroupItem value="unit" className={pressed}>
-        Whole unit
+        <span className="sm:hidden">Unit</span>
+        <span className="hidden sm:inline">Whole unit</span>
       </ToggleGroupItem>
       <ToggleGroupItem value="model" className={pressed}>
-        One model
+        <span className="sm:hidden">Model</span>
+        <span className="hidden sm:inline">One model</span>
       </ToggleGroupItem>
     </ToggleGroup>
   )
   const showing = Boolean(selected && selectedUnit?.bases && selectedModels)
+  // Pinned at the top of the board's scroll, so a player can flip them while the board is scrolled to where the unit stands.
+  // On a wide screen it also names the selection, which has the room; a phone names it in the card under the board.
+  // A strip across the top of the board, from edge to edge of the dialog, that sticks where the dialog's padding begins.
+  const strip =
+    'sticky top-[calc(var(--gutter)*-1)] z-10 -mx-(--gutter) flex min-h-12 min-w-0 items-center justify-between gap-3 border-b border-edge bg-popover/95 px-(--gutter) py-2 backdrop-blur'
+  const toolbar =
+    showing && selectedUnit && selected ? (
+      <div className={strip}>
+        {wide ? (
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm">
+              <span className="font-semibold text-bone">{selectedUnit.name}</span>{' '}
+              <span className="text-xs text-dim">· {modelText(selectedUnit, selected.model)}</span>
+            </p>
+            {outsideNote}
+          </div>
+        ) : null}
+        {sightSwitch}
+        {dragToggle}
+        {wide ? (
+          <Button variant="ghost" size="icon-sm" aria-label="Deselect" onClick={() => setSelected(null)}>
+            <X />
+          </Button>
+        ) : null}
+      </div>
+    ) : wide ? (
+      <div className={strip}>
+        <p className="text-sm text-dim">Place a unit, then tap one of its models to move it.</p>
+      </div>
+    ) : null
 
   const layer = (
     <>
       {/* Mounted only while the shade is on, so turning it off forgets the shade and turning it on never shows an old one. */}
-      {sightOf && geometry && selection ? <LiveSight geometry={geometry} board={boardSize} selection={selection} viewer={sightOf} /> : null}
+      {sightOf && geometry && selection ? (
+        <LiveSight geometry={geometry} board={boardSize} selection={selection} viewers={sightOf} />
+      ) : null}
       <PlannerLayer
         placed={placed}
         clashing={clashing}
@@ -353,7 +407,8 @@ export function DeploymentPlanner({
         <p className="py-2 text-sm text-dim">This roster has no units to place.</p>
       ) : (
         <>
-          {unitGroup('To place', toPlace, 'Every unit is on the board.')}
+          {/* Once every unit is down, an empty To place group only pushes the list down. */}
+          {toPlace.length || !onBoard.length ? unitGroup('To place', toPlace, 'Every unit is on the board.') : null}
           {unitGroup('On the board', onBoard, 'Nothing placed yet.')}
         </>
       )}
@@ -367,7 +422,11 @@ export function DeploymentPlanner({
         <DialogBody>
           <div className="grid min-w-0 gap-4">
             {measureRow}
-            <BoardZoom>{board(layer)}</BoardZoom>
+            {/* No gap between them, so the strip reads as the board's own top edge. */}
+            <div>
+              {toolbar}
+              <BoardZoom>{board(layer)}</BoardZoom>
+            </div>
             {legend}
             {sightNote}
           </div>
@@ -379,22 +438,6 @@ export function DeploymentPlanner({
               {sideSelect}
             </section>
           ) : null}
-          <section className={cn('space-y-2', sideSelect && 'border-t border-edge pt-3')}>
-            <h3 className="rubric text-base">Selected</h3>
-            {showing && selectedUnit && selected ? (
-              <>
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-bone">{selectedUnit.name}</p>
-                  <p className="text-xs text-dim">{modelText(selectedUnit, selected.model)}</p>
-                  {outsideNote}
-                </div>
-                {sightSwitch}
-                {dragToggle}
-              </>
-            ) : (
-              <p className="text-sm text-dim">Place a unit, then tap one of its models to move it.</p>
-            )}
-          </section>
           {renderSavedPlans?.(placed)}
           {unitList}
         </DialogBody>
@@ -411,7 +454,10 @@ export function DeploymentPlanner({
             <div className="min-w-0 flex-1">{sideSelect}</div>
           </div>
         ) : null}
-        <BoardZoom>{board(layer)}</BoardZoom>
+        <div>
+          {toolbar}
+          <BoardZoom>{board(layer)}</BoardZoom>
+        </div>
         {showing && selectedUnit && selected ? (
           // A grid item sizes to its content by default, and the card's one-line name would widen the whole column.
           <div className="min-w-0 space-y-1">
@@ -420,13 +466,11 @@ export function DeploymentPlanner({
                 <span className="font-semibold text-bone">{selectedUnit.name}</span>{' '}
                 <span className="text-xs text-dim">· {baseText(selectedUnit.bases![selected.model]?.key ?? 'stand-in')}</span>
               </p>
-              {dragToggle}
               <Button variant="ghost" size="icon-sm" aria-label="Deselect" onClick={() => setSelected(null)}>
                 <X />
               </Button>
             </div>
             {outsideNote}
-            {sightSwitch}
             {sightNote}
           </div>
         ) : null}
@@ -508,7 +552,7 @@ function UnitRow({
 }) {
   const standIn = unit.bases?.some((base) => base.standIn)
   return (
-    <li className={cn('flex items-center gap-2 border-b border-edge py-2', current && 'bg-raised')}>
+    <li className={cn('-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-raised/60', current && 'bg-raised hover:bg-raised')}>
       <button type="button" className="min-w-0 flex-1 px-1 text-left disabled:cursor-default" disabled={!placed} onClick={onSelect}>
         <span className={cn('block truncate text-sm', placed ? 'text-bone' : 'text-dim')} title={unit.name}>
           {unit.name}
@@ -646,64 +690,94 @@ function PlannerLayer({
   )
 }
 
-type SightAsk = { selection: string; board: SightInput['board']; viewer: SightInput['viewer'] }
-/** A sight worker for one layout: the viewer it is working sight out for, and the latest one to ask about next. */
-type SightChannel = { worker: Worker; geometry: TerrainGeometry; out: SightAsk | null; next: SightAsk | null }
-
-function askNext(channel: SightChannel) {
-  if (channel.out || !channel.next) return
-  channel.out = channel.next
-  channel.next = null
-  channel.worker.postMessage({ viewer: channel.out.viewer, board: channel.out.board } satisfies SightRequest)
+type SightAsk = { selection: string; board: SightInput['board']; viewers: SightInput['viewer'][] }
+/**
+ * Sight workers for one layout: the viewers they are working sight out for, the answers in so far, and the latest
+ * viewers to ask about next.
+ */
+type SightChannel = {
+  workers: Worker[]
+  geometry: TerrainGeometry
+  out: SightAsk | null
+  answers: (SightAnswer | undefined)[]
+  next: SightAsk | null
 }
 
 /**
- * The shade of what `viewer`, the model `selection` names, can't see. One sight run takes far longer than a frame on a
- * phone, so it runs in a worker, and a dragged model moves with the pointer while it does. One run is out at a time:
- * the viewer's moves meanwhile leave only the latest to run next, and the positions it passed in between are never
- * worked out. The model's last shade stays up until the next one is in.
+ * How many workers share a unit's sight. Each model's sight is worked out on its own, so a large unit splits across
+ * them; one core stays free for the page.
+ */
+const SIGHT_WORKERS = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1))
+
+function askNext(channel: SightChannel) {
+  if (channel.out || !channel.next) return
+  const ask = channel.next
+  channel.out = ask
+  channel.next = null
+  const shares = channel.workers.map((_, index) => ask.viewers.filter((__, at) => at % channel.workers.length === index))
+  channel.answers = shares.map((share) => (share.length ? undefined : []))
+  shares.forEach((share, index) => {
+    if (share.length) channel.workers[index]!.postMessage({ viewers: share, board: ask.board } satisfies SightRequest)
+  })
+}
+
+/**
+ * The shade of what none of `viewers`, the models `selection` names, can see. One sight run takes far longer than a
+ * frame on a phone, so it runs in workers, split between them by model, and a dragged model moves with the pointer
+ * while it does. One run is out at a time: the viewers' moves meanwhile leave only the latest to run next, and the
+ * positions they passed in between are never worked out. The last shade stays up until the next one is in.
  */
 function LiveSight({
   geometry,
   board,
   selection,
-  viewer,
+  viewers,
 }: {
   geometry: TerrainGeometry
   board: SightInput['board']
   selection: string
-  viewer: SightInput['viewer']
+  viewers: SightInput['viewer'][]
 }) {
   const [sight, setSight] = useState<{ selection: string; polygons: Point[][] } | null>(null)
   const channel = useRef<SightChannel | null>(null)
-  // The effect keys on the numbers, not the viewer, which is a new object on every render.
-  const { x, y } = viewer.centre
-  const { x: radiusX, y: radiusY } = viewer.radius
+  // The effect keys on the numbers, not the viewers, which are new objects on every render.
+  const placement = JSON.stringify(viewers)
   useEffect(() => {
     if (channel.current?.geometry !== geometry) {
-      channel.current?.worker.terminate()
-      const current: SightChannel = { worker: new SightWorker(), geometry, out: null, next: null }
-      current.worker.onmessage = (event: MessageEvent<SightAnswer>) => {
-        const done = current.out!
-        setSight(event.data ? { selection: done.selection, polygons: event.data } : null)
-        current.out = null
-        askNext(current)
+      for (const worker of channel.current?.workers ?? []) worker.terminate()
+      const current: SightChannel = {
+        workers: Array.from({ length: SIGHT_WORKERS }, () => new SightWorker()),
+        geometry,
+        out: null,
+        answers: [],
+        next: null,
       }
-      // A worker that can't start, or can't take the layout, never answers. Drop it, so the next move starts a new one
-      // and asks again; the shade stays off meanwhile.
-      current.worker.onerror = () => {
-        current.worker.terminate()
-        if (channel.current === current) channel.current = null
-      }
-      current.worker.postMessage({ geometry } satisfies SightRequest)
+      current.workers.forEach((worker, index) => {
+        worker.onmessage = (event: MessageEvent<SightAnswer>) => {
+          current.answers[index] = event.data
+          if (current.answers.some((answer) => answer === undefined)) return
+          const done = current.out!
+          const parts = current.answers as SightAnswer[]
+          setSight(parts.every(Boolean) ? { selection: done.selection, polygons: parts.flatMap((part) => part!) } : null)
+          current.out = null
+          askNext(current)
+        }
+        // A worker that can't start, or can't take the layout, never answers. Drop them all, so the next move starts
+        // new ones and asks again; the shade stays off meanwhile.
+        worker.onerror = () => {
+          for (const each of current.workers) each.terminate()
+          if (channel.current === current) channel.current = null
+        }
+        worker.postMessage({ geometry } satisfies SightRequest)
+      })
       channel.current = current
     }
-    channel.current.next = { selection, board, viewer: { centre: { x, y }, radius: { x: radiusX, y: radiusY } } }
+    channel.current.next = { selection, board, viewers: JSON.parse(placement) as SightInput['viewer'][] }
     askNext(channel.current)
-  }, [geometry, board, selection, x, y, radiusX, radiusY])
+  }, [geometry, board, selection, placement])
   useEffect(
     () => () => {
-      channel.current?.worker.terminate()
+      for (const worker of channel.current?.workers ?? []) worker.terminate()
       channel.current = null
     },
     [],
@@ -711,7 +785,7 @@ function LiveSight({
   return sight?.selection === selection ? <SightShade sight={sight.polygons} board={board} /> : null
 }
 
-/** Darkens the board but for the ground the selected model sees: one polygon per point of its base that sight starts from. */
+/** Darkens the board but for the ground the selection sees: one polygon per point of each base that sight starts from. */
 // Memoized: the board redraws on every pointer move of a drag, and the shade's hundreds of points only change when a
 // new sight comes in.
 const SightShade = memo(function SightShade({ sight, board }: { sight: Point[][]; board: { width: number; height: number } }) {
