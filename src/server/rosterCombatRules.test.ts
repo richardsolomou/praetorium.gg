@@ -359,6 +359,39 @@ describe("a unit's own Feel No Pain", () => {
     expect([ruleNamed('Feel No Pain 5+')?.included, ruleNamed('[FEEL NO PAIN 5+]')?.included]).toEqual([true, true]))
 })
 
+// The Twin Lance links Sustained Hits so its sheet explains what Exemplars of Mont'ka gives; the unit itself has no such rule.
+it("shows a weapon ability's definition a sheet links without fielding it as the unit's rule", () => {
+  const text = 'Each time a critical hit is scored with a weapon with this ability, that attack scores 1 additional hit.'
+  // Any reading the rule's words have, which a rule of the unit's own would field.
+  const combat = {
+    readings: [{ choices: [{ effects: [{ role: 'defender', attacks: ['ranged', 'melee'], feelNoPain: 5 }] }], default: 0 }],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+  }
+  const combatant = rosterCombatant(
+    bookWithFacts(
+      {
+        sharedRules: [{ id: 'sustained', name: 'Sustained Hits', description: text, alias: ['SUSTAINED HITS'] }],
+        selectionEntries: [
+          {
+            id: 'lance',
+            name: 'Lance',
+            type: 'model',
+            infoGroups: [{ id: 'core', name: 'Core', infoLinks: [{ id: 'sustained-link', targetId: 'sustained', type: 'rule' }] }],
+          },
+        ],
+      },
+      { [text]: { combat } },
+    ),
+    null,
+    { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'lance' }], pickIndex: 0 },
+  )
+  expect({
+    shown: combatant?.selected.abilities.map((ability) => ability.name),
+    fielded: combatant?.rules.map((rule) => rule.name),
+  }).toEqual({ shown: ['Sustained Hits'], fielded: [] })
+})
+
 describe('a Feel No Pain a rule gives models only under one of its options', () => {
   const text = 'Pick Shield Wall: **^^Officer^^** models in this unit have the Feel No Pain 4+ ability'
   const combat = {
