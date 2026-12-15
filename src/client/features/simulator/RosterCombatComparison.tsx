@@ -377,9 +377,11 @@ export function RosterCombatComparison({
   const benchmarkIndex = usingCatalogue ? catalogue.data : undefined
   const waitingForBenchmarks = usingBenchmarks && !targetsLoaded
   // The saved list arriving restarts a run only when it holds a chosen roster, so a matchup without one is not computed twice.
+  // A held roster, such as the one being edited, is fielded as given, so its saved copy changing restarts nothing.
+  const heldKeys = new Set(context?.rosters.flatMap(({ key, roster }) => (roster ? [key] : [])))
   const savedVersions = JSON.stringify(
     (saved.data ?? [])
-      .filter((source) => attackerIds.includes(source.id) || defenderIds.includes(source.id))
+      .filter((source) => !heldKeys.has(source.id) && (attackerIds.includes(source.id) || defenderIds.includes(source.id)))
       .map((source) => [source.id, source.updatedAt]),
   )
   /*
