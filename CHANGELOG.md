@@ -1,5 +1,16 @@
 # praetorium
 
+## 0.336.0 (2026-12-15)
+
+### Minor Changes
+
+- c731ec0: [rosters] In the deployment planner, dense terrain walls now block a model's sight from any side, even when it stands in their ruin.
+- c731ec0: [rosters] In the deployment planner, a model left standing on another model or partway through a terrain wall is now ringed, so you can see it can't be set up there.
+
+### Patch Changes
+
+- 048795f: [rosters] In the deployment planner, a model whose base stands partly on a ruin now sees past that ruin, as one standing in its middle does.
+
 ## 0.335.5 (2026-12-15)
 
 ### Patch Changes
