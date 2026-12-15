@@ -677,12 +677,11 @@ export type RosterRecoveryRule = {
 export type RosterRecovery = { rules: RosterRecoveryRule[]; unread: { name: string; source: string }[] }
 
 /**
- * The recovery a rule on a VS sheet, which prints no words (`vsOnlySheet`), has by its VS Data record's `heals`
- * (`recoveryOfHeals`), each activation named as its record is, as a catalogue rule's words name it, so an Orb's heal and a
- * Reanimator's extra meet the Reanimation Protocols of a unit read either way.
+ * A recovery reading with each activation VS Data's `heals` names by its record ID (`recoveryOfHeals`) named as the record
+ * is, as a catalogue rule's words name it, so an Orb's heal and a Reanimator's extra meet a unit's Reanimation Protocols
+ * however each was read: by its words, by the facts its words join, or by its record alone on a VS sheet.
  */
-function vsRecordRecovery(loaded: LoadedCatalogue, record: string): RecoveryReading | null {
-  const reading = vsRecordFactsOf(loaded, `ability:${record}`)?.recovery
+function namedRecovery(loaded: LoadedCatalogue, reading: RecoveryReading | null | undefined): RecoveryReading | null {
   if (!reading || 'unread' in reading) return reading ?? null
   const names = loaded.vsRoster?.abilities?.names ?? {}
   const named = (id: string) => names[id] ?? id
@@ -726,11 +725,13 @@ function rosterRecovery(
   const unread: RosterRecovery['unread'] = []
   for (const holder of holders)
     for (const ability of holder.abilities) {
-      const reading = ability.description
-        ? readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null)
-        : ability.vsDataId
-          ? vsRecordRecovery(loaded, ability.vsDataId)
-          : null
+      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record's `heals` alone.
+      const reading = namedRecovery(
+        loaded,
+        ability.description
+          ? readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null)
+          : ability.vsDataId && vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.recovery,
+      )
       if (!reading) continue
       const own = holder.scope !== 'nearby'
       if ('unread' in reading) {
