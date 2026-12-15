@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useRef } from 'react'
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { DeploymentPlanSave, DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
 import {
@@ -14,6 +14,7 @@ import { AFTER_WRITE } from '../../productSignals'
 import { deploymentPlanKey, deploymentPlansKey, deploymentPlanUnitsKey, lastPlannedLayoutKey } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import type { DeploymentPlan } from '../reference/missions/DeploymentPlanner'
+import type { KeyedPick } from './rosterPicks'
 
 /** A layout a roster was planned on, with the pairing it was chosen from. */
 export type PlannedLayout = { packId: string; you: string; opponent: string; layoutId: string }
@@ -40,12 +41,17 @@ export function plannedLayoutOf(key: string | null | undefined): PlannedLayout |
  * The edited roster's deployment boards while the editor is open, one per planned layout, and the layout it was last
  * planned on, which the planner reopens on. A roster saved to a signed-in player's account also has saved plans: there
  * the last layout is the one it was last saved on until the player opens another.
+ *
+ * A board's `pick` is the unit's position in the roster's units as they are when it's read or kept; the boards keep each
+ * placement with the unit it was placed on, so it follows that unit as others are added, removed or moved.
  */
 export type DeploymentPlans = {
   /** The saved roster whose plans can be saved, or none for a draft, a guest or a visitor. */
   rosterId: string | undefined
   /** Whether the last planned layout is known yet. */
   ready: boolean
+  /** Who each of the roster's units is, in pick order; a new array whenever which units it holds changes. */
+  units: readonly string[]
   last: () => PlannedLayout | null
   plan: (layout: PlannedLayout) => KeptBoard | undefined
   /** Makes the layout the one the planner reopens on, and keeps its board once the player has worked on it. */
@@ -62,44 +68,133 @@ export type KeptBoard = { plan: DeploymentPlan; identity: PlanIdentity }
 const lastPlannedLayoutQuery = (rosterId: string) =>
   queryOptions({ queryKey: lastPlannedLayoutKey(rosterId), queryFn: () => lastPlannedLayout({ data: { rosterId } }) })
 
+/** Who each of the roster's units is, in pick order. */
+type Lineup = { takenIn: number; picks: readonly KeyedPick[]; units: readonly string[] }
+
 /**
- * `lineup` names the roster's units in pick order. A plan places picks by position, so a board's placements come back
- * only while the lineup is the one they were placed on: once a unit is added, removed or moved, a position may name
- * another unit, even an identical squad, and the board keeps its side but starts with nothing placed. Saving the
- * roster's setup keeps its lineup, and so its placements. A saved plan the board opened was saved on that lineup, so
- * once it changes the plan reads as stale, as the server will say on the next read, rather than quietly emptying.
+ * Names each of the roster's units for as long as it stays in the editor. A pick's key does that between take-ins: keys
+ * only move forward, so a squad added in place of a deleted one, even an identical copy, is never mistaken for it. A
+ * take-in (`takenIn`) numbers the keys afresh. Where it's the editor's own setup save (`own`) of as many units, each
+ * keeps its name, as the save kept the units in their places. A copy saved elsewhere names every unit afresh: two
+ * identical squads read alike, so nothing in it says which unit stands where, and its placements start over.
  */
-export function useDeploymentPlans(rosterId: string | undefined, planning: boolean, lineup: string): DeploymentPlans {
-  const kept = useRef({ byLayout: new Map<string, KeptBoard & { lineup: string }>(), last: null as PlannedLayout | null })
-  const boards = useMemo(
-    () => ({
+function lineupAfter(previous: Lineup | null, picks: readonly KeyedPick[], takenIn: number, own: boolean): Lineup {
+  const fresh = (pick: KeyedPick) => `${takenIn}:${pick.key}`
+  if (!previous) return { takenIn, picks, units: picks.map(fresh) }
+  if (previous.takenIn === takenIn) {
+    const named = new Map(previous.picks.map((pick, at) => [pick.key, previous.units[at]!]))
+    return { takenIn, picks, units: picks.map((pick) => named.get(pick.key) ?? fresh(pick)) }
+  }
+  const kept = own && picks.length === previous.picks.length
+  return { takenIn, picks, units: picks.map((pick, at) => (kept ? previous.units[at]! : fresh(pick))) }
+}
+
+/**
+ * A board kept on one lineup (`from`, the units' names in pick order), read on another. Each placement follows its unit
+ * or leaves with it. A saved plan the board opened or saved was saved on the units it was kept on, so once they change
+ * it reads as stale, as the server will say on the next read, and Save can't write over it.
+ */
+function moved(board: KeptBoard, from: readonly string[], to: readonly string[]): KeptBoard {
+  if (from === to || from.join('\n') === to.join('\n')) return board
+  const { opened } = board.identity
+  return {
+    plan: {
+      side: board.plan.side,
+      units: board.plan.units.flatMap(({ pick, models }) => {
+        const unit = from[pick]
+        const at = unit === undefined ? -1 : to.indexOf(unit)
+        return at < 0 ? [] : [{ pick: at, models }]
+      }),
+    },
+    identity: opened ? { ...board.identity, opened: { ...opened, unitsChanged: true } } : board.identity,
+  }
+}
+
+/**
+ * The roster's boards keep each placement with the unit it was placed on rather than its position, so a placement stays
+ * with its unit as others are added, removed or moved, and leaves with it: never passing to the unit that takes its
+ * place, even an identical squad. `ownSave` is called as the editor takes in its own setup save, so the boards stay
+ * through it.
+ */
+export function useDeploymentPlans(
+  rosterId: string | undefined,
+  planning: boolean,
+  picks: readonly KeyedPick[],
+  takenIn: number,
+): { plans: DeploymentPlans; ownSave: () => void } {
+  const kept = useRef({ byLayout: new Map<string, { board: KeptBoard; units: readonly string[] }>(), last: null as PlannedLayout | null })
+  const [own, setOwn] = useState(false)
+  // Each lineup is worked out from the last, while rendering, so a take-in never reaches the planner unnamed.
+  const [lineup, setLineup] = useState(() => lineupAfter(null, picks, takenIn, false))
+  let current = lineup
+  if (lineup.picks !== picks || lineup.takenIn !== takenIn) {
+    current = lineupAfter(lineup, picks, takenIn, own)
+    setLineup(current)
+    if (own && lineup.takenIn !== takenIn) setOwn(false)
+  }
+  // Boards change only with the units, not with every edit to one of them.
+  const named = current.units.join('\n')
+  const boards = useMemo(() => {
+    const units: readonly string[] = named ? named.split('\n') : []
+    return {
+      units,
       last: () => kept.current.last,
       plan: (layout: PlannedLayout) => {
-        const plan = kept.current.byLayout.get(plannedLayoutKey(layout))
-        if (!plan) return undefined
-        if (plan.lineup === lineup) return { plan: plan.plan, identity: plan.identity }
-        const { opened } = plan.identity
-        return {
-          plan: { side: plan.plan.side, units: [] },
-          identity: { ...plan.identity, opened: opened && { ...opened, unitsChanged: true } },
-        }
+        const found = kept.current.byLayout.get(plannedLayoutKey(layout))
+        return found && moved(found.board, found.units, units)
       },
       keep: (layout: PlannedLayout, board: KeptBoard | null) => {
         kept.current.last = layout
-        if (board) kept.current.byLayout.set(plannedLayoutKey(layout), { ...board, lineup })
+        if (board) kept.current.byLayout.set(plannedLayoutKey(layout), { board, units })
       },
-    }),
-    [lineup],
-  )
+    }
+  }, [named])
   // Read when the planner opens, so an editor that never plans asks nothing.
   const saved = useQuery({ ...lastPlannedLayoutQuery(rosterId ?? ''), enabled: Boolean(rosterId) && planning, retry: false })
   // A failed read reopens on the first step, like a roster never planned.
   const ready = !rosterId || saved.isFetched
   const savedLayout = saved.data
-  return useMemo(
-    () => ({ rosterId, ready, last: () => boards.last() ?? plannedLayoutOf(savedLayout), plan: boards.plan, keep: boards.keep }),
+  const plans = useMemo(
+    (): DeploymentPlans => ({
+      rosterId,
+      ready,
+      units: boards.units,
+      last: () => boards.last() ?? plannedLayoutOf(savedLayout),
+      plan: boards.plan,
+      keep: boards.keep,
+    }),
     [boards, rosterId, ready, savedLayout],
   )
+  const ownSave = useCallback(() => setOwn(true), [])
+  return { plans, ownSave }
+}
+
+/**
+ * The open board for one layout, with the saved plan it saves as, kept with the roster's boards once the player works on
+ * it. The roster's units can change while it's open, as when the editor takes in a copy saved in another tab: the board
+ * is then read on the new units, so each placement stays with its unit or leaves with it.
+ */
+export function useBoardPlan(plans: DeploymentPlans, planned: PlannedLayout, initial: () => KeptBoard, workedBefore: boolean) {
+  const [held, setHeld] = useState(() => ({ units: plans.units, board: initial(), worked: workedBefore }))
+  let current = held
+  if (held.units !== plans.units) {
+    current = { ...held, units: plans.units, board: moved(held.board, held.units, plans.units) }
+    setHeld(current)
+  }
+  // Opening a layout makes it the one the roster reopens on, before anything is placed. A board is kept only once worked
+  // on, so one opened after a failed read still takes the newest plan next time.
+  useEffect(() => plans.keep(planned, current.worked ? current.board : null), [plans, planned, current])
+  const setPlan = useCallback<Dispatch<SetStateAction<DeploymentPlan>>>(
+    (next) =>
+      setHeld((was) => ({ ...was, worked: true, board: { ...was.board, plan: typeof next === 'function' ? next(was.board.plan) : next } })),
+    [],
+  )
+  const setIdentity = useCallback(
+    (next: (identity: PlanIdentity) => PlanIdentity) =>
+      setHeld((was) => ({ ...was, worked: true, board: { ...was.board, identity: next(was.board.identity) } })),
+    [],
+  )
+  return { board: current.board, setPlan, setIdentity }
 }
 
 /**

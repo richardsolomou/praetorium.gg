@@ -52,6 +52,7 @@ import {
   musteredCharacter,
   type VsRoster,
   type VsRosterUnit,
+  wargearPoints,
 } from './vsDataRoster'
 import { vsFirstFielding, vsUnitOptions, vsUnitSize, vsWithChoice } from './vsDataUnit'
 
@@ -899,10 +900,7 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
         profile: model.id,
       })),
     })
-  const priceOf = (item: string) => {
-    const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
-    return found.ok ? found.points : 0
-  }
+  const priceOf = (item: string) => wargearPoints(definitions, unit, item)
   // Options whose every choice each model takes at most one of together, as a Tempestus Scion's swap and its add-ons.
   const perModel = (unit.data.optionGroups ?? [])
     .filter((group) => group.per === 'carrier' && group.max === 1 && group.options.every((member) => !member.choices && !member.weight))

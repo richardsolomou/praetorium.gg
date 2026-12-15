@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, MapPinned } from 'lucide-react'
-import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
@@ -20,6 +20,7 @@ import {
   type PlanIdentity,
   type PlannedLayout,
   plannedLayoutKey,
+  useBoardPlan,
   useNewestPlan,
   usePlannedUnits,
 } from './useDeploymentPlans'
@@ -283,25 +284,23 @@ function PlannedBoard({
   plans,
   rosterUnits,
   initial,
-  worked: workedBefore,
+  worked,
 }: PlanBoardProps & { initial: { plan: DeploymentPlan | undefined; identity: PlanIdentity }; worked: boolean }) {
   // The bases fill the board, so measurements start off.
   const measures = useMeasurements([])
   const units = useRosterBases(roster)
   const zones = deployment?.zones ?? []
-  const [plan, setPlan] = useState<DeploymentPlan>(() => initial.plan ?? { side: zones[0]?.player ?? '', units: [] })
-  const [identity, setIdentity] = useState(initial.identity)
-  // A board is kept only once worked on, so one opened after a failed read still takes the newest plan next time.
-  const [worked, setWorked] = useState(workedBefore)
+  const {
+    board: { plan, identity },
+    setPlan,
+    setIdentity,
+  } = useBoardPlan(
+    plans,
+    planned,
+    () => ({ plan: initial.plan ?? { side: zones[0]?.player ?? '', units: [] }, identity: initial.identity }),
+    worked,
+  )
   const turnRef = useRef(0)
-  const work =
-    <T,>(set: Dispatch<SetStateAction<T>>) =>
-    (next: SetStateAction<T>) => {
-      setWorked(true)
-      set(next)
-    }
-  // Opening a layout makes it the one the roster reopens on, before anything is placed.
-  useEffect(() => plans.keep(planned, worked ? { plan, identity } : null), [plans, planned, plan, identity, worked])
   const board = (overlay?: ReactNode) => (
     <TerrainBoard
       layout={layout}
@@ -326,6 +325,7 @@ function PlannedBoard({
       zones={zones}
       boardSize={layout.geometry?.board}
       footprints={layout.geometry?.areas.map((area) => area.points) ?? []}
+      geometry={layout.geometry ?? null}
       board={board}
       measureRow={<MeasureToggles layout={layout} deployment={deployment} measures={measures} />}
       measureMenu={<MeasureMenu layout={layout} deployment={deployment} measures={measures} />}
@@ -333,7 +333,7 @@ function PlannedBoard({
       units={units}
       failed={priceFailed}
       plan={plan}
-      onPlan={work(setPlan)}
+      onPlan={setPlan}
       renderSavedPlans={
         plans.rosterId
           ? (placed) => (
@@ -354,9 +354,9 @@ function PlannedBoard({
                 rosterUnits={rosterUnits}
                 turnRef={turnRef}
                 identity={identity}
-                onIdentity={work(setIdentity)}
-                onOpen={(opened) => work(setPlan)({ side: opened.side, units: opened.placements.units })}
-                onNew={() => work(setPlan)((current) => ({ side: current.side, units: [] }))}
+                onIdentity={setIdentity}
+                onOpen={(opened) => setPlan({ side: opened.side, units: opened.placements.units })}
+                onNew={() => setPlan((current) => ({ side: current.side, units: [] }))}
               />
             )
           : undefined

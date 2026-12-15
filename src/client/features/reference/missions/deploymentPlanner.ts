@@ -1,6 +1,7 @@
-import type { Point } from '../../../../contracts/terrain'
+import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
+import { groupBy } from '../../../../core/collections'
 import { baseFootprint, type BaseNeed } from '../../rosters/builder/baseNeeds'
-import { pointInPolygon, pointToSegmentDistance } from './terrainGeometry'
+import { pointInPolygon, pointToSegmentDistance, SHARED_EDGE } from './terrainGeometry'
 
 const MM = 1 / 25.4
 /** What a model whose base VS Data gives no size for, or whose count it leaves open, is drawn on. */
@@ -165,4 +166,82 @@ export function autoPlace(
         if (fits) return spots
       }
   return formation(bases, middle, upright, block)
+}
+
+/**
+ * The terrain areas that block a viewer's sight, as `deploymentSight` reads them, for a viewer whose centre is at the
+ * point given. A footprint is hand-traced with a couple of hundred points, so it keeps only the points it needs to stay
+ * within `SHARED_EDGE` of its tracing, which makes sight quick enough to work out on a phone. Footprints of one area
+ * are traced up to `SHARED_EDGE` apart where they meet, and sight stops where it leaves its area, so each of them grows
+ * by that much: the seam between them never stops sight.
+ *
+ * Whether the viewer stands in an area, so that it never blocks, is read from the tracing. Where the viewer stands
+ * outside, a footprint whose grown or trimmed outline would hold its centre falls back to its plain then traced
+ * outline, since `deploymentSight` lets an area that holds the centre through; its neighbours still grow across the
+ * seam between them.
+ */
+export function sightAreas(geometry: TerrainGeometry): (centre: Point) => Point[][][] {
+  const areas = [...groupBy(geometry.areas, (area) => area.group ?? area.id).values()].map((footprints) => {
+    const traced = footprints.map((footprint) => footprint.points)
+    const plain = traced.map((points) => outlineWithin(points, SHARED_EDGE))
+    return { traced, plain, wide: traced.length > 1 ? plain.map((outline) => grown(outline, SHARED_EDGE)) : plain }
+  })
+  return (centre) =>
+    areas.flatMap(({ traced, plain, wide }) => {
+      if (traced.some((points) => insideOrOn(centre, points))) return []
+      return [traced.map((points, index) => [wide[index]!, plain[index]!].find((outline) => !insideOrOn(centre, outline)) ?? points)]
+    })
+}
+
+/** As `deploymentSight` reads a footprint: a point on its edge stands in it. */
+const insideOrOn = (point: Point, outline: Point[]) => pointInPolygon(point, outline) || outlineDistance(point, outline) < 1e-9
+
+const outlineDistance = (point: Point, outline: Point[]) =>
+  Math.min(...outline.map((start, index) => pointToSegmentDistance(point, start, outline[(index + 1) % outline.length]!)))
+
+/** The outline with each edge moved `by` outwards and each corner where its two edges meet again, at most `4 × by` out. */
+function grown(outline: readonly Point[], by: number): Point[] {
+  const turn = Math.sign(outline.reduce((sum, a, index) => sum + cross(a, outline[(index + 1) % outline.length]!), 0))
+  const outward = (from: Point, to: Point) => {
+    const length = Math.hypot(to.x - from.x, to.y - from.y) || 1
+    return { x: ((to.y - from.y) / length) * turn, y: (-(to.x - from.x) / length) * turn }
+  }
+  return outline.map((corner, index) => {
+    const before = outward(outline.at(index - 1)!, corner)
+    const after = outward(corner, outline[(index + 1) % outline.length]!)
+    const bisector = { x: before.x + after.x, y: before.y + after.y }
+    const out = Math.min(by / Math.max(bisector.x * before.x + bisector.y * before.y, 1e-6), 4 * by)
+    return { x: corner.x + bisector.x * out, y: corner.y + bisector.y * out }
+  })
+}
+
+const cross = (one: Point, two: Point) => one.x * two.y - one.y * two.x
+
+/** The fewest of a closed outline's points that keep every point of it within `tolerance` of the outline they make. */
+function outlineWithin(points: readonly Point[], tolerance: number): Point[] {
+  const at = (index: number) => points[index % points.length]!
+  const kept = new Set<number>()
+  // The farthest point between two kept ones stays while it lies beyond the tolerance, until none does.
+  const keep = (from: number, to: number) => {
+    let farthest = { index: -1, distance: tolerance }
+    for (let index = from + 1; index < to; index++) {
+      const distance = pointToSegmentDistance(at(index), at(from), at(to))
+      if (distance > farthest.distance) farthest = { index, distance }
+    }
+    if (farthest.index < 0) return
+    kept.add(farthest.index)
+    keep(from, farthest.index)
+    keep(farthest.index, to)
+  }
+  // Split the outline at its first point and the point farthest from it, then keep what each half needs.
+  const opposite = points.reduce(
+    (best, point, index) =>
+      Math.hypot(point.x - at(0).x, point.y - at(0).y) > Math.hypot(at(best).x - at(0).x, at(best).y - at(0).y) ? index : best,
+    0,
+  )
+  if (opposite === 0) return [...points]
+  kept.add(0).add(opposite)
+  keep(0, opposite)
+  keep(opposite, points.length)
+  return [...kept].toSorted((one, two) => one - two).map(at)
 }

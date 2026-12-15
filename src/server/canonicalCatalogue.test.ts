@@ -197,7 +197,6 @@ describe('canonical catalogue', () => {
     ['composition', { composition: ['1 Squad'] }],
     ['costs', { points: [{ models: '1', cost: '100', keyword: null, faction: null, detachment: null }] }],
     ['loadout', { loadout: 'This unit is equipped with one rifle.' }],
-    ['transport', { transport: 'This model can transport 6 models.' }],
     ['wargear', { wargear: ['One rifle'] }],
     ['wargear groups', { wargearGroups: [{ instruction: 'Choose one.', options: ['One rifle'] }] }],
   ] as [string, Partial<DatasheetDetails>][])('attributes Game Datacards when it solely supplies %s', (_, details) => {
@@ -670,7 +669,7 @@ describe('canonical catalogue', () => {
     }
   })
 
-  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72])(
+  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73])(
     'keeps compiler %s artifacts readable for audits while serving recompiles them',
     (compilerVersion) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))

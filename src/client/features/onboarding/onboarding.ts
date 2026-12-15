@@ -719,8 +719,8 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/collection',
     title: 'Plan what to buy',
     description:
-      'The wishlist keeps models you mean to buy apart from those you own. When they arrive, Move to collection puts them on your shelf.',
-    placement: 'top',
+      'Want a datasheet… adds models you mean to buy, and Want more on a datasheet you own adds more of it. Each army keeps them in its wishlist line, with suggestions from your battles, and Move to shelf puts them on your shelf when they arrive.',
+    placement: 'bottom',
     next: 'collection-exchange',
     nextLabel: 'Next',
   },

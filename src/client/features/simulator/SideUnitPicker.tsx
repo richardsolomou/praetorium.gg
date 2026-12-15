@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
-import { ChevronLeft, ScrollText } from 'lucide-react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
+import { ChevronLeft, Crosshair, ScrollText } from 'lucide-react'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { UnitPicker } from '../../components/UnitPicker'
 import { priceQuery } from '../../queries'
 import type { SimulatorSide } from '../../../contracts/simulatorState'
 import { PICKER_POPUP } from './CombatControls'
-import { RosterPicker } from './RosterPicker'
+import { RosterPicker, type RosterOption } from './RosterPicker'
 import type { RosterOwner } from './rosterOwners'
 import type { Combatant, CombatRoster } from './useCombatant'
 import { countLabel, formatList } from '../../text'
@@ -16,7 +16,7 @@ import type { combatUnits } from '../../functions'
 /** A book's units as the simulator offers them, a unit only VS Data defines with the VS pick it is fielded by. */
 type CombatShelf = Awaited<ReturnType<typeof combatUnits>>[number]
 
-type RosterGroup = { label: string; options: readonly { id: string; label: string; catalogueId?: string }[] }
+type RosterGroup = { label: string; options: readonly RosterOption[] }
 
 /** What the standalone simulator lets a side do with the rosters its player can open. */
 export type RosterNavigation = {
@@ -30,9 +30,21 @@ export type RosterNavigation = {
   replace: (side: SimulatorSide) => void
 }
 
+/** Moves a side of the unit matchup, attacker first, to a whole roster or the benchmark targets, comparing rosters instead. */
+export type CompareRosters = {
+  roster: (side: 0 | 1, option: RosterOption) => void
+  benchmarks: (side: 0 | 1) => void
+  /**
+   * In a dialog, where a card can't open other rosters, what a side can compare instead, and the other players' rosters
+   * a search may find.
+   */
+  choices?: { groups: readonly RosterGroup[]; searchListed?: ReadonlySet<string> }
+}
+export const CompareRostersContext = createContext<CompareRosters | null>(null)
+
 const WHOLE = 'whole'
 
-type Level = { kind: 'units' } | { kind: 'rosters' } | { kind: 'roster'; key: string }
+type Level = { kind: 'units' } | { kind: 'rosters' } | { kind: 'roster'; key: string } | { kind: 'compare' }
 
 /**
  * A side's unit, chosen from every datasheet or, a level down, from one of the player's rosters.
@@ -42,6 +54,7 @@ export function SideUnitPicker({
   side,
   combatant,
   rosters,
+  rosterId,
   catalogue,
   factionIcon,
   loading,
@@ -49,6 +62,8 @@ export function SideUnitPicker({
   side: string
   combatant: Combatant
   rosters?: RosterNavigation
+  /** In a dialog, the comparison's id for the roster this side fields, so the card can compare that whole roster. */
+  rosterId?: string
   catalogue: Pick<Parameters<typeof UnitPicker>[0], 'emptyText' | 'extraBooks' | 'selected'> & { index: CombatShelf[] }
   factionIcon: (catalogueId: string | undefined) => ReactNode
   loading: boolean
@@ -56,6 +71,9 @@ export function SideUnitPicker({
   const home: Level = combatant.roster ? { kind: 'roster', key: rosters?.current ?? '' } : { kind: 'units' }
   const [level, setLevel] = useState<Level | null>(null)
   const [opened, setOpened] = useState(false)
+  const [found, setFound] = useState<RosterOption | null>(null)
+  const compare = useContext(CompareRostersContext)
+  const role = side === 'Attacker' ? 0 : 1
   const shown = level ?? home
   const go = (next: Level) => {
     setLevel(next)
@@ -66,6 +84,13 @@ export function SideUnitPicker({
     setOpened(false)
   }
   const rosterCount = rosters?.groups.reduce((total, group) => total + group.options.length, 0) ?? 0
+  const choices = rosters ? undefined : compare?.choices
+  const compareLink = choices ? (
+    <LevelLink onClick={() => go({ kind: 'compare' })}>
+      <ScrollText className="size-4 text-info" aria-hidden />
+      Compare rosters
+    </LevelLink>
+  ) : undefined
   const levelKey = JSON.stringify(shown)
   const shared = {
     ariaLabel: `${side} unit`,
@@ -88,11 +113,26 @@ export function SideUnitPicker({
         header={
           // Any player's public roster can be searched for, so the way in is there even with none listed.
           rosters ? (
-            <LevelLink onClick={() => go({ kind: 'rosters' })} detail={rosterCount ? countLabel(rosterCount, 'roster') : undefined}>
-              <ScrollText className="size-4 text-info" aria-hidden />
-              From a roster
-            </LevelLink>
-          ) : undefined
+            <>
+              <LevelLink onClick={() => go({ kind: 'rosters' })} detail={rosterCount ? countLabel(rosterCount, 'roster') : undefined}>
+                <ScrollText className="size-4 text-info" aria-hidden />
+                From a roster
+              </LevelLink>
+              {compare ? (
+                <LevelLink
+                  onClick={() => {
+                    settle()
+                    compare.benchmarks(role)
+                  }}
+                >
+                  <Crosshair className="size-4 text-info" aria-hidden />
+                  Benchmark targets
+                </LevelLink>
+              ) : null}
+            </>
+          ) : (
+            compareLink
+          )
         }
         onUnitChange={(catalogueId, entryId) => {
           settle()
@@ -118,17 +158,60 @@ export function SideUnitPicker({
         }
         groups={rosters.groups}
         searchListed={new Set(rosters.groups.flatMap((group) => group.options.map(({ id }) => id)))}
+        onFound={setFound}
         onValueChange={(key) => go({ kind: 'roster', key })}
       />
     )
 
+  if (shown.kind === 'compare' && choices && compare) {
+    const listed = choices.groups.flatMap((group) => group.options)
+    const choose = (option: RosterOption) => {
+      settle()
+      compare.roster(role, option)
+    }
+    return (
+      <RosterPicker
+        key={levelKey}
+        {...shared}
+        searchPlaceholder="Search rosters…"
+        value=""
+        header={
+          <LevelLink onClick={() => go(home)}>
+            <ChevronLeft className="size-4 text-info" aria-hidden />
+            {combatant.roster ? 'Roster units' : 'All units'}
+          </LevelLink>
+        }
+        groups={choices.groups}
+        searchListed={choices.searchListed}
+        onFound={choose}
+        onValueChange={(id) => {
+          const option = listed.find((candidate) => candidate.id === id)
+          if (option) choose(option)
+        }}
+      />
+    )
+  }
+
   const current = shown.kind === 'roster' && shown.key === rosters?.current
+  const rosterKey = shown.kind === 'roster' ? shown.key : ''
+  const rosterOption = [...(rosters?.groups.flatMap((group) => group.options) ?? []), ...(found ? [found] : [])].find(
+    (option) => option.id === rosterKey,
+  ) ?? { id: rosterKey, label: 'Roster' }
   return (
     <RosterUnits
       key={levelKey}
       {...shared}
-      rosterKey={shown.kind === 'roster' ? shown.key : ''}
+      rosterKey={rosterKey}
       combatant={current || !rosters ? combatant : null}
+      wholeSelected={false}
+      onWhole={
+        compare && (rosters || rosterId)
+          ? () => {
+              settle()
+              compare.roster(role, rosters ? rosterOption : { id: rosterId!, label: 'Roster' })
+            }
+          : undefined
+      }
       load={rosters?.load}
       factionIcon={factionIcon}
       header={
@@ -137,7 +220,9 @@ export function SideUnitPicker({
             <ChevronLeft className="size-4 text-info" aria-hidden />
             Rosters
           </LevelLink>
-        ) : undefined
+        ) : (
+          compareLink
+        )
       }
       onChoose={(index) => {
         settle()
@@ -159,6 +244,7 @@ export function RosterUnits({
   factionIcon,
   onChoose,
   onWhole,
+  wholeSelected = true,
   ...props
 }: Omit<Parameters<typeof SearchableSelect>[0], 'groups' | 'value' | 'onValueChange'> & {
   rosterKey: string
@@ -167,6 +253,8 @@ export function RosterUnits({
   factionIcon: (catalogueId: string | undefined) => ReactNode
   onChoose: (index: number, name: string) => void
   onWhole?: () => void
+  /** Marks the whole roster as chosen when no unit of it is; false where this side fields one unit. */
+  wholeSelected?: boolean
 }) {
   const opened = useQuery({
     queryKey: ['simulator-roster', rosterKey],
@@ -213,7 +301,7 @@ export function RosterUnits({
       {...props}
       searchPlaceholder="Search this roster…"
       emptyText={waiting ? 'Loading roster…' : opened.data === null ? 'This roster could not be opened.' : 'No units match.'}
-      value={selected ?? (onWhole ? WHOLE : '')}
+      value={selected ?? (onWhole && wholeSelected ? WHOLE : '')}
       onValueChange={(value) =>
         value === WHOLE ? onWhole?.() : onChoose(Number(value), items.find((item) => item.value === value)?.label ?? '')
       }

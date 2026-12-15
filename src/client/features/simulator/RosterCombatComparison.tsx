@@ -22,6 +22,7 @@ import type { RosterCombatUnit } from './rosterCombat'
 import type { RosterCombatSummary } from '../../../core/rosterCombatTable'
 import { RosterCombatTable } from './RosterCombatTable'
 import { BenchmarkTargets } from './BenchmarkTargets'
+import { CompareRostersContext, type CompareRosters } from './SideUnitPicker'
 import { MatchupSidePicker, parseUnitChoice, SINGLE_UNIT, type UnitSources } from './MatchupSidePicker'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { benchmarkRosters, defaultBenchmarkTargets, parseBenchmarkTargets, type BenchmarkTarget } from './benchmarks'
@@ -77,7 +78,8 @@ export function RosterCombatComparison({
     onActiveChange: (active: boolean) => void
     /**
      * Lets either side field one unit on its own, from any datasheet or roster; without it, "Single unit" switches both
-     * sides to the unit matchup at once.
+     * sides to the unit matchup at once, and the unit cards list the rosters a side can compare instead. Either way the
+     * unit matchup's own pickers choose each side, so the sides row is left out of it.
      */
     fielding?: UnitSources & {
       /** The unit each side fields in the unit matchup, or the empty single unit. */
@@ -284,11 +286,21 @@ export function RosterCombatComparison({
     if (units?.active) {
       units.onActiveChange(false)
       // A side left as the single unit keeps the rosters it last held; on the standalone page, where that is an empty
-      // card, the attacker waits for a choice and benchmarks defend.
-      if (attacker[0] === SINGLE_UNIT) attacker = units.fielding ? [] : attackerIds
-      if (defender[0] === SINGLE_UNIT) defender = units.fielding ? [BENCHMARKS] : defenderIds
+      // card, the attacker waits for a choice and benchmarks defend. A dialog's unit matchup may have been swapped since,
+      // so when the other side last held the chosen roster, the sides' last rosters change places.
+      const [own, other] = side === 'attacker' ? [attackerIds, defenderIds] : [defenderIds, attackerIds]
+      const swapped = other.includes(id) && !own.includes(id)
+      if (attacker[0] === SINGLE_UNIT) attacker = units.fielding ? [] : swapped ? defenderIds : attackerIds
+      if (defender[0] === SINGLE_UNIT) defender = units.fielding ? [BENCHMARKS] : swapped ? attackerIds : defenderIds
     }
     select(attacker, defender)
+  }
+  const compare: CompareRosters = {
+    roster: (side, option) => {
+      if (!options.some(({ id }) => id === option.id)) setFound((current) => [...current.filter(({ id }) => id !== option.id), option])
+      add(side ? 'defender' : 'attacker', option.id)
+    },
+    benchmarks: (side) => add(side ? 'defender' : 'attacker', BENCHMARKS),
   }
   const remove = (side: 'attacker' | 'defender', id: string) =>
     select(
@@ -491,13 +503,21 @@ export function RosterCombatComparison({
   )
   if (units?.active)
     return (
-      // Siblings with no spacing of their own: a wrapper or margin here lifts a dialog's results summary off its bottom edge.
-      <>
-        <section aria-label="Matchup sides" className="pb-3">
-          {sides}
-        </section>
+      <CompareRostersContext
+        value={
+          units.fielding
+            ? compare
+            : {
+                ...compare,
+                choices: {
+                  groups: pickerGroups.map((group) => ({ ...group, options: group.options.filter(({ id }) => id !== SINGLE_UNIT) })),
+                  searchListed: sources ? undefined : searchListed,
+                },
+              }
+        }
+      >
         {units.matchup}
-      </>
+      </CompareRostersContext>
     )
   return (
     <section aria-label="Roster comparison" className={cn('min-w-0 space-y-3', units ? 'border-y border-edge py-3' : 'p-3 sm:p-4')}>
