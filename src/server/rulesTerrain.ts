@@ -147,10 +147,10 @@ function correctObjectiveCodes(directory: string, id: string, raw: Layout, hosts
   const corrected = [...(hosts ?? [])]
   for (const { index, from, to } of corrections) {
     const host = corrected[index]
-    // A paired central marker (c1, c2) is placed with its partner, so a correction sets only single-footprint roles.
-    if (!host || host.code !== from || (to !== 'c' && to !== 'n' && !/^h[brlt]$/.test(to)))
-      throw new Error(`terrain objective code correction does not match ${id}`)
-    corrected[index] = { ...host, code: to as BattlemasterObjectiveCode, group: null, central: to === 'c' }
+    // The one correction the published maps need makes a marker a lone central one; a paired central marker (c1, c2)
+    // is placed with its partner, so no correction makes one.
+    if (!host || host.code !== from || to !== 'c') throw new Error(`terrain objective code correction does not match ${id}`)
+    corrected[index] = { ...host, code: 'c', group: null, central: true }
   }
   return corrected
 }
