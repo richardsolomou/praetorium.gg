@@ -235,7 +235,7 @@ export const saveDeploymentPlan = procedure(
       rosterUnits: units,
       layoutId: plan.layoutId,
       // The service checked it against the battlefield served now; a release from before it leaves it out.
-      layoutFingerprint: plan.layoutFingerprint ?? null,
+      layoutFingerprint: plan.layoutFingerprint,
       side: plan.side,
       name: plan.name,
       placements: JSON.stringify(plan.placements),
