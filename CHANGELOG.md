@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.330.4 (2026-12-15)
+
+### Patch Changes
+
+- c9234d2: [assistant] An assistant that saves your roster is now told when the saved list doesn't hold every unit it sent, instead of being told the save worked, and learns whether it made a new roster or changed the one it named.
+
 ## 0.330.3 (2026-12-15)
 
 ### Patch Changes
