@@ -600,6 +600,16 @@ const RULED: {
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the same weapons, grouped by model on one side and merged on the other, which the simulator rounds apart',
   },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'space-wolves.wolf-scouts': [
+        'BSData ranged 7.08, melee 6.95, VS Data ranged 3.70, melee 3.67 against Intercessors',
+        'BSData ranged 2.96, melee 1.61, VS Data ranged 1.48, melee 0.84 against a Land Raider',
+      ],
+    }),
+    why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, six Wolf Scouts where BSData fields twelve',
+  },
   // K4 settlements (richardsolomou-hedge#154, praetorium.gg#3351): app build 1008 prints none of these datasheets, so each
   // reads the dated Faction Pack VS Data sources the unit from, and the MFM 1.7 Core Rules.
   {
@@ -734,6 +744,10 @@ const RULED: {
         'BSData ranged 2.17, melee 0.33, VS Data ranged 2.83, melee 0.33 against Intercessors',
         'BSData ranged 0.31, melee 0.08, VS Data ranged 0.48, melee 0.08 against a Land Raider',
       ],
+      'orks.kill-tank': [
+        'BSData ranged 1.74, melee 4.72, VS Data ranged 1.90, melee 4.72 against Intercessors',
+        'BSData ranged 2.86, melee 1.33, VS Data ranged 2.88, melee 1.33 against a Land Raider',
+      ],
       'space-marines.centurion-assault-squad': [
         'BSData ranged 3.72, melee 7.41, VS Data ranged 4.47, melee 7.41 against Intercessors',
         'BSData ranged 0.87, melee 7.36, VS Data ranged 1.07, melee 7.36 against a Land Raider',
@@ -746,9 +760,15 @@ const RULED: {
         'BSData ranged 2.37, melee 0.33, VS Data ranged 4.59, melee 0.33 against Intercessors',
         'BSData ranged 0.89, melee 0.04, VS Data ranged 3.11, melee 0.04 against a Land Raider',
       ],
+      // Its melee is the Armoured Hull VS Data prints and BSData doesn't, as the wargear ruling reads.
       'space-marines.tarantula-sentry-battery': [
-        'BSData ranged 0.00, melee 0.00, VS Data ranged 1.25, melee 0.00 against Intercessors',
+        'BSData ranged 0.00, melee 0.00, VS Data ranged 1.25, melee 0.02 against Intercessors',
         'BSData ranged 0.00, melee 0.00, VS Data ranged 0.28, melee 0.00 against a Land Raider',
+      ],
+      // Its two combi-weapons fire the lines VS Data prints for them, which BSData's tree has no profile of.
+      'space-marines.terrax-pattern-termite': [
+        'BSData ranged 4.36, melee 3.33, VS Data ranged 5.16, melee 3.33 against Intercessors',
+        'BSData ranged 3.11, melee 4.95, VS Data ranged 4.14, melee 4.95 against a Land Raider',
       ],
     }),
     why: 'the app (build 995) gives these Legends datasheets their starting equipment, which VS Data starts them on, so their damage differs from BSData’s default loadout',
@@ -789,6 +809,10 @@ const RULED: {
       'astra-militarum.malcador-infernus': [
         'BSData ranged 6.07, melee 0.67, VS Data ranged 4.62, melee 0.67 against Intercessors',
         'BSData ranged 1.53, melee 0.17, VS Data ranged 1.17, melee 0.17 against a Land Raider',
+      ],
+      'chaos-space-marines.chaos-lord-on-steed-of-slaanesh': [
+        'BSData ranged 0.37, melee 0.74, VS Data ranged 0.09, melee 0.74 against Intercessors',
+        'BSData ranged 0.14, melee 0.21, VS Data ranged 0.02, melee 0.21 against a Land Raider',
       ],
       'dark-angels.deathwing-strikemaster': [
         'BSData ranged 0.26, melee 0.00, VS Data ranged 0.26, melee 3.33 against Intercessors',
@@ -1118,6 +1142,45 @@ const RULED: {
       /^only (BSData offers (close-combat-weapon|power-weapon|multi-melta|flamer)|VS Data offers (spectral-weapon|blazing-blade|legionnaire-banner))$/,
     why: 'the Codex datasheet arms Legionnaires with spectral weapons and offers the Sergeant a blazing blade and the unit a Legionnaire banner, in place of the old close combat weapons, power weapon, flamer and multi-melta',
   },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'space-marines.damned-legionnaires': [
+        'BSData ranged 0.37, melee 1.11, VS Data ranged 3.17, melee 8.34 against Intercessors',
+        'BSData ranged 0.09, melee 0.28, VS Data ranged 0.70, melee 2.37 against a Land Raider',
+      ],
+    }),
+    why: 'the Codex datasheet fields 10 models with its own weapons, so its damage differs from the old datasheet’s default unit in BSData',
+  },
+  // A VS pick fights on VS Data's lines alone, so where BSData misprints a datasheet, its catalogue pick fights on the
+  // misprint and it doesn't.
+  {
+    check: 'simulator',
+    ...reviewed({
+      'chaos-space-marines.greater-blight-drone': [
+        'BSData ranged 5.10, melee 0.00, VS Data ranged 4.13, melee 1.00 against Intercessors',
+        'BSData ranged 2.46, melee 0.00, VS Data ranged 2.13, melee 0.33 against a Land Raider',
+      ],
+    }),
+    why: 'BSData prints the Greater Blight Drone’s greater plague probe as a ranged weapon, so it shoots and never fights in melee; VS Data prints it as a melee weapon',
+  },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'tau-empire.battlesuit-veteran': [
+        'BSData ranged 0.00, melee 0.00, VS Data ranged 0.00, melee 0.17 against Intercessors',
+        'BSData ranged 0.00, melee 0.00, VS Data ranged 0.00, melee 0.04 against a Land Raider',
+      ],
+    }),
+    why: 'BSData’s Battlesuit Veteran carries a close combat weapon its sheet never prints, so it fights with nothing; VS Data prints the profile',
+  },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'imperial-agents.kill-team-cassius': ['BSData ranged 4.14, melee 9.57, VS Data ranged 4.14, melee 9.58 against Intercessors'],
+    }),
+    why: 'BSData prints Kill Team Cassius’s close combat weapon once for each of the three models that carry it and VS Data once for all three, which the simulator rounds apart',
+  },
   // The app's build 1008 (2.9.0, 9 December 2026), which VS Data reads from rules-mfm-1-7-v0.1.1 and BSData doesn't yet.
   {
     check: 'wargear',
@@ -1152,15 +1215,16 @@ const RULED: {
     check: 'simulator',
     ...reviewed({
       'tyranids.harpy': [
-        'BSData ranged 4.90, melee 1.33, VS Data ranged 4.06, melee 1.33 against Intercessors',
+        'BSData ranged 4.90, melee 1.33, VS Data ranged 4.43, melee 1.33 against Intercessors',
         'BSData ranged 1.54, melee 0.44, VS Data ranged 1.26, melee 0.44 against a Land Raider',
       ],
       'aeldari.wraithknight-with-ghostglaive': [
         'BSData ranged 0.00, melee 4.63, VS Data ranged 0.00, melee 8.58 against Intercessors',
         'BSData ranged 0.00, melee 8.38, VS Data ranged 0.00, melee 11.75 against a Land Raider',
       ],
+      'black-templars.crusader-squad': ['BSData ranged 2.94, melee 5.30, VS Data ranged 2.94, melee 5.82 against Intercessors'],
     }),
-    why: 'the app (build 1008) arms the Harpy with a single Stranglethorn cannon (4 attacks, BLAST 2) and the Wraithknight with one Titanic ghostglaive profile in place of Strike and Sweep, as VS Data reads them',
+    why: 'the app (build 1008) arms the Harpy with a single Stranglethorn cannon (4 attacks, BLAST 2) and the Wraithknight with one Titanic ghostglaive profile in place of Strike and Sweep, and gives Crusader Squad Initiates Knives and Fists (Strength 5) in place of a close combat weapon, as VS Data reads them',
   },
   {
     check: 'datasheet',
