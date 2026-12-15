@@ -50,7 +50,11 @@ function savedRosterSide(side: SessionSide, roster: CombatRoster | null, name: s
     roster.picks[pickIndex]?.entryId === side.pick.entryId
       ? pickIndex
       : roster.picks.findIndex((pick) => pick.entryId === side.pick.entryId && pick.attachedTo === undefined)
-  return index < 0 ? null : { ...roster, pickIndex: index, saved: { source, name } }
+  if (index < 0) return null
+  // A live battle army keeps its own surviving unit as the fallback, so a unit destroyed while the simulator is open
+  // hands the side to a unit still standing.
+  if (roster.battle?.units[index]?.available === false) return { ...roster, saved: { source, name } }
+  return { ...roster, pickIndex: index, saved: { source, name } }
 }
 
 /** The standalone page keeps its matchup in the URL, so a link reopens the same calculation. */
@@ -183,6 +187,7 @@ export function SimulatorBody({
   const contextRosters = context?.rosters ?? []
   const contextKeys = new Set(contextRosters.map(({ key }) => key))
   const held = (key: string) => contextRosters.find((entry) => entry.key === key)?.roster
+  const gone = (key: string) => context?.gone?.includes(key) ?? false
   const sealedEventSources = new Map<string, SimulatorRosterSource>(
     sealedEventRosters.map((entry) => {
       const source = friendSealedEventSource(entry)
@@ -192,7 +197,9 @@ export function SimulatorBody({
   const linked = session.state
   // Rosters this simulator holds are fielded as held; every other roster is opened by its source.
   const linkedSources = (linked?.sides ?? []).flatMap((side) =>
-    side?.roster && !('local' in side.roster) && !held(rosterSourceKey(side.roster)) ? [side.roster as SimulatorRosterSource] : [],
+    side?.roster && !('local' in side.roster) && !held(rosterSourceKey(side.roster)) && !gone(rosterSourceKey(side.roster))
+      ? [side.roster as SimulatorRosterSource]
+      : [],
   )
   const linkedIds = [...new Set(linkedSources.flatMap((source) => ('id' in source ? [source.id] : [])))]
   const linkedSealedEvents = new Map(
@@ -207,7 +214,7 @@ export function SimulatorBody({
   const linkedRoster = (source: SessionRosterSource): { roster: CombatRoster | null; name: string } => {
     const entry = contextRosters.find(({ key }) => key === sessionSourceKey(source))
     if (entry?.roster) return { roster: entry.roster, name: entry.label }
-    if ('local' in source) return { roster: null, name: '' }
+    if ('local' in source || gone(sessionSourceKey(source))) return { roster: null, name: '' }
     if ('id' in source) {
       const roster = linkedRosters[linkedIds.indexOf(source.id)]?.data
       return {
@@ -259,7 +266,7 @@ export function SimulatorBody({
     const roster = held(key)
     if (roster) return roster
     const source = sessionSourceFromKey(key)
-    return 'local' in source ? null : loadRosterSource(queryClient, source)
+    return 'local' in source || gone(key) ? null : loadRosterSource(queryClient, source)
   }
   /** A roster's unit as a side, or null when the roster or unit is gone. */
   const loadRosterUnitSide = async (key: string, pickIndex: number) => {
@@ -557,8 +564,7 @@ export function CombatSimulatorMatchup({
       onCompleted={() => {
         calculated.current = state
         advanceOnboarding('simulator', 'simulator-defender', 'simulator-results')
-        // A matchup fielding a roster only this simulator holds, such as an unsaved draft, has no link to reopen it by.
-        const linkable = linkableState(JSON.parse(state) as SessionState)
+        const linkable = linkableState({ ...(JSON.parse(state) as SessionState), sides: [first.remembered, second.remembered] })
         if (!remember || !linkable || !attacker.ready || !defender.ready || !attacker.unit || !defender.unit) return
         remember({
           shared: encodeSimulatorState(linkable),

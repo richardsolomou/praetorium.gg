@@ -380,6 +380,17 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       picks.picks,
       detachmentIds,
     ),
+    /** What recent simulations keep: `shared`, except that a roster only this simulator holds, such as an unsaved draft, is kept as a lone unit. */
+    remembered: shareable(
+      roster?.saved && 'local' in roster.saved.source ? undefined : roster,
+      catalogueId,
+      picks.picks[pickIndex],
+      pickIndex,
+      ruleSelections,
+      weaponPreferences,
+      picks.picks,
+      detachmentIds,
+    ),
     addAttachment: (attachmentId: string) => {
       const option = sheets.data?.attachmentOptions.find((candidate) => candidate.entryId === attachmentId)
       const host = picks.picks[pickIndex]

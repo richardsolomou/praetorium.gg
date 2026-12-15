@@ -1,4 +1,4 @@
-import { chooseCombatUnit, closeCombatBreakdown, openCombatControls, holdCombatCalculations, combatDamage } from './combat'
+import { chooseCombatUnit, openRosterList, closeCombatBreakdown, openCombatControls, holdCombatCalculations, combatDamage } from './combat'
 import { expect, test, type Page } from './test'
 import {
   addUnit,
@@ -9,7 +9,6 @@ import {
   expectNoPageOverflow,
   chooseOption,
   takeWargear,
-  retryUntilVisible,
 } from './account'
 
 async function choose(page: Page, control: string, name: string) {
@@ -56,9 +55,7 @@ test('selected friendly support names its source and stays chosen through a swap
   await openCombatControls(simulator)
   await expect(buff).toBeChecked()
   // The defender can take a unit from a roster, as on the simulator page.
-  const rosters = page.getByRole('button', { name: 'Rosters', exact: true })
-  await retryUntilVisible(rosters, () => simulator.getByRole('combobox', { name: 'Defender unit', exact: true }).click())
-  await rosters.click()
+  await openRosterList(page, 'Defender')
   await page.getByRole('option').filter({ hasText: 'Current roster' }).first().click()
   await page.getByRole('option', { name: 'Spiritseer' }).first().click()
   await expect(simulator.getByLabel('Defender roster', { exact: true })).toContainText('Current roster')

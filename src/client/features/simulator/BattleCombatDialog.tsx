@@ -19,10 +19,12 @@ export function BattleCombatDialog({
   onClose: () => void
 }) {
   const [comparing, setComparing] = useState(false)
-  const armies = view.players.flatMap((player) => {
-    const roster = battleCombatRoster(player, view.status === 'finished', view.token)
-    return roster ? [{ player, roster, key: rosterSourceKey({ battle: { token: view.token, playerId: player.id } }) }] : []
-  })
+  const fielded = view.players.map((player) => ({
+    player,
+    roster: battleCombatRoster(player, view.status === 'finished', view.token),
+    key: rosterSourceKey({ battle: { token: view.token, playerId: player.id } }),
+  }))
+  const armies = fielded.flatMap(({ roster, ...army }) => (roster ? [{ ...army, roster }] : []))
   const context: SimulatorContext = {
     group: 'This battle',
     rosters: armies.map(({ player, roster, key }) => ({
@@ -31,6 +33,8 @@ export function BattleCombatDialog({
       catalogueId: roster.catalogueId,
       roster,
     })),
+    // An army with no unit standing empties its side rather than reopening at full strength from its frozen list.
+    gone: fielded.flatMap(({ roster, key }) => (roster ? [] : [key])),
   }
   const side = view.players.find((player) => player.id === selection.playerId)?.side
   const own = armies.filter(({ player }) => player.side === side)

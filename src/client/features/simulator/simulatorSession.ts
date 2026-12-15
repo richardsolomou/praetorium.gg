@@ -40,6 +40,8 @@ export function linkableState(state: SessionState): SimulatorState | null {
 export type SimulatorContext = {
   group: string
   rosters: readonly { key: string; label: string; catalogueId?: string; owners?: readonly RosterOwner[]; roster?: CombatRoster }[]
+  /** Keys of held rosters that are gone, such as a battle army with no unit left standing: never opened by key instead. */
+  gone?: readonly string[]
 }
 
 /** One of a roster's units as a side, fielded with the roster's detachments and gear. */
