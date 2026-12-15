@@ -10,7 +10,7 @@ export const Route = createFileRoute('/api/kofi')({
         const token = process.env.KOFI_VERIFICATION_TOKEN?.trim()
         // An instance that takes no Ko-fi payments answers as if the route did not exist.
         if (!token) return new Response(null, { status: 404 })
-        return kofiWebhookResponse(request, { token, record: (supporter) => app().repository.recordKofiSupporter(supporter) })
+        return kofiWebhookResponse(request, { token, record: (supporter) => app().recordKofiSupporter(supporter) })
       },
     },
   },

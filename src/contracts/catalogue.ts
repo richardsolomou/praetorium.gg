@@ -67,6 +67,11 @@ export type CanonicalDatasheet = Omit<Datasheet, 'profiles'> & {
   faction: string
   attribution: string | null
   profiles: StructuredDatasheetProfile[]
+  /**
+   * Whether the card prints a transport rule, which the reference page states by its VS Data summary. `transport` can't
+   * say so: it holds VS Data's capacity, where a catalogue sheet's holds the printed rule.
+   */
+  transportRule?: boolean
   provenance: {
     definitions: { revision: string; entryId: string }
     datacards: { revision: string; resolution: 'external-reference' | 'normalized-name' } | null
@@ -215,6 +220,7 @@ export type CanonicalCatalogue = {
     | 71
     | 72
     | 73
+    | 74
   revisions: Record<string, string>
   datasheets: CanonicalDatasheet[]
   detachments: CanonicalDetachment[]
