@@ -97,6 +97,63 @@ export function unitLoadout(unit: {
   ]
 }
 
+type CarriedPool = { count: string; limit: number; selectors: readonly string[]; maxWounds?: number }
+
+/**
+ * What a transport can carry, as lines, its keywords in bold: VS Data's typed capacity, whether the served unit's
+ * (`VsDataUnit.transport`) or its `transport-profile` record's, whose loads that some wargear or a model gives name that
+ * piece as `nameOf` does.
+ */
+export function transportLines(
+  transport: {
+    loads?: readonly (readonly CarriedPool[])[]
+    whenEquipped?: readonly ({ wargear?: string; model?: string } & { pool: CarriedPool })[]
+    excluded?: readonly { selectors?: readonly string[]; moreWoundsThan?: number; except?: readonly string[] }[]
+    space?: readonly { selectors?: readonly string[]; moreWoundsThan?: number; size: number }[]
+  },
+  nameOf: (piece: { wargear?: string; model?: string }) => string | undefined = () => undefined,
+): Line[] {
+  const selectors = (names: readonly string[]) => listed(names.map(bold))
+  const moreWounds = (wounds: number | undefined) =>
+    wounds === undefined ? '' : ` with more than ${wounds} Wound${wounds === 1 ? '' : 's'}`
+  const carried = (pool: CarriedPool) => {
+    const each = pool.count === 'models' ? 'model' : 'unit'
+    return line(
+      `${pool.limit} `,
+      selectors(pool.selectors),
+      ` ${pool.limit === 1 ? each : `${each}s`}`,
+      pool.maxWounds === undefined ? '' : ` with no more than ${pool.maxWounds} Wound${pool.maxWounds === 1 ? '' : 's'}`,
+    )
+  }
+  const loads = (transport.loads ?? []).map((load) => line(...listed(load.map(carried), 'and')))
+  const first = transport.loads?.[0]?.[0]
+  return [
+    ...(loads.length ? [line('Carries ', ...listed(loads), '.')] : []),
+    ...(first
+      ? (transport.whenEquipped ?? []).map((condition) =>
+          line(`With ${nameOf(condition) ?? 'some wargear'}, it carries `, carried(condition.pool), ' in place of ', carried(first), '.'),
+        )
+      : []),
+    ...(transport.excluded ?? []).map(({ selectors: named, moreWoundsThan, except }) =>
+      line(
+        'Cannot carry ',
+        ...(named?.length ? [...selectors(named), ' models'] : ['models']),
+        moreWounds(moreWoundsThan),
+        ...(except?.length ? [', except ', ...selectors(except), ' models'] : []),
+        '.',
+      ),
+    ),
+    ...(transport.space ?? []).map((space) =>
+      line(
+        space.selectors?.length ? [...selectors(space.selectors), ' models'] : 'Each model',
+        moreWounds(space.moreWoundsThan),
+        space.selectors?.length ? ' take' : ' takes',
+        ` the space of ${space.size} models.`,
+      ),
+    ),
+  ]
+}
+
 /** `unitLoadout` as plain lines, which is how agents, the reference index and the canonical catalogue print it. */
 export const loadoutLines = (unit: Parameters<typeof unitLoadout>[0]) =>
   unitLoadout(unit).map((runs) => runs.map((run) => run.text).join(''))
