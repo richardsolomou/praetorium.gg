@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { ability, bookOf, card, categories, points, withCards } from './catalogue.fixtures'
+import { ability, bookOf, card, categories, points, system, withCards } from './catalogue.fixtures'
 import {
   CANONICAL_CATALOGUE_COMPILER_VERSION,
   CANONICAL_CATALOGUE_FORMAT,
@@ -15,6 +15,7 @@ import {
   loadEditionCanonicalCatalogue,
   readCanonicalCatalogue,
   referenceCatalogue,
+  writeCanonicalCatalogue,
 } from './canonicalCatalogue'
 import { DATACARDS_ATTRIBUTION, type DatasheetDetails } from '../shared/datacards'
 import { loadoutItemsIn } from '../core/loadoutItems'
@@ -577,7 +578,14 @@ describe('canonical catalogue', () => {
       compilerVersion: 2,
       expected: 100,
     },
-  ])('$scenario', ({ localRevision, compilerVersion, expected }) => {
+    {
+      scenario: 'ignores a local projection in a local test run',
+      localRevision: 'definitions-revision',
+      compilerVersion: CANONICAL_CATALOGUE_COMPILER_VERSION,
+      testMode: 'true',
+      expected: 100,
+    },
+  ])('$scenario', ({ localRevision, compilerVersion, testMode = 'false', expected }) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-local-'))
     const localFile = path.join(root, 'working.json')
     try {
@@ -593,7 +601,7 @@ describe('canonical catalogue', () => {
       fs.writeFileSync(path.join(root, 'canonical', 'catalogue.json'), JSON.stringify(packaged))
       fs.writeFileSync(localFile, JSON.stringify(working))
       vi.stubEnv('PRAETORIUM_LOCAL_DEV', 'true')
-      vi.stubEnv('LOCAL_TEST_MODE', 'false')
+      vi.stubEnv('LOCAL_TEST_MODE', testMode)
       vi.stubEnv('LOCAL_CANONICAL_FILE', localFile)
 
       expect(
@@ -730,6 +738,278 @@ describe('canonical catalogue', () => {
       fs.rmSync(root, { recursive: true, force: true })
     }
   })
+
+  it.each([
+    {
+      scenario: 'a datasheet joined to its card by name',
+      loaded: catalogue,
+      revisions,
+      provenance: {
+        definitions: { revision: 'definitions-revision', entryId: 'squad' },
+        datacards: { revision: 'datacards-revision', resolution: 'normalized-name' },
+      },
+      issue: { kind: 'source-name-fallback', severity: 'notice', message: 'Squad joins Game Datacards by normalized name' },
+    },
+    {
+      scenario: 'a datasheet joined to its card, from a snapshot that names no source revisions',
+      loaded: catalogue,
+      revisions: {},
+      provenance: {
+        definitions: { revision: 'test-revision', entryId: 'squad' },
+        datacards: { revision: 'unknown', resolution: 'normalized-name' },
+      },
+      issue: { kind: 'source-name-fallback', severity: 'notice', message: 'Squad joins Game Datacards by normalized name' },
+    },
+    {
+      scenario: 'a datasheet no card matches',
+      loaded: () => bookOf({ selectionEntries: [squad] }),
+      revisions,
+      provenance: { definitions: { revision: 'definitions-revision', entryId: 'squad' }, datacards: null },
+      issue: { kind: 'missing-source-record', severity: 'warning', message: 'Squad has no matching Game Datacards record' },
+    },
+  ])('records where $scenario comes from', ({ loaded, revisions: given, provenance, issue }) => {
+    const compiled = compileCanonicalCatalogue(loaded(), given)
+    const { definitions, datacards } = compiled.datasheets[0]!.provenance
+
+    expect({ definitions, datacards, issues: compiled.issues.filter((entry) => entry.path === '/provenance/datacards') }).toEqual({
+      ...provenance,
+      issues: [{ ...issue, catalogueId: 'cat', entryId: 'squad', path: '/provenance/datacards' }],
+    })
+  })
+
+  it.each([
+    { cardCost: '100', strategy: 'sources-agree', conflicts: [] },
+    {
+      cardCost: '90',
+      strategy: 'source-priority',
+      conflicts: [
+        {
+          kind: 'source-field-conflict',
+          severity: 'warning',
+          catalogueId: 'cat',
+          entryId: 'squad',
+          path: '/points',
+          message: 'Squad uses Game Datacards 90 points for reference display over BSData 100',
+        },
+      ],
+    },
+  ])('shows the card’s $cardCost points over BSData’s 100 and says how they compare', ({ cardCost, strategy, conflicts }) => {
+    const loaded = catalogue()
+    loaded.factionContents
+      .get('test-catalogue')!
+      .datasheetDetails.set('Squad', card({ points: [{ models: '1', cost: cardCost, keyword: null, faction: null, detachment: null }] }))
+    const compiled = compileCanonicalCatalogue(loaded, revisions)
+    const sheet = compiled.datasheets[0]!
+
+    expect({
+      points: sheet.points,
+      resolution: sheet.provenance.fields.points,
+      conflicts: compiled.issues.filter((entry) => entry.kind === 'source-field-conflict'),
+    }).toEqual({ points: Number(cardCost), resolution: { sources: ['definitions', 'datacards'], strategy }, conflicts })
+  })
+
+  it('reports unclassified characteristics of unit and weapon profiles only, with what they are named', () => {
+    const officer = bookOf({
+      selectionEntries: [
+        {
+          id: 'officer',
+          name: 'Officer',
+          type: 'unit',
+          profiles: [{ id: 'orders', name: 'Take Aim', typeName: 'Orders', characteristics: [{ name: 'Orders', $text: 'Rule' }] }],
+        },
+      ],
+    })
+
+    expect({
+      officer: compileCanonicalCatalogue(officer, revisions).issues.filter((entry) => entry.path.startsWith('/profiles')),
+      squad: compileCanonicalCatalogue(catalogue(), revisions).issues.filter((entry) => entry.path.startsWith('/profiles')),
+    }).toEqual({
+      officer: [
+        {
+          kind: 'unclassified-profile',
+          severity: 'warning',
+          catalogueId: 'cat',
+          entryId: 'officer',
+          path: '/profiles/0',
+          message: 'Officer has an unclassified profile type named Orders',
+        },
+      ],
+      squad: [
+        {
+          kind: 'unclassified-characteristic',
+          severity: 'warning',
+          catalogueId: 'cat',
+          entryId: 'squad',
+          path: '/profiles/0/values/1',
+          message: 'Squad has an unclassified Unit characteristic named Future stat',
+        },
+      ],
+    })
+  })
+
+  it('orders datasheets, issues and source revisions the same whatever order the sources give them in', () => {
+    const veterans: SelectionEntry = {
+      id: 'veterans',
+      name: 'Veterans',
+      type: 'unit',
+      costs: points(100),
+      categoryLinks: categories('Infantry'),
+    }
+    const compiled = compileCanonicalCatalogue(catalogue([veterans, squad]), { summaries: 'summaries-revision', ...revisions })
+
+    expect({
+      revisions: Object.keys(compiled.revisions),
+      datasheets: compiled.datasheets.map((sheet) => sheet.name),
+      issues: compiled.issues.map((entry) => `${entry.entryId} ${entry.path}`),
+    }).toEqual({
+      revisions: ['datacards', 'definitions', 'summaries'],
+      datasheets: ['Squad', 'Veterans'],
+      issues: ['squad /profiles/0/values/1', 'squad /provenance/datacards', 'veterans /provenance/datacards'],
+    })
+  })
+
+  it('compiles reference detachments in name order, and none without rules', () => {
+    const detachment = (id: string, name: string) => ({ id, name, type: 'upgrade' as const })
+    const loaded = bookOf({
+      selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit', categoryLinks: categories('Faction: Test catalogue') }],
+      sharedSelectionEntries: [
+        {
+          id: 'wrapper',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            {
+              id: 'choices',
+              name: 'Detachment',
+              selectionEntries: [detachment('vanguard', 'Vanguard'), detachment('spearhead', 'Spearhead')],
+            },
+          ],
+        },
+      ],
+    })
+    const reference = { enhancements: 0, upgrades: 0, stratagems: 0, points: 1, dispositions: [] }
+    const detail = (id: string, name: string) => ({
+      id,
+      name,
+      points: 1,
+      dispositions: [],
+      rules: [],
+      enhancements: [],
+      upgrades: [],
+      stratagems: [],
+    })
+    const rules = {
+      factionKeys: new Map(),
+      factionNames: new Map(),
+      detachmentReferences: new Map([
+        [
+          'test-catalogue',
+          new Map([
+            ['vanguard', reference],
+            ['spearhead', reference],
+          ]),
+        ],
+      ]),
+      detachmentDetails: new Map([
+        [
+          'test-catalogue',
+          new Map([
+            ['vanguard', detail('vanguard', 'Vanguard')],
+            ['spearhead', detail('spearhead', 'Spearhead')],
+          ]),
+        ],
+      ]),
+      dispositions: new Map(),
+      ruleDocuments: [],
+    } as Partial<LoadedRules> as LoadedRules
+
+    expect({
+      withRules: compileCanonicalCatalogue(loaded, {}, rules).detachments.map(({ name, provenance }) => ({ name, provenance })),
+      withoutRules: compileCanonicalCatalogue(loaded, {}).detachments,
+    }).toEqual({
+      withRules: [
+        {
+          name: 'Spearhead',
+          provenance: { definitions: { revision: 'test-revision', detachmentId: 'spearhead' }, datacards: { revision: 'unknown' } },
+        },
+        {
+          name: 'Vanguard',
+          provenance: { definitions: { revision: 'test-revision', detachmentId: 'vanguard' }, datacards: { revision: 'unknown' } },
+        },
+      ],
+      withoutRules: [],
+    })
+  })
+
+  it('recompiles a packaged catalogue built with rules from its sources, without the rules revision', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-rules-'))
+    try {
+      const source = catalogue()
+      const packaged = compileCanonicalCatalogue(source, { ...revisions, rules: 'rules-revision' })
+      fs.mkdirSync(path.join(root, 'canonical'))
+      fs.writeFileSync(path.join(root, 'revision.json'), JSON.stringify({ ...revisions, rules: 'rules-revision' }))
+      fs.writeFileSync(
+        path.join(root, 'canonical', 'catalogue.json'),
+        JSON.stringify({ ...packaged, datasheets: packaged.datasheets.map((sheet) => ({ ...sheet, points: 999 })) }),
+      )
+      vi.stubEnv('PRAETORIUM_LOCAL_DEV', 'false')
+      const served = referenceCatalogue(
+        root,
+        () => source,
+        () => null,
+      )
+
+      expect({ revisions: served?.revisions, points: served?.datasheets[0]?.points }).toEqual({ revisions, points: 100 })
+    } finally {
+      vi.unstubAllEnvs()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('serves no reference catalogue from a snapshot that packages none and has no sources', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-empty-'))
+    try {
+      vi.stubEnv('PRAETORIUM_LOCAL_DEV', 'false')
+      expect(
+        referenceCatalogue(
+          root,
+          () => null,
+          () => null,
+        ),
+      ).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('writing a snapshot’s canonical catalogue', () => {
+  it('writes the compiled catalogue where the snapshot packages it, and reads back the same', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-write-'))
+    try {
+      fs.mkdirSync(path.join(root, 'definitions'))
+      fs.writeFileSync(path.join(root, 'definitions', 'system.json'), JSON.stringify(system))
+      fs.writeFileSync(path.join(root, 'revision.json'), JSON.stringify({ definitions: 'authored' }))
+      const written = writeCanonicalCatalogue(root)
+
+      expect({ revisions: written.revisions, read: loadCanonicalCatalogue(root) }).toEqual({
+        revisions: { definitions: 'authored' },
+        read: written,
+      })
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses a directory that holds no catalogue', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-write-empty-'))
+    try {
+      expect(() => writeCanonicalCatalogue(root)).toThrow('catalogue data is unavailable')
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('packaged edition catalogues', () => {
@@ -755,6 +1035,20 @@ describe('packaged edition catalogues', () => {
     const root = packagedEditions({ 'codex:': { ...compiled, compilerVersion: 2 }, 'base:marines': compiled })
     try {
       expect(['codex:', 'base:marines'].map((key) => loadEditionCanonicalCatalogue(root, key) !== null)).toEqual([false, true])
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it.each([
+    ['a key it does not hold', { catalogues: {} }],
+    ['no catalogues at all', {}],
+  ])('reads nothing from an editions file with %s', (_, packaged) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-edition-catalogues-'))
+    try {
+      fs.mkdirSync(path.join(root, 'canonical'))
+      fs.writeFileSync(path.join(root, 'canonical', 'editions.json'), JSON.stringify(packaged))
+      expect(loadEditionCanonicalCatalogue(root, 'codex:')).toBeNull()
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
