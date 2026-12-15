@@ -651,6 +651,93 @@ it("lists a Detachment's rows by its VS Data record: rules the catalogue doesn't
   })
 })
 
+it('says who may take each Enhancement as its keyword selectors admit, where `nonCharacters` still names CHARACTER in each', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const book = bookOf({
+    sharedSelectionEntries: [
+      {
+        id: 'wrapper',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'shield', name: 'Shield Host', type: 'upgrade' }] },
+        ],
+      },
+    ],
+  })
+  const enhancement = (name: string, eligibility: Record<string, unknown>) =>
+    record(name, { detachment: 'host.shield', type: 'model', eligibility })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [
+        {
+          id: 'test',
+          factions: [
+            {
+              id: 'host',
+              detachments: [
+                {
+                  id: 'host.shield',
+                  dp: 2,
+                  enhancements: [
+                    { id: 'host.shield.raider', points: 10 },
+                    { id: 'host.shield.banner', points: 15 },
+                  ],
+                },
+              ],
+              units: [],
+            },
+          ],
+        },
+      ],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: {
+          'host.shield': record('Shield Host', { faction: 'host', rules: [], enhancements: ['host.shield.raider', 'host.shield.banner'] }),
+        },
+        enhancement: {
+          // As Archraider: `nonCharacters` lifts the implicit CHARACTER, but its one selector names CHARACTER again.
+          'host.shield.raider': enhancement('Raider', {
+            anyOf: [{ keywords: ['INFANTRY', 'CHARACTER'] }],
+            nonCharacters: true,
+            epicHeroes: true,
+          }),
+          'host.shield.banner': enhancement('Banner', { anyOf: [{ keywords: ['INFANTRY'] }], nonCharacters: true }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { shield: 'host.shield' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const card = {
+    id: 'shield-host',
+    name: 'Shield Host',
+    points: null,
+    dispositions: [],
+    rules: [],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [],
+  }
+  const rules = {
+    attribution: 'Community data',
+    factionKeys: new Map(),
+    detachmentReferences: new Map(),
+    detachmentDetails: new Map([['test-catalogue', new Map([['shield-host', card]])]]),
+    dispositions: new Map(),
+  } as Partial<LoadedRules> as LoadedRules
+  const reference = detachmentReference({ ...book, vsRoster }, rules, 'cat', 'shield-host')
+
+  expect(reference?.enhancements.map((listed) => [listed.name, listed.bearer])).toEqual([
+    ['Banner', 'any unit, CHARACTER or not, that is not an EPIC HERO'],
+    ['Raider', 'a CHARACTER, EPIC HEROES included'],
+  ])
+})
+
 it('links the rules a Stratagem’s VS Data record references', () => {
   const book = bookOf({
     sharedRules: [{ id: 'lethal-hits', name: 'Lethal Hits', description: 'Critical Hits wound automatically.' }],

@@ -16,6 +16,7 @@ import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 import { favouriteDetachmentFamily, favouriteFactionFamily, type ServedFactionId } from '../preferenceIds'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
+import { DEPLOYMENT_PLANS_MAX, type DeploymentPlanSave } from '../../contracts/deploymentPlans'
 
 type SavedPrep = {
   stratagems: Stratagem[]
@@ -23,6 +24,8 @@ type SavedPrep = {
   remindersEnabled?: boolean
 }
 const PROFILE_ROSTER_LIMIT = 50
+const PLAN_UNAVAILABLE = 'That plan is no longer available.'
+const PLAN_ROSTER_CHANGED = 'This roster changed since the planner opened. Reload it to save this plan.'
 
 type SummaryRow = Awaited<ReturnType<RepositoryPort['rosterSummariesByUser']>>[number]
 type FullRow = Awaited<ReturnType<RepositoryPort['rostersByUser']>>[number]
@@ -230,6 +233,56 @@ export class RosterService {
       return { roster: servedRoster(readerRosterFromRow(row)), editable: false }
     const lender = userId ? await this.lender(row.id, userId) : null
     return lender ? { roster: servedRoster(readerRosterFromRow(row)), editable: false, lentBy: lender } : null
+  }
+
+  /** The reader's deployment plans for a roster on a layout; none once they can no longer open the roster. */
+  async deploymentPlans(userId: string, rosterId: string, layoutId: string) {
+    if (!(await this.rosterAccess(rosterId, userId))) return []
+    return this.repository.deploymentPlansByRoster(userId, rosterId, layoutId)
+  }
+
+  /** One of the reader's deployment plans, while they can still open its roster. */
+  async deploymentPlan(userId: string, id: string) {
+    const plan = await this.repository.deploymentPlan(id, userId)
+    if (!plan || !(await this.rosterAccess(plan.rosterId, userId))) throw new Response(PLAN_UNAVAILABLE, { status: 404 })
+    return plan
+  }
+
+  /** Saves a deployment plan of a roster the reader can open; a plan placing a unit the roster doesn't hold is refused. */
+  async saveDeploymentPlan(userId: string, plan: DeploymentPlanSave) {
+    const access = await this.rosterAccess(plan.rosterId, userId)
+    if (!access) throw new Response('That roster is not available.', { status: 404 })
+    if (plan.placements.units.some((unit) => unit.pick >= access.roster.picks.length))
+      throw new Response('A placed unit is not in this roster.', { status: 400 })
+    const outcome = await this.repository.saveDeploymentPlan(userId, plan, await this.hiddenPlanRosters(userId))
+    if (outcome === 'full')
+      throw new Response(`You can keep up to ${DEPLOYMENT_PLANS_MAX} deployment plans. Delete one first.`, { status: 409 })
+    if (outcome === 'changed') throw new Response(PLAN_ROSTER_CHANGED, { status: 409 })
+    if (outcome === 'refused') throw new Response(PLAN_UNAVAILABLE, { status: 404 })
+    return null
+  }
+
+  /**
+   * Rosters the player keeps plans on but can no longer open, whose plans the limit leaves out. Only looked up once the
+   * player is at the limit, since every roster's access is read.
+   */
+  private async hiddenPlanRosters(userId: string) {
+    const counts = await this.repository.deploymentPlanRosterCounts(userId)
+    if (counts.reduce((total, each) => total + each.plans, 0) < DEPLOYMENT_PLANS_MAX) return []
+    const hidden = await Promise.all(counts.map(async ({ rosterId }) => ((await this.rosterAccess(rosterId, userId)) ? null : rosterId)))
+    return hidden.filter((rosterId) => rosterId !== null)
+  }
+
+  /** The fingerprint of a roster's units the planner reads before placing them, so a save can tell they changed since. */
+  async deploymentPlanUnits(userId: string, rosterId: string) {
+    // Read before the access check, so a roster made private while it's read answers nothing, not its new units.
+    const units = await this.repository.deploymentPlanUnits(rosterId)
+    return (await this.rosterAccess(rosterId, userId)) ? units : null
+  }
+
+  async deleteDeploymentPlan(userId: string, id: string) {
+    if (!(await this.repository.deleteDeploymentPlan(id, userId))) throw new Response(PLAN_UNAVAILABLE, { status: 404 })
+    return null
   }
 
   async sharedRoster(id: string, userId: string | null = null) {

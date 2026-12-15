@@ -234,6 +234,12 @@ export const PRODUCT_DOCS = [
     description: 'Who sees your battles, rosters and collection, data requests and permanent deletion.',
   },
   {
+    slug: 'support-praetorium',
+    section: 'Account and app',
+    title: 'Support Praetorium',
+    description: 'GitHub Sponsors and Ko-fi, the Supporter badge, how long Ko-fi support counts and keeping it private.',
+  },
+  {
     slug: 'when-things-change',
     section: 'Account and app',
     title: 'What stays the same when things change',

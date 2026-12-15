@@ -13,6 +13,7 @@ import {
   HandHelping,
   Lock,
   LockOpen,
+  MapPinned,
   Pencil,
   Share2,
   Swords,
@@ -71,6 +72,7 @@ export function RosterActionsMenu({
   onGrade,
   onDelete,
   onTestTargets,
+  onPlanDeployment,
   onReadOnlyMode,
 }: {
   editable: boolean
@@ -105,6 +107,7 @@ export function RosterActionsMenu({
   onGrade: () => void
   onDelete: () => void
   onTestTargets: () => void
+  onPlanDeployment: () => void
   onReadOnlyMode: (next: boolean) => void
 }) {
   const battle = useNewBattle()
@@ -190,6 +193,11 @@ export function RosterActionsMenu({
       <Calculator /> Test targets
     </DropdownMenuItem>
   ) : null
+  const planItem = !frozen ? (
+    <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_deployment_opened', onPlanDeployment)}>
+      <MapPinned /> Plan deployment
+    </DropdownMenuItem>
+  ) : null
   const gradeItem = gradesAvailable ? (
     <DropdownMenuItem disabled={!hasUnits} onClick={chosen('roster_grades_opened', onGrade)}>
       <ClipboardCheck /> Grade this roster
@@ -198,7 +206,7 @@ export function RosterActionsMenu({
 
   const canTrack = ownsSaved || guest
   const playSection =
-    testTargets || gradeItem || canTrack ? (
+    testTargets || planItem || gradeItem || canTrack ? (
       <MenuSection label="Play">
         {canTrack ? (
           <DropdownMenuItem
@@ -212,6 +220,7 @@ export function RosterActionsMenu({
           </DropdownMenuItem>
         ) : null}
         {testTargets}
+        {planItem}
         {gradeItem}
       </MenuSection>
     ) : null

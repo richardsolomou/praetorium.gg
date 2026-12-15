@@ -27,6 +27,16 @@ it('refreshes the home roster shelf and saved lists after a roster signal withou
   ]).toEqual([true, true, true, true, false])
 })
 
+it('refreshes plan lists and an open plan after a plan signal without reloading saved rosters', async () => {
+  const client = new QueryClient()
+  const keys = ['deployment-plans', 'deployment-plan', 'home-rosters']
+  for (const key of keys) client.setQueryData([key], {})
+
+  await batchedInvalidation(client)(productFamilies('deployment-plans'))
+
+  expect(keys.map((key) => client.getQueryState([key])?.isInvalidated)).toEqual([true, true, false])
+})
+
 it('refreshes both sides of a friendship without reloading saved rosters', async () => {
   const client = new QueryClient()
   for (const key of ['friendships', 'friend-battles', 'opponents', 'player-search', 'home-rosters']) client.setQueryData([key], {})

@@ -96,7 +96,7 @@ it('anchors structured transport profiles beside transport prose', () => {
   const markup = renderToStaticMarkup(
     withQueries(
       createElement(TransportReference, {
-        transport: 'Carries twelve models.',
+        rule: true,
         profiles: [{ id: 'capacity' }],
         abilities: [],
       }),
@@ -110,7 +110,7 @@ it('leaves the transport rule to the abilities when they already print it', () =
   const markup = renderToStaticMarkup(
     withQueries(
       createElement(TransportReference, {
-        transport: 'Carries twelve models.',
+        rule: true,
         profiles: [],
         abilities: [{ name: 'TRANSPORT' }],
       }),
@@ -136,7 +136,7 @@ it('shows VS Data’s summary of a Transport ability whose capacity it cannot ty
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'manta') },
         createElement(TransportReference, {
-          transport: 'Carries twelve models.',
+          rule: true,
           profiles: [],
           abilities: [],
           catalogueId: 'cat',
@@ -174,7 +174,7 @@ function transportMarkup(summary: string | null) {
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'blackstar') },
         createElement(TransportReference, {
-          transport: 'Carries twelve models.',
+          rule: true,
           profiles: [],
           abilities: [],
           catalogueId: 'cat',
@@ -226,7 +226,7 @@ it('keeps the passenger limit beside a Transport ability card VS Data has no sum
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'razorback') },
         createElement(Abilities, { abilities, rules: [] }),
-        createElement(TransportReference, { transport: 'Transport', profiles: [], abilities, catalogueId: 'cat', entryId: 'razorback' }),
+        createElement(TransportReference, { rule: true, profiles: [], abilities, catalogueId: 'cat', entryId: 'razorback' }),
       ),
     ),
   ).replaceAll(/<[^>]+>/g, '')
@@ -256,7 +256,7 @@ it('reads a datasheet’s VS Data unit by its own id where the answer keys it un
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'gunship') },
         createElement(TransportReference, {
-          transport: null,
+          rule: false,
           profiles: [],
           abilities: [],
           catalogueId: 'cat',
@@ -311,7 +311,7 @@ it('leaves the typed capacity to a Transport card that shows VS Data’s summary
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'gunship') },
         createElement(Abilities, { abilities, rules: [], catalogueId: 'cat' }),
-        createElement(TransportReference, { transport: 'Transport', profiles: [], abilities, catalogueId: 'cat', entryId: 'gunship' }),
+        createElement(TransportReference, { rule: true, profiles: [], abilities, catalogueId: 'cat', entryId: 'gunship' }),
       ),
     ),
   ).replaceAll(/<[^>]+>/g, '')

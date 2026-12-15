@@ -31,6 +31,7 @@ export class ProfileService {
   constructor(
     private readonly repository: RepositoryPort,
     private readonly battleFeedService: BattleFeedService,
+    private readonly clock: () => number,
   ) {}
 
   /** Fold the record over the full bounded watchable set, while paginating only the battle list; practice games stay in history but not the record. */
@@ -150,13 +151,14 @@ export class ProfileService {
    * nowhere; who a player is was never a secret the product was keeping.
    */
   async userProfile(userId: string) {
-    const [profile, sponsorship, admin] = await Promise.all([
+    const [profile, sponsorship, kofi, admin] = await Promise.all([
       this.repository.profileByUserId(userId),
       this.repository.githubSponsorship(userId),
+      this.repository.kofiSupport(userId, this.clock()),
       this.repository.isAdmin(userId),
     ])
     // A private sponsorship stays private: only its owner's settings say it.
-    return profile ? { ...profile, supporter: sponsorship === 'public', admin } : null
+    return profile ? { ...profile, supporter: sponsorship === 'public' || Boolean(kofi?.public), admin } : null
   }
 }
 
