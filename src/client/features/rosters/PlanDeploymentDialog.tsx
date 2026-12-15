@@ -248,9 +248,10 @@ function PlanBoard(props: PlanBoardProps) {
   const { planned, plans } = props
   const kept = plans.plan(planned)
   const newest = useNewestPlan(plans.rosterId, plannedLayoutKey(planned), !kept)
-  const drawn = useDrawnBattlefield(props.layout, props.deployment, props.templates)
+  const { drawn, known } = useDrawnBattlefield(props.layout, props.deployment, props.templates)
   // A board with placements opens once it's known which battlefield it draws, so they never show on another for a moment.
-  if (!newest.ready || ((kept || newest.plan) && !drawn))
+  // Only the first wait shows here: one for refreshed geometry leaves the open board up, holding what it placed.
+  if (!newest.ready || ((kept || newest.plan) && !known))
     return (
       <PageState
         className="min-h-64"
@@ -371,7 +372,9 @@ function PlannedBoard({
                   const held = plannedPlacements(opened, drawn)
                   openPlan({ side: opened.side, units: held.units }, held.battlefield)
                 }}
-                onNew={(keep) => setPlan((current) => (keep ? current : { side: current.side, units: [] }))}
+                onNew={(keep) => {
+                  if (!keep) setPlan((current) => ({ side: current.side, units: [] }))
+                }}
               />
             )
           : undefined

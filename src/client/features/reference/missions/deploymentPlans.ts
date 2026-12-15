@@ -23,17 +23,24 @@ export function planFit(plan: Pick<DeploymentPlan, 'unitsChanged' | 'placements'
   return unknown ? 'unknown' : 'fits'
 }
 
-/** Whether a saved plan was placed on the battlefield the board draws: `unknown` where neither the server nor the device can tell. */
-export type LayoutFit = 'same' | 'changed' | 'unknown'
+/**
+ * Whether a saved plan was placed on the battlefield the board draws: `unknown` where neither the server nor the device
+ * can tell, `waiting` where the server says it was placed on the layout it serves now while this device still draws an
+ * older one.
+ */
+export type LayoutFit = 'same' | 'changed' | 'waiting' | 'unknown'
 
 /**
  * A plan was placed on another battlefield once the server says its layout changed since, or the board drawn here isn't
- * the one it was saved on (`drawn`, the board's `battlefieldDigest`), as on a device holding an older download. A plan
- * on another battlefield never puts its models on this one: they may stand outside its zones or inside its terrain.
+ * the one it was saved on (`drawn`, the board's `battlefieldDigest`) while the server can't say it's current. Where the
+ * server says it is, the device draws an older download until the current reference lands, and the plan waits for it.
+ * A plan never puts its models on a battlefield it wasn't placed on: they may stand outside its zones or inside its
+ * terrain.
  */
 export function layoutFit(plan: Pick<DeploymentPlan, 'layoutChanged' | 'layoutFingerprint'>, drawn: string | undefined): LayoutFit {
   if (plan.layoutChanged) return 'changed'
-  if (plan.layoutFingerprint && drawn) return plan.layoutFingerprint === drawn ? 'same' : 'changed'
+  if (plan.layoutFingerprint && drawn && plan.layoutFingerprint !== drawn) return plan.layoutChanged === false ? 'waiting' : 'changed'
+  if (plan.layoutFingerprint && drawn) return 'same'
   return plan.layoutChanged === false ? 'same' : 'unknown'
 }
 

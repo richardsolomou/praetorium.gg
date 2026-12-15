@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
 import { plannedBases } from './deploymentPlanner'
-import { planFit } from './deploymentPlans'
+import { layoutFit, planFit } from './deploymentPlans'
 import type { PlannerUnit } from './useRosterBases'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
@@ -42,5 +42,17 @@ describe('whether a saved plan still places its roster', () => {
 
   it('can’t tell while a placed unit’s bases are still loading', () => {
     expect(planFit(plan, [{ ...squad, bases: undefined }, tank])).toBe('unknown')
+  })
+})
+
+describe('whether a saved plan was placed on the battlefield the board draws', () => {
+  it('waits for the current layout where the server says the plan is on it but the device draws an older copy', () => {
+    expect(layoutFit({ layoutChanged: false, layoutFingerprint: 'current' }, 'download')).toBe('waiting')
+    expect(layoutFit({ layoutChanged: false, layoutFingerprint: 'current' }, 'current')).toBe('same')
+  })
+
+  it('is changed where the server says so, or can’t say and the device draws another', () => {
+    expect(layoutFit({ layoutChanged: true, layoutFingerprint: 'old' }, 'old')).toBe('changed')
+    expect(layoutFit({ layoutChanged: null, layoutFingerprint: 'old' }, 'current')).toBe('changed')
   })
 })

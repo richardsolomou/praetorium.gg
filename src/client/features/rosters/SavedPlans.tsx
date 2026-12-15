@@ -22,8 +22,10 @@ import { type PlanIdentity, type usePlannedUnits, useSavedPlans } from './useDep
  * plan puts its models back where they stood, and New starts another. A plan whose roster's units changed since opens
  * with a note to start a new one; it is never fitted to the changed roster. One placed on a battlefield the layout no
  * longer serves opens on an empty board with the same note, since its models may stand outside the new zones; New then
- * keeps what the player placed since, as none of it came from that plan. Which plan the board saves as is held with the
- * board, since this section remounts whenever the planner's layout switches between phone and wide.
+ * keeps what the player placed since, as none of it came from that plan. One placed on the layout the server serves now,
+ * opened on a device still drawing an older download, waits for the current one with its placements held: neither Save
+ * nor New until then. Which plan the board saves as is held with the board, since this section remounts whenever the
+ * planner's layout switches between phone and wide.
  */
 export function SavedPlans({
   rosterId,
@@ -82,9 +84,12 @@ export function SavedPlans({
   // nothing to write over. Until the list is fresh, or when it fails to load, the plan counts as stored.
   const stored = !plans.list.isFetchedAfterMount || plans.list.isFetching || plans.list.isError || saved.some((each) => each.id === planId)
   const held = opened?.id === planId && stored ? opened : null
-  // Known from the plan alone, so it never waits on the roster's bases.
-  const layout = held ? layoutFit(held, drawn) : 'same'
-  const stale = layout === 'changed' || (held !== null && units !== undefined && planFit(held, units) === 'stale')
+  // Known from the plan alone, so it never waits on the roster's bases. The list's verdict is the fresher one once it's
+  // read afresh: a board the editor kept can hold a plan opened before its layout changed.
+  const listed = plans.list.isFetchedAfterMount ? saved.find((each) => each.id === planId) : undefined
+  const layout = held ? layoutFit(listed ? { ...held, layoutChanged: listed.layoutChanged } : held, drawn) : 'same'
+  // A plan waiting for its layout holds its placements off the board until it lands, so nothing saves over it meanwhile.
+  const stale = layout === 'changed' || layout === 'waiting' || (held !== null && units !== undefined && planFit(held, units) === 'stale')
 
   const startNew = () => {
     turnRef.current++
@@ -139,6 +144,10 @@ export function SavedPlans({
       <h3 className="rubric text-base">Saved plans</h3>
       {layout === 'changed' ? (
         <p className="text-sm text-discarded">This layout changed since this plan was saved. Start a new plan to place your units.</p>
+      ) : layout === 'waiting' ? (
+        <p className="text-sm text-dim">
+          This device still shows an older copy of this layout. The plan’s units come back once the current one loads.
+        </p>
       ) : stale ? (
         <p className="text-sm text-discarded">
           This roster’s units have changed since this plan was saved. Start a new plan to place them.
@@ -146,7 +155,7 @@ export function SavedPlans({
       ) : layout === 'unknown' ? (
         <p className="text-sm text-dim">This layout couldn’t be checked against the one this plan was saved on.</p>
       ) : null}
-      {hidden && layout !== 'changed' ? (
+      {hidden && layout !== 'changed' && layout !== 'waiting' ? (
         <p className="text-sm text-dim">This layout was updated since you placed your units. Place them again on the new layout.</p>
       ) : null}
       <div className="flex gap-2">
@@ -161,7 +170,8 @@ export function SavedPlans({
         <Button size="sm" onClick={save} disabled={!placed.length || unresolved || stale || !fingerprint || !drawn || plans.save.isPending}>
           {plans.save.isPending ? 'Saving…' : 'Save'}
         </Button>
-        <Button variant="ghost" size="sm" onClick={startNew}>
+        {/* New would drop the plan's held placements before they're back on the board. */}
+        <Button variant="ghost" size="sm" onClick={startNew} disabled={layout === 'waiting'}>
           New
         </Button>
       </div>

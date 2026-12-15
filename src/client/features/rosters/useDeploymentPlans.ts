@@ -176,7 +176,7 @@ function shownPlan(board: KeptBoard, drawn: string | undefined): DeploymentPlan 
  * The board shows its placements only on the battlefield they were placed on (`drawn`, the one it draws now). Those
  * placed on another stay held, `hidden`, and stand on the board again if it draws theirs once more, as when the current
  * reference lands after an older download answered. Placing or moving a unit places the board as it shows on the
- * battlefield drawn, so the held ones go.
+ * battlefield drawn, so the held ones go; until that one's fingerprint is worked out, nothing is placed.
  */
 export function useBoardPlan(
   plans: DeploymentPlans,
@@ -200,6 +200,9 @@ export function useBoardPlan(
     (next) =>
       setHeld((was) => {
         const plan = typeof next === 'function' ? next(shownPlan(was.board, drawn)) : next
+        // Until the battlefield on screen has a fingerprint, nothing is placed: a placement would carry none, or the
+        // fingerprint of the geometry drawn before. Clearing the board places nothing, so it goes ahead.
+        if (drawn === undefined && plan.units.length) return was
         return { ...was, worked: true, board: { ...was.board, plan, battlefield: drawn ?? null } }
       }),
     [drawn],
@@ -217,7 +220,9 @@ export function useBoardPlan(
   )
   const { board } = current
   const plan = useMemo(() => shownPlan(board, drawn), [board, drawn])
-  return { plan, identity: board.identity, hidden: plan !== board.plan, setPlan, openPlan, setIdentity }
+  // While the fingerprint for the geometry on screen is worked out, the board shows nothing, but nothing counts as placed
+  // on another battlefield yet.
+  return { plan, identity: board.identity, hidden: drawn !== undefined && plan !== board.plan, setPlan, openPlan, setIdentity }
 }
 
 /**
@@ -303,18 +308,25 @@ export function useSavedPlans(rosterId: string, layoutId: string) {
  * The fingerprint of the battlefield the board draws (`battlefieldDigest`), which every save sends so the server can tell
  * the models were placed on the layout it serves. Terrain and deployments are read apart, and either can be replaced
  * while the board is open, as when the current reference lands after an older download answered: it's worked out again
- * then. Undefined until it's first worked out.
+ * then. Undefined until the one for the geometry on screen is worked out, never the one before it, so nothing placed on
+ * the new geometry carries the old fingerprint. `known` once any has been, so the board can wait for the first alone.
  */
 export function useDrawnBattlefield(layout: TerrainLayout, deployment: Deployment | undefined, templates: readonly TerrainTemplate[]) {
-  const [drawn, setDrawn] = useState<string>()
+  const [worked, setWorked] = useState<{
+    layout: TerrainLayout
+    deployment: Deployment | undefined
+    templates: readonly TerrainTemplate[]
+    digest: string
+  }>()
   useEffect(() => {
     let current = true
     void battlefieldDigest(layout, deployment, templates).then((digest) => {
-      if (current) setDrawn(digest)
+      if (current) setWorked({ layout, deployment, templates, digest })
     })
     return () => {
       current = false
     }
   }, [layout, deployment, templates])
-  return drawn
+  const drawn = worked?.layout === layout && worked.deployment === deployment && worked.templates === templates ? worked.digest : undefined
+  return { drawn, known: worked !== undefined }
 }
