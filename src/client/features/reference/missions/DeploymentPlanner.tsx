@@ -13,7 +13,18 @@ import { deploymentSight, type SightInput } from '../../../../core/deploymentSig
 import { DialogBody } from '../../../components/Dialog'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { useMediaQuery } from '../../../useMediaQuery'
-import { autoPlace, baseOfKey, boardShift, type PlannedBase, sightAreas, whollyWithin } from './deploymentPlanner'
+import {
+  autoPlace,
+  baseOfKey,
+  boardShift,
+  clashes,
+  denseWalls,
+  layoutWalls,
+  type PlannedBase,
+  sightAreas,
+  type Wall,
+  whollyWithin,
+} from './deploymentPlanner'
 import { pointInPolygon, svgPoints } from './terrainGeometry'
 import type { PlannerUnit } from './useRosterBases'
 
@@ -29,6 +40,8 @@ const sideDot = (player: string) => (player === 'defender' ? 'bg-side-b' : 'bg-s
 /** The board a layout without its own size is drawn on, in inches. */
 const STRIKE_FORCE_BOARD = { width: 60, height: 44 }
 const NO_FOOTPRINTS: Point[][] = []
+const NO_LINES: Point[][] = []
+const NO_WALLS: Wall[] = []
 const NO_UNITS: readonly PlannerUnit[] = []
 /** Tailwind's `lg`, where the planner's controls move into a panel beside the board. */
 const WIDE = '(min-width: 64rem)'
@@ -87,6 +100,8 @@ export function DeploymentPlanner({
   const [dragFrom, setDragFrom] = useState<{ viewer: SightInput['viewer'] | null } | null>(null)
   const [sight, setSight] = useState<{ selection: string; polygons: Point[][] } | null>(null)
   const areasFor = useMemo(() => (geometry ? sightAreas(geometry) : null), [geometry])
+  const sightWalls = useMemo(() => (geometry ? denseWalls(geometry) : NO_LINES), [geometry])
+  const walls = useMemo(() => (geometry ? layoutWalls(geometry) : NO_WALLS), [geometry])
   const side = zones.some((each) => each.player === plan.side) ? plan.side : zones[0]!.player
   const stored = plan.units
   const setPlaced = (next: (current: Placed[]) => Placed[]) => onPlan((current) => ({ ...current, units: next(current.units) }))
@@ -168,6 +183,11 @@ export function DeploymentPlanner({
         }
       }),
     )
+  // A model may cross anything on its way, as a model being set up may; only where it ends up is marked.
+  const clashing = clashes(
+    placed.flatMap((unit) => unit.models.map((model, index) => ({ key: `${unit.pick}-${index}`, at: model, base: baseOfKey(model.base) }))),
+    walls,
+  )
 
   const selectedUnit = selected ? unitOf(selected.pick) : undefined
   const selectedModels = selected ? placed.find((unit) => unit.pick === selected.pick)?.models : undefined
@@ -175,11 +195,22 @@ export function DeploymentPlanner({
     selectedUnit?.bases && selectedModels
       ? selectedModels.filter((model, index) => !whollyWithin(model, selectedUnit.bases![index]!, zone.points)).length
       : 0
-  const outsideNote = outside ? (
-    <p className="text-xs text-discarded">
-      {outside} {outside === 1 ? 'model is' : 'models are'} not wholly in {zone.name}
-    </p>
-  ) : null
+  const overlaps = selected ? (selectedModels ?? []).filter((_, index) => clashing.has(`${selected.pick}-${index}`)).length : 0
+  const outsideNote =
+    outside || overlaps ? (
+      <>
+        {outside ? (
+          <p className="text-xs text-discarded">
+            {outside} {outside === 1 ? 'model is' : 'models are'} not wholly in {zone.name}
+          </p>
+        ) : null}
+        {overlaps ? (
+          <p className="text-xs text-discarded">
+            {overlaps} {overlaps === 1 ? 'model stands' : 'models stand'} on another model or a wall
+          </p>
+        ) : null}
+      </>
+    ) : null
   const selectedBase = selected ? selectedUnit?.bases?.[selected.model] : undefined
   const selectedAt = selected ? selectedModels?.[selected.model] : undefined
   const viewer: SightInput['viewer'] | null =
@@ -197,11 +228,15 @@ export function DeploymentPlanner({
     // After the paint, so a drag's release draws before the sight it ends with is worked out, and outside render,
     // where a pointer move that comes first would throw the half-worked sight away and start it again.
     const timer = setTimeout(
-      () => setSight({ selection, polygons: deploymentSight({ board: boardSize, areas: areasFor(from.centre), viewer: from }) }),
+      () =>
+        setSight({
+          selection,
+          polygons: deploymentSight({ board: boardSize, areas: areasFor(from), walls: sightWalls, viewer: from }),
+        }),
       0,
     )
     return () => clearTimeout(timer)
-  }, [areasFor, selection, boardSize, x, y, radiusX, radiusY])
+  }, [areasFor, sightWalls, selection, boardSize, x, y, radiusX, radiusY])
   // The selected model's last shade stays up while the next one is worked out.
   const shown = sightOf && sight?.selection === selection ? sight.polygons : null
   const sightSwitch =
@@ -227,7 +262,8 @@ export function DeploymentPlanner({
   const sightNote = shown ? (
     <p className="text-xs text-dim">
       Shaded ground is out of sight of every part of the selected model’s base. This is a planning aid, not a ruling: terrain footprints
-      block sight, which enters a footprint but not through it, and heights, windows and the models’ own size are not drawn.
+      block sight, which enters a footprint but not through it unless the base stands on it, dense walls block it from any side, and
+      heights, windows and the models’ own size are not drawn.
     </p>
   ) : null
   const dragToggle = (
@@ -253,6 +289,7 @@ export function DeploymentPlanner({
       {shown ? <SightShade sight={shown} board={boardSize} /> : null}
       <PlannerLayer
         placed={placed}
+        clashing={clashing}
         unitOf={unitOf}
         side={side}
         selected={selected}
@@ -544,6 +581,7 @@ function modelText(unit: PlannerUnit, model: number) {
 /** The placed bases, drawn to scale in board inches; a press picks a model up and a drag moves it or its whole unit. */
 function PlannerLayer({
   placed,
+  clashing,
   unitOf,
   side,
   selected,
@@ -552,6 +590,8 @@ function PlannerLayer({
   onDrop,
 }: {
   placed: Placed[]
+  /** The models, `pick-index`, standing on another model's base or a wall. */
+  clashing: ReadonlySet<string>
   unitOf: (pick: number) => PlannerUnit | undefined
   side: string
   selected: Selection | null
@@ -580,6 +620,7 @@ function PlannerLayer({
           const base = unitOf(unit.pick)?.bases?.[index]
           if (!base) return null
           const inUnit = selected?.pick === unit.pick
+          const clash = clashing.has(`${unit.pick}-${index}`)
           const strokeWidth = inUnit && selected.model === index ? 0.28 : inUnit ? 0.16 : 0.08
           return (
             <g
@@ -612,6 +653,17 @@ function PlannerLayer({
                 className={cn(sideFill(side), inUnit && 'stroke-parchment')}
                 strokeWidth={strokeWidth}
               />
+              {/* Outside the base, so a selected model that can't stand here still shows it is selected. */}
+              {clash ? (
+                <ellipse
+                  rx={base.width / 2 + 0.25}
+                  ry={base.depth / 2 + 0.25}
+                  fill="none"
+                  className="stroke-discarded"
+                  strokeWidth=".12"
+                  strokeDasharray=".3 .2"
+                />
+              ) : null}
               {base.standIn ? <circle r=".18" className="fill-discarded" /> : null}
             </g>
           )
