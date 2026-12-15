@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.335.4 (2026-12-15)
+
+### Patch Changes
+
+- 0da74b3: [simulator] The simulator from a roster, a battle or a group now works like the simulator page, so either side can take any unit from any roster you can open, with the roster or battle you came from listed first.
+
 ## 0.335.3 (2026-12-15)
 
 ### Patch Changes
