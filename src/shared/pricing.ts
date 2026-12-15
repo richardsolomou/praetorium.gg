@@ -105,6 +105,7 @@ import {
   vsDataUnheld,
   vsDataPlaces,
   vsDataWithoutDetachments,
+  SAVED_CHOICE_UNAVAILABLE,
   vsPickErrors,
   vsRecordFactsOf,
   vsRuleCombatOf,
@@ -573,7 +574,7 @@ function savedSelectionErrors(
             {
               entryId: saved.entryId,
               entryName: unit.name,
-              message: 'a saved choice is no longer available; reselect this unit’s options',
+              message: SAVED_CHOICE_UNAVAILABLE,
               unavailable: copies.filter((problem) => !needsOf(problem)),
             },
           ]

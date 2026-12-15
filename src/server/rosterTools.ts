@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { RosterPick, VsPick } from '../core/roster'
 import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE } from '../core/unitChoices'
 import { vsResized } from '../core/vsDataUnit'
+import { vsPickStrays } from '../core/vsPickUpgrade'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import { isOfferedToLists, vsFirstPickOf } from '../shared/vsDataPicks'
 import { rosterProblems } from '../core/rosterLegality'
@@ -10,11 +11,12 @@ import type { VsDataRecordRef } from '../contracts/reference'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { freeWargearChangesIn } from '../shared/rosterGradeMeasures'
 import type { LoadedRules } from '../shared/rules'
+import { SAVED_CHOICE_UNAVAILABLE } from '../shared/vsDataLegality'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { remember, uniqueBy } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
-import { calculateRosterPrice, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
+import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
 import { datasheetName, vsDatasheetName, vsUnitName } from '../shared/vsDataNames'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
@@ -39,11 +41,56 @@ type SummarisedRoster = Parameters<typeof savedRosterPriceInput>[0] & { name: st
 
 type Priced = NonNullable<ReturnType<typeof calculateRosterPrice>>
 
-/** What stops the list being fielded, as check_roster and get_my_roster word it. */
-function listProblems(roster: SummarisedRoster, priced: Priced) {
-  const missing = roster.picks.length - priced.units.length
+/**
+ * The IDs a VS pick holds that its unit doesn't offer, each with the IDs it does, as simulate_combat names an option a
+ * unit lacks; none for a pick of a datasheet VS Data doesn't define here.
+ */
+function strayIds(loaded: LoadedCatalogue, catalogueId: string, pick: RosterPick) {
+  const definitions = vsDefinitionsOf(loaded)
+  // A pick kept from another rules version is that release's to read, as pricing reads it.
+  const unit = pick.vs && !pick.rulesVersion && definitions && vsUnitIdOf(loaded, pick.catalogueId ?? catalogueId, pick.entryId)
+  if (!pick.vs || !definitions || !unit) return []
+  return vsPickStrays(definitions, unit, pick.vs).map(({ field, kind, id, offered }) =>
+    offered.length
+      ? `it has no ${kind} ${id} under ${field}; it takes ${offered.join(', ')}`
+      : `it has no ${kind} ${id} under ${field}; take its id from get_unit_options`,
+  )
+}
+
+/**
+ * What stops the list being fielded, as check_roster and get_my_roster word it. A saved choice or datasheet the data no
+ * longer offers tells the player to reselect it; in a pick the caller wrote (`written`, by position) the answer names
+ * each ID the unit doesn't offer instead, with those it does, as the caller wrote the ID and can correct it.
+ */
+function listProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCatalogue, written: readonly number[]) {
+  const strays = new Map(
+    written.flatMap((at) => {
+      const named = strayIds(loaded, roster.catalogueId, roster.picks[at]!)
+      return named.length ? [[at, named] as const] : []
+    }),
+  )
+  const built = new Set(priced.units.map((unit) => unit.key))
+  // A pick VS Data alone builds, as in a book BSData has no catalogue for, is left unbuilt by a stray ID, which it names.
+  const missing = roster.picks.filter((_, at) => !built.has(at) && !strays.has(at)).length
+  const errors = priced.errors.flatMap((error) => {
+    if (error.message !== SAVED_CHOICE_UNAVAILABLE && error.message !== SAVED_DATASHEET_UNAVAILABLE) return [error]
+    // Pricing names the picks an error stands for; VS Data's checker says it once for every copy of the datasheet, so a
+    // fine copy beside a stray one keeps its error too, rather than risk hiding one this can't place.
+    const stated =
+      ('picks' in error && Array.isArray(error.picks) && error.picks) ||
+      ('unavailable' in error && Array.isArray(error.unavailable) && error.unavailable.map((problem) => problem.pickIndex))
+    const affected = stated || roster.picks.flatMap((pick, at) => (pick.entryId === error.entryId ? [at] : []))
+    const named = uniqueBy(
+      affected.flatMap((at) => strays.get(at) ?? []),
+      (message) => message,
+    )
+    // Any other pick it stands for may hold a choice that went for another reason, so the error stays for it.
+    const unexplained = affected.some((at) => !strays.has(at))
+    return [...named.map((message) => ({ ...error, message })), ...(unexplained || !named.length ? [error] : [])]
+  })
   return [
-    ...rosterProblems(priced, roster).map((problem) => problem.message),
+    // Pricing's error and the checker's can both name one pick, so a stray ID is said once.
+    ...uniqueBy(rosterProblems({ ...priced, errors }, roster), (problem) => problem.message).map((problem) => problem.message),
     ...(missing > 0 ? [`${missing} ${missing === 1 ? 'unit is' : 'units are'} missing from the current army data`] : []),
   ]
 }
@@ -78,7 +125,12 @@ export async function rosterSaveCheck(roster: SummarisedRoster) {
     const built = priced.units.find((unit) => unit.key === at)?.name
     return built ?? datasheetName(loaded, roster.catalogueId, entryId) ?? vsUnitName(loaded, roster.catalogueId, entryId) ?? entryId
   }
-  return [...droppedAt].toSorted((left, right) => left - right).map((at) => `${unitName(at)} (entry ${at + 1})`)
+  return [...droppedAt]
+    .toSorted((left, right) => left - right)
+    .map((at) => {
+      const strays = strayIds(loaded, roster.catalogueId, roster.picks[at]!)
+      return `${unitName(at)} (entry ${at + 1}${strays.length ? `: ${strays.join('; ')}` : ''})`
+    })
 }
 
 /**
@@ -103,7 +155,7 @@ export function unsavedEntries(
 }
 
 /** A list as the readable export names it, so an agent never has to resolve catalogue ids itself; null while its army data is unavailable. */
-export async function rosterSummary(roster: SummarisedRoster) {
+export async function rosterSummary(roster: SummarisedRoster, written: readonly number[] = []) {
   const instance = app()
   const [loaded, rules] = await Promise.all([instance.catalogueFor(roster.catalogueId), instance.rulesFor(roster.catalogueId)])
   if (!loaded) return null
@@ -120,7 +172,7 @@ export async function rosterSummary(roster: SummarisedRoster) {
       rules?.importNames?.datasheetNames,
     ),
     ...(records.length ? { records } : {}),
-    problems: listProblems(roster, priced),
+    problems: listProblems(roster, priced, loaded, written),
     // What the builder warns under "Could not check every rule": not proven illegal, so not a problem.
     unchecked: priced.unhandled,
     ...wargearLeftOff(roster, loaded, rules, priced.units),
@@ -379,7 +431,7 @@ export function registerRosterTools(server: AgentTools, reader: PrivateRosterRea
     async ({ roster: source, patch }) => {
       const read = await rosterFromSource(source, patch, reader)
       if ('refusal' in read) return read.refusal
-      const summary = await rosterSummary(read.roster)
+      const summary = await rosterSummary(read.roster, read.written)
       return summary ? structured({ summary, ...(await rosterReadFacts(read)) }, { problems: summary.problems.length }) : unavailable()
     },
   )

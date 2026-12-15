@@ -43,7 +43,7 @@ import { vsMfmDetachment } from '../shared/vsDataPoints'
 import type { UnavailableSelection } from '../core/rosterSelections'
 import { combatAtHealth, lineSurvivors } from '../core/combatSurvivors'
 import { combatTarget, keywordEffectsNotModelled } from '../core/combatProfiles'
-import { combatRuleChoiceSchema, encodeSimulatorState } from '../contracts/simulatorState'
+import { combatRuleChoicesSchema, encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
 import { fuzzyNameScore } from '../core/datasheetSearch'
 import { TOOL_ERROR_TYPE_META, type ToolErrorType } from '../contracts/agentTools'
@@ -86,9 +86,6 @@ const MAX_NEARBY = 3
 type Role = 'attacker' | 'defender'
 
 const name = z.string().trim().min(1).max(400)
-const ruleChoicesSchema = z
-  .record(z.string().max(400), combatRuleChoiceSchema)
-  .refine((choices) => Object.keys(choices).length <= 60, 'Choose at most 60 rules.')
 const factionField = z.string().trim().min(1).max(160).describe('Faction id, URL slug, or display name from list_reference or list_units.')
 const detachmentName = z.string().trim().min(1).max(160)
 const lostByLoadout = z
@@ -185,7 +182,7 @@ const sideSchema = z.object({
     .describe(
       "Several Detachments a list buys together, each as detachment takes it, to field all their rules and offer all their stratagems. Give detachment or detachments, not both; a combination the faction's lists can't take is refused, as is one costing more Detachment points than the largest battle size allows.",
     ),
-  rules: ruleChoicesSchema
+  rules: combatRuleChoicesSchema
     .optional()
     .describe('Rule choices by rule id from a previous result: 0 turns a rule off and n selects its nth option.'),
   excludedWeapons: z

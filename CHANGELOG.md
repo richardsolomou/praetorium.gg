@@ -1,5 +1,27 @@
 # praetorium
 
+## 0.335.0 (2026-12-15)
+
+### Minor Changes
+
+- e832835: [assistant] When an assistant sets your list against another, it can now switch on Detachment rules and stratagems for a whole army, play the fight in conditions such as a charge, and rank targets by the share of a unit's wounds or points an attack removes, and it hears which units each rule reached and which modifiers changed nothing.
+
+## 0.334.1 (2026-12-15)
+
+### Patch Changes
+
+- 322a249: [assistant] An assistant that adds a unit with a model, option or wargear id the unit doesn't have is now told that id and the ones to use instead, rather than told a saved choice is no longer available.
+
+## 0.334.0 (2026-12-15)
+
+### Minor Changes
+
+- 3fd2413: [assistant] An assistant can now simulate a unit under several Detachments at once, so the stratagems of each apply together.
+
+### Patch Changes
+
+- 3fd2413: [assistant] An assistant simulating a fight now hears which Detachment upgrade each unit holds, and is told when it names one the unit can't take instead of having it quietly left out.
+
 ## 0.333.1 (2026-12-15)
 
 ### Patch Changes
