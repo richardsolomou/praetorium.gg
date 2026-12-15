@@ -462,9 +462,11 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   it('refuses a save written against an older version of the roster and leaves the roster as it is', async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
-    const input = { ...lockedInput(userId), expectedUpdatedAt: 0 }
-    expect(await store.saveRoster(input)).toBe('inserted')
+    const input = lockedInput(userId)
+    // A roster not saved yet takes any expected version.
+    expect(await store.saveRoster({ ...input, expectedUpdatedAt: 0 })).toBe('inserted')
     const read = (await store.roster(input.id))!.updatedAt
+    // The player's own save sends none, as the app's do.
     expect(await store.saveRoster({ ...input, name: 'Player edit', now: input.now + 1 })).toBe('updated')
     expect(await store.saveRoster({ ...input, name: 'Agent edit', expectedUpdatedAt: read, now: input.now + 2 })).toBe('stale')
     expect((await store.roster(input.id))?.name).toBe('Player edit')
