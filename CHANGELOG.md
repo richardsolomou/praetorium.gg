@@ -1,5 +1,16 @@
 # praetorium
 
+## 0.333.0 (2026-12-15)
+
+### Minor Changes
+
+- 9566075: [assistant] An assistant can now leave chosen weapons out of a simulated fight, so a unit with a rule the simulator can't calculate still gets an estimate without that weapon.
+
+### Patch Changes
+
+- 9566075: [assistant] An assistant can now simulate a damaged unit whose models carry different wargear by saying how many of each loadout fell.
+- 6e046ed: [simulator] Optimize now finds the best loadout without the weapons you switched off, and they stay off once it applies that loadout.
+
 ## 0.332.0 (2026-12-15)
 
 ### Minor Changes
