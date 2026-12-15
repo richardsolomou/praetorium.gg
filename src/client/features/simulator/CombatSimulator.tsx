@@ -247,7 +247,8 @@ export function SimulatorBody({
     const { roster, name } = linkedRoster(source)
     return listed.has(key) || !roster ? [] : [{ id: key, label: name, catalogueId: roster.catalogueId }]
   })
-  const emptied = (sides ?? []).map(({ side }, index) => (linked?.sides[index]?.roster && !side ? index : '')).join()
+  // Only the emptied sides' indices, so the key holds still while a first unit opens the matchup.
+  const emptied = (sides ?? []).flatMap(({ side }, index) => (linked?.sides[index]?.roster && !side ? [index] : [])).join()
   const loadingRoster = [...linkedRosters, ...linkedSealedEventRosters, ...linkedBattleScreens].some((query) => query.isPending)
   const missingRoster =
     !loadingRoster && Boolean(sides?.some(({ side, roster }, index) => linked?.sides[index]?.roster && (!side || !roster)))
