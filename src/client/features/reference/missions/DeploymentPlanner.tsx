@@ -87,11 +87,21 @@ export function DeploymentPlanner({
   const zone = zones.find((each) => each.player === side) ?? zones[0]!
   const units = roster ?? NO_UNITS
   const unitOf = (pick: number) => units.find((unit) => unit.pick === pick)
-  // An edit to the roster reprices it with other bases; a unit whose models no longer match is hidden until placed again.
-  // Edits write to `stored`, never this view, so a unit whose bases are only reloading keeps its spot.
-  const placed = stored.filter((unit) => {
+  const fits = (unit: Placed) => {
     const bases = unitOf(unit.pick)?.bases
     return bases?.length === unit.models.length && unit.models.every((model, index) => model.base === bases[index]!.key)
+  }
+  // A unit whose bases are only reloading, or whose read failed, keeps its spot unseen until they're in.
+  const pending = (unit: Placed) => {
+    const found = roster ? unitOf(unit.pick) : undefined
+    return !roster || (found !== undefined && (found.bases === undefined || Boolean(found.failed)))
+  }
+  const placed = stored.filter(fits)
+  // An edit to the roster reprices it with other bases. A unit whose models no longer match, or that left the roster,
+  // leaves the plan, so a placement no one can see never takes room from auto-placement or keeps Clear off.
+  const unseen = stored.some((unit) => !fits(unit) && !pending(unit))
+  useEffect(() => {
+    if (unseen) setPlaced((current) => current.filter((unit) => fits(unit) || pending(unit)))
   })
   const isPlaced = (pick: number) => placed.some((unit) => unit.pick === pick)
   const clear = () => {

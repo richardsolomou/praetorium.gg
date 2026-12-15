@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, MapPinned } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
@@ -8,13 +8,13 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { PageState } from '../../components/PageState'
 import { dispositionTag } from '../../components/rosterSetup'
 import { gameReferencesQuery, terrainMatchupIds, terrainReferencesQuery } from '../../queries'
-import { type DeploymentPlan, DeploymentPlanner } from '../reference/missions/DeploymentPlanner'
+import { DeploymentPlanner } from '../reference/missions/DeploymentPlanner'
 import { TERRAIN_LAYOUT_TILE, TerrainLayoutFace } from '../reference/missions/MissionMatchupPage'
 import { TerrainBoard } from '../reference/missions/TerrainBoard'
 import { MeasureMenu, MeasureToggles, TerrainKey, useMeasurements } from '../reference/missions/TerrainLayoutDialogContent'
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
-import type { DeploymentPlans, PlannedLayout } from './useDeploymentPlans'
+import { type DeploymentPlans, type PlannedLayout, useBoardPlan } from './useDeploymentPlans'
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
 
@@ -233,9 +233,7 @@ function PlanBoard({
   const measures = useMeasurements([])
   const units = useRosterBases(roster)
   const zones = deployment?.zones ?? []
-  const [plan, setPlan] = useState<DeploymentPlan>(() => plans.plan(planned.layoutId) ?? { side: zones[0]?.player ?? '', units: [] })
-  // Opening a layout makes it the one the roster reopens on, before anything is placed.
-  useEffect(() => plans.keep(planned, plan), [plans, planned, plan])
+  const [plan, setPlan] = useBoardPlan(plans, planned, zones[0]?.player ?? '')
   const board = (overlay?: ReactNode) => (
     <TerrainBoard
       layout={layout}

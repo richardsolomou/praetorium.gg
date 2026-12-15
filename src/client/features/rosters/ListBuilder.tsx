@@ -223,8 +223,7 @@ export function ListBuilder({
   const [lending, setLending] = useState(false)
   const [grading, setGrading] = useState(false)
   const [planning, setPlanning] = useState(false)
-  const lineup = useMemo(() => positioned.map((pick) => `${pick.catalogueId ?? ''}/${pick.entryId}`).join('\n'), [positioned])
-  const deploymentPlans = useDeploymentPlans(lineup)
+  const { plans: deploymentPlans, ownSave: keepPlansThroughSave } = useDeploymentPlans(picks, takenIn)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
   const automaticPrint = useRef(false)
@@ -523,6 +522,7 @@ export function ListBuilder({
     saving,
     markSaved,
     adopt: (saved, nextPicks, nextPrep) => {
+      keepPlansThroughSave()
       resetPicks(nextPicks)
       adoptSetup(saved)
       setSavedPrep(nextPrep)
