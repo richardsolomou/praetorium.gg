@@ -392,6 +392,30 @@ it('serves reference discovery and structured records through MCP', async () => 
   })
 })
 
+it('returns only the record sections asked for, still citing the record, and refuses an unknown one with the options', async () => {
+  const filtered = await handleReferenceMcp(toolRequest('get_reference_record', { id: document.id, sections: ['faction'] }))
+  const refused = await handleReferenceMcp(toolRequest('get_reference_record', { id: document.id, sections: ['profiles'] }))
+
+  // The SDK checks structuredContent against the published outputSchema, so this also guards that a filtered answer stays valid.
+  const answer = await filtered.json()
+  expect(answer.result.structuredContent.data).not.toHaveProperty('sections')
+  expect(answer).toMatchObject({
+    result: {
+      structuredContent: {
+        document: { ...absoluteDocument, sections: [] },
+        data: { id: document.id, url: absoluteDocument.url, faction: 'Space Marines', attribution: document.attribution },
+        filter: { sections: ['id', 'kind', 'title', 'faction', 'url', 'revisions', 'attribution'], omitted: ['sections'], layout: null },
+      },
+    },
+  })
+  expect(await refused.json()).toMatchObject({
+    result: {
+      isError: true,
+      content: [{ text: expect.stringContaining('Its sections are: id, kind, title, faction, url, sections, revisions, attribution.') }],
+    },
+  })
+})
+
 it('tells every client to load the matching skill before planning a list', async () => {
   const initialized = await handleReferenceMcp(
     rpcRequest('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1.0.0' } }),
