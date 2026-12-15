@@ -727,7 +727,6 @@ async function rosterFielding(
  */
 const enhancementChoice = (choice: { kind?: string; key: string }, vs: boolean) =>
   choice.kind === 'enhancement' || choice.kind === 'upgrade' || (vs && (choice.key === VS_ENHANCEMENT || choice.key === VS_UPGRADE))
-const upgradeChoice = (choice: { kind?: string; key: string }, vs: boolean) => (vs ? choice.key === VS_UPGRADE : choice.kind === 'upgrade')
 
 /** The side with no member holding an Enhancement or Detachment upgrade, before compare_enhancements gives one. */
 function withoutEnhancements(fielding: SideFielding): RosterPick[] {
@@ -1723,6 +1722,7 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
     const { loaded, rules, catalogueId, detachmentIds, picks } = fielding
     detachments = detachmentIds.length
     const priced = sidePrice(loaded, rules, catalogueId, detachmentIds, picks)
+    const definitions = vsDefinitionsOf(loaded)
     offered = fielding.members.flatMap((member) => {
       const unit = priced?.units.find((candidate) => candidate.key === member)
       const vs = Boolean(picks[member]!.vs)
@@ -1734,6 +1734,10 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
           // Pricing files an Enhancement or upgrade option under the Detachment that offers it.
           const filed = 'detachment' in option && typeof option.detachment === 'string' ? option.detachment : undefined
           const detachment = filed && detachmentOptionName(loaded, catalogueId, filed)
+          // An option is an upgrade by its own record, as one catalogue choice can hold an Enhancement and an upgrade.
+          const record = 'vsDataId' in option && typeof option.vsDataId === 'string' ? option.vsDataId : undefined
+          const recordType = record && definitions?.get('enhancement', record)?.data.type
+          const upgrade = recordType ? recordType === 'upgrade' : vs ? choice.key === VS_UPGRADE : choice.kind === 'upgrade'
           return {
             member,
             wanted: { key: choice.key, id: option.id, name: option.name },
@@ -1743,7 +1747,7 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
             choice: choice.key,
             option: option.id,
             ...(detachment ? { detachment } : {}),
-            ...(upgradeChoice(choice, vs) ? { upgrade: true as const } : {}),
+            ...(upgrade ? { upgrade: true as const } : {}),
           }
         })
     })

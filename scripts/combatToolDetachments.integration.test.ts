@@ -42,7 +42,7 @@ type Answer = { refused?: string[]; attacker?: { rules: { name: string }[]; unit
 type Side = Parameters<typeof simulateCombat>[0]['attacker']
 const defender = { faction: 'Space Marines', unit: 'Intercessor Squad' }
 const answer = async (attacker: Side) => (await simulateCombat({ attacker, defender })).structuredContent as Answer
-type Compared = { without: object; enhancements: ({ bearer: string; enhancement: string; choice: string; option: string } & object)[] }
+type Compared = { without: object; enhancements: { bearer: string; enhancement: string; choice: string; option: string; upgrade?: true }[] }
 type Optimized = {
   best: { units: { name: string; role: string; entry: number; choices?: Record<string, string> }[]; outcome: object }
 }
@@ -157,6 +157,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detach
           (row) => row.bearer === 'Assault Intercessor Squad' && row.enhancement === 'Furious Assault',
         )
         expect(furious).toMatchObject({ upgrade: true, detachment: 'Assault Brethren' })
+        // Marked by its own record, also where a catalogue choice offers it beside the Captain's Enhancements.
+        const offeredFurious = plain.enhancements.filter((row) => row.enhancement.startsWith('Furious Assault'))
+        expect(offeredFurious.map((row) => ({ bearer: row.bearer, upgrade: row.upgrade }))).toEqual(
+          offeredFurious.map((row) => ({ bearer: row.bearer, upgrade: true })),
+        )
         expect(await compared(led(format, furious))).toEqual(plain)
       },
     )
