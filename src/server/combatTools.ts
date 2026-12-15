@@ -36,9 +36,10 @@ import { unquotedLabel } from '../core/combatReading'
 import { combatUnitKeywords, type CombatMember } from '../core/combatUnit'
 import type { RosterPick } from '../core/roster'
 import { MODEL_LINES_MAX, rosterPickSchema, vsPickSchema } from '../core/commands'
-import { DETACHMENTS_MAX } from '../core/battleFormat'
+import { DETACHMENTS_MAX, detachmentPointBudget, detachmentPointsError, largestDetachmentPointBudget } from '../core/battleFormat'
 import { vsUnitProblems } from '../core/vsDataUnit'
-import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
+import { battleSizesOf, vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
+import { vsMfmDetachment } from '../shared/vsDataPoints'
 import type { UnavailableSelection } from '../core/rosterSelections'
 import { combatAtHealth, lineSurvivors } from '../core/combatSurvivors'
 import { combatTarget, keywordEffectsNotModelled } from '../core/combatProfiles'
@@ -179,7 +180,7 @@ const sideSchema = z.object({
     .max(DETACHMENTS_MAX)
     .optional()
     .describe(
-      "Several Detachments a list buys together, each as detachment takes it, to field all their rules and offer all their stratagems. Give detachment or detachments, not both; a combination the faction's lists can't take is refused.",
+      "Several Detachments a list buys together, each as detachment takes it, to field all their rules and offer all their stratagems. Give detachment or detachments, not both; a combination the faction's lists can't take is refused, as is one costing more Detachment points than the largest battle size allows.",
     ),
   rules: combatRuleChoicesSchema
     .optional()
@@ -516,6 +517,8 @@ function sideDetachmentIds(loaded: LoadedCatalogue, catalogueId: string, side: S
   const ids = (side.detachments ?? (side.detachment ? [side.detachment] : [])).map((named) => detachmentId(loaded, catalogueId, named))
   if (new Set(ids).size < ids.length) throw new CombatRefusal(['detachments names the same Detachment twice.'], 'validation')
   refuseExclusiveDetachments(loaded, catalogueId, ids)
+  // A named side has no battle size, so it may spend what the most generous one allows.
+  refuseDetachmentPoints(loaded, ids, largestDetachmentPointBudget(battleSizesOf(loaded)))
   return ids
 }
 
@@ -534,6 +537,18 @@ function refuseExclusiveDetachments(loaded: LoadedCatalogue, catalogueId: string
 
 const detachmentOptionName = (loaded: LoadedCatalogue, catalogueId: string, id: string) =>
   loaded.detachments.get(catalogueId)?.options.find((option) => option.id === id)?.name
+
+/** Refuses Detachments that together cost more Detachment points than `allowance`, in check_roster's words. */
+function refuseDetachmentPoints(
+  loaded: LoadedCatalogue,
+  detachmentIds: readonly string[],
+  allowance: number | null,
+  waived?: readonly string[],
+) {
+  const priced = detachmentIds.map((id) => ({ points: vsMfmDetachment(loaded.vsPoints, id)?.dp ?? null }))
+  const error = detachmentPointsError(priced, allowance, waived)
+  if (error) throw new CombatRefusal([error])
+}
 
 /** Resolves a unit a side names, refusing a faction the simulator does not offer. */
 function unitResolver(corpus: ReferenceCorpus, catalogues: CombatCatalogues) {
@@ -635,6 +650,7 @@ async function rosterFielding(
   const detachmentIds = [...boughtDetachmentIds(loaded, catalogueId, roster.detachmentIds)]
   // check_roster flags the pair; the simulator would otherwise fire both Detachments' rules.
   refuseExclusiveDetachments(loaded, catalogueId, detachmentIds)
+  refuseDetachmentPoints(loaded, detachmentIds, detachmentPointBudget(roster.limit, battleSizesOf(loaded)), roster.waivedRules)
   const price = sidePrice(loaded, rules, catalogueId, detachmentIds, roster.picks)
   const nameOf = (index: number) => {
     const pick = roster.picks[index]!

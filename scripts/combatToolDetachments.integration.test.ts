@@ -121,6 +121,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detach
     expect((await saved(['Assault Brethren', 'Tactical Brethren'])).refused).toEqual(refusal)
   })
 
+  it('refuses Detachments that cost more Detachment points than the side may spend', { timeout: 60_000 }, async () => {
+    // Gladius Task Force costs 3 DP and Assault Brethren 1: no battle size allows 4, nor a Strike Force roster's own 3.
+    const refusal = ['This combination costs 4 DP. Multiple detachments can cost up to 3 DP total.']
+    expect((await named({ detachments: ['Gladius Task Force', 'Assault Brethren'] })).refused).toEqual(refusal)
+    expect((await saved(['Gladius Task Force', 'Assault Brethren'])).refused).toEqual(refusal)
+  })
+
   it('names the upgrade a unit holds, and refuses one its Detachments do not offer', { timeout: 60_000 }, async () => {
     const vs = { ...guard.vs!, enhancement: FURIOUS_ASSAULT }
     expect((await named({ detachments: ['Encarmine Speartip', 'Assault Brethren'], vs })).attacker?.units[0]).toMatchObject({

@@ -49,6 +49,11 @@ export const battleSizeOf = (limit: number, sizes: readonly BattleSize[] = []): 
   sizes.find((size) => size.points === limit) ?? UNRECORDED_SIZES.find((size) => size.points === limit)
 
 export const detachmentPointBudget = (limit: number, sizes?: readonly BattleSize[]) => battleSizeOf(limit, sizes)?.detachmentPoints ?? null
+/** The most Detachment points any battle size a list can be built at allows, for Detachments named without a size. */
+export const largestDetachmentPointBudget = (sizes?: readonly BattleSize[]) => {
+  const budgets = GAME_SIZES.flatMap((size) => detachmentPointBudget(size.limit, sizes) ?? [])
+  return budgets.length ? Math.max(...budgets) : null
+}
 export const isKotcLimit = (limit: number | null): boolean =>
   limit !== null && [...KOTC_LIMITS, ...RETIRED_KOTC_LIMITS].some((candidate) => candidate === limit)
 

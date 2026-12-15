@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.335.1 (2026-12-15)
+
+### Patch Changes
+
+- 472968b: [assistant] An assistant simulating a fight is now told when the Detachments it fields cost more Detachment points than the battle size allows, instead of getting estimates for a list that can't be played.
+
 ## 0.335.0 (2026-12-15)
 
 ### Minor Changes
