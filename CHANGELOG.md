@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.329.1 (2026-12-15)
+
+### Patch Changes
+
+- e2d5652: [assistant] When an assistant looks up a transport's datasheet, it now reads what the transport can carry instead of an empty capacity.
+
 ## 0.329.0 (2026-12-15)
 
 ### Minor Changes
