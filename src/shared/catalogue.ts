@@ -2219,22 +2219,38 @@ export function withVsListGrants(
     return values === profile.values ? profile : { ...profile, values }
   })
   const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
-  const granted = [
-    ...grantedAbilitiesInAttachedUnit(
-      context.selections,
-      at,
-      context.companions ?? [],
-      loaded.index,
-      catalogueId,
-      context.keywordIds,
-      undefined,
-      vsOnlyAt(context, at) ? (place) => vsHoldingAt(loaded, context, place) : undefined,
-    ),
-    ...vsWargearGrantsOf(loaded, picked),
-  ].filter((ability) => !removed.has(abilityKey(ability.name)))
+  const granted = [...leaderGrantsAt(loaded, catalogueId, context, at), ...vsWargearGrantsOf(loaded, picked)].filter(
+    (ability) => !removed.has(abilityKey(ability.name)),
+  )
   const added = unheldGrants(granted, sheet.abilities)
   return { ...sheet, profiles, ...(added.length ? { abilities: [...sheet.abilities, ...added] } : {}) }
 }
+
+/**
+ * The sheet a VS pick fights from with the abilities its leaders give its unit, as its sheet in the list shows them
+ * (`withVsListGrants`): a leader's Core Stealth is the unit's own chip, which combat applies in the leader rule's place.
+ */
+export function withVsLeaderGrants(loaded: LoadedCatalogue, catalogueId: string, context: DatasheetContext, sheet: Datasheet): Datasheet {
+  const at = context.unitSelectionIndex
+  if (at === undefined || !context.vsAtSelection?.[at]) return sheet
+  const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
+  const granted = leaderGrantsAt(loaded, catalogueId, context, at).filter((ability) => !removed.has(abilityKey(ability.name)))
+  const added = unheldGrants(granted, sheet.abilities)
+  return added.length ? { ...sheet, abilities: [...sheet.abilities, ...added] } : sheet
+}
+
+/** The abilities the leaders standing with a pick give its unit (`grantedAbilitiesInAttachedUnit`). */
+const leaderGrantsAt = (loaded: LoadedCatalogue, catalogueId: string, context: DatasheetContext, at: number) =>
+  grantedAbilitiesInAttachedUnit(
+    context.selections,
+    at,
+    context.companions ?? [],
+    loaded.index,
+    catalogueId,
+    context.keywordIds,
+    undefined,
+    vsOnlyAt(context, at) ? (place) => vsHoldingAt(loaded, context, place) : undefined,
+  )
 
 /**
  * The grants a sheet holds no copy of already. A grant of an ability the unit holds outright, as the catalogue gives an
