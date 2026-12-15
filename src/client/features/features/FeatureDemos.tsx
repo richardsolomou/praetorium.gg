@@ -21,6 +21,7 @@ import { Counts } from '../profile/PlayerCollection'
 import { CombatHistogram } from '../simulator/CombatHistogram'
 import { CombatResults } from '../simulator/CombatResults'
 import { LoadoutOddsContext, useOptionNote } from '../simulator/LoadoutOdds'
+import { RuleSummaryText } from '../../components/RuleSummaryText'
 import { ReminderList } from '../battle/ReminderList'
 import { Scoreboard } from '../battle/Scoreboard'
 import { Report, reportPlayers } from '../battle/Report'
@@ -243,14 +244,19 @@ function ColosseumDemo() {
   )
 }
 
+const REMINDER_ROWS = REMINDERS.map(({ summary, ...row }) => ({
+  ...row,
+  rule: <RuleSummaryText summary={summary} className="mt-2 text-xs" abilities={false} links={false} />,
+}))
+
 function RemindersDemo() {
   return (
     <div>
       <p className="flex items-center gap-2 font-display text-lg font-bold">
         <BellRing className="size-4 text-parchment" aria-hidden /> Battle reminders
       </p>
-      <p className="mb-2 text-sm text-dim">Start of your command phase</p>
-      <ReminderList rows={REMINDERS} />
+      <p className="mb-2 text-sm text-dim">Start of your shooting phase</p>
+      <ReminderList rows={REMINDER_ROWS} />
       <p className="mt-2 text-xs text-faint">Shown only on your screen.</p>
     </div>
   )

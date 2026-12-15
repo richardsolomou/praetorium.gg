@@ -55,8 +55,10 @@ const useMinuteClock = () =>
  * When a battle was last played, relative to the reader's clock, and whether a game in progress has gone quiet long
  * enough to call unfinished rather than live. The server's frame dates it plainly and calls nothing unfinished.
  */
-export function useBattleWhen(battle: Battle) {
-  const now = useMinuteClock()
+export function useBattleWhen(battle: Battle, sample = false) {
+  const ticked = useMinuteClock()
+  // A made-up game has no real time to be measured from, so it reads as the server frame does in the browser too.
+  const now = sample ? null : ticked
   const { date } = useDateFormatting()
   const idle = now !== null && battle.status === 'playing' && now - battle.lastActivity >= UNFINISHED_AFTER
   const text = now !== null ? formatAgo(battle.lastActivity, now) : date(battle.lastActivity)
@@ -126,7 +128,7 @@ export function BattleCard({
   /** A made-up battle, as the features page shows one: it has no page to open. */
   sample?: boolean
 }) {
-  const { idle, when } = useBattleWhen(battle)
+  const { idle, when } = useBattleWhen(battle, sample)
   // The feed names the battlefield itself; only a battle read without the rules, or cached before it did, looks it up.
   const { data: deployments } = useQuery({
     ...deploymentsQuery(),

@@ -12,6 +12,7 @@ import type { CombatResult } from '../../../core/combat'
 import { estimateKey, type OptionEstimate } from '../../../core/combatLoadouts'
 import type { StandingFaction } from '../../../core/standings'
 import type { LinkedChangeGroup } from '../../../contracts/catalogueChanges'
+import type { RuleSummary } from '../../../contracts/rules'
 import type { RosterReview } from '../../../contracts/rosterAssessment'
 import type { TerrainGeometry } from '../../../contracts/terrain'
 import type { Battle } from '../battles/battle'
@@ -25,7 +26,9 @@ const DAY = 24 * 60 * MINUTE
 /** When the sample's latest game ended: a fixed moment, so every reader's page and the server's agree. */
 const LATELY = Date.UTC(2026, 10, 28, 18, 0)
 
-const faction = (slug: string, displayName: string) => ({ slug, displayName, icon: null })
+// The icon route serves each faction's mark as a cached image, so the samples wear the real marks without reading the
+// faction index.
+const faction = (slug: string, displayName: string) => ({ slug, displayName, icon: `/api/faction-icons/${slug}` })
 const FACTIONS = {
   csm: faction('chaos-space-marines', 'Chaos Space Marines'),
   necrons: faction('necrons', 'Necrons'),
@@ -34,7 +37,7 @@ const FACTIONS = {
 } satisfies Record<string, StandingFaction>
 
 /** The one army the list demos follow. */
-export const ARMY = { name: 'Iron warband', faction: FACTIONS.csm, detachment: 'Veterans of the Long War', limit: 1_000 }
+export const ARMY = { name: 'Iron warband', faction: FACTIONS.csm, detachment: 'Veterans of the Long War' }
 
 type SampleUnit = { name: string; points: number; models?: number; wargear: [string, number][]; enhancement?: string }
 const unit = ({ name, points, models, wargear, enhancement }: SampleUnit) => ({
@@ -161,8 +164,9 @@ function spread(mean: number, size: number): number[] {
   return weights.map((weight) => weight / total)
 }
 
-const result = (meanKills: number, meanDamage: number, wipe: number, models = 5): CombatResult => ({
-  kills: spread(meanKills, models + 1),
+/** Against a squad of five, so none to five models slain. */
+const result = (meanKills: number, meanDamage: number, wipe: number): CombatResult => ({
+  kills: spread(meanKills, 6),
   damage: spread(meanDamage, 16),
   meanKills,
   meanDamage,
@@ -368,10 +372,30 @@ export const COLLECTION = [
 ]
 
 /** The alerts the army's abilities raise at the start of its command phase: names and units only, no rules text. */
-export const REMINDERS: ReminderRow[] = [
-  { key: 'sample-dark-pacts', ability: 'Dark Pacts', units: `${LEGIONARIES.name}, ${TERMINATORS.name}, ${HAVOCS.name}` },
-  { key: 'sample-detachment', ability: ARMY.detachment, units: null },
-  { key: 'sample-talisman', ability: 'Talisman of Burning Blood', units: LORD.name },
+/**
+ * The army rule due as the shooting phase starts, with a summary in the app's own words, as a VS Data summary reads: never
+ * the official text. Only a rule whose effect is known for certain is summarised, since the sample must not misstate one.
+ */
+export const REMINDERS: (Omit<ReminderRow, 'rule'> & { summary: RuleSummary })[] = [
+  {
+    key: 'sample-dark-pacts',
+    ability: 'Dark Pacts',
+    units: `${LEGIONARIES.name}, ${TERMINATORS.name}, ${HAVOCS.name}`,
+    summary: {
+      blocks: [
+        {
+          paragraph: [
+            { text: 'When one of these units is picked to shoot, it can make a pact: its attacks gain ' },
+            { text: 'Lethal Hits', bold: true },
+            { text: ' or ' },
+            { text: 'Sustained Hits 1', bold: true },
+            { text: '. Once it has shot, it takes a Leadership test and suffers D3 mortal wounds if it fails.' },
+          ],
+        },
+      ],
+      questions: [],
+    },
+  },
 ]
 
 /** The people the battle demos seat. */

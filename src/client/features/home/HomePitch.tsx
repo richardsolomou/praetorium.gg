@@ -6,7 +6,7 @@ import { FEATURES, type FeatureId } from '../features/featureList'
 
 const byId = (ids: readonly FeatureId[]) => ids.map((id) => FEATURES.find((feature) => feature.id === id)!)
 
-// Each entry opens its section on the features page. King of the Colosseum is a list format there; home keeps it with games.
+// Each entry opens its section on the features page.
 const COLUMNS = [
   { heading: 'Lists', features: byId(['optimizer', 'grades', 'tournament-lists', 'points-updates', 'collection']) },
   { heading: 'Games', features: byId(['reminders', 'replay', 'play-your-way', 'groups', 'colosseum']) },
