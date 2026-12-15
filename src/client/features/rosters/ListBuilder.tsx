@@ -45,7 +45,7 @@ import type { AssessmentTarget } from '../../../contracts/rosterAssessment'
 import { currentRulesFor } from '../../../core/currentRules'
 import { OutdatedSealedEventRosters } from './OutdatedSealedEventRosters'
 import { DueSealedEventRosters } from './DueSealedEventRosters'
-import { type RosterDraft, rosterSetupOf } from './rosterDraft'
+import { draftKey, type RosterDraft, rosterSetupOf, savedDraft } from './rosterDraft'
 import { RosterBuilderFooter } from './RosterBuilderFooter'
 import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
 import { CompareStrip, VariantsPanel } from './VariantsPanel'
@@ -306,8 +306,9 @@ export function ListBuilder({
     discoverySource,
     remindersPending: abilityAlerts.pending,
     reload: () => {
-      // The roster's own setup save, written to this device, can arrive here before the save returns: its units are still the ones the planner placed.
-      if (setupSaving) keepPlansThroughSave()
+      // The roster's own setup save, written to this device, can arrive here before the save returns: its units are still
+      // the ones the planner placed. Any other row, such as another tab's save in the meantime, starts the plans over.
+      if (pendingSetupKey === draftKey(savedDraft(initial, prep))) keepPlansThroughSave()
       resetPicks(initial.picks)
       adoptSetup(rosterSetupOf(initial))
       setSavedPrep(prep)
@@ -509,7 +510,7 @@ export function ListBuilder({
     [attachCandidates, pickerFilters, held, limitUnlocks, unitLimits, room],
   )
   const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, embarks)
-  const { openSetup, convertSetup, setupDialog, setupSaving } = useRosterSetupEditor({
+  const { openSetup, convertSetup, setupDialog, pendingSetupKey } = useRosterSetupEditor({
     workspacePath,
     editable,
     guest,
