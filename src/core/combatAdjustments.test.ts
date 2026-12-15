@@ -177,17 +177,16 @@ describe('target adjustments', () => {
 
 describe('ignoredAdjustments', () => {
   const fusion = weapon({ damage: { dice: 1, sides: 6, bonus: 0 }, woundReroll: 'failed' })
-  // Builds the shooting phase as the matchup does: weapon steps over the printed profile, the phase's re-roll over All's.
-  const scenario = (phase: CombatInput['options']['phase'], adjustments: CombatAdjustments): CombatInput | null =>
-    phase === 'melee'
-      ? null
-      : {
-          target: target(),
-          weapons: [
-            adjustCombatWeapon(fusion, combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.ranged ?? {})),
-          ],
-          options: { ...DEFAULT_COMBAT_OPTIONS, phase, ...combineAttackAdjustments(adjustments.all ?? {}, adjustments.ranged ?? {}) },
-        }
+  // Builds the phases as the matchup does: weapon steps over the printed profile, the phase's re-roll over All's, and a
+  // melee phase with no weapons still built with its options.
+  const scenario = (phase: CombatInput['options']['phase'], adjustments: CombatAdjustments): CombatInput => ({
+    target: target(),
+    weapons:
+      phase === 'melee'
+        ? []
+        : [adjustCombatWeapon(fusion, combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.[phase] ?? {}))],
+    options: { ...DEFAULT_COMBAT_OPTIONS, phase, ...combineAttackAdjustments(adjustments.all ?? {}, adjustments[phase] ?? {}) },
+  })
   const ignored = (adjustments: CombatAdjustments) => ignoredAdjustments(adjustments, scenario).map((entry) => entry.modifier)
 
   it('reports a Command Re-roll on a roll every attack already re-rolls, and keeps one that can take a die', () => {
@@ -200,7 +199,11 @@ describe('ignoredAdjustments', () => {
     expect(ignored({ weapons: { ranged: { damage: 1 } } })).toEqual([])
   })
 
-  it('reports the All choice a phase replaces, never the phase choice', () => {
+  it('reports the All choice a phase replaces, never the phase choice, past a phase with no weapons', () => {
     expect(ignored({ all: { commandReroll: 'hit' }, ranged: { commandReroll: 'hit' } })).toEqual(['all.commandReroll'])
+  })
+
+  it('keeps a phase choice that undoes the All one', () => {
+    expect(ignored({ all: { hitReroll: 'failed' }, ranged: { hitReroll: 'none' } })).toEqual(['all.hitReroll'])
   })
 })
