@@ -8,7 +8,7 @@ import { resultOf, WRITE } from './accountToolResult'
 import { additionalAccountScopes } from './additionalAccountTools'
 import type { McpAccountScope } from '../shared/mcpConsent'
 import { rosterActions } from './rosterActions'
-import { reusableRoster, rosterSaveCheck, rosterSummary } from './rosterTools'
+import { reusableRoster, rosterSaveCheck, rosterSummary, unsavedEntries } from './rosterTools'
 import { agentRosterSchema } from './rosterSources'
 import type { PraetoriumService } from './service'
 import { BATTLES_PAGE } from './services/battleFeedService'
@@ -264,11 +264,13 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
             `Not saved: ${dropped.join('; ')} ${dropped.length === 1 ? 'holds' : 'each hold'} a choice this list can’t give it, such as an id its datasheet doesn’t offer or an Enhancement from a Detachment the list doesn’t take, which the saved list would leave out. Read the unit with get_unit_options: a unit returned with vs is saved as {entryId, vs} with ids from its choices and toggles, any other by models, choices, spreads and toggles.`,
             { status: 422 },
           )
-        const { id, updatedAt } = await rosterActions.save(owner(), { ...data, printedDefaults: true })
+        const { id, updatedAt, created } = await rosterActions.save(owner(), { ...data, printedDefaults: true })
         // Read back as get_my_roster reads it, so problems count the translations the save kept beside unchanged picks.
         const saved = await app().service.sealedEventService.ownRoster(owner(), id)
+        const unsaved = saved && unsavedEntries(data, saved.picks)
+        if (unsaved) throw new Response(unsaved, { status: 409 })
         const summary = saved && (await rosterSummary(saved))
-        return { id, updatedAt, url: `/rosters/${encodeURIComponent(id)}`, problems: summary ? summary.problems : null }
+        return { id, created, updatedAt, url: `/rosters/${encodeURIComponent(id)}`, problems: summary ? summary.problems : null }
       }),
   )
   server.registerTool(
