@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.330.3 (2026-12-15)
+
+### Patch Changes
+
+- 252fa1f: [assistant] An assistant trying a change on a saved roster now hears which units its change removed or replaced, and an assistant's change or save is refused if the roster was edited since the assistant last read it.
+
 ## 0.330.2 (2026-12-15)
 
 ### Patch Changes
