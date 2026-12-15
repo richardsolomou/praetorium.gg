@@ -89,10 +89,10 @@ describe('combat profiles', () => {
     expect(combatWeapons(sheet('Cleave 2'), [], 'ranged')[0]?.weapon?.cleave).toBe(2)
   })
   it('calculates a Harpooned weapon and names its charge bonus as not modelled', () => {
-    const harpoon = sheet('Harpooned')
+    const [harpoon] = combatWeapons(sheet('Harpooned'), [], 'ranged')
     expect({
-      error: combatWeapons(harpoon, [], 'ranged')[0]?.error,
-      notModelled: keywordEffectsNotModelled(harpoon.profiles[1]!).map(({ keyword }) => keyword),
+      error: harpoon?.error,
+      notModelled: harpoon && keywordEffectsNotModelled(harpoon.profile).map(({ keyword }) => keyword),
     }).toEqual({ error: null, notModelled: ['Harpooned'] })
   })
   it('recognizes One Shot as an explicit weapon eligibility condition', () => {
