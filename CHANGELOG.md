@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.336.2 (2026-12-15)
+
+### Patch Changes
+
+- 43d22da: [rosters] A saved deployment plan whose layout has been revised since now says so and opens on an empty board, instead of putting your models back where the old terrain or zones stood.
+
 ## 0.336.1 (2026-12-15)
 
 ### Patch Changes
