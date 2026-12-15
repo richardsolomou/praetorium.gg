@@ -135,7 +135,9 @@ describe('a roster an agent saves by VS Data IDs', () => {
   it('refuses wargear its datasheet does not offer, naming the unit, rather than saving a list that drops it', async () => {
     const response = await call('player-1', 'save_roster', { ...list, picks: [withWargear(`${intercessorSquad.unit}.missing`)] })
     expect(response.result.isError).toBe(true)
-    expect(response.result.content[0].text).toContain('Intercessor Squad (entry 1)')
+    expect(response.result.content[0].text).toContain(
+      `Intercessor Squad (entry 1: it has no wargear ${intercessorSquad.unit}.missing under vs.options.${intercessorSquad.wargearOption};`,
+    )
     expect(saveOwnedRoster).not.toHaveBeenCalled()
   })
 

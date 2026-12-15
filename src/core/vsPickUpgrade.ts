@@ -36,3 +36,44 @@ export function vsPickIn(definitions: VsDataDefinitions, unit: string, vs: VsPic
   const own = [...Object.keys(vs.models), ...Object.keys(vs.options), ...(vs.warlord ? [vs.warlord] : [])].every(owned)
   return own ? vs : undefined
 }
+
+/** An ID a pick holds that its unit doesn't offer there: the `vs` field holding it, and the IDs the unit offers there. */
+export type VsPickStray = {
+  field: string
+  kind: 'model' | 'option' | 'wargear' | 'enhancement' | 'allegiance'
+  id: string
+  offered: string[]
+}
+
+/**
+ * Each ID a pick of `unit` holds that the unit doesn't offer where it holds it: a model or option not its own, wargear its
+ * option doesn't offer, an Enhancement or allegiance this rules version doesn't hold. These are what keep `vsPickIn` from
+ * reading the pick, or VS Data's checker from accepting its wargear, named for whoever wrote the pick to correct. An
+ * Enhancement or allegiance offers no list here, as which a unit may take depends on the list around it.
+ */
+export function vsPickStrays(definitions: VsDataDefinitions, unit: string, vs: VsPick): VsPickStray[] {
+  const models = definitions.modelsOf(unit).map((model) => model.id)
+  const options = definitions.optionsOf(unit)
+  const model =
+    (field: string) =>
+    (id: string): VsPickStray[] =>
+      models.includes(id) ? [] : [{ field, kind: 'model', id, offered: models }]
+  return [
+    ...Object.keys(vs.models).flatMap(model('vs.models')),
+    ...(vs.warlord ? model('vs.warlord')(vs.warlord) : []),
+    ...Object.entries(vs.options).flatMap(([id, counts]): VsPickStray[] => {
+      const option = options.find((candidate) => candidate.id === id)
+      if (!option) return [{ field: 'vs.options', kind: 'option', id, offered: options.map((candidate) => candidate.id) }]
+      const offered = option.data.choices
+      // None taken of wargear the option doesn't offer stands in the way only where the rules version doesn't hold it.
+      const stray = ([wargear, n]: [string, number]) => !offered.includes(wargear) && (n > 0 || !definitions.get('wargear', wargear))
+      return Object.entries(counts)
+        .filter(stray)
+        .map(([wargear]): VsPickStray => ({ field: `vs.options.${id}`, kind: 'wargear', id: wargear, offered: [...offered] }))
+    }),
+    ...(['enhancement', 'allegiance'] as const).flatMap((kind): VsPickStray[] => {
+      const id = vs[kind]
+      return id && !definitions.get(kind, id) ? [{ field: `vs.${kind}`, kind, id, offered: [] }] : []
+    }),
+  ]
+}
