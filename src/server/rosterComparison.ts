@@ -38,6 +38,7 @@ import { combatCalculationPool } from './combatCalculationPool'
 import {
   NO_PRIVATE_READER,
   patchedRoster,
+  rosterReadFacts,
   rostersOfSources,
   rosterPatchSchema,
   rosterSourceSchema,
@@ -546,7 +547,7 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
     {
       title: 'Compare two rosters in combat',
       description:
-        "Runs every unit of one roster, with its attached units, against every unit of another in Praetorium's exact combat simulator, as the simulator's whole-roster table does: one call instead of a simulate_combat call per pairing. attackers and defenders list the units in roster order, entries giving their 1-based roster entries as check_roster numbers them, with their total wounds and, where the list prices them, points. Each phase's cells[attacker][defender] holds the measures in the order measures names, or null when that pairing could not be calculated; notCalculated groups those by phase and reason. bestTargetOf[attacker] lists the defenders that attacker does most to, and bestAttackerOf[defender] the attackers that do most to that defender, by rankBy; each is judged alone, ignores pairings it could not calculate, and is empty while any pairing in its row or column is unfinished or nothing does damage. Units start at full strength: passive rules apply, while stratagems and conditional rules stay off unless attackerRules or defenderRules choose them, conditions such as cover, range or a charge stay off unless modifiers set them, and each weapon choice takes the option that does most against that target. modifiers apply to every pairing, as simulate_combat's do, and ignoredModifiers names each that changes nothing, with the pairings it changes nothing in, or everyPairing; never read one as applied there. attackerRules and defenderRules switch on rules and stratagems for a whole side, by the rule ids and choice numbers simulate_combat's rules list for a unit of that side, such as a Detachment rule at one option: each applies to every unit of that side holding it, and where its units list different options, the number counts them on the unit that lists the most. chosenRules then lists, per side and in the order chosen, the option taken, the units (indices into attackers or defenders) each rule reached; notCalculated the units holding a rule the simulator cannot calculate, so their cells leave it out; noEffect the units holding it where that choice changes nothing for their side; and notOffered a rule no unit holds. Never read a rule as applied to a unit chosenRules does not list under units. Each cell is judged alone, so a stratagem or Command Re-roll used once per phase is counted in every cell, which overstates what one phase allows: read it as what one unit gains from it. A partial status means the table stopped early, as stoppedBy says; its finished pairings stand. Two 2,000-point lists take a second or two, and the table stops after 30 seconds. Drill into one pairing with simulate_combat for losses, weapon modes or a rule only one unit gets. Either side takes a saved roster's id or link instead of the roster, with its own patch.",
+        "Runs every unit of one roster, with its attached units, against every unit of another in Praetorium's exact combat simulator, as the simulator's whole-roster table does: one call instead of a simulate_combat call per pairing. attackers and defenders list the units in roster order, entries giving their 1-based roster entries as check_roster numbers them, with their total wounds and, where the list prices them, points. Each phase's cells[attacker][defender] holds the measures in the order measures names, or null when that pairing could not be calculated; notCalculated groups those by phase and reason. bestTargetOf[attacker] lists the defenders that attacker does most to, and bestAttackerOf[defender] the attackers that do most to that defender, by rankBy; each is judged alone, ignores pairings it could not calculate, and is empty while any pairing in its row or column is unfinished or nothing does damage. Units start at full strength: passive rules apply, while stratagems and conditional rules stay off unless attackerRules or defenderRules choose them, conditions such as cover, range or a charge stay off unless modifiers set them, and each weapon choice takes the option that does most against that target. modifiers apply to every pairing, as simulate_combat's do, and ignoredModifiers names each that changes nothing, with the pairings it changes nothing in, or everyPairing; never read one as applied there. attackerRules and defenderRules switch on rules and stratagems for a whole side, by the rule ids and choice numbers simulate_combat's rules list for a unit of that side, such as a Detachment rule at one option: each applies to every unit of that side holding it, and where its units list different options, the number counts them on the unit that lists the most. chosenRules then lists, per side and in the order chosen, the option taken, the units (indices into attackers or defenders) each rule reached; notCalculated the units holding a rule the simulator cannot calculate, so their cells leave it out; noEffect the units holding it where that choice changes nothing for their side; and notOffered a rule no unit holds. Never read a rule as applied to a unit chosenRules does not list under units. Each cell is judged alone, so a stratagem or Command Re-roll used once per phase is counted in every cell, which overstates what one phase allows: read it as what one unit gains from it. A partial status means the table stopped early, as stoppedBy says; its finished pairings stand. Two 2,000-point lists take a second or two, and the table stops after 30 seconds. Drill into one pairing with simulate_combat for losses, weapon modes or a rule only one unit gets. Either side takes a saved roster's id or link instead of the roster, with its own patch; updatedAt.attacker and updatedAt.defender give a saved side's version, which its patch's baseUpdatedAt names, and patched.attacker and patched.defender name each entry a side's patch removed or replaced.",
       inputSchema,
       annotations: READ_ONLY_TOOL,
     },
@@ -557,10 +558,23 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
       if ('refusal' in attacking) return refusedSide('Attacking', attacking.refusal)
       if ('refusal' in defending) return refusedSide('Defending', defending.refusal)
       const rosters = { ...input, attacker: attacking.roster, defender: defending.roster }
-      return (
-        (await agentPoolWork(() => compareRosters(rosters, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)))) ??
-        toolError('unavailable', 'The simulator is busy with other roster comparisons just now. Try again shortly.')
-      )
+      const compared = await agentPoolWork(() => compareRosters(rosters, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)))
+      if (!compared) return toolError('unavailable', 'The simulator is busy with other roster comparisons just now. Try again shortly.')
+      if ('isError' in compared) return compared
+      // Each saved side's version, a patch's baseUpdatedAt, and the entries its patch removed or replaced, as check_roster gives them.
+      const [attackerFacts, defenderFacts] = await Promise.all([rosterReadFacts(attacking), rosterReadFacts(defending)])
+      const bySide = <T>(attackerValue: T | undefined, defenderValue: T | undefined) =>
+        attackerValue === undefined && defenderValue === undefined
+          ? undefined
+          : {
+              ...(attackerValue === undefined ? {} : { attacker: attackerValue }),
+              ...(defenderValue === undefined ? {} : { defender: defenderValue }),
+            }
+      const updatedAt = bySide(attackerFacts.updatedAt, defenderFacts.updatedAt)
+      const patched = bySide(attackerFacts.patched, defenderFacts.patched)
+      return updatedAt || patched
+        ? structured({ ...compared.structuredContent, ...(updatedAt ? { updatedAt } : {}), ...(patched ? { patched } : {}) })
+        : compared
     },
   )
 }

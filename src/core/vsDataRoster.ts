@@ -1,6 +1,16 @@
 import { cachedIn } from './collections'
 import { matchesKeywordSelector } from './keywords'
-import type { Definition, Per, Requirement, UnitData, VsDataDefinitions, When, OptionData, Bounds } from './vsDataConstruction'
+import type {
+  Bounds,
+  Definition,
+  EnhancementData,
+  OptionData,
+  Per,
+  Requirement,
+  UnitData,
+  VsDataDefinitions,
+  When,
+} from './vsDataConstruction'
 import { costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
 
 /**
@@ -251,13 +261,16 @@ export function modelCounts(definitions: VsDataDefinitions, picked: VsRosterUnit
   )
 }
 
+/** Calls `each` with `n` of the item and with every item it bundles, nested bundles expanded, as a unit carries them. */
+function eachBundled(definitions: VsDataDefinitions, id: string, n: number, each: (item: string, n: number) => void) {
+  each(id, n)
+  for (const [inner, k] of Object.entries(definitions.get('wargear', id)?.data.includes ?? {})) eachBundled(definitions, inner, n * k, each)
+}
+
 /** How many of each wargear the unit carries: its models' and its own, changed by the options it takes, bundles expanded. */
 export function carried(definitions: VsDataDefinitions, picked: VsRosterUnit): Map<string, number> {
   const held = new Map<string, number>()
-  const carry = (id: string, n: number) => {
-    held.set(id, (held.get(id) ?? 0) + n)
-    for (const [inner, k] of Object.entries(definitions.get('wargear', id)?.data.includes ?? {})) carry(inner, n * k)
-  }
+  const carry = (id: string, n: number) => eachBundled(definitions, id, n, (item, k) => held.set(item, (held.get(item) ?? 0) + k))
   const counts = modelCounts(definitions, picked)
   for (const model of definitions.modelsOf(picked.unit))
     for (const [id, n] of Object.entries(model.data.wargear)) carry(id, n * (counts.get(model.id) ?? 0))
@@ -285,6 +298,21 @@ export function countedEnhancements(definitions: VsDataDefinitions, units: reado
 }
 
 /**
+ * Who may bear an Enhancement beyond the keywords its eligibility names: a CHARACTER unless `nonCharacters` and some
+ * keyword selector admits a unit without CHARACTER (Archraider's `nonCharacters` still names CHARACTER in each), and never
+ * an EPIC HERO unless `epicHeroes`. `enhancementAdmits` holds each bearer to it, and the reference states it beside VS
+ * Data's summary, whose Bearer line names only the keywords.
+ */
+export const enhancementBearer = ({ nonCharacters, epicHeroes, anyOf }: EnhancementData['eligibility']) => ({
+  character:
+    !nonCharacters || anyOf.every((entry) => upper([...(entry.keywords ?? []), ...(entry.factionKeywords ?? [])]).includes('CHARACTER')),
+  epicHero: Boolean(epicHeroes),
+})
+
+/** An Enhancement's bearer in words as a line of its own, as its page and reference record print it beside its summary. */
+export const enhancementTakenBy = (bearer: string) => `Taken by ${bearer}.`
+
+/**
  * Whether an Enhancement's eligibility admits this unit, before the roster's Warlord is considered. `keywords` are the
  * unit's before its own Enhancement (`keywordsOf` on `beforeEnhancement`), so a unit is admitted by no keyword an
  * Enhancement or upgrade it holds grants.
@@ -298,10 +326,11 @@ export function enhancementAdmits(
   const unit = definitions.get('unit', picked.unit)
   if (!unit || unit.data.enhancements === false) return false
   const { eligibility } = enhancement.data
+  const bearer = enhancementBearer(eligibility)
   const bears = (keywordsHeld: readonly string[]) => {
     const held = upper(keywordsHeld)
-    if (!eligibility.nonCharacters && !held.includes('CHARACTER')) return false
-    if (!eligibility.epicHeroes && held.includes('EPIC HERO')) return false
+    if (bearer.character && !held.includes('CHARACTER')) return false
+    if (!bearer.epicHero && held.includes('EPIC HERO')) return false
     if ((eligibility.excludedKeywords ?? []).some((keyword) => held.includes(keyword.toUpperCase()))) return false
     return eligibility.anyOf.some(
       (entry) =>
@@ -398,12 +427,27 @@ export function priceVsUnit(
     )
   }, 0)
   // A priced item costs for every one the unit carries, but for those `freeDefaultWargear` leaves free.
-  const wargearPoints = [...priced.carried].reduce((sum, [item, n]) => {
-    if (!(n > 0)) return sum
-    const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
-    return sum + (found.ok ? Math.max(0, n - freeDefaultWargear(unit.id, item)) * found.points : 0)
-  }, 0)
-  return { points: unitPoints + enhancementPoints + wargearPoints, unpriced: missing }
+  const carriedPoints = [...priced.carried].reduce(
+    (sum, [item, n]) => (n > 0 ? sum + Math.max(0, n - freeDefaultWargear(unit.id, item)) * itemPoints(definitions, unit, item) : sum),
+    0,
+  )
+  return { points: unitPoints + enhancementPoints + carriedPoints, unpriced: missing }
+}
+
+/** VS Data's price of one `item` on the unit, by its own points row alone; 0 where it has none. */
+function itemPoints(definitions: VsDataDefinitions, unit: Definition<'unit'>, item: string) {
+  const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
+  return found.ok ? found.points : 0
+}
+
+/**
+ * What one `item` the unit carries adds to its price, as `priceVsUnit` charges it: its own points row and those of every
+ * item it bundles. A combined choice, as a Dreadknight's "Heavy incinerator and Heavy psycannon", has no row of its own.
+ */
+export function wargearPoints(definitions: VsDataDefinitions, unit: Definition<'unit'>, item: string): number {
+  let points = 0
+  eachBundled(definitions, item, 1, (piece, n) => (points += n * itemPoints(definitions, unit, piece)))
+  return points
 }
 
 /** The price of every unit and the roster's Detachments under the rules version's points snapshots. */

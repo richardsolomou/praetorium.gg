@@ -867,6 +867,23 @@ test('Deathwing Knights optimize against Mortarion', async ({ page }) => {
   })
 })
 
+test('a weapon switched off stays off once Optimize applies the loadout it found without it', async ({ page }) => {
+  await page.goto('/simulator')
+  await chooseCombatUnit(page, 'Attacker', 'Space Marines', 'Intercessor Squad')
+  await chooseCombatUnit(page, 'Defender', 'Necrons', 'Necron Warriors')
+  const attacker = page.getByRole('region', { name: 'Attacker', exact: true })
+  const knives = page.getByRole('switch', { name: 'Include Knives and Fists in melee calculation', exact: true })
+  await knives.click()
+  await expect(knives).not.toBeChecked()
+  const optimize = attacker.getByRole('button', { name: 'Optimize', exact: true })
+  await optimize.click()
+  await expect(optimize).toBeVisible({ timeout: 120_000 })
+  await expect(attacker.getByRole('alert')).toHaveCount(0)
+  // The sergeant's new pistol and chainsword show the search's loadout was applied; the rest keep their knives, still off.
+  await expect(page.getByRole('region', { name: 'Melee results' })).toContainText('Chainsword')
+  await expect(knives).not.toBeChecked()
+})
+
 test('the headline retains results when weapon phases are empty', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/simulator')

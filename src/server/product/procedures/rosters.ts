@@ -346,11 +346,18 @@ export function nextVersion(current: StoredRoster | null, now: bigint) {
   return current && current.updatedAt >= now ? current.updatedAt + 1n : now
 }
 
+/** Every reader's deployment plans for a roster, which place nothing once it is gone. */
+export async function deleteRosterPlans(ctx: Context, rosterId: string) {
+  for (const plan of await ctx.db.deploymentPlans.rosterId.filter(rosterId)) await touchProduct(ctx, plan.userId, 'deployment-plans')
+  await ctx.db.deploymentPlans.rosterId.delete(rosterId)
+}
+
 export async function deleteRosterRow(ctx: Context, roster: StoredRoster) {
   await endLoans(ctx, roster.id)
   await ctx.db.rosterPointsMarks.rosterId.delete(roster.id)
   await ctx.db.rosterConversions.rosterId.delete(roster.id)
   await ctx.db.armySummaries.key.delete(roster.id)
+  await deleteRosterPlans(ctx, roster.id)
   await ctx.db.rosters.id.delete(roster.id)
   // After the roster, so a price write that read it for share has committed (`storeRosterPrices`).
   await ctx.db.rosterPrices.rosterId.delete(roster.id)
@@ -458,9 +465,16 @@ export async function saveRosterIn(tx: Context, input: ReturnType<typeof parseRo
   return 'inserted'
 }
 
-export const saveRoster = procedure({ payload: t.string() }, (tx, { payload }) => {
+export const saveRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {
   if (payload.length > 1_200_000) throw new SenderError('Roster is too large')
-  return saveRosterIn(tx, parseRoster(payload))
+  const input = parseRoster(payload)
+  // In the save's own transaction, so an edit the player makes after the read a save was written against is never
+  // overwritten by it. A roster not saved yet, or another player's, falls through to `saveRosterIn`.
+  if (input.expectedUpdatedAt !== undefined) {
+    const current = await tx.db.rosters.id.find(input.id)
+    if (current?.userId === input.userId && safeNumber(current.updatedAt) !== input.expectedUpdatedAt) return 'stale'
+  }
+  return saveRosterIn(tx, input)
 })
 
 export const syncRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {

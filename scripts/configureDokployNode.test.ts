@@ -98,6 +98,24 @@ it('leaves GitHub sponsor linking out of staging, whose address the OAuth app do
   expect(nodeEnvironment({ ...environment, ...github }, 'staging')).not.toContain('GITHUB_')
 })
 
+it('passes the Ko-fi webhook token to production only, whose address Ko-fi posts to', () => {
+  const kofi = { KOFI_VERIFICATION_TOKEN: 'kofi-token' }
+  expect(
+    [nodeEnvironment({ ...environment, ...apple, ...kofi }, 'production'), nodeEnvironment({ ...environment, ...kofi }, 'staging')].map(
+      (config) => config.includes('KOFI_VERIFICATION_TOKEN=kofi-token'),
+    ),
+  ).toEqual([true, false])
+})
+
+it('passes the Discord Supporter role bot to production only, so previews never change roles in the real server', () => {
+  const bot = { DISCORD_BOT_TOKEN: 'bot', DISCORD_GUILD_ID: 'guild', DISCORD_SUPPORTER_ROLE_ID: 'role' }
+  expect(
+    [nodeEnvironment({ ...environment, ...apple, ...bot }, 'production'), nodeEnvironment({ ...environment, ...bot }, 'staging')].map(
+      (config) => config.includes('DISCORD_BOT_TOKEN=bot\nDISCORD_GUILD_ID=guild\nDISCORD_SUPPORTER_ROLE_ID=role'),
+    ),
+  ).toEqual([true, false])
+})
+
 it('passes the IndexNow key to production', () => {
   expect(nodeEnvironment({ ...environment, ...apple, INDEXNOW_KEY: 'index-key' }, 'production')).toContain('INDEXNOW_KEY=index-key')
 })

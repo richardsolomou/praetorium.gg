@@ -26,6 +26,7 @@ import {
   unitSummarySchema,
 } from './referenceSchemas'
 import { referenceFactions, referenceIndex } from './referenceService'
+import { filterReferenceRecord, largeRecordNote } from './referenceRecordFilter'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 
@@ -87,17 +88,50 @@ export function registerReferenceTools(server: AgentTools) {
     {
       title: 'Read structured Praetorium reference data',
       description:
-        'Returns the structured record behind a search result, including mission cards, force dispositions (missions by opposing disposition, detachments that offer them), deployments, terrain geometry, detachments, and datasheets. Read scoring markers from a terrain record’s objectives or a deployment record’s objectiveSets entry for the chosen layout. Each rule in it, such as an ability, stratagem, enhancement, detachment rule, mission card, award or action, carries its ruleSummary: VS Data’s original summary of the rule, never the official text, where it has one.',
-      inputSchema: { id: referenceIdSchema },
-      outputSchema: { document: referenceDocumentSchema, data: z.unknown() },
+        'Returns the structured record behind a search result, including mission cards, force dispositions (missions by opposing disposition, detachments that offer them), deployments, terrain geometry, detachments, and datasheets. Read scoring markers from a terrain record’s objectives or a deployment record’s objectiveSets entry for the chosen layout. Each rule in it, such as an ability, stratagem, enhancement, detachment rule, mission card, award or action, carries its ruleSummary: VS Data’s original summary of the rule, never the official text, where it has one. A terrain layout’s geometry, a mission pack or a large datasheet runs to tens of thousands of characters, and such an answer starts with a note naming its largest sections: pass sections to read only the named top-level fields of data, such as ["objectives"] to leave out a terrain layout’s geometry or ["profiles"] for a datasheet’s weapons, and layout with a terrain layout id to read one of a deployment’s objectiveSets or a mission’s setups. A filtered answer keeps the record’s id, name, url, revisions, attribution and source citations, leaves out the document’s sections, and lists in filter which sections it left out. An unknown section or layout is refused with the valid ones. Each mission of a mission pack is also its own record, mission:<pack id>:<mission id>.',
+      inputSchema: {
+        id: referenceIdSchema,
+        sections: z
+          .array(z.string().trim().min(1).max(REFERENCE_FILTER_MAX_LENGTH))
+          .min(1)
+          .max(50)
+          .optional()
+          .describe(
+            'Top-level field names of the record’s data to return, such as objectives or profiles. Omit it for the whole record. Fields that identify and cite the record are always kept.',
+          ),
+        layout: z
+          .string()
+          .trim()
+          .min(1)
+          .max(REFERENCE_FILTER_MAX_LENGTH)
+          .optional()
+          .describe(
+            'A terrain layout id, with or without its terrain: prefix, to keep only that layout in a deployment’s objectiveSets or a mission’s setups.',
+          ),
+      },
+      outputSchema: {
+        note: z.string().optional().describe('On a large unfiltered answer, how to read only part of it.'),
+        document: referenceDocumentSchema,
+        data: z.unknown(),
+        filter: z
+          .looseObject({ sections: z.array(z.string()), omitted: z.array(z.string()), layout: z.string().nullable() })
+          .optional()
+          .describe('On a filtered answer, the data fields it holds, the ones it left out, and the layout it kept.'),
+      },
       annotations: READ_ONLY_TOOL,
     },
-    async ({ id }) => {
+    async ({ id, sections, layout }) => {
       const found = await referenceRecordFor(id)
       if (!found) return unavailable()
       const result = found.record
       if (!result) return notFound(id)
-      return structured(result)
+      if (sections || layout !== undefined) {
+        const filtered = filterReferenceRecord(result, { sections, layout })
+        if (filtered.error !== undefined) return toolError('validation', filtered.error)
+        return structured(filtered.record, { filtered: true, large: false })
+      }
+      const note = largeRecordNote(result, JSON.stringify(result).length)
+      return structured(note ? { note, ...result } : result, { filtered: false, large: Boolean(note) })
     },
   )
   server.registerTool(
@@ -135,7 +169,7 @@ export function registerReferenceTools(server: AgentTools) {
     {
       title: 'List compact faction units for roster planning',
       description:
-        'Returns every pickable unit in one bounded response with unit-size costs, composition, attachment relationships, roster limits, roles, keywords, and links. Without a detachment it also lists every detachment the faction can take, with its detachment points, Force dispositions, rule names and enhancement costs, so you can compare them before choosing. Include a detachment, including one a chapter takes from its codex, to list only the units it allows and receive its rules, enhancements, upgrades, and stratagems by name, cost, and timing without opening every unit page. Each carries its ruleSummary, VS Data’s original summary of the rule, where it has one. A unit’s points is what its smallest size costs in this battle size and detachment, including any wargear or enhancement the detachment makes it take; costs is the official points table for every size. Legends and Crucible datasheets are left out unless nonMatchedPlay is true. Each unit’s limit counts that datasheet alone in an empty list; the Crucible datasheets, marked nonMatchedPlay crucible, also share crucibleUnitLimit, so a list holds at most that many Crucible units in all, whichever datasheets they come from. A large faction such as a Space Marine chapter can exceed what an assistant reads at once, so pass query to list only the units whose name or keywords contain it; a query nothing contains lists the units whose names are close to it, so a misspelt name still finds its unit. To see which units and detachments the faction’s top-four tournament lists take, call list_winning_lists rather than relying on memory.',
+        'Returns every pickable unit in one bounded response with unit-size costs, composition, attachment relationships, roster limits, roles, keywords, and links. Without a detachment it also lists every detachment the faction can take, with its detachment points, Force dispositions, rule names and enhancement costs, so you can compare them before choosing. Include a detachment, including one a chapter takes from its codex, to list only the units it allows and receive its rules, enhancements, upgrades, and stratagems by name, cost, and timing without opening every unit page. Each carries its ruleSummary, VS Data’s original summary of the rule, where it has one. Each enhancement’s bearer says who may take it beyond the keywords its summary’s Bearer line names, such as a CHARACTER that is not an EPIC HERO. A unit’s points is what its smallest size costs in this battle size and detachment, including any wargear or enhancement the detachment makes it take; costs is the official points table for every size. Legends and Crucible datasheets are left out unless nonMatchedPlay is true. Each unit’s limit counts that datasheet alone in an empty list; the Crucible datasheets, marked nonMatchedPlay crucible, also share crucibleUnitLimit, so a list holds at most that many Crucible units in all, whichever datasheets they come from. A large faction such as a Space Marine chapter can exceed what an assistant reads at once, so pass query to list only the units whose name or keywords contain it; a query nothing contains lists the units whose names are close to it, so a misspelt name still finds its unit. To see which units and detachments the faction’s top-four tournament lists take, call list_winning_lists rather than relying on memory.',
       inputSchema: {
         faction: z
           .string()

@@ -1,5 +1,5 @@
+import { Link } from '@tanstack/react-router'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { SPONSOR } from '../projectLinks'
 
 /**
  * A sponsor's insignia: a nested diamond struck as a seal.
@@ -13,12 +13,11 @@ export function SupporterBadge() {
       <TooltipTrigger
         closeOnClick={false}
         render={
-          <a
-            href={SPONSOR}
+          <Link
+            to="/docs/$docId"
+            params={{ docId: 'support-praetorium' }}
             data-supporter-badge
             aria-label="Supporter"
-            rel="noreferrer noopener"
-            target="_blank"
             className="group relative inline-flex items-center gap-1.5 overflow-hidden rounded-sm border border-supporter/45 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-supporter)_20%,transparent),color-mix(in_srgb,var(--color-supporter)_4%,transparent))] py-0.5 pr-2 pl-1 align-middle text-2xs font-semibold tracking-eyebrow text-supporter uppercase shadow-[0_0.25rem_0.75rem_-0.25rem_color-mix(in_srgb,var(--color-supporter)_40%,transparent)] transition-colors hover:border-supporter focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-supporter"
           />
         }
@@ -34,7 +33,7 @@ export function SupporterBadge() {
         />
       </TooltipTrigger>
       <TooltipContent role="tooltip" side="right">
-        Sponsors Praetorium on GitHub
+        Supports Praetorium
       </TooltipContent>
     </Tooltip>
   )

@@ -17,7 +17,8 @@ import type {
 import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf } from '../shared/catalogue'
 import { vsLoadoutOf } from '../shared/vsDataLoadout'
-import { hasTextTokens } from '../core/sourceText'
+import { vsDatasheetTransportLinesOf } from '../shared/vsDatasheetReference'
+import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
@@ -38,7 +39,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 73 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 74 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -124,6 +125,7 @@ const canonicalDatasheetSchema = z.object({
   wargearGroups: z.array(z.object({ instruction: z.string(), options: z.array(z.string()) })).optional(),
   baseSize: z.string().nullable(),
   transport: z.string().nullable(),
+  transportRule: z.boolean().optional(),
   costs: z.array(
     z.object({
       models: z.string(),
@@ -264,6 +266,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(70),
     z.literal(71),
     z.literal(72),
+    z.literal(73),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -382,6 +385,20 @@ function issuesFor(
   return issues
 }
 
+/**
+ * A Transport profile's values as programs read them: a value that is only rules text publishes nothing, so it states
+ * the VS Data capacity instead (`capacity`), or is left out where there is none, as is a profile with no value left.
+ */
+function withTransportCapacity(profiles: CanonicalDatasheet['profiles'], capacity: string | null): CanonicalDatasheet['profiles'] {
+  return profiles.flatMap((profile) => {
+    if (profile.kind !== 'transport') return [profile]
+    const values = profile.values.flatMap((value) =>
+      !hasTextTokens(value.value) || publishedFacts(value.value) ? [value] : capacity ? [{ ...value, value: capacity }] : [],
+    )
+    return values.length ? [{ ...profile, values }] : []
+  })
+}
+
 /** A compile that pauses before each datasheet; a driver decides whether other work runs in between. */
 export type CanonicalCatalogueSteps = Steps<CanonicalCatalogue>
 
@@ -431,6 +448,10 @@ export function* canonicalCatalogueSteps(
       // The loadout in the reference page's words, from VS Data, where it covers the card's (`vsLoadoutOf`).
       const vsLoadout = vsLoadoutOf(loaded, faction.id, entryId, joined?.details ?? null)
       const cardsComposition = vsComposition ? [] : described.composition.filter((line) => !hasTextTokens(line))
+      // What the transport carries in Praetorium's words, from VS Data: the card's transport rule and BSData's Capacity are
+      // rules texts, published only as tokens that agents and the reference index read as nothing.
+      const transport = vsDatasheetTransportLinesOf(loaded, faction.id, entryId)?.join(' ') ?? null
+      const profiles = withTransportCapacity(structureDatasheetProfiles(described.profiles), transport)
       const cardsCosts = described.costs
       const mfmUnit = mfmUnitFor(loaded, faction.id, entryId)
       // Most Legends units have no field manual or card price, so the catalogue's own price for the smallest unit stands in.
@@ -459,7 +480,6 @@ export function* canonicalCatalogueSteps(
         cardsComposition.length ||
         cardsCosts.length ||
         (described.loadout && !vsLoadout) ||
-        described.transport ||
         joined?.details.wargear.length ||
         joined?.details.wargearGroups?.length ||
         abilityContributions.datacards,
@@ -495,10 +515,12 @@ export function* canonicalCatalogueSteps(
         faction: factionDisplayName(faction.name, rules?.factionNames),
         attribution: attribution || null,
         points,
-        profiles: structureDatasheetProfiles(described.profiles),
+        profiles,
         baseSize,
         composition: vsComposition ?? cardsComposition,
         loadout: vsLoadout ?? described.loadout,
+        transport,
+        transportRule: Boolean(described.transport),
         costs: sourceCosts,
         provenance: {
           definitions: { revision: revisions.definitions ?? loaded.index.revision, entryId },
@@ -513,13 +535,16 @@ export function* canonicalCatalogueSteps(
             identity: sourceOrUnresolved('definitions'),
             points: pointsResolution,
             keywords: sourceOrUnresolved('definitions'),
-            profiles: sourceOrUnresolved('definitions'),
+            profiles:
+              transport && profiles.some((profile) => profile.kind === 'transport')
+                ? resolution(['definitions', 'summaries'], 'merged')
+                : sourceOrUnresolved('definitions'),
             abilities: resolution(abilitySources, abilitySources.length > 1 ? 'merged' : 'single-source'),
             composition: sourceOrUnresolved(vsComposition?.length ? 'summaries' : cardsComposition.length ? 'datacards' : null),
             loadout: sourceOrUnresolved(vsLoadout ? 'summaries' : joined && described.loadout ? 'datacards' : null),
             wargear: sourceOrUnresolved(joined?.details.wargear.length ? 'datacards' : 'definitions', !joined?.details.wargear.length),
             baseSize: sourceOrUnresolved(vsDataBaseSize ? 'summaries' : baseSize ? 'definitions' : null),
-            transport: sourceOrUnresolved(joined && described.transport ? 'datacards' : null),
+            transport: sourceOrUnresolved(transport ? 'summaries' : null),
             costs: costsResolution,
             relationships: sourceOrUnresolved('definitions'),
           },
