@@ -192,6 +192,19 @@ describe('clashes', () => {
       ),
     ).toEqual(['m0'])
   })
+
+  it('marks a base over the square end a wall is drawn with, and not one clear of its corner', () => {
+    const wall = {
+      points: [
+        { x: 7, y: 5 },
+        { x: 9, y: 5 },
+      ],
+      thickness: 0.25,
+    }
+    const twoInch: PlannedBase = { key: 'r50.8', width: 2, depth: 2, standIn: false }
+    expect(marked([[6, 5.55, twoInch]], [wall])).toEqual(['m0'])
+    expect(marked([[6, 5.75, twoInch]], [wall])).toEqual([])
+  })
 })
 
 describe('sightAreas', () => {

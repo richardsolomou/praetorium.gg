@@ -62,6 +62,16 @@ describe('deploymentSight', () => {
     expect(sees([[ruin]], { x: 7.2, y: 5 }, { x: 15, y: 5 }, 0.75)).toBe(false)
   })
 
+  it('sees past a ruin an oval base stands on along either axis, and not one it stops short of', () => {
+    const ovalSees = (centre: Point, target: Point) =>
+      seen(deploymentSight({ board, areas: [[ruin]], viewer: { centre, radius: { x: 1.2, y: 0.7 } } }), target)
+    // Off the left edge, across the long axis, then off the top edge, across the short one.
+    expect(ovalSees({ x: 7, y: 5 }, { x: 15, y: 5 })).toBe(true)
+    expect(ovalSees({ x: 6.7, y: 5 }, { x: 15, y: 5 })).toBe(false)
+    expect(ovalSees({ x: 10, y: 2.5 }, { x: 10, y: 9.5 })).toBe(true)
+    expect(ovalSees({ x: 10, y: 2.2 }, { x: 10, y: 9.5 })).toBe(false)
+  })
+
   it('blocks with the footprints of one area as one', () => {
     const halves = [square(8, 3, 10, 7), square(10, 3, 12, 7)]
     expect(sees([halves], { x: 2, y: 5 }, { x: 11, y: 5 })).toBe(true)

@@ -126,17 +126,29 @@ const within = (point: Point, { at, radius }: BaseShape) => ((point.x - at.x) / 
 const basesOverlap = (one: BaseShape, two: BaseShape) =>
   !apart(one.box, two.box) && (one.rim.some((point) => within(point, two)) || two.rim.some((point) => within(point, one)))
 
+type WallBlock = { from: Point; to: Point; along: Point; length: number; half: number; corners: Point[]; box: Box }
+
+/** Whether a point lies inside a wall segment's block, the rectangle its square-capped stroke is drawn as. */
+function inBlock(point: Point, { from, along, length, half }: WallBlock) {
+  const dx = point.x - from.x
+  const dy = point.y - from.y
+  const at = dx * along.x + dy * along.y
+  return at > 0 && at < length && Math.abs(dx * along.y - dy * along.x) < half
+}
+
 /**
- * A base stands partway through a wall where the wall's centre line crosses it, or its rim comes within the wall's
- * half-thickness of that line. The base is squashed into a circle to find where the line crosses it.
+ * A base stands partway through a wall where the wall's centre line crosses it, its rim enters the block the wall is
+ * drawn as, or a corner of that block lies inside it, so a corner poking in between two rim points still counts. The base is
+ * squashed into a circle to find where the line crosses it.
  */
-function throughWall(base: BaseShape, wall: { from: Point; to: Point; half: number; box: Box }) {
+function throughWall(base: BaseShape, wall: WallBlock) {
   if (apart(base.box, wall.box)) return false
   const squash = base.radius.x / base.radius.y
   const squashed = (point: Point) => ({ x: point.x, y: point.y * squash })
   return (
     pointToSegmentDistance(squashed(base.at), squashed(wall.from), squashed(wall.to)) < base.radius.x ||
-    base.rim.some((point) => pointToSegmentDistance(point, wall.from, wall.to) < wall.half)
+    base.rim.some((point) => inBlock(point, wall)) ||
+    wall.corners.some((corner) => within(corner, base))
   )
 }
 
@@ -147,16 +159,27 @@ function throughWall(base: BaseShape, wall: { from: Point; to: Point; half: numb
 export function clashes(models: readonly (PlacedBase & { key: string })[], walls: readonly Wall[]): Set<string> {
   const bases = models.map(baseShape)
   const segments = walls.flatMap((wall) =>
-    wall.points.slice(1).map((to, index) => {
-      const from = wall.points[index]!
+    wall.points.slice(1).flatMap((end, index): WallBlock[] => {
+      const start = wall.points[index]!
+      const span = Math.hypot(end.x - start.x, end.y - start.y)
+      if (span === 0) return []
       const half = wall.thickness / 2 - CONTACT / 2
+      const along = { x: (end.x - start.x) / span, y: (end.y - start.y) / span }
+      // Walls are stroked with square caps and mitred joins, so each segment reaches half its thickness past its ends.
+      const from = { x: start.x - along.x * half, y: start.y - along.y * half }
+      const to = { x: end.x + along.x * half, y: end.y + along.y * half }
       const box = {
         minX: Math.min(from.x, to.x) - half,
         maxX: Math.max(from.x, to.x) + half,
         minY: Math.min(from.y, to.y) - half,
         maxY: Math.max(from.y, to.y) + half,
       }
-      return { from, to, half, box }
+      const side = { x: -along.y * half, y: along.x * half }
+      const corners = [from, to].flatMap((tip) => [
+        { x: tip.x + side.x, y: tip.y + side.y },
+        { x: tip.x - side.x, y: tip.y - side.y },
+      ])
+      return [{ from, to, along, length: span + half * 2, half, corners, box }]
     }),
   )
   return new Set(
