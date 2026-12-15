@@ -35,7 +35,7 @@ import { ADVANCE_AND_CHARGE, unitMove, unitMoveFrom } from '../core/unitReach'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { abilityRecordFacts, vsRecordFactsOf } from './vsDataLegality'
-import { treeWordsByRecord, vsDetachmentRules } from './catalogue'
+import { datasheetIn, vsDataAbilityIdOf, vsDetachmentRules } from './catalogue'
 import { matchesKeywordSelector } from '../core/keywords'
 import { vsHeldAbilities } from '../core/vsDataRoster'
 
@@ -342,6 +342,24 @@ type Defence = { snapshot: CombatantSnapshot; asks: number[] }
 
 const unitName = (projection: CombatProjection) =>
   [projection.selected.name, ...projection.companions.map((member) => member.selected.name)].join(' + ')
+
+/**
+ * The words of the profiles an entry's catalogue tree prints, by the VS Data record each stands for. A VS pick's sheet
+ * prints its abilities with none (`vsOnlySheet`), and a fixed Advance is still read from the catalogue's words
+ * (`CATALOGUE_FIELDS`), as the Translocation Shroud's 6″. An entry with no tree has none.
+ */
+function treeWordsByRecord(loaded: LoadedCatalogue, catalogueId: string, entryId: string): ReadonlyMap<string, string> {
+  const words = new Map<string, string>()
+  const printed = loaded.index.definitions.has(entryId) ? datasheetIn(loaded, catalogueId, entryId) : null
+  for (const ability of printed?.abilities ?? []) {
+    if (!ability.description) continue
+    for (const id of [ability.id, ...(ability.mergedIds ?? [])]) {
+      const record = vsDataAbilityIdOf(loaded, catalogueId, entryId, id)
+      if (record && !words.has(record)) words.set(record, ability.description)
+    }
+  }
+  return words
+}
 
 /** The recovery rules a unit applies between the two turns, by name, and their effects. */
 type Recovery = { names: string[]; effects: CombatRecovery[] }

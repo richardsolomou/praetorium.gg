@@ -3813,25 +3813,6 @@ export function vsDataAbilityIdOf(loaded: LoadedCatalogue, catalogueId: string, 
 }
 
 /**
- * The words of the profiles an entry's catalogue tree prints, by the VS Data record each stands for. A VS pick's sheet
- * prints its abilities with none (`vsOnlySheet`), and a fixed Advance is still read from the catalogue's words
- * (`CATALOGUE_FIELDS`), as the Translocation Shroud's 6″, and so is the healing VS Data types for no rule yet, as
- * Reanimation Protocols'. An entry with no tree has none.
- */
-export function treeWordsByRecord(loaded: LoadedCatalogue, catalogueId: string, entryId: string): ReadonlyMap<string, string> {
-  const words = new Map<string, string>()
-  const printed = loaded.index.definitions.has(entryId) ? datasheetIn(loaded, catalogueId, entryId) : null
-  for (const ability of printed?.abilities ?? []) {
-    if (!ability.description) continue
-    for (const id of [ability.id, ...(ability.mergedIds ?? [])]) {
-      const record = vsDataAbilityIdOf(loaded, catalogueId, entryId, id)
-      if (record && !words.has(record)) words.set(record, ability.description)
-    }
-  }
-  return words
-}
-
-/**
  * The sheet's abilities, each once: first by name, text, the models it reaches and the condition it holds under, then,
  * but for core rules, those of one kind and name by the VS Data ability each stands for (`recordOf`), whose one summary
  * the sheet shows however the catalogue words it. VS Data links some differently named rules to one record, as an earlier rules version's Judiciar's Leader and Support,
