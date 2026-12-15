@@ -7,6 +7,7 @@ import {
   bearerLineReached,
   bearerSaveLines,
   bearingOf,
+  changeAlone,
   classDelta,
   deadOverrides,
   deadRulings,
@@ -873,5 +874,14 @@ it('keeps a transport capacity VS Data types other than the one BSData’s Trans
   expect([classDelta(vs(10), rhino).left, [...classDelta(vs(12), rhino).classes]]).toEqual([
     ['transport capacity: BSData 12, VS Data 10'],
     ['transport'],
+  ])
+})
+
+it('files a reason with no items of its own as an item too, so ruling every other item leaves it unsettled', () => {
+  const [reasons, items] = [['Bolt Rifle'], ['Bolt Rifle: Assault']]
+  changeAlone(reasons, items, 'Flamer at 2, which loses Ignores Cover')
+  expect([reasons, items]).toEqual([
+    ['Bolt Rifle', 'Flamer at 2, which loses Ignores Cover'],
+    ['Bolt Rifle: Assault', 'Flamer at 2, which loses Ignores Cover'],
   ])
 })

@@ -632,6 +632,16 @@ export function classDelta(vs: ClassedSheet, catalogue: ClassedSheet) {
   return { left, classes }
 }
 
+/**
+ * Files a reason a datasheet differs by that has no items of its own, as a choice that loses an ability, as one item of
+ * its difference too: a ruling settles a difference item by item, so a reason that isn't an item would pass unread once
+ * rulings settle every other item.
+ */
+export function changeAlone(reasons: string[], items: string[], reason: string) {
+  reasons.push(reason)
+  items.push(reason)
+}
+
 /** A difference rulings settled: its datasheet's VS Data unit ID, and the place of each ruling it matched. */
 export type SettledDifference = { unit: string; rulings: readonly number[] }
 
