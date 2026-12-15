@@ -16,7 +16,8 @@ import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 import { favouriteDetachmentFamily, favouriteFactionFamily, type ServedFactionId } from '../preferenceIds'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
-import { DEPLOYMENT_PLANS_MAX, type DeploymentPlanSave } from '../../contracts/deploymentPlans'
+import { DEPLOYMENT_PLANS_MAX, type DeploymentPlanSave, plannedLayoutOf } from '../../contracts/deploymentPlans'
+import { LEGACY_PLAN_BATTLEFIELDS } from '../legacyPlanBattlefields'
 
 type SavedPrep = {
   stratagems: Stratagem[]
@@ -26,6 +27,20 @@ type SavedPrep = {
 const PROFILE_ROSTER_LIMIT = 50
 const PLAN_UNAVAILABLE = 'That plan is no longer available.'
 const PLAN_ROSTER_CHANGED = 'This roster changed since the planner opened. Reload it to save this plan.'
+const PLAN_LAYOUT_CHANGED = 'This layout changed since the planner opened. Reload the page to save a plan on it.'
+
+/**
+ * The battlefield a stored plan was placed on: its own fingerprint, or for a plan saved before fingerprints were, the
+ * battlefield its layout served then. Null when that isn't known.
+ */
+function placedOn(plan: { layoutFingerprint: string | null }, layoutKey: string) {
+  if (plan.layoutFingerprint) return plan.layoutFingerprint
+  const layoutId = plannedLayoutOf(layoutKey)?.layoutId
+  return layoutId && Object.hasOwn(LEGACY_PLAN_BATTLEFIELDS, layoutId) ? LEGACY_PLAN_BATTLEFIELDS[layoutId]! : null
+}
+
+/** Whether a plan's battlefield is no longer the one its layout serves; null when either isn't known. */
+const layoutChanged = (placed: string | null, current: string | null) => (placed && current ? placed !== current : null)
 
 type SummaryRow = Awaited<ReturnType<RepositoryPort['rosterSummariesByUser']>>[number]
 type FullRow = Awaited<ReturnType<RepositoryPort['rostersByUser']>>[number]
@@ -85,6 +100,8 @@ export class RosterService {
     private readonly clock: () => number,
     /** Whether a book ID names a retired rules version, or one the snapshot no longer holds, whose lists are only read. */
     private readonly archived: (catalogueId: string) => Promise<boolean> = async () => false,
+    /** The fingerprint of the battlefield a plan's layout key serves now (`planBattlefieldDigest`); null when it serves none. */
+    private readonly battlefield: (layoutKey: string) => Promise<string | null> = async () => null,
   ) {}
 
   async saveRoster(
@@ -238,7 +255,13 @@ export class RosterService {
   /** The reader's deployment plans for a roster on a layout; none once they can no longer open the roster. */
   async deploymentPlans(userId: string, rosterId: string, layoutId: string) {
     if (!(await this.rosterAccess(rosterId, userId))) return []
-    return this.repository.deploymentPlansByRoster(userId, rosterId, layoutId)
+    const plans = await this.repository.deploymentPlansByRoster(userId, rosterId, layoutId)
+    if (!plans.length) return []
+    const current = await this.battlefield(layoutId)
+    return plans.map(({ layoutFingerprint, ...plan }) => ({
+      ...plan,
+      layoutChanged: layoutChanged(placedOn({ layoutFingerprint }, layoutId), current),
+    }))
   }
 
   /** The layout the reader last planned a roster on; null before their first plan, or once they can't open the roster. */
@@ -251,15 +274,22 @@ export class RosterService {
   async deploymentPlan(userId: string, id: string) {
     const plan = await this.repository.deploymentPlan(id, userId)
     if (!plan || !(await this.rosterAccess(plan.rosterId, userId))) throw new Response(PLAN_UNAVAILABLE, { status: 404 })
-    return plan
+    const placed = placedOn(plan, plan.layoutId)
+    return { ...plan, layoutFingerprint: placed, layoutChanged: layoutChanged(placed, await this.battlefield(plan.layoutId)) }
   }
 
-  /** Saves a deployment plan of a roster the reader can open; a plan placing a unit the roster doesn't hold is refused. */
+  /**
+   * Saves a deployment plan of a roster the reader can open. A plan placing a unit the roster doesn't hold is refused, as
+   * is one placed on a battlefield other than the one its layout serves now, such as a board drawn before a layout
+   * revision or from an older download, or from a tab that doesn't say which board it drew.
+   */
   async saveDeploymentPlan(userId: string, plan: DeploymentPlanSave) {
     const access = await this.rosterAccess(plan.rosterId, userId)
     if (!access) throw new Response('That roster is not available.', { status: 404 })
     if (plan.placements.units.some((unit) => unit.pick >= access.roster.picks.length))
       throw new Response('A placed unit is not in this roster.', { status: 400 })
+    const current = await this.battlefield(plan.layoutId)
+    if (!current || plan.layoutFingerprint !== current) throw new Response(PLAN_LAYOUT_CHANGED, { status: 409 })
     const outcome = await this.repository.saveDeploymentPlan(userId, plan, await this.hiddenPlanRosters(userId))
     if (outcome === 'full')
       throw new Response(`You can keep up to ${DEPLOYMENT_PLANS_MAX} deployment plans. Delete one first.`, { status: 409 })

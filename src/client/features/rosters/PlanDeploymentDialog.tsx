@@ -13,19 +13,22 @@ import { TERRAIN_LAYOUT_TILE, TerrainLayoutFace } from '../reference/missions/Mi
 import { TerrainBoard } from '../reference/missions/TerrainBoard'
 import { MeasureMenu, MeasureToggles, TerrainKey, useMeasurements } from '../reference/missions/TerrainLayoutDialogContent'
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
+import { layoutFit } from '../reference/missions/deploymentPlans'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
 import { SavedPlans } from './SavedPlans'
+import { type PlannedLayout, plannedLayoutKey } from '../../../contracts/deploymentPlans'
 import {
   type DeploymentPlans,
   type PlanIdentity,
-  type PlannedLayout,
-  plannedLayoutKey,
+  useBoardBattlefield,
   useBoardPlan,
   useNewestPlan,
   usePlannedUnits,
 } from './useDeploymentPlans'
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
+type BoardBattlefield = ReturnType<typeof useBoardBattlefield>
+const NO_TEMPLATES: TerrainTemplate[] = []
 type PlannedUnits = ReturnType<typeof usePlannedUnits>
 
 /** The matchup rows of the force disposition reference, as buttons. */
@@ -203,7 +206,7 @@ export function PlanDeploymentDialog({
         planned={{ packId: step.packId, you: step.you, opponent: step.opponent, layoutId: layout.id }}
         layout={layout}
         deployment={deployment}
-        templates={terrain.data?.templates ?? []}
+        templates={terrain.data?.templates ?? NO_TEMPLATES}
         roster={roster}
         priceFailed={priceFailed}
         plans={plans}
@@ -239,13 +242,15 @@ export function PlanDeploymentDialog({
 
 /**
  * One layout's board with the roster's units to place, kept with the saved plan it saves as once the player works on
- * it. A board the player hasn't worked on this session opens with the roster's newest saved plan there.
+ * it. A board the player hasn't worked on this session opens with the roster's newest saved plan there, on an empty
+ * board where that plan was placed on another battlefield.
  */
 function PlanBoard(props: PlanBoardProps) {
   const { planned, plans } = props
   const kept = plans.plan(planned)
   const newest = useNewestPlan(plans.rosterId, plannedLayoutKey(planned), !kept)
-  if (!newest.ready)
+  const battlefield = useBoardBattlefield(props.layout, props.deployment, props.templates)
+  if (!newest.ready || (newest.plan && !battlefield.drawn))
     return (
       <PageState
         className="min-h-64"
@@ -256,11 +261,12 @@ function PlanBoard(props: PlanBoardProps) {
         icon={MapPinned}
       />
     )
+  const placed = newest.plan && layoutFit(newest.plan, battlefield.drawn) !== 'changed' ? newest.plan.placements.units : []
   const initial = kept ?? {
-    plan: newest.plan ? { side: newest.plan.side, units: newest.plan.placements.units } : undefined,
+    plan: newest.plan ? { side: newest.plan.side, units: placed } : undefined,
     identity: { planId: newest.plan?.id ?? crypto.randomUUID(), name: newest.plan?.name ?? '', opened: newest.plan },
   }
-  return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} />
+  return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} battlefield={battlefield} />
 }
 
 type PlanBoardProps = {
@@ -285,7 +291,12 @@ function PlannedBoard({
   rosterUnits,
   initial,
   worked,
-}: PlanBoardProps & { initial: { plan: DeploymentPlan | undefined; identity: PlanIdentity }; worked: boolean }) {
+  battlefield,
+}: PlanBoardProps & {
+  initial: { plan: DeploymentPlan | undefined; identity: PlanIdentity }
+  worked: boolean
+  battlefield: BoardBattlefield
+}) {
   // The bases fill the board, so measurements start off.
   const measures = useMeasurements([])
   const units = useRosterBases(roster)
@@ -352,10 +363,16 @@ function PlannedBoard({
                 }
                 units={units}
                 rosterUnits={rosterUnits}
+                battlefield={battlefield}
                 turnRef={turnRef}
                 identity={identity}
                 onIdentity={setIdentity}
-                onOpen={(opened) => setPlan({ side: opened.side, units: opened.placements.units })}
+                onOpen={(opened) =>
+                  setPlan({
+                    side: opened.side,
+                    units: layoutFit(opened, battlefield.drawn) === 'changed' ? [] : opened.placements.units,
+                  })
+                }
                 onNew={() => setPlan((current) => ({ side: current.side, units: [] }))}
               />
             )
