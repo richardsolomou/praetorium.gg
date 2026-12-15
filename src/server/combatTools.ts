@@ -721,7 +721,9 @@ function lossesByLoadout(
   for (const { loadout, models } of lost) {
     const at = labels.findIndex((label) => joinKey(label) === joinKey(loadout))
     if (at < 0) return { error: `${unit} has no loadout named ${loadout}. ${listed}` }
-    fallen[at]! += models
+    // Every entry loses at least one model, so a loadout already counted was named twice.
+    if (fallen[at]) return { error: `modelsLost names ${unit}'s loadout ${labels[at]} twice; give each loadout once. ${listed}` }
+    fallen[at] = models
   }
   const over = lines.findIndex((line, at) => fallen[at]! > line.models)
   if (over >= 0) return { error: `${unit} has ${lines[over]!.models} of ${labels[over]}, so it cannot lose ${fallen[over]}. ${listed}` }

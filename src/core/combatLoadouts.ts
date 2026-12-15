@@ -438,7 +438,7 @@ export function optimizeLoadout(
     const attacksOn = (opponent: CombatOpponent, preferences: Record<string, string>) => {
       let sheets = profiles.get(opponent)
       if (!sheets) profiles.set(opponent, (sheets = attackerRuleProfiles(attacker, opponent)))
-      return combatAttacks(attacker, opponent, preferences, { ranged: [], melee: [] }, sheets)
+      return combatAttacks(attacker, opponent, preferences, scoring.excluded, sheets)
     }
     for (const phase of phases) {
       const setup = scoring.phases[phase]
