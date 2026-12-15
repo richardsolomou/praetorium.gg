@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { vsTransport } from '../core/transport'
+import { textToken } from '../core/sourceText'
 import { datasheetIn } from '../shared/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { bookOf, categories, shelfOf } from './catalogue.fixtures'
+import { compileCanonicalCatalogue } from './canonicalCatalogue'
 
 // A datasheet page in the current rules version reads who a unit joins, who joins it, and what a transport carries from
 // its VS Data unit, as its book names it. Here the Priest and the Rhino are named only under their book's own key, as a
@@ -54,11 +56,18 @@ const vsRoster = vsRosterData(
   null,
   (id) => ({ priest: 'Priest', squad: 'Squad', rhino: 'Rhino', gunners: 'Gunners' })[id],
 )
+// BSData prints a transport's Capacity as rules text, which reaches agents only as a token.
+const capacityProfile = (id: string) => ({
+  id: `${id}-transport`,
+  name: id,
+  typeName: 'Transport',
+  characteristics: [{ name: 'Capacity', $text: textToken({ file: '0123abcd', transform: 'prose', hash: '0123456789abcdef' }) }],
+})
 const book = bookOf({
   selectionEntries: [
     { id: 'priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') },
-    { id: 'squad', name: 'Squad', type: 'unit' },
-    { id: 'rhino', name: 'Rhino', type: 'model' },
+    { id: 'squad', name: 'Squad', type: 'unit', profiles: [capacityProfile('squad')] },
+    { id: 'rhino', name: 'Rhino', type: 'model', profiles: [capacityProfile('rhino')] },
     { id: 'gunners', name: 'Gunners', type: 'unit' },
   ],
 })
@@ -86,6 +95,22 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
 
   it("shows a transport's capacity", () => {
     expect(datasheetIn(loaded, 'cat', 'rhino')?.transportCapacity).toEqual(vsTransport(rhinoCapacity))
+  })
+
+  it("tells agents what a transport carries from VS Data, and leaves out a Capacity it can't fill", () => {
+    const sheets = compileCanonicalCatalogue(loaded, {}).datasheets
+    const read = (id: string) => {
+      const sheet = sheets.find((candidate) => candidate.id === id)
+      return {
+        transport: sheet?.transport,
+        capacity: sheet?.profiles.filter(({ kind }) => kind === 'transport').map(({ values }) => values),
+      }
+    }
+    expect(read('rhino')).toEqual({
+      transport: 'Carries 12 INFANTRY models.',
+      capacity: [[{ name: 'Capacity', value: 'Carries 12 INFANTRY models.', kind: 'other' }]],
+    })
+    expect(read('squad')).toEqual({ transport: null, capacity: [] })
   })
 })
 

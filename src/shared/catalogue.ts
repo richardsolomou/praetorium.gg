@@ -869,8 +869,17 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const name = displayRuleName(link, link.name ?? rule?.name)
     const owner = loaded.index.ruleCatalogueOf.get(link.targetId)
     const ruleKind = owner && loaded.index.catalogues.get(owner)?.gameSystem ? 'core' : kind
+    // A link to a weapon ability's definition, which carries the keywords profiles print it as, explains a keyword the
+    // unit's own rules or weapons give (`weaponRule`).
+    const weaponRule = Boolean(rule?.alias?.length)
     if (name && !rule?.hidden)
-      abilities.set(`${ruleKind}:${link.id}`, { id: link.id, name, description: rule?.description ?? null, kind: ruleKind })
+      abilities.set(`${ruleKind}:${link.id}`, {
+        id: link.id,
+        name,
+        description: rule?.description ?? null,
+        kind: ruleKind,
+        ...(weaponRule ? { weaponRule: true as const } : {}),
+      })
   }
   const addGroup = (group: InfoGroup, lineage: string[]) => {
     if (group.hidden) return

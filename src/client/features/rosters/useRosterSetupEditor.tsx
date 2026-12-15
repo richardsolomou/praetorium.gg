@@ -120,5 +120,10 @@ export function useRosterSetupEditor({
       setSetupMode('convert')
     },
     setupDialog,
+    /**
+     * The draft key of the reviewed roster a save is on its way with, else null; a device save can bring that row back to
+     * the builder before it returns.
+     */
+    pendingSetupKey: setupSave.isPending && setupSave.variables ? draftKey(setupSave.variables.candidate) : null,
   }
 }

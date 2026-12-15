@@ -290,8 +290,16 @@ export const withSummary = <T extends object>(entry: T, summary: RecordSummary |
   ruleSummary: summary && servedRuleSummary(summary),
 })
 
-/** A detachment as agents read it: each of its rules with VS Data's summary of it. */
-export function detachmentWithSummaries(finder: RuleSummaryFinder, detachment: CanonicalDetachment): CanonicalDetachment {
+/**
+ * A detachment as agents read it: each of its rules with VS Data's summary of it, and each Enhancement with who may take
+ * it (`bearers`, the corpus's), which the summary's Bearer line leaves out.
+ */
+export function detachmentWithSummaries(
+  finder: RuleSummaryFinder,
+  stored: CanonicalDetachment,
+  bearers?: (detachment: CanonicalDetachment) => CanonicalDetachment,
+): CanonicalDetachment {
+  const detachment = bearers ? bearers(stored) : stored
   const found = detachmentSummaries(finder, detachment)
   return {
     ...detachment,
