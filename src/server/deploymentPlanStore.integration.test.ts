@@ -105,6 +105,27 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     expect(await store.lastDeploymentPlanLayout(owner, await roster(store, owner))).toBeNull()
   })
 
+  it('keeps the battlefield a plan was placed on, and none for a plan saved without one', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const rosterId = await roster(store, userId)
+    const placed = { ...plan(rosterId), layoutFingerprint: 'board-1' }
+    // Saved as a release from before fingerprints were stored saves it.
+    const unplaced = plan(rosterId)
+    expect(await store.saveDeploymentPlan(userId, placed)).toBe('saved')
+    expect(await store.saveDeploymentPlan(userId, unplaced)).toBe('saved')
+    const listed = async () =>
+      Object.fromEntries(
+        (await store.deploymentPlansByRoster(userId, rosterId, 'layout-a')).map((each) => [each.id, each.layoutFingerprint]),
+      )
+    expect(await listed()).toEqual({ [placed.id]: 'board-1', [unplaced.id]: null })
+    expect(await store.deploymentPlan(unplaced.id, userId)).toMatchObject({ layoutFingerprint: null })
+    // Saving it again on a fingerprinted board keeps that board.
+    expect(await store.saveDeploymentPlan(userId, { ...unplaced, layoutFingerprint: 'board-2' })).toBe('saved')
+    expect(await store.deploymentPlan(unplaced.id, userId)).toMatchObject({ layoutFingerprint: 'board-2' })
+    expect(await listed()).toEqual({ [placed.id]: 'board-1', [unplaced.id]: 'board-2' })
+  })
+
   it('refuses placements its schema doesn’t accept', async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()

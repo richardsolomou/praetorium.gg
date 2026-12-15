@@ -1,7 +1,13 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type { DeploymentPlanSave, DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
+import {
+  type DeploymentPlanSave,
+  type PlannedLayout,
+  plannedLayoutKey,
+  plannedLayoutOf,
+  type DeploymentPlan as SavedPlan,
+} from '../../../contracts/deploymentPlans'
 import {
   deleteDeploymentPlan,
   deploymentPlan,
@@ -10,32 +16,13 @@ import {
   lastPlannedLayout,
   saveDeploymentPlan,
 } from '../../functions'
+import type { Deployment, TerrainLayout, TerrainTemplate } from '../../../contracts/terrain'
+import { battlefieldDigest } from '../../../shared/battlefieldDigest'
 import { AFTER_WRITE } from '../../productSignals'
 import { deploymentPlanKey, deploymentPlansKey, deploymentPlanUnitsKey, lastPlannedLayoutKey } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import type { DeploymentPlan } from '../reference/missions/DeploymentPlanner'
 import type { KeyedPick } from './rosterPicks'
-
-/** A layout a roster was planned on, with the pairing it was chosen from. */
-export type PlannedLayout = { packId: string; you: string; opponent: string; layoutId: string }
-
-/**
- * Where a roster's plans on a layout are saved: the pairing and the layout together, since one terrain layout serves
- * several pairings and deployments. Each part is encoded so the key reads back into the same four.
- */
-export const plannedLayoutKey = ({ packId, you, opponent, layoutId }: PlannedLayout) =>
-  [packId, you, opponent, layoutId].map(encodeURIComponent).join('/')
-
-export function plannedLayoutOf(key: string | null | undefined): PlannedLayout | null {
-  const parts = key?.split('/')
-  if (parts?.length !== 4 || parts.some((part) => !part)) return null
-  try {
-    const [packId, you, opponent, layoutId] = parts.map(decodeURIComponent) as [string, string, string, string]
-    return { packId, you, opponent, layoutId }
-  } catch {
-    return null
-  }
-}
 
 /**
  * The edited roster's deployment boards while the editor is open, one per planned layout, and the layout it was last
@@ -274,4 +261,24 @@ export function useSavedPlans(rosterId: string, layoutId: string) {
       return queryClient.query({ ...savedPlanQuery(id), staleTime: 0 })
     },
   }
+}
+
+/**
+ * The fingerprint of the battlefield the board opened on (`battlefieldDigest`), which every save sends so the server can
+ * tell the models were placed on the layout it serves. Terrain and deployments are read apart, and either can be
+ * replaced while the board is open, as when a download answers before the online read: the board keeps its placements,
+ * but `moved` holds Save until the planner reopens on the new battlefield. Undefined until it's worked out.
+ */
+export function useBoardBattlefield(layout: TerrainLayout, deployment: Deployment | undefined, templates: readonly TerrainTemplate[]) {
+  const [digests, setDigests] = useState<{ opened?: string; drawn?: string }>({})
+  useEffect(() => {
+    let current = true
+    void battlefieldDigest(layout, deployment, templates).then((drawn) => {
+      if (current) setDigests((was) => (was.drawn === drawn ? was : { opened: was.opened ?? drawn, drawn }))
+    })
+    return () => {
+      current = false
+    }
+  }, [layout, deployment, templates])
+  return { fingerprint: digests.opened, drawn: digests.drawn, moved: digests.opened !== digests.drawn }
 }

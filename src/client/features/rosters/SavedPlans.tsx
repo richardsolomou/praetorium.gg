@@ -13,15 +13,17 @@ import {
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { formatAgo } from '../../dates'
 import { errorMessage } from '../../queryClient'
-import { planFit } from '../reference/missions/deploymentPlans'
+import { layoutFit, planFit } from '../reference/missions/deploymentPlans'
 import type { PlannerUnit } from '../reference/missions/useRosterBases'
-import { type PlanIdentity, type usePlannedUnits, useSavedPlans } from './useDeploymentPlans'
+import { type PlanIdentity, type useBoardBattlefield, type usePlannedUnits, useSavedPlans } from './useDeploymentPlans'
 
 /**
  * The planner's saved plans for the roster on this planned layout: Save keeps the board under the plan's name, opening a
  * plan puts its models back where they stood, and New starts another. A plan whose roster's units changed since opens
- * with a note to start a new one; it is never fitted to the changed roster. Which plan the board saves as is held with
- * the board, since this section remounts whenever the planner's layout switches between phone and wide.
+ * with a note to start a new one; it is never fitted to the changed roster. One placed on a battlefield the layout no
+ * longer serves opens on an empty board with the same note, since its models may stand outside the new zones. Which
+ * plan the board saves as is held with the board, since this section remounts whenever the planner's layout switches
+ * between phone and wide.
  */
 export function SavedPlans({
   rosterId,
@@ -32,6 +34,7 @@ export function SavedPlans({
   unresolved,
   units,
   rosterUnits,
+  battlefield,
   turnRef,
   identity,
   onIdentity,
@@ -53,6 +56,8 @@ export function SavedPlans({
   units: readonly PlannerUnit[] | undefined
   /** The fingerprint of the roster's units the planner read on opening, which every save sends back. */
   rosterUnits: ReturnType<typeof usePlannedUnits>
+  /** The battlefield the board opened on, which every save sends back, and whether it was replaced since. */
+  battlefield: ReturnType<typeof useBoardBattlefield>
   /**
    * Bumped whenever the board moves on to another plan, so an open that answers after it is dropped. Held by the board,
    * which outlives this section's remount, so a New pressed after the layout switches still drops an earlier open.
@@ -72,7 +77,10 @@ export function SavedPlans({
   // A held plan a fresh list doesn't have was never stored, as when its save failed after the planner closed: there's
   // nothing to write over. Until the list is fresh, or when it fails to load, the plan counts as stored.
   const stored = !plans.list.isFetchedAfterMount || plans.list.isFetching || plans.list.isError || saved.some((each) => each.id === planId)
-  const stale = opened?.id === planId && stored && units !== undefined && planFit(opened, units) === 'stale'
+  const held = opened?.id === planId && stored ? opened : null
+  // Known from the plan alone, so it never waits on the roster's bases.
+  const layout = held ? layoutFit(held, battlefield.drawn) : 'same'
+  const stale = layout === 'changed' || (held !== null && units !== undefined && planFit(held, units) === 'stale')
 
   const startNew = () => {
     turnRef.current++
@@ -98,13 +106,15 @@ export function SavedPlans({
     }
   }
   const fingerprint = rosterUnits.data
+  const layoutFingerprint = battlefield.moved ? undefined : battlefield.fingerprint
   const save = () => {
-    if (!fingerprint) return
+    if (!fingerprint || !layoutFingerprint) return
     const plan = {
       id: planId,
       rosterId,
       rosterUnits: fingerprint,
       layoutId,
+      layoutFingerprint,
       side,
       name: name.trim() || `Plan ${saved.length + 1}`,
       placements: { units: [...placed] },
@@ -112,19 +122,28 @@ export function SavedPlans({
     // The board holds the plan as it saves it, so a later change to the roster's units reads it as stale rather than
     // letting the next save write over it. Held before the save answers: the planner can close or change layout while it
     // saves, and a callback given to a closed planner never runs. A failed save puts back what the board held before.
-    const held = { ...plan, savedAt: Date.now(), unitsChanged: false }
-    onIdentity((current) => (current.planId === plan.id ? { ...current, name: plan.name, opened: held } : current))
+    const saving = { ...plan, savedAt: Date.now(), unitsChanged: false, layoutChanged: false }
+    onIdentity((current) => (current.planId === plan.id ? { ...current, name: plan.name, opened: saving } : current))
     plans.save.mutate(plan, {
-      onError: () => onIdentity((current) => (current.opened === held ? { ...current, opened } : current)),
+      onError: () => onIdentity((current) => (current.opened === saving ? { ...current, opened } : current)),
     })
   }
 
   return (
     <section className="space-y-2 border-t border-edge pt-3">
       <h3 className="rubric text-base">Saved plans</h3>
-      {stale ? (
+      {layout === 'changed' ? (
+        <p className="text-sm text-discarded">This layout changed since this plan was saved. Start a new plan to place your units.</p>
+      ) : stale ? (
         <p className="text-sm text-discarded">
           This roster’s units have changed since this plan was saved. Start a new plan to place them.
+        </p>
+      ) : layout === 'unknown' ? (
+        <p className="text-sm text-dim">This layout couldn’t be checked against the one this plan was saved on.</p>
+      ) : null}
+      {battlefield.moved ? (
+        <p className="text-sm text-dim">
+          This layout was updated while the planner was open. Close and reopen it to save on the new layout.
         </p>
       ) : null}
       <div className="flex gap-2">
@@ -136,7 +155,11 @@ export function SavedPlans({
           onChange={(event) => setName(event.target.value)}
           className="min-w-0 flex-1"
         />
-        <Button size="sm" onClick={save} disabled={!placed.length || unresolved || stale || !fingerprint || plans.save.isPending}>
+        <Button
+          size="sm"
+          onClick={save}
+          disabled={!placed.length || unresolved || stale || !fingerprint || !layoutFingerprint || plans.save.isPending}
+        >
           {plans.save.isPending ? 'Saving…' : 'Save'}
         </Button>
         <Button variant="ghost" size="sm" onClick={startNew}>
@@ -165,7 +188,14 @@ export function SavedPlans({
                 <span className="block text-xs text-faint">
                   {opening === plan.id
                     ? 'Opening…'
-                    : `${sideName(plan.side)} · saved ${formatAgo(plan.savedAt)}${plan.unitsChanged ? ' · roster changed since' : ''}`}
+                    : [
+                        sideName(plan.side),
+                        `saved ${formatAgo(plan.savedAt)}`,
+                        plan.layoutChanged && 'layout changed since',
+                        plan.unitsChanged && 'roster changed since',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                 </span>
               </button>
               <Button variant="ghost" size="icon-sm" aria-label={`Delete ${plan.name}`} onClick={() => setDeleting(plan)}>

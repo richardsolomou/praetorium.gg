@@ -3,11 +3,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it } from 'vitest'
-import type { DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
+import type { PlannedLayout, DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
 import type { RosterPick } from '../../../core/roster'
 import type { DeploymentPlan } from '../reference/missions/DeploymentPlanner'
 import { pickEditor, usePicks } from './builder/usePicks'
-import { type DeploymentPlans, type PlanIdentity, type PlannedLayout, useBoardPlan, useDeploymentPlans } from './useDeploymentPlans'
+import { type DeploymentPlans, type PlanIdentity, useBoardPlan, useDeploymentPlans } from './useDeploymentPlans'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -23,6 +23,8 @@ const savedPlan = (units: ReturnType<typeof at>[]): SavedPlan => ({
   name: 'Left flank',
   savedAt: 0,
   unitsChanged: false,
+  layoutChanged: false,
+  layoutFingerprint: null,
   placements: { units },
 })
 

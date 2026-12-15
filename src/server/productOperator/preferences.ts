@@ -34,6 +34,7 @@ const deploymentPlanSummaryRow = z.object({
   side: z.string(),
   savedAt: z.number().int(),
   unitsChanged: z.boolean(),
+  layoutFingerprint: z.string().nullable(),
 })
 // A stored plan's placements read through the schema its save was checked by.
 const deploymentPlanRow = deploymentPlanSummaryRow.extend({

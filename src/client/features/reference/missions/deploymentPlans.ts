@@ -22,3 +22,17 @@ export function planFit(plan: Pick<DeploymentPlan, 'unitsChanged' | 'placements'
   }
   return unknown ? 'unknown' : 'fits'
 }
+
+/** Whether a saved plan was placed on the battlefield the board draws: `unknown` where neither the server nor the device can tell. */
+export type LayoutFit = 'same' | 'changed' | 'unknown'
+
+/**
+ * A plan was placed on another battlefield once the server says its layout changed since, or the board drawn here isn't
+ * the one it was saved on (`drawn`, the board's `battlefieldDigest`), as on a device holding an older download. A plan
+ * on another battlefield never puts its models on this one: they may stand outside its zones or inside its terrain.
+ */
+export function layoutFit(plan: Pick<DeploymentPlan, 'layoutChanged' | 'layoutFingerprint'>, drawn: string | undefined): LayoutFit {
+  if (plan.layoutChanged) return 'changed'
+  if (plan.layoutFingerprint && drawn) return plan.layoutFingerprint === drawn ? 'same' : 'changed'
+  return plan.layoutChanged === false ? 'same' : 'unknown'
+}

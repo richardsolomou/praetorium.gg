@@ -879,7 +879,9 @@ export const savedLists = pgTable(
 /**
  * A player's deployment plans, each for one roster on one mission layout: where its models stand (`placements`, the
  * `deploymentPlacements` JSON) in one side's zone. `rosterUnits` fingerprints the roster's picks when it was saved, so a
- * plan reads as stale once its units change, and never for a lock, rename or visibility change.
+ * plan reads as stale once its units change, and never for a lock, rename or visibility change. `layoutFingerprint`
+ * fingerprints the battlefield its models were placed on (`battlefieldDigest`), so it reads as stale once the layout is
+ * revised; null for a plan saved before it was stored, which reads against `LEGACY_PLAN_BATTLEFIELDS`.
  * Owner-only; a plan goes with its roster or its owner's account.
  */
 export const deploymentPlans = pgTable(
@@ -890,6 +892,7 @@ export const deploymentPlans = pgTable(
     rosterId: text('roster_id').notNull(),
     rosterUnits: text('roster_units').notNull(),
     layoutId: text('layout_id').notNull(),
+    layoutFingerprint: text('layout_fingerprint'),
     side: text('side').notNull(),
     name: text('name').notNull(),
     placements: text('placements').notNull(),
