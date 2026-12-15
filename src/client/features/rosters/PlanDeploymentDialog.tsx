@@ -260,6 +260,7 @@ function PlanBoard({
       zones={zones}
       boardSize={layout.geometry?.board}
       footprints={layout.geometry?.areas.map((area) => area.points) ?? []}
+      geometry={layout.geometry ?? null}
       board={board}
       measureRow={<MeasureToggles layout={layout} deployment={deployment} measures={measures} />}
       measureMenu={<MeasureMenu layout={layout} deployment={deployment} measures={measures} />}

@@ -65,4 +65,6 @@ Drag a model to move it. **Whole unit** moves its unit with it, and **One model*
 
 On a phone, the side sits above the board. Under the board, swipe the strip of units and tap one to place it, or to select it once it's down; a dot marks the placed ones. The selected unit shows in a bar under the board. **Measure** picks the distances to draw, and **Key** opens the board's key. Pinch the board to zoom and drag with one finger to look around.
 
+To see what a model can see, select it and turn on **Shade what it can't see**. The ground no part of its base can see is shaded. Sight enters a terrain footprint but not through it, and a model standing in a footprint sees out of it. Heights, windows and the models' own size aren't drawn, so treat the shade as a planning aid, not a ruling. Drag the model and the shade follows when you let go.
+
 Each model stands on the base its loadout needs. A base whose size isn't known, such as a vehicle's hull, is drawn as a 32mm stand-in with an amber dot, and its unit says so. A unit whose model count isn't known can't be placed.

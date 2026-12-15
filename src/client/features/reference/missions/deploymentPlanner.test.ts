@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { Point } from '../../../../contracts/terrain'
+import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
+import { deploymentSight } from '../../../../core/deploymentSight'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
-import { autoPlace, baseOfKey, boardShift, plannedBases, type PlannedBase } from './deploymentPlanner'
+import { autoPlace, baseOfKey, boardShift, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanner'
+import { pointInPolygon } from './terrainGeometry'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
 const keys = (bases: PlannedBase[] | null) => bases?.map((base) => base.key) ?? null
@@ -123,5 +125,65 @@ describe('boardShift', () => {
     ]
     expect(boardShift(models, { x: -5, y: 2 }, { width: 60, height: 44 })).toEqual({ x: -1, y: 2 })
     expect(boardShift(models, { x: 0, y: 40 }, { width: 60, height: 44 })).toEqual({ x: 0, y: 34 })
+  })
+})
+
+describe('sightAreas', () => {
+  const footprint = (id: string, group: string | null, [minX, minY, maxX, maxY]: number[]): TerrainGeometry['areas'][number] => ({
+    id,
+    name: id,
+    points: [
+      { x: minX!, y: minY! },
+      { x: maxX!, y: minY! },
+      { x: maxX!, y: maxY! },
+      { x: minX!, y: maxY! },
+    ],
+    markers: [],
+    objective: null,
+    group,
+    measurements: [],
+    parts: [],
+  })
+  const seen = (geometry: TerrainGeometry, centre: Point) =>
+    deploymentSight({ board: geometry.board, areas: sightAreas(geometry)(centre), viewer: { centre, radius: { x: 0.63, y: 0.63 } } })
+  const sees = (sight: Point[][], point: Point) => sight.some((polygon) => pointInPolygon(point, polygon))
+
+  it('lets sight on through the seam of two footprints of one ruin traced a hair apart, and stops it at the ruin’s far side', () => {
+    // Real layouts' footprints of one terrain area meet along edges a few thousandths of an inch apart.
+    const geometry: TerrainGeometry = {
+      board: { width: 60, height: 44 },
+      areas: [footprint('near', 'ruin', [20, 10, 25, 20]), footprint('far', 'ruin', [25.003, 10, 30, 20])],
+    }
+    const sight = seen(geometry, { x: 15, y: 15 })
+    expect(sees(sight, { x: 27.5, y: 15 })).toBe(true)
+    expect(sees(sight, { x: 35, y: 15 })).toBe(false)
+  })
+
+  it('lets a model just outside that ruin see across its seam but never through the ruin', () => {
+    const geometry: TerrainGeometry = {
+      board: { width: 60, height: 44 },
+      areas: [footprint('near', 'ruin', [20, 10, 25, 20]), footprint('far', 'ruin', [25.003, 10, 30, 20])],
+    }
+    // Against the near wall, and at the seam's outer end: inside the grown outlines, outside the traced footprints.
+    const against = seen(geometry, { x: 19.97, y: 15 })
+    expect(sees(against, { x: 27.5, y: 15 })).toBe(true)
+    expect(sees(against, { x: 35, y: 15 })).toBe(false)
+    expect(sees(seen(geometry, { x: 25.0015, y: 9.97 }), { x: 22.5, y: 25 })).toBe(false)
+  })
+
+  it('trims a densely traced footprint and still stops sight at its far side', () => {
+    // Real footprints are traced with hundreds of points; sight over them all is too slow to work out on a phone.
+    const ruin = footprint('ruin', null, [20, 10, 25, 20])
+    const edge = (from: Point, to: Point) =>
+      Array.from({ length: 100 }, (_, step) => ({
+        x: from.x + ((to.x - from.x) * step) / 100 + (step % 2) * 0.002,
+        y: from.y + ((to.y - from.y) * step) / 100 + (step % 2) * 0.002,
+      }))
+    const points = ruin.points.flatMap((corner, index) => edge(corner, ruin.points[(index + 1) % ruin.points.length]!))
+    const geometry: TerrainGeometry = { board: { width: 60, height: 44 }, areas: [{ ...ruin, points }] }
+    expect(sightAreas(geometry)({ x: 15, y: 15 })[0]![0]!.length).toBeLessThan(10)
+    const sight = seen(geometry, { x: 15, y: 15 })
+    expect(sees(sight, { x: 22.5, y: 15 })).toBe(true)
+    expect(sees(sight, { x: 28, y: 15 })).toBe(false)
   })
 })

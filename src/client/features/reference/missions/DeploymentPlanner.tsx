@@ -1,16 +1,20 @@
 import { Plus, Trash2, X } from 'lucide-react'
-import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react'
+import { posthog } from 'posthog-js'
+import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import type { DeploymentPlacements } from '../../../../contracts/deploymentPlans'
-import type { Point } from '../../../../contracts/terrain'
+import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
+import { deploymentSight, type SightInput } from '../../../../core/deploymentSight'
 import { DialogBody } from '../../../components/Dialog'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { useMediaQuery } from '../../../useMediaQuery'
-import { autoPlace, baseOfKey, boardShift, type PlannedBase, whollyWithin } from './deploymentPlanner'
+import { autoPlace, baseOfKey, boardShift, type PlannedBase, sightAreas, whollyWithin } from './deploymentPlanner'
+import { pointInPolygon, svgPoints } from './terrainGeometry'
 import type { PlannerUnit } from './useRosterBases'
 
 type Zone = { player: string; name: string; points: Point[] }
@@ -31,7 +35,8 @@ const WIDE = '(min-width: 64rem)'
 
 /**
  * The roster editor's planner: the player puts the roster's units into a deployment zone of one layout, each model on
- * its base to scale, and drags them about. The plan lives with its parent, which keeps it per layout.
+ * its base to scale, and drags them about, and can shade the ground a selected model can't see. The plan lives with its
+ * parent, which keeps it per layout.
  *
  * On a wide screen the controls sit in a panel beside the board, each scrolling on its own. On a phone the side comes
  * first, then the board, with the selected unit, a strip of the roster's units and the measurement menu just under it,
@@ -41,6 +46,7 @@ export function DeploymentPlanner({
   zones,
   boardSize = STRIKE_FORCE_BOARD,
   footprints = NO_FOOTPRINTS,
+  geometry = null,
   board,
   measureRow,
   measureMenu,
@@ -54,6 +60,8 @@ export function DeploymentPlanner({
   boardSize?: { width: number; height: number }
   /** Terrain footprints, which auto-placement keeps units off where the zone has room. */
   footprints?: readonly (readonly Point[])[]
+  /** The layout's exact terrain, which sight needs; null where only a sketch of it is known. */
+  geometry?: TerrainGeometry | null
   board: (overlay: ReactNode) => ReactNode
   measureRow: ReactNode
   measureMenu: ReactNode
@@ -67,6 +75,12 @@ export function DeploymentPlanner({
   const wide = useMediaQuery(WIDE)
   const [selected, setSelected] = useState<Selection | null>(null)
   const [dragOne, setDragOne] = useState(false)
+  const [shade, setShade] = useState(false)
+  // A drag keeps the shade where it was when the drag began (its viewer, or none when the drag picked another model);
+  // it is worked out again once the drag ends.
+  const [dragFrom, setDragFrom] = useState<{ viewer: SightInput['viewer'] | null } | null>(null)
+  const [sight, setSight] = useState<{ selection: string; polygons: Point[][] } | null>(null)
+  const areasFor = useMemo(() => (geometry ? sightAreas(geometry) : null), [geometry])
   const side = zones.some((each) => each.player === plan.side) ? plan.side : zones[0]!.player
   const stored = plan.units
   const setPlaced = (next: (current: Placed[]) => Placed[]) => onPlan((current) => ({ ...current, units: next(current.units) }))
@@ -145,6 +159,56 @@ export function DeploymentPlanner({
       {outside} {outside === 1 ? 'model is' : 'models are'} not wholly in {zone.name}
     </p>
   ) : null
+  const selectedBase = selected ? selectedUnit?.bases?.[selected.model] : undefined
+  const selectedAt = selected ? selectedModels?.[selected.model] : undefined
+  const viewer: SightInput['viewer'] | null =
+    selectedAt && selectedBase
+      ? { centre: { x: selectedAt.x, y: selectedAt.y }, radius: { x: selectedBase.width / 2, y: selectedBase.depth / 2 } }
+      : null
+  const selection = selected ? `${selected.pick}:${selected.model}` : null
+  const sightOf = shade ? (dragFrom ? dragFrom.viewer : viewer) : null
+  // The effect keys on the numbers, not the viewer, which is a new object on every render.
+  const [x, y] = [sightOf?.centre.x, sightOf?.centre.y]
+  const [radiusX, radiusY] = [sightOf?.radius.x, sightOf?.radius.y]
+  useEffect(() => {
+    if (!areasFor || !selection || x === undefined || y === undefined || radiusX === undefined || radiusY === undefined) return
+    const from = { centre: { x, y }, radius: { x: radiusX, y: radiusY } }
+    // After the paint, so a drag's release draws before the sight it ends with is worked out, and outside render,
+    // where a pointer move that comes first would throw the half-worked sight away and start it again.
+    const timer = setTimeout(
+      () => setSight({ selection, polygons: deploymentSight({ board: boardSize, areas: areasFor(from.centre), viewer: from }) }),
+      0,
+    )
+    return () => clearTimeout(timer)
+  }, [areasFor, selection, boardSize, x, y, radiusX, radiusY])
+  // The selected model's last shade stays up while the next one is worked out.
+  const shown = sightOf && sight?.selection === selection ? sight.polygons : null
+  const sightSwitch =
+    areasFor && viewer ? (
+      <div className="flex items-center gap-2 text-sm text-bone">
+        <Switch
+          aria-label="Shade what it can’t see"
+          checked={shade}
+          onCheckedChange={(on) => {
+            if (on)
+              posthog.capture('visibility_map_shown', {
+                units_placed: placed.length,
+                in_terrain: geometry!.areas.some((area) => pointInPolygon(viewer.centre, area.points)),
+              })
+            // Off forgets the shade, so turning it on after a move never shows the old one.
+            else setSight(null)
+            setShade(on)
+          }}
+        />
+        <span aria-hidden>Shade what it can’t see</span>
+      </div>
+    ) : null
+  const sightNote = shown ? (
+    <p className="text-xs text-dim">
+      Shaded ground is out of sight of every part of the selected model’s base. This is a planning aid, not a ruling: terrain footprints
+      block sight, which enters a footprint but not through it, and heights, windows and the models’ own size are not drawn.
+    </p>
+  ) : null
   const dragToggle = (
     <ToggleGroup
       value={[dragOne ? 'model' : 'unit']}
@@ -164,18 +228,23 @@ export function DeploymentPlanner({
   const showing = Boolean(selected && selectedUnit?.bases && selectedModels)
 
   const layer = (
-    <PlannerLayer
-      placed={placed}
-      unitOf={unitOf}
-      side={side}
-      selected={selected}
-      onPick={(pick, model) => {
-        setSelected({ pick, model })
-        const unit = placed.find((each) => each.pick === pick)
-        return dragOne ? new Set([model]) : new Set(unit?.models.map((_, index) => index))
-      }}
-      onMove={move}
-    />
+    <>
+      {shown ? <SightShade sight={shown} board={boardSize} /> : null}
+      <PlannerLayer
+        placed={placed}
+        unitOf={unitOf}
+        side={side}
+        selected={selected}
+        onPick={(pick, model) => {
+          setSelected({ pick, model })
+          setDragFrom({ viewer: selected?.pick === pick && selected.model === model ? viewer : null })
+          const unit = placed.find((each) => each.pick === pick)
+          return dragOne ? new Set([model]) : new Set(unit?.models.map((_, index) => index))
+        }}
+        onMove={move}
+        onDrop={() => setDragFrom(null)}
+      />
+    </>
   )
   const changeSide = (next: string) => {
     onPlan({ side: next, units: [] })
@@ -277,6 +346,7 @@ export function DeploymentPlanner({
             {measureRow}
             <BoardZoom>{board(layer)}</BoardZoom>
             {legend}
+            {sightNote}
           </div>
         </DialogBody>
         <DialogBody className="overflow-x-hidden border-l border-edge">
@@ -295,6 +365,7 @@ export function DeploymentPlanner({
                   <p className="text-xs text-dim">{modelText(selectedUnit, selected.model)}</p>
                   {outsideNote}
                 </div>
+                {sightSwitch}
                 {dragToggle}
               </>
             ) : (
@@ -331,6 +402,8 @@ export function DeploymentPlanner({
               </Button>
             </div>
             {outsideNote}
+            {sightSwitch}
+            {sightNote}
           </div>
         ) : null}
         {units.length ? (
@@ -453,6 +526,7 @@ function PlannerLayer({
   selected,
   onPick,
   onMove,
+  onDrop,
 }: {
   placed: Placed[]
   unitOf: (pick: number) => PlannerUnit | undefined
@@ -461,6 +535,8 @@ function PlannerLayer({
   /** Selects the model and says which of its unit's models a drag from it moves. */
   onPick: (pick: number, model: number) => Set<number>
   onMove: (pick: number, models: Set<number>, delta: Point) => void
+  /** Called when a press on a model ends, moved or not. */
+  onDrop: () => void
 }) {
   const layer = useRef<SVGGElement>(null)
   const drag = useRef<{ pick: number; models: Set<number>; last: Point } | null>(null)
@@ -472,6 +548,7 @@ function PlannerLayer({
   }
   const end = () => {
     drag.current = null
+    onDrop()
   }
   return (
     <g ref={layer}>
@@ -518,6 +595,23 @@ function PlannerLayer({
         }),
       )}
     </g>
+  )
+}
+
+/** Darkens the board but for the ground the selected model sees: one polygon per point of its base that sight starts from. */
+function SightShade({ sight, board }: { sight: Point[][]; board: { width: number; height: number } }) {
+  const id = `planner-sight-${useId().replaceAll(':', '')}`
+  return (
+    <>
+      <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width={board.width} height={board.height}>
+        <rect width={board.width} height={board.height} fill="white" />
+        {sight.map((polygon, index) => (
+          // oxlint-disable-next-line react/no-array-index-key -- Each polygon is one fixed point of the base, in order.
+          <polygon key={index} points={svgPoints(polygon)} fill="black" />
+        ))}
+      </mask>
+      <rect width={board.width} height={board.height} className="pointer-events-none fill-void" opacity=".72" mask={`url(#${id})`} />
+    </>
   )
 }
 
