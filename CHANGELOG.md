@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.332.0 (2026-12-15)
+
+### Minor Changes
+
+- a020021: [assistant] An assistant can now simulate a fight with a unit straight from a saved list, fielded with its leaders, wargear, enhancement and Detachments as saved.
+
+## 0.331.1 (2026-12-15)
+
+### Patch Changes
+
+- 696357b: [assistant] An assistant asking for a mission matchup without both Force dispositions now gets the list to choose from instead of an error.
+- 696357b: [assistant] When an assistant simulates a fight, it now hears which modifiers changed nothing and why, which units fought with their datasheet's default wargear instead of a saved loadout, and that Command Re-roll counts once it's spent.
+
 ## 0.331.0 (2026-12-15)
 
 ### Minor Changes

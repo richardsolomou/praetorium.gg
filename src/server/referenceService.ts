@@ -608,7 +608,15 @@ function namedIn<T extends Named>(candidates: readonly T[], value: string, label
 const currentPack = <T extends Named>(packs: readonly T[]): { found: T } | { error: string } =>
   packs[0] ? { found: packs[0] } : { error: 'No mission pack is available.' }
 
-export type MissionMatchupQuery = { pack?: string; yourDisposition: string; opponentDisposition: string; includeObjectives?: boolean }
+export type MissionMatchupQuery = { pack?: string; yourDisposition?: string; opponentDisposition?: string; includeObjectives?: boolean }
+
+/** The disposition a value names, or which ones the caller can name when it left the value out. */
+const dispositionIn = (dispositions: readonly Named[], value: string | undefined, field: string) =>
+  value === undefined
+    ? {
+        error: `Name ${field}, the force disposition, as one of: ${dispositions.map((item) => `${item.name} (${item.id})`).join(', ') || 'none'}.`,
+      }
+    : namedIn(dispositions, value, 'force disposition')
 
 /** Each side's primary mission for a pairing in a pack, and the terrain and deployments it is played on. */
 export function missionMatchup(corpus: ReferenceCorpus, rules: LoadedRules, query: MissionMatchupQuery) {
@@ -616,10 +624,10 @@ export function missionMatchup(corpus: ReferenceCorpus, rules: LoadedRules, quer
   // The first pack is the current one, which a question that names none means.
   const pack = query.pack ? namedIn(references.packs, query.pack, 'mission pack') : currentPack(references.packs)
   if ('error' in pack) return pack
-  const you = namedIn(references.dispositions, query.yourDisposition, 'force disposition')
-  if ('error' in you) return you
-  const opponent = namedIn(references.dispositions, query.opponentDisposition, 'force disposition')
-  if ('error' in opponent) return opponent
+  const you = dispositionIn(references.dispositions, query.yourDisposition, 'yourDisposition')
+  const opponent = dispositionIn(references.dispositions, query.opponentDisposition, 'opponentDisposition')
+  if ('error' in you || 'error' in opponent)
+    return { error: [you, opponent].flatMap((named) => ('error' in named ? [named.error] : [])).join(' ') }
   const ids = [pack.found.id, you.found.id, opponent.found.id] as const
   const packDocument = corpus.byId.get(`mission-pack:${pack.found.id}`)
   const yours = matchupMission(pack.found, you.found.id, opponent.found.id)

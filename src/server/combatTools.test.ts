@@ -273,11 +273,39 @@ vi.mock('./referenceApi', () => ({
   activeReferenceCorpus: async () => reference.corpus,
   currentFactionIds: async () => new Set(['cat', 'cat-1']),
 }))
+const SAVED_ROSTER = 'saved-roster'
+const savedRoster = {
+  name: 'Saved',
+  catalogueId: 'cat',
+  detachmentIds: [],
+  disposition: null,
+  limit: 2000,
+  picks: [{ entryId: 'squad', models: 10, note: 'Hold the left flank' }, { entryId: 'leader', attachedTo: 0 }, { entryId: 'beast' }],
+  prep: null,
+}
+// A list saved before its rules changed: Gunners with more Specialists than they now take, and a Squad past its size.
+const STALE_ROSTER = 'stale-roster'
+const staleRoster = {
+  ...savedRoster,
+  picks: [
+    { entryId: 'gunners', spreads: { 'gunner-models': { gunner: 1, specialist: 2 } } },
+    { entryId: 'squad', models: 12 },
+  ],
+}
+const sharedRosters: Record<string, object> = { [SAVED_ROSTER]: savedRoster, [STALE_ROSTER]: staleRoster }
+const PRIVATE_ROSTER = 'private-roster'
+const OWNER = 'owner'
 vi.mock('./app', () => ({
   app: () => ({
     catalogueFor: async () => loaded,
     rulesFor: async () => null,
     combatUnitsFor: async () => combatUnitsFor(loaded, null),
+    service: {
+      rosterService: { rosterAccess: async (id: string) => (sharedRosters[id] ? { roster: sharedRosters[id] } : null) },
+      sealedEventService: {
+        ownRoster: async (userId: string, id: string) => (userId === OWNER && id === PRIVATE_ROSTER ? savedRoster : null),
+      },
+    },
   }),
 }))
 
@@ -680,6 +708,70 @@ describe('a damaged unit', () => {
     expect((await simulateCombat({ attacker: squad, defender })).structuredContent).toEqual({
       refused: ['Gunners cannot lose models: its models carry different wargear, so which ones fell is unknown.'],
     })
+  })
+})
+
+describe('a unit of a saved roster', () => {
+  const fielded = (entry: number) => simulateCombat({ attacker: { roster: SAVED_ROSTER, entry }, defender: beast })
+
+  it('fields the entry with the units attached to it, keeping its note out of the shared link', async () => {
+    const answer = (await fielded(1)).structuredContent as { simulatorUrl: string }
+    expect(answer).toMatchObject({
+      attacker: {
+        units: [
+          { name: 'Squad', entry: 1, models: 10 },
+          { name: 'Leader', entry: 2 },
+        ],
+      },
+    })
+    const side = decodeSimulatorState(new URL(answer.simulatorUrl, 'https://praetorium.gg').searchParams.get('s') ?? undefined)?.sides[0]
+    expect(side).toMatchObject({ roster: { id: SAVED_ROSTER, pickIndex: 0 }, pick: { entryId: 'squad' } })
+    expect(side?.pick).not.toHaveProperty('note')
+  })
+
+  it('refuses an attached entry, naming the unit it joins', async () => {
+    expect((await fielded(2)).structuredContent).toEqual({
+      refused: [
+        'Entry 2, Leader, is attached to entry 1, Squad; pass entry 1 to field them together. Its main units are entries 1 (Squad), 3 (Beast).',
+      ],
+    })
+  })
+
+  it('refuses naming the unit beside the roster', async () => {
+    const result = await simulateCombat({ attacker: { roster: SAVED_ROSTER, entry: 1, unit: 'Squad' }, defender: beast })
+    expect(result).toMatchObject({ isError: true })
+  })
+
+  it('refuses saved wargear the unit can no longer take', async () => {
+    expect((await simulateCombat({ attacker: { roster: STALE_ROSTER, entry: 1 }, defender: beast })).structuredContent).toEqual({
+      refused: [expect.stringMatching(/^Gunners cannot take these wargear choices/)],
+    })
+  })
+
+  it('refuses a saved unit size its rules no longer field', async () => {
+    expect((await simulateCombat({ attacker: { roster: STALE_ROSTER, entry: 2 }, defender: beast })).structuredContent).toEqual({
+      refused: ['Entry 2, Squad, cannot field 12 models; check_roster says why.'],
+    })
+  })
+
+  it('reads a private roster for its owner alone, answering anyone else as for a missing roster', async () => {
+    const side = { roster: PRIVATE_ROSTER, entry: 1 }
+    const owned = await simulateCombat({ attacker: side, defender: beast }, async () => OWNER)
+    expect(owned.structuredContent).toMatchObject({
+      attacker: {
+        units: [
+          { name: 'Squad', entry: 1 },
+          { name: 'Leader', entry: 2 },
+        ],
+      },
+    })
+    const [stranger, unsigned, missing] = await Promise.all([
+      simulateCombat({ attacker: side, defender: beast }, async () => 'stranger'),
+      simulateCombat({ attacker: side, defender: beast }),
+      simulateCombat({ attacker: { roster: 'no-such-roster', entry: 1 }, defender: beast }, async () => OWNER),
+    ])
+    expect(stranger).toMatchObject({ isError: true, _meta: { 'gg.praetorium/errorType': 'not_found' } })
+    expect([stranger, unsigned]).toEqual([missing, missing])
   })
 })
 
