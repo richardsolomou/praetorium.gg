@@ -45,7 +45,7 @@ import type { AssessmentTarget } from '../../../contracts/rosterAssessment'
 import { currentRulesFor } from '../../../core/currentRules'
 import { OutdatedSealedEventRosters } from './OutdatedSealedEventRosters'
 import { DueSealedEventRosters } from './DueSealedEventRosters'
-import { type RosterDraft, rosterSetupOf } from './rosterDraft'
+import { draftKey, type RosterDraft, rosterSetupOf, savedDraft } from './rosterDraft'
 import { RosterBuilderFooter } from './RosterBuilderFooter'
 import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
 import { CompareStrip, VariantsPanel } from './VariantsPanel'
@@ -223,8 +223,6 @@ export function ListBuilder({
   const [lending, setLending] = useState(false)
   const [grading, setGrading] = useState(false)
   const [planning, setPlanning] = useState(false)
-  const lineup = useMemo(() => positioned.map((pick) => `${pick.catalogueId ?? ''}/${pick.entryId}`).join('\n'), [positioned])
-  const deploymentPlans = useDeploymentPlans(lineup)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
   const automaticPrint = useRef(false)
@@ -274,6 +272,13 @@ export function ListBuilder({
   const pickerEnabled = workspaceMeasured && pickerOpen
 
   const savedId = initial.id
+  // Plans are saved to the signed-in player's account against a saved roster; a draft or a guest plans in memory only.
+  const { plans: deploymentPlans, ownSave: keepPlansThroughSave } = useDeploymentPlans(
+    savedId && me && !guest ? savedId : undefined,
+    planning,
+    picks,
+    takenIn,
+  )
   // An unsaved list has no id, so its in-battle picks belong to this open builder alone.
   const draftId = useId()
 
@@ -307,6 +312,9 @@ export function ListBuilder({
     discoverySource,
     remindersPending: abilityAlerts.pending,
     reload: () => {
+      // The roster's own setup save, written to this device, can arrive here before the save returns: its units are still
+      // the ones the planner placed. Any other row, such as another tab's save in the meantime, starts the plans over.
+      if (pendingSetupKey === draftKey(savedDraft(initial, prep))) keepPlansThroughSave()
       resetPicks(initial.picks)
       adoptSetup(rosterSetupOf(initial))
       setSavedPrep(prep)
@@ -508,7 +516,7 @@ export function ListBuilder({
     [attachCandidates, pickerFilters, held, limitUnlocks, unitLimits, room],
   )
   const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, embarks)
-  const { openSetup, convertSetup, setupDialog } = useRosterSetupEditor({
+  const { openSetup, convertSetup, setupDialog, pendingSetupKey } = useRosterSetupEditor({
     workspacePath,
     editable,
     guest,
@@ -523,6 +531,7 @@ export function ListBuilder({
     saving,
     markSaved,
     adopt: (saved, nextPicks, nextPrep) => {
+      keepPlansThroughSave()
       resetPicks(nextPicks)
       adoptSetup(saved)
       setSavedPrep(nextPrep)
@@ -1197,11 +1206,14 @@ export function ListBuilder({
         ) : null}
         {planning ? (
           <PlanDeploymentDialog
-            roster={{ catalogueId, detachmentIds, picks: positioned, units: priced ? units : undefined }}
+            // A placeholder price stands for picks by datasheet alone, so a squad can wear a deleted squad's bases until the
+            // list is repriced: the planner waits for the real price rather than prune a placement against them.
+            roster={{ catalogueId, detachmentIds, picks: positioned, units: priced && !pricePending ? units : undefined }}
             priceFailed={priceFailed}
             disposition={priced?.disposition ?? disposition}
             dispositions={priced?.dispositions}
             plans={deploymentPlans}
+            synced={!save.isPending && applied()}
             onClose={() => setPlanning(false)}
           />
         ) : null}
