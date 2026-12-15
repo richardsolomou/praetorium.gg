@@ -95,10 +95,6 @@ export function DeploymentPlanner({
   const [selected, setSelected] = useState<Selection | null>(null)
   const [dragOne, setDragOne] = useState(false)
   const [shade, setShade] = useState(false)
-  // A drag keeps the shade where it was when the drag began (its viewer, or none when the drag picked another model);
-  // it is worked out again once the drag ends.
-  const [dragFrom, setDragFrom] = useState<{ viewer: SightInput['viewer'] | null } | null>(null)
-  const [sight, setSight] = useState<{ selection: string; polygons: Point[][] } | null>(null)
   const areasFor = useMemo(() => (geometry ? sightAreas(geometry) : null), [geometry])
   const sightWalls = useMemo(() => (geometry ? denseWalls(geometry) : NO_LINES), [geometry])
   const walls = useMemo(() => (geometry ? layoutWalls(geometry) : NO_WALLS), [geometry])
@@ -218,25 +214,10 @@ export function DeploymentPlanner({
       ? { centre: { x: selectedAt.x, y: selectedAt.y }, radius: { x: selectedBase.width / 2, y: selectedBase.depth / 2 } }
       : null
   const selection = selected ? `${selected.pick}:${selected.model}` : null
-  const sightOf = shade ? (dragFrom ? dragFrom.viewer : viewer) : null
-  // The effect keys on the numbers, not the viewer, which is a new object on every render.
-  const [x, y] = [sightOf?.centre.x, sightOf?.centre.y]
-  const [radiusX, radiusY] = [sightOf?.radius.x, sightOf?.radius.y]
-  useEffect(() => {
-    if (!areasFor || !selection || x === undefined || y === undefined || radiusX === undefined || radiusY === undefined) return
-    const from = { centre: { x, y }, radius: { x: radiusX, y: radiusY } }
-    // After the paint, so a drag's release draws before the sight it ends with is worked out, and outside render,
-    // where a pointer move that comes first would throw the half-worked sight away and start it again.
-    const timer = setTimeout(
-      () =>
-        setSight({
-          selection,
-          polygons: deploymentSight({ board: boardSize, areas: areasFor(from), walls: sightWalls, viewer: from }),
-        }),
-      0,
-    )
-    return () => clearTimeout(timer)
-  }, [areasFor, sightWalls, selection, boardSize, x, y, radiusX, radiusY])
+  // The shade follows the selected model while it is dragged. Picking a model up selects it, so a drag that picks up
+  // another unit moves the shade to the model under the pointer: the shade always shows the model being placed.
+  const sightOf = shade ? viewer : null
+  const [sight, forgetSight] = useSight(areasFor, sightWalls, boardSize, selection, sightOf)
   // The selected model's last shade stays up while the next one is worked out.
   const shown = sightOf && sight?.selection === selection ? sight.polygons : null
   const sightSwitch =
@@ -252,14 +233,16 @@ export function DeploymentPlanner({
                 in_terrain: geometry!.areas.some((area) => pointInPolygon(viewer.centre, area.points)),
               })
             // Off forgets the shade, so turning it on after a move never shows the old one.
-            else setSight(null)
+            else forgetSight()
             setShade(on)
           }}
         />
         <span aria-hidden>Shade what it can’t see</span>
       </div>
     ) : null
-  const sightNote = shown ? (
+  // Shown while the shade is on, not only once it is worked out: a note that went while another model's shade is worked
+  // out would shorten the board's column and scroll a player at its foot up the dialog.
+  const sightNote = sightOf ? (
     <p className="text-xs text-dim">
       Shaded ground is out of sight of every part of the selected model’s base. This is a planning aid, not a ruling: terrain footprints
       block sight, which enters a footprint but not through it unless the base stands on it, dense walls block it from any side, and
@@ -295,12 +278,10 @@ export function DeploymentPlanner({
         selected={selected}
         onPick={(pick, model) => {
           setSelected({ pick, model })
-          setDragFrom({ viewer: selected?.pick === pick && selected.model === model ? viewer : null })
           const unit = placed.find((each) => each.pick === pick)
           return dragOne ? new Set([model]) : new Set(unit?.models.map((_, index) => index))
         }}
         onMove={move}
-        onDrop={() => setDragFrom(null)}
       />
     </>
   )
@@ -587,7 +568,6 @@ function PlannerLayer({
   selected,
   onPick,
   onMove,
-  onDrop,
 }: {
   placed: Placed[]
   /** The models, `pick-index`, standing on another model's base or a wall. */
@@ -598,8 +578,6 @@ function PlannerLayer({
   /** Selects the model and says which of its unit's models a drag from it moves. */
   onPick: (pick: number, model: number) => Set<number>
   onMove: (pick: number, models: Set<number>, delta: Point) => void
-  /** Called when a press on a model ends, moved or not. */
-  onDrop: () => void
 }) {
   const layer = useRef<SVGGElement>(null)
   const drag = useRef<{ pick: number; models: Set<number>; last: Point } | null>(null)
@@ -611,8 +589,19 @@ function PlannerLayer({
   }
   const end = () => {
     drag.current = null
-    onDrop()
   }
+  useEffect(() => {
+    const element = layer.current
+    if (!element) return
+    // A phone takes `touch-action` from the board's <svg>, not the bases in it, so a finger dragging a base would scroll
+    // the dialog too and cancel the drag. Every shape in this layer is a base, so a touch on it never scrolls; it has to
+    // be a non-passive listener.
+    const hold = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault()
+    }
+    element.addEventListener('touchstart', hold, { passive: false })
+    return () => element.removeEventListener('touchstart', hold)
+  })
   return (
     <g ref={layer}>
       {placed.flatMap((unit) =>
@@ -671,6 +660,59 @@ function PlannerLayer({
       )}
     </g>
   )
+}
+
+type Sight = { selection: string; polygons: Point[][] }
+
+/**
+ * The ground `viewer` sees, for the model `selection` names, and a way to forget it. A dragged model moves on every
+ * pointer move, faster than a phone works out sight, so it is worked out at most once a frame, from wherever the viewer
+ * stands by then: the positions it passed in between are never worked out. Each run waits for the frame's paint, so the
+ * model is drawn where the pointer took it before sight holds the page up, and runs outside render, where a pointer
+ * move that comes first would throw the half-worked sight away and start it again.
+ */
+function useSight(
+  areasFor: ((viewer: SightInput['viewer']) => Point[][][]) | null,
+  walls: Point[][],
+  board: SightInput['board'],
+  selection: string | null,
+  viewer: SightInput['viewer'] | null,
+): [Sight | null, () => void] {
+  const [sight, setSight] = useState<Sight | null>(null)
+  const latest = useRef<(() => Sight) | null>(null)
+  const queued = useRef<{ frame?: number; timer?: ReturnType<typeof setTimeout> } | null>(null)
+  // The effect keys on the numbers, not the viewer, which is a new object on every render.
+  const [x, y] = [viewer?.centre.x, viewer?.centre.y]
+  const [radiusX, radiusY] = [viewer?.radius.x, viewer?.radius.y]
+  useEffect(() => {
+    if (!areasFor || !selection || x === undefined || y === undefined || radiusX === undefined || radiusY === undefined) {
+      latest.current = null
+      return
+    }
+    const from = { centre: { x, y }, radius: { x: radiusX, y: radiusY } }
+    latest.current = () => ({ selection, polygons: deploymentSight({ board, areas: areasFor(from), walls, viewer: from }) })
+    if (queued.current) return
+    const run = () => {
+      queued.current = null
+      const work = latest.current
+      if (work) setSight(work())
+    }
+    // A frame's callbacks run before its paint; a timer set from one runs after it.
+    queued.current = {
+      frame: requestAnimationFrame(() => {
+        queued.current = { timer: setTimeout(run, 0) }
+      }),
+    }
+  }, [areasFor, walls, board, selection, x, y, radiusX, radiusY])
+  useEffect(
+    () => () => {
+      if (queued.current?.frame !== undefined) cancelAnimationFrame(queued.current.frame)
+      clearTimeout(queued.current?.timer)
+      queued.current = null
+    },
+    [],
+  )
+  return [sight, () => setSight(null)]
 }
 
 /** Darkens the board but for the ground the selected model sees: one polygon per point of its base that sight starts from. */
