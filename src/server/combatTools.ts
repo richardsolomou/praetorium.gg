@@ -363,6 +363,13 @@ function refuseIllegalLoadouts(
   if (reasons.length) throw new CombatRefusal(reasons)
 }
 
+/**
+ * An Enhancement a pick is given: by the name an agent gives it, or as compare_enhancements offers it, by its choice and
+ * option, since two options can share a name.
+ */
+type WantedEnhancement = string | { key: string; id: string; name: string }
+const enhancementName = (wanted: WantedEnhancement) => (typeof wanted === 'string' ? wanted : wanted.name)
+
 /** Each pick with the enhancement named for it chosen, refusing one its unit cannot take in these detachments. */
 function withEnhancements(
   loaded: LoadedCatalogue,
@@ -370,7 +377,7 @@ function withEnhancements(
   catalogueId: string,
   detachmentIds: string[],
   picks: RosterPick[],
-  wanted: readonly (string | undefined)[],
+  wanted: readonly (WantedEnhancement | undefined)[],
 ) {
   if (!wanted.some(Boolean)) return picks
   const price = sidePrice(loaded, rules, catalogueId, detachmentIds, picks)
@@ -381,10 +388,14 @@ function withEnhancements(
     const options = (unit?.choices ?? [])
       .filter((choice) => enhancementChoice(choice, Boolean(pick.vs)))
       .flatMap((choice) => choice.options.map((option) => ({ key: choice.key, option })))
-    const found = options.find(({ option }) => joinKey(option.name) === joinKey(enhancement))
+    const found = options.find(({ key, option }) =>
+      typeof enhancement === 'string'
+        ? joinKey(option.name) === joinKey(enhancement)
+        : key === enhancement.key && option.id === enhancement.id,
+    )
     if (!found)
       throw new CombatRefusal([
-        `${unit?.name ?? pick.entryId} cannot take an enhancement named ${enhancement}. ${
+        `${unit?.name ?? pick.entryId} cannot take an enhancement named ${enhancementName(enhancement)}. ${
           options.length
             ? `Its enhancements are: ${options.map(({ option }) => option.name).join(', ')}.`
             : `It has no enhancements${detachmentIds.length ? ' in this detachment' : ' without a detachment'}.`
@@ -438,8 +449,8 @@ type SideFielding = {
   members: number[]
   nearby: number[]
   sheets: ReadonlyMap<number, CanonicalDatasheet | undefined>
-  /** Enhancements the agent named, by pick. */
-  enhancements: ReadonlyMap<number, string>
+  /** Enhancements the agent named, or compare_enhancements gives, by pick. */
+  enhancements: ReadonlyMap<number, WantedEnhancement>
   requested: ReadonlyMap<number, MemberInput>
   /** The saved roster a roster side's unit comes from, and its entry. */
   roster?: { id: string; entry: number }
@@ -448,7 +459,7 @@ type SideFielding = {
 }
 
 /** The enhancement compare_enhancements gives a side in place of its own: none, or one for one member, by pick. */
-type EnhancementSwap = { member: number | null; enhancement?: string }
+type EnhancementSwap = { member: number | null; enhancement?: Exclude<WantedEnhancement, string> }
 
 const ROSTER_SET_FIELDS = ['faction', 'unit', 'models', 'choices', 'spreads', 'vs', 'enhancement', 'detachment'] as const
 const ROSTER_SET_MEMBER_FIELDS = ['faction', 'models', 'choices', 'spreads', 'vs', 'enhancement'] as const
@@ -530,6 +541,29 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
     loaded,
     rules,
   }
+}
+
+/**
+ * Refuses a saved unit and its attached units where the list no longer fields them as saved: a size its rules move, as
+ * check_roster reports it, or wargear `refuseIllegalLoadouts` refuses, checked among those units alone so a long list
+ * prices each of them once.
+ */
+function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks, members, sheets }: SideFielding) {
+  // Every built unit, a unit only VS Data defines among them, which has no catalogue tree to place.
+  const built = rosterDatasheetSelections(loaded, { catalogueId, detachmentIds, picks }).unitSelections
+  const sizes = members.flatMap((index) => {
+    const moved = built.find((unit) => unit.pickIndex === index)?.refusedModels
+    const unitName = sheets.get(index)?.name ?? loaded.index.definitions.get(picks[index]!.entryId)?.name ?? picks[index]!.entryId
+    return moved === undefined ? [] : [`Entry ${index + 1}, ${unitName}, cannot field ${moved} models; check_roster says why.`]
+  })
+  if (sizes.length) throw new CombatRefusal(sizes)
+  // Renumbered among the fielded units, each still attached to its own host.
+  const fielded = members.map((index) => {
+    const { attachedTo, embarkedIn: _embarkedIn, ...pick } = picks[index]!
+    const host = attachedTo === undefined ? -1 : members.indexOf(attachedTo)
+    return host < 0 ? pick : { ...pick, attachedTo: host }
+  })
+  refuseIllegalLoadouts(loaded, rules, catalogueId, detachmentIds, fielded)
 }
 
 /**
@@ -663,14 +697,14 @@ async function sideFielding(
     ? {
         ...base,
         picks: withoutEnhancements(base),
-        enhancements: new Map([
+        enhancements: new Map<number, WantedEnhancement>([
           ...[...base.enhancements].filter(([index]) => !base.members.includes(index)),
           ...(swap.member !== null && swap.enhancement ? [[swap.member, swap.enhancement] as const] : []),
         ]),
       }
     : base
   const { loaded, rules, catalogueId, detachmentIds, picks } = fielding
-  return {
+  const fought = {
     ...fielding,
     picks: withEnhancements(
       loaded,
@@ -681,6 +715,9 @@ async function sideFielding(
       picks.map((_, index) => fielding.enhancements.get(index)),
     ),
   }
+  // A named side's loadouts are checked as they are named; a saved one's as the list now reads it.
+  if (fought.roster) refuseSavedLoadouts(fought)
+  return fought
 }
 
 /** One side at the health named for it, with the rules it brings and the choices an agent can make about them. */
@@ -726,9 +763,6 @@ async function combatant(
   })
   const errors = [
     ...projection.attachmentErrors.map((error) => `${error.entryName}: ${error.message}.`),
-    ...(resolved.roster && projection.refusedModels !== undefined
-      ? [`Entry ${resolved.roster.entry} cannot field ${projection.refusedModels} models; check_roster says why.`]
-      : []),
     ...members.flatMap((member) => {
       const wanted = requested.get(member.pickIndex)?.models
       return wanted !== undefined && wanted !== member.models
@@ -760,7 +794,8 @@ async function combatant(
     const { models, startingModels, damage } = health[at]!
     const priced = pricedUnit(index)
     // A pick can hold its Enhancement in its own choices or VS Data selections rather than the side's `enhancement`.
-    const enhancement = resolved.enhancements.get(index) ?? priced?.enhancements[0]
+    const wanted = resolved.enhancements.get(index)
+    const enhancement = wanted ? enhancementName(wanted) : priced?.enhancements[0]
     return [
       {
         name: member.selected.name,
@@ -777,7 +812,8 @@ async function combatant(
   })
   const nearby = resolved.nearby.map((index, at) => {
     const sheet = resolved.sheets.get(index)
-    const enhancement = resolved.enhancements.get(index)
+    const wanted = resolved.enhancements.get(index)
+    const enhancement = wanted && enhancementName(wanted)
     return {
       name: sheet?.name ?? side.nearby![at]!.unit,
       ...(enhancement ? { enhancement } : {}),
@@ -876,7 +912,8 @@ async function sideRosters(
 ): Promise<{ rosters: SideRosters; error?: undefined } | { error: ReturnType<typeof toolError> }> {
   const sources = [input.attacker.roster, input.defender.roster]
   const named = sources.filter((source) => source !== undefined)
-  const reads = await rostersOfSources(named, reader)
+  // Held, so a pick saved before VS Data defined its unit fields the translation the builder prices and fields it by.
+  const reads = await rostersOfSources(named, reader, { held: true })
   const refusal = reads.find((read) => 'refusal' in read)
   if (refusal && 'refusal' in refusal)
     return {
@@ -1446,7 +1483,7 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
   const { rosters } = read
   const corpora = await sidesCorpora(rosters)
   if (!corpora) return refused([REFERENCE_UNAVAILABLE], 'unavailable')
-  let offered: { member: number; bearer: string; enhancement: string; points: number }[]
+  let offered: { member: number; option: Exclude<WantedEnhancement, string>; bearer: string; enhancement: string; points: number }[]
   let detachments: number
   try {
     const fielding = await sideFielding(corpora[0], input.attacker, serverCatalogues(), rosters[0], { member: null })
@@ -1457,9 +1494,15 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
       const unit = priced?.units.find((candidate) => candidate.key === member)
       return (unit?.choices ?? [])
         .filter((choice) => choice.kind === 'enhancement' || (picks[member]!.vs && choice.key === VS_ENHANCEMENT))
-        .flatMap((choice) => choice.options)
-        .filter((option) => input.points === undefined || option.points <= input.points)
-        .map((option) => ({ member, bearer: unit!.name, enhancement: option.name, points: option.points }))
+        .flatMap((choice) => choice.options.map((option) => ({ key: choice.key, option })))
+        .filter(({ option }) => input.points === undefined || option.points <= input.points)
+        .map(({ key, option }) => ({
+          member,
+          option: { key, id: option.id, name: option.name },
+          bearer: unit!.name,
+          enhancement: option.name,
+          points: option.points,
+        }))
     })
   } catch (error) {
     if (error instanceof CombatRefusal) return refused(error.reasons, error.type)
@@ -1490,8 +1533,8 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
   const without = await simulated({ member: null })
   if (without.error) return without.error
   const rows: EnhancementRow[] = []
-  for (const { member, ...option } of offered) {
-    const found = await simulated({ member, enhancement: option.enhancement })
+  for (const { member, option: enhancement, ...option } of offered) {
+    const found = await simulated({ member, enhancement })
     if (found.error) {
       rows.push({ ...option, refused: found.error.content.map((item) => item.text).join(' ') })
       continue
