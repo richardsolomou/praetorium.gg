@@ -4,6 +4,7 @@ import { idSchema, rosterPickSchema, vsPickSchema } from '../core/commands'
 import { ROSTER_PICKS_MAX } from '../core/roster'
 import { remember } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
+import { withHeldVs } from '../core/savedPicks'
 import { toolError } from './agentTools'
 import { app } from './app'
 import { configuredOrigin, loopback } from './origins'
@@ -147,8 +148,18 @@ async function savedRoster(id: string, reader: PrivateRosterReader) {
 
 type Read = { roster: Roster } | { refusal: ReturnType<typeof toolError> }
 
+/**
+ * How a saved roster is read. `held` reads each pick as the builder prices and fields it, the translation its reader
+ * served standing in for the `vs` it lacks (`withHeldVs`); otherwise a served translation is dropped, as a pasted one is.
+ */
+type ReadOptions = { held?: boolean }
+
 /** The roster a tool works on, the saved one read as if its JSON had been sent; or the refusal. */
-export async function rosterOfSource(source: string | Roster, reader: PrivateRosterReader): Promise<Read> {
+export async function rosterOfSource(
+  source: string | Roster,
+  reader: PrivateRosterReader,
+  { held = false }: ReadOptions = {},
+): Promise<Read> {
   if (typeof source !== 'string') return { roster: source }
   const id = rosterIdOf(source)
   if (id === null)
@@ -158,7 +169,7 @@ export async function rosterOfSource(source: string | Roster, reader: PrivateRos
   const saved = await savedRoster(id, reader)
   if (!saved) return { refusal: toolError('not_found', NOT_FOUND) }
   // Read as its JSON reads when pasted, so a roster grades the same whichever way it is passed.
-  const read = saveRosterSchema.safeParse(saved)
+  const read = saveRosterSchema.safeParse(held ? { ...saved, picks: saved.picks.map(withHeldVs) } : saved)
   if (!read.success)
     return { refusal: toolError('refused', 'This saved roster can no longer be read as a roster; open it on Praetorium to fix it.') }
   return { roster: read.data }
@@ -168,12 +179,17 @@ export async function rosterOfSource(source: string | Roster, reader: PrivateRos
  * Each source's roster, a saved roster named by more than one read once, however each names it, so a roster compared
  * with a patched copy of itself starts from one save on both sides.
  */
-export function rostersOfSources(sources: readonly (string | Roster)[], reader: PrivateRosterReader): Promise<Read[]> {
+export function rostersOfSources(
+  sources: readonly (string | Roster)[],
+  reader: PrivateRosterReader,
+  options: ReadOptions = {},
+): Promise<Read[]> {
   const reads = new Map<string, Promise<Read>>()
   return Promise.all(
     sources.map((source) => {
       const id = typeof source === 'string' ? rosterIdOf(source) : null
-      return id === null ? rosterOfSource(source, reader) : remember(reads, id, () => rosterOfSource(source, reader))
+      const read = () => rosterOfSource(source, reader, options)
+      return id === null ? read() : remember(reads, id, read)
     }),
   )
 }
