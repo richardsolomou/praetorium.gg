@@ -42,7 +42,7 @@ import {
 } from '../../../sides'
 import type { RosterAttachment, SendCommand } from '../useCommand'
 import { advanceOnboarding } from '../../onboarding/onboarding'
-import { Battlefield, ChosenBattlefield } from './Battlefield'
+import { Battlefield, ChosenBattlefield, useUpdatedBattlefield } from './Battlefield'
 import { ArmyChooser } from './ArmiesStep'
 import { FaceOff } from './FaceOff'
 import { FactionOnlyArmyChooser } from './FactionOnlyArmy'
@@ -128,6 +128,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const yours = table.find((side) => side.isViewer)
   const { data: references } = useQuery(gameReferencesQuery())
   const { data: groups } = useQuery(battleGroupsQuery(view.token))
+  const battlefieldUpdated = Boolean(useUpdatedBattlefield(view))
   const nameDisposition = useDispositionNames()
   const attacker = sideOf(table, view.attackerId)
   const defender = attacker ? table.find((side) => side.index !== attacker.index) : undefined
@@ -266,7 +267,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
       ? []
       : [
           ...(undecided.length ? ['Force Disposition'] : []),
-          ...(view.deploymentId || optional('battlefield') ? [] : ['Battlefield']),
+          ...((view.deploymentId && !battlefieldUpdated) || optional('battlefield') ? [] : ['Battlefield']),
           ...(view.attackerId || optional('defender') ? [] : ['Defender']),
           ...(ready
             ? [...new Set(missingCards.map((side) => (fixedHandShort(side) ? `${sideName(side)} secondaries` : 'Mission cards')))]
@@ -351,7 +352,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
     format: (view.settings.limit !== null || sizeFixed) && (manual || Boolean(chosenPack)),
     opponent: openCount === 0,
     mission: Boolean(mission) && !undecided.length && !sharedPrimaryOwed,
-    battlefield: Boolean(view.deploymentId),
+    battlefield: Boolean(view.deploymentId) && !battlefieldUpdated,
     defender: Boolean(view.attackerId),
     secondaries: ready && !missingCards.length,
     reserves: ready,
@@ -667,7 +668,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
               {...step('battlefield')}
               name="Battlefield"
               onboarding="battle-setup-battlefield"
-              needed={ready && !view.deploymentId && !optional('battlefield')}
+              needed={ready && (!view.deploymentId || battlefieldUpdated) && !optional('battlefield')}
               hint={
                 // Outside the Colosseum the layouts follow the missions, so Battlefield waits on the Force Dispositions.
                 !kotc && ready && undecided.length
