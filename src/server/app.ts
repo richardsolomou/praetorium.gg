@@ -71,6 +71,7 @@ import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
 import { vsShellDecisions } from '../shared/vsDataShell'
+import { planBattlefieldDigest } from './planBattlefields'
 
 export type App = {
   refreshCatalogue: () => void
@@ -596,6 +597,8 @@ export function app(): App {
         freezeFieldedRoster,
         freezeLater,
         withCurrentAlliedBooks,
+        // Plans are drawn from the base rules, as the planner's terrain and deployment references are.
+        async (layoutKey) => planBattlefieldDigest(await instance.rulesFor(), layoutKey),
       ),
       auth,
       email,

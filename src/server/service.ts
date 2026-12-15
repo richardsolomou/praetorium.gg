@@ -161,6 +161,8 @@ export class PraetoriumService {
     private readonly freezeLater: (battleId: string, rosterSeq?: number) => void = () => {},
     /** A sealed list with its units' books, where it was sealed before they were frozen (`withCurrentAlliedBooks`). */
     alliedBooks: (roster: Roster) => Promise<Roster> = async (roster) => roster,
+    /** The fingerprint of the battlefield a deployment plan's layout key serves now (`planBattlefieldDigest`). */
+    planBattlefield: (layoutKey: string) => Promise<string | null> = async () => null,
   ) {
     const standingsRefresh = new StandingsRefresh(repository, battleFactions)
     this.sealedEventService = new SealedEventService(
@@ -173,7 +175,7 @@ export class PraetoriumService {
       alliedBooks,
     )
     this.groupService = new GroupService(repository, clock, notifier)
-    this.rosterService = new RosterService(repository, clock, archived)
+    this.rosterService = new RosterService(repository, clock, archived, planBattlefield)
     this.socialService = new SocialService(repository, clock, notifier)
     this.battleFeedService = new BattleFeedService(repository, clock, standingsRefresh)
     this.sealedEventResultsService = new SealedEventResultsService(

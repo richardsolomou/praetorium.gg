@@ -78,6 +78,13 @@
       "when": 1797297223749,
       "tag": "0010_deployment_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797340744010,
+      "tag": "0011_deployment_plan_layout_fingerprint",
+      "breakpoints": true
     }
   ]
 }

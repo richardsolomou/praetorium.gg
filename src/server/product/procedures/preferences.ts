@@ -146,6 +146,9 @@ const unitsChangedOf = (roster: { picks: string } | null) => {
   return (plan: { rosterUnits: string }) => plan.rosterUnits !== units
 }
 
+/** A plan's battlefield fingerprint as stored; null for one saved before fingerprints were. */
+const layoutFingerprintOf = (plan: { layoutFingerprint?: string | null }) => plan.layoutFingerprint ?? null
+
 /** A player's plans for one roster on one layout, newest save first, without their placements. */
 export const deploymentPlansByRoster = readProcedure(
   { userId: t.string(), rosterId: t.string(), layoutId: t.string() },
@@ -157,7 +160,14 @@ export const deploymentPlansByRoster = readProcedure(
     const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId))
     return plans
       .toSorted((left, right) => Number(right.savedAt - left.savedAt) || left.id.localeCompare(right.id))
-      .map((plan) => ({ id: plan.id, name: plan.name, side: plan.side, savedAt: plan.savedAt, unitsChanged: unitsChanged(plan) }))
+      .map((plan) => ({
+        id: plan.id,
+        name: plan.name,
+        side: plan.side,
+        savedAt: plan.savedAt,
+        unitsChanged: unitsChanged(plan),
+        layoutFingerprint: layoutFingerprintOf(plan),
+      }))
   },
 )
 
@@ -186,7 +196,8 @@ export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string
   if (plan?.userId !== userId) return null
   const { rosterId, layoutId, name, side, savedAt, placements } = plan
   const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId))(plan)
-  return { id, rosterId, layoutId, name, side, savedAt, unitsChanged, placements: JSON.parse(placements) as unknown }
+  const layoutFingerprint = layoutFingerprintOf(plan)
+  return { id, rosterId, layoutId, layoutFingerprint, name, side, savedAt, unitsChanged, placements: JSON.parse(placements) as unknown }
 })
 
 // Unbounded: hidden plans don't count toward the limit, so a player can keep plans on more hidden rosters than it allows.
@@ -223,6 +234,8 @@ export const saveDeploymentPlan = procedure(
       rosterId: plan.rosterId,
       rosterUnits: units,
       layoutId: plan.layoutId,
+      // The service checked it against the battlefield served now; a release from before it leaves it out.
+      layoutFingerprint: plan.layoutFingerprint,
       side: plan.side,
       name: plan.name,
       placements: JSON.stringify(plan.placements),

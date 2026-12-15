@@ -49,18 +49,43 @@ export const deploymentPlanNameSchema = z.string().trim().pipe(text(DEPLOYMENT_P
 
 const key = text(128)
 
+/** A layout a roster was planned on, with the pairing it was chosen from. */
+export type PlannedLayout = { packId: string; you: string; opponent: string; layoutId: string }
+
+/**
+ * Where a roster's plans on a layout are saved: the pairing and the layout together, since one terrain layout serves
+ * several pairings and deployments. Each part is encoded so the key reads back into the same four.
+ */
+export const plannedLayoutKey = ({ packId, you, opponent, layoutId }: PlannedLayout) =>
+  [packId, you, opponent, layoutId].map(encodeURIComponent).join('/')
+
+export function plannedLayoutOf(layoutKey: string | null | undefined): PlannedLayout | null {
+  const parts = layoutKey?.split('/')
+  if (parts?.length !== 4 || parts.some((part) => !part)) return null
+  try {
+    const [packId, you, opponent, layoutId] = parts.map(decodeURIComponent) as [string, string, string, string]
+    return { packId, you, opponent, layoutId }
+  } catch {
+    return null
+  }
+}
+
 /**
  * A plan as the player saves it. `id` is made on the device, so a retried save writes the same plan. `rosterUnits` is
  * the fingerprint of the roster's units the planner read (`deploymentPlanUnits`) before placing them: a save whose
  * roster's units changed since is refused, since its picks may now name other units. The server stores the fingerprint
- * with the plan, so a plan reopened after a unit changes reads as stale. `side` is the deployment zone's player, which
- * lives only here.
+ * with the plan, so a plan reopened after a unit changes reads as stale. `layoutFingerprint` is the fingerprint of the
+ * battlefield the device drew and placed the models on (`battlefieldDigest`): a save whose board isn't the layout as the
+ * server serves it now is refused, and the plan reads as stale once the layout changes. Optional only so a tab from
+ * before it existed is told to reopen the planner rather than failing validation. `side` is the deployment zone's
+ * player, which lives only here.
  */
 export const deploymentPlanSaveSchema = z.object({
   id: z.uuid(),
   rosterId: key,
   rosterUnits: text(64),
   layoutId: key,
+  layoutFingerprint: text(64).optional(),
   side: text(32),
   name: deploymentPlanNameSchema,
   placements: deploymentPlacementsSchema,
@@ -71,7 +96,25 @@ export const deploymentPlansQuerySchema = z.object({ rosterId: key, layoutId: ke
 export const deploymentPlanIdSchema = z.object({ id: z.uuid() })
 export const deploymentPlanRosterSchema = z.object({ rosterId: key })
 
-/** A saved plan in a roster and layout's list, newest save first; `unitsChanged` once the roster's units differ. */
-export type DeploymentPlanSummary = { id: string; name: string; side: string; savedAt: number; unitsChanged: boolean }
-/** A saved plan opened to place its models again. */
-export type DeploymentPlan = DeploymentPlanSummary & { rosterId: string; layoutId: string; placements: DeploymentPlacements }
+/**
+ * A saved plan in a roster and layout's list, newest save first; `unitsChanged` once the roster's units differ, and
+ * `layoutChanged` once the battlefield it was placed on does, or null when that can't be told.
+ */
+export type DeploymentPlanSummary = {
+  id: string
+  name: string
+  side: string
+  savedAt: number
+  unitsChanged: boolean
+  layoutChanged: boolean | null
+}
+/**
+ * A saved plan opened to place its models again, with the fingerprint of the battlefield it was placed on, where known,
+ * so the device can tell the board it draws isn't that one.
+ */
+export type DeploymentPlan = DeploymentPlanSummary & {
+  rosterId: string
+  layoutId: string
+  layoutFingerprint: string | null
+  placements: DeploymentPlacements
+}

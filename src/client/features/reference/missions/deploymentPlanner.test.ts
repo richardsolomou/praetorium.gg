@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
-import { deploymentSight } from '../../../../core/deploymentSight'
+import { deploymentSight, type SightInput } from '../../../../core/deploymentSight'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
 import { autoPlace, baseOfKey, boardShift, clashes, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanner'
 import { pointInPolygon } from './terrainGeometry'
@@ -251,6 +251,16 @@ describe('sightAreas', () => {
     expect(sees(against, { x: 27.5, y: 15 })).toBe(true)
     expect(sees(against, { x: 35, y: 15 })).toBe(false)
     expect(sees(seen(geometry, { x: 25.0015, y: 9.34 }), { x: 22.5, y: 25 })).toBe(false)
+  })
+
+  it('lets a base that only overlaps a ruin’s edge, its centre outside, see through that ruin', () => {
+    const geometry: TerrainGeometry = { board: { width: 60, height: 44 }, areas: [footprint('ruin', null, [20, 10, 25, 20])] }
+    const through = (viewer: SightInput['viewer'], target: Point) =>
+      sees(deploymentSight({ board: geometry.board, areas: sightAreas(geometry)(viewer), viewer }), target)
+    expect(through({ centre: { x: 19.5, y: 15 }, radius: { x: 0.63, y: 0.63 } }, { x: 35, y: 15 })).toBe(true)
+    // An oval reaches the ruin along its depth only.
+    expect(through({ centre: { x: 22.5, y: 20.9 }, radius: { x: 0.3, y: 1 } }, { x: 22.5, y: 5 })).toBe(true)
+    expect(through({ centre: { x: 22.5, y: 21.1 }, radius: { x: 0.3, y: 1 } }, { x: 22.5, y: 5 })).toBe(false)
   })
 
   it('trims a densely traced footprint and still stops sight at its far side', () => {
