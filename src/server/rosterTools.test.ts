@@ -32,6 +32,13 @@ const saved = vi.hoisted(
 )
 for (const row of saved.values()) row.roster = roster()
 saved.get('public-pair')!.roster = { ...roster([{ entryId: 'gunner' }, { entryId: 'trooper' }]), updatedAt: 1000 }
+// A squad holding a model ID its unit doesn't have, as a pick saved before VS Data renamed it would.
+const strayPick = { entryId: intercessorSquad.entryId, vs: { models: { [`${intercessorSquad.unit}.x`]: 5 }, options: {} } }
+saved.set('public-stray', {
+  userId: 'player-2',
+  visibility: 'public',
+  roster: { ...roster([strayPick]), ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] },
+})
 
 vi.mock('./app', () => ({
   app: () => ({
@@ -192,5 +199,19 @@ it('names the Detachment and points snapshot records a roster summary reads', as
   expect((answer.structuredContent as { summary: { records?: unknown } }).summary.records).toEqual([
     { kind: 'detachment', id: gladiusTaskForce.id },
     { kind: 'points-snapshot', id: VS_ONLY_RULES_VERSION },
+  ])
+})
+
+// A saved pick whose choice the data dropped asks the player to reselect it; the same ID in a pick the caller adds was
+// never the unit's, so the answer names it and the IDs to use instead.
+it('names a stray VS Data ID only in a pick the caller adds', async () => {
+  const problems = async (patch?: object) => {
+    const answer = await tools().execute('check_roster', { roster: 'public-stray', ...(patch ? { patch } : {}) })
+    return (answer.structuredContent as { summary: { problems: string[] } }).summary.problems
+  }
+  const [stored, added] = await Promise.all([problems(), problems({ remove: [1], add: [strayPick] })])
+  expect(stored).toEqual(['Intercessor Squad: a saved choice is no longer available; reselect this unit’s options'])
+  expect(added).toEqual([
+    `Intercessor Squad: it has no model ${intercessorSquad.unit}.x under vs.models; it takes ${intercessorSquad.sergeant}, ${intercessorSquad.intercessor}`,
   ])
 })
