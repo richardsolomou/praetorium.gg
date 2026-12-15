@@ -146,8 +146,7 @@ const definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(
 const vsCapacityOf = (unit: string): number | undefined => definitions.get('transport-profile', unit)?.data.capacity?.loads[0]?.[0]?.limit
 /**
  * What VS Data says of a build's abilities in its own form, for the ruled classes (`classDelta`): the abilities its held
- * and offered records grant as written, those the wargear it offers brings where the build carries none of it, and the
- * army rules of the unit and its faction, each by name.
+ * and offered records grant as written, and those the wargear it offers brings where the build carries none of it, by name.
  */
 function vsAbilityForms(unit: VsRosterUnit) {
   const names = loaded.vsRoster?.abilities?.names ?? {}
@@ -156,17 +155,9 @@ function vsAbilityForms(unit: VsRosterUnit) {
   const granted = [...held, ...offered].flatMap((id) =>
     (vsRecordFactsOf(loaded, `ability:${id}`)?.abilityGrants?.grants ?? []).flatMap((grant) => ('written' in grant ? [grant.written] : [])),
   )
-  const data = definitions.get('unit', unit.unit)?.data
-  const rules = [...(data?.armyRules ?? [])]
-  const seen = new Set<string>()
-  for (let faction = data?.faction; faction && !seen.has(faction); faction = definitions.get('faction', faction)?.data.parent) {
-    seen.add(faction)
-    rules.push(...(definitions.get('faction', faction)?.data.armyRules ?? []))
-  }
   return {
     granted,
     offered: [...offered].flatMap((id) => (held.has(id) ? [] : [names[id] ?? id])),
-    armyRules: rules.map((id) => names[id] ?? id),
   }
 }
 function versionSnapshot() {
@@ -2328,11 +2319,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       const forms = builds.map(vsAbilityForms)
       const formNames = (pick: (form: (typeof forms)[number]) => readonly string[]) =>
         new Set(forms.flatMap((form) => pick(form).map(abilityBase)))
-      const [armyRuleNames, grantedNames, offeredNames] = [
-        formNames((form) => form.armyRules),
-        formNames((form) => form.granted),
-        formNames((form) => form.offered),
-      ]
+      const [grantedNames, offeredNames] = [formNames((form) => form.granted), formNames((form) => form.offered)]
       const supports = vsNames.has('support')
       const settledAbility = new Map(
         catalogueSheets.flatMap((sheet) =>
@@ -2340,7 +2327,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
             const record = recordOf(ability)
             const key = record ? `ability:${record}` : `named:${same(ability.name)}`
             const base = abilityBase(ability.name)
-            if (ability.kind === 'faction' || armyRuleNames.has(base)) return [[key, 'army rule']]
+            if (ability.kind === 'faction') return [[key, 'army rule']]
             if (grantedNames.has(base)) return [[key, 'granted']]
             if (offeredNames.has(base)) return [[key, 'option wargear']]
             if (supports && base === 'leader') return [[key, 'support']]
