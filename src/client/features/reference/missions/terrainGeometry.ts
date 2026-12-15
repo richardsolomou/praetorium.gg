@@ -58,6 +58,41 @@ export function terrainAreaJoins(geometry: TerrainGeometry) {
   return [...joins.values()]
 }
 
+/**
+ * The runs of a footprint's outline that are the outline of its terrain area: every edge but those along another
+ * footprint of the area, `SHARED_EDGE` apart or overlapping it. A footprint that meets none is one closed run.
+ */
+export function areaOutlineRuns(footprint: Point[], others: Point[][]): Point[][] {
+  const near = others.map((other) => ({ other, box: boundingBox(other) }))
+  const seam = ([start, end]: readonly [Point, Point]) => {
+    const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
+    return near.some(
+      ({ other, box }) =>
+        middle.x >= box.min.x - SHARED_EDGE &&
+        middle.x <= box.max.x + SHARED_EDGE &&
+        middle.y >= box.min.y - SHARED_EDGE &&
+        middle.y <= box.max.y + SHARED_EDGE &&
+        (pointInPolygon(middle, other) ||
+          polygonEdges(other).some(([from, to]) => pointToSegmentDistance(middle, from, to) <= SHARED_EDGE)),
+    )
+  }
+  const edges = polygonEdges(footprint)
+  const first = edges.findIndex(seam)
+  if (first === -1) return [[...footprint, footprint[0]!]]
+  // Start just after a seam, so no run wraps round the end of the outline.
+  const runs: Point[][] = []
+  let run: Point[] = []
+  for (const edge of [...edges.slice(first), ...edges.slice(0, first)]) {
+    if (seam(edge)) {
+      if (run.length) runs.push(run)
+      run = []
+    } else if (run.length) run.push(edge[1])
+    else run = [edge[0], edge[1]]
+  }
+  if (run.length) runs.push(run)
+  return runs
+}
+
 /** The point nearest the middle of the longest edge two polygons share that clears every objective marker, or null when they share no edge. */
 function sharedEdgeJoin(one: Point[], two: Point[], objectives: Point[]): Point | null {
   let best: { length: number; start: Point; direction: Point; from: number; to: number } | null = null

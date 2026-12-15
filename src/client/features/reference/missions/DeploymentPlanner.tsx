@@ -201,10 +201,21 @@ export function DeploymentPlanner({
     selectedAt && selectedBase
       ? { centre: { x: selectedAt.x, y: selectedAt.y }, radius: { x: selectedBase.width / 2, y: selectedBase.depth / 2 } }
       : null
-  const selection = selected ? `${selected.pick}:${selected.model}` : null
-  // The shade follows the selected model while it is dragged. Picking a model up selects it, so a drag that picks up
-  // another unit moves the shade to the model under the pointer: the shade always shows the model being placed.
-  const sightOf = shade && geometry ? viewer : null
+  // While dragging moves the whole unit, the shade is what no model of the unit sees; while it moves one model, what
+  // that model sees.
+  const viewers: SightInput['viewer'][] | null =
+    viewer && dragOne
+      ? [viewer]
+      : selectedUnit?.bases && selectedModels
+        ? selectedModels.map((model, index) => ({
+            centre: { x: model.x, y: model.y },
+            radius: { x: selectedUnit.bases![index]!.width / 2, y: selectedUnit.bases![index]!.depth / 2 },
+          }))
+        : null
+  const selection = selected ? (dragOne ? `${selected.pick}:${selected.model}` : `${selected.pick}`) : null
+  // The shade follows the selection while it is dragged. Picking a model up selects it, so a drag that picks up another
+  // unit moves the shade to the unit or model under the pointer: the shade always shows what is being placed.
+  const sightOf = shade && geometry && viewer ? viewers : null
   const sightSwitch =
     geometry && viewer ? (
       <div className="flex items-center gap-2 text-sm text-bone">
@@ -220,16 +231,20 @@ export function DeploymentPlanner({
             setShade(on)
           }}
         />
-        <span aria-hidden>Shade what it can’t see</span>
+        <span aria-hidden className="whitespace-nowrap">
+          Shade what it can’t see
+        </span>
       </div>
     ) : null
   // Shown while the shade is on, not only once it is worked out: a note that went while another model's shade is worked
   // out would shorten the board's column and scroll a player at its foot up the dialog.
   const sightNote = sightOf ? (
     <p className="text-xs text-dim">
-      Shaded ground is out of sight of every part of the selected model’s base. This is a planning aid, not a ruling: terrain footprints
-      block sight, which enters a footprint but not through it unless the base stands on it, dense walls block it from any side, and
-      heights, windows and the models’ own size are not drawn.
+      {dragOne
+        ? 'Shaded ground is out of sight of every part of the selected model’s base.'
+        : 'Shaded ground is out of sight of every model in the selected unit.'}{' '}
+      This is a planning aid, not a ruling: terrain footprints block sight, which enters a footprint but not through it unless the base
+      stands on it, dense walls block it from any side, and heights, windows and the models’ own size are not drawn.
     </p>
   ) : null
   const dragToggle = (
@@ -240,20 +255,32 @@ export function DeploymentPlanner({
       size="sm"
       aria-label="Dragging moves"
     >
+      {/* A phone's row has room for the short words only; the group's label says what they choose. */}
       <ToggleGroupItem value="unit" className={pressed}>
-        Whole unit
+        <span className="sm:hidden">Unit</span>
+        <span className="hidden sm:inline">Whole unit</span>
       </ToggleGroupItem>
       <ToggleGroupItem value="model" className={pressed}>
-        One model
+        <span className="sm:hidden">Model</span>
+        <span className="hidden sm:inline">One model</span>
       </ToggleGroupItem>
     </ToggleGroup>
   )
   const showing = Boolean(selected && selectedUnit?.bases && selectedModels)
+  // Pinned at the top of the board's scroll, so a player can flip them while the board is scrolled to where the unit stands.
+  const toolbar = showing ? (
+    <div className="sticky top-2 z-10 flex min-w-0 items-center justify-between gap-3 rounded-lg border border-edge bg-panel/95 py-1 pr-1 pl-3 shadow-md backdrop-blur">
+      {sightSwitch}
+      {dragToggle}
+    </div>
+  ) : null
 
   const layer = (
     <>
       {/* Mounted only while the shade is on, so turning it off forgets the shade and turning it on never shows an old one. */}
-      {sightOf && geometry && selection ? <LiveSight geometry={geometry} board={boardSize} selection={selection} viewer={sightOf} /> : null}
+      {sightOf && geometry && selection ? (
+        <LiveSight geometry={geometry} board={boardSize} selection={selection} viewers={sightOf} />
+      ) : null}
       <PlannerLayer
         placed={placed}
         clashing={clashing}
@@ -367,6 +394,7 @@ export function DeploymentPlanner({
         <DialogBody>
           <div className="grid min-w-0 gap-4">
             {measureRow}
+            {toolbar}
             <BoardZoom>{board(layer)}</BoardZoom>
             {legend}
             {sightNote}
@@ -388,8 +416,6 @@ export function DeploymentPlanner({
                   <p className="text-xs text-dim">{modelText(selectedUnit, selected.model)}</p>
                   {outsideNote}
                 </div>
-                {sightSwitch}
-                {dragToggle}
               </>
             ) : (
               <p className="text-sm text-dim">Place a unit, then tap one of its models to move it.</p>
@@ -411,6 +437,7 @@ export function DeploymentPlanner({
             <div className="min-w-0 flex-1">{sideSelect}</div>
           </div>
         ) : null}
+        {toolbar}
         <BoardZoom>{board(layer)}</BoardZoom>
         {showing && selectedUnit && selected ? (
           // A grid item sizes to its content by default, and the card's one-line name would widen the whole column.
@@ -420,13 +447,11 @@ export function DeploymentPlanner({
                 <span className="font-semibold text-bone">{selectedUnit.name}</span>{' '}
                 <span className="text-xs text-dim">· {baseText(selectedUnit.bases![selected.model]?.key ?? 'stand-in')}</span>
               </p>
-              {dragToggle}
               <Button variant="ghost" size="icon-sm" aria-label="Deselect" onClick={() => setSelected(null)}>
                 <X />
               </Button>
             </div>
             {outsideNote}
-            {sightSwitch}
             {sightNote}
           </div>
         ) : null}
@@ -646,7 +671,7 @@ function PlannerLayer({
   )
 }
 
-type SightAsk = { selection: string; board: SightInput['board']; viewer: SightInput['viewer'] }
+type SightAsk = { selection: string; board: SightInput['board']; viewers: SightInput['viewer'][] }
 /** A sight worker for one layout: the viewer it is working sight out for, and the latest one to ask about next. */
 type SightChannel = { worker: Worker; geometry: TerrainGeometry; out: SightAsk | null; next: SightAsk | null }
 
@@ -654,31 +679,30 @@ function askNext(channel: SightChannel) {
   if (channel.out || !channel.next) return
   channel.out = channel.next
   channel.next = null
-  channel.worker.postMessage({ viewer: channel.out.viewer, board: channel.out.board } satisfies SightRequest)
+  channel.worker.postMessage({ viewers: channel.out.viewers, board: channel.out.board } satisfies SightRequest)
 }
 
 /**
- * The shade of what `viewer`, the model `selection` names, can't see. One sight run takes far longer than a frame on a
- * phone, so it runs in a worker, and a dragged model moves with the pointer while it does. One run is out at a time:
- * the viewer's moves meanwhile leave only the latest to run next, and the positions it passed in between are never
- * worked out. The model's last shade stays up until the next one is in.
+ * The shade of what none of `viewers`, the models `selection` names, can see. One sight run takes far longer than a
+ * frame on a phone, so it runs in a worker, and a dragged model moves with the pointer while it does. One run is out at
+ * a time: the viewers' moves meanwhile leave only the latest to run next, and the positions they passed in between are
+ * never worked out. The last shade stays up until the next one is in.
  */
 function LiveSight({
   geometry,
   board,
   selection,
-  viewer,
+  viewers,
 }: {
   geometry: TerrainGeometry
   board: SightInput['board']
   selection: string
-  viewer: SightInput['viewer']
+  viewers: SightInput['viewer'][]
 }) {
   const [sight, setSight] = useState<{ selection: string; polygons: Point[][] } | null>(null)
   const channel = useRef<SightChannel | null>(null)
-  // The effect keys on the numbers, not the viewer, which is a new object on every render.
-  const { x, y } = viewer.centre
-  const { x: radiusX, y: radiusY } = viewer.radius
+  // The effect keys on the numbers, not the viewers, which are new objects on every render.
+  const placement = JSON.stringify(viewers)
   useEffect(() => {
     if (channel.current?.geometry !== geometry) {
       channel.current?.worker.terminate()
@@ -698,9 +722,9 @@ function LiveSight({
       current.worker.postMessage({ geometry } satisfies SightRequest)
       channel.current = current
     }
-    channel.current.next = { selection, board, viewer: { centre: { x, y }, radius: { x: radiusX, y: radiusY } } }
+    channel.current.next = { selection, board, viewers: JSON.parse(placement) as SightInput['viewer'][] }
     askNext(channel.current)
-  }, [geometry, board, selection, x, y, radiusX, radiusY])
+  }, [geometry, board, selection, placement])
   useEffect(
     () => () => {
       channel.current?.worker.terminate()
@@ -711,7 +735,7 @@ function LiveSight({
   return sight?.selection === selection ? <SightShade sight={sight.polygons} board={board} /> : null
 }
 
-/** Darkens the board but for the ground the selected model sees: one polygon per point of its base that sight starts from. */
+/** Darkens the board but for the ground the selection sees: one polygon per point of each base that sight starts from. */
 // Memoized: the board redraws on every pointer move of a drag, and the shade's hundreds of points only change when a
 // new sight comes in.
 const SightShade = memo(function SightShade({ sight, board }: { sight: Point[][]; board: { width: number; height: number } }) {
