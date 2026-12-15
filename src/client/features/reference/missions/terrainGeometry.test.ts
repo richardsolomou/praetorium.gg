@@ -55,6 +55,18 @@ describe('outlining a terrain area', () => {
       ],
     ])
   })
+
+  it('leaves out only the stretch of an edge another footprint runs along', () => {
+    expect(areaOutlineRuns(square(10, 10, 4), [square(14, 12, 4)])).toEqual([
+      [
+        { x: 14, y: 14 },
+        { x: 10, y: 14 },
+        { x: 10, y: 10 },
+        { x: 14, y: 10 },
+        { x: 14, y: 12 },
+      ],
+    ])
+  })
 })
 
 describe('reading a polygon', () => {
