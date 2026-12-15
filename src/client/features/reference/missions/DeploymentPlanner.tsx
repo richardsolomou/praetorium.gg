@@ -91,14 +91,17 @@ export function DeploymentPlanner({
     const bases = unitOf(unit.pick)?.bases
     return bases?.length === unit.models.length && unit.models.every((model, index) => model.base === bases[index]!.key)
   }
-  // A unit whose bases are only reloading, or whose read failed, keeps its spot unseen until they're in.
-  const pending = (unit: Placed) => {
-    const found = roster ? unitOf(unit.pick) : undefined
-    return !roster || (found !== undefined && (found.bases === undefined || Boolean(found.failed)))
+  // A unit whose bases are only reloading keeps its spot unseen until they're in, and still takes its room.
+  const reloading = (unit: Placed) => {
+    const found = unitOf(unit.pick)
+    return !roster || (found !== undefined && found.bases === undefined)
   }
+  // One whose read failed keeps its spot for when a read answers, but takes no room: nothing says it still fits there.
+  const pending = (unit: Placed) => reloading(unit) || Boolean(unitOf(unit.pick)?.failed)
   const placed = stored.filter(fits)
   // An edit to the roster reprices it with other bases. A unit whose models no longer match, or that left the roster,
-  // leaves the plan, so a placement no one can see never takes room from auto-placement or keeps Clear off.
+  // leaves the plan, so a placement no one will see again never takes room from auto-placement. Clear clears what's
+  // kept unseen too.
   const unseen = stored.some((unit) => !fits(unit) && !pending(unit))
   useEffect(() => {
     if (unseen) setPlaced((current) => current.filter((unit) => fits(unit) || pending(unit)))
@@ -112,7 +115,9 @@ export function DeploymentPlanner({
   const placing = (unit: PlannerUnit, current: Placed[]): Placed[] => {
     if (!unit.bases?.length) return current
     // Each model keeps clear of the base its stored key names, also while its unit's bases reload.
-    const down = current.flatMap((other) => other.models.map((model) => ({ at: model, base: baseOfKey(model.base) })))
+    const down = current
+      .filter((other) => fits(other) || reloading(other))
+      .flatMap((other) => other.models.map((model) => ({ at: model, base: baseOfKey(model.base) })))
     const spots = autoPlace(unit.bases, zone.points, down, footprints)
     return [...current, { pick: unit.pick, models: spots.map((at, index) => ({ ...at, base: unit.bases![index]!.key })) }]
   }
@@ -292,7 +297,7 @@ export function DeploymentPlanner({
     </Button>
   )
   const clearButton = (
-    <Button variant="ghost" size="sm" onClick={clear} disabled={!placed.length}>
+    <Button variant="ghost" size="sm" onClick={clear} disabled={!stored.length}>
       Clear
     </Button>
   )
