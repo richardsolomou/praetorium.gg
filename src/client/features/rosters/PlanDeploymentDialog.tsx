@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, MapPinned } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
@@ -8,15 +8,25 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { PageState } from '../../components/PageState'
 import { dispositionTag } from '../../components/rosterSetup'
 import { gameReferencesQuery, terrainMatchupIds, terrainReferencesQuery } from '../../queries'
-import { DeploymentPlanner } from '../reference/missions/DeploymentPlanner'
+import { type DeploymentPlan, DeploymentPlanner } from '../reference/missions/DeploymentPlanner'
 import { TERRAIN_LAYOUT_TILE, TerrainLayoutFace } from '../reference/missions/MissionMatchupPage'
 import { TerrainBoard } from '../reference/missions/TerrainBoard'
 import { MeasureMenu, MeasureToggles, TerrainKey, useMeasurements } from '../reference/missions/TerrainLayoutDialogContent'
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
-import { type DeploymentPlans, type PlannedLayout, useBoardPlan } from './useDeploymentPlans'
+import { SavedPlans } from './SavedPlans'
+import {
+  type DeploymentPlans,
+  type PlanIdentity,
+  type PlannedLayout,
+  plannedLayoutKey,
+  useBoardPlan,
+  useNewestPlan,
+  usePlannedUnits,
+} from './useDeploymentPlans'
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
+type PlannedUnits = ReturnType<typeof usePlannedUnits>
 
 /** The matchup rows of the force disposition reference, as buttons. */
 const MATCHUP_ROW =
@@ -24,7 +34,8 @@ const MATCHUP_ROW =
 
 /**
  * The roster editor's deployment planner: the player picks the pairing they play, then one of its terrain layouts, and
- * places the roster on it. It reopens on the layout the roster was last planned on, with that plan.
+ * places the roster on it. It reopens on the layout the roster was last planned on, with that plan; a saved roster
+ * reopens on the layout it was last saved on, with its newest plan there.
  */
 export function PlanDeploymentDialog({
   roster,
@@ -32,6 +43,7 @@ export function PlanDeploymentDialog({
   disposition,
   dispositions,
   plans,
+  synced,
   onClose,
 }: {
   roster: PlannedRoster
@@ -41,15 +53,28 @@ export function PlanDeploymentDialog({
   /** The dispositions its detachments allow, where they leave a choice. */
   dispositions: readonly string[] | undefined
   plans: DeploymentPlans
+  /** Whether the editor's roster is saved as it shows it, so its stored units are the ones placed. */
+  synced: boolean
   onClose: () => void
 }) {
   const settled = disposition ?? (dispositions?.length === 1 ? dispositions[0] : undefined)
-  const [step, setStep] = useState<Step>(() => {
-    const last = plans.last()
-    // The last layout was planned as a disposition; once the roster settles on another, the pairings start from that.
-    return last && (!settled || last.you === settled) ? last : { you: settled }
-  })
+  const [chosen, setStep] = useState<Step | null>(null)
   const { data } = useQuery(gameReferencesQuery())
+  const rosterUnits = usePlannedUnits(plans.rosterId, synced)
+  // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
+  const last = plans.ready && data ? plans.last() : null
+  const lastPack = last && data ? data.packs.find((each) => each.id === last.packId) : undefined
+  const reopens =
+    last &&
+    data &&
+    lastPack &&
+    // A reference update can drop the pairing from its pack while both dispositions stay.
+    matchupMission(lastPack, last.you, last.opponent) &&
+    [last.you, last.opponent].every((id) => data.dispositions.some((each) => each.id === id)) &&
+    (!dispositions?.length || dispositions.includes(last.you)) &&
+    // The last layout was planned as a disposition; once the roster settles on another, the pairings start from that.
+    (!settled || last.you === settled)
+  const step: Step = chosen ?? (reopens ? last : { you: settled })
   const terrain = useQuery({
     ...terrainReferencesQuery(terrainMatchupIds(step.you && step.opponent ? [step.you, step.opponent] : [])),
     enabled: Boolean(step.you && step.opponent),
@@ -73,7 +98,7 @@ export function PlanDeploymentDialog({
   let description = 'Choose the force disposition this roster plays as.'
   let body: ReactNode = null
   let fill = false
-  if (!data)
+  if (!data || !plans.ready)
     body = (
       <PageState
         className="min-h-64"
@@ -182,6 +207,7 @@ export function PlanDeploymentDialog({
         roster={roster}
         priceFailed={priceFailed}
         plans={plans}
+        rosterUnits={rosterUnits}
       />
     )
   }
@@ -211,16 +237,33 @@ export function PlanDeploymentDialog({
   )
 }
 
-/** One layout's board with the roster's units to place, its plan kept as the player changes it. */
-function PlanBoard({
-  planned,
-  layout,
-  deployment,
-  templates,
-  roster,
-  priceFailed,
-  plans,
-}: {
+/**
+ * One layout's board with the roster's units to place, kept with the saved plan it saves as once the player works on
+ * it. A board the player hasn't worked on this session opens with the roster's newest saved plan there.
+ */
+function PlanBoard(props: PlanBoardProps) {
+  const { planned, plans } = props
+  const kept = plans.plan(planned)
+  const newest = useNewestPlan(plans.rosterId, plannedLayoutKey(planned), !kept)
+  if (!newest.ready)
+    return (
+      <PageState
+        className="min-h-64"
+        headingLevel={2}
+        loading
+        title="Opening your plan"
+        explanation="Your newest plan for this layout will be on the board shortly."
+        icon={MapPinned}
+      />
+    )
+  const initial = kept ?? {
+    plan: newest.plan ? { side: newest.plan.side, units: newest.plan.placements.units } : undefined,
+    identity: { planId: newest.plan?.id ?? crypto.randomUUID(), name: newest.plan?.name ?? '', opened: newest.plan },
+  }
+  return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} />
+}
+
+type PlanBoardProps = {
   planned: PlannedLayout
   layout: TerrainLayout
   deployment: Deployment | undefined
@@ -228,12 +271,36 @@ function PlanBoard({
   roster: PlannedRoster
   priceFailed: boolean
   plans: DeploymentPlans
-}) {
+  rosterUnits: PlannedUnits
+}
+
+function PlannedBoard({
+  planned,
+  layout,
+  deployment,
+  templates,
+  roster,
+  priceFailed,
+  plans,
+  rosterUnits,
+  initial,
+  worked,
+}: PlanBoardProps & { initial: { plan: DeploymentPlan | undefined; identity: PlanIdentity }; worked: boolean }) {
   // The bases fill the board, so measurements start off.
   const measures = useMeasurements([])
   const units = useRosterBases(roster)
   const zones = deployment?.zones ?? []
-  const [plan, setPlan] = useBoardPlan(plans, planned, zones[0]?.player ?? '')
+  const {
+    board: { plan, identity },
+    setPlan,
+    setIdentity,
+  } = useBoardPlan(
+    plans,
+    planned,
+    () => ({ plan: initial.plan ?? { side: zones[0]?.player ?? '', units: [] }, identity: initial.identity }),
+    worked,
+  )
+  const turnRef = useRef(0)
   const board = (overlay?: ReactNode) => (
     <TerrainBoard
       layout={layout}
@@ -267,6 +334,33 @@ function PlanBoard({
       failed={priceFailed}
       plan={plan}
       onPlan={setPlan}
+      renderSavedPlans={
+        plans.rosterId
+          ? (placed) => (
+              <SavedPlans
+                rosterId={plans.rosterId!}
+                layoutId={plannedLayoutKey(planned)}
+                side={plan.side}
+                sideName={(player) => zones.find((each) => each.player === player)?.name ?? player}
+                placed={placed}
+                unresolved={
+                  !units ||
+                  plan.units.some((stored) => {
+                    const unit = units.find((each) => each.pick === stored.pick)
+                    return unit !== undefined && (unit.bases === undefined || Boolean(unit.failed))
+                  })
+                }
+                units={units}
+                rosterUnits={rosterUnits}
+                turnRef={turnRef}
+                identity={identity}
+                onIdentity={setIdentity}
+                onOpen={(opened) => setPlan({ side: opened.side, units: opened.placements.units })}
+                onNew={() => setPlan((current) => ({ side: current.side, units: [] }))}
+              />
+            )
+          : undefined
+      }
     />
   )
 }

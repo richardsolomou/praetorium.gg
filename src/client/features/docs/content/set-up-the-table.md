@@ -68,3 +68,9 @@ On a phone, the side sits above the board. Under the board, swipe the strip of u
 To see what a model can see, select it and turn on **Shade what it can't see**. The ground no part of its base can see is shaded. Sight enters a terrain footprint but not through it, and a model standing in a footprint sees out of it. Heights, windows and the models' own size aren't drawn, so treat the shade as a planning aid, not a ruling. Drag the model and the shade follows when you let go.
 
 Each model stands on the base its loadout needs. A base whose size isn't known, such as a vehicle's hull, is drawn as a 32mm stand-in with an amber dot, and its unit says so. A unit whose model count isn't known can't be placed.
+
+### Saved plans
+
+Signed in, a saved roster's plans can be kept. **Save** under **Saved plans** keeps the board under the name you give it, for that roster on that pairing and layout. Press a saved plan to put every model back where it stood, then **Save** again to update it. **New** clears the board for another plan, and the bin beside a plan deletes it. Saving needs a connection.
+
+Next time you open the planner, it starts on the layout you last saved a plan on, with your newest plan there. A plan whose roster has gained, lost, reordered or re-equipped a unit since says so when you open it, and can't be saved over. Start a new plan to place the roster as it is now. Locking, sharing, renaming or adding notes to the roster keeps its plans. If the roster changes somewhere else while the planner is open, such as on another device, a save asks you to reload the roster first.

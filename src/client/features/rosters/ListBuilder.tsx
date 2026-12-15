@@ -223,7 +223,6 @@ export function ListBuilder({
   const [lending, setLending] = useState(false)
   const [grading, setGrading] = useState(false)
   const [planning, setPlanning] = useState(false)
-  const { plans: deploymentPlans, ownSave: keepPlansThroughSave } = useDeploymentPlans(picks, takenIn)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
   const automaticPrint = useRef(false)
@@ -273,6 +272,13 @@ export function ListBuilder({
   const pickerEnabled = workspaceMeasured && pickerOpen
 
   const savedId = initial.id
+  // Plans are saved to the signed-in player's account against a saved roster; a draft or a guest plans in memory only.
+  const { plans: deploymentPlans, ownSave: keepPlansThroughSave } = useDeploymentPlans(
+    savedId && me && !guest ? savedId : undefined,
+    planning,
+    picks,
+    takenIn,
+  )
   // An unsaved list has no id, so its in-battle picks belong to this open builder alone.
   const draftId = useId()
 
@@ -1207,6 +1213,7 @@ export function ListBuilder({
             disposition={priced?.disposition ?? disposition}
             dispositions={priced?.dispositions}
             plans={deploymentPlans}
+            synced={!save.isPending && applied()}
             onClose={() => setPlanning(false)}
           />
         ) : null}

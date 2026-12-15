@@ -101,6 +101,11 @@ export function withPreferences<B extends ProductBase>(Base: B) {
       return this.read('deployment_plans_by_roster', [userId, rosterId, layoutId], z.array(deploymentPlanSummaryRow))
     }
 
+    /** The layout of the player's newest plan for a roster; null before their first. */
+    async lastDeploymentPlanLayout(userId: string, rosterId: string) {
+      return this.read('last_deployment_plan_layout', [userId, rosterId], z.string().nullable())
+    }
+
     /** One of the player's plans; null for one that isn't theirs. */
     async deploymentPlan(id: string, userId: string) {
       return this.read('deployment_plan_of', [id, userId], deploymentPlanRow.nullable())

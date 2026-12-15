@@ -399,6 +399,7 @@ describe('deployment plans', () => {
       usableRoster: vi.fn().mockResolvedValue(null),
       saveDeploymentPlan,
       deploymentPlan,
+      lastDeploymentPlanLayout: vi.fn().mockResolvedValue('layout-1'),
       deploymentPlanUnits: vi.fn().mockResolvedValue('units-1'),
       deploymentPlanRosterCounts: vi.fn().mockResolvedValue(counts),
     }
@@ -474,5 +475,10 @@ describe('deployment plans', () => {
   it('opens a plan only while its player can still open its roster', async () => {
     expect(await status(store('unlisted').service.deploymentPlan('user-2', plan.id))).toBeNull()
     expect(await status(store('private').service.deploymentPlan('user-2', plan.id))).toBe(404)
+  })
+
+  it('reopens on a roster’s last planned layout only while its player can still open the roster', async () => {
+    expect(await store('unlisted').service.lastPlannedLayout('user-2', 'roster-1')).toBe('layout-1')
+    expect(await store('private').service.lastPlannedLayout('user-2', 'roster-1')).toBeNull()
   })
 })

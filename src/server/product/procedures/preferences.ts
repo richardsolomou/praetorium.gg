@@ -161,6 +161,12 @@ export const deploymentPlansByRoster = readProcedure(
   },
 )
 
+/** The layout of the player's newest plan for a roster, which the planner reopens on; null before their first. */
+export const lastDeploymentPlanLayout = readProcedure({ userId: t.string(), rosterId: t.string() }, async (tx, { userId, rosterId }) => {
+  const plans = (await tx.db.deploymentPlans.userId.filter(userId)).filter((plan) => plan.rosterId === rosterId)
+  return plans.toSorted((left, right) => Number(right.savedAt - left.savedAt) || left.id.localeCompare(right.id))[0]?.layoutId ?? null
+})
+
 /** The fingerprint of a roster's units as stored now, which a plan's save is checked against; null once it's gone. */
 export const deploymentPlanUnits = readProcedure({ rosterId: t.string() }, async (tx, { rosterId }) => {
   const roster = await tx.db.rosters.id.find(rosterId)
