@@ -152,13 +152,19 @@ async function savedRoster(id: string, reader: PrivateRosterReader) {
  * the entries the patch changed, as they were before it.
  */
 type Read =
-  | { roster: Roster; updatedAt?: number; changed?: { removed: ChangedEntry[]; replaced: ChangedEntry[] } }
+  | {
+      roster: Roster
+      updatedAt?: number
+      changed?: { removed: ChangedEntry[]; replaced: ChangedEntry[] }
+      /** The positions of the picks the caller wrote: every one of a roster passed whole, else those a patch added or replaced. */
+      written: readonly number[]
+    }
   | { refusal: ReturnType<typeof toolError> }
 type ChangedEntry = { entry: number; pick: Roster['picks'][number] }
 
 /** The roster a tool works on, the saved one read as if its JSON had been sent; or the refusal. */
 export async function rosterOfSource(source: string | Roster, reader: PrivateRosterReader): Promise<Read> {
-  if (typeof source !== 'string') return { roster: source }
+  if (typeof source !== 'string') return { roster: source, written: source.picks.map((_, at) => at) }
   const id = rosterIdOf(source)
   if (id === null)
     return {
@@ -170,7 +176,7 @@ export async function rosterOfSource(source: string | Roster, reader: PrivateRos
   const read = saveRosterSchema.safeParse(saved)
   if (!read.success)
     return { refusal: toolError('refused', 'This saved roster can no longer be read as a roster; open it on Praetorium to fix it.') }
-  return { roster: read.data, ...(typeof saved.updatedAt === 'number' ? { updatedAt: saved.updatedAt } : {}) }
+  return { roster: read.data, ...(typeof saved.updatedAt === 'number' ? { updatedAt: saved.updatedAt } : {}), written: [] }
 }
 
 /**
@@ -205,9 +211,15 @@ export function patchedRoster(read: Read, patch: Patch | undefined): Read {
     return { refusal: toolError('validation', 'The patched roster is not one save_roster takes, such as one with more than 100 picks.') }
   // patchedPicks refuses an entry past the roster's picks, so each names one of them.
   const changed = (entries: readonly number[]) => entries.map((entry) => ({ entry, pick: roster.picks[entry - 1]! }))
+  // Where each replaced and added pick lands once removed entries close up, as `patchedPicks` places them.
+  const removed = patch.remove ?? []
+  const landed = (at: number) => at - removed.filter((entry) => entry - 1 < at).length
+  const added = (patch.add ?? []).map((_, at) => roster.picks.length + at)
+  const written = new Set([...read.written, ...(patch.replace ?? []).map((swap) => swap.entry - 1), ...added])
   return {
     roster: parsed.data,
     ...(updatedAt === undefined ? {} : { updatedAt }),
+    written: [...written].filter((at) => !removed.includes(at + 1)).map(landed),
     changed: { removed: changed(patch.remove ?? []), replaced: changed((patch.replace ?? []).map((swap) => swap.entry)) },
   }
 }

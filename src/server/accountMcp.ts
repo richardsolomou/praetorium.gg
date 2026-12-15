@@ -292,7 +292,11 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
           )
         const unsaved = unsavedEntries(data, saved.picks)
         if (unsaved) throw new Response(unsaved, { status: 409 })
-        const summary = await rosterSummary(saved)
+        // Worded as check_roster words the roster it is sent, since the caller wrote every pick.
+        const summary = await rosterSummary(
+          saved,
+          data.picks.map((_, at) => at),
+        )
         return { id, created, updatedAt, url: `/rosters/${encodeURIComponent(id)}`, problems: summary ? summary.problems : null }
       }),
   )
