@@ -8,7 +8,7 @@ Use a weapon's switch under **Shooting** or **Melee** to leave it out of that ph
 
 ## Optimize
 
-The wand button next to the attacker's points (**Optimize**) searches the whole attached unit's legal wargear for the best chance to destroy the defender. Model counts stay fixed.
+The wand button next to the attacker's points (**Optimize**) searches the whole attached unit's legal wargear for the best chance to destroy the defender. Model counts stay fixed, and a weapon you switched off counts for nothing in the search and stays off in the loadout it picks.
 
 It ranks shooting followed by melee, counting a once-per-battle ability that lasts one phase only in the phase picked under **Rules & buffs**. The arrow beside it offers **Optimize for ranged** and **Optimize for melee**.
 
