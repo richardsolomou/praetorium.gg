@@ -1,6 +1,6 @@
 import { Plus, Trash2, X } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type Dispatch, memo, type ReactNode, type SetStateAction, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -9,22 +9,13 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import type { DeploymentPlacements } from '../../../../contracts/deploymentPlans'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
-import { deploymentSight, type SightInput } from '../../../../core/deploymentSight'
+import type { SightInput } from '../../../../core/deploymentSight'
 import { DialogBody } from '../../../components/Dialog'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { useMediaQuery } from '../../../useMediaQuery'
-import {
-  autoPlace,
-  baseOfKey,
-  boardShift,
-  clashes,
-  denseWalls,
-  layoutWalls,
-  type PlannedBase,
-  sightAreas,
-  type Wall,
-  whollyWithin,
-} from './deploymentPlanner'
+import { autoPlace, baseOfKey, boardShift, clashes, layoutWalls, type PlannedBase, type Wall, whollyWithin } from './deploymentPlanner'
+import type { SightAnswer, SightRequest } from './sight.worker'
+import SightWorker from './sightWorker'
 import { pointInPolygon, svgPoints } from './terrainGeometry'
 import type { PlannerUnit } from './useRosterBases'
 
@@ -40,7 +31,6 @@ const sideDot = (player: string) => (player === 'defender' ? 'bg-side-b' : 'bg-s
 /** The board a layout without its own size is drawn on, in inches. */
 const STRIKE_FORCE_BOARD = { width: 60, height: 44 }
 const NO_FOOTPRINTS: Point[][] = []
-const NO_LINES: Point[][] = []
 const NO_WALLS: Wall[] = []
 const NO_UNITS: readonly PlannerUnit[] = []
 /** Tailwind's `lg`, where the planner's controls move into a panel beside the board. */
@@ -95,8 +85,6 @@ export function DeploymentPlanner({
   const [selected, setSelected] = useState<Selection | null>(null)
   const [dragOne, setDragOne] = useState(false)
   const [shade, setShade] = useState(false)
-  const areasFor = useMemo(() => (geometry ? sightAreas(geometry) : null), [geometry])
-  const sightWalls = useMemo(() => (geometry ? denseWalls(geometry) : NO_LINES), [geometry])
   const walls = useMemo(() => (geometry ? layoutWalls(geometry) : NO_WALLS), [geometry])
   const side = zones.some((each) => each.player === plan.side) ? plan.side : zones[0]!.player
   const stored = plan.units
@@ -216,12 +204,9 @@ export function DeploymentPlanner({
   const selection = selected ? `${selected.pick}:${selected.model}` : null
   // The shade follows the selected model while it is dragged. Picking a model up selects it, so a drag that picks up
   // another unit moves the shade to the model under the pointer: the shade always shows the model being placed.
-  const sightOf = shade ? viewer : null
-  const [sight, forgetSight] = useSight(areasFor, sightWalls, boardSize, selection, sightOf)
-  // The selected model's last shade stays up while the next one is worked out.
-  const shown = sightOf && sight?.selection === selection ? sight.polygons : null
+  const sightOf = shade && geometry ? viewer : null
   const sightSwitch =
-    areasFor && viewer ? (
+    geometry && viewer ? (
       <div className="flex items-center gap-2 text-sm text-bone">
         <Switch
           aria-label="Shade what it can’t see"
@@ -230,10 +215,8 @@ export function DeploymentPlanner({
             if (on)
               posthog.capture('visibility_map_shown', {
                 units_placed: placed.length,
-                in_terrain: geometry!.areas.some((area) => pointInPolygon(viewer.centre, area.points)),
+                in_terrain: geometry.areas.some((area) => pointInPolygon(viewer.centre, area.points)),
               })
-            // Off forgets the shade, so turning it on after a move never shows the old one.
-            else forgetSight()
             setShade(on)
           }}
         />
@@ -269,7 +252,8 @@ export function DeploymentPlanner({
 
   const layer = (
     <>
-      {shown ? <SightShade sight={shown} board={boardSize} /> : null}
+      {/* Mounted only while the shade is on, so turning it off forgets the shade and turning it on never shows an old one. */}
+      {sightOf && geometry && selection ? <LiveSight geometry={geometry} board={boardSize} selection={selection} viewer={sightOf} /> : null}
       <PlannerLayer
         placed={placed}
         clashing={clashing}
@@ -662,61 +646,73 @@ function PlannerLayer({
   )
 }
 
-type Sight = { selection: string; polygons: Point[][] }
+type SightAsk = { selection: string; board: SightInput['board']; viewer: SightInput['viewer'] }
+/** A sight worker for one layout: the viewer it is working sight out for, and the latest one to ask about next. */
+type SightChannel = { worker: Worker; geometry: TerrainGeometry; out: SightAsk | null; next: SightAsk | null }
+
+function askNext(channel: SightChannel) {
+  if (channel.out || !channel.next) return
+  channel.out = channel.next
+  channel.next = null
+  channel.worker.postMessage({ viewer: channel.out.viewer, board: channel.out.board } satisfies SightRequest)
+}
 
 /**
- * The ground `viewer` sees, for the model `selection` names, and a way to forget it. A dragged model moves on every
- * pointer move, faster than a phone works out sight, so it is worked out at most once a frame, from wherever the viewer
- * stands by then: the positions it passed in between are never worked out. Each run waits for the frame's paint, so the
- * model is drawn where the pointer took it before sight holds the page up, and runs outside render, where a pointer
- * move that comes first would throw the half-worked sight away and start it again.
+ * The shade of what `viewer`, the model `selection` names, can't see. One sight run takes far longer than a frame on a
+ * phone, so it runs in a worker, and a dragged model moves with the pointer while it does. One run is out at a time:
+ * the viewer's moves meanwhile leave only the latest to run next, and the positions it passed in between are never
+ * worked out. The model's last shade stays up until the next one is in.
  */
-function useSight(
-  areasFor: ((viewer: SightInput['viewer']) => Point[][][]) | null,
-  walls: Point[][],
-  board: SightInput['board'],
-  selection: string | null,
-  viewer: SightInput['viewer'] | null,
-): [Sight | null, () => void] {
-  const [sight, setSight] = useState<Sight | null>(null)
-  const latest = useRef<(() => Sight) | null>(null)
-  const queued = useRef<{ frame?: number; timer?: ReturnType<typeof setTimeout> } | null>(null)
+function LiveSight({
+  geometry,
+  board,
+  selection,
+  viewer,
+}: {
+  geometry: TerrainGeometry
+  board: SightInput['board']
+  selection: string
+  viewer: SightInput['viewer']
+}) {
+  const [sight, setSight] = useState<{ selection: string; polygons: Point[][] } | null>(null)
+  const channel = useRef<SightChannel | null>(null)
   // The effect keys on the numbers, not the viewer, which is a new object on every render.
-  const [x, y] = [viewer?.centre.x, viewer?.centre.y]
-  const [radiusX, radiusY] = [viewer?.radius.x, viewer?.radius.y]
+  const { x, y } = viewer.centre
+  const { x: radiusX, y: radiusY } = viewer.radius
   useEffect(() => {
-    if (!areasFor || !selection || x === undefined || y === undefined || radiusX === undefined || radiusY === undefined) {
-      latest.current = null
-      return
+    if (channel.current?.geometry !== geometry) {
+      channel.current?.worker.terminate()
+      const current: SightChannel = { worker: new SightWorker(), geometry, out: null, next: null }
+      current.worker.onmessage = (event: MessageEvent<SightAnswer>) => {
+        const done = current.out!
+        setSight(event.data ? { selection: done.selection, polygons: event.data } : null)
+        current.out = null
+        askNext(current)
+      }
+      // A worker that can't start shows no shade; the next move asks again.
+      current.worker.onerror = () => {
+        current.out = null
+      }
+      current.worker.postMessage({ geometry } satisfies SightRequest)
+      channel.current = current
     }
-    const from = { centre: { x, y }, radius: { x: radiusX, y: radiusY } }
-    latest.current = () => ({ selection, polygons: deploymentSight({ board, areas: areasFor(from), walls, viewer: from }) })
-    if (queued.current) return
-    const run = () => {
-      queued.current = null
-      const work = latest.current
-      if (work) setSight(work())
-    }
-    // A frame's callbacks run before its paint; a timer set from one runs after it.
-    queued.current = {
-      frame: requestAnimationFrame(() => {
-        queued.current = { timer: setTimeout(run, 0) }
-      }),
-    }
-  }, [areasFor, walls, board, selection, x, y, radiusX, radiusY])
+    channel.current.next = { selection, board, viewer: { centre: { x, y }, radius: { x: radiusX, y: radiusY } } }
+    askNext(channel.current)
+  }, [geometry, board, selection, x, y, radiusX, radiusY])
   useEffect(
     () => () => {
-      if (queued.current?.frame !== undefined) cancelAnimationFrame(queued.current.frame)
-      clearTimeout(queued.current?.timer)
-      queued.current = null
+      channel.current?.worker.terminate()
+      channel.current = null
     },
     [],
   )
-  return [sight, () => setSight(null)]
+  return sight?.selection === selection ? <SightShade sight={sight.polygons} board={board} /> : null
 }
 
 /** Darkens the board but for the ground the selected model sees: one polygon per point of its base that sight starts from. */
-function SightShade({ sight, board }: { sight: Point[][]; board: { width: number; height: number } }) {
+// Memoized: the board redraws on every pointer move of a drag, and the shade's hundreds of points only change when a
+// new sight comes in.
+const SightShade = memo(function SightShade({ sight, board }: { sight: Point[][]; board: { width: number; height: number } }) {
   const id = `planner-sight-${useId().replaceAll(':', '')}`
   return (
     <>
@@ -730,7 +726,7 @@ function SightShade({ sight, board }: { sight: Point[][]; board: { width: number
       <rect width={board.width} height={board.height} className="pointer-events-none fill-void" opacity=".72" mask={`url(#${id})`} />
     </>
   )
-}
+})
 
 const MAX_ZOOM = 6
 type View = { scale: number; x: number; y: number }
