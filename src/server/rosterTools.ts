@@ -74,7 +74,8 @@ function listProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCa
   const missing = roster.picks.filter((_, at) => !built.has(at) && !strays.has(at)).length
   const errors = priced.errors.flatMap((error) => {
     if (error.message !== SAVED_CHOICE_UNAVAILABLE && error.message !== SAVED_DATASHEET_UNAVAILABLE) return [error]
-    // Pricing names the picks an error stands for; VS Data's checker says it once for every copy of the datasheet.
+    // Pricing names the picks an error stands for; VS Data's checker says it once for every copy of the datasheet, so a
+    // fine copy beside a stray one keeps its error too, rather than risk hiding one this can't place.
     const stated =
       ('picks' in error && Array.isArray(error.picks) && error.picks) ||
       ('unavailable' in error && Array.isArray(error.unavailable) && error.unavailable.map((problem) => problem.pickIndex))
@@ -83,12 +84,13 @@ function listProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCa
       affected.flatMap((at) => strays.get(at) ?? []),
       (message) => message,
     )
-    // A pick the caller didn't write may be the one whose saved choice went, so the error stays for it.
-    const unexplained = affected.some((at) => !strays.has(at) && (stated || !written.includes(at)))
+    // Any other pick it stands for may hold a choice that went for another reason, so the error stays for it.
+    const unexplained = affected.some((at) => !strays.has(at))
     return [...named.map((message) => ({ ...error, message })), ...(unexplained || !named.length ? [error] : [])]
   })
   return [
-    ...rosterProblems({ ...priced, errors }, roster).map((problem) => problem.message),
+    // Pricing's error and the checker's can both name one pick, so a stray ID is said once.
+    ...uniqueBy(rosterProblems({ ...priced, errors }, roster), (problem) => problem.message).map((problem) => problem.message),
     ...(missing > 0 ? [`${missing} ${missing === 1 ? 'unit is' : 'units are'} missing from the current army data`] : []),
   ]
 }
