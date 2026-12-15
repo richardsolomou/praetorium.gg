@@ -69,7 +69,10 @@ export function SavedPlans({
   const [opening, setOpening] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<DeploymentPlanSummary | null>(null)
   const saved = plans.list.data ?? []
-  const stale = opened?.id === planId && units !== undefined && planFit(opened, units) === 'stale'
+  // A held plan a fresh list doesn't have was never stored, as when its save failed after the planner closed: there's
+  // nothing to write over. Until the list is fresh, or when it fails to load, the plan counts as stored.
+  const stored = !plans.list.isFetchedAfterMount || plans.list.isFetching || plans.list.isError || saved.some((each) => each.id === planId)
+  const stale = opened?.id === planId && stored && units !== undefined && planFit(opened, units) === 'stale'
 
   const startNew = () => {
     turnRef.current++
