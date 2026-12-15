@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.330.6 (2026-12-15)
+
+### Patch Changes
+
+- b04d09e: [assistant] When an assistant finds the best wargear for a unit, it now gives the unit's size and datasheet with it, so adding that loadout to a list keeps the unit at the size it was tested at instead of adding models.
+
 ## 0.330.5 (2026-12-15)
 
 ### Patch Changes
