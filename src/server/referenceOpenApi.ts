@@ -248,7 +248,11 @@ export function referenceOpenApi(request: Request) {
             },
             composition: stringArray(),
             loadout: nullable({ type: 'string' }),
-            wargearOptions: stringArray(),
+            wargearOptions: {
+              ...stringArray(),
+              description:
+                'Each wargear option with its limits, in Praetorium’s words from VS Data where it records the unit’s options; empty where no source states one in words it can publish.',
+            },
             wargearGroups: {
               type: 'array',
               items: objectSchema({ instruction: { type: 'string' }, options: stringArray() }, ['instruction', 'options']),
