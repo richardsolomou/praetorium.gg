@@ -925,6 +925,38 @@ describe('the abilities and wargear a datasheet lists', () => {
     ])
   })
 
+  // A Marker Drone gives its unit the MARKERLIGHT keyword, which has no ability text of its own to show.
+  it('shows a keyword wargear grants among the keywords, not as an ability', () => {
+    const drone = "The bearer's unit has the MARKERLIGHT keyword."
+    const book = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'suits',
+            name: 'Suits',
+            type: 'unit',
+            selectionEntries: [
+              {
+                id: 'drone',
+                name: 'Drone',
+                type: 'upgrade',
+                profiles: [
+                  { id: 'drone-rule', name: 'Drone', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: drone }] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      { [drone]: { grants: { keywords: [{ keyword: 'MARKERLIGHT', to: 'unit' }] } } },
+    )
+    const sheet = datasheetIn(book, 'cat', 'suits', { selections: [{ id: 'suits', selections: [{ id: 'drone' }] }], unitSelectionIndex: 0 })
+
+    expect(sheet?.abilities.filter((shown) => shown.id.startsWith('granted:'))).toEqual([])
+    expect(sheet?.keywords).toContain('Markerlight')
+    expect(sheet?.grantedKeywords).toEqual([{ keyword: 'Markerlight', sources: ['Drone'] }])
+  })
+
   /**
    * A keyword a detachment upgrade appends to a weapon arrives as a bare word: the
    * entry that printed the profile links the rules it was printed with, and nothing

@@ -23,7 +23,7 @@ The side gets those detachments' rules, and their stratagems and enhancements jo
 
 ## Use a unit from a roster
 
-When you're signed in, choose a roster under **Attacking with** or **Defending with**, then one of its units. The unit picker on the card also starts with **From a roster**.
+When you're signed in, open the side's unit picker, choose **From a roster**, then the roster and one of its units.
 
 That side keeps the roster's detachment, enhancements, attachments and army rules. Attachments come from the list itself, so you can't add or remove members there. The **×** on the roster line keeps the unit and its loadout but drops the roster.
 

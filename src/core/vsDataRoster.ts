@@ -251,13 +251,16 @@ export function modelCounts(definitions: VsDataDefinitions, picked: VsRosterUnit
   )
 }
 
+/** Calls `each` with `n` of the item and with every item it bundles, nested bundles expanded, as a unit carries them. */
+function eachBundled(definitions: VsDataDefinitions, id: string, n: number, each: (item: string, n: number) => void) {
+  each(id, n)
+  for (const [inner, k] of Object.entries(definitions.get('wargear', id)?.data.includes ?? {})) eachBundled(definitions, inner, n * k, each)
+}
+
 /** How many of each wargear the unit carries: its models' and its own, changed by the options it takes, bundles expanded. */
 export function carried(definitions: VsDataDefinitions, picked: VsRosterUnit): Map<string, number> {
   const held = new Map<string, number>()
-  const carry = (id: string, n: number) => {
-    held.set(id, (held.get(id) ?? 0) + n)
-    for (const [inner, k] of Object.entries(definitions.get('wargear', id)?.data.includes ?? {})) carry(inner, n * k)
-  }
+  const carry = (id: string, n: number) => eachBundled(definitions, id, n, (item, k) => held.set(item, (held.get(item) ?? 0) + k))
   const counts = modelCounts(definitions, picked)
   for (const model of definitions.modelsOf(picked.unit))
     for (const [id, n] of Object.entries(model.data.wargear)) carry(id, n * (counts.get(model.id) ?? 0))
@@ -398,12 +401,27 @@ export function priceVsUnit(
     )
   }, 0)
   // A priced item costs for every one the unit carries, but for those `freeDefaultWargear` leaves free.
-  const wargearPoints = [...priced.carried].reduce((sum, [item, n]) => {
-    if (!(n > 0)) return sum
-    const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
-    return sum + (found.ok ? Math.max(0, n - freeDefaultWargear(unit.id, item)) * found.points : 0)
-  }, 0)
-  return { points: unitPoints + enhancementPoints + wargearPoints, unpriced: missing }
+  const carriedPoints = [...priced.carried].reduce(
+    (sum, [item, n]) => (n > 0 ? sum + Math.max(0, n - freeDefaultWargear(unit.id, item)) * itemPoints(definitions, unit, item) : sum),
+    0,
+  )
+  return { points: unitPoints + enhancementPoints + carriedPoints, unpriced: missing }
+}
+
+/** VS Data's price of one `item` on the unit, by its own points row alone; 0 where it has none. */
+function itemPoints(definitions: VsDataDefinitions, unit: Definition<'unit'>, item: string) {
+  const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
+  return found.ok ? found.points : 0
+}
+
+/**
+ * What one `item` the unit carries adds to its price, as `priceVsUnit` charges it: its own points row and those of every
+ * item it bundles. A combined choice, as a Dreadknight's "Heavy incinerator and Heavy psycannon", has no row of its own.
+ */
+export function wargearPoints(definitions: VsDataDefinitions, unit: Definition<'unit'>, item: string): number {
+  let points = 0
+  eachBundled(definitions, item, 1, (piece, n) => (points += n * itemPoints(definitions, unit, piece)))
+  return points
 }
 
 /** The price of every unit and the roster's Detachments under the rules version's points snapshots. */

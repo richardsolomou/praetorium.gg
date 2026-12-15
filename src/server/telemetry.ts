@@ -9,7 +9,11 @@ import { currentServerFunction } from './serverFunction'
 export type Telemetry = ReturnType<typeof createTelemetry>
 export type LogSeverity = keyof typeof severities
 /** What the application adds: its release as `service.version`, resource attributes such as the deployment's host, and an event filter. */
-export type TelemetryOptions = { serviceVersion?: string; resourceAttributes?: Record<string, string>; beforeSend?: BeforeSendFn }
+export type TelemetryOptions = {
+  serviceVersion?: string
+  resourceAttributes?: Record<string, string>
+  beforeSend?: BeforeSendFn | BeforeSendFn[]
+}
 
 const severities = { debug: SeverityNumber.DEBUG, info: SeverityNumber.INFO, warn: SeverityNumber.WARN, error: SeverityNumber.ERROR }
 

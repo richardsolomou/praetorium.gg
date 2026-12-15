@@ -287,7 +287,8 @@ export const CombatSimulator = memo(function CombatSimulator({
               field: (attacker, defender) => void fieldUnits(attacker, defender),
             },
             matchup: (
-              <div className="mt-4 space-y-6">
+              // The page header's rule already sits above the matchup, so its own first rule is left off.
+              <div className="space-y-6 [&>[aria-label='Combat_matchup']>:first-child]:border-t-0">
                 {problem ? <output className="block text-sm text-dim">{problem}</output> : null}
                 {loadingRoster ? (
                   <p className="part p-4 text-sm text-dim">Loading roster…</p>
@@ -330,6 +331,8 @@ export function CombatSimulatorMatchup({
   secondArmyControl,
   firstRosters,
   secondRosters,
+  firstRosterId,
+  secondRosterId,
   inDialog = false,
   initial,
   onChange,
@@ -343,6 +346,9 @@ export function CombatSimulatorMatchup({
   /** The standalone page's way into each side's rosters. */
   firstRosters?: RosterNavigation
   secondRosters?: RosterNavigation
+  /** In a dialog, the roster comparison's id for each side's roster, so its card can compare the whole roster. */
+  firstRosterId?: string
+  secondRosterId?: string
   inDialog?: boolean
   initial?: SimulatorState | null
   onChange?: (state: SimulatorState) => void
@@ -488,6 +494,7 @@ export function CombatSimulatorMatchup({
           combatant={attacker}
           armyControl={reversed ? secondArmyControl : firstArmyControl}
           rosters={reversed ? secondRosters : firstRosters}
+          rosterId={reversed ? secondRosterId : firstRosterId}
           headingAction={
             <ControlTooltip
               label={
@@ -520,6 +527,7 @@ export function CombatSimulatorMatchup({
           combatant={defender}
           armyControl={reversed ? firstArmyControl : secondArmyControl}
           rosters={reversed ? firstRosters : secondRosters}
+          rosterId={reversed ? firstRosterId : secondRosterId}
         />
       }
       attackerBuffs={<CombatBuffControls side="Attacker" combatant={attacker} opponent={defender} />}
