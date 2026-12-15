@@ -40,6 +40,8 @@ type AuthOptions = {
   profilePictureUploaded?: (userId: string, image: string) => void
   /** Called after a player links GitHub, so their sponsorship shows before they leave the callback. */
   githubLinked?: () => Promise<void>
+  /** Called after a player links Discord, so a supporter gets the Discord Supporter role without waiting for the hourly sync. */
+  discordLinked?: () => void
   captureAuthentication?: (
     userId: string,
     event: 'account_created' | 'account_signed_in',
@@ -296,6 +298,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
               await options
                 .githubLinked?.()
                 .catch(async (error: unknown) => (await auth.$context).logger.error('GitHub sponsor refresh failed after linking', error))
+            if (created.providerId === 'discord') options.discordLinked?.()
           },
         },
       },

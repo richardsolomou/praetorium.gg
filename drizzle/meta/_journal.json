@@ -64,6 +64,13 @@
       "when": 1797290121297,
       "tag": "0008_kofi_supporters",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797291298274,
+      "tag": "0009_discord_supporter_grants",
+      "breakpoints": true
     }
   ]
 }
