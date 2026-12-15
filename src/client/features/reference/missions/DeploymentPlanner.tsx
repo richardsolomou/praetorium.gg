@@ -691,21 +691,41 @@ function PlannerLayer({
 }
 
 type SightAsk = { selection: string; board: SightInput['board']; viewers: SightInput['viewer'][] }
-/** A sight worker for one layout: the viewer it is working sight out for, and the latest one to ask about next. */
-type SightChannel = { worker: Worker; geometry: TerrainGeometry; out: SightAsk | null; next: SightAsk | null }
+/**
+ * Sight workers for one layout: the viewers they are working sight out for, the answers in so far, and the latest
+ * viewers to ask about next.
+ */
+type SightChannel = {
+  workers: Worker[]
+  geometry: TerrainGeometry
+  out: SightAsk | null
+  answers: (SightAnswer | undefined)[]
+  next: SightAsk | null
+}
+
+/**
+ * How many workers share a unit's sight. Each model's sight is worked out on its own, so a large unit splits across
+ * them; one core stays free for the page.
+ */
+const SIGHT_WORKERS = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1))
 
 function askNext(channel: SightChannel) {
   if (channel.out || !channel.next) return
-  channel.out = channel.next
+  const ask = channel.next
+  channel.out = ask
   channel.next = null
-  channel.worker.postMessage({ viewers: channel.out.viewers, board: channel.out.board } satisfies SightRequest)
+  const shares = channel.workers.map((_, index) => ask.viewers.filter((__, at) => at % channel.workers.length === index))
+  channel.answers = shares.map((share) => (share.length ? undefined : []))
+  shares.forEach((share, index) => {
+    if (share.length) channel.workers[index]!.postMessage({ viewers: share, board: ask.board } satisfies SightRequest)
+  })
 }
 
 /**
  * The shade of what none of `viewers`, the models `selection` names, can see. One sight run takes far longer than a
- * frame on a phone, so it runs in a worker, and a dragged model moves with the pointer while it does. One run is out at
- * a time: the viewers' moves meanwhile leave only the latest to run next, and the positions they passed in between are
- * never worked out. The last shade stays up until the next one is in.
+ * frame on a phone, so it runs in workers, split between them by model, and a dragged model moves with the pointer
+ * while it does. One run is out at a time: the viewers' moves meanwhile leave only the latest to run next, and the
+ * positions they passed in between are never worked out. The last shade stays up until the next one is in.
  */
 function LiveSight({
   geometry,
@@ -724,21 +744,32 @@ function LiveSight({
   const placement = JSON.stringify(viewers)
   useEffect(() => {
     if (channel.current?.geometry !== geometry) {
-      channel.current?.worker.terminate()
-      const current: SightChannel = { worker: new SightWorker(), geometry, out: null, next: null }
-      current.worker.onmessage = (event: MessageEvent<SightAnswer>) => {
-        const done = current.out!
-        setSight(event.data ? { selection: done.selection, polygons: event.data } : null)
-        current.out = null
-        askNext(current)
+      for (const worker of channel.current?.workers ?? []) worker.terminate()
+      const current: SightChannel = {
+        workers: Array.from({ length: SIGHT_WORKERS }, () => new SightWorker()),
+        geometry,
+        out: null,
+        answers: [],
+        next: null,
       }
-      // A worker that can't start, or can't take the layout, never answers. Drop it, so the next move starts a new one
-      // and asks again; the shade stays off meanwhile.
-      current.worker.onerror = () => {
-        current.worker.terminate()
-        if (channel.current === current) channel.current = null
-      }
-      current.worker.postMessage({ geometry } satisfies SightRequest)
+      current.workers.forEach((worker, index) => {
+        worker.onmessage = (event: MessageEvent<SightAnswer>) => {
+          current.answers[index] = event.data
+          if (current.answers.some((answer) => answer === undefined)) return
+          const done = current.out!
+          const parts = current.answers as SightAnswer[]
+          setSight(parts.every(Boolean) ? { selection: done.selection, polygons: parts.flatMap((part) => part!) } : null)
+          current.out = null
+          askNext(current)
+        }
+        // A worker that can't start, or can't take the layout, never answers. Drop them all, so the next move starts
+        // new ones and asks again; the shade stays off meanwhile.
+        worker.onerror = () => {
+          for (const each of current.workers) each.terminate()
+          if (channel.current === current) channel.current = null
+        }
+        worker.postMessage({ geometry } satisfies SightRequest)
+      })
       channel.current = current
     }
     channel.current.next = { selection, board, viewers: JSON.parse(placement) as SightInput['viewer'][] }
@@ -746,7 +777,7 @@ function LiveSight({
   }, [geometry, board, selection, placement])
   useEffect(
     () => () => {
-      channel.current?.worker.terminate()
+      for (const worker of channel.current?.workers ?? []) worker.terminate()
       channel.current = null
     },
     [],
