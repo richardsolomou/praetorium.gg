@@ -1,10 +1,11 @@
 /**
- * The made-up army, battles and results the features page draws each feature from, as `sampleTournament` is for the
+ * The made-up army, battles and results the home showcase draws each feature from, as `sampleTournament` is for the
  * sample tournament.
  *
  * In memory only: nothing here is fetched, stored or sent. Names are faction, datasheet and wargear names the app already
- * publishes; every number (points, scores, odds, grades) is invented, and the page marks each demo as a sample. Times are
- * fixed, so the server and the browser draw the same page.
+ * publishes; every number (points, scores, odds, grades) is invented, and the showcase marks each demo as a sample. Times
+ * are fixed, so the server and the browser draw the same page. The rules the reminders and Colosseum demos show are not
+ * here: those read the published rules when a visitor opens them.
  */
 import type { BattleSettings } from '../../../core/battle'
 import type { ReportEntry } from '../../../core/battleReport'
@@ -12,9 +13,7 @@ import type { CombatResult } from '../../../core/combat'
 import { estimateKey, type OptionEstimate } from '../../../core/combatLoadouts'
 import type { StandingFaction } from '../../../core/standings'
 import type { LinkedChangeGroup } from '../../../contracts/catalogueChanges'
-import type { RuleSummary } from '../../../contracts/rules'
 import type { RosterReview } from '../../../contracts/rosterAssessment'
-import type { TerrainGeometry } from '../../../contracts/terrain'
 import type { Battle } from '../battles/battle'
 import type { ScoreboardBattle, ScoreboardSide } from '../battle/Scoreboard'
 import type { ReminderRow } from '../battle/ReminderList'
@@ -373,28 +372,38 @@ export const COLLECTION = [
 
 /** The alerts the army's abilities raise at the start of its command phase: names and units only, no rules text. */
 /**
- * The army rule due as the shooting phase starts, with a summary in the app's own words, as a VS Data summary reads: never
- * the official text. Only a rule whose effect is known for certain is summarised, since the sample must not misstate one.
+ * The alerts due as the shooting phase starts, each with the VS Data ability record a battle freezes with it
+ * (`fieldedReminders`), so the demo reads the same summaries a battle's reminders read. `summaryLength` is about how many
+ * characters that summary runs to, so the demo holds its space while it loads.
  */
-export const REMINDERS: (Omit<ReminderRow, 'rule'> & { summary: RuleSummary })[] = [
+export const REMINDERS: (Omit<ReminderRow, 'rule'> & { vsDataId: string; summaryLength: number })[] = [
   {
     key: 'sample-dark-pacts',
     ability: 'Dark Pacts',
     units: `${LEGIONARIES.name}, ${TERMINATORS.name}, ${HAVOCS.name}`,
-    summary: {
-      blocks: [
-        {
-          paragraph: [
-            { text: 'When one of these units is picked to shoot, it can make a pact: its attacks gain ' },
-            { text: 'Lethal Hits', bold: true },
-            { text: ' or ' },
-            { text: 'Sustained Hits 1', bold: true },
-            { text: '. Once it has shot, it takes a Leadership test and suffers D3 mortal wounds if it fails.' },
-          ],
-        },
-      ],
-      questions: [],
-    },
+    vsDataId: 'chaos-space-marines.dark-pacts',
+    summaryLength: 390,
+  },
+  {
+    key: 'sample-despoilers',
+    ability: 'Despoilers',
+    units: TERMINATORS.name,
+    vsDataId: 'chaos-space-marines.chaos-terminator-squad.despoilers',
+    summaryLength: 108,
+  },
+  {
+    key: 'sample-chaos-icon',
+    ability: 'Chaos Icon',
+    units: LEGIONARIES.name,
+    vsDataId: 'chaos-space-marines.legionaries.chaos-icon',
+    summaryLength: 98,
+  },
+  {
+    key: 'sample-stabilisation-talons',
+    ability: 'Stabilisation Talons',
+    units: HAVOCS.name,
+    vsDataId: 'chaos-space-marines.havocs.stabilisation-talons',
+    summaryLength: 118,
   },
 ]
 
@@ -573,60 +582,3 @@ export const BATTLES: Battle[] = [
     ],
   }),
 ]
-
-/**
- * A square duel board drawn for the sample: two deployment zones, three objectives and four ruins. Not a published
- * layout, which the reference reads from its own download.
- */
-const square = (x: number, y: number, width: number, height: number) => [
-  { x, y },
-  { x: x + width, y },
-  { x: x + width, y: y + height },
-  { x, y: y + height },
-]
-const ruin = (id: string, x: number, y: number): TerrainGeometry['areas'][number] => ({
-  id,
-  name: 'Ruin',
-  points: square(x, y, 6, 4),
-  markers: [],
-  objective: null,
-  group: null,
-  measurements: [],
-  parts: [
-    {
-      id: `${id}-wall`,
-      name: 'Wall',
-      material: 'ruin',
-      roof: null,
-      walls: [
-        {
-          id: `${id}-w`,
-          points: [
-            { x, y },
-            { x: x + 6, y },
-            { x: x + 6, y: y + 4 },
-          ],
-          thickness: 0.5,
-        },
-      ],
-    },
-  ],
-})
-export const KOTC_BOARD = {
-  layout: {
-    name: 'Sample duel battlefield',
-    pieces: [],
-    geometry: { board: { width: 30, height: 30 }, areas: [ruin('r1', 5, 9), ruin('r2', 19, 9), ruin('r3', 5, 17), ruin('r4', 19, 17)] },
-  },
-  deployment: {
-    zones: [
-      { player: 'attacker', name: 'Attacker', points: square(0, 0, 30, 6) },
-      { player: 'defender', name: 'Defender', points: square(0, 24, 30, 6) },
-    ],
-    objectives: [
-      { x: 15, y: 15 },
-      { x: 6, y: 15 },
-      { x: 24, y: 15 },
-    ],
-  },
-}

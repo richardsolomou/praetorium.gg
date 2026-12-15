@@ -1,8 +1,14 @@
 /**
- * One demo per feature on the features page: the app's own component, as a new player first sees it, drawn from the sample
- * data. Each reads nothing and changes nothing, so a visitor's page asks the server for none of it.
+ * One demo per feature in the home showcase: the app's own component, as a new player first sees it, drawn from the sample
+ * data. Each changes nothing, and only two read anything: the reminders and the Colosseum show the published rules, read
+ * as a battle reads them once a visitor opens them, and fall back to the sample alone where that read fails.
  */
+import { useQuery } from '@tanstack/react-query'
 import type { ComponentType } from 'react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { KOTC_MATCHUP_ID } from '../../../contracts/terrain'
+import { deploymentsQuery, terrainReferencesQuery } from '../../queries'
+import { useVsDataSummaries } from '../../components/UnitFromVsData'
 import { BellRing } from 'lucide-react'
 import { UnitProfile, WeaponProfiles } from '../../components/DatasheetProfiles'
 import { AttachedUnitBlock } from '../rosters/builder/AttachedUnitBlock'
@@ -40,7 +46,6 @@ import {
   COMBAT,
   DATASHEET,
   FORM,
-  KOTC_BOARD,
   LOADOUT_CHOICE,
   LOADOUT_ESTIMATES,
   LOADOUT_OPTIONS,
@@ -228,35 +233,79 @@ function CollectionDemo() {
   )
 }
 
+const COLOSSEUM = [KOTC_MATCHUP_ID]
+
 function ColosseumDemo() {
+  const deployments = useQuery(deploymentsQuery())
+  const references = useQuery(terrainReferencesQuery(COLOSSEUM))
+  // The current Colosseum comes first, as the battle table offers it.
+  const board = references.data?.layouts.flatMap((layout) => {
+    const deployment = deployments.data?.find((pattern) => pattern.id === layout.deploymentId)
+    return layout.geometry && deployment ? [{ layout, deployment }] : []
+  })[0]
+  const loading = !board && (deployments.isPending || references.isPending)
   return (
-    <div className="grid gap-3 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-center">
-      <TerrainBoard layout={KOTC_BOARD.layout} deployment={KOTC_BOARD.deployment} templates={[]} ariaLabel={KOTC_BOARD.layout.name} />
+    <div className={board || loading ? 'grid gap-3 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-center' : 'grid gap-3'}>
+      {board ? (
+        <TerrainBoard
+          layout={board.layout}
+          deployment={board.deployment}
+          templates={references.data?.templates ?? []}
+          ariaLabel={`${board.deployment.name} battlefield`}
+        />
+      ) : loading ? (
+        <Skeleton className="aspect-square w-full" />
+      ) : null}
       <div className="grid gap-2 text-sm">
         <p className="flex flex-wrap items-center gap-2">
           <span className="chip">600 points</span>
           <span className="chip">1v1</span>
         </p>
         <p className="text-dim">The builder holds a list to the format’s limits, and the battle sets up on its own battlefield.</p>
-        <p className="text-xs text-faint">A board drawn for the sample, not the published layout.</p>
       </div>
     </div>
   )
 }
 
-const REMINDER_ROWS = REMINDERS.map(({ summary, ...row }) => ({
-  ...row,
-  rule: <RuleSummaryText summary={summary} className="mt-2 text-xs" abilities={false} links={false} />,
-}))
+/**
+ * A summary's space while it loads: skeleton bars that wrap as a text of about its length does, so the rows below stay put
+ * when it lands, at any width, as `RuleSummarySkeleton`'s two fixed bars would not. Four x's and a space run about as wide
+ * as five and a half characters of a summary, measured against these four from 360 to 1440 pixels wide.
+ */
+function SummarySpace({ length }: { length: number }) {
+  return (
+    <p data-rule-summary-loading aria-hidden className="mt-2 font-rules text-xs text-transparent select-none">
+      <span className="animate-pulse rounded-md bg-muted box-decoration-clone">{'xxxx '.repeat(Math.round(length / 5.5))}</span>
+    </p>
+  )
+}
 
 function RemindersDemo() {
+  // No book names the current rules version, which a battle of today's lists reads its alerts' summaries in.
+  const summaryOf = useVsDataSummaries(
+    '',
+    REMINDERS.map((reminder) => reminder.vsDataId),
+  )
+  // As a battle shows them: a row waits for its summary, and one without stays by its name and units.
+  const rows = REMINDERS.map(({ vsDataId, summaryLength, ...row }) => {
+    const summary = summaryOf(vsDataId)
+    return {
+      ...row,
+      rule:
+        summary === undefined ? (
+          <SummarySpace length={summaryLength} />
+        ) : summary ? (
+          <RuleSummaryText summary={summary} className="mt-2 text-xs" abilities={false} links={false} />
+        ) : null,
+    }
+  })
   return (
     <div>
       <p className="flex items-center gap-2 font-display text-lg font-bold">
         <BellRing className="size-4 text-parchment" aria-hidden /> Battle reminders
       </p>
       <p className="mb-2 text-sm text-dim">Start of your shooting phase</p>
-      <ReminderList rows={REMINDER_ROWS} />
+      <ReminderList rows={rows} />
       <p className="mt-2 text-xs text-faint">Shown only on your screen.</p>
     </div>
   )
