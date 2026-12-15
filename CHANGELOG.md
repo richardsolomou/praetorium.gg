@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.330.0 (2026-12-15)
+
+### Minor Changes
+
+- 08c5db0: [rosters] You can plan a roster's deployment on a mission's terrain layout from the roster editor's menu.
+
 ## 0.329.2 (2026-12-15)
 
 ### Patch Changes
