@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Datasheet } from '../contracts/catalogue'
 import { combatSurvivorSheet } from './combatSurvivors'
 import { DEFAULT_COMBAT_OPTIONS } from './combat'
-import { combatPlan, combatTarget, combatWeapons, weaponInShootingType } from './combatProfiles'
+import { combatPlan, combatTarget, combatWeapons, keywordEffectsNotModelled, weaponInShootingType } from './combatProfiles'
 import { combatAttackInput } from './combatScenario'
 import { wargearKey } from './wargearNames'
 import { datasheetFixture } from './datasheet.fixtures'
@@ -87,6 +87,13 @@ describe('combat profiles', () => {
   })
   it('uses Cleave to add attacks per five targets', () => {
     expect(combatWeapons(sheet('Cleave 2'), [], 'ranged')[0]?.weapon?.cleave).toBe(2)
+  })
+  it('calculates a Harpooned weapon and names its charge bonus as not modelled', () => {
+    const [harpoon] = combatWeapons(sheet('Harpooned'), [], 'ranged')
+    expect({
+      error: harpoon?.error,
+      notModelled: harpoon && keywordEffectsNotModelled(harpoon.profile).map(({ keyword }) => keyword),
+    }).toEqual({ error: null, notModelled: ['Harpooned'] })
   })
   it('recognizes One Shot as an explicit weapon eligibility condition', () => {
     expect(combatWeapons(sheet('One Shot'), [], 'ranged')[0]?.weapon?.oneShot).toBe(true)

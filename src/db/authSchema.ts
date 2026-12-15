@@ -130,6 +130,27 @@ export const githubSponsor = pgTable('githubSponsor', {
   public: flag('public').notNull(),
 })
 
+/**
+ * Ko-fi supporters by Discord user ID, from Ko-fi's payment webhook. Ko-fi has no
+ * list to mirror, so each payment buys time: a player supports the project while
+ * their linked Discord account's row has not expired.
+ */
+export const kofiSupporter = pgTable('kofiSupporter', {
+  discordId: text('discordId').primaryKey().notNull(),
+  /** Whether the latest payment was public; a private one shows no badge. */
+  public: flag('public').notNull(),
+  /** When the latest payment was made, so an older one delivered late leaves `public` alone. */
+  paidAt: bigint('paidAt', { mode: 'number' }).notNull(),
+  expiresAt: bigint('expiresAt', { mode: 'number' }).notNull(),
+})
+
+/** Discord members the Supporter role sync gave the role to, so it takes the role back only from them. */
+export const discordSupporterGrant = pgTable('discordSupporterGrant', {
+  discordId: text('discordId').primaryKey().notNull(),
+  /** When a sync last gave the role, so a sync working from an older read forgets only the grant it saw. */
+  grantedAt: bigint('grantedAt', { mode: 'number' }).notNull(),
+})
+
 /** Every account deleted, so a restore from an older product backup can delete that player's data again. */
 export const deletedUser = pgTable('deletedUser', {
   id: text('id').primaryKey().notNull(),

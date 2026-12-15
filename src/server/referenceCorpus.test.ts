@@ -16,6 +16,7 @@ import { KOTC_MATCHUP_ID } from '../contracts/terrain'
 import { missionMatchup, referenceRecord } from './referenceService'
 import { missionMatchupSchema } from './referenceSchemas'
 import type { VsDataSummaries } from './vsDataSummaries'
+import { searchReference } from './referenceSearch'
 
 /** A faction whose detachments offer no force disposition. */
 const noDetachments = { icon: null, referenceDetachmentIds: [], detachments: [] }
@@ -74,6 +75,57 @@ it.each([{ edition: null }, { edition: { id: 'previous', slug: 'codex-2026-10-13
     )
   },
 )
+
+// A chapter plays its parent's army rule by the parent's record: a search for the chapter finds the chapter's copy, and
+// one naming no faction finds the rule once, as the parent's.
+it("files each army rule under the factions playing it, and finds a parent's rule once where no faction is named", () => {
+  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
+  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
+  const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
+  const sheet = compiled.datasheets[0]!
+  const chapterSheet = {
+    ...sheet,
+    id: 'chapter-unit',
+    slug: 'chapter-unit',
+    catalogueId: 'chapter',
+    faction: 'Example Chapter',
+    referenceRoute: { catalogueId: 'example-chapter', slug: 'chapter-unit' },
+  }
+  const doctrines = { name: 'Battle Doctrines', description: '', vsDataId: 'example-army.battle-doctrines' }
+  const corpus = referenceCorpusFor({
+    canonicalCatalogue: () => ({ ...compiled, datasheets: [sheet, chapterSheet] }),
+    catalogue: () => loaded,
+    rules: () => null,
+    factions: [
+      {
+        id: 'cat',
+        slug: 'example-army',
+        displayName: 'Example Army',
+        vsFaction: { id: 'example-army', name: 'Example Army' },
+        armyRules: [doctrines],
+        ...noDetachments,
+      },
+      {
+        id: 'chapter',
+        slug: 'example-chapter',
+        displayName: 'Example Chapter',
+        vsFaction: { id: 'example-chapter', name: 'Example Chapter' },
+        armyRules: [doctrines],
+        ...noDetachments,
+      },
+    ],
+  })!
+  const found = (faction?: string) =>
+    searchReference(corpus, { query: 'Battle Doctrines', kinds: ['rule'], ...(faction ? { faction } : {}) }).results.map((result) => [
+      result.id,
+      result.url,
+    ])
+
+  expect(found('Example Chapter')).toEqual([
+    ['army-rule:example-chapter:battle-doctrines', '/factions/example-chapter#army-rule-battle-doctrines'],
+  ])
+  expect(found()).toEqual([['army-rule:example-army:battle-doctrines', '/factions/example-army#army-rule-battle-doctrines']])
+})
 
 it('invalidates cached citations when the faction route changes', () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })

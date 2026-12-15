@@ -185,7 +185,7 @@ export class PraetoriumService {
     )
     this.groupResultsService = new GroupResultsService(repository, clock, this.groupService, this.battleFeedService)
     this.standingsService = new StandingsService(repository, clock, battleFactions, standingsRefresh, this.sealedEventResultsService)
-    this.profileService = new ProfileService(repository, this.battleFeedService)
+    this.profileService = new ProfileService(repository, this.battleFeedService, clock)
     this.preferencesService = new PreferencesService(repository, clock)
   }
 
