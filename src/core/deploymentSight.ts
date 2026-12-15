@@ -1,8 +1,8 @@
 /**
  * The ground a model on a deployment board can see, as a planning aid. Terrain footprints block sight: a ray enters a
- * footprint but stops where it first leaves that footprint's terrain area. The areas the viewer's centre stands in (or
- * on the edge of) never block, for any part of its base. Dense walls block wherever they stand, inside those areas too: a
-ray stops where it first meets a wall's centre line. Other walls, roofs and heights are not modelled.
+ * footprint but stops where it first leaves that footprint's terrain area. The areas any part of the viewer's base
+ * stands on (or touches) never block, for any part of its base. Dense walls block wherever they stand, inside those
+ * areas too: a ray stops where it first meets a wall's centre line. Other walls, roofs and heights are not modelled.
  *
  * Coordinates are inches on the landscape board, x right and y down.
  */
@@ -29,7 +29,7 @@ const EPSILON = 1e-9
 
 /** One polygon per sight origin; together they are the ground the viewer can see. */
 export function deploymentSight({ board, areas, walls = [], viewer }: SightInput): Point[][] {
-  const blocking = areas.filter((footprints) => !footprints.some((footprint) => insideOrOn(viewer.centre, footprint)))
+  const blocking = areas.filter((footprints) => !footprints.some((footprint) => baseTouches(viewer, footprint)))
   const wallSegments = walls.flatMap(runOf)
   const bends = bendPoints(blocking, wallSegments, board)
   return origins(viewer, board).map((origin) => sightFrom(origin, blocking, wallSegments, bends, board))
@@ -153,8 +153,19 @@ function covered(point: Point, direction: Point, footprints: Point[][]) {
   )
 }
 
-function insideOrOn(point: Point, footprint: Point[]) {
-  return inside(point, footprint) || footprint.some((a, index) => onSegment(point, a, footprint[(index + 1) % footprint.length]!))
+/**
+ * Whether any part of the viewer's base lies on the footprint, its rim touching the edge included. An oval is squashed
+ * into a circle, footprint and all, which keeps what touches what.
+ */
+export function baseTouches({ centre, radius }: SightInput['viewer'], footprint: Point[]) {
+  const squash = radius.y > EPSILON ? radius.x / radius.y : 1
+  const squashed = (point: Point) => ({ x: point.x, y: point.y * squash })
+  const middle = squashed(centre)
+  const outline = footprint.map(squashed)
+  return (
+    inside(middle, outline) ||
+    outline.some((a, index) => segmentDistance(middle, a, outline[(index + 1) % outline.length]!) < radius.x + EPSILON)
+  )
 }
 
 function inside({ x, y }: Point, footprint: Point[]) {
@@ -167,12 +178,12 @@ function inside({ x, y }: Point, footprint: Point[]) {
   return within
 }
 
-function onSegment(point: Point, a: Point, b: Point) {
+function segmentDistance(point: Point, a: Point, b: Point) {
   const edge = { x: b.x - a.x, y: b.y - a.y }
   const lengthSquared = edge.x * edge.x + edge.y * edge.y
   // A repeated point in an outline makes a zero-length edge: measure to the point itself.
   const along = lengthSquared ? clamp(((point.x - a.x) * edge.x + (point.y - a.y) * edge.y) / lengthSquared, 0, 1) : 0
-  return Math.hypot(point.x - (a.x + edge.x * along), point.y - (a.y + edge.y * along)) < EPSILON
+  return Math.hypot(point.x - (a.x + edge.x * along), point.y - (a.y + edge.y * along))
 }
 
 function toBoardEdge(origin: Point, direction: Point, board: SightInput['board']) {

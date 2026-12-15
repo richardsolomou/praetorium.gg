@@ -1,5 +1,6 @@
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { groupBy } from '../../../../core/collections'
+import { baseTouches, type SightInput } from '../../../../core/deploymentSight'
 import { baseFootprint, type BaseNeed } from '../../rosters/builder/baseNeeds'
 import { pointInPolygon, pointToSegmentDistance, segmentDistance, SHARED_EDGE } from './terrainGeometry'
 
@@ -239,35 +240,28 @@ export function autoPlace(
 }
 
 /**
- * The terrain areas that block a viewer's sight, as `deploymentSight` reads them, for a viewer whose centre is at the
- * point given. A footprint is hand-traced with a couple of hundred points, so it keeps only the points it needs to stay
- * within `SHARED_EDGE` of its tracing, which makes sight quick enough to work out on a phone. Footprints of one area
- * are traced up to `SHARED_EDGE` apart where they meet, and sight stops where it leaves its area, so each of them grows
- * by that much: the seam between them never stops sight.
+ * The terrain areas that block a viewer's sight, as `deploymentSight` reads them, for the viewer given. A footprint is
+ * hand-traced with a couple of hundred points, so it keeps only the points it needs to stay within `SHARED_EDGE` of its
+ * tracing, which makes sight quick enough to work out on a phone. Footprints of one area are traced up to `SHARED_EDGE`
+ * apart where they meet, and sight stops where it leaves its area, so each of them grows by that much: the seam between
+ * them never stops sight.
  *
- * Whether the viewer stands in an area, so that it never blocks, is read from the tracing. Where the viewer stands
- * outside, a footprint whose grown or trimmed outline would hold its centre falls back to its plain then traced
- * outline, since `deploymentSight` lets an area that holds the centre through; its neighbours still grow across the
- * seam between them.
+ * Whether the viewer's base stands on an area, so that it never blocks, is read from the tracing. Where it stands off
+ * an area, a footprint whose grown or trimmed outline would touch its base falls back to its plain then traced outline,
+ * since `deploymentSight` lets an area that touches the base through; its neighbours still grow across the seam.
  */
-export function sightAreas(geometry: TerrainGeometry): (centre: Point) => Point[][][] {
+export function sightAreas(geometry: TerrainGeometry): (viewer: SightInput['viewer']) => Point[][][] {
   const areas = [...groupBy(geometry.areas, (area) => area.group ?? area.id).values()].map((footprints) => {
     const traced = footprints.map((footprint) => footprint.points)
     const plain = traced.map((points) => outlineWithin(points, SHARED_EDGE))
     return { traced, plain, wide: traced.length > 1 ? plain.map((outline) => grown(outline, SHARED_EDGE)) : plain }
   })
-  return (centre) =>
+  return (viewer) =>
     areas.flatMap(({ traced, plain, wide }) => {
-      if (traced.some((points) => insideOrOn(centre, points))) return []
-      return [traced.map((points, index) => [wide[index]!, plain[index]!].find((outline) => !insideOrOn(centre, outline)) ?? points)]
+      if (traced.some((points) => baseTouches(viewer, points))) return []
+      return [traced.map((points, index) => [wide[index]!, plain[index]!].find((outline) => !baseTouches(viewer, outline)) ?? points)]
     })
 }
-
-/** As `deploymentSight` reads a footprint: a point on its edge stands in it. */
-const insideOrOn = (point: Point, outline: Point[]) => pointInPolygon(point, outline) || outlineDistance(point, outline) < 1e-9
-
-const outlineDistance = (point: Point, outline: Point[]) =>
-  Math.min(...outline.map((start, index) => pointToSegmentDistance(point, start, outline[(index + 1) % outline.length]!)))
 
 /** The outline with each edge moved `by` outwards and each corner where its two edges meet again, at most `4 × by` out. */
 function grown(outline: readonly Point[], by: number): Point[] {

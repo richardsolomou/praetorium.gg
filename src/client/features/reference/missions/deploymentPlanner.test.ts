@@ -186,8 +186,10 @@ describe('sightAreas', () => {
     measurements: [],
     parts: [],
   })
-  const seen = (geometry: TerrainGeometry, centre: Point) =>
-    deploymentSight({ board: geometry.board, areas: sightAreas(geometry)(centre), viewer: { centre, radius: { x: 0.63, y: 0.63 } } })
+  const seen = (geometry: TerrainGeometry, centre: Point) => {
+    const viewer = { centre, radius: { x: 0.63, y: 0.63 } }
+    return deploymentSight({ board: geometry.board, areas: sightAreas(geometry)(viewer), viewer })
+  }
   const sees = (sight: Point[][], point: Point) => sight.some((polygon) => pointInPolygon(point, polygon))
 
   it('lets sight on through the seam of two footprints of one ruin traced a hair apart, and stops it at the ruin’s far side', () => {
@@ -206,11 +208,12 @@ describe('sightAreas', () => {
       board: { width: 60, height: 44 },
       areas: [footprint('near', 'ruin', [20, 10, 25, 20]), footprint('far', 'ruin', [25.003, 10, 30, 20])],
     }
-    // Against the near wall, and at the seam's outer end: inside the grown outlines, outside the traced footprints.
-    const against = seen(geometry, { x: 19.97, y: 15 })
+    // Bases whose rims reach the grown outlines but not the traced footprints: against the near wall, and at the seam's
+    // outer end.
+    const against = seen(geometry, { x: 19.34, y: 15 })
     expect(sees(against, { x: 27.5, y: 15 })).toBe(true)
     expect(sees(against, { x: 35, y: 15 })).toBe(false)
-    expect(sees(seen(geometry, { x: 25.0015, y: 9.97 }), { x: 22.5, y: 25 })).toBe(false)
+    expect(sees(seen(geometry, { x: 25.0015, y: 9.34 }), { x: 22.5, y: 25 })).toBe(false)
   })
 
   it('trims a densely traced footprint and still stops sight at its far side', () => {
@@ -223,7 +226,7 @@ describe('sightAreas', () => {
       }))
     const points = ruin.points.flatMap((corner, index) => edge(corner, ruin.points[(index + 1) % ruin.points.length]!))
     const geometry: TerrainGeometry = { board: { width: 60, height: 44 }, areas: [{ ...ruin, points }] }
-    expect(sightAreas(geometry)({ x: 15, y: 15 })[0]![0]!.length).toBeLessThan(10)
+    expect(sightAreas(geometry)({ centre: { x: 15, y: 15 }, radius: { x: 0.63, y: 0.63 } })[0]![0]!.length).toBeLessThan(10)
     const sight = seen(geometry, { x: 15, y: 15 })
     expect(sees(sight, { x: 22.5, y: 15 })).toBe(true)
     expect(sees(sight, { x: 28, y: 15 })).toBe(false)

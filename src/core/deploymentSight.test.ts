@@ -57,8 +57,9 @@ describe('deploymentSight', () => {
     expect(sees([[ruin]], centre, { x: 15, y: 5 })).toBe(expected)
   })
 
-  it('takes the ruins a viewer stands in from its centre, not from the edge of its base', () => {
-    expect(sees([[ruin]], { x: 7.5, y: 5 }, { x: 15, y: 5 }, 0.75)).toBe(false)
+  it('sees past a ruin that any part of its base stands on, though its centre is outside it', () => {
+    expect(sees([[ruin]], { x: 7.5, y: 5 }, { x: 15, y: 5 }, 0.75)).toBe(true)
+    expect(sees([[ruin]], { x: 7.2, y: 5 }, { x: 15, y: 5 }, 0.75)).toBe(false)
   })
 
   it('blocks with the footprints of one area as one', () => {

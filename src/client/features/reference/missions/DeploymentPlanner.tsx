@@ -230,7 +230,7 @@ export function DeploymentPlanner({
       () =>
         setSight({
           selection,
-          polygons: deploymentSight({ board: boardSize, areas: areasFor(from.centre), walls: sightWalls, viewer: from }),
+          polygons: deploymentSight({ board: boardSize, areas: areasFor(from), walls: sightWalls, viewer: from }),
         }),
       0,
     )
@@ -261,8 +261,8 @@ export function DeploymentPlanner({
   const sightNote = shown ? (
     <p className="text-xs text-dim">
       Shaded ground is out of sight of every part of the selected model’s base. This is a planning aid, not a ruling: terrain footprints
-      block sight, which enters a footprint but not through it, dense walls block it from any side, and heights, windows and the models’ own
-      size are not drawn.
+      block sight, which enters a footprint but not through it unless the base stands on it, dense walls block it from any side, and
+      heights, windows and the models’ own size are not drawn.
     </p>
   ) : null
   const dragToggle = (
