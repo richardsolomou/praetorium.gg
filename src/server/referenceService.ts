@@ -6,7 +6,8 @@ import type { DatasheetRelationship } from '../core/datasheet'
 import { publishedFacts } from '../core/sourceText'
 import { byId, countBy, remember } from '../core/collections'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { joinKey } from '../core/text'
+import { joinKey, sameText } from '../core/text'
+import { normalizedName } from '../core/name'
 import { fuzzyNameScore } from '../core/datasheetSearch'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { unitsIn } from '../shared/cataloguePicker'
@@ -94,12 +95,15 @@ export function referenceUnits(
     isOfferedToLists(loaded, foundFaction.id, unit.id),
   )
   const offeredIds = new Set(offered.map((unit) => unit.id))
-  const all = withVsOnlyLeaders(
-    offered.map((unit) => {
-      const sheet = sheets.get(unit.id)
-      const vsOnly = sheet || !isVsOnlyEntry(unit.id) ? undefined : vsOnlyFacts(loaded, foundFaction.id, unit, offered)
-      return unitReference(corpus, unit, sheet, offeredIds, vsOnly)
+  const facts = new Map(
+    offered.flatMap((unit) => {
+      const vsOnly = sheets.get(unit.id) || !isVsOnlyEntry(unit.id) ? undefined : vsOnlyFacts(loaded, foundFaction.id, unit, offered)
+      return vsOnly ? [[unit.id, vsOnly] as const] : []
     }),
+  )
+  const all = withVsOnlyLeaders(
+    offered.map((unit) => unitReference(corpus, unit, sheets.get(unit.id), offeredIds, facts.get(unit.id))),
+    facts,
   )
   const units = wanted ? queriedUnits(all, wanted) : all
   return {
@@ -279,6 +283,8 @@ type VsOnlyFacts = Pick<CanonicalDatasheet, 'keywords' | 'composition' | 'costs'
   canSupport: string[]
   canBeLedBy: string[]
   canBeSupportedBy: string[]
+  /** The ids of the units it leads and supports, which `withVsOnlyLeaders` names it on. */
+  hosts: { leader: string[]; support: string[] }
 }
 
 function vsOnlyFacts(
@@ -300,28 +306,37 @@ function vsOnlyFacts(
     row.copies ? { ...row, copies: mfmCopyLabel(row.copies) } : row,
   )
   const attachments = attachmentIndexFor(loaded, catalogueId).attachments ?? {}
-  const names = new Set(offered.map((other) => other.name))
-  const hostsIn = (attachment: VsAttachment | undefined, kind: 'leader' | 'support') =>
-    attachment && !attachment.joins
-      ? [
-          ...(attachment.kind === kind ? attachment.targets : []),
-          ...(attachment.conditional ?? []).flatMap((entry) => (entry.kind === kind ? (entry.targets ?? []) : [])),
-        ]
-      : []
-  const own = attachments[unit.id]
-  const listed = (hosts: readonly string[]) => [...new Set(hosts)].filter((name) => names.has(name))
+  const vsUnits = new Map(offered.map((other) => [other.id, vsUnitIdOf(loaded, catalogueId, other.id)]))
+  // The offered units a record names in a role. A name the record types stands only for its VS Data units (`hostUnits`),
+  // as `admitsHost` reads it, so an allied army's Sanctifiers are not the list's own.
+  const hostsOf = (attachment: VsAttachment | undefined, kind: 'leader' | 'support') => {
+    if (!attachment || attachment.joins) return []
+    const targets = [
+      ...(attachment.kind === kind ? attachment.targets : []),
+      ...(attachment.conditional ?? []).flatMap((entry) => (entry.kind === kind ? (entry.targets ?? []) : [])),
+    ]
+    return offered.filter((host) => {
+      const own = vsUnits.get(host.id)
+      return targets.some((target) => {
+        const units = own ? attachment.hostUnits?.[normalizedName(target)] : undefined
+        return sameText(target, host.name) && (!units || units.includes(own!))
+      })
+    })
+  }
+  const named = (units: readonly UnitSummary[]) => [...new Set(units.map((other) => other.name))]
   const joiners = (kind: 'leader' | 'support') =>
-    listed(
-      offered.flatMap((other) => (other.id !== unit.id && hostsIn(attachments[other.id], kind).includes(unit.name) ? [other.name] : [])),
-    )
+    named(offered.filter((other) => other.id !== unit.id && hostsOf(attachments[other.id], kind).some((host) => host.id === unit.id)))
+  const leads = hostsOf(attachments[unit.id], 'leader')
+  const supports = hostsOf(attachments[unit.id], 'support')
   return {
     keywords,
     composition: vsCompositionOf(loaded, catalogueId, unit.id) ?? [],
     costs,
-    canLead: listed(hostsIn(own, 'leader')),
-    canSupport: listed(hostsIn(own, 'support')),
+    canLead: named(leads),
+    canSupport: named(supports),
     canBeLedBy: joiners('leader'),
     canBeSupportedBy: joiners('support'),
+    hosts: { leader: leads.map((host) => host.id), support: supports.map((host) => host.id) },
   }
 }
 
@@ -329,17 +344,22 @@ function vsOnlyFacts(
  * Each unit a `vs:` unit leads or supports names it among its leaders or supporters, as a catalogue datasheet's page
  * names only the catalogue's datasheets.
  */
-function withVsOnlyLeaders<
-  T extends { id: string; name: string; canLead: string[]; canSupport: string[]; canBeLedBy: string[]; canBeSupportedBy: string[] },
->(units: T[]): T[] {
-  const joiners = units.filter((unit) => isVsOnlyEntry(unit.id) && (unit.canLead.length || unit.canSupport.length))
-  if (!joiners.length) return units
-  const named = (held: readonly string[], joining: readonly T[]) => [...new Set([...held, ...joining.map((joiner) => joiner.name)])]
+function withVsOnlyLeaders<T extends { id: string; name: string; canBeLedBy: string[]; canBeSupportedBy: string[] }>(
+  units: T[],
+  facts: ReadonlyMap<string, VsOnlyFacts>,
+): T[] {
+  if (!facts.size) return units
+  const joining = (host: T, kind: 'leader' | 'support') =>
+    units.filter((joiner) => facts.get(joiner.id)?.hosts[kind].includes(host.id)).map((joiner) => joiner.name)
   return units.map((host) => {
-    const leaders = joiners.filter((joiner) => joiner.canLead.includes(host.name))
-    const supporters = joiners.filter((joiner) => joiner.canSupport.includes(host.name))
+    const leaders = joining(host, 'leader')
+    const supporters = joining(host, 'support')
     return leaders.length || supporters.length
-      ? { ...host, canBeLedBy: named(host.canBeLedBy, leaders), canBeSupportedBy: named(host.canBeSupportedBy, supporters) }
+      ? {
+          ...host,
+          canBeLedBy: [...new Set([...host.canBeLedBy, ...leaders])],
+          canBeSupportedBy: [...new Set([...host.canBeSupportedBy, ...supporters])],
+        }
       : host
   })
 }
