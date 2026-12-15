@@ -286,7 +286,7 @@ function unitReference(corpus: ReferenceCorpus, unit: UnitSummary, sheet: Canoni
   }
 }
 
-export const referenceRecordCatalogueId = (id: string) => /^(?:datasheet|detachment):([^:]+):/.exec(id)?.[1]
+export const referenceRecordCatalogueId = (id: string) => /^(?:datasheet|detachment|army-rule):([^:]+):/.exec(id)?.[1]
 
 export function referenceRecord(
   corpus: ReferenceCorpus,

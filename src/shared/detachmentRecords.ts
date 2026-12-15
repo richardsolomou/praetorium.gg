@@ -9,6 +9,7 @@ import { vsDefinitionsOf } from './vsDataBuild'
 import { sameRuleName } from './catalogueDescriptions'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { armyFactionKey, vsArmyFactionKeywords } from './vsDataOffers'
+import { remember } from '../core/collections'
 
 // The single builder of a rules version's Detachments and army rules from VS Data's records, by VS Data id: the rules
 // reference reads it, and reminders (P17) and the simulator (P18) move onto it before the card-built
@@ -93,6 +94,20 @@ export function vsArmyRules(loaded: Loaded, catalogueId: string): VsRuleRef[] {
   const shared = Object.entries(SHARED_ARMY_RULES).flatMap(([rule, factions]) => (factions.includes(faction) ? [rule] : []))
   const ids = [...new Set([...(record.data.armyRules ?? []), ...(parent?.data.armyRules ?? []), ...shared])]
   return ids.map((id) => ({ id, name: nameOf(loaded, id) }))
+}
+
+const printedByRoster = new WeakMap<object, ReadonlySet<string> | null>()
+
+/**
+ * The army rules some datasheet of the rules version prints (vs-data#359), by VS Data id; null for a release that records
+ * none for any datasheet, as those before VS Data did, which says nothing of what a datasheet prints.
+ */
+export function vsPrintedArmyRules(loaded: Loaded): ReadonlySet<string> | null {
+  if (!loaded.vsRoster) return null
+  return remember(printedByRoster, loaded.vsRoster, () => {
+    const printed = new Set((vsDefinitionsOf(loaded)?.all('unit') ?? []).flatMap((unit) => unit.data.armyRules ?? []))
+    return printed.size ? printed : null
+  })
 }
 
 /**

@@ -20,8 +20,8 @@ import {
   attachmentGroups,
   profileTableColumns,
   profileTableValue,
+  printsTransportRule,
   referenceAbilities,
-  separateTransport,
   weaponProfileGroupName,
   weaponProfileGroups,
   weaponProfileMode,
@@ -39,7 +39,7 @@ import { AddToRoster } from '../../rosters/ReferenceRosterActions'
 import { DatasheetPhotos } from './DatasheetPhotos'
 import { SimulateDatasheet } from '../../simulator/SimulateDatasheet'
 import { ModelPhotosLink } from '../../../components/ModelPhotosLink'
-import { Keyword, KEYWORD_TAG_CLASS, KeywordList, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
+import { GRANTED_TAG_CLASS, Keyword, KEYWORD_TAG_CLASS, KeywordList, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
 import { ProfileRules } from '../../rosters/ProfileRules'
 import { RuleText, SummaryById } from '../../../components/RuleText'
 import { Blocks, blocksText, RuleSummarySkeleton, Runs, textOf } from '../../../components/RuleSummaryText'
@@ -147,7 +147,7 @@ export function FactionDatasheet() {
               <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
               <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
               <TransportReference
-                transport={sheet.transport}
+                rule={printsTransportRule(sheet)}
                 profiles={structured.transport}
                 abilities={abilities}
                 catalogueId={faction.id}
@@ -216,11 +216,7 @@ export function Abilities({
                 <Keyword
                   name={ability.name}
                   rules={ability.description ? [{ name: ability.name, description: ability.description }] : []}
-                  className={
-                    ability.source
-                      ? 'chip inline-flex min-h-6 items-center justify-center border-info/50 bg-info/10 py-0.5 leading-none !text-info hover:!text-bone'
-                      : KEYWORD_TAG_CLASS
-                  }
+                  className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
                   note={ability.source ? `Added by ${ability.source}` : undefined}
                   condition={ability.condition}
                   grantSource={ability.source}
@@ -641,14 +637,15 @@ export function ProfileTable({
 }
 
 export function TransportReference({
-  transport,
+  rule,
   profiles,
   abilities,
   catalogueId = '',
   entryId = '',
   vsUnitId,
 }: {
-  transport: string | null
+  /** Whether the card prints a transport rule (`printsTransportRule`). */
+  rule: boolean
   profiles: readonly Pick<DisplayProfile, 'id'>[]
   abilities: readonly { name: string; description?: string | null; vsDataId?: string }[]
   catalogueId?: string
@@ -656,10 +653,10 @@ export function TransportReference({
   /** The sheet's own VS Data unit, read where its entry names none. */
   vsUnitId?: string
 }) {
-  const shown = transport && separateTransport({ transport, abilities })
-  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(shown), abilities, vsUnitId)
+  const shown = rule && !abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT')
+  const capacity = useTransportCapacity(catalogueId, entryId, shown, abilities, vsUnitId)
   const anchors = <ReferenceAnchors prefix="profile" ids={profiles.map((profile) => profile.id)} />
-  if (!capacity) return transport ? anchors : null
+  if (!capacity) return rule ? anchors : null
   return (
     <section>
       {anchors}

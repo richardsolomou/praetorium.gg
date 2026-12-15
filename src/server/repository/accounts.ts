@@ -1,6 +1,7 @@
 import { isAdminUserCountSort, type AdminUser, type AdminUserCountSort, type AdminUserPage, type AdminUsersRequest } from '../../admin'
 import { chunks } from '../../core/collections'
 import type { AccountRepository } from '../accountRepository'
+import type { KofiSupporter } from '../kofiSupporters'
 import type { ProductOperator } from '../productOperator'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
@@ -108,6 +109,14 @@ export function withAccounts<B extends RepositoryBase>(Base: B) {
 
     githubSponsorship(userId: string) {
       return this.accounts.githubSponsorship(userId)
+    }
+
+    kofiSupport(userId: string, now: number) {
+      return this.accounts.kofiSupport(userId, now)
+    }
+
+    recordKofiSupporter(supporter: KofiSupporter) {
+      return this.accounts.recordKofiSupporter(supporter)
     }
 
     namesByIds(ids: readonly string[]) {

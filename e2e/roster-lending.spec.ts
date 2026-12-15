@@ -16,6 +16,7 @@ import {
 } from './account'
 import type { Locator, Page } from '@playwright/test'
 import { screenshot } from './screenshots'
+import { openRosterList } from './combat'
 
 /** A lent roster's line naming its owner, whose name is a link behind their avatar. */
 const lentBy = (rosters: Locator, owner: string) =>
@@ -125,7 +126,8 @@ test('a borrower seals and simulates a lent roster', async ({ browser }) => {
   await borrower.goto('/simulator')
   await borrower.waitForLoadState('networkidle')
   const lentChoice = borrower.getByRole('option', { name: new RegExp(`^Sealed loan · ${ownerName}$`) })
-  await retryUntilVisible(lentChoice, () => borrower.getByRole('combobox', { name: 'Attacking with', exact: true }).click())
+  await openRosterList(borrower, 'Attacker')
+  await expect(lentChoice).toBeVisible()
   await screenshot(borrower, 'roster-lending-simulator.png')
   await lentChoice.click()
   await borrower.getByRole('option', { name: 'The whole roster', exact: true }).click()

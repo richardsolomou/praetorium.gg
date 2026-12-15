@@ -9,7 +9,7 @@ import type { VsDataInvulnerableSave, VsDataUnit, VsDataUnits } from '../../shar
 import { ruleUnitsQuery } from '../queries/references'
 import { useAbilitySummaries } from '../ruleSummaries'
 import { abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
-import { bold, counted, line, type Line, listed } from '../../shared/vsDataUnitLines'
+import { counted, line, type Line, listed, transportLines } from '../../shared/vsDataUnitLines'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from '../../shared/vsDataPoints'
 
 /**
@@ -232,41 +232,4 @@ export function unitOption(option: VsDataUnit['options'][number]): RuleSummaryBl
 export const unitOptions = (unit: VsDataUnit) => unit.options.map(unitOption)
 
 /** What a transport can carry, as lines, its keywords in bold; its Firing Deck is its core ability's. */
-export function unitTransport(unit: VsDataUnit): Line[] {
-  const transport = unit.transport
-  if (!transport) return []
-  const selectors = (names: readonly string[]) => listed(names.map(bold))
-  const moreWounds = (wounds: number | undefined) =>
-    wounds === undefined ? '' : ` with more than ${wounds} Wound${wounds === 1 ? '' : 's'}`
-  const loads = (transport.loads ?? []).map((load) =>
-    line(
-      ...listed(
-        load.map((pool) => {
-          const each = pool.count === 'models' ? 'model' : 'unit'
-          return line(`${pool.limit} `, selectors(pool.selectors), ` ${pool.limit === 1 ? each : `${each}s`}`)
-        }),
-        'and',
-      ),
-    ),
-  )
-  return [
-    ...(loads.length ? [line('Carries ', ...listed(loads), '.')] : []),
-    ...(transport.excluded ?? []).map(({ selectors: named, moreWoundsThan, except }) =>
-      line(
-        'Cannot carry ',
-        ...(named?.length ? [...selectors(named), ' models'] : ['models']),
-        moreWounds(moreWoundsThan),
-        ...(except?.length ? [', except ', ...selectors(except), ' models'] : []),
-        '.',
-      ),
-    ),
-    ...(transport.space ?? []).map((space) =>
-      line(
-        space.selectors?.length ? [...selectors(space.selectors), ' models'] : 'Each model',
-        moreWounds(space.moreWoundsThan),
-        space.selectors?.length ? ' take' : ' takes',
-        ` the space of ${space.size} models.`,
-      ),
-    ),
-  ]
-}
+export const unitTransport = (unit: VsDataUnit): Line[] => (unit.transport ? transportLines(unit.transport) : [])

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Point } from '../../../../contracts/terrain'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
-import { autoPlace, boardShift, plannedBases, type PlannedBase } from './deploymentPlanner'
+import { autoPlace, baseOfKey, boardShift, plannedBases, type PlannedBase } from './deploymentPlanner'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
 const keys = (bases: PlannedBase[] | null) => bases?.map((base) => base.key) ?? null
@@ -84,6 +84,33 @@ describe('autoPlace', () => {
       expect(wholly(at, bases[index]!, boxes)).toBe(true)
       expect(Math.hypot(at.x - down.at.x, at.y - down.at.y)).toBeGreaterThan(down.base.width / 2 + bases[index]!.width / 2)
     })
+  })
+  it('keeps a unit off a ruin in the zone’s middle where there is room beside it', () => {
+    const zone = [
+      { x: 0, y: 0 },
+      { x: 30, y: 0 },
+      { x: 30, y: 8 },
+      { x: 0, y: 8 },
+    ]
+    const ruin = [
+      { x: 11, y: 0 },
+      { x: 19, y: 0 },
+      { x: 19, y: 8 },
+      { x: 11, y: 8 },
+    ]
+    const bases = Array.from({ length: 5 }, () => round(32))
+    const spots = autoPlace(bases, zone, [], [ruin])
+    spots.forEach((at, index) => {
+      expect(wholly(at, bases[index]!, [{ minX: 0, minY: 0, maxX: 30, maxY: 8 }])).toBe(true)
+      expect(at.x < 11 - bases[index]!.width / 2 + 1e-6 || at.x > 19 + bases[index]!.width / 2 - 1e-6).toBe(true)
+    })
+  })
+})
+
+describe('baseOfKey', () => {
+  it('reads a stored key back to the base it was saved from, so a reloading unit keeps its room', () => {
+    for (const base of plannedBases([need(1, { diameter: 32 }), need(1, { length: 60, width: 35.5 }), need(1, 'hull')], 3)!)
+      expect(baseOfKey(base.key)).toEqual(base)
   })
 })
 

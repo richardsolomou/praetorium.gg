@@ -23,6 +23,14 @@ describe('fetchWithRetry', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('hands a rate limit back to a caller that waits it out itself', async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ retry_after: 2 }, { status: 429 }))
+    vi.stubGlobal('fetch', fetch)
+
+    expect((await fetchWithRetry('https://example.test', {}, { minTimeoutMs: 0, returnRateLimits: true })).status).toBe(429)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('stops after three attempts', async () => {
     const fetch = vi.fn().mockRejectedValue(new TypeError('fetch failed'))
     vi.stubGlobal('fetch', fetch)
