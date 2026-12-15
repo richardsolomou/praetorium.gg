@@ -373,7 +373,9 @@ function PlannedBoard({
                   openPlan({ side: opened.side, units: held.units }, held.battlefield)
                 }}
                 onNew={(keep) => {
-                  if (!keep) setPlan((current) => ({ side: current.side, units: [] }))
+                  // Placing the board as it shows drops the placements it holds off it.
+                  if (keep === 'shown') setPlan((current) => current)
+                  else if (keep === 'none') setPlan((current) => ({ side: current.side, units: [] }))
                 }}
               />
             )

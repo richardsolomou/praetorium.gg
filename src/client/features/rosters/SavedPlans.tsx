@@ -24,7 +24,7 @@ import { type PlanIdentity, type usePlannedUnits, useSavedPlans } from './useDep
  * longer serves opens on an empty board with the same note, since its models may stand outside the new zones; New then
  * keeps what the player placed since, as none of it came from that plan. One placed on the layout the server serves now,
  * opened on a device still drawing an older download, waits for the current one with its placements held, and can't be
- * saved over until then; New keeps them held too. Which plan the board saves as is held with the board, since this
+ * saved over until then; New keeps them held too, while they fit the roster's units. Which plan the board saves as is held with the board, since this
  * section remounts whenever the planner's layout switches between phone and wide.
  */
 export function SavedPlans({
@@ -71,8 +71,8 @@ export function SavedPlans({
   identity: PlanIdentity
   onIdentity: (next: (current: PlanIdentity) => PlanIdentity) => void
   onOpen: (plan: DeploymentPlan) => void
-  /** Starts the board over, or keeps what it shows (`keep`). */
-  onNew: (keep: boolean) => void
+  /** Starts the board over (`none`), or keeps what it shows (`shown`), or that and the placements it holds off it (`all`). */
+  onNew: (keep: 'none' | 'shown' | 'all') => void
 }) {
   const plans = useSavedPlans(rosterId, layoutId)
   const { planId, name, opened } = identity
@@ -96,9 +96,11 @@ export function SavedPlans({
     setOpening(null)
     onIdentity(() => ({ planId: crypto.randomUUID(), name: '', opened: null }))
     // None of a changed plan's models stand on the board, so everything on it was placed since. A waiting plan's stay held
-    // with it, to stand on the board if their layout loads. Its verdict can be stale, as when a layout revision lands
-    // while the planner is open, so New is never held back: the player can always start over.
-    onNew(layout === 'changed' || layout === 'waiting')
+    // with it, to stand on the board if their layout loads, while they still fit the roster's units: the new plan has no
+    // guard against units that changed since. Its verdict can be stale, as when a layout revision lands while the planner
+    // is open, so New is never held back: the player can always start over.
+    const fits = held !== null && units !== undefined && planFit(held, units) === 'fits'
+    onNew(layout === 'waiting' && fits ? 'all' : layout === 'changed' || layout === 'waiting' ? 'shown' : 'none')
   }
   const open = async (summary: DeploymentPlanSummary) => {
     const at = ++turnRef.current
