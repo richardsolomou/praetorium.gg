@@ -2,7 +2,8 @@ import { holdsLoadout } from '../core/loadoutItems'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { DatasheetDetails } from './datacards'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
-import { loadoutLines, type unitLoadout } from './vsDataUnitLines'
+import { servedOptions } from './vsDataServedOptions'
+import { loadoutLines, optionLines, type unitLoadout } from './vsDataUnitLines'
 
 /**
  * A datasheet's VS Data unit in the shape `unitLoadout` reads, built from the rules version's definitions as compacting
@@ -45,4 +46,21 @@ export function vsLoadoutOf(
   if (!card?.loadout) return lines.join('\n')
   const held = [...unit.models.flatMap((model) => model.wargear), ...unit.options.flatMap((option) => option.defaults ?? [])]
   return card.loadoutItems && holdsLoadout(card.loadoutItems, held) ? lines.join('\n') : null
+}
+
+/**
+ * The wargear options the reference API and agents print for a datasheet: VS Data's, in the reference page's words
+ * (`optionLines`), each with its limits, since a card's own option words are rules text that agents read as nothing.
+ * Null where VS Data defines no unit for the datasheet or offers it no option.
+ */
+export function vsWargearOptionsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): string[] | null {
+  const definitions = vsDefinitionsOf(loaded)
+  const unit = definitions && vsUnitIdOf(loaded, catalogueId, entryId)
+  if (!definitions || !unit) return null
+  const named = (kind: 'model' | 'wargear') => (id: string) => definitions.get(kind, id)?.name ?? id
+  const options = servedOptions(definitions.optionsOf(unit), definitions.get('unit', unit)?.data, {
+    model: named('model'),
+    wargear: named('wargear'),
+  })
+  return options.length ? optionLines(options) : null
 }

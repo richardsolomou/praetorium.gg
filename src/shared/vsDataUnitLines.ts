@@ -1,4 +1,4 @@
-import type { RuleSummaryInline } from '../contracts/rules'
+import type { RuleSummaryBlock, RuleSummaryInline } from '../contracts/rules'
 import type { VsDataUnit } from './vsData'
 
 export type Line = RuleSummaryInline[]
@@ -153,6 +153,51 @@ export function transportLines(
     ),
   ]
 }
+
+/** One option a unit's models take, in Praetorium's words: what it allows, then a short list of the limits on its choices. */
+export function unitOption(option: VsDataUnit['options'][number]): RuleSummaryBlock[] {
+  const who = option.carrier
+    ? option.perModels
+      ? `For every ${option.perModels} models, 1 ${option.carrier}`
+      : `Each ${option.carrier}`
+    : 'The unit'
+  // Semicolons keep a choice of several pieces, as "Holy fire and Plasma gun", from reading as separate choices.
+  const comma = option.choices.some((choice) => choice.includes(' and ')) ? ';' : ','
+  const how =
+    option.choose.max > 1
+      ? [`up to ${option.choose.max} of `, ...listed(option.choices, 'and', comma)]
+      : listed(option.choices, 'or', comma)
+  const routes = (option.via ?? []).flatMap((via) => [
+    ', or of a ',
+    ...listed(via.choices),
+    ' it takes in place of ',
+    ...listed(counted(via.replaces), 'and'),
+  ])
+  const instead = option.replaces?.length ? [' in place of ', ...listed(counted(option.replaces), 'and'), ...routes] : []
+  const limits = (option.caps ?? []).map((cap) =>
+    line(
+      `At most ${cap.max} `,
+      ...listed(cap.choices),
+      `${cap.perModels ? ` for every ${cap.perModels} models` : ''}${cap.shared ? ', across the unit’s options' : ''}.`,
+    ),
+  )
+  return [
+    { paragraph: line(`${who} ${option.choose.min ? 'takes' : 'can take'} `, how, instead, '.') },
+    ...(limits.length ? [{ list: 'unordered' as const, items: limits }] : []),
+  ]
+}
+
+/**
+ * Each of a unit's options as one plain line, what it allows then its limits, which is how agents, the reference index
+ * and the canonical catalogue print them.
+ */
+export const optionLines = (options: readonly VsDataUnit['options'][number][]) =>
+  options.map((option) =>
+    unitOption(option)
+      .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
+      .map((runs) => runs.map((run) => run.text).join(''))
+      .join(' '),
+  )
 
 /** `unitLoadout` as plain lines, which is how agents, the reference index and the canonical catalogue print it. */
 export const loadoutLines = (unit: Parameters<typeof unitLoadout>[0]) =>

@@ -31,8 +31,19 @@ const vsRoster = vsRosterData(
       },
       model: {
         'host.priest.model': record('Priest', { unit: 'host.priest', min: 1, max: 1, wargear: {} }),
-        'host.squad.model': record('Trooper', { unit: 'host.squad', min: 10, max: 10, wargear: {} }),
+        'host.squad.model': record('Trooper', { unit: 'host.squad', min: 10, max: 10, wargear: { 'host.bolter': 1 } }),
         'host.rhino.model': record('Rhino', { unit: 'host.rhino', min: 1, max: 1, wargear: {} }),
+      },
+      wargear: { 'host.bolter': record('Bolter', {}), 'host.flamer': record('Flamer', {}) },
+      'roster-option': {
+        'host.squad.special': record('Special weapon', {
+          unit: 'host.squad',
+          carrier: 'host.squad.model',
+          choose: { min: 0, max: 1 },
+          choices: ['host.flamer'],
+          replaces: { 'host.bolter': 1 },
+          caps: [{ choices: ['host.flamer'], max: 2, per: { models: 5 } }],
+        }),
       },
       attachment: {
         'host.priest': { name: 'Priest', data: { unit: 'host.priest', leads: ['host.squad'] } },
@@ -111,6 +122,13 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
       capacity: [[{ name: 'Capacity', value: 'Carries 12 INFANTRY models.', kind: 'other' }]],
     })
     expect(read('squad')).toEqual({ transport: null, capacity: [] })
+  })
+
+  it('tells agents each wargear option and its limit from VS Data', () => {
+    const sheets = compileCanonicalCatalogue(loaded, {}).datasheets
+    const options = (id: string) => sheets.find((candidate) => candidate.id === id)?.wargearOptions
+    expect(options('squad')).toEqual(['Each Trooper can take Flamer in place of Bolter. At most 2 Flamer for every 5 models.'])
+    expect(options('rhino')).toEqual([])
   })
 })
 
