@@ -4,7 +4,7 @@ import { datasheetCharacteristicKind, datasheetProfileKind, datasheetProfilesByK
 import { carrierModelProfiles, combatEquipmentMatches, defendingCarrier, type CombatCarrier } from './combatLoadout'
 import { hunterTargets, wargearBaseName, wargearKey } from './wargearNames'
 import { combatSchema, diceExpression, printedArmourPenetration, type CombatInput, type CombatWeapon, type CombatPhase } from './combat'
-import { combatKeyword, combatKeywordApplies, normalizeCombatKeyword as normalized } from './combatKeywords'
+import { combatKeyword, combatKeywordApplies, KEYWORD_EFFECTS_NOT_MODELLED, normalizeCombatKeyword as normalized } from './combatKeywords'
 import { splitWeaponKeywords } from './ruleReference'
 import { joinKey } from './text'
 
@@ -234,6 +234,7 @@ function parseWeapon(profile: Profile, targetKeywords: readonly string[], phase:
       case 'extra attacks':
       case 'hazardous':
       case 'precision':
+      case 'harpooned':
         break
     }
   }
@@ -244,6 +245,14 @@ function parseWeapon(profile: Profile, targetKeywords: readonly string[], phase:
     valid: parsed.success && weapon.attacks.dice + weapon.attacks.bonus > 0 && weapon.damage.dice + weapon.damage.bonus > 0,
   }
 }
+
+/** What a profile's keywords do that its calculated attacks leave out (`KEYWORD_EFFECTS_NOT_MODELLED`), each by its printed keyword. */
+export const keywordEffectsNotModelled = (profile: Profile) =>
+  splitWeaponKeywords(value(profile, 'keywords')).flatMap((keyword) => {
+    const kind = combatKeyword(keyword)?.kind
+    const effect = kind && KEYWORD_EFFECTS_NOT_MODELLED[kind]
+    return effect ? [{ keyword, effect }] : []
+  })
 
 // Only this printing omits "successful", so a 4 a penalty would fail still crits; sheets hold keyword rule text as tokens, so its name identifies it.
 const conversionIgnoresFailure = (sheet: Datasheet) =>

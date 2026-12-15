@@ -243,6 +243,11 @@ describe('priceVsRoster', () => {
     expect(priceVsRoster(definitions, roster([walker])).points).toBe(110)
   })
 
+  it('offers a bundle at what taking it charges, though only its parts have a price', () => {
+    const offered = vsUnitChoices(definitions, { unit: 'host.walker' }).find((choice) => choice.key === 'host.walker.cannons')
+    expect(offered?.options).toEqual([expect.objectContaining({ id: 'host.walker.two-lances', points: 10 })])
+  })
+
   it('charges a priced item a model carries by default', () => {
     expect(priceVsRoster(definitions, roster([{ unit: 'host.captain' }])).points).toBe(80)
   })
