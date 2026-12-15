@@ -15,6 +15,7 @@ import {
   chooseOption,
   PHONE,
   playerPanel,
+  retryUntilVisible,
 } from './account'
 
 test('the battle matchup planner uses live survivors, isolates experiments, and refreshes after another tab records casualties', async ({
@@ -42,8 +43,9 @@ test('the battle matchup planner uses live survivors, isolates experiments, and 
   }
   await panels[0].getByRole('button', { name: "Simulate Live planner's combat", exact: true }).click()
   const planner = page.getByRole('dialog', { name: 'Combat simulator', exact: true }).first()
+  // The defender keeps the unit it fields, as on the simulator page, so each of the attacker's survivors meets it.
   await chooseOption(page, 'Attacker unit', 'The whole roster')
-  await expect(planner).toContainText('4 / 4 matchups · Complete')
+  await expect(planner).toContainText('2 / 2 matchups · Complete')
   const table = planner.getByRole('table')
   await expect(table).not.toContainText('Rhino')
   await expect(table.getByRole('columnheader').filter({ hasText: 'Intercessor Squad' })).toContainText('3 models · 5 wounds')
@@ -69,7 +71,7 @@ test('the battle matchup planner uses live survivors, isolates experiments, and 
   await expect(await combatDamage(planner, 'Shooting')).toHaveText(/^\d+\.\d+$/)
   const cachedGate = await holdCombatCalculations(page)
   await chooseOption(page, 'Attacker unit', 'The whole roster')
-  await expect(planner).toContainText('4 / 4 matchups · Complete')
+  await expect(planner).toContainText('2 / 2 matchups · Complete')
   expect(await page.evaluate(() => window.PraetoriumCombatGate?.pending.length)).toBe(0)
   await cachedGate.release()
   const referee = await page.context().newPage()
@@ -81,7 +83,7 @@ test('the battle matchup planner uses live survivors, isolates experiments, and 
   await otherSquad.getByRole('button', { name: 'Remove a model from Intercessor in Intercessor Squad', exact: true }).click()
   await expect(otherSquad.locator('[data-count="models"]').first()).toHaveText('3/5')
   await expect(table.getByRole('rowheader').filter({ hasText: 'Intercessor Squad' })).toContainText('3 models · 6 wounds')
-  await expect(planner).toContainText('4 / 4 matchups · Complete')
+  await expect(planner).toContainText('2 / 2 matchups · Complete')
   await expect(cell.locator('.readout')).not.toHaveText(baseline!)
   await otherArmy.getByRole('button', { name: 'Close', exact: true }).click()
   await otherPanels[1].getByRole('button', { name: `Units: ${roster}`, exact: true }).click()
@@ -91,7 +93,7 @@ test('the battle matchup planner uses live survivors, isolates experiments, and 
   await expect(table.getByRole('columnheader').filter({ hasText: 'Intercessor Squad' })).toContainText('4 models · 8 wounds')
   await otherSquad.getByRole('button', { name: 'Take a wound off Intercessor in Intercessor Squad', exact: true }).click()
   await expect(table.getByRole('columnheader').filter({ hasText: 'Intercessor Squad' })).toContainText('4 models · 7 wounds')
-  await expect(planner).toContainText('4 / 4 matchups · Complete')
+  await expect(planner).toContainText('2 / 2 matchups · Complete')
   await otherArmy
     .locator('[data-unit="Terminator Squad"]')
     .getByRole('button', { name: 'Mark Terminator Squad destroyed', exact: true })
@@ -237,11 +239,16 @@ test('a team matchup switches allied armies and carries both sides through a swa
   await startBattle(page, `${hostName} & ${allyRoster}`)
   await page.getByRole('button', { name: `Simulate ${hostName}'s combat`, exact: true }).click()
   const simulator = page.getByRole('dialog', { name: 'Combat simulator', exact: true })
-  await chooseOption(page, 'First army', allyRoster)
+  // The ally's army is one of the battle's rosters the attacker can field a unit from.
+  const rosters = page.getByRole('button', { name: 'Rosters', exact: true })
+  await retryUntilVisible(rosters, () => simulator.getByRole('combobox', { name: 'Attacker unit', exact: true }).click())
+  await rosters.click()
+  await page.getByRole('option').filter({ hasText: allyRoster }).first().click()
+  await page.getByRole('option', { name: 'Canoptek Reanimator', exact: true }).click()
   await expect(simulator.getByRole('region', { name: 'Attacker', exact: true }).locator('[data-combat-member]').first()).toContainText(
     'Canoptek Reanimator',
   )
-  await expect(simulator.getByLabel('Defender faction', { exact: true })).toContainText('Space Marines')
+  await expect(simulator.getByLabel('Defender roster', { exact: true })).toContainText(opponentRoster)
   await expect(await combatDamage(simulator, 'Shooting')).toHaveText(/^\d+\.\d+$/)
   await simulator.getByRole('button', { name: 'Swap attacker and defender' }).click()
   await openCombatControls(simulator)

@@ -9,7 +9,7 @@ import { combatDamageStateSelections, combatRuleSelections } from '../../../core
 import { hasUnloadedMember } from './attachmentProblems'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 import { combatLoadoutsQuery, combatantDatasheetQuery, factionQuery, priceQuery } from '../../queries'
-import type { SimulatorRosterSource, SimulatorSide } from '../../../contracts/simulatorState'
+import type { SessionRosterSource, SessionSide } from './simulatorSession'
 import type { RosterOwner } from './rosterOwners'
 import type { frozenFaction } from '../../../shared/frozenArmyRules'
 import { useSettled } from '../../useSettled'
@@ -30,8 +30,8 @@ export type CombatRoster = {
   waivedRules: readonly FormatRuleId[]
   borrowedDetachmentId: string | null
   optionalRules: readonly OptionalRuleId[]
-  /** The saved roster or revealed sealed event list a standalone side came from, so its link and recent simulation can reopen it. */
-  saved?: { source: SimulatorRosterSource; name: string }
+  /** The roster a side came from, so the side keeps it through other changes and, when a link can name it, its link reopens it. */
+  saved?: { source: SessionRosterSource; name: string }
   /** Fields only the unit at `pickIndex`, with what is attached to it, when a comparison would take the whole roster. */
   only?: boolean
   /** Whose list this is, when a comparison fields more than one roster on a side. */
@@ -70,7 +70,7 @@ const currentRules = (rules: Record<string, number>) =>
   )
 
 /** `initial` restores a standalone side from a shared link; a roster side starts from its roster. */
-export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | null) {
+export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null) {
   const [catalogueId, setCatalogueId] = useState(roster?.catalogueId ?? initial?.catalogueId ?? '')
   const [selectedIndex, selectRosterUnit] = useState(roster?.pickIndex ?? 0)
   // A unit destroyed while the battle simulator is open hands the side back to the battle's choice.
@@ -380,6 +380,17 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
       picks.picks,
       detachmentIds,
     ),
+    /** What recent simulations keep: `shared`, except that a roster only this simulator holds, such as an unsaved draft, is kept as a lone unit. */
+    remembered: shareable(
+      roster?.saved && 'local' in roster.saved.source ? undefined : roster,
+      catalogueId,
+      picks.picks[pickIndex],
+      pickIndex,
+      ruleSelections,
+      weaponPreferences,
+      picks.picks,
+      detachmentIds,
+    ),
     addAttachment: (attachmentId: string) => {
       const option = sheets.data?.attachmentOptions.find((candidate) => candidate.entryId === attachmentId)
       const host = picks.picks[pickIndex]
@@ -456,7 +467,7 @@ function shareable(
   preferences: Record<string, string>,
   picks: readonly KeyedPick[],
   detachmentIds: readonly string[],
-): SimulatorSide | null {
+): SessionSide | null {
   if (!catalogueId || !pick) return null
   const { key: _key, attachedTo: _attachedTo, note: _note, ...shared } = pick
   if (roster?.saved)
