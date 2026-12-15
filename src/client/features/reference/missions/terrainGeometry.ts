@@ -190,7 +190,7 @@ function markerPositionIsOpen(
   )
 }
 
-function pointToSegmentDistance(point: Point, start: Point, end: Point) {
+export function pointToSegmentDistance(point: Point, start: Point, end: Point) {
   const nearest = nearestOnSegment(point, start, end)
   return Math.hypot(point.x - nearest.x, point.y - nearest.y)
 }

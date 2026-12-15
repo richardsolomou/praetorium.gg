@@ -1,5 +1,5 @@
 import { vsDataRecordOfBsdata } from './vsData'
-import { joinsArmyByRule, vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
+import { joinsArmyByRule, vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems, vsPrintedArmyRules } from './detachmentRecords'
 import { alliedSource, outsideArmyFaction, vsOnlyUnitOf, vsUnitName } from './vsDataOffers'
 import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
@@ -1009,7 +1009,23 @@ function rosterCombatRules(
     const armyRules = vsArmyRules(loaded, data.catalogueId)
     const allied =
       Boolean(alliedSource(loaded, data.catalogueId, selectedPick.entryId)) && !joinsArmyByRule(loaded, data.catalogueId, sheet.keywords)
+    // An army rule no datasheet prints reaches a unit through what its datasheet does print, as T'au Drones does through
+    // each drone the unit fits: that wargear's own record reads what it does, and is listed as not calculated where it
+    // reads nothing. Where the army rule's record reads nothing of its own, only the roles its words take, listing it too
+    // would say again what the wargear says, on every unit, drones or none. One that reads any effect is kept.
+    const printed = vsPrintedArmyRules(loaded)
+    const readsOnlyThroughSheets = (id: string) => {
+      const facts = factsOf(id)
+      return Boolean(
+        printed &&
+        !printed.has(id) &&
+        facts?.combat &&
+        !facts.unreadEffects &&
+        facts.combat.leaves.every((leaf) => !leaf.compiled && !leaf.legacy.length && leaf.shown === undefined),
+      )
+    }
     for (const rule of allied ? [] : armyRules) {
+      if (readsOnlyThroughSheets(rule.id)) continue
       const facts = recorded(factsOf(rule.id))
       if (!facts) continue
       // Orders reach any unit an officer chooses, as the army's own rule, so every unit fields it and officers' own copies

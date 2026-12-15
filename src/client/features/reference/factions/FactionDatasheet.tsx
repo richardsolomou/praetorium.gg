@@ -20,8 +20,8 @@ import {
   attachmentGroups,
   profileTableColumns,
   profileTableValue,
+  printsTransportRule,
   referenceAbilities,
-  separateTransport,
   weaponProfileGroupName,
   weaponProfileGroups,
   weaponProfileMode,
@@ -147,7 +147,7 @@ export function FactionDatasheet() {
               <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
               <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
               <TransportReference
-                transport={sheet.transport}
+                rule={printsTransportRule(sheet)}
                 profiles={structured.transport}
                 abilities={abilities}
                 catalogueId={faction.id}
@@ -637,14 +637,15 @@ export function ProfileTable({
 }
 
 export function TransportReference({
-  transport,
+  rule,
   profiles,
   abilities,
   catalogueId = '',
   entryId = '',
   vsUnitId,
 }: {
-  transport: string | null
+  /** Whether the card prints a transport rule (`printsTransportRule`). */
+  rule: boolean
   profiles: readonly Pick<DisplayProfile, 'id'>[]
   abilities: readonly { name: string; description?: string | null; vsDataId?: string }[]
   catalogueId?: string
@@ -652,10 +653,10 @@ export function TransportReference({
   /** The sheet's own VS Data unit, read where its entry names none. */
   vsUnitId?: string
 }) {
-  const shown = transport && separateTransport({ transport, abilities })
-  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(shown), abilities, vsUnitId)
+  const shown = rule && !abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT')
+  const capacity = useTransportCapacity(catalogueId, entryId, shown, abilities, vsUnitId)
   const anchors = <ReferenceAnchors prefix="profile" ids={profiles.map((profile) => profile.id)} />
-  if (!capacity) return transport ? anchors : null
+  if (!capacity) return rule ? anchors : null
   return (
     <section>
       {anchors}

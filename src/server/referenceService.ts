@@ -95,7 +95,7 @@ export function referenceUnits(
     battleSize: battleSize ?? null,
     nonMatchedPlay,
     query: wanted || null,
-    detachment: selectedDetachment ? detachmentWithSummaries(corpus.summaries, selectedDetachment) : null,
+    detachment: selectedDetachment ? detachmentWithSummaries(corpus.summaries, selectedDetachment, corpus.bearers) : null,
     detachments: selectedDetachment
       ? null
       : factionDetachments(corpus, loaded, foundFaction.id, currentCatalogueIds).map(detachmentOverview),
@@ -286,7 +286,7 @@ function unitReference(corpus: ReferenceCorpus, unit: UnitSummary, sheet: Canoni
   }
 }
 
-export const referenceRecordCatalogueId = (id: string) => /^(?:datasheet|detachment):([^:]+):/.exec(id)?.[1]
+export const referenceRecordCatalogueId = (id: string) => /^(?:datasheet|detachment|army-rule):([^:]+):/.exec(id)?.[1]
 
 export function referenceRecord(
   corpus: ReferenceCorpus,
@@ -305,7 +305,7 @@ export function referenceRecord(
     const detachment = versionRecords(corpus, factionSlug ?? '').detachments.find(
       (candidate) => candidate.factionSlug === factionSlug && candidate.slug === slug,
     )
-    data = detachment && detachmentWithSummaries(finder, detachment)
+    data = detachment && detachmentWithSummaries(finder, detachment, corpus.bearers)
   } else if (id.startsWith('mission-pack:') && references) {
     const packId = id.slice('mission-pack:'.length)
     const pack = references.packs.find((candidate) => candidate.id === packId)

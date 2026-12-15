@@ -1,5 +1,6 @@
 import { withArticle } from '../../../text'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
+import { factionArmyRuleAnchor } from '../../../../core/factionReferenceRoute'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
@@ -199,7 +200,7 @@ export function FactionAbilities({
         <SectionHeading title="Faction abilities" />
         <div className="phone-bleed divide-y divide-edge border-y border-edge">
           {rules.map((rule) => (
-            <details key={rule.name} className="group">
+            <details key={rule.name} id={factionArmyRuleAnchor(rule.name)} className="group scroll-mt-header">
               <summary className="flex min-h-12 cursor-pointer items-center gap-2 bleed-px-2 py-2.5 hover:bg-raised">
                 <DisclosureChevron />
                 <h3 className="min-w-0 flex-1 text-base">{rule.name}</h3>
