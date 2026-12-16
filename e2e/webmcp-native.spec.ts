@@ -9,6 +9,9 @@ type NativeContext = {
   executeTool: (tool: { name: string }, input: Record<string, unknown>) => Promise<string>
 }
 
+// The reference tools a signed-out page registers; account tools wait for sign-in.
+const signedOutTools = 29
+
 function nativeTools() {
   return (document as Document & { modelContext: NativeContext }).modelContext.getTools()
 }
@@ -16,7 +19,7 @@ function nativeTools() {
 test('the native browser API registers, executes and removes Praetorium tools', async ({ page }) => {
   await page.goto('/')
   expect(await page.evaluate(() => typeof (document as Document & { modelContext?: NativeContext }).modelContext)).toBe('object')
-  await expect.poll(() => page.evaluate(nativeTools)).toHaveLength(28)
+  await expect.poll(() => page.evaluate(nativeTools)).toHaveLength(signedOutTools)
   await signUp(page, uniqueName('Native agent'))
   await expect.poll(() => page.evaluate(nativeTools)).toHaveLength(Object.keys(mcpSurface).length + 4)
   const result = await page.evaluate(async () => {
@@ -26,5 +29,5 @@ test('the native browser API registers, executes and removes Praetorium tools', 
   })
   expect(result.structuredContent.rosters).toEqual([])
   await signOut(page)
-  await expect.poll(() => page.evaluate(nativeTools)).toHaveLength(28)
+  await expect.poll(() => page.evaluate(nativeTools)).toHaveLength(signedOutTools)
 })

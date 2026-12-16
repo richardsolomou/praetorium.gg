@@ -1,0 +1,60 @@
+import type { DeploymentPlan } from '../../../../contracts/deploymentPlans'
+import type { PlannerUnit } from './useRosterBases'
+
+/** Whether a saved plan still places its roster: `unknown` while a unit's bases load or couldn't be read. */
+export type PlanFit = 'fits' | 'stale' | 'unknown'
+
+/**
+ * A plan fits only while its roster's units are those it was saved on (the server's `unitsChanged`), and each unit it
+ * placed still expands to the same bases in the same order. A catalogue update can change a pick's bases while the
+ * stored units stay the same, so the server's check alone can't tell. A stale plan is never remapped: the player makes
+ * a new one.
+ */
+export function planFit(plan: Pick<DeploymentPlan, 'unitsChanged' | 'placements'>, units: readonly PlannerUnit[]): PlanFit {
+  if (plan.unitsChanged) return 'stale'
+  let unknown = false
+  for (const placed of plan.placements.units) {
+    const unit = units.find((each) => each.pick === placed.pick)
+    if (!unit) return 'stale'
+    if (unit.bases === undefined || unit.failed) unknown = true
+    else if (unit.bases?.length !== placed.models.length || placed.models.some((model, index) => model.base !== unit.bases![index]!.key))
+      return 'stale'
+  }
+  return unknown ? 'unknown' : 'fits'
+}
+
+/**
+ * Whether a saved plan was placed on the battlefield the board draws: `unknown` where neither the server nor the device
+ * can tell, `waiting` where the server says it was placed on the layout it serves now while this device still draws an
+ * older one.
+ */
+export type LayoutFit = 'same' | 'changed' | 'waiting' | 'unknown'
+
+/**
+ * A plan was placed on another battlefield once the server says its layout changed since, or the board drawn here isn't
+ * the one it was saved on (`drawn`, the board's `battlefieldDigest`) while the server can't say it's current. Where the
+ * server says it is, the device draws an older download until the current reference lands, and the plan waits for it.
+ * A plan never puts its models on a battlefield it wasn't placed on: they may stand outside its zones or inside its
+ * terrain.
+ */
+export function layoutFit(plan: Pick<DeploymentPlan, 'layoutChanged' | 'layoutFingerprint'>, drawn: string | undefined): LayoutFit {
+  if (plan.layoutChanged) return 'changed'
+  if (plan.layoutFingerprint && drawn && plan.layoutFingerprint !== drawn) return plan.layoutChanged === false ? 'waiting' : 'changed'
+  if (plan.layoutFingerprint && drawn) return 'same'
+  return plan.layoutChanged === false ? 'same' : 'unknown'
+}
+
+/**
+ * A saved plan's placements as a board holds them, with the battlefield they were placed on (`battlefield`), so the board
+ * shows them only while it draws that one. A device can draw an older download until the current reference lands, and
+ * the placements stand on the board again once it does. Where only the server knew the battlefield, as for a plan saved
+ * before fingerprints, they count as placed on the one drawn (`drawn`, null until the board knows it). None are held
+ * once the server says the layout changed since.
+ */
+export function plannedPlacements(
+  plan: Pick<DeploymentPlan, 'layoutChanged' | 'layoutFingerprint' | 'placements'>,
+  drawn: string | undefined,
+): { units: DeploymentPlan['placements']['units']; battlefield: string | null } {
+  if (plan.layoutChanged) return { units: [], battlefield: drawn ?? null }
+  return { units: plan.placements.units, battlefield: plan.layoutFingerprint ?? drawn ?? null }
+}

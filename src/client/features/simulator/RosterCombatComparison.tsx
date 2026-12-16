@@ -2,10 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeftRight, Crosshair, Swords } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
-import { battleQuery, combatUnitsQuery, factionIndexQuery } from '../../queries'
+import { combatUnitsQuery, factionIndexQuery } from '../../queries'
 import { openSealedEventRoster, sharedRoster } from '../../functions'
 import { rosterSourceFromKey, rosterSourceKey, type SimulatorRosterSource } from '../../../contracts/simulatorState'
+import { localRosterKey, rosterUnitSide, type SimulatorContext } from './simulatorSession'
 import { loadRosterSource } from './rosterSearch'
 import type { RosterOption } from './RosterPicker'
 import { sealedCombatRoster } from './rosterCombat'
@@ -13,7 +13,7 @@ import { errorMessage } from '../../queryClient'
 import { useStoredValue, writeStoredValue } from '../../storedValue'
 import { useHydrated } from '../../useClientValue'
 import { rosterTitle } from '../rosters/RosterSummary'
-import { CombatSimulatorMatchup } from './CombatSimulator'
+import { SimulatorBody } from './CombatSimulator'
 import { CombatDialog } from './RosterCombatDialog'
 import type { CombatRoster } from './useCombatant'
 import { ROSTER_COMBAT_TIMEOUT, runRosterCombat } from './runRosterCombat'
@@ -22,6 +22,7 @@ import type { RosterCombatUnit } from './rosterCombat'
 import type { RosterCombatSummary } from '../../../core/rosterCombatTable'
 import { RosterCombatTable } from './RosterCombatTable'
 import { BenchmarkTargets } from './BenchmarkTargets'
+import { CompareRostersContext, type CompareRosters } from './SideUnitPicker'
 import { MatchupSidePicker, parseUnitChoice, SINGLE_UNIT, type UnitSources } from './MatchupSidePicker'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { benchmarkRosters, defaultBenchmarkTargets, parseBenchmarkTargets, type BenchmarkTarget } from './benchmarks'
@@ -47,6 +48,8 @@ const unitOrEmpty = (ids: readonly string[]) => ids.length === 1 && (ids[0] === 
 type Comparison = {
   attacker: readonly CombatRoster[]
   defender: readonly CombatRoster[]
+  /** Each roster's name, in the same order, for a pairing opened as a unit matchup. */
+  names: { attacker: readonly string[]; defender: readonly string[] }
   attackers: RosterCombatUnit[]
   defenders: RosterCombatUnit[]
   results: Record<string, RosterCombatSummary>
@@ -54,8 +57,7 @@ type Comparison = {
 }
 
 export function RosterCombatComparison({
-  sources,
-  currentRoster,
+  context,
   initialAttacker = NONE,
   initialDefender = NONE,
   liveKey,
@@ -63,23 +65,23 @@ export function RosterCombatComparison({
   eventPairing = false,
   units,
 }: {
-  sources?: RosterCombatSource[]
-  currentRoster?: CombatRoster
+  /** The rosters of the place the simulator opened from, listed first. */
+  context?: SimulatorContext
   initialAttacker?: readonly string[]
   initialDefender?: readonly string[]
   liveKey?: string
   sessionKey?: string
   eventPairing?: boolean
-  /** A unit-against-unit matchup, shown in place of the table while neither side holds more than one unit. */
-  units?: {
+  /**
+   * A unit-against-unit matchup, shown in place of the table while neither side holds more than one unit. Either side
+   * can field one unit on its own, from any datasheet or roster; the unit matchup's own pickers choose each side, so the
+   * sides row is left out of it.
+   */
+  units: {
     matchup: ReactNode
     active: boolean
     onActiveChange: (active: boolean) => void
-    /**
-     * Lets either side field one unit on its own, from any datasheet or roster; without it, "Single unit" switches both
-     * sides to the unit matchup at once.
-     */
-    fielding?: UnitSources & {
+    fielding: UnitSources & {
       /** The unit each side fields in the unit matchup, or the empty single unit. */
       sides: readonly [string, string]
       /** Shows the unit matchup with these units. */
@@ -87,15 +89,15 @@ export function RosterCombatComparison({
     }
   }
 }) {
-  const { me, saved, friendRosters, lentRosters, sealedEventRosters } = useSimulatorRosters(!sources)
+  const { me, saved, friendRosters, lentRosters, sealedEventRosters } = useSimulatorRosters()
   const activeRosters = saved.data?.filter((roster) => !roster.archived) ?? []
   const factions = useQuery(factionIndexQuery())
-  const catalogue = useQuery({ ...combatUnitsQuery(), enabled: !sources })
+  const catalogue = useQuery(combatUnitsQuery())
   const storageKey = `praetorium.combat-benchmarks.v1:${me.data?.id ?? 'guest'}`
   const storedBenchmarks = useStoredValue(storageKey)
   const storedTargets = useMemo(() => parseBenchmarkTargets(storedBenchmarks), [storedBenchmarks])
   // Each account keeps its own targets, so they are read once the browser knows whose they are.
-  const targetsLoaded = useHydrated() && !sources && !me.isPending
+  const targetsLoaded = useHydrated() && !me.isPending
   const [storageProblem, setStorageProblem] = useState<string | null>(null)
   const defaults = defaultBenchmarkTargets(catalogue.data ?? [])
   const savedTargets = targetsLoaded ? storedTargets : null
@@ -103,28 +105,13 @@ export function RosterCombatComparison({
   // Rosters a picker's search found and the reader chose, kept for as long as this comparison is open.
   const [found, setFound] = useState<RosterOption[]>([])
   const queryClient = useQueryClient()
-  const fieldedIn = currentRoster?.saved && 'battle' in currentRoster.saved.source ? currentRoster.saved.source.battle : null
-  const battle = useQuery({ ...battleQuery(fieldedIn?.token ?? ''), enabled: Boolean(fieldedIn) })
-  const battleView = battle.data && battle.data.kind !== 'unavailable' ? battle.data.view : undefined
-  const battleArmies = (battleView?.players ?? []).flatMap((player) => {
-    if (!fieldedIn || player.id === fieldedIn.playerId || !player.roster?.built?.picks?.length) return []
-    const source = { battle: { token: fieldedIn.token, playerId: player.id } }
-    return [
-      {
-        key: rosterSourceKey(source),
-        source,
-        name: `${player.roster.name} · ${player.name}`,
-        catalogueId: player.roster.built.catalogueId,
-      },
-    ]
-  })
-  // The roster on screen is "Current roster", and the player's and friends' rosters are listed under their own names.
+  // The place the simulator opened from lists its rosters first, and only there.
+  const contextKeys = new Set(context?.rosters.map(({ key }) => key))
   const listed = new Set([
-    ...(currentRoster?.saved ? [rosterSourceKey(currentRoster.saved.source)] : []),
+    ...contextKeys,
     ...activeRosters.map(({ id }) => id),
     ...friendRosters.map(({ roster }) => roster.id),
     ...lentRosters.map(({ roster }) => roster.id),
-    ...battleArmies.map(({ key }) => key),
   ])
   const searchListed = new Set([
     ...listed,
@@ -142,7 +129,7 @@ export function RosterCombatComparison({
       return [roster]
     },
   })
-  const options: RosterCombatSource[] = sources ?? [
+  const options: RosterCombatSource[] = [
     {
       id: BENCHMARKS,
       label: 'Benchmark targets',
@@ -153,72 +140,86 @@ export function RosterCombatComparison({
         return benchmarkRosters(targets, catalogue.data)
       },
     },
-    ...(currentRoster
-      ? [{ id: 'current', label: 'Current roster', catalogueId: currentRoster.catalogueId, load: async () => [currentRoster] }]
-      : []),
-    ...activeRosters.map((roster) => ({
-      id: roster.id,
-      catalogueId: roster.catalogueId,
-      label: rosterTitle(
-        roster,
-        factions.data?.factions.find((faction) => faction.id === roster.catalogueId),
-      ),
-      load: async (signal: AbortSignal) => {
-        const data = await sharedRoster({ data: { id: roster.id }, signal })
-        if (!data) throw new Error('This roster is no longer available.')
-        return [{ ...data, pickIndex: 0 }]
+    ...(context?.rosters ?? []).map(({ key, label, catalogueId, owners, roster }) => ({
+      id: key,
+      label,
+      catalogueId,
+      owners,
+      group: context!.group,
+      load: async () => {
+        const loaded = roster ?? (await units.fielding.loadRoster(key))
+        if (!loaded) throw new Error('This roster is no longer available.')
+        return [{ ...loaded, ...(owners?.[0] ? { owner: owners[0] } : {}) }]
       },
     })),
+    ...activeRosters
+      .filter(({ id }) => !contextKeys.has(id))
+      .map((roster) => ({
+        id: roster.id,
+        catalogueId: roster.catalogueId,
+        label: rosterTitle(
+          roster,
+          factions.data?.factions.find((faction) => faction.id === roster.catalogueId),
+        ),
+        load: async (signal: AbortSignal) => {
+          const data = await sharedRoster({ data: { id: roster.id }, signal })
+          if (!data) throw new Error('This roster is no longer available.')
+          return [{ ...data, pickIndex: 0 }]
+        },
+      })),
     ...[
       ...friendRosters.map((entry) => ({ ...entry, group: "Friends' rosters" })),
       ...lentRosters.map((entry) => ({ ...entry, group: 'Lent by friends' })),
-    ].map(({ roster, owner, group }) => ({
-      id: roster.id,
-      catalogueId: roster.catalogueId,
-      group,
-      owners: [owner],
-      label: `${rosterTitle(
-        roster,
-        factions.data?.factions.find((faction) => faction.id === roster.catalogueId),
-      )} · ${owner.name}`,
-      load: async (signal: AbortSignal) => {
-        const data = await sharedRoster({ data: { id: roster.id }, signal })
-        if (!data) throw new Error('This roster is no longer available.')
-        return [{ ...data, pickIndex: 0, owner }]
-      },
-    })),
-    ...battleArmies.map(({ key, source, name, catalogueId }) => sourceOption('This battle', key, source, name, catalogueId)),
+    ]
+      .filter(({ roster }) => !contextKeys.has(roster.id))
+      .map(({ roster, owner, group }) => ({
+        id: roster.id,
+        catalogueId: roster.catalogueId,
+        group,
+        owners: [owner],
+        label: `${rosterTitle(
+          roster,
+          factions.data?.factions.find((faction) => faction.id === roster.catalogueId),
+        )} · ${owner.name}`,
+        load: async (signal: AbortSignal) => {
+          const data = await sharedRoster({ data: { id: roster.id }, signal })
+          if (!data) throw new Error('This roster is no longer available.')
+          return [{ ...data, pickIndex: 0, owner }]
+        },
+      })),
     ...found.flatMap(({ id, label, catalogueId }) =>
       listed.has(id) ? [] : [sourceOption('Found rosters', id, rosterSourceFromKey(id), label, catalogueId ?? '')],
     ),
-    ...sealedEventRosters.map((entry) => {
-      const { sealedEvent } = friendSealedEventSource(entry)
-      const owner = { id: entry.userId, name: entry.ownerName, image: entry.ownerImage, colour: entry.ownerColour }
-      return {
-        id: rosterSourceKey({ sealedEvent }),
-        catalogueId: entry.catalogueId,
-        group: "Friends' sealed rosters",
-        owners: [owner],
-        label: friendSealedEventLabel(entry),
-        load: async (signal: AbortSignal) => {
-          const roster = sealedCombatRoster(
-            await openSealedEventRoster({
-              data: { token: sealedEvent.token, eventToken: sealedEvent.eventToken, userId: sealedEvent.userId },
-              signal,
-            }),
-          )
-          if (!roster) throw new Error('This revealed roster has no saved loadouts available to simulate.')
-          return [{ ...roster, owner }]
-        },
-      }
-    }),
+    ...sealedEventRosters
+      .filter((entry) => !contextKeys.has(rosterSourceKey(friendSealedEventSource(entry))))
+      .map((entry) => {
+        const { sealedEvent } = friendSealedEventSource(entry)
+        const owner = { id: entry.userId, name: entry.ownerName, image: entry.ownerImage, colour: entry.ownerColour }
+        return {
+          id: rosterSourceKey({ sealedEvent }),
+          catalogueId: entry.catalogueId,
+          group: "Friends' sealed rosters",
+          owners: [owner],
+          label: friendSealedEventLabel(entry),
+          load: async (signal: AbortSignal) => {
+            const roster = sealedCombatRoster(
+              await openSealedEventRoster({
+                data: { token: sealedEvent.token, eventToken: sealedEvent.eventToken, userId: sealedEvent.userId },
+                signal,
+              }),
+            )
+            if (!roster) throw new Error('This revealed roster has no saved loadouts available to simulate.')
+            return [{ ...roster, owner }]
+          },
+        }
+      }),
   ]
-  const selectionKey = `${storageKey}:${currentRoster ? 'draft' : sessionKey}`
+  const selectionKey = `${storageKey}:${sessionKey}`
   const initialSelection = () => {
     const stored = readRosterCombatSelection(selectionKey)
     return {
-      attacker: stored?.attacker ?? (initialAttacker.length ? initialAttacker : currentRoster ? ['current'] : []),
-      defender: stored?.defender ?? (initialDefender.length ? initialDefender : sources ? [] : [BENCHMARKS]),
+      attacker: stored?.attacker ?? initialAttacker,
+      defender: stored?.defender ?? (initialDefender.length ? initialDefender : [BENCHMARKS]),
     }
   }
   const [attackerIds, setAttackerIds] = useState(() => initialSelection().attacker)
@@ -265,30 +266,31 @@ export function RosterCombatComparison({
     setDefenderIds(defender)
     writeRosterCombatSelection(selectionKey, attacker, defender)
   }
-  const shown = (side: 0 | 1): readonly string[] =>
-    units?.active ? [units.fielding?.sides[side] ?? SINGLE_UNIT] : side ? defenderIds : attackerIds
+  const shown = (side: 0 | 1): readonly string[] => (units.active ? [units.fielding.sides[side]] : side ? defenderIds : attackerIds)
   const add = (side: 'attacker' | 'defender', id: string) => {
     stop()
-    if (id === SINGLE_UNIT && !units?.fielding) {
-      units?.onActiveChange(true)
-      return
-    }
     const current = shown(side === 'attacker' ? 0 : 1)
     const next = single(id) ? [id] : [...current.filter((candidate) => !single(candidate)), id]
     let attacker = side === 'attacker' ? next : shown(0)
     let defender = side === 'defender' ? next : shown(1)
-    if (units?.fielding && unitOrEmpty(attacker) && unitOrEmpty(defender)) {
+    if (unitOrEmpty(attacker) && unitOrEmpty(defender)) {
       units.fielding.field(attacker[0]!, defender[0]!)
       return
     }
-    if (units?.active) {
+    if (units.active) {
       units.onActiveChange(false)
-      // A side left as the single unit keeps the rosters it last held; on the standalone page, where that is an empty
-      // card, the attacker waits for a choice and benchmarks defend.
-      if (attacker[0] === SINGLE_UNIT) attacker = units.fielding ? [] : attackerIds
-      if (defender[0] === SINGLE_UNIT) defender = units.fielding ? [BENCHMARKS] : defenderIds
+      // A side left as the empty single unit waits for a choice as the attacker, and benchmarks defend.
+      if (attacker[0] === SINGLE_UNIT) attacker = []
+      if (defender[0] === SINGLE_UNIT) defender = [BENCHMARKS]
     }
     select(attacker, defender)
+  }
+  const compare: CompareRosters = {
+    roster: (side, option) => {
+      if (!options.some(({ id }) => id === option.id)) setFound((current) => [...current.filter(({ id }) => id !== option.id), option])
+      add(side ? 'defender' : 'attacker', option.id)
+    },
+    benchmarks: (side) => add(side ? 'defender' : 'attacker', BENCHMARKS),
   }
   const remove = (side: 'attacker' | 'defender', id: string) =>
     select(
@@ -318,30 +320,32 @@ export function RosterCombatComparison({
           if (!catalogue.data) throw new Error('Unit data is still loading. Try again.')
           return benchmarkRosters([{ key: id, catalogueId: unit.catalogueId, entryId: unit.entryId, name: unit.name }], catalogue.data)
         }
-        const roster = await units?.fielding?.loadRoster(unit.key)
+        const roster = await units.fielding.loadRoster(unit.key)
         if (!roster) throw new Error('This roster is no longer available.')
         return [{ ...roster, pickIndex: unit.pickIndex, only: true }]
       }
       const load = async (ids: readonly string[]) => {
         if (!ids.length) throw new Error('Choose an attacking roster and a defending roster.')
-        const rosters = structuredClone(
-          (
-            await Promise.all(
-              ids.map((id) => (parseUnitChoice(id) ? loadUnit(id) : options.find((source) => source.id === id)!.load(controller.signal))),
-            )
-          ).flat(),
+        const loaded = await Promise.all(
+          ids.map(async (id) => {
+            const unit = parseUnitChoice(id)
+            const rosters = await (unit ? loadUnit(id) : options.find((source) => source.id === id)!.load(controller.signal))
+            const name = unit?.name ?? options.find((source) => source.id === id)!.label
+            return rosters.map((roster, at) => ({ roster, name: id === BENCHMARKS ? (targets[at]?.name ?? name) : name }))
+          }),
         )
         controller.signal.throwIfAborted()
-        return rosters
+        return { rosters: structuredClone(loaded.flat().map(({ roster }) => roster)), names: loaded.flat().map(({ name }) => name) }
       }
-      const attacker = await load(attackerIds)
-      const defender = await load(defenderIds)
+      const { rosters: attacker, names: attackerNames } = await load(attackerIds)
+      const { rosters: defender, names: defenderNames } = await load(defenderIds)
+      const names = { attacker: attackerNames, defender: defenderNames }
       await runRosterCombat({
         attacker,
         defender,
         signal: controller.signal,
         onPrepared: (attackers, defenders) => {
-          setComparison({ attacker, defender, attackers, defenders, results: {}, completed: 0 })
+          setComparison({ attacker, defender, names, attackers, defenders, results: {}, completed: 0 })
         },
         onResult: (row, column, result) =>
           setComparison(
@@ -369,17 +373,17 @@ export function RosterCombatComparison({
   const chosen = (ids: readonly string[]) =>
     ids.length > 0 && ids.every((id) => parseUnitChoice(id) || options.some((source) => source.id === id))
   const ready = chosen(attackerIds) && chosen(defenderIds)
-  const waitingForAccount = !sources && me.isPending
-  const benchmarkIndex = !sources && usingCatalogue ? catalogue.data : undefined
+  const waitingForAccount = me.isPending
+  const benchmarkIndex = usingCatalogue ? catalogue.data : undefined
   const waitingForBenchmarks = usingBenchmarks && !targetsLoaded
   // The saved list arriving restarts a run only when it holds a chosen roster, so a matchup without one is not computed twice.
-  const savedVersions = sources
-    ? undefined
-    : JSON.stringify(
-        (saved.data ?? [])
-          .filter((source) => attackerIds.includes(source.id) || defenderIds.includes(source.id))
-          .map((source) => [source.id, source.updatedAt]),
-      )
+  // A held roster, such as the one being edited, is fielded as given, so its saved copy changing restarts nothing.
+  const heldKeys = new Set(context?.rosters.flatMap(({ key, roster }) => (roster ? [key] : [])))
+  const savedVersions = JSON.stringify(
+    (saved.data ?? [])
+      .filter((source) => !heldKeys.has(source.id) && (attackerIds.includes(source.id) || defenderIds.includes(source.id)))
+      .map((source) => [source.id, source.updatedAt]),
+  )
   /*
    * A change to the matchup's inputs shows that matchup again: from the cache while browsing, or computed while a
    * battle's lists are live. The reset happens while rendering, as React describes for state that follows other
@@ -395,14 +399,15 @@ export function RosterCombatComparison({
     savedVersions,
     waitingForBenchmarks,
     usingBenchmarks && JSON.stringify(targets),
-    currentRoster,
-    units?.active,
+    // The held rosters themselves are compared by their keys: a battle's losses restart a run through `liveKey`.
+    context?.rosters.map(({ key }) => key).join(),
+    units.active,
   ]
   const [restoredFor, setRestoredFor] = useState<typeof restoreInputs | null>(null)
   const [restoration, setRestoration] = useState(0)
   if (!restoredFor || restoreInputs.some((value, index) => !Object.is(value, restoredFor[index]))) {
     setRestoredFor(restoreInputs)
-    const restorable = !units?.active && !waitingForAccount && ready && !(usingCatalogue && !catalogue.data) && !waitingForBenchmarks
+    const restorable = !units.active && !waitingForAccount && ready && !(usingCatalogue && !catalogue.data) && !waitingForBenchmarks
     // The last table stays until the new one is prepared, so editing targets or a live battle doesn't blank it.
     if (restorable) {
       setRunning(true)
@@ -416,20 +421,23 @@ export function RosterCombatComparison({
     if (restoration) restore()
   }, [restoration])
   const total = comparison ? comparison.attackers.length * comparison.defenders.length : 0
-  const selected =
-    pair && comparison
-      ? {
-          attacker: {
-            ...comparison.attacker[comparison.attackers[pair.row]!.rosterIndex]!,
-            pickIndex: comparison.attackers[pair.row]!.pickIndex,
-          },
-          defender: {
-            ...comparison.defender[comparison.defenders[pair.column]!.rosterIndex]!,
-            pickIndex: comparison.defenders[pair.column]!.pickIndex,
-          },
-        }
-      : null
-  const readError = !sources && (saved.error ?? me.error ?? (usingCatalogue ? catalogue.error : null))
+  /** A pairing of the table, opened as a unit matchup whose sides start on the pairing's rosters. */
+  const selected = (() => {
+    if (!pair || !comparison) return null
+    const side = (role: 'attacker' | 'defender', unit: RosterCombatUnit) => {
+      const { only: _only, ...roster } = comparison[role][unit.rosterIndex]!
+      const key = localRosterKey(role)
+      const label = comparison.names[role][unit.rosterIndex] ?? 'Roster'
+      return { held: { key, label, catalogueId: roster.catalogueId, roster }, side: rosterUnitSide(roster, key, unit.pickIndex) }
+    }
+    const attacker = side('attacker', comparison.attackers[pair.row]!)
+    const defender = side('defender', comparison.defenders[pair.column]!)
+    return {
+      context: { group: 'This comparison', rosters: [attacker.held, defender.held] },
+      initial: { v: 1 as const, sides: [attacker.side, defender.side] as [typeof attacker.side, typeof defender.side], swapped: false },
+    }
+  })()
+  const readError = saved.error ?? me.error ?? (usingCatalogue ? catalogue.error : null)
   const icon = (source: RosterCombatSource) =>
     source.id === SINGLE_UNIT ? (
       <Swords className="size-4 text-info" aria-hidden />
@@ -438,13 +446,15 @@ export function RosterCombatComparison({
     ) : source.owners?.length ? (
       <OwnerAvatars owners={source.owners} />
     ) : undefined
-  const choices: RosterCombatSource[] = [...(units ? [{ id: SINGLE_UNIT, label: 'Single unit', load: async () => [] }] : []), ...options]
+  const choices: RosterCombatSource[] = [{ id: SINGLE_UNIT, label: 'Single unit', load: async () => [] }, ...options]
   const pickerGroups = [
     { label: 'Units and targets', options: choices.filter((source) => single(source.id)) },
-    ...[undefined, 'This battle', 'Found rosters', "Friends' rosters", 'Lent by friends', "Friends' sealed rosters"].map((group) => ({
-      label: group ?? (sources ? 'Revealed rosters' : 'Your rosters'),
-      options: choices.filter((source) => !single(source.id) && source.group === group),
-    })),
+    ...[context?.group, undefined, 'Found rosters', "Friends' rosters", 'Lent by friends', "Friends' sealed rosters"]
+      .filter((group, at) => at === 1 || group !== undefined)
+      .map((group) => ({
+        label: group ?? 'Your rosters',
+        options: choices.filter((source) => !single(source.id) && source.group === group),
+      })),
   ].map((group) => ({ ...group, options: group.options.map((source) => ({ ...source, icon: icon(source) })) }))
   const reversible = attackerIds.length > 0 && defenderIds.length > 0
   const sides = (
@@ -464,16 +474,16 @@ export function RosterCombatComparison({
             value={shown(index ? 1 : 0)}
             single={single}
             unitId={SINGLE_UNIT}
-            units={units?.fielding}
-            searchListed={sources ? undefined : searchListed}
+            units={units.fielding}
+            searchListed={searchListed}
             onFound={(option) => setFound((current) => [...current.filter(({ id }) => id !== option.id), option])}
             onAdd={(id) => add(side, id)}
             onRemove={(id) => remove(side, id)}
-            loading={!sources && Boolean(me.data) && saved.isPending}
+            loading={Boolean(me.data) && saved.isPending}
           />
         </fieldset>
       ))}
-      {units?.active ? null : (
+      {units.active ? null : (
         <ControlTooltip label={reversible ? 'Swap attacker and defender' : 'Choose both sides first'}>
           <Button
             variant="outline"
@@ -489,21 +499,12 @@ export function RosterCombatComparison({
       )}
     </div>
   )
-  if (units?.active)
-    return (
-      // Siblings with no spacing of their own: a wrapper or margin here lifts a dialog's results summary off its bottom edge.
-      <>
-        <section aria-label="Matchup sides" className="pb-3">
-          {sides}
-        </section>
-        {units.matchup}
-      </>
-    )
+  if (units.active) return <CompareRostersContext value={compare}>{units.matchup}</CompareRostersContext>
   return (
-    <section aria-label="Roster comparison" className={cn('min-w-0 space-y-3', units ? 'border-y border-edge py-3' : 'p-3 sm:p-4')}>
+    <section aria-label="Roster comparison" className="min-w-0 space-y-3 border-y border-edge py-3">
       <div className="space-y-2 border-b border-edge pb-3">
         {sides}
-        {!sources && usingBenchmarks ? (
+        {usingBenchmarks ? (
           <BenchmarkTargets
             targets={targets}
             index={catalogue.data ?? []}
@@ -515,10 +516,10 @@ export function RosterCombatComparison({
         ) : null}
       </div>
       {storageProblem ? <Problem className="text-xs">{storageProblem}</Problem> : null}
-      {!sources && !currentRoster && !me.isPending && !me.data && !reversible ? (
+      {!context && !me.isPending && !me.data && !reversible ? (
         <p className="text-sm text-dim">Search other players' rosters or paste a roster link, or sign in to use your own.</p>
       ) : null}
-      {!sources && me.data && saved.isSuccess && !currentRoster && !reversible && options.every((source) => source.id === BENCHMARKS) ? (
+      {!context && me.data && saved.isSuccess && !reversible && options.every((source) => source.id === BENCHMARKS) ? (
         <p className="text-sm text-dim">Search other players' rosters or paste a roster link, or save or import your own.</p>
       ) : null}
       {readError ? (
@@ -575,10 +576,13 @@ export function RosterCombatComparison({
       ) : null}
       {selected ? (
         <CombatDialog onClose={() => setPair(null)} battle={liveKey !== undefined}>
-          <CombatSimulatorMatchup
-            source={liveKey === undefined ? 'roster' : 'battle'}
-            roster={selected.attacker}
-            opponentRoster={selected.defender}
+          <SimulatorBody
+            entryPoint={liveKey === undefined ? 'roster' : 'battle'}
+            context={selected.context}
+            initial={selected.initial}
+            initialRosters={{ attacker: [selected.context.rosters[0]!.key], defender: [selected.context.rosters[1]!.key] }}
+            sessionKey={`${sessionKey}:pairing`}
+            liveKey={liveKey}
             inDialog
           />
         </CombatDialog>

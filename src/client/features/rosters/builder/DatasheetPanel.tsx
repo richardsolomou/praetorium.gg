@@ -9,7 +9,7 @@ import type { Datasheet, DatasheetRelationship } from '../../../../contracts/cat
 import { datasheetQuery, type Fielded } from '../../../queries'
 import { useSettled } from '../../../useSettled'
 import { UnitProfile, WeaponSummary } from '../../../components/DatasheetProfiles'
-import { Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
+import { GRANTED_TAG_CLASS, Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
 import {
   abilitySectionOf,
   abilitySections,
@@ -163,9 +163,10 @@ export function DatasheetPanel({
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
       <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} vsUnitId={sheet.vsUnitId} abilities={sheet.abilities} />
       {sheet.referenceRoute ? (
-        <div className="phone-bleed border-t border-edge bleed-px-0 pt-3">
-          <UnitKeywords className="min-w-0" sheet={sheet} />
-        </div>
+        <section className="phone-bleed border-t border-edge bleed-px-0 pt-3">
+          <h2 className="rubric">Keywords</h2>
+          <UnitKeywords className="mt-2 min-w-0" sheet={sheet} />
+        </section>
       ) : null}
       <RelationshipSummary sheet={sheet} hiddenSources={hiddenAttachmentSources} onSelect={onRelationshipSelect} />
     </div>
@@ -305,11 +306,7 @@ export function AbilitySummary({
                   <Keyword
                     name={ability.name}
                     rules={described}
-                    className={
-                      ability.source
-                        ? 'chip inline-flex min-h-6 items-center justify-center border-info/50 bg-info/10 py-0.5 leading-none !text-info hover:!text-bone'
-                        : KEYWORD_TAG_CLASS
-                    }
+                    className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
                     note={note}
                     condition={ability.condition}
                     grantSource={ability.source}

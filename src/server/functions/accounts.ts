@@ -197,6 +197,23 @@ export const githubSponsorship = createServerFn({ method: 'GET' }).handler(() =>
   }),
 )
 
+/** Whether this player's linked Discord account supports the project on Ko-fi, for their own settings. */
+export const kofiSupport = createServerFn({ method: 'GET' }).handler(() =>
+  rpc(async () => {
+    const userId = await requireUserId()
+    const instance = app()
+    const [linked, support] = await Promise.all([
+      instance.auth.api.listUserAccounts({ headers: getRequestHeaders() }),
+      instance.repository.kofiSupport(userId, Date.now()),
+    ])
+    return {
+      available: configuredAuthProviders().includes('discord') && Boolean(process.env.KOFI_VERIFICATION_TOKEN?.trim()),
+      linked: linked.some((entry) => entry.providerId === 'discord'),
+      support,
+    }
+  }),
+)
+
 export const checkGithubSponsorship = createServerFn({ method: 'POST' }).handler(() =>
   mutationRpc(async () => {
     const userId = await requireUserId()

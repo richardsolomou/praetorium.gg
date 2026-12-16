@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { createContext, useContext, useMemo } from 'react'
-import type { RuleSummary, RuleSummaryBlock } from '../../contracts/rules'
+import { createContext, useCallback, useContext, useMemo } from 'react'
+import type { RuleSummary } from '../../contracts/rules'
 import { catalogueEditionId } from '../../core/catalogueEdition'
 import { remember } from '../../core/collections'
 import { canonicalDetachmentName } from '../../core/detachmentName'
@@ -9,7 +9,7 @@ import type { VsDataInvulnerableSave, VsDataUnit, VsDataUnits } from '../../shar
 import { ruleUnitsQuery } from '../queries/references'
 import { useAbilitySummaries } from '../ruleSummaries'
 import { abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
-import { bold, counted, line, type Line, listed } from '../../shared/vsDataUnitLines'
+import { type Line, transportLines, unitOption } from '../../shared/vsDataUnitLines'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from '../../shared/vsDataPoints'
 
 /**
@@ -18,6 +18,16 @@ import { isVsOnlyEntry, VS_ONLY_ENTRY } from '../../shared/vsDataPoints'
  */
 export function useVsDataUnit(catalogueId: string, entryId: string, enabled = true, vsUnitId?: string): VsDataUnit | null | undefined {
   return unitIn(useVsDataUnits(catalogueId, enabled), entryId, vsUnitId)
+}
+
+/**
+ * `useVsDataUnit` for any pick of a list, from the one answer for its rules version: the unit an entry of a book, the
+ * list's own or an ally's, names. `failed` says the read failed, which is not an answer that VS Data holds nothing.
+ */
+export function useVsDataUnitLookup(catalogueId: string, enabled = true) {
+  const { units, failed } = useEditionAnswer(catalogueEditionId(catalogueId), enabled)
+  const lookup = useCallback((book: string, entryId: string) => unitIn(units && bookOf(units, book), entryId), [units])
+  return { lookup, failed }
 }
 
 /** The VS Data units of the rules version `catalogueId` is of, as its book reads them (`unitsInBook`). */
@@ -185,78 +195,8 @@ function useVsDataSummaryReads(catalogueId: string, ids: readonly (string | unde
 export const invulnerableSaveScope = (save: Pick<VsDataInvulnerableSave, 'against'>) =>
   save.against ? `Against ${save.against} attacks` : null
 
-/** One option a unit's models take, in Praetorium's words: what it allows, then a short list of the limits on its choices. */
-export function unitOption(option: VsDataUnit['options'][number]): RuleSummaryBlock[] {
-  const who = option.carrier
-    ? option.perModels
-      ? `For every ${option.perModels} models, 1 ${option.carrier}`
-      : `Each ${option.carrier}`
-    : 'The unit'
-  // Semicolons keep a choice of several pieces, as "Holy fire and Plasma gun", from reading as separate choices.
-  const comma = option.choices.some((choice) => choice.includes(' and ')) ? ';' : ','
-  const how =
-    option.choose.max > 1
-      ? [`up to ${option.choose.max} of `, ...listed(option.choices, 'and', comma)]
-      : listed(option.choices, 'or', comma)
-  const routes = (option.via ?? []).flatMap((via) => [
-    ', or of a ',
-    ...listed(via.choices),
-    ' it takes in place of ',
-    ...listed(counted(via.replaces), 'and'),
-  ])
-  const instead = option.replaces?.length ? [' in place of ', ...listed(counted(option.replaces), 'and'), ...routes] : []
-  const limits = (option.caps ?? []).map((cap) =>
-    line(
-      `At most ${cap.max} `,
-      ...listed(cap.choices),
-      `${cap.perModels ? ` for every ${cap.perModels} models` : ''}${cap.shared ? ', across the unit’s options' : ''}.`,
-    ),
-  )
-  return [
-    { paragraph: line(`${who} ${option.choose.min ? 'takes' : 'can take'} `, how, instead, '.') },
-    ...(limits.length ? [{ list: 'unordered' as const, items: limits }] : []),
-  ]
-}
-
 /** Each option a unit's models take, in Praetorium's words. */
 export const unitOptions = (unit: VsDataUnit) => unit.options.map(unitOption)
 
 /** What a transport can carry, as lines, its keywords in bold; its Firing Deck is its core ability's. */
-export function unitTransport(unit: VsDataUnit): Line[] {
-  const transport = unit.transport
-  if (!transport) return []
-  const selectors = (names: readonly string[]) => listed(names.map(bold))
-  const moreWounds = (wounds: number | undefined) =>
-    wounds === undefined ? '' : ` with more than ${wounds} Wound${wounds === 1 ? '' : 's'}`
-  const loads = (transport.loads ?? []).map((load) =>
-    line(
-      ...listed(
-        load.map((pool) => {
-          const each = pool.count === 'models' ? 'model' : 'unit'
-          return line(`${pool.limit} `, selectors(pool.selectors), ` ${pool.limit === 1 ? each : `${each}s`}`)
-        }),
-        'and',
-      ),
-    ),
-  )
-  return [
-    ...(loads.length ? [line('Carries ', ...listed(loads), '.')] : []),
-    ...(transport.excluded ?? []).map(({ selectors: named, moreWoundsThan, except }) =>
-      line(
-        'Cannot carry ',
-        ...(named?.length ? [...selectors(named), ' models'] : ['models']),
-        moreWounds(moreWoundsThan),
-        ...(except?.length ? [', except ', ...selectors(except), ' models'] : []),
-        '.',
-      ),
-    ),
-    ...(transport.space ?? []).map((space) =>
-      line(
-        space.selectors?.length ? [...selectors(space.selectors), ' models'] : 'Each model',
-        moreWounds(space.moreWoundsThan),
-        space.selectors?.length ? ' take' : ' takes',
-        ` the space of ${space.size} models.`,
-      ),
-    ),
-  ]
-}
+export const unitTransport = (unit: VsDataUnit): Line[] => (unit.transport ? transportLines(unit.transport) : [])

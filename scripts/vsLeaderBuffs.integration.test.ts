@@ -1,12 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { activeCombatRules, combatRuleKey, combatRuleProfiles } from '../src/core/combatRules'
+import { activeCombatRules, combatRuleKey, combatRuleOptions, combatRuleProfiles, type CombatRule } from '../src/core/combatRules'
 import type { RosterPick } from '../src/core/roster'
 import type { Datasheet } from '../src/contracts/catalogue'
 import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import { rosterDatasheet } from '../src/shared/rosterReads'
 import { defaultSnapshot } from '../src/shared/rosterGradeMeasures'
 import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
 import type { LoadedRules } from '../src/shared/rules'
@@ -97,7 +98,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
 
   it('gives a VS unit the weapon ability of the VS leader whose rule names that leader, in the simulator and its grade', () => {
     const aestred = led(/Adepta Sororitas/, 'Celestian Sacresants', 'Aestred Thurga and Agathae Dolan')
-    const rule = "Auto-Tapestry of the Emperor's Judgement"
+    // VS Data's spelling, which names the combat rule of a VS pick.
+    const rule = 'Auto-Tapestry of the Emperor’s Judgement'
     expect([
       attacking(aestred, rule, 'Hallowed mace', true).Keywords?.includes('Devastating Wounds'),
       attacking(aestred, rule, 'Hallowed mace', false).Keywords?.includes('Devastating Wounds') ?? false,
@@ -119,23 +121,31 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
     ]).toEqual([[5], [], true])
   })
 
-  // A pair one of whose members the catalogue builds reads as it always has: its sheet shows the leader's Attacks and
-  // Strength, and the simulator adds the leader's rule to them again while it is on.
-  it.each([
-    ['the unit', { unitAsCatalogue: true }],
-    ['the leader', { leaderAsCatalogue: true }],
-  ])('reads a pair whose %s the catalogue builds as before, in its sheet and the simulator', (_, as) => {
-    const helbrecht = led(/Black Templars/, 'Sword Brethren Squad', 'High Marshal Helbrecht', as)
+  // A unit the catalogue builds reads as it always has: its sheet shows the leader's Attacks and Strength, and the
+  // simulator adds the leader's rule to them again while it is on.
+  it('reads a pair whose unit the catalogue builds as before, in its sheet and the simulator', () => {
+    const helbrecht = led(/Black Templars/, 'Sword Brethren Squad', 'High Marshal Helbrecht', { unitAsCatalogue: true })
     const sheet = shown(helbrecht, 'Chainsword')
     const on = attacking(helbrecht, 'Crusade of Wrath', 'Chainsword', true)
     const off = attacking(helbrecht, 'Crusade of Wrath', 'Chainsword', false)
     expect([sheet.A, sheet.S, on.A, on.S]).toEqual([off.A, off.S, String(Number(off.A) + 1), String(Number(off.S) + 1)])
   })
 
+  // A VS unit fights from VS Data's lines, which leave the leader's Attacks and Strength to its rule, so a leader the
+  // catalogue builds adds them once: the simulator with the rule on reads as its sheet does.
+  it('adds the leader’s Attacks and Strength once to a VS unit whose leader the catalogue builds', () => {
+    const helbrecht = led(/Black Templars/, 'Sword Brethren Squad', 'High Marshal Helbrecht', { leaderAsCatalogue: true })
+    const sheet = shown(helbrecht, 'Chainsword')
+    const on = attacking(helbrecht, 'Crusade of Wrath', 'Chainsword', true)
+    const off = attacking(helbrecht, 'Crusade of Wrath', 'Chainsword', false)
+    expect([on.A, on.S, off.A, off.S]).toEqual([sheet.A, sheet.S, String(Number(sheet.A) - 1), String(Number(sheet.S) - 1)])
+  })
+
+  // A VS unit fights from VS Data's lines, which leave the leader's save to its rule, so it is made once.
   it.each([
-    ['the unit', { unitAsCatalogue: true }],
-    ['the leader', { leaderAsCatalogue: true }],
-  ])('gives a pair whose %s the catalogue builds the leader’s save on its sheet and in the simulator, as before', (_, as) => {
+    ['the unit', { unitAsCatalogue: true }, '4+'],
+    ['the leader', { leaderAsCatalogue: true }, undefined],
+  ])('gives a pair whose %s the catalogue builds the leader’s save on its sheet and in the simulator', (_, as, line) => {
     const azrael = led(/Dark Angels/, 'Inner Circle Companions', 'Azrael', as)
     const unitSave = (sheet: Datasheet | null | undefined) =>
       sheet?.profiles.find((profile) => profile.type === 'Unit')?.values.find((value) => value.name === 'InSv')?.value
@@ -152,7 +162,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
       unitSave(combatant.selected),
       defending(true),
       defending(false),
-    ]).toEqual(['4+', '4+', true, false])
+    ]).toEqual(['4+', line, true, false])
   })
 
   it.each([
@@ -172,5 +182,39 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
       grantRecord: undefined,
       grantStatedIn: 'thousand-sons.changehost-of-deceit.mortal-sorcery-aura',
     })
+  })
+
+  // A treed VS pick fights from VS Data's lines, which print a save that holds only against some attacks as a rule.
+  it('gives a VS leader the invulnerable save VS Data prints for it, read alone or beside the unit it leads', () => {
+    const judiciar = led(/Space Marines$/, 'Bladeguard Veteran Squad', 'Judiciar')
+    const read = (pickIndex: number) => rosterCombatant(loaded, rules, { ...judiciar, pickIndex }, undefined, { attachmentChoices: false })!
+    const saves = (each: readonly CombatRule[]) => each.filter((rule) => rule.name.startsWith('Invulnerable save')).map((rule) => rule.name)
+    expect([saves(read(1).rules), saves(read(0).companions[0]!.rules)]).toEqual([['Invulnerable save 4+'], ['Invulnerable save 4+']])
+  })
+
+  it('shows on a VS unit’s sheet in its list the abilities its VS leader grants it', () => {
+    const ahriman = led(/Thousand Sons/, 'Rubric Marines', 'Ahriman')
+    const data = { ...ahriman, entryId: ahriman.picks[0]!.entryId, pickIndex: 0 }
+    const sheet = rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, rules)
+    expect(
+      sheet?.abilities
+        .filter((ability) => ability.id.startsWith('granted:'))
+        .map((ability) => ability.name)
+        .toSorted(),
+    ).toEqual(['Cabal of Sorcerers', 'Mortal Sorcery'])
+  })
+
+  // Since VS Data v0.1.14 these leaders' rules name the Core Stealth record they grant; the simulator fought with the
+  // Stealth before that, and must keep doing so.
+  it.each([
+    ['Kayvaan Shrike', /Raven Guard/, 'Assault Intercessors with Jump Packs'],
+    ['Junith Eruita', /Adepta Sororitas/, 'Battle Sisters Squad'],
+  ])('gives a unit %s leads the Core Stealth the leader grants, on its sheet and against shooting', (leader, book, unit) => {
+    const combatant = combatantOf(led(book, unit, leader))
+    const chip = combatant.selected.abilities.find((ability) => ability.id.startsWith('granted:') && ability.name === 'Stealth')
+    expect({
+      statedIn: chip?.grantStatedIn,
+      stealth: combatRuleOptions(activeCombatRules(combatant.rules, {}), 'defender', 'ranged').stealth,
+    }).toEqual({ statedIn: 'core.stealth', stealth: true })
   })
 })

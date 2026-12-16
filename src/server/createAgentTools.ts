@@ -4,6 +4,7 @@ import { registerBattleTools } from './battleTools'
 import { registerSkillTools } from './agentSkills'
 import { registerChangeTools } from './changeTools'
 import { registerCombatTools } from './combatTools'
+import { registerFocusFireTools } from './focusFireTools'
 import { registerOrganisedPlayTools } from './organisedPlayTools'
 import { registerPublicPlayTools } from './publicPlayTools'
 import { registerReferenceTools } from './referenceTools'
@@ -22,7 +23,10 @@ export function createAgentTools(userId: string | null, reader: PrivateRosterRea
   tools.section('battles', () => registerBattleTools(tools, userId))
   tools.section('community', () => registerPublicPlayTools(tools))
   tools.section('reference', () => registerReferenceTools(tools))
-  tools.section('combat', () => registerCombatTools(tools))
+  tools.section('combat', () => {
+    registerCombatTools(tools, reader)
+    registerFocusFireTools(tools, reader)
+  })
   tools.section('reference', () => registerChangeTools(tools))
   tools.section('rosters', () => {
     registerRosterTools(tools, reader)

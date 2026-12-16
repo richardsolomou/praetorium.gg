@@ -7,6 +7,8 @@ import {
   bearerLineReached,
   bearerSaveLines,
   bearingOf,
+  changeAlone,
+  classDelta,
   deadOverrides,
   deadRulings,
   legalMost,
@@ -693,4 +695,193 @@ it('adds the totals an optional model group fields to the sizes the catalogue bu
   // The catalogue fields 3 or 6 Headtakers, with as many Hunting Wolves or none.
   const fields = (body: number, group: typeof wolves, count: number) => count <= group.max && body % 3 === 0 && count === body
   expect(sizesWithOptionalModels([3, 6], [3, 4, 5, 6], [wolves], fields)).toEqual([3, 6, 12])
+})
+
+// A Battle Sisters Squad as each source prints it: a line per model or per squad, its Leadership label, its base and its
+// Damaged, Transport, invulnerable save and army rule each in its own form.
+const sisters = (label: string, base: string, save?: string) => [
+  {
+    name: 'Battle Sister',
+    unit: true,
+    values: [
+      { name: 'T', value: '3' },
+      { name: label, value: '7+' },
+      { name: 'Base', value: base },
+      ...(save ? [{ name: 'InSv', value: save }] : []),
+    ],
+  },
+]
+
+it('settles the differences of form the ruled classes name, and keeps what a player would read differently', () => {
+  const catalogue = {
+    lines: [
+      ...sisters('LD', '120x92mm'),
+      { ...sisters('LD', '120x92mm')[0]!, name: 'Sister Superior' },
+      { name: 'Rhino', unit: false, values: [{ name: 'Capacity', value: '10' }] },
+    ],
+    abilities: [
+      { name: 'Acts of Faith', kind: 'faction' },
+      { name: 'Damaged 4' },
+      { name: 'Invulnerable Save (5+)' },
+      { name: "Purge the Heretic's Flame" },
+    ],
+  }
+  const vs = {
+    lines: sisters('Ld', '120x92mm Oval Base', '5+').map((each) => ({ ...each, name: 'Battle Sisters' })),
+    abilities: [{ name: 'Damaged: 1-4 Wounds Remaining' }, { name: 'Transport' }, { name: 'Purge the Heretic’s Flame (Aura)' }],
+  }
+  const { left, classes } = classDelta(vs, catalogue)
+  expect([left, [...classes].toSorted()]).toEqual([
+    [],
+    ['army rule', 'base', 'damaged', 'invulnerable save', 'label', 'model line', 'spelling', 'transport'],
+  ])
+})
+
+it('keeps a Leadership, a core ability and a save that differ, but not a Leader profile VS Data shows among its leaders', () => {
+  // BSData's second Leader, the profile listing whom it leads, is no ability VS Data lacks.
+  const read = classDelta(
+    {
+      lines: sisters('Ld', '120x92mm').map((each) => ({
+        ...each,
+        values: each.values.map((value) => (value.name === 'Ld' ? { ...value, value: '6+' } : value)),
+      })),
+      abilities: [{ name: 'Leader', kind: 'core' }],
+    },
+    {
+      lines: sisters('LD', '120x92mm', '4+'),
+      abilities: [
+        { name: 'Leader', kind: 'datasheet' },
+        { name: 'Lone Operative', kind: 'core' },
+        { name: 'Leader', kind: 'core' },
+      ],
+    },
+  )
+  expect(read.left).toEqual([
+    'invulnerable save: BSData 4+, VS Data none',
+    'Battle Sister LD: BSData 7+, VS Data 6+',
+    'only BSData has ability Lone Operative',
+  ])
+})
+
+it('reads a psychic power BSData prints as a profile as VS Data’s ability, and a model line one sheet lacks as its form', () => {
+  const power = { name: 'Wreathed in Shadows (Aura, Psychic)', unit: false, values: [{ name: 'Range', value: '6"' }] }
+  const herald = { ...sisters('LD', '120x92mm')[0]!, name: 'Daemonic Herald' }
+  expect(
+    classDelta(
+      { lines: sisters('LD', '120x92mm'), abilities: [{ name: power.name }] },
+      { lines: [...sisters('LD', '120x92mm'), herald, power], abilities: [] },
+    ),
+  ).toEqual({ left: [], classes: new Set(['ability line', 'model line']) })
+  // A Unit line only one sheet prints stands, whatever it prints (ruling 1); a profile that is no Unit's and names no
+  // ability of VS Data's is still a difference.
+  const tough = { ...herald, values: herald.values.map((value) => (value.name === 'T' ? { ...value, value: '4' } : value)) }
+  const orders = { name: 'Orders', unit: false, values: [{ name: 'Description', value: 'Issue one Order.' }] }
+  expect(
+    classDelta(
+      { lines: sisters('LD', '120x92mm'), abilities: [] },
+      { lines: [...sisters('LD', '120x92mm'), tough, orders], abilities: [] },
+    ),
+  ).toEqual({ left: ['only BSData has line Orders'], classes: new Set(['model line']) })
+  // And the same where only VS Data's sheet prints them.
+  expect(
+    classDelta(
+      { lines: [...sisters('LD', '120x92mm'), tough, orders], abilities: [] },
+      { lines: sisters('LD', '120x92mm'), abilities: [] },
+    ),
+  ).toEqual({ left: ['only VS Data has line Orders'], classes: new Set(['model line']) })
+})
+
+it('settles the abilities VS Data holds in its own form, and keeps one the two sheets print with other values', () => {
+  const vs = {
+    lines: sisters('LD', '120x92mm'),
+    abilities: [
+      { name: 'Support', kind: 'core' },
+      { name: 'Shield of Faith' },
+      { name: 'Damaged: 1-7 Wounds Remaining' },
+      { name: 'Scouts 6"', kind: 'core' },
+    ],
+    granted: ['Feel No Pain 5+'],
+    offered: ['Storm Shield'],
+  }
+  const catalogue = {
+    lines: sisters('LD', '120x92mm'),
+    abilities: [
+      { name: 'Leader', kind: 'core' },
+      { name: 'Feel No Pain 5+*', kind: 'core' },
+      { name: 'Storm Shield', kind: 'wargear' },
+      { name: 'Cabal of Sorcerers', kind: 'faction' },
+      { name: 'Damaged: 1-6 wounds remaining' },
+      { name: 'Scouts 9"', kind: 'core' },
+      { name: 'Lone Operative', kind: 'core' },
+    ],
+  }
+  const { left, classes } = classDelta(vs, catalogue)
+  expect([left, [...classes].toSorted()]).toEqual([
+    [
+      'ability: BSData Damaged: 1-6 wounds remaining, VS Data Damaged: 1-7 Wounds Remaining',
+      'ability: BSData Scouts 9", VS Data Scouts 6"',
+      'only BSData has ability Lone Operative',
+    ],
+    ['VS-only ability', 'army rule', 'granted', 'option wargear', 'support'],
+  ])
+})
+
+it('compares the one model line each sheet names differently value by value', () => {
+  const renamed = (toughness: string) =>
+    sisters('LD', '120x92mm').map((each) => ({
+      ...each,
+      name: 'Celestian',
+      values: each.values.map((value) => (value.name === 'T' ? { ...value, value: toughness } : value)),
+    }))
+  expect(classDelta({ lines: renamed('3'), abilities: [] }, { lines: sisters('LD', '120x92mm'), abilities: [] })).toEqual({
+    left: [],
+    classes: new Set(['model line']),
+  })
+  expect(classDelta({ lines: renamed('4'), abilities: [] }, { lines: sisters('LD', '120x92mm'), abilities: [] }).left).toEqual([
+    'Celestian T: BSData 3, VS Data 4',
+  ])
+})
+
+it('flags an invulnerable save on another model’s line, and one BSData marks as against only some attacks', () => {
+  const superior = (save?: string) => ({ ...sisters('LD', '120x92mm', save)[0]!, name: 'Sister Superior' })
+  expect(
+    classDelta(
+      { lines: [...sisters('LD', '120x92mm', '4+'), superior()], abilities: [] },
+      { lines: [...sisters('LD', '120x92mm'), superior('4+')], abilities: [] },
+    ).left,
+  ).toEqual(['Battle Sister InSv: BSData none, VS Data 4+', 'Sister Superior InSv: BSData 4+, VS Data none'])
+  expect(
+    classDelta({ lines: sisters('LD', '120x92mm', '5+'), abilities: [] }, { lines: sisters('LD', '120x92mm', '5+*'), abilities: [] }).left,
+  ).toEqual(['invulnerable save: BSData 5+*, VS Data 5+', 'Battle Sister InSv: BSData 5+*, VS Data 5+'])
+})
+
+it('settles a save VS Data types against some attacks where BSData prints the same roll marked', () => {
+  // VS Data shows such a save by its scope, never as InSv; BSData prints it there marked ("5+*").
+  const knight = (save: string) => ({ lines: sisters('LD', '120x92mm', save), abilities: [] })
+  expect(classDelta({ ...knight(''), typedSaves: [{ roll: 5, against: 'ranged' }] }, knight('5+*'))).toEqual({
+    left: [],
+    classes: new Set(['invulnerable save']),
+  })
+  expect(classDelta({ ...knight(''), typedSaves: [{ roll: 4, against: 'ranged' }] }, knight('5+*')).left).toEqual([
+    'invulnerable save: BSData 5+*, VS Data none',
+  ])
+})
+
+it('keeps a transport capacity VS Data types other than the one BSData’s Transport profile prints', () => {
+  const printed = 'This model has a transport capacity of 12 Adeptus Astartes Infantry models.'
+  const rhino = { lines: [{ name: 'Rhino', unit: false, values: [{ name: 'Capacity', value: printed }] }], abilities: [] }
+  const vs = (transportCapacity: number) => ({ lines: [], abilities: [{ name: 'Transport' }], transportCapacity })
+  expect([classDelta(vs(10), rhino).left, [...classDelta(vs(12), rhino).classes]]).toEqual([
+    ['transport capacity: BSData 12, VS Data 10'],
+    ['transport'],
+  ])
+})
+
+it('files a reason with no items of its own as an item too, so ruling every other item leaves it unsettled', () => {
+  const [reasons, items] = [['Bolt Rifle'], ['Bolt Rifle: Assault']]
+  changeAlone(reasons, items, 'Flamer at 2, which loses Ignores Cover')
+  expect([reasons, items]).toEqual([
+    ['Bolt Rifle', 'Flamer at 2, which loses Ignores Cover'],
+    ['Bolt Rifle: Assault', 'Flamer at 2, which loses Ignores Cover'],
+  ])
 })

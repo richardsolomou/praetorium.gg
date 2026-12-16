@@ -11,11 +11,13 @@ import { picksSchema } from '../../contracts/schemas'
 import { optionalRulesFrom, readerRosterFromRow, rosterFromRow, rosterRow, waivedRulesFrom } from '../rosterPersistence'
 import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslations } from '../savedPicks'
 import { detachmentIds } from '../../core/savedRoster'
-import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
+import { LOCKED_ROSTER_MESSAGE, STALE_SAVE_MESSAGE } from '../../core/rosterLock'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 import { favouriteDetachmentFamily, favouriteFactionFamily, type ServedFactionId } from '../preferenceIds'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
+import { DEPLOYMENT_PLANS_MAX, type DeploymentPlanSave, plannedLayoutOf } from '../../contracts/deploymentPlans'
+import { LEGACY_PLAN_BATTLEFIELDS } from '../legacyPlanBattlefields'
 
 type SavedPrep = {
   stratagems: Stratagem[]
@@ -23,6 +25,22 @@ type SavedPrep = {
   remindersEnabled?: boolean
 }
 const PROFILE_ROSTER_LIMIT = 50
+const PLAN_UNAVAILABLE = 'That plan is no longer available.'
+const PLAN_ROSTER_CHANGED = 'This roster changed since the planner opened. Reload it to save this plan.'
+const PLAN_LAYOUT_CHANGED = 'This layout changed since the planner opened. Reload the page to save a plan on it.'
+
+/**
+ * The battlefield a stored plan was placed on: its own fingerprint, or for a plan saved before fingerprints were, the
+ * battlefield its layout served then. Null when that isn't known.
+ */
+function placedOn(plan: { layoutFingerprint: string | null }, layoutKey: string) {
+  if (plan.layoutFingerprint) return plan.layoutFingerprint
+  const layoutId = plannedLayoutOf(layoutKey)?.layoutId
+  return layoutId && Object.hasOwn(LEGACY_PLAN_BATTLEFIELDS, layoutId) ? LEGACY_PLAN_BATTLEFIELDS[layoutId]! : null
+}
+
+/** Whether a plan's battlefield is no longer the one its layout serves; null when either isn't known. */
+const layoutChanged = (placed: string | null, current: string | null) => (placed && current ? placed !== current : null)
 
 type SummaryRow = Awaited<ReturnType<RepositoryPort['rosterSummariesByUser']>>[number]
 type FullRow = Awaited<ReturnType<RepositoryPort['rostersByUser']>>[number]
@@ -82,6 +100,8 @@ export class RosterService {
     private readonly clock: () => number,
     /** Whether a book ID names a retired rules version, or one the snapshot no longer holds, whose lists are only read. */
     private readonly archived: (catalogueId: string) => Promise<boolean> = async () => false,
+    /** The fingerprint of the battlefield a plan's layout key serves now (`planBattlefieldDigest`); null when it serves none. */
+    private readonly battlefield: (layoutKey: string) => Promise<string | null> = async () => null,
   ) {}
 
   async saveRoster(
@@ -108,6 +128,8 @@ export class RosterService {
       source: RosterSource
       /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
       printedDefaults?: true
+      /** The updatedAt of the read this save was written against; a roster saved since is refused and left as it is. */
+      expectedUpdatedAt?: number
     },
   ) {
     if (await this.archived(roster.catalogueId)) throw new Response(RETIRED_RULES_VERSION, { status: 409 })
@@ -123,6 +145,7 @@ export class RosterService {
     })
     if (!saved) throw new Response('you do not own this roster', { status: 403 })
     if (saved === 'locked') throw new Response(LOCKED_ROSTER_MESSAGE, { status: 409 })
+    if (saved === 'stale') throw new Response(STALE_SAVE_MESSAGE, { status: 409 })
     return { id, created: saved === 'inserted', updatedAt: await this.storedUpdatedAt(id, userId) }
   }
 
@@ -227,6 +250,75 @@ export class RosterService {
       return { roster: servedRoster(readerRosterFromRow(row)), editable: false }
     const lender = userId ? await this.lender(row.id, userId) : null
     return lender ? { roster: servedRoster(readerRosterFromRow(row)), editable: false, lentBy: lender } : null
+  }
+
+  /** The reader's deployment plans for a roster on a layout; none once they can no longer open the roster. */
+  async deploymentPlans(userId: string, rosterId: string, layoutId: string) {
+    if (!(await this.rosterAccess(rosterId, userId))) return []
+    const plans = await this.repository.deploymentPlansByRoster(userId, rosterId, layoutId)
+    if (!plans.length) return []
+    const current = await this.battlefield(layoutId)
+    return plans.map(({ layoutFingerprint, ...plan }) => ({
+      ...plan,
+      layoutChanged: layoutChanged(placedOn({ layoutFingerprint }, layoutId), current),
+    }))
+  }
+
+  /** The layout the reader last planned a roster on; null before their first plan, or once they can't open the roster. */
+  async lastPlannedLayout(userId: string, rosterId: string) {
+    if (!(await this.rosterAccess(rosterId, userId))) return null
+    return this.repository.lastDeploymentPlanLayout(userId, rosterId)
+  }
+
+  /** One of the reader's deployment plans, while they can still open its roster. */
+  async deploymentPlan(userId: string, id: string) {
+    const plan = await this.repository.deploymentPlan(id, userId)
+    if (!plan || !(await this.rosterAccess(plan.rosterId, userId))) throw new Response(PLAN_UNAVAILABLE, { status: 404 })
+    const placed = placedOn(plan, plan.layoutId)
+    return { ...plan, layoutFingerprint: placed, layoutChanged: layoutChanged(placed, await this.battlefield(plan.layoutId)) }
+  }
+
+  /**
+   * Saves a deployment plan of a roster the reader can open. A plan placing a unit the roster doesn't hold is refused, as
+   * is one placed on a battlefield other than the one its layout serves now, such as a board drawn before a layout
+   * revision or from an older download, or from a tab that doesn't say which board it drew.
+   */
+  async saveDeploymentPlan(userId: string, plan: DeploymentPlanSave) {
+    const access = await this.rosterAccess(plan.rosterId, userId)
+    if (!access) throw new Response('That roster is not available.', { status: 404 })
+    if (plan.placements.units.some((unit) => unit.pick >= access.roster.picks.length))
+      throw new Response('A placed unit is not in this roster.', { status: 400 })
+    const current = await this.battlefield(plan.layoutId)
+    if (!current || plan.layoutFingerprint !== current) throw new Response(PLAN_LAYOUT_CHANGED, { status: 409 })
+    const outcome = await this.repository.saveDeploymentPlan(userId, plan, await this.hiddenPlanRosters(userId))
+    if (outcome === 'full')
+      throw new Response(`You can keep up to ${DEPLOYMENT_PLANS_MAX} deployment plans. Delete one first.`, { status: 409 })
+    if (outcome === 'changed') throw new Response(PLAN_ROSTER_CHANGED, { status: 409 })
+    if (outcome === 'refused') throw new Response(PLAN_UNAVAILABLE, { status: 404 })
+    return null
+  }
+
+  /**
+   * Rosters the player keeps plans on but can no longer open, whose plans the limit leaves out. Only looked up once the
+   * player is at the limit, since every roster's access is read.
+   */
+  private async hiddenPlanRosters(userId: string) {
+    const counts = await this.repository.deploymentPlanRosterCounts(userId)
+    if (counts.reduce((total, each) => total + each.plans, 0) < DEPLOYMENT_PLANS_MAX) return []
+    const hidden = await Promise.all(counts.map(async ({ rosterId }) => ((await this.rosterAccess(rosterId, userId)) ? null : rosterId)))
+    return hidden.filter((rosterId) => rosterId !== null)
+  }
+
+  /** The fingerprint of a roster's units the planner reads before placing them, so a save can tell they changed since. */
+  async deploymentPlanUnits(userId: string, rosterId: string) {
+    // Read before the access check, so a roster made private while it's read answers nothing, not its new units.
+    const units = await this.repository.deploymentPlanUnits(rosterId)
+    return (await this.rosterAccess(rosterId, userId)) ? units : null
+  }
+
+  async deleteDeploymentPlan(userId: string, id: string) {
+    if (!(await this.repository.deleteDeploymentPlan(id, userId))) throw new Response(PLAN_UNAVAILABLE, { status: 404 })
+    return null
   }
 
   async sharedRoster(id: string, userId: string | null = null) {

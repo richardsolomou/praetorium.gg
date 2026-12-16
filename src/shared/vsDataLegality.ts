@@ -484,6 +484,12 @@ export function vsDataBook(data: VsRosterData | undefined, catalogueId: string) 
 
 const ownedFactions = new WeakMap<VsRosterData, Map<string, Set<string>>>()
 
+/**
+ * What a list is told of a unit holding a choice its datasheet doesn't offer, as one saved before the data moved on. An
+ * agent's own new pick is told which ID instead (`vsPickStrays`).
+ */
+export const SAVED_CHOICE_UNAVAILABLE = 'a saved choice is no longer available; reselect this unit’s options'
+
 /** What a list is told of a unit its army may not take, in VS Data's checker's words. */
 export const ARMY_REFUSAL = 'cannot be taken by this army'
 
@@ -637,7 +643,7 @@ function unitWords(problem: VsProblem, named: (text: string) => string): string 
     case 'unit-option':
     case 'option-choice':
     case 'option-quantity':
-      return 'a saved choice is no longer available; reselect this unit’s options'
+      return SAVED_CHOICE_UNAVAILABLE
     default:
       return undefined
   }

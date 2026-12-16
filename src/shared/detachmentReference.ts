@@ -1,9 +1,10 @@
+import type { CanonicalDetachment } from '../contracts/catalogue'
 import { rulesNamed } from './catalogueRules'
 import { referencesIn } from './textFacts'
 import { routeSlug } from '../core/slug'
 import { catalogueDetachmentRules, describedEnhancements, detachmentCatalogueDetail, sameRuleName } from './catalogueDescriptions'
 import { vsDetachmentRules } from './catalogue'
-import { vsDetachmentRecord, withVsDetachmentRecord } from './detachmentRecords'
+import { enhancementBearerOf, vsDetachmentRecord, withVsDetachmentRecord } from './detachmentRecords'
 import { DATACARDS_ATTRIBUTION, descriptionKey } from './datacards'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
@@ -62,12 +63,13 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   // references, never a card's or the catalogue's words; only one the record does not list keeps them.
   const wordsOf = (special: { name: string; vsDataId?: string }) =>
     special.vsDataId ? null : (described.get(descriptionKey(option.name, special.name)) ?? null)
-  const enhancements = [
+  const enhancements: CanonicalDetachment['enhancements'] = [
     ...listed.enhancements.map((enhancement) => ({
       name: enhancement.name,
       points: pointsOf(enhancement),
       description: wordsOf(enhancement),
       ...vsDataIdOf(enhancement.vsDataId),
+      ...enhancementBearerOf(loaded, enhancement.vsDataId),
     })),
     ...(catalogueDetail?.forcedEnhancements.filter(
       (forced) => !listed.enhancements.some((enhancement) => enhancementKey(enhancement.name) === enhancementKey(forced.name)),

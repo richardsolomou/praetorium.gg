@@ -1,4 +1,4 @@
-import { chooseCombatUnit, closeCombatBreakdown, openCombatControls, holdCombatCalculations, combatDamage } from './combat'
+import { chooseCombatUnit, openRosterList, closeCombatBreakdown, openCombatControls, holdCombatCalculations, combatDamage } from './combat'
 import { expect, test, type Page } from './test'
 import {
   addUnit,
@@ -35,7 +35,7 @@ test('selected friendly support names its source and stays chosen through a swap
   await page.getByRole('button', { name: 'Simulate combat', exact: true }).click()
   const simulator = page.getByRole('dialog', { name: 'Combat simulator', exact: true })
   await chooseCombatUnit(page, 'Defender', 'Space Marines', 'Land Raider')
-  const buff = simulator.getByRole('switch', { name: 'Attacker Spirit Mark (Psychic)', exact: true })
+  const buff = simulator.getByRole('switch', { name: 'Attacker Spirit Mark', exact: true })
   const rules = simulator.getByRole('region', { name: 'Attacker rules', exact: true })
   await expect(buff).not.toBeChecked()
   await expect(rules).toContainText('Spiritseer · Selected unit within 6" · Against the selected target')
@@ -54,6 +54,12 @@ test('selected friendly support names its source and stays chosen through a swap
   await simulator.getByRole('button', { name: 'Swap attacker and defender' }).click()
   await openCombatControls(simulator)
   await expect(buff).toBeChecked()
+  // The defender can take a unit from a roster, as on the simulator page.
+  await openRosterList(page, 'Defender')
+  await page.getByRole('option').filter({ hasText: 'Current roster' }).first().click()
+  await page.getByRole('option', { name: 'Spiritseer' }).first().click()
+  await expect(simulator.getByLabel('Defender roster', { exact: true })).toContainText('Current roster')
+  await expect(simulator.getByLabel('Attacker roster', { exact: true })).toContainText('Current roster')
 })
 
 test('roster simulations preserve the saved loadout', async ({ browser, page }) => {
@@ -94,7 +100,7 @@ test('roster simulations preserve the saved loadout', async ({ browser, page }) 
   const melee = simulator.getByRole('region', { name: 'Melee results' })
   await pane.getByRole('button', { name: 'Simulate combat', exact: true }).click()
   await expect(simulator.getByLabel('Attacker models', { exact: true })).toHaveText('10')
-  await expect(simulator.getByLabel('Attacker faction', { exact: true })).toContainText('Space Marines')
+  await expect(simulator.getByLabel('Attacker roster', { exact: true })).toContainText('Current roster')
   await chooseCombatUnit(page, 'Defender', 'Necrons', 'Canoptek Reanimator')
   await expect(shooting).toHaveAttribute('aria-busy', 'false')
   await noOverflow(page)
@@ -132,7 +138,7 @@ test('roster simulations preserve the saved loadout', async ({ browser, page }) 
   await simulator.getByRole('button', { name: 'Swap attacker and defender' }).click()
   await openCombatControls(simulator)
   await expect(simulator.getByLabel('Defender models', { exact: true })).toHaveText('5')
-  await expect(simulator.getByLabel('Defender faction', { exact: true })).toContainText('Space Marines')
+  await expect(simulator.getByLabel('Defender roster', { exact: true })).toContainText('Current roster')
   await expect(shooting).toHaveAttribute('aria-busy', 'false')
   await page.keyboard.press('Escape')
   await expect(pane.getByLabel('Intercessor Squad models', { exact: true })).toHaveText('10')

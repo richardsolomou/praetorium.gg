@@ -43,10 +43,14 @@ export function useRosterGroups(groups: readonly RosterGroup[]): SearchableGroup
 export function RosterPicker({
   groups,
   searchListed,
+  onFound,
+  onValueChange,
   ...props
 }: Omit<ComponentProps<typeof SearchableSelect>, 'groups' | 'placeholder'> & {
   groups: readonly RosterGroup[]
   searchListed?: ReadonlySet<string>
+  /** A roster the search found was chosen, so its name outlasts the search. */
+  onFound?: (option: RosterOption) => void
 }) {
   const search = useRosterSearch(searchListed ?? NOTHING_LISTED, Boolean(searchListed))
   return (
@@ -55,6 +59,11 @@ export function RosterPicker({
       placeholder="Choose a roster"
       groups={useRosterGroups([...groups, ...search.groups])}
       {...(searchListed ? search.props : {})}
+      onValueChange={(id) => {
+        const found = search.groups.flatMap((group) => group.options).find((option) => option.id === id)
+        if (found) onFound?.(found)
+        onValueChange(id)
+      }}
     />
   )
 }

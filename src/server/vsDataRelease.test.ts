@@ -121,13 +121,14 @@ it('keeps each Stratagem’s typed facts, naming the Detachment it references', 
   expect([kept.detachment, kept.limit, kept.windows.length]).toEqual(['Shadowkeepers', 'battle', 2])
 })
 
-it('keeps the name of each weapon and core ability, the keywords datasheets print', () => {
+it('keeps the name of each weapon and core ability and core keyword, the keywords datasheets print', () => {
   fs.rmSync(directory, { recursive: true, force: true })
   writeFiles(
     directory,
     vsDataReleaseFiles([record], 'MFM 1.6', [
       { kind: 'weapon-ability', id: 'sustained-hits', name: 'Sustained Hits' },
       { kind: 'core-ability', id: 'deep-strike', name: 'Deep Strike' },
+      { kind: 'core-keyword', id: 'mobile', name: 'Mobile' },
       { kind: 'detachment', id: 'space-marines.gladius', name: 'Gladius Task Force' },
     ]),
   )
@@ -136,6 +137,7 @@ it('keeps the name of each weapon and core ability, the keywords datasheets prin
   expect(JSON.parse(fs.readFileSync(file, 'utf8')).keywords).toEqual({
     'weapon-ability:sustained-hits': 'Sustained Hits',
     'core-ability:deep-strike': 'Deep Strike',
+    'core-keyword:mobile': 'Mobile',
   })
 })
 
@@ -777,13 +779,13 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
 // blocks it reads, and the simulator never takes such a rule as acting only outside a fight.
 it('keeps a field it cannot read as a marker beside the blocks it reads', () => {
   fs.rmSync(directory, { recursive: true })
-  const fields = { roster: { movement: ['advance-and-charge'] }, givenWeapon: { name: 'Spectral blade' }, detail: 'Words.' }
+  const fields = { roster: { movement: ['advance-and-charge'] }, restores: { entries: [{ kind: 'return' }] }, detail: 'Words.' }
   writeFiles(directory, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
   const file = `${directory}.json`
   compactVsDataRelease(directory, file)
   expect(JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']).toEqual({
     roster: { movement: ['advance-and-charge'] },
-    unread: ['givenWeapon'],
+    unread: ['restores'],
   })
 })
 

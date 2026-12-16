@@ -27,11 +27,14 @@ export function WishToCollection({
   name,
   wanted,
   onShelf,
+  labelled = false,
 }: {
   entryId: string
   name: string
   wanted: number
   onShelf: number | null
+  /** Spell the move out beside its icon, where no counter row around it says what the button is for. */
+  labelled?: boolean
 }) {
   const addToShelf = useCollectionMutation()
   const count = useCollectionCountMutation()
@@ -56,25 +59,35 @@ export function WishToCollection({
       setPending(false)
     }
   }
+  const start = () => {
+    if (wanted === 1) return void move(1)
+    setMoving(wanted)
+    setError(null)
+    setChoosing(true)
+  }
   return (
     <>
-      <ControlTooltip label="Move to collection">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-faint hover:text-primary"
-          aria-label={`Move ${name} to your collection`}
-          disabled={onShelf === null || pending}
-          onClick={() => {
-            if (wanted === 1) return void move(1)
-            setMoving(wanted)
-            setError(null)
-            setChoosing(true)
-          }}
-        >
-          <PackagePlus />
+      {labelled ? (
+        <Button variant="outline" size="sm" disabled={onShelf === null || pending} onClick={start}>
+          <PackagePlus aria-hidden />
+          <span>
+            Move<span className="sr-only"> {name}</span> to shelf
+          </span>
         </Button>
-      </ControlTooltip>
+      ) : (
+        <ControlTooltip label="Move to collection">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-faint hover:text-primary"
+            aria-label={`Move ${name} to your collection`}
+            disabled={onShelf === null || pending}
+            onClick={start}
+          >
+            <PackagePlus />
+          </Button>
+        </ControlTooltip>
+      )}
       <ConfirmDialog
         open={choosing}
         title={`Move ${name} to your collection`}

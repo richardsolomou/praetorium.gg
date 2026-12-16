@@ -82,8 +82,18 @@ export async function chooseCombatUnit(page: Page, side: string, faction: string
 export async function chooseRosterUnit(page: Page, side: string, roster: string | RegExp, unit?: RegExp) {
   await openRosterList(page, side)
   await page.getByRole('option', { name: roster }).click()
-  const listed = page.getByRole('listbox').getByRole('option')
+  const listed = page
+    .getByRole('listbox')
+    .getByRole('option')
+    .filter({ hasNotText: /^The whole roster$/ })
   await (unit ? listed.filter({ hasText: unit }) : listed).first().click()
+}
+
+/** Puts a whole roster on a side of the standalone unit matchup, which turns it into a roster comparison. */
+export async function compareWholeRoster(page: Page, side: 'Attacker' | 'Defender', roster: string) {
+  await openRosterList(page, side)
+  await page.getByRole('option', { name: roster, exact: true }).click()
+  await page.getByRole('option', { name: 'The whole roster', exact: true }).click()
 }
 
 /** Opens a side's unit picker at the list of rosters. */
