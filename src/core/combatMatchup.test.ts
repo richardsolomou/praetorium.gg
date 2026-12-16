@@ -251,11 +251,15 @@ describe("a datasheet's order of weapons", () => {
         { name: 'Axe', count: 1, profileIds: ['axe'] },
       ],
     )
-    const preferences = await strongestWeaponPreferences(fighter, target, choices, {}, async (requests) =>
-      requests.map((request) => resolveCombatRequest(request)),
-    )
-    expect(combatMatchup(fighter, target, { ...choices, preferences }).plans.melee?.active.map(({ profile }) => profile.id)).toEqual([
-      'smash',
-    ])
+    const fought = async (attacker: CombatantSnapshot) => {
+      const preferences = await strongestWeaponPreferences(attacker, target, choices, {}, async (requests) =>
+        requests.map((request) => resolveCombatRequest(request)),
+      )
+      return combatMatchup(attacker, target, { ...choices, preferences }).plans.melee?.active.map(({ profile }) => profile.id)
+    }
+    // Attached to a leader, the fighter's choices carry its member's prefix and still link the mode to the weapon.
+    const leader = unit([melee('fist', 'Fist', '1')], [{ name: 'Fist', count: 1, profileIds: ['fist'] }])
+    expect(await fought(fighter)).toEqual(['smash'])
+    expect(await fought({ ...leader, companions: [fighter] })).toEqual(['fist', 'smash'])
   })
 })

@@ -5,6 +5,7 @@ import type { CombatCarrier } from './combatLoadout'
 import { DEFAULT_COMBAT_OPTIONS } from './combat'
 import { combatAttackInput, combatAttacks } from './combatScenario'
 import {
+  compareLoadouts,
   compareOutcomes,
   estimateKey,
   loadoutOdds,
@@ -83,6 +84,48 @@ describe('optimization phase', () => {
     const one = { ...setup, target: { ...setup.target, groups: [{ ...setup.target.groups[0]!, models: 1 }] } }
     const best = optimizeLoadout(space, { ...scoring, phases: { ranged: one, melee: one } }, 'ranged').best
     expect(best?.result.uncappedKills).toBeCloseTo(4 * (5 / 6) ** 3, 10)
+  })
+  it('picks the same loadout whether its rivals are scored together or apart', () => {
+    const shooter = (entryId: string, guns: [id: string, damage: string, skill: string][]) => ({
+      members: [
+        {
+          pickIndex: 0,
+          pick: { entryId },
+          models: 1,
+          rules: [],
+          carriers: squad(Object.fromEntries(guns.map(([id]) => [id, 1])), 1),
+          sheet: datasheetFixture({
+            name: 'Walker',
+            profiles: guns.map(([id, damage, skill]) => ({
+              id,
+              name: id,
+              type: 'Ranged Weapons',
+              count: 1,
+              values: Object.entries({ A: '1', BS: skill, S: '8', AP: '0', D: damage }).map(([name, value]) => ({ name, value })),
+            })),
+          }),
+        },
+      ],
+    })
+    // Against two three-wound models, the ordered loadout's 3-damage shot wastes a wound when it follows the 1-damage
+    // shot, as it does in the order by key the search ranks by, but not before it, as reported; the steady one's best
+    // order is its order by key. So it reports more damage than the steady one, yet ranks below it.
+    const ordered = shooter('ordered', [
+      ['a-light', '1', '2+'],
+      ['b-heavy', '3', '2+'],
+    ])
+    const steady = shooter('steady', [
+      ['a-heavy', '3', '2+'],
+      ['b-light', '1', '4+'],
+    ])
+    const two = { ...setup, target: { ...setup.target, groups: [{ ...setup.target.groups[0]!, models: 2, save: 7, wounds: 3 }] } }
+    const options = { ...scoring, phases: { ranged: two, melee: null } }
+    const [first, second] = [ordered, steady].map((one) => optimizeLoadout({ candidates: [one] }, options, 'ranged').best)
+    expect(first!.result.meanDamage).toBeGreaterThan(second!.result.meanDamage)
+    const apart = compareLoadouts(first!, second!) >= 0 ? first : second
+    expect(apart?.picks[0]?.pick.entryId).toBe(
+      optimizeLoadout({ candidates: [ordered, steady] }, options, 'ranged').best?.picks[0]?.pick.entryId,
+    )
   })
   it('keeps the shooting type the player chose', () => {
     const gun = weapon('Gun', 'ranged', '8')
