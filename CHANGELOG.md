@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.338.7 (2026-12-16)
+
+### Patch Changes
+
+- 64e268d: [rosters] A new Librarius Adept or Wolf Guard Battle Leader in Terminator Armour is now built from VS Data, so the Battle Leader can take its Relic Shield.
+- 64e268d: [rosters] A Centurion Assault Squad with its Centurion assault launcher now has the EXPLOSIVES keyword.
+
+## 0.338.6 (2026-12-16)
+
+### Patch Changes
+
+- 9469e73: [rosters] A unit whose models carry different characteristics, such as Tomb Blades with Shieldvanes, now shows each model's line in the list builder, as its datasheet page does.
+
 ## 0.338.5 (2026-12-16)
 
 ### Patch Changes

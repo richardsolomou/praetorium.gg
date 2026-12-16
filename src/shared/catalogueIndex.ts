@@ -6,7 +6,6 @@ import { type DatasheetPage, datasheetPageBySlug, datasheetSlugFor } from '../co
 import { compareText, sameText } from '../core/text'
 import type { FactionContent, LoadedDatacards } from './datacards'
 import { catalogueFactionName, factionDisplayName } from './factionNames'
-import type { MfmIndex } from './mfm'
 import type { VsRosterData } from './vsDataLegality'
 import { vsCurrentOf } from './vsCurrent'
 import { recordedDetachments } from './vsDataOffers'
@@ -24,7 +23,6 @@ export type LoadedCatalogue = VsLoaded & {
   factions: { id: string; name: string; references: CatalogueReference[] }[]
   detachments: Map<string, DetachmentOptions>
   factionContents: Map<string, FactionContent>
-  mfm?: MfmIndex | null
   /**
    * The base rules version a catalogue loaded without its own `edition` serves, which its plain book IDs read as: its
    * factions are named for it rather than for the field manual its points source was scraped from.
