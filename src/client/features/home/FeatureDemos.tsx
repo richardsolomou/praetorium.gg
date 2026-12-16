@@ -419,7 +419,7 @@ function TournamentListsAside() {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge pb-2 text-xs text-dim">
-        <span className="chip shrink-0">{placingLabel(WINNER.placing)}</span>
+        {WINNER.placing !== null ? <span className="chip shrink-0">{placingLabel(WINNER.placing)}</span> : null}
         <span className="shrink-0">{WINNER.record}</span>
         <span className="min-w-0 truncate">{WINNER.event.name}</span>
         <span className="shrink-0">{countLabel(WINNER.event.players, 'player')}</span>

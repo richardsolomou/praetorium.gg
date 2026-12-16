@@ -490,28 +490,32 @@ export function Rounds({
               <ol className="divide-y divide-edge border-t border-edge">
                 {league.fixtures
                   .filter((fixture) => fixture.round === round)
-                  .map((fixture) => (
-                    <FixtureRow
-                      key={fixture.table}
-                      fixture={fixture}
-                      name={playerName}
-                      viewerId={viewerId}
-                      waiting={unsealed(fixture.aId) || unsealed(fixture.bId)}
-                      live={live}
-                      overdue={leagueFixtureOverdue(fixture.status, deadline, now)}
-                      sample={sample}
-                      pending={play.isPending}
-                      onPlay={(opponentId) => fixture.key && play.mutate({ opponentIds: [opponentId], fixture: fixture.key })}
-                      onScore={
-                        league.organizer && fixture.key
-                          ? async (vp, missionPackId) => {
-                              await reportFixtureResult({ data: { token: group.token, fixture: fixture.key, vp, missionPackId } })
-                              await refresh()
-                            }
-                          : null
-                      }
-                    />
-                  ))}
+                  .map((fixture) => {
+                    // Held apart so the async report below keeps it narrowed.
+                    const fixtureKey = fixture.key
+                    return (
+                      <FixtureRow
+                        key={fixture.table}
+                        fixture={fixture}
+                        name={playerName}
+                        viewerId={viewerId}
+                        waiting={unsealed(fixture.aId) || unsealed(fixture.bId)}
+                        live={live}
+                        overdue={leagueFixtureOverdue(fixture.status, deadline, now)}
+                        sample={sample}
+                        pending={play.isPending}
+                        onPlay={(opponentId) => fixtureKey && play.mutate({ opponentIds: [opponentId], fixture: fixtureKey })}
+                        onScore={
+                          league.organizer && fixtureKey
+                            ? async (vp, missionPackId) => {
+                                await reportFixtureResult({ data: { token: group.token, fixture: fixtureKey, vp, missionPackId } })
+                                await refresh()
+                              }
+                            : null
+                        }
+                      />
+                    )
+                  })}
               </ol>
             </details>
           )
