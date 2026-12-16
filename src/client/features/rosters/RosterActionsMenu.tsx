@@ -2,7 +2,6 @@ import {
   Archive,
   ArchiveRestore,
   Calculator,
-  ClipboardCheck,
   Copy,
   Download,
   EllipsisVertical,
@@ -52,7 +51,6 @@ export function RosterActionsMenu({
   hasUnits,
   frozen,
   pricing,
-  gradesAvailable,
   hasAttachedUnits,
   arrangement,
   layout,
@@ -69,7 +67,6 @@ export function RosterActionsMenu({
   onSetup,
   onShare,
   onLend,
-  onGrade,
   onDelete,
   onTestTargets,
   onPlanDeployment,
@@ -86,7 +83,6 @@ export function RosterActionsMenu({
   frozen: boolean
   /** The price is still being worked out, so nothing that reads it can start yet. */
   pricing: boolean
-  gradesAvailable: boolean
   hasAttachedUnits: boolean
   arrangement: ShelfArrangement
   layout: RosterLayout
@@ -104,7 +100,6 @@ export function RosterActionsMenu({
   onSetup: () => void
   onShare: () => void
   onLend: () => void
-  onGrade: () => void
   onDelete: () => void
   onTestTargets: () => void
   onPlanDeployment: () => void
@@ -198,15 +193,10 @@ export function RosterActionsMenu({
       <MapPinned /> Plan deployment
     </DropdownMenuItem>
   ) : null
-  const gradeItem = gradesAvailable ? (
-    <DropdownMenuItem disabled={!hasUnits} onClick={chosen('roster_grades_opened', onGrade)}>
-      <ClipboardCheck /> Grade this roster
-    </DropdownMenuItem>
-  ) : null
 
   const canTrack = ownsSaved || guest
   const playSection =
-    testTargets || planItem || gradeItem || canTrack ? (
+    testTargets || planItem || canTrack ? (
       <MenuSection label="Play">
         {canTrack ? (
           <DropdownMenuItem
@@ -221,7 +211,6 @@ export function RosterActionsMenu({
         ) : null}
         {testTargets}
         {planItem}
-        {gradeItem}
       </MenuSection>
     ) : null
 

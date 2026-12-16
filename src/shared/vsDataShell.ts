@@ -368,7 +368,7 @@ export function vsShellSpreads(
 export type VsShellSlots = { replaces: (option: string) => boolean; optionsOf: (key: string) => readonly string[] }
 
 /**
- * A VS pick's loadout as the spreads that arm the tree its readers take (the simulator, grades, datasheet weapon counts):
+ * A VS pick's loadout as the spreads that arm the tree its readers take (the simulator, datasheet weapon counts):
  * each taken choice the map files, on its own, with the option a nested one hangs from and the weapon a bearer option
  * brings beneath it. One it doesn't file is reported in `unmapped`. Where that choice replaces a default, the group its
  * option's other choices are filed under is left empty rather than arming the default the pick gave up, so long as no

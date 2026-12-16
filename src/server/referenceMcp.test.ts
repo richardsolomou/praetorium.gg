@@ -177,11 +177,10 @@ it('declares which tools need an account', async () => {
     schemes.get_my_roster,
     schemes.get_reference,
     schemes.check_roster,
-    schemes.grade_roster,
     schemes.compare_rosters,
     schemes.simulate_combat,
     schemes.simulate_focus_fire,
-  ]).toEqual([[{ type: 'oauth2', scopes: ['mcp:read'] }], [{ type: 'noauth' }], readsOwn, readsOwn, readsOwn, readsOwn, readsOwn])
+  ]).toEqual([[{ type: 'oauth2', scopes: ['mcp:read'] }], [{ type: 'noauth' }], readsOwn, readsOwn, readsOwn, readsOwn])
 })
 
 describe('a signed-in call while the signing keys cannot be read', () => {

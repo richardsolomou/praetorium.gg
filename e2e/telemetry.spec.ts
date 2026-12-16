@@ -311,21 +311,18 @@ test('building reports embarks, the roster layout and menu choices without namin
   await page.getByRole('menuitemcheckbox', { name: 'Group attached units' }).click()
   await page.getByRole('button', { name: 'Roster actions' }).click()
   await page.getByRole('menuitemcheckbox', { name: 'Show as list' }).click()
-  for (const item of ['Edit roster setup', 'Grade this roster']) {
-    await page.getByRole('button', { name: 'Roster actions' }).click()
-    await page.getByRole('menuitem', { name: item, exact: true }).click()
-    await page.keyboard.press('Escape')
-  }
+  await page.getByRole('button', { name: 'Roster actions' }).click()
+  await page.getByRole('menuitem', { name: 'Edit roster setup', exact: true }).click()
+  await page.keyboard.press('Escape')
 
   await expect
-    .poll(() => events.filter((event) => /^roster_(embark|arrangement|layout|setup|grades)_/.test(event.name)))
+    .poll(() => events.filter((event) => /^roster_(embark|arrangement|layout|setup)_/.test(event.name)))
     .toEqual([
       { name: 'roster_embark_updated', properties: { embarked: true } },
       { name: 'roster_embark_updated', properties: { embarked: false } },
       { name: 'roster_arrangement_changed', properties: { arrangement: 'role' } },
       { name: 'roster_layout_changed', properties: { layout: 'list' } },
       { name: 'roster_setup_opened', properties: {} },
-      { name: 'roster_grades_opened', properties: {} },
     ])
 })
 

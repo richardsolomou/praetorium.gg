@@ -99,7 +99,6 @@ it('exposes every MCP tool and both resources and prompts for a signed-in player
       'get_unit_options',
       'list_data_updates',
       'check_roster',
-      'grade_roster',
       'compare_rosters',
       'get_skill',
       'get_praetorium_guide',

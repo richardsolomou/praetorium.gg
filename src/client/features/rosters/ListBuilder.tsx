@@ -40,8 +40,6 @@ import { SaveListToggle } from './SaveListToggle'
 import { type PresentedFaction, RosterBody, RosterHeader, RosterOutline, RosterShell } from './RosterPresentation'
 import { type AttachDirection, useCardRelationships } from './RosterUnitCard'
 import type { AttachChoice } from './builder/UnitCard'
-import { RosterGradesDialog } from './RosterGradesDialog'
-import type { AssessmentTarget } from '../../../contracts/rosterAssessment'
 import { currentRulesFor } from '../../../core/currentRules'
 import { OutdatedSealedEventRosters } from './OutdatedSealedEventRosters'
 import { DueSealedEventRosters } from './DueSealedEventRosters'
@@ -135,8 +133,6 @@ type Props = {
   fielded?: boolean
   /** Another player's list, which the standalone simulator can reopen, so Simulate defends with it there. */
   simulatorSource?: SimulatorRosterSource
-  /** Public tournament example read directly from the tournament catalogue. */
-  assessmentSource?: AssessmentTarget
   /** Resolve read-only details by saved id; false when the supplied picks are themselves the snapshot. */
   resolvePersistedRoster?: boolean
   /**
@@ -191,7 +187,6 @@ export function ListBuilder({
   print = false,
   fielded = false,
   simulatorSource,
-  assessmentSource,
   resolvePersistedRoster = true,
   guest,
   requested,
@@ -221,7 +216,6 @@ export function ListBuilder({
   const [compareTargets, setCompareTargets] = useState(false)
   const [reference, setReference] = useState<{ entryId: string; route: Datasheet['referenceRoute'] | undefined } | null>(null)
   const [lending, setLending] = useState(false)
-  const [grading, setGrading] = useState(false)
   const [planning, setPlanning] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
@@ -592,8 +586,6 @@ export function ListBuilder({
   // Frozen selections are what a datasheet is applied to; a log written without them
   // leaves cards that say what was fielded and nothing to open behind them.
   const loadoutAvailable = !frozen || picks.length > 0
-  // Frozen battle armies show what was recorded, never a fresh judgement of the list.
-  const gradesAvailable = !frozen && !print
   const selectedPick = selected === null ? null : (picks[selected] ?? null)
   // A frozen unit its rules version can no longer build reads as the battle recorded it.
   const fieldedFallback = frozenSelected && (priceFailed || (!priceLoading && !pricePending && !selectedUnit)) ? frozenSelected : null
@@ -840,7 +832,6 @@ export function ListBuilder({
               hasUnits={positioned.length > 0}
               frozen={Boolean(frozen)}
               pricing={pricePending || priceLoading}
-              gradesAvailable={gradesAvailable}
               hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
               arrangement={arrangement}
               layout={layout}
@@ -862,7 +853,6 @@ export function ListBuilder({
               onSetup={openSetup}
               onShare={() => setSharing(true)}
               onLend={() => setLending(true)}
-              onGrade={() => setGrading(true)}
               onDelete={() => setDeleting(true)}
               onTestTargets={() => openCombat(0, true)}
               onPlanDeployment={() => setPlanning(true)}
@@ -1154,22 +1144,6 @@ export function ListBuilder({
         <RosterShareDialog open={sharing} onClose={() => setSharing(false)} {...rosterShare} />
         <RosterExportDialog exported={actions.exportText} onClose={actions.closeExport} />
         <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.closeExchange} />
-        {gradesAvailable ? (
-          <RosterGradesDialog
-            open={grading}
-            onClose={() => setGrading(false)}
-            assessment={
-              assessmentSource ??
-              (savedId && !guest && !fielded && visibility !== 'private' ? { source: 'public', id: savedId, roster: draft } : undefined)
-            }
-            makePublic={
-              ownsSaved && !guest && visibility === 'private'
-                ? { start: () => access.mutate('public'), pending: access.isPending, error: access.isError ? access.error : undefined }
-                : undefined
-            }
-            assessmentReady={!editable || (!save.isPending && applied())}
-          />
-        ) : null}
         {account.prompt}
         {savedId && (editable || locked) && !guest ? (
           <>

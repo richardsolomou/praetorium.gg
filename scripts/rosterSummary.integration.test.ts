@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { NECRON_DESTROYER_LIST } from './rosterGradeLists.fixtures'
+import { NECRON_DESTROYER_LIST } from './necronDestroyerList.fixtures'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 

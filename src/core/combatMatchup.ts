@@ -467,7 +467,7 @@ function sustainedAnswer(request: CombatRequest, sustained: NonNullable<CombatRe
 
 /** Each requested phase alone, then shooting carried into melee when both resolve and the sequence is supported. */
 export function resolveCombatRequest(request: CombatRequest, maxWork?: number): CombatAnswer {
-  // A request for two turns is answered with them alone, so grading pays for no single phase it does not read.
+  // A request for two turns is answered with them alone, so it pays for no single phase it does not read.
   if (request.sustained) return { ranged: null, melee: null, sustained: sustainedAnswer(request, request.sustained, maxWork) }
   if (request.steps)
     return { ranged: null, melee: null, steps: calculateCombatSteps(request.steps.inputs, maxWork, request.steps.afterLosses) }

@@ -136,7 +136,6 @@ test('explains how it works before public activity and opens an account-free mat
 
   const features = page.locator('[data-home-features]')
   for (const name of [
-    'Roster grades',
     'Optimize your wargear',
     'Tournament lists',
     'Points updates',
