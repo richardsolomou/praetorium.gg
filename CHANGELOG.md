@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.340.0 (2026-12-16)
+
+### Minor Changes
+
+- 6ca26ad: [assistant] Assistants can compare several units against several targets in one request, so Claude asks for approval once instead of for every matchup.
+
+### Patch Changes
+
+- a4008b5: [reference] Datasheet pages now show weapons carried inside a unit's wargear, such as The Twin Lance's twin pulse blaster, and abilities like Commander Farsight's Independent Power.
+- 2c2a2cb: [simulator] A unit picked from VS Data and the same unit from the catalogue fight with the same weapons in the same order again, so both give the same numbers.
+- 2f4720e: [simulator] The Twin Lance's gun drones now fire their twin pulse blasters in a unit whose wargear was saved before its army moved to VS Data, as they already did in the same unit picked today.
+
 ## 0.339.3 (2026-12-16)
 
 ### Patch Changes
