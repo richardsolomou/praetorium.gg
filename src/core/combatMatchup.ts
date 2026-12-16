@@ -185,6 +185,8 @@ const weaponChoice = (key: string) => key !== SHOOTING_TYPE_KEY && !/:(?:group|o
 
 /** Orders of every length up to this are all tried; a longer one is built a weapon at a time. */
 const EXHAUSTIVE_SEQUENCE = 3
+/** The weapon a melee model fights with, from `combatPlan`. */
+const FOUGHT_WITH = /^melee:\d+:weapon$/
 
 /** Every order of `keys`, in lexicographic order of their positions, so the first is `keys` itself. */
 function permutations(keys: readonly string[]): string[][] {
@@ -195,11 +197,12 @@ function permutations(keys: readonly string[]): string[][] {
 /**
  * The given weapon choices, with each one left open set to the option that does most against the defender, and each
  * phase's weapons in the order that does most. Open choices are settled one at a time in order of their keys with the
- * rest at their defaults, so a unit whose choices interact may not get its best combination. Each option is scored in
- * its best order of up to three weapons, else in the order by key. Up to three weapons then attack in the best of every
- * order; more are placed one at a time, each where it does most among those already placed, which may miss the best
- * order. A tie keeps the option first by name and the order by key, so neither depends on the order a datasheet lists
- * its weapons in. The order is always the search's own: one among the given choices is dropped.
+ * rest at their defaults, so a unit whose choices interact may not get its best combination, though a weapon's mode is
+ * also scored as the weapon its model fights with. Each option is scored in its best order of up to three weapons, else
+ * in the order by key. Up to three weapons then attack in the best of every order; more are placed one at a time, each
+ * where it does most among those already placed, which may miss the best order. A tie keeps the option first by name
+ * and the order by key, so neither depends on the order a datasheet lists its weapons in. The order is always the
+ * search's own: one among the given choices is dropped.
  */
 export async function strongestWeaponPreferences(
   attacker: CombatantSnapshot | null,
@@ -255,6 +258,32 @@ export async function strongestWeaponPreferences(
     matchup = best.entry.matchup
     return best.entry.candidate
   }
+  /**
+   * A weapon's mode is also what a model fights with: `melee:<at>:weapon` offers the mode chosen, and a weapon no model
+   * fights with shows no choice of mode. Beside the other choice's default, a mode would tie with its others or never be
+   * scored, so a mode is also scored as the weapon fought with, and a weapon fought with in each of its other modes. A
+   * choice already settled to an option it still offers is left alone.
+   */
+  const linked = (phase: CombatPhase, key: string, value: string, scored: typeof matchup) =>
+    (scored.plans[phase]?.choices ?? [])
+      .filter(
+        (choice) =>
+          choice.key !== key &&
+          weaponChoice(choice.key) &&
+          (!settled.has(choice.key) || !choice.options.some((option) => option.value === preferences[choice.key])),
+      )
+      .toSorted((left, right) => compareText(left.key, right.key))
+      .flatMap((choice) => {
+        if (FOUGHT_WITH.test(choice.key))
+          return choice.value !== value && choice.options.some((option) => option.value === value)
+            ? [{ [key]: value, [choice.key]: value }]
+            : []
+        if (!FOUGHT_WITH.test(key) || choice.value !== value) return []
+        return choice.options
+          .filter((option) => option.value !== value)
+          .toSorted((left, right) => compareText(left.label, right.label) || compareText(left.value, right.value))
+          .map((option) => ({ [key]: option.value, [choice.key]: option.value }))
+      })
   for (const phase of COMBAT_PHASES) {
     const key = sequenceKey(phase)
     for (;;) {
@@ -266,7 +295,10 @@ export async function strongestWeaponPreferences(
       const options = open.options.toSorted((left, right) => compareText(left.label, right.label) || compareText(left.value, right.value))
       await strongest(
         phase,
-        options.map((option) => inEveryOrder(phase, { [open.key]: option.value })),
+        options.flatMap((option) => {
+          const alone = inEveryOrder(phase, { [open.key]: option.value })
+          return [alone, ...linked(phase, open.key, option.value, alone.first.matchup).map((candidate) => inEveryOrder(phase, candidate))]
+        }),
       )
       // The order scored this option alone; the phase's order is settled once every choice is.
       delete preferences[key]

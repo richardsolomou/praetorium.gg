@@ -235,4 +235,27 @@ describe("a datasheet's order of weapons", () => {
       ).ranged.plan.choices.find((choice) => choice.key.startsWith('ranged:0:'))?.value
     expect([mode(['krak', 'frag']), mode(['frag', 'krak'])]).toEqual(['frag', 'frag'])
   })
+
+  it('fights with the mode that does most, though another weapon is first by name', async () => {
+    const melee = (id: string, name: string, damage: string) => ({
+      ...weapon(id, name, damage),
+      type: 'Melee Weapons',
+      values: values({ A: '1', WS: '2+', S: '8', AP: '0', D: damage }),
+    })
+    // The axe is first by name, so no model fights with the hammer and it shows no choice of mode: the weapon choice
+    // offers only its blunt mode, which does less than the axe.
+    const fighter = unit(
+      [melee('blunt', 'Hammer - blunt', '1'), melee('smash', 'Hammer - smash', '3'), melee('axe', 'Axe', '2')],
+      [
+        { name: 'Hammer', count: 1, profileIds: ['blunt', 'smash'] },
+        { name: 'Axe', count: 1, profileIds: ['axe'] },
+      ],
+    )
+    const preferences = await strongestWeaponPreferences(fighter, target, choices, {}, async (requests) =>
+      requests.map((request) => resolveCombatRequest(request)),
+    )
+    expect(combatMatchup(fighter, target, { ...choices, preferences }).plans.melee?.active.map(({ profile }) => profile.id)).toEqual([
+      'smash',
+    ])
+  })
 })
