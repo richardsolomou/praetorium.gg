@@ -906,19 +906,16 @@ describe('canonical catalogue', () => {
     })
   })
 
-  /** The catalogue with a field manual loaded beside it, which credits no price VS Data or a card gives. */
-  const withFieldManual = (loaded: LoadedCatalogue, vsPriced = false) => {
-    loaded.mfm = new Map([['test', { slug: 'test', version: '1.0', units: [] }]])
-    if (vsPriced) {
-      const tiers = [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }]
-      loaded.vsPoints = { books: {}, factions: {}, units: { squad: { faction: 'test', tiers, wargear: [] } }, detachments: {} }
-    }
+  /** The catalogue with VS Data pricing its squad, which a price credits to no one. */
+  const vsPriced = (loaded: LoadedCatalogue) => {
+    const tiers = [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }]
+    loaded.vsPoints = { books: {}, factions: {}, units: { squad: { faction: 'test', tiers, wargear: [] } }, detachments: {} }
     return loaded
   }
   it.each([
     ['VS Data defines, its card adding nothing', withVsSquad, null],
-    ['its card supplies, beside a field manual', () => withFieldManual(catalogue()), DATACARDS_ATTRIBUTION],
-    ['VS Data prices, beside a field manual', () => withFieldManual(catalogue(), true), DATACARDS_ATTRIBUTION],
+    ['its card supplies', catalogue, DATACARDS_ATTRIBUTION],
+    ['VS Data prices, its card supplying the rest', () => vsPriced(catalogue()), DATACARDS_ATTRIBUTION],
   ])('credits only the sources it prints from, for a datasheet %s', (_, loaded, expected) => {
     expect(compileCanonicalCatalogue(loaded(), revisions).datasheets[0]?.attribution).toBe(expected)
   })

@@ -1,3 +1,4 @@
+import type { OnboardingTarget } from '../onboardingTargets'
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
 
@@ -69,10 +70,16 @@ export function PageTabsList({
  * They sit at the foot of a `PageHeader` band, whose phone gutter is `px-3`. On a phone the band's own bottom rule is
  * their baseline, so the rail draws none of its own a few pixels above it.
  */
-export function PageLinkTabs({ label, children }: { label: string; children: ReactNode }) {
+export function PageLinkTabs({ label, onboarding, children }: { label: string; onboarding?: OnboardingTarget; children: ReactNode }) {
   const rail = useActiveTabInView<HTMLElement>()
   return (
-    <nav ref={rail} aria-label={label} data-page-link-tabs="" className={`${RAIL} ${BLEED} [--gutter:--spacing(3)] max-sm:bg-none`}>
+    <nav
+      ref={rail}
+      aria-label={label}
+      data-page-link-tabs=""
+      data-onboarding={onboarding}
+      className={`${RAIL} ${BLEED} [--gutter:--spacing(3)] max-sm:bg-none`}
+    >
       {children}
     </nav>
   )

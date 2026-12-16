@@ -308,7 +308,8 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     datacards: packRuntimeData(deviceDatacards(selectedCatalogue.datacards)),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
-    mfm: packRuntimeData(selectedCatalogue.mfm ?? null),
+    // No catalogue reads the field manual fork any more; the empty part stays, as a device checks that a download has one.
+    mfm: packRuntimeData(null),
     ...(selectedCatalogue.vsPoints ? { vsPoints: packRuntimeData(selectedCatalogue.vsPoints) } : {}),
     // A device reads the shells already decided, so it never decides one itself.
     ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(vsDecidedRoster(selectedCatalogue)) } : {}),

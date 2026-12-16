@@ -419,7 +419,7 @@ it('shows an enhancement VS Data prices under another name once, by its VS Data 
   ])
 })
 
-it('shows no points for an Enhancement VS Data does not price, never the field manual’s or the card’s', () => {
+it('shows no points for an Enhancement VS Data does not price, never the card’s', () => {
   const loaded = bookOf({
     sharedSelectionEntries: [
       {
@@ -442,17 +442,6 @@ it('shows no points for an Enhancement VS Data does not price, never the field m
     units: {},
     detachments: { 'black-spear': { faction: 'deathwatch', name: 'Black Spear Task Force', dp: 1, enhancements: [] } },
   }
-  loaded.mfm = new Map([
-    [
-      'test-catalogue',
-      {
-        slug: 'test-catalogue',
-        version: '1.6',
-        units: [],
-        detachments: [{ name: 'Black Spear Task Force', dp: 1, enhancements: [{ name: 'Thief of Secrets', points: 20 }] }],
-      },
-    ],
-  ])
   const detail = {
     id: 'black-spear-task-force',
     name: 'Black Spear Task Force',

@@ -59,13 +59,12 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     ...(saved.keywords ? { keywords: saved.keywords } : {}),
     ...(saved.baseSizes ? { baseSizes: saved.baseSizes } : {}),
     datacardExcludedCatalogueIds: datacardExclusions(saved.datacardExcludedCatalogueIds, saved.edition),
-    mfm: unpackRuntimeData<LoadedCatalogue['mfm']>(saved.mfm),
     ...(saved.vsPoints ? { vsPoints: unpackRuntimeData<NonNullable<LoadedCatalogue['vsPoints']>>(saved.vsPoints) } : {}),
     ...(vsProfiles ? { vsProfiles } : {}),
     ...(saved.edition ? { edition: saved.edition } : {}),
-    // The current rules version, whether a list names it or not; a download published before its roster data carried the
-    // release's construction has no definitions to read.
-    ...(vsRoster?.construction && vsRoster.rulesVersion && isBase(saved, data) ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
+    // The rules version by VS Data's own IDs, base or not, as each one offered has its release; a download published
+    // before its roster data carried the release's construction has no definitions to read.
+    ...(vsRoster?.construction && vsRoster.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
     ...(data && !saved.edition ? { vsRosterIn: (rulesVersion: string) => savedVersionRoster(data, rulesVersion) } : {}),
   }
   const rules = unpackRuntimeData<LoadedRules>(saved.rules)
@@ -76,15 +75,6 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     catalogue,
     rules: entryNames && rules.importNames ? { ...rules, importNames: { ...rules.importNames, entryNames } } : rules,
   }
-}
-
-/**
- * Whether a download is the released base rules version's: one naming no rules version, or naming the one the download
- * marks as base, where that base is released. A base still in preview, or a download that marks none, is no current one.
- */
-const isBase = (saved: OfflineConstructionSource, data: OfflineConstructionData | undefined) => {
-  const base = data?.editions?.find((entry) => 'base' in entry)?.edition
-  return base?.status === 'released' && (!saved.edition || saved.edition.id === base.id)
 }
 
 type SavedRoster = NonNullable<LoadedCatalogue['vsRoster']> & { downloadedFacts?: DownloadedTextFacts }
@@ -175,8 +165,9 @@ export class OutdatedDownload extends Error {}
 
 /**
  * Whether the released base rules version's VS Data carries its construction, for a rules version this release builds
- * lists of. A download marking no released base gets no `vs` (`buildConstruction`) and reads its catalogue alone; every
- * download the device's store keeps marks one.
+ * lists of. A download whose base is still in preview, or that marks none, reads as it was saved: by its roster data's
+ * VS Data where that carries a release's construction (`buildConstruction`), else by its catalogue alone, as the
+ * service still reads a catalogue loaded without VS Data. Every download the device's store keeps marks a base.
  */
 function readsVsData(data: OfflineConstructionData) {
   const base = data.editions?.find((entry): entry is OfflineConstructionBase => 'base' in entry)?.edition

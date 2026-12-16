@@ -21,9 +21,9 @@ export function referenceOpenApi(request: Request) {
     openapi: '3.1.0',
     info: {
       title: 'Praetorium game reference API',
-      version: '1.5.0',
+      version: '1.6.0',
       description:
-        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place. Version 1.5.0 states a datasheet’s transport from VS Data and adds its optional transportRule, whether its card prints a transport rule.',
+        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place. Version 1.5.0 states a datasheet’s transport from VS Data and adds its optional transportRule, whether its card prints a transport rule. Version 1.6.0 deprecates provenance.definitions and provenance.datacards on datasheets and detachments, the upstream catalogue and datacard revisions a record was compiled from: version 1 keeps publishing them with the same values, and /api/reference/v2 drops them once the reference reads VS Data alone.',
     },
     servers: [{ url: origin }],
     paths: withFormat({
@@ -327,11 +327,15 @@ export function referenceOpenApi(request: Request) {
         KeywordRule: objectSchema({ name: { type: 'string' }, description: { type: 'string' }, ...ruleWords }, ['name', 'description']),
         DatasheetProvenance: objectSchema(
           {
-            definitions: objectSchema({ revision: { type: 'string' }, entryId: { type: 'string' } }, ['revision', 'entryId']),
-            datacards: nullable(
-              objectSchema(
-                { revision: { type: 'string' }, resolution: { type: 'string', enum: ['external-reference', 'normalized-name'] } },
-                ['revision', 'resolution'],
+            definitions: deprecatedSource(
+              objectSchema({ revision: { type: 'string' }, entryId: { type: 'string' } }, ['revision', 'entryId']),
+            ),
+            datacards: deprecatedSource(
+              nullable(
+                objectSchema(
+                  { revision: { type: 'string' }, resolution: { type: 'string', enum: ['external-reference', 'normalized-name'] } },
+                  ['revision', 'resolution'],
+                ),
               ),
             ),
             rules: nullable(
@@ -369,9 +373,11 @@ export function referenceOpenApi(request: Request) {
             attribution: { type: 'string' },
             provenance: objectSchema(
               {
-                definitions: objectSchema({ revision: { type: 'string' }, detachmentId: { type: 'string' } }, ['revision', 'detachmentId']),
+                definitions: deprecatedSource(
+                  objectSchema({ revision: { type: 'string' }, detachmentId: { type: 'string' } }, ['revision', 'detachmentId']),
+                ),
                 rules: objectSchema({ revision: { type: 'string' } }, ['revision']),
-                datacards: objectSchema({ revision: { type: 'string' } }, ['revision']),
+                datacards: deprecatedSource(objectSchema({ revision: { type: 'string' } }, ['revision'])),
               },
               ['definitions', 'rules', 'datacards'],
             ),
@@ -518,6 +524,16 @@ const recordSchema = (kind: ReferenceKind, data: object) =>
 
 const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] })
 const stringArray = () => ({ type: 'array', items: { type: 'string' } })
+
+/**
+ * A provenance source the reference stops reading once it compiles from VS Data alone. It stays required in version 1,
+ * because dropping a required field needs a new API path, so only /api/reference/v2 leaves it out.
+ */
+const deprecatedSource = (schema: object) => ({
+  ...schema,
+  deprecated: true,
+  description: 'Deprecated in 1.6.0: an upstream source revision that /api/reference/v2 drops once the reference reads VS Data alone.',
+})
 
 /** Every read answers Markdown for `format=markdown` as it does for `Accept: text/markdown`. */
 const FORMAT_PARAMETER = { name: 'format', in: 'query', schema: { type: 'string', enum: ['markdown'] } }

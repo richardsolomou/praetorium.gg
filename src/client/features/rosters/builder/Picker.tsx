@@ -247,6 +247,7 @@ export const Picker = memo(function Picker({
                   variant="ghost"
                   size="icon-sm"
                   aria-label={waived.length ? `Format restrictions, ${waived.length} switched off` : 'Format restrictions'}
+                  data-onboarding="picker-format-restrictions"
                   className="relative shrink-0 text-faint hover:text-bone"
                 />
               }

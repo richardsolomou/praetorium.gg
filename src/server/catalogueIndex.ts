@@ -16,11 +16,9 @@ import { loadDatacardsSteps } from './datacards'
 import { type FactionContent, type LoadedDatacards } from '../shared/datacards'
 import { remember } from '../core/collections'
 import { catalogueSections } from './catalogueSections'
-import { loadMfmSteps } from './mfm'
 import {
   baseRulesVersionIn,
   frozenNameIn,
-  isCurrentRulesVersion,
   legacyUnitIds,
   loadedEditionIn,
   vsPointsIn,
@@ -186,13 +184,11 @@ export function* loadCatalogueSteps(
   const vsPoints = vsPointsIn(directory, names, edition?.id)
   return {
     ...loaded,
-    mfm: yield* loadMfmSteps(directory),
     ...(vsPoints ? { vsPoints } : {}),
     ...(vsProfiles ? { vsProfiles } : {}),
-    // The current rules version by VS Data's own IDs, sharing its roster definitions; no reader moves to it yet.
-    ...(vsRoster?.rulesVersion && isCurrentRulesVersion(snapshotDirectory, edition)
-      ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) }
-      : {}),
+    // The rules version by VS Data's own IDs, sharing its roster definitions: every rules version the snapshot composes
+    // has its release, as one without is not offered (`materializeSummaries`), whether it is the base or not.
+    ...(vsRoster?.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
     // The current rules read a pick saved in an earlier rules version there, by that version's own release.
     ...(edition ? {} : { vsRosterIn: savedVersionsIn(snapshotDirectory) }),
   }

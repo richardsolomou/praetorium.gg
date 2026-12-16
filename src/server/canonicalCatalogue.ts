@@ -31,10 +31,10 @@ import { factionsFor } from '../shared/factionReferences'
 import { factionContentOf, factionDisplayName } from '../shared/factionNames'
 import { loadRules } from './rules'
 import { type LoadedRules } from '../shared/rules'
-import { mfmAttribution, mfmCopyLabel, mfmCostRows } from '../shared/mfm'
+import { mfmCopyLabel, mfmCostRows } from '../shared/mfm'
 import { readSharedJson } from './sharedJson'
 import { readRevisions } from './catalogueSources'
-import { mfmUnitFor, vsDataPriced } from '../shared/unitPoints'
+import { mfmUnitFor } from '../shared/unitPoints'
 import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
@@ -458,27 +458,22 @@ export function* canonicalCatalogueSteps(
       const transport = vsDatasheetTransportLinesOf(loaded, faction.id, entryId)?.join(' ') ?? null
       const profiles = withTransportCapacity(structureDatasheetProfiles(described.profiles), transport)
       const cardsCosts = described.costs
-      const mfmUnit = mfmUnitFor(loaded, faction.id, entryId)
-      // Most Legends units have no field manual or card price, so the catalogue's own price for the smallest unit stands in.
+      // VS Data's prices in the field manual's shape, where it prices the datasheet.
+      const vsUnit = mfmUnitFor(loaded, faction.id, entryId)
+      // Most Legends units have no VS Data or card price, so the catalogue's own price for the smallest unit stands in.
       const smallest = buildUnit(entryId, loaded.index, undefined, undefined, { primaryCatalogueId: faction.id, mustering: true })?.size
         .models
       const definitionCosts =
         described.points === null || smallest === undefined
           ? []
           : [{ models: String(smallest), cost: String(described.points), keyword: null, faction: null, detachment: null }]
-      const pricedCosts = mfmUnit ? mfmCostRows(mfmUnit) : cardsCosts.length ? cardsCosts : definitionCosts
+      const pricedCosts = vsUnit ? mfmCostRows(vsUnit) : cardsCosts.length ? cardsCosts : definitionCosts
       // VS Data's rows for other armies and Detachments print too, labelled, beside the one its own list pays.
-      const vsDataCosts = vsDataPriced(loaded, faction.id, entryId)
+      const vsDataCosts = vsUnit
         ? vsCostRows(loaded.vsPoints, faction.id, entryId)?.map((row) => (row.copies ? { ...row, copies: mfmCopyLabel(row.copies) } : row))
         : undefined
       const sourceCosts = vsDataCosts ?? pricedCosts
-      const costSource: CanonicalSourceName = mfmUnit
-        ? vsDataPriced(loaded, faction.id, entryId)
-          ? 'summaries'
-          : 'points'
-        : cardsCosts.length
-          ? 'datacards'
-          : 'definitions'
+      const costSource: CanonicalSourceName = vsUnit ? 'summaries' : cardsCosts.length ? 'datacards' : 'definitions'
       const costPoint = singleUnqualifiedPoint(pricedCosts)
       const points = sourceCosts.length ? costPoint : described.points
       const usesDatacards = Boolean(
@@ -490,14 +485,7 @@ export function* canonicalCatalogueSteps(
         abilityContributions.datacards,
       )
       const attribution =
-        [
-          usesDatacards || abilityContributions.rules
-            ? (factionContentOf(loaded, faction.name)?.attribution ?? DATACARDS_ATTRIBUTION)
-            : null,
-          mfmUnit && !vsDataPriced(loaded, faction.id, entryId) ? mfmAttribution(loaded.mfm) : null,
-        ]
-          .filter(Boolean)
-          .join('. ') || null
+        usesDatacards || abilityContributions.rules ? (factionContentOf(loaded, faction.name)?.attribution ?? DATACARDS_ATTRIBUTION) : null
       const abilitySources = uniqueSources([
         'definitions',
         ...(abilityContributions.datacards || abilityContributions.rules ? (['datacards'] as const) : []),
