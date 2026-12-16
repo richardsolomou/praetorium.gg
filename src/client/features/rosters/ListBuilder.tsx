@@ -72,6 +72,7 @@ import { PlanDeploymentDialog } from './PlanDeploymentDialog'
 import { useDeploymentPlans } from './useDeploymentPlans'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
 import { GuideHelp } from '../onboarding/GuideHelp'
+import { advanceOnboarding } from '../onboarding/onboarding'
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
@@ -471,6 +472,8 @@ export function ListBuilder({
       setPreview(null)
       setSelected(index)
       setShowing('loadout')
+      // The roster guide's loadout steps need a unit open, so choosing one is how its unit card step carries on.
+      advanceOnboarding('roster-editor', 'roster-unit-card', 'roster-attach')
       const { picks: currentPicks, updateLoadoutHistory: updateHistory, workspacePath: currentWorkspace } = selection.current
       const selectedKey = currentPicks[index]?.key
       if (selectedKey !== undefined) updateHistory({ workspace: currentWorkspace, pane: 'loadout', selectedKey })

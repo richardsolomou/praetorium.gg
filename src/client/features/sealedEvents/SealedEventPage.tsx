@@ -82,7 +82,8 @@ function SealedEventScreen({
         title={eventName(sealedEvent)}
         actions={isOrganizer ? <SealedEventPageActions actions={actions} canDelete={canDelete} /> : null}
         help={
-          viewerId && tournament ? (
+          // The guide starts at the organizer's entrant list, which the reveal replaces with everyone's rosters.
+          tournament && isOrganizer && !sealedEvent.revealedAt ? (
             <GuideHelp task="tournament" step="sealed-event-entrants">
               Tournament guide
             </GuideHelp>
