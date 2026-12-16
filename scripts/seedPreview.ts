@@ -10,7 +10,7 @@ import type { SquadRule } from '../src/core/squad'
 import { rosterDiscoveryQuerySchema } from '../src/core/rosterDiscovery'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../src/core/rosterLibrary'
 import { routeSlug } from '../src/core/slug'
-import { account as authAccount, user } from '../src/db/authSchema'
+import { user } from '../src/db/authSchema'
 import { createAuth } from '../src/server/auth'
 import { AccountRepository } from '../src/server/accountRepository'
 import { connect } from '../src/db/database'
@@ -55,12 +55,6 @@ const PREVIEW_STRANGER_EMAIL = 'stranger@praetorium.gg'
 const PREVIEW_STRANGER_PASSWORD = 'stranger-stranger-stranger'
 const PREVIEW_WANDERER_EMAIL = 'wanderer@praetorium.gg'
 const PREVIEW_WANDERER_PASSWORD = 'wanderer-wanderer-wanderer'
-
-const PRACTICE_OPPONENTS = [
-  { id: 'practice-opponent-1', name: 'Practice Opponent' },
-  { id: 'practice-opponent-2', name: 'Practice Opponent II' },
-  { id: 'practice-opponent-3', name: 'Practice Opponent III' },
-] as const
 
 type PreviewRoster = {
   id: string
@@ -392,29 +386,6 @@ export async function seedPreview(providedSnapshots?: PreviewSnapshots) {
       fielded,
     )
     await database.update(user).set({ role: 'admin' }).where(eq(user.email, PREVIEW_EMAIL))
-    for (const opponent of PRACTICE_OPPONENTS) {
-      const email = `${opponent.id}@praetorium.invalid`
-      const [existing] = await database.select({ email: user.email }).from(user).where(eq(user.id, opponent.id)).limit(1)
-      if (existing && existing.email !== email) throw new Error(`Practice opponent ${opponent.id} is an existing account`)
-      const [credential] = await database
-        .select({ id: authAccount.id })
-        .from(authAccount)
-        .where(eq(authAccount.userId, opponent.id))
-        .limit(1)
-      if (credential) throw new Error(`Practice opponent ${opponent.id} has sign-in credentials`)
-      if (!existing) {
-        const now = new Date()
-        await database.insert(user).values({
-          id: opponent.id,
-          name: opponent.name,
-          email,
-          emailVerified: false,
-          createdAt: now,
-          updatedAt: now,
-        })
-      }
-      await product.registerPracticeOpponent(opponent.id)
-    }
     await readBack(repository, product, userIds)
   } finally {
     await database.$client.end({ timeout: 5 })

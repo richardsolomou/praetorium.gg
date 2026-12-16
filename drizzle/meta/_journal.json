@@ -85,6 +85,13 @@
       "when": 1797340744010,
       "tag": "0011_deployment_plan_layout_fingerprint",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797388313265,
+      "tag": "0012_practice_opponents",
+      "breakpoints": true
     }
   ]
 }

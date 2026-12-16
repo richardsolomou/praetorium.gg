@@ -222,6 +222,7 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
         updatedAt: created,
       })),
     )
+    // Its random ID sorts before the `practice-opponent-` accounts the migrations register, so it takes the place.
     await operator.registerPracticeOpponent(practiceId)
     const { battleId, token } = await service.startDraft(creatorId, null)
     await service.playBothSides(token, creatorId)
@@ -255,5 +256,48 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
       reason: 'choose a saved list for this battle',
       attached: false,
     })
+  })
+
+  it('fills every place of a 2v2 the creator tracks on their device, on a database holding only its migrations', async () => {
+    // Its own database, as the suite's holds the practice opponents other tests register by hand.
+    const deployed = await freshDatabase()
+    try {
+      const operator = new ProductOperator(deployed.database)
+      const service = new PraetoriumService(
+        new ProductRepository(new AccountRepository(deployed.database), operator),
+        () => Date.now(),
+        () => 0,
+      )
+      const creatorId = randomUUID()
+      const created = new Date()
+      await deployed.database.insert(user).values({
+        id: creatorId,
+        name: 'Creator',
+        email: `${creatorId}@example.com`,
+        emailVerified: true,
+        createdAt: created,
+        updatedAt: created,
+      })
+      const { battle } = await operator.createBattle({
+        id: randomUUID(),
+        token: randomUUID(),
+        userId: creatorId,
+        draft: true,
+        initialCommands: [configure([2, 2])],
+        now: Date.now(),
+      })
+      await service.playBothSides(battle.token, creatorId)
+      const { seats } = await operator.battleForOperator(battle.id)
+      // The creator holds one place and plays the other three, so the battle can start once every army is chosen.
+      expect({
+        sides: seats.map((seat) => seat.side).sort((a, b) => a - b),
+        played: seats.filter((seat) => seat.automated).length,
+      }).toEqual({
+        sides: [0, 0, 1, 1],
+        played: 3,
+      })
+    } finally {
+      await deployed.close()
+    }
   })
 })
