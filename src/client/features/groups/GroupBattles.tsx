@@ -1,5 +1,4 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { battleFilterActive, type BattleOrder } from '../../../core/battleFilter'
 import { battlesFrom, groupBattlesQuery } from '../../queries'
 import type { Battle } from '../battles/battle'
@@ -7,8 +6,6 @@ import { BattleFeedList } from '../battles/BattleFeedList'
 import { BattleFilters } from '../battles/BattleFilters'
 import { battleFilterOf, type BattleListSearch } from '../battles/battleSearch'
 import type { Group } from './group'
-
-const SHOWN = 5
 
 /** Every battle played for the group, of every kind, narrowed the way the battles page narrows a feed. */
 export function GroupBattles({
@@ -30,10 +27,7 @@ export function GroupBattles({
   const filter = battleFilterOf(search)
   const filtered = battleFilterActive(filter)
   const feed = useInfiniteQuery({ ...groupBattlesQuery(group.token, filter, order), placeholderData: keepPreviousData })
-  const [all, setAll] = useState(false)
-  // Unsearched, the tab opens on the latest few, so the past games below them stay in reach.
-  const capped = !all && !filtered && !order && battlesFrom(feed.data).length > SHOWN
-  const battles = capped ? battlesFrom(feed.data).slice(0, SHOWN) : battlesFrom(feed.data)
+  const battles = battlesFrom(feed.data)
   const games = Object.assign({}, ...(feed.data?.pages.map((page) => page?.games) ?? [])) as Record<string, string>
   const members = group.members.filter((member) => member.status === 'accepted')
   return (
@@ -53,7 +47,7 @@ export function GroupBattles({
       <BattleFeedList
         name="Group battles"
         battles={battles}
-        feed={capped ? { ...feed, hasNextPage: true, isFetchingNextPage: false, fetchNextPage: () => setAll(true) } : feed}
+        feed={feed}
         filtered={filtered}
         order={order}
         viewerId={viewerId ?? undefined}
