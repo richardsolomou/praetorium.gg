@@ -34,7 +34,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wargea
 
   it('fights a Necron Lord with the Resurrection Orb he takes', () => {
     const combatant = fought(taking('Necrons', 'Lord [Legends]', 'necrons.lord.lord-wargear', 'necrons.lord.resurrection-orb'))
-    expect(combatant.rules.map((rule) => rule.name)).toContain('Resurrection orb')
+    // The orb fights once, under VS Data's name: the tree's own "Resurrection orb" must not add a second.
+    expect(combatant.rules.map((rule) => rule.name).filter((name) => /^resurrection orb$/i.test(name))).toEqual(['Resurrection Orb'])
   })
 
   it('fights and shows a Cadre Fireblade with the Markerlight his Marker Drone gives him', () => {
@@ -44,12 +45,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wargea
       'tau-empire.cadre-fireblade.cadre-fireblade-wargear',
       'tau-empire.cadre-fireblade.marker-drone',
     )
+    // His panel lists MARKERLIGHT among his keywords, as it has no ability text to show.
     const shown = rosterLoadoutDatasheets(loaded, data, rules).selected
-    expect(
-      [fought(data).selected.abilities, shown?.abilities ?? []].map((abilities) =>
-        abilities.some((ability) => ability.name === 'Markerlight'),
-      ),
-    ).toEqual([true, true])
+    expect([
+      fought(data).selected.abilities.some((ability) => ability.name === 'Markerlight'),
+      shown?.grantedKeywords?.some(({ keyword }) => keyword === 'Markerlight'),
+    ]).toEqual([true, true])
   })
 
   it('shows the Wound a storm shield gives the one sergeant who takes it', () => {

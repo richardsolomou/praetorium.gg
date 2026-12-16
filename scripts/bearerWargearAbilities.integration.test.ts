@@ -166,4 +166,36 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
       alerts: savedOn.map((key) => shown && subjectReminder([{ key }], shown)?.key),
     }).toEqual({ sheet: 1, unitSheet: 1, combat: 2, bearers: 2, alerts: savedOn })
   })
+
+  // A T'au battlesuit's VS pick with a Marker Drone: Advanced Armour's Feel No Pain, granted by the profile's text and
+  // by VS Data's record of it, shows once, and the drone's MARKERLIGHT is a keyword, not a core ability without text.
+  it('shows a T’au battlesuit’s granted abilities once and its Marker Drone’s keyword as one', { timeout: 60_000 }, () => {
+    const bookId = [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === "Xenos - T'au Empire")!.id
+    const units = pickerUnitsFor(loaded, rules, bookId, '')
+    const sheetOf = (name: string, unit: string, model: string) => {
+      const unitId = units.find((each) => each.name === name)!.id
+      const vs = {
+        models: { [`tau-empire.${unit}.${model}-shasvre`]: 1, [`tau-empire.${unit}.${model}-shasui`]: 2 },
+        options: { [`tau-empire.${unit}.${model}-shasvre-wargear`]: { [`tau-empire.${unit}.marker-drone`]: 1 } },
+      }
+      const list = {
+        catalogueId: bookId,
+        detachmentIds: [loaded.detachments.get(bookId)!.options[0]!.id],
+        picks: [{ entryId: unitId, vs }],
+      }
+      const pick = { ...list, entryId: unitId, pickIndex: 0 }
+      const sheet = rosterDatasheet(loaded, pick, () => rosterDatasheetContext(loaded, pick), false, rules)!
+      return {
+        core: sheet.abilities.filter((ability) => ability.kind === 'core').map((ability) => ability.name),
+        keywords: (sheet.grantedKeywords ?? []).map(({ keyword }) => keyword),
+      }
+    }
+    expect({
+      broadside: sheetOf('Broadside Battlesuits', 'broadside-battlesuits', 'broadside').core,
+      starscythe: sheetOf('Crisis Starscythe Battlesuits', 'crisis-starscythe-battlesuits', 'crisis-starscythe'),
+    }).toEqual({
+      broadside: ['Feel No Pain 4+*'],
+      starscythe: { core: ['Deep Strike'], keywords: ['Markerlight'] },
+    })
+  })
 })

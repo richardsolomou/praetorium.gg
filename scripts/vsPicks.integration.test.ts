@@ -209,7 +209,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
       const data = pickOf('Adeptus Mechanicus', entryNamed('Adeptus Mechanicus', 'Archaeopter Fusilave'), {
         [`${fusilave}.archaeopter-fusilave-command-uplink`]: { [`${fusilave}.chaff-launcher`]: 1 },
       })
-      expect(rosterLoadoutDatasheets(loaded, data, rules).selected?.abilities.map((ability) => ability.name)).toContain('Smoke')
+      // SMOKE is a keyword, so the panel lists it among the unit's keywords rather than as an ability without text.
+      expect(rosterLoadoutDatasheets(loaded, data, rules).selected?.grantedKeywords?.map(({ keyword }) => keyword)).toContain('Smoke')
     })
   })
 
