@@ -3,7 +3,13 @@ import type { RosterPick } from '../core/roster'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
-import { attachmentOfUntreedPick, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
+import {
+  attachmentOfUntreedPick,
+  placedUnits,
+  rosterDatasheetContext,
+  rosterDatasheetSelections,
+  withVsLoadoutTrees,
+} from './rosterDatasheetContext'
 import {
   datasheetViewsIn,
   datasheetIn,
@@ -55,7 +61,7 @@ export function rosterLoadoutDatasheets(
       ? { ...read, ...fieldedSheets(loaded, { ...data, pickIndex }, context, { selected: read.selected, available: read.available }) }
       : read)
   // With no roster context everyWeapon changes nothing, so both views are one read.
-  const alone = views ? null : rosterDatasheet(loaded, data, undefined, false, rules)
+  const alone = views ? null : listedDatasheet(loaded, data, undefined, false, rules)
   const vs = own || context ? built : undefined
   const upgradeOf = detachmentUpgradeRecords(loaded, rules, data.detachmentIds)
   return {
@@ -123,21 +129,34 @@ export function rosterDatasheet(
     picks?: RosterPick[]
     pickIndex?: number | null
   },
+  listContext: () => ReturnType<typeof rosterDatasheetContext>,
+  everyWeapon: boolean,
+  rules: LoadedRules | null,
+): ReturnType<typeof describeDatasheetAbilities> {
+  const { picks, pickIndex } = data
+  // A VS pick's sheet in its list is its loadout read's: every weapon it may take, or those it carries. Its list is built
+  // once, in each pick's own book as that read builds it, which also says whether it stands in the list (`placedUnits`),
+  // as its list context would; any other pick reads its tree in its list context (`listContext`).
+  if (picks && isVsPick(data, pickIndex)) {
+    const list = { ...data, detachmentIds: data.detachmentIds ?? [], picks, pickIndex: pickIndex! }
+    const ownRoster = rosterDatasheetSelections(loaded, list, { picksInOwnBook: true })
+    if (placedUnits(ownRoster.unitSelections).some((unit) => unit.pickIndex === pickIndex)) {
+      const sheets = rosterLoadoutDatasheets(loaded, list, rules, ownRoster)
+      return everyWeapon ? sheets.available : sheets.selected
+    }
+  }
+  return listedDatasheet(loaded, data, listContext(), everyWeapon, rules)
+}
+
+/** A pick's sheet read from its catalogue tree in its list (`context`), or its entry's datasheet alone with none. */
+function listedDatasheet(
+  loaded: LoadedCatalogue,
+  data: Parameters<typeof rosterDatasheet>[1],
   context: ReturnType<typeof rosterDatasheetContext>,
   everyWeapon: boolean,
   rules: LoadedRules | null,
 ): ReturnType<typeof describeDatasheetAbilities> {
   const { picks, pickIndex } = data
-  // A VS pick's sheet in its list is its loadout read's: every weapon it may take, or those it carries. That read asks
-  // this one, with no list context, only for a pick it has no VS read of.
-  if (context && picks && isVsPick(data, pickIndex)) {
-    const sheets = rosterLoadoutDatasheets(
-      loaded,
-      { ...data, detachmentIds: data.detachmentIds ?? [], picks, pickIndex: pickIndex! },
-      rules,
-    )
-    return everyWeapon ? sheets.available : sheets.selected
-  }
   const shown = context
     ? shownPickSheet(
         loaded,
@@ -252,14 +271,16 @@ function vsOwnViews(
   // fields it (`withVsShownCharacteristics`), as a Tomb Blade's Shieldvanes, and its weapons and abilities what its list
   // gives them (`withVsListGrants`), as a Detachment's Assault.
   const printed = datasheetIn(loaded, data.catalogueId, data.entryId)
-  const placed = printed ? rosterDatasheetContext(loaded, data, roster) : undefined
+  // Both read the pick's loadout tree, armed with its VS Data choices (`withVsLoadoutTrees`), until #141 reads VS Data alone.
+  const placedContext = printed ? rosterDatasheetContext(loaded, data, roster) : undefined
+  const placed = placedContext ? withVsLoadoutTrees({ ...placedContext, ...context }) : undefined
   const shown = (sheet: Datasheet) =>
     placed
       ? withVsListGrants(
           loaded,
           data.catalogueId,
-          { ...placed, ...context },
-          withVsShownCharacteristics(loaded, data.catalogueId, { ...placed, ...context }, sheet),
+          placed,
+          withVsShownCharacteristics(loaded, data.catalogueId, placed, sheet),
           read.carriers,
         )
       : sheet

@@ -147,7 +147,7 @@ function compare(saved: Listed, loadout: boolean) {
     const fielded = vsModelCount(definitions, vsUnit.unit, vsUnit.models)
     withoutBsdataExtras(bsBag, vsUnit.unit, fielded.total, fielded.count)
     const problems: string[] = []
-    checkVsUnit(definitions, vsUnit, (code) => problems.push(code))
+    checkVsUnit(definitions, vsUnit, (code) => problems.push(code), faction)
     const refused = built ? catalogueUnitErrors(loaded.index, roster, input.catalogueId, built.selection) : ['does not build']
     const models = Object.values(pick.vs!.models).reduce((sum, n) => sum + n, 0)
     // Equipment the VS Data unit carries beyond BSData's that no option of it takes or gives is the app's printed default,

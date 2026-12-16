@@ -1,10 +1,12 @@
 import { cachedIn } from './collections'
 import { matchesKeywordSelector } from './keywords'
 import type {
+  ArmyRequirement,
   Bounds,
   Definition,
   EnhancementData,
   OptionData,
+  OptionRequirement,
   Per,
   Requirement,
   UnitData,
@@ -98,6 +100,23 @@ export type VsRosterPrice = {
 }
 
 export const requirements = (option: OptionData): Requirement[] => (option.requires === undefined ? [] : [option.requires].flat())
+/** An option's requirements on the unit's other options. */
+export const optionRequirements = (option: OptionData): OptionRequirement[] =>
+  requirements(option).filter((requirement): requirement is OptionRequirement => 'option' in requirement)
+
+/**
+ * Whether the army a unit is taken in, a roster's VS Data `faction`, opens an option its army requirements gate: `true`
+ * where every one holds or it has none, `false` where one closes it, and `undefined` where they name armies and `army` is
+ * unknown (absent or empty). A caller that cannot say the army gets `undefined` on purpose: an undecided option keeps
+ * what a saved list takes of it and is never filled or held to its minimum. Reading it as open would make every Tyranid
+ * organism take a Genestealer Cults Specialism; reading it as closed would drop a Black Templars Crucible unit's vows.
+ */
+export function armyOpens(option: OptionData, army: string | undefined): boolean | undefined {
+  const gates = requirements(option).filter((requirement): requirement is ArmyRequirement => !('option' in requirement))
+  if (!gates.length) return true
+  if (!army) return undefined
+  return gates.every((gate) => ('factions' in gate ? gate.factions.includes(army) : !gate.excludedFactions.includes(army)))
+}
 
 export const modelBounds = (model: Bounds & { bySize?: (Bounds & { size: number })[] }, size: number): Bounds =>
   model.bySize?.find((bounds) => bounds.size === size) ?? model
@@ -480,8 +499,16 @@ export function priceVsRoster(definitions: VsDataDefinitions, roster: VsRoster):
   return { units, points: units.reduce((sum, unit) => sum + unit.points, 0), detachmentPoints, unpriced }
 }
 
-/** What is wrong with one unit's models and wargear alone, whatever the roster around it. */
-export function checkVsUnit(definitions: VsDataDefinitions, picked: VsRosterUnit, add: (code: VsProblemCode, message: string) => void) {
+/**
+ * What is wrong with one unit's models and wargear alone, in a roster of `army` (its VS Data `faction`) where that is
+ * known: an option the army closes may take nothing and an undecided one is held to no minimum (`armyOpens`).
+ */
+export function checkVsUnit(
+  definitions: VsDataDefinitions,
+  picked: VsRosterUnit,
+  add: (code: VsProblemCode, message: string) => void,
+  army?: string,
+) {
   const unit = definitions.get('unit', picked.unit)
   if (!unit) return add('missing-definition', `unit:${picked.unit} has no definition`)
   const models = definitions.modelsOf(unit.id)
@@ -532,8 +559,12 @@ export function checkVsUnit(definitions: VsDataDefinitions, picked: VsRosterUnit
       .reduce((sum, [, n]) => sum + n, 0)
   for (const option of options) {
     const carriers = option.data.carrier ? (counts.get(option.data.carrier) ?? 0) : total
-    const { min, max } = optionBounds(option.data, total, carriers)
+    const opens = armyOpens(option.data, army)
+    const bounds = optionBounds(option.data, total, carriers)
+    const { min, max } = opens === true ? bounds : { min: 0, max: bounds.max }
     const taken = takenOf(option.id)
+    if (opens === false && taken > 0)
+      add('option-unavailable', `${option.name} is not offered in ${definitions.get('faction', army!)?.name ?? army} armies`)
     const substitutes = option.data.substitutes ?? []
     const substituted = takenOf(option.id, substitutes)
     const kinds = Object.entries(picked.options?.[option.id] ?? {}).filter(([w, n]) => n > 0 && !substitutes.includes(w)).length
@@ -547,7 +578,7 @@ export function checkVsUnit(definitions: VsDataDefinitions, picked: VsRosterUnit
       if (capped > most)
         add('option-cap', `${option.name} takes at most ${most} of ${cap.choices.map((w) => `wargear:${w}`).join(', ')}, has ${capped}`)
     }
-    for (const requirement of requirements(option.data))
+    for (const requirement of optionRequirements(option.data))
       if (taken > 0 && takenOf(requirement.option, requirement.choices) === 0)
         add(
           'option-unavailable',
@@ -926,7 +957,7 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
         if (inUnit && !required.models.includes(warlord))
           add('warlord-required', `${required.name} needs one of ${required.models.map((m) => `model:${m}`).join(', ')} as warlord`)
     }
-    if (picked.size === undefined || picked.models) checkVsUnit(definitions, picked, add)
+    if (picked.size === undefined || picked.models) checkVsUnit(definitions, picked, add, roster.faction)
     else if (!unit.data.sizes.includes(picked.size))
       add('unit-size', `${unit.name} fields ${unit.data.sizes.join(' or ')} models, has ${picked.size}`)
 

@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import path from 'node:path'
@@ -5,6 +6,12 @@ import postgres from 'postgres'
 import * as schema from './schema.ts'
 
 export type AppDatabase = ReturnType<typeof connect>
+
+/**
+ * How many people have accounts, which is none until a preview is seeded: the automated accounts the migrations register
+ * for playing every side are there before anyone signs up.
+ */
+export const signedUpCount = sql`select count(*) as players from "user" where "id" not in (select "user_id" from "practice_opponents")`
 
 /** `DATABASE_URL`, checked without echoing it, since it carries the password. */
 export function databaseUrl(env: NodeJS.ProcessEnv = process.env) {

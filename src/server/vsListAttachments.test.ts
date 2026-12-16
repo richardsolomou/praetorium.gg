@@ -364,7 +364,7 @@ it("keeps a treed VS pick's printed page on its panel's sheet, which its keyword
     picks: [{ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }],
     pickIndex: 0,
   }
-  const sheet = rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, null)
+  const sheet = rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)
   expect([sheet?.vsUnitId, sheet?.referenceRoute]).toEqual(['host.guard', datasheetIn(loaded, 'cat', 'guard')?.referenceRoute])
   expect(sheet?.referenceRoute).not.toBeNull()
 })

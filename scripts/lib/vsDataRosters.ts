@@ -51,6 +51,7 @@ function selectionsFor(
   definitions: VsDataDefinitions,
   read: VsRosterUnit,
   delta: ReadonlyMap<string, number>,
+  army: string,
 ): Record<string, Counts> | null {
   const moves = definitions.optionsOf(read.unit).flatMap((option) =>
     option.data.choices.map((choice) => {
@@ -67,9 +68,14 @@ function selectionsFor(
   }
   const legal = (selections: Record<string, Counts>) => {
     let fine = true
-    checkVsUnit(definitions, { ...read, options: selections }, (code) => {
-      if (code.startsWith('option')) fine = false
-    })
+    checkVsUnit(
+      definitions,
+      { ...read, options: selections },
+      (code) => {
+        if (code.startsWith('option')) fine = false
+      },
+      army,
+    )
     return fine
   }
   let best: Record<string, Counts> | null = null
@@ -225,7 +231,7 @@ export function vsRosterOf(
       const characters = definitions.modelsOf(unit).filter((model) => model.data.max === 1)
       read.warlord = (characters.length === 1 ? characters[0] : definitions.modelsOf(unit)[0])?.id
     }
-    const options = wargearSelections(definitions, read, built.selection, loaded.index, special.names)
+    const options = wargearSelections(definitions, read, built.selection, loaded.index, special.names, faction)
     if (options === null) gaps.push({ unit: at, reason: `${priced.name}: wargear has no VS Data selections` })
     else if (Object.keys(options).length) read.options = options
     keys.push(at)
@@ -263,6 +269,7 @@ function wargearSelections(
   selection: Selection,
   index: CatalogueIndex,
   specials: ReadonlySet<string>,
+  army: string,
 ) {
   const base = new Map<string, number>()
   const counts = read.models ?? {}
@@ -286,7 +293,7 @@ function wargearSelections(
   withoutBsdataExtras(bag, read.unit, fielded.total, fielded.count)
   const delta = new Map(bag)
   for (const [name, n] of base) add(delta, name, -n)
-  return delta.size ? selectionsFor(definitions, read, delta) : {}
+  return delta.size ? selectionsFor(definitions, read, delta, army) : {}
 }
 
 /**

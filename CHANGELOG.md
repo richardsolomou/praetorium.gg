@@ -1,5 +1,28 @@
 # praetorium
 
+## 0.338.5 (2026-12-16)
+
+### Patch Changes
+
+- 17ad083: [app] A reply link opened in a browser that can't show that conversation now says to open it in the browser you sent the feedback from, or to sign in, instead of showing only an error.
+- 3d564e6: [battles] A 2v2 battle you track on one device now fills all four places, so it can start.
+
+## 0.338.4 (2026-12-16)
+
+### Patch Changes
+
+- 9208a39: [simulator] A unit whose wargear was saved before its army moved to VS Data now attacks with its weapons in the same order as the same unit picked today.
+
+## 0.338.3 (2026-12-16)
+
+### Patch Changes
+
+- a2c53eb: [battles] Tournament battlefields now follow Games Workshop's December 2026 layout revision; a battle still in setup on a revised layout offers its new deployment, and a battle already begun keeps its deployment.
+- f058d6f: [battles] A battle without lists on a revised layout now keeps Start battle off until you use the updated layout, instead of refusing to start.
+- aac4680: [simulator] Matchups and grades now count the healing that VS Data v0.1.17 adds for many datasheets, and the Dreadknight Champion now fights with Surge of Wrath.
+- 3ad5ade: [rosters] The Deathwing Strikemaster's Tactical Precision and the Fire Raptor Gunship's Strafing Run now show their summaries.
+- 3ad5ade: [simulator] Combat estimates now give a unit led by a Deathwing Strikemaster Lethal Hits from its Tactical Precision, and no longer give them to a Deathwing Strikemaster fighting alone.
+
 ## 0.338.2 (2026-12-16)
 
 ### Patch Changes

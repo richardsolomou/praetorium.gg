@@ -53,6 +53,13 @@ export function isOfferedToLists(loaded: VsLoaded, catalogueId: string, entryId:
 }
 
 /**
+ * The army a list of `catalogueId` is in, its VS Data faction, which opens or closes a roster option gated on the army
+ * (`armyOpens`); undefined where the release files no faction under the book.
+ */
+export const vsArmyOf = (loaded: VsLoaded, catalogueId: string): string | undefined =>
+  loaded.vsRoster?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+
+/**
  * The pick a newly added unit starts as, by VS Data IDs, for a datasheet the builder fields by VS Data or a unit only VS
  * Data defines: as its datasheet first fields it in the list's book and Detachments, in the list's own rules version. Any
  * other starts as the catalogue builds it.
@@ -66,7 +73,7 @@ export function vsFirstPickOf(
   const unit = vsUnitIdOf(loaded, list.catalogueId, entryId)
   if (!definitions || !unit || !(isVsNative(loaded, unit) || isVsOnlyEntry(entryId))) return undefined
   const roster = {
-    faction: loaded.vsRoster?.books[list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)] ?? '',
+    faction: vsArmyOf(loaded, list.catalogueId) ?? '',
     detachments: list.detachmentIds.flatMap((id) => loaded.vsRoster?.detachments[id] ?? []),
   }
   const sworn = vsSwornIn(loaded.vsRoster, entryId)

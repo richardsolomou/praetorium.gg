@@ -153,7 +153,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
       abilities?.filter((ability) => ability.name === 'Relic Shield').length
     const pick = { ...list, entryId: captain, pickIndex: 0 }
     const sheet = rosterLoadoutDatasheets(loaded, pick, rules).selected
-    const unitSheet = rosterDatasheet(loaded, pick, rosterDatasheetContext(loaded, pick), false, rules)
+    const unitSheet = rosterDatasheet(loaded, pick, () => rosterDatasheetContext(loaded, pick), false, rules)
     const combatant = rosterCombatants(loaded, rules, { ...list, pickIndices: [0], inactivePicks: [] })[0]!
     // An alert a player saved on either copy before the merge is the shown chip's, so its button opens and replaces it.
     const shown = unitSheet?.abilities.find((ability) => ability.name === 'Relic Shield')

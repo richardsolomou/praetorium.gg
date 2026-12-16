@@ -68,6 +68,23 @@ describe('recovery between turns', () => {
     expect(recoverBetweenTurns(warriors, lostExactly(5, 10), [unitHeal(0, 3, 1), orb, projector]).meanModels).toBe(8)
   })
 
+  it('adds a wound to every activation of the ability it names, and none to another ability’s', () => {
+    const each = (extra: string): CombatRecovery => ({
+      extra,
+      wounds: { dice: 0, sides: 3, bonus: 1 },
+      reach: { to: 'aura', withinInches: 3, target: { excluded: [], allowed: [['NECRONS']] } },
+    })
+    const orb: CombatRecovery = { ...unitHeal(0, 3, 1), moment: { at: 'phase-end', phase: 'any', turn: 'any' }, oncePerBattle: true }
+    // Reanimation Protocols and the Orb each heal 1 and 1 more of the six lost; the Living Metal wound joins neither.
+    const healed = recoverBetweenTurns(warriors, lostExactly(6, 10), [
+      unitHeal(0, 3, 1),
+      orb,
+      each('Reanimation Protocols'),
+      each('Living Metal'),
+    ])
+    expect(healed.meanModels).toBe(8)
+  })
+
   it('returns Bodyguard models while one stands, and none once only its Leader is left', () => {
     const led = target(group(3, 3), group(1, 4, { character: true }))
     const healed = (wounds: number) => {

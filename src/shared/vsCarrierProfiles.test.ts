@@ -6,7 +6,15 @@ import { combatUnitTarget, type CombatMember } from '../core/combatUnit'
 import { combatSurvivors } from '../core/combatSurvivors'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { vsBearerLineId } from '../core/vsDataBuild'
-import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring, vsDefenderLines, withBearerLines } from './vsCarrierProfiles'
+import {
+  onVsLines,
+  vsCarriersFiring,
+  vsCarriersOnBearerLines,
+  vsDataFiring,
+  vsDefenderLines,
+  vsGivenWeaponProfile,
+  withBearerLines,
+} from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
 
 const profile = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
@@ -410,6 +418,50 @@ describe('a VS pick whose wargear changes the characteristics of some of a lineâ
     expect(groups({ sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles, catalogueLines), rules: [drone] })).toEqual([
       { models: 2, toughness: 5, save: 3, wounds: 4 },
       { models: 1, toughness: 5, save: 3, wounds: 5 },
+    ])
+  })
+})
+
+describe('the weapon a VS Data record gives', () => {
+  const givenBlade = {
+    range: 'melee' as const,
+    attacks: 4,
+    skill: 2,
+    strength: 5,
+    armourPenetration: -2,
+    damage: 'D3',
+    keywords: ['lance'],
+  }
+  const printing = (given: ReturnType<typeof vsGivenWeaponProfile>) => [
+    given.type,
+    ...given.values.map(({ name, value }) => `${name} ${value}`),
+  ]
+
+  it('prints a melee weapon as the datasheet does', () => {
+    expect(printing(vsGivenWeaponProfile('given:blade', { weapon: 'Blade', profile: givenBlade }, ['Lance']))).toEqual([
+      'Melee Weapons',
+      'Range Melee',
+      'A 4',
+      'WS 2+',
+      'S 5',
+      'AP -2',
+      'D D3',
+      'Keywords Lance',
+    ])
+  })
+
+  // A ranged weapon's skill is its Ballistic Skill.
+  it('prints a ranged weapon with its range and Ballistic Skill', () => {
+    const gun = { ...givenBlade, range: 24, skill: 3 }
+    expect(printing(vsGivenWeaponProfile('given:gun', { weapon: 'Gun', profile: gun }, ['Lance']))).toEqual([
+      'Ranged Weapons',
+      'Range 24"',
+      'A 4',
+      'BS 3+',
+      'S 5',
+      'AP -2',
+      'D D3',
+      'Keywords Lance',
     ])
   })
 })

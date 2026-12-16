@@ -134,7 +134,13 @@ export type UnitData = {
  * `warlord: 'required'` makes it the Warlord whenever it is in the army.
  */
 export type ModelData = ModelCountBounds & { unit: string; wargear: Counts; keywords?: string[]; warlord?: false | 'required' }
-export type Requirement = { option: string; choices: string[] }
+export type OptionRequirement = { option: string; choices: string[] }
+/**
+ * Holds in a roster whose `faction`, the army the unit is taken in, is one of `factions`, or none of `excludedFactions`
+ * (VS Data's `docs/roster-definitions.md`): an option it closes is not offered, takes nothing, and has no minimum.
+ */
+export type ArmyRequirement = { factions: string[] } | { excludedFactions: string[] }
+export type Requirement = OptionRequirement | ArmyRequirement
 export type OptionData = {
   unit: string
   carrier?: string

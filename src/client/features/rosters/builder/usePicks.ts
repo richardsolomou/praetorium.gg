@@ -80,15 +80,17 @@ const vsDefinitions = new WeakMap<VsUnitRecords, VsDataDefinitions>()
 function vsEdited<T extends RosterPick>(
   pick: T,
   records: VsUnitRecords | undefined,
-  edit: (definitions: VsDataDefinitions, unit: VsRosterUnit, vs: VsPick) => VsRosterUnit | null,
+  edit: (definitions: VsDataDefinitions, unit: VsRosterUnit, vs: VsPick, army: string | undefined) => VsRosterUnit | null,
 ): T {
   if (!pick.vs || !records) return pick
   const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
   const unit: VsRosterUnit = { unit: records.unit.id, models: pick.vs.models, options: pick.vs.options }
-  const next = edit(definitions, unit, pick.vs)
-  if (!next || vsUnitProblems(definitions, next).length > vsUnitProblems(definitions, unit).length) return pick
+  // The army the list is in opens or closes the unit's army-gated options, as the price that sent the records read it.
+  const { army } = records
+  const next = edit(definitions, unit, pick.vs, army)
+  if (!next || vsUnitProblems(definitions, next, army).length > vsUnitProblems(definitions, unit, army).length) return pick
   const options = next.options ?? {}
-  // A translated pick's own catalogue choices arm its tree only while its VS Data choices are still the ones they stand for.
+  // A translated pick's own catalogue choices stand for its VS Data choices only while those are unchanged; they arm nothing.
   const { choices: _choices, spreads: _spreads, ...rest } = pick
   const kept = takenOf(options) === takenOf(pick.vs.options) ? pick : (rest as T)
   // The player arming the unit themselves settles a carrier a translation guessed.
@@ -99,9 +101,10 @@ function vsEdited<T extends RosterPick>(
 /** A VS Data pick with one of its option groups answered, as a press makes it: unchanged where VS Data's checker refuses it. */
 function vsChosen<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined, key: string, optionId: string): T {
   const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
-  return vsEdited(pick, unit?.vs, (definitions, picked, held) => {
+  return vsEdited(pick, unit?.vs, (definitions, picked, held, army) => {
     const current = Object.fromEntries(ids.map((id) => [id, held.options[key]?.[id] ?? 0]))
-    return vsWithSpread(definitions, picked, key, current, Object.fromEntries(ids.map((id) => [id, id === optionId ? 1 : 0])))
+    const counts = Object.fromEntries(ids.map((id) => [id, id === optionId ? 1 : 0]))
+    return vsWithSpread(definitions, picked, key, current, counts, army)
   })
 }
 
@@ -113,18 +116,18 @@ function vsSpread<T extends RosterPick>(
   update: SpreadUpdate,
 ): T {
   const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
-  return vsEdited(pick, unit?.vs, (definitions, picked, vs) => {
+  return vsEdited(pick, unit?.vs, (definitions, picked, vs, army) => {
     const held = key === VS_MODELS ? vs.models : (vs.options[key] ?? {})
     const current = Object.fromEntries(ids.map((id) => [id, held[id] ?? 0]))
     const counts = update(current)
     if (!counts) return null
-    if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts)
+    if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts, army)
     const regrouped = { ...picked, models: { ...vs.models, ...counts } }
     // A model given up takes its options with it, so the unit is refitted at the size it keeps. Counts none of its
     // compositions field are refused, never moved into one the player did not ask for, even where the refit cures
     // another problem beside it, as wargear past its cap.
-    const next = vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked))
-    return vsUnitProblems(definitions, next).some((problem) => problem.code === 'unit-composition') ? null : next
+    const next = vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked), army)
+    return vsUnitProblems(definitions, next, army).some((problem) => problem.code === 'unit-composition') ? null : next
   })
 }
 
@@ -200,7 +203,7 @@ export function draftModelKinds(pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | 
   const records = unit?.vs
   if (!pick.vs || !records) return undefined
   const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
-  return vsModelKinds(definitions, { unit: records.unit.id, models: pick.vs.models, options: pick.vs.options })
+  return vsModelKinds(definitions, { unit: records.unit.id, models: pick.vs.models, options: pick.vs.options }, records.army)
 }
 
 /**
@@ -492,9 +495,10 @@ export function pickEditor(
       editAt(index, (pick) => {
         const unit = context.units[index]
         if (editsVs(pick, unit))
-          return vsEdited(pick, unit?.vs, (definitions, picked) => {
+          return vsEdited(pick, unit?.vs, (definitions, picked, _vs, army) => {
             const current = vsUnitSize(definitions, picked)
-            return vsResized(definitions, picked, vsSize(definitions.get('unit', picked.unit)!.data.sizes, current, step(current)))
+            const sizes = definitions.get('unit', picked.unit)!.data.sizes
+            return vsResized(definitions, picked, vsSize(sizes, current, step(current)), army)
           })
         const models = step(pick.models ?? unit?.size.models ?? 0)
         const compositions = unit?.size.options?.length

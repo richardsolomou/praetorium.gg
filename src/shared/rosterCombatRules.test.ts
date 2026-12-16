@@ -74,4 +74,15 @@ describe('the weapon an Enhancement gives a VS pick', () => {
     const { carriers } = withEnhancementWeapons(book, bearer, { profiles: [thief] } as never, catalogued, armed)
     expect(carriers[0]!.weapons).toHaveLength(1)
   })
+
+  it('is given at the catalogue’s profile to a bearer VS Data does not arm with it', () => {
+    const pistol = { name: 'Absolvor bolt pistol', count: 1, profileIds: ['vs:pistol'] }
+    const armed = { sheet: { profiles: [] } as never, carriers: [{ name: 'Apothecary', models: 1, weapons: [pistol] }] }
+    const given = withEnhancementWeapons(loaded, pick, { profiles: [sword] } as never, catalogue, armed)
+    expect(given.carriers[0]!.weapons.map(({ name, profileIds }) => [name, profileIds])).toEqual([
+      ['Absolvor bolt pistol', ['vs:pistol']],
+      ["Imperium's Sword", ['sword-line']],
+    ])
+    expect(given.sheet.profiles.map(({ id }) => id)).toEqual(['sword-line'])
+  })
 })

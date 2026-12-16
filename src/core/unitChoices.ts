@@ -849,12 +849,14 @@ export function vsFirstPick(definitions: VsDataDefinitions, unitId: string, cont
   const required = offers.find((offer) => offer.required && (!offer.detachment || detachments.includes(offer.detachment)))
   const offer = sworn ? offers.find((candidate) => candidate.choices.includes(sworn)) : required
   const allegiance = sworn && offer ? sworn : required?.choices.length === 1 ? required.choices[0] : undefined
-  const first = vsFirstFielding(definitions, unitId)
+  const army = context.roster?.faction
+  const first = vsFirstFielding(definitions, unitId, army)
   if (!allegiance) return first
   const weapon = offer?.requires?.[allegiance]
-  const option = weapon && vsUnitOptions(definitions, first).find((candidate) => candidate.choices.some((choice) => choice.id === weapon))
+  const option =
+    weapon && vsUnitOptions(definitions, first, army).find((candidate) => candidate.choices.some((choice) => choice.id === weapon))
   const held = option ? Object.values(first.options?.[option.id] ?? {}).reduce((total, count) => total + count, 0) : 0
-  const armed = option && weapon ? vsWithChoice(definitions, first, option.id, { [weapon]: held || 1 }) : first
+  const armed = option && weapon ? vsWithChoice(definitions, first, option.id, { [weapon]: held || 1 }, army) : first
   return { ...armed, allegiance }
 }
 
@@ -905,12 +907,13 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
   const perModel = (unit.data.optionGroups ?? [])
     .filter((group) => group.per === 'carrier' && group.max === 1 && group.options.every((member) => !member.choices && !member.weight))
     .map((group) => group.options.map((member) => member.option))
-  for (const option of vsUnitOptions(definitions, picked)) {
+  const army = context.roster?.faction
+  for (const option of vsUnitOptions(definitions, picked, army)) {
     if (!option.open || (option.bounds.max === 0 && option.taken === 0)) continue
     const full = option.taken >= option.bounds.max
     const swapped = (id: string) => {
-      const alone = vsWithChoice(definitions, picked, option.id, { [id]: option.choices.find((choice) => choice.id === id)!.count })
-      return vsUnitOptions(definitions, alone)
+      const alone = vsWithChoice(definitions, picked, option.id, { [id]: option.choices.find((choice) => choice.id === id)!.count }, army)
+      return vsUnitOptions(definitions, alone, army)
         .find((candidate) => candidate.id === option.id)
         ?.choices.find((choice) => choice.id === id)?.most
     }
@@ -1029,7 +1032,8 @@ function warlordModels(definitions: VsDataDefinitions, roster: Pick<VsRoster, 'f
 /**
  * The unit with one option's choices set by a press, `counts` over the `current` it was pressed against. A uniform option
  * with substitutes holds its one main choice on every carrier that takes no substitute: taking a main choice whole keeps
- * the substitutes held, and any other press keeps the main choice filling what the substitutes leave.
+ * the substitutes held, and any other press keeps the main choice filling what the substitutes leave. `army` is the
+ * roster's VS Data faction, as `vsUnitOptions` reads it.
  */
 export function vsWithSpread(
   definitions: VsDataDefinitions,
@@ -1037,11 +1041,12 @@ export function vsWithSpread(
   optionId: string,
   current: Readonly<Record<string, number>>,
   counts: Readonly<Record<string, number>>,
+  army?: string,
 ): VsRosterUnit {
   const next = { ...current, ...counts }
-  const option = vsUnitOptions(definitions, picked).find((candidate) => candidate.id === optionId)
+  const option = vsUnitOptions(definitions, picked, army).find((candidate) => candidate.id === optionId)
   if (!option?.uniform || !option.substitutes.length)
-    return withTiedOptions(definitions, vsWithChoice(definitions, picked, optionId, next), optionId)
+    return withTiedOptions(definitions, vsWithChoice(definitions, picked, optionId, next, army), optionId, army)
   const substitute = (id: string) => option.substitutes.includes(id)
   const raised = option.choices.find((choice) => !substitute(choice.id) && (next[choice.id] ?? 0) > (current[choice.id] ?? 0))
   const main = raised ?? option.choices.find((choice) => !substitute(choice.id) && (next[choice.id] ?? 0) > 0)
@@ -1050,17 +1055,22 @@ export function vsWithSpread(
   const mains = option.choices.flatMap((choice) =>
     substitute(choice.id) ? [] : [[choice.id, choice === main ? option.bounds.max - held : 0]],
   )
-  return withTiedOptions(definitions, vsWithChoice(definitions, picked, optionId, { ...Object.fromEntries(mains), ...kept }), optionId)
+  return withTiedOptions(
+    definitions,
+    vsWithChoice(definitions, picked, optionId, { ...Object.fromEntries(mains), ...kept }, army),
+    optionId,
+    army,
+  )
 }
 
 /**
  * The unit with every uniform option tied to `optionId` (its `uniformOptions`, as a sergeant's and the squad's) taking the
  * main choice it took, on every carrier that takes no substitute, or none where it took none.
  */
-function withTiedOptions(definitions: VsDataDefinitions, picked: VsRosterUnit, optionId: string): VsRosterUnit {
+function withTiedOptions(definitions: VsDataDefinitions, picked: VsRosterUnit, optionId: string, army?: string): VsRosterUnit {
   const tied = (definitions.get('unit', picked.unit)?.data.uniformOptions ?? []).filter((group) => group.includes(optionId)).flat()
   if (!tied.length) return picked
-  const options = vsUnitOptions(definitions, picked)
+  const options = vsUnitOptions(definitions, picked, army)
   const source = options.find((option) => option.id === optionId)!
   const main = source.choices.find((choice) => choice.count > 0 && !source.substitutes.includes(choice.id))?.id
   return options
@@ -1072,7 +1082,7 @@ function withTiedOptions(definitions: VsDataDefinitions, picked: VsRosterUnit, o
         ...held.map((choice) => [choice.id, choice.count] as const),
         ...(main && option.choices.some((choice) => choice.id === main) ? [[main, room] as const] : []),
       ])
-      return vsWithChoice(definitions, unit, option.id, counts)
+      return vsWithChoice(definitions, unit, option.id, counts, army)
     }, picked)
 }
 
@@ -1121,16 +1131,17 @@ export function vsUnitToggles(definitions: VsDataDefinitions, picked: VsRosterUn
 /**
  * A VS Data pick's kinds of model, each with the wargear it carries by default, less what its options replace, and a
  * row for each choice of the options it carries. An option no model carries joins the unit's one kind of model, or is
- * the unit's to answer below its models where it has several.
+ * the unit's to answer below its models where it has several. `army` is the roster's VS Data faction, as `vsUnitOptions`
+ * reads it.
  */
-export function vsModelKinds(definitions: VsDataDefinitions, picked: VsRosterUnit): ModelKind[] {
+export function vsModelKinds(definitions: VsDataDefinitions, picked: VsRosterUnit, army?: string): ModelKind[] {
   const unit = definitions.get('unit', picked.unit)
   if (!unit) return []
   const counts = modelCounts(definitions, picked)
   const countable = new Set(freeModels(definitions, picked).map(({ model }) => model.id))
   const models = definitions.modelsOf(unit.id).filter((model) => counts.get(model.id)! > 0 || countable.has(model.id))
   const lone = models.length === 1 ? models[0]!.id : undefined
-  const open = vsUnitOptions(definitions, picked).filter((option) => option.open && (option.bounds.max > 0 || option.taken > 0))
+  const open = vsUnitOptions(definitions, picked, army).filter((option) => option.open && (option.bounds.max > 0 || option.taken > 0))
   // A unit with nothing to choose shows its wargear as one summary, as the pane shows a catalogue unit's.
   if (!open.length && !countable.size) return []
   const held = new Map(models.map((model) => [model.id, new Map<string, number>()]))

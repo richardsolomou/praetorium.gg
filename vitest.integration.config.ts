@@ -36,6 +36,7 @@ const sharedSnapshotSuites = [
   'unitKeywords',
   'vsBearerLines',
   'vsDataBaseSizes',
+  'vsLoadoutTreeReads',
   'vsPicks',
 ].map((name) => `scripts/${name}.integration.test.ts`)
 

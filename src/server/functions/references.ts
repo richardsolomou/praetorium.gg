@@ -146,8 +146,7 @@ export const factionDatasheets = createServerFn({ method: 'GET' })
 async function readDatasheet(data: z.output<typeof datasheetSchema>) {
   const loaded = await app().catalogueFor(data.catalogueId)
   if (!loaded) return null
-  const context = rosterDatasheetContext(loaded, data)
-  return rosterDatasheet(loaded, data, context, data.everyWeapon, await app().rulesFor(data.catalogueId))
+  return rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), data.everyWeapon, await app().rulesFor(data.catalogueId))
 }
 
 export const datasheet = createServerFn({ method: 'GET' })

@@ -10,7 +10,7 @@ import type { VsLoaded } from './vsLoaded'
 import type { calculateRosterPrice } from './pricing'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
-import { isVsNative } from './vsDataPicks'
+import { isVsNative, vsArmyOf } from './vsDataPicks'
 import { inBook } from './vsDataPoints'
 import { ARTICLE, vsKnownWargear, vsSpelling, withoutBsdataExtras, withoutCarried } from './wargearSpellings'
 
@@ -238,7 +238,7 @@ function translation<T extends RosterPick>(
     for (const [wargear, n] of Object.entries(chosen)) if (!n) delete chosen[wargear]
     if (!Object.keys(chosen).length) delete options[option]
   }
-  if (vsUnitProblems(definitions, { unit: id, models, options }).length) return { fallback: 'refused' }
+  if (vsUnitProblems(definitions, { unit: id, models, options }, vsArmyOf(loaded, list.catalogueId)).length) return { fallback: 'refused' }
   // Each Enhancement or upgrade the unit holds is the one VS Data files under the list's Detachments; an option two of
   // them file apart is no one Enhancement, as pricing reads it.
   const detachments = list.detachmentIds.flatMap((detachment) => loaded.vsRoster?.detachments[detachment] ?? [])
