@@ -86,6 +86,7 @@ vi.mock('./app', () => ({
 }))
 
 import { handleReferenceMcp, referenceMcpOptions } from './referenceMcp'
+import { PRAETORIUM_GUIDE } from './referenceGuide'
 
 beforeEach(() => {
   rateLimit.mockReturnValue(null)
@@ -631,4 +632,13 @@ it('keeps every published tool and argument', async () => {
       served.has(name) ? args.filter((arg) => !served.get(name)!.includes(arg)).map((arg) => `${name}.${arg}`) : [name],
     ),
   ).toEqual([])
+})
+
+// Roster grades were removed, so an assistant reading the tools or the guide must not be told it can grade a list.
+it('offers no roster grading in any tool description or the guide', async () => {
+  const response = await handleReferenceMcp(rpcRequest('tools/list'))
+  const { tools } = ((await response.json()) as { result: { tools: { name: string; description?: string }[] } }).result
+  const grading = /\bgrad(e|es|ed|ing)\b/i
+  expect(tools.filter((tool) => grading.test(tool.description ?? '')).map((tool) => tool.name)).toEqual([])
+  expect(JSON.stringify(PRAETORIUM_GUIDE)).not.toMatch(grading)
 })

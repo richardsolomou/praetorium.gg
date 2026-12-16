@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import type { CombatantSnapshot } from '../core/combatMatchup'
-import { unitTotal } from './combatSnapshots'
+import { combatantSnapshot, type CombatProjection, unitTotal } from './combatSnapshots'
 
 const mixedUnit = (): CombatantSnapshot => ({
   sheet: datasheetFixture({
@@ -76,5 +76,15 @@ describe('unitTotal', () => {
     unit.companions = [{ ...mixedUnit(), models: 1, carriers: [mixedUnit().carriers[1]!] }]
     unit.companions[0]!.carriers[0]!.models = 1
     expect(unitTotal(unit, 'wounds')).toBe(17)
+  })
+})
+
+describe('combatantSnapshot', () => {
+  it('fields the unit and everything attached to it at full strength', () => {
+    const { sheet, models, carriers } = mixedUnit()
+    const projection = { selected: sheet, models, carriers, rules: [], companions: [{ selected: sheet, models: 1, carriers, rules: [] }] }
+    const selection = { active: () => [], choices: {}, appliedDefenceSources: () => [] }
+    const snapshot = combatantSnapshot(projection as unknown as CombatProjection, selection as never)
+    expect([snapshot.damage, snapshot.startingModels, snapshot.companions?.[0]?.damage]).toEqual([0, 8, 0])
   })
 })
