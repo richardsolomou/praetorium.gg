@@ -81,7 +81,11 @@ export function BattleMenu({
     <>
       <DropdownMenu>
         {/* Named rather than an icon alone: it sits beside Battle details, where the battle's own settings belong. */}
-        <DropdownMenuTrigger render={<Button variant="outline" size="sm" aria-label="Battle options" disabled={pending} />}>
+        <DropdownMenuTrigger
+          render={
+            <Button variant="outline" size="sm" aria-label="Battle options" disabled={pending} data-onboarding="battle-live-options" />
+          }
+        >
           <EllipsisVertical />
           Battle options
         </DropdownMenuTrigger>

@@ -48,7 +48,7 @@ export function DiscoverSortMenu({ trending, onChange }: { trending: boolean; on
   const label = DISCOVER_ORDERS[value]
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" aria-label={`Sort: ${label}`} />}>
+      <DropdownMenuTrigger render={<Button variant="outline" aria-label={`Sort: ${label}`} data-onboarding="discover-sort" />}>
         <ArrowDownUp />
         <span className="max-sm:hidden">{label}</span>
       </DropdownMenuTrigger>
