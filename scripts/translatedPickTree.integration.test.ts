@@ -3,6 +3,7 @@ import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Selection } from '../src/core/evaluate'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
+import { rosterDatasheetSelections } from '../src/shared/rosterDatasheetContext'
 import { buildLoadoutPick, buildPick } from '../src/shared/vsDataBuild'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -43,5 +44,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved pi
     expect(loadout).toEqual(buildLoadoutPick(loaded, fresh, list, {})!.selection)
     // The loadout tree still takes the heavy wraithcannon its VS Data choice swaps the scattershield for.
     expect(names(loadout)).not.toContain('Scattershield')
+  })
+
+  // Every reader takes a VS pick's default tree; only #3397's catalogue reads take its loadout tree (`withVsLoadoutTrees`).
+  it("projects a Wraithknight's default tree for its list, and its loadout tree only when asked", () => {
+    const projection = rosterDatasheetSelections(loaded, { ...list, picks: [translated] })
+    const unit = projection.detachments.length
+    expect([names(projection.selections[unit]!), names(projection.loadoutSelections()[unit]!)]).toEqual([
+      expect.arrayContaining(['Scattershield']),
+      expect.not.arrayContaining(['Scattershield']),
+    ])
   })
 })
