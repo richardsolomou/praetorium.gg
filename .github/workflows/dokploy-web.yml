@@ -145,6 +145,16 @@ jobs:
           test -n "$DOKPLOY_APPLICATION_ID"
           test -n "$DOKPLOY_ENVIRONMENT_ID"
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      # Docker Hub refuses this runner's anonymous pulls once they hit its rate limit, and setup-qemu and the image
+      # action's setup-buildx pull binfmt and BuildKit from it. Docker tries Google's mirror of the same images first and
+      # falls back to Docker Hub. The restart comes before any step that starts a container or a pull.
+      - name: Pull Docker Hub images through Google's mirror
+        run: |
+          set -euo pipefail
+          config="$(sudo cat /etc/docker/daemon.json 2>/dev/null || echo '{}')"
+          jq '."registry-mirrors" = ["https://mirror.gcr.io"]' <<< "$config" | sudo tee /etc/docker/daemon.json > /dev/null
+          sudo systemctl restart docker
+          docker info --format '{{json .RegistryConfig.Mirrors}}' | grep --fixed-strings mirror.gcr.io
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
