@@ -10,7 +10,7 @@ import { EMPTY_ONBOARDING_PROGRESS, isTourTask, type OnboardingProgressOperation
 import { updateOnboardingProgress } from '../../functions'
 import { meQuery, onboardingQuery } from '../../queries'
 import { writeSessionValue } from '../../storedValue'
-import { useCompactChrome } from '../shell/useCompactChrome'
+import { compactChrome, useCompactChrome } from '../shell/useCompactChrome'
 import {
   FIRST_ONBOARDING_STEP,
   ONBOARDING_ADVANCE_EVENT,
@@ -23,6 +23,7 @@ import {
   onboardingHrefFor,
   onboardingPage,
   onboardingPromptAtTop,
+  onboardingPromptRoom,
   onboardingStepEntry,
   onboardingStepPastAbsentTarget,
   storedOnboardingFocus,
@@ -35,6 +36,9 @@ import { Problem } from '../../components/Problem'
 
 /** How long a step waits for its control to appear before the guide offers the page instead. */
 const TARGET_WAIT = 1_500
+/** Where the phone card sits, in rem from the top or foot of the window, matching its classes below. */
+const CARD_INSET = { top: 4, bottom: 5, setupTop: 7.5, setupBottom: 9 }
+const POPOVER_GAP = 10
 
 const PLACEMENTS = {
   top: { side: 'top', align: 'center' },
@@ -66,7 +70,11 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
   const currentFocus = useRef(focus)
   // Kept with its step, so a step that has just moved on never points at the last step's control.
   const [trackedTarget, setTrackedTarget] = useState<{ step: OnboardingStepId; element: HTMLElement | undefined }>()
+  // Whether the prompt sits above its control: the phone card at the top of the screen, the popover on its control's top side.
   const [atTop, setAtTop] = useState(false)
+  const promptBox = useRef<HTMLElement | null>(null)
+  // The control last scrolled to make room for its prompt, so a player scrolling on is never pulled back.
+  const roomMade = useRef<HTMLElement>(undefined)
   const [covered, setCovered] = useState(false)
   // The focus whose control never arrived, rather than a flag, so a step that has moved on, or come back, starts unlost.
   const [lost, setLost] = useState<OnboardingFocus>()
@@ -123,6 +131,43 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
     if (next) moveOn(waiting.step, { task: waiting.task, step: next })
   })
 
+  const placePrompt = useEffectEvent((step: OnboardingStepId, element: HTMLElement | undefined) => {
+    const card = compactChrome()
+    const side = ONBOARDING_UI[step].placement
+    const box = element?.getBoundingClientRect()
+    const above = card ? onboardingPromptAtTop(box?.bottom, window.innerHeight) : side === 'top'
+    const height = promptBox.current?.getBoundingClientRect().height
+    // A popover beside its control has the width to clear it; one above or below is kept on screen and off the control.
+    if (!element || !box || !height || (!card && side !== 'top' && side !== 'bottom' && side !== 'bottom-end')) {
+      setAtTop(above)
+      return
+    }
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const setup = step.startsWith('battle-setup-')
+    const inset = card
+      ? { top: (setup ? CARD_INSET.setupTop : CARD_INSET.top) * rem, bottom: (setup ? CARD_INSET.setupBottom : CARD_INSET.bottom) * rem }
+      : { top: CARD_INSET.top * rem, bottom: rem }
+    const scroller = scrollingParent(element)
+    const room = onboardingPromptRoom({
+      target: box,
+      height,
+      screen: { top: inset.top, bottom: window.innerHeight - inset.bottom },
+      gap: card ? rem / 2 : POPOVER_GAP,
+      attached: !card,
+      above,
+      // Once the control has been scrolled for its prompt, the prompt stays put rather than scrolling it again.
+      slack:
+        scroller && roomMade.current !== element
+          ? { up: scroller.scrollTop, down: scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop }
+          : { up: 0, down: 0 },
+    })
+    setAtTop(room.above)
+    if (room.scroll && scroller) {
+      roomMade.current = element
+      scroller.scrollBy({ top: room.scroll })
+    }
+  })
+
   useEffect(() => {
     if (!focus || !focusedStep) return
     const waiting = focus
@@ -137,7 +182,7 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
       )
       setTrackedTarget((current) => (current?.step === step && current.element === element ? current : { step, element }))
       setCovered([...document.querySelectorAll('[data-slot="dialog-content"]')].some((dialog) => !dialog.contains(element ?? null)))
-      setAtTop(onboardingPromptAtTop(element?.getBoundingClientRect().bottom, window.innerHeight))
+      placePrompt(step, element)
       if (element) {
         // A control that goes away while the page settles is waited for again rather than given up on.
         clearTimeout(waited)
@@ -256,6 +301,7 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
       />
     ) : null
   const placement = focusedStep ? PLACEMENTS[focusedStep.placement] : PLACEMENTS.bottom
+  const side = placement.side === 'top' || placement.side === 'bottom' ? (atTop ? 'top' : 'bottom') : placement.side
   const setupPrompt = focus?.step.startsWith('battle-setup-')
 
   return (
@@ -264,13 +310,14 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
         <Popover open modal={false}>
           <PopoverContent
             ref={(element) => {
+              promptBox.current = element
               // The portal is a child of `body`, where a compact roster pane makes every sibling inert.
               element?.closest('body > *')?.setAttribute('data-inert-exempt', '')
             }}
             anchor={anchored}
-            side={placement.side}
+            side={side}
             align={placement.align}
-            sideOffset={10}
+            sideOffset={POPOVER_GAP}
             initialFocus={false}
             finalFocus={false}
             className="w-[min(20rem,calc(100vw-2rem))] gap-0 border-2 border-info/50 bg-panel p-3 text-bone shadow-xl"
@@ -283,6 +330,9 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
       {prompted === 'card' || prompted === 'lost'
         ? createPortal(
             <div
+              ref={(element) => {
+                promptBox.current = element
+              }}
               data-inert-exempt
               className={`fixed inset-x-4 z-[60] mx-auto w-[min(20rem,calc(100vw-2rem))] border-2 border-info/50 bg-panel p-3 text-bone shadow-xl min-[860px]:inset-x-auto min-[860px]:top-auto min-[860px]:right-4 ${
                 // Battle setup pins its section index under the header and its Start bar at the foot.
@@ -304,6 +354,14 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
         : null}
     </>
   )
+}
+
+/** The nearest box that scrolls the element, else the window. */
+function scrollingParent(element: HTMLElement) {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) return node
+  }
+  return document.scrollingElement
 }
 
 function GuidePrompt({

@@ -1229,7 +1229,7 @@ export function onboardingStepPastAbsentTarget(step: OnboardingStepId): Onboardi
 }
 
 /**
- * Whether the compact prompt belongs at the top of the screen.
+ * Whether the compact prompt would rather sit at the top of the screen.
  *
  * A phone puts the card at the foot of the window, which is exactly where the roster
  * keeps its points and its Add units button — so a card describing one of those would
@@ -1237,6 +1237,55 @@ export function onboardingStepPastAbsentTarget(step: OnboardingStepId): Onboardi
  */
 export function onboardingPromptAtTop(targetBottom: number | undefined, viewportHeight: number) {
   return targetBottom !== undefined && targetBottom > viewportHeight * 0.6
+}
+
+/** A stretch of the screen from top to bottom, in pixels from the top of the window. */
+export type OnboardingSpan = { top: number; bottom: number }
+
+/**
+ * Where a prompt goes so it stays on screen without covering the control it describes,
+ * and how far that control first scrolls (negative moves it down the screen).
+ *
+ * `screen` is where the prompt may sit, below the header. An `attached` prompt sits `gap`
+ * above or below its control, as a popover does; a card sits at the top or the foot of `screen`.
+ * A side the prompt would leave the screen or cover the control on gives way to the other. A control
+ * too tall for either, such as a list longer than the screen, scrolls as far as `slack` lets it (the
+ * distance its page can still scroll up and down) and the prompt takes the side that covers the least of it,
+ * above first: a list that moves down until the prompt fits above it is read from its start.
+ */
+export function onboardingPromptRoom({
+  target,
+  height,
+  screen,
+  gap,
+  attached,
+  above,
+  slack,
+}: {
+  target: OnboardingSpan
+  height: number
+  screen: OnboardingSpan
+  gap: number
+  attached: boolean
+  above: boolean
+  slack: { up: number; down: number }
+}): { above: boolean; scroll: number } {
+  const spans = attached
+    ? {
+        above: { top: target.top - gap - height, bottom: target.top - gap },
+        below: { top: target.bottom + gap, bottom: target.bottom + gap + height },
+      }
+    : { above: { top: screen.top, bottom: screen.top + height }, below: { top: screen.bottom - height, bottom: screen.bottom } }
+  const fits = (span: OnboardingSpan) =>
+    span.top >= screen.top && span.bottom <= screen.bottom && (span.bottom + gap <= target.top || span.top >= target.bottom + gap)
+  if (fits(above ? spans.above : spans.below)) return { above, scroll: 0 }
+  if (fits(above ? spans.below : spans.above)) return { above: !above, scroll: 0 }
+  // Above, the control's top has to clear the prompt; below, its foot does, without its top leaving the screen.
+  const lift = Math.min(Math.max(0, screen.top + height + gap - target.top), slack.up)
+  const down = Math.max(0, Math.min(target.bottom - (screen.bottom - height - gap), slack.down, target.top - screen.top))
+  const coveredAbove = Math.max(0, screen.top + height + gap - (target.top + lift))
+  const coveredBelow = Math.max(0, target.bottom - down - (screen.bottom - height - gap))
+  return coveredAbove <= coveredBelow ? { above: true, scroll: lift ? -lift : 0 } : { above: false, scroll: down }
 }
 
 /** The address a step needs, which is nothing at all when the player is already reading its page. */

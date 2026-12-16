@@ -10,6 +10,7 @@ import {
   onboardingHrefFor,
   onboardingPage,
   onboardingPromptAtTop,
+  onboardingPromptRoom,
   onboardingStepEntry,
   onboardingStepIds,
   onboardingStepPastAbsentTarget,
@@ -117,6 +118,28 @@ describe('onboarding steps', () => {
     ['not found', undefined, false],
   ])('moves the compact prompt to the top for a control %s: %s', (_, top, atTop) => {
     expect(onboardingPromptAtTop(top, 844)).toBe(atTop)
+  })
+
+  it.each([
+    ['keeps a card that clears its control where it prefers', { top: 400, bottom: 500 }, false, { above: true, scroll: 0 }],
+    ['moves a card off the list it would cover', { top: 72, bottom: 500 }, false, { above: false, scroll: 0 }],
+    ['scrolls a list taller than the screen down under the card', { top: 72, bottom: 3000 }, false, {}, { above: true, scroll: -160 }],
+    ['scrolls a list taller than the screen down under its popover', { top: 72, bottom: 3000 }, true, {}, { above: true, scroll: -160 }],
+    ['scrolls a dialog on to clear a card below', { top: 128, bottom: 700 }, false, { up: 0 }, { above: false, scroll: 48 }],
+    ['covers the least of a dialog that cannot scroll', { top: 128, bottom: 700 }, false, { up: 0, down: 0 }, { above: false, scroll: 0 }],
+    ['covers the least of a list at the top of a page', { top: 72, bottom: 3000 }, false, { up: 0, down: 0 }, { above: true, scroll: 0 }],
+  ])('%s', (_, target, attached, slack, room) => {
+    expect(
+      onboardingPromptRoom({
+        target,
+        height: 160,
+        screen: { top: 64, bottom: 820 },
+        gap: 8,
+        attached,
+        above: true,
+        slack: { up: 1000, down: 1000, ...slack },
+      }),
+    ).toEqual(room)
   })
 
   it('sends a player who is already reading the step’s page nowhere', () => {
