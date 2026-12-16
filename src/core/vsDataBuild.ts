@@ -59,9 +59,10 @@ export const vsPickedUnit = (unitId: string, pick: VsPick): VsRosterUnit => ({
  * holding what it replaces, so "two of ten swap their bolter for a plasma gun" is two models apart from eight; a
  * selection no model can take, as a second piece one model holds, stays on its carrier's first group. An option without
  * a carrier belongs to the unit's only model where it fields one, else to the model holding what it replaces, else to the
- * unit. What the unit holds stands on no model (`models: 0`), as the catalogue's unit equipment does.
+ * unit. What the unit holds stands on no model (`models: 0`), as the catalogue's unit equipment does. `army` is the
+ * roster's VS Data faction, which opens or closes the options its model kinds offer (`vsModelKinds`).
  */
-export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick: VsPick): VsBuiltUnit {
+export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick: VsPick, army?: string): VsBuiltUnit {
   const unit = definitions.get('unit', unitId)
   const picked = vsPickedUnit(unitId, pick)
   const models = definitions.modelsOf(unitId)
@@ -153,7 +154,7 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     unit: picked,
     size: { min: sizes[0] ?? total, max: sizes.at(-1) ?? total, models: total, ...(options ? { options } : {}) },
     carriers,
-    models: vsModelKinds(definitions, picked),
+    models: vsModelKinds(definitions, picked, army),
     wargear: named(held),
   }
 }

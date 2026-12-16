@@ -9,10 +9,13 @@ const definitions = vsDataDefinitions({
   unavailable: [],
   points: [],
   definitions: {
-    faction: { host: record('Host', {}) },
+    faction: { host: record('Host', {}), cult: record('Cult', {}) },
     unit: {
       'host.squad': record('Squad', { faction: 'host', keywords: [], sizes: [5, 10] }),
       'host.pack': record('Pack', { faction: 'host', keywords: [], sizes: [4] }),
+      // A datasheet whose options depend on the army it is taken in, as a Tyranid organism's Specialisms do in a Genestealer
+      // Cults army.
+      'host.organism': record('Organism', { faction: 'host', keywords: [], sizes: [1] }),
       // A heavy weapon swapped in and one carried beside the bolter share one limit, as a Deathwing Terminator Squad's do.
       'host.terminators': record('Terminators', {
         faction: 'host',
@@ -43,6 +46,7 @@ const definitions = vsDataDefinitions({
         wargear: { 'host.squad.rifle': 1 },
       }),
       'host.pack.hound': record('Hound', { unit: 'host.pack', min: 4, max: 4, wargear: {} }),
+      'host.organism.organism': record('Organism', { unit: 'host.organism', min: 1, max: 1, wargear: {} }),
       'host.terminators.terminator': record('Terminator', {
         unit: 'host.terminators',
         min: 5,
@@ -87,6 +91,20 @@ const definitions = vsDataDefinitions({
         uniform: true,
         choices: ['host.pack.fangs', 'host.pack.claws'],
       }),
+      'host.organism.specialisms': record('Specialisms', {
+        unit: 'host.organism',
+        carrier: 'host.organism.organism',
+        choose: { min: 0, max: 1 },
+        choices: ['host.organism.claws', 'host.organism.shell'],
+        requires: { excludedFactions: ['cult'] },
+      }),
+      'host.organism.specialisms-2': record('Specialisms', {
+        unit: 'host.organism',
+        carrier: 'host.organism.organism',
+        choose: { min: 1, max: 1 },
+        choices: ['host.organism.claws'],
+        requires: [{ factions: ['cult'] }],
+      }),
       'host.terminators.heavy': record('Heavy', {
         unit: 'host.terminators',
         carrier: 'host.terminators.terminator',
@@ -111,6 +129,8 @@ const definitions = vsDataDefinitions({
       'host.squad.crown': record('Crown', {}),
       'host.pack.fangs': record('Fangs', {}),
       'host.pack.claws': record('Claws', {}),
+      'host.organism.claws': record('Burrowing Claws', {}),
+      'host.organism.shell': record('Armoured Shell', {}),
       'host.terminators.plasma': record('Plasma Cannon', {}),
       'host.terminators.launcher': record('Cyclone Missile Launcher', {}),
     },
@@ -121,6 +141,41 @@ const option = (unit: Parameters<typeof vsUnitOptions>[1], id: string) => vsUnit
 describe('vsFirstFielding', () => {
   it('meets a uniform option’s minimum with all of its first choice', () => {
     expect(vsFirstFielding(definitions, 'host.pack').options).toEqual({ 'host.pack.jaws': { 'host.pack.fangs': 4 } })
+  })
+})
+
+describe('an option gated on the army', () => {
+  const shell = { 'host.organism.specialisms': { 'host.organism.shell': 1 } }
+  const organism = { unit: 'host.organism', models: { 'host.organism.organism': 1 }, options: shell }
+  const codes = (army?: string) => vsUnitProblems(definitions, organism, army).map((problem) => problem.code)
+
+  it('meets the minimum only of an option the army opens', () => {
+    expect(vsFirstFielding(definitions, 'host.organism', 'cult').options).toEqual({
+      'host.organism.specialisms-2': { 'host.organism.claws': 1 },
+    })
+    expect(vsFirstFielding(definitions, 'host.organism', 'host').options).toEqual({})
+  })
+
+  it('offers only the options the army opens', () => {
+    const open = (army: string) =>
+      vsUnitOptions(definitions, organism, army)
+        .filter((o) => o.open)
+        .map((o) => o.id)
+    expect(open('host')).toEqual(['host.organism.specialisms'])
+    expect(open('cult')).toEqual(['host.organism.specialisms-2'])
+  })
+
+  it('refuses an option the army closes', () => {
+    expect(codes('host')).toEqual([])
+    expect(codes('cult')).toEqual(['option-unavailable', 'option-count'])
+    expect(vsWithChoice(definitions, organism, 'host.organism.specialisms-2', {}, 'cult').options).toEqual({})
+  })
+
+  // Where the army is unknown, a saved list keeps what it takes and gains nothing.
+  it('neither fills, drops nor refuses an option of an unknown army', () => {
+    expect(vsFirstFielding(definitions, 'host.organism').options).toEqual({})
+    expect(codes()).toEqual([])
+    expect(vsWithChoice(definitions, organism, 'host.organism.specialisms-2', {}).options).toEqual(shell)
   })
 })
 

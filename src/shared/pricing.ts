@@ -37,7 +37,7 @@ import { withUnitSpread } from '../core/unitSpread'
 import { wargearOf } from '../core/wargear'
 import { rulesReferencedIn } from './catalogueRules'
 import { vsUnitRecords } from '../core/vsDataUnit'
-import { isOfferedToLists, vsFirstPickOf } from './vsDataPicks'
+import { isOfferedToLists, vsArmyOf, vsFirstPickOf } from './vsDataPicks'
 import {
   battleSizesOf,
   buildPick,
@@ -1819,7 +1819,9 @@ function calculateRoster(
         ...(wounds === undefined ? {} : { wounds }),
         toggles: unit.toggles,
         // A VS pick's own records, which the builder edits it against on the device.
-        ...(vsDefinitions && unit.vs ? { vs: vsUnitRecords(vsDefinitions, unit.vs.unit.unit) ?? undefined } : {}),
+        ...(vsDefinitions && unit.vs
+          ? { vs: vsUnitRecords(vsDefinitions, unit.vs.unit.unit, vsArmyOf(loaded, data.catalogueId)) ?? undefined }
+          : {}),
         enhancements: selectedEnhancements,
         ...(fixedEnhancements.length ? { fixedEnhancements } : {}),
         upgrades,

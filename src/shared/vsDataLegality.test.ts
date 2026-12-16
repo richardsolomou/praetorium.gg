@@ -146,11 +146,18 @@ const data = vsRosterData(
           choices: ['host.squad.sight'],
           requires: { option: 'host.squad.guns', choices: ['host.squad.plasma'] },
         }),
+        'host.squad.oath': record('Oath', {
+          unit: 'host.squad',
+          choose: { min: 0, max: 1 },
+          choices: ['host.squad.vow'],
+          requires: { factions: ['other'] },
+        }),
       },
       wargear: {
         'host.squad.plasma': record('Plasma gun', {}),
         'host.squad.melta': record('Meltagun', {}),
         'host.squad.sight': record('Sight', {}),
+        'host.squad.vow': record('Vow', {}),
         'host.squad.ember': record('Ember carbine', {}),
         'host.squad.ash': record('Ash carbine', {}),
         'host.squad.pulsa': record('Pulsa Rokkit (Once per battle, per unit)', {}),
@@ -438,6 +445,12 @@ describe('vsDataErrors', () => {
     it('is told which wargear an option needs', () => {
       expect(errors([squad({ options: { 'host.squad.scope': { 'host.squad.sight': 1 } } })])).toEqual([
         { entryId: 'bs-squad', entryName: 'Squad', message: 'needs Plasma gun to take Scope' },
+      ])
+    })
+
+    it('is told it cannot take an option another army takes', () => {
+      expect(errors([squad({ options: { 'host.squad.oath': { 'host.squad.vow': 1 } } })])).toEqual([
+        { entryId: 'bs-squad', entryName: 'Squad', message: 'cannot take Oath in this army' },
       ])
     })
 
