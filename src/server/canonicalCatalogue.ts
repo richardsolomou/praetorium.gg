@@ -25,7 +25,7 @@ import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { buildUnit } from '../core/roster'
 import { DATACARDS_ATTRIBUTION } from '../shared/datacards'
 import { datacardOf } from '../shared/datasheetJoin'
-import { describeDatasheetAbilitiesWithContributions } from '../shared/datasheetDescriptions'
+import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { detachmentReference } from '../shared/detachmentReference'
 import { factionsFor } from '../shared/factionReferences'
 import { factionContentOf, factionDisplayName } from '../shared/factionNames'
@@ -437,9 +437,8 @@ export function* canonicalCatalogueSteps(
       const projected = datasheetIn(loaded, faction.id, entryId)
       if (!projected) continue
       const joined = datacardOf(loaded, faction.id, entryId)
-      const description = describeDatasheetAbilitiesWithContributions(loaded, faction.id, projected, rules, { reference: true })
-      if (!description) continue
-      const { datasheet: described, contributions: abilityContributions } = description
+      const described = describeDatasheetAbilities(loaded, faction.id, projected, rules, { reference: true })
+      if (!described) continue
       // VS Data types every base an official source prints; BSData's profile stands in for the Warhammer Legends ones
       // no source prints, until VS Data or a decision covers them (#2009).
       const vsDataBaseSize = described.baseSize
@@ -481,15 +480,9 @@ export function* canonicalCatalogueSteps(
         cardsCosts.length ||
         (described.loadout && !vsLoadout) ||
         (cardsWargearOptions.length && joined?.details.wargear.length) ||
-        joined?.details.wargearGroups?.length ||
-        abilityContributions.datacards,
+        joined?.details.wargearGroups?.length,
       )
-      const attribution =
-        usesDatacards || abilityContributions.rules ? (factionContentOf(loaded, faction.name)?.attribution ?? DATACARDS_ATTRIBUTION) : null
-      const abilitySources = uniqueSources([
-        'definitions',
-        ...(abilityContributions.datacards || abilityContributions.rules ? (['datacards'] as const) : []),
-      ])
+      const attribution = usesDatacards ? (factionContentOf(loaded, faction.name)?.attribution ?? DATACARDS_ATTRIBUTION) : null
       const costsResolution = sourceOrUnresolved(sourceCosts.length ? costSource : null)
       const pointSources = uniqueSources([
         ...(described.points === null ? [] : (['definitions'] as const)),
@@ -533,7 +526,7 @@ export function* canonicalCatalogueSteps(
               transport && profiles.some((profile) => profile.kind === 'transport')
                 ? resolution(['definitions', 'summaries'], 'merged')
                 : sourceOrUnresolved('definitions'),
-            abilities: resolution(abilitySources, abilitySources.length > 1 ? 'merged' : 'single-source'),
+            abilities: resolution(['definitions'], 'single-source'),
             composition: sourceOrUnresolved(vsComposition?.length ? 'summaries' : cardsComposition.length ? 'datacards' : null),
             loadout: sourceOrUnresolved(vsLoadout ? 'summaries' : joined && described.loadout ? 'datacards' : null),
             wargear: vsWargearOptions

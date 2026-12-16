@@ -9,7 +9,6 @@ import type { MissionTwist } from '../contracts/missions'
 import type { RuleDocument } from '../contracts/rules'
 import type { Deployment, TerrainLayout, TerrainTemplate } from '../contracts/terrain'
 export type LoadedRules = {
-  abilityDescriptions: ReadonlyMap<string, string>
   /** Every name a faction answers to, against the one its rules are filed under. */
   factionKeys: Map<string, string>
   /** Each child faction against the parent whose shared construction cards it may use. */

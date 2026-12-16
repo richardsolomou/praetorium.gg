@@ -150,15 +150,7 @@ export function* loadRulesSteps(
   // nothing to offer from it. Reporting that is what lets the app fall back cleanly.
   if (!factions.byDetachment.size && !missions.secondaries.length) return null
 
-  const abilityDescriptions = new Map(datacards.armyRules)
-  for (const rules of supplementalArmyRules.values()) {
-    for (const rule of rules) {
-      const key = routeSlug(rule.name)
-      if (!abilityDescriptions.has(key)) abilityDescriptions.set(key, rule.description)
-    }
-  }
   return {
-    abilityDescriptions,
     factionKeys: factions.factionKeys,
     factionParents: factions.factionParents,
     byDetachment: factions.byDetachment,
