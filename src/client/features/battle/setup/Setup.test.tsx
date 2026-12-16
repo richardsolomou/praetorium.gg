@@ -59,8 +59,10 @@ const commands: [string, Command][] = [
   [ALICE, { kind: 'set-battlefield', patternId: before.id, terrainLayoutId: layout.id }],
   [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }],
 ]
+// Bob is the practice seat Alice plays, which the view reads from the names.
+const names = NAMES.map((player) => ({ ...player, automated: player.id === BOB }))
 const setupOf = (entries: [string, Command][]) =>
-  battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], log(...entries), undefined, [BOB]), ALICE)
+  battleView({ token: 'test' }, names, reduceBattle([ALICE, BOB], log(...entries), undefined, [BOB]), ALICE)
 
 it('holds Start battle in a battle without lists on a layout a revision moved, until the table uses the updated layout', async () => {
   const sent: Command[] = []
