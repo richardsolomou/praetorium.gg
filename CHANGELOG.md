@@ -1,5 +1,19 @@
 # praetorium
 
+## 0.338.10 (2026-12-16)
+
+### Patch Changes
+
+- b566800: [rosters] A unit whose ability grants Feel No Pain under a condition, as Broadside Battlesuits' Advanced Armour, shows it once instead of twice.
+- b566800: [rosters] A Marker Drone's Markerlight shows among its unit's keywords instead of as an empty core ability.
+
+## 0.338.9 (2026-12-16)
+
+### Patch Changes
+
+- 126f418: [events] Past hidden-list games now have their own tab on a group, the League tab comes first and Leaderboard last, and a game's battles line up with the rest of the page.
+- 24e93fa: [events] A draft league now lays out its sealed lists and actions the way a hidden-list game does, with Draw again, the chess clock and Discard in its menu.
+
 ## 0.338.8 (2026-12-16)
 
 ### Patch Changes
