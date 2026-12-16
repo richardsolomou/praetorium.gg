@@ -698,6 +698,9 @@ const sum = (...terms: [Polynomial, number][]) => {
   return result
 }
 
+/** Sustained Hits a weapon can score. Torrent hits automatically, so it rolls no critical hit to trigger them. */
+const sustainedHits = (weapon: Pick<CombatWeapon, 'torrent' | 'sustained'>) => (weapon.torrent ? 0 : weapon.sustained)
+
 const extraAttacks = (weapon: Pick<CombatWeapon, 'blast' | 'cleave'>, models: number) =>
   (weapon.blast + (weapon.cleave ?? 0)) * Math.floor(models / 5)
 
@@ -788,7 +791,7 @@ function weaponPlan(weapon: CombatWeapon, input: CombatInput, toughness: number,
       return { unrerolled: unrerolledFailures(again, succeeds), fresh: unrerolledFailures(() => false, succeeds) }
     })
   }
-  const sustained = diceWeights(weapon.sustained)
+  const sustained = diceWeights(sustainedHits(weapon))
   const attacks = attackCounts(weapon, models, halfRange)
   const events = (attacks.length - 1) * sustained.length + 1
   const dimensions = [
@@ -1265,7 +1268,7 @@ function mostKills(input: CombatInput, models: number) {
   const attacks = input.weapons.reduce((total, weapon) => {
     const each =
       maximum(weapon.attacks) + extraAttacks(weapon, models) + (atHalfRange(weapon, input.options) ? maximum(weapon.rapidFire) : 0)
-    return total + weapon.count * each * (1 + maximum(weapon.sustained))
+    return total + weapon.count * each * (1 + maximum(sustainedHits(weapon)))
   }, 0)
   const mortals = (input.mortalWounds ?? []).reduce((total, ability) => total + mostMortalWounds(ability), 0)
   return attacks + mortals
