@@ -493,7 +493,7 @@ describe('automatic combat loadouts', () => {
       ['Blade', 4],
     ])
   })
-  it('uses one normal melee weapon per model plus Extra Attacks', () => {
+  it("uses one normal melee weapon per model, the carrier's first, plus Extra Attacks", () => {
     expect(
       selected(
         plan(
@@ -528,7 +528,7 @@ describe('automatic combat loadouts', () => {
       'Rifle: equipped weapons could not be matched to their models.',
     ])
   })
-  it('chooses only one mode of the same weapon', () => {
+  it("chooses only one mode of the same weapon, the carrier's first", () => {
     expect(
       selected(
         plan(

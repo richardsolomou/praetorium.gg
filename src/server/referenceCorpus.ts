@@ -740,7 +740,7 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: s
     faction: sheet.faction,
     url,
     revisions: revisionsForDatasheet(sheet),
-    attribution: attribution(sheet.attribution),
+    attribution: datasheetAttribution(sheet),
     sections: present([
       section(url, 'summary', 'Summary', [
         sheet.faction,
@@ -785,6 +785,12 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: s
       section(url, 'relationships', 'Attachments', relationships),
     ]),
   }
+}
+
+/** VS Data's credit wherever a field of the sheet comes from it, as its costs, base, loadout and wargear now only do, then the sheet's own. */
+function datasheetAttribution(sheet: CanonicalDatasheet) {
+  const fromVsData = Object.values(sheet.provenance.fields).some((field) => field.sources.includes('summaries'))
+  return [...(fromVsData ? [VS_DATA_ATTRIBUTION] : []), ...attribution(sheet.attribution)]
 }
 
 function revisionsForDatasheet(sheet: CanonicalDatasheet) {

@@ -204,6 +204,13 @@ export function RosterActionsMenu({
     </DropdownMenuItem>
   ) : null
 
+  // One trigger for both menus, so the guide finds the same control on a list the reader can edit and one they can't.
+  const actionsTrigger = (
+    <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Roster actions" data-onboarding="roster-actions" />}>
+      <EllipsisVertical />
+    </DropdownMenuTrigger>
+  )
+
   const canTrack = ownsSaved || guest
   const playSection =
     testTargets || planItem || gradeItem || canTrack ? (
@@ -255,9 +262,7 @@ export function RosterActionsMenu({
         <TooltipContent side="bottom">View hides editing controls and simplifies cards and loadouts.</TooltipContent>
       </Tooltip>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Roster actions" />}>
-          <EllipsisVertical />
-        </DropdownMenuTrigger>
+        {actionsTrigger}
         <DropdownMenuContent align="end" className="w-max">
           {playSection}
           <MenuSection label="Edit">
@@ -325,9 +330,7 @@ export function RosterActionsMenu({
       {locked ? variantMenu : null}
       {saveToggle}
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Roster actions" />}>
-          <EllipsisVertical />
-        </DropdownMenuTrigger>
+        {actionsTrigger}
         <DropdownMenuContent align="end" className="w-max">
           {playSection}
           {locked ? (

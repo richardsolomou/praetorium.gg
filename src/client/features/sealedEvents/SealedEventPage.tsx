@@ -1,3 +1,4 @@
+import { GuideHelp } from '../onboarding/GuideHelp'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
@@ -80,6 +81,14 @@ function SealedEventScreen({
       <PageHeader
         title={eventName(sealedEvent)}
         actions={isOrganizer ? <SealedEventPageActions actions={actions} canDelete={canDelete} /> : null}
+        help={
+          // The guide starts at the organizer's entrant list, which the reveal replaces with everyone's rosters.
+          tournament && isOrganizer && !sealedEvent.revealedAt ? (
+            <GuideHelp task="tournament" step="sealed-event-entrants">
+              Tournament guide
+            </GuideHelp>
+          ) : null
+        }
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="eyebrow">{sealedEventNoun(sealedEvent).Noun}</span>
