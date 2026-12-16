@@ -213,8 +213,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       target: ['1: Sv 3+, W 5, InSv 6+'],
     }))
 
-  it('defends a Mortifier beside one with the sarcophagus in a group of its own', () =>
+  it('prints a Mortifier beside one with the sarcophagus on its own line', () =>
     expect(linesOf('Adepta Sororitas', 'Mortifiers', sarcophagus, { 'adepta-sororitas.mortifiers.mortifier': 2 })).toMatchObject({
+      sheet: ['Mortifier: M 8", Sv 4+, W 5, InSv 6+', 'Mortifier w/ sarcophagus: M 7", Sv 3+, W 5, InSv 6+'],
       target: ['1: Sv 4+, W 5, InSv 6+', '1: Sv 3+, W 5, InSv 6+'],
     }))
 
@@ -227,7 +228,10 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
   }
 
   it('keeps the Bullgryn holding Slabshields at 4 Wounds beside a Bone ’ead that swaps its own for a Brute Shield', () =>
-    expect(linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-bone-ead-slabshield'))).toMatchObject(oneBruteShield))
+    expect(linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-bone-ead-slabshield'))).toMatchObject({
+      ...oneBruteShield,
+      sheet: ['Bullgryn (Brute shield): M 6", Sv 3+, W 3, InSv 4+', 'Bullgryn (Slabshield): M 6", Sv 3+, W 4'],
+    }))
 
   it('splits the Bullgryn who swap a Slabshield for a Brute Shield from those who keep theirs', () =>
     expect(linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-slabshield'))).toMatchObject(oneBruteShield))
@@ -278,15 +282,22 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     Object.fromEntries(
       holders.map((holder) => [`${terminators}.${holder}-twin-lightning-claws`, { [`${terminators}.storm-shield-and-thunder-hammer`]: 1 }]),
     )
-  it('gives the Sergeant’s Storm Shield its Wound in a group of its own', () =>
+  const terminatorLines = [
+    'Assault Terminator w/ Storm Shield: M 5", Sv 2+, W 4, InSv 4+',
+    'Assault Terminator w/ Lightning Claws: M 5", Sv 2+, W 3, InSv 4+',
+    'Assault Terminator Sergeant w/ Storm Shield: M 5", Sv 2+, W 4, InSv 4+',
+  ]
+
+  it('splits none of the lines the catalogue prints for each Assault Terminator loadout by the Sergeant’s Storm Shield', () =>
     expect(linesOf('Adeptus Astartes - Space Marines', 'Terminator Assault Squad', stormShields('terminator-sergeant'))).toMatchObject({
+      sheet: terminatorLines,
       target: ['4: Sv 2+, W 3, InSv 4+', '1: Sv 2+, W 4, InSv 4+'],
     }))
 
   it('keeps the Sergeant’s Storm Shield Wound beside a Terminator taking one too', () =>
     expect(
       linesOf('Adeptus Astartes - Space Marines', 'Terminator Assault Squad', stormShields('terminator-sergeant', 'terminator')),
-    ).toMatchObject({ target: ['3: Sv 2+, W 3, InSv 4+', '2: Sv 2+, W 4, InSv 4+'] }))
+    ).toMatchObject({ sheet: terminatorLines, target: ['3: Sv 2+, W 3, InSv 4+', '2: Sv 2+, W 4, InSv 4+'] }))
 
   it.each([
     ['Fireknife', ''],

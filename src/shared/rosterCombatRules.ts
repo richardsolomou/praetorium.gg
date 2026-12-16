@@ -58,7 +58,7 @@ import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKe
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
-import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
+import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext, withVsLoadoutTrees } from './rosterDatasheetContext'
 import { vsDefinitionsOf, vsOwnSelections, vsPickKeywords, vsPickModelKeywords, vsUnitIdOf } from './vsDataBuild'
 import { vsLinkedAbilities } from '../core/vsDataRoster'
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
@@ -70,7 +70,7 @@ import { attachmentIndexFor } from './vsBookAttachments'
 import { rosterAttachmentErrors } from './pricing'
 import type { LoadedRules } from './rules'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
-import { keywordIdsBySelection, keywordNames } from '../core/evaluate'
+import { keywordIdsBySelection, keywordNames, type Selection } from '../core/evaluate'
 import { isWeaponProfile, loadoutSheet, namespaceCarriers, namespaceSheet } from '../core/combatLoadouts'
 import { attachedProfilePrefix } from '../core/combatScenario'
 import { byId, remember } from '../core/collections'
@@ -705,7 +705,8 @@ function combatSheetIn(
   // take what the rules it holds and stands with change, as its sheet in the list shows them.
   const fielding = vs ? { ...context, vsUnit: vs.unit } : context
   const granted = withVsLeaderGrants(loaded, catalogueId, fielding, withDetachmentGrants(loaded, catalogueId, fielding, sheet))
-  return withVsShownCharacteristics(loaded, catalogueId, fielding, granted)
+  // The changes its wargear makes are read from its loadout tree (`withVsLoadoutTrees`) until #141 reads VS Data alone.
+  return withVsShownCharacteristics(loaded, catalogueId, withVsLoadoutTrees(fielding), granted)
 }
 
 /**
@@ -809,15 +810,19 @@ export function foughtCombatant(
   const selectedUnit = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)
   // The datasheet the catalogue prints of a pick as its own choices make it, which no leader or Detachment changes: a VS
   // pick takes what they give from their rules (`asPrinted`).
+  // Both read a VS pick's loadout tree, armed with its VS Data choices (`withVsLoadoutTrees`), until #141 reads VS Data alone.
   const printedAlone = (pick: RosterPick) => {
     const alone = rosterDatasheetContext(loaded, { ...data, detachmentIds: [], picks: [{ ...pick, attachedTo: undefined }], pickIndex: 0 })
-    return datasheetIn(loaded, data.catalogueId, pick.entryId, alone && { ...alone, forCombat: true })
+    return datasheetIn(loaded, data.catalogueId, pick.entryId, alone && { ...withVsLoadoutTrees(alone), forCombat: true })
   }
-  const catalogueCarriers = (selectionIndex: number) =>
-    combatCarriers(context.selections[selectionIndex]!, loaded.index, {
+  let loadoutTrees: Selection[] | undefined
+  const catalogueCarriers = (selectionIndex: number) => {
+    const trees = (loadoutTrees ??= withVsLoadoutTrees(context).selections)
+    return combatCarriers(trees[selectionIndex]!, loaded.index, {
       primaryCatalogueId: data.catalogueId,
-      roster: context.selections.filter((_, at) => at !== selectionIndex),
+      roster: trees.filter((_, at) => at !== selectionIndex),
     })
+  }
   const fielded = vsFielding(
     loaded,
     data.catalogueId,
