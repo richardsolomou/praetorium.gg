@@ -23,7 +23,11 @@ import { onboardingTargets } from '../../onboardingTargets'
 const PAGE_ADDRESSES = [
   ['/rosters', 'rosters'],
   ['/rosters/', 'rosters'],
+  ['/rosters?view=friends', 'rosters'],
+  ['/rosters?view=discover', 'rosters-discover'],
+  ['/rosters?view=tournament-lists', 'rosters-discover'],
   ['/rosters/a-roster', 'roster'],
+  ['/rosters/winning/a-list', 'roster'],
   ['/rosters/a-roster/', 'roster'],
   ['/friends', 'friends'],
   ['/battles', 'battles'],
@@ -38,6 +42,9 @@ const PAGE_ADDRESSES = [
   ['/groups', 'groups'],
   ['/groups/a-group', 'group'],
   ['/collection', 'collection'],
+  ['/data-updates', 'data-updates'],
+  ['/data-updates/a-faction', 'data-updates'],
+  ['/leaderboard', 'leaderboard'],
 ] as const
 
 describe('onboarding page', () => {
@@ -189,10 +196,13 @@ describe('onboarding targets', () => {
 
   /**
    * One marker per target, except where one control is drawn in two shapes: the picker
-   * a phone opens from its own button.
+   * a phone opens from its own button, and the filters and results Discover and
+   * Tournament lists each draw for the same guide.
    */
   it('marks one control per target, except where a screen draws that control two ways', () => {
     expect([...markers].filter(([, count]) => count > 1).toSorted(([left], [right]) => left.localeCompare(right))).toEqual([
+      ['discover-filters', 2],
+      ['discover-results', 2],
       ['roster-picker', 2],
     ])
   })

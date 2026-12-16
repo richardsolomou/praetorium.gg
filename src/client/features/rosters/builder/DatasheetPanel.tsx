@@ -140,7 +140,7 @@ export function DatasheetPanel({
   const melee = uncounted(structured.melee)
   const transport = separateTransport(sheet)
   const content = (
-    <div data-slot="datasheet-content" className="w-full min-w-0 space-y-4">
+    <div data-slot="datasheet-content" data-onboarding="roster-datasheet" className="w-full min-w-0 space-y-4">
       {!embedded && model ? <UnitProfile profile={model} invulnerable={false} /> : null}
       {!embedded && saves.length ? <InvulnerableSaves saves={saves} look="panel" /> : null}
       {!embedded && ranged.length ? (

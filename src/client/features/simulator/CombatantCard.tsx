@@ -229,7 +229,7 @@ export function CombatantCard({
             </span>
           )}
           {optimizer.available ? (
-            <div className="flex items-center">
+            <div data-onboarding={side === 'Attacker' ? 'simulator-optimize' : undefined} className="flex items-center">
               <ControlTooltip
                 label={
                   optimizer.busy
@@ -402,6 +402,7 @@ export function CombatantCard({
                     onPointerEnter={() => warmLoadout(member.index)}
                     onFocus={() => warmLoadout(member.index)}
                     aria-label={member.index === pickIndex ? 'Loadout' : `${side} ${member.name} loadout`}
+                    data-onboarding={side === 'Attacker' && member.index === pickIndex ? 'simulator-loadout' : undefined}
                     onClick={() => setLoadoutIndex(member.index)}
                   >
                     <Settings className="size-4" aria-hidden />

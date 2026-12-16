@@ -12,20 +12,21 @@ import { SideNames } from './PlayerName'
 import { tint } from './battleTints'
 import { Elapsed, Remaining } from './Elapsed'
 
-type Props = { view: BattleView; clock: BattleClock; sides: Side[] }
+/** The guide's name for the scoreboard, which a seated player's tour and a replay's each point at. */
+type Props = { view: BattleView; clock: BattleClock; sides: Side[]; onboarding: 'battle-live-score' | 'replay-scoreboard' }
 
 /**
  * The one line worth glancing at mid-turn: who is ahead, whose turn it is, and how
  * far through the battle everyone is. The same component at every width, so a phone
  * and a laptop never disagree about the score.
  */
-export function Scoreboard({ view, clock, sides }: Props) {
+export function Scoreboard({ view, clock, sides, onboarding }: Props) {
   const active = view.players.find((player) => player.isActive)
   const finished = view.status === 'finished'
 
   return (
     <section
-      data-onboarding="battle-live-score"
+      data-onboarding={onboarding}
       data-scoreboard
       aria-label="Battle scoreboard"
       className="@container sticky top-(--app-header) z-20 -mx-3 border-b border-edge bg-sunken/95 px-3 py-2 backdrop-blur"

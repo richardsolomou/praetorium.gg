@@ -1,3 +1,4 @@
+import { GuideHelp } from '../onboarding/GuideHelp'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { History } from 'lucide-react'
@@ -70,6 +71,7 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
             ? `Track changes to ${faction.name} points, datasheets and detachments.`
             : 'Follow points changes, new datasheets and detachment updates across every army.'
         }
+        help={<GuideHelp task="data-updates">Data updates guide</GuideHelp>}
       >
         <UpdatesNavigation current="data" />
       </PageHeader>
@@ -82,7 +84,11 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
         {data?.updates.length ? (
           <>
             <div className="flex items-center justify-between gap-3">
-              <nav aria-label="Show" className="no-scrollbar flex min-w-0 overflow-x-auto rounded-lg border border-edge bg-sunken p-0.5">
+              <nav
+                aria-label="Show"
+                data-onboarding="updates-outcome"
+                className="no-scrollbar flex min-w-0 overflow-x-auto rounded-lg border border-edge bg-sunken p-0.5"
+              >
                 {OUTCOME_VIEWS.map(([option, label]) => (
                   <button
                     key={label}
@@ -103,7 +109,10 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
                 {allClosed ? 'Expand all' : 'Collapse all'}
               </button>
             </div>
-            <fieldset className="no-scrollbar -mx-3 mt-3 flex min-w-0 gap-1.5 overflow-x-auto px-3 sm:mx-0 sm:flex-wrap sm:px-0">
+            <fieldset
+              data-onboarding="updates-sections"
+              className="no-scrollbar -mx-3 mt-3 flex min-w-0 gap-1.5 overflow-x-auto px-3 sm:mx-0 sm:flex-wrap sm:px-0"
+            >
               <legend className="sr-only">Sections</legend>
               {CHANGE_SECTIONS.map((section) => {
                 const on = sections.includes(section)
@@ -123,7 +132,7 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
               })}
             </fieldset>
             {updates?.length ? (
-              <ol className="phone-bleed mt-6">
+              <ol data-onboarding="updates-list" className="phone-bleed mt-6">
                 {updates.map((update) => (
                   <Update
                     key={update.anchor}

@@ -50,7 +50,8 @@ export function OnboardingGuide() {
 }
 
 function AccountOnboardingGuide({ userId }: { userId?: string }) {
-  const pathname = useLocation({ select: (location) => location.pathname })
+  // The address with its search, since the rosters page holds the discovery views under one path.
+  const href = useLocation({ select: (location) => location.href })
   const navigate = useNavigate()
   const posthog = usePostHog()
   const queryClient = useQueryClient()
@@ -70,7 +71,7 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
   // The focus whose control never arrived, rather than a flag, so a step that has moved on, or come back, starts unlost.
   const [lost, setLost] = useState<OnboardingFocus>()
   const compact = useCompactChrome()
-  const page = onboardingPage(pathname)
+  const page = onboardingPage(href)
   const focusedStep = focus ? ONBOARDING_UI[focus.step] : undefined
 
   // The ref answers event handlers that run before the next render; storage follows each committed step.
@@ -88,9 +89,9 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
 
   const showStep = async (next: OnboardingFocus) => {
     rememberFocus(next)
-    const href = onboardingHrefFor(next.step, onboardingPage(pathname))
+    const address = onboardingHrefFor(next.step, onboardingPage(href))
     const targetExists = document.querySelector(`[data-onboarding="${ONBOARDING_UI[next.step].target}"]`)
-    if (href && !targetExists) await navigate({ href })
+    if (address && !targetExists) await navigate({ href: address })
   }
 
   useEffect(() => {
@@ -113,7 +114,10 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
   const targetLost = useEffectEvent((waiting: OnboardingFocus) => {
     setLost(waiting)
     const next = focus === waiting && onboardingStepPastAbsentTarget(waiting.step)
-    if (next) void showStep({ task: waiting.task, step: next })
+    if (!next) return
+    // A step its page shares is waited for where the player is, so a guide in a dialog opened from another page stays in it.
+    if (ONBOARDING_UI[next].page === ONBOARDING_UI[waiting.step].page) rememberFocus({ task: waiting.task, step: next })
+    else void showStep({ task: waiting.task, step: next })
   })
 
   useEffect(() => {
@@ -186,7 +190,7 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
   }, [dismiss, prompted])
 
   const launch = async (task: OnboardingTaskId, step?: OnboardingStepId) => {
-    posthog.capture('onboarding_task_started', { task })
+    posthog.capture('onboarding_task_started', { task, signed_in: Boolean(userId) })
     // Imported here: reading a guest draft loads the retired rules table, which the shell leaves out of every page's first bundle.
     const guest =
       !userId && task === 'roster' && (!step || step === 'roster-start') ? (await import('../rosters/guestDraft')).peekGuestDraft() : null

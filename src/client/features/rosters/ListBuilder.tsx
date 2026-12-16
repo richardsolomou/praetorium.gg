@@ -71,6 +71,7 @@ import { RosterActionsMenu } from './RosterActionsMenu'
 import { PlanDeploymentDialog } from './PlanDeploymentDialog'
 import { useDeploymentPlans } from './useDeploymentPlans'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
+import { GuideHelp } from '../onboarding/GuideHelp'
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
@@ -829,45 +830,48 @@ export function ListBuilder({
           disposition={frozen ? disposition : priced?.disposition}
           dispositions={frozen ? undefined : priced?.dispositions}
           actions={
-            <RosterActionsMenu
-              editable={editable}
-              locked={locked}
-              guest={Boolean(guest)}
-              signedIn={Boolean(me)}
-              savedId={savedId}
-              saving={saving}
-              building={building}
-              hasUnits={positioned.length > 0}
-              frozen={Boolean(frozen)}
-              pricing={pricePending || priceLoading}
-              gradesAvailable={gradesAvailable}
-              hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
-              arrangement={arrangement}
-              layout={layout}
-              compactLoadout={compactLoadout}
-              ownsSaved={ownsSaved}
-              discoverySource={discoverySource}
-              archived={initial.archived}
-              visibility={visibility}
-              variantCount={variants.length}
-              actions={actions}
-              variantMenu={variantMenu}
-              saveToggle={
-                // Someone else's list, opened from its link rather than as a battle or event fielded it.
-                savedId && resolvePersistedRoster && !editable && !locked && !frozen && !fielded && !guest ? (
-                  <SaveListToggle list={{ source: 'community', id: savedId }} name={shownName || 'Roster'} />
-                ) : undefined
-              }
-              onAsk={account.ask}
-              onSetup={openSetup}
-              onShare={() => setSharing(true)}
-              onLend={() => setLending(true)}
-              onGrade={() => setGrading(true)}
-              onDelete={() => setDeleting(true)}
-              onTestTargets={() => openCombat(0, true)}
-              onPlanDeployment={() => setPlanning(true)}
-              onReadOnlyMode={setReadOnlyMode}
-            />
+            <>
+              <GuideHelp task="roster-editor">Roster guide</GuideHelp>
+              <RosterActionsMenu
+                editable={editable}
+                locked={locked}
+                guest={Boolean(guest)}
+                signedIn={Boolean(me)}
+                savedId={savedId}
+                saving={saving}
+                building={building}
+                hasUnits={positioned.length > 0}
+                frozen={Boolean(frozen)}
+                pricing={pricePending || priceLoading}
+                gradesAvailable={gradesAvailable}
+                hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
+                arrangement={arrangement}
+                layout={layout}
+                compactLoadout={compactLoadout}
+                ownsSaved={ownsSaved}
+                discoverySource={discoverySource}
+                archived={initial.archived}
+                visibility={visibility}
+                variantCount={variants.length}
+                actions={actions}
+                variantMenu={variantMenu}
+                saveToggle={
+                  // Someone else's list, opened from its link rather than as a battle or event fielded it.
+                  savedId && resolvePersistedRoster && !editable && !locked && !frozen && !fielded && !guest ? (
+                    <SaveListToggle list={{ source: 'community', id: savedId }} name={shownName || 'Roster'} />
+                  ) : undefined
+                }
+                onAsk={account.ask}
+                onSetup={openSetup}
+                onShare={() => setSharing(true)}
+                onLend={() => setLending(true)}
+                onGrade={() => setGrading(true)}
+                onDelete={() => setDeleting(true)}
+                onTestTargets={() => openCombat(0, true)}
+                onPlanDeployment={() => setPlanning(true)}
+                onReadOnlyMode={setReadOnlyMode}
+              />
+            </>
           }
         >
           <RosterHeaderNotices

@@ -1,3 +1,4 @@
+import { GuideHelp } from '../onboarding/GuideHelp'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Bot, Crosshair, Flag, Footprints, Gauge as GaugeIcon, GitBranch, Globe, LoaderCircle, Shield } from 'lucide-react'
@@ -54,7 +55,7 @@ export function RosterGradesDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent size="md">
+      <DialogContent size="md" actions={<GuideHelp task="roster-grades">Grades guide</GuideHelp>}>
         <DialogHeader>
           <DialogTitle>Roster grades</DialogTitle>
         </DialogHeader>
@@ -71,43 +72,46 @@ export function RosterGradesDialog({
               {(review, waiting) => (review ? <AssessmentResults review={review} /> : waiting ? <AssessmentLoading /> : null)}
             </RosterAssessment>
           ) : (
-            <PageState
-              headingLevel={2}
-              icon={GaugeIcon}
-              title={makePublic ? 'Make this roster public to grade it?' : 'No built-in grades for this roster'}
-              explanation={
-                makePublic
-                  ? 'Built-in AI grades cover public and unlisted rosters and tournament examples. A public roster is listed on your profile, and anyone can open and copy it.'
-                  : 'Built-in AI grades cover public and unlisted rosters and tournament examples. Your own assistant can grade any roster you can open.'
-              }
-              action={
-                <div className="grid justify-items-center gap-3">
-                  <div className="flex flex-wrap justify-center gap-3">
-                    {makePublic ? (
-                      <Button disabled={makePublic.pending} onClick={makePublic.start}>
-                        {makePublic.pending ? <LoaderCircle className="animate-spin" /> : <Globe />}
-                        Make public and grade
-                      </Button>
-                    ) : null}
-                    <Link
-                      to="/docs/$docId"
-                      params={{ docId: 'connect-an-assistant' }}
-                      className={buttonClass({ variant: 'outline' })}
-                      onClick={onClose}
-                    >
-                      <Bot /> Use your own assistant
-                    </Link>
+            <div data-onboarding="grades-access">
+              <PageState
+                headingLevel={2}
+                icon={GaugeIcon}
+                title={makePublic ? 'Make this roster public to grade it?' : 'No built-in grades for this roster'}
+                explanation={
+                  makePublic
+                    ? 'Built-in AI grades cover public and unlisted rosters and tournament examples. A public roster is listed on your profile, and anyone can open and copy it.'
+                    : 'Built-in AI grades cover public and unlisted rosters and tournament examples. Your own assistant can grade any roster you can open.'
+                }
+                action={
+                  <div className="grid justify-items-center gap-3">
+                    <div className="flex flex-wrap justify-center gap-3">
+                      {makePublic ? (
+                        <Button disabled={makePublic.pending} onClick={makePublic.start}>
+                          {makePublic.pending ? <LoaderCircle className="animate-spin" /> : <Globe />}
+                          Make public and grade
+                        </Button>
+                      ) : null}
+                      <Link
+                        to="/docs/$docId"
+                        params={{ docId: 'connect-an-assistant' }}
+                        className={buttonClass({ variant: 'outline' })}
+                        onClick={onClose}
+                      >
+                        <Bot /> Use your own assistant
+                      </Link>
+                    </div>
+                    {makePublic?.error ? <Problem error={makePublic.error} /> : null}
                   </div>
-                  {makePublic?.error ? <Problem error={makePublic.error} /> : null}
-                </div>
-              }
-            />
+                }
+              />
+            </div>
           )}
         </DialogBody>
         <DialogFooter className="border-t border-edge bg-sunken px-4 py-3 text-xs text-dim sm:justify-start">
           <Link
             to="/docs/$docId"
             params={{ docId: 'roster-grades' }}
+            data-onboarding="grades-how"
             className="text-info underline-offset-4 hover:underline"
             onClick={onClose}
           >
@@ -160,7 +164,7 @@ function AssessmentLoading() {
 function AssessmentResults({ review }: { review: RosterReview }) {
   return (
     <>
-      <section aria-label="Scores" className="grid gap-4 border-b border-edge pb-4">
+      <section aria-label="Scores" data-onboarding="grades-overall" className="grid gap-4 border-b border-edge pb-4">
         <div className="grid items-center gap-4 sm:grid-cols-[auto_1fr] sm:gap-6">
           <div className="grid justify-items-center gap-1.5">
             <Gauge score={review.overall} grade={gradeOf(review.overall)} large />
@@ -191,7 +195,10 @@ function AssessmentResults({ review }: { review: RosterReview }) {
           ) : null}
         </div>
       </section>
-      <div className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_resilience'_'durability_resilience']">
+      <div
+        data-onboarding="grades-categories"
+        className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_resilience'_'durability_resilience']"
+      >
         {CATEGORIES.map(({ key, label, icon: Icon, area }) => {
           const { score, insight, measures } = review.categories[key]
           const grade = gradeOf(score)

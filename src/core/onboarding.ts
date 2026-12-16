@@ -9,12 +9,33 @@ export const onboardingTaskIds = [
   'roster-tools',
   'group',
   'collection',
+  'roster-editor',
+  'roster-grades',
+  'discover-lists',
+  'data-updates',
+  'battle-replay',
+  'league',
+  'leaderboard',
 ] as const
 
 export type OnboardingTaskId = (typeof onboardingTaskIds)[number]
 
 /** Tours that only a finished walkthrough can complete; every other task is folded from what the player has actually done. */
-export const tourTaskIds = ['reference', 'community', 'simulator', 'roster-tools', 'group', 'collection'] as const
+export const tourTaskIds = [
+  'reference',
+  'community',
+  'simulator',
+  'roster-tools',
+  'group',
+  'collection',
+  'roster-editor',
+  'roster-grades',
+  'discover-lists',
+  'data-updates',
+  'battle-replay',
+  'league',
+  'leaderboard',
+] as const
 
 type TourTaskId = (typeof tourTaskIds)[number]
 

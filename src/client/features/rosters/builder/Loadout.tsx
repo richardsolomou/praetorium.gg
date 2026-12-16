@@ -360,7 +360,7 @@ export function Loadout({
                 </WeaponSlotLabel.Provider>
               </div>
             ) : hasLoadout ? (
-              <div>
+              <div data-onboarding="roster-loadout">
                 <h2 className="rubric mb-3">Loadout</h2>
                 <div className="space-y-6">
                   {unit.models.length ? (
@@ -421,7 +421,7 @@ export function Loadout({
               </div>
             ) : null}
             {specials.length ? (
-              <section>
+              <section data-onboarding="roster-enhancements">
                 <h2 className="rubric mb-3">
                   {specials.some((choice) => choice.kind === 'enhancement')
                     ? specials.some((choice) => choice.kind === 'upgrade')

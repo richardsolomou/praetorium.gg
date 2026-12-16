@@ -196,11 +196,13 @@ function GroupScreen({
           </>
         }
         help={
-          member ? (
+          !member ? null : current === 'league' ? (
+            <GuideHelp task="league">League guide</GuideHelp>
+          ) : (
             <GuideHelp task="group" step="group-invite">
               Group guide
             </GuideHelp>
-          ) : null
+          )
         }
       >
         <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-dim">
@@ -295,7 +297,7 @@ function GroupScreen({
                 {table ? <GroupAtAGlance token={group.token} table={table} /> : null}
                 {table ? <HeadToHead summary={table.summary} members={group.members} /> : null}
               </TabsContent>
-              <TabsContent value="league" className="mt-6 space-y-4">
+              <TabsContent value="league" data-onboarding="league-section" className="mt-6 space-y-4">
                 {league ? <Intro>Everyone plays everyone once. Tracked league games count on the leaderboard too.</Intro> : null}
                 <GroupLeague group={group} viewerId={viewerId} member={member} />
               </TabsContent>
