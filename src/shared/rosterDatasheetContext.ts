@@ -58,7 +58,7 @@ export function buildRosterLoadoutPick(
  * catalogue tree's wargear (`buildLoadoutPick`) until they read VS Data alone (#184, F2 #141). Every other reader takes
  * `selections`, where a VS pick's tree is its datasheet's default.
  */
-export const withVsLoadoutTrees = <Projection extends { selections: Selection[]; loadoutSelections?: () => Selection[] }>(
+export const withVsLoadoutTrees = <Projection extends { selections: readonly Selection[]; loadoutSelections?: () => Selection[] }>(
   projection: Projection,
 ): Projection => (projection.loadoutSelections ? { ...projection, selections: projection.loadoutSelections() } : projection)
 
