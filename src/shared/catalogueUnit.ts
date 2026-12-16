@@ -17,8 +17,8 @@ type Loaded = VsLoaded & { index: CatalogueIndex }
 /**
  * Whether a book's datasheet is a Legends or Crucible copy, and which, as matched-play lists leave both out: by the current
  * rules version's VS Data record alone. Every surface reads it here, so the picker, its filters, the reference pages and VS
- * Data's checks agree. A rules version loaded without VS Data, as a preview or a retired one is, reads the suffix the
- * community data names the datasheet with.
+ * Data's checks agree. A catalogue loaded without VS Data, as a download saved before its roster data carried the
+ * release's construction is, reads the suffix the community data names the datasheet with.
  */
 export function nonMatchedPlayKindIn(loaded: Loaded, catalogueId: string, entryId: string): NonMatchedPlayKind | null {
   if (!loaded.vs) {
@@ -38,8 +38,8 @@ export const isNonMatchedPlayIn = (loaded: Loaded, catalogueId: string, entryId:
   nonMatchedPlayKindIn(loaded, catalogueId, entryId) !== null
 
 /**
- * `isOfferedDatasheet` for a book's datasheet: none the current rules version's VS Data has no unit for, as the mission-only
- * battlefield assets Unaligned Forces holds (Sentry Gun, Searchlight, Breaching Robot). A rules version loaded without VS
+ * `isOfferedDatasheet` for a book's datasheet: none the rules version's VS Data has no unit for, as the mission-only
+ * battlefield assets Unaligned Forces holds (Sentry Gun, Searchlight, Breaching Robot). A catalogue loaded without VS
  * Data offers none of Unaligned Forces' datasheets but its Legends ones, as its catalogue can't tell those assets apart.
  */
 export const isOfferedDatasheetIn = (loaded: Loaded, catalogueId: string, entryId: string, entry: Definition, nonMatchedPlay: boolean) => {

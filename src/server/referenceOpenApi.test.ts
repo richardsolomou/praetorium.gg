@@ -73,7 +73,7 @@ it('leaves every response object open, so an older client accepts the optional f
 it('publishes no pointers to upstream rules text', () => {
   const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'))
 
-  expect(openApi.info.version).toBe('1.5.0')
+  expect(openApi.info.version).toBe('1.6.0')
   expect(JSON.stringify(openApi.components)).not.toContain('TextSources')
   expect(JSON.stringify(openApi.components)).not.toContain('textSources')
 })
@@ -86,4 +86,25 @@ it('accepts every source a datasheet field can cite in its provenance, VS Data s
   expect(openApi.components.schemas.CanonicalFieldResolution?.properties?.sources?.items?.enum).toEqual(
     expect.arrayContaining([...CANONICAL_SOURCE_NAMES, 'summaries']),
   )
+})
+
+it('deprecates the upstream provenance sources while version 1 still publishes them', () => {
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'))
+  const deprecated = { deprecated: true }
+
+  // Dropping a required field needs a new API path, so 1.x marks them and keeps them required until /api/reference/v2.
+  expect(openApi.components.schemas).toMatchObject({
+    DatasheetProvenance: {
+      required: expect.arrayContaining(['definitions', 'datacards']),
+      properties: { definitions: deprecated, datacards: deprecated },
+    },
+    Detachment: {
+      properties: {
+        provenance: {
+          required: expect.arrayContaining(['definitions', 'datacards']),
+          properties: { definitions: deprecated, datacards: deprecated },
+        },
+      },
+    },
+  })
 })

@@ -1,5 +1,31 @@
 # praetorium
 
+## 0.338.11 (2026-12-16)
+
+### Patch Changes
+
+- d9f0ab6: [rosters] A Necron Lord who takes a Resurrection Orb now shows it on his datasheet, and his unit's durability grade counts it.
+
+## 0.338.10 (2026-12-16)
+
+### Patch Changes
+
+- b566800: [rosters] A unit whose ability grants Feel No Pain under a condition, as Broadside Battlesuits' Advanced Armour, shows it once instead of twice.
+- b566800: [rosters] A Marker Drone's Markerlight shows among its unit's keywords instead of as an empty core ability.
+
+## 0.338.9 (2026-12-16)
+
+### Patch Changes
+
+- 126f418: [events] Past hidden-list games now have their own tab on a group, the League tab comes first and Leaderboard last, and a game's battles line up with the rest of the page.
+- 24e93fa: [events] A draft league now lays out its sealed lists and actions the way a hidden-list game does, with Draw again, the chess clock and Discard in its menu.
+
+## 0.338.8 (2026-12-16)
+
+### Patch Changes
+
+- 4f62dd0: [assistant] The reference API (1.6.0) and AI assistant tools now mark a datasheet's and a Detachment's `provenance.definitions` and `provenance.datacards` as deprecated; they still carry the same values, and a later `/api/reference/v2` drops them.
+
 ## 0.338.7 (2026-12-16)
 
 ### Patch Changes
