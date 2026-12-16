@@ -847,11 +847,11 @@ it('reads Advance and charge from a movement entry only with the keywords it is 
   ).toEqual([undefined, undefined, undefined, undefined])
 })
 
-// Sigismund's Heir's shape: +1 to its own unit's charge rolls, which the roster grades count in its chance to charge.
+// Sigismund's Heir's shape: +1 to its own unit's charge rolls.
 it('reads a charge bonus only from what a movement entry always adds to its own unit, leaving fights unchanged', () => {
   const roll = { kind: 'roll', to: 'unit', roll: 'charge', modifier: 1 }
   const own = textFactsOfVsData({ movement: [roll, { ...roll, modifier: 2, conditional: true }] })
-  // A rule whose one effect is a charge bonus stays listed as not calculated, as it was before the grades read it.
+  // A rule whose one effect is a charge bonus stays listed as not calculated.
   expect([own.chargeBonus, actsOutsideCombat(own)]).toEqual([1, false])
   // Only under a condition, only within range of another unit, for other units, or a re-roll, it is no bonus the unit
   // always has.
