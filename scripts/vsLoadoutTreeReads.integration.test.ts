@@ -44,12 +44,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wargea
       'tau-empire.cadre-fireblade.cadre-fireblade-wargear',
       'tau-empire.cadre-fireblade.marker-drone',
     )
+    // His panel lists MARKERLIGHT among his keywords, as it has no ability text to show.
     const shown = rosterLoadoutDatasheets(loaded, data, rules).selected
-    expect(
-      [fought(data).selected.abilities, shown?.abilities ?? []].map((abilities) =>
-        abilities.some((ability) => ability.name === 'Markerlight'),
-      ),
-    ).toEqual([true, true])
+    expect([
+      fought(data).selected.abilities.some((ability) => ability.name === 'Markerlight'),
+      shown?.grantedKeywords?.some(({ keyword }) => keyword === 'Markerlight'),
+    ]).toEqual([true, true])
   })
 
   it('shows the Wound a storm shield gives the one sergeant who takes it', () => {
