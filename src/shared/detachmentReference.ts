@@ -1,8 +1,7 @@
 import type { CanonicalDetachment } from '../contracts/catalogue'
 import { rulesNamed } from './catalogueRules'
-import { referencesIn } from './textFacts'
 import { routeSlug } from '../core/slug'
-import { catalogueDetachmentRules, describedEnhancements, detachmentCatalogueDetail, sameRuleName } from './catalogueDescriptions'
+import { describedEnhancements, sameRuleName } from './catalogueDescriptions'
 import { vsDetachmentRules } from './catalogue'
 import { enhancementBearerOf, vsDetachmentRecord, withVsDetachmentRecord } from './detachmentRecords'
 import { DATACARDS_ATTRIBUTION, descriptionKey } from './datacards'
@@ -28,18 +27,14 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   const detail = detachmentNamed(rules.detachmentDetails.get(rulesId), option.name)
   const attribution = factionContentOf(loaded, faction.name)?.attribution
   const record = vsDetachmentRecord(loaded, rules, option.id)
-  // Which rules, Enhancements, Upgrades and Stratagems the Detachment has is its VS Data record's; a card lends a row its
-  // text and type, and a card the record does not list stays (`withVsDetachmentRecord`). A rule's text is the catalogue's,
-  // where it prints the rule, with its BSData id, by which VS Data's alias names its record.
-  const ruleCards: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[] = catalogueDetachmentRules(
-    detachmentCatalogueDetail(loaded, catalogueId, option.id, [])?.rules ?? [],
-    detail?.absentRules,
-  )
+  // Which rules, Enhancements and Upgrades the Detachment has, and their names, is its VS Data record's alone: each shows
+  // its record's summary, never a card's or the catalogue's words. Its Stratagems are the release's typed cards
+  // (`loadRules`), which the record orders and completes.
   const listed = withVsDetachmentRecord(
     {
-      rules: ruleCards,
-      enhancements: detail?.enhancements ?? [],
-      upgrades: detail?.upgrades ?? [],
+      rules: [] as CanonicalDetachment['rules'],
+      enhancements: [] as CanonicalDetachment['enhancements'],
+      upgrades: [] as CanonicalDetachment['upgrades'],
       stratagems: detail?.stratagems ?? [],
     },
     record,
@@ -108,17 +103,10 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     enhancements,
     upgrades,
     stratagems,
-    // A Stratagem, Enhancement or Upgrade names the rules its VS Data record references; the cards' words name the rest.
+    // A rule, Stratagem, Enhancement or Upgrade names the rules its VS Data record references.
     keywordRules: rulesNamed(loaded, [
-      ...referencesIn(
-        [
-          ...listed.rules.map((rule) => rule.description),
-          ...enhancements.map((enhancement) => enhancement.description),
-          ...upgrades.map((upgrade) => upgrade.description),
-        ],
-        loaded.index.textFacts,
-      ),
       ...[
+        ...listed.rules.map((rule) => rule.vsDataId),
         ...listed.enhancements.map((special) => special.vsDataId),
         ...listed.upgrades.map((special) => special.vsDataId),
         ...stratagems.map(({ id }) => id),
