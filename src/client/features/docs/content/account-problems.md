@@ -58,6 +58,10 @@ Open [Status](/status). It shows whether Praetorium is working, and which releas
 
 The sign-in window closed before handing you back, or its code expired. Return to Praetorium and try the provider again. If it keeps happening, install the latest version of the app, which **Update the app to link GitHub.** also asks for.
 
+### A reply link says "Conversation not found"
+
+Feedback you send while signed out stays with the browser you sent it from, so its reply link opens only there. Open the link in that browser. Feedback you send while signed in shows on every device once you sign in.
+
 ## Limits
 
 - Account settings can't change your email address.

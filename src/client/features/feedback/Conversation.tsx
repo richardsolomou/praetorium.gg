@@ -14,7 +14,7 @@ import { Problem } from '../../components/Problem'
 import { useDateFormatting } from '../../dates'
 import { NEW_ISSUE } from '../../projectLinks'
 import { FEEDBACK_MESSAGE_MAX_LENGTH, readConversationOpening, readTicketMessage, ticketSubject } from '../../../contracts/feedback'
-import { refreshSupport, replyToConversation, useSupportAvailable } from './support'
+import { refreshSupport, replyToConversation, useSupportAvailable, useSupportTickets } from './support'
 import { supportMessagesQuery } from '../../queries'
 import { StatusChip } from './YourFeedback'
 import { searchShortcutModifier } from '../shell/globalSearchShortcut'
@@ -32,6 +32,10 @@ export function Conversation({ ticketId, onBack }: { ticketId: string; onBack: (
   const available = useSupportAvailable()
   const dates = useDateFormatting()
   const { data, error, isPending } = useQuery(supportMessagesQuery(ticketId, Boolean(available)))
+  const { tickets, hasNextPage } = useSupportTickets()
+  // Support refuses to read a conversation this browser or account did not write, as when a reply email is opened elsewhere;
+  // only once every conversation it can read is listed is a failed read known to be that.
+  const elsewhere = Boolean(error && tickets && !hasNextPage && !tickets.some((ticket) => ticket.id === ticketId))
   const first = data?.messages[0]
   const kind = first ? readTicketMessage(first.content).kind : undefined
 
@@ -71,6 +75,15 @@ export function Conversation({ ticketId, onBack }: { ticketId: string; onBack: (
             }
           />
         </DialogBody>
+      ) : elsewhere || (data && !data.messages.length) ? (
+        <DialogBody className="content-center">
+          <PageState
+            headingLevel={2}
+            icon={MessageSquareOff}
+            title="Conversation not found"
+            explanation="This browser can’t open it. Open the link in the browser you sent the feedback from, or sign in if you sent it while signed in."
+          />
+        </DialogBody>
       ) : error ? (
         <DialogBody>
           <Problem error={error} />
@@ -78,15 +91,6 @@ export function Conversation({ ticketId, onBack }: { ticketId: string; onBack: (
       ) : available === undefined || isPending ? (
         <DialogBody>
           <ThreadSkeleton />
-        </DialogBody>
-      ) : !data.messages.length ? (
-        <DialogBody className="content-center">
-          <PageState
-            headingLevel={2}
-            icon={MessageSquareOff}
-            title="Conversation not found"
-            explanation="It may have been started in another browser. Sign in to see feedback you sent while signed in on any device."
-          />
         </DialogBody>
       ) : (
         <Thread ticketId={ticketId} messages={data.messages} status={data.status} />
