@@ -73,7 +73,7 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
   // Whether the prompt sits above its control: the phone card at the top of the screen, the popover on its control's top side.
   const [atTop, setAtTop] = useState(false)
   const promptBox = useRef<HTMLElement | null>(null)
-  // The control last scrolled to make room for its prompt, so a player scrolling on is never pulled back.
+  // The control whose prompt has been placed: only that first placement may scroll it, so a player scrolling on is never pulled back.
   const roomMade = useRef<HTMLElement>(undefined)
   const [covered, setCovered] = useState(false)
   // The focus whose control never arrived, rather than a flag, so a step that has moved on, or come back, starts unlost.
@@ -148,6 +148,8 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
       ? { top: (setup ? CARD_INSET.setupTop : CARD_INSET.top) * rem, bottom: (setup ? CARD_INSET.setupBottom : CARD_INSET.bottom) * rem }
       : { top: CARD_INSET.top * rem, bottom: rem }
     const scroller = scrollingParent(element)
+    const first = roomMade.current !== element
+    roomMade.current = element
     const room = onboardingPromptRoom({
       target: box,
       height,
@@ -155,17 +157,14 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
       gap: card ? rem / 2 : POPOVER_GAP,
       attached: !card,
       above,
-      // Once the control has been scrolled for its prompt, the prompt stays put rather than scrolling it again.
+      // Later updates, such as a list growing as the player scrolls it, move the prompt but never the page.
       slack:
-        scroller && roomMade.current !== element
+        scroller && first
           ? { up: scroller.scrollTop, down: scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop }
           : { up: 0, down: 0 },
     })
     setAtTop(room.above)
-    if (room.scroll && scroller) {
-      roomMade.current = element
-      scroller.scrollBy({ top: room.scroll })
-    }
+    if (room.scroll && scroller) scroller.scrollBy({ top: room.scroll })
   })
 
   useEffect(() => {
