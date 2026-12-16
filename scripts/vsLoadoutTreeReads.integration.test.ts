@@ -34,7 +34,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wargea
 
   it('fights a Necron Lord with the Resurrection Orb he takes', () => {
     const combatant = fought(taking('Necrons', 'Lord [Legends]', 'necrons.lord.lord-wargear', 'necrons.lord.resurrection-orb'))
-    expect(combatant.rules.map((rule) => rule.name)).toContain('Resurrection orb')
+    // VS Data links the orb's ability since v0.1.19, and the tree's "Resurrection orb" must not fight a second time.
+    expect(combatant.rules.map((rule) => rule.name).filter((name) => /^resurrection orb$/i.test(name))).toEqual(['Resurrection Orb'])
   })
 
   it('fights and shows a Cadre Fireblade with the Markerlight his Marker Drone gives him', () => {
