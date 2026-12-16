@@ -54,6 +54,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wounds
       'Assault Terminator w/ Lightning Claws': '3',
       'Assault Terminator Sergeant w/ Storm Shield': '4',
     }
-    expect([wounds(sheet?.profiles), wounds(combatant?.selected.profiles)]).toEqual([expected, expected])
+    // The combat sheet is VS Data's one line, which every model's Storm Shield gives its Wound.
+    expect([wounds(sheet?.profiles), wounds(combatant?.selected.profiles)]).toEqual([expected, { 'Terminator Assault Squad': '4' }])
   })
 })

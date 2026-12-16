@@ -35,7 +35,7 @@ import { ADVANCE_AND_CHARGE, unitMove, unitMoveFrom } from '../core/unitReach'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { abilityRecordFacts, vsRecordFactsOf } from './vsDataLegality'
-import { vsDetachmentRules } from './catalogue'
+import { datasheetIn, vsDataAbilityIdOf, vsDetachmentRules } from './catalogue'
 import { matchesKeywordSelector } from '../core/keywords'
 import { vsHeldAbilities } from '../core/vsDataRoster'
 
@@ -342,6 +342,24 @@ type Defence = { snapshot: CombatantSnapshot; asks: number[] }
 
 const unitName = (projection: CombatProjection) =>
   [projection.selected.name, ...projection.companions.map((member) => member.selected.name)].join(' + ')
+
+/**
+ * The words of the profiles an entry's catalogue tree prints, by the VS Data record each stands for. A VS pick's sheet
+ * prints its abilities with none (`vsOnlySheet`), and a fixed Advance is still read from the catalogue's words
+ * (`CATALOGUE_FIELDS`), as the Translocation Shroud's 6″. An entry with no tree has none.
+ */
+function treeWordsByRecord(loaded: LoadedCatalogue, catalogueId: string, entryId: string): ReadonlyMap<string, string> {
+  const words = new Map<string, string>()
+  const printed = loaded.index.definitions.has(entryId) ? datasheetIn(loaded, catalogueId, entryId) : null
+  for (const ability of printed?.abilities ?? []) {
+    if (!ability.description) continue
+    for (const id of [ability.id, ...(ability.mergedIds ?? [])]) {
+      const record = vsDataAbilityIdOf(loaded, catalogueId, entryId, id)
+      if (record && !words.has(record)) words.set(record, ability.description)
+    }
+  }
+  return words
+}
 
 /** The recovery rules a unit applies between the two turns, by name, and their effects. */
 type Recovery = { names: string[]; effects: CombatRecovery[] }
@@ -652,10 +670,15 @@ export async function measureRosterUnits({
     const scouts = formed?.prebattleRules.includes('scouts') ? Math.min(...scoutsMoves.filter(Boolean)) : 0
     // An Enhancement such as the Cursed Circlet moves its bearer's unit as its abilities do.
     // An ability's own VS Data record says what it adds and how it moves the unit; its words only where it is no record,
-    // and for a fixed Advance, which no record types.
-    const readings: (ReturnType<typeof gradeReadingsIn> & { chargeBonus?: number })[] = members.flatMap(({ sheet }) =>
-      [...sheet.abilities, ...(sheet.enhancements ?? [])].map((ability) => {
-        const worded = gradeReadingsIn(ability.description ?? '', loaded.index.textFacts)
+    // and for a fixed Advance, which no record types. A VS sheet's ability prints none, so it is read by the words of its
+    // tree's profile for the same record (`treeWordsByRecord`).
+    const readings: (ReturnType<typeof gradeReadingsIn> & { chargeBonus?: number })[] = members.flatMap(({ pickIndex, sheet }) => {
+      const pick = picks[pickIndex]!
+      let tree: ReadonlyMap<string, string> | undefined
+      const treeWords = () => (tree ??= treeWordsByRecord(loaded, pick.catalogueId ?? data.catalogueId, pick.entryId))
+      return [...sheet.abilities, ...(sheet.enhancements ?? [])].map((ability) => {
+        const words = ability.description ?? (ability.vsDataId ? treeWords().get(ability.vsDataId) : undefined)
+        const worded = gradeReadingsIn(words ?? '', loaded.index.textFacts)
         const recorded = abilityRecordFacts(loaded, ability, sheet.id)
         if (!recorded) return worded
         return {
@@ -664,8 +687,8 @@ export async function measureRosterUnits({
           ...(worded.fixedAdvance ? { fixedAdvance: worded.fixedAdvance } : {}),
           ...(recorded.chargeBonus ? { chargeBonus: recorded.chargeBonus } : {}),
         }
-      }),
-    )
+      })
+    })
     // A unit only VS picks make also moves and adds units by every ability it holds, by VS Data's facts for each, as a
     // Watch Master's Strategic Knowledge the catalogue prints no profile for.
     const definitions = host.projection.vsOnly ? vsDefinitionsOf(loaded) : null
