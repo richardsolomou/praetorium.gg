@@ -609,6 +609,17 @@ describe('comparing units', () => {
     })
   })
 
+  it('names a shared modifier that changes nothing for a pair, as simulate_combat does', async () => {
+    const modifiers = { all: { hitReroll: 'failed', commandReroll: 'hit' } } as const
+    const pair = { attacker: squad, defender: beast, modifiers }
+    const single = (await simulateCombat(pair)).structuredContent as { ignoredModifiers?: unknown[] }
+    const answer = (await compareUnits({ attackers: [squad], defenders: [beast], modifiers, mode: 'combined' })).structuredContent as {
+      defenders: { rows: { ignoredModifiers?: unknown[] }[] }[]
+    }
+    expect(single.ignoredModifiers?.length).toBeGreaterThan(0)
+    expect(answer.defenders[0]!.rows[0]!.ignoredModifiers).toEqual(single.ignoredModifiers)
+  })
+
   it('gives what an attacker does per 100 points', async () => {
     const [row] = (await compared()).defenders[0]!.rows
     expect(row!.modelsDestroyedPer100).toBeCloseTo((row!.outcome.expectedModelsDestroyed! * 100) / 90, 3)
