@@ -59,7 +59,8 @@ import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
-import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords, vsUnitIdOf } from './vsDataBuild'
+import { vsDefinitionsOf, vsOwnSelections, vsPickKeywords, vsPickModelKeywords, vsUnitIdOf } from './vsDataBuild'
+import { vsLinkedAbilities } from '../core/vsDataRoster'
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
 import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
@@ -341,27 +342,49 @@ function asPrinted(
   catalogue: readonly CombatCarrier[],
   unread: (ability: Datasheet['abilities'][number]) => boolean,
   fights: (ability: Datasheet['abilities'][number]) => boolean,
+  decided: (ability: AbilityNamed) => boolean,
 ) {
+  const abilities = printedAbilities(fielded.sheet.abilities, printed, unread, fights, decided)
   const shown = (printed?.profiles ?? []).filter(isWeaponProfile)
-  if (!shown.length) return fielded
+  // A datasheet whose tree prints no weapon of its own, as a Crucible Dreadknight Champion's, gives no order to follow.
+  if (!shown.length) return { ...fielded, sheet: { ...fielded.sheet, abilities } }
   const shownById = new Map(shown.map((profile) => [profile.id, profile]))
   const ownById = new Map(fielded.sheet.profiles.filter(isWeaponProfile).map((profile) => [profile.id, profile]))
-  // Each model with the catalogue's model of its name, else the one that carries the same weapons, else the only one.
+  // Each model with the catalogue's model of its name, the one of them that carries the same weapons where a choice splits
+  // them, as a Devastator Centurion who swaps his bolters for a missile launcher; else the one that carries the same
+  // weapons, else the same weapons but those VS Data prints no line for, as a Corsair Voidscarred's Faolchú; else the
+  // only one.
   const sameWeapons = (left: CombatCarrier, right: CombatCarrier) =>
     JSON.stringify(left.weapons.map((weapon) => weaponWords(weapon.name)).toSorted((a, b) => a.localeCompare(b))) ===
     JSON.stringify(right.weapons.map((weapon) => weaponWords(weapon.name)).toSorted((a, b) => a.localeCompare(b)))
   const named = new Set(
     catalogue.filter((entry) => fielded.carriers.some((carrier) => carrierName(entry.name) === carrierName(carrier.name))),
   )
-  const modelOf = (carrier: CombatCarrier) =>
-    catalogue.find((entry) => carrierName(entry.name) === carrierName(carrier.name)) ??
-    catalogue.find((entry) => !named.has(entry) && sameWeapons(entry, carrier)) ??
-    (catalogue.length === 1 ? catalogue[0] : undefined)
-  // #184: the one weapon a model carries that neither VS Data prints a line for nor the catalogue's model of it names
-  // alike stands for the one weapon that model holds that no weapon of VS Data's model names alike, as Canis Wolfborn's
-  // "Crushing teeth and jaws" for the catalogue's "Teeth and claws".
+  const linedWeaponsOf = (carrier: CombatCarrier) => ({
+    ...carrier,
+    weapons: carrier.weapons.filter((weapon) => weapon.profileIds?.some((id) => ownById.has(id))),
+  })
+  const modelOf = (carrier: CombatCarrier) => {
+    const alike = catalogue.filter((entry) => carrierName(entry.name) === carrierName(carrier.name))
+    return (
+      alike.find((entry) => sameWeapons(entry, carrier)) ??
+      alike[0] ??
+      catalogue.find((entry) => !named.has(entry) && sameWeapons(entry, carrier)) ??
+      catalogue.find((entry) => !named.has(entry) && sameWeapons(entry, linedWeaponsOf(carrier))) ??
+      (catalogue.length === 1 ? catalogue[0] : undefined)
+    )
+  }
+  // The one weapon a model carries that the catalogue's model of it names nothing alike stands for the one weapon that
+  // model holds that no weapon of VS Data's models names alike, as Canis Wolfborn's "Crushing teeth and jaws" for the
+  // catalogue's "Teeth and claws" (#184: it fires those) and the Ironclad Dreadnought's "Dreadnought combat weapon" for
+  // its "Dreadnought Fist" (it takes that one's place), as a Scout Biker Sergeant's power fist for the bolt pistol his
+  // squadmates keep. One VS Data prints no line for can't stand for a weapon another of its models carries: that is that
+  // model's, as the hyperphase weapons a Skorpekh Destroyer's Plasmacyte does not stand for.
+  const everyWeapon = new Set(fielded.carriers.flatMap((carrier) => carrier.weapons.map((held) => weaponWords(held.name))))
   const renamed = (carrier: CombatCarrier, weapon: CarriedWeapon) => {
-    const ours = new Set(carrier.weapons.map((held) => weaponWords(held.name)))
+    const ours = weapon.profileIds?.some((id) => ownById.has(id))
+      ? new Set(carrier.weapons.map((held) => weaponWords(held.name)))
+      : everyWeapon
     const theirs = (modelOf(carrier)?.weapons ?? []).map((held) => weaponWords(held.name))
     const unmatched = carrier.weapons.filter((held) => !theirs.includes(weaponWords(held.name)))
     const left = theirs.filter((words) => !ours.has(words))
@@ -374,19 +397,33 @@ function asPrinted(
       held.find((other) => weaponWords(other.name) === renamed(carrier, weapon))
     )
   }
-  // The catalogue's profiles of a weapon: those its model's weapon fires, else those the datasheet prints of its name.
+  // The catalogue's profiles of a weapon: those its model's weapon fires, else those the datasheet prints of its name. A
+  // weapon VS Data prints a line for prints as the catalogue's weapon it stands for only where one name holds the other's
+  // words, as the Harpy's Stranglethorn cannon for its Twin stranglethorn cannon: where a choice puts another weapon on the
+  // catalogue's model, as a missile launcher on the Devastator Centurion Sergeant, that weapon is not its print.
+  const within = (some: string, whole: string) => some.split(' ').every((word) => whole.split(' ').includes(word))
   const printedOf = (carrier: CombatCarrier, weapon: CarriedWeapon) => {
-    const theirs = theirWeapon(carrier, weapon)
+    const lined = weapon.profileIds?.some((id) => ownById.has(id))
+    const standsFor = theirWeapon(carrier, weapon)
+    const [own, its] = [weaponWords(weapon.name), standsFor && weaponWords(standsFor.name)]
+    const theirs = !lined || (its && (within(own, its) || within(its, own))) ? standsFor : undefined
     const fires = (theirs?.profileIds ?? []).flatMap((id) => shownById.get(id) ?? [])
     if (fires.length) return fires
     const words = theirs ? weaponWords(theirs.name) : weaponWords(weapon.name)
     return shown.filter((profile) => weaponWords(profile.name) === words)
   }
+  // A line VS Data prints for an ability in brackets, as a Crucible Sentinel Commander's "Power fist (Martial Zealot)",
+  // fires only while the model holds that ability, where VS Data's links decide it: VS Data gives the weapon the line
+  // whichever of its abilities a choice leaves the model.
+  const fires = (id: string) => {
+    const ability = ownById.get(id)?.name.match(/\(([^)]+)\)\s*$/)?.[1]
+    return !ability || !decided({ name: ability }) || fielded.sheet.abilities.some((held) => sameAbility(held.name, ability))
+  }
   // Each of VS Data's lines with the profile it prints as, for each model that carries it.
   const asShown = new Map<string, SheetProfile[]>()
   const modes = fielded.carriers.map((carrier) =>
     carrier.weapons.map((weapon) => {
-      const ours = (weapon.profileIds ?? []).flatMap((id) => ownById.get(id) ?? [])
+      const ours = (weapon.profileIds ?? []).filter(fires).flatMap((id) => ownById.get(id) ?? [])
       const theirs = printedOf(carrier, weapon)
       const paired = sameModes(ours, theirs)
       for (const [line, profile] of paired) asShown.set(line.id, [...(asShown.get(line.id) ?? []), profile])
@@ -426,7 +463,7 @@ function asPrinted(
       const { ours, theirs, paired } = modes[at]![step]!
       // #184: a weapon VS Data prints no line for fires the datasheet's profiles of it.
       if (!weapon.profileIds?.some((id) => ownById.has(id))) return theirs.length ? { ...weapon, profileIds: theirs.map(add) } : weapon
-      const profileIds = weapon.profileIds.map((id) => {
+      const profileIds = weapon.profileIds.filter(fires).map((id) => {
         const line = ownById.get(id)
         const profile = line && paired.get(line)
         // #184: a model the datasheet prints its own profile of a weapon for, as a Stormboyz Nob's Slugga without the
@@ -507,6 +544,25 @@ function asPrinted(
     return model ? catalogue.indexOf(model) : catalogue.length
   }
   const fielding = carriers.toSorted((left, right) => modelAt(left) - modelAt(right))
+  // Each weapon counted from the models that now hold it (`loadoutSheet`), as a VS pick's sheet is.
+  return {
+    sheet: loadoutSheet(
+      { ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)), abilities },
+      ordered,
+      fielding,
+    ),
+    carriers: fielding,
+  }
+}
+
+/** A VS pick's abilities, with what the catalogue's datasheet prints of them that VS Data lacks (`asPrinted`). */
+function printedAbilities(
+  held: Datasheet['abilities'],
+  printed: Datasheet | null,
+  unread: (ability: Datasheet['abilities'][number]) => boolean,
+  fights: (ability: Datasheet['abilities'][number]) => boolean,
+  decided: (ability: AbilityNamed) => boolean,
+) {
   // #184: an ability of the datasheet whose words read as combat (`fights`) and VS Data has none of the name of, as a
   // Deathwing Strikemaster's Tactical Precision, or gives no combat reading of (`unread`), as Longstrike's Armour Hunter.
   // An invulnerable save VS Data gives the unit's lines (`withSaves`), not an ability.
@@ -517,23 +573,16 @@ function asPrinted(
       ability.description &&
       fights(ability),
   )
-  const abilities = [
-    ...fielded.sheet.abilities.map((ability) => {
+  return [
+    ...held.map((ability) => {
       const printedAbility = theirs.find((entry) => sameAbility(entry.name, ability.name))
       return printedAbility && unread(ability) ? printedAbility : ability
     }),
-    // Loosely, so none VS Data holds under a longer or shorter name is held twice.
-    ...theirs.filter((ability) => !fielded.sheet.abilities.some((held) => sameAbility(held.name, ability.name, true))),
+    // Loosely, so none VS Data holds under a longer or shorter name is held twice. One VS Data's links decide for the unit
+    // (`decided`) it holds only as they say, as a Crucible Sentinel Commander's Martial Zealot, which a pick that takes
+    // Dauntless Veteran in its place leaves off.
+    ...theirs.filter((ability) => !decided(ability) && !held.some((own) => sameAbility(own.name, ability.name, true))),
   ]
-  // Each weapon counted from the models that now hold it (`loadoutSheet`), as a VS pick's sheet is.
-  return {
-    sheet: loadoutSheet(
-      { ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)), abilities },
-      ordered,
-      fielding,
-    ),
-    carriers: fielding,
-  }
 }
 
 /**
@@ -607,11 +656,33 @@ function vsFielding(
         catalogue(),
         (ability) => Boolean(ability.vsDataId) && !vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.combat,
         (ability) => Boolean(combatFactsIn(ability.description!, loaded.index.textFacts, ability.id)),
+        decidedBy(loaded, built.unit.unit, entryId),
       )
     : onLines
   // A unit no datasheet prints stands on VS Data's lines alone, each model on its own (`vsOnlyCarriers`).
   const lines = own || (printedSheet ? undefined : vsOnlyLines(loaded, catalogueId, entryId))
   return lines && lined.carriers ? { ...lined, carriers: vsOnlyCarriers(lines, lined.carriers, lined.sheet.profiles) } : lined
+}
+
+/** An ability as `decidedBy` reads it: by its name, and by its records where it has them. */
+type AbilityNamed = Pick<Datasheet['abilities'][number], 'name'> & Partial<Pick<Datasheet['abilities'][number], 'id' | 'vsDataId'>>
+
+/**
+ * Whether VS Data's links decide a catalogue ability for a VS unit: its record, or its name, is one the unit holds or a
+ * choice of it gives (`vsLinkedAbilities`), so the catalogue's default is no fallback for one a choice leaves off.
+ */
+function decidedBy(loaded: LoadedCatalogue, unit: string, entryId: string) {
+  const definitions = vsDefinitionsOf(loaded)
+  const links = loaded.vsRoster?.abilities
+  const linked = definitions ? vsLinkedAbilities(definitions, unit) : new Set<string>()
+  let names: string[] | undefined
+  return (ability: AbilityNamed) => {
+    const record =
+      ability.vsDataId ?? (ability.id && links && vsDataRecordOfBsdata(links.records, ability.id, entryId)?.replace(/^ability:/, ''))
+    if (record && linked.has(record)) return true
+    names ??= [...linked].map((id) => links?.names[id] ?? id)
+    return names.some((name) => sameAbility(name, ability.name))
+  }
 }
 
 /**

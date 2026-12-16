@@ -157,6 +157,54 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     expect(vs.rules).toEqual(expect.arrayContaining(catalogue.rules))
   })
 
+  // A VS choice fights as the catalogue's same choice: a weapon it swaps in takes the place of the one it replaces, a model
+  // VS Data names otherwise follows the catalogue's model of its weapons, and a line VS Data prints for an ability the
+  // choice gives up no longer fires.
+  it.each([
+    [
+      'Adeptus Astartes - Space Marines',
+      'Scout Bike Squad',
+      'space-marines.scout-bike-squad.scout-biker-sergeant-bolt-pistol',
+      'power-fist',
+      ['power fist', 'combat knife'],
+      [],
+    ],
+    [
+      'Aeldari',
+      'Corsair Voidscarred',
+      'aeldari.corsair-voidscarred.corsair-voidscarred-wargear',
+      'faolchu',
+      ['power sword', 'power sword', 'power sword'],
+      [],
+    ],
+    [
+      'Astra Militarum',
+      'Sentinel Commander',
+      'astra-militarum.sentinel-commander.ability-martial-zealot',
+      'dauntless-veteran',
+      ['power fist'],
+      ['power fist (martial zealot)'],
+    ],
+  ])('fights a VS choice of %s %s as the catalogue fights it', (book, unit, option, choice, melee, unfired) => {
+    const catalogueId = [...loaded.index.datasheets.keys()].find((id) => loaded.index.catalogues.get(id)?.name.endsWith(book))!
+    const list = { catalogueId, detachmentIds: [] }
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
+      (id) => (loaded.index.definitions.get(id)?.name ?? '').replace(/\s*\[[^\]]*\]$/, '') === unit,
+    )!
+    const first = vsFirstPickOf(loaded, list, entryId)!
+    const vs = { ...first, options: { ...first.options, [option]: { [option.replace(/[^.]+$/, choice)]: 1 } } }
+    const combatant = rosterCombatant(loaded, rules, { ...list, picks: [{ entryId, vs }], pickIndex: 0 }, undefined, {
+      attachmentChoices: false,
+    })!
+    const profiles = combatant.selected.profiles.filter((profile) => profile.type.endsWith('Weapons'))
+    const fired = new Set(combatant.carriers.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? [])))
+    const isMelee = (id: string) => profiles.find((profile) => profile.id === id)?.type.startsWith('Melee')
+    expect(
+      combatant.carriers.flatMap((carrier) => carrier.weapons.find((weapon) => weapon.profileIds?.some(isMelee))?.name.toLowerCase() ?? []),
+    ).toEqual(melee)
+    expect(profiles.filter((profile) => fired.has(profile.id) && unfired.includes(profile.name.toLowerCase()))).toEqual([])
+  })
+
   it('moves and saves as its sarcophagus says on the line the catalogue renames for it, the save in play left to the rule', () =>
     expect(linesOf('Adepta Sororitas', 'Mortifiers', sarcophagus)).toMatchObject({
       sheet: ['Mortifier w/ sarcophagus: M 7", Sv 3+, W 5, InSv 6+'],
