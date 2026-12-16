@@ -150,7 +150,7 @@ function globalSearchIndexFor(
     })
     for (const detachment of faction.detachments) {
       if (!faction.referenceDetachmentIds.includes(detachment.id)) continue
-      // The cards its page lists (`detachmentDetail`), so search finds no card the page it links to does not show.
+      // The rows its page lists (`detachmentReference`), so search finds no row the page it links to does not show.
       const detail = rules ? detachmentReference(loaded, rules, faction.id, detachment.slug) : null
       // A row's summary by the VS Data id its Detachment's record lists it under; never by its words or name.
       const card = (part: { vsDataId?: string }) => effectOf(part.vsDataId ? finder.byId(faction.id, part.vsDataId) : null)

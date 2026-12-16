@@ -398,9 +398,12 @@ it('says who may take each Enhancement as its keyword selectors admit, where `no
   ])
 })
 
-it('links the rules a Stratagem’s VS Data record references', () => {
+it('links the rules a Detachment rule’s and a Stratagem’s VS Data records reference', () => {
   const book = bookOf({
-    sharedRules: [{ id: 'lethal-hits', name: 'Lethal Hits', description: 'Critical Hits wound automatically.' }],
+    sharedRules: [
+      { id: 'lethal-hits', name: 'Lethal Hits', description: 'Critical Hits wound automatically.' },
+      { id: 'sustained-hits', name: 'Sustained Hits', description: 'Critical Hits score extra hits.' },
+    ],
     sharedSelectionEntries: [
       {
         id: 'wrapper',
@@ -413,8 +416,22 @@ it('links the rules a Stratagem’s VS Data record references', () => {
     ],
   })
   const vsRoster = vsRosterData(
-    { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
-    { books: {}, detachments: {}, units: {}, enhancements: {} },
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: { name: 'Host', data: { formatVersion: 2 } } },
+        detachment: {
+          'host.shield': {
+            name: 'Shield Host',
+            data: { formatVersion: 2, faction: 'host', rules: ['host.shield.ward'], stratagems: ['host.shield.strike'] },
+          },
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { shield: 'host.shield' }, units: {}, enhancements: {} },
     null,
     () => undefined,
   )
@@ -433,16 +450,27 @@ it('links the rules a Stratagem’s VS Data record references', () => {
   const rules = {
     attribution: 'Community data',
     factionKeys: new Map(),
+    byDetachment: new Map(),
     detachmentReferences: new Map(),
     detachmentDetails: new Map([['test-catalogue', new Map([['shield-host', card]])]]),
     dispositions: new Map(),
   } as Partial<LoadedRules> as LoadedRules
   const reference = detachmentReference(
-    { ...book, vsRoster: { ...vsRoster, facts: { 'ability:host.shield.strike': { references: ['Lethal Hits'] } } } },
+    {
+      ...book,
+      vsRoster: {
+        ...vsRoster,
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward' } },
+        facts: {
+          'ability:host.shield.ward': { references: ['Sustained Hits'] },
+          'ability:host.shield.strike': { references: ['Lethal Hits'] },
+        },
+      },
+    },
     rules,
     'cat',
     'shield-host',
   )
 
-  expect(reference?.keywordRules.map((rule) => rule.name)).toEqual(['Lethal Hits'])
+  expect(reference?.keywordRules.map((rule) => rule.name).toSorted()).toEqual(['Lethal Hits', 'Sustained Hits'])
 })

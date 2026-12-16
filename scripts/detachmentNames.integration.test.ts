@@ -33,7 +33,7 @@ describe.skipIf(!fs.existsSync(directory))('Genestealer Cults detachment source 
       rules: reference.rules.length,
       stratagems: reference.stratagems.length,
       // Each Enhancement shows its VS Data record's summary, not words.
-      enhancements: reference.enhancements.filter((entry) => ('vsDataId' in entry && entry.vsDataId) || entry.description).length,
+      enhancements: reference.enhancements.filter((entry) => 'vsDataId' in entry && entry.vsDataId).length,
       points: reference.points,
     }).toEqual({ rules: 2, stratagems: 6, enhancements: 4, points: 2 })
   })
