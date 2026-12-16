@@ -126,6 +126,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
       (id) => (loaded.index.definitions.get(id)?.name ?? '').replace(/\s*\[[^\]]*\]$/, '') === unit,
     )!
+    const byKey = (left: unknown, right: unknown) => JSON.stringify(left).localeCompare(JSON.stringify(right))
+    const unordered = (carriers: [number, string[][]][]) =>
+      carriers.map(([models, weapons]) => [models, weapons.map((modes) => modes.toSorted()).toSorted(byKey)]).toSorted(byKey)
     const fights = (pick: RosterPick) => {
       const combatant = rosterCombatant(loaded, rules, { ...list, picks: [pick], pickIndex: 0 }, undefined, { attachmentChoices: false })!
       const printing = (id: string) => {
@@ -134,7 +137,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
         return profile ? [profile.type, ...profile.values.map(({ value }) => value.toLowerCase().replace(/^-$/, 'n/a'))].join('/') : id
       }
       return {
-        carriers: combatant.carriers.map((carrier) => [
+        carriers: combatant.carriers.map((carrier): [number, string[][]] => [
           carrier.models,
           carrier.weapons.map((weapon) => (weapon.profileIds ?? []).map(printing)),
         ]),
@@ -145,7 +148,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       }
     }
     const [vs, catalogue] = [fights({ entryId, vs: vsFirstPickOf(loaded, list, entryId)! }), fights({ entryId })]
-    expect(vs.carriers).toEqual(catalogue.carriers)
+    // A VS pick's models and weapons come in VS Data's order, which may differ from the catalogue's.
+    expect(unordered(vs.carriers)).toEqual(unordered(catalogue.carriers))
     // VS Data reads some abilities the catalogue's words don't.
     expect(vs.rules).toEqual(expect.arrayContaining(catalogue.rules))
   })
@@ -159,7 +163,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       'Scout Bike Squad',
       'space-marines.scout-bike-squad.scout-biker-sergeant-bolt-pistol',
       'power-fist',
-      ['power fist', 'combat knife'],
+      [['combat knife'], ['combat knife', 'power fist']],
       [],
     ],
     [
@@ -167,7 +171,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       'Corsair Voidscarred',
       'aeldari.corsair-voidscarred.corsair-voidscarred-wargear',
       'faolchu',
-      ['power sword', 'power sword', 'power sword'],
+      [
+        ['close combat weapon', 'power sword'],
+        ['close combat weapon', 'power sword'],
+        ['close combat weapon', 'power sword'],
+      ],
       [],
     ],
     [
@@ -175,7 +183,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       'Sentinel Commander',
       'astra-militarum.sentinel-commander.ability-martial-zealot',
       'dauntless-veteran',
-      ['power fist'],
+      [['power fist']],
       ['power fist (martial zealot)'],
     ],
   ])('fights a VS choice of %s %s as the catalogue fights it', (book, unit, option, choice, melee, unfired) => {
@@ -192,8 +200,14 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     const profiles = combatant.selected.profiles.filter((profile) => profile.type.endsWith('Weapons'))
     const fired = new Set(combatant.carriers.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? [])))
     const isMelee = (id: string) => profiles.find((profile) => profile.id === id)?.type.startsWith('Melee')
+    // The melee weapons each model holds, in VS Data's order of its models.
     expect(
-      combatant.carriers.flatMap((carrier) => carrier.weapons.find((weapon) => weapon.profileIds?.some(isMelee))?.name.toLowerCase() ?? []),
+      combatant.carriers.map((carrier) =>
+        carrier.weapons
+          .filter((weapon) => weapon.profileIds?.some(isMelee))
+          .map((weapon) => weapon.name.toLowerCase())
+          .toSorted(),
+      ),
     ).toEqual(melee)
     expect(profiles.filter((profile) => fired.has(profile.id) && unfired.includes(profile.name.toLowerCase()))).toEqual([])
   })
