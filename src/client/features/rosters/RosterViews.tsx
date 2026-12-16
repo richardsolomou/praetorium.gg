@@ -15,7 +15,7 @@ const VIEWS: readonly [RosterView, string][] = [
 export function RosterViews({ view }: { view: RosterView }) {
   const selected = view === 'mine' || view === 'friends' || view === 'saved' ? view : 'discover'
   return (
-    <PageLinkTabs label="Rosters">
+    <PageLinkTabs label="Rosters" onboarding="discover-views">
       {VIEWS.map(([section, label]) => (
         <Link
           key={section}

@@ -3,7 +3,7 @@ import { pageLinkTabClass, PageLinkTabs } from '../../components/PageTabs'
 
 export function UpdatesNavigation({ current }: { current: 'app' | 'data' }) {
   return (
-    <PageLinkTabs label="Updates">
+    <PageLinkTabs label="Updates" onboarding="updates-nav">
       {(
         [
           ['app', '/whats-new', "What's new"],

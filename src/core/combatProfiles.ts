@@ -6,7 +6,7 @@ import { hunterTargets, wargearBaseName, wargearKey } from './wargearNames'
 import { combatSchema, diceExpression, printedArmourPenetration, type CombatInput, type CombatWeapon, type CombatPhase } from './combat'
 import { combatKeyword, combatKeywordApplies, KEYWORD_EFFECTS_NOT_MODELLED, normalizeCombatKeyword as normalized } from './combatKeywords'
 import { splitWeaponKeywords } from './ruleReference'
-import { joinKey } from './text'
+import { compareText, joinKey } from './text'
 
 type Profile = ReturnType<typeof datasheetProfilesByKind>['profiles'][number]
 const value = (profile: Profile, kind: DatasheetCharacteristicKind) => profile.values.find((entry) => entry.kind === kind)?.value.trim()
@@ -350,6 +350,15 @@ export const shootingTypeChoice = (types: readonly ShootingType[], chosen: Shoot
   options: types.map((type) => ({ value: type, label: SHOOTING_TYPES[type] })),
 })
 
+// A datasheet's order of weapons and modes is presentation: a fight that has to pick one without a matchup takes the
+// first by name, then by ID, in plain code-unit order so every runtime breaks ties alike.
+const byProfileName = (left: { profile: Profile }, right: { profile: Profile }) =>
+  compareText(left.profile.name, right.profile.name) || compareText(left.profile.id, right.profile.id)
+const firstByName = (entries: readonly { profile: Profile }[]) => {
+  const first = entries.toSorted(byProfileName)[0]
+  return first && { value: first.profile.id, label: first.profile.name }
+}
+
 export function combatPlan(
   sheet: Datasheet,
   carriers: readonly CombatCarrier[],
@@ -362,8 +371,8 @@ export function combatPlan(
   const counts = new Map<string, number>()
   const choices: CombatWeaponChoice[] = []
   const errors: string[] = []
-  const choose = (key: string, label: string, options: CombatWeaponChoice['options']) => {
-    const selected = options.find((option) => option.value === preferences[key]) ?? options[0]
+  const choose = (key: string, label: string, options: CombatWeaponChoice['options'], fallback = options[0]) => {
+    const selected = options.find((option) => option.value === preferences[key]) ?? fallback
     if (selected && options.length > 1) choices.push({ key, label, options, value: selected.value })
     return selected?.value
   }
@@ -405,8 +414,10 @@ export function combatPlan(
   const idleModes = new Set<string>()
   for (const [at, carrier] of carriers.entries()) {
     const equipment = carrier.weapons.flatMap((piece) => {
-      // A weapon fires its first mode unless the player picks another, in the order its carrier holds them.
-      // A profile the carrier does not list keeps its sheet order after those it does.
+      // A weapon's modes are offered in the order its carrier holds them, and a profile the carrier does not list keeps
+      // its sheet order after those it does. Until the player or `strongestWeaponPreferences` picks one, it fires a
+      // Hunter mode for this target, else the first by name (`byProfileName`), so the order a datasheet prints its modes
+      // in never changes a fight.
       const held = (id: string) => {
         const listed = piece.profileIds?.indexOf(id) ?? -1
         return listed < 0 ? (piece.profileIds?.length ?? 0) : listed
@@ -422,6 +433,10 @@ export function combatPlan(
         modeKey,
         `${carrier.name} · ${piece.name}`,
         modes.map(({ profile }) => ({ value: profile.id, label: profile.name })),
+        // A Hunter mode left here names this target, so it is the mode made for it.
+        firstByName(
+          modes.some(({ profile }) => hunterTargets(profile.name)) ? modes.filter(({ profile }) => hunterTargets(profile.name)) : modes,
+        ),
       )
       const mode = modes.find(({ profile }) => profile.id === selected)!
       return [{ ...mode, count: piece.count, modeKey }]
@@ -463,17 +478,20 @@ export function combatPlan(
       const normal = equipment.filter(({ profile }) => !has(profile, 'extra attacks'))
       const partial = normal.filter((entry) => entry.count < carrier.models)
       if (partial.length > 1) errors.push(`${carrier.name}: melee allocation needs individual model ownership.`)
-      const ordered = [...partial, ...normal.filter((entry) => entry.count >= carrier.models)]
+      const everyModel = normal.filter((entry) => entry.count >= carrier.models)
+      const ordered = [...partial, ...everyModel]
+      // A weapon only some models carry is theirs to fight with; else the first by name, as for a weapon's modes.
       const selected = choose(
         `melee:${at}:weapon`,
         `${carrier.name} melee`,
         ordered.map(({ profile }) => ({ value: profile.id, label: profile.name })),
+        partial.length ? undefined : firstByName(everyModel),
       )
       const main = normal.find(({ profile }) => profile.id === selected)
       if (main) {
         add(main, Math.min(main.count, carrier.models))
         const remainder = carrier.models - main.count
-        const fallback = normal.find((entry) => entry.count >= carrier.models)
+        const fallback = everyModel.toSorted(byProfileName)[0]
         if (remainder > 0 && fallback) add(fallback, remainder)
       }
       equipment.filter(({ profile }) => has(profile, 'extra attacks')).forEach((entry) => add(entry))
