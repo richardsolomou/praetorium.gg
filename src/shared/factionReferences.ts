@@ -15,7 +15,7 @@ import { frozenBookNames } from './importNames'
 import { type LoadedRules, rulesFaction } from './rules'
 import { joinKey } from '../core/text'
 import { exclusiveDetachments } from './rosterDetachments'
-import { enhancementKey, mfmSlugs, mfmVersions } from './mfm'
+import { enhancementKey } from './mfm'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { vsMfmDetachment } from './vsDataPoints'
 import { vsArmyRules, vsDetachmentRecord, type VsRuleRef, vsSharedRules, withVsDetachmentRecord } from './detachmentRecords'
@@ -111,15 +111,8 @@ function referenceDetachmentRoute(
 function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | undefined, faction: LoadedCatalogue['factions'][number]) {
   const displayName = factionDisplayName(faction.name, rules?.factionNames)
   const slugId = routeSlug(displayName)
-  const points = mfmSlugs(faction.name, slugId)
-    .map((slug) => loaded.mfm?.get(slug))
-    .find(Boolean)
-  const versions = mfmVersions(loaded.mfm)
-  // A plain book reads as the rules version the snapshot serves it on, whose field manual the pinned points source can
-  // predate; the source's own version names it only where no rules version is recorded.
-  const served = loaded.edition ? undefined : loaded.servedEdition
-  const version = points?.attribution ? null : (points?.version ?? (versions.size === 1 ? versions.values().next().value : null))
-  const rulesName = served ? served.name : version ? `MFM ${version}` : null
+  // A plain book reads as the rules version the snapshot serves it on; one a load names is its own `edition`'s.
+  const rulesName = loaded.edition ? null : loaded.servedEdition?.name
   const detachments = offeredDetachments(loaded, faction.id)
   const referenceDetachments = detachments.filter((detachment) => isReferenceDetachment(loaded, rules, faction, detachment))
   const datasheets = listedDatasheets(loaded, faction.id, { factionCards: true, nonMatchedPlay: true }).filter(({ id }) =>

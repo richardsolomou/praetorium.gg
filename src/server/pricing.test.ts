@@ -2157,9 +2157,8 @@ describe('catalogue-backed deployment rules', () => {
     })
   })
 
-  // The Detachment's own Enhancement prices, as VS Data files them, beside a field manual price lists no longer read:
-  // an Enhancement VS Data leaves out keeps the catalogue's 20.
-  const flyboyzPriced = (vsData: number | null, fieldManual: number | null) => {
+  // The Detachment's own Enhancement prices, as VS Data files them: an Enhancement VS Data leaves out keeps the catalogue's 20.
+  const flyboyzPriced = (vsData: number | null) => {
     const loaded = detachmentBook({
       id: 'warboss',
       name: 'Warboss',
@@ -2187,18 +2186,6 @@ describe('catalogue-backed deployment rules', () => {
         },
       },
     }
-    if (fieldManual !== null)
-      loaded.mfm = new Map([
-        [
-          'orks',
-          {
-            slug: 'orks',
-            version: '1.6',
-            units: [],
-            detachments: [{ name: 'Flyboyz', dp: 2, enhancements: [{ name: 'Master of Manoeuvre', points: fieldManual }] }],
-          },
-        ],
-      ])
     const input = savedRosterPriceInput({
       catalogueId: 'cat',
       detachmentIds: ['flyboyz'],
@@ -2221,11 +2208,11 @@ describe('catalogue-backed deployment rules', () => {
   }
 
   it('uses VS Data enhancement points in the option, roster, assessment, and saved total', () => {
-    expect(flyboyzPriced(15, null)).toEqual({ option: 15, unit: 90, roster: 90, assessment: 90, savedTotal: 90 })
+    expect(flyboyzPriced(15)).toEqual({ option: 15, unit: 90, roster: 90, assessment: 90, savedTotal: 90 })
   })
 
-  it('keeps the catalogue price of an Enhancement VS Data leaves out, though the field manual prices it', () => {
-    expect(flyboyzPriced(null, 15)).toEqual({ option: 20, unit: 95, roster: 95, assessment: 95, savedTotal: 95 })
+  it('keeps the catalogue price of an Enhancement VS Data leaves out', () => {
+    expect(flyboyzPriced(null)).toEqual({ option: 20, unit: 95, roster: 95, assessment: 95, savedTotal: 95 })
   })
 })
 
