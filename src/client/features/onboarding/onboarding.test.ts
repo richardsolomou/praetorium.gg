@@ -121,8 +121,8 @@ describe('onboarding steps', () => {
   })
 
   it.each([
-    ['keeps a card that clears its control where it prefers', { top: 400, bottom: 500 }, false, { above: true, scroll: 0 }],
-    ['moves a card off the list it would cover', { top: 72, bottom: 500 }, false, { above: false, scroll: 0 }],
+    ['keeps a card that clears its control where it prefers', { top: 400, bottom: 500 }, false, {}, { above: true, scroll: 0 }],
+    ['moves a card off the list it would cover', { top: 72, bottom: 500 }, false, {}, { above: false, scroll: 0 }],
     ['scrolls a list taller than the screen down under the card', { top: 72, bottom: 3000 }, false, {}, { above: true, scroll: -160 }],
     ['scrolls a list taller than the screen down under its popover', { top: 72, bottom: 3000 }, true, {}, { above: true, scroll: -160 }],
     ['scrolls a dialog on to clear a card below', { top: 128, bottom: 700 }, false, { up: 0 }, { above: false, scroll: 48 }],
