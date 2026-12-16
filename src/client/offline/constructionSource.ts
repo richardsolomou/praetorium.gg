@@ -164,13 +164,13 @@ export function constructionSource(source: OfflineConstructionData | undefined, 
 export class OutdatedDownload extends Error {}
 
 /**
- * Whether the released base rules version's VS Data carries its construction, for a rules version this release builds
- * lists of. A download marking no released base gets no `vs` (`buildConstruction`) and reads its catalogue alone; every
- * download the device's store keeps marks one.
+ * Whether the base rules version's VS Data carries its construction, for a rules version this release builds lists of,
+ * whether that base is released or still in preview, as every rules version reads VS Data (`buildConstruction`). A
+ * download marking no base reads as it was saved; every download the device's store keeps marks one.
  */
 function readsVsData(data: OfflineConstructionData) {
   const base = data.editions?.find((entry): entry is OfflineConstructionBase => 'base' in entry)?.edition
-  if (base?.status !== 'released') return true
+  if (!base) return true
   // Packed roster data keeps an object's fields as they are, so neither needs the roster data unpacked.
   const roster = data.vsRoster as { construction?: MarkedConstruction; rulesVersion?: unknown } | null | undefined
   const rulesVersion = typeof roster?.rulesVersion === 'string' ? roster.rulesVersion : base.id

@@ -19,6 +19,7 @@ import { applyPatches } from './cataloguePatches'
 import { type CatalogueComposition, readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { checkVsDataRelease, compactVsDataRelease, writeVsDataConstruction } from '../../src/server/vsDataRelease'
 import { replaceDirectory } from '../../src/server/replaceDirectory'
+import { definedEntries } from '../../src/server/legacyNames'
 import { withholdCopiedSummaries } from '../../src/server/vsDataSummaries'
 import { composeCatalogue, validateCatalogueImports } from './catalogueComposition'
 
@@ -75,7 +76,7 @@ const pinnedBattlemasterCopy: PinnedBattlemasterCopy = async (liveRevision) => {
  * Each pinned VS Data release, verified and matched to the rules version it describes among those the checkout
  * configures, kept compact for each version `composition` builds; a build may leave some out, such as the versions only
  * the private store holds, and their releases are verified all the same. A build that composes a rules version no
- * pinned release describes fails.
+ * pinned release describes, or one `defined-entries.json` lists nothing for, fails.
  */
 async function materializeSummaries(
   source: ReleaseSource,
@@ -101,10 +102,18 @@ async function materializeSummaries(
     writeVsDataConstruction(unpacked, path.join(target, `${edition}.construction.json`))
     compactVsDataRelease(unpacked, file)
   }
-  // Every rules version reads VS Data, so a build offers none without a release: its own, or the one VS Data folded it into.
-  for (const entry of (composition ?? configured)?.editions ?? [])
-    if (![entry.edition.id, entry.summaries].some((name) => name && fs.existsSync(path.join(target, `${name}.construction.json`))))
+  // Every rules version reads VS Data, so a build offers none without the release its roster loads from (`constructionIn`:
+  // a base version's `summaries` where it names one, any other's own), nor one whose catalogue entries the frozen maps
+  // can't read as VS Data units, which `defined-entries.json` lists for each rules version.
+  for (const entry of (composition ?? configured)?.editions ?? []) {
+    const release = entry.base ? (entry.summaries ?? entry.edition.id) : entry.edition.id
+    if (!fs.existsSync(path.join(target, `${release}.construction.json`)))
       throw new Error(`rules version ${entry.edition.id} has no pinned VS Data release, and a rules version without one is not offered`)
+    if (!definedEntries.has(entry.edition.id))
+      throw new Error(
+        `rules version ${entry.edition.id} lists no entries in catalogue/defined-entries.json, so no datasheet reads as a VS Data unit`,
+      )
+  }
 }
 
 export async function materializeCatalogue(directory: string, sources = catalogueSources, options: MaterializeOptions = {}) {
