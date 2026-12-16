@@ -297,7 +297,6 @@ type CarriedWeapon = CombatCarrier['weapons'][number]
  */
 function sameModes(ours: readonly SheetProfile[], theirs: readonly SheetProfile[]) {
   const paired = new Map<SheetProfile, SheetProfile>()
-  // A melee profile pairs only with a melee one, as the Watch Master's Vigil spear prints a ranged and a melee profile of one name.
   const free = (profile: SheetProfile) => ![...paired.values()].includes(profile)
   const tests = [
     (left: SheetProfile, right: SheetProfile) => printedName(left.name) === printedName(right.name),
@@ -315,6 +314,8 @@ function sameModes(ours: readonly SheetProfile[], theirs: readonly SheetProfile[
   for (const test of tests)
     for (const profile of ours) {
       if (paired.has(profile)) continue
+      // A melee profile pairs only with a melee one, as Hellflayers' Lashes of torment print a ranged and a melee profile of
+      // one name.
       const found = theirs.find((other) => free(other) && samePhase(profile, other) && test(profile, other))
       if (found) paired.set(profile, found)
     }
