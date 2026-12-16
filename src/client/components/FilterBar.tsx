@@ -1,3 +1,4 @@
+import type { OnboardingTarget } from '../onboardingTargets'
 import { Ban, Check, ChevronDown, ListFilter, Minus, SlidersHorizontal, X } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
@@ -164,6 +165,7 @@ export function FilterBar({
   onClear,
   sort,
   summary,
+  onboarding,
 }: {
   /** Which list's preferences these are; different tabs offer different filters. */
   scope: ListFilterScope
@@ -181,6 +183,8 @@ export function FilterBar({
   onClear: () => void
   sort?: ReactNode
   summary?: ReactNode
+  /** The guide step that points at these filters, where a page has one. */
+  onboarding?: OnboardingTarget
 }) {
   const [preferences, save] = usePreferences(scope)
   const periodActive = Boolean(period && periodLabel(period.value))
@@ -203,7 +207,7 @@ export function FilterBar({
   }
 
   return (
-    <fieldset data-filter-bar={scope} aria-label={`${label} filters`} className="min-w-0 space-y-2">
+    <fieldset data-filter-bar={scope} data-onboarding={onboarding} aria-label={`${label} filters`} className="min-w-0 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <SettledSearch
           value={query}

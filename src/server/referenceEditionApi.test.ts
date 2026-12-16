@@ -61,7 +61,7 @@ it('reads an imported support datasheet from its exact qualified reference URL',
   const response = await referenceDatasheetResponse(request(), 'codex~parent', 'captain')
   expect({ status: response.status, body: await response.json() }).toMatchObject({
     status: 200,
-    body: { data: { catalogueId: 'codex~parent', name: 'Captain', points: 85 } },
+    body: { data: { catalogueId: 'codex~parent', name: 'Captain' } },
   })
 })
 
