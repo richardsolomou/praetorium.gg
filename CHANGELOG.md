@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.339.1 (2026-12-16)
+
+### Patch Changes
+
+- 83698e8: [simulator] A unit's weapons now attack in the order that does most against the defender, so the order its datasheet lists them in no longer changes a result.
+
 ## 0.339.0 (2026-12-16)
 
 ### Minor Changes
