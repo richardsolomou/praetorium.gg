@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ruleSummaryFinder } from './referenceSummaries'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import { decodeSimulatorState } from '../contracts/simulatorState'
-import { categories, shelfOf } from './catalogue.fixtures'
+import { categories, points, shelfOf } from './catalogue.fixtures'
 import { combatUnitsFor } from '../shared/combatUnits'
 import type { ReferenceCorpus } from './referenceCorpus'
 
@@ -42,6 +42,7 @@ const loaded = shelfOf(
         name: 'Squad',
         type: 'unit',
         categoryLinks: categories('Infantry'),
+        costs: points(90),
         selectionEntries: [
           {
             id: 'trooper',
@@ -102,6 +103,7 @@ const loaded = shelfOf(
         id: 'duellist',
         name: 'Duellist',
         type: 'model',
+        costs: points(50),
         profiles: [
           profile('duellist-stats', 'Duellist', 'Unit', { T: '4', Sv: '3+', W: '5' }),
           profile('claw', 'Claw', 'Melee Weapons', { A: '4', WS: '3+', S: '4', AP: '0', D: '1' }),
@@ -123,6 +125,7 @@ const loaded = shelfOf(
         id: 'beast',
         name: 'Beast',
         type: 'model',
+        costs: points(150),
         profiles: [
           profile('beast-stats', 'Beast', 'Unit', { T: '8', Sv: '3+', W: '12' }),
           profile('claws', 'Claws', 'Melee Weapons', { A: '6', WS: '3+', S: '8', AP: '-2', D: 'D6+2' }),
@@ -184,6 +187,7 @@ const loaded = shelfOf(
         id: 'oddity',
         name: 'Oddity',
         type: 'model',
+        costs: points(40),
         profiles: [
           profile('oddity-stats', 'Oddity', 'Unit', { T: '4', Sv: '4+', W: '3' }),
           profile('warp-gun', 'Warp gun', 'Ranged Weapons', { A: '1', BS: '3+', S: '4', AP: '0', D: '1', Keywords: 'Unheard Of' }),
@@ -313,6 +317,7 @@ vi.mock('./app', () => ({
 vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
 
 import { compareEnhancements, optimizationSlots, optimizeCombatLoadout, simulateCombat } from './combatTools'
+import { compareUnits } from './compareUnitsTools'
 import { unitOptionsFor } from './rosterTools'
 
 beforeEach(() => {
@@ -518,6 +523,72 @@ describe('comparing enhancements', () => {
   it('sets each against the unit taking none', async () => {
     const { without, enhancements } = await compared()
     expect(enhancements[0]!.outcome.expectedWoundsLost).toBeGreaterThan(without.expectedWoundsLost)
+  })
+})
+
+describe('comparing units', () => {
+  type Row = {
+    name: string
+    points: number
+    outcome: { status: string; expectedModelsDestroyed?: number; expectedWoundsLost?: number; reasons?: string[] }
+    modelsDestroyedPer100?: number
+    woundsPer100?: number
+  }
+  type Compared = { mode: string; defenders: { name: string; points: number; rows: Row[] }[] }
+  // The Oddity's weapons carry a rule the simulator cannot calculate, so each of its pairs is refused.
+  const compared = async () =>
+    (
+      await compareUnits({
+        attackers: [{ faction: 'test', unit: 'Oddity' }, squad],
+        defenders: [beast, { faction: 'test', unit: 'Duellist' }],
+        mode: 'combined',
+      })
+    ).structuredContent as Compared
+
+  it('answers every pair by defender, best first, keeping a refused pair in its own row', async () => {
+    const answer = await compared()
+    expect(answer).toMatchObject({
+      mode: 'combined',
+      defenders: [
+        {
+          name: 'Beast',
+          points: 150,
+          rows: [
+            { name: 'Squad', points: 90, outcome: { status: 'estimated' } },
+            {
+              name: 'Oddity',
+              points: 40,
+              outcome: { status: 'refused', reasons: [expect.stringContaining('Warp gun'), expect.stringContaining('Warp blade')] },
+            },
+          ],
+        },
+        {
+          name: 'Duellist',
+          points: 50,
+          rows: [
+            { name: 'Squad', points: 90, outcome: { status: 'estimated' } },
+            { name: 'Oddity', points: 40, outcome: { status: 'refused' } },
+          ],
+        },
+      ],
+    })
+  })
+
+  it('names a shared modifier that changes nothing for a pair, as simulate_combat does', async () => {
+    const modifiers = { all: { hitReroll: 'failed', commandReroll: 'hit' } } as const
+    const pair = { attacker: squad, defender: beast, modifiers }
+    const single = (await simulateCombat(pair)).structuredContent as { ignoredModifiers?: unknown[] }
+    const answer = (await compareUnits({ attackers: [squad], defenders: [beast], modifiers, mode: 'combined' })).structuredContent as {
+      defenders: { rows: { ignoredModifiers?: unknown[] }[] }[]
+    }
+    expect(single.ignoredModifiers?.length).toBeGreaterThan(0)
+    expect(answer.defenders[0]!.rows[0]!.ignoredModifiers).toEqual(single.ignoredModifiers)
+  })
+
+  it('gives what an attacker does per 100 points', async () => {
+    const [row] = (await compared()).defenders[0]!.rows
+    expect(row!.modelsDestroyedPer100).toBeCloseTo((row!.outcome.expectedModelsDestroyed! * 100) / 90, 3)
+    expect(row!.woundsPer100).toBeCloseTo((row!.outcome.expectedWoundsLost! * 100) / 90, 3)
   })
 })
 

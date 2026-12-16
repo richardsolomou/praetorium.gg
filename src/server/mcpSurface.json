@@ -21,6 +21,7 @@
     "modifiers",
     "rankBy"
   ],
+  "compare_units": ["attackers", "defenders", "modifiers", "mode"],
   "copy_roster": ["id", "variant"],
   "create_battle": [
     "opponentId",

@@ -26,6 +26,7 @@ export const ROSTER_READ_SCOPES = {
   simulate_focus_fire: 'mcp:read',
   optimize_loadout: 'mcp:read',
   compare_enhancements: 'mcp:read',
+  compare_units: 'mcp:read',
 } as const
 
 /**

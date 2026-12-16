@@ -21,7 +21,6 @@ import { SHOOTING_TYPE_KEY } from './combatProfiles'
 import { combatRuleOptions, ruleInSequence, withMemberAttacks } from './combatRules'
 import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
 import { combatUnitKeywords, combatUnitSequenceError, combatUnitTarget, type CombatMember } from './combatUnit'
-import { compareText } from './text'
 
 export type CombatantSnapshot = CombatMember & { ruleChoices?: Readonly<Record<string, number>> }
 type CombatMatchupChoices = {
@@ -188,13 +187,13 @@ const FOUGHT_WITH = /^melee:\d+:weapon$/
 
 /**
  * The given weapon choices, with each one left open set to the option that does most against the defender, and each
- * phase's weapons in the order that does most. Open choices are settled one at a time in order of their keys with the
- * rest at their defaults, so a unit whose choices interact may not get its best combination, though a weapon's mode is
- * also scored as the weapon its model fights with. Each option is scored in its best order of up to three weapons, else
- * in the order by key. Up to three weapons then attack in the best of every order; more are placed one at a time, each
- * where it does most among those already placed, which may miss the best order. A tie keeps the option first by name
- * and the order by key, so neither depends on the order a datasheet lists its weapons in. The order is always the
- * search's own: one among the given choices is dropped.
+ * phase's weapons in the order that does most. Open choices are settled one at a time in the order the unit offers
+ * them with the rest at their defaults, so a unit whose choices interact may not get its best combination, though a
+ * weapon's mode is also scored as the weapon its model fights with. Each option is scored in its best order of up to
+ * three weapons, else in the unit's own order. Up to three weapons then attack in the best of every order; more are
+ * placed one at a time, each where it does most among those already placed, which may miss the best order. A tie keeps
+ * the option and the order the unit lists first: never one by name or ID, which differ between a unit's catalogue and
+ * VS Data builds. The order is always the search's own: one among the given choices is dropped.
  */
 export async function strongestWeaponPreferences(
   attacker: CombatantSnapshot | null,
@@ -215,7 +214,7 @@ export async function strongestWeaponPreferences(
   /** The candidate, then in every other order of up to `EXHAUSTIVE_SEQUENCE` weapons it attacks with in the phase. */
   const inEveryOrder = (phase: CombatPhase, candidate: Record<string, string>): Group => {
     const first = trial(candidate)
-    const keys = (first.matchup.attacks?.[phase].sequence ?? []).toSorted(compareText)
+    const keys = first.matchup.attacks?.[phase].sequence ?? []
     const orders = keys.length <= EXHAUSTIVE_SEQUENCE ? permutations(keys).slice(1) : []
     return { first, rest: () => orders.map((order) => trial({ ...candidate, [sequenceKey(phase)]: sequencePreference(order) })) }
   }
@@ -264,7 +263,6 @@ export async function strongestWeaponPreferences(
           weaponChoice(choice.key) &&
           (!settled.has(choice.key) || !choice.options.some((option) => option.value === preferences[choice.key])),
       )
-      .toSorted((left, right) => compareText(left.key, right.key))
       .flatMap((choice) => {
         if (FOUGHT_WITH.test(choice.key))
           return choice.value !== value && choice.options.some((option) => option.value === value)
@@ -273,21 +271,19 @@ export async function strongestWeaponPreferences(
         if (!FOUGHT_WITH.test(key) || choice.value !== value) return []
         return choice.options
           .filter((option) => option.value !== value)
-          .toSorted((left, right) => compareText(left.label, right.label) || compareText(left.value, right.value))
           .map((option) => ({ [key]: option.value, [choice.key]: option.value }))
       })
   for (const phase of COMBAT_PHASES) {
     const key = sequenceKey(phase)
     for (;;) {
-      const open = matchup.plans[phase]?.choices
-        .filter((choice) => !settled.has(choice.key) && choice.options.length > 1 && weaponChoice(choice.key))
-        .toSorted((left, right) => compareText(left.key, right.key))[0]
+      const open = matchup.plans[phase]?.choices.find(
+        (choice) => !settled.has(choice.key) && choice.options.length > 1 && weaponChoice(choice.key),
+      )
       if (!open) break
       settled.add(open.key)
-      const options = open.options.toSorted((left, right) => compareText(left.label, right.label) || compareText(left.value, right.value))
       await strongest(
         phase,
-        options.flatMap((option) => {
+        open.options.flatMap((option) => {
           const alone = inEveryOrder(phase, { [open.key]: option.value })
           return [alone, ...linked(phase, open.key, option.value, alone.first.matchup).map((candidate) => inEveryOrder(phase, candidate))]
         }),
@@ -295,7 +291,7 @@ export async function strongestWeaponPreferences(
       // The order scored this option alone; the phase's order is settled once every choice is.
       delete preferences[key]
     }
-    const keys = (matchup.attacks?.[phase].sequence ?? []).toSorted(compareText)
+    const keys = matchup.attacks?.[phase].sequence ?? []
     if (keys.length < 2) continue
     if (keys.length <= EXHAUSTIVE_SEQUENCE) {
       await strongest(phase, [inEveryOrder(phase, {})])
@@ -303,7 +299,7 @@ export async function strongestWeaponPreferences(
     }
     let placed = [keys[0]!]
     for (const next of keys.slice(1)) {
-      // From the last place to the first, so a tie keeps the order by key.
+      // From the last place to the first, so a tie keeps the unit's own order.
       const [first, ...rest] = insertions(placed, next).map((order) => ({ [key]: sequencePreference(order) }))
       const chosen = await strongest(phase, [{ first: trial(first!), rest: () => rest.map(trial) }])
       if (!chosen) break
