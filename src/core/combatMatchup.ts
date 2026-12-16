@@ -16,7 +16,7 @@ import {
 import { uniqueBy } from './collections'
 import { recoverBetweenTurns, type CombatRecovery } from './combatRecovery'
 import { adjustCombatTarget, combineAttackAdjustments, combineWeaponAdjustments, type CombatAdjustments } from './combatAdjustments'
-import { compareOutcomes, type LoadoutSides } from './combatLoadouts'
+import { compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY } from './combatProfiles'
 import { combatRuleOptions, ruleInSequence, withMemberAttacks } from './combatRules'
 import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
@@ -183,16 +183,8 @@ function inSequence(unit: CombatantSnapshot | null): CombatantSnapshot | null {
 /** Whether a choice picks which weapon or weapon profile attacks, rather than how the unit shoots or what it has already spent. */
 const weaponChoice = (key: string) => key !== SHOOTING_TYPE_KEY && !/:(?:group|one-shot)$/.test(key)
 
-/** Orders of every length up to this are all tried; a longer one is built a weapon at a time. */
-const EXHAUSTIVE_SEQUENCE = 3
 /** The weapon a melee model fights with, from `combatPlan`. */
 const FOUGHT_WITH = /^melee:\d+:weapon$/
-
-/** Every order of `keys`, in lexicographic order of their positions, so the first is `keys` itself. */
-function permutations(keys: readonly string[]): string[][] {
-  if (keys.length < 2) return [[...keys]]
-  return keys.flatMap((key, at) => permutations(keys.toSpliced(at, 1)).map((rest) => [key, ...rest]))
-}
 
 /**
  * The given weapon choices, with each one left open set to the option that does most against the defender, and each
@@ -312,8 +304,7 @@ export async function strongestWeaponPreferences(
     let placed = [keys[0]!]
     for (const next of keys.slice(1)) {
       // From the last place to the first, so a tie keeps the order by key.
-      const orders = placed.map((_, at) => placed.toSpliced(placed.length - at, 0, next)).concat([[next, ...placed]])
-      const [first, ...rest] = orders.map((order) => ({ [key]: sequencePreference(order) }))
+      const [first, ...rest] = insertions(placed, next).map((order) => ({ [key]: sequencePreference(order) }))
       const chosen = await strongest(phase, [{ first: trial(first!), rest: () => rest.map(trial) }])
       if (!chosen) break
       placed = JSON.parse(chosen[key]!) as string[]

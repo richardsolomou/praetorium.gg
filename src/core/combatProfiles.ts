@@ -415,8 +415,9 @@ export function combatPlan(
   for (const [at, carrier] of carriers.entries()) {
     const equipment = carrier.weapons.flatMap((piece) => {
       // A weapon's modes are offered in the order its carrier holds them, and a profile the carrier does not list keeps
-      // its sheet order after those it does. Until the player or `strongestWeaponPreferences` picks one, it fires the
-      // first by name (`byProfileName`), so the order a datasheet prints its modes in never changes a fight.
+      // its sheet order after those it does. Until the player or `strongestWeaponPreferences` picks one, it fires a
+      // Hunter mode for this target, else the first by name (`byProfileName`), so the order a datasheet prints its modes
+      // in never changes a fight.
       const held = (id: string) => {
         const listed = piece.profileIds?.indexOf(id) ?? -1
         return listed < 0 ? (piece.profileIds?.length ?? 0) : listed
@@ -432,7 +433,10 @@ export function combatPlan(
         modeKey,
         `${carrier.name} · ${piece.name}`,
         modes.map(({ profile }) => ({ value: profile.id, label: profile.name })),
-        firstByName(modes),
+        // A Hunter mode left here names this target, so it is the mode made for it.
+        firstByName(
+          modes.some(({ profile }) => hunterTargets(profile.name)) ? modes.filter(({ profile }) => hunterTargets(profile.name)) : modes,
+        ),
       )
       const mode = modes.find(({ profile }) => profile.id === selected)!
       return [{ ...mode, count: piece.count, modeKey }]
