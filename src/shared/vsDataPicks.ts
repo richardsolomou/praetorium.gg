@@ -23,12 +23,41 @@ export const isVsNative = (loaded: VsLoaded, unit: string) =>
   Boolean(loaded.vsRoster?.rulesVersion && NATIVE.get(loaded.vsRoster.rulesVersion)?.has(unit))
 
 /**
- * Whether the rules version `loaded` reads leaves a VS Data unit out of the picker and out of every saved list: a Legends or
- * Crucible copy whose release marks it not exact (`exact: false`) and that the builder doesn't field natively, as the
- * catalogue still builds it. A release that marks no unit, as no rules version without VS Data does, leaves none out.
+ * Units each rules version leaves out as if its release marked them not exact: copies VS Data marks exact that
+ * `scripts/vsDataChoiceParity.ts` still finds differing from the catalogue, so the catalogue would build them. Each entry
+ * names its difference, so a release that settles it can lift it on its own; enrolling one natively offers it too.
  */
-export const isVsUnoffered = (loaded: VsLoaded, unit: string | undefined) =>
-  Boolean(unit && vsDefinitionsOf(loaded)?.get('unit', unit)?.data.exact === false && !isVsNative(loaded, unit))
+const HELD_COPIES: Readonly<Record<string, ReadonlySet<string>>> = {
+  'mfm-1-7': new Set([
+    // Only BSData's default loadout has a 4+ invulnerable save; BSData allows two twin lightning claws, VS Data one.
+    'space-wolves.wolf-guard-pack-leader',
+    // Only BSData's default loadout has a 4+ invulnerable save; only BSData offers a close combat weapon and a boltgun.
+    'space-wolves.wolf-guard-pack-leader-with-jump-pack',
+    // Only BSData's default loadout has an invulnerable save; only VS Data offers a power weapon and twin lightning claws.
+    'space-wolves.wolf-guard-pack-leader-in-terminator-armour',
+    // Only VS Data offers a combi-bolter and a combi-weapon.
+    'chaos-space-marines.chaos-lord-on-steed-of-slaanesh',
+    // BSData's keywords are the Adeptus Mechanicus ones, VS Data's the Grey Knights ones.
+    'grey-knights.servitors',
+    // Only VS Data adds the Asuryani keyword, offers a scatter laser and fields 7 models.
+    'aeldari-2.corsair-cloud-dancer-band',
+    // Only VS Data adds the Asuryani keyword and fields 11 models; BSData allows one spar-glaive, VS Data 11.
+    'aeldari-2.corsair-reaver-band',
+  ]),
+}
+
+/**
+ * Whether the rules version `loaded` reads leaves a VS Data unit out of the picker and out of every saved list: a Legends or
+ * Crucible copy whose release marks it not exact (`exact: false`), or that the version holds (`HELD_COPIES`), and that the
+ * builder doesn't field natively, as the catalogue still builds it. A release that marks no unit, as no rules version
+ * without VS Data does, leaves none out.
+ */
+export function isVsUnoffered(loaded: VsLoaded, unit: string | undefined) {
+  const data = unit ? vsDefinitionsOf(loaded)?.get('unit', unit)?.data : undefined
+  if (!unit || !data || isVsNative(loaded, unit)) return false
+  const rulesVersion = loaded.vsRoster?.rulesVersion
+  return data.exact === false || Boolean(rulesVersion && HELD_COPIES[rulesVersion]?.has(unit))
+}
 
 /**
  * The VS Data unit a book's datasheet is gated as: one the current rules version defines, holds available and fields
