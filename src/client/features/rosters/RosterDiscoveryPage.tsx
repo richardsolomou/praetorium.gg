@@ -1,3 +1,4 @@
+import { GuideHelp } from '../onboarding/GuideHelp'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Bookmark, Copy, Eye, ScrollText, Swords, Users, X } from 'lucide-react'
@@ -433,6 +434,7 @@ export function RosterDiscoveryPage({
             ? 'Explore community rosters, armies fielded in battles, and tournament lists.'
             : 'Build, import, organize, and share your armies, or find one your friends and other players made public.'
         }
+        help={discover ? <GuideHelp task="discover-lists">Discover guide</GuideHelp> : null}
         actions={
           <>
             <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
@@ -446,6 +448,7 @@ export function RosterDiscoveryPage({
         {saved ? null : (
           <FilterBar
             scope={`rosters:${view}`}
+            onboarding="discover-filters"
             label="Roster"
             query={search.q ?? ''}
             onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
@@ -814,7 +817,7 @@ function DiscoverResults({
   ].filter(({ enabled, query }) => enabled && query.isError && !query.isFetchNextPageError)
 
   return (
-    <section ref={results} className="space-y-3">
+    <section ref={results} data-onboarding="discover-results" className="space-y-3">
       <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
       <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p>
       {failures.map(({ label, query }) => (

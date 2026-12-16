@@ -123,7 +123,7 @@ function LeagueTable({
 }) {
   const lists = useLeagueLists({ group, game: league.game, viewerId, playerIds })
   return (
-    <div data-league-lists className="space-y-3">
+    <div data-league-lists data-onboarding="league-table" className="space-y-3">
       {lists?.own}
       <SealedEventResults
         event={`${group.name} league`}
@@ -154,7 +154,7 @@ function NoLeague({ group }: { group: Group }) {
       <p className="text-sm text-dim">
         Run a round robin: every member who joins plays every other member once. You review the draw before you publish it.
       </p>
-      <Button variant="outline" className="mt-3" onClick={() => setStarting(true)}>
+      <Button variant="outline" className="mt-3" data-onboarding="league-start" onClick={() => setStarting(true)}>
         <Trophy /> Start a league
       </Button>
       {starting ? <StartLeagueDialog group={group} open={starting} onClose={() => setStarting(false)} /> : null}
@@ -214,7 +214,7 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
     .join(' ')
   const actions =
     member || league.organizer ? (
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-onboarding="league-draft" className="flex flex-wrap items-center gap-2">
         {member && league.game ? <SealLeagueList group={group} game={league.game} sealed={joined} primary={!league.organizer} /> : null}
         {member && joined ? (
           <Button variant="ghost" disabled={pending} onClick={() => leave.mutate()}>
@@ -346,7 +346,7 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
         viewerId={viewerId}
         playerIds={league.complete ? undefined : league.players.map((player) => player.userId)}
       />
-      <div>
+      <div data-onboarding="league-fixtures">
         <SectionHeading title="Fixtures" action={menu} />
         <p className="text-sm text-dim">
           {finished} of {countLabel(games.length, 'game')} played

@@ -71,6 +71,8 @@ import { RosterActionsMenu } from './RosterActionsMenu'
 import { PlanDeploymentDialog } from './PlanDeploymentDialog'
 import { useDeploymentPlans } from './useDeploymentPlans'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
+import { GuideHelp } from '../onboarding/GuideHelp'
+import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from '../onboarding/onboarding'
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
@@ -243,6 +245,16 @@ export function ListBuilder({
     openPicker,
     updateLoadoutHistory,
   } = useRosterPanes({ path, workspacePath, picks })
+  // A phone's pane covers the roster's header, where the roster guide ends on the actions menu, so the guide reaching it
+  // puts the pane away, as the battle screen turns to the side its guide points at.
+  useEffect(() => {
+    if (wideWorkspace || showing === null) return
+    const reveal = (event: Event) => {
+      if ((event as CustomEvent<OnboardingFocus | undefined>).detail?.step === 'roster-actions') closeAllPanes()
+    }
+    window.addEventListener(ONBOARDING_FOCUS_EVENT, reveal)
+    return () => window.removeEventListener(ONBOARDING_FOCUS_EVENT, reveal)
+  }, [closeAllPanes, showing, wideWorkspace])
   const [pickerQuery, setPickerQuery] = useState('')
   const [localPickerFilters, setLocalPickerFilters] = useState<Set<PickerFilter>>(new Set())
   const hiddenSources = useHiddenDatasheetSources()
@@ -470,6 +482,8 @@ export function ListBuilder({
       setPreview(null)
       setSelected(index)
       setShowing('loadout')
+      // The roster guide's loadout steps need a unit open, so choosing one is how its unit card step carries on.
+      advanceOnboarding('roster-editor', 'roster-unit-card', 'roster-attach')
       const { picks: currentPicks, updateLoadoutHistory: updateHistory, workspacePath: currentWorkspace } = selection.current
       const selectedKey = currentPicks[index]?.key
       if (selectedKey !== undefined) updateHistory({ workspace: currentWorkspace, pane: 'loadout', selectedKey })
@@ -829,45 +843,48 @@ export function ListBuilder({
           disposition={frozen ? disposition : priced?.disposition}
           dispositions={frozen ? undefined : priced?.dispositions}
           actions={
-            <RosterActionsMenu
-              editable={editable}
-              locked={locked}
-              guest={Boolean(guest)}
-              signedIn={Boolean(me)}
-              savedId={savedId}
-              saving={saving}
-              building={building}
-              hasUnits={positioned.length > 0}
-              frozen={Boolean(frozen)}
-              pricing={pricePending || priceLoading}
-              gradesAvailable={gradesAvailable}
-              hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
-              arrangement={arrangement}
-              layout={layout}
-              compactLoadout={compactLoadout}
-              ownsSaved={ownsSaved}
-              discoverySource={discoverySource}
-              archived={initial.archived}
-              visibility={visibility}
-              variantCount={variants.length}
-              actions={actions}
-              variantMenu={variantMenu}
-              saveToggle={
-                // Someone else's list, opened from its link rather than as a battle or event fielded it.
-                savedId && resolvePersistedRoster && !editable && !locked && !frozen && !fielded && !guest ? (
-                  <SaveListToggle list={{ source: 'community', id: savedId }} name={shownName || 'Roster'} />
-                ) : undefined
-              }
-              onAsk={account.ask}
-              onSetup={openSetup}
-              onShare={() => setSharing(true)}
-              onLend={() => setLending(true)}
-              onGrade={() => setGrading(true)}
-              onDelete={() => setDeleting(true)}
-              onTestTargets={() => openCombat(0, true)}
-              onPlanDeployment={() => setPlanning(true)}
-              onReadOnlyMode={setReadOnlyMode}
-            />
+            <>
+              <GuideHelp task="roster-editor">Roster guide</GuideHelp>
+              <RosterActionsMenu
+                editable={editable}
+                locked={locked}
+                guest={Boolean(guest)}
+                signedIn={Boolean(me)}
+                savedId={savedId}
+                saving={saving}
+                building={building}
+                hasUnits={positioned.length > 0}
+                frozen={Boolean(frozen)}
+                pricing={pricePending || priceLoading}
+                gradesAvailable={gradesAvailable}
+                hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
+                arrangement={arrangement}
+                layout={layout}
+                compactLoadout={compactLoadout}
+                ownsSaved={ownsSaved}
+                discoverySource={discoverySource}
+                archived={initial.archived}
+                visibility={visibility}
+                variantCount={variants.length}
+                actions={actions}
+                variantMenu={variantMenu}
+                saveToggle={
+                  // Someone else's list, opened from its link rather than as a battle or event fielded it.
+                  savedId && resolvePersistedRoster && !editable && !locked && !frozen && !fielded && !guest ? (
+                    <SaveListToggle list={{ source: 'community', id: savedId }} name={shownName || 'Roster'} />
+                  ) : undefined
+                }
+                onAsk={account.ask}
+                onSetup={openSetup}
+                onShare={() => setSharing(true)}
+                onLend={() => setLending(true)}
+                onGrade={() => setGrading(true)}
+                onDelete={() => setDeleting(true)}
+                onTestTargets={() => openCombat(0, true)}
+                onPlanDeployment={() => setPlanning(true)}
+                onReadOnlyMode={setReadOnlyMode}
+              />
+            </>
           }
         >
           <RosterHeaderNotices
