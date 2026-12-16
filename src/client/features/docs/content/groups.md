@@ -38,7 +38,7 @@ Ratings work as on the site-wide [leaderboard](/leaderboard): everyone starts at
 
 **Up next for you**, on the **Overview** tab beside the page on a computer and at its top on a phone, shows the one thing waiting on you: a battle you're playing, a list to seal, revealed lists to play, or your next league game. It's hidden when nothing is waiting.
 
-The **Overview** tab shows what's on now: the current hidden-list games and your unfinished group battles, a running league's progress in one line, the top three of the leaderboard with each player's latest results, the last three **Recent results**, the latest past hidden-list game, and the members. Each links to its tab for the rest. **Battles** lists the latest five games played for the group, with [filters](/docs/filter-lists) and the rest a click away, then the past hidden-list games with their lists. **Leaderboard** rates every game played for the group, then shows how much the group plays, its most played armies and **Head to head** records between members. **League** has the round robin: its own table, then any sealed lists and past leagues, folded until opened, then the fixtures. The current round and any round with a game of yours still to play are open; the others fold to their heading.
+The **Overview** tab shows what's on now: the current hidden-list games and your unfinished group battles, a running league's progress in one line, the top three of the leaderboard with each player's latest results, the last three **Recent results**, the latest past hidden-list game, and the members. Each links to its tab for the rest. **League** has the round robin: its own table, then any sealed lists and past leagues, folded until opened, then the fixtures. The current round and any round with a game of yours still to play are open; the others fold to their heading. **Battles** lists every game played for the group, newest first, with [filters](/docs/filter-lists). **Hidden-list games** has the past hidden-list games, each with its lists and battles. **Leaderboard** rates every game played for the group, then shows how much the group plays, its most played armies and **Head to head** records between members.
 
 ## Hidden-list games
 
@@ -70,7 +70,7 @@ When a game has exactly two sides, an organizer can press **Set battlefield** af
 
 ### When a game ends
 
-Starting a new hidden-list game moves the previous one to **Past hidden-list games** on the **Battles** tab, below the group's latest five battles. The most recent past game also stays on the **Overview**, with its battles and lists. A scheduled game also moves there after its scheduled day ends, at midnight in the timezone of the organizer who created it. A game without a date stays open, revealed or not, until a new game replaces it.
+Starting a new hidden-list game moves the previous one to the **Hidden-list games** tab. The most recent past game also stays on the **Overview**, with its battles and lists. A scheduled game also moves there after its scheduled day ends, at midnight in the timezone of the organizer who created it. A game without a date stays open, revealed or not, until a new game replaces it.
 
 A game with a battle still being played stays under **Up next** until that battle ends. Past games keep their results, and you can still resume battles already underway. View or simulate revealed armies under **Lists**. You can't start another battle or change lists in a past game.
 
