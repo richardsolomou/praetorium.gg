@@ -32,10 +32,13 @@ export function Conversation({ ticketId, onBack }: { ticketId: string; onBack: (
   const available = useSupportAvailable()
   const dates = useDateFormatting()
   const { data, error, isPending } = useQuery(supportMessagesQuery(ticketId, Boolean(available)))
-  const { tickets, hasNextPage } = useSupportTickets()
+  const list = useSupportTickets()
   // Support refuses to read a conversation this browser or account did not write, as when a reply email is opened elsewhere;
-  // only once every conversation it can read is listed is a failed read known to be that.
-  const elsewhere = Boolean(error && tickets && !hasNextPage && !tickets.some((ticket) => ticket.id === ticketId))
+  // only once a current list holds every conversation it can read is a failed read known to be that. A failed refresh
+  // keeps the previous list, which may predate a conversation just sent, so it proves nothing.
+  const elsewhere = Boolean(
+    error && list.tickets && !list.error && !list.hasNextPage && !list.tickets.some((ticket) => ticket.id === ticketId),
+  )
   const first = data?.messages[0]
   const kind = first ? readTicketMessage(first.content).kind : undefined
 
