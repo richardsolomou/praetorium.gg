@@ -434,7 +434,8 @@ describe('canonical catalogue', () => {
         catalogueId: 'cat',
         faction: 'Test catalogue',
         slug: 'vanguard',
-        rules: [{ bsdataId: 'shadow', name: 'Shadow Masters', description: 'Remain concealed.' }],
+        // Without a VS Data record it lists no rules, never the catalogue's.
+        rules: [],
         provenance: {
           definitions: { revision: 'definitions-revision', detachmentId: 'vanguard' },
           datacards: { revision: 'datacards-revision' },

@@ -567,6 +567,41 @@ describe('global datasheet search', () => {
       restrictions: [],
       restrictionLists: [],
     })
+    // Black Spear's VS Data record lists its rows; the catalogue's rule and the card's words list none.
+    const blackSpear = 'deathwatch.black-spear'
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { deathwatch: record('Deathwatch') },
+          detachment: {
+            [blackSpear]: record('Black Spear Task Force', {
+              faction: 'deathwatch',
+              rules: [`${blackSpear}.masterful-tactics`],
+              enhancements: [`${blackSpear}.superior-creation`, `${blackSpear}.veteran-training`],
+              stratagems: [`${blackSpear}.unyielding-sentinels`],
+            }),
+          },
+          enhancement: {
+            [`${blackSpear}.superior-creation`]: record('Superior Creation', { detachment: blackSpear, type: 'model' }),
+            [`${blackSpear}.veteran-training`]: record('Veteran Training (Upgrade)', { detachment: blackSpear, type: 'upgrade' }),
+          },
+        },
+      },
+      { books: {}, detachments: { 'black-spear': blackSpear }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    catalogue.vsRoster = {
+      ...vsRoster,
+      abilities: {
+        records: { byId: {}, bySheet: {} },
+        names: { [`${blackSpear}.masterful-tactics`]: 'Masterful Tactics', [`${blackSpear}.unyielding-sentinels`]: 'Unyielding Sentinels' },
+      },
+    }
     rules.detachmentDetails.set('deathwatch', new Map())
     rules.detachmentDetails.get('deathwatch')!.set('black-spear-task-force', {
       id: 'black-spear',
@@ -604,8 +639,6 @@ describe('global datasheet search', () => {
           'Each time a model is destroyed, that model can fight before it is removed.',
         ),
       },
-      // The record of the rule the catalogue prints, by its BSData id.
-      aliases: { masterful: 'deathwatch.black-spear.masterful-tactics' },
     })
 
     for (const query of ['superior creation', 'unyielding sentinels', 'veteran training']) {
