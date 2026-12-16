@@ -16,6 +16,13 @@ const definitions = vsDataDefinitions({
       // A datasheet whose options depend on the army it is taken in, as a Tyranid organism's Specialisms do in a Genestealer
       // Cults army.
       'host.organism': record('Organism', { faction: 'host', keywords: [], sizes: [1] }),
+      // A datasheet first fielded with a choice of an option only its own army takes.
+      'host.beast': record('Beast', {
+        faction: 'host',
+        keywords: [],
+        sizes: [1],
+        defaults: { 'host.beast.vows': { 'host.organism.shell': 1 } },
+      }),
       // A heavy weapon swapped in and one carried beside the bolter share one limit, as a Deathwing Terminator Squad's do.
       'host.terminators': record('Terminators', {
         faction: 'host',
@@ -47,6 +54,7 @@ const definitions = vsDataDefinitions({
       }),
       'host.pack.hound': record('Hound', { unit: 'host.pack', min: 4, max: 4, wargear: {} }),
       'host.organism.organism': record('Organism', { unit: 'host.organism', min: 1, max: 1, wargear: {} }),
+      'host.beast.beast': record('Beast', { unit: 'host.beast', min: 1, max: 1, wargear: {} }),
       'host.terminators.terminator': record('Terminator', {
         unit: 'host.terminators',
         min: 5,
@@ -104,6 +112,13 @@ const definitions = vsDataDefinitions({
         choose: { min: 1, max: 1 },
         choices: ['host.organism.claws'],
         requires: [{ factions: ['cult'] }],
+      }),
+      'host.beast.vows': record('Vows', {
+        unit: 'host.beast',
+        carrier: 'host.beast.beast',
+        choose: { min: 0, max: 1 },
+        choices: ['host.organism.shell'],
+        requires: { factions: ['host'] },
       }),
       'host.terminators.heavy': record('Heavy', {
         unit: 'host.terminators',
@@ -163,6 +178,20 @@ describe('an option gated on the army', () => {
         .map((o) => o.id)
     expect(open('host')).toEqual(['host.organism.specialisms'])
     expect(open('cult')).toEqual(['host.organism.specialisms-2'])
+  })
+
+  it('leaves no room in an option the army closes', () => {
+    const most = (army: string) =>
+      vsUnitOptions(definitions, { ...organism, options: {} }, army).flatMap((o) => o.choices.map((choice) => choice.most))
+    expect(most('host')).toEqual([1, 1, 0])
+    expect(most('cult')).toEqual([0, 0, 1])
+  })
+
+  it('fields a new unit without a default its army closes', () => {
+    const vows = { 'host.beast.vows': { 'host.organism.shell': 1 } }
+    expect(vsFirstFielding(definitions, 'host.beast', 'host').options).toEqual(vows)
+    expect(vsFirstFielding(definitions, 'host.beast', 'cult').options).toEqual({})
+    expect(vsFirstFielding(definitions, 'host.beast').options).toEqual(vows)
   })
 
   it('refuses an option the army closes', () => {
