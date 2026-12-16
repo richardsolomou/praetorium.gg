@@ -15,7 +15,7 @@ import { useDateFormatting } from '../../dates'
 import { NEW_ISSUE } from '../../projectLinks'
 import { FEEDBACK_MESSAGE_MAX_LENGTH, readConversationOpening, readTicketMessage, ticketSubject } from '../../../contracts/feedback'
 import { refreshSupport, replyToConversation, useSupportAvailable, useSupportTickets } from './support'
-import { supportMessagesQuery } from '../../queries'
+import { supportMessagesQuery, supportTicketsKey } from '../../queries'
 import { StatusChip } from './YourFeedback'
 import { searchShortcutModifier } from '../shell/globalSearchShortcut'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
@@ -31,25 +31,32 @@ const FOLLOW_PX = 160
 export function Conversation({ ticketId, onBack }: { ticketId: string; onBack: () => void }) {
   const available = useSupportAvailable()
   const dates = useDateFormatting()
-  const { data, error, errorUpdatedAt, isPending } = useQuery(supportMessagesQuery(ticketId, Boolean(available)))
+  const { data, error, isPending } = useQuery(supportMessagesQuery(ticketId, Boolean(available)))
+  const queryClient = useQueryClient()
   const list = useSupportTickets()
   const { refetch: rereadList } = list
   // Support refuses to read a conversation this browser or account did not write, as when a reply email is opened elsewhere.
-  // Only a list read after the refusal that holds every conversation it can read shows that: an older or failed one may
-  // predate a conversation just sent.
-  const [failedAt, setFailedAt] = useState<number>()
-  if (error && failedAt === undefined) setFailedAt(errorUpdatedAt)
+  // Only a list read started after the refusal that holds every conversation it can read shows that: an older or failed one
+  // may predate a conversation just sent. A list read already in flight may too, and a refetch would join it, so it is
+  // cancelled first.
+  const [failed, setFailed] = useState(false)
+  if (error && !failed) setFailed(true)
+  const [reread, setReread] = useState(false)
   useEffect(() => {
-    if (failedAt !== undefined) void rereadList()
-  }, [failedAt, rereadList])
+    if (!failed) return
+    let current = true
+    void queryClient
+      .cancelQueries({ queryKey: supportTicketsKey() })
+      .then(() => rereadList())
+      .then(() => {
+        if (current) setReread(true)
+      })
+    return () => {
+      current = false
+    }
+  }, [failed, queryClient, rereadList])
   const elsewhere = Boolean(
-    error &&
-    failedAt !== undefined &&
-    list.dataUpdatedAt >= failedAt &&
-    list.tickets &&
-    !list.error &&
-    !list.hasNextPage &&
-    !list.tickets.some((ticket) => ticket.id === ticketId),
+    error && reread && list.tickets && !list.error && !list.hasNextPage && !list.tickets.some((ticket) => ticket.id === ticketId),
   )
   const first = data?.messages[0]
   const kind = first ? readTicketMessage(first.content).kind : undefined
