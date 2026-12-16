@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.338.5 (2026-12-16)
+
+### Patch Changes
+
+- 17ad083: [app] A reply link opened in a browser that can't show that conversation now says to open it in the browser you sent the feedback from, or to sign in, instead of showing only an error.
+- 3d564e6: [battles] A 2v2 battle you track on one device now fills all four places, so it can start.
+
 ## 0.338.4 (2026-12-16)
 
 ### Patch Changes
