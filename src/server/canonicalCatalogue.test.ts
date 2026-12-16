@@ -614,7 +614,7 @@ describe('canonical catalogue', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-local-'))
     const localFile = path.join(root, 'working.json')
     try {
-      const packaged = compileCanonicalCatalogue(catalogue(), revisions)
+      const packaged = compileCanonicalCatalogue(pricedByVsData(catalogue(), [{ models: 1, points: 100 }]), revisions)
       const working = {
         ...packaged,
         compilerVersion,
@@ -667,7 +667,7 @@ describe('canonical catalogue', () => {
   it('recompiles an older packaged catalogue that names a retired source from its verified sources in production', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-compiler-'))
     try {
-      const source = catalogue()
+      const source = pricedByVsData(catalogue(), [{ models: 1, points: 100 }])
       const packaged = compileCanonicalCatalogue(source, revisions)
       fs.mkdirSync(path.join(root, 'canonical'))
       fs.writeFileSync(path.join(root, 'revision.json'), JSON.stringify(revisions))
@@ -702,7 +702,7 @@ describe('canonical catalogue', () => {
     }
   })
 
-  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73])(
+  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75])(
     'keeps compiler %s artifacts readable for audits while serving recompiles them',
     (compilerVersion) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
