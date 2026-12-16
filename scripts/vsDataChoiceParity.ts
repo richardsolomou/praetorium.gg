@@ -1086,6 +1086,105 @@ const RULED: {
     why: 'the Space Marines Faction Pack keeps PSYKER units out of Black Templars armies, so VS Data refuses the Librarius Adept a Black Templars list (`excludedUnits`) that BSData’s Black Templars book offers it in, and the Chapter option it opens only there is never taken (U2 on richardsolomou-hedge#186)',
   },
   {
+    check: 'wargear',
+    ...reviewed({
+      'space-marines.champion-of-the-chapter': [
+        'only VS Data offers armour-of-faith',
+        'only VS Data offers condemnatory-annihilation',
+        'only VS Data offers inspirational-exemplar',
+        'only VS Data offers remorseless-persecution',
+        'only VS Data offers vehement-aggression',
+        'only VS Data offers vengeful-exhortation',
+        'only VS Data offers black-sword',
+        'only VS Data offers pyre-pistol',
+        'only VS Data offers pyreblaster',
+      ],
+      'space-marines.venerable-battle-brother': [
+        'only VS Data offers armour-of-faith',
+        'only VS Data offers condemnatory-annihilation',
+        'only VS Data offers inspirational-exemplar',
+        'only VS Data offers remorseless-persecution',
+        'only VS Data offers vehement-aggression',
+        'only VS Data offers vengeful-exhortation',
+      ],
+      'chaos-daemons.daemonic-charioteer': [
+        'only VS Data offers attendants-hellblades',
+        'only VS Data offers blade-of-blood',
+        'only VS Data offers juggernauts-bladed-horn',
+        'only VS Data offers acidic-maw',
+        'only VS Data offers diseased-claws-and-teeth',
+        'only VS Data offers foul-balesword',
+        'only VS Data offers foul-mouthparts',
+        'only VS Data offers tiny-balesword',
+        'only VS Data offers tiny-corrupted-staff',
+        'only VS Data offers close-combat-weapon',
+        'only VS Data offers screamer-bites',
+        'only VS Data offers deaths-heads',
+        'only VS Data offers disgusting-sneezes',
+        'only VS Data offers arcane-fireball',
+      ],
+      'chaos-daemons.daemonic-herald': [
+        'only VS Data offers diseased-claws-and-teeth',
+        'only VS Data offers foul-balesword',
+        'only VS Data offers tiny-balesword',
+        'only VS Data offers tiny-corrupted-staff',
+        'only VS Data offers deaths-heads',
+        'only VS Data offers disgusting-sneezes',
+        'only VS Data offers arcane-fireball',
+      ],
+      'chaos-daemons.immortal-champion': [
+        'only VS Data offers blade-of-blood',
+        'only VS Data offers diseased-claws-and-teeth',
+        'only VS Data offers foul-balesword',
+        'only VS Data offers tiny-balesword',
+        'only VS Data offers tiny-corrupted-staff',
+        'only VS Data offers close-combat-weapon',
+        'only VS Data offers deaths-heads',
+        'only VS Data offers disgusting-sneezes',
+        'only VS Data offers arcane-fireball',
+      ],
+      ...Object.fromEntries(
+        ['tyranids.macro-organism', 'tyranids.node-organism', 'tyranids.prime-organism'].map((unit) => [
+          unit,
+          [
+            'only VS Data offers synaptic-senses',
+            'only VS Data offers psychic-terror',
+            'only VS Data offers psychic-overload',
+            'only VS Data offers psychic-scream',
+            'only VS Data offers psychoclastic-torrent',
+          ],
+        ]),
+      ),
+      'tau-empire.heavy-gun-drones': ['only VS Data offers markerlight'],
+    }),
+    why: 'VS Data stands where it offers a Crucible or Legends unit more than BSData, as no printed source in reach settles either side: the Black Templars vows and wargear, the Daemon patrons’ weapons and Arcane Fireball, the organisms’ Synaptic Senses and psychic powers, and the Heavy Gun Drones’ markerlight (the conductor’s ruling on richardsolomou-hedge#186)',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'space-wolves.wolf-guard-pack-leader-in-terminator-armour': [
+        'only VS Data offers power-weapon',
+        'only VS Data offers twin-lightning-claws',
+      ],
+    }),
+    why: 'the Space Wolves Faction Pack (version 1.3, pages 32–33) equips the Wolf Guard Pack Leader in Terminator Armour with a power weapon and offers twin lightning claws, which VS Data types and BSData hides (U3 on richardsolomou-hedge#186)',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({ 'death-guard.tri-lobe-vectors': ['only BSData offers warlord'] }),
+    why: 'BSData links the Warlord entry inside each Tri-lobe Vector, so its wargear reads the role as an option; VS Data offers the unit the Warlord role, and the warlord check agrees (U3 on richardsolomou-hedge#186)',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'space-marines.venerable-battle-brother': ['BSData keywords change with Black Templars (+blacktemplars)'],
+      'chaos-daemons.daemonic-charioteer': [
+        'BSData keywords change with Daemon of Change (+scintillatinglegions +tzeentch -legionsofexcess -slaanesh)',
+      ],
+    }),
+    why: 'VS Data gives a Venerable Battle-Brother BLACK TEMPLARS from its Black Templars army, not from the Chapter option BSData adds it through; and a Daemonic Charioteer with Daemon of Change FLY too, as the Daemon of Change rule says (the conductor’s ruling on richardsolomou-hedge#186)',
+  },
+  {
     check: 'wargear counts',
     ...reviewed({
       'space-marines.assault-squad': ['eviscerator: BSData up to 1, VS Data up to 2 at 10'],
@@ -1292,6 +1391,25 @@ const RULED: {
     delta: (item, unit) => saveInOptionRule(item, unit),
     why: 'VS Data gives these units’ invulnerable save in the rule of the option that grants it (Conversion Field, Terminator Armour, Leader-beast, Daemon of Change), its `invulnerableSave`, and no line of their own; BSData prints it in the line’s InSv column, or a “-” there where no option grants one (U2 on richardsolomou-hedge#186)',
   },
+  ruledItems(
+    'BSData adds Sickening Vitality’s 1" Move and Unclean Icon’s 1 OC to the Tri-lobe Vector’s line whether or not it leads a unit, where its own text and VS Data’s give them only while it leads one; and Terminator Armour’s T 7, Sv 2+, W 5 and 4+ invulnerable save go to the one model that takes it, which VS Data types in the rule for its bearer and BSData prints as that model’s line (U3 on richardsolomou-hedge#186)',
+    {
+      'death-guard.tri-lobe-vectors': [
+        'no VS build reaches Tri-lobe Vector:6"/6/3+/4/6+/1/40mm (VS builds show 5"/6/3+/4/6+/1/40mm)',
+        'no VS build reaches Tri-lobe Vector:5"/6/3+/4/6+/2/40mm (VS builds show 5"/6/3+/4/6+/1/40mm)',
+        'no VS build reaches Tri-lobe Vector:5"/7/2+/5/6+/1/4+/40mm (VS builds show 5"/6/3+/4/6+/1/40mm)',
+      ],
+    },
+  ),
+  ruledItems(
+    'the Space Wolves Faction Pack (version 1.3, pages 32–33) equips the Wolf Guard Pack Leader in Terminator Armour with a storm bolter and power weapon at W 3, the storm shield’s W 4 only once taken, and prints its 4+ invulnerable save on the datasheet, as VS Data reads them; BSData starts it with the storm shield and gives the save as an ability (U3 on richardsolomou-hedge#186)',
+    {
+      'space-wolves.wolf-guard-pack-leader-in-terminator-armour': [
+        'Wolf Guard Pack Leader in Terminator Armour W: BSData 4, VS Data 3',
+        'no VS build reaches invulnerablesave',
+      ],
+    },
+  ),
   {
     check: 'datasheet',
     units: new Set(['space-wolves.wulfen-with-storm-shields']),
