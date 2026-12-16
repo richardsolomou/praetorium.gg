@@ -910,6 +910,41 @@ it('reads a heal VS Data types, and leaves one at a phase’s start unread rathe
   expect(textFactsOfVsData({ heals: { entries: [bargeOrb, atStart] } }).recovery).toEqual({ unread: true })
 })
 
+it('reads a heal of its own unit and the wounds more a rule adds near it, and leaves one it cannot place unread', () => {
+  const read = (...entries: object[]) => textFactsOfVsData({ heals: { entries } }).recovery
+  const ownModel = { kind: 'model', wounds: 2, when: { phase: 'command', turn: 'own', end: true }, to: 'unit' }
+  const extra = {
+    kind: 'additional',
+    wounds: 1,
+    to: 'friendly',
+    withinInches: 3,
+    recipientKeywords: ['NECRONS'],
+    activation: { kind: 'ability', id: 'necrons.reanimation-protocols' },
+    limit: 'once-per-round',
+  }
+  expect(read(ownModel, extra)).toEqual({
+    recovery: [
+      {
+        heals: 'model',
+        wounds: { dice: 0, sides: 6, bonus: 2 },
+        moment: { at: 'phase-end', phase: 'command', turn: 'own' },
+        reach: { to: 'own' },
+      },
+      {
+        extra: 'necrons.reanimation-protocols',
+        wounds: { dice: 0, sides: 6, bonus: 1 },
+        reach: { to: 'aura', withinInches: 3, target: { allowed: [['NECRONS']], excluded: [] } },
+        oncePerRound: true,
+      },
+    ],
+  })
+  // A heal of friendly units with no range to find them in, or in the opponent's turn alone, has no reach or moment to read.
+  expect([read({ ...ownModel, to: 'friendly' }), read({ ...ownModel, when: { phase: 'shooting', turn: 'opponent', end: true } })]).toEqual([
+    { unread: true },
+    { unread: true },
+  ])
+})
+
 it('reads the weapon a rule gives of one mode, and none it has in place of its own or with several modes', () => {
   const blade = { range: 'melee', attacks: 4, skill: 2, strength: 5, armourPenetration: -2, damage: 2, keywords: ['lance'] }
   const given = (block: object) => textFactsOfVsData({ givenWeapon: { weapon: 'Blade', ...block } }).givenWeapon

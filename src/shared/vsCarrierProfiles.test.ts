@@ -443,4 +443,16 @@ it('prints the weapon a VS Data record gives as the datasheet does', () => {
     'D D3',
     'Keywords Lance',
   ])
+  // A ranged weapon's skill is its Ballistic Skill.
+  const givenGun = vsGivenWeaponProfile('given:gun', { weapon: 'Gun', profile: { ...givenBlade, range: 24 } }, ['Lance'])
+  expect([givenGun.type, ...givenGun.values.map(({ name }) => name)]).toEqual([
+    'Ranged Weapons',
+    'Range',
+    'A',
+    'BS',
+    'S',
+    'AP',
+    'D',
+    'Keywords',
+  ])
 })
