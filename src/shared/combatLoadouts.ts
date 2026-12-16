@@ -325,18 +325,18 @@ export async function* combatLoadoutCandidates(
   const outsideSupport = rosterProjectionCache().supportSources
   // The roster as built for a candidate, reusing the members just built and every other unit as the roster built it.
   const prepared = (built: BuiltUnit[], members: readonly RosterPick[]) => {
-    const replaced = new Map(memberSelections.map((unit, at) => [unit!.selectionIndex, at]))
+    const replaced = new Map(memberSelections.map((unit, at) => [unit!.selectionIndex, built[at]!]))
     return {
       detachments: context.detachments,
       selections: context.selections.map((selection, at) => {
         const member = replaced.get(at)
-        return (member === undefined ? undefined : built[member]!.selection) ?? selection
+        return member?.selection ?? selection
       }),
       // Each member's loadout tree, armed with its VS Data choices, for the catalogue reads that still take it (`withVsLoadoutTrees`).
       loadoutSelections: () =>
         context.loadoutSelections().map((selection, at) => {
-          const member = replaced.get(at)
-          if (member === undefined) return selection
+          const member = memberSelections.findIndex((unit) => unit?.selectionIndex === at)
+          if (member < 0) return selection
           const unit = built[member]!
           return (unit.vs ? buildLoadout(members[member]!)?.selection : undefined) ?? unit.selection ?? selection
         }),
@@ -350,8 +350,7 @@ export async function* combatLoadoutCandidates(
         ),
       },
       unitSelections: context.unitSelections.map((unit) => {
-        const at = unit.selectionIndex === undefined ? undefined : replaced.get(unit.selectionIndex)
-        const member = at === undefined ? undefined : built[at]
+        const member = unit.selectionIndex === undefined ? undefined : replaced.get(unit.selectionIndex)
         // A VS pick fights with what VS Data fields for this candidate, not what the requested loadout carried.
         return member
           ? { ...unit, models: member.size.models, ...(member.vs ? { carriers: member.vs.carriers, vs: member.vs } : {}) }
