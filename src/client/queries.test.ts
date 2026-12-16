@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import * as functions from '../server/functions'
 import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
+import { PREVIOUS_TERRAIN_GEOMETRY_VERSION } from '../contracts/terrainReference'
 import { gameReferencesQuery, loadoutDatasheetsQuery, newestBattleScreen, playerSearchQuery, terrainReferencesQuery } from './queries'
 import { savedDownload } from './offline/savedReference.fixtures'
 
@@ -104,7 +105,9 @@ describe('game reference queries', () => {
     const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'always' } } })
     const previous = terrain('previous-layout')
     vi.stubGlobal('navigator', { onLine: false })
-    vi.stubGlobal('window', { PraetoriumOffline: savedDownload([{ key: ['terrain-references', 8, ...matchupIds], data: previous }]) })
+    vi.stubGlobal('window', {
+      PraetoriumOffline: savedDownload([{ key: ['terrain-references', PREVIOUS_TERRAIN_GEOMETRY_VERSION, ...matchupIds], data: previous }]),
+    })
     try {
       expect(await client.query(terrainReferencesQuery(matchupIds))).toEqual(previous)
     } finally {
@@ -119,7 +122,9 @@ describe('game reference queries', () => {
     const current = terrain('current-layout')
     vi.stubGlobal('navigator', { onLine: false })
     vi.stubGlobal('window', {
-      PraetoriumOffline: savedDownload([{ key: ['terrain-references', 8, ...matchupIds], data: terrain('previous-layout') }]),
+      PraetoriumOffline: savedDownload([
+        { key: ['terrain-references', PREVIOUS_TERRAIN_GEOMETRY_VERSION, ...matchupIds], data: terrain('previous-layout') },
+      ]),
     })
     client.setQueryData(query.queryKey, current)
     try {

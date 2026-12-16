@@ -19,6 +19,7 @@ import type { RosterPick } from '../../core/roster'
 import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
 import type { RuntimeData } from '../../contracts/runtimeData'
 import type { TerrainLayout } from '../../contracts/terrain'
+import { PREVIOUS_TERRAIN_GEOMETRY_VERSION, TERRAIN_GEOMETRY_VERSION } from '../../contracts/terrainReference'
 import type { BattleState } from '../../core/battle'
 
 const mocks = vi.hoisted(() => ({ reference: vi.fn(), device: vi.fn(), parts: new Map<string, unknown>(), read: vi.fn() }))
@@ -194,41 +195,44 @@ it('builds nothing from a shared source whose base reference is missing', async 
   expect(await localConstruction('codex~cat')).toBeNull()
 })
 
-it.each([8, 9])('loads terrain version %i for the offline battle’s matchup', async (version) => {
-  saveDownload(source(80))
-  const layout: TerrainLayout = {
-    id: 'layout-a',
-    name: 'Layout A',
-    description: null,
-    matchupId: 'purge-vs-take',
-    variant: 1,
-    deploymentId: 'deployment',
-    pieces: [],
-    geometry: { board: { width: 60, height: 44 }, areas: [] },
-  }
-  const download = mocks.reference().download
-  const asset = `/${download.revision}/terrain`
-  download.reference.parts['terrain:purge-vs-take,take-vs-purge'] = asset
-  mocks.parts.set(asset, [
-    { key: ['terrain-references', version, 'purge-vs-take', 'take-vs-purge'], data: { layouts: [layout], templates: [] } },
-  ])
-  const state = {
-    players: [
-      { id: 'one', side: 0, roster: { built: { disposition: 'purge' } } },
-      { id: 'two', side: 1, roster: { built: { disposition: 'take' } } },
-    ],
-    sideDispositions: {},
-    status: 'playing',
-  } as unknown as BattleState
-  const loaded = await battleRules(state)
-  expect({
-    layouts: loaded?.rules.terrainLayouts,
-    revision: loaded?.revision,
-  }).toEqual({
-    layouts: [layout],
-    revision: 'base-revision',
-  })
-})
+it.each([PREVIOUS_TERRAIN_GEOMETRY_VERSION, TERRAIN_GEOMETRY_VERSION])(
+  'loads terrain version %i for the offline battle’s matchup',
+  async (version) => {
+    saveDownload(source(80))
+    const layout: TerrainLayout = {
+      id: 'layout-a',
+      name: 'Layout A',
+      description: null,
+      matchupId: 'purge-vs-take',
+      variant: 1,
+      deploymentId: 'deployment',
+      pieces: [],
+      geometry: { board: { width: 60, height: 44 }, areas: [] },
+    }
+    const download = mocks.reference().download
+    const asset = `/${download.revision}/terrain`
+    download.reference.parts['terrain:purge-vs-take,take-vs-purge'] = asset
+    mocks.parts.set(asset, [
+      { key: ['terrain-references', version, 'purge-vs-take', 'take-vs-purge'], data: { layouts: [layout], templates: [] } },
+    ])
+    const state = {
+      players: [
+        { id: 'one', side: 0, roster: { built: { disposition: 'purge' } } },
+        { id: 'two', side: 1, roster: { built: { disposition: 'take' } } },
+      ],
+      sideDispositions: {},
+      status: 'playing',
+    } as unknown as BattleState
+    const loaded = await battleRules(state)
+    expect({
+      layouts: loaded?.rules.terrainLayouts,
+      revision: loaded?.revision,
+    }).toEqual({
+      layouts: [layout],
+      revision: 'base-revision',
+    })
+  },
+)
 
 it('reads the battle rules again after a failed read instead of refusing every later command', async () => {
   saveDownload(source(80))

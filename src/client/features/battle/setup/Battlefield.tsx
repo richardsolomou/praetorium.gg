@@ -47,6 +47,8 @@ export function Battlefield({ view, send, pending, allowedIds, matchup, optional
     }) ?? []
   const available = options.filter((option) => option.terrain.geometry)
   const inspected = options.find((option) => option.terrain.id === inspecting)
+  const updated = useUpdatedBattlefield(view)
+  const updatedDeployment = updated && allPatterns?.find((pattern) => sameMissionId(pattern.id, updated.deploymentId))
   const singleColosseum = !optional && kotc && options.length === 1
   const fixed = singleColosseum ? available[0] : undefined
   const fixedTerrainId = fixed?.terrain.id
@@ -91,6 +93,20 @@ export function Battlefield({ view, send, pending, allowedIds, matchup, optional
           />
         ) : null}
       </div>
+      {updated && updatedDeployment ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-discarded">
+            This layout changed since it was chosen and now deploys on {updatedDeployment.name}. Choose it again to begin.
+          </p>
+          <Button
+            size="sm"
+            disabled={pending || !updated.geometry}
+            onClick={() => send({ kind: 'set-battlefield', patternId: updatedDeployment.id, terrainLayoutId: updated.id })}
+          >
+            Use the updated layout
+          </Button>
+        </div>
+      ) : null}
       {/* An unanswered request is not an empty pack, so the three cards are reserved until one of them is. */}
       {loading ? (
         <LayoutsLoading />
@@ -217,6 +233,18 @@ function BattlefieldDialog({
       ) : null}
     </Dialog>
   )
+}
+
+/**
+ * The layout a battle in setup chose, when the layout now pairs with another deployment than the one the battle recorded,
+ * as after a published layout revision. Beginning checks the pair, so the table chooses the layout again; an organizer's
+ * battlefield is theirs to set.
+ */
+export function useUpdatedBattlefield(view: BattleView) {
+  const { data: references } = useQuery(terrainReferencesQuery(battleMatchupIds(view)))
+  if (view.battlefieldFixed || !view.deploymentId) return null
+  const terrain = references?.layouts.find((layout) => sameMissionId(layout.id, view.settings.terrainLayoutId))
+  return terrain?.deploymentId && !sameMissionId(terrain.deploymentId, view.deploymentId) ? terrain : null
 }
 
 /** The chosen battlefield's name, which enlarges it with its measurements while the step is collapsed. */

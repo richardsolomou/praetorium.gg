@@ -752,7 +752,7 @@ test('the signed-out home has a visitor bar and other pages a rail that stays fo
 test('terrain layouts show source-backed areas and measurement guidance', async ({ page }) => {
   await page.goto('/missions/chapter-approved-2026-2027/matchups/purge-the-foe/take-and-hold')
   const dialog = page.getByRole('dialog')
-  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Enlarge terrain layout A: Sweeping Engagement' }).click())
+  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Enlarge terrain layout C: Sweeping Engagement' }).click())
   const board = dialog.locator('svg[aria-label]').first()
   await expect(board).toBeVisible()
   expect(
@@ -773,7 +773,7 @@ test('terrain layouts show source-backed areas and measurement guidance', async 
   const distances = board.locator('line[marker-end]')
   await expect(distances).toHaveCount(42)
   await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(26)
-  await expect(board.locator('text').filter({ hasText: /^16⅜″$/ })).toHaveCount(2)
+  await expect(board.locator('text').filter({ hasText: /^19⅞″$/ })).toHaveCount(2)
   await expect(dialog.getByText('For tilted terrain, match the two distances', { exact: false })).toBeVisible()
   await expect(dialog.getByText('Placement distance · nearest ⅛″', { exact: true })).toBeVisible()
   await expect(board.locator('text').filter({ hasText: /″$/ }).first()).toBeVisible()
@@ -848,7 +848,7 @@ test('terrain layout preserves structural corners and source distances', async (
   await expect(board.locator('polyline[stroke-linejoin="miter"]').first()).toBeAttached()
   await expect(board.locator('text').filter({ hasText: /^AB$/ }).first()).toBeVisible()
   await expect(board.locator('line[marker-end]')).toHaveCount(44)
-  await expect(board.locator('text').filter({ hasText: /^3″$/ }).first()).toBeVisible()
+  await expect(board.locator('text').filter({ hasText: /^6″$/ }).first()).toBeVisible()
 })
 
 test('a matchup keeps each action in the column of the side whose mission asks for it', async ({ page }) => {
