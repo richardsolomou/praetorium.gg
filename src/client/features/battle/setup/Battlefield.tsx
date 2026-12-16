@@ -7,7 +7,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { isKotcLimit } from '../../../../core/battle'
 import { groupBy } from '../../../../core/collections'
 import type { BattleView } from '../../../../core/battleView'
-import type { TerrainLayout } from '../../../../contracts/terrain'
 import { deploymentsQuery, terrainReferencesQuery } from '../../../queries'
 import { battleMatchupIds } from '../battlefieldLayout'
 import { CHOSEN, SelectRandom } from './chrome'
@@ -243,13 +242,8 @@ function BattlefieldDialog({
  */
 export function useUpdatedBattlefield(view: BattleView) {
   const { data: references } = useQuery(terrainReferencesQuery(battleMatchupIds(view)))
-  return updatedBattlefield(view, references?.layouts)
-}
-
-/** `useUpdatedBattlefield` over the layouts the battle's matchups offer. */
-export function updatedBattlefield(view: BattleView, layouts: readonly TerrainLayout[] | undefined) {
   if (view.battlefieldFixed || !view.deploymentId) return null
-  const terrain = layouts?.find((layout) => sameMissionId(layout.id, view.settings.terrainLayoutId))
+  const terrain = references?.layouts.find((layout) => sameMissionId(layout.id, view.settings.terrainLayoutId))
   return terrain?.deploymentId && !sameMissionId(terrain.deploymentId, view.deploymentId) ? terrain : null
 }
 
