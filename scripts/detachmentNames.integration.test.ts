@@ -27,12 +27,12 @@ describe.skipIf(!fs.existsSync(directory))('Genestealer Cults detachment source 
     ).toMatchObject({ detachment_rules_covered: true })
   })
 
-  it('joins the rules, stratagems, and each enhancement to its VS Data record or its words, without copying source prose', () => {
+  it('joins the rules, stratagems, and each enhancement to its VS Data record, without copying source prose', () => {
     const reference = detachmentReference(source.catalogue, source.rules, cults().id, routeSlug(auxilia().name))!
     expect({
       rules: reference.rules.length,
       stratagems: reference.stratagems.length,
-      // An Enhancement VS Data keeps a record of shows that record's summary, not words.
+      // Each Enhancement shows its VS Data record's summary, not words.
       enhancements: reference.enhancements.filter((entry) => ('vsDataId' in entry && entry.vsDataId) || entry.description).length,
       points: reference.points,
     }).toEqual({ rules: 2, stratagems: 6, enhancements: 4, points: 2 })
