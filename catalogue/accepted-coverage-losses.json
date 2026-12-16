@@ -7265,5 +7265,9 @@
       "astra-militarum / Canis Rex abilities: description of Super-heavy Walker",
       "imperial-knights / Canis Rex abilities: description of Super-heavy Walker"
     ]
+  },
+  {
+    "reason": "Army rules come from VS Data faction records alone, so the Orks army rule takes its record's name, War Cry, in place of the supplement card's War Cry (Once per battle, per army); coverage gains War Cry.",
+    "entries": ["orks army rules: War Cry (Once per battle, per army)"]
   }
 ]
