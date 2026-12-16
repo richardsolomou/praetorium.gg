@@ -2160,7 +2160,18 @@ export function withVsShownCharacteristics(
       units.map((profile) => profile.name),
     ),
   ]
-  if (!granted.length) return sheet
+  // The invulnerable saves its list gives it beyond those its stat lines print, as an Enhancement's or an Upgrade's, which
+  // the catalogue's sheet of a VS pick takes (`datasheetIn`) and VS Data's lines never print. The simulator applies them
+  // from the rules' combat readings, which a player may turn off, so its sheet leaves them off.
+  const saves = context.forCombat ? [] : invulnerableSavesWithDetachments(context, loaded, catalogueId)
+  if (!granted.length && !saves.length) return sheet
+  // A line naming its models takes a save that names its models by ID only where every one of them holds it, never by a
+  // model's name it shares, so a piece some riders bear doesn't reach their Pack Leader on the line they share.
+  const savesById = saves.map((save) => {
+    if (!save.modelIds?.length) return save
+    const { models: _named, ...byId } = save
+    return byId
+  })
   const models = definitions.modelsOf(picked.unit)
   // How many of each VS Data model the pick fields, an omitted one at its minimum, as its bearers are counted.
   const counts = vsModelCounts(definitions, picked)
@@ -2173,12 +2184,18 @@ export function withVsShownCharacteristics(
     const ids = line.modelIds ?? (lines.length === 1 ? models.map((model) => model.id) : [])
     const names = models.filter((model) => ids.includes(model.id)).map((model) => model.name)
     const split = bearerSplitsOf(granted, { names: () => [profile.name, ...names], marked: () => true, models: ids, alone: true, fielded })
-    const values = withGrantedCharacteristics(
-      profile.values,
-      granted.map((grant) => (split.grants.includes(grant) ? { ...grant, bearers: [], bearerIds: [] } : grant)),
+    const values = addGrantedInvulnerableSave(
+      withGrantedCharacteristics(
+        profile.values,
+        granted.map((grant) => (split.grants.includes(grant) ? { ...grant, bearers: [], bearerIds: [] } : grant)),
+        profile.name,
+        '',
+        { models: ids, values: line.values, alone: ids },
+      ),
+      [],
+      ids.length ? savesById : saves,
       profile.name,
-      '',
-      { models: ids, values: line.values, alone: ids },
+      { id: profile.id, vs: { models: ids, saved: line.saves.length > 0 } },
     )
     const apart = split.grants.flatMap((grant) => {
       const borne = {

@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.340.2 (2026-12-16)
+
+### Patch Changes
+
+- 9a757fc: [simulator] A torrent weapon given Sustained Hits, such as by a Stratagem, no longer makes the simulator refuse the attack as too large.
+
+## 0.340.1 (2026-12-16)
+
+### Patch Changes
+
+- 5473d34: [rosters] An Enhancement, Upgrade or piece of wargear that gives a unit an invulnerable save, such as Synaptoprescience on a Norn Assimilator, now shows that save on the unit's datasheet in the list builder.
+
 ## 0.340.0 (2026-12-16)
 
 ### Minor Changes
