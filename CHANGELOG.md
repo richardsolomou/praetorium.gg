@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.339.3 (2026-12-16)
+
+### Patch Changes
+
+- 84905bd: [assistant] The assistant help explains how to stop Claude asking before every Praetorium lookup or simulation.
+
 ## 0.339.2 (2026-12-16)
 
 ### Patch Changes
