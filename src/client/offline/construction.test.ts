@@ -494,7 +494,7 @@ it("judges a list's attachments and the place each unit takes in the unit it joi
   expect(verdicts(device)).toEqual(onServer)
 })
 
-it('reads the current rules version by VS Data IDs, as the server does', () => {
+it('reads each rules version by VS Data IDs, as the server does', () => {
   const vsRoster = vsRosterData(
     {
       release: 'test',
@@ -525,8 +525,8 @@ it('reads the current rules version by VS Data IDs, as the server does', () => {
     'Host',
   ])
 
-  // A list that names the base rules version reads it as its own download; an earlier rules version has no read model,
-  // and neither has a base still in preview, named or not.
+  // Every rules version a download holds reads its own release, base or not, and a base still in preview too, named or
+  // not, as a rules version without one is not offered.
   const read = (id: string | null, base = data) =>
     buildConstruction(
       { ...source(80), ...(id ? { edition: edition(id) } : {}), vsRoster: packRuntimeData({ ...vsRoster, rulesVersion: id ?? 'mfm-1-6' }) },
@@ -534,9 +534,9 @@ it('reads the current rules version by VS Data IDs, as the server does', () => {
     ).catalogue.vs?.rulesVersion
   expect([read('mfm-1-6'), read('earlier'), read('mfm-1-6', marked('preview')), read(null, marked('preview'))]).toEqual([
     'mfm-1-6',
-    undefined,
-    undefined,
-    undefined,
+    'earlier',
+    'mfm-1-6',
+    'mfm-1-6',
   ])
 })
 

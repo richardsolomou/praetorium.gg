@@ -19,6 +19,6 @@ export type VsLoaded = {
   keywords?: readonly string[]
   /** Each datasheet's base size text from the rules version's VS Data release, by BSData entry id (`baseSizeOf`). */
   baseSizes?: Readonly<Record<string, string>>
-  /** The current rules version's VS Data by VS Data's own IDs, with the saved IDs it reads lists by; absent for an earlier rules version. */
+  /** The rules version's VS Data by VS Data's own IDs, with the saved IDs it reads lists by; absent only where its roster data carries no release's construction. */
   vs?: VsCurrent
 }

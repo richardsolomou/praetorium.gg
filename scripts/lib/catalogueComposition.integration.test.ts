@@ -305,7 +305,7 @@ it('keeps explicitly pinned preview points and army-rule text out of the release
       loaded,
       null,
     )?.points
-  // Lists price from VS Data or the catalogue on both: no catalogue reads a pinned field manual's 135.
+  // The preview's pinned points file prices nothing: its Guard costs the catalogue's 120, not the file's 135.
   expect({
     currentPoints: price(current, 'cat'),
     previewPoints: price(preview, 'custodes-codex~cat'),

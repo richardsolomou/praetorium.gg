@@ -19,7 +19,6 @@ import { catalogueSections } from './catalogueSections'
 import {
   baseRulesVersionIn,
   frozenNameIn,
-  isCurrentRulesVersion,
   legacyUnitIds,
   loadedEditionIn,
   vsPointsIn,
@@ -187,10 +186,9 @@ export function* loadCatalogueSteps(
     ...loaded,
     ...(vsPoints ? { vsPoints } : {}),
     ...(vsProfiles ? { vsProfiles } : {}),
-    // The current rules version by VS Data's own IDs, sharing its roster definitions; no reader moves to it yet.
-    ...(vsRoster?.rulesVersion && isCurrentRulesVersion(snapshotDirectory, edition)
-      ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) }
-      : {}),
+    // The rules version by VS Data's own IDs, sharing its roster definitions: every rules version the snapshot composes
+    // has its release, as one without is not offered (`materializeSummaries`), whether it is the base or not.
+    ...(vsRoster?.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
     // The current rules read a pick saved in an earlier rules version there, by that version's own release.
     ...(edition ? {} : { vsRosterIn: savedVersionsIn(snapshotDirectory) }),
   }
