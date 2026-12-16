@@ -149,7 +149,7 @@ const whole = (projection: ReturnType<typeof rosterCombatant>): projection is Co
 /**
  * What taking one free wargear option (`freeWargear`) on a pick would change on the unit the pick fields in, from that
  * unit fielded again with it taken, or null when the unit can't be fielded to tell. Each unit is fielded as the list has
- * it once, unless `measured` gives it already. Every pick carries its catalogue.
+ * it once. Every pick carries its catalogue.
  */
 export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules | null, stored: FieldedRoster) {
   // Filtered to the Detachments the list buys once, so each unit's projection reuses the selections prepared from it.
@@ -168,10 +168,9 @@ export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules
     unit: PricedUnit,
     choice: PricedUnit['choices'][number],
     option: PricedUnit['choices'][number]['options'][number],
-    measured?: CombatantSnapshot,
   ): CharacteristicChange[] | null => {
     const host = attachmentHost(roster.picks, unit.key)
-    const before = measured ?? asListed(host)
+    const before = asListed(host)
     if (!before) return null
     const taken = withFreeWargear(loaded, roster.catalogueId, roster.picks[unit.key]!, unit.size.models, choice, option)
     const projected = project(
