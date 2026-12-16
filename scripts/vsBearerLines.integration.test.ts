@@ -7,7 +7,7 @@ import { combatUnitTarget } from '../src/core/combatUnit'
 import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { buildRosterPick, rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
+import { buildRosterPick, rosterDatasheetContext, withVsLoadoutTrees } from '../src/shared/rosterDatasheetContext'
 import { defaultSnapshot } from '../src/shared/rosterGradeMeasures'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
@@ -53,7 +53,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     const first = vsFirstPickOf(loaded, list, entryId)!
     const counts = Object.fromEntries(Object.entries({ ...first.models, ...models }).filter(([model]) => !omitted.includes(model)))
     const picks: RosterPick[] = [{ entryId, ...catalogue, vs: { ...first, models: counts, options: { ...first.options, ...options } } }]
-    const sheet = datasheetIn(loaded, catalogueId, entryId, rosterDatasheetContext(loaded, { ...list, picks, pickIndex: 0 }))
+    // The catalogue's sheet of the pick's loadout tree, which #3397's printed reads take (`withVsLoadoutTrees`).
+    const context = rosterDatasheetContext(loaded, { ...list, picks, pickIndex: 0 })
+    const sheet = datasheetIn(loaded, catalogueId, entryId, context && withVsLoadoutTrees(context))
     const combatant = rosterCombatant(loaded, rules, { ...list, picks, pickIndex: 0 }, undefined, { attachmentChoices: false })!
     const { target, error } = combatUnitTarget(defaultSnapshot(combatant), 'ranged')
     return {

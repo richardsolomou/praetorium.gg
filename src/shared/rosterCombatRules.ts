@@ -58,7 +58,7 @@ import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKe
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
-import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
+import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext, withVsLoadoutTrees } from './rosterDatasheetContext'
 import { vsDefinitionsOf, vsOwnSelections, vsPickKeywords, vsPickModelKeywords, vsUnitIdOf } from './vsDataBuild'
 import { vsLinkedAbilities } from '../core/vsDataRoster'
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
@@ -70,7 +70,7 @@ import { attachmentIndexFor } from './vsBookAttachments'
 import { rosterAttachmentErrors } from './pricing'
 import type { LoadedRules } from './rules'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
-import { keywordIdsBySelection, keywordNames } from '../core/evaluate'
+import { keywordIdsBySelection, keywordNames, type Selection } from '../core/evaluate'
 import { isWeaponProfile, loadoutSheet, namespaceCarriers, namespaceSheet } from '../core/combatLoadouts'
 import { attachedProfilePrefix } from '../core/combatScenario'
 import { byId, remember } from '../core/collections'
@@ -586,9 +586,8 @@ function printedAbilities(
 }
 
 /**
- * A VS pick's datasheet and carriers as the simulator fields them: its catalogue tree follows its VS Data choices only
- * where the options map places them (`vsShellLoadout`), so each carried weapon names the profiles it fires and the
- * datasheet counts each weapon from the carriers VS Data fields. A unit the catalogue builds, as a pick whose saved VS
+ * A VS pick's datasheet and carriers as the simulator fields them: each carried weapon names the profiles it fires and
+ * the datasheet counts each weapon from the carriers VS Data fields. A unit the catalogue builds, as a pick whose saved VS
  * Data choices this release no longer holds, records its bearers' lines (`catalogueBearerLines`), which its catalogue
  * carriers stand on; `built` is its VS Data build, if it has one.
  */
@@ -698,13 +697,16 @@ function combatSheetIn(
   context: Parameters<typeof datasheetIn>[3],
 ) {
   const own = vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
-  if (!own) return datasheetIn(loaded, catalogueId, pick.entryId, context)
+  // Each catalogue read here takes a VS pick's loadout tree (`withVsLoadoutTrees`), as the Markerlight a Cadre Fireblade's
+  // Marker Drone gives him, until #141 reads VS Data alone.
+  const loadout = context && withVsLoadoutTrees(context)
+  if (!own) return datasheetIn(loaded, catalogueId, pick.entryId, loadout)
   // With what the wargear it carries gives its own unit, as its sheet in the list shows (`vsWargearGrantsOf`).
   const sheet = vs ? withVsWargearGrants(loaded, vs.unit, own) : own
-  if (!context) return sheet
+  if (!loadout) return sheet
   // Its grants reach the models VS Data fields it with (`detachmentGrantsIn`), with those its leaders give it; its lines
   // take what the rules it holds and stands with change, as its sheet in the list shows them.
-  const fielding = vs ? { ...context, vsUnit: vs.unit } : context
+  const fielding = vs ? { ...loadout, vsUnit: vs.unit } : loadout
   const granted = withVsLeaderGrants(loaded, catalogueId, fielding, withDetachmentGrants(loaded, catalogueId, fielding, sheet))
   return withVsShownCharacteristics(loaded, catalogueId, fielding, granted)
 }
@@ -810,15 +812,19 @@ export function foughtCombatant(
   const selectedUnit = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)
   // The datasheet the catalogue prints of a pick as its own choices make it, which no leader or Detachment changes: a VS
   // pick takes what they give from their rules (`asPrinted`).
+  // Both read a VS pick's loadout tree, armed with its VS Data choices (`withVsLoadoutTrees`), until #141 reads VS Data alone.
   const printedAlone = (pick: RosterPick) => {
     const alone = rosterDatasheetContext(loaded, { ...data, detachmentIds: [], picks: [{ ...pick, attachedTo: undefined }], pickIndex: 0 })
-    return datasheetIn(loaded, data.catalogueId, pick.entryId, alone && { ...alone, forCombat: true })
+    return datasheetIn(loaded, data.catalogueId, pick.entryId, alone && { ...withVsLoadoutTrees(alone), forCombat: true })
   }
-  const catalogueCarriers = (selectionIndex: number) =>
-    combatCarriers(context.selections[selectionIndex]!, loaded.index, {
+  let loadoutTrees: Selection[] | undefined
+  const catalogueCarriers = (selectionIndex: number) => {
+    const trees = (loadoutTrees ??= withVsLoadoutTrees(context).selections)
+    return combatCarriers(trees[selectionIndex]!, loaded.index, {
       primaryCatalogueId: data.catalogueId,
-      roster: context.selections.filter((_, at) => at !== selectionIndex),
+      roster: trees.filter((_, at) => at !== selectionIndex),
     })
+  }
   const fielded = vsFielding(
     loaded,
     data.catalogueId,

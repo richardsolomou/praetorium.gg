@@ -6,7 +6,7 @@ import { buildUnit } from '../core/roster'
 import { shelfOf } from '../server/catalogue.fixtures'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { completeSteps } from './steps'
-import { buildPick, type VsTree } from './vsDataBuild'
+import { buildLoadoutPick } from './vsDataBuild'
 import { vsRosterData } from './vsDataLegality'
 import { type VsRosterWithShell, vsShellDecisions, vsShellIn, vsShellOf, vsShellSpreads, vsSwornDatasheets } from './vsDataShell'
 
@@ -660,17 +660,13 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     )
     const united = { 'overseer/overseer-upgrades|united': { options: { 'host.unit.upgrades': { 'host.united': 1 } } } }
     const vs = { models: { 'host.unit.overseer': 1 }, options: { 'host.unit.weapons': { 'host.staff': 1 } } }
-    const takenBy = (
-      entry: { unmatched: string[]; choices: Record<string, { options: Record<string, Record<string, number>> }> },
-      tree: VsTree,
-    ) => {
+    const takenBy = (entry: { unmatched: string[]; choices: Record<string, { options: Record<string, Record<string, number>> }> }) => {
       const mapped = vsShellOf({ overseer: { unit: 'host.unit', ...entry } })
-      const built = buildPick(
+      const built = buildLoadoutPick(
         { ...loaded, vsRoster: { ...release, ...mapped } },
         { entryId: 'overseer', vs },
         { catalogueId: 'cat', detachmentIds: [] },
         {},
-        tree,
       )
       const taken = (selection?: Selection): string[] =>
         selection && (selection.count ?? 1) > 0 ? [selection.id, ...(selection.selections ?? []).flatMap(taken)] : []
@@ -678,7 +674,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     }
 
     it('shows none of the default its unmapped weapon gives up where no choice of that slot is left to empty it', () =>
-      expect(takenBy({ unmatched: ['overseer/overseer-weapons|staff'], choices: united }, 'loadout')).not.toContain('claws'))
+      expect(takenBy({ unmatched: ['overseer/overseer-weapons|staff'], choices: united })).not.toContain('claws'))
   })
 
   it('gives none where a matched choice hides an ability by a modifier', () => expect(shellOf('dread', smoke)).toBeUndefined())
