@@ -8,7 +8,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { mfmOptionAdjustment, mfmUnitFor, unitPointAdjustment, vsDataUnitPoints } from './unitPoints'
 import { vsDetachmentPriced } from './vsDataPoints'
 import { vsDefinitionsOf, vsPickPrices, vsUnitIdOf } from './vsDataBuild'
-import { vsFirstPickOf } from './vsDataPicks'
+import { vsArmyOf, vsFirstPickOf } from './vsDataPicks'
 import type { VsLoaded } from './vsLoaded'
 import { vsBuiltUnit } from '../core/vsDataBuild'
 
@@ -154,7 +154,7 @@ function vsFirstPrices(
   const definitions = pick && vsDefinitionsOf(loaded)
   const unit = definitions && vsUnitIdOf(loaded, catalogueId, entryId)
   if (!pick || !definitions || !unit) return null
-  const vs = vsBuiltUnit(definitions, unit, pick)
+  const vs = vsBuiltUnit(definitions, unit, pick, vsArmyOf(loaded, catalogueId))
   // Copies are counted across the list, so the nth copy's price is the nth of n alike.
   const units = Array.from({ length: Math.max(...copies) }, () => ({ entryId, vs }))
   const prices = vsPickPrices(loaded, { catalogueId, detachmentIds, limit: 0 }, units)

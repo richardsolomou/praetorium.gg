@@ -225,6 +225,7 @@ function builtVsPick(
         definitions,
         unit,
         ...(filed ? { enhancementOption: filed[0].slice(filed[0].indexOf('/') + 1) } : {}),
+        ...(faction ? { army: faction } : {}),
       },
       context,
       spreads?.spreads,

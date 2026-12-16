@@ -133,11 +133,11 @@ const sameName = (name: string) =>
 export function buildVsUnit(
   pick: RosterPick & { vs: VsPick },
   index: CatalogueIndex,
-  vs: { definitions: VsDataDefinitions; unit: string; enhancementOption?: string },
+  vs: { definitions: VsDataDefinitions; unit: string; enhancementOption?: string; army?: string },
   context?: ChoiceOptions,
   loadout?: Readonly<Record<string, Record<string, number>>> | null,
 ): BuiltUnit | null {
-  const built = vsBuiltUnit(vs.definitions, vs.unit, pick.vs)
+  const built = vsBuiltUnit(vs.definitions, vs.unit, pick.vs, vs.army)
   const own = { ...context, ...(loadout ? { spreads: loadout } : {}), toggles: pick.toggles, floor: pick.floor }
   const plain = buildUnit(pick.entryId, index, built.size.models, undefined, own)
   // A unit only VS Data defines has no catalogue tree; VS Data alone fields it.

@@ -4,7 +4,7 @@ import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_U
 import { vsResized } from '../core/vsDataUnit'
 import { vsPickStrays } from '../core/vsPickUpgrade'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
-import { isOfferedToLists, vsFirstPickOf } from '../shared/vsDataPicks'
+import { isOfferedToLists, vsArmyOf, vsFirstPickOf } from '../shared/vsDataPicks'
 import { rosterProblems } from '../core/rosterLegality'
 import { freeWargear } from '../shared/combatLoadouts'
 import type { VsDataRecordRef } from '../contracts/reference'
@@ -391,7 +391,7 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
       const unit = vsUnitIdOf(loaded, found.id, entry.unit.id)
       if (!first || !definitions || !unit) return { entryId: entry.unit.id, ...(models ? { models } : {}) }
       if (!models) return { entryId: entry.unit.id, vs: first }
-      const sized = vsResized(definitions, { unit, models: first.models, options: first.options }, models)
+      const sized = vsResized(definitions, { unit, models: first.models, options: first.options }, models, vsArmyOf(loaded, found.id))
       return { entryId: entry.unit.id, vs: { ...first, models: sized.models ?? first.models, options: sized.options ?? {} } }
     })
     const priced = calculateRosterPrice(

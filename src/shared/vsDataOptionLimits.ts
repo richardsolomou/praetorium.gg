@@ -1,5 +1,5 @@
 import type { OptionGroup, Per, VsDataDefinitions } from '../core/vsDataConstruction'
-import { requirements } from '../core/vsDataRoster'
+import { optionRequirements, requirements } from '../core/vsDataRoster'
 import { servedOptions } from './vsDataServedOptions'
 import { listed, optionTakenBy } from './vsDataUnitLines'
 
@@ -33,8 +33,8 @@ const perSaid = (per: Per | undefined, carrier: string | undefined) =>
 /**
  * Each of a unit's options as one plain line, which is how agents and the canonical catalogue print them: what it allows,
  * in the reference page's words (`unitOption`), then every limit `checkVsUnit` holds it to: its caps, at the sizes that
- * set their own, the unit's option groups, a choice its models take all alike, and the choice it needs the unit to take
- * first. An option with a limit these words can't say faithfully is left out, never stated without it.
+ * set their own, the unit's option groups, a choice its models take all alike, the choice it needs the unit to take
+ * first, and the armies it is or isn't offered in. An option with a limit these words can't say faithfully is left out, never stated without it.
  */
 export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): string[] {
   const unit = definitions.get('unit', unitId)?.data
@@ -173,11 +173,16 @@ export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): s
       records.some(({ id, data: other }) => id !== option && other.choices.includes(choice)) ||
       definitions.modelsOf(unitId).some((model) => (model.data.wargear[choice] ?? 0) > 0)
     const needs: string[] = []
-    for (const { option, choices } of requirements(data)) {
+    for (const { option, choices } of optionRequirements(data)) {
       const from = choices.some((choice) => elsewhere(choice, option)) ? referenceOf(option) : ''
       if (from === null) return []
       needs.push(`Only for a unit that takes ${wargearSaid(choices)}${from && ` from ${from}`}.`)
     }
+    // The army the unit is taken in, by its faction's name: "Only in a Black Templars army."
+    const armies = (ids: readonly string[]) => listed(ids.map((id) => definitions.get('faction', id)?.name ?? id)).join('')
+    for (const gate of requirements(data))
+      if ('factions' in gate) needs.push(`Only in a ${armies(gate.factions)} army.`)
+      else if ('excludedFactions' in gate) needs.push(`Not in a ${armies(gate.excludedFactions)} army.`)
 
     const caps = (data.caps ?? []).map(
       (cap) => `At most ${cap.max} ${wargearSaid(cap.choices)}${perSaid(cap.per, carrier)}${bySizeSaid(cap.bySize)}.`,
