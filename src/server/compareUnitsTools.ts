@@ -24,7 +24,7 @@ export const MAX_COMPARED_DEFENDERS = 4
 /** Each pair is a whole simulate_combat calculation on the shared server, so a call takes a dozen. */
 export const MAX_COMPARED_PAIRS = 12
 
-const PHASE_OF_MODE = { combined: 'shootingThenMelee', shooting: 'shooting', melee: 'melee' } as const
+const PHASE_OF_MODE = { combined: 'shootingThenMelee', ranged: 'shooting', melee: 'melee' } as const
 
 const compareUnitsInputSchema = z.object({
   attackers: z
@@ -41,9 +41,9 @@ const compareUnitsInputSchema = z.object({
     .describe('The targets every attacker is simulated against, each a simulate_combat defender side.'),
   modifiers: simulateCombatInputSchema.shape.modifiers,
   mode: z
-    .enum(['combined', 'shooting', 'melee'])
+    .enum(['combined', 'ranged', 'melee'])
     .default('combined')
-    .describe('What to report and rank by: shooting followed by melee (combined), shooting alone, or melee alone.'),
+    .describe('What to report and rank by: shooting followed by melee (combined), shooting alone (ranged), or melee alone.'),
 })
 type CompareUnitsInput = z.infer<typeof compareUnitsInputSchema>
 type SideInput = CompareUnitsInput['attackers'][number]
@@ -199,7 +199,7 @@ export function registerCompareUnitsTools(tools: AgentTools, reader: PrivateRost
     'compare_units',
     {
       title: 'Compare several units against several targets',
-      description: `Runs Praetorium's exact combat simulator for every pair of up to ${MAX_COMPARED_ATTACKERS} attacking units and up to ${MAX_COMPARED_DEFENDERS} defending units, at most ${MAX_COMPARED_PAIRS} pairs in one call, each calculated as simulate_combat calculates it. Use it to judge which unit does most for its points against the targets that matter, such as a unit of a list against its alternatives, in one call instead of a simulate_combat call per pair. Each entry of attackers is a simulate_combat attacker side and each entry of defenders a simulate_combat defender side, so a side can be a saved roster's entry by roster and entry; modifiers apply to every pair. mode reports and ranks shooting followed by melee (combined), shooting alone, or melee alone. Returns defenders, one group per defender with its name and points, and its rows, one per attacker, best first: the likelier kill, then more models destroyed, then more wounds. Each row has the attacker's name, units and points (attached units, enhancements and upgrades included, as the list prices them), outcome with its status and expectedModelsDestroyed, expectedWoundsLost and destroyedChance, modelsDestroyedPer100 and woundsPer100 for each 100 points it costs, notCalculated naming the rules either side's result leaves out, and the pair's simulator link. Rules the simulator cannot calculate are never approximated: a pair it cannot estimate keeps its row with status refused and its reasons, and the other rows still answer; a side that cannot be built, such as an unknown unit or roster, is reported once, an attacker under refusedAttackers and a defender in its group with refused, and the rest still answer. Explain notCalculated rules and refusals rather than ranking them. The answer leaves out weapons, weapon modes, rule choices and citations: for one pair's full detail, or to change a rule or weapon mode, call simulate_combat with that pair. More than ${MAX_COMPARED_PAIRS} pairs is refused, so split a larger comparison into several calls.`,
+      description: `Runs Praetorium's exact combat simulator for every pair of up to ${MAX_COMPARED_ATTACKERS} attacking units and up to ${MAX_COMPARED_DEFENDERS} defending units, at most ${MAX_COMPARED_PAIRS} pairs in one call, each calculated as simulate_combat calculates it. Use it to judge which unit does most for its points against the targets that matter, such as a unit of a list against its alternatives, in one call instead of a simulate_combat call per pair. Each entry of attackers is a simulate_combat attacker side and each entry of defenders a simulate_combat defender side, so a side can be a saved roster's entry by roster and entry; modifiers apply to every pair. mode reports and ranks shooting followed by melee (combined), shooting alone (ranged), or melee alone. Returns defenders, one group per defender with its name and points, and its rows, one per attacker, best first: the likelier kill, then more models destroyed, then more wounds. Each row has the attacker's name, units and points (attached units, enhancements and upgrades included, as the list prices them), outcome with its status and expectedModelsDestroyed, expectedWoundsLost and destroyedChance, modelsDestroyedPer100 and woundsPer100 for each 100 points it costs, notCalculated naming the rules either side's result leaves out, and the pair's simulator link. Rules the simulator cannot calculate are never approximated: a pair it cannot estimate keeps its row with status refused and its reasons, and the other rows still answer; a side that cannot be built, such as an unknown unit or roster, is reported once, an attacker under refusedAttackers and a defender in its group with refused, and the rest still answer. Explain notCalculated rules and refusals rather than ranking them. The answer leaves out weapons, weapon modes, rule choices and citations: for one pair's full detail, or to change a rule or weapon mode, call simulate_combat with that pair. More than ${MAX_COMPARED_PAIRS} pairs is refused, so split a larger comparison into several calls.`,
       inputSchema: compareUnitsInputSchema,
       annotations: READ_ONLY_TOOL,
     },
