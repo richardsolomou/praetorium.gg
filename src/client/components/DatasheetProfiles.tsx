@@ -1,9 +1,25 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { datasheetCharacteristicKindOf, invulnerableSaveOf, statlineValues } from '../../core/datasheetStructure'
-import type { Datasheet } from '../../contracts/catalogue'
+import {
+  datasheetCharacteristicKindOf,
+  datasheetProfileKindOf,
+  datasheetProfilesByKind,
+  invulnerableSaveOf,
+  NON_STATLINE_KINDS,
+  statlineValues,
+} from '../../core/datasheetStructure'
+import { groupBy } from '../../core/collections'
+import type { Datasheet, DatasheetCharacteristicKind, StructuredDatasheetProfile } from '../../contracts/catalogue'
 import { HoverTooltip } from './HoverTooltip'
-import { KeywordList } from './Keyword'
-import { addedKeywords, weaponProfileGroupName, weaponProfileGroups, weaponProfileMode } from '../datasheet'
+import { KeywordList, type KeywordRule } from './Keyword'
+import { SectionHeading } from './SectionHeading'
+import {
+  addedKeywords,
+  profileTableColumns,
+  profileTableValue,
+  weaponProfileGroupName,
+  weaponProfileGroups,
+  weaponProfileMode,
+} from '../datasheet'
 import { wargearKey } from '../../core/wargearNames'
 
 type Profile = Datasheet['profiles'][number]
@@ -26,6 +42,30 @@ export function UnitProfile({ profile, invulnerable: showInvulnerable = true }: 
         </div>
       ) : null}
     </section>
+  )
+}
+
+/** A sheet's unit lines that read differently, base size aside: the first of each group `characteristicProfileGroups` makes. */
+export const distinctUnitLines = (sheet: Pick<Datasheet, 'profiles'>) =>
+  characteristicProfileGroups(datasheetProfilesByKind(sheet).unit).map((group) => group[0]!)
+
+/**
+ * A unit's statline in a builder pane, as its datasheet page prints it: `profile` alone when its models read alike, else
+ * the Models table with a row for each line that differs (`distinctUnitLines`), as a Tomb Blade with Shieldvanes has its own.
+ */
+export function UnitLines({
+  profile,
+  lines,
+  keywordRules,
+}: {
+  profile: Profile
+  lines: StructuredDatasheetProfile[]
+  keywordRules: KeywordRule[]
+}) {
+  return lines.length > 1 ? (
+    <ProfileTable title="Models" profiles={lines} omit={NON_STATLINE_KINDS} keywordRules={keywordRules} />
+  ) : (
+    <UnitProfile profile={profile} invulnerable={false} />
   )
 }
 
@@ -255,4 +295,109 @@ function ProfileValue({ value }: { value: DisplayValue }) {
       {value.value}
     </HoverTooltip>
   )
+}
+
+/** A unit's lines grouped by the characteristics they print, base size aside, so lines that read alike show once. */
+export function characteristicProfileGroups(profiles: StructuredDatasheetProfile[]) {
+  return [
+    ...groupBy(profiles, (profile) =>
+      JSON.stringify(
+        profile.values.filter((value) => datasheetCharacteristicKindOf(value) !== 'base-size').map(({ name, value }) => ({ name, value })),
+      ),
+    ).values(),
+  ]
+}
+
+const noColumns: readonly DatasheetCharacteristicKind[] = []
+/** A weapon's profiles hang off a runner, which on a phone would sit on the screen's very edge; there it is drawn on the gutter. */
+const PHONE_RUNNER =
+  'max-sm:relative max-sm:border-l-transparent max-sm:before:absolute max-sm:before:inset-y-0 max-sm:before:left-[calc(var(--phone-bleed,0px)-1px)] max-sm:before:w-px max-sm:before:bg-runner'
+const noProfileAnchorIds: ReadonlyMap<string, readonly string[]> = new Map()
+
+export function ProfileTable({
+  title,
+  profiles,
+  omit = noColumns,
+  keywordRules,
+  anchorIds = noProfileAnchorIds,
+}: {
+  title: string
+  profiles: StructuredDatasheetProfile[]
+  omit?: readonly DatasheetCharacteristicKind[]
+  keywordRules: KeywordRule[]
+  anchorIds?: ReadonlyMap<string, readonly string[]>
+}) {
+  const columns = profileTableColumns(profiles).filter(
+    ({ characteristic }) => !omit.includes(datasheetCharacteristicKindOf(characteristic)),
+  )
+  const groups =
+    profiles[0] && ['ranged-weapon', 'melee-weapon'].includes(datasheetProfileKindOf(profiles[0]))
+      ? weaponProfileGroups(profiles)
+      : profiles.map((profile) => [profile])
+  return (
+    <section>
+      <SectionHeading title={title} count={groups.length} />
+      {/* On a phone the table runs to the screen's edges, and scrolls to them, with its first and last columns' text on the gutter. */}
+      <div className="phone-bleed overflow-x-auto border-y border-edge">
+        <table className="w-full min-w-max text-left text-sm">
+          <thead className="eyebrow border-b border-edge">
+            <tr>
+              <th className="bleed-px-3 py-2">Name</th>
+              {columns.map(({ key, characteristic }) => (
+                <th key={key} className="px-3 py-2 text-center last:bleed-px-3">
+                  {characteristic.name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {groups.map((group) => (
+            <tbody
+              key={group[0]!.id}
+              aria-label={group.length > 1 ? `${weaponProfileGroupName(group)} profiles` : undefined}
+              className="divide-y divide-edge border-t border-edge"
+            >
+              {group.length > 1 ? (
+                <tr>
+                  <th colSpan={columns.length + 1} className="bleed-px-3 py-2">
+                    <span className="font-semibold">{weaponProfileGroupName(group)}</span>
+                    <span className="ml-3 text-xs font-normal text-faint">{group.length} profiles</span>
+                  </th>
+                </tr>
+              ) : null}
+              {group.map((profile) => (
+                <tr id={`profile-${profile.id}`} key={profile.id}>
+                  <th
+                    className={
+                      group.length > 1
+                        ? `border-l border-runner py-2 pr-3 pl-10 font-normal text-dim ${PHONE_RUNNER}`
+                        : 'bleed-px-3 py-2 font-semibold'
+                    }
+                  >
+                    <ReferenceAnchors prefix="profile" ids={(anchorIds.get(profile.id) ?? []).filter((id) => id !== profile.id)} />
+                    {group.length > 1 ? weaponProfileMode(profile, group) : profile.name}
+                  </th>
+                  {columns.map((column) => {
+                    const value = profileTableValue(profile, column)
+                    return (
+                      <td key={column.key} className="readout px-3 py-2 text-center text-bone last:bleed-px-3">
+                        {datasheetCharacteristicKindOf(column.characteristic) === 'keywords' && value?.value ? (
+                          <KeywordList value={value.value} rules={keywordRules} className="text-bone" />
+                        ) : (
+                          (value?.value ?? '—')
+                        )}
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </section>
+  )
+}
+
+export function ReferenceAnchors({ prefix, ids }: { prefix: 'ability' | 'profile'; ids: readonly string[] }) {
+  return ids.map((id) => <span id={`${prefix}-${id}`} key={id} className="block scroll-mt-header" />)
 }
