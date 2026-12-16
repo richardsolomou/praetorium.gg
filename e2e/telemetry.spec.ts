@@ -799,6 +799,24 @@ test('a link from a reply email opens that conversation over the support page', 
   await expect(page).toHaveURL(/\/support$/)
 })
 
+test('a reply link opened in a browser that did not write it says where to open it', async ({ page }) => {
+  // A guest's conversations belong to the browser that wrote them, so Support refuses to read this one here.
+  await supportOnFactions(page)
+  await page.evaluate((id) => {
+    history.pushState({}, '', `/support?conversation=${id}`)
+    dispatchEvent(new PopStateEvent('popstate'))
+  }, crypto.randomUUID())
+
+  const panel = page.getByRole('dialog')
+  await expect(panel.getByRole('heading', { name: 'Conversation not found' })).toBeVisible()
+  await expect(
+    panel.getByText(
+      'This browser can’t open it. Open the link in the browser you sent the feedback from, or sign in if you sent it while signed in.',
+    ),
+  ).toBeVisible()
+  await expect(panel.getByRole('alert')).toHaveCount(0)
+})
+
 test('an administrator opens the screenshot attached to feedback', async ({ page }) => {
   await signInAsPreview(page)
   const support = await supportOnFactions(page)
