@@ -26,10 +26,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     unit?: string,
     from: LoadedCatalogue = loaded,
     fighting: LoadedRules | null = rules,
+    { asCatalogue = false } = {},
   ) => {
     const units = pickerUnitsFor(from, rules, catalogueId, '')
     const entryId = (unit ? units.find((candidate) => candidate.name === unit) : units[0])!.id
-    const vs = vsFirstPickOf(from, { catalogueId, detachmentIds }, entryId)
+    const vs = asCatalogue ? undefined : vsFirstPickOf(from, { catalogueId, detachmentIds }, entryId)
     const picks = [{ entryId, ...(vs ? { vs } : {}) }]
     return rosterCombatants(from, fighting, { catalogueId, detachmentIds, picks, pickIndices: [0], inactivePicks: [] })[0]
   }
@@ -141,12 +142,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
   })
 
   // A unit's own copy of an army rule stands in for it only by reading the rule's record. Once that record has no facts,
-  // Dark Pacts' copy on a Chaos Lord reads its words, so the army rule is listed as not calculated beside it.
+  // Dark Pacts' copy on a Chaos Lord the catalogue builds reads its words, so the army rule is listed as not calculated
+  // beside it. A VS pick reads its rules from VS Data's records alone, so it has no words to read.
   it('reads an army rule beside a unit’s copy that reads other than its record', { timeout: 60_000 }, () => {
     const marines = book('Chaos - Chaos Space Marines')
     const { ['ability:chaos-space-marines.dark-pacts']: _read, ...facts } = loaded.vsRoster!.facts ?? {}
     const unread: LoadedCatalogue = { ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }
-    const read = combatantOf(marines, [], 'Chaos Lord', unread)?.rules ?? []
+    const read = combatantOf(marines, [], 'Chaos Lord', unread, rules, { asCatalogue: true })?.rules ?? []
     expect(read.filter((rule) => rule.name === 'Dark Pacts').map((rule) => rule.id.split(':')[0])).toEqual(['unit', 'army'])
   })
 

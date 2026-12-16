@@ -1,6 +1,6 @@
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { Datasheet } from '../core/datasheet'
-import type { CharacteristicChange } from '../core/textFacts'
+import type { CharacteristicChange, TextFacts } from '../core/textFacts'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizeCombatKeyword } from '../core/combatKeywords'
 import { vsBearerLineId } from '../core/vsDataBuild'
@@ -9,7 +9,7 @@ import { groupBy } from '../core/collections'
 import { plainQuotes } from '../core/text'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { printedKeyword } from '../core/printedKeyword'
-import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, type WeaponLine } from './vsDataProfiles'
+import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, vsWeaponValues, type WeaponLine } from './vsDataProfiles'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { type GrantedCharacteristics, withGrantedCharacteristics } from './catalogue'
 import { vsRecordFactsOf, type VsRosterData } from './vsDataLegality'
@@ -91,6 +91,7 @@ const LABELS = {
   damage: 'D',
   keywords: 'Keywords',
 } as const satisfies Partial<Record<keyof VsStatValues, string>>
+const labelled = (kind: string): kind is keyof typeof LABELS => Object.hasOwn(LABELS, kind)
 
 type Profile = Datasheet['profiles'][number]
 
@@ -171,6 +172,21 @@ function modified(kind: keyof VsStatValues, value: string, catalogue: Profile['v
 }
 
 /**
+ * A VS Data weapon profile with the changes the catalogue makes to `catalogue`, the profile it stands for, as `profileOf`
+ * makes them: a VS pick fighting on VS Data's lines alone takes them from the datasheet the catalogue prints of it.
+ */
+export function withCatalogueChanges(profile: Profile, catalogue: Profile): Profile {
+  return {
+    ...profile,
+    values: profile.values.map((entry) => {
+      const kind: string = datasheetCharacteristicKind(entry.name)
+      if (!labelled(kind)) return entry
+      return { name: entry.name, ...modified(kind, entry.baseValue ?? entry.value, characteristic(catalogue, kind)) }
+    }),
+  }
+}
+
+/**
  * A VS Data weapon profile as a datasheet prints one, its skill the one its phase uses, with the catalogue's changes, and
  * the targets it is limited to named as the datasheet names a Hunter profile's, which `hunterTargets` reads: VS Data's
  * "Melta Rifle - Hunter" against MONSTER and VEHICLE prints as "Melta Rifle HUNTER:Monster/Vehicle".
@@ -190,11 +206,19 @@ const profileOf = (line: WeaponLine, catalogue: Profile | undefined): Profile =>
   }),
 })
 
+/** The weapon a VS Data record gives a model (`givenWeapon`), as a datasheet prints it, under the profile ID `id`. */
+export const vsGivenWeaponProfile = (
+  id: string,
+  { weapon, profile }: NonNullable<TextFacts['givenWeapon']>,
+  glossary: readonly string[],
+): Profile =>
+  profileOf({ keys: [], melee: profile.range === 'melee', values: vsWeaponValues(profile, glossary), id, name: weapon }, undefined)
+
 /**
  * A VS pick's weapons as VS Data prints them, with each carried weapon firing the VS Data profiles of the wargear it is,
  * in the order `catalogueFiring` (`vsCarriersFiring`) keeps; null where VS Data prints no weapon profiles for the
  * datasheet, or a weapon the catalogue fires has none or one it cannot read, which leaves the unit to the catalogue's
- * profiles.
+ * profiles. A pick that fights on VS Data `alone`, with no catalogue profiles to leave it to, fires none it cannot read.
  */
 export function vsDataFiring(
   index: VsProfilesIndex | undefined,
@@ -202,6 +226,7 @@ export function vsDataFiring(
   entryId: string,
   catalogueFiring: readonly CombatCarrier[],
   catalogueProfiles: readonly Datasheet['profiles'][number][],
+  alone = false,
 ): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } | null {
   const unit = vsUnitOf(index, catalogueId, entryId)
   const lines = unit ? index?.lines[unit]?.weapons : undefined
@@ -240,6 +265,8 @@ export function vsDataFiring(
       .filter((line) => (/ - hunter$/i.test(line.name) && !line.onlyAgainst) || (line.wargear && named.get(alike(line))! > 1))
       .map((line) => line.id),
   )
+  // A Hunter mode VS Data gives no targets for, as the Indomitors' Melta Rifle's, is left out rather than fired at all.
+  if (alone) for (const weapons of firing) weapons.forEach((ids, step) => (weapons[step] = ids.filter((id) => !unreadable.has(id))))
   // Models the catalogue prints the weapon differently for, as a Stormboy's Slugga with Lethal Hits beside the Nob's
   // without, cannot share VS Data's one line, so the unit keeps the catalogue's profiles.
   const printing = (profile: Profile) => JSON.stringify(profile.values.map(({ name, value }) => [name, value]))
@@ -260,9 +287,10 @@ export function vsDataFiring(
     }),
   }))
   return {
-    weapons: inOrderOf(catalogueProfiles, lines).map((line) =>
-      profileOf(line, standsFor.get(line.id)?.[0] ?? printedAs(catalogueProfiles, line)),
-    ),
+    weapons: inOrderOf(
+      catalogueProfiles,
+      lines.filter((line) => !alone || !unreadable.has(line.id)),
+    ).map((line) => profileOf(line, standsFor.get(line.id)?.[0] ?? printedAs(catalogueProfiles, line))),
     carriers,
   }
 }

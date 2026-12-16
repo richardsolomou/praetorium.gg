@@ -28,8 +28,16 @@ const duty = {
   warden: '61b5-1d00-e20d-2e1d',
   defender: 'de60-7982-8376-9db9',
 }
+// A VS pick's Duty is VS Data's record, named for its Knight, which stands for the same profile.
+const vsDuty: Record<string, string> = {
+  'imperial-knights.knight-crusader.crusaders-duty': duty.crusader,
+  'imperial-knights.knight-paladin.paladins-duty': duty.paladin,
+}
 const duties = new Set(Object.values(duty))
-const dutyOf = (rule: CombatRule) => rule.id.split(':').at(-1)!
+const dutyOf = (rule: CombatRule) => {
+  const id = rule.id.split(':').at(-1)!
+  return vsDuty[id] ?? id
+}
 const isDuty = (rule: CombatRule) => duties.has(dutyOf(rule))
 
 // A Bondsman Knight's Duty reaches another ARMIGER unit of its army, never the Knight itself, so each Duty shows on the
