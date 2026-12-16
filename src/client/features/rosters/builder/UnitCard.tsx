@@ -162,7 +162,7 @@ export function UnitCard({
           aria-label={nicknamedUnit(unit.name, nickname)}
         />
       ) : null}
-      <div className="flex items-start gap-2.5 py-2.5">
+      <div data-onboarding="roster-unit-card" className="flex items-start gap-2.5 py-2.5">
         <div className="pointer-events-none min-w-0 flex-1 text-left">
           <span className="block text-[1.0625rem] leading-snug font-semibold text-bone">
             {roles.map((row) => (
@@ -257,7 +257,11 @@ export function UnitCard({
       ))}
 
       {editable && (canJoin.length || canHost.length || canBoard.length || canCarry.length) ? (
-        <div data-print-hide className={`${ROW} pointer-events-none relative z-10 flex-wrap gap-x-3 [&_button]:pointer-events-auto`}>
+        <div
+          data-print-hide
+          data-onboarding="roster-unit-attach"
+          className={`${ROW} pointer-events-none relative z-10 flex-wrap gap-x-3 [&_button]:pointer-events-auto`}
+        >
           {canJoin.length ? <AttachMenu label="Attach to unit" unit={unit.name} choices={canJoin} onChoose={onJoin} /> : null}
           {canHost.length ? <AttachMenu label="Attach unit" unit={unit.name} choices={canHost} onChoose={onHost} /> : null}
           {canBoard.length ? (

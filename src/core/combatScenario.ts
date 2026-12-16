@@ -1,5 +1,13 @@
 import type { Datasheet } from './datasheet'
-import { MAX_COMBAT_MODELS, atHalfRange, type CombatInput, type CombatOptions, type CombatWeapon, type CombatPhase } from './combat'
+import {
+  COMBAT_PHASES,
+  MAX_COMBAT_MODELS,
+  atHalfRange,
+  type CombatInput,
+  type CombatOptions,
+  type CombatWeapon,
+  type CombatPhase,
+} from './combat'
 import { adjustCombatWeapon, type WeaponAdjustment } from './combatAdjustments'
 import type { CombatCarrier } from './combatLoadout'
 import {
@@ -19,9 +27,51 @@ import {
   type ActiveCombatRule,
 } from './combatRules'
 import type { StructuredDatasheetProfile } from './datasheet'
+import { compareText } from './text'
 
 /** Keeps the profile ids of the unit at this position in an attached group apart from the others'. */
 export const attachedProfilePrefix = (index: number) => `attached:${index}:`
+
+/**
+ * The preference holding the order a phase's weapons attack in, as `sequencePreference` writes it. It is no choice the
+ * player sees: `strongestWeaponPreferences` sets it to the order that does most, and without it they attack in the
+ * order of their keys, so a datasheet's order of weapons never changes a fight.
+ */
+export const sequenceKey = (phase: CombatPhase) => `${phase}:sequence`
+export const sequencePreference = (keys: readonly string[]) => JSON.stringify(keys)
+const sequenceKeys = new Set(COMBAT_PHASES.map(sequenceKey))
+/** The preferences without an attack order: the search's own, never a choice to store, share or start a search from. */
+export const withoutAttackOrder = (preferences: Readonly<Record<string, string>>) =>
+  Object.fromEntries(Object.entries(preferences).filter(([key]) => !sequenceKeys.has(key)))
+
+function sequenceOf(value: string | undefined): string[] {
+  try {
+    const parsed: unknown = value === undefined ? [] : JSON.parse(value)
+    return Array.isArray(parsed) ? parsed.filter((key): key is string => typeof key === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+type BaseAttack = { weapons: CombatWeapon[]; mortalWounds: MortalAbility[]; profileIds: string[] }
+
+/**
+ * The attack with its weapons in the order the preference names their keys, any it leaves out after them by key. Each
+ * weapon's key is its profile ID, under its member's `attachedProfilePrefix` in an attached unit.
+ */
+function inAttackOrder(base: BaseAttack | null, keys: readonly string[], preference: string | undefined) {
+  if (!base) return { base, sequence: [] }
+  const wanted = sequenceOf(preference)
+  const rank = (key: string) => {
+    const at = wanted.indexOf(key)
+    return at < 0 ? wanted.length : at
+  }
+  const order = keys.map((_, index) => index).toSorted((a, b) => rank(keys[a]!) - rank(keys[b]!) || compareText(keys[a]!, keys[b]!))
+  return {
+    base: { ...base, weapons: order.map((index) => base.weapons[index]!), profileIds: order.map((index) => base.profileIds[index]!) },
+    sequence: order.map((index) => keys[index]!),
+  }
+}
 
 export type CombatAttacker = {
   sheet: Datasheet
@@ -157,6 +207,17 @@ export function combatAttacks(
           ruled: plan.errors.length ? null : ruledAttack(member, defender, phase, plan.active, true),
         }
       })
+      const base =
+        !tooMany && parts.every((part) => part.ruled)
+          ? {
+              weapons: parts.flatMap((part) => part.ruled!.weapons),
+              mortalWounds: pooledMortals(parts.map((part) => part.ruled!.mortals)),
+              profileIds: parts.flatMap((part) => part.ruled!.profileIds),
+            }
+          : null
+      const keys = parts.flatMap((part, index) =>
+        (part.ruled?.profileIds ?? []).map((id) => `${index ? attachedProfilePrefix(index) : ''}${id}`),
+      )
       return {
         plan: {
           used: parts.flatMap((part) => part.plan.used),
@@ -168,23 +229,17 @@ export function combatAttacks(
           ],
           weapons: parts.flatMap((part) => part.plan.weapons),
         },
-        base:
-          !tooMany && parts.every((part) => part.ruled)
-            ? {
-                weapons: parts.flatMap((part) => part.ruled!.weapons),
-                mortalWounds: pooledMortals(parts.map((part) => part.ruled!.mortals)),
-                profileIds: parts.flatMap((part) => part.ruled!.profileIds),
-              }
-            : null,
+        ...inAttackOrder(base, keys, preferences[sequenceKey(phase)]),
       }
     }
     return { ranged: attack('ranged'), melee: attack('melee') }
   }
   const attack = (phase: CombatPhase) => {
     const plan = combatPlan(sheets[0]!, attacker.carriers, defender.keywords, phase, preferences, new Set(excluded[phase]), shootingType)
+    const base = plan.errors.length ? null : attackOf(ruledAttack(attacker, defender, phase, plan.active))
     return {
       plan: { ...plan, choices: [...phaseChoices(phase), ...plan.choices] },
-      base: plan.errors.length ? null : attackOf(ruledAttack(attacker, defender, phase, plan.active)),
+      ...inAttackOrder(base, base?.profileIds ?? [], preferences[sequenceKey(phase)]),
     }
   }
   return { ranged: attack('ranged'), melee: attack('melee') }
