@@ -198,11 +198,16 @@ it('materializes one source separately without claiming a complete catalogue', a
   )
 })
 
-// Every rules version reads VS Data, so one composed without a pinned release would offer no datasheet at all.
+// Every rules version reads VS Data, so one composed without a pinned release would offer no datasheet at all. A version
+// other than the base loads only its own release, so naming the base's release as its summaries pins it none.
 it('refuses to compose a rules version no pinned VS Data release describes', async () => {
   const configured = readCatalogueComposition(path.resolve('catalogue'))!
   const { base: _base, ...base } = configured.editions.find((entry) => entry.base)!
-  const preview = { ...base, edition: { ...base.edition, id: 'mfm-preview', slug: 'mfm-preview', default: false } }
+  const preview = {
+    ...base,
+    summaries: base.edition.id,
+    edition: { ...base.edition, id: 'mfm-preview', slug: 'mfm-preview', default: false },
+  }
   await expect(
     materializeCatalogue(directory, sources(), {
       source: 'summaries',
