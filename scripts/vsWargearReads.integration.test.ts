@@ -11,9 +11,9 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-// What a VS pick's wargear gives it where a read still takes its catalogue tree, armed with its VS Data choices
-// (`withVsLoadoutTrees`), until those reads take VS Data alone (#141).
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wargear a VS pick’s loadout tree gives', () => {
+// What a VS pick's wargear gives it where a read takes its catalogue tree at its default loadout: VS Data's choices, not
+// the tree's, decide it (#141).
+describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wargear a VS pick takes', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules
 
@@ -38,19 +38,20 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wargea
     expect(combatant.rules.map((rule) => rule.name).filter((name) => /^resurrection orb$/i.test(name))).toEqual(['Resurrection Orb'])
   })
 
-  it('fights and shows a Cadre Fireblade with the Markerlight his Marker Drone gives him', () => {
+  // VS Data's Marker Drone grants the MARKERLIGHT keyword, which shows as a keyword and no ability of its own.
+  it('fights and shows a Cadre Fireblade with the Markerlight keyword his Marker Drone gives him', () => {
     const data = taking(
       'Empire',
       'Cadre Fireblade',
       'tau-empire.cadre-fireblade.cadre-fireblade-wargear',
       'tau-empire.cadre-fireblade.marker-drone',
     )
-    const shown = rosterLoadoutDatasheets(loaded, data, rules).selected
-    expect(
-      [fought(data).selected.abilities, shown?.abilities ?? []].map((abilities) =>
-        abilities.some((ability) => ability.name === 'Markerlight'),
-      ),
-    ).toEqual([true, true])
+    const markerlight = (sheet: { abilities: readonly { name: string }[]; keywords: readonly string[] } | null | undefined) => ({
+      ability: Boolean(sheet?.abilities.some((ability) => ability.name === 'Markerlight')),
+      keyword: Boolean(sheet?.keywords.some((keyword) => keyword.toUpperCase() === 'MARKERLIGHT')),
+    })
+    const held = { ability: false, keyword: true }
+    expect([markerlight(fought(data).selected), markerlight(rosterLoadoutDatasheets(loaded, data, rules).selected)]).toEqual([held, held])
   })
 
   it('shows the Wound a storm shield gives the one sergeant who takes it', () => {
