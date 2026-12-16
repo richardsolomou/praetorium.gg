@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.338.6 (2026-12-16)
+
+### Patch Changes
+
+- 9469e73: [rosters] A unit whose models carry different characteristics, such as Tomb Blades with Shieldvanes, now shows each model's line in the list builder, as its datasheet page does.
+
 ## 0.338.5 (2026-12-16)
 
 ### Patch Changes
