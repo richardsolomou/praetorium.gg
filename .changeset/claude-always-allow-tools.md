@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[docs] The assistant help explains how to stop Claude asking before every Praetorium lookup or simulation.
+[assistant] The assistant help explains how to stop Claude asking before every Praetorium lookup or simulation.
