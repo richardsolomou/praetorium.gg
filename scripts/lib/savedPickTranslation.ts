@@ -158,9 +158,10 @@ function bsModels(selection: Selection, index: CatalogueIndex, item: (bag: Bag, 
 // Units reviewed one by one whose combi-bolter the app prints and BSData's built unit leaves out.
 const SWAPPED_DEFAULTS_KEPT = new Set(['world-eaters.chaos-rhino', 'death-guard.chaos-rhino'])
 
-const problemsOf = (definitions: VsDataDefinitions, read: VsRosterUnit) => {
+// In the list's army, which opens or closes an option gated on it.
+const problemsOf = (definitions: VsDataDefinitions, read: VsRosterUnit, army: string) => {
   const found: string[] = []
-  checkVsUnit(definitions, read, (code, message) => found.push(`${code}: ${message}`))
+  checkVsUnit(definitions, read, (code, message) => found.push(`${code}: ${message}`), army)
   return found
 }
 
@@ -274,7 +275,7 @@ export function translate({
     }
   const defaults = (definitions.get('unit', unit)!.data.defaults ?? {}) as Selections
   const modelProblems = (counts: Counts) =>
-    problemsOf(definitions, { unit, models: counts, options: defaults }).filter((code) => !code.startsWith('option'))
+    problemsOf(definitions, { unit, models: counts, options: defaults }, faction).filter((code) => !code.startsWith('option'))
   const refusals = modelProblems(counted)
   // A model VS Data fixes at one that BSData folds into a larger kind (a Possessed Champion among Possessed) is taken
   // from that kind's surplus, where VS Data's checker then accepts the counts.
@@ -337,7 +338,7 @@ export function translate({
     return { delta, kept }
   }
   let { delta, kept: keptDefaults } = without(false)
-  const valid = (selections: Selections) => !problemsOf(definitions, { ...read, options: joined(defaults, selections) }).length
+  const valid = (selections: Selections) => !problemsOf(definitions, { ...read, options: joined(defaults, selections) }, faction).length
   // How the per-choice map reads a pick of the current rules version, to compare against: equal and valid, or not.
   const guessed = edition === base.edition && !loadout ? guessOf(base.index, catalogueId, pick.entryId, pick, built) : null
   const gives = (selections: Selections) => {
@@ -406,7 +407,10 @@ export function translate({
       for (const combo of combos)
         if (valid(combo)) accepted.set(sorted(combo), combo)
         else
-          firstRefusal ??= { selections: sorted(combo), problems: problemsOf(definitions, { ...read, options: joined(defaults, combo) }) }
+          firstRefusal ??= {
+            selections: sorted(combo),
+            problems: problemsOf(definitions, { ...read, options: joined(defaults, combo) }, faction),
+          }
     }
     if (!accepted.size) continue
     // A capped search may have left out an answer as good as the ones it kept.

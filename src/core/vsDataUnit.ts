@@ -13,7 +13,7 @@ import {
 /**
  * One of a unit's options as the player meets it: its scaled bounds at the unit's size, what it replaces, and each choice
  * with how many are taken and the most its caps leave room for. `open` is false until the option it requires is taken, and
- * for good where the army the unit is taken in closes it.
+ * for good, with room for none, where the army the unit is taken in closes it.
  *
  * Every function here takes that army, the roster's VS Data `faction`, last. Where it is not given, an option gated on the
  * army is undecided (`armyOpens`): it stays offered with what is taken of it but has no minimum, so no edit fills or drops it.
@@ -41,7 +41,8 @@ const sizeOf = (definitions: VsDataDefinitions, picked: VsRosterUnit) => sum(mod
 
 /**
  * The unit as its datasheet first fields it, at its smallest size: its `defaultModels` and `defaults`, else each model's
- * minimum, in the composition of that size nearest them where its compositions decide.
+ * minimum, in the composition of that size nearest them where its compositions decide. A default of an option the army
+ * closes is left out; an undecided one stays, as every other edit keeps it.
  */
 export function vsFirstFielding(definitions: VsDataDefinitions, unitId: string, army?: string): VsRosterUnit {
   const unit = definitions.get('unit', unitId)
@@ -51,7 +52,12 @@ export function vsFirstFielding(definitions: VsDataDefinitions, unitId: string, 
     definitions.modelsOf(unitId).map((model) => [model.id, unit.data.defaultModels?.[model.id] ?? modelBounds(model.data, smallest).min]),
   )
   const models = Object.fromEntries(composed(definitions, unitId, least, smallest))
-  const options = Object.fromEntries(Object.entries(unit.data.defaults ?? {}).map(([id, counts]) => [id, { ...counts }]))
+  const options = Object.fromEntries(
+    Object.entries(unit.data.defaults ?? {}).flatMap(([id, counts]) => {
+      const option = definitions.get('roster-option', id)
+      return option && armyOpens(option.data, army) === false ? [] : [[id, { ...counts }]]
+    }),
+  )
   return withMinima(definitions, { unit: unitId, models, options }, army)
 }
 
@@ -77,7 +83,7 @@ export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUn
     const chosen = picked.options?.[option.id] ?? {}
     const opens = armyOpens(data, army)
     const scaled = optionBounds(data, total, carriers)
-    const bounds = opens === true ? scaled : { min: 0, max: scaled.max }
+    const bounds = opens === true ? scaled : { min: 0, max: opens === false ? 0 : scaled.max }
     const caps = (data.caps ?? []).map((cap) => {
       const sized = cap.bySize?.find((row) => row.size === total)
       const blocks = carriers === 0 ? 0 : cap.per === 'carrier' ? carriers : cap.per ? Math.floor(total / cap.per.models) : 1

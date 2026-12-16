@@ -730,17 +730,22 @@ export function vsPairFielding(
   sizes: readonly number[],
   one: VsTake,
   other: VsTake,
+  army?: string,
 ): VsRosterUnit | null {
   for (const size of sizes.toSorted((a, b) => a - b)) {
-    const fielded = vsResized(definitions, first, size)
+    const fielded = vsResized(definitions, first, size, army)
     // Two choices of one option are taken together in it, as a Tankbusta squad's pulsa rokkit beside a busta rokkit launcha.
     const both =
       one.option === other.option
-        ? vsWithChoice(definitions, fielded, one.option, { [one.choice]: 1, [other.choice]: 1 })
-        : vsWithChoice(definitions, vsWithChoice(definitions, fielded, one.option, { [one.choice]: 1 }), other.option, {
-            [other.choice]: 1,
-          })
-    if (!vsUnitProblems(definitions, both).length) return both
+        ? vsWithChoice(definitions, fielded, one.option, { [one.choice]: 1, [other.choice]: 1 }, army)
+        : vsWithChoice(
+            definitions,
+            vsWithChoice(definitions, fielded, one.option, { [one.choice]: 1 }, army),
+            other.option,
+            { [other.choice]: 1 },
+            army,
+          )
+    if (!vsUnitProblems(definitions, both, army).length) return both
   }
   return null
 }
@@ -756,11 +761,12 @@ export function vsChoiceWitness(
   picked: VsRosterUnit,
   option: Pick<VsUnitOption, 'id' | 'uniform' | 'bounds'>,
   choice: string,
+  army?: string,
 ): VsRosterUnit {
-  const once = vsWithChoice(definitions, picked, option.id, { [choice]: 1 })
-  if (!option.uniform || !vsUnitProblems(definitions, once).some((problem) => problem.code === 'option-uniform')) return once
-  const whole = vsWithChoice(definitions, picked, option.id, { [choice]: option.bounds.max })
-  return vsUnitProblems(definitions, whole).length ? once : whole
+  const once = vsWithChoice(definitions, picked, option.id, { [choice]: 1 }, army)
+  if (!option.uniform || !vsUnitProblems(definitions, once, army).some((problem) => problem.code === 'option-uniform')) return once
+  const whole = vsWithChoice(definitions, picked, option.id, { [choice]: option.bounds.max }, army)
+  return vsUnitProblems(definitions, whole, army).length ? once : whole
 }
 
 /** A group of models a unit may add beside the models its size counts: its bounds, and the path to grow it by. */
@@ -846,16 +852,17 @@ export function legalMost<Build>(
  * several options must take together, as a Daemonic Charioteer's melee weapons, the fewest steps that fill them, up to
  * `depth`, each step leaving no other problem.
  */
-export function vsLegalFieldings(definitions: VsDataDefinitions, fieldings: readonly VsRosterUnit[], depth = 3) {
-  const short = (picked: VsRosterUnit) => vsUnitProblems(definitions, picked).every((problem) => problem.code === 'option-group-count')
+export function vsLegalFieldings(definitions: VsDataDefinitions, fieldings: readonly VsRosterUnit[], depth = 3, army?: string) {
+  const short = (picked: VsRosterUnit) =>
+    vsUnitProblems(definitions, picked, army).every((problem) => problem.code === 'option-group-count')
   return fieldings.flatMap((fielding) => {
     let frontier = [fielding]
     for (let step = 0; step <= depth && frontier.length; step++) {
-      const legal = frontier.filter((picked) => !vsUnitProblems(definitions, picked).length)
+      const legal = frontier.filter((picked) => !vsUnitProblems(definitions, picked, army).length)
       if (legal.length) return legal
       const seen = new Set<string>()
       frontier = frontier
-        .flatMap((picked) => [...vsLegalSteps(definitions, picked, () => true, short)])
+        .flatMap((picked) => [...vsLegalSteps(definitions, picked, () => true, short, army)])
         .filter((picked) => {
           const key = canonical(picked)
           return !seen.has(key) && Boolean(seen.add(key))
@@ -878,8 +885,10 @@ export function* vsLegalSteps(
   definitions: VsDataDefinitions,
   picked: VsRosterUnit,
   carries: (choice: string) => boolean,
-  legal = (next: VsRosterUnit) => !vsUnitProblems(definitions, next).length,
+  accepts?: (next: VsRosterUnit) => boolean,
+  army?: string,
 ): Generator<VsRosterUnit> {
+  const legal = accepts ?? ((next: VsRosterUnit) => !vsUnitProblems(definitions, next, army).length)
   // A choice once more, beside the option's others or in place of one of them, as a required one-of-two option holding
   // the choice that leaves the piece closed trades it for the one that opens it.
   const another = (held: Record<string, number>, choice: string) => {
@@ -896,12 +905,12 @@ export function* vsLegalSteps(
       const { more, traded } = another(held, choice.id)
       const whole = option.uniform && option.bounds.max > choice.count ? [{ [choice.id]: option.bounds.max }] : []
       for (const chosen of [...(choice.count < choice.most ? [more] : []), ...traded, ...whole]) {
-        const next = vsWithChoice(definitions, from, option.id, chosen)
+        const next = vsWithChoice(definitions, from, option.id, chosen, army)
         if (legal(next)) yield next
       }
     }
   }
-  const options = vsUnitOptions(definitions, picked)
+  const options = vsUnitOptions(definitions, picked, army)
   for (const option of options) {
     if (!option.choices.some((choice) => carries(choice.id))) continue
     if (option.open) {
@@ -913,8 +922,8 @@ export function* vsLegalSteps(
       for (const choice of other.choices) {
         const { more, traded } = another(picked.options?.[other.id] ?? {}, choice.id)
         for (const chosen of [...(choice.count < choice.most ? [more] : []), ...traded]) {
-          const first = vsWithChoice(definitions, picked, other.id, chosen)
-          const opens = vsUnitOptions(definitions, first).find((candidate) => candidate.id === option.id)
+          const first = vsWithChoice(definitions, picked, other.id, chosen, army)
+          const opens = vsUnitOptions(definitions, first, army).find((candidate) => candidate.id === option.id)
           if (opens?.open) yield* takes(first, opens)
         }
       }
@@ -928,17 +937,22 @@ export function* vsLegalSteps(
  * model, then the first fielding with one, two or more of the model in place of others. What that model alone brings,
  * as a Corsair Voidscarred Soul Weaver's Channeller Stones, is reached by no other build.
  */
-export function vsAlternateFieldings(definitions: VsDataDefinitions, first: VsRosterUnit, sizes: readonly number[]): VsRosterUnit[] {
+export function vsAlternateFieldings(
+  definitions: VsDataDefinitions,
+  first: VsRosterUnit,
+  sizes: readonly number[],
+  army?: string,
+): VsRosterUnit[] {
   const models = definitions.modelsOf(first.unit)
   const fielded = modelCounts(definitions, first)
   const compositions = definitions.get('unit', first.unit)?.data.compositions ?? []
   // Others give way largest first, as the first fielding holds them.
   const order = models.toSorted((one, other) => (fielded.get(other.id) ?? 0) - (fielded.get(one.id) ?? 0))
   function* candidates(model: (typeof models)[number], size: number) {
-    const resized = vsResized(definitions, first, size)
+    const resized = vsResized(definitions, first, size, army)
     yield resized
     const counts = modelCounts(definitions, resized)
-    const regrouped = (next: Map<string, number>) => vsRegrouped(definitions, { ...resized, models: Object.fromEntries(next) }, size)
+    const regrouped = (next: Map<string, number>) => vsRegrouped(definitions, { ...resized, models: Object.fromEntries(next) }, size, army)
     const total = (next: ReadonlyMap<string, number>) => [...next.values()].reduce((sum, n) => sum + n, 0)
     for (const composition of compositions) {
       // Each model within both the composition's bounds and its own at this size, so no refit moves a model past its
@@ -988,7 +1002,8 @@ export function vsAlternateFieldings(definitions: VsDataDefinitions, first: VsRo
     if ((fielded.get(model.id) ?? 0) > 0) return []
     for (const size of sizes.toSorted((a, b) => a - b))
       for (const fielding of candidates(model, size))
-        if ((modelCounts(definitions, fielding).get(model.id) ?? 0) > 0 && !vsUnitProblems(definitions, fielding).length) return [fielding]
+        if ((modelCounts(definitions, fielding).get(model.id) ?? 0) > 0 && !vsUnitProblems(definitions, fielding, army).length)
+          return [fielding]
     return []
   })
 }
