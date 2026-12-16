@@ -69,7 +69,8 @@ it('holds Start battle in a battle without lists on a layout a revision moved, u
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(deploymentsQuery().queryKey, [before, after])
   client.setQueryData(terrainReferencesQuery(battleMatchupIds(view)).queryKey, { layouts: [layout], templates: [] })
-  client.setQueryData(gameReferencesQuery().queryKey, { packs: [] } as never)
+  const dispositions = [{ id: 'reconnaissance', name: 'Reconnaissance', text: null }]
+  client.setQueryData(gameReferencesQuery().queryKey, { dispositions, packs: [], secondaries: [], deployments: [] } as never)
   const mission = { id: 'mission', name: 'Mission', deploymentIds: [after.id] }
   let show: (shown: typeof view) => void = () => {}
   function Page() {
