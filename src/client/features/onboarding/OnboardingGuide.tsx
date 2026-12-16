@@ -196,8 +196,14 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
     schedule()
     const observer = new MutationObserver(schedule)
     observer.observe(document.body, { childList: true, subtree: true })
+    // A control can still be moving when it arrives, such as the import review's dialog settling from a full screen into a
+    // fitted box, so the prompt is placed again where it comes to rest.
+    document.addEventListener('animationend', schedule, true)
+    document.addEventListener('transitionend', schedule, true)
     return () => {
       observer.disconnect()
+      document.removeEventListener('animationend', schedule, true)
+      document.removeEventListener('transitionend', schedule, true)
       cancelAnimationFrame(frame)
       clearTimeout(waited)
     }
@@ -248,8 +254,8 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
     }
     // A tour the player left half-finished resumes where it stopped.
     const start = step ? { task, step } : focus?.task === task ? focus : { task, step: FIRST_ONBOARDING_STEP[task] }
-    // A ? starts its tour where it sits, so an optional step it leaves out is skipped there rather than sent to its page:
-    // the grades guide opens in a dialog that the roster library and Tournament lists draw too.
+    // A ? starts its tour where it sits, so an optional step it leaves out is skipped there rather than sent to its page,
+    // such as Start a league, which only an organizer sees.
     if (ONBOARDING_UI[start.step].optional) rememberFocus(start)
     else await showStep(start)
   }

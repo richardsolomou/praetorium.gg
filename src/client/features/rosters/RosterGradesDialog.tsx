@@ -1,4 +1,3 @@
-import { GuideHelp } from '../onboarding/GuideHelp'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Bot, Crosshair, Flag, Footprints, Gauge as GaugeIcon, GitBranch, Globe, LoaderCircle, Shield } from 'lucide-react'
@@ -55,7 +54,7 @@ export function RosterGradesDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent size="md" actions={<GuideHelp task="roster-grades">Grades guide</GuideHelp>}>
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Roster grades</DialogTitle>
         </DialogHeader>
@@ -69,49 +68,46 @@ export function RosterGradesDialog({
             <Problem>Could not load this roster for assessment.</Problem>
           ) : assessment ? (
             <RosterAssessment source={assessment} ready={open && assessmentReady}>
-              {(review, waiting) => (review ? <AssessmentResults review={review} /> : waiting ? <AssessmentLoading marked /> : null)}
+              {(review, waiting) => (review ? <AssessmentResults review={review} /> : waiting ? <AssessmentLoading /> : null)}
             </RosterAssessment>
           ) : (
-            <div data-onboarding="grades-access">
-              <PageState
-                headingLevel={2}
-                icon={GaugeIcon}
-                title={makePublic ? 'Make this roster public to grade it?' : 'No built-in grades for this roster'}
-                explanation={
-                  makePublic
-                    ? 'Built-in AI grades cover public and unlisted rosters and tournament examples. A public roster is listed on your profile, and anyone can open and copy it.'
-                    : 'Built-in AI grades cover public and unlisted rosters and tournament examples. Your own assistant can grade any roster you can open.'
-                }
-                action={
-                  <div className="grid justify-items-center gap-3">
-                    <div className="flex flex-wrap justify-center gap-3">
-                      {makePublic ? (
-                        <Button disabled={makePublic.pending} onClick={makePublic.start}>
-                          {makePublic.pending ? <LoaderCircle className="animate-spin" /> : <Globe />}
-                          Make public and grade
-                        </Button>
-                      ) : null}
-                      <Link
-                        to="/docs/$docId"
-                        params={{ docId: 'connect-an-assistant' }}
-                        className={buttonClass({ variant: 'outline' })}
-                        onClick={onClose}
-                      >
-                        <Bot /> Use your own assistant
-                      </Link>
-                    </div>
-                    {makePublic?.error ? <Problem error={makePublic.error} /> : null}
+            <PageState
+              headingLevel={2}
+              icon={GaugeIcon}
+              title={makePublic ? 'Make this roster public to grade it?' : 'No built-in grades for this roster'}
+              explanation={
+                makePublic
+                  ? 'Built-in AI grades cover public and unlisted rosters and tournament examples. A public roster is listed on your profile, and anyone can open and copy it.'
+                  : 'Built-in AI grades cover public and unlisted rosters and tournament examples. Your own assistant can grade any roster you can open.'
+              }
+              action={
+                <div className="grid justify-items-center gap-3">
+                  <div className="flex flex-wrap justify-center gap-3">
+                    {makePublic ? (
+                      <Button disabled={makePublic.pending} onClick={makePublic.start}>
+                        {makePublic.pending ? <LoaderCircle className="animate-spin" /> : <Globe />}
+                        Make public and grade
+                      </Button>
+                    ) : null}
+                    <Link
+                      to="/docs/$docId"
+                      params={{ docId: 'connect-an-assistant' }}
+                      className={buttonClass({ variant: 'outline' })}
+                      onClick={onClose}
+                    >
+                      <Bot /> Use your own assistant
+                    </Link>
                   </div>
-                }
-              />
-            </div>
+                  {makePublic?.error ? <Problem error={makePublic.error} /> : null}
+                </div>
+              }
+            />
           )}
         </DialogBody>
         <DialogFooter className="border-t border-edge bg-sunken px-4 py-3 text-xs text-dim sm:justify-start">
           <Link
             to="/docs/$docId"
             params={{ docId: 'roster-grades' }}
-            data-onboarding="grades-how"
             className="text-info underline-offset-4 hover:underline"
             onClick={onClose}
           >
@@ -148,12 +144,11 @@ export function SavedRosterGradesDialog({
   )
 }
 
-/** `marked` while grades are worked out, so the grades guide points at where they arrive instead of skipping them. */
-function AssessmentLoading({ marked = false }: { marked?: boolean }) {
+function AssessmentLoading() {
   return (
     <div className="grid gap-5" aria-hidden>
-      <Skeleton className="h-40 rounded-xl" data-onboarding={marked ? 'grades-overall' : undefined} />
-      <div className="grid gap-5 md:grid-cols-2" data-onboarding={marked ? 'grades-categories' : undefined}>
+      <Skeleton className="h-40 rounded-xl" />
+      <div className="grid gap-5 md:grid-cols-2">
         {CATEGORIES.map(({ key }) => (
           <Skeleton key={key} className="h-48 rounded-xl" />
         ))}
@@ -165,7 +160,7 @@ function AssessmentLoading({ marked = false }: { marked?: boolean }) {
 function AssessmentResults({ review }: { review: RosterReview }) {
   return (
     <>
-      <section aria-label="Scores" data-onboarding="grades-overall" className="grid gap-4 border-b border-edge pb-4">
+      <section aria-label="Scores" className="grid gap-4 border-b border-edge pb-4">
         <div className="grid items-center gap-4 sm:grid-cols-[auto_1fr] sm:gap-6">
           <div className="grid justify-items-center gap-1.5">
             <Gauge score={review.overall} grade={gradeOf(review.overall)} large />
@@ -196,10 +191,7 @@ function AssessmentResults({ review }: { review: RosterReview }) {
           ) : null}
         </div>
       </section>
-      <div
-        data-onboarding="grades-categories"
-        className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_resilience'_'durability_resilience']"
-      >
+      <div className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_resilience'_'durability_resilience']">
         {CATEGORIES.map(({ key, label, icon: Icon, area }) => {
           const { score, insight, measures } = review.categories[key]
           const grade = gradeOf(score)

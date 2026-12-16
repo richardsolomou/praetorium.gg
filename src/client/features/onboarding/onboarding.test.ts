@@ -220,15 +220,12 @@ describe('onboarding targets', () => {
   /**
    * One marker per target, except where one control is drawn in two shapes: the picker
    * a phone opens from its own button, the filters and results Discover and
-   * Tournament lists each draw for the same guide, and the grades the grades dialog
-   * holds a place for while they are worked out.
+   * Tournament lists each draw for the same guide.
    */
   it('marks one control per target, except where a screen draws that control two ways', () => {
     expect([...markers].filter(([, count]) => count > 1).toSorted(([left], [right]) => left.localeCompare(right))).toEqual([
       ['discover-filters', 2],
       ['discover-results', 2],
-      ['grades-categories', 2],
-      ['grades-overall', 2],
       ['roster-picker', 2],
     ])
   })
