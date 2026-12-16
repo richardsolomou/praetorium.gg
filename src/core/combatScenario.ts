@@ -27,7 +27,6 @@ import {
   type ActiveCombatRule,
 } from './combatRules'
 import type { StructuredDatasheetProfile } from './datasheet'
-import { compareText } from './text'
 
 /** Keeps the profile ids of the unit at this position in an attached group apart from the others'. */
 export const attachedProfilePrefix = (index: number) => `attached:${index}:`
@@ -35,7 +34,8 @@ export const attachedProfilePrefix = (index: number) => `attached:${index}:`
 /**
  * The preference holding the order a phase's weapons attack in, as `sequencePreference` writes it. It is no choice the
  * player sees: `strongestWeaponPreferences` sets it to the order that does most, and without it they attack in the
- * order of their keys, so a datasheet's order of weapons never changes a fight.
+ * unit's own order: its carriers' and their profiles'. Never by key: a unit's profile IDs differ between its catalogue
+ * and VS Data builds, so an order by them would give the two builds different numbers.
  */
 export const sequenceKey = (phase: CombatPhase) => `${phase}:sequence`
 export const sequencePreference = (keys: readonly string[]) => JSON.stringify(keys)
@@ -56,8 +56,9 @@ function sequenceOf(value: string | undefined): string[] {
 type BaseAttack = { weapons: CombatWeapon[]; mortalWounds: MortalAbility[]; profileIds: string[] }
 
 /**
- * The attack with its weapons in the order the preference names their keys, any it leaves out after them by key. Each
- * weapon's key is its profile ID, under its member's `attachedProfilePrefix` in an attached unit.
+ * The attack with its weapons in the order the preference names their keys, any it leaves out after them in the unit's
+ * own order (a stable sort). Each weapon's key is its profile ID, under its member's `attachedProfilePrefix` in an
+ * attached unit.
  */
 function inAttackOrder(base: BaseAttack | null, keys: readonly string[], preference: string | undefined) {
   if (!base) return { base, sequence: [] }
@@ -66,7 +67,7 @@ function inAttackOrder(base: BaseAttack | null, keys: readonly string[], prefere
     const at = wanted.indexOf(key)
     return at < 0 ? wanted.length : at
   }
-  const order = keys.map((_, index) => index).toSorted((a, b) => rank(keys[a]!) - rank(keys[b]!) || compareText(keys[a]!, keys[b]!))
+  const order = keys.map((_, index) => index).toSorted((a, b) => rank(keys[a]!) - rank(keys[b]!))
   return {
     base: { ...base, weapons: order.map((index) => base.weapons[index]!), profileIds: order.map((index) => base.profileIds[index]!) },
     sequence: order.map((index) => keys[index]!),

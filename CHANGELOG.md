@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.339.3 (2026-12-16)
+
+### Patch Changes
+
+- 84905bd: [assistant] The assistant help explains how to stop Claude asking before every Praetorium lookup or simulation.
+
+## 0.339.2 (2026-12-16)
+
+### Patch Changes
+
+- b048efb: [reference] Datasheet reference pages and agent tools now show only VS Data's points, base size, loadout and wargear options, and show none where VS Data has none yet.
+
+## 0.339.1 (2026-12-16)
+
+### Patch Changes
+
+- 83698e8: [simulator] A unit's weapons now attack in the order that does most against the defender, so the order its datasheet lists them in no longer changes a result.
+
 ## 0.339.0 (2026-12-16)
 
 ### Minor Changes

@@ -108,8 +108,8 @@ describe('optimization phase', () => {
       ],
     })
     // Against two three-wound models, the ordered loadout's 3-damage shot wastes a wound when it follows the 1-damage
-    // shot, as it does in the order by key the search ranks by, but not before it, as reported; the steady one's best
-    // order is its order by key. So it reports more damage than the steady one, yet ranks below it.
+    // shot, as it does in the unit's own order the search ranks by, but not before it, as reported; the steady one's
+    // best order is its own. So it reports more damage than the steady one, yet ranks below it.
     const ordered = shooter('ordered', [
       ['a-light', '1', '2+'],
       ['b-heavy', '3', '2+'],

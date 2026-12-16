@@ -190,7 +190,7 @@ describe("a datasheet's order of weapons", () => {
     carriers: [{ name: 'Unit', models: 1, weapons }],
   })
   // Two three-wound models with no save: the 3-damage shot first leaves the 1-damage shot the second model, while the
-  // other way round the 3-damage shot loses a wound on the first. Ordered by key, the 1-damage shot would go first.
+  // other way round the 3-damage shot loses a wound on the first.
   const light = weapon('a', 'Light gun', '1')
   const heavy = weapon('b', 'Heavy gun', '3')
   const guns = (profiles: Datasheet['profiles']) =>
@@ -218,37 +218,44 @@ describe("a datasheet's order of weapons", () => {
   it('never changes a fight, which attacks in the order that does most', async () => {
     const listed = await shooting(guns([light, heavy]))
     const reversed = await shooting(guns([heavy, light]))
-    const byKey = resolveCombatRequest(combatMatchup(guns([heavy, light]), target, choices).request({})).ranged?.result
+    const unsearched = resolveCombatRequest(combatMatchup(guns([light, heavy]), target, choices).request({})).ranged?.result
     expect(reversed).toEqual(listed)
-    expect(listed!.meanDamage).toBeGreaterThan(byKey!.meanDamage)
+    expect(listed!.meanDamage).toBeGreaterThan(unsearched!.meanDamage)
   })
 
-  it("fires a weapon's first mode by name until one is picked", () => {
-    const frag = weapon('frag', 'Launcher - frag', '1')
-    const krak = weapon('krak', 'Launcher - krak', '3')
-    const mode = (profileIds: string[]) =>
-      combatAttacks(
-        unit([krak, frag], [{ name: 'Launcher', count: 1, profileIds }]),
-        { keywords: [], rules: [] },
-        {},
-        noExclusions(),
-      ).ranged.plan.choices.find((choice) => choice.key.startsWith('ranged:0:'))?.value
-    expect([mode(['krak', 'frag']), mode(['frag', 'krak'])]).toEqual(['frag', 'frag'])
+  const fired = (profiles: Datasheet['profiles'], keywords: string[] = []) =>
+    combatAttacks(
+      unit(profiles, [{ name: 'Launcher', count: 1, profileIds: profiles.map(({ id }) => id) }]),
+      { keywords, rules: [] },
+      {},
+      noExclusions(),
+    ).ranged.plan.active.map(({ profile }) => profile.id)
+
+  it("fires a weapon's first mode until one is picked, whatever its profiles' IDs and names", () => {
+    // A unit's catalogue and VS Data builds list its modes alike, under IDs and names that sort them apart.
+    const catalogue = [weapon('b2', 'Launcher - krak', '3'), weapon('a1', 'Launcher - frag', '1')]
+    const vsData = [weapon('launcher.krak', 'Launcher – Krak', '3'), weapon('launcher.frag', 'Launcher – Frag', '1')]
+    expect([fired(catalogue), fired(vsData)]).toEqual([['b2'], ['launcher.krak']])
   })
 
-  it('fights with the mode that does most, though another weapon is first by name', async () => {
+  it('fires a Hunter mode at a target it names, though another mode comes first', () => {
+    const modes = [weapon('plain', 'Launcher', '1'), weapon('hunter', 'Launcher HUNTER:Vehicle', '3')]
+    expect([fired(modes, ['Vehicle']), fired(modes, ['Infantry'])]).toEqual([['hunter'], ['plain']])
+  })
+
+  it("fights with the mode that does most, though another weapon is the carrier's first", async () => {
     const melee = (id: string, name: string, damage: string) => ({
       ...weapon(id, name, damage),
       type: 'Melee Weapons',
       values: values({ A: '1', WS: '2+', S: '8', AP: '0', D: damage }),
     })
-    // The axe is first by name, so no model fights with the hammer and it shows no choice of mode: the weapon choice
-    // offers only its blunt mode, which does less than the axe.
+    // The axe is the carrier's first, so no model fights with the hammer and it shows no choice of mode: the weapon
+    // choice offers only its blunt mode, which does less than the axe.
     const fighter = unit(
-      [melee('blunt', 'Hammer - blunt', '1'), melee('smash', 'Hammer - smash', '3'), melee('axe', 'Axe', '2')],
+      [melee('axe', 'Axe', '2'), melee('blunt', 'Hammer - blunt', '1'), melee('smash', 'Hammer - smash', '3')],
       [
-        { name: 'Hammer', count: 1, profileIds: ['blunt', 'smash'] },
         { name: 'Axe', count: 1, profileIds: ['axe'] },
+        { name: 'Hammer', count: 1, profileIds: ['blunt', 'smash'] },
       ],
     )
     const fought = async (attacker: CombatantSnapshot) => {

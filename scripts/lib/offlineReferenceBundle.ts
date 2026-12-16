@@ -25,8 +25,7 @@ import { readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { editionCatalogueId, type CatalogueEdition } from '../../src/core/catalogueEdition'
 import { catalogueEditionLoaders } from '../../src/server/catalogueEditions'
 import { routeSlug } from '../../src/core/slug'
-import { groupBy, remember } from '../../src/core/collections'
-import type { FactionContent, LoadedDatacards } from '../../src/shared/datacards'
+import { groupBy } from '../../src/core/collections'
 import { terrainMatchupIds, TERRAIN_GEOMETRY_VERSION } from '../../src/contracts/terrainReference'
 import { loadCatalogueHistory } from '../../src/server/catalogueHistory'
 import { recentReferenceChanges } from '../../src/server/catalogueChangeLog'
@@ -61,22 +60,6 @@ export function constructionFilesForEdition(files: CatalogueFile[], edition?: Ca
     for (const link of file.catalogue?.catalogueLinks ?? []) required.add(link.targetId)
   }
   return files.filter((file) => required.has((file.catalogue ?? file.gameSystem)!.id))
-}
-
-/**
- * The cards as a device reads them: without their own facts, which `definitionFacts` already holds for every card text,
- * or the loadout items only the server's reference API gate reads (`vsLoadoutOf`). A faction several names share stays
- * one object.
- */
-function deviceDatacards(datacards: LoadedDatacards) {
-  const copies = new Map<FactionContent, FactionContent>()
-  const deviceFaction = (faction: FactionContent) =>
-    remember(copies, faction, () => ({
-      ...faction,
-      datasheetDetails: new Map([...faction.datasheetDetails].map(([name, { loadoutItems: _serverOnly, ...details }]) => [name, details])),
-    }))
-  const factions = new Map([...datacards.factions].map(([key, faction]) => [key, deviceFaction(faction)]))
-  return { ...datacards, factions, textFacts: undefined }
 }
 
 /** Gzips one part of the offline download, named by its content, refusing one a device should not decode at once. */
@@ -305,7 +288,8 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
       selectedCatalogue.edition,
     ),
     definitionFacts: packRuntimeData(downloadedTextFacts(downloadedDefinitionFacts(selectedCatalogue))),
-    datacards: packRuntimeData(deviceDatacards(selectedCatalogue.datacards)),
+    // The facts above hold every card text's too, so the cards' own facts would only repeat them.
+    datacards: packRuntimeData({ ...selectedCatalogue.datacards, textFacts: undefined }),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
     // No catalogue reads the field manual fork any more; the empty part stays, as a device checks that a download has one.

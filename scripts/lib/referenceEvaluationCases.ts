@@ -127,7 +127,7 @@ const referenceEvaluationFixtures: readonly Fixture[] = [
   {
     name: 'missing description remains explicit',
     expectedDocumentId: 'datasheet:tau-empire:broadside-battlesuits',
-    expectedSectionId: 'ability-granted:45a8-1aaa-cff6-938b:["Feel No Pain 4+*","","against mortal wounds"]',
+    expectedSectionId: 'ability-granted:45a8-1aaa-cff6-938b',
     query: { kind: 'section-id' },
     kinds: ['datasheet'],
     faction: "T'au Empire",
