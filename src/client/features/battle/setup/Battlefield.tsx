@@ -247,6 +247,13 @@ export function useUpdatedBattlefield(view: BattleView) {
   return terrain?.deploymentId && !sameMissionId(terrain.deploymentId, view.deploymentId) ? terrain : null
 }
 
+/**
+ * Whether the Battlefield step still holds Start battle back: nothing chosen where a battlefield is required, or a chosen
+ * layout a revision moved to another deployment. A battle without lists may skip the step, but not on a stale pair,
+ * which beginning refuses.
+ */
+export const battlefieldOwed = (view: BattleView, updated: boolean, optional: boolean) => (view.deploymentId ? updated : !optional)
+
 /** The chosen battlefield's name, which enlarges it with its measurements while the step is collapsed. */
 export function ChosenBattlefield({ view }: { view: BattleView }) {
   const [open, setOpen] = useState(false)

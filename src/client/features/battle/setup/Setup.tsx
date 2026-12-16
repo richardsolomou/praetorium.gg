@@ -42,7 +42,7 @@ import {
 } from '../../../sides'
 import type { RosterAttachment, SendCommand } from '../useCommand'
 import { advanceOnboarding } from '../../onboarding/onboarding'
-import { Battlefield, ChosenBattlefield, useUpdatedBattlefield } from './Battlefield'
+import { Battlefield, battlefieldOwed, ChosenBattlefield, useUpdatedBattlefield } from './Battlefield'
 import { ArmyChooser } from './ArmiesStep'
 import { FaceOff } from './FaceOff'
 import { FactionOnlyArmyChooser } from './FactionOnlyArmy'
@@ -169,7 +169,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const factionOnlyAllowed = allowsFactionOnly(view)
   const noRosters = !manual && ready && rosterlessDuel(view)
   const skipped = (id: SectionId) => (manual && MANUAL_SKIPS.has(id)) || (noRosters && ROSTERLESS_SKIPS.has(id))
-  const optional = (id: SectionId) => noRosters && ROSTERLESS_OPTIONAL.has(id)
+  // A layout a revision moved is owed even without lists: beginning refuses the stale pair.
+  const optional = (id: SectionId) => noRosters && ROSTERLESS_OPTIONAL.has(id) && !(id === 'battlefield' && battlefieldUpdated)
   /** Numbered by the steps the battle plays, so a skipped one leaves no gap. */
   const stepNumber = (id: SectionId) => STEP_ORDER.filter((candidate) => !skipped(candidate)).indexOf(id) + 1
   const queryClient = useQueryClient()
@@ -267,7 +268,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
       ? []
       : [
           ...(undecided.length ? ['Force Disposition'] : []),
-          ...((view.deploymentId && !battlefieldUpdated) || optional('battlefield') ? [] : ['Battlefield']),
+          ...(battlefieldOwed(view, battlefieldUpdated, optional('battlefield')) ? ['Battlefield'] : []),
           ...(view.attackerId || optional('defender') ? [] : ['Defender']),
           ...(ready
             ? [...new Set(missingCards.map((side) => (fixedHandShort(side) ? `${sideName(side)} secondaries` : 'Mission cards')))]
@@ -668,7 +669,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
               {...step('battlefield')}
               name="Battlefield"
               onboarding="battle-setup-battlefield"
-              needed={ready && (!view.deploymentId || battlefieldUpdated) && !optional('battlefield')}
+              needed={ready && battlefieldOwed(view, battlefieldUpdated, optional('battlefield'))}
               hint={
                 // Outside the Colosseum the layouts follow the missions, so Battlefield waits on the Force Dispositions.
                 !kotc && ready && undecided.length
@@ -699,8 +700,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   optional={optional('battlefield')}
                 />
               ) : null}
-              {/* An optional layout chosen before the Force Dispositions changed can go back to none. */}
-              {optional('battlefield') && view.deploymentId ? (
+              {/* An optional layout chosen before the Force Dispositions changed, or since revised, can go back to none. */}
+              {noRosters && view.deploymentId ? (
                 <Button variant="outline" size="sm" disabled={busy} onClick={() => send({ kind: 'set-deployment', patternId: null })}>
                   Clear battlefield
                 </Button>
