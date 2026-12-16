@@ -564,7 +564,7 @@ export function checkVsUnit(
     const { min, max } = opens === true ? bounds : { min: 0, max: bounds.max }
     const taken = takenOf(option.id)
     if (opens === false && taken > 0)
-      add('option-unavailable', `${option.name} is not offered in a ${definitions.get('faction', army!)?.name ?? army} army`)
+      add('option-unavailable', `${option.name} is not offered in ${definitions.get('faction', army!)?.name ?? army} armies`)
     const substitutes = option.data.substitutes ?? []
     const substituted = takenOf(option.id, substitutes)
     const kinds = Object.entries(picked.options?.[option.id] ?? {}).filter(([w, n]) => n > 0 && !substitutes.includes(w)).length

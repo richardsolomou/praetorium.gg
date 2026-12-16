@@ -178,11 +178,12 @@ export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): s
       if (from === null) return []
       needs.push(`Only for a unit that takes ${wargearSaid(choices)}${from && ` from ${from}`}.`)
     }
-    // The army the unit is taken in, by its faction's name: "Only in a Black Templars army."
+    // The army the unit is taken in, by its factions' names: "Only in Black Templars armies.", which no faction's
+    // initial vowel turns into "an".
     const armies = (ids: readonly string[]) => listed(ids.map((id) => definitions.get('faction', id)?.name ?? id)).join('')
     for (const gate of requirements(data))
-      if ('factions' in gate) needs.push(`Only in a ${armies(gate.factions)} army.`)
-      else if ('excludedFactions' in gate) needs.push(`Not in a ${armies(gate.excludedFactions)} army.`)
+      if ('factions' in gate) needs.push(`Only in ${armies(gate.factions)} armies.`)
+      else if ('excludedFactions' in gate) needs.push(`Not in ${armies(gate.excludedFactions)} armies.`)
 
     const caps = (data.caps ?? []).map(
       (cap) => `At most ${cap.max} ${wargearSaid(cap.choices)}${perSaid(cap.per, carrier)}${bySizeSaid(cap.bySize)}.`,

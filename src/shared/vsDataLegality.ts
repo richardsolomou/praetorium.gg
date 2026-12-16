@@ -619,10 +619,12 @@ function unitWords(problem: VsProblem, named: (text: string) => string): string 
         problem.message,
       )
     case 'option-unavailable':
-      return words(
-        new RegExp(`^(.+) needs one of ${ids('wargear')} from roster-option:[\\w.-]+$`),
-        (option, wargear) => `needs ${joined(names(wargear), 'or')} to take ${option}`,
-        problem.message,
+      return (
+        words(
+          new RegExp(`^(.+) needs one of ${ids('wargear')} from roster-option:[\\w.-]+$`),
+          (option, wargear) => `needs ${joined(names(wargear), 'or')} to take ${option}`,
+          problem.message,
+        ) ?? words(/^(.+) is not offered in .+ armies$/, (option) => `cannot take ${option} in this army`)
       )
     case 'option-group-count':
       return (
