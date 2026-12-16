@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.339.2 (2026-12-16)
+
+### Patch Changes
+
+- b048efb: [reference] Datasheet reference pages and agent tools now show only VS Data's points, base size, loadout and wargear options, and show none where VS Data has none yet.
+
 ## 0.339.1 (2026-12-16)
 
 ### Patch Changes
