@@ -116,9 +116,10 @@ function GroupScreen({
   const past = group.games.filter((game) => !hiddenListGameOpen(game, now) && !playing.has(game.token))
   const tabs: { value: GroupTab; label: string; count?: number }[] = [
     { value: 'overview', label: 'Overview' },
-    { value: 'battles', label: 'Battles' },
-    { value: 'leaderboard', label: 'Leaderboard', count: table?.table.rows.length || undefined },
     ...(league || group.organizer ? [{ value: 'league' as const, label: 'League' }] : []),
+    { value: 'battles', label: 'Battles' },
+    ...(past.length ? [{ value: 'games' as const, label: 'Hidden-list games', count: past.length }] : []),
+    { value: 'leaderboard', label: 'Leaderboard', count: table?.table.rows.length || undefined },
   ]
   const current: GroupTab = tabs.some((candidate) => candidate.value === tab) ? tab! : 'overview'
   const showTab = (next: GroupTab, game?: string) =>
@@ -266,7 +267,7 @@ function GroupScreen({
                   games={overviewPast}
                   viewerId={viewerId}
                   highlight={highlight}
-                  onAll={past.length > overviewPast.length ? () => showTab('battles') : undefined}
+                  onAll={past.length > overviewPast.length ? () => showTab('games') : undefined}
                 />
               </TabsContent>
               <TabsContent value="battles" className="mt-6 space-y-8">
@@ -288,6 +289,8 @@ function GroupScreen({
                     }
                   />
                 ) : null}
+              </TabsContent>
+              <TabsContent value="games" className="mt-6 space-y-8">
                 <PastHiddenListGames group={group} games={past} viewerId={viewerId} highlight={highlight} />
               </TabsContent>
               <TabsContent value="leaderboard" className="mt-6 space-y-8">
@@ -296,7 +299,7 @@ function GroupScreen({
                 {table ? <HeadToHead summary={table.summary} members={group.members} /> : null}
               </TabsContent>
               <TabsContent value="league" className="mt-6 space-y-4">
-                {league ? <Intro>Everyone plays everyone once. Tracked league games count on the leaderboard too.</Intro> : null}
+                {league?.published ? <Intro>Everyone plays everyone once. Tracked league games count on the leaderboard too.</Intro> : null}
                 <GroupLeague group={group} viewerId={viewerId} member={member} />
               </TabsContent>
             </Tabs>
@@ -568,12 +571,18 @@ function UpNext({
   return (
     <section className="space-y-3">
       <SectionHeading title="Up next" />
-      <CurrentGames group={group} open={open} live={live} viewerId={viewerId} />
-      {active.length ? (
-        <div className="phone-bleed">
-          <BattleShelf name="Your group battles" battles={active} viewerId={viewerId ?? undefined} label={label} />
+      {/* The reader's other battles follow straight on from the games' own, one battle under another as on the Battles tab. */}
+      <div>
+        <div className="space-y-3">
+          <CurrentGames group={group} open={open} live={live} viewerId={viewerId} />
         </div>
-      ) : null}
+        {active.length ? (
+          // Its first card lies over the game's closing rule rather than doubling it.
+          <div className={`phone-bleed ${shown.size ? '-mt-px' : ''}`}>
+            <BattleShelf name="Your group battles" battles={active} viewerId={viewerId ?? undefined} label={label} />
+          </div>
+        ) : null}
+      </div>
     </section>
   )
 }
@@ -775,7 +784,6 @@ function PastHiddenListGames({
     <section>
       <SectionHeading
         title="Past hidden-list games"
-        count={onAll ? undefined : past.length}
         action={
           onAll ? (
             <Button variant="ghost" size="sm" onClick={onAll}>

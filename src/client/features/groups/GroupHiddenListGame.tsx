@@ -328,8 +328,8 @@ export function GroupHiddenListGame({
     </ul>
   )
   const gameBattles = battles.length ? (
-    <section aria-label={`Battles of ${gameName}`} className="border-t border-edge px-4 max-sm:px-(--phone-bleed) py-3">
-      {embedded ? null : <p className="eyebrow pb-2 text-dim">Battles</p>}
+    // The cards draw their own rules, so they lie over the rule above them and the game's closing one, as a card stack does.
+    <section aria-label={`Battles of ${gameName}`} className="-my-px">
       <BattleLines battles={battles} viewerId={viewerId ?? undefined} />
     </section>
   ) : null
