@@ -72,7 +72,7 @@ import { PlanDeploymentDialog } from './PlanDeploymentDialog'
 import { useDeploymentPlans } from './useDeploymentPlans'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
 import { GuideHelp } from '../onboarding/GuideHelp'
-import { advanceOnboarding } from '../onboarding/onboarding'
+import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from '../onboarding/onboarding'
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
@@ -245,6 +245,16 @@ export function ListBuilder({
     openPicker,
     updateLoadoutHistory,
   } = useRosterPanes({ path, workspacePath, picks })
+  // A phone's pane covers the roster's header, where the roster guide ends on the actions menu, so the guide reaching it
+  // puts the pane away, as the battle screen turns to the side its guide points at.
+  useEffect(() => {
+    if (wideWorkspace || showing === null) return
+    const reveal = (event: Event) => {
+      if ((event as CustomEvent<OnboardingFocus | undefined>).detail?.step === 'roster-actions') closeAllPanes()
+    }
+    window.addEventListener(ONBOARDING_FOCUS_EVENT, reveal)
+    return () => window.removeEventListener(ONBOARDING_FOCUS_EVENT, reveal)
+  }, [closeAllPanes, showing, wideWorkspace])
   const [pickerQuery, setPickerQuery] = useState('')
   const [localPickerFilters, setLocalPickerFilters] = useState<Set<PickerFilter>>(new Set())
   const hiddenSources = useHiddenDatasheetSources()
