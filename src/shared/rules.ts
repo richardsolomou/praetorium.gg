@@ -27,7 +27,6 @@ export type LoadedRules = {
   factionNames: Map<string, string>
   factionIcons: Map<string, string>
   factionRules: Map<string, { name: string; description: string }>
-  supplementalArmyRules: ReadonlyMap<string, { name: string; description: string }[]>
   /** Stratagems every army has, offered alongside whatever the detachment brings. */
   core: Stratagem[]
   /** The rules documents the datacards source writes out, for the pages that read them. */

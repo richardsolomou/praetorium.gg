@@ -229,14 +229,11 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
         return {
           ...summary,
           armyRules: withVsArmyRules(
-            [
-              ...(content?.armyRules.length
-                ? content.armyRules
-                : rules?.factionRules?.get(routeSlug(summary.displayName))
-                  ? [rules.factionRules.get(routeSlug(summary.displayName))!]
-                  : []),
-              ...(rules?.supplementalArmyRules?.get(rulesId) ?? []),
-            ],
+            content?.armyRules.length
+              ? content.armyRules
+              : rules?.factionRules?.get(routeSlug(summary.displayName))
+                ? [rules.factionRules.get(routeSlug(summary.displayName))!]
+                : [],
             vsArmyRules(loaded, faction.id),
             shared,
           ),

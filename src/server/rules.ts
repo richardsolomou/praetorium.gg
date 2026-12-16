@@ -1,7 +1,6 @@
 import { absentDetachmentRuleKeys } from './absentAbilities'
 import fs from 'node:fs'
 import path from 'node:path'
-import { routeSlug } from '../core/slug'
 import { uniqueBy } from '../core/collections'
 import { loadDatacardsSteps } from './datacards'
 import { factionsFromDatacards } from './datacardFactions'
@@ -19,8 +18,6 @@ import { formerRuleIds } from '../core/legacyRuleIds'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { catalogueDirectory } from './catalogueIndex'
 import { type LoadedCatalogue } from '../shared/catalogueIndex'
-import { missingArmyRulesFromCatalogueSteps } from './catalogueArmyRules'
-import { withDefinitionTokens } from './sourceTexts'
 import { joinKey } from '../core/text'
 import { type LoadedRules } from '../shared/rules'
 import { completeSteps, type Steps } from '../shared/steps'
@@ -45,8 +42,8 @@ export function* loadRulesSteps(
     snapshotDirectory?: string
     /** The rules version whose Stratagems these rules read. */
     rulesVersion?: string
-    /** The catalogue already read, whose cards are parsed once and whose tokens the army rules read from its files take. */
-    catalogue?: Pick<LoadedCatalogue, 'datacards' | 'definitions'>
+    /** The catalogue already read, whose cards are parsed once. */
+    catalogue?: Pick<LoadedCatalogue, 'datacards'>
   } = {},
 ): Steps<LoadedRules | null> {
   const datacards = catalogue?.datacards ?? (yield* loadDatacardsSteps(datacardsDirectory))
@@ -115,24 +112,6 @@ export function* loadRulesSteps(
     // The rules version's own release first, as for its Stratagems, then the base's.
     (aliases) => indexes.flatMap((index) => index.entry(aliases) ?? []).find((ref) => ref.kind === 'ability')?.id,
   )
-  const missing = yield* missingArmyRulesFromCatalogueSteps(path.join(directory, 'definitions'), datacards)
-  const catalogueRules = catalogue?.definitions ? withDefinitionTokens(missing, catalogue.definitions.token) : missing
-  // A core ability a faction lists among its army rules, as the Adeptus Titanicus list Super-heavy Walker, is VS Data's.
-  const coreAbilities = new Set(
-    Object.entries(releases[0]?.keywords ?? {}).flatMap(([key, name]) => (key.startsWith('core-ability:') ? [joinKey(name)] : [])),
-  )
-  const supplementalArmyRules = new Map(catalogueRules)
-  for (const content of new Set(datacards.factions.values())) {
-    const faction = routeSlug(content.name)
-    const sourceRules = catalogueRules.get(faction) ?? []
-    const keywordMissing = [...content.factionAbilityNames].flatMap((name) => {
-      if (content.armyRules.some((rule) => routeSlug(rule.name) === routeSlug(name))) return []
-      return coreAbilities.has(joinKey(name)) ? [{ name, description: '' }] : []
-    })
-    const preferred = new Set(keywordMissing.map((rule) => routeSlug(rule.name)))
-    const selected = [...keywordMissing, ...sourceRules.filter((rule) => !preferred.has(routeSlug(rule.name)))]
-    if (selected.length) supplementalArmyRules.set(faction, selected)
-  }
   const packs = vsData?.missionPacks ?? []
   const missions = vsDataMissions(packs, vsData?.missionActions ?? [])
   yield
@@ -167,7 +146,6 @@ export function* loadRulesSteps(
     factionNames: factions.factionNames,
     factionIcons: factions.factionIcons,
     factionRules: factions.factionRules,
-    supplementalArmyRules,
     core: core.map(({ type: _type, ...card }) => card),
     coreDetails: core.map((card) => {
       // Written only for tabs on the release before Stratagems read their records, which read a download this code saves
