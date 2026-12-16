@@ -5,7 +5,7 @@ import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { primaryUnitProfile } from '../client/datasheet'
 import { defaultSelection } from '../core/expand'
-import { combatTarget } from '../core/combatProfiles'
+import { combatPlan, combatTarget } from '../core/combatProfiles'
 import { subjectReminder } from '../core/reminders'
 import { vsRosterData } from '../shared/vsDataLegality'
 
@@ -2601,12 +2601,37 @@ describe('the summary line of a unit in its loadout', () => {
 })
 
 describe('a datasheet read alone', () => {
-  // As The Twin Lance's MV15 Gun Drone holds its twin pulse blaster, and Commander Farsight's entry writes Independent
-  // Power, which VS Data holds, beside a rule VS Data holds under another name, as Seraptek's Titanic Walker.
-  it('holds the weapons inside linked wargear and the rules on its own entry that VS Data holds', () => {
+  // As The Twin Lance's MV15 Gun Drone holds its twin pulse blaster beside weapons its options reach through a shared
+  // group, and Commander Farsight's entry writes Independent Power, which VS Data holds, beside a rule VS Data holds under
+  // another name, as Seraptek's Titanic Walker.
+  it('holds the weapons inside linked wargear, after its options, and the rules on its own entry that VS Data holds', () => {
     const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const weapon = (id: string, name: string, S: string) => ({
+      id,
+      name,
+      typeName: 'Ranged Weapons',
+      characteristics: Object.entries({ Range: '18"', A: '2', BS: '4+', S, AP: '0', D: '1' }).map(([characteristic, $text]) => ({
+        name: characteristic,
+        typeId: characteristic,
+        $text,
+      })),
+    })
     const book = {
       ...bookOf({
+        sharedSelectionEntryGroups: [
+          {
+            id: 'arms',
+            name: 'Arms',
+            constraints: [
+              { id: 'arms-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
+              { id: 'arms-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+            ],
+            selectionEntries: [
+              { id: 'gun', name: 'Fusion gun', type: 'upgrade', profiles: [weapon('gun-profile', 'Fusion gun', '9')] },
+              { id: 'cannon', name: 'Ion cannon', type: 'upgrade', profiles: [weapon('cannon-profile', 'Ion cannon', '7')] },
+            ],
+          },
+        ],
         sharedSelectionEntries: [
           {
             id: 'drone',
@@ -2614,25 +2639,30 @@ describe('a datasheet read alone', () => {
             type: 'upgrade',
             profiles: [{ id: 'drone-ability', name: 'Gun Drone', typeName: 'Abilities' }],
             selectionEntries: [
-              {
-                id: 'blaster',
-                name: 'Twin blaster',
-                type: 'upgrade',
-                profiles: [{ id: 'blaster-profile', name: 'Twin blaster', typeName: 'Ranged Weapons' }],
-              },
+              { id: 'blaster', name: 'Twin blaster', type: 'upgrade', profiles: [weapon('blaster-profile', 'Twin blaster', '5')] },
             ],
           },
         ],
         selectionEntries: [
           {
             id: 'unit',
-            name: 'Commander',
-            type: 'model',
+            name: 'Lance',
+            type: 'unit',
             rules: [
               { id: 'held-rule', name: 'Independent Power', description: 'Rules text.' },
               { id: 'other-rule', name: 'Old Name', description: 'Other rules text.' },
             ],
-            entryLinks: [{ id: 'drone-link', name: 'Gun Drone', type: 'selectionEntry', targetId: 'drone' }],
+            selectionEntries: [
+              {
+                id: 'rider',
+                name: 'Rider',
+                type: 'model',
+                entryLinks: [
+                  { id: 'drone-link', name: 'Gun Drone', type: 'selectionEntry', targetId: 'drone' },
+                  { id: 'arms-link', name: 'Arms', type: 'selectionEntryGroup', targetId: 'arms' },
+                ],
+              },
+            ],
           },
         ],
       }),
@@ -2645,21 +2675,37 @@ describe('a datasheet read alone', () => {
             points: [],
             definitions: {
               faction: { host: record('Host', {}) },
-              unit: { 'host.commander': record('Commander', { faction: 'host', keywords: [], sizes: [1] }) },
+              unit: { 'host.lance': record('Lance', { faction: 'host', keywords: [], sizes: [2] }) },
             },
           },
-          { books: { cat: 'host' }, detachments: {}, units: { unit: 'host.commander' }, enhancements: {} },
+          { books: { cat: 'host' }, detachments: {}, units: { unit: 'host.lance' }, enhancements: {} },
           null,
-          () => 'Commander',
+          () => 'Lance',
         ),
-        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.commander.independent-power': 'Independent Power' } },
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.lance.independent-power': 'Independent Power' } },
       },
     }
     const sheet = datasheetIn(book, 'cat', 'unit')
+    const views = datasheetViewsIn(book, 'cat', 'unit', {
+      selections: [
+        {
+          id: 'unit',
+          selections: [{ id: 'rider', count: 2, selections: [{ id: 'gun' }, { id: 'drone-link', selections: [{ id: 'blaster' }] }] }],
+        },
+      ],
+      unitSelectionIndex: 0,
+    })
+    const plan = combatPlan(views.selected!, views.carriers, [], 'ranged')
 
-    expect(sheet?.profiles.map((profile) => profile.name)).toContain('Twin blaster')
-    const names = sheet?.abilities.map((ability) => ability.name)
-    expect(names).toContain('Independent Power')
-    expect(names).not.toContain('Old Name')
+    expect(sheet?.profiles.map((profile) => profile.name)).toEqual(['Fusion gun', 'Ion cannon', 'Twin blaster'])
+    expect(sheet?.abilities.map((ability) => ability.name)).toEqual(['Independent Power', 'Gun Drone'])
+    // Each rider fires its fusion gun and its drone's blaster, told apart by Strength.
+    expect({ errors: plan.errors, fired: plan.weapons.map((fired) => [fired.strength, fired.count]) }).toEqual({
+      errors: [],
+      fired: [
+        [9, 2],
+        [5, 2],
+      ],
+    })
   })
 })
