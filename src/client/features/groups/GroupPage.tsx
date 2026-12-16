@@ -299,7 +299,7 @@ function GroupScreen({
                 {table ? <HeadToHead summary={table.summary} members={group.members} /> : null}
               </TabsContent>
               <TabsContent value="league" className="mt-6 space-y-4">
-                {league ? <Intro>Everyone plays everyone once. Tracked league games count on the leaderboard too.</Intro> : null}
+                {league?.published ? <Intro>Everyone plays everyone once. Tracked league games count on the leaderboard too.</Intro> : null}
                 <GroupLeague group={group} viewerId={viewerId} member={member} />
               </TabsContent>
             </Tabs>
