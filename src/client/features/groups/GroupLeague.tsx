@@ -196,7 +196,7 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
             <Shuffle /> Draw again
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem variant="destructive" onClick={() => (discard.reset(), setConfirming('discard'))}>
+        <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
           <Trash2 /> Discard league
         </DropdownMenuItem>
       </DropdownMenuContent>
