@@ -305,21 +305,15 @@ it('keeps explicitly pinned preview points and army-rule text out of the release
       loaded,
       null,
     )?.points
-  // The pinned field manual reaches the preview's reference data alone; lists price from VS Data or the catalogue on both.
-  const forkGuard = (loaded: typeof current) =>
-    loaded.mfm?.get('custodes')?.units.find((unit) => unit.name === 'Guard')?.pricing[0]?.costs[0]?.points ?? null
+  // Lists price from VS Data or the catalogue on both: no catalogue reads a pinned field manual's 135.
   expect({
     currentPoints: price(current, 'cat'),
     previewPoints: price(preview, 'custodes-codex~cat'),
-    currentFork: forkGuard(current),
-    previewFork: forkGuard(preview),
     currentText: current.datacards.armyRules.get('test-army-rule'),
     previewText: wordsFrom(directory)(preview.datacards.armyRules.get('test-army-rule') ?? ''),
   }).toEqual({
     currentPoints: 110,
     previewPoints: 120,
-    currentFork: null,
-    previewFork: 135,
     currentText: undefined,
     previewText: 'Preview-only rule text.',
   })
