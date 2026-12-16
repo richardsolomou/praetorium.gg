@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.338.10 (2026-12-16)
+
+### Patch Changes
+
+- b566800: [rosters] A unit whose ability grants Feel No Pain under a condition, as Broadside Battlesuits' Advanced Armour, shows it once instead of twice.
+- b566800: [rosters] A Marker Drone's Markerlight shows among its unit's keywords instead of as an empty core ability.
+
 ## 0.338.9 (2026-12-16)
 
 ### Patch Changes
