@@ -41,11 +41,10 @@ const lanes = {
     inputs: [catalogueData, comparisonRevisions],
   },
   // The points lane's check that `src/shared/vsNativeUnits.json` is what the choice parity enrols. The run takes half an
-  // hour and imports most of the domain, so a pull request runs it only for the file, the parity script's own files, the
-  // snapshot pin and the simulator its damage check fights with (`combatAttacks`), whose defaults can move both sides
-  // apart; main runs it after every merge, which catches any other code change that moves what it enrols.
+  // hour and imports most of the domain, so a pull request runs it only for the file, the parity script's own files and the
+  // snapshot pin; main runs it after every merge, which catches a code change that moves what it enrols.
   choice: {
-    entries: () => ['src/core/combatScenario.ts'],
+    entries: () => [],
     inputs: [
       catalogueData,
       /^src\/shared\/vsNativeUnits\.json$/,
