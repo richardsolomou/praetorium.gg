@@ -422,7 +422,7 @@ describe('a VS pick whose wargear changes the characteristics of some of a lineâ
   })
 })
 
-it('prints the weapon a VS Data record gives as the datasheet does', () => {
+describe('the weapon a VS Data record gives', () => {
   const givenBlade = {
     range: 'melee' as const,
     attacks: 4,
@@ -432,27 +432,36 @@ it('prints the weapon a VS Data record gives as the datasheet does', () => {
     damage: 'D3',
     keywords: ['lance'],
   }
-  const givenPrint = vsGivenWeaponProfile('given:blade', { weapon: 'Blade', profile: givenBlade }, ['Lance'])
-  expect([givenPrint.type, ...givenPrint.values.map(({ name, value }) => `${name} ${value}`)]).toEqual([
-    'Melee Weapons',
-    'Range Melee',
-    'A 4',
-    'WS 2+',
-    'S 5',
-    'AP -2',
-    'D D3',
-    'Keywords Lance',
-  ])
+  const printing = (given: ReturnType<typeof vsGivenWeaponProfile>) => [
+    given.type,
+    ...given.values.map(({ name, value }) => `${name} ${value}`),
+  ]
+
+  it('prints a melee weapon as the datasheet does', () => {
+    expect(printing(vsGivenWeaponProfile('given:blade', { weapon: 'Blade', profile: givenBlade }, ['Lance']))).toEqual([
+      'Melee Weapons',
+      'Range Melee',
+      'A 4',
+      'WS 2+',
+      'S 5',
+      'AP -2',
+      'D D3',
+      'Keywords Lance',
+    ])
+  })
+
   // A ranged weapon's skill is its Ballistic Skill.
-  const givenGun = vsGivenWeaponProfile('given:gun', { weapon: 'Gun', profile: { ...givenBlade, range: 24 } }, ['Lance'])
-  expect([givenGun.type, ...givenGun.values.map(({ name }) => name)]).toEqual([
-    'Ranged Weapons',
-    'Range',
-    'A',
-    'BS',
-    'S',
-    'AP',
-    'D',
-    'Keywords',
-  ])
+  it('prints a ranged weapon with its range and Ballistic Skill', () => {
+    const gun = { ...givenBlade, range: 24, skill: 3 }
+    expect(printing(vsGivenWeaponProfile('given:gun', { weapon: 'Gun', profile: gun }, ['Lance']))).toEqual([
+      'Ranged Weapons',
+      'Range 24"',
+      'A 4',
+      'BS 3+',
+      'S 5',
+      'AP -2',
+      'D D3',
+      'Keywords Lance',
+    ])
+  })
 })

@@ -62,6 +62,8 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'astra-militarum.catachan-heavy-weapons-squad': ['Catachan Heavy Weapons Squad BASE: BSData 50mm, VS Data 60mm'],
   'astra-militarum.ciaphas-cain': ['only BSData has line Orders'],
   'astra-militarum.commissar-graves': ['Commissar Graves BASE: BSData 32mm, VS Data hull'],
+  // The codex errata deletes Hero of the Hades Hive (commissar-yarrick-delete-hero-of-the-hades-hive).
+  'astra-militarum.commissar-yarrick': ['only BSData has ability Hero of Hades Hive'],
   'astra-militarum.doomhammer': ['ability: BSData Firing Deck 6, VS Data Firing Deck 12'],
   'astra-militarum.front-line-commander': ['no VS build reaches Orders:⟦216196d8:plain:e7eaee5a5a484c2a⟧', 'only BSData has line Orders'],
   'astra-militarum.hells-last': [
@@ -330,7 +332,6 @@ export const VS_DATA_GAPS: Readonly<Record<string, readonly string[]>> = {
   'aeldari.hemlock-wraithfighter': ['only BSData has ability Damaged: 1-4 Wounds Remaining'],
   'aeldari.howling-banshees': ['invulnerable save: BSData 4+*, 5+, VS Data none'],
   'aeldari.ynnari-wyches': ['invulnerable save: BSData 4+*, 6+, VS Data none', 'no VS build reaches invulnerablesave4'],
-  'astra-militarum.commissar-yarrick': ['only BSData has ability Hero of Hades Hive'],
   'chaos-space-marines.mastodon': ['only BSData has a transport capacity'],
   'chaos-space-marines.red-corsairs-raiders': ['Red Corsairs Raiders BASE: BSData 32mm, VS Data 40mm'],
   'chaos-space-marines.red-corsairs-reave-captain': ['Red Corsairs Reave-Captain BASE: BSData 40mm, VS Data 32mm'],
