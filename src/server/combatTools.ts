@@ -3,7 +3,8 @@ import { servedVsDataUnits } from './servedVsData'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { deadlineWorkSlots } from './agentPoolWork'
 import { z } from 'zod'
-import { inRange, type CombatResult, type CombatPhase } from '../core/combat'
+import { COMBAT_PHASES, inRange, type CombatResult, type CombatPhase } from '../core/combat'
+import { sequenceKey } from '../core/combatScenario'
 import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatAdjustments'
 import { ignoredAdjustments } from '../core/combatAdjustmentEffects'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
@@ -1196,6 +1197,9 @@ export async function simulateCombat(input: SimulateCombatInput, reader: Private
   })
 }
 
+const withoutAttackOrder = (preferences: Record<string, string>) =>
+  Object.fromEntries(Object.entries(preferences).filter(([key]) => !COMBAT_PHASES.some((phase) => key === sequenceKey(phase))))
+
 async function calculateMatchup(
   attacker: CombatantSnapshot,
   defender: CombatantSnapshot,
@@ -1304,7 +1308,8 @@ async function combatSimulation(input: SimulateCombatInput, rosters: SideRosters
       v: 1,
       sides: [sharedSide(attacker, input.attacker.rules), sharedSide(defender, input.defender.rules)],
       swapped: false,
-      matchup: { adjustments, preferences, excluded, allocation: [] },
+      // The page orders the weapons itself, as the answer did; an order of many weapons would not fit a link's preference.
+      matchup: { adjustments, preferences: withoutAttackOrder(preferences), excluded, allocation: [] },
     })}`,
     // The attacker's, which the answer is about; a defender's saved roster on another rules version cites its own documents.
     revisions: corpora[0].catalogue.revisions,
