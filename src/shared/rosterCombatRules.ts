@@ -697,16 +697,18 @@ function combatSheetIn(
   context: Parameters<typeof datasheetIn>[3],
 ) {
   const own = vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
-  if (!own) return datasheetIn(loaded, catalogueId, pick.entryId, context)
+  // Each catalogue read here takes a VS pick's loadout tree (`withVsLoadoutTrees`), as the Markerlight a Cadre Fireblade's
+  // Marker Drone gives him, until #141 reads VS Data alone.
+  const loadout = context && withVsLoadoutTrees(context)
+  if (!own) return datasheetIn(loaded, catalogueId, pick.entryId, loadout)
   // With what the wargear it carries gives its own unit, as its sheet in the list shows (`vsWargearGrantsOf`).
   const sheet = vs ? withVsWargearGrants(loaded, vs.unit, own) : own
-  if (!context) return sheet
+  if (!loadout) return sheet
   // Its grants reach the models VS Data fields it with (`detachmentGrantsIn`), with those its leaders give it; its lines
   // take what the rules it holds and stands with change, as its sheet in the list shows them.
-  const fielding = vs ? { ...context, vsUnit: vs.unit } : context
+  const fielding = vs ? { ...loadout, vsUnit: vs.unit } : loadout
   const granted = withVsLeaderGrants(loaded, catalogueId, fielding, withDetachmentGrants(loaded, catalogueId, fielding, sheet))
-  // The changes its wargear makes are read from its loadout tree (`withVsLoadoutTrees`) until #141 reads VS Data alone.
-  return withVsShownCharacteristics(loaded, catalogueId, withVsLoadoutTrees(fielding), granted)
+  return withVsShownCharacteristics(loaded, catalogueId, fielding, granted)
 }
 
 /**
