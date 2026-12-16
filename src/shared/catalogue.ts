@@ -2104,16 +2104,16 @@ export function withVsWargearGrants(loaded: LoadedCatalogue, picked: VsRosterUni
   // assault launcher's EXPLOSIVES on one Centurion of three, which the roster's keywords then add (`withVsKeywords`).
   const { abilities, keywords } = splitGrantedKeywords(vsWargearGrantsOf(loaded, picked))
   const granted = unheldGrants(abilities, sheet.abilities)
+  return withGrantedKeywords(granted.length ? { ...sheet, abilities: [...sheet.abilities, ...granted] } : sheet, keywords)
+}
+
+/** `sheet` with the keywords grants give its unit outright (`splitGrantedKeywords`), each it doesn't list already. */
+function withGrantedKeywords(sheet: Datasheet, keywords: ReadonlyMap<string, ReadonlySet<string>>): Datasheet {
   const held = new Set((sheet.grantedKeywords ?? []).map(({ keyword }) => keyword.toUpperCase()))
   const grantedKeywords = [...keywords].flatMap(([keyword, sources]) =>
     held.has(keyword.toUpperCase()) ? [] : [{ keyword, sources: [...sources].toSorted() }],
   )
-  if (!granted.length && !grantedKeywords.length) return sheet
-  return {
-    ...sheet,
-    abilities: [...sheet.abilities, ...granted],
-    ...(grantedKeywords.length ? { grantedKeywords: [...(sheet.grantedKeywords ?? []), ...grantedKeywords] } : {}),
-  }
+  return grantedKeywords.length ? { ...sheet, grantedKeywords: [...(sheet.grantedKeywords ?? []), ...grantedKeywords] } : sheet
 }
 
 /**
@@ -2231,11 +2231,17 @@ export function withVsListGrants(
     return values === profile.values ? profile : { ...profile, values }
   })
   const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
-  const granted = [...leaderGrantsAt(loaded, catalogueId, context, at), ...vsWargearGrantsOf(loaded, picked)].filter(
+  // A keyword its wargear gives the unit outright is one of its keywords, not an ability, as `withVsWargearGrants` lists
+  // it: a Marker Drone's MARKERLIGHT, which has no ability text for the sheet or its `.ros` export to print.
+  const { abilities: wargear, keywords: wargearKeywords } = splitGrantedKeywords(vsWargearGrantsOf(loaded, picked))
+  const granted = [...leaderGrantsAt(loaded, catalogueId, context, at), ...wargear].filter(
     (ability) => !removed.has(abilityKey(ability.name)),
   )
   const added = unheldGrants(granted, sheet.abilities)
-  return { ...sheet, profiles, ...(added.length ? { abilities: [...sheet.abilities, ...added] } : {}) }
+  return withGrantedKeywords(
+    { ...sheet, profiles, ...(added.length ? { abilities: [...sheet.abilities, ...added] } : {}) },
+    wargearKeywords,
+  )
 }
 
 /**

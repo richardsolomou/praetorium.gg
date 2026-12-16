@@ -1,5 +1,22 @@
 # praetorium
 
+## 0.338.3 (2026-12-16)
+
+### Patch Changes
+
+- a2c53eb: [battles] Tournament battlefields now follow Games Workshop's December 2026 layout revision; a battle still in setup on a revised layout offers its new deployment, and a battle already begun keeps its deployment.
+- f058d6f: [battles] A battle without lists on a revised layout now keeps Start battle off until you use the updated layout, instead of refusing to start.
+- aac4680: [simulator] Matchups and grades now count the healing that VS Data v0.1.17 adds for many datasheets, and the Dreadknight Champion now fights with Surge of Wrath.
+- 3ad5ade: [rosters] The Deathwing Strikemaster's Tactical Precision and the Fire Raptor Gunship's Strafing Run now show their summaries.
+- 3ad5ade: [simulator] Combat estimates now give a unit led by a Deathwing Strikemaster Lethal Hits from its Tactical Precision, and no longer give them to a Deathwing Strikemaster fighting alone.
+
+## 0.338.2 (2026-12-16)
+
+### Patch Changes
+
+- f240d58: [rosters] A unit built from VS Data now exports to BattleScribe with the abilities its datasheet shows.
+- a169078: [rosters] A keyword a unit's wargear gives it, such as a Marker Drone's Markerlight, now shows as one of its keywords instead of as an ability.
+
 ## 0.338.1 (2026-12-16)
 
 ### Patch Changes

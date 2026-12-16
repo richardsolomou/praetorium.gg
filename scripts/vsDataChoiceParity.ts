@@ -815,7 +815,7 @@ const RULED: {
         'BSData ranged 0.14, melee 0.21, VS Data ranged 0.02, melee 0.21 against a Land Raider',
       ],
       'dark-angels.deathwing-strikemaster': [
-        'BSData ranged 0.26, melee 0.00, VS Data ranged 0.26, melee 3.33 against Intercessors',
+        'BSData ranged 0.19, melee 0.00, VS Data ranged 0.19, melee 2.78 against Intercessors',
         'BSData ranged 0.05, melee 0.00, VS Data ranged 0.05, melee 0.69 against a Land Raider',
       ],
       'imperial-agents.veteran-bike-squad': [

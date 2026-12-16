@@ -760,7 +760,7 @@ export const favouriteDetachmentSchema = z.object({ catalogueId: id, detachmentI
 export const terrainReferencesSchema = z.object({
   matchupIds: z.array(slug).min(1).max(2),
   geometryVersion: z
-    .union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8), z.literal(TERRAIN_GEOMETRY_VERSION)])
+    .union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8), z.literal(9), z.literal(TERRAIN_GEOMETRY_VERSION)])
     .optional(),
 })
 /** One section of one rules document, which is as much as a rules page reads. */
