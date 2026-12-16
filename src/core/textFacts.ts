@@ -6,7 +6,7 @@ import type { ReminderSuggestion } from './reminders'
 import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
 import type { UnitGeneration } from './rosterGrades'
 import type { FixedAdvance } from './unitReach'
-import type { CoreAbility } from './vsDataConstruction'
+import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
 
 /**
@@ -139,6 +139,8 @@ export type TextFacts = {
   bareValue?: string
   /** An enhancement that upgrades a weapon it names after "following weapon:". */
   linkedWeapon?: true
+  /** The weapon an Enhancement gives its bearer, by VS Data's `givenWeapon`: its name and its one profile. */
+  givenWeapon?: { weapon: string; profile: Omit<WeaponProfileData, 'unit' | 'wargear' | 'onlyAgainst' | 'gaps'> }
   reminder?: ReminderSuggestion
   /** The 1 CP the rule gains at a fixed moment of the battle, by VS Data's `cpGain`, which a fielded unit holding it freezes. */
   cpGain?: Omit<FrozenCpGain, 'ability'>

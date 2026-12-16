@@ -142,10 +142,10 @@ function vsLeadsBeside(loaded: LoadedCatalogue, catalogueId: string, entryId: st
 }
 
 /**
- * The datasheet a unit only VS Data defines fights from, which no catalogue tree prints: its name and keywords, a Unit
- * profile for each of its stat lines, and the abilities the pick holds by their VS Data records (`vsDataId`), its core
- * abilities by name. Its weapons and defence lines are VS Data's, which `vsFielding` reads by its `vs:` entry ID. Null
- * for any other pick, and for one whose unit VS Data prints no lines for.
+ * The datasheet a VS pick fights from, a unit only VS Data defines or one a catalogue tree stands for alike: its name and
+ * keywords, a Unit profile for each of its stat lines, and the abilities the pick holds by their VS Data records
+ * (`vsDataId`), its core abilities by name. Its weapons and defence lines are VS Data's, which `vsFielding` reads by its
+ * entry ID. Null for a pick with no VS build, and for one whose unit VS Data prints no lines for.
  */
 export function vsOnlySheet(
   loaded: LoadedCatalogue,
@@ -153,8 +153,8 @@ export function vsOnlySheet(
   entryId: string,
   picked: VsRosterUnit | undefined,
 ): Datasheet | null {
-  const unit = vsOnlyUnitOf(loaded, catalogueId, entryId)
-  const lines = vsOnlyLines(loaded, catalogueId, entryId)
+  const unit = vsPickUnitOf(loaded, catalogueId, entryId, picked?.unit)
+  const lines = vsOnlyLines(loaded, catalogueId, entryId, picked?.unit)
   return unit && picked && lines ? vsUnitSheet(loaded, catalogueId, entryId, unit, picked, lines, false) : null
 }
 
@@ -380,10 +380,21 @@ export function vsOnlyLoadout(loaded: LoadedCatalogue, catalogueId: string, entr
   }
 }
 
-/** The stat lines a unit only VS Data defines fights on, as `vsOnlySheet` prints them; none for any other pick. */
-export function vsOnlyLines(loaded: LoadedCatalogue, catalogueId: string, entryId: string): UnitLines | undefined {
-  const unit = vsOnlyUnitOf(loaded, catalogueId, entryId)
-  return unit && vsUnitOf(loaded.vsProfiles, catalogueId, entryId) === unit.id ? loaded.vsProfiles?.lines[unit.id]?.unit : undefined
+/** A VS pick's unit: the one a `vs:` entry stands for, else the one its build `vsUnit` names. */
+const vsPickUnitOf = (loaded: LoadedCatalogue, catalogueId: string, entryId: string, vsUnit: string | undefined) =>
+  vsOnlyUnitOf(loaded, catalogueId, entryId) ?? (vsUnit ? vsDefinitionsOf(loaded)?.get('unit', vsUnit) : undefined)
+
+/**
+ * The stat lines a VS pick fights on, as `vsOnlySheet` prints them: a unit only VS Data defines, or the unit its build
+ * `vsUnit` names; none for any other pick. A build's unit stands whatever the index joins its entry to, since it is the
+ * unit the pick is priced and armed as: a Legends or Crucible datasheet's, whose catalogue picks keep to the printed
+ * datasheet (`battleFromDatasheet`), and a datasheet the catalogue still names `[Legends]` whose VS unit is a current one,
+ * which the index won't join to it (`readsVsUnit`), as Damned Legionnaires.
+ */
+export function vsOnlyLines(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vsUnit?: string): UnitLines | undefined {
+  const unit = vsPickUnitOf(loaded, catalogueId, entryId, vsUnit)
+  const index = loaded.vsProfiles
+  return unit && (unit.id === vsUnit || vsUnitOf(index, catalogueId, entryId) === unit.id) ? index?.lines[unit.id]?.unit : undefined
 }
 
 /**
