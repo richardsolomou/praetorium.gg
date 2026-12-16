@@ -493,7 +493,7 @@ describe('automatic combat loadouts', () => {
       ['Blade', 4],
     ])
   })
-  it('uses one normal melee weapon per model plus Extra Attacks', () => {
+  it('uses one normal melee weapon per model, the first by name, plus Extra Attacks', () => {
     expect(
       selected(
         plan(
@@ -503,7 +503,7 @@ describe('automatic combat loadouts', () => {
         ),
       ),
     ).toEqual([
-      ['Sword', 2],
+      ['Axe', 2],
       ['Tail', 2],
     ])
   })
@@ -528,7 +528,7 @@ describe('automatic combat loadouts', () => {
       'Rifle: equipped weapons could not be matched to their models.',
     ])
   })
-  it('chooses only one mode of the same weapon', () => {
+  it('chooses only one mode of the same weapon, the first by name', () => {
     expect(
       selected(
         plan(
@@ -536,15 +536,15 @@ describe('automatic combat loadouts', () => {
           [carrier(1, ['Cannon', 1])],
         ),
       ),
-    ).toEqual([['Cannon (focused)', 1]])
+    ).toEqual([['Cannon (dispersed)', 1]])
   })
   it('honours a chosen alternate profile', () => {
     const data = {
       ...sheet(),
       profiles: [weaponProfile('Cannon (focused)', 'ranged', 1), weaponProfile('Cannon (dispersed)', 'ranged', 1)],
     }
-    expect(selected(combatPlan(data, [carrier(1, ['Cannon', 1])], [], 'ranged', { 'ranged:0:cannon': 'Cannon (dispersed)' }))).toEqual([
-      ['Cannon (dispersed)', 1],
+    expect(selected(combatPlan(data, [carrier(1, ['Cannon', 1])], [], 'ranged', { 'ranged:0:cannon': 'Cannon (focused)' }))).toEqual([
+      ['Cannon (focused)', 1],
     ])
   })
   it('passes inherited profile characteristics and granted abilities into the calculation', () => {
