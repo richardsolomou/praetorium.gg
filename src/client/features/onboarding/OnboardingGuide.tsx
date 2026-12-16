@@ -111,13 +111,16 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
     return () => window.removeEventListener(ONBOARDING_ADVANCE_EVENT, advance)
   }, [rememberFocus])
 
+  // A step its page shares is shown where the player is, so a guide in a dialog opened from another page stays in it.
+  const moveOn = (from: OnboardingStepId, next: OnboardingFocus) => {
+    if (ONBOARDING_UI[next.step].page === ONBOARDING_UI[from].page) rememberFocus(next)
+    else void showStep(next)
+  }
+
   const targetLost = useEffectEvent((waiting: OnboardingFocus) => {
     setLost(waiting)
     const next = focus === waiting && onboardingStepPastAbsentTarget(waiting.step)
-    if (!next) return
-    // A step its page shares is waited for where the player is, so a guide in a dialog opened from another page stays in it.
-    if (ONBOARDING_UI[next].page === ONBOARDING_UI[waiting.step].page) rememberFocus({ task: waiting.task, step: next })
-    else void showStep({ task: waiting.task, step: next })
+    if (next) moveOn(waiting.step, { task: waiting.task, step: next })
   })
 
   useEffect(() => {
@@ -246,7 +249,7 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
         problem={mutation.isError ? 'Could not save your progress. Try again.' : undefined}
         onAdvance={
           next && focusedStep.nextLabel
-            ? { label: focusedStep.nextLabel, run: () => void showStep({ task: focusedStep.task, step: next }) }
+            ? { label: focusedStep.nextLabel, run: () => moveOn(focus.step, { task: focusedStep.task, step: next }) }
             : undefined
         }
         onOpenPage={() => void showStep({ task: focusedStep.task, step: onboardingStepEntry(focus.step) })}
