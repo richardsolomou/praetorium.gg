@@ -543,6 +543,7 @@ describe('global datasheet search', () => {
           new Map([['1st-company-task-force', { enhancements: 0, upgrades: 0, stratagems: 0, points: null, dispositions: [] }]]),
         ],
       ]),
+      byDetachment: new Map(),
       detachmentDetails: new Map(),
       factionNames: new Map(),
       factionIcons: new Map(),
