@@ -78,6 +78,7 @@ import { vsDataBook, vsRecordFactsOf } from './vsDataLegality'
 import { joinsArmyByRule, vsArmyRules } from './detachmentRecords'
 import { outsideArmyFaction } from './vsDataOffers'
 import { inBook } from './vsDataPoints'
+import { unitAbilitySlug } from '../core/summaryMarkdown'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { CoreAbility, VsDataDefinitions } from '../core/vsDataConstruction'
 import {
@@ -916,9 +917,11 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     })
     if (!weaponsOnly) definition.infoGroups?.forEach((group) => addGroup(group, lineage))
     // A rule written on the datasheet's own entry rather than linked, as Commander Farsight's Independent Power, is one of
-    // its abilities. A piece of wargear's are its weapons' keywords, which `keywordRules` already explain.
+    // its abilities where VS Data holds it (`vsEntryRuleHeld`): Seraptek's Titanic Walker is what VS Data and its card call
+    // Super-heavy Walker. A piece of wargear's are its weapons' keywords, which `keywordRules` already explain.
     for (const rule of ownRules && !weaponsOnly ? (definition.rules ?? []) : []) {
       if (rule.hidden || !rule.name || markedAbsent(root.absentAbilities, { id: rule.id, name: rule.name }, [...lineage, rule.id])) continue
+      if (!vsEntryRuleHeld(loaded, catalogueId, entryId, rule.id, rule.name)) continue
       abilities.set(`${kind}:${rule.id}`, { id: rule.id, name: rule.name, description: rule.description ?? null, kind })
     }
     for (const link of definition.infoLinks ?? []) {
@@ -3827,6 +3830,16 @@ function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId
   const owner = links.records.bySheet[`${entryId}/${profileId}`] === undefined ? inBook(roster.units, catalogueId, entryId) : undefined
   const swapped = owner && !record.startsWith(`ability:${owner}.`) ? `${owner}.${record.slice(record.lastIndexOf('.') + 1)}` : undefined
   return swapped && links.names[swapped] ? { record: `ability:${swapped}`, own: false } : { record, own: true }
+}
+
+/**
+ * Whether VS Data holds a rule the datasheet's own entry writes, found as its page finds the rule's summary
+ * (`abilitySummaryIn`): the record its BSData id is, else the unit's own record of its name.
+ */
+function vsEntryRuleHeld(loaded: LoadedCatalogue, catalogueId: string, entryId: string, id: string, name: string) {
+  if (vsAbilityRecordOf(loaded, catalogueId, entryId, id)) return true
+  const unit = loaded.vsRoster ? inBook(loaded.vsRoster.units, catalogueId, entryId) : undefined
+  return Boolean(unit && loaded.vsRoster?.abilities?.names[`${unit}.${unitAbilitySlug(name)}`])
 }
 
 /**

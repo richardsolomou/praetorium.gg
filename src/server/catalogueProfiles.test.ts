@@ -7,6 +7,7 @@ import { primaryUnitProfile } from '../client/datasheet'
 import { defaultSelection } from '../core/expand'
 import { combatTarget } from '../core/combatProfiles'
 import { subjectReminder } from '../core/reminders'
+import { vsRosterData } from '../shared/vsDataLegality'
 
 describe('the profile modifiers on a datasheet', () => {
   it.each([4, 10])('counts fixed weapons for a %i-model composition choice', (count) => {
@@ -2600,38 +2601,65 @@ describe('the summary line of a unit in its loadout', () => {
 })
 
 describe('a datasheet read alone', () => {
-  // As The Twin Lance's MV15 Gun Drone holds its twin pulse blaster, and Commander Farsight's entry writes Independent Power.
-  it('holds the weapons inside linked wargear and the rules written on its own entry', () => {
-    const book = bookOf({
-      sharedSelectionEntries: [
-        {
-          id: 'drone',
-          name: 'Gun Drone',
-          type: 'upgrade',
-          profiles: [{ id: 'drone-ability', name: 'Gun Drone', typeName: 'Abilities' }],
-          selectionEntries: [
-            {
-              id: 'blaster',
-              name: 'Twin blaster',
-              type: 'upgrade',
-              profiles: [{ id: 'blaster-profile', name: 'Twin blaster', typeName: 'Ranged Weapons' }],
+  // As The Twin Lance's MV15 Gun Drone holds its twin pulse blaster, and Commander Farsight's entry writes Independent
+  // Power, which VS Data holds, beside a rule VS Data holds under another name, as Seraptek's Titanic Walker.
+  it('holds the weapons inside linked wargear and the rules on its own entry that VS Data holds', () => {
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const book = {
+      ...bookOf({
+        sharedSelectionEntries: [
+          {
+            id: 'drone',
+            name: 'Gun Drone',
+            type: 'upgrade',
+            profiles: [{ id: 'drone-ability', name: 'Gun Drone', typeName: 'Abilities' }],
+            selectionEntries: [
+              {
+                id: 'blaster',
+                name: 'Twin blaster',
+                type: 'upgrade',
+                profiles: [{ id: 'blaster-profile', name: 'Twin blaster', typeName: 'Ranged Weapons' }],
+              },
+            ],
+          },
+        ],
+        selectionEntries: [
+          {
+            id: 'unit',
+            name: 'Commander',
+            type: 'model',
+            rules: [
+              { id: 'held-rule', name: 'Independent Power', description: 'Rules text.' },
+              { id: 'other-rule', name: 'Old Name', description: 'Other rules text.' },
+            ],
+            entryLinks: [{ id: 'drone-link', name: 'Gun Drone', type: 'selectionEntry', targetId: 'drone' }],
+          },
+        ],
+      }),
+      vsRoster: {
+        ...vsRosterData(
+          {
+            release: 'test',
+            rulesVersion: { edition: '11th', update: 'test' },
+            unavailable: [],
+            points: [],
+            definitions: {
+              faction: { host: record('Host', {}) },
+              unit: { 'host.commander': record('Commander', { faction: 'host', keywords: [], sizes: [1] }) },
             },
-          ],
-        },
-      ],
-      selectionEntries: [
-        {
-          id: 'unit',
-          name: 'Commander',
-          type: 'model',
-          rules: [{ id: 'own-rule', name: 'Independent Power', description: 'Rules text.' }],
-          entryLinks: [{ id: 'drone-link', name: 'Gun Drone', type: 'selectionEntry', targetId: 'drone' }],
-        },
-      ],
-    })
+          },
+          { books: { cat: 'host' }, detachments: {}, units: { unit: 'host.commander' }, enhancements: {} },
+          null,
+          () => 'Commander',
+        ),
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.commander.independent-power': 'Independent Power' } },
+      },
+    }
     const sheet = datasheetIn(book, 'cat', 'unit')
 
     expect(sheet?.profiles.map((profile) => profile.name)).toContain('Twin blaster')
-    expect(sheet?.abilities.find((ability) => ability.name === 'Independent Power')?.kind).toBe('datasheet')
+    const names = sheet?.abilities.map((ability) => ability.name)
+    expect(names).toContain('Independent Power')
+    expect(names).not.toContain('Old Name')
   })
 })
