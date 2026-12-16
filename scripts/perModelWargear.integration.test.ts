@@ -44,7 +44,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('wargear ch
     const catalogueId = faction('Xenos - Necrons')
     const entryId = datasheet(catalogueId, 'Canoptek Tomb Crawlers')
     const data = { catalogueId, entryId, detachmentIds: [], picks: [{ entryId }], pickIndex: 0 }
-    const sheet = rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, rules)
+    const sheet = rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, rules)
     expect(sheet?.profiles.flatMap((profile) => (profile.name === 'Twin gauss reaper' ? [profile.count] : []))).toEqual([1, 1])
   })
 

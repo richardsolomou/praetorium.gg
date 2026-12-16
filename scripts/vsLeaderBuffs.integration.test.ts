@@ -195,7 +195,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
   it('shows on a VS unit’s sheet in its list the abilities its VS leader grants it', () => {
     const ahriman = led(/Thousand Sons/, 'Rubric Marines', 'Ahriman')
     const data = { ...ahriman, entryId: ahriman.picks[0]!.entryId, pickIndex: 0 }
-    const sheet = rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, rules)
+    const sheet = rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, rules)
     expect(
       sheet?.abilities
         .filter((ability) => ability.id.startsWith('granted:'))
