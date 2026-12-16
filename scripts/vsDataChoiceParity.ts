@@ -600,12 +600,6 @@ const RULED: {
   },
   {
     check: 'simulator',
-    units: new Set(['tau-empire.the-twin-lance']),
-    detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: each suit’s MV15 Gun Drone fires its twin pulse blaster, a profile BSData’s carrier names but its sheet never prints',
-  },
-  {
-    check: 'simulator',
     units: new Set([
       'adepta-sororitas.paragon-warsuits',
       'aeldari.shining-spears',
