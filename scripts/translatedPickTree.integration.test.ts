@@ -17,7 +17,7 @@ const heavyWraithcannon = '45fe-f9a6-a991-a2d1'
 
 describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved pick read through its translation', () => {
   let loaded: LoadedCatalogue
-  let rules: LoadedRules
+  let rules: LoadedRules | null
 
   beforeAll(() => {
     ;({ catalogue: loaded, rules } = loadSnapshot(directory))
@@ -76,7 +76,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved pi
     // The catalogue choice the options map files that conversion beam cannon under.
     const kept = { ...picked, choices: { '8429-5740-f1fd-0046/f9a1-251a-ee9f-707f': 'cf3a-bab9-317c-17d6' } }
     const fought = (pick: typeof picked) =>
-      rosterCombatant(loaded, rules, { ...chaosKnights, entryId: moirax, picks: [pick], pickIndex: 0 })!.carriers.map(
+      rosterCombatant(loaded, rules, { ...chaosKnights, picks: [pick], pickIndex: 0 })!.carriers.map(
         (carrier) => `${carrier.name}: ${carrier.weapons.map((weapon) => weapon.name).join(', ')}`,
       )
     expect(fought(kept)).toEqual(fought(picked))
