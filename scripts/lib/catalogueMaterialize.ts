@@ -74,7 +74,8 @@ const pinnedBattlemasterCopy: PinnedBattlemasterCopy = async (liveRevision) => {
 /**
  * Each pinned VS Data release, verified and matched to the rules version it describes among those the checkout
  * configures, kept compact for each version `composition` builds; a build may leave some out, such as the versions only
- * the private store holds, and their releases are verified all the same.
+ * the private store holds, and their releases are verified all the same. A build that composes a rules version no
+ * pinned release describes fails.
  */
 async function materializeSummaries(
   source: ReleaseSource,
@@ -99,6 +100,16 @@ async function materializeSummaries(
     if (fs.existsSync(file)) throw new Error(`${release.release} describes a rules version another pinned release already does`)
     writeVsDataConstruction(unpacked, path.join(target, `${edition}.construction.json`))
     compactVsDataRelease(unpacked, file)
+  }
+  // Every rules version reads VS Data, so a build offers none without the release its roster loads from (`constructionIn`:
+  // a base version's `summaries` where it names one, any other's own). It builds one `defined-entries.json` lists nothing
+  // for yet, as `scripts/freezeImportNames.ts` lists a version's entries from a snapshot that already composes it. Until
+  // then CI's frozen-names test fails the change, so it never reaches main, and its preview reads no datasheet of that
+  // version as a VS Data unit.
+  for (const entry of (composition ?? configured)?.editions ?? []) {
+    const release = entry.base ? (entry.summaries ?? entry.edition.id) : entry.edition.id
+    if (!fs.existsSync(path.join(target, `${release}.construction.json`)))
+      throw new Error(`rules version ${entry.edition.id} has no pinned VS Data release, and a rules version without one is not offered`)
   }
 }
 

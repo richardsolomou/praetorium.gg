@@ -319,8 +319,8 @@ test('group team rows keep their actions inside the card at narrow widths', asyn
   ] as const)
     for (const player of players) await expect(simulator.getByRole('group', { name: side, exact: true })).toContainText(player)
   await simulator.getByRole('button', { name: 'Close', exact: true }).click()
-  // Past games sit under Battles, each showing its lists.
-  await page.goto('/groups/preview-group?tab=battles')
+  // Past games have their own tab, each showing its lists.
+  await page.goto('/groups/preview-group?tab=games')
   const past = page.locator('[data-hidden-list-game="preview-group-game-duel-past"]')
   await expect(past.getByRole('button', { name: `Simulate against ${PREVIEW_OPPONENT_NAME}`, exact: true })).toBeVisible()
   await expect(past.getByRole('button', { name: /^Play / })).toHaveCount(0)
@@ -533,8 +533,8 @@ test('a league seals every list before it starts and plays its fixtures with the
 /** Starts a league from the League tab, sealing lists before it starts when asked. */
 /** Rounds without a game of the reader's still to play fold, so an organizer opens them to reach every fixture. */
 async function openRounds(page: Page) {
-  // Only a published league has this menu, and publishing redraws the rounds, so wait for them first.
-  await expect(page.getByRole('button', { name: 'More for the league' })).toBeVisible()
+  // Only a published league has the Fixtures heading, and publishing redraws the rounds, so wait for them first.
+  await expect(page.getByRole('heading', { name: 'Fixtures', exact: true })).toBeVisible()
   for (const round of await page.locator('[data-league-round]').all())
     await round.evaluate((element) => ((element as HTMLDetailsElement).open = true))
 }

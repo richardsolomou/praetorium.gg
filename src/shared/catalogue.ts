@@ -2232,15 +2232,17 @@ export function withVsListGrants(
   })
   const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
   // A keyword its wargear gives the unit outright is one of its keywords, not an ability, as `withVsWargearGrants` lists
-  // it: a Marker Drone's MARKERLIGHT, which has no ability text for the sheet or its `.ros` export to print.
-  const { abilities: wargear, keywords: wargearKeywords } = splitGrantedKeywords(vsWargearGrantsOf(loaded, picked))
-  const granted = [...leaderGrantsAt(loaded, catalogueId, context, at), ...wargear].filter(
-    (ability) => !removed.has(abilityKey(ability.name)),
-  )
+  // it: a Marker Drone's MARKERLIGHT, which has no ability text for the sheet or its `.ros` export to print. So is one
+  // the pick's own profiles grant (`leaderGrantsAt`), as the Marker Drone profile a Crisis Starscythe's VS pick holds.
+  const { abilities, keywords: grantedKeywords } = splitGrantedKeywords([
+    ...leaderGrantsAt(loaded, catalogueId, context, at),
+    ...vsWargearGrantsOf(loaded, picked),
+  ])
+  const granted = abilities.filter((ability) => !removed.has(abilityKey(ability.name)))
   const added = unheldGrants(granted, sheet.abilities)
   return withGrantedKeywords(
     { ...sheet, profiles, ...(added.length ? { abilities: [...sheet.abilities, ...added] } : {}) },
-    wargearKeywords,
+    grantedKeywords,
   )
 }
 
@@ -2375,9 +2377,12 @@ function grantedAbilitiesInAttachedUnit(
       if (bearers && !heldPerModel(grant.name)) continue
       if (grant.recipient === 'leader' && (origin !== 'companion' || !character)) continue
       if (grant.recipient === 'models' && (origin !== 'companion' || !selectedKeywords.has(grant.models!.toLowerCase()))) continue
-      const key = `${grant.name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}:${bearers ?? ''}`
+      const name = (grant.condition || grant.option) && !grant.name.endsWith('*') ? `${grant.name}*` : grant.name
+      // By the name the chip shows, so a profile's text granting "feel no pain 4+*" and VS Data's record of the same rule
+      // granting "Feel No Pain 4+", as a Broadside's Advanced Armour, make one chip.
+      const key = `${name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}:${bearers ?? ''}`
       const granted = found.get(key) ?? {
-        name: (grant.condition || grant.option) && !grant.name.endsWith('*') ? `${grant.name}*` : grant.name,
+        name,
         models: grant.models,
         condition: grant.condition,
         conditional: grant.conditional,

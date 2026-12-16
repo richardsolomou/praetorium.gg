@@ -18,7 +18,7 @@ export function leagueOutcome(league: { winnerIds: readonly string[]; players: r
   return league.winnerIds.length ? `${names} won the league` : 'Nobody won the league'
 }
 
-export const GROUP_TABS = ['overview', 'battles', 'leaderboard', 'league'] as const
+export const GROUP_TABS = ['overview', 'league', 'battles', 'games', 'leaderboard'] as const
 export type GroupTab = (typeof GROUP_TABS)[number]
 
 export function useGroupRefresh(token: string) {
