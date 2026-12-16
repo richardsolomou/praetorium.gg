@@ -12,7 +12,6 @@ import {
   withDetachmentGrants,
   withVsListGrants,
   withVsShownCharacteristics,
-  withVsWargearGrants,
 } from './catalogue'
 import { reminderKey } from '../core/reminders'
 import { detachmentUpgradeRecords } from './abilitySummaryRecords'
@@ -263,9 +262,7 @@ function vsOwnViews(
           withVsShownCharacteristics(loaded, data.catalogueId, { ...placed, ...context }, sheet),
           read.carriers,
         )
-      : // A pick no printed datasheet stands for still takes the abilities its wargear gives it, which its `.ros` export
-        // writes from this sheet.
-        withVsWargearGrants(loaded, vs.unit, sheet)
+      : sheet
   const granted = (sheet: Datasheet) =>
     withCatalogueAlertKeys(
       loaded,
