@@ -909,3 +909,11 @@ it('reads a heal VS Data types, and leaves one at a phase’s start unread rathe
   const atStart = { ...bargeOrb, when: { phase: 'command', turn: 'own', start: true } }
   expect(textFactsOfVsData({ heals: { entries: [bargeOrb, atStart] } }).recovery).toEqual({ unread: true })
 })
+
+it('reads the weapon a rule gives of one mode, and none it has in place of its own or with several modes', () => {
+  const blade = { range: 'melee', attacks: 4, skill: 2, strength: 5, armourPenetration: -2, damage: 2, keywords: ['lance'] }
+  const given = (block: object) => textFactsOfVsData({ givenWeapon: { weapon: 'Blade', ...block } }).givenWeapon
+  expect(given({ profiles: [blade] })).toEqual({ weapon: 'Blade', profile: blade })
+  expect(given({ profiles: [blade, { ...blade, attacks: 2 }] })).toBeUndefined()
+  expect(given({ profiles: [blade], replaces: 'Sword' })).toBeUndefined()
+})
