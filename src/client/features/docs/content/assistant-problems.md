@@ -8,6 +8,10 @@ Check that the address is exactly `https://praetorium.gg/mcp` and that it's adde
 
 Start your prompt with "Using Praetorium" or ask it to cite the Praetorium page. An answer with no link didn't come from Praetorium.
 
+### Claude asks before every Praetorium call
+
+Your assistant decides when to ask, not Praetorium. In Claude, open **Customize**, then **Connectors**, choose Praetorium and, on its **Permissions** tab, set the tools you want to **Always allow**. Do it before a voice chat, where answering a prompt for every lookup or simulation stalls the conversation. Praetorium's lookups and simulations only read, so they are safe to allow. Keep the tools that change your rosters or battles on **Always ask**. On a Team or Enterprise plan, your organization's owner may set this for you.
+
 ### "This connection request has expired"
 
 Connection requests time out. Go back to your assistant and start the connection again. Do the same for **Could not finish connecting. Start the connection again from your AI assistant.**

@@ -49,7 +49,7 @@ const lanes = {
     inputs: [
       catalogueData,
       /^src\/shared\/vsNativeUnits\.json$/,
-      /^scripts\/(?:vsDataChoiceParity\.ts|vsDataKeywordRulings\.json|lib\/choiceParity\.ts)$/,
+      /^scripts\/(?:vsDataChoiceParity\.ts|vsDataKeywordRulings\.json|lib\/(?:choiceParity|vsDataSheetRulings)\.ts)$/,
     ],
   },
   e2e: {
