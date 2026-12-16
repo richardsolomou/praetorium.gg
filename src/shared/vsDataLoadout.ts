@@ -1,6 +1,4 @@
-import { holdsLoadout } from '../core/loadoutItems'
 import type { LoadedCatalogue } from './catalogueIndex'
-import type { DatasheetDetails } from './datacards'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsOptionLines } from './vsDataOptionLimits'
 import { loadoutLines, type unitLoadout } from './vsDataUnitLines'
@@ -29,23 +27,12 @@ function loadoutUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: st
 
 /**
  * The loadout the reference API and agents print for a datasheet: VS Data's, in the reference page's words
- * (`loadoutLines`), where it holds every item the card says its models are equipped with (`loadoutItems`,
- * `holdsLoadout`), or where the card prints none. Null, leaving the card's words, where VS Data lacks an item the card
- * prints, or the card's words could not be read whole, so no answer loses a piece it gives; and where VS Data defines no
- * unit or gives its models nothing.
+ * (`loadoutLines`). Null where VS Data defines no unit or gives its models nothing, a gap the sheet shows as no loadout.
  */
-export function vsLoadoutOf(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  entryId: string,
-  card: Pick<DatasheetDetails, 'loadout' | 'loadoutItems'> | null,
-): string | null {
+export function vsLoadoutOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): string | null {
   const unit = loadoutUnitOf(loaded, catalogueId, entryId)
   const lines = unit ? loadoutLines(unit) : []
-  if (!unit || !lines.length) return null
-  if (!card?.loadout) return lines.join('\n')
-  const held = [...unit.models.flatMap((model) => model.wargear), ...unit.options.flatMap((option) => option.defaults ?? [])]
-  return card.loadoutItems && holdsLoadout(card.loadoutItems, held) ? lines.join('\n') : null
+  return lines.length ? lines.join('\n') : null
 }
 
 /**

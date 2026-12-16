@@ -15,6 +15,7 @@ import {
   type LoadoutOptimizationMode,
 } from '../../../core/combatLoadouts'
 import type { RosterPick } from '../../../core/roster'
+import { withoutAttackOrder } from '../../../core/combatScenario'
 import { LoadoutOptimizationContext } from './LoadoutOdds'
 import type { Combatant } from './useCombatant'
 import { errorMessage } from '../../queryClient'
@@ -52,7 +53,8 @@ export function useLoadoutOptimizer(combatant: Combatant) {
     combatant.picks.positioned,
     combatant.ruleSelections,
     context?.key,
-    context?.preferences,
+    // The attack order is the matchup's own search, which runs again after an apply: it is no change of the player's.
+    context && withoutAttackOrder(context.preferences),
     context?.excluded,
   ])
   const latest = useRef(key)
@@ -140,7 +142,7 @@ export function useLoadoutOptimizer(combatant: Combatant) {
           picks,
           combatant.ruleSelections,
           context.key,
-          optimized.preferences,
+          withoutAttackOrder(optimized.preferences),
           context.excluded,
         ])
         applied.current = job.key

@@ -1,3 +1,4 @@
+import { GuideHelp } from '../onboarding/GuideHelp'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -190,6 +191,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         title="Rosters"
         introduction
         description="Build, import, organize, and share your armies, or find one your friends and other players made public."
+        help={<GuideHelp task="discover-lists">Discover guide</GuideHelp>}
         actions={
           <>
             <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
@@ -202,6 +204,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
       <PageContent className="space-y-6">
         <FilterBar
           scope="rosters:winning"
+          onboarding="discover-filters"
           label="List"
           query={search.q ?? ''}
           onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
@@ -220,7 +223,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         />
         {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
-        <section>
+        <section data-onboarding="discover-results">
           <SectionHeading title="Tournament lists" count={lists ? shown.length : undefined} className="mb-1" />
           <p className="text-xs text-dim">
             Browse published top-ten lists from Warhammer 40,000 tournaments with at least 16 players and top-four lists from smaller

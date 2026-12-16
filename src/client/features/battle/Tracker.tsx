@@ -141,7 +141,7 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
     advanceOnboarding('battle', 'battle-setup-begin', 'battle-live-score')
     const reveal = (next: OnboardingFocus | undefined) => {
       if (next?.step === 'battle-live-side') setFocus('yours')
-      if (next?.step === 'battle-live-report') setFocus('battle')
+      if (next?.step === 'battle-live-options' || next?.step === 'battle-live-report') setFocus('battle')
     }
     reveal(storedOnboardingFocus(view.viewerId ?? ''))
     const changed = (event: Event) => reveal((event as CustomEvent<OnboardingFocus | undefined>).detail)
@@ -642,7 +642,7 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
           />
         ) : null}
         <div data-battle-sticky-header className="sticky top-(--app-header) z-20 space-y-2 bg-void/95 pb-2 backdrop-blur lg:contents">
-          <Scoreboard view={view} clock={clock} sides={table} />
+          <Scoreboard view={view} clock={clock} sides={table} onboarding="battle-live-score" />
 
           {/* Nobody across the table yet means neither a tab nor a column for them. */}
           <Tabs value={focus} onValueChange={(value) => setFocus(value as Focus)} className="battle-focus-tabs lg:hidden">
