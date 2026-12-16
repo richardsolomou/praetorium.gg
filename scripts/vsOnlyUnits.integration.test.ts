@@ -324,7 +324,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
         guard?.attachmentErrors,
       ]).toEqual([
         'leader',
-        [['Shield-Captain', ['Pyrithite Spear (Melee Weapons)', 'Pyrithite Spear (Ranged Weapons)']]],
+        // The Captain fights from VS Data's sheet, which spells its name with a non-breaking hyphen.
+        [['Shield\u2011Captain', ['Pyrithite Spear (Melee Weapons)', 'Pyrithite Spear (Ranged Weapons)']]],
         [[sodalityName, ['Adrasite Spear (Melee Weapons)', 'Adrasite Spear (Ranged Weapons)']]],
         [],
       ])

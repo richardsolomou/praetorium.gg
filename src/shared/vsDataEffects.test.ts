@@ -797,7 +797,7 @@ it('reads a null combat block as taking no part in combat, and a missing one as 
   const stated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'], combat: null })
   const unstated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'] })
   // VS Data's word that a rule takes no part stands over a field Praetorium cannot read.
-  const statedBeside = textFactsOfVsData({ combat: null, unread: ['givenWeapon'] })
+  const statedBeside = textFactsOfVsData({ combat: null, unread: ['restores'] })
   expect([
     vsDataEffectBlocksSchema.safeParse({ combat: null }).success,
     [stated.combat, stated.noCombat, actsOutsideCombat(stated)],
@@ -872,8 +872,40 @@ it('leaves no rule out with an effect it cannot read, nor one that only removes 
   const movement = { roster: { movement: ['advance-and-charge'] } }
   expect(actsOutsideCombat(textFactsOfVsData(movement))).toBe(true)
   expect([
-    actsOutsideCombat(textFactsOfVsData({ ...movement, unread: ['givenWeapon'] })),
+    actsOutsideCombat(textFactsOfVsData({ ...movement, unread: ['restores'] })),
     actsOutsideCombat(textFactsOfVsData({ ...movement, grants: { unresolved: 'Praetorium cannot read this grants block' } })),
     actsOutsideCombat({ keywordRemovals: [{ keyword: 'Infantry', recipient: 'unit' }] }),
   ]).toEqual([false, false, false])
+})
+
+// A Catacomb Command Barge's Orb, as VS Data types it (vs-data#387): one unit picked near the Barge resurrects at a phase's end.
+const bargeOrb = {
+  kind: 'unit',
+  wounds: { dice: 1, sides: 6, bonus: 0 },
+  when: { phase: 'any', turn: 'any', end: true },
+  to: 'friendly',
+  select: 'one',
+  withinInches: 6,
+  recipientKeywords: ['NECRONS INFANTRY', 'NECRONS MOUNTED'],
+  activation: { kind: 'ability', id: 'necrons.reanimation-protocols' },
+  limit: 'once-per-battle',
+  shared: { name: 'resurrect', limit: 'once-per-turn' },
+  optional: true,
+}
+
+it('reads a heal VS Data types, and leaves one at a phase’s start unread rather than half applied', () => {
+  expect(textFactsOfVsData({ heals: { entries: [bargeOrb] } }).recovery).toEqual({
+    recovery: [
+      {
+        heals: 'unit',
+        wounds: { dice: 1, sides: 6, bonus: 0 },
+        moment: { at: 'phase-end', phase: 'any', turn: 'any' },
+        reach: { to: 'selected', withinInches: 6, target: { allowed: [['NECRONS INFANTRY'], ['NECRONS MOUNTED']], excluded: [] } },
+        activates: 'necrons.reanimation-protocols',
+        oncePerBattle: true,
+      },
+    ],
+  })
+  const atStart = { ...bargeOrb, when: { phase: 'command', turn: 'own', start: true } }
+  expect(textFactsOfVsData({ heals: { entries: [bargeOrb, atStart] } }).recovery).toEqual({ unread: true })
 })
