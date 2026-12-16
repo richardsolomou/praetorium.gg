@@ -62,11 +62,14 @@ export function ServiceRecordPanel({
   facets,
   filter,
   onFilter,
+  links = true,
 }: {
   record: ServiceRecord
   facets: RecordFacets
   filter: PlayerProfileFilter
   onFilter: (next: PlayerProfileFilter) => void
+  /** Off for a sample record: its players and names have no pages, and a faction link reads every faction's summary. */
+  links?: boolean
 }) {
   return (
     <section data-service-record>
@@ -90,7 +93,7 @@ export function ServiceRecordPanel({
               { label: 'CP spent', value: oneDecimal(record.averageCpSpent) },
             ]}
           />
-          <CareerTables record={record} />
+          <CareerTables record={record} links={links} />
         </div>
       ) : (
         <p className="py-2 text-sm text-dim">
@@ -298,7 +301,7 @@ const NAME_LINK = 'break-words text-bone hover:text-info'
  * against the rows. The tables fit a phone rather than scrolling: the name column
  * wraps and the counts stay narrow.
  */
-function CareerTables({ record }: { record: ServiceRecord }) {
+function CareerTables({ record, links }: { record: ServiceRecord; links: boolean }) {
   const missing = [
     ...(record.stratagems.length ? [] : ['stratagems']),
     ...(record.cards.length ? [] : ['secondary missions']),
@@ -314,7 +317,7 @@ function CareerTables({ record }: { record: ServiceRecord }) {
             label="Stratagems"
             rows={record.stratagems}
             rowKey={(row) => row.key}
-            renderName={(row) => <StratagemName stratagem={row} />}
+            renderName={(row) => <StratagemName stratagem={row} links={links} />}
             columns={[
               { label: 'Uses', cell: (row) => row.uses, tint: 'text-bone' },
               { label: 'CP', cell: (row) => row.cp },
@@ -330,7 +333,7 @@ function CareerTables({ record }: { record: ServiceRecord }) {
                 <Highlight
                   key={label}
                   label={`${label} · used in ${RECORD_SAMPLE}+`}
-                  name={<StratagemName stratagem={stratagem} />}
+                  name={<StratagemName stratagem={stratagem} links={links} />}
                   detail={`${percentLabel(stratagem.rate)} won of ${countLabel(stratagem.battles, 'battle')}`}
                 />
               ))}
@@ -343,7 +346,7 @@ function CareerTables({ record }: { record: ServiceRecord }) {
               label="Secondary missions"
               rows={record.cards}
               rowKey={(row) => row.key}
-              renderName={(row) => <CardName card={row} />}
+              renderName={(row) => <CardName card={row} links={links} />}
               columns={[
                 { label: 'Held', cell: (row) => row.held, tint: 'text-bone' },
                 { label: 'Scored', cell: (row) => row.scored },
@@ -359,7 +362,7 @@ function CareerTables({ record }: { record: ServiceRecord }) {
                   <Highlight
                     key={label}
                     label={`${label} · held ${RECORD_SAMPLE}+`}
-                    name={<CardName card={card} />}
+                    name={<CardName card={card} links={links} />}
                     detail={`${oneDecimal(card.average)} VP per battle held`}
                   />
                 ))}
@@ -386,16 +389,25 @@ function CareerTables({ record }: { record: ServiceRecord }) {
           label="Against factions"
           rows={record.opposingFactions}
           rowKey={(row) => row.faction.slug}
-          renderName={(row) => (
-            <FactionReferenceLink
-              to="/factions/$catalogueId"
-              params={{ catalogueId: row.faction.slug }}
-              className="flex min-w-0 items-center gap-2 hover:text-info"
-            >
-              <FactionMark faction={row.faction} size="sm" />
-              <span className="break-words text-bone">{row.faction.displayName}</span>
-            </FactionReferenceLink>
-          )}
+          renderName={(row) => {
+            const name = (
+              <>
+                <FactionMark faction={row.faction} size="sm" />
+                <span className="break-words text-bone">{row.faction.displayName}</span>
+              </>
+            )
+            return links ? (
+              <FactionReferenceLink
+                to="/factions/$catalogueId"
+                params={{ catalogueId: row.faction.slug }}
+                className="flex min-w-0 items-center gap-2 hover:text-info"
+              >
+                {name}
+              </FactionReferenceLink>
+            ) : (
+              <span className="flex min-w-0 items-center gap-2">{name}</span>
+            )
+          }}
           columns={[...results, { label: 'Rate', cell: (row) => percentLabel(row.rate) }]}
         />
         {record.opponents.length ? (
@@ -403,14 +415,23 @@ function CareerTables({ record }: { record: ServiceRecord }) {
             label="Against players"
             rows={record.opponents}
             rowKey={(row) => row.id}
-            renderName={(row) => (
-              <Link to="/users/$userId" params={{ userId: row.id }} className="flex min-w-0 items-center gap-2 hover:text-info">
-                <PlayerAvatar name={row.name} image={row.image} className="size-6 text-3xs" />
-                <span className="break-words text-bone" style={nameColour(row)}>
-                  {row.name}
-                </span>
-              </Link>
-            )}
+            renderName={(row) => {
+              const name = (
+                <>
+                  <PlayerAvatar name={row.name} image={row.image} className="size-6 text-3xs" />
+                  <span className="break-words text-bone" style={nameColour(row)}>
+                    {row.name}
+                  </span>
+                </>
+              )
+              return links ? (
+                <Link to="/users/$userId" params={{ userId: row.id }} className="flex min-w-0 items-center gap-2 hover:text-info">
+                  {name}
+                </Link>
+              ) : (
+                <span className="flex min-w-0 items-center gap-2">{name}</span>
+              )
+            }}
             columns={[...results, { label: 'Rate', cell: (row) => percentLabel(row.rate) }]}
           />
         ) : null}
@@ -496,8 +517,8 @@ function RecordTable<T>({
   )
 }
 
-function CardName({ card }: { card: CardRecord }) {
-  return card.reference ? (
+function CardName({ card, links }: { card: CardRecord; links: boolean }) {
+  return links && card.reference ? (
     <Link to="/missions/$packId/secondaries/$cardId" params={card.reference} className={NAME_LINK}>
       {card.name}
     </Link>
@@ -506,8 +527,8 @@ function CardName({ card }: { card: CardRecord }) {
   )
 }
 
-function StratagemName({ stratagem }: { stratagem: StratagemRecord }) {
-  return stratagem.reference ? (
+function StratagemName({ stratagem, links }: { stratagem: StratagemRecord; links: boolean }) {
+  return links && stratagem.reference ? (
     <FactionReferenceLink
       to="/factions/$catalogueId/detachments/$detachmentId"
       params={stratagem.reference}

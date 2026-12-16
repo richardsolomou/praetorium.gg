@@ -7,7 +7,12 @@
  * are fixed, so the server and the browser draw the same page. The rules the reminders and Colosseum demos show are not
  * here: those read the published rules when a visitor opens them.
  */
+import type { ComponentProps } from 'react'
 import type { BattleSettings } from '../../../core/battle'
+import type { CombatRule } from '../../../core/combatRules'
+import type { Datasheet } from '../../../core/datasheet'
+import type { RecordBattle, SeatPlay } from '../../../core/serviceRecord'
+import { rosterReadiness } from '../../../core/collectionReadiness'
 import type { ReportEntry } from '../../../core/battleReport'
 import type { CombatResult } from '../../../core/combat'
 import { estimateKey, type OptionEstimate } from '../../../core/combatLoadouts'
@@ -15,10 +20,13 @@ import type { StandingFaction } from '../../../core/standings'
 import type { LinkedChangeGroup } from '../../../contracts/catalogueChanges'
 import type { RosterReview } from '../../../contracts/rosterAssessment'
 import type { Battle } from '../battles/battle'
-import type { ScoreboardBattle, ScoreboardSide } from '../battle/Scoreboard'
 import type { ReminderRow } from '../battle/ReminderList'
 import type { RosterSummaryFaction } from '../rosters/RosterSummary'
 import type { WinningList } from '../rosters/WinningListsPage'
+import type { Loadout } from '../rosters/builder/Loadout'
+import type { LoadoutChoice, LoadoutUnit } from '../rosters/builder/loadoutModel'
+import type { BuffRule } from '../simulator/CombatBuffControls'
+import type { RoundsLeague } from '../groups/GroupLeague'
 
 const MINUTE = 60 * 1_000
 const DAY = 24 * 60 * MINUTE
@@ -57,7 +65,7 @@ const LORD = unit({
     ['Plasma pistol', 1],
     ['Accursed weapon', 1],
   ],
-  enhancement: 'Talisman of Burning Blood',
+  enhancement: 'Eye of Abaddon',
 })
 const LEGIONARIES = unit({
   name: 'Legionaries',
@@ -254,31 +262,49 @@ export const REVIEW: RosterReview = {
       score: 78,
       insight: 'Enough bodies to hold two objectives.',
       evidence: 'roster',
-      measures: [{ label: 'Objective holders', score: 78, detail: 'Two durable units for the middle.', evidence: 'roster' }],
+      measures: [
+        { label: 'Objective holders', score: 78, detail: 'Two durable units for the middle.', evidence: 'roster' },
+        { label: 'Objective control', score: 74, detail: 'Legionaries outnumber most screens.', evidence: 'roster' },
+        { label: 'Actions', score: 70, detail: 'Cultists can do actions without losing a scorer.', evidence: 'roster' },
+      ],
     },
     mobility: {
       score: 52,
       insight: 'One transport and nothing fast.',
       evidence: 'roster',
-      measures: [{ label: 'Reach', score: 52, detail: 'Far objectives are slow to take.', evidence: 'roster' }],
+      measures: [
+        { label: 'Reach', score: 52, detail: 'Far objectives are slow to take.', evidence: 'roster' },
+        { label: 'Transport', score: 58, detail: 'One Rhino moves ten models.', evidence: 'roster' },
+        { label: 'Deep Strike', score: 64, detail: 'Terminators can arrive where needed.', evidence: 'roster' },
+      ],
     },
     damage: {
       score: 81,
       insight: 'Strong shooting into vehicles.',
       evidence: 'simulation',
-      measures: [{ label: 'Anti-tank', score: 81, detail: 'Havocs and the Predator cover it.', evidence: 'simulation' }],
+      measures: [
+        { label: 'Anti-tank', score: 81, detail: 'Havocs and the Predator cover it.', evidence: 'simulation' },
+        { label: 'Anti-infantry', score: 72, detail: 'Boltguns and combi-bolters thin out squads.', evidence: 'simulation' },
+        { label: 'Melee', score: 69, detail: 'Terminators win most fights they start.', evidence: 'simulation' },
+      ],
     },
     durability: {
       score: 76,
       insight: 'Terminators soak a turn of fire.',
       evidence: 'simulation',
-      measures: [{ label: 'Toughness', score: 76, detail: 'Two-up saves where it counts.', evidence: 'simulation' }],
+      measures: [
+        { label: 'Toughness', score: 76, detail: 'Two-up saves where it counts.', evidence: 'simulation' },
+        { label: 'Wounds', score: 71, detail: 'Plenty of models to lose before the plan fails.', evidence: 'simulation' },
+      ],
     },
     resilience: {
       score: 68,
       insight: 'The plan survives losing one unit.',
       evidence: 'roster',
-      measures: [{ label: 'Redundancy', score: 68, detail: 'Two units can do each job.', evidence: 'roster' }],
+      measures: [
+        { label: 'Redundancy', score: 68, detail: 'Two units can do each job.', evidence: 'roster' },
+        { label: 'Leadership', score: 63, detail: 'Battle-shock tests pass more often than not.', evidence: 'roster' },
+      ],
     },
   },
 }
@@ -381,10 +407,10 @@ export const UPDATE_GROUPS: LinkedChangeGroup[] = [
         kind: 'enhancement-points',
         detachmentId: 'sample-csm-detachment',
         detachment: ARMY.detachment,
-        name: 'Talisman of Burning Blood',
+        name: 'Eye of Abaddon',
         upgrade: false,
-        from: '20',
-        to: '25',
+        from: '10',
+        to: '15',
         link: null,
       },
     ],
@@ -464,7 +490,7 @@ export const REMINDERS: (Omit<ReminderRow, 'rule'> & { vsDataId: string; summary
 ]
 
 /** The people the battle demos seat. */
-const PLAYERS = {
+export const PLAYERS = {
   you: { id: 'sample-you', name: 'You' },
   aurelia: { id: 'sample-aurelia', name: 'Aurelia' },
   brutus: { id: 'sample-brutus', name: 'Brutus' },
@@ -472,37 +498,7 @@ const PLAYERS = {
   decimus: { id: 'sample-decimus', name: 'Decimus' },
 }
 export const VIEWER = PLAYERS.you.id
-type Player = (typeof PLAYERS)[keyof typeof PLAYERS]
-
-/** A live duel in its third round, as the tracker's scoreboard reads it. */
-export const TRACKER: { battle: ScoreboardBattle; sides: ScoreboardSide[] } = {
-  battle: {
-    status: 'playing',
-    round: 3,
-    rounds: 5,
-    phase: 'shooting',
-    result: null,
-    firstPlayerId: PLAYERS.aurelia.id,
-    activePlayerId: PLAYERS.decimus.id,
-    players: [
-      { id: PLAYERS.decimus.id, name: PLAYERS.decimus.name, side: 0, isActive: true },
-      { id: PLAYERS.aurelia.id, name: PLAYERS.aurelia.name, side: 1, isActive: false },
-    ],
-  },
-  sides: [
-    { index: 0, total: 41, cp: 3, isActive: true, armies: [seatOf(PLAYERS.decimus)], rounds: roundsOf() },
-    { index: 1, total: 33, cp: 2, isActive: false, armies: [seatOf(PLAYERS.aurelia)], rounds: roundsOf() },
-  ],
-}
-
-/** A sample seat: nobody's account, so the strip names it without a profile to open. */
-function seatOf(player: Player) {
-  return { playerId: player.id, playerName: player.name, playerImage: null, automated: true }
-}
-
-function roundsOf() {
-  return Array.from({ length: 5 }, (_, at) => ({ round: at + 1 }))
-}
+export type Player = (typeof PLAYERS)[keyof typeof PLAYERS]
 
 /** A battle's record, oldest first, as the log reads back. */
 const START = LATELY - 2 * 60 * MINUTE
@@ -529,18 +525,6 @@ export const REPORT: ReportEntry[] = [
   line(4, 1, 'fight', PLAYERS.you, 'You spent 1 CP', 'adjust-cp'),
   line(5, 2, 'command', PLAYERS.you, 'You scored 8 VP for Take and Hold', 'score'),
   line(6, 2, 'end', PLAYERS.you, 'You scored 5 VP for Assassination', 'score-secondary'),
-]
-/** The tracker's duel so far this round, as its log reads under the scoreboard. */
-export const TRACKER_LOG: ReportEntry[] = [
-  line(30, 3, 'command', PLAYERS.aurelia, 'Aurelia gained 1 CP', 'adjust-cp'),
-  line(31, 3, 'end', PLAYERS.aurelia, 'Aurelia scored 5 VP for Take and Hold', 'score'),
-  line(32, 3, 'command', PLAYERS.decimus, 'Decimus gained 1 CP', 'adjust-cp'),
-  line(33, 3, 'command', PLAYERS.decimus, 'Decimus scored 10 VP for Take and Hold', 'score'),
-  line(34, 3, 'shooting', PLAYERS.decimus, 'Decimus spent 1 CP', 'adjust-cp'),
-]
-export const TRACKER_PLAYERS = [
-  { ...PLAYERS.decimus, side: 0 },
-  { ...PLAYERS.aurelia, side: 1 },
 ]
 export const REPORT_PLAYERS = [
   { ...PLAYERS.you, side: 0 },
@@ -661,4 +645,288 @@ export const BATTLES: Battle[] = [
       { player: PLAYERS.cassia, ...SWARM, side: 1, score: 71 },
     ],
   }),
+]
+
+/** A weapon's profile, as the sheet prints it. */
+const melee = (id: string, name: string, stats: Record<'A' | 'WS' | 'S' | 'AP' | 'D', string>) => ({
+  id: `sample-${id}`,
+  name,
+  type: 'Melee Weapons',
+  values: [value('Range', 'Melee'), ...Object.entries(stats).map(([characteristic, text]) => value(characteristic, text))],
+})
+const statline = (id: string, name: string, stats: Record<'M' | 'T' | 'SV' | 'W' | 'LD' | 'OC', string>) => ({
+  id: `sample-${id}`,
+  name,
+  type: 'Unit',
+  values: Object.entries(stats).map(([characteristic, text]) => value(characteristic, text)),
+})
+
+const LORD_WEAPONS = {
+  boltPistol: ranged('bolt-pistol', 'Bolt pistol', { Range: '12"', A: '1', BS: '2+', S: '4', AP: '0', D: '1' }),
+  plasmaPistol: ranged('plasma-pistol', 'Plasma pistol', { Range: '12"', A: '1', BS: '2+', S: '7', AP: '-2', D: '1' }),
+  accursed: melee('lord-accursed-weapon', 'Accursed weapon', { A: '6', WS: '2+', S: '5', AP: '-2', D: '1' }),
+  powerFist: melee('power-fist', 'Power fist', { A: '5', WS: '2+', S: '8', AP: '-2', D: '2' }),
+}
+const LORD_PROFILE = statline('chaos-lord', LORD.name, { M: '6"', T: '4', SV: '3+', W: '5', LD: '6+', OC: '1' })
+
+/** One of a choice's options, taken or not. */
+const pick = (id: string, name: string, taken: boolean, points = 0) => ({
+  id: `sample-${id}`,
+  name,
+  points,
+  count: taken ? 1 : 0,
+  min: 0,
+  max: 1,
+})
+const choice = (key: string, name: string, options: ReturnType<typeof pick>[], extra: Partial<LoadoutChoice> = {}): LoadoutChoice => ({
+  key: `sample-${key}`,
+  name,
+  chosen: options.find((option) => option.count)?.id ?? '',
+  optional: false,
+  carried: false,
+  room: 1,
+  uniform: false,
+  owner: null,
+  options,
+  ...extra,
+})
+
+/** The Chaos Lord as the unit pane opens it: what it carries, its swaps and its Enhancement. */
+export const LORD_LOADOUT: LoadoutUnit = {
+  entryId: LORD.entryId,
+  name: LORD.name,
+  points: LORD.points,
+  size: { min: 1, max: 1, models: 1, resizable: false },
+  toggles: [],
+  models: [],
+  choices: [
+    choice('lord-pistol', 'Pistol', [pick('bolt-pistol', 'Bolt pistol', false), pick('plasma-pistol', 'Plasma pistol', true)]),
+    choice('lord-melee', 'Melee weapon', [pick('accursed-weapon', 'Accursed weapon', true), pick('power-fist', 'Power fist', false)]),
+    choice(
+      'lord-enhancement',
+      'Enhancement',
+      [
+        pick('warmasters-gift', 'Warmaster’s Gift', false, 15),
+        pick('eager-for-vengeance', 'Eager for Vengeance', false, 20),
+        pick('eye-of-abaddon', 'Eye of Abaddon', true, 15),
+        pick('mark-of-legend', 'Mark of Legend', false, 10),
+      ],
+      { kind: 'enhancement', optional: true },
+    ),
+  ],
+}
+
+const sheet = (profiles: Datasheet['profiles']) => ({
+  id: LORD.entryId,
+  slug: LORD.entryId,
+  referenceRoute: null,
+  name: LORD.name,
+  points: LORD.points,
+  keywords: ['Infantry', 'Character', 'Chaos Lord'],
+  profiles,
+  abilities: [],
+  composition: [],
+  loadout: null,
+  wargearOptions: [],
+  baseSize: null,
+  transport: null,
+  costs: [],
+  attachments: [],
+  leaders: [],
+  supporters: [],
+  keywordRules: [],
+  detachments: [],
+  attribution: null,
+})
+
+/** The Chaos Lord's sheet as the pane reads it: what it carries, and every weapon it could swap to. */
+export const LORD_SHEETS: NonNullable<ComponentProps<typeof Loadout>['sheets']> = {
+  carriers: [],
+  selected: sheet([LORD_PROFILE, LORD_WEAPONS.plasmaPistol, LORD_WEAPONS.accursed]),
+  available: sheet([LORD_PROFILE, ...Object.values(LORD_WEAPONS)]),
+}
+
+const rule = (id: string, name: string, source: string, scope: CombatRule['scope']): CombatRule => ({
+  id: `sample-${id}`,
+  name,
+  source,
+  description: '',
+  scope,
+})
+const ACTIVE = [{ label: 'Active', value: 1 }]
+
+/** Each side's rules and buffs as the simulator lists them for this fight, and which are switched on. */
+export const BUFFS: {
+  side: string
+  detachmentNames: string[]
+  rules: BuffRule[]
+  selections: Record<string, number>
+}[] = [
+  {
+    side: 'Attacker',
+    detachmentNames: [ARMY.detachment],
+    rules: [
+      {
+        rule: rule('dark-pacts', 'Dark Pacts', 'Chaos Space Marines', 'unit'),
+        picks: null,
+        choices: [
+          { label: 'Lethal Hits', value: 1 },
+          { label: 'Sustained Hits 1', value: 2 },
+        ],
+      },
+      { rule: rule('despoilers', 'Despoilers', TERMINATORS.name, 'unit'), picks: null, choices: ACTIVE },
+      { rule: rule('let-the-galaxy-burn', 'Let the Galaxy Burn', ARMY.detachment, 'stratagem'), picks: null, choices: ACTIVE },
+      { rule: rule('endless-ire', 'Endless Ire', ARMY.detachment, 'stratagem'), picks: null, choices: ACTIVE },
+    ],
+    selections: { 'sample-dark-pacts': 1, 'sample-despoilers': 1, 'sample-let-the-galaxy-burn': 1, 'sample-endless-ire': 0 },
+  },
+  {
+    side: 'Defender',
+    detachmentNames: ['Gladius Task Force'],
+    rules: [
+      { rule: rule('oath-of-moment', 'Oath of Moment', 'Space Marines', 'unit'), picks: null, choices: ACTIVE },
+      { rule: rule('armour-of-contempt', 'Armour of Contempt', 'Gladius Task Force', 'stratagem'), picks: null, choices: ACTIVE },
+    ],
+    selections: { 'sample-oath-of-moment': 0, 'sample-armour-of-contempt': 1 },
+  },
+]
+
+/** The Terminators' abilities by name, as the reference lists them; their words are the published rules', not the sample's. */
+export const DATASHEET_ABILITIES: Datasheet['abilities'] = [
+  { id: 'sample-deep-strike', name: 'Deep Strike', description: null, kind: 'core' },
+  { id: 'sample-dark-pacts', name: 'Dark Pacts', description: null, kind: 'faction' },
+]
+
+/** What a Terminator may swap its weapons for. */
+export const WARGEAR_OPTIONS = [
+  ...LOADOUT_OPTIONS.filter((option) => option.id !== 'combi-bolter').map((option) => option.weapon),
+  ranged('heavy-flamer', 'Heavy flamer', { Range: '12"', A: 'D6', BS: 'N/A', S: '5', AP: '-1', D: '1' }),
+  melee('chainfist', 'Chainfist', { A: '3', WS: '4+', S: '8', AP: '-2', D: '2' }),
+  melee('terminator-power-fist', 'Power fist', { A: '3', WS: '3+', S: '8', AP: '-2', D: '2' }),
+]
+
+/** Who the optimizer weighs the options against, and what the best one does to them. */
+export const OPTIMIZED = {
+  defender: statline('intercessor', 'Intercessor', { M: '6"', T: '4', SV: '3+', W: '2', LD: '6+', OC: '2' }),
+  best: 'Reaper autocannon',
+  ranged: result(2.3, 4.9, 0.12),
+  melee: COMBAT.melee,
+  combined: result(4.6, 9.1, 0.58),
+}
+
+/** The army's units against what the collection holds of them, as the builder checks a list. */
+export const READINESS = rosterReadiness(
+  SHELVES.flatMap((shelf) =>
+    shelf.blocks.flatMap(({ bodyguard, joined }) =>
+      [bodyguard, ...joined].map(({ unit: held }) => ({ entryId: held.entryId, name: held.name, models: held.modelCount ?? 1 })),
+    ),
+  ),
+  {
+    counts: Object.fromEntries(COLLECTION.map((entry) => [`sample-${entry.name.toLowerCase().replaceAll(' ', '-')}`, entry.owned])),
+    progress: Object.fromEntries(
+      COLLECTION.map((entry) => [
+        `sample-${entry.name.toLowerCase().replaceAll(' ', '-')}`,
+        { built: entry.built, painted: entry.painted },
+      ]),
+    ),
+    wishes: {},
+  },
+)
+
+const stratagemPlay = (name: string, cp: number) => ({ key: `sample-${name.toLowerCase().replaceAll(' ', '-')}`, name, cp })
+const PLAYS: SeatPlay = {
+  cpSpent: 7,
+  stratagems: [stratagemPlay('Let the Galaxy Burn', 1), stratagemPlay('Command Re-roll', 1), stratagemPlay('Endless Ire', 2)],
+  cards: [
+    { key: 'sample-assassination', name: 'Assassination', points: 9 },
+    { key: 'sample-bring-it-down', name: 'Bring It Down', points: 8 },
+  ],
+  primary: { key: 'sample-take-and-hold', name: 'Take and Hold' },
+}
+const THEIR_PLAYS: SeatPlay = { cpSpent: 6, stratagems: [], cards: [], primary: null }
+
+/** A finished duel of the player's, for the record: their primary and secondary points, then the opponent's. */
+function recorded(
+  token: string,
+  days: number,
+  opponent: Player,
+  army: Omit<Seat, 'player' | 'side' | 'score'>,
+  you: [number, number],
+  them: [number, number],
+): RecordBattle {
+  const game = battle({
+    token,
+    status: 'finished',
+    round: 5,
+    limit: 2_000,
+    battlefield: 'Search and Destroy',
+    at: LATELY - days * DAY,
+    seats: [
+      { player: PLAYERS.you, ...IRON, side: 0, score: you[0] + you[1] },
+      { player: opponent, ...army, side: 1, score: them[0] + them[1] },
+    ],
+  })
+  return { ...game, primaries: [you[0], them[0]], secondaries: [you[1], them[1]], plays: [PLAYS, THEIR_PLAYS] }
+}
+
+/** The player's finished duels, as their profile's record folds them. */
+export const RECORD: RecordBattle[] = [
+  recorded('sample-record-1', 0, PLAYERS.aurelia, TOMB, [45, 32], [40, 24]),
+  recorded('sample-record-2', 5, PLAYERS.cassia, SWARM, [35, 23], [41, 30]),
+  recorded('sample-record-3', 9, PLAYERS.brutus, STOMPA, [50, 31], [30, 22]),
+  recorded('sample-record-4', 14, PLAYERS.aurelia, TOMB, [40, 28], [40, 28]),
+  recorded('sample-record-5', 20, PLAYERS.cassia, SWARM, [45, 35], [35, 25]),
+  recorded('sample-record-6', 27, PLAYERS.brutus, STOMPA, [38, 26], [44, 33]),
+  recorded('sample-record-7', 33, PLAYERS.aurelia, TOMB, [42, 30], [36, 21]),
+]
+
+/** When the league is read: past its first round's deadline, before its second's. */
+export const LEAGUE_NOW = LATELY
+const fixture = (
+  round: number,
+  table: number,
+  a: Player,
+  b: Player | null,
+  status: RoundsLeague['fixtures'][number]['status'],
+  scores?: readonly [number, number],
+) => ({
+  key: `sample-r${round}-t${table}`,
+  round,
+  table,
+  aId: a.id,
+  bId: b?.id ?? null,
+  status,
+  battle: scores
+    ? { token: `sample-league-${round}-${table}`, status: status === 'finished' ? ('finished' as const) : ('playing' as const), scores }
+    : null,
+})
+
+/** A group's league of five in its second round: the first played out, the second under way, the third still to come. */
+export const LEAGUE: RoundsLeague = {
+  published: true,
+  organizer: false,
+  game: null,
+  deadlines: [LATELY - 6 * DAY, LATELY + 1 * DAY, LATELY + 8 * DAY],
+  players: Object.values(PLAYERS).map((player) => ({ userId: player.id, name: player.name, colour: null })),
+  fixtures: [
+    fixture(1, 1, PLAYERS.you, PLAYERS.aurelia, 'finished', [77, 64]),
+    fixture(1, 2, PLAYERS.brutus, PLAYERS.cassia, 'finished', [58, 71]),
+    fixture(1, 3, PLAYERS.decimus, null, 'bye'),
+    fixture(2, 1, PLAYERS.you, PLAYERS.brutus, 'playing', [41, 33]),
+    fixture(2, 2, PLAYERS.aurelia, PLAYERS.decimus, 'finished', [69, 62]),
+    fixture(2, 3, PLAYERS.cassia, null, 'bye'),
+    fixture(3, 1, PLAYERS.you, PLAYERS.cassia, 'open'),
+    fixture(3, 2, PLAYERS.brutus, PLAYERS.decimus, 'open'),
+    fixture(3, 3, PLAYERS.aurelia, null, 'bye'),
+  ],
+}
+
+/** The Colosseum's 600-point format, its limits as the builder enforces them. */
+export const COLOSSEUM_LIMIT = 600
+
+/** The units the latest data update repriced, at their new points. */
+export const REPRICED = [
+  { ...TERMINATORS, points: 190 },
+  { ...HAVOCS, points: 150 },
+  { ...LORD, points: LORD.points + 5 },
 ]

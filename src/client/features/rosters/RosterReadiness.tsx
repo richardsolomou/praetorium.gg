@@ -46,18 +46,57 @@ export function RosterReadiness({
   const hydrated = useHydrated()
   if (!hydrated || !counts.data || !progress.data || !wishes.data || !countsAs.data) return null
   const readiness = rosterReadiness(units, { counts: counts.data, progress: progress.data, wishes: wishes.data, countsAs: countsAs.data })
-  const empty = !Object.keys(counts.data).length
-  const pending = readiness.datasheets.filter((row) => row.short || row.toBuild || row.toPaint)
-  const ready = readiness.datasheets.filter((row) => !row.short && !row.toBuild && !row.toPaint)
   // Wishes are totals, so each short datasheet is raised to what it lacks, never added to.
   const unwished = readiness.datasheets.filter((row) => row.short > row.wanted)
   const toWish = unwished.reduce((sum, row) => sum + row.short - row.wanted, 0)
-  const nameOf = (entryId: string) => sheets.data?.get(entryId)?.name
+  return (
+    <ReadinessSection
+      readiness={readiness}
+      empty={!Object.keys(counts.data).length}
+      list={list}
+      nameOf={(entryId) => sheets.data?.get(entryId)?.name}
+      wish={
+        toWish
+          ? {
+              count: toWish,
+              pending: wanted.isPending,
+              add: () => {
+                for (const row of unwished) wanted.mutate({ entryId: row.entryId, wanted: row.short })
+              },
+            }
+          : undefined
+      }
+    />
+  )
+}
+
+/** The section from a collection already counted against the roster, as the home showcase draws a made-up one. */
+export function ReadinessSection({
+  readiness,
+  empty,
+  list = false,
+  nameOf,
+  wish,
+  defaultOpen,
+}: {
+  readiness: Readiness
+  /** Nothing counted in the collection at all. */
+  empty: boolean
+  list?: boolean
+  /** The name of a datasheet outside the roster whose models count as one in it. */
+  nameOf: (entryId: string) => string | undefined
+  /** Raises each short datasheet's wish to what it lacks. */
+  wish?: { count: number; pending: boolean; add: () => void }
+  defaultOpen?: boolean
+}) {
+  const pending = readiness.datasheets.filter((row) => row.short || row.toBuild || row.toPaint)
+  const ready = readiness.datasheets.filter((row) => !row.short && !row.toBuild && !row.toPaint)
   return (
     // On a phone its rules run to the screen's edges with its text kept on the gutter, and the last shelf's rule, which
     // reaches them too, is its top rule rather than a second one a few pixels below.
     <Collapsible
       render={<section aria-label="Your collection" data-roster-readiness />}
+      defaultOpen={defaultOpen}
       className="phone-bleed border-t border-edge bleed-px-0 pt-1.5 max-sm:border-t-0"
     >
       {/* The whole row opens the section, since players tap the heading or the summary as often as the chevron. Its visible
@@ -87,16 +126,9 @@ export function RosterReadiness({
                 Count your models
               </Link>
             </p>
-            {toWish ? (
-              <Button
-                variant="outline"
-                size="xs"
-                disabled={wanted.isPending}
-                onClick={() => {
-                  for (const row of unwished) wanted.mutate({ entryId: row.entryId, wanted: row.short })
-                }}
-              >
-                Add {toWish} to wishlist
+            {wish ? (
+              <Button variant="outline" size="xs" disabled={wish.pending} onClick={wish.add}>
+                Add {wish.count} to wishlist
               </Button>
             ) : null}
           </div>

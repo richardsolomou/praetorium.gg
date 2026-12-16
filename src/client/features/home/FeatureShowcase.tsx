@@ -32,8 +32,8 @@ const FADE = '[mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transp
 
 /**
  * Every feature, one at a time: each drawn at the size the app draws it, on made-up data, on a stage of a fixed height
- * that cuts it at the foot. A strip across the stage's top names it, with its line, a link to try it, and Previous and
- * Next; the names, grouped, jump to any. Nothing moves on its own.
+ * that cuts it at the foot; a wide screen sets a second piece of it beside the first. A strip across the stage's top names
+ * it, with its line, a link to try it, and Previous and Next; the names, grouped, jump to any. Nothing moves on its own.
  */
 export function FeatureShowcase() {
   const [current, setCurrent] = useState<FeatureId>(FEATURES[0].id)
@@ -42,7 +42,7 @@ export function FeatureShowcase() {
   const row = useActiveTabInView<HTMLDivElement>()
   const at = FEATURES.findIndex((feature) => feature.id === current)
   const feature = FEATURES[at] ?? FEATURES[0]
-  const Demo = DEMOS[feature.id]
+  const { main: Main, aside: Aside } = DEMOS[feature.id]
   const open = (id: FeatureId) => {
     setCurrent(id)
     posthog.capture('home_feature_shown', { feature: id })
@@ -102,9 +102,17 @@ export function FeatureShowcase() {
       <TabsPrimitive.Panel value={current} className="min-w-0">
         <Strip feature={feature} at={at} step={step} />
         <div className={`h-96 overflow-hidden pt-4 text-base lg:h-112 lg:pt-5 ${FADE}`}>
-          {/* Keyed, so each feature's demo mounts afresh and its headings are nested again. */}
-          <div key={feature.id} ref={nestHeadings}>
-            <Demo />
+          {/*
+           * Keyed, so each feature's demo mounts afresh and its headings are nested again. A wide screen sets the second
+           * piece beside the main one, a hairline between them, as the app's own wide layouts do; a phone shows the main one.
+           */}
+          <div key={feature.id} ref={nestHeadings} className="lg:grid lg:min-h-full lg:grid-cols-2 lg:gap-6">
+            <div className="min-w-0">
+              <Main />
+            </div>
+            <div className="min-w-0 max-lg:hidden lg:border-l lg:border-edge lg:pl-6">
+              <Aside />
+            </div>
           </div>
         </div>
         <div className="border-t border-edge pt-3 lg:hidden">
@@ -120,14 +128,15 @@ function Strip({ feature, at, step }: { feature: Feature; at: number; step: (by:
   const { icon: Icon } = feature
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-edge pb-3">
-      <h3 className="flex min-w-0 items-center gap-2 font-sans text-lg leading-tight font-bold normal-case">
+      {/* On a phone a long name wraps in its own space, so the steps keep to the first row. */}
+      <h3 className="flex min-w-0 items-center gap-2 font-sans text-lg leading-tight font-bold normal-case max-lg:flex-[1_1_0%]">
         <Icon className="size-4.5 shrink-0 text-dim" aria-hidden />
         {feature.title}
       </h3>
       <span className={`${OUTLINE_TAG} border-info/50 text-info`}>Sample</span>
       <p className="order-last w-full text-sm text-dim lg:order-none lg:w-auto lg:min-w-0 lg:flex-1">{feature.text}</p>
       <TryIt feature={feature} className="max-lg:hidden" />
-      <span className="ml-auto flex items-center gap-1 lg:ml-0">
+      <span className="flex shrink-0 items-center gap-1">
         <Button variant="ghost" size="icon-sm" aria-label="Previous feature" disabled={at === 0} onClick={() => step(-1)}>
           <ChevronLeft aria-hidden />
         </Button>

@@ -9,7 +9,8 @@ import {
   combatRuleOptionPicks,
 } from '../../../core/combatRules'
 import { combatReadingFor } from '../../../core/combatReading'
-import type { LoadoutUnit } from '../rosters/builder/loadoutModel'
+import type { ReactNode } from 'react'
+import type { LoadoutChoice, LoadoutUnit } from '../rosters/builder/loadoutModel'
 import { CombatRuleLabel } from './CombatRuleLabel'
 import { datasheetUnit } from '../../components/UnitFromVsData'
 import { Choice, Toggle } from './CombatControls'
@@ -71,6 +72,89 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
           ),
       }
     })
+  return (
+    <CombatBuffList
+      side={side}
+      detachmentNames={combatant.detachmentNames}
+      enhancements={enhancements}
+      rules={rules}
+      selections={combatant.ruleSelections}
+      ready={combatant.ready}
+      onChoose={(choice, id) => combatant.edit.choose(choice.index, choice.key, id)}
+      onSelectRule={combatant.selectRule}
+      renderRuleLabel={(rule) => {
+        const holder = holderOf(rule)
+        return (
+          <CombatRuleLabel
+            side={side}
+            rule={rule}
+            unit={unitOf(holder)}
+            owners={{ abilities: holder?.sheet?.abilities ?? [], catalogueId: combatant.catalogueId }}
+            rules={combatant.sheets.data?.selected?.keywordRules}
+          />
+        )
+      }}
+      problem={
+        combatant.sheets.isError ? (
+          <Problem>
+            Buffs could not load.{' '}
+            <Button variant="outline" size="sm" onClick={() => void combatant.sheets.refetch()}>
+              Retry
+            </Button>
+          </Problem>
+        ) : null
+      }
+      empty={combatant.unit ? 'No combat buffs available.' : 'Choose a unit to see its buffs.'}
+    />
+  )
+}
+
+/** An enhancement or upgrade choice a buff list offers, from one of the unit's members. */
+export type BuffEnhancement = Pick<LoadoutChoice, 'key' | 'chosen' | 'optional' | 'kind'> & {
+  index: number
+  label: string
+  options: readonly Pick<LoadoutChoice['options'][number], 'id' | 'name'>[]
+}
+
+/** A rule a buff list shows, with the choices that change something against the opponent. */
+export type BuffRule = {
+  rule: CombatRule
+  picks: readonly (readonly number[])[] | null
+  choices: readonly { label: string; value: number }[]
+}
+
+/**
+ * One side's rules and buffs as the simulator lists them, from what that side's reads have found, so the home showcase
+ * can draw a made-up side's list too.
+ */
+export function CombatBuffList({
+  side,
+  detachmentNames,
+  enhancements,
+  rules,
+  selections,
+  ready,
+  onChoose,
+  onSelectRule,
+  renderRuleLabel,
+  problem = null,
+  empty,
+}: {
+  side: string
+  detachmentNames: readonly string[]
+  enhancements: readonly BuffEnhancement[]
+  rules: readonly BuffRule[]
+  /** The choice switched on for each rule, by rule ID; a rule left out is at its default. */
+  selections: Readonly<Record<string, number>>
+  ready: boolean
+  onChoose: (choice: BuffEnhancement, optionId: string) => void
+  onSelectRule: (ruleId: string, choice: number) => void
+  renderRuleLabel: (rule: CombatRule) => ReactNode
+  /** Shown in place of the empty line, where the side's rules could not be read. */
+  problem?: ReactNode
+  /** What the list says with nothing in it. */
+  empty: string
+}) {
   // Rules that only change a profile need no switch, so they sit apart from the ones a player turns on.
   const ruleGroups = [
     ['Abilities', rules.filter(({ rule, choices }) => choices.length && !['detachment', 'stratagem'].includes(rule.scope))],
@@ -82,9 +166,9 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
     <section aria-label={`${side} buffs`} className="min-w-0">
       <section aria-label={`${side} rules`} className="space-y-3">
         <h3 className="rubric">{side}</h3>
-        {combatant.detachmentNames.length ? (
+        {detachmentNames.length ? (
           <p className="text-xs text-dim">
-            {combatant.detachmentNames.length > 1 ? 'Detachments' : 'Detachment'} · {formatList(combatant.detachmentNames)}
+            {detachmentNames.length > 1 ? 'Detachments' : 'Detachment'} · {formatList(detachmentNames)}
           </p>
         ) : null}
         {enhancements.map((choice) => (
@@ -93,8 +177,8 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
               label={choice.label}
               ariaLabel={`${side} ${choice.label}`}
               value={choice.options.some((option) => option.id === choice.chosen) ? choice.chosen : ''}
-              disabled={!combatant.ready}
-              onChange={(id) => combatant.edit.choose(choice.index, choice.key, id)}
+              disabled={!ready}
+              onChange={(id) => onChoose(choice, id)}
               choices={[
                 ...(choice.optional
                   ? [
@@ -120,17 +204,8 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
             >
               <h4 className="eyebrow text-faint">{title}</h4>
               {group.map(({ rule, picks, choices }) => {
-                const selected = combatant.ruleSelections[rule.id] ?? combatRuleDefault(rule)
-                const holder = holderOf(rule)
-                const labelContent = (
-                  <CombatRuleLabel
-                    side={side}
-                    rule={rule}
-                    unit={unitOf(holder)}
-                    owners={{ abilities: holder?.sheet?.abilities ?? [], catalogueId: combatant.catalogueId }}
-                    rules={combatant.sheets.data?.selected?.keywordRules}
-                  />
-                )
+                const selected = selections[rule.id] ?? combatRuleDefault(rule)
+                const labelContent = renderRuleLabel(rule)
                 const note = [
                   rule.source,
                   choices.length === 1 && choices[0]!.label !== 'Active'
@@ -158,7 +233,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
                               label={label}
                               ariaLabel={`${side} ${rule.name}: ${label}`}
                               checked={picked.includes(option!)}
-                              onChange={(checked) => combatant.selectRule(rule.id, pickedChoice(picks, picked, option!, checked))}
+                              onChange={(checked) => onSelectRule(rule.id, pickedChoice(picks, picked, option!, checked))}
                             />,
                           ]
                         })}
@@ -169,7 +244,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
                         labelContent={labelContent}
                         ariaLabel={`${side} ${rule.name}`}
                         checked={selected === choices[0]!.value}
-                        onChange={(checked) => combatant.selectRule(rule.id, checked ? choices[0]!.value : 0)}
+                        onChange={(checked) => onSelectRule(rule.id, checked ? choices[0]!.value : 0)}
                       />
                     ) : choices.length ? (
                       <Choice
@@ -177,7 +252,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
                         labelContent={labelContent}
                         ariaLabel={`${side} ${rule.name}`}
                         value={String(selected)}
-                        onChange={(value) => combatant.selectRule(rule.id, Number(value))}
+                        onChange={(value) => onSelectRule(rule.id, Number(value))}
                         choices={[['0', 'Off'], ...choices.map((choice) => [String(choice.value), choice.label] as const)]}
                       />
                     ) : (
@@ -190,16 +265,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
             </section>
           ) : null,
         )}
-        {combatant.sheets.isError ? (
-          <Problem>
-            Buffs could not load.{' '}
-            <Button variant="outline" size="sm" onClick={() => void combatant.sheets.refetch()}>
-              Retry
-            </Button>
-          </Problem>
-        ) : !rules.length && !enhancements.length ? (
-          <p className="text-xs text-faint">{combatant.unit ? 'No combat buffs available.' : 'Choose a unit to see its buffs.'}</p>
-        ) : null}
+        {problem ?? (!rules.length && !enhancements.length ? <p className="text-xs text-faint">{empty}</p> : null)}
       </section>
     </section>
   )

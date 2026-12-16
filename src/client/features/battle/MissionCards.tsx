@@ -42,7 +42,7 @@ type Props = {
 const HEADING = 'text-base font-semibold text-bone'
 
 export function PrimaryMission({ view, side, pending, send, referenceFor, guides, compact = false }: Props) {
-  const nameDisposition = useDispositionNames()
+  const nameDisposition = useDispositionNames(Boolean(side.disposition))
   if (!side.primaryCard) return null
   return (
     <section className="space-y-1.5">

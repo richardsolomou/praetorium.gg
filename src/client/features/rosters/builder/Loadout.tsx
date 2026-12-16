@@ -5,6 +5,7 @@ import { cloneElement, type ReactElement, type ReactNode, useEffect, useMemo, us
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { RosterPick } from '../../../../core/roster'
+import type { rosterLoadoutDatasheets } from '../../../../shared/rosterReads'
 import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_MODELS } from '../../../../core/unitChoices'
 import { primaryUnitProfile, weaponProfileGroupName, weaponProfileGroups } from '../../../datasheet'
 import { uniqueBy } from '../../../../core/collections'
@@ -90,7 +91,11 @@ type Props = {
   rosterEditor?: boolean
   /** Whose rules each detachment's are, where the caller knows them better than `catalogueId`'s faction does: a frozen army's. */
   detachmentRuleOwners?: Readonly<Record<string, string>>
+  /** The unit's sheets as already read, as the home showcase's made-up unit holds them, so the pane asks for none. */
+  sheets?: LoadoutSheets
 }
+
+type LoadoutSheets = ReturnType<typeof rosterLoadoutDatasheets>
 
 /**
  * What the selected unit is carrying.
@@ -130,6 +135,7 @@ export function Loadout({
   slotLabels = true,
   rosterEditor = false,
   detachmentRuleOwners: givenRuleOwners,
+  sheets: givenSheets,
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
@@ -155,16 +161,17 @@ export function Loadout({
     listCatalogueId,
   )
   const {
-    data: sheets,
+    data: read,
     dataUpdatedAt,
     isError,
     isPending,
     isPlaceholderData,
   } = useQuery({
     ...request,
-    enabled: request.enabled && (pickIndex === null || settledPicks[pickIndex]?.entryId === unit?.entryId),
+    enabled: !givenSheets && request.enabled && (pickIndex === null || settledPicks[pickIndex]?.entryId === unit?.entryId),
     placeholderData: (previous, previousQuery) => (forSameUnit(previousQuery) ? previous : undefined),
   })
+  const sheets = givenSheets ?? read
   useEffect(() => {
     const measured = sheets && datasheetLoad(sheets)
     if (!sheets || !measured || dataUpdatedAt <= capturedAt.current) return
@@ -192,7 +199,7 @@ export function Loadout({
     fielded,
   })
   const sheet = useMemo(() => battleSheet(sheets?.selected), [battleSheet, sheets?.selected])
-  const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))
+  const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId) && !givenSheets)
   const unitOptions = vsUnit?.options
   // A placeholder's carriers are the pick's before its last change, as while a resized pick's datasheet loads.
   usePickBases(

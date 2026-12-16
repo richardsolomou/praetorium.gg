@@ -216,10 +216,10 @@ export const BATTLE_SIZE_CONTROL = 'battle-size'
  *
  * A list stores the slug it was built with; only the synced pack knows what to call
  * it. One whose name this instance cannot resolve is left unnamed rather than shown
- * a slug dressed up as a title.
+ * a slug dressed up as a title. `needed` false asks for nothing, where nothing holds a disposition to name.
  */
-export function useDispositionNames() {
-  const { data: references } = useQuery(gameReferencesQuery())
+export function useDispositionNames(needed = true) {
+  const { data: references } = useQuery({ ...gameReferencesQuery(), enabled: needed })
   return (id: string | null | undefined) => dispositionIn(references, id)
 }
 

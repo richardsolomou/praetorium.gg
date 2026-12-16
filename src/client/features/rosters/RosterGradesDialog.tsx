@@ -160,64 +160,78 @@ function AssessmentLoading() {
 export function AssessmentResults({ review }: { review: RosterReview }) {
   return (
     <>
-      <section aria-label="Scores" className="grid gap-4 border-b border-edge pb-4">
-        <div className="grid items-center gap-4 sm:grid-cols-[auto_1fr] sm:gap-6">
-          <div className="grid justify-items-center gap-1.5">
-            <Gauge score={review.overall} grade={gradeOf(review.overall)} large />
-            <span className="grid justify-items-center text-center">
-              <span className="text-sm font-semibold text-bone">Overall</span>
-              <span className="text-xs text-dim">Game plan · AI</span>
-            </span>
-          </div>
-          <ol aria-label="Categories" className="grid grid-cols-3 items-start gap-2 min-[480px]:grid-cols-5">
-            {CATEGORIES.map(({ key, label }) => {
-              const { score } = review.categories[key]
-              return (
-                <li key={key} className="grid content-start justify-items-center gap-1.5 text-center">
-                  <Gauge score={score} grade={gradeOf(score)} />
-                  <span className="text-xs leading-tight text-dim">{label}</span>
-                </li>
-              )
-            })}
-          </ol>
-        </div>
-        <div className="grid gap-3 border-t border-edge pt-3 text-sm">
-          <p className="text-dim">{review.plan}</p>
-          {review.improvement ? (
-            <section className="grid gap-1" aria-label="What to work on">
-              <h3 className="font-semibold text-bone">What to work on</h3>
-              <p className="text-dim">{review.improvement}</p>
-            </section>
-          ) : null}
-        </div>
-      </section>
-      <div className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_resilience'_'durability_resilience']">
-        {CATEGORIES.map(({ key, label, icon: Icon, area }) => {
-          const { score, insight, measures } = review.categories[key]
-          const grade = gradeOf(score)
-          return (
-            <section key={key} aria-label={label} className={`grid gap-2 ${area}`}>
-              <h3 className="flex items-baseline justify-between gap-3">
-                <span className="rubric inline-flex items-center gap-1.5">
-                  <Icon className="size-3.5 shrink-0 text-faint" aria-hidden />
-                  {label}
-                </span>
-                <span className={`figure text-sm ${grade ? GRADE_TONE[grade].text : 'text-faint'}`}>
-                  {score ?? '–'}
-                  <span className="text-faint">/100</span>
-                </span>
-              </h3>
-              <p className="text-sm text-bone">{insight}</p>
-              <ul className="phone-bleed divide-y divide-edge border-y border-edge">
-                {measures.map((row) => (
-                  <Measure key={row.label} row={row} />
-                ))}
-              </ul>
-            </section>
-          )
-        })}
-      </div>
+      <AssessmentScores review={review} />
+      <AssessmentCategories review={review} />
     </>
+  )
+}
+
+/** The grades at a glance: the overall gauge and each category's, the game plan, and what to work on. */
+export function AssessmentScores({ review }: { review: RosterReview }) {
+  return (
+    <section aria-label="Scores" className="grid gap-4 border-b border-edge pb-4">
+      <div className="grid items-center gap-4 sm:grid-cols-[auto_1fr] sm:gap-6">
+        <div className="grid justify-items-center gap-1.5">
+          <Gauge score={review.overall} grade={gradeOf(review.overall)} large />
+          <span className="grid justify-items-center text-center">
+            <span className="text-sm font-semibold text-bone">Overall</span>
+            <span className="text-xs text-dim">Game plan · AI</span>
+          </span>
+        </div>
+        <ol aria-label="Categories" className="grid grid-cols-3 items-start gap-2 min-[480px]:grid-cols-5">
+          {CATEGORIES.map(({ key, label }) => {
+            const { score } = review.categories[key]
+            return (
+              <li key={key} className="grid content-start justify-items-center gap-1.5 text-center">
+                <Gauge score={score} grade={gradeOf(score)} />
+                <span className="text-xs leading-tight text-dim">{label}</span>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
+      <div className="grid gap-3 border-t border-edge pt-3 text-sm">
+        <p className="text-dim">{review.plan}</p>
+        {review.improvement ? (
+          <section className="grid gap-1" aria-label="What to work on">
+            <h3 className="font-semibold text-bone">What to work on</h3>
+            <p className="text-dim">{review.improvement}</p>
+          </section>
+        ) : null}
+      </div>
+    </section>
+  )
+}
+
+/** Each category's grade broken down: what it found, and the measures behind it. */
+export function AssessmentCategories({ review }: { review: RosterReview }) {
+  return (
+    <div className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_resilience'_'durability_resilience']">
+      {CATEGORIES.map(({ key, label, icon: Icon, area }) => {
+        const { score, insight, measures } = review.categories[key]
+        const grade = gradeOf(score)
+        return (
+          <section key={key} aria-label={label} className={`grid gap-2 ${area}`}>
+            <h3 className="flex items-baseline justify-between gap-3">
+              <span className="rubric inline-flex items-center gap-1.5">
+                <Icon className="size-3.5 shrink-0 text-faint" aria-hidden />
+                {label}
+              </span>
+              <span className={`figure text-sm ${grade ? GRADE_TONE[grade].text : 'text-faint'}`}>
+                {score ?? '–'}
+                <span className="text-faint">/100</span>
+              </span>
+            </h3>
+            <p className="text-sm text-bone">{insight}</p>
+            <ul className="phone-bleed divide-y divide-edge border-y border-edge">
+              {measures.map((row) => (
+                <Measure key={row.label} row={row} />
+              ))}
+            </ul>
+          </section>
+        )
+      })}
+    </div>
   )
 }
 

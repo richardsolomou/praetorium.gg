@@ -22,6 +22,11 @@ type Props = {
   onAdvance: () => void
   /** A control that sits before Undo, such as a phone's command points. */
   before?: ReactNode
+  /**
+   * Whether it is the battle's own control, which tells the page its height so a phone's toasts and footer stand clear of
+   * it; a copy drawn in another page's flow, as the home showcase's, leaves the page alone.
+   */
+  own?: boolean
   className?: string
 }
 
@@ -42,7 +47,7 @@ const SHORT: Record<(typeof PHASES)[number], string> = {
  * panels stay the same shape and their numbers line up across the table whichever
  * side is taking the turn.
  */
-export function TurnControl({ view, clock, send, pending, blockReason, onAdvance, before, className = '' }: Props) {
+export function TurnControl({ view, clock, send, pending, blockReason, onAdvance, before, own = true, className = '' }: Props) {
   const active = view.players.find((player) => player.isActive)
   const activeSide = active?.side ?? 0
   const at = PHASES.indexOf(view.phase)
@@ -53,7 +58,7 @@ export function TurnControl({ view, clock, send, pending, blockReason, onAdvance
   // Its height changes with a block reason, the clock button and text size, and phone toasts stand on top of it.
   useLayoutEffect(() => {
     const element = section.current
-    if (!element) return
+    if (!element || !own) return
     const root = document.documentElement.style
     const observer = new ResizeObserver(() => root.setProperty('--turn-control-height', `${element.offsetHeight}px`))
     observer.observe(element)
@@ -61,10 +66,15 @@ export function TurnControl({ view, clock, send, pending, blockReason, onAdvance
       observer.disconnect()
       root.removeProperty('--turn-control-height')
     }
-  }, [])
+  }, [own])
 
   return (
-    <section ref={section} data-onboarding="battle-live-turn" data-turn-control className={cn('space-y-2', className)}>
+    <section
+      ref={section}
+      data-onboarding={own ? 'battle-live-turn' : undefined}
+      data-turn-control={own || undefined}
+      className={cn('space-y-2', className)}
+    >
       {/* Whose turn is ending, in their colour, so the green button below can stay the one primary action. */}
       <span aria-hidden className={cn('absolute inset-x-0 top-0 h-0.5', tint(activeSide).rail)} />
       {/* Phases done as full bars, the one being played in green, the rest as hairlines. */}

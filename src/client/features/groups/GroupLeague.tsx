@@ -40,6 +40,14 @@ import { DisclosureChevron } from '../../components/DisclosureChevron'
 
 type League = NonNullable<Awaited<ReturnType<typeof groupLeague>>>
 type Fixture = League['fixtures'][number]
+/** What a league's rounds read of one fixture. */
+type RoundFixture = Pick<Fixture, 'key' | 'round' | 'table' | 'aId' | 'bId' | 'status' | 'battle'>
+/** What a league's rounds read of it, which a made-up league fills in too. */
+export type RoundsLeague = Pick<League, 'published' | 'deadlines' | 'organizer'> & {
+  players: readonly Pick<League['players'][number], 'userId' | 'name' | 'colour'>[]
+  game?: Pick<NonNullable<League['game']>, 'token' | 'sealedIds'> | null
+  fixtures: readonly RoundFixture[]
+}
 
 /** A group's round robin: an organizer's prompt to start one, the draft everyone can join, or the published fixtures and table. */
 export function GroupLeague({ group, viewerId, member }: { group: Group; viewerId: string | null; member: boolean }) {
@@ -419,7 +427,20 @@ function LeagueComplete({ group, league }: { group: Group; league: League }) {
  * Every round's fixtures with its deadline; a draft's are the organizer's preview. The current round and any round with
  * a game of the reader's still to play are open; the rest fold to their heading.
  */
-function Rounds({ group, league, viewerId, now }: { group: Group; league: League; viewerId: string | null; now: number }) {
+export function Rounds({
+  group,
+  league,
+  viewerId,
+  now,
+  sample = false,
+}: {
+  group: Pick<Group, 'token'>
+  league: RoundsLeague
+  viewerId: string | null
+  now: number
+  /** A made-up league, as the home showcase shows one: its results open no battle. */
+  sample?: boolean
+}) {
   const play = usePlayGroupGame(group.token, league.game?.token)
   const refresh = useGroupRefresh(group.token)
   const moment = useMoment()
@@ -478,6 +499,7 @@ function Rounds({ group, league, viewerId, now }: { group: Group; league: League
                       waiting={unsealed(fixture.aId) || unsealed(fixture.bId)}
                       live={live}
                       overdue={leagueFixtureOverdue(fixture.status, deadline, now)}
+                      sample={sample}
                       pending={play.isPending}
                       onPlay={(opponentId) => fixture.key && play.mutate({ opponentIds: [opponentId], fixture: fixture.key })}
                       onScore={
@@ -506,11 +528,12 @@ function FixtureRow({
   waiting,
   live,
   overdue,
+  sample,
   pending,
   onPlay,
   onScore,
 }: {
-  fixture: Fixture
+  fixture: RoundFixture
   name: (userId: string) => ReactNode
   viewerId: string | null
   /** Whether a player's sealed list was unsealed, so the game waits for its replacement. */
@@ -518,6 +541,7 @@ function FixtureRow({
   /** Whether the fixture is in the current round, whose start is the one green action. */
   live: boolean
   overdue: boolean
+  sample: boolean
   pending: boolean
   onPlay: (opponentId: string) => void
   /** How an organizer records a game played without tracking it here, or null for anyone else. */
@@ -543,19 +567,17 @@ function FixtureRow({
         <span className={`${OUTLINE_TAG} border-edge text-dim`}>Bye</span>
       ) : status === 'void' ? (
         <span className={`${OUTLINE_TAG} border-edge text-faint`}>Void</span>
+      ) : battle && sample ? (
+        <span className="shrink-0 text-sm font-semibold text-bone">
+          <BattleState fixture={fixture} battle={battle} />
+        </span>
       ) : battle ? (
         <Link
           to="/battles/$token"
           params={{ token: battle.token }}
           className="shrink-0 text-sm font-semibold text-bone hover:text-parchment"
         >
-          {status === 'finished' ? (
-            <ScoreFigure a={battle.scores[0] ?? 0} b={battle.scores[1] ?? 0} />
-          ) : battle.status === 'playing' ? (
-            'Playing'
-          ) : (
-            'Setting up'
-          )}
+          <BattleState fixture={fixture} battle={battle} />
         </Link>
       ) : fixture.key && waiting ? (
         <span className="shrink-0 text-sm text-faint">Waiting for a list</span>
@@ -576,6 +598,17 @@ function FixtureRow({
         />
       ) : null}
     </li>
+  )
+}
+
+/** A fixture's game as its row reads it: the score once it is over. */
+function BattleState({ fixture, battle }: { fixture: RoundFixture; battle: NonNullable<RoundFixture['battle']> }) {
+  return fixture.status === 'finished' ? (
+    <ScoreFigure a={battle.scores[0] ?? 0} b={battle.scores[1] ?? 0} />
+  ) : battle.status === 'playing' ? (
+    'Playing'
+  ) : (
+    'Setting up'
   )
 }
 

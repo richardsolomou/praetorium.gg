@@ -31,6 +31,7 @@ export function FaceOff({
   open,
   controls,
   onSimulate,
+  sample = false,
 }: {
   view: BattleView
   sides: Side[]
@@ -59,6 +60,8 @@ export function FaceOff({
   }
   /** Lets a reader with no seat open a list in place, as they would once the battle runs. */
   onSimulate?: (selection: BattleCombatSelection) => void
+  /** A made-up table, whose players and lists have no page to open. */
+  sample?: boolean
 }) {
   const viewerSide = sides.find((side) => side.isViewer)?.index ?? 0
   return (
@@ -105,6 +108,7 @@ export function FaceOff({
                       <p className={cn('flex items-center gap-2 text-sm font-semibold', tint(index).text)}>
                         <PlayerName
                           army={army}
+                          linked={!sample}
                           badge={
                             army.automated && controls ? (
                               <span className={`${OUTLINE_TAG} ml-1.5 align-middle border-edge font-normal text-dim`}>On this device</span>
@@ -120,7 +124,7 @@ export function FaceOff({
                           {/* The army's own actions sit beside its name, clear of what the table sets on it. */}
                           <div className="flex items-start justify-between gap-2">
                             <span className="min-w-0 font-display text-lg leading-tight font-semibold break-words sm:text-xl">
-                              {onSimulate ? (
+                              {onSimulate || sample ? (
                                 army.roster.name
                               ) : (
                                 /* The list as fielded, which the battle lets either side read even where the saved roster is private. */
