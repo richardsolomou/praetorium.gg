@@ -34,7 +34,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wargea
 
   it('fights a Necron Lord with the Resurrection Orb he takes', () => {
     const combatant = fought(taking('Necrons', 'Lord [Legends]', 'necrons.lord.lord-wargear', 'necrons.lord.resurrection-orb'))
-    // VS Data links the orb's ability since v0.1.19, and the tree's "Resurrection orb" must not fight a second time.
+    // The orb fights once, under VS Data's name: the tree's own "Resurrection orb" must not add a second.
     expect(combatant.rules.map((rule) => rule.name).filter((name) => /^resurrection orb$/i.test(name))).toEqual(['Resurrection Orb'])
   })
 
