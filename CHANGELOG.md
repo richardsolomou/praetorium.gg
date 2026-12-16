@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.338.4 (2026-12-16)
+
+### Patch Changes
+
+- 9208a39: [simulator] A unit whose wargear was saved before its army moved to VS Data now attacks with its weapons in the same order as the same unit picked today.
+
 ## 0.338.3 (2026-12-16)
 
 ### Patch Changes
