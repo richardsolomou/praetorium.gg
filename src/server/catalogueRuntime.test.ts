@@ -202,7 +202,7 @@ it('recompiles version 12 packages when preparing the base and edition runtime',
   const stale = (catalogue: ReturnType<typeof compileCanonicalCatalogue>) => ({
     ...catalogue,
     compilerVersion: 12,
-    datasheets: catalogue.datasheets.map((sheet) => ({ ...sheet, points: 999 })),
+    datasheets: catalogue.datasheets.map((sheet) => ({ ...sheet, name: 'Stale unit' })),
   })
   fs.mkdirSync(path.join(directory, 'canonical'))
   fs.writeFileSync(
@@ -223,9 +223,9 @@ it('recompiles version 12 packages when preparing the base and edition runtime',
     prepared
       .read('startup')
       .canonical.datasheets.filter(isFull)
-      .find((sheet) => sheet.catalogueId === 'army')?.points,
-    prepared.read('version-1.canonical').datasheets[0]?.points,
-  ]).toEqual([10, 10])
+      .find((sheet) => sheet.catalogueId === 'army')?.name,
+    prepared.read('version-1.canonical').datasheets[0]?.name,
+  ]).toEqual(['Authored unit', 'Authored unit'])
 })
 
 it('preserves complete source context for edition construction', () => {
@@ -267,8 +267,8 @@ it("shares a default version's records with the combined reference and keeps onl
   expect({
     shared: runtime.read('version-1.canonical').datasheets[0] === held('version-1~army'),
     older: Object.keys(held('version-2~army')!).toSorted(),
-    own: runtime.read('version-2.canonical').datasheets[0]?.points,
-  }).toEqual({ shared: true, older: ['catalogueId', 'faction', 'id', 'lookup', 'referenceRoute'], own: 10 })
+    own: runtime.read('version-2.canonical').datasheets[0]?.name,
+  }).toEqual({ shared: true, older: ['catalogueId', 'faction', 'id', 'lookup', 'referenceRoute'], own: 'Authored unit' })
 })
 
 it("builds the corpus from an older version's full records and reads them from its own runtime reference", () => {
@@ -283,13 +283,13 @@ it("builds the corpus from an older version's full records and reads them from i
   expect({
     revision: corpus.revision,
     documents: corpus.documents.filter((document) => document.id.startsWith('datasheet:version-2~army:')).length,
-    records: versionRecords(corpus, 'version-2~army').datasheets.map((sheet) => [sheet.catalogueId, sheet.points]),
+    records: versionRecords(corpus, 'version-2~army').datasheets.map((sheet) => [sheet.catalogueId, sheet.name]),
   }).toEqual({
     revision: referenceCorpusFor({ ...sources, canonicalCatalogue: () => versions.canonicalCatalogue(null) })!.revision,
     documents: 1,
     records: [
-      ['army', 10],
-      ['version-2~army', 10],
+      ['army', 'Authored unit'],
+      ['version-2~army', 'Authored unit'],
     ],
   })
 })

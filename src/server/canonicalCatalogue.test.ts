@@ -18,7 +18,6 @@ import {
   writeCanonicalCatalogue,
 } from './canonicalCatalogue'
 import { DATACARDS_ATTRIBUTION, type DatasheetDetails } from '../shared/datacards'
-import { loadoutItemsIn } from '../core/loadoutItems'
 import type { SelectionEntry } from '../core/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -87,6 +86,17 @@ function withVsSquad() {
       () => 'Squad',
     ),
   }
+}
+
+/** The catalogue with VS Data pricing its Squad at `costs`, for any number of copies. */
+function pricedByVsData(loaded: LoadedCatalogue, costs: { models: number; points: number }[]) {
+  loaded.vsPoints = {
+    books: {},
+    factions: {},
+    units: { squad: { faction: 'test', tiers: [{ copies: { from: 1 }, costs }], wargear: [] } },
+    detachments: {},
+  }
+  return loaded
 }
 
 describe('canonical catalogue', () => {
@@ -196,17 +206,29 @@ describe('canonical catalogue', () => {
     })
   })
 
+  it('attributes Game Datacards when it solely supplies composition', () => {
+    expect(compileCanonicalCatalogue(catalogue(), revisions).datasheets[0]?.attribution).toBe(DATACARDS_ATTRIBUTION)
+  })
+
+  // Costs, loadout and wargear are VS Data's alone, so a card's print nothing and credit no one.
   it.each([
-    ['composition', { composition: ['1 Squad'] }],
     ['costs', { points: [{ models: '1', cost: '100', keyword: null, faction: null, detachment: null }] }],
     ['loadout', { loadout: 'This unit is equipped with one rifle.' }],
     ['wargear', { wargear: ['One rifle'] }],
     ['wargear groups', { wargearGroups: [{ instruction: 'Choose one.', options: ['One rifle'] }] }],
-  ] as [string, Partial<DatasheetDetails>][])('attributes Game Datacards when it solely supplies %s', (_, details) => {
+  ] as [string, Partial<DatasheetDetails>][])('prints none of a card’s %s where VS Data gives none', (_, details) => {
     const loaded = catalogue()
     loaded.factionContents.get('test-catalogue')!.datasheetDetails.set('Squad', card(details))
+    const sheet = compileCanonicalCatalogue(loaded, revisions).datasheets[0]!
 
-    expect(compileCanonicalCatalogue(loaded, revisions).datasheets[0]?.attribution).toBe(DATACARDS_ATTRIBUTION)
+    expect({
+      attribution: sheet.attribution,
+      points: sheet.points,
+      costs: sheet.costs,
+      loadout: sheet.loadout,
+      wargearOptions: sheet.wargearOptions,
+      wargearGroups: sheet.wargearGroups,
+    }).toEqual({ attribution: null, points: null, costs: [], loadout: null, wargearOptions: [], wargearGroups: undefined })
   })
 
   it('attributes a rules-backed ability reclassification', () => {
@@ -271,23 +293,17 @@ describe('canonical catalogue', () => {
     )
   })
 
-  it('omits a summary point when the printed table has more than one unconditional price', () => {
-    const loaded = catalogue()
-    loaded.factionContents.get('test-catalogue')!.datasheetDetails.set(
-      'Squad',
-      card({
-        points: [
-          { models: '5', cost: '100', keyword: null, faction: null, detachment: null },
-          { models: '10', cost: '180', keyword: null, faction: null, detachment: null },
-        ],
-      }),
-    )
+  it('omits a summary point when VS Data prices more than one size', () => {
+    const loaded = pricedByVsData(catalogue(), [
+      { models: 5, points: 100 },
+      { models: 10, points: 180 },
+    ])
 
     const compiled = compileCanonicalCatalogue(loaded, revisions)
 
     expect(compiled.datasheets[0]).toMatchObject({
       points: null,
-      provenance: { fields: { points: { sources: ['definitions', 'datacards'], strategy: 'unresolved' } } },
+      provenance: { fields: { points: { sources: ['definitions', 'summaries'], strategy: 'unresolved' } } },
     })
     // With no one price to show, nothing conflicts with BSData's.
     expect(compiled.issues.filter((entry) => entry.kind === 'source-field-conflict')).toEqual([])
@@ -363,7 +379,7 @@ describe('canonical catalogue', () => {
     expect(compileCanonicalCatalogue(loaded, revisions).datasheets.map((sheet) => sheet.slug)).toEqual(['old-guard-legends'])
   })
 
-  it('prices a datasheet no field manual or card prices from the catalogue, at its smallest size', () => {
+  it('prints no price for a datasheet VS Data does not price, though the catalogue does', () => {
     const loaded = bookOf({
       name: 'Test catalogue',
       selectionEntries: [
@@ -376,9 +392,12 @@ describe('canonical catalogue', () => {
         },
       ],
     })
-    expect(compileCanonicalCatalogue(loaded, revisions).datasheets[0]?.costs).toEqual([
-      { models: '1', cost: '100', keyword: null, faction: null, detachment: null },
-    ])
+    const sheet = compileCanonicalCatalogue(loaded, revisions).datasheets[0]!
+    expect({ points: sheet.points, costs: sheet.costs, from: sheet.provenance.fields.costs }).toEqual({
+      points: null,
+      costs: [],
+      from: { sources: [], strategy: 'unresolved' },
+    })
   })
 
   it('reports a source-specific profile type while preserving it for generic rendering', () => {
@@ -595,7 +614,7 @@ describe('canonical catalogue', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-local-'))
     const localFile = path.join(root, 'working.json')
     try {
-      const packaged = compileCanonicalCatalogue(catalogue(), revisions)
+      const packaged = compileCanonicalCatalogue(pricedByVsData(catalogue(), [{ models: 1, points: 100 }]), revisions)
       const working = {
         ...packaged,
         compilerVersion,
@@ -648,7 +667,7 @@ describe('canonical catalogue', () => {
   it('recompiles an older packaged catalogue that names a retired source from its verified sources in production', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-compiler-'))
     try {
-      const source = catalogue()
+      const source = pricedByVsData(catalogue(), [{ models: 1, points: 100 }])
       const packaged = compileCanonicalCatalogue(source, revisions)
       fs.mkdirSync(path.join(root, 'canonical'))
       fs.writeFileSync(path.join(root, 'revision.json'), JSON.stringify(revisions))
@@ -795,26 +814,26 @@ describe('canonical catalogue', () => {
           catalogueId: 'cat',
           entryId: 'squad',
           path: '/points',
-          message: 'Squad uses Game Datacards 90 points for reference display over BSData 100',
+          message: 'Squad uses VS Data 90 points for reference display over BSData 100',
         },
       ],
     },
-  ])('shows a card’s only price, for $models models, and says how it compares with the unit’s price', ({ models, strategy, conflicts }) => {
-    // The card's only price shows whatever size its row prices; the size decides only how it compares. A row for the
-    // one-model unit prices the list too, so the two agree; a row for another size leaves BSData's 100 to conflict with.
-    const loaded = catalogue()
-    loaded.factionContents
-      .get('test-catalogue')!
-      .datasheetDetails.set('Squad', card({ points: [{ models, cost: '90', keyword: null, faction: null, detachment: null }] }))
-    const compiled = compileCanonicalCatalogue(loaded, revisions)
-    const sheet = compiled.datasheets[0]!
+  ])(
+    'shows VS Data’s only price, for $models models, and says how it compares with the unit’s price',
+    ({ models, strategy, conflicts }) => {
+      // VS Data's only price shows whatever size its row prices; the size decides only how it compares. A row for the
+      // one-model unit prices the list too, so the two agree; a row for another size leaves BSData's 100 to conflict with.
+      const loaded = pricedByVsData(catalogue(), [{ models: Number(models), points: 90 }])
+      const compiled = compileCanonicalCatalogue(loaded, revisions)
+      const sheet = compiled.datasheets[0]!
 
-    expect({
-      points: sheet.points,
-      resolution: sheet.provenance.fields.points,
-      conflicts: compiled.issues.filter((entry) => entry.kind === 'source-field-conflict'),
-    }).toEqual({ points: 90, resolution: { sources: ['definitions', 'datacards'], strategy }, conflicts })
-  })
+      expect({
+        points: sheet.points,
+        resolution: sheet.provenance.fields.points,
+        conflicts: compiled.issues.filter((entry) => entry.kind === 'source-field-conflict'),
+      }).toEqual({ points: 90, resolution: { sources: ['definitions', 'summaries'], strategy }, conflicts })
+    },
+  )
 
   it('reports unclassified characteristics of unit and weapon profiles only, with what they are named', () => {
     const officer = bookOf({
@@ -888,20 +907,20 @@ describe('canonical catalogue', () => {
 
     expect(fields(catalogue())).toEqual({
       identity: single('definitions'),
-      points: { sources: ['definitions'], strategy: 'sources-agree' },
+      points: unresolved,
       keywords: single('definitions'),
       profiles: single('definitions'),
       abilities: single('definitions'),
       composition: single('datacards'),
       loadout: unresolved,
-      wargear: { sources: ['definitions'], strategy: 'fallback' },
+      wargear: unresolved,
       baseSize: unresolved,
       transport: unresolved,
-      costs: single('definitions'),
+      costs: unresolved,
       relationships: single('definitions'),
     })
     expect({ carded: fields(carded), vs: fields(withVsSquad()) }).toMatchObject({
-      carded: { composition: unresolved, loadout: single('datacards'), wargear: single('datacards') },
+      carded: { composition: unresolved, loadout: unresolved, wargear: unresolved },
       vs: { composition: single('summaries') },
     })
   })
@@ -920,7 +939,7 @@ describe('canonical catalogue', () => {
     expect(compileCanonicalCatalogue(loaded(), revisions).datasheets[0]?.attribution).toBe(expected)
   })
 
-  it('keeps only the card lines in its own words, and BSData’s base where VS Data types none', () => {
+  it('keeps only the card’s composition lines in its own words, and shows no base or wargear VS Data gives none of', () => {
     const based = { ...squad, profiles: [{ ...squad.profiles![0]!, characteristics: [{ name: 'Base', $text: '32mm' }] }] }
     const loaded = catalogue([based])
     loaded.factionContents
@@ -936,10 +955,10 @@ describe('canonical catalogue', () => {
       composition: sheet.composition,
       wargearOptions: sheet.wargearOptions,
     }).toEqual({
-      baseSize: '32mm',
-      from: { sources: ['definitions'], strategy: 'single-source' },
+      baseSize: null,
+      from: { sources: [], strategy: 'unresolved' },
       composition: ['1 Squad'],
-      wargearOptions: ['One rifle'],
+      wargearOptions: [],
     })
   })
 
@@ -1000,18 +1019,6 @@ describe('canonical catalogue', () => {
       detachments: ['Alpha Host: Warband (unknown)', 'Zeta Host: Vanguard (unknown)'],
       ruleDocuments: ['appendix-a (unknown)', 'appendix-b (unknown)', 'core (unknown)'],
     })
-  })
-
-  const price = (cost: string, detachment: string | null = null) => ({ models: '1', cost, keyword: null, faction: null, detachment })
-  it.each([
-    ['beside a Detachment’s price', [price('90'), price('80', 'Veiled Blade')], 90],
-    ['that only adds to another', [price('+10')], null],
-    ['that is not a whole number', [price('10+')], null],
-  ])('shows a card’s one unconditional price as its points, only for a price %s', (_, rows, expected) => {
-    const loaded = catalogue()
-    loaded.factionContents.get('test-catalogue')!.datasheetDetails.set('Squad', card({ points: rows }))
-
-    expect(compileCanonicalCatalogue(loaded, revisions).datasheets[0]?.points).toBe(expected)
   })
 })
 
@@ -1129,23 +1136,17 @@ describe('a datasheet’s loadout from VS Data', () => {
   }
   const VS_DATA = 'Sergeant: Bolt pistol and Rifle.\nTrooper: Rifle.'
 
-  /** A card printing `loadout`, its items read by the cards' own reader. */
-  const printing = (loadout: string) => ({ loadout, ...(loadoutItemsIn(loadout) ? { loadoutItems: loadoutItemsIn(loadout)! } : {}) })
-
-  it('prints VS Data’s loadout, in the reference page’s words, where it holds every item the card prints', () => {
-    expect(loadoutOf(printing('**Every model is equipped with:** rifle;\nbolt pistol.'))).toMatchObject({
+  // The card's words decide nothing: one printing an item VS Data's models don't carry, as a card spelling an item
+  // otherwise does, still shows VS Data's.
+  it.each([
+    ['prints the same items', '**Every model is equipped with:** rifle;\nbolt pistol.'],
+    ['prints none', null],
+    ['prints an item VS Data’s models do not carry', 'Every model is equipped with: rifle;\nplasma gun.'],
+  ])('prints VS Data’s loadout, in the reference page’s words, where the card %s', (_, loadout) => {
+    expect(loadoutOf({ loadout })).toMatchObject({
       loadout: VS_DATA,
       provenance: { fields: { loadout: { sources: ['summaries'], strategy: 'single-source' } } },
     })
-  })
-
-  it('prints VS Data’s loadout for a datasheet whose card prints none', () => {
-    expect(loadoutOf({ loadout: null })?.loadout).toBe(VS_DATA)
-  })
-
-  it('keeps the card’s loadout where it prints an item VS Data’s models do not carry', () => {
-    const printed = 'Every model is equipped with: rifle;\nplasma gun.'
-    expect(loadoutOf(printing(printed))?.loadout).toBe(printed)
   })
 })
 
