@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { zipSync } from 'fflate'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { catalogueSources } from '../../src/server/catalogueSources'
 import { packCatalogueSnapshot } from '../../src/server/catalogueSnapshot'
 import { materializeCatalogue } from './catalogueMaterialize'
@@ -195,6 +196,20 @@ it('materializes one source separately without claiming a complete catalogue', a
   expect(() => packCatalogueSnapshot(directory, path.join(root, 'snapshot.zip'), path.join(root, 'current.json'))).toThrow(
     'no definitions revision',
   )
+})
+
+// Every rules version reads VS Data, so one composed without a pinned release would offer no datasheet at all.
+it('refuses to compose a rules version no pinned VS Data release describes', async () => {
+  const configured = readCatalogueComposition(path.resolve('catalogue'))!
+  const { base: _base, ...base } = configured.editions.find((entry) => entry.base)!
+  const preview = { ...base, edition: { ...base.edition, id: 'mfm-preview', slug: 'mfm-preview', default: false } }
+  await expect(
+    materializeCatalogue(directory, sources(), {
+      source: 'summaries',
+      composition: { ...configured, editions: [...configured.editions, preview] },
+      patchesDirectory: path.join(root, 'patches'),
+    }),
+  ).rejects.toThrow('rules version mfm-preview has no pinned VS Data release')
 })
 
 it('preserves a snapshot symlink activated while sources are downloading', async () => {

@@ -74,7 +74,8 @@ const pinnedBattlemasterCopy: PinnedBattlemasterCopy = async (liveRevision) => {
 /**
  * Each pinned VS Data release, verified and matched to the rules version it describes among those the checkout
  * configures, kept compact for each version `composition` builds; a build may leave some out, such as the versions only
- * the private store holds, and their releases are verified all the same.
+ * the private store holds, and their releases are verified all the same. A build that composes a rules version no
+ * pinned release describes fails.
  */
 async function materializeSummaries(
   source: ReleaseSource,
@@ -100,6 +101,10 @@ async function materializeSummaries(
     writeVsDataConstruction(unpacked, path.join(target, `${edition}.construction.json`))
     compactVsDataRelease(unpacked, file)
   }
+  // Every rules version reads VS Data, so a build offers none without a release: its own, or the one VS Data folded it into.
+  for (const entry of (composition ?? configured)?.editions ?? [])
+    if (![entry.edition.id, entry.summaries].some((name) => name && fs.existsSync(path.join(target, `${name}.construction.json`))))
+      throw new Error(`rules version ${entry.edition.id} has no pinned VS Data release, and a rules version without one is not offered`)
 }
 
 export async function materializeCatalogue(directory: string, sources = catalogueSources, options: MaterializeOptions = {}) {
