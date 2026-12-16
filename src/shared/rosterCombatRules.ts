@@ -28,7 +28,7 @@ import {
   woundsRemainingRange,
 } from '../core/combatRules'
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
-import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
+import { datasheetCharacteristicKind, datasheetProfileKind, weaponPhase } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
 import {
   catalogueBearerLines,
@@ -297,6 +297,7 @@ type CarriedWeapon = CombatCarrier['weapons'][number]
  */
 function sameModes(ours: readonly SheetProfile[], theirs: readonly SheetProfile[]) {
   const paired = new Map<SheetProfile, SheetProfile>()
+  // A melee profile pairs only with a melee one, as the Watch Master's Vigil spear prints a ranged and a melee profile of one name.
   const free = (profile: SheetProfile) => ![...paired.values()].includes(profile)
   const tests = [
     (left: SheetProfile, right: SheetProfile) => printedName(left.name) === printedName(right.name),
@@ -314,14 +315,17 @@ function sameModes(ours: readonly SheetProfile[], theirs: readonly SheetProfile[
   for (const test of tests)
     for (const profile of ours) {
       if (paired.has(profile)) continue
-      const found = theirs.find((other) => free(other) && test(profile, other))
+      const found = theirs.find((other) => free(other) && samePhase(profile, other) && test(profile, other))
       if (found) paired.set(profile, found)
     }
   const unpaired = ours.filter((profile) => !paired.has(profile))
   const left = theirs.filter(free)
-  if (unpaired.length === 1 && left.length === 1) paired.set(unpaired[0]!, left[0]!)
+  if (unpaired.length === 1 && left.length === 1 && samePhase(unpaired[0]!, left[0]!)) paired.set(unpaired[0]!, left[0]!)
   return paired
 }
+
+/** Whether two weapon profiles attack in one phase, ranged or melee. */
+const samePhase = (left: SheetProfile, right: SheetProfile) => weaponPhase(left.type) === weaponPhase(right.type)
 
 /**
  * A VS pick on VS Data's lines alone as its catalogue pick fights, from `printed`, the catalogue's datasheet of the unit,
@@ -432,8 +436,8 @@ function asPrinted(
   )
   const shownAs = (profile: SheetProfile) =>
     asShown.get(profile.id)?.[0] ??
-    shown.find((entry) => printedName(entry.name) === printedName(profile.name)) ??
-    shown.find((entry) => squashedName(entry.name) === squashedName(profile.name))
+    shown.find((entry) => samePhase(entry, profile) && printedName(entry.name) === printedName(profile.name)) ??
+    shown.find((entry) => samePhase(entry, profile) && squashedName(entry.name) === squashedName(profile.name))
   const fighting = (profile: SheetProfile) => JSON.stringify(profile.values.map(({ name, value }) => [name, value]))
   // #184: a characteristic VS Data's line of a weapon leaves out, from the profile it prints as.
   const filled = fielded.sheet.profiles.map((profile) => {

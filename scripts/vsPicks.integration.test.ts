@@ -142,11 +142,60 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
   it('fights with a core ability its datasheet types, as Rangers’ Stealth gives cover', () => {
     const catalogueId = loaded.factions.find((faction) => faction.name.endsWith('Aeldari'))!.id
     const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === 'Rangers')!
-    const vs = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)!
+    const vs = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)
+    // A catalogue pick reads Stealth from BSData's words, with the same effect.
+    expect(vs).toBeDefined()
     const unit = rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [{ entryId, vs }], pickIndex: 0 })!
     expect(unit.rules.find((rule) => rule.name === 'Stealth')?.reading?.compiled?.choices[0]?.effects).toEqual([
       { role: 'defender', phases: ['ranged'], options: { cover: true } },
     ])
+  })
+
+  // A VS pick fights on the sheet VS Data's records make (`vsOnlySheet`), and its panel reads that sheet, so each takes
+  // what the pick's wargear gives from VS Data's records alone (`combatSheetIn`, `vsOwnViews`).
+  describe('with what its wargear gives', () => {
+    const pickOf = (faction: string, entryId: string, options: Record<string, Record<string, number>>) => {
+      const catalogueId = loaded.factions.find((each) => each.name.endsWith(faction))!.id
+      const first = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)
+      expect(first).toBeDefined()
+      return {
+        catalogueId,
+        detachmentIds: [],
+        entryId,
+        picks: [{ entryId, vs: { ...first!, options: { ...first!.options, ...options } } }],
+        pickIndex: 0,
+      }
+    }
+    const entryNamed = (faction: string, name: string) => {
+      const catalogueId = loaded.factions.find((each) => each.name.endsWith(faction))!.id
+      return [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === name)!
+    }
+
+    it('fights with an ability it gives, as a Craftworld Warleader’s Cameleoline Cloak gives Stealth', () => {
+      const warleader = 'aeldari-2.craftworld-warleader'
+      const data = pickOf('Aeldari', entryNamed('Aeldari', 'Craftworld Warleader [Crucible]'), {
+        [`${warleader}.specialisms`]: { [`${warleader}.cameleoline-cloak`]: 1 },
+      })
+      expect(
+        rosterCombatant(loaded, rules, data)!.rules.find((rule) => rule.name === 'Stealth')?.reading?.compiled?.choices[0]?.effects,
+      ).toEqual([{ role: 'defender', phases: ['ranged'], options: { cover: true } }])
+    })
+
+    it('fights on the characteristics it changes, as a Captain’s Relic Shield gives him a sixth wound', () => {
+      const data = pickOf('Space Marines', captain, {
+        'space-marines.captain.captain-master-crafted-bolter': { 'space-marines.captain.relic-shield': 1 },
+      })
+      const lines = rosterCombatant(loaded, rules, data)!.selected.profiles.filter((profile) => profile.type === 'Unit')
+      expect(lines.map((line) => `${line.name} W ${line.values.find((value) => value.name === 'W')?.value}`)).toEqual(['Captain W 6'])
+    })
+
+    it('shows on its panel what it gives its unit, as an Archaeopter Fusilave’s Chaff Launcher gives Smoke', () => {
+      const fusilave = 'adeptus-mechanicus.archaeopter-fusilave'
+      const data = pickOf('Adeptus Mechanicus', entryNamed('Adeptus Mechanicus', 'Archaeopter Fusilave'), {
+        [`${fusilave}.archaeopter-fusilave-command-uplink`]: { [`${fusilave}.chaff-launcher`]: 1 },
+      })
+      expect(rosterLoadoutDatasheets(loaded, data, rules).selected?.abilities.map((ability) => ability.name)).toContain('Smoke')
+    })
   })
 
   describe('with a choice no catalogue option stands for', () => {
@@ -154,7 +203,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
       const catalogueId = loaded.factions.find((each) => each.name.endsWith(faction))!.id
       const data = { catalogueId, entryId, detachmentIds: [], picks: [{ entryId, vs }], pickIndex: 0 }
       return [
-        rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, rules),
+        rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, rules),
         rosterLoadoutDatasheets(loaded, data, rules).selected,
       ]
     }

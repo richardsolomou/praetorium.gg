@@ -118,7 +118,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
   })
 
   // Where VS Data names a model, weapon or mode otherwise, or lacks a mode, a model's own print of a weapon, or an ability's
-  // combat reading (#184 in richardsolomou/richardsolomou-hedge), a VS pick fights as its catalogue pick still.
+  // combat reading (#184 in richardsolomou/richardsolomou-hedge), a VS pick fights as its catalogue pick still. VS Data
+  // v0.1.17 types the Fire Raptor Gunship's Strafing Run and Longstrike's Armour Hunter, so those two now fight on VS Data's
+  // readings, which must still match.
   it.each([
     ['Aeldari', 'Corsair Voidscarred'],
     ['Necrons', 'The Silent King'],
