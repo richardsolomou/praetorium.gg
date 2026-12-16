@@ -481,7 +481,7 @@ describe('global datasheet search', () => {
     expect(direct.find((result) => result.group === 'Datasheets')?.fuzzy).toBeUndefined()
   })
 
-  it('uses faction rules rather than the imported catalogue to place detachments', async () => {
+  it('places each Detachment under its VS Data record’s faction, not the catalogue that imports it', async () => {
     const catalogue = shelfOf(
       {
         name: 'Space Marines',
@@ -568,7 +568,8 @@ describe('global datasheet search', () => {
       restrictions: [],
       restrictionLists: [],
     })
-    // Black Spear's VS Data record lists its rows; the catalogue's rule and the card's words list none.
+    // Each Detachment's VS Data record places it under its own faction's book, and Black Spear's lists its rows; the
+    // catalogue's rule and the card's words list none.
     const blackSpear = 'deathwatch.black-spear'
     const vsRoster = vsRosterData(
       {
@@ -577,8 +578,13 @@ describe('global datasheet search', () => {
         unavailable: [],
         points: [],
         definitions: {
-          faction: { deathwatch: record('Deathwatch') },
+          faction: {
+            'space-marines': record('Space Marines'),
+            deathwatch: record('Deathwatch'),
+            'imperial-fists': record('Imperial Fists'),
+          },
           detachment: {
+            'space-marines.1st-company': record('1st Company Task Force', { faction: 'space-marines' }),
             [blackSpear]: record('Black Spear Task Force', {
               faction: 'deathwatch',
               rules: [`${blackSpear}.masterful-tactics`],
@@ -592,7 +598,12 @@ describe('global datasheet search', () => {
           },
         },
       },
-      { books: {}, detachments: { 'black-spear': blackSpear }, units: {}, enhancements: {} },
+      {
+        books: { cat: 'space-marines', 'cat-1': 'deathwatch', 'cat-2': 'imperial-fists' },
+        detachments: { 'black-spear': blackSpear, 'first-company': 'space-marines.1st-company' },
+        units: {},
+        enhancements: {},
+      },
       null,
       () => undefined,
     )
