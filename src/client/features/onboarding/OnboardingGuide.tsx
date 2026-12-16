@@ -200,7 +200,11 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
       return
     }
     // A tour the player left half-finished resumes where it stopped.
-    await showStep(step ? { task, step } : focus?.task === task ? focus : { task, step: FIRST_ONBOARDING_STEP[task] })
+    const start = step ? { task, step } : focus?.task === task ? focus : { task, step: FIRST_ONBOARDING_STEP[task] }
+    // A ? starts its tour where it sits, so an optional step it leaves out is skipped there rather than sent to its page:
+    // the grades guide opens in a dialog that the roster library and Tournament lists draw too.
+    if (ONBOARDING_UI[start.step].optional) rememberFocus(start)
+    else await showStep(start)
   }
 
   const openGuide = useEffectEvent((event: Event) => {

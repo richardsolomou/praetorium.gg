@@ -69,7 +69,7 @@ export function RosterGradesDialog({
             <Problem>Could not load this roster for assessment.</Problem>
           ) : assessment ? (
             <RosterAssessment source={assessment} ready={open && assessmentReady}>
-              {(review, waiting) => (review ? <AssessmentResults review={review} /> : waiting ? <AssessmentLoading /> : null)}
+              {(review, waiting) => (review ? <AssessmentResults review={review} /> : waiting ? <AssessmentLoading marked /> : null)}
             </RosterAssessment>
           ) : (
             <div data-onboarding="grades-access">
@@ -148,11 +148,12 @@ export function SavedRosterGradesDialog({
   )
 }
 
-function AssessmentLoading() {
+/** `marked` while grades are worked out, so the grades guide points at where they arrive instead of skipping them. */
+function AssessmentLoading({ marked = false }: { marked?: boolean }) {
   return (
     <div className="grid gap-5" aria-hidden>
-      <Skeleton className="h-40 rounded-xl" />
-      <div className="grid gap-5 md:grid-cols-2">
+      <Skeleton className="h-40 rounded-xl" data-onboarding={marked ? 'grades-overall' : undefined} />
+      <div className="grid gap-5 md:grid-cols-2" data-onboarding={marked ? 'grades-categories' : undefined}>
         {CATEGORIES.map(({ key }) => (
           <Skeleton key={key} className="h-48 rounded-xl" />
         ))}
