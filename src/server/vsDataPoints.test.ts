@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { baseRulesVersionIn, isCurrentRulesVersion, loadedEditionIn, vsCurrentIn, vsPointsIn } from './vsDataPoints'
+import { baseRulesVersionIn, loadedEditionIn, vsCurrentIn, vsPointsIn } from './vsDataPoints'
 
 let root: string
 const construction = (release: string) => ({
@@ -110,15 +110,6 @@ describe('the current rules version read by VS Data IDs', () => {
   })
 })
 
-it('takes the base rules version as current whether a list names it or not, and no earlier one', () => {
-  const named = (id: string) => ({ id, name: id, status: 'released' as const })
-  expect([
-    isCurrentRulesVersion(root),
-    isCurrentRulesVersion(root, named('mfm-1-7')),
-    isCurrentRulesVersion(root, named('earlier')),
-  ]).toEqual([true, true, false])
-})
-
 // A catalogue on plain book IDs is named for the base rules version they read as, not for the source its points came from.
 it('names a plain catalogue for the base rules version and a named one for its own', () => {
   const own = { ...retired('earlier').edition, status: 'retired' as const, releases: [{ at: 1, status: 'retired' as const }] }
@@ -139,7 +130,8 @@ describe('a base rules version still in preview', () => {
     fs.writeFileSync(file, JSON.stringify(composition))
   })
 
-  it('is no current rules version, named or not, and gives no read model', () => {
-    expect([isCurrentRulesVersion(root), isCurrentRulesVersion(root, { id: 'mfm-1-7' }), vsCurrentIn(root)]).toEqual([false, false, null])
+  // Every rules version the snapshot composes reads VS Data from its release, as one without is not offered.
+  it('still reads its release', () => {
+    expect(vsCurrentIn(root)?.rulesVersion).toBe('mfm-1-7')
   })
 })
