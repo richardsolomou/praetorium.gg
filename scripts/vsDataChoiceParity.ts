@@ -37,6 +37,7 @@ import {
 } from '../src/core/unitChoices'
 import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import {
+  armyOpens,
   carried,
   modelCounts,
   type VsRosterUnit,
@@ -1403,14 +1404,14 @@ function bsdataLeast(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: Rea
 
 /**
  * How many of each piece every build of the VS Data unit holds: wargear no option takes away, all but as many as capped
- * options can take of it, and an option's one required choice.
+ * options can take of it, and an option's one required choice; an option the army closes takes and requires nothing.
  */
-function vsLeast(picked: VsRosterUnit) {
+function vsLeast(picked: VsRosterUnit, army: string) {
   const least = new Map<string, number>()
   const add = (id: string, n: number) => {
     for (const [key, k] of keysOf(id)) least.set(key, (least.get(key) ?? 0) + n * k)
   }
-  const options = definitions.optionsOf(picked.unit)
+  const options = definitions.optionsOf(picked.unit).filter((option) => armyOpens(option.data, army) !== false)
   const unit = definitions.get('unit', picked.unit)!
   const counts = modelCounts(definitions, picked)
   const models = [...counts.values()].reduce((total, n) => total + n, 0)
@@ -1459,12 +1460,12 @@ function vsLeast(picked: VsRosterUnit) {
  * makes, as the two lascannons a Havoc squad starts with, gives its carriers back to the other choices when the player
  * lets it go, and with each model the first leaves out, as a Corsair Voidscarred Soul Weaver's Channeller Stones.
  */
-function vsReach(fieldings: readonly VsRosterUnit[]) {
+function vsReach(fieldings: readonly VsRosterUnit[], army: string) {
   const reach = reached()
   for (const unit of fieldings) {
     const held = new Set([...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [...keysOf(id).keys()] : [])))
     for (const key of held) reach.names.add(key)
-    for (const option of vsUnitOptions(definitions, unit))
+    for (const option of vsUnitOptions(definitions, unit, army))
       // A choice capped at none at this size offers nothing, as bsdataReach skips an option whose max is 0
       for (const choice of option.choices.filter((candidate) => candidate.most > 0))
         for (const [key, k] of keysOf(choice.id))
@@ -1541,8 +1542,9 @@ function legalReach(unit: {
   bigPricing: ReturnType<typeof pricing>
   vsFieldings: readonly VsRosterUnit[]
   vsKeys: ReadonlySet<string>
+  army: string
 }) {
-  const { catalogueId, entryId, unitId, largest, big, vsKeys } = unit
+  const { catalogueId, entryId, unitId, largest, big, vsKeys, army } = unit
   const allowed = errorsOf(unit.bigPricing)
   // Builds are priced once each, as the searches for each piece meet the same ones.
   const builds = new Map<string, { build: CatalogueBuild; legal: boolean; sound: boolean } | null>()
@@ -1643,7 +1645,7 @@ function legalReach(unit: {
   const bsHeld = (key: string) => (build: CatalogueBuild) =>
     build.unit.wargear.reduce((total, piece) => total + (keyOf(piece.name) === key ? piece.count : 0), 0)
   const vsHeld = (key: string) => (picked: VsRosterUnit) => vsWargear(definitions, picked).get(key) ?? 0
-  const vsStarts = vsLegalFieldings(definitions, unit.vsFieldings)
+  const vsStarts = vsLegalFieldings(definitions, unit.vsFieldings, 3, army)
   const profiles = new Map<string, Map<string, number>>()
   const profileHeld = (key: string) => (build: CatalogueBuild) => {
     const id = buildId(build)
@@ -1653,7 +1655,7 @@ function legalReach(unit: {
   }
   return {
     vsMost: (key: string) =>
-      legalMost(vsStarts, vsHeld(key), (picked) => vsLegalSteps(definitions, picked, (choice) => keysOf(choice).has(key))),
+      legalMost(vsStarts, vsHeld(key), (picked) => vsLegalSteps(definitions, picked, (choice) => keysOf(choice).has(key), undefined, army)),
     /**
      * The most of the piece a BSData build holds: as wargear, from the largest pick and from each build that opens room
      * for it the largest pick lacks, or else as a weapon profile of wargear a build takes (`profileWeapons`). `sound`
@@ -1745,6 +1747,30 @@ for (const chapter of [false, true])
       }
     }
   }
+// An option gated on the army is open in some armies and closed in others, as a Crucible Champion of the Chapter's vows
+// only in Black Templars lists, so a unit is compared once more in the first book that offers it and reads its gates
+// differently from every book it is compared in already.
+const gateReading = (unitId: string, book: string) =>
+  definitions
+    .optionsOf(unitId)
+    .map((option) => armyOpens(option.data, book))
+    .join()
+const gateReadings = new Map<string, Set<string>>()
+for (const { catalogueId, unitId } of listing.values())
+  gateReadings.set(unitId, (gateReadings.get(unitId) ?? new Set()).add(gateReading(unitId, bookOf(catalogueId)!)))
+for (const faction of loaded.factions) {
+  const book = bookOf(faction.id)
+  if (!book) continue
+  for (const entryId of unitIdsIn(loaded, faction.id, { nonMatchedPlay: true })) {
+    const unitId = inBook(mapped, faction.id, entryId)
+    const readings = unitId ? gateReadings.get(unitId) : undefined
+    if (!unitId || !readings || !isOfferedToLists(loaded, faction.id, entryId)) continue
+    const reading = gateReading(unitId, book)
+    if (readings.has(reading)) continue
+    readings.add(reading)
+    listing.set(`${entryId}|${unitId}|${book}`, { catalogueId: faction.id, entryId, unitId })
+  }
+}
 
 // The defenders every attacker is measured against, as the simulator fields them: big guns saturate against Intercessors,
 // so a vehicle tells their loadouts apart.
@@ -1771,7 +1797,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const faction = { id: catalogueId }
     const book = bookOf(catalogueId)!
     if (only && !only.has(unitId)) continue
-    const first = vsFirstFielding(definitions, unitId)
+    // The army the list is built in, which opens or closes an option gated on it.
+    const army = book
+    const first = vsFirstFielding(definitions, unitId, army)
     const sizes = definitions.get('unit', unitId)!.data.sizes
     const largest = Math.max(...sizes)
     const plain = priceOf(faction.id, { entryId })
@@ -1795,16 +1823,16 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     count('wargear')
     const bigPricing = pricing(faction.id, { entryId, models: largest })
     const big = bigPricing?.units[0] ?? plain
-    const vsBig = vsResized(definitions, first, largest)
-    const vsFieldings = [vsBig, { ...vsBig, options: {} }, ...vsAlternateFieldings(definitions, vsBig, [largest])]
-    const vs = vsReach(vsFieldings)
+    const vsBig = vsResized(definitions, first, largest, army)
+    const vsFieldings = [vsBig, { ...vsBig, options: {} }, ...vsAlternateFieldings(definitions, vsBig, [largest], army)]
+    const vs = vsReach(vsFieldings, army)
     const allegianceNames = new Set(
       (definitions.get('unit', unitId)!.data.allegiances ?? []).flatMap((entry) =>
         entry.choices.map((id) => same(definitions.get('allegiance', id)?.name ?? id)),
       ),
     )
     const bs = bsdataReach(big, vs.names, allegianceNames, unitId)
-    const legal = legalReach({ catalogueId: faction.id, entryId, unitId, largest, big, bigPricing, vsFieldings, vsKeys: vs.names })
+    const legal = legalReach({ catalogueId: faction.id, entryId, unitId, largest, big, bigPricing, vsFieldings, vsKeys: vs.names, army })
     // A piece only VS Data's rows offer is BSData's too where a build the catalogue fully accepts holds it, which its
     // counts then settle.
     const vsOnly: string[] = []
@@ -1829,7 +1857,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     }
     // A count the card fixes, as one Breacher's las-volley, which a VS Data option chosen freely lets a squad go without.
     count('wargear minimums')
-    const vsAtLeast = vsLeast(vsBig)
+    const vsAtLeast = vsLeast(vsBig, army)
     for (const [key, n] of bsdataLeast(big, vs.names, allegianceNames, unitId))
       if (n > (vsAtLeast.get(key) ?? 0))
         differ('wargear minimums', unitId, `${key}: BSData at least ${n}, VS Data at least ${vsAtLeast.get(key) ?? 0} at ${largest}`)
@@ -1837,7 +1865,12 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     count('keywords')
     // A catalogue datasheet that stands for one of a VS Data unit's allegiances, as one Soul Grinder datasheet per god does,
     // is compared with the VS pick taking that allegiance.
-    const { unit: _unit, ...firstPick } = vsFirstPick(definitions, unitId, {}, allegianceOf[entryId])
+    const { unit: _unit, ...firstPick } = vsFirstPick(
+      definitions,
+      unitId,
+      { roster: { faction: book, detachments: [] } },
+      allegianceOf[entryId],
+    )
     // A unit has all its models' keywords, so one VS Data prints on a fielded model and BSData leaves off the unit agrees.
     const counts = modelCounts(definitions, { unit: unitId, ...firstPick })
     const fromModels = new Set(
@@ -2157,7 +2190,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     // for it (those the options map files it under, else those of its name or holding wargear of its name) changes VS
     // Data's alike, as a Spotter in place of a Flare launcher takes Smoke from both.
     const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
-    const vsChoices = vsUnitOptions(definitions, first).flatMap((option) =>
+    const vsChoices = vsUnitOptions(definitions, first, army).flatMap((option) =>
       option.choices.map((choice) => ({ option: option.id, choice: choice.id })),
     )
     const granting = optionPicks.flatMap(({ key, optionId, name: option, pick }) => {
@@ -2173,7 +2206,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         ),
       )
       const takes = ({ option: vsOption, choice }: (typeof vsChoices)[number]) =>
-        vsKeywordsOf(vsPickOf(vsWithChoice(definitions, first, vsOption, { [choice]: 1 })), taking) === taking
+        vsKeywordsOf(vsPickOf(vsWithChoice(definitions, first, vsOption, { [choice]: 1 }, army)), taking) === taking
       if (optionGrantsAgree(filed, named, takes)) return []
       // The keywords the option adds (+) and takes away (-), so a ruling settles only the change it reviewed.
       const had = bsKeywords.split(',')
@@ -2188,12 +2221,12 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const changing: string[] = []
     // A reason with no items of its own is one item, so no itemized ruling passes it (`changeAlone`).
     if (!agrees(first, { entryId })) changing.push('the default loadout')
-    for (const option of vsUnitOptions(definitions, first))
+    for (const option of vsUnitOptions(definitions, first, army))
       for (const choice of option.choices) {
         const name = definitions.get('wargear', choice.id)?.name ?? choice.id
         const standsFor = shell?.[option.id]?.[choice.id]?.[0]
         if (!standsFor) continue
-        const taken = vsChoiceWitness(definitions, first, option, choice.id)
+        const taken = vsChoiceWitness(definitions, first, option, choice.id, army)
         const many = taken.options?.[option.id]?.[choice.id] ?? 1
         if (!agrees(taken, catalogueOption(...standsFor, name, many).pick)) changing.push(name)
       }
@@ -2204,10 +2237,10 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       return sheet === 'none' ? [] : (JSON.parse(sheet) as [string[], string[]])[1]
     }
     const unarmed = abilitiesIn(first)
-    const takes = vsUnitOptions(definitions, first).flatMap((option) =>
+    const takes = vsUnitOptions(definitions, first, army).flatMap((option) =>
       option.choices.map((choice) => {
         // Taken once, or on all its carriers where a uniform option refuses one alone (`vsChoiceWitness`).
-        const once = vsChoiceWitness(definitions, first, option, choice.id)
+        const once = vsChoiceWitness(definitions, first, option, choice.id, army)
         return {
           option: option.id,
           choice: choice.id,
@@ -2223,19 +2256,20 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     }
     for (const take of takes) {
       const name = definitions.get('wargear', take.choice)?.name ?? take.choice
-      const missing = take.most > 1 ? lost(vsWithChoice(definitions, first, take.option, { [take.choice]: take.most }), take.gives) : []
+      const missing =
+        take.most > 1 ? lost(vsWithChoice(definitions, first, take.option, { [take.choice]: take.most }, army), take.gives) : []
       if (missing.length) changeAlone(changing, deltas, `${name} at ${take.most}, which loses ${missing.join(', ')}`)
     }
     takes.forEach((one, at) =>
       takes.slice(at + 1).forEach((other) => {
         // A pair VS Data refuses at every size, as a Skitarii squad's one data-tether or omnispex in all, is no pick to compare.
-        const both = vsPairFielding(definitions, first, sizes, one, other)
+        const both = vsPairFielding(definitions, first, sizes, one, other, army)
         if (!both) return
         const missing = lost(both, [...one.gives, ...other.gives])
         if (missing.length) changeAlone(changing, deltas, `${one.choice} with ${other.choice}, which loses ${missing.join(', ')}`)
       }),
     )
-    const unplaced = vsUnitOptions(definitions, first).flatMap((option) =>
+    const unplaced = vsUnitOptions(definitions, first, army).flatMap((option) =>
       option.choices.flatMap((choice) => (shell?.[option.id]?.[choice.id]?.[0] ? [] : [{ option, choice: choice.id }])),
     )
     if (unplaced.length) {
@@ -2265,7 +2299,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         return [...characteristicsOf(sheet).map((line) => `characteristic:${line}`), ...abilities]
       }
       // Each choice taken once, and each model the first fielding leaves out fielded at the smallest size that holds it.
-      const builds = [first, ...takes.map((take) => take.once), ...vsAlternateFieldings(definitions, first, sizes)]
+      const builds = [first, ...takes.map((take) => take.once), ...vsAlternateFieldings(definitions, first, sizes, army)]
       const reachedByVs = new Set(builds.flatMap((unit) => reachOf(vsPickOf(unit))))
       // A catalogue line reached only once a VS build's carried wargear's changes are put back.
       const putBackLines = new Map(
@@ -2394,7 +2428,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         deltas.push(...unreached.map((key) => `no VS build reaches ${nameOf(key)}`))
       }
       for (const { option, choice } of unplaced) {
-        const taken = vsChoiceWitness(definitions, first, option, choice)
+        const taken = vsChoiceWitness(definitions, first, option, choice, army)
         const sheet = playerSheet(vsPickOf(taken))
         if (!sheet) continue
         const held = vsHeldAbilities(definitions, taken)
@@ -2456,7 +2490,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const faults = override
       ? [
           ...(buildRosterPick(loaded, faction.id, [], vsPick)?.vs ? [] : ['the roster builds it from BSData']),
-          ...vsUnitProblems(definitions, { unit: unitId, ...simulated }).map((problem) => problem.message),
+          ...vsUnitProblems(definitions, { unit: unitId, ...simulated }, army).map((problem) => problem.message),
         ]
       : []
     if (override) overrideFaults.set(unitId, [...(overrideFaults.get(unitId) ?? []), ...faults])
@@ -2476,7 +2510,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     if (vsWarlord !== bsWarlord)
       differ('warlord', unitId, `BSData ${bsWarlord ? 'offers' : 'withholds'} it, VS Data ${vsWarlord ? 'offers' : 'withholds'} it`)
 
-    if (vsUnitChoices(definitions, first).some((choice) => choice.key === VS_MODELS))
+    if (vsUnitChoices(definitions, first, { roster }).some((choice) => choice.key === VS_MODELS))
       checked.set('models', (checked.get('models') ?? 0) + 1)
 
     const own = new Set([book, definitions.get('faction', book)?.data.parent])
