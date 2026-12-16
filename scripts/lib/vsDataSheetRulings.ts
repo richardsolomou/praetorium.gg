@@ -185,7 +185,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'leagues-of-votann.hernkyn-pioneers': ['only BSData has ability Pan-spectral scanner'],
   'necrons.dynastic-conqueror': ['no VS build reaches Tactical Leader', 'no VS build reaches tacticalleader'],
   'necrons.geomancer': ['Geomancer BASE: BSData 40mm, VS Data 50mm'],
-  'necrons.lord': ['only BSData has ability Resurrection orb'],
   'necrons.lychguard': ['no VS build reaches Lychguard:5"/5/3+/2/7+/1/4+/32mm (VS builds show 5"/5/3+/2/7+/1/32mm)'],
   'necrons.night-shroud': ['Night Shroud M: BSData 20+", VS Data 20"', 'Night Shroud OC: BSData 0, VS Data -'],
   'necrons.tesseract-vault': [
