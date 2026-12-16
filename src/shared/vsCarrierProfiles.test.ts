@@ -6,7 +6,15 @@ import { combatUnitTarget, type CombatMember } from '../core/combatUnit'
 import { combatSurvivors } from '../core/combatSurvivors'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { vsBearerLineId } from '../core/vsDataBuild'
-import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring, vsDefenderLines, withBearerLines } from './vsCarrierProfiles'
+import {
+  onVsLines,
+  vsCarriersFiring,
+  vsCarriersOnBearerLines,
+  vsDataFiring,
+  vsDefenderLines,
+  vsGivenWeaponProfile,
+  withBearerLines,
+} from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
 
 const profile = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
@@ -412,4 +420,39 @@ describe('a VS pick whose wargear changes the characteristics of some of a lineâ
       { models: 1, toughness: 5, save: 3, wounds: 5 },
     ])
   })
+})
+
+it('prints the weapon a VS Data record gives as the datasheet does', () => {
+  const givenBlade = {
+    range: 'melee' as const,
+    attacks: 4,
+    skill: 2,
+    strength: 5,
+    armourPenetration: -2,
+    damage: 'D3',
+    keywords: ['lance'],
+  }
+  const givenPrint = vsGivenWeaponProfile('given:blade', { weapon: 'Blade', profile: givenBlade }, ['Lance'])
+  expect([givenPrint.type, ...givenPrint.values.map(({ name, value }) => `${name} ${value}`)]).toEqual([
+    'Melee Weapons',
+    'Range Melee',
+    'A 4',
+    'WS 2+',
+    'S 5',
+    'AP -2',
+    'D D3',
+    'Keywords Lance',
+  ])
+  // A ranged weapon's skill is its Ballistic Skill.
+  const givenGun = vsGivenWeaponProfile('given:gun', { weapon: 'Gun', profile: { ...givenBlade, range: 24 } }, ['Lance'])
+  expect([givenGun.type, ...givenGun.values.map(({ name }) => name)]).toEqual([
+    'Ranged Weapons',
+    'Range',
+    'A',
+    'BS',
+    'S',
+    'AP',
+    'D',
+    'Keywords',
+  ])
 })

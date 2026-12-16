@@ -9,7 +9,7 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { isOfferedDatasheetIn } from '../src/shared/catalogueUnit'
-import { isOfferedToLists, isVsUnoffered } from '../src/shared/vsDataPicks'
+import { isOfferedToLists, isVsUnoffered, vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { nameOf } from '../src/core/catalogue'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../src/shared/rosterReads'
@@ -136,6 +136,17 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     }
     const unit = rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [{ entryId: immortals, vs }], pickIndex: 0 })!
     expect(unit.selected.profiles.some((profile) => profile.name === 'Tesla carbine')).toBe(true)
+  })
+
+  // A core ability VS Data types on the datasheet prints no words, so only VS Data's shared record of it gives its effect.
+  it('fights with a core ability its datasheet types, as Rangers’ Stealth gives cover', () => {
+    const catalogueId = loaded.factions.find((faction) => faction.name.endsWith('Aeldari'))!.id
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === 'Rangers')!
+    const vs = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)!
+    const unit = rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [{ entryId, vs }], pickIndex: 0 })!
+    expect(unit.rules.find((rule) => rule.name === 'Stealth')?.reading?.compiled?.choices[0]?.effects).toEqual([
+      { role: 'defender', phases: ['ranged'], options: { cover: true } },
+    ])
   })
 
   describe('with a choice no catalogue option stands for', () => {
