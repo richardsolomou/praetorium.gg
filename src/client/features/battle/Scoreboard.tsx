@@ -100,7 +100,7 @@ export function Scoreboard({ view, clock, sides, onboarding }: Props) {
  * The winner is named in their own tint, and the score sits under the name rather
  * than inside the sentence. The heading still reads as one line for a screen reader.
  */
-function Result({ view, sides }: Omit<Props, 'clock'>) {
+function Result({ view, sides }: Pick<Props, 'view' | 'sides'>) {
   const result = battleResult(sides, view)
   if (result.kind !== 'win') return <h1 className="font-display text-lg leading-tight font-bold text-balance">{result.detail}</h1>
   const winner = result.side
