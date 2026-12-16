@@ -5,27 +5,10 @@ import { MessageSquareWarning } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Link, useParams } from '@tanstack/react-router'
 import { FactionBreadcrumb } from './FactionBreadcrumb'
-import {
-  datasheetCharacteristicKindOf,
-  datasheetProfileKindOf,
-  datasheetProfilesByKind,
-  isWrittenInvulnerableSave,
-  NON_STATLINE_KINDS,
-  statlineValues,
-} from '../../../../core/datasheetStructure'
+import { datasheetProfilesByKind, isWrittenInvulnerableSave, NON_STATLINE_KINDS, statlineValues } from '../../../../core/datasheetStructure'
 import { abilityRecordKey, costConditions } from '../../../../core/datasheet'
-import type { Datasheet, DatasheetCharacteristicKind, StructuredDatasheetProfile } from '../../../../contracts/catalogue'
-import {
-  abilitySections,
-  attachmentGroups,
-  profileTableColumns,
-  profileTableValue,
-  printsTransportRule,
-  referenceAbilities,
-  weaponProfileGroupName,
-  weaponProfileGroups,
-  weaponProfileMode,
-} from '../../../datasheet'
+import type { Datasheet, StructuredDatasheetProfile } from '../../../../contracts/catalogue'
+import { abilitySections, attachmentGroups, printsTransportRule, referenceAbilities } from '../../../datasheet'
 import { useHiddenDatasheetSources } from '../../../datasheetSources'
 import { datasheetSlugQuery, referenceChangesQuery, topFourUnitListsQuery } from '../../../queries'
 import { baseFootprints } from './hobbyKitBases'
@@ -39,7 +22,8 @@ import { AddToRoster } from '../../rosters/ReferenceRosterActions'
 import { DatasheetPhotos } from './DatasheetPhotos'
 import { SimulateDatasheet } from '../../simulator/SimulateDatasheet'
 import { ModelPhotosLink } from '../../../components/ModelPhotosLink'
-import { GRANTED_TAG_CLASS, Keyword, KEYWORD_TAG_CLASS, KeywordList, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
+import { GRANTED_TAG_CLASS, Keyword, KEYWORD_TAG_CLASS, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
+import { characteristicProfileGroups, ProfileTable, ReferenceAnchors } from '../../../components/DatasheetProfiles'
 import { ProfileRules } from '../../rosters/ProfileRules'
 import { RuleText, SummaryById } from '../../../components/RuleText'
 import { Blocks, blocksText, RuleSummarySkeleton, Runs, textOf } from '../../../components/RuleSummaryText'
@@ -536,106 +520,6 @@ function UnitCharacteristics({ profile, anchorIds = noAnchorIds }: { profile: Di
   )
 }
 
-function characteristicProfileGroups(profiles: DisplayProfile[]) {
-  return [
-    ...groupBy(profiles, (profile) =>
-      JSON.stringify(
-        profile.values.filter((value) => datasheetCharacteristicKindOf(value) !== 'base-size').map(({ name, value }) => ({ name, value })),
-      ),
-    ).values(),
-  ]
-}
-
-const noColumns: readonly DatasheetCharacteristicKind[] = []
-/** A weapon's profiles hang off a runner, which on a phone would sit on the screen's very edge; there it is drawn on the gutter. */
-const PHONE_RUNNER =
-  'max-sm:relative max-sm:border-l-transparent max-sm:before:absolute max-sm:before:inset-y-0 max-sm:before:left-[calc(var(--phone-bleed,0px)-1px)] max-sm:before:w-px max-sm:before:bg-runner'
-const noProfileAnchorIds: ReadonlyMap<string, readonly string[]> = new Map()
-
-export function ProfileTable({
-  title,
-  profiles,
-  omit = noColumns,
-  keywordRules,
-  anchorIds = noProfileAnchorIds,
-}: {
-  title: string
-  profiles: DisplayProfile[]
-  omit?: readonly DatasheetCharacteristicKind[]
-  keywordRules: KeywordRule[]
-  anchorIds?: ReadonlyMap<string, readonly string[]>
-}) {
-  const columns = profileTableColumns(profiles).filter(
-    ({ characteristic }) => !omit.includes(datasheetCharacteristicKindOf(characteristic)),
-  )
-  const groups =
-    profiles[0] && ['ranged-weapon', 'melee-weapon'].includes(datasheetProfileKindOf(profiles[0]))
-      ? weaponProfileGroups(profiles)
-      : profiles.map((profile) => [profile])
-  return (
-    <section>
-      <SectionHeading title={title} count={groups.length} />
-      {/* On a phone the table runs to the screen's edges, and scrolls to them, with its first and last columns' text on the gutter. */}
-      <div className="phone-bleed overflow-x-auto border-y border-edge">
-        <table className="w-full min-w-max text-left text-sm">
-          <thead className="eyebrow border-b border-edge">
-            <tr>
-              <th className="bleed-px-3 py-2">Name</th>
-              {columns.map(({ key, characteristic }) => (
-                <th key={key} className="px-3 py-2 text-center last:bleed-px-3">
-                  {characteristic.name}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          {groups.map((group) => (
-            <tbody
-              key={group[0]!.id}
-              aria-label={group.length > 1 ? `${weaponProfileGroupName(group)} profiles` : undefined}
-              className="divide-y divide-edge border-t border-edge"
-            >
-              {group.length > 1 ? (
-                <tr>
-                  <th colSpan={columns.length + 1} className="bleed-px-3 py-2">
-                    <span className="font-semibold">{weaponProfileGroupName(group)}</span>
-                    <span className="ml-3 text-xs font-normal text-faint">{group.length} profiles</span>
-                  </th>
-                </tr>
-              ) : null}
-              {group.map((profile) => (
-                <tr id={`profile-${profile.id}`} key={profile.id}>
-                  <th
-                    className={
-                      group.length > 1
-                        ? `border-l border-runner py-2 pr-3 pl-10 font-normal text-dim ${PHONE_RUNNER}`
-                        : 'bleed-px-3 py-2 font-semibold'
-                    }
-                  >
-                    <ReferenceAnchors prefix="profile" ids={(anchorIds.get(profile.id) ?? []).filter((id) => id !== profile.id)} />
-                    {group.length > 1 ? weaponProfileMode(profile, group) : profile.name}
-                  </th>
-                  {columns.map((column) => {
-                    const value = profileTableValue(profile, column)
-                    return (
-                      <td key={column.key} className="readout px-3 py-2 text-center text-bone last:bleed-px-3">
-                        {datasheetCharacteristicKindOf(column.characteristic) === 'keywords' && value?.value ? (
-                          <KeywordList value={value.value} rules={keywordRules} className="text-bone" />
-                        ) : (
-                          (value?.value ?? '—')
-                        )}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          ))}
-        </table>
-      </div>
-    </section>
-  )
-}
-
 export function TransportReference({
   rule,
   profiles,
@@ -664,8 +548,4 @@ export function TransportReference({
       <div className="phone-bleed space-y-1 border-y border-edge bleed-px-0 py-3">{capacity}</div>
     </section>
   )
-}
-
-function ReferenceAnchors({ prefix, ids }: { prefix: 'ability' | 'profile'; ids: readonly string[] }) {
-  return ids.map((id) => <span id={`${prefix}-${id}`} key={id} className="block scroll-mt-header" />)
 }
