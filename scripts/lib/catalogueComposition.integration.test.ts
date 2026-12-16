@@ -385,7 +385,9 @@ async function materializeChapterEdition() {
   return { directory, target, edition }
 }
 
-it('records inherited unit price changes without recording unrelated support factions', async () => {
+// A reference sheet's price is VS Data's alone, so an inherited book's BSData price moving changes no reference record;
+// the Detachment test below drives an inherited price change through VS Data.
+it('records no reference change for an inherited BSData unit price, nor any unrelated support faction', async () => {
   const { directory, target, edition } = await materializeChapterEdition()
   const before = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
   fs.writeFileSync(path.join(target, 'definitions', 'Marines.json'), book('Custodes', 135, 'codex-detachment'))
@@ -393,17 +395,7 @@ it('records inherited unit price changes without recording unrelated support fac
   expect({
     changes: catalogueChanges(before, after).factions.map((faction) => ({ catalogueId: faction.catalogueId, changes: faction.changes })),
     unrelated: after.datasheets.some((sheet) => sheet.catalogueId === `${edition.id}~unrelated`),
-  }).toEqual({
-    changes: [
-      {
-        catalogueId: 'custodes-codex~cat',
-        changes: [
-          { kind: 'datasheet-points', id: 'guard-offer', name: 'Guard', rows: [{ models: null, condition: null, from: '120', to: '135' }] },
-        ],
-      },
-    ],
-    unrelated: false,
-  })
+  }).toEqual({ changes: [], unrelated: false })
 })
 
 it('records inherited detachment price changes in their qualified reference home', async () => {
