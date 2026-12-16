@@ -97,7 +97,7 @@ import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsDataEnhancementOptions } from './vsDataLegality'
 import { keywordsIn } from './catalogue'
-import { fieldManualDetachment, isUpgrade, withoutUpgrade } from './mfm'
+import { withoutUpgrade } from './mfm'
 import { rosterDetachments } from './rosterDetachments'
 import { importRosterSchema, type ExportRosterInput, type ImportRosterInput } from '../contracts/schemas'
 import { calculateRosterExportPrice, calculateRosterPrice, rosterAttachmentErrors, unavailablePriceSelections } from './pricing'
@@ -1659,37 +1659,33 @@ function textRosterPick(
     const name = option && normalized(nameOf(option, loaded.index.definitions))
     return name && (respelled.get(spellingKey(name)) ?? name)
   }
-  let manualNames: ReadonlyMap<string, string> | undefined
   const modelFor = new Map<string, string>()
   const defaultMelee = new Map<string, string | null>()
-  const resolved = (label: string, enhancement: boolean) => {
+  const resolved = (label: string) => {
     // A list can add a qualifier the catalogue does not, as "Icon of Despair (Aura)" or "Pulsa Rokkit (Once per battle, per unit)".
     const key =
       [spellingKey(normalized(label)), spellingKey(normalized(withoutQualifier(label)))].find((candidate) => respelled.has(candidate)) ??
       spellingKey(normalized(label))
-    const known = respelled.has(key)
-    if (enhancement && !known) manualNames ??= enhancementRespellings(entryId, catalogueId, detachmentIds, loaded, context)
     return (
       (respelled.has(key) ? respelled.get(key) : (unprefixed(label) ?? bearer(label))) ??
-      (enhancement ? manualNames?.get(normalized(label)) : undefined) ??
       (key === GENERIC_MELEE ? remember(defaultMelee, key, () => soleDefaultMelee(entryId, loaded.index, context)) : null) ??
       loadoutModel(label) ??
       appEnhancement(label)
     )
   }
   // A list exported in another language names its wargear and enhancements in it, as the Spanish "Talismán del tormento".
-  const translated = (label: string, enhancement: boolean) =>
+  const translated = (label: string) =>
     [...new Set([label, withoutQualifier(label)])]
       .flatMap((name) => englishNames(name, translations))
-      .map((english) => resolved(english, enhancement))
+      .map((english) => resolved(english))
       .find(Boolean)
   // The official app prints its own names, which can be another spelling of the catalogue's in any language.
   const printedGroups = inBook(appNames.pieces, catalogueId, entryId) ?? []
   const printedAs = (label: string) => printedGroups.filter((names) => names.some((name) => normalized(name) === normalized(label)))
-  const printed = (label: string, enhancement: boolean) =>
+  const printed = (label: string) =>
     printedAs(label)
       .flatMap((names) => names.filter((name) => normalized(name) !== normalized(label)))
-      .map((name) => resolved(name, enhancement))
+      .map((name) => resolved(name))
       .find(Boolean)
   // A name only the card knows reads as its English one, so a French "Chef de Meute de Cavalerie sur Loups Tonnerre" is
   // the "Thunderwolf Cavalry Pack Leader" its datasheet titles.
@@ -1701,16 +1697,16 @@ function textRosterPick(
     entryId,
     new Set([...respelled.values()].filter((name): name is string => name !== null)),
   )
-  const appSpelled = (label: string, enhancement: boolean) => {
+  const appSpelled = (label: string) => {
     const name = appSpellings.get(normalized(label))
-    return name ? (resolved(name, enhancement) ?? name) : undefined
+    return name ? (resolved(name) ?? name) : undefined
   }
-  const nameFor = (label: string, enhancement = false) =>
-    (appFirst ? appSpelled(label, enhancement) : undefined) ??
-    resolved(label, enhancement) ??
-    translated(label, enhancement) ??
-    printed(label, enhancement) ??
-    appSpelled(label, enhancement) ??
+  const nameFor = (label: string) =>
+    (appFirst ? appSpelled(label) : undefined) ??
+    resolved(label) ??
+    translated(label) ??
+    printed(label) ??
+    appSpelled(label) ??
     normalized(printedAs(label)[0]?.[0] ?? vsSpelled(label) ?? label)
   const unitEnhancements = new Map<string, number>()
   const countedLines = new Set(
@@ -1719,7 +1715,7 @@ function textRosterPick(
   for (const selection of unit.selections) {
     const enhancement = /^(?:Enhancements?|Upgrade):/i.test(selection.name)
     const label = selection.name.replace(/^(?:Enhancements?|Upgrade):\s*(.+)$/i, (_, name: string) => upgradeName(name)).trim()
-    const name = nameFor(label, enhancement)
+    const name = nameFor(label)
     // A piece named as the model line it sits under, as a Chaos Terminator's "Paired accursed weapons", is that model's
     // own wargear, which its line already counts: counted again, it would read as one more model of that kind. A list
     // that scopes pieces to models without printing the model lines, as Battlebase's, has no such line, so its piece counts.
@@ -2677,39 +2673,6 @@ function countsForChoice(
     undecided.delete(best.option.id)
     distinctiveCounts.set(best.option.id, Math.min(free, ...best.names.map(([name, each]) => Math.floor(leftOver(name) / each))))
   }
-}
-
-/**
- * The catalogue's name for each enhancement the Munitorum Field Manual spells differently in a Detachment VS Data does
- * not record, as its "Biomorph Adaptation" is BSData's "Biomorph Adaption": the one option this unit is offered that the
- * manual names nowhere in the list's detachments, at the same points. VS Data's own spellings are read by their IDs.
- */
-function enhancementRespellings(
-  entryId: string,
-  catalogueId: string,
-  detachmentIds: readonly string[],
-  loaded: LoadedCatalogue,
-  context: { primaryCatalogueId: string; roster: readonly Selection[] },
-) {
-  const names = new Map<string, string>()
-  const detachments =
-    loaded.detachments
-      .get(catalogueId)
-      ?.options.filter((option) => detachmentIds.includes(option.id) && !loaded.vsRoster?.detachments[option.id]) ?? []
-  const manual = detachments.flatMap(
-    (detachment) =>
-      fieldManualDetachment(loaded, catalogueId, detachment.name)?.enhancements?.filter((entry) => !isUpgrade(entry.name)) ?? [],
-  )
-  const built = buildUnit(entryId, loaded.index, undefined, {}, context)
-  if (!manual.length || !built) return names
-  const offered = unitChoices(entryId, built.selection, loaded.index, context).flatMap((choice) => choice.options)
-  const inManual = (name: string) => manual.some((entry) => normalized(entry.name) === normalized(name))
-  for (const entry of manual) {
-    if (offered.some((option) => normalized(option.name) === normalized(entry.name))) continue
-    const unnamed = offered.filter((option) => !inManual(option.name) && option.points === entry.points)
-    if (unnamed.length === 1) names.set(normalized(entry.name), normalized(unnamed[0]!.name))
-  }
-  return names
 }
 
 /** The wargear an option brings, each piece under its one catalogue name. */
