@@ -452,38 +452,10 @@ describe('detachments offering a force disposition', () => {
   })
 })
 
-it('names root rules from the faction points release', () => {
-  const loaded = bookOf({ name: 'Adeptus Custodes', selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }] })
-  loaded.mfm = new Map([['adeptus-custodes', { slug: 'adeptus-custodes', version: '1.5', units: [] }]])
-  expect(factionsFor(loaded, null).factions[0]?.rulesName).toBe('MFM 1.5')
-})
-
-it('names root rules for the rules version the snapshot serves them on over an older points source', () => {
+it('names root rules for the rules version the snapshot serves them on', () => {
   const loaded = bookOf({ name: 'Orks', selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }] })
-  loaded.mfm = new Map([['orks', { slug: 'orks', version: '1.6', units: [] }]])
   loaded.servedEdition = { id: 'mfm-1-7', name: 'MFM 1.7' }
   expect(factionsFor(loaded, null).factions[0]?.rulesName).toBe('MFM 1.7')
-})
-
-it('does not present authored points as an official MFM release', () => {
-  const loaded = bookOf({ name: 'Adeptus Custodes', selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }] })
-  loaded.mfm = new Map([['adeptus-custodes', { slug: 'adeptus-custodes', version: '1.5', attribution: 'Community preview', units: [] }]])
-  expect(factionsFor(loaded, null).factions[0]?.rulesName).toBeUndefined()
-})
-
-it('uses the single source MFM release for faction aliases without a matching points slug', () => {
-  const loaded = bookOf({ name: 'Agents of the Imperium', selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }] })
-  loaded.mfm = new Map([['imperial-agents', { slug: 'imperial-agents', version: '1.5', units: [] }]])
-  expect(factionsFor(loaded, null).factions[0]?.rulesName).toBe('MFM 1.5')
-})
-
-it('does not guess a release for an unmatched faction when points sources have different versions', () => {
-  const loaded = bookOf({ name: 'Agents of the Imperium', selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }] })
-  loaded.mfm = new Map([
-    ['imperial-agents', { slug: 'imperial-agents', version: '1.5', units: [] }],
-    ['space-marines', { slug: 'space-marines', version: '1.4', units: [] }],
-  ])
-  expect(factionsFor(loaded, null).factions[0]?.rulesName).toBeUndefined()
 })
 
 it('projects no factions when the requested scope is empty', () => {

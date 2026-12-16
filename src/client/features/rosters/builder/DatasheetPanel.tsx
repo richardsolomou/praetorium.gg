@@ -8,7 +8,7 @@ import type { RosterPick } from '../../../../core/roster'
 import type { Datasheet, DatasheetRelationship } from '../../../../contracts/catalogue'
 import { datasheetQuery, type Fielded } from '../../../queries'
 import { useSettled } from '../../../useSettled'
-import { UnitProfile, WeaponSummary } from '../../../components/DatasheetProfiles'
+import { distinctUnitLines, UnitLines, WeaponSummary } from '../../../components/DatasheetProfiles'
 import { GRANTED_TAG_CLASS, Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
 import {
   abilitySectionOf,
@@ -131,7 +131,8 @@ export function DatasheetPanel({
   }
 
   const model = primaryUnitProfile(sheet)
-  const saves = shownSaves(model ? { profiles: [model], bearerSaves: sheet.bearerSaves } : sheet, vsDataSaves)
+  const lines = distinctUnitLines(sheet)
+  const saves = shownSaves(model ? { profiles: lines.length > 1 ? lines : [model], bearerSaves: sheet.bearerSaves } : sheet, vsDataSaves)
   const structured = datasheetProfilesByKind(sheet)
   // The unit carries none of its options yet, so a count would read as its loadout.
   const uncounted = (profiles: typeof structured.ranged) =>
@@ -141,7 +142,7 @@ export function DatasheetPanel({
   const transport = separateTransport(sheet)
   const content = (
     <div data-slot="datasheet-content" data-onboarding="roster-datasheet" className="w-full min-w-0 space-y-4">
-      {!embedded && model ? <UnitProfile profile={model} invulnerable={false} /> : null}
+      {!embedded && model ? <UnitLines profile={model} lines={lines} keywordRules={sheet.keywordRules} /> : null}
       {!embedded && saves.length ? <InvulnerableSaves saves={saves} look="panel" /> : null}
       {!embedded && ranged.length ? (
         <WeaponSummary title={everyWeapon ? 'Ranged weapon options' : 'Ranged weapons'} weapons={ranged} rules={sheet.keywordRules} />

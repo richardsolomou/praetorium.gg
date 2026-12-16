@@ -12,7 +12,14 @@ import { wargearKey } from '../../../../core/wargearNames'
 import { useCompactLoadout } from './compactLoadout'
 import { datasheetLoad, factionQuery, type Fielded, loadoutDatasheetsQuery } from '../../../queries'
 import { useSettled } from '../../../useSettled'
-import { UnitProfile, type WeaponMark, WeaponProfiles, WeaponSlotLabel, WeaponSummary } from '../../../components/DatasheetProfiles'
+import {
+  distinctUnitLines,
+  UnitLines,
+  type WeaponMark,
+  WeaponProfiles,
+  WeaponSlotLabel,
+  WeaponSummary,
+} from '../../../components/DatasheetProfiles'
 import {
   BANDS,
   bandOf,
@@ -233,6 +240,7 @@ export function Loadout({
   const extraRanged = unmodeledGrantedWeapons(equippedRanged, unit.models, unit.choices)
   const extraMelee = unmodeledGrantedWeapons(equippedMelee, unit.models, unit.choices)
   const profile = primaryUnitProfile(sheet, sheets?.carriers)
+  const lines = distinctUnitLines(sheet)
 
   const viewed = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
   const mark: WeaponMark | undefined = standing
@@ -334,9 +342,12 @@ export function Loadout({
           <div className="w-full min-w-0 space-y-4">
             {controlsOnly ? null : (
               <div className="space-y-1.5">
-                {profile ? <UnitProfile profile={profile} invulnerable={false} /> : null}
+                {profile ? <UnitLines profile={profile} lines={lines} keywordRules={rules} /> : null}
                 {profile ? (
-                  <DatasheetSaves sheet={{ id: unit.entryId, profiles: [profile], bearerSaves: sheet.bearerSaves }} look="panel" />
+                  <DatasheetSaves
+                    sheet={{ id: unit.entryId, profiles: lines.length > 1 ? lines : [profile], bearerSaves: sheet.bearerSaves }}
+                    look="panel"
+                  />
                 ) : null}
                 <BattleChoices
                   choices={battle.choices}

@@ -16,7 +16,6 @@ import { loadDatacardsSteps } from './datacards'
 import { type FactionContent, type LoadedDatacards } from '../shared/datacards'
 import { remember } from '../core/collections'
 import { catalogueSections } from './catalogueSections'
-import { loadMfmSteps } from './mfm'
 import {
   baseRulesVersionIn,
   frozenNameIn,
@@ -186,7 +185,6 @@ export function* loadCatalogueSteps(
   const vsPoints = vsPointsIn(directory, names, edition?.id)
   return {
     ...loaded,
-    mfm: yield* loadMfmSteps(directory),
     ...(vsPoints ? { vsPoints } : {}),
     ...(vsProfiles ? { vsProfiles } : {}),
     // The current rules version by VS Data's own IDs, sharing its roster definitions; no reader moves to it yet.

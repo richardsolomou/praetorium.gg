@@ -319,6 +319,21 @@ const ACASTUS_KNIGHTS = [
   'chaos-knights.chaos-acastus-knight-porphyrion',
 ]
 /**
+ * Whether a sheet item is a BSData line VS Data shows without its InSv column, where the column is the only value between
+ * them: a save an ability VS Data offers the unit gives in its rule's `invulnerableSave`, as Conversion Field's 4+, or a
+ * "-", where neither side gives the line a save of its own.
+ */
+function saveInOptionRule(item: string, unit: string) {
+  const match = item.match(/^no VS build reaches [^:]+:(.+?) \(VS builds show (.+)\)$/)
+  if (!match) return false
+  const line = match[1]!.split('/')
+  const shown = new Set(match[2]!.split(' or '))
+  const given = new Set(
+    [...vsOfferedAbilities(definitions, unit)].flatMap((id) => vsRecordFactsOf(loaded, `ability:${id}`)?.invulnerableSave ?? []),
+  )
+  return line.some((value, at) => (value === '-' || given.has(value)) && shown.has(line.toSpliced(at, 1).join('/')))
+}
+/**
  * Differences settled against the rules version's app build, where VS Data's reading stands: a check, the datasheets by
  * name (any book's) or VS Data unit ID (one book's), and the detail each difference states. Add a row only for a ruling the VS Data gaps work recorded
  * (the K1, K2 and K4 settlements of the VS Data gaps), or for an erratum of the rules version, or a change of the app build,
@@ -1049,6 +1064,28 @@ const RULED: {
     why: 'VS Data takes the wargear the app (build 995) prints: the jump-pack Death Company’s pistol and melee swaps; the Assault Squads’ close combat weapons in their special-weapon bundles; the Command Squad Veterans’ twin lightning claws; the Achilles’ paired twin volkite culverins or twin multi-meltas without BSData’s other heavy weapons; the Land Speeder Storm’s close combat weapon; the Chaplain Venerable Dreadnought’s Armoured Feet as a profile no option or loadout names; the Tarantula’s Armoured Hull; the Termite’s two combi-weapons; and the Thunderwolf riders’ shield and close combat weapon bundles',
   },
   {
+    check: 'wargear',
+    ...reviewed({ 'space-wolves.wolf-guard-battle-leader-in-terminator-armour': ['only VS Data offers relic-shield'] }),
+    why: 'the Space Wolves Faction Pack prints the Wolf Guard Battle Leader in Terminator Armour’s Relic Shield option and its W 6, which VS Data types and BSData lacks (U2 on richardsolomou-hedge#186)',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'space-marines.librarius-adept': [
+        'only VS Data offers armour-of-faith',
+        'only VS Data offers condemnatory-annihilation',
+        'only VS Data offers inspirational-exemplar',
+        'only VS Data offers remorseless-persecution',
+        'only VS Data offers vehement-aggression',
+        'only VS Data offers vengeful-exhortation',
+        'only VS Data offers black-sword',
+        'only VS Data offers pyre-pistol',
+        'only VS Data offers pyreblaster',
+      ],
+    }),
+    why: 'the Space Marines Faction Pack keeps PSYKER units out of Black Templars armies, so VS Data refuses the Librarius Adept a Black Templars list (`excludedUnits`) that BSData’s Black Templars book offers it in, and the Chapter option it opens only there is never taken (U2 on richardsolomou-hedge#186)',
+  },
+  {
     check: 'wargear counts',
     ...reviewed({
       'space-marines.assault-squad': ['eviscerator: BSData up to 1, VS Data up to 2 at 10'],
@@ -1240,6 +1277,20 @@ const RULED: {
     detail: /^characteristics or abilities differ/,
     delta: /^invulnerable save: BSData 4\+\*, VS Data none$/,
     why: 'the Kustom Force Field’s 4+ invulnerable save is against ranged attacks only, which VS Data keeps in its typed effect; BSData prints it on the line, marked 4+*',
+  },
+  {
+    check: 'datasheet',
+    units: new Set([
+      'space-marines.champion-of-the-chapter',
+      'space-marines.librarius-adept',
+      'space-marines.venerable-battle-brother',
+      'tyranids.macro-organism',
+      'tyranids.prime-organism',
+      'chaos-daemons.daemonic-herald',
+    ]),
+    detail: /^characteristics or abilities differ/,
+    delta: (item, unit) => saveInOptionRule(item, unit),
+    why: 'VS Data gives these units’ invulnerable save in the rule of the option that grants it (Conversion Field, Terminator Armour, Leader-beast, Daemon of Change), its `invulnerableSave`, and no line of their own; BSData prints it in the line’s InSv column, or a “-” there where no option grants one (U2 on richardsolomou-hedge#186)',
   },
   {
     check: 'datasheet',

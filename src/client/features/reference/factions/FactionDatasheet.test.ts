@@ -2,7 +2,8 @@ import { type PropsWithChildren, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import { Abilities, ProfileTable, Relationships, TransportReference } from './FactionDatasheet'
+import { Abilities, Relationships, TransportReference } from './FactionDatasheet'
+import { ProfileTable } from '../../../components/DatasheetProfiles'
 import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
 import { ruleUnitsQuery } from '../../../queries/references'
@@ -40,6 +41,30 @@ describe('faction datasheet profile table', () => {
     expect(markup).toContain('6&quot;')
     expect(markup).toContain('5&quot;')
     expect(markup).not.toContain('—')
+  })
+
+  it('marks a modified characteristic, as the builder shows a bearer line', () => {
+    const profiles = [
+      {
+        id: 'plain',
+        name: 'Tomb Blades',
+        type: 'Unit',
+        kind: 'unit' as const,
+        values: [{ name: 'M', value: '12"', kind: 'movement' as const }],
+      },
+      {
+        id: 'bearer',
+        name: 'Tomb Blades (Shieldvanes)',
+        type: 'Unit',
+        kind: 'unit' as const,
+        values: [{ name: 'M', value: '8"', baseValue: '12"', modifiers: ['Shieldvanes'], kind: 'movement' as const }],
+      },
+    ]
+
+    const markup = renderToStaticMarkup(createElement(ProfileTable, { title: 'Models', profiles, keywordRules: [] }))
+
+    expect(markup).toContain('aria-label="M 8&quot;, modified from 12&quot; by Shieldvanes"')
+    expect(markup.match(/modified from/g)).toHaveLength(1)
   })
 
   it('renders aliases for source profiles that share displayed characteristics', () => {
