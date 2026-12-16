@@ -214,7 +214,7 @@ export function RosterSetupDialog({
   const editions = rulesVersionChoices(factionOptions, draft.catalogueId, sourceCatalogueId, value.catalogueId)
 
   const toggleDetachment = (id: string) => {
-    advanceOnboarding('roster', 'roster-detachment', 'roster-create')
+    advanceOnboarding('roster', 'roster-detachment', 'roster-optional-rules')
     const ids = toggled(id)
     const offered = dispositionsFor(faction?.detachments ?? [], ids)
     changeDraft({
@@ -393,7 +393,7 @@ export function RosterSetupDialog({
       />
 
       {offeredOptionalRules.length ? (
-        <div>
+        <div data-onboarding="setup-optional-rules">
           <h3 className="rubric">Optional rules</h3>
           <div className="phone-bleed mt-2">
             <button

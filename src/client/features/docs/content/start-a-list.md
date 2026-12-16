@@ -1,4 +1,4 @@
-Choose **Build an army** on the home page, or **New roster** on [Rosters](/rosters), then fill in the setup dialog and choose **Create roster**. You don't need an account. For a walkthrough of setup and your first unit, press the question mark in the top corner of the Rosters page to open the **Build guide**.
+Choose **Build an army** on the home page, or **New roster** on [Rosters](/rosters), then fill in the setup dialog and choose **Create roster**. You don't need an account. For a walkthrough of setup and your first unit, press the question mark in the top corner of the Rosters page to open the **Build guide**. On a roster's own page, the question mark beside its **⋮** menu opens the **Roster guide**, which walks through unit cards, leaders and transports, loadouts, enhancements and ability alerts, on your own rosters and on lists you're only reading.
 
 ## Fill in the setup
 
