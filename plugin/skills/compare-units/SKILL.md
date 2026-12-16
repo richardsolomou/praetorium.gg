@@ -1,6 +1,6 @@
 ---
 name: compare-units
-description: Compare two Warhammer 40,000 units with Praetorium's combat simulator and explain the expected result. Use when someone asks how one unit does against another, which of two options hits harder, which wargear is best against a target, or what the odds are of destroying a target.
+description: Compare Warhammer 40,000 units with Praetorium's combat simulator and explain the expected result. Use when someone asks how one unit does against another, which of several units is worth its points against a target, which of two options hits harder, which wargear is best against a target, or what the odds are of destroying a target.
 ---
 
 # Compare units
@@ -11,6 +11,10 @@ description: Compare two Warhammer 40,000 units with Praetorium's combat simulat
 4. Report expected models destroyed for shooting, melee, and shooting followed by melee, plus the chance to destroy the target. Use the numbers the tool returns; don't compute odds yourself.
 5. List every rule the result marks `notCalculated`, and any refusal, in plain words. Don't estimate what they would change. If the player wants one calculated, check `list_my_feedback` for an earlier report, then offer to send one with `send_feedback`, passing the rule id and the simulator link.
 6. Share the returned simulator link so the player can change loadouts, rules and modifiers in Praetorium.
+
+## Several units or targets
+
+When the player weighs several units against each other, such as whether a unit is worth its points against the alternatives in their list, or one unit against several targets, call `compare_units` once with every attacker and defender instead of `simulate_combat` for each pair. It takes up to 6 attackers and 4 defenders, at most 12 pairs, each side as `simulate_combat` takes it, and ranks the attackers against each defender. Split a larger comparison into calls of 12 pairs or fewer. Report each row's outcome with its points, `modelsDestroyedPer100` and `woundsPer100`, which say what the unit does for what it costs. Relay a row whose outcome is refused, with its reasons, its `notCalculated` rules as in step 5, and any side the answer reports as refused. For one pair's weapons, rule choices or weapon modes, call `simulate_combat` with that pair.
 
 ## Best loadout
 
