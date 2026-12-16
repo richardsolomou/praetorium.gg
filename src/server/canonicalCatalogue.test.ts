@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { ability, bookOf, card, categories, points, system, withCards } from './catalogue.fixtures'
+import { ability, bookOf, card, categories, fixtureToken, points, shelfOf, system, withCards } from './catalogue.fixtures'
 import {
   CANONICAL_CATALOGUE_COMPILER_VERSION,
   CANONICAL_CATALOGUE_FORMAT,
@@ -22,6 +22,7 @@ import { loadoutItemsIn } from '../core/loadoutItems'
 import type { SelectionEntry } from '../core/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
+import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
 
 const revisions = { definitions: 'definitions-revision', datacards: 'datacards-revision' }
@@ -257,7 +258,7 @@ describe('canonical catalogue', () => {
 
     const sheet = compileCanonicalCatalogue(loaded, revisions, rules).datasheets[0]
 
-    expect(sheet?.provenance.fields.abilities.sources).toEqual(['definitions', 'datacards'])
+    expect(sheet?.provenance.fields.abilities).toEqual({ sources: ['definitions', 'datacards'], strategy: 'merged' })
     expect(sheet?.attribution).toBe(DATACARDS_ATTRIBUTION)
   })
 
@@ -525,9 +526,9 @@ describe('canonical catalogue', () => {
     expect(turns).toBeLessThan(10)
   })
 
-  it('lets other work in once a slice has used its time', async () => {
+  it.each([20, 25])('lets other work in once a slice has used its time, at %ims a step', async (step) => {
     let now = 0
-    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 25))
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += step))
     const order: string[] = []
     function* slow() {
       yield
@@ -799,7 +800,8 @@ describe('canonical catalogue', () => {
       ],
     },
   ])('shows a card’s only price, for $models models, and says how it compares with the unit’s price', ({ models, strategy, conflicts }) => {
-    // The card's price replaces BSData's 100 for the one-model unit only where its row prices that size.
+    // The card's only price shows whatever size its row prices; the size decides only how it compares. A row for the
+    // one-model unit prices the list too, so the two agree; a row for another size leaves BSData's 100 to conflict with.
     const loaded = catalogue()
     loaded.factionContents
       .get('test-catalogue')!
@@ -901,6 +903,105 @@ describe('canonical catalogue', () => {
     expect({ carded: fields(carded), vs: fields(withVsSquad()) }).toMatchObject({
       carded: { composition: unresolved, loadout: single('datacards'), wargear: single('datacards') },
       vs: { composition: single('summaries') },
+    })
+  })
+
+  /** The catalogue with a field manual loaded beside it, which credits no price VS Data or a card gives. */
+  const withFieldManual = (loaded: LoadedCatalogue, vsPriced = false) => {
+    loaded.mfm = new Map([['test', { slug: 'test', version: '1.0', units: [] }]])
+    if (vsPriced) {
+      const tiers = [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }]
+      loaded.vsPoints = { books: {}, factions: {}, units: { squad: { faction: 'test', tiers, wargear: [] } }, detachments: {} }
+    }
+    return loaded
+  }
+  it.each([
+    ['VS Data defines, its card adding nothing', withVsSquad, null],
+    ['its card supplies, beside a field manual', () => withFieldManual(catalogue()), DATACARDS_ATTRIBUTION],
+    ['VS Data prices, beside a field manual', () => withFieldManual(catalogue(), true), DATACARDS_ATTRIBUTION],
+  ])('credits only the sources it prints from, for a datasheet %s', (_, loaded, expected) => {
+    expect(compileCanonicalCatalogue(loaded(), revisions).datasheets[0]?.attribution).toBe(expected)
+  })
+
+  it('keeps only the card lines in its own words, and BSData’s base where VS Data types none', () => {
+    const based = { ...squad, profiles: [{ ...squad.profiles![0]!, characteristics: [{ name: 'Base', $text: '32mm' }] }] }
+    const loaded = catalogue([based])
+    loaded.factionContents
+      .get('test-catalogue')!
+      .datasheetDetails.set(
+        'Squad',
+        card({ composition: ['1 Squad', fixtureToken('Up to 4 more')], wargear: ['One rifle', fixtureToken('Any model can swap')] }),
+      )
+    const sheet = compileCanonicalCatalogue(loaded, revisions).datasheets[0]!
+    expect({
+      baseSize: sheet.baseSize,
+      from: sheet.provenance.fields.baseSize,
+      composition: sheet.composition,
+      wargearOptions: sheet.wargearOptions,
+    }).toEqual({
+      baseSize: '32mm',
+      from: { sources: ['definitions'], strategy: 'single-source' },
+      composition: ['1 Squad'],
+      wargearOptions: ['One rifle'],
+    })
+  })
+
+  it('orders datasheets and Detachments by the army names players read, and rules documents by title', () => {
+    // Each book's army name sorts the other way from the book's own name.
+    const book = (name: string, unit: string, unitName: string, detachment: string) => ({
+      name,
+      selectionEntries: [{ id: unit, name: unitName, type: 'unit' as const, costs: points(100) }],
+      sharedSelectionEntries: [
+        {
+          id: `${unit}-wrapper`,
+          name: 'Detachment',
+          type: 'upgrade' as const,
+          selectionEntryGroups: [
+            {
+              id: `${unit}-choices`,
+              name: 'Detachment',
+              selectionEntries: [{ id: detachment.toLowerCase(), name: detachment, type: 'upgrade' as const }],
+            },
+          ],
+        },
+      ],
+    })
+    const detachment = (name: string) => {
+      const id = name.toLowerCase()
+      return new Map([[id, { id, name, points: null, dispositions: [], rules: [], enhancements: [], upgrades: [], stratagems: [] }]])
+    }
+    const reference = (id: string) => new Map([[id, { enhancements: 0, upgrades: 0, stratagems: 0, points: null, dispositions: [] }]])
+    const document = (id: string, title: string) => ({ id, slug: id, title, sections: [] })
+    const rules = {
+      attribution: 'Community data',
+      factionKeys: new Map(),
+      factionNames: new Map([
+        ['alpha-book', 'Zeta Host'],
+        ['beta-book', 'Alpha Host'],
+      ]),
+      detachmentReferences: new Map([
+        ['alpha-book', reference('vanguard')],
+        ['beta-book', reference('warband')],
+      ]),
+      detachmentDetails: new Map([
+        ['alpha-book', detachment('Vanguard')],
+        ['beta-book', detachment('Warband')],
+      ]),
+      dispositions: new Map(),
+      ruleDocuments: [document('core', 'Core Rules'), document('appendix-b', 'Appendix'), document('appendix-a', 'Appendix')],
+    } as Partial<LoadedRules> as LoadedRules
+    const loaded = shelfOf(book('Alpha book', 'a-unit', 'Acolytes', 'Vanguard'), book('Beta book', 'b-unit', 'Zealots', 'Warband'))
+    // A snapshot that names no source revisions.
+    const compiled = compileCanonicalCatalogue(loaded, {}, rules)
+
+    expect({
+      datasheets: compiled.datasheets.map(({ faction, name, id }) => `${faction}: ${name} (${id})`),
+      detachments: compiled.detachments.map(({ faction, name, provenance }) => `${faction}: ${name} (${provenance.datacards.revision})`),
+      ruleDocuments: compiled.ruleDocuments.map(({ id, provenance }) => `${id} (${provenance.summaries.revision})`),
+    }).toEqual({
+      datasheets: ['Alpha Host: Zealots (b-unit)', 'Zeta Host: Acolytes (a-unit)'],
+      detachments: ['Alpha Host: Warband (unknown)', 'Zeta Host: Vanguard (unknown)'],
+      ruleDocuments: ['appendix-a (unknown)', 'appendix-b (unknown)', 'core (unknown)'],
     })
   })
 
@@ -1027,7 +1128,7 @@ describe('a datasheet’s loadout from VS Data', () => {
       ),
     }
     loaded.factionContents.get('test-catalogue')!.datasheetDetails.set('Squad', card({ composition: ['1 Squad'], ...details }))
-    return compileCanonicalCatalogue(loaded, revisions).datasheets[0]?.loadout
+    return compileCanonicalCatalogue(loaded, revisions).datasheets[0]
   }
   const VS_DATA = 'Sergeant: Bolt pistol and Rifle.\nTrooper: Rifle.'
 
@@ -1035,15 +1136,107 @@ describe('a datasheet’s loadout from VS Data', () => {
   const printing = (loadout: string) => ({ loadout, ...(loadoutItemsIn(loadout) ? { loadoutItems: loadoutItemsIn(loadout)! } : {}) })
 
   it('prints VS Data’s loadout, in the reference page’s words, where it holds every item the card prints', () => {
-    expect(loadoutOf(printing('**Every model is equipped with:** rifle;\nbolt pistol.'))).toBe(VS_DATA)
+    expect(loadoutOf(printing('**Every model is equipped with:** rifle;\nbolt pistol.'))).toMatchObject({
+      loadout: VS_DATA,
+      provenance: { fields: { loadout: { sources: ['summaries'], strategy: 'single-source' } } },
+    })
   })
 
   it('prints VS Data’s loadout for a datasheet whose card prints none', () => {
-    expect(loadoutOf({ loadout: null })).toBe(VS_DATA)
+    expect(loadoutOf({ loadout: null })?.loadout).toBe(VS_DATA)
   })
 
   it('keeps the card’s loadout where it prints an item VS Data’s models do not carry', () => {
     const printed = 'Every model is equipped with: rifle;\nplasma gun.'
-    expect(loadoutOf(printing(printed))).toBe(printed)
+    expect(loadoutOf(printing(printed))?.loadout).toBe(printed)
+  })
+})
+
+describe('what a transport carries', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  // BSData prints a Capacity as rules text, which reaches agents only as a token.
+  const capacity = fixtureToken('This model can carry 12 models.')
+  const transportProfile = (id: string, ...values: string[]) => ({
+    id: `${id}-transport`,
+    name: id,
+    typeName: 'Transport',
+    characteristics: values.map(($text, at) => ({ name: at ? 'Firing Deck' : 'Capacity', $text })),
+  })
+  const unitProfile = (id: string) => ({ id: `${id}-unit`, name: id, typeName: 'Unit', characteristics: [{ name: 'T', $text: '9' }] })
+  const unit = (id: string, name: string, profiles: SelectionEntry['profiles']): SelectionEntry => ({
+    id,
+    name,
+    type: 'model',
+    costs: points(100),
+    profiles,
+  })
+  /** The Rhino and the Skiff are VS Data transports carrying 12 INFANTRY models; the Wagon and the Cart are BSData's alone. */
+  const sheets = () => {
+    const loads = { loads: [[{ limit: 12, count: 'models', selectors: ['INFANTRY'] }]] }
+    const roster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          unit: {
+            'host.rhino': record('Rhino', { faction: 'host', keywords: ['VEHICLE', 'TRANSPORT'], sizes: [1] }),
+            'host.skiff': record('Skiff', { faction: 'host', keywords: ['VEHICLE', 'TRANSPORT'], sizes: [1] }),
+          },
+          model: {
+            'host.rhino.model': record('Rhino', { unit: 'host.rhino', min: 1, max: 1, wargear: {} }),
+            'host.skiff.model': record('Skiff', { unit: 'host.skiff', min: 1, max: 1, wargear: {} }),
+          },
+          'transport-profile': {
+            'host.rhino': record('Rhino', { unit: 'host.rhino', capacity: loads }),
+            'host.skiff': record('Skiff', { unit: 'host.skiff', capacity: loads }),
+          },
+        },
+      },
+      { books: { cat: 'host' }, detachments: {}, units: { rhino: 'host.rhino', skiff: 'host.skiff' }, enhancements: {} },
+      null,
+      (id) => ({ rhino: 'Rhino', skiff: 'Skiff' })[id],
+    )
+    const vsBook = bookOf({
+      selectionEntries: [
+        // A Firing Deck whose rules text comes with a number keeps it.
+        unit('rhino', 'Rhino', [unitProfile('rhino'), transportProfile('rhino', capacity, `2 ${fixtureToken('Firing deck')}`)]),
+        unit('skiff', 'Skiff', [unitProfile('skiff')]),
+      ],
+    })
+    const plain = bookOf({
+      selectionEntries: [
+        unit('wagon', 'Wagon', [transportProfile('wagon', '6')]),
+        unit('cart', 'Cart', [transportProfile('cart', capacity)]),
+      ],
+    })
+    const vsLoaded = { ...vsBook, vsRoster: roster, vs: vsCurrentOf(roster, 'test') } as unknown as LoadedCatalogue
+    return [...compileCanonicalCatalogue(vsLoaded, revisions).datasheets, ...compileCanonicalCatalogue(plain, revisions).datasheets]
+  }
+  const single = (source: string) => ({ sources: [source], strategy: 'single-source' })
+
+  it('states VS Data’s capacity in place of a Capacity only rules text prints, and says both sources made the profile', () => {
+    const read = (sheet: ReturnType<typeof sheets>[number]) => ({
+      transport: sheet.transport,
+      capacities: sheet.profiles.filter(({ kind }) => kind === 'transport').map(({ values }) => values.map(({ value }) => value)),
+      profiles: sheet.provenance.fields.profiles,
+      from: sheet.provenance.fields.transport,
+    })
+    const carries = 'Carries 12 INFANTRY models.'
+    expect(Object.fromEntries(sheets().map((sheet) => [sheet.id, read(sheet)]))).toEqual({
+      rhino: {
+        transport: carries,
+        capacities: [[carries, `2 ${fixtureToken('Firing deck')}`]],
+        profiles: { sources: ['definitions', 'summaries'], strategy: 'merged' },
+        from: single('summaries'),
+      },
+      // VS Data's capacity with no Transport profile of BSData's to merge into.
+      skiff: { transport: carries, capacities: [], profiles: single('definitions'), from: single('summaries') },
+      // BSData's own number stays; a Capacity only rules text prints, with nothing to state instead, goes.
+      wagon: { transport: null, capacities: [['6']], profiles: single('definitions'), from: { sources: [], strategy: 'unresolved' } },
+      cart: { transport: null, capacities: [], profiles: single('definitions'), from: { sources: [], strategy: 'unresolved' } },
+    })
   })
 })

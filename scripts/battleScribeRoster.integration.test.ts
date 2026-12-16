@@ -132,6 +132,22 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list as 
     expect(named(descriptions)).toEqual(named(sheet.selected!.abilities))
   })
 
+  // A Marker Drone gives its unit the MARKERLIGHT keyword, which has no ability text to write.
+  it('lists a keyword wargear gives a VS pick as a keyword, not a rule', () => {
+    const catalogueId = loaded.factions.find((candidate) => candidate.name === "Xenos - T'au Empire")!.id
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
+      (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === 'Breacher Team',
+    )!
+    const first = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)!
+    const wargear = 'tau-empire.breacher-team.breacher-fire-warrior-shasui-wargear'
+    const vs = { ...first, options: { ...first.options, [wargear]: { 'tau-empire.breacher-team.marker-drone': 1 } } }
+    const data = { name: 'Check', catalogueId, detachmentIds: [], disposition: null, limit: 2000, units: [{ entryId, vs }] }
+    const { descriptions } = battleScribeRosterFile(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!)
+    const sheet = rosterLoadoutDatasheets(loaded, { catalogueId, entryId, detachmentIds: [], picks: data.units, pickIndex: 0 }, rules)
+    expect(descriptions.map(({ name }) => name)).not.toContain('Markerlight')
+    expect(sheet.selected!.grantedKeywords?.map(({ keyword }) => keyword)).toContain('Markerlight')
+  })
+
   // A reader may match a rule by its name, so a bearer-limited ability keeps its own; the browser finds the record it
   // writes the description from by that name (`recordsOf`), and leads the description with the record's condition.
   it('keeps the name of an ability only one Tri-lobe Vector has, linked to a record naming the models that have it', () => {

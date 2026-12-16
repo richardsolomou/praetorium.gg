@@ -21,7 +21,16 @@ import {
   vsDecidesHost,
 } from './attach'
 import { attachedUnit } from './attachedUnits'
-import { buildIndex, type Catalogue, type CatalogueFile, type Condition, type Modifier } from './catalogue'
+import {
+  type Association,
+  buildIndex,
+  type Catalogue,
+  type CatalogueFile,
+  type Condition,
+  type ConditionGroup,
+  type Constraint,
+  type Modifier,
+} from './catalogue'
 import { textToken } from './sourceText'
 import { factsKey, type TextFacts } from './textFacts'
 
@@ -603,6 +612,66 @@ describe('a character that can join a unit', () => {
     expect(attachmentOf(index.definitions.get('champion')!, index, { id: 'champion' })?.targets).toEqual(['Intercessor Squad'])
   })
 
+  describe('through an association that counts the keywords a unit holds', () => {
+    const keywords = ['vanguard', 'veteran', 'elite']
+    const units = [
+      { id: 'levy', name: 'Levy', holding: [] },
+      { id: 'vanguard-squad', name: 'Vanguard Squad', holding: ['vanguard'] },
+      { id: 'veteran-vanguard', name: 'Veteran Vanguard', holding: ['vanguard', 'veteran'] },
+      { id: 'elite-vanguard', name: 'Elite Veteran Vanguard', holding: keywords },
+    ]
+    const hostsOf = (association: Partial<Association>) => {
+      const index = indexOf({
+        categoryEntries: keywords.map((id) => ({ id, name: id })),
+        sharedSelectionEntries: [
+          {
+            id: 'warden',
+            name: 'Warden',
+            type: 'model',
+            associations: [{ name: 'Leading', childId: 'unit', action: 'group', ...association }],
+          },
+          ...units.map(({ id, name, holding }) => ({
+            id,
+            name,
+            type: 'unit' as const,
+            categoryLinks: holding.map((keyword) => ({ id: `${id}-${keyword}`, name: keyword, targetId: keyword })),
+          })),
+        ],
+        entryLinks: units.map(({ id, name }) => ({ id: `${id}-link`, name, type: 'selectionEntry', targetId: id })),
+      })
+      return attachmentOf(index.definitions.get('warden')!, index, { id: 'warden' })?.targets ?? []
+    }
+    const held = keywords.map((childId) => ({ type: 'instanceOf' as const, value: 1, field: 'selections', scope: 'self', childId }))
+
+    it.each<[string, ConditionGroup, string[]]>([
+      ['exactly two, between a minimum and a maximum', { type: 'count', min: 2, max: 2, conditions: held }, ['Veteran Vanguard']],
+      ['at least two, with no maximum', { type: 'count', min: 2, conditions: held }, ['Veteran Vanguard', 'Elite Veteran Vanguard']],
+      ['at most one, with no minimum', { type: 'count', max: 1, conditions: held }, ['Levy', 'Vanguard Squad']],
+      ['at least two, by value', { type: 'atLeast', value: 2, conditions: held }, ['Veteran Vanguard', 'Elite Veteran Vanguard']],
+      ['at most one, by value', { type: 'atMost', value: 1, conditions: held }, ['Levy', 'Vanguard Squad']],
+      ['exactly two, by value', { type: 'equalTo', value: 2, conditions: held }, ['Veteran Vanguard']],
+      [
+        'at least one, with no value',
+        { type: 'atLeast', conditions: held },
+        ['Vanguard Squad', 'Veteran Vanguard', 'Elite Veteran Vanguard'],
+      ],
+      ['none, at most with no value', { type: 'atMost', conditions: held }, ['Levy']],
+      [
+        'every nested group, in a group of groups alone',
+        { type: 'and', conditionGroups: [{ type: 'or', conditions: held }] },
+        ['Vanguard Squad', 'Veteran Vanguard', 'Elite Veteran Vanguard'],
+      ],
+      ['nothing, in a group that asks nothing', { type: 'and' }, []],
+      ['nothing, in a group of a type it does not know', { type: 'unknown', conditions: held } as unknown as ConditionGroup, []],
+    ])('takes the units holding %s', (_, group, hosts) => {
+      expect(hostsOf({ conditionGroups: [group] })).toEqual(hosts)
+    })
+
+    it('takes no unit when the association asks nothing', () => {
+      expect(hostsOf({})).toEqual([])
+    })
+  })
+
   describe('through an association named after its own ability', () => {
     const indexWithJoin = (min: number) =>
       indexOf({
@@ -793,6 +862,44 @@ describe('attachment legality', () => {
     }).toEqual({
       alone: [{ entryId: 'judiciar', entryName: 'Judiciar', message: 'must be attached to a Bodyguard unit' }],
       joined: [],
+    })
+  })
+
+  describe('a character the data never fields alone, by its constraint', () => {
+    const aloneErrors = (constraint: Partial<Constraint>) => {
+      const index = indexOf({
+        sharedSelectionEntries: [
+          {
+            id: 'judiciar',
+            name: 'Judiciar',
+            type: 'model',
+            constraints: [{ id: 'joined', type: 'min', value: 1, field: 'associations', scope: 'self', ...constraint }],
+            profiles: [ability('Leader', 'This model can be attached to the following units:\n■ SQUAD')],
+          },
+          { id: 'squad', name: 'SQUAD', type: 'unit' },
+        ],
+      })
+      return attachmentErrors([{ entryId: 'judiciar' }, { entryId: 'squad' }], index).map((error) => error.message)
+    }
+
+    it.each<[string, Partial<Constraint>, string]>([
+      ['a plain sentence when the constraint gives none', {}, 'must be attached to another unit'],
+      ['its own name wherever the message names it', { message: 'Each {this} must lead a unit.' }, 'Each Judiciar must lead a unit'],
+      [
+        'only the final full stop',
+        { message: '{this} must be attached. A lone {this} is illegal.' },
+        'must be attached. A lone Judiciar is illegal',
+      ],
+      ['every space after a leading name', { message: '{this}  must be attached.' }, 'must be attached'],
+    ])('says %s', (_, constraint, said) => {
+      expect(aloneErrors(constraint)).toEqual([said])
+    })
+
+    it('stands alone where the constraint is no minimum of one on associations', () => {
+      expect({
+        zero: aloneErrors({ value: 0 }),
+        selections: aloneErrors({ field: 'selections', message: '{this} must take one model.' }),
+      }).toEqual({ zero: [], selections: [] })
     })
   })
 
