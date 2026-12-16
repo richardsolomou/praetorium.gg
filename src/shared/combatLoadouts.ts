@@ -350,7 +350,8 @@ export async function* combatLoadoutCandidates(
         ),
       },
       unitSelections: context.unitSelections.map((unit) => {
-        const member = unit.selectionIndex === undefined ? undefined : replaced.get(unit.selectionIndex)
+        const at = unit.selectionIndex === undefined ? undefined : replaced.get(unit.selectionIndex)
+        const member = at === undefined ? undefined : built[at]
         // A VS pick fights with what VS Data fields for this candidate, not what the requested loadout carried.
         return member
           ? { ...unit, models: member.size.models, ...(member.vs ? { carriers: member.vs.carriers, vs: member.vs } : {}) }
