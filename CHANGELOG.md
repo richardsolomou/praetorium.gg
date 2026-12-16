@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.341.0 (2026-12-16)
+
+### Minor Changes
+
+- 0c89d9d: [rosters] Roster grades are gone: rosters, tournament lists and assistants no longer score a list.
+
 ## 0.340.2 (2026-12-16)
 
 ### Patch Changes
