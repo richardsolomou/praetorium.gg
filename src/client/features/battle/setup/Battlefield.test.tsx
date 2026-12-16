@@ -81,3 +81,36 @@ it.each([{ optional: true }, { optional: false }])(
     }
   },
 )
+
+it('offers a chosen layout again with the deployment a layout revision moved it to', async () => {
+  const view = battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], log([ALICE, roster('A')], [BOB, roster('B')])), ALICE)
+  view.settings.limit = 500
+  view.settings.terrainLayoutId = layout.id
+  view.deploymentId = 'colosseum-before-the-revision'
+  const client = new QueryClient()
+  client.setQueryData(deploymentsQuery().queryKey, [deployment])
+  client.setQueryData(terrainReferencesQuery(KOTC_BATTLEFIELD_MATCHUP_IDS).queryKey, { layouts: [layout], templates: [] })
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const send = vi.fn()
+  try {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <Battlefield view={view} send={send} pending={false} optional />
+        </QueryClientProvider>,
+      )
+    })
+    expect(container.textContent).toContain('This layout changed since it was chosen and now deploys on Colosseum.')
+    const use = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === 'Use the updated layout',
+    )
+    await act(async () => use!.click())
+    expect(send).toHaveBeenCalledExactlyOnceWith(chosen)
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    container.remove()
+  }
+})

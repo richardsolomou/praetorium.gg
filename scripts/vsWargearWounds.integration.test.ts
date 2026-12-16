@@ -5,7 +5,7 @@ import type { RosterPick } from '../src/core/roster'
 import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
+import { rosterDatasheetContext, withVsLoadoutTrees } from '../src/shared/rosterDatasheetContext'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -47,13 +47,16 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wounds
           profile.type === 'Unit' ? [[profile.name, profile.values.find((value) => value.name === 'W')?.value]] : [],
         ),
       )
-    const sheet = datasheetIn(loaded, catalogueId, entryId, rosterDatasheetContext(loaded, { ...list, picks, pickIndex: 0 }))
+    // The catalogue's sheet of the pick's loadout tree, which #3397's printed reads take (`withVsLoadoutTrees`).
+    const context = rosterDatasheetContext(loaded, { ...list, picks, pickIndex: 0 })
+    const sheet = datasheetIn(loaded, catalogueId, entryId, context && withVsLoadoutTrees(context))
     const combatant = rosterCombatant(loaded, rules, { ...list, picks, pickIndex: 0 }, undefined, { attachmentChoices: false })
     const expected = {
       'Assault Terminator w/ Storm Shield': '4',
       'Assault Terminator w/ Lightning Claws': '3',
       'Assault Terminator Sergeant w/ Storm Shield': '4',
     }
-    expect([wounds(sheet?.profiles), wounds(combatant?.selected.profiles)]).toEqual([expected, expected])
+    // The combat sheet is VS Data's one line, which every model's Storm Shield gives its Wound.
+    expect([wounds(sheet?.profiles), wounds(combatant?.selected.profiles)]).toEqual([expected, { 'Terminator Assault Squad': '4' }])
   })
 })

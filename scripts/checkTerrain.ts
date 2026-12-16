@@ -5,7 +5,8 @@ import { readVsDataRelease } from '../src/server/vsDataSummaries'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 
 const directory = catalogueDataDirectory()
-const layouts = missionTerrain(readVsDataRelease(directory)?.missionPacks ?? [], path.join(directory, 'battlemaster')).terrainLayouts
+const missionPacks = readVsDataRelease(directory)?.missionPacks ?? []
+const layouts = missionTerrain(missionPacks, path.join(directory, 'battlemaster')).terrainLayouts
 const available = layouts.filter((layout) => layout.geometry).length
 const labelled = layouts.filter((layout) => layout.geometry?.areas.some((area) => area.markers.length)).length
 const labels = ['AB', 'CD', 'EF', 'GH']
@@ -27,6 +28,13 @@ if (fs.existsSync(objectiveSources) && fs.readdirSync(objectiveSources).some((fi
   console.log(`layout-specific objectives: ${objectiveLayouts}/${available} layouts`)
   if (objectiveLayouts !== available) throw new Error('terrain layouts have missing source objectives')
 }
+
+// A layout whose objective setup VS Data publishes places no objectives when its deployment no longer matches the one
+// Battlemaster draws, as when one source moves to a layout revision before the other.
+const withSetups = new Set(missionPacks.flatMap((pack) => pack.layouts.flatMap((layout) => (layout.objectiveSetup ? [layout.id] : []))))
+const unplaced = layouts.filter((layout) => layout.geometry && withSetups.has(layout.id) && !layout.objectives).map((layout) => layout.id)
+console.log(`placed objective setups: ${withSetups.size - unplaced.length}/${withSetups.size} layouts`)
+if (unplaced.length) throw new Error(`terrain layouts place none of their objectives: ${unplaced.join(', ')}`)
 
 const areaGroups = path.join(directory, 'battlemaster', 'terrain-areas.json')
 if (fs.existsSync(areaGroups)) {

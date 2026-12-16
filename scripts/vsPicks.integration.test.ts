@@ -198,12 +198,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
 
     it('carries it', () => {
       expect(apothecaryWithSword().carriers.flatMap((carrier) => carrier.weapons.map((weapon) => weapon.name))).toContain(
-        "Imperium's Sword",
+        'Imperium’s Sword',
       )
     })
 
     it('prints its profile', () => {
-      expect(apothecaryWithSword().selected.profiles.some((profile) => profile.name === "Imperium's Sword")).toBe(true)
+      expect(apothecaryWithSword().selected.profiles.some((profile) => profile.name === 'Imperium’s Sword')).toBe(true)
     })
   })
 

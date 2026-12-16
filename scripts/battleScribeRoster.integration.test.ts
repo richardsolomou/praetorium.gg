@@ -5,7 +5,9 @@ import { nameOf } from '../src/core/catalogue'
 import { battleScribeRoster, battleScribeRosterFile } from '../src/shared/battleScribeRoster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
+import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
+import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -112,6 +114,38 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list as 
       ['Kill Team Terminator', 'Garran Branatar'],
       ['Kill Team Veteran', 'Vael Donatus'],
     ])
+  })
+
+  // The file's abilities are the ones the pick's sheet in the list shows from its VS unit and VS Data's records, not
+  // those its catalogue tree reads; the browser writes each description from the record it names.
+  it("writes a VS pick's abilities as its sheet in the list shows them", () => {
+    const catalogueId = loaded.factions.find((candidate) => candidate.name === 'Imperium - Adeptus Astartes - Space Marines')!.id
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
+      (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === 'Terminator Squad',
+    )!
+    const vs = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)!
+    const data = { name: 'Check', catalogueId, detachmentIds: [], disposition: null, limit: 2000, units: [{ entryId, vs }] }
+    const { descriptions } = battleScribeRosterFile(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!)
+    const sheet = rosterLoadoutDatasheets(loaded, { catalogueId, entryId, detachmentIds: [], picks: data.units, pickIndex: 0 }, rules)
+    const named = (abilities: readonly { name: string; vsDataId?: string }[]) =>
+      abilities.map(({ name, vsDataId }) => [name, vsDataId ?? null]).sort((a, b) => a.join().localeCompare(b.join()))
+    expect(named(descriptions)).toEqual(named(sheet.selected!.abilities))
+  })
+
+  // A Marker Drone gives its unit the MARKERLIGHT keyword, which has no ability text to write.
+  it('lists a keyword wargear gives a VS pick as a keyword, not a rule', () => {
+    const catalogueId = loaded.factions.find((candidate) => candidate.name === "Xenos - T'au Empire")!.id
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
+      (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === 'Breacher Team',
+    )!
+    const first = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)!
+    const wargear = 'tau-empire.breacher-team.breacher-fire-warrior-shasui-wargear'
+    const vs = { ...first, options: { ...first.options, [wargear]: { 'tau-empire.breacher-team.marker-drone': 1 } } }
+    const data = { name: 'Check', catalogueId, detachmentIds: [], disposition: null, limit: 2000, units: [{ entryId, vs }] }
+    const { descriptions } = battleScribeRosterFile(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!)
+    const sheet = rosterLoadoutDatasheets(loaded, { catalogueId, entryId, detachmentIds: [], picks: data.units, pickIndex: 0 }, rules)
+    expect(descriptions.map(({ name }) => name)).not.toContain('Markerlight')
+    expect(sheet.selected!.grantedKeywords?.map(({ keyword }) => keyword)).toContain('Markerlight')
   })
 
   // A reader may match a rule by its name, so a bearer-limited ability keeps its own; the browser finds the record it
