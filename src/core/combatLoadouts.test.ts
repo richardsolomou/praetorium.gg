@@ -126,6 +126,8 @@ describe('optimization phase', () => {
     expect(apart?.picks[0]?.pick.entryId).toBe(
       optimizeLoadout({ candidates: [ordered, steady] }, options, 'ranged').best?.picks[0]?.pick.entryId,
     )
+    // The simulator's own result for the current loadout carries no ranking, so it compares by what is fielded.
+    expect(compareLoadouts(first!, { ...second!, ranking: undefined })).toBeGreaterThan(0)
   })
   it('keeps the shooting type the player chose', () => {
     const gun = weapon('Gun', 'ranged', '8')

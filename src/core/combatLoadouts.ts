@@ -234,7 +234,8 @@ export function bestAttackOrder(keys: readonly string[], score: (order: readonly
 export function compareLoadouts(left: RankedLoadout, right: RankedLoadout) {
   const free = left.freeAdditions ?? 0
   return (
-    compareOutcomes(left.ranking ?? left.result, right.ranking ?? right.result) ||
+    // Rankings compare only with each other: a loadout the simulator scored, rather than a search, has only its result.
+    (left.ranking && right.ranking ? compareOutcomes(left.ranking, right.ranking) : compareOutcomes(left.result, right.result)) ||
     free - (right.freeAdditions ?? 0) ||
     (right.changes ?? 0) - (left.changes ?? 0) ||
     (free ? (right.wargearPoints ?? 0) - (left.wargearPoints ?? 0) : 0)

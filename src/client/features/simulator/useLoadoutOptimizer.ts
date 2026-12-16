@@ -4,6 +4,7 @@ import CombatWorker from './combatWorker'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   compareLoadouts,
+  compareOutcomes,
   applyOptimizedLoadout,
   loadoutChanges,
   type LoadoutBatch,
@@ -263,8 +264,11 @@ export function useLoadoutOptimizer(combatant: Combatant) {
           if (!current()) break
           if (!startRanked) {
             startRanked = true
-            const ranking = results[0]?.best?.ranking
-            if (best && ranking) best = { ...best, ranking }
+            // The search tries every weapon mode, so when it fields the current wargear better than the modes set here,
+            // the baseline keeps only its result and the loop below takes the search's modes as an improvement.
+            const searched = results[0]?.best
+            if (best && searched?.ranking && compareOutcomes(searched.result, best.result) <= 0)
+              best = { ...best, ranking: searched.ranking }
           }
           for (const result of results) {
             if (result.skipped) {
