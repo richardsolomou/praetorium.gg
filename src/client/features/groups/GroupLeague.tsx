@@ -181,26 +181,43 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
   const ready = count >= GROUP_LEAGUE_PLAYERS_MIN
   const pending = join.isPending || leave.isPending || draw.isPending
   const error = join.error ?? leave.error ?? draw.error
-  return (
-    <section data-group-league>
-      <SectionHeading title="League" action={<span className={`${OUTLINE_TAG} border-edge text-dim`}>Draft</span>} />
-      <p className="text-sm text-dim">
-        {league.game
-          ? `Lists are sealed to ${leaguePoints(league.game)} and revealed when the league is published. ${count ? '' : 'Nobody has sealed a list yet. '}`
-          : count
-            ? `${formatList(league.players.map((player) => player.name))} ${count === 1 ? 'has joined' : 'have joined'}. `
-            : 'Nobody has joined yet. '}
-        {!league.organizer
-          ? 'Everyone who joins before the organizers publish the league plays every other player once.'
-          : !ready
-            ? `At least ${GROUP_LEAGUE_PLAYERS_MIN} players need to join before you can publish.`
-            : `${countLabel(rounds, 'round')}: each player meets every other once${count % 2 ? ' and sits out one round' : ''}. Only organizers see the draw until it’s published.`}
-      </p>
-      {league.game && count ? <LeagueSealing group={group} league={league} game={league.game} viewerId={viewerId} /> : null}
-      <div data-onboarding="league-draft" className="mt-3 flex flex-wrap gap-2">
+  const [clocking, setClocking] = useState(false)
+  const menu = league.organizer ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for the league" />}>
+        <EllipsisVertical />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem onClick={() => setClocking(true)}>
+          <Timer /> {league.clockLimitMinutes ? 'Change chess clock' : 'Set chess clock'}
+        </DropdownMenuItem>
+        {ready ? (
+          <DropdownMenuItem disabled={pending} onClick={() => draw.mutate()}>
+            <Shuffle /> Draw again
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
+          <Trash2 /> Discard league
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null
+  const hint = [
+    !league.organizer
+      ? 'Everyone who joins before the organizers publish the league plays every other player once.'
+      : !ready
+        ? `At least ${GROUP_LEAGUE_PLAYERS_MIN} players need to join before you can publish.`
+        : `${countLabel(rounds, 'round')}: each player meets every other once${count % 2 ? ' and sits out one round' : ''}. Only organizers see the draw until it’s published.`,
+    league.clockLimitMinutes ? `Chess clock: ${clockLimitLabel(league.clockLimitMinutes)}.` : null,
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const actions =
+    member || league.organizer ? (
+      <div data-onboarding="league-draft" className="flex flex-wrap items-center gap-2">
         {member && league.game ? <SealLeagueList group={group} game={league.game} sealed={joined} primary={!league.organizer} /> : null}
         {member && joined ? (
-          <Button variant="outline" disabled={pending} onClick={() => leave.mutate()}>
+          <Button variant="ghost" disabled={pending} onClick={() => leave.mutate()}>
             <LogOut /> Leave league
           </Button>
         ) : member && !league.game ? (
@@ -209,24 +226,41 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
           </Button>
         ) : null}
         {league.organizer ? (
-          <>
-            {ready ? (
-              <Button variant="outline" disabled={pending} onClick={() => draw.mutate()}>
-                <Shuffle /> Draw again
-              </Button>
-            ) : null}
-            <Button disabled={pending || !ready} onClick={() => (publish.reset(), setConfirming('publish'))}>
-              <Send /> Publish
-            </Button>
-            <Button variant="ghost" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
-              <Trash2 /> Discard
-            </Button>
-          </>
+          <Button disabled={pending || !ready} onClick={() => (publish.reset(), setConfirming('publish'))}>
+            <Send /> Publish
+          </Button>
         ) : null}
       </div>
-      {error ? <Problem error={error} className="mt-2" /> : null}
-      <LeagueClock group={group} league={league} />
-      {league.organizer && ready ? <Rounds group={group} league={league} viewerId={viewerId} now={0} /> : null}
+    ) : null
+  return (
+    <section data-group-league>
+      <SectionHeading title="League" detail={<span className={`${OUTLINE_TAG} border-edge text-dim`}>Draft</span>} action={menu} />
+      <p className="mb-3 text-sm text-dim">
+        {league.game
+          ? `Lists are sealed to ${leaguePoints(league.game)} and revealed when the league is published.`
+          : count
+            ? `${formatList(league.players.map((player) => player.name))} ${count === 1 ? 'has joined' : 'have joined'}.`
+            : 'Nobody has joined yet.'}
+      </p>
+      {/* Laid out as a hidden-list game is: its players as ruled rows, then what the reader can do and what it waits on. */}
+      <div className="phone-bleed border-y border-edge">
+        {league.game && count ? (
+          <LeagueSealing group={group} league={league} game={league.game} viewerId={viewerId} />
+        ) : league.game ? (
+          <p className="px-4 py-2.5 text-sm text-dim max-sm:px-(--phone-bleed)">Nobody has sealed a list yet.</p>
+        ) : null}
+        <div className={`space-y-3 px-4 py-4 max-sm:px-(--phone-bleed) ${league.game ? 'border-t border-edge' : ''}`}>
+          {actions}
+          <p className="text-xs text-dim">{hint}</p>
+          {error ? <Problem error={error} /> : null}
+        </div>
+      </div>
+      {clocking ? <ClockDialog group={group} minutes={league.clockLimitMinutes} onClose={() => setClocking(false)} /> : null}
+      {league.organizer && ready ? (
+        <div className="mt-6">
+          <Rounds group={group} league={league} viewerId={viewerId} now={0} />
+        </div>
+      ) : null}
       <ConfirmDialog
         open={confirming === 'publish'}
         title="Publish the league?"

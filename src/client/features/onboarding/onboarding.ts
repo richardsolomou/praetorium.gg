@@ -739,9 +739,9 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     target: 'league-draft',
     page: 'group',
     href: '/groups',
-    title: 'Join, draw and publish',
+    title: 'Join and publish',
     description:
-      'While the league is a draft, members join it, or seal a list when it asks for one. Organizers can draw the fixtures again, then publish once enough players are in.',
+      'While the league is a draft, members join it, or seal a list when it asks for one. Organizers publish once enough players are in, and draw the fixtures again or set a chess clock from the ⋮ menu.',
     placement: 'bottom',
     next: 'league-table',
     nextLabel: 'Next',
