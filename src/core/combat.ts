@@ -1327,6 +1327,22 @@ export function calculateCombatSequence(
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
   { uncapped = true, between = [] }: { uncapped?: boolean; between?: readonly (CombatBetweenPhases | undefined)[] } = {},
 ): CombatResult {
+  const { inputs, variants } = sequenceInputs(scenarios, afterLosses)
+  const target = inputs[0]!.target
+  const differs = [...inputs, ...variants.flatMap((phase) => phase?.map(({ input }) => input) ?? [])].some(
+    (input) => !sameStart(input.target, target),
+  )
+  if (differs) throw new Error(SAME_START)
+  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, between), target)
+  // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip, and
+  // which a step between phases, built for this target's allocation, cannot follow.
+  return uncapped && !between.some(Boolean) ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
+}
+
+const SAME_START = 'Every phase must attack the same target with the same starting wounds.'
+
+/** The scenarios checked, with each phase's `afterLosses` that change something for the survivors. */
+function sequenceInputs(scenarios: readonly CombatInput[], afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[]) {
   if (!scenarios.length) throw new Error('Select an attack to simulate.')
   const inputs = scenarios.map(checkedCombat)
   const survivors = (input: CombatInput, units: readonly string[]) =>
@@ -1338,22 +1354,64 @@ export function calculateCombatSequence(
       return inputs[index] && survivors(checked, units) === survivors(inputs[index], units) ? [] : [{ units, input: checked }]
     }),
   )
-  const target = inputs[0]!.target
-  if ([...inputs, ...variants.flatMap((phase) => phase?.map(({ input }) => input) ?? [])].some((input) => !sameStart(input.target, target)))
-    throw new Error('Every phase must attack the same target with the same starting wounds.')
-  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, between), target)
-  // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip, and
-  // which a step between phases, built for this target's allocation, cannot follow.
-  return uncapped && !between.some(Boolean) ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
+  return { inputs, variants }
 }
 
-/** `attackModels` is the target size Blast and Cleave count, before this sequence's losses. */
+/**
+ * Successive phases as `calculateCombatSequence` resolves them, with the exact result once each phase has resolved, so
+ * the last equals the whole sequence's. A phase that cannot be resolved, by its input, its target or the work it would
+ * take, ends the sequence there: `failed` names it, and `results` holds the phases before it.
+ */
+export function calculateCombatSteps(
+  scenarios: readonly CombatInput[],
+  maxWork = MAX_COMBAT_WORK,
+  afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
+): { results: CombatResult[]; failed?: { phase: number; error: string } } {
+  const results: CombatResult[] = []
+  const message = (error: unknown) => (error instanceof Error ? error.message : 'The simulation failed.')
+  // Each phase is checked alone first, so a refusal names the phase at fault rather than the sequence, and the phases
+  // before it still resolve.
+  let failed: { phase: number; error: string } | undefined
+  for (const [phase, scenario] of scenarios.entries()) {
+    try {
+      sequenceInputs([scenario], [afterLosses[phase]])
+    } catch (error) {
+      failed = { phase, error: message(error) }
+      break
+    }
+  }
+  const valid = failed?.phase ?? scenarios.length
+  if (!valid) return { results, failed }
+  const checked = sequenceInputs(scenarios.slice(0, valid), afterLosses.slice(0, valid))
+  const target = checked.inputs[0]!.target
+  const differs = checked.inputs.findIndex(
+    (input, phase) =>
+      !sameStart(input.target, target) || checked.variants[phase]?.some((variant) => !sameStart(variant.input.target, target)),
+  )
+  if (differs >= 0) failed = { phase: differs, error: SAME_START }
+  const end = failed?.phase ?? scenarios.length
+  if (!end) return { results, failed }
+  try {
+    resolveSequence(checked.inputs.slice(0, end), maxWork, targetModels(target), checked.variants.slice(0, end), [], (state, layout) =>
+      results.push(combatResult(state, layout, target)),
+    )
+  } catch (error) {
+    return { results, failed: { phase: results.length, error: message(error) } }
+  }
+  return failed ? { results, failed } : { results }
+}
+
+/**
+ * `attackModels` is the target size Blast and Cleave count, before this sequence's losses; `resolved` is told the state
+ * once each phase has resolved.
+ */
 function resolveSequence(
   inputs: readonly CombatInput[],
   maxWork: number,
   attackModels = targetModels(inputs[0]!.target),
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
   between: readonly (CombatBetweenPhases | undefined)[] = [],
+  resolved?: (state: State, layout: Allocation) => void,
 ) {
   const layout = allocation(inputs[0]!.target)
   let state: State = new Float64Array(layout.total + 1)
@@ -1407,6 +1465,7 @@ function resolveSequence(
     next[layout.total] = state[layout.total]!
     for (const part of parts) addInto(next, resolveCombat(part.input, part.layout, part.state, part.models))
     state = next
+    resolved?.(state, layout)
   }
   return [state, layout] as const
 }

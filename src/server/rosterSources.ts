@@ -24,6 +24,7 @@ export const ROSTER_READ_SCOPES = {
   grade_roster: 'mcp:read',
   compare_rosters: 'mcp:read',
   simulate_combat: 'mcp:read',
+  simulate_focus_fire: 'mcp:read',
   optimize_loadout: 'mcp:read',
   compare_enhancements: 'mcp:read',
 } as const

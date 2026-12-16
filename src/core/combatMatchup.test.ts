@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calculateCombat, calculateCombatSequence, hitRollNeeded, type CombatInput } from './combat'
+import { calculateCombat, calculateCombatSequence, calculateCombatSteps, hitRollNeeded, type CombatInput } from './combat'
 import { resolveCombatRequest } from './combatMatchup'
 import type { CombatRecovery } from './combatRecovery'
 
@@ -61,6 +61,28 @@ it('refuses a phase whose work exceeds the given bound', () => {
   expect(resolveCombatRequest({ ranged: phase('ranged'), melee: null }, 1).ranged).toEqual({
     error: 'This attack is too large to simulate. Select fewer weapons or models.',
   })
+})
+
+// Each attack hits automatically and wounds a lone two-wound model with no save on a 4+, so two of them leave it unhurt,
+// wounded or destroyed with 1/4, 1/2 and 1/4: the second meets both states the first leaves, never their average.
+it('carries every state one attacker leaves into the next', () => {
+  const base = phase('ranged', 1)
+  const attack: CombatInput = {
+    ...base,
+    target: { groups: [{ ...base.target.groups[0]!, models: 1, save: 7 }], feelNoPain: null },
+    weapons: [{ ...base.weapons[0]!, count: 1, torrent: true, ap: 0 }],
+  }
+  const { results, failed } = calculateCombatSteps([attack, attack])
+  expect(failed).toBeUndefined()
+  expect(results.map((result) => result.damage.map((chance) => Number(chance.toFixed(12))))).toEqual([
+    [0.5, 0.5, 0],
+    [0.25, 0.5, 0.25],
+  ])
+  expect(results[1]!.wipe).toBeCloseTo(0.25, 12)
+
+  const refused = calculateCombatSteps([attack, { ...attack, options: { ...attack.options, commandReroll: 'damage' } }])
+  expect(refused.results.map((result) => result.damage.map((chance) => Number(chance.toFixed(12))))).toEqual([[0.5, 0.5, 0]])
+  expect(refused.failed).toMatchObject({ phase: 1, error: expect.stringContaining('Command Re-roll on a damage roll') })
 })
 
 it('does not combine a single phase', () => {
