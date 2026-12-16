@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.338.8 (2026-12-16)
+
+### Patch Changes
+
+- 4f62dd0: [assistant] The reference API (1.6.0) and AI assistant tools now mark a datasheet's and a Detachment's `provenance.definitions` and `provenance.datacards` as deprecated; they still carry the same values, and a later `/api/reference/v2` drops them.
+
 ## 0.338.7 (2026-12-16)
 
 ### Patch Changes
