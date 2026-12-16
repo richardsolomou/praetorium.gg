@@ -22,7 +22,7 @@ import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from '
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
-import { vsCarriedOnly, vsGroupsIn, vsPartlyUnmatched, vsShellIn, vsShellLoadout, vsShellUnmapped } from './vsDataShell'
+import { vsCarriedOnly, vsGroupsIn, vsPartlyUnmatched, vsShellIn, vsShellLoadout } from './vsDataShell'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -81,13 +81,6 @@ export function vsListOf(loaded: LoadedCatalogue, catalogueId: string, detachmen
 }
 
 /**
- * Which tree a VS pick's choices arm: `priced` for pricing and legality, the datasheet's default tree, since VS Data
- * prices and checks the pick's choices itself; `loadout` for the readers of its wargear (the simulator, grades, datasheet
- * weapon counts), which takes each choice the options map files (`vsShellLoadout`). Each caller names the one it reads.
- */
-export type VsTree = 'priced' | 'loadout'
-
-/**
  * The list a pick is built in: its book and Detachments, which its Army Faction, Enhancements and Warlord are read by,
  * and the book the pick's own entry ID is mapped in (`unitCatalogueId`), an allied pick's own, else the list's.
  */
@@ -102,16 +95,16 @@ export function buildPick(
   held: RosterPick,
   list: PickList,
   context: ChoiceOptions,
-  tree: VsTree,
+  loadout = false,
 ): BuiltUnit | null {
   // Only the Enhancements and Upgrades the list buys are built or offered (`boughtEnhancements`): a catalogue pick's are
   // read here, a VS Data pick's in the release that builds it.
   const bought = boughtEnhancements(loaded, list)
-  const own = builtVsPick(loaded, held, list, context, tree, bought)
+  const own = builtVsPick(loaded, held, list, context, bought, loadout)
   if (own !== undefined) return own
   // One this version no longer holds is read in the rules version it was saved in, where that version still holds it.
   const saved = held.vs && held.rulesVersion ? savedVersionOf(loaded, held.rulesVersion) : null
-  const kept = saved ? builtVsPick(saved, held, list, context, tree, bought) : undefined
+  const kept = saved ? builtVsPick(saved, held, list, context, bought, loadout) : undefined
   // A pick the catalogue builds is read in the current release.
   const pick = withBoughtChoices(bought, loaded.vsRoster, held)
   if (kept?.vs) return { ...kept, vs: { ...kept.vs, rulesVersion: pick.rulesVersion! } }
@@ -131,6 +124,17 @@ export function buildPick(
   const built = nearest === wanted ? plain : (offeredOnly(build(nearest), bought, loaded.vsRoster) ?? plain)
   return { ...built, size: { ...built.size, min: sizes[0]!, max: sizes.at(-1)!, options: sizes } }
 }
+
+/**
+ * One pick built as `buildPick` builds it, a VS pick's tree armed with each of its VS Data choices the options map files
+ * under a catalogue option (`vsShellLoadout`), so the wargear it reads is the loadout's, not the default's. Only #3397's
+ * reads that still take a VS pick's catalogue tree take this one (`withVsLoadoutTrees`): the order its weapons attack in
+ * and what VS Data's lines lack of one (`asPrinted`), the grants and characteristics its sheet in the list shows
+ * (`withVsListGrants`, `withVsShownCharacteristics`). It goes once VS Data holds what those reads take from it (#184) and
+ * they read VS Data alone (F2, #141).
+ */
+export const buildLoadoutPick = (loaded: LoadedCatalogue, held: RosterPick, list: PickList, context: ChoiceOptions) =>
+  buildPick(loaded, held, list, context, true)
 
 /** A catalogue-built unit offering no Enhancement or Upgrade its list doesn't buy, so what it offers is what it keeps. */
 function offeredOnly(built: BuiltUnit | null, bought: BoughtEnhancements | null, release: VsRosterData | undefined): BuiltUnit | null {
@@ -174,14 +178,12 @@ export function savedVersionOf(loaded: LoadedCatalogue, rulesVersion: string): L
  */
 function builtVsPick(
   loaded: LoadedCatalogue,
-  held: RosterPick,
+  pick: RosterPick,
   list: PickList,
   context: ChoiceOptions,
-  tree: VsTree,
   bought: BoughtEnhancements | null = null,
+  loadout = false,
 ): BuiltUnit | null | undefined {
-  // The pick's catalogue choices and spreads are read in this release, through its own maps.
-  const pick = withBoughtChoices(bought, loaded.vsRoster, held)
   const book = list.unitCatalogueId ?? list.catalogueId
   const unit = pick.vs && vsUnitIdOf(loaded, book, pick.entryId)
   const definitions = unit ? vsDefinitionsOf(loaded) : null
@@ -195,34 +197,29 @@ function builtVsPick(
     const filed = Object.entries(loaded.vsRoster?.enhancements ?? {}).find(
       ([key, id]) => id === vs.enhancement && detachments.includes(key.slice(0, key.indexOf('/'))),
     )
-    // The loadout tree follows the pick's VS Data choices where the options map files each under a catalogue option, so
-    // the abilities, characteristics and keywords read from it are the loadout's, not the default's. The priced tree stays
-    // the datasheet's default: VS Data prices and checks the choices. A translated pick's own catalogue choices arm both
-    // instead, as a spread only adds a choice and would leave the wargear it replaces selected.
-    const own = Object.keys(pick.choices ?? {}).length > 0 || Object.keys(pick.spreads ?? {}).length > 0
-    const shell = vsShellIn(loaded, book, pick.entryId)
-    const groups = vsGroupsIn(loaded, book, pick.entryId)
-    const loadout =
-      own || tree === 'priced'
-        ? null
-        : vsShellLoadout(
-            shell,
-            vs.options,
-            {
-              replaces: (option) =>
-                Object.keys(definitions.optionsOf(unit).find((candidate) => candidate.id === option)?.data.replaces ?? {}).length > 0,
-              // Only a single slot is emptied: a group several models fill keeps its default for every model, which the
-              // models that gave it up then lose on their own (`vsCarriedOnly`).
-              optionsOf: (key) => {
-                const choice = slotChoicesOf(loaded, pick.entryId).find((candidate) => candidate.key === key)
-                return choice?.room === 1 ? choice.options.map((option) => option.id) : []
-              },
+    // The pick's tree is its datasheet's default at the size, Warlord, Enhancement and allegiance VS Data fields it with:
+    // VS Data prices, checks and arms its choices, so a translated pick's own catalogue choices arm none of it. The loadout
+    // tree (`buildLoadoutPick`) takes each of its VS Data choices the options map files under a catalogue option.
+    const shell = loadout ? vsShellIn(loaded, book, pick.entryId) : undefined
+    const spreads = loadout
+      ? vsShellLoadout(
+          shell,
+          vs.options,
+          {
+            replaces: (option) =>
+              Object.keys(definitions.optionsOf(unit).find((candidate) => candidate.id === option)?.data.replaces ?? {}).length > 0,
+            // Only a single slot is emptied: a group several models fill keeps its default for every model, which the
+            // models that gave it up then lose on their own (`vsCarriedOnly`).
+            optionsOf: (key) => {
+              const choice = slotChoicesOf(loaded, pick.entryId).find((candidate) => candidate.key === key)
+              return choice?.room === 1 ? choice.options.map((option) => option.id) : []
             },
-            groups,
-          )
-    const spreads = loadout?.spreads ?? null
+          },
+          vsGroupsIn(loaded, book, pick.entryId),
+        )
+      : undefined
     const built = buildVsUnit(
-      { ...pick, vs, ...(spreads ? { choices: {}, spreads } : {}) },
+      { ...pick, vs },
       loaded.index,
       {
         definitions,
@@ -230,15 +227,12 @@ function builtVsPick(
         ...(filed ? { enhancementOption: filed[0].slice(filed[0].indexOf('/') + 1) } : {}),
       },
       context,
+      spreads?.spreads,
     )
     if (!built?.vs) return built
     // A re-pick of a partly unmatched entry can leave a default its unmapped choice gave up in a slot no kept choice empties,
     // or on every model of a group several models fill.
-    const repicked =
-      tree === 'loadout' &&
-      !own &&
-      vsPartlyUnmatched(loaded, book, pick.entryId) &&
-      (loadout?.unmapped ?? vsShellUnmapped(shell, vs.options)).length > 0
+    const repicked = spreads && vsPartlyUnmatched(loaded, book, pick.entryId) && spreads.unmapped.length > 0
     const selection =
       repicked && built.selection
         ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit, built.vs.carriers)

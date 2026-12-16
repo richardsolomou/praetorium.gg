@@ -9,7 +9,7 @@ import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import type { LoadedRules } from '../src/shared/rules'
 import { combatLoadoutCandidates } from '../src/shared/combatLoadouts'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
-import { buildRosterPick } from '../src/shared/rosterDatasheetContext'
+import { buildRosterLoadoutPick } from '../src/shared/rosterDatasheetContext'
 import { vsShellIn, vsShellUnmapped } from '../src/shared/vsDataShell'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -63,15 +63,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
     expect([3, 6].map(plasmacytes)).toEqual([1, 2])
   })
 
-  // The options map files no catalogue option for some of a VS pick's choices. The trees the simulator, grades and weapon
-  // counts read take every choice it does file; pricing and legality keep the catalogue's build until every choice maps.
+  // The options map files no catalogue option for some of a VS pick's choices. The loadout tree the catalogue's printed
+  // reads still take (#141) arms every choice it does file; pricing and legality keep the catalogue's default build.
   describe('a VS pick taking a choice the options map files no catalogue option for', () => {
     const vsPick = (entryId: string, unit: string, model: string, options: Record<string, Record<string, number>>, models = 1) => ({
       entryId,
       vs: { models: { [`${unit}.${model}`]: models }, options },
     })
     const loadoutOf = (catalogueId: string, pick: RosterPick) =>
-      wargearOf(buildRosterPick(loaded, catalogueId, [], pick)!.selection!, loaded.index).map((wargear) => wargear.name)
+      wargearOf(buildRosterLoadoutPick(loaded, catalogueId, [], pick)!.selection!, loaded.index).map((wargear) => wargear.name)
     const dreadknight = 'grey-knights.grand-master-in-nemesis-dreadknight'
     const defiler = 'chaos-space-marines.defiler'
     const defilerTaking = (options: Record<string, Record<string, number>>, models = 1) =>
@@ -106,7 +106,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
           options: { [`${scions}.tempestus-scion-hot-shot-lasgun`]: { [`${scions}.plasma-gun`]: 2, [`${scions}.meltagun`]: 2 } },
         },
       }
-      const wargear = wargearOf(buildRosterPick(loaded, 'b0ae-12a5-c84-ea45', [], pick)!.selection!, loaded.index)
+      const wargear = wargearOf(buildRosterLoadoutPick(loaded, 'b0ae-12a5-c84-ea45', [], pick)!.selection!, loaded.index)
       expect(Object.fromEntries(wargear.map(({ name, count }) => [name, count]))).toMatchObject({
         'Hot-shot lasgun': 5,
         Meltagun: 2,
@@ -132,7 +132,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
     // it up on their own.
     const countOf = (faction: string, pick: RosterPick, name: string) =>
       wargearOf(
-        buildRosterPick(loaded, loaded.factions.find((candidate) => candidate.name === faction)!.id, [], pick)!.selection!,
+        buildRosterLoadoutPick(loaded, loaded.factions.find((candidate) => candidate.name === faction)!.id, [], pick)!.selection!,
         loaded.index,
       ).find((wargear) => wargear.name === name)?.count
     it.each([
@@ -167,7 +167,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
         const catapults = wargearOf(node, loaded.index, node.count ?? 1).find((wargear) => wargear.name === 'Twin shuriken catapult')
         held[name] = (held[name] ?? 0) + (catapults?.count ?? 0)
       }
-      walk(buildRosterPick(loaded, loaded.factions.find((faction) => faction.name === 'Xenos - Aeldari')!.id, [], pick)!.selection!)
+      walk(buildRosterLoadoutPick(loaded, loaded.factions.find((faction) => faction.name === 'Xenos - Aeldari')!.id, [], pick)!.selection!)
       expect(held).toEqual({ 'Corsair Cloud Dancer': 6, 'Cloud Dancer Felarch': 0 })
     })
 

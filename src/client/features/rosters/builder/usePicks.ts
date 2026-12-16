@@ -88,7 +88,7 @@ function vsEdited<T extends RosterPick>(
   const next = edit(definitions, unit, pick.vs)
   if (!next || vsUnitProblems(definitions, next).length > vsUnitProblems(definitions, unit).length) return pick
   const options = next.options ?? {}
-  // A translated pick's own catalogue choices arm its tree only while its VS Data choices are still the ones they stand for.
+  // A translated pick's own catalogue choices stand for its VS Data choices only while those are unchanged; they arm nothing.
   const { choices: _choices, spreads: _spreads, ...rest } = pick
   const kept = takenOf(options) === takenOf(pick.vs.options) ? pick : (rest as T)
   // The player arming the unit themselves settles a carrier a translation guessed.

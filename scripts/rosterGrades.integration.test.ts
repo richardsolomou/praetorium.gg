@@ -353,7 +353,7 @@ describe.skipIf(!fs.existsSync(directory))('durability over two turns, with reco
       expect.arrayContaining(['Technomancer']),
       expect.not.arrayContaining(['Technomancer']),
     ])
-    expect(destroyers.sustained?.recovery).toContain('Resurrection orb')
+    expect(destroyers.sustained?.recovery).toContain('Resurrection Orb')
   })
 
   it('has the Technomancer and the Lokhust Lord’s Orb lower the share of their unit’s wounds two turns take', async () => {

@@ -330,6 +330,50 @@ it('searches only the loadouts one edit from a random walk’s legal start', asy
   }).toEqual({ local: true, edits: [1, 1, 1] })
 })
 
+// The catalogue lets no Squad take its strong weapon. The search still offers it, so only its legality check rules it out.
+const limitedSquad = unit('squad', 'Squad')
+limitedSquad.selectionEntryGroups![0]!.selectionEntries![1]!.constraints = [
+  { id: 'squad-strong-limit', type: 'max', field: 'selections', scope: 'parent', value: 0 },
+]
+const limited = bookOf({ selectionEntries: [limitedSquad, unit('leader', 'Leader', 'Leader'), unit('support', 'Support', 'Support')] })
+const limitedRequest = { ...request, picks: request.picks.slice(0, 3) }
+const limitedWeapons = async (data: Parameters<typeof combatLoadoutCandidates>[1]) => {
+  const found = []
+  for await (const batch of combatLoadoutCandidates(limited, data, new AbortController().signal)) found.push(...batch.candidates)
+  return found.map((candidate) => candidate.members.map((member) => member.carriers[0]!.weapons[0]!.name).join(','))
+}
+
+it('leaves out every loadout the catalogue refuses', async () => {
+  expect((await limitedWeapons(limitedRequest)).toSorted()).toEqual([
+    'Squad weak,Leader strong,Support strong',
+    'Squad weak,Leader strong,Support weak',
+    'Squad weak,Leader weak,Support strong',
+    'Squad weak,Leader weak,Support weak',
+  ])
+})
+
+it('keeps the loadouts that break only what the requested loadout already breaks', async () => {
+  const [squad, ...rest] = limitedRequest.picks
+  const breaking = { ...limitedRequest, picks: [{ ...squad!, choices: { 'squad-weapons': 'squad-strong' } }, ...rest] }
+  expect(await limitedWeapons(breaking)).toHaveLength(8)
+})
+
+it('walks on past a loadout the catalogue refuses to a legal start', async () => {
+  const starts = []
+  for (let seed = 0; seed < 8; seed++) starts.push((await limitedWeapons({ ...limitedRequest, walk: { seed, steps: 1 } }))[0])
+  // Seeds 0, 2, 4 and 6 first step to the refused Squad strong.
+  expect(starts).toEqual([
+    'Squad weak,Leader strong,Support weak',
+    'Squad weak,Leader strong,Support weak',
+    'Squad weak,Leader weak,Support strong',
+    'Squad weak,Leader strong,Support weak',
+    'Squad weak,Leader weak,Support weak',
+    'Squad weak,Leader strong,Support weak',
+    'Squad weak,Leader weak,Support weak',
+    'Squad weak,Leader strong,Support weak',
+  ])
+})
+
 it('counts the ways a squad can split a weapon choice among its models', () => {
   const option = (id: string, count: number, max: number) => ({ id, count, min: 0, max, mutableMin: false })
   const split = {

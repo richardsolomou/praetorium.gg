@@ -35,7 +35,7 @@ test('selected friendly support names its source and stays chosen through a swap
   await page.getByRole('button', { name: 'Simulate combat', exact: true }).click()
   const simulator = page.getByRole('dialog', { name: 'Combat simulator', exact: true })
   await chooseCombatUnit(page, 'Defender', 'Space Marines', 'Land Raider')
-  const buff = simulator.getByRole('switch', { name: 'Attacker Spirit Mark (Psychic)', exact: true })
+  const buff = simulator.getByRole('switch', { name: 'Attacker Spirit Mark', exact: true })
   const rules = simulator.getByRole('region', { name: 'Attacker rules', exact: true })
   await expect(buff).not.toBeChecked()
   await expect(rules).toContainText('Spiritseer · Selected unit within 6" · Against the selected target')
