@@ -19,7 +19,7 @@ import { adjustCombatTarget, combineAttackAdjustments, combineWeaponAdjustments,
 import { compareOutcomes, type LoadoutSides } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY } from './combatProfiles'
 import { combatRuleOptions, ruleInSequence, withMemberAttacks } from './combatRules'
-import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference } from './combatScenario'
+import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
 import { combatUnitKeywords, combatUnitSequenceError, combatUnitTarget, type CombatMember } from './combatUnit'
 import { compareText } from './text'
 
@@ -184,7 +184,7 @@ function inSequence(unit: CombatantSnapshot | null): CombatantSnapshot | null {
 const weaponChoice = (key: string) => key !== SHOOTING_TYPE_KEY && !/:(?:group|one-shot)$/.test(key)
 
 /** Orders of every length up to this are all tried; a longer one is built a weapon at a time. */
-const EXHAUSTIVE_SEQUENCE = 4
+const EXHAUSTIVE_SEQUENCE = 3
 
 /** Every order of `keys`, in lexicographic order of their positions, so the first is `keys` itself. */
 function permutations(keys: readonly string[]): string[][] {
@@ -194,11 +194,12 @@ function permutations(keys: readonly string[]): string[][] {
 
 /**
  * The given weapon choices, with each one left open set to the option that does most against the defender, and each
- * phase's weapons, unless the given choices order them, in the order that does most. Open choices are settled one at a
- * time in order of their keys with the rest at their defaults, so a unit whose choices interact may not get its best
- * combination. Up to four weapons attack in the best of every order; more are placed one at a time, each where it does
- * most among those already placed, which may miss the best order. A tie keeps the option first by name and the order by
- * key, so neither depends on the order a datasheet lists its weapons in.
+ * phase's weapons in the order that does most. Open choices are settled one at a time in order of their keys with the
+ * rest at their defaults, so a unit whose choices interact may not get its best combination. Each option is scored in
+ * its best order of up to three weapons, else in the order by key. Up to three weapons then attack in the best of every
+ * order; more are placed one at a time, each where it does most among those already placed, which may miss the best
+ * order. A tie keeps the option first by name and the order by key, so neither depends on the order a datasheet lists
+ * its weapons in. The order is always the search's own: one among the given choices is dropped.
  */
 export async function strongestWeaponPreferences(
   attacker: CombatantSnapshot | null,
@@ -207,28 +208,55 @@ export async function strongestWeaponPreferences(
   adjustments: CombatAdjustments,
   calculate: (requests: CombatRequest[]) => Promise<CombatAnswer[]>,
 ): Promise<Record<string, string>> {
-  const preferences = { ...choices.preferences }
+  const preferences = withoutAttackOrder(choices.preferences)
   const settled = new Set(Object.keys(preferences))
   let matchup = phaseMatchup(attacker, defender, { ...choices, preferences })
-  /** Keeps the candidate that does most in the phase, the first of those tied for it. */
-  const strongest = async (phase: CombatPhase, candidates: readonly Record<string, string>[]) => {
-    const scored = candidates.flatMap((candidate) => {
-      const next = phaseMatchup(attacker, defender, { ...choices, preferences: { ...preferences, ...candidate } })
-      const input = next.scenario(phase, adjustments)
-      return input ? [{ candidate, matchup: next, request: { ranged: null, melee: null, [phase]: input } }] : []
+  type Trial = { candidate: Record<string, string>; matchup: typeof matchup }
+  type Group = { first: Trial; rest: () => Trial[] }
+  const trial = (candidate: Record<string, string>): Trial => ({
+    candidate,
+    matchup: phaseMatchup(attacker, defender, { ...choices, preferences: { ...preferences, ...candidate } }),
+  })
+  /** The candidate, then in every other order of up to `EXHAUSTIVE_SEQUENCE` weapons it attacks with in the phase. */
+  const inEveryOrder = (phase: CombatPhase, candidate: Record<string, string>): Group => {
+    const first = trial(candidate)
+    const keys = (first.matchup.attacks?.[phase].sequence ?? []).toSorted(compareText)
+    const orders = keys.length <= EXHAUSTIVE_SEQUENCE ? permutations(keys).slice(1) : []
+    return { first, rest: () => orders.map((order) => trial({ ...candidate, [sequenceKey(phase)]: sequencePreference(order) })) }
+  }
+  const results = async (phase: CombatPhase, trials: readonly Trial[]) => {
+    const asked = trials.flatMap((entry) => {
+      const input = entry.matchup.scenario(phase, adjustments)
+      return input ? [{ entry, request: { ranged: null, melee: null, [phase]: input } }] : []
     })
-    const answers = await calculate(scored.map((option) => option.request))
-    let best: { option: (typeof scored)[number]; result: CombatResult } | undefined
-    scored.forEach((option, at) => {
-      const result = answers[at]?.[phase]?.result
-      if (result && (!best || compareOutcomes(result, best.result) > 0)) best = { option, result }
+    const answers = asked.length ? await calculate(asked.map(({ request }) => request)) : []
+    return new Map(asked.map(({ entry }, at) => [entry, answers[at]?.[phase]?.result]))
+  }
+  /**
+   * Keeps the trial that does most in the phase, the first of those tied for it. A group's other trials run only once
+   * its first resolves: they attack with the same weapons, so one too large to calculate is too large in every order.
+   */
+  const strongest = async (phase: CombatPhase, groups: readonly Group[]) => {
+    const firsts = await results(
+      phase,
+      groups.map(({ first }) => first),
+    )
+    const others = groups.map((group) => (firsts.get(group.first) ? group.rest() : []))
+    const rests = await results(phase, others.flat())
+    let best: { entry: Trial; result: CombatResult } | undefined
+    groups.forEach((group, at) => {
+      for (const entry of [group.first, ...others[at]!]) {
+        const result = firsts.get(entry) ?? rests.get(entry)
+        if (result && (!best || compareOutcomes(result, best.result) > 0)) best = { entry, result }
+      }
     })
     if (!best) return undefined
-    Object.assign(preferences, best.option.candidate)
-    matchup = best.option.matchup
-    return best.option.candidate
+    Object.assign(preferences, best.entry.candidate)
+    matchup = best.entry.matchup
+    return best.entry.candidate
   }
   for (const phase of COMBAT_PHASES) {
+    const key = sequenceKey(phase)
     for (;;) {
       const open = matchup.plans[phase]?.choices
         .filter((choice) => !settled.has(choice.key) && choice.options.length > 1 && weaponChoice(choice.key))
@@ -238,28 +266,25 @@ export async function strongestWeaponPreferences(
       const options = open.options.toSorted((left, right) => compareText(left.label, right.label) || compareText(left.value, right.value))
       await strongest(
         phase,
-        options.map((option) => ({ [open.key]: option.value })),
+        options.map((option) => inEveryOrder(phase, { [open.key]: option.value })),
       )
+      // The order scored this option alone; the phase's order is settled once every choice is.
+      delete preferences[key]
     }
-    const key = sequenceKey(phase)
     const keys = (matchup.attacks?.[phase].sequence ?? []).toSorted(compareText)
-    if (settled.has(key) || keys.length < 2) continue
+    if (keys.length < 2) continue
     if (keys.length <= EXHAUSTIVE_SEQUENCE) {
-      await strongest(
-        phase,
-        permutations(keys).map((order) => ({ [key]: sequencePreference(order) })),
-      )
+      await strongest(phase, [inEveryOrder(phase, {})])
       continue
     }
     let placed = [keys[0]!]
     for (const next of keys.slice(1)) {
       // From the last place to the first, so a tie keeps the order by key.
       const orders = placed.map((_, at) => placed.toSpliced(placed.length - at, 0, next)).concat([[next, ...placed]])
-      const chosen = await strongest(
-        phase,
-        orders.map((order) => ({ [key]: sequencePreference(order) })),
-      )
-      placed = chosen ? (JSON.parse(chosen[key]!) as string[]) : [...placed, next]
+      const [first, ...rest] = orders.map((order) => ({ [key]: sequencePreference(order) }))
+      const chosen = await strongest(phase, [{ first: trial(first!), rest: () => rest.map(trial) }])
+      if (!chosen) break
+      placed = JSON.parse(chosen[key]!) as string[]
     }
   }
   return preferences

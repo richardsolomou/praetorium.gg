@@ -1,5 +1,13 @@
 import type { Datasheet } from './datasheet'
-import { MAX_COMBAT_MODELS, atHalfRange, type CombatInput, type CombatOptions, type CombatWeapon, type CombatPhase } from './combat'
+import {
+  COMBAT_PHASES,
+  MAX_COMBAT_MODELS,
+  atHalfRange,
+  type CombatInput,
+  type CombatOptions,
+  type CombatWeapon,
+  type CombatPhase,
+} from './combat'
 import { adjustCombatWeapon, type WeaponAdjustment } from './combatAdjustments'
 import type { CombatCarrier } from './combatLoadout'
 import {
@@ -31,6 +39,10 @@ export const attachedProfilePrefix = (index: number) => `attached:${index}:`
  */
 export const sequenceKey = (phase: CombatPhase) => `${phase}:sequence`
 export const sequencePreference = (keys: readonly string[]) => JSON.stringify(keys)
+const sequenceKeys = new Set(COMBAT_PHASES.map(sequenceKey))
+/** The preferences without an attack order: the search's own, never a choice to store, share or start a search from. */
+export const withoutAttackOrder = (preferences: Readonly<Record<string, string>>) =>
+  Object.fromEntries(Object.entries(preferences).filter(([key]) => !sequenceKeys.has(key)))
 
 function sequenceOf(value: string | undefined): string[] {
   try {

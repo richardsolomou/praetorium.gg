@@ -3,8 +3,8 @@ import { servedVsDataUnits } from './servedVsData'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { deadlineWorkSlots } from './agentPoolWork'
 import { z } from 'zod'
-import { COMBAT_PHASES, inRange, type CombatResult, type CombatPhase } from '../core/combat'
-import { sequenceKey } from '../core/combatScenario'
+import { inRange, type CombatResult, type CombatPhase } from '../core/combat'
+import { withoutAttackOrder } from '../core/combatScenario'
 import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatAdjustments'
 import { ignoredAdjustments } from '../core/combatAdjustmentEffects'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
@@ -1196,9 +1196,6 @@ export async function simulateCombat(input: SimulateCombatInput, reader: Private
     not_calculated: result.attacker.notCalculated.length + result.defender.notCalculated.length,
   })
 }
-
-const withoutAttackOrder = (preferences: Record<string, string>) =>
-  Object.fromEntries(Object.entries(preferences).filter(([key]) => !COMBAT_PHASES.some((phase) => key === sequenceKey(phase))))
 
 async function calculateMatchup(
   attacker: CombatantSnapshot,
