@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { ProfilePage } from '../client/features/account/ProfilePage'
-import { githubSponsorshipQuery, meQuery, playerDefaultsQuery } from '../client/queries'
+import { githubSponsorshipQuery, kofiSupportQuery, meQuery, playerDefaultsQuery } from '../client/queries'
 import { searchFlag, searchText } from '../client/searchParams'
 import { sitePageHead } from '../client/linkPreview'
 
@@ -18,6 +18,7 @@ export const Route = createFileRoute('/profile')({
       await Promise.all([
         context.queryClient.query({ ...playerDefaultsQuery(), staleTime: 'static' }),
         context.queryClient.query({ ...githubSponsorshipQuery(), staleTime: 'static' }),
+        context.queryClient.query({ ...kofiSupportQuery(), staleTime: 'static' }),
       ])
   },
   head: ({ match }) => sitePageHead(match.context.origin, '/profile'),

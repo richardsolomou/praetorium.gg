@@ -181,13 +181,14 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     {
       list: 'preview-top-ultramarines',
       pickIndex: 1,
-      rule: 'Furious Assault',
+      // A VS pick's combat rule takes VS Data's name.
+      rule: 'Furious Assault (Upgrade)',
       record: 'space-marines.assault-brethren.furious-assault-upgrade',
     },
     {
       list: 'preview-top-imperial-knights',
       pickIndex: 2,
-      rule: "Bearer of the Judicant's Helm",
+      rule: 'Bearer of the Judicant’s Helm',
       record: 'imperial-knights.valourstrike-lance.bearer-of-the-judicants-helm',
     },
   ])('carries $rule’s record on its combat rule copy', ({ list, pickIndex, rule, record }) => {

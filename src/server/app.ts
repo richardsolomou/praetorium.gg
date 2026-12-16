@@ -55,6 +55,8 @@ import { removedNamesOf, type RemovedNames } from '../shared/importMismatch'
 import { battleSizesByEdition, factionIndexFor, factionsFor } from '../shared/factionReferences'
 import { battleDetachmentData, type BattleDetachmentData } from '../shared/battleDetachmentData'
 import { githubSponsorRefresh, type GithubSponsorRefresh } from './githubSponsors'
+import { discordRoleConfig, discordSupporterRoleSync } from './discordSupporterRole'
+import type { KofiSupporter } from './kofiSupporters'
 import { winningListsStore, type WinningListsStore } from './winningLists'
 import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
@@ -69,6 +71,7 @@ import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
 import { vsShellDecisions } from '../shared/vsDataShell'
+import { planBattlefieldDigest } from './planBattlefields'
 
 export type App = {
   refreshCatalogue: () => void
@@ -137,6 +140,8 @@ export type App = {
   telemetry: ReturnType<typeof serverTelemetry>
   /** Mirrors GitHub's sponsor list into auth storage; a no-op without `GITHUB_SPONSORS_TOKEN`. */
   githubSponsors: GithubSponsorRefresh
+  /** Stores a Ko-fi payment's supporter, then brings the Discord Supporter role up to date. */
+  recordKofiSupporter: (supporter: KofiSupporter) => Promise<void>
   /** Recent tournament placings whose lists import cleanly, cached from 40k Stats, Mini Headquarters, and Listhammer. */
   winningLists: WinningListsStore
   /** Resolves after installed catalogue data has paid its one-time preparation cost. */
@@ -490,9 +495,21 @@ export function app(): App {
     const repository = new ProductRepository(accounts, operator)
     // Armies fielded without a freeze freeze one battle at a time, off the player's click.
     const freezeLater = combatFreezeQueue(freezeFieldedLater)
-    const githubSponsors = githubSponsorRefresh(process.env.GITHUB_SPONSORS_TOKEN?.trim() || undefined, (sponsors) =>
-      accounts.replaceGithubSponsors(sponsors),
-    )
+    const discordRole = discordSupporterRoleSync(discordRoleConfig(), {
+      supporters: (now) => accounts.publicSupporterDiscordIds(now),
+      granted: () => accounts.discordSupporterGrants(),
+      recordGrant: (grant) => accounts.recordDiscordSupporterGrant(grant),
+      forgetGrant: (grant) => accounts.forgetDiscordSupporterGrant(grant),
+    })
+    // A failed sync leaves the roles as they were; the next one, at the latest within the hour, carries on.
+    const syncDiscordRole = () =>
+      void discordRole.sync().catch((error: unknown) => {
+        reportServerFailure({ event: 'discord_supporter_role_sync_failed', error })
+      })
+    const githubSponsors = githubSponsorRefresh(process.env.GITHUB_SPONSORS_TOKEN?.trim() || undefined, async (sponsors) => {
+      await accounts.replaceGithubSponsors(sponsors)
+      syncDiscordRole()
+    })
     const push = pushSenderFromEnvironment((tokens) => repository.deletePushTokens(tokens))
     const webPush = webPushSenderFromEnvironment((endpoints) => repository.deleteWebPushSubscriptions(endpoints))
     const notifier = storingNotifier(repository, push || webPush ? pushNotifier(repository, { app: push, web: webPush }) : silentNotifier)
@@ -534,6 +551,7 @@ export function app(): App {
           telemetry.posthog.capture({ distinctId: userId, event: 'profile_picture_screened', properties: properties }),
         ),
       githubLinked: () => githubSponsors.refresh(),
+      discordLinked: syncDiscordRole,
       captureAuthentication: (userId: string, event: 'account_created' | 'account_signed_in', properties: { method: string }) =>
         telemetry.posthog.capture({ distinctId: userId, event: event, properties: properties }),
       captureSignInMethodAdded: (userId: string, provider: string) =>
@@ -579,6 +597,8 @@ export function app(): App {
         freezeFieldedRoster,
         freezeLater,
         withCurrentAlliedBooks,
+        // Plans are drawn from the base rules, as the planner's terrain and deployment references are.
+        async (layoutKey) => planBattlefieldDigest(await instance.rulesFor(), layoutKey),
       ),
       auth,
       email,
@@ -598,6 +618,10 @@ export function app(): App {
       sync: () => sync.state,
       telemetry,
       githubSponsors,
+      recordKofiSupporter: async (supporter) => {
+        await accounts.recordKofiSupporter(supporter)
+        syncDiscordRole()
+      },
       winningLists: winningListsStore(
         path.join(path.resolve(process.env.DATA_DIR ?? '/data'), 'winning-lists'),
         () => instance.catalogue(),
@@ -647,6 +671,11 @@ export function app(): App {
     if (githubSponsors.configured) {
       refreshSponsors()
       setInterval(refreshSponsors, 60 * 60 * 1000).unref()
+    }
+    // Hourly too, because Ko-fi support ends by expiring, which nothing announces.
+    if (discordRole.configured) {
+      syncDiscordRole()
+      setInterval(syncDiscordRole, 60 * 60 * 1000).unref()
     }
     const refreshWinningLists = () =>
       void instance.winningLists.refresh().catch((error: unknown) => {

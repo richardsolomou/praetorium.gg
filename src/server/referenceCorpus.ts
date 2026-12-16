@@ -22,12 +22,14 @@ import { byId, remember } from '../core/collections'
 import type { MissionSelectionKind } from '../core/missionSelections'
 import { compileCanonicalDetachments, completeStepsCooperatively } from './canonicalCatalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { withEnhancementBearers } from '../shared/detachmentRecords'
+import { enhancementTakenBy } from '../core/vsDataRoster'
 import { dispositionMatchups, gameReferencesFor } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import type { LoadedRules } from '../shared/rules'
 import { COMBAT_PATROL_MATCHUP_ID, KOTC_MATCHUP_ID, type MissionObjective } from '../contracts/terrain'
 import { referenceText } from './referenceText'
-import { factionReferenceHref, type ReferenceFaction } from '../core/factionReferenceRoute'
+import { factionArmyRuleAnchor, factionReferenceHref, type ReferenceFaction } from '../core/factionReferenceRoute'
 import { completeSteps, type Steps } from '../shared/steps'
 import { ruleSummaryBlocks, type RuleSummaryCitation } from '../contracts/rules'
 import type { VsDataSummaries } from './vsDataSummaries'
@@ -62,7 +64,13 @@ export type ReferenceSources = {
    * Each faction's route and detachments, which file detachments under their pages and say which offer a force disposition,
    * and the VS Data faction it plays, which an agent can name it by.
    */
-  factions?: readonly (ReferenceFaction & DispositionFaction & { vsFaction?: { id: string; name: string } | null; isDefault?: boolean })[]
+  factions?: readonly (ReferenceFaction &
+    DispositionFaction & {
+      vsFaction?: { id: string; name: string } | null
+      isDefault?: boolean
+      /** The army rules its page lists (`withVsArmyRules`), a parent faction's among them, each a document of its own. */
+      armyRules?: readonly { name: string; description: string; vsDataId?: string }[]
+    })[]
   /** The VS Data summaries the pages show, which stand in for the words they withhold. */
   summaries?: VsDataSummaries | null
 }
@@ -98,10 +106,19 @@ export type ReferenceCorpus = {
   summaries: RuleSummaryFinder
   /** The factions it was built with, which answer to their VS Data faction's names. */
   factions?: ReferenceSources['factions']
+  /** A Detachment with who may take each of its Enhancements, by the rules version it was built with (`withEnhancementBearers`). */
+  bearers?: EnhancementBearers
+  /**
+   * The army rule documents that repeat another faction's of the same rules version, as each Space Marine chapter's
+   * Combat Doctrines repeats the Space Marines': a search naming no faction finds only that one.
+   */
+  repeatedArmyRules?: ReadonlySet<string>
 }
 
-/** The summaries that stand in for a corpus's withheld words. */
-type CorpusFiles = { summaries: RuleSummaryFinder }
+export type EnhancementBearers = (detachment: CanonicalDetachment) => CanonicalDetachment
+
+/** The summaries that stand in for a corpus's withheld words, and who may take each Enhancement. */
+type CorpusFiles = { summaries: RuleSummaryFinder; bearers: EnhancementBearers }
 type CachedCorpus = {
   catalogue: LoadedCatalogue | null
   rules: LoadedRules | null
@@ -182,7 +199,10 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
   if (!canonical) return null
   const loaded = sources.catalogue()
   const rules = sources.rules()
-  const files: CorpusFiles = { summaries: ruleSummaryFinder(sources.summaries ?? null) }
+  const files: CorpusFiles = {
+    summaries: ruleSummaryFinder(sources.summaries ?? null),
+    bearers: (detachment) => (loaded ? withEnhancementBearers(loaded, detachment) : detachment),
+  }
   const cached = corpora.get(canonical)
   if (cached && isCurrent(cached, sources, loaded, rules)) return cached.corpus
   const compiled =
@@ -202,6 +222,9 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
     unsorted.push(detachmentDocument(files, detachment, pageFor(detachment.factionSlug, 'detachments', detachment.slug)))
     yield
   }
+  const armyRules = armyRuleDocuments(files, sources.factions ?? [], catalogue)
+  unsorted.push(...armyRules.documents)
+  yield
   if (rules) {
     const references = gameReferencesFor(rules)
     unsorted.push(...gameReferenceDocuments(files, references, rules, catalogue.revisions))
@@ -235,6 +258,8 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
     revision,
     summaries: files.summaries,
     factions: sources.factions,
+    bearers: files.bearers,
+    repeatedArmyRules: armyRules.repeated,
   }
   corpora.set(canonical, {
     catalogue: loaded,
@@ -770,7 +795,8 @@ function revisionsForDatasheet(sheet: CanonicalDatasheet) {
   })
 }
 
-function detachmentDocument(files: CorpusFiles, detachment: CanonicalDetachment, url: string): ReferenceDocument {
+function detachmentDocument(files: CorpusFiles, stored: CanonicalDetachment, url: string): ReferenceDocument {
+  const detachment = files.bearers(stored)
   const summaries = detachmentSummaries(files.summaries, detachment)
   return {
     id: `detachment:${detachment.factionSlug}:${detachment.slug}`,
@@ -803,9 +829,10 @@ function detachmentDocument(files: CorpusFiles, detachment: CanonicalDetachment,
           url,
           `enhancement-${routeSlug(enhancement.name) || index + 1}`,
           enhancement.name,
-          // One VS Data keeps a record of has no words of its own: its summary says what it does.
+          // One VS Data keeps a record of has no words of its own: its summary says what it does, and its bearer who takes it.
           [
             enhancement.points === null ? null : `${enhancement.points} points`,
+            enhancement.bearer ? enhancementTakenBy(enhancement.bearer) : null,
             enhancement.description ?? (summaries.enhancements[index] ? null : 'Description unavailable.'),
           ],
           summaries.enhancements[index],
@@ -839,6 +866,65 @@ function detachmentDocument(files: CorpusFiles, detachment: CanonicalDetachment,
       keywordRulesSection(url, detachment.keywordRules, summaries.keywordRules),
     ]),
   }
+}
+
+/**
+ * Each faction's army rules as documents of their own, its parent faction's among them, as its page lists them, so a search
+ * by faction finds a chapter's Combat Doctrines. Each is read at its rule on its faction's page, with the summary that
+ * page shows. A rule several factions of one rules version play by one VS Data record is `repeated` on all but one: the
+ * faction whose record it is, else the first by name, so a search naming no faction finds it once.
+ */
+function armyRuleDocuments(files: CorpusFiles, factions: NonNullable<ReferenceSources['factions']>, catalogue: CanonicalCatalogue) {
+  // A faction's name as its records give it, which a search's faction filter matches; one with no records here is of
+  // another rules version's corpus.
+  const names = new Map<string, string>()
+  for (const record of [...catalogue.datasheets, ...catalogue.detachments])
+    if (!names.has(record.catalogueId)) names.set(record.catalogueId, record.faction)
+  const documents: ReferenceDocument[] = []
+  const ids = new Set<string>()
+  const repeated = new Set<string>()
+  const playing = new Map<string, { id: string; own: boolean }[]>()
+  const named = factions.flatMap((faction) => {
+    const name = names.get(faction.id)
+    return name ? [{ faction, name }] : []
+  })
+  for (const { faction, name } of named.toSorted(
+    (left, right) => left.name.localeCompare(right.name) || left.faction.id.localeCompare(right.faction.id),
+  )) {
+    const page = factionReferenceHref(faction)
+    const owner = { catalogueId: faction.id, subject: `@${routeSlug(faction.displayName)}` }
+    for (const rule of faction.armyRules ?? []) {
+      const slug = routeSlug(rule.name)
+      const id = `army-rule:${faction.slug}:${slug}`
+      if (!slug || ids.has(id)) continue
+      ids.add(id)
+      const anchor = factionArmyRuleAnchor(rule.name)
+      // Read as `FactionAbilities` reads it: by its record first, else by its words or name under the faction's records.
+      const summary =
+        (rule.vsDataId && files.summaries.byId(faction.id, rule.vsDataId)) ||
+        files.summaries.rule(rule.description, { name: rule.name, owner })
+      documents.push({
+        id,
+        kind: 'rule',
+        title: rule.name,
+        faction: name,
+        url: `${page}#${anchor}`,
+        revisions: definedRevisions({ summaries: catalogue.revisions.summaries, definitions: catalogue.revisions.definitions }),
+        attribution: [VS_DATA_ATTRIBUTION],
+        sections: present([section(page, anchor, rule.name, [name, 'Army rule', rule.description], summary)]),
+      })
+      if (rule.vsDataId) {
+        const key = `${catalogueEditionId(faction.id) ?? ''}\0${rule.vsDataId}`
+        const own = faction.vsFaction?.id === rule.vsDataId.slice(0, rule.vsDataId.indexOf('.'))
+        playing.set(key, [...(playing.get(key) ?? []), { id, own }])
+      }
+    }
+  }
+  for (const players of playing.values()) {
+    const kept = players.find((player) => player.own) ?? players[0]!
+    for (const player of players) if (player !== kept) repeated.add(player.id)
+  }
+  return { documents, repeated }
 }
 
 function keywordRulesSection(

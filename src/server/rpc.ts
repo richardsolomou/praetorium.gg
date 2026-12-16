@@ -1,6 +1,7 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { getRequest } from '@tanstack/react-start/server'
 import { reportsToTelemetry } from '../adapters/posthog'
+import { withoutBoundValues } from './databaseErrors'
 import { requireSameOrigin } from './origins'
 import { currentUserId } from './playerSession'
 import { observeServerFunction, reportServerFunctionFailure } from './rpcTelemetry'
@@ -51,11 +52,15 @@ function failureContext(request: Request | undefined): RpcErrorContext {
   }
 }
 
-/** The error a failure reaches the client as, reported unless it is a thrown `Response` below 500. */
+/**
+ * The error a failure reaches the client as, reported unless it is a thrown `Response` below 500. A failed query is
+ * logged, captured, and answered without the values it was sent with.
+ */
 async function reportedFailure(thrown: unknown, telemetry: Telemetry, context: RpcErrorContext) {
   if (!(thrown instanceof Response)) {
-    reportServerFunctionFailure(telemetry, thrown, context)
-    return thrown
+    const error = withoutBoundValues(thrown)
+    reportServerFunctionFailure(telemetry, error, context)
+    return error
   }
   const error = new Error((await thrown.text()) || `request failed (${thrown.status})`, { cause: thrown })
   // A 4xx answer is the caller's to fix; a 5xx one, such as an unreachable upstream, is the server's.

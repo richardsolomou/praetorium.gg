@@ -131,6 +131,16 @@ it('opens a weapon ability a summary prints in brackets', () => {
   ])
 })
 
+it('opens a keyword with no rule of its own, as a granted MOBILE, as its core keyword record', () => {
+  const mobile = { kind: 'core-keyword', id: 'mobile', aliases: [], summary: 'MOBILE models pass through dense terrain.' }
+  const { summaries } = snapshot([{ update: 'MFM 1.7', summary: 'Pick one of your units.' }], [mobile])
+  const shown = ruleSummaryFinder(summaries).keywordRule({ name: 'Mobile', description: null })
+  expect(shown && { record: shown.record, text: summaryPlainText(shown) }).toEqual({
+    record: { kind: 'core-keyword', id: 'mobile' },
+    text: 'MOBILE models pass through dense terrain.',
+  })
+})
+
 it('opens the weapon ability a run names where its link names the ability’s core rule', () => {
   const devastatingWounds = {
     kind: 'weapon-ability',

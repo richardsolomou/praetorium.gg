@@ -1,6 +1,8 @@
+import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { summaryBlocks } from '../core/summaryMarkdown'
 import { type VsDataConstruction, vsDataConstructionSchema } from '../core/vsDataConstruction'
 import { abilityKey } from '../shared/vsDataAbilities'
+import { servedOptions } from '../shared/vsDataServedOptions'
 import {
   EFFECT_BLOCKS,
   triggeredBattleShockBlock,
@@ -129,7 +131,7 @@ const MISSION_PACKS = 'mission-packs'
 const MISSION_OBJECTIVES = 'mission-objectives'
 const TERRAIN = 'terrain'
 const STRATAGEM_RULE_TYPES = new Set(['stratagem', 'core-stratagem'])
-const KEYWORD_KINDS = new Set(['weapon-ability', 'core-ability'])
+const KEYWORD_KINDS: ReadonlySet<string> = new Set(KEYWORD_RECORD_KINDS)
 const IDENTITY = 'identity.json'
 
 /** The release's manifest, or null where the folder holds no VS Data catalogue release. */
@@ -313,76 +315,14 @@ function compactUnits(
     const data = modelDataSchema.parse(record.data)
     unitOf(data.unit).models.push({ name: model(record.id), min: data.min, max: data.max, wargear: counted(data.wargear, wargear) })
   }
-  const options = new Map<string, VsDataUnit['options'][number]>()
-  const optionData: { data: z.infer<typeof optionDataSchema>; option: VsDataUnit['options'][number] }[] = []
+  // Each unit's options together, in the release's order, so each is named and limited as its own unit's records say.
+  const optionRecords = new Map<string, { id: string; data: z.infer<typeof optionDataSchema> }[]>()
   for (const record of recordsOf('rosters', 'roster-option')) {
     const data = optionDataSchema.parse(record.data)
-    const option: VsDataUnit['options'][number] = {
-      ...(data.carrier ? { carrier: model(data.carrier) } : {}),
-      ...(data.per && data.per !== 'carrier' ? { perModels: data.per.models } : {}),
-      choose: data.choose,
-      choices: data.choices.map(wargear),
-      ...(data.replaces ? { replaces: counted(data.replaces, wargear) } : {}),
-      ...(data.caps
-        ? {
-            caps: data.caps.map((cap) => ({
-              choices: cap.choices.map(wargear),
-              max: cap.max,
-              ...(cap.per && cap.per !== 'carrier' ? { perModels: cap.per.models } : {}),
-            })),
-          }
-        : {}),
-    }
-    options.set(record.id, option)
-    optionData.push({ data, option })
-    unitOf(data.unit).options.push(option)
+    optionRecords.set(data.unit, [...(optionRecords.get(data.unit) ?? []), { id: record.id, data }])
   }
-  // An option whose choices a fuller option of the same models also offers, replacing what it replaces and more, also takes
-  // the place of what that option gives every model, as a Voidreaver's blaster takes a shuriken rifle's: a choice its caps
-  // hold back is a swap of its own.
-  for (const { data, option } of optionData) {
-    const via = optionData.flatMap(({ data: fuller }) => {
-      const replaced = Object.entries(data.replaces ?? {})
-      const more = Object.entries(fuller.replaces ?? {})
-      const covers =
-        fuller !== data &&
-        fuller.unit === data.unit &&
-        fuller.carrier === data.carrier &&
-        replaced.length > 0 &&
-        more.length > replaced.length &&
-        replaced.every(([id, count]) => fuller.replaces?.[id] === count) &&
-        data.choices.every((choice) => fuller.choices.includes(choice))
-      if (!covers) return []
-      const capped = new Set((fuller.caps ?? []).flatMap((cap) => cap.choices))
-      const given = fuller.choices.filter((choice) => !data.choices.includes(choice) && !capped.has(choice))
-      return given.length ? [{ choices: given.map(wargear), replaces: counted(fuller.replaces!, wargear) }] : []
-    })
-    if (via.length) option.via = via
-  }
-  // A limit for every so many of the unit's models on choices across its options, as a Voidreaver squad's one blaster or
-  // shredder in five, is each option's cap, marked as shared where it counts the others' choices too.
-  for (const { data } of unitData)
-    for (const group of data.optionGroups ?? []) {
-      if (!group.per || group.per === 'carrier') continue
-      for (const member of group.options) {
-        const option = options.get(member.option)
-        if (!option) continue
-        option.caps = [
-          ...(option.caps ?? []),
-          {
-            choices: member.choices?.map(wargear) ?? option.choices,
-            max: group.max,
-            perModels: group.per.models,
-            ...(group.options.length > 1 ? { shared: true as const } : {}),
-          },
-        ]
-      }
-    }
-  for (const { data } of unitData)
-    for (const [id, defaults] of Object.entries(data.defaults ?? {})) {
-      const option = options.get(id)
-      if (option) option.defaults = counted(defaults, wargear)
-    }
+  const unitDataById = new Map(unitData.map(({ id, data }) => [id, data]))
+  for (const [unit, records] of optionRecords) unitOf(unit).options = servedOptions(records, unitDataById.get(unit), { model, wargear })
   // A condition's summary is kept as the profile's own record, so it is served and withheld as any other summary is.
   const conditions: { kind: string; id: string; summary: string; source?: z.infer<typeof vsDataSourceSchema> }[] = []
   for (const record of recordsOf('profiles', 'unit-profile')) {

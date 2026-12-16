@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick, VsPick } from '../core/roster'
+import { reminderKey } from '../core/reminders'
 import { calculateRosterPrice } from '../shared/pricing'
+import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminderAbilities'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { rosterLoadoutDatasheets, savedPickRead } from '../shared/rosterReads'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
@@ -8,6 +10,7 @@ import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
 import { gladiusList, gladiusTaskForce, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { ability as abilityProfile } from './catalogue.fixtures'
 
 const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const captain = 'space-marines.captain-in-gravis-armour'
@@ -198,6 +201,8 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     coreAbilities: [
       { ability: 'super-heavy-walker', models: [`${priest.unit}.model`] },
       { ability: 'damaged', wounds: 3 },
+      // And a Lone Operative at a distance, as a Ravenwing Darkshroud's.
+      { ability: 'lone-operative', inches: 15 },
     ],
     abilities: [`${priest.unit}.damaged`],
   })
@@ -408,7 +413,9 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       selected?.profiles.flatMap((profile) => profile.values.flatMap((value) => (value.name === 'Base' ? [value.value] : []))),
       selected?.baseSize,
       selected?.vsUnitId,
-    ]).toEqual([['Faction: ADEPTUS ASTARTES'], ['40mm'], '40mm', veteran])
+      // Its Leadership under the name a datasheet's Unit profile gives it.
+      selected?.profiles.filter((profile) => profile.type === 'Unit').flatMap((profile) => profile.values.map((value) => value.name)),
+    ]).toEqual([['Faction: ADEPTUS ASTARTES'], ['40mm'], '40mm', veteran, ['M', 'T', 'Sv', 'W', 'LD', 'OC', 'Base']])
   })
 
   it('reads an ally by its own book, which its entry is mapped in, and with the Detachment its list buys from the list’s', () => {
@@ -468,6 +475,18 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     expect([abilities(ally.selected), abilities(ally.available)]).toEqual([[], []])
   })
 
+  it('names, for alerts, the abilities its loadout shows, by the keys their alert buttons save, and fields one', () => {
+    // Its alerts were keyed by a catalogue tree it has none of, so none counted on its card or fired in battle.
+    const roster = { ...list, picks: [picked(`vs:${veteran}`)] }
+    const shown = (loadout(roster.picks, 0).selected?.abilities ?? []).map((ability) => reminderKey(ability))
+    const army = shown.find((key) => key.startsWith('faction:'))
+    expect([army, datasheetReminderAbilities(read, null, roster)]).toEqual([expect.any(String), [[0, [...new Set(shown)]]]])
+    const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+    const units = [{ key: 0, name: 'Test Veteran', choices: [] }]
+    const setting = { key: army!, ability: 'Test Oath', description: '', timings }
+    expect(fieldingReminders(read, null, roster, units, [setting]).map(({ key }) => key)).toEqual([`${army}:army`])
+  })
+
   it('prints the Damaged VS Data types under the bracket a datasheet names it by, once, whatever its record spells', () => {
     // The Priest's own Damaged record, which VS Data names with a bracket of another spelling.
     const links = read.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
@@ -485,5 +504,61 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       ['datasheet: Damaged: 1-3 Wounds Remaining'],
       ['datasheet: Damaged: 1-3 Wounds Remaining'],
     ])
+  })
+
+  it('prints the distance a core ability is given at with it, as a Ravenwing Darkshroud’s Lone Operative 15"', () => {
+    const sheets = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1)
+    const lone = (sheet: { abilities: { name: string }[] } | null | undefined) =>
+      (sheet?.abilities ?? []).flatMap(({ name }) => (name.startsWith('Lone Operative') ? [name] : []))
+    expect([lone(sheets.selected), lone(sheets.available)]).toEqual([['Lone Operative 15"'], ['Lone Operative 15"']])
+  })
+
+  it('names and fields the alert of an ability only its VS Data sheet prints, where its entry also has a catalogue tree', () => {
+    // A VS pick reads its VS sheet over its tree, so the tree's keys would leave the VS sheet's own Damaged unalerted.
+    const treedDefinitions = new Map(read.index.definitions).set(priest.entryId, {
+      id: priest.entryId,
+      name: 'Ministorum Priest',
+      type: 'unit',
+    } as never)
+    const treed: LoadedCatalogue = { ...read, index: { ...read.index, definitions: treedDefinitions } }
+    const roster = { ...list, picks: [swapped, picked(priest.entryId, sororitas.catalogueId)] }
+    const damaged = datasheetReminderAbilities(treed, null, roster)
+      .find(([index]) => index === 1)?.[1]
+      .find((key) => key.endsWith('.damaged'))
+    const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+    const units = [
+      { key: 0, name: 'Intercessor Squad', choices: [] },
+      { key: 1, name: 'Ministorum Priest', choices: [] },
+    ]
+    const setting = { key: damaged!, ability: 'Damaged', description: '', timings }
+    expect([damaged, fieldingReminders(treed, null, roster, units, [setting]).map(({ key }) => key)]).toEqual([
+      `datasheet:vs:${priest.unit}.damaged`,
+      [`datasheet:vs:${priest.unit}.damaged:1`],
+    ])
+  })
+
+  it('fields an alert saved on its tree’s profile of an ability its VS Data sheet prints by another name’s value, and none for one it doesn’t print', () => {
+    // The tree's Damaged 3 has no VS Data record, so only its name ties it to the VS sheet's Damaged: 1-3 Wounds Remaining.
+    const tree = {
+      id: priest.entryId,
+      name: 'Ministorum Priest',
+      type: 'unit',
+      profiles: [abilityProfile('tree-damaged', 'Damaged 3'), abilityProfile('tree-gone', 'Errata Gone')],
+    }
+    const sheets = new Set([...(read.index.datasheets.get(sororitas.catalogueId) ?? []), priest.entryId])
+    const index = {
+      ...read.index,
+      definitions: new Map(read.index.definitions).set(priest.entryId, tree as never),
+      datasheets: new Map(read.index.datasheets).set(sororitas.catalogueId, sheets),
+    }
+    const treed: LoadedCatalogue = { ...read, index }
+    const roster = { ...list, picks: [swapped, picked(priest.entryId, sororitas.catalogueId)] }
+    const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+    const units = [
+      { key: 0, name: 'Intercessor Squad', choices: [] },
+      { key: 1, name: 'Ministorum Priest', choices: [] },
+    ]
+    const settings = ['datasheet:tree-damaged', 'datasheet:tree-gone'].map((key) => ({ key, ability: 'Damaged', description: '', timings }))
+    expect(fieldingReminders(treed, null, roster, units, settings).map(({ key }) => key)).toEqual(['datasheet:tree-damaged:1'])
   })
 })

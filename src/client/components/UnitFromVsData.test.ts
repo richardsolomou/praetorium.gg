@@ -5,7 +5,8 @@ import { expect, it } from 'vitest'
 import { ruleUnitsQuery } from '../queries/references'
 import { vsDataUnitSchema } from '../../shared/vsData'
 import { SummaryById } from './RuleText'
-import { unitOption, unitTransport, useVsDataSummaries } from './UnitFromVsData'
+import { unitOption } from '../../shared/vsDataUnitLines'
+import { unitTransport, useVsDataSummaries } from './UnitFromVsData'
 
 it('bolds the keywords a transport carries, as BSData prints them', () => {
   expect(

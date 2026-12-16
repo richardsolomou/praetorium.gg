@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { vsTransport } from '../core/transport'
+import { textToken } from '../core/sourceText'
 import { datasheetIn } from '../shared/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { bookOf, categories, shelfOf } from './catalogue.fixtures'
+import { compileCanonicalCatalogue } from './canonicalCatalogue'
 
 // A datasheet page in the current rules version reads who a unit joins, who joins it, and what a transport carries from
 // its VS Data unit, as its book names it. Here the Priest and the Rhino are named only under their book's own key, as a
@@ -29,8 +31,21 @@ const vsRoster = vsRosterData(
       },
       model: {
         'host.priest.model': record('Priest', { unit: 'host.priest', min: 1, max: 1, wargear: {} }),
-        'host.squad.model': record('Trooper', { unit: 'host.squad', min: 10, max: 10, wargear: {} }),
+        'host.squad.model': record('Trooper', { unit: 'host.squad', min: 10, max: 10, wargear: { 'host.bolter': 1 } }),
         'host.rhino.model': record('Rhino', { unit: 'host.rhino', min: 1, max: 1, wargear: {} }),
+      },
+      wargear: { 'host.bolter': record('Bolter', {}), 'host.flamer': record('Flamer', {}) },
+      'roster-option': {
+        'host.squad.special': record('Special weapon', {
+          unit: 'host.squad',
+          carrier: 'host.squad.model',
+          per: 'carrier',
+          uniform: true,
+          choose: { min: 0, max: 1 },
+          choices: ['host.flamer'],
+          replaces: { 'host.bolter': 1 },
+          caps: [{ choices: ['host.flamer'], max: 2, per: { models: 5 }, bySize: [{ size: 10, max: 1 }] }],
+        }),
       },
       attachment: {
         'host.priest': { name: 'Priest', data: { unit: 'host.priest', leads: ['host.squad'] } },
@@ -54,11 +69,18 @@ const vsRoster = vsRosterData(
   null,
   (id) => ({ priest: 'Priest', squad: 'Squad', rhino: 'Rhino', gunners: 'Gunners' })[id],
 )
+// BSData prints a transport's Capacity as rules text, which reaches agents only as a token.
+const capacityProfile = (id: string) => ({
+  id: `${id}-transport`,
+  name: id,
+  typeName: 'Transport',
+  characteristics: [{ name: 'Capacity', $text: textToken({ file: '0123abcd', transform: 'prose', hash: '0123456789abcdef' }) }],
+})
 const book = bookOf({
   selectionEntries: [
     { id: 'priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') },
-    { id: 'squad', name: 'Squad', type: 'unit' },
-    { id: 'rhino', name: 'Rhino', type: 'model' },
+    { id: 'squad', name: 'Squad', type: 'unit', profiles: [capacityProfile('squad')] },
+    { id: 'rhino', name: 'Rhino', type: 'model', profiles: [capacityProfile('rhino')] },
     { id: 'gunners', name: 'Gunners', type: 'unit' },
   ],
 })
@@ -86,6 +108,31 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
 
   it("shows a transport's capacity", () => {
     expect(datasheetIn(loaded, 'cat', 'rhino')?.transportCapacity).toEqual(vsTransport(rhinoCapacity))
+  })
+
+  it("tells agents what a transport carries from VS Data, and leaves out a Capacity it can't fill", () => {
+    const sheets = compileCanonicalCatalogue(loaded, {}).datasheets
+    const read = (id: string) => {
+      const sheet = sheets.find((candidate) => candidate.id === id)
+      return {
+        transport: sheet?.transport,
+        capacity: sheet?.profiles.filter(({ kind }) => kind === 'transport').map(({ values }) => values),
+      }
+    }
+    expect(read('rhino')).toEqual({
+      transport: 'Carries 12 INFANTRY models.',
+      capacity: [[{ name: 'Capacity', value: 'Carries 12 INFANTRY models.', kind: 'other' }]],
+    })
+    expect(read('squad')).toEqual({ transport: null, capacity: [] })
+  })
+
+  it('tells agents each wargear option with every limit VS Data puts on it', () => {
+    const sheets = compileCanonicalCatalogue(loaded, {}).datasheets
+    const options = (id: string) => sheets.find((candidate) => candidate.id === id)?.wargearOptions
+    expect(options('squad')).toEqual([
+      'Each Trooper can take Flamer in place of Bolter. At most 2 Flamer for every 5 models (1 in a unit of 10 models). Every Trooper takes it, or none does.',
+    ])
+    expect(options('rhino')).toEqual([])
   })
 })
 

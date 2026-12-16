@@ -38,13 +38,11 @@ import { DropdownMenuItem } from '../../components/Menu'
 export function CombatantCard({
   side,
   combatant,
-  armyControl,
   rosters,
   headingAction,
 }: {
   side: string
   combatant: Combatant
-  armyControl?: ReactNode
   rosters?: RosterNavigation
   headingAction?: ReactNode
 }) {
@@ -273,7 +271,6 @@ export function CombatantCard({
           ) : null}
         </div>
       </div>
-      {armyControl}
       {/* A saved roster's caption under the unit names it instead. */}
       {combatant.roster && !(rosters && combatant.rosterName && combatant.shared) ? (
         <div className="mb-3 flex h-8 min-w-0 items-center gap-2 text-sm text-dim" aria-label={`${side} faction`}>

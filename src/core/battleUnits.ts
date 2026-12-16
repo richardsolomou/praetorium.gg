@@ -8,7 +8,11 @@ import type { SubmittedUnit, UnitState, Command, Refusal, BattleState } from './
 export const UNIT_FORMATIONS = ['battlefield', 'strategic-reserves', 'deep-strike', 'embarked'] as const
 export type UnitFormation = (typeof UNIT_FORMATIONS)[number]
 
-export const strategicReserveLimit = (pointsLimit: number) => pointsLimit / 2
+/**
+ * Half the points limit, rounded down: an odd custom budget would otherwise freeze a fractional limit, which the
+ * attach-roster schema refuses. Unit points are whole, so reserves fit under half exactly when they fit under the floor.
+ */
+export const strategicReserveLimit = (pointsLimit: number) => Math.floor(pointsLimit / 2)
 const startsInStrategicReserves = (formation: UnitFormation) => formation === 'strategic-reserves' || formation === 'deep-strike'
 
 type ReserveUnit = Pick<

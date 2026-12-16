@@ -114,14 +114,18 @@ export const rosterPickSchema = z.object({
     .min(0)
     .max(99)
     .optional()
-    .describe('Index in picks of the unit this leader or support unit joins, one from its list_units canBeLedBy or canBeSupportedBy.'),
+    .describe(
+      '0-based index in picks of the unit this leader or support unit joins, one from its list_units canBeLedBy or canBeSupportedBy: entry 1 of check_roster is index 0.',
+    ),
   embarkedIn: z
     .number()
     .int()
     .min(0)
     .max(99)
     .optional()
-    .describe('Index in picks of the TRANSPORT this unit starts embarked in; set it on the bodyguard unit, never on its attached leader.'),
+    .describe(
+      '0-based index in picks of the TRANSPORT this unit starts embarked in, so entry 1 of check_roster is index 0; set it on the bodyguard unit, never on its attached leader.',
+    ),
   nickname: z.string().max(UNIT_NICKNAME_MAX_LENGTH).optional(),
   note: z.string().max(UNIT_NOTE_MAX_LENGTH).optional(),
   floor: z

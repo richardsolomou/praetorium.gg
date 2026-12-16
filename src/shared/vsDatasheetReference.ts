@@ -14,6 +14,7 @@ import { type PrintedTransport, vsTransport } from '../core/transport'
 import { listsEveryHost } from './vsAttachmentView'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { vsUnitName } from './vsDataOffers'
+import { transportLines } from './vsDataUnitLines'
 
 const ROLE = { leads: 'leader', supports: 'support' } as const
 
@@ -89,13 +90,29 @@ function vsDatasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, e
  * book names the unit; undefined where it has none, or there is no current rules version.
  */
 export function vsDatasheetTransportOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): PrintedTransport | undefined {
+  const read = vsDatasheetCapacityOf(loaded, catalogueId, entryId)
+  return (read && vsTransport(read.capacity, read.named)) ?? undefined
+}
+
+/**
+ * What a datasheet's transport carries in the current rules version, as plain lines in Praetorium's words
+ * (`transportLines`), for agents and the reference index, which cannot read the printed rule; undefined where VS Data
+ * has no capacity for it, as for a record with a capacity gap.
+ */
+export function vsDatasheetTransportLinesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): string[] | undefined {
+  const read = vsDatasheetCapacityOf(loaded, catalogueId, entryId)
+  const lines = read ? transportLines(read.capacity, read.named).map((runs) => runs.map((run) => run.text).join('')) : []
+  return lines.length ? lines : undefined
+}
+
+function vsDatasheetCapacityOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const definitions = loaded.vs?.definitions
   const unit = loaded.vs?.saved.unit(catalogueId, entryId)
   if (!definitions || !unit || definitions.unavailable.has(unit) || !definitions.get('unit', unit)) return undefined
   const capacity = definitions.get('transport-profile', unit)?.data.capacity
   const named = ({ wargear, model }: { wargear?: string; model?: string }) =>
-    wargear ? definitions.get('wargear', wargear)?.name : definitions.get('model', model!)?.name
-  return (capacity && vsTransport(capacity, named)) ?? undefined
+    wargear ? definitions.get('wargear', wargear)?.name : model ? definitions.get('model', model)?.name : undefined
+  return capacity ? { capacity, named } : undefined
 }
 
 /**

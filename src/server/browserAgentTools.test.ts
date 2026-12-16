@@ -93,6 +93,7 @@ it('exposes every MCP tool and both resources and prompts for a signed-in player
       'list_reference',
       'list_units',
       'simulate_combat',
+      'simulate_focus_fire',
       'optimize_loadout',
       'compare_enhancements',
       'get_unit_options',
@@ -254,6 +255,7 @@ it.each([['2261-79a5-19d9-1668', '2261-79a5-19d9-1668']])('executes approved bro
   saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
   const input = { name: 'Army', catalogueId, detachmentIds: ['3caf-c168-c372-51b1'], disposition: null, limit: 1000, picks: [], prep: null }
   const proposal = await prepareBrowserAgentWrite('save_roster', input, 'player-1')
+  ownRoster.mockResolvedValueOnce({ ...input, id: 'roster-1' })
   await executeBrowserAgentTool('save_roster', JSON.parse(proposal.input), 'player-1')
   expect(saveOwnedRoster).toHaveBeenLastCalledWith('player-1', expect.objectContaining({ catalogueId: expected }))
 })

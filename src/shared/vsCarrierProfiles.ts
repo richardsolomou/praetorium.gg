@@ -1,6 +1,6 @@
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { Datasheet } from '../core/datasheet'
-import type { CharacteristicChange } from '../core/textFacts'
+import type { CharacteristicChange, TextFacts } from '../core/textFacts'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizeCombatKeyword } from '../core/combatKeywords'
 import { vsBearerLineId } from '../core/vsDataBuild'
@@ -8,7 +8,8 @@ import { normalizedName, normalizedNameVariants } from '../core/name'
 import { groupBy } from '../core/collections'
 import { plainQuotes } from '../core/text'
 import { splitWeaponKeywords } from '../core/ruleReference'
-import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, type WeaponLine } from './vsDataProfiles'
+import { printedKeyword } from '../core/printedKeyword'
+import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, vsWeaponValues, type WeaponLine } from './vsDataProfiles'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { type GrantedCharacteristics, withGrantedCharacteristics } from './catalogue'
 import { vsRecordFactsOf, type VsRosterData } from './vsDataLegality'
@@ -103,6 +104,7 @@ const LABELS = {
   damage: 'D',
   keywords: 'Keywords',
 } as const satisfies Partial<Record<keyof VsStatValues, string>>
+const labelled = (kind: string): kind is keyof typeof LABELS => Object.hasOwn(LABELS, kind)
 
 type Profile = Datasheet['profiles'][number]
 
@@ -183,12 +185,30 @@ function modified(kind: keyof VsStatValues, value: string, catalogue: Profile['v
 }
 
 /**
+ * A VS Data weapon profile with the changes the catalogue makes to `catalogue`, the profile it stands for, as `profileOf`
+ * makes them: a VS pick fighting on VS Data's lines alone takes them from the datasheet the catalogue prints of it.
+ */
+export function withCatalogueChanges(profile: Profile, catalogue: Profile): Profile {
+  return {
+    ...profile,
+    values: profile.values.map((entry) => {
+      const kind: string = datasheetCharacteristicKind(entry.name)
+      if (!labelled(kind)) return entry
+      return { name: entry.name, ...modified(kind, entry.baseValue ?? entry.value, characteristic(catalogue, kind)) }
+    }),
+  }
+}
+
+/**
  * A VS Data weapon profile as a datasheet prints one, its skill the one its phase uses, with the catalogue's changes, and
- * the targets it is limited to named as the catalogue names a Hunter profile's, which `hunterTargets` reads.
+ * the targets it is limited to named as the datasheet names a Hunter profile's, which `hunterTargets` reads: VS Data's
+ * "Melta Rifle - Hunter" against MONSTER and VEHICLE prints as "Melta Rifle HUNTER:Monster/Vehicle".
  */
 const profileOf = (line: WeaponLine, catalogue: Profile | undefined): Profile => ({
   id: line.id,
-  name: line.onlyAgainst ? `${line.name} (Hunter: ${line.onlyAgainst.join('/')})` : line.name,
+  name: line.onlyAgainst
+    ? `${line.name.replace(/\s+-\s+hunter$/i, '')} HUNTER:${line.onlyAgainst.map(printedKeyword).join('/')}`
+    : line.name,
   type: line.melee ? 'Melee Weapons' : 'Ranged Weapons',
   values: (Object.keys(LABELS) as (keyof typeof LABELS)[]).flatMap((kind) => {
     // A weapon VS Data prints without keywords can still be given some.
@@ -198,6 +218,14 @@ const profileOf = (line: WeaponLine, catalogue: Profile | undefined): Profile =>
     return written.value ? [{ name: LABELS[kind], ...written }] : []
   }),
 })
+
+/** The weapon a VS Data record gives a model (`givenWeapon`), as a datasheet prints it, under the profile ID `id`. */
+export const vsGivenWeaponProfile = (
+  id: string,
+  { weapon, profile }: NonNullable<TextFacts['givenWeapon']>,
+  glossary: readonly string[],
+): Profile =>
+  profileOf({ keys: [], melee: profile.range === 'melee', values: vsWeaponValues(profile, glossary), id, name: weapon }, undefined)
 
 /**
  * A VS pick's weapons as VS Data prints them, with each carried weapon firing the VS Data profiles of the wargear it is,
@@ -346,7 +374,7 @@ export const withBearerLines = <Sheet extends Datasheet>(sheet: Sheet, printed: 
   printed.size ? { ...sheet, bearerLines: Object.fromEntries([...printed].map(([ability, lines]) => [ability, [...lines]])) } : sheet
 
 /** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
-const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const
+const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'LD', 'objective-control': 'OC' } as const
 
 /** A VS Data ability's changes to its holders' characteristics, under the name a line credits them to. */
 export type VsCharacteristicGrant = { source: string; changes: readonly CharacteristicChange[] }

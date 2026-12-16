@@ -173,13 +173,15 @@ it('declares which tools need an account', async () => {
   const schemes = Object.fromEntries(tools.map((tool) => [tool.name, tool._meta?.securitySchemes]))
   // The roster tools are public, and read the caller's own private roster once signed in.
   const readsOwn = [{ type: 'noauth' }, { type: 'oauth2', scopes: ['mcp:read'] }]
-  expect([schemes.get_my_roster, schemes.get_reference, schemes.check_roster, schemes.grade_roster, schemes.compare_rosters]).toEqual([
-    [{ type: 'oauth2', scopes: ['mcp:read'] }],
-    [{ type: 'noauth' }],
-    readsOwn,
-    readsOwn,
-    readsOwn,
-  ])
+  expect([
+    schemes.get_my_roster,
+    schemes.get_reference,
+    schemes.check_roster,
+    schemes.grade_roster,
+    schemes.compare_rosters,
+    schemes.simulate_combat,
+    schemes.simulate_focus_fire,
+  ]).toEqual([[{ type: 'oauth2', scopes: ['mcp:read'] }], [{ type: 'noauth' }], readsOwn, readsOwn, readsOwn, readsOwn, readsOwn])
 })
 
 describe('a signed-in call while the signing keys cannot be read', () => {
@@ -387,6 +389,30 @@ it('serves reference discovery and structured records through MCP', async () => 
       contents: [
         { text: expect.stringMatching(/shooting and melee.*\/docs.*standalone combat simulator without an account.*## Agent workflow/s) },
       ],
+    },
+  })
+})
+
+it('returns only the record sections asked for, still citing the record, and refuses an unknown one with the options', async () => {
+  const filtered = await handleReferenceMcp(toolRequest('get_reference_record', { id: document.id, sections: ['faction'] }))
+  const refused = await handleReferenceMcp(toolRequest('get_reference_record', { id: document.id, sections: ['profiles'] }))
+
+  // The SDK checks structuredContent against the published outputSchema, so this also guards that a filtered answer stays valid.
+  const answer = await filtered.json()
+  expect(answer.result.structuredContent.data).not.toHaveProperty('sections')
+  expect(answer).toMatchObject({
+    result: {
+      structuredContent: {
+        document: { ...absoluteDocument, sections: [] },
+        data: { id: document.id, url: absoluteDocument.url, faction: 'Space Marines', attribution: document.attribution },
+        filter: { sections: ['id', 'kind', 'title', 'faction', 'url', 'revisions', 'attribution'], omitted: ['sections'], layout: null },
+      },
+    },
+  })
+  expect(await refused.json()).toMatchObject({
+    result: {
+      isError: true,
+      content: [{ text: expect.stringContaining('Its sections are: id, kind, title, faction, url, sections, revisions, attribution.') }],
     },
   })
 })

@@ -1,8 +1,9 @@
-import { openSealedEventRoster } from '../../functions'
-import { sealedCombatRoster } from '../simulator/rosterCombat'
+import { useState } from 'react'
+import { rosterSourceKey } from '../../../contracts/simulatorState'
+import { SimulatorBody } from '../simulator/CombatSimulator'
 import { CombatDialog } from '../simulator/RosterCombatDialog'
-import { RosterCombatComparison, type RosterCombatSource } from '../simulator/RosterCombatComparison'
 import type { RosterOwner } from '../simulator/rosterOwners'
+import type { SimulatorContext } from '../simulator/simulatorSession'
 
 /** Your pair's lists against your opponent's pair, or single lists when either player has no pair or the opponent is your teammate. */
 export function sealedEventCombatPairing(teams: readonly (readonly string[])[], viewerId: string, opponentId: string) {
@@ -31,27 +32,24 @@ export function SealedEventCombatDialog({
   opponentId: string
   onClose: () => void
 }) {
-  const sealed = async (userId: string, signal: AbortSignal) => {
-    const roster = sealedCombatRoster(await openSealedEventRoster({ data: { token, eventToken, userId }, signal }))
-    if (!roster) throw new Error('This revealed roster has no saved loadouts available to simulate.')
-    return roster
+  const [comparing, setComparing] = useState(true)
+  const keyOf = (userId: string) => rosterSourceKey({ sealedEvent: { token, eventToken, userId } })
+  const context: SimulatorContext = {
+    group: 'Revealed rosters',
+    rosters: entries.map((entry) => ({ key: keyOf(entry.userId), label: entry.label, owners: [entry.owner] })),
   }
-  const ownerOf = (userId: string) => entries.find((entry) => entry.userId === userId)?.owner
-  const sources: RosterCombatSource[] = entries.map((entry) => ({
-    id: entry.userId,
-    label: entry.label,
-    owners: [entry.owner],
-    load: async (signal: AbortSignal) => [{ ...(await sealed(entry.userId, signal)), owner: ownerOf(entry.userId) }],
-  }))
   const pairing = sealedEventCombatPairing(teams, viewerId, opponentId)
   return (
-    <CombatDialog onClose={onClose} wide>
-      <RosterCombatComparison
-        sources={sources}
-        initialAttacker={pairing.attacker}
-        initialDefender={pairing.defender}
+    <CombatDialog onClose={onClose} wide={comparing}>
+      <SimulatorBody
+        entryPoint="roster"
+        context={context}
+        initialRosters={{ attacker: pairing.attacker.map(keyOf), defender: pairing.defender.map(keyOf) }}
+        startWithRosters
         sessionKey={`sealed-event:${token}:${eventToken}:${viewerId}:${opponentId}`}
         eventPairing
+        onComparingChange={setComparing}
+        inDialog
       />
     </CombatDialog>
   )

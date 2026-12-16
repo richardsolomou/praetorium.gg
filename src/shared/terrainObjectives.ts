@@ -25,7 +25,7 @@ export function objectiveTerrainMarkers(geometry: TerrainGeometry): BattlefieldO
   })
 }
 
-export function pointInPolygon(point: { x: number; y: number }, polygon: { x: number; y: number }[]) {
+export function pointInPolygon(point: { x: number; y: number }, polygon: readonly { x: number; y: number }[]) {
   if (polygon.length < 3) return false
   let inside = false
   for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
