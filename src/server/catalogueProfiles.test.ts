@@ -2598,3 +2598,40 @@ describe('the summary line of a unit in its loadout', () => {
     expect(primaryUnitProfile(sheets.selected!, sheets.carriers)?.name).toBe('Trooper')
   })
 })
+
+describe('a datasheet read alone', () => {
+  // As The Twin Lance's MV15 Gun Drone holds its twin pulse blaster, and Commander Farsight's entry writes Independent Power.
+  it('holds the weapons inside linked wargear and the rules written on its own entry', () => {
+    const book = bookOf({
+      sharedSelectionEntries: [
+        {
+          id: 'drone',
+          name: 'Gun Drone',
+          type: 'upgrade',
+          profiles: [{ id: 'drone-ability', name: 'Gun Drone', typeName: 'Abilities' }],
+          selectionEntries: [
+            {
+              id: 'blaster',
+              name: 'Twin blaster',
+              type: 'upgrade',
+              profiles: [{ id: 'blaster-profile', name: 'Twin blaster', typeName: 'Ranged Weapons' }],
+            },
+          ],
+        },
+      ],
+      selectionEntries: [
+        {
+          id: 'unit',
+          name: 'Commander',
+          type: 'model',
+          rules: [{ id: 'own-rule', name: 'Independent Power', description: 'Rules text.' }],
+          entryLinks: [{ id: 'drone-link', name: 'Gun Drone', type: 'selectionEntry', targetId: 'drone' }],
+        },
+      ],
+    })
+    const sheet = datasheetIn(book, 'cat', 'unit')
+
+    expect(sheet?.profiles.map((profile) => profile.name)).toContain('Twin blaster')
+    expect(sheet?.abilities.find((ability) => ability.name === 'Independent Power')?.kind).toBe('datasheet')
+  })
+})
