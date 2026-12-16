@@ -590,7 +590,11 @@ describe('comparing units', () => {
           points: 150,
           rows: [
             { name: 'Squad', points: 90, outcome: { status: 'estimated' } },
-            { name: 'Oddity', points: 40, outcome: { status: 'refused', reasons: [expect.stringContaining('Unheard Of')] } },
+            {
+              name: 'Oddity',
+              points: 40,
+              outcome: { status: 'refused', reasons: [expect.stringContaining('Warp gun'), expect.stringContaining('Warp blade')] },
+            },
           ],
         },
         {
