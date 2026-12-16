@@ -222,6 +222,7 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
         updatedAt: created,
       })),
     )
+    // Its random ID sorts before the `practice-opponent-` accounts the migrations register, so it takes the place.
     await operator.registerPracticeOpponent(practiceId)
     const { battleId, token } = await service.startDraft(creatorId, null)
     await service.playBothSides(token, creatorId)

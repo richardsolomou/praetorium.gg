@@ -136,7 +136,8 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
 
   it('names a seat its creator plays by the army it brings, never by the practice account behind it', async () => {
     const { service, operator, ids } = await accounts()
-    // The only practice opponent this database holds, an account nobody signs in to.
+    // A practice opponent nobody signs in to. Its random ID sorts before the `practice-opponent-` accounts the migrations
+    // register, so it is the one that takes the place.
     await operator.registerPracticeOpponent(ids.Practice)
     const { battleId, token } = await service.startDraft(ids.Alice, null)
     const { invite } = await service.shareBattle(token, ids.Alice)
