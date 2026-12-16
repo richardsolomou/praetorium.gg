@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { calculateCombat, calculateCombatSequence, calculateCombatSteps, hitRollNeeded, type CombatInput } from './combat'
-import { resolveCombatRequest } from './combatMatchup'
+import { combatMatchup, noExclusions, resolveCombatRequest, strongestWeaponPreferences, type CombatantSnapshot } from './combatMatchup'
 import type { CombatRecovery } from './combatRecovery'
+import { combatAttacks } from './combatScenario'
+import type { Datasheet } from './datasheet'
+import { datasheetFixture } from './datasheet.fixtures'
 
 const phase = (name: CombatInput['options']['phase'], attacks = 2): CombatInput => ({
   target: { groups: [{ models: 5, toughness: 4, save: 4, invulnerable: null, wounds: 2 }], feelNoPain: null },
@@ -167,4 +170,92 @@ describe('two turns of the same attacks', () => {
         sustained: { phases: ['ranged'], recovery: [] },
       }).sustained,
     ).toEqual({ error: 'Shared defence.' }))
+})
+
+describe("a datasheet's order of weapons", () => {
+  const values = (entries: Record<string, string>) => Object.entries(entries).map(([name, value]) => ({ name, value }))
+  const weapon = (id: string, name: string, damage: string) => ({
+    id,
+    name,
+    type: 'Ranged Weapons',
+    count: 1,
+    values: values({ A: '1', BS: '2+', S: '8', AP: '0', D: damage }),
+  })
+  const unit = (profiles: Datasheet['profiles'], weapons: CombatantSnapshot['carriers'][number]['weapons']): CombatantSnapshot => ({
+    sheet: datasheetFixture({
+      keywords: ['Infantry'],
+      profiles: [{ id: 'model', name: 'Unit', type: 'Unit', values: values({ T: '4', Sv: '3+', W: '2' }) }, ...profiles],
+    }),
+    models: 1,
+    carriers: [{ name: 'Unit', models: 1, weapons }],
+  })
+  // Two three-wound models with no save: the 3-damage shot first leaves the 1-damage shot the second model, while the
+  // other way round the 3-damage shot loses a wound on the first. Ordered by key, the 1-damage shot would go first.
+  const light = weapon('a', 'Light gun', '1')
+  const heavy = weapon('b', 'Heavy gun', '3')
+  const guns = (profiles: Datasheet['profiles']) =>
+    unit(
+      profiles,
+      profiles.map((profile) => ({ name: profile.name, count: 1, profileIds: [profile.id] })),
+    )
+  const target: CombatantSnapshot = {
+    sheet: datasheetFixture({
+      id: 'target',
+      keywords: ['Infantry'],
+      profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '3' }) }],
+    }),
+    models: 2,
+    carriers: [],
+  }
+  const choices = { preferences: {}, excluded: noExclusions(), allocation: [] }
+  const shooting = async (attacker: CombatantSnapshot) => {
+    const preferences = await strongestWeaponPreferences(attacker, target, choices, {}, async (requests) =>
+      requests.map((request) => resolveCombatRequest(request)),
+    )
+    return resolveCombatRequest(combatMatchup(attacker, target, { ...choices, preferences }).request({})).ranged?.result
+  }
+
+  it('never changes a fight, which attacks in the order that does most', async () => {
+    const listed = await shooting(guns([light, heavy]))
+    const reversed = await shooting(guns([heavy, light]))
+    const byKey = resolveCombatRequest(combatMatchup(guns([heavy, light]), target, choices).request({})).ranged?.result
+    expect(reversed).toEqual(listed)
+    expect(listed!.meanDamage).toBeGreaterThan(byKey!.meanDamage)
+  })
+
+  it("fires a weapon's first mode by name until one is picked", () => {
+    const frag = weapon('frag', 'Launcher - frag', '1')
+    const krak = weapon('krak', 'Launcher - krak', '3')
+    const mode = (profileIds: string[]) =>
+      combatAttacks(
+        unit([krak, frag], [{ name: 'Launcher', count: 1, profileIds }]),
+        { keywords: [], rules: [] },
+        {},
+        noExclusions(),
+      ).ranged.plan.choices.find((choice) => choice.key.startsWith('ranged:0:'))?.value
+    expect([mode(['krak', 'frag']), mode(['frag', 'krak'])]).toEqual(['frag', 'frag'])
+  })
+
+  it('fights with the mode that does most, though another weapon is first by name', async () => {
+    const melee = (id: string, name: string, damage: string) => ({
+      ...weapon(id, name, damage),
+      type: 'Melee Weapons',
+      values: values({ A: '1', WS: '2+', S: '8', AP: '0', D: damage }),
+    })
+    // The axe is first by name, so no model fights with the hammer and it shows no choice of mode: the weapon choice
+    // offers only its blunt mode, which does less than the axe.
+    const fighter = unit(
+      [melee('blunt', 'Hammer - blunt', '1'), melee('smash', 'Hammer - smash', '3'), melee('axe', 'Axe', '2')],
+      [
+        { name: 'Hammer', count: 1, profileIds: ['blunt', 'smash'] },
+        { name: 'Axe', count: 1, profileIds: ['axe'] },
+      ],
+    )
+    const preferences = await strongestWeaponPreferences(fighter, target, choices, {}, async (requests) =>
+      requests.map((request) => resolveCombatRequest(request)),
+    )
+    expect(combatMatchup(fighter, target, { ...choices, preferences }).plans.melee?.active.map(({ profile }) => profile.id)).toEqual([
+      'smash',
+    ])
+  })
 })
