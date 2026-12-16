@@ -2148,6 +2148,13 @@ export function withVsShownCharacteristics(
   // from the rules' combat readings, which a player may turn off, so its sheet leaves them off.
   const saves = context.forCombat ? [] : invulnerableSavesWithDetachments(context, loaded, catalogueId)
   if (!granted.length && !saves.length) return sheet
+  // A line naming its models takes a save that names its models by ID only where every one of them holds it, never by a
+  // model's name it shares, so a piece some riders bear doesn't reach their Pack Leader on the line they share.
+  const savesById = saves.map((save) => {
+    if (!save.modelIds?.length) return save
+    const { models: _named, ...byId } = save
+    return byId
+  })
   const models = definitions.modelsOf(picked.unit)
   // How many of each VS Data model the pick fields, an omitted one at its minimum, as its bearers are counted.
   const counts = vsModelCounts(definitions, picked)
@@ -2169,7 +2176,7 @@ export function withVsShownCharacteristics(
         { models: ids, values: line.values, alone: ids },
       ),
       [],
-      saves,
+      ids.length ? savesById : saves,
       profile.name,
       { id: profile.id, vs: { models: ids, saved: line.saves.length > 0 } },
     )
