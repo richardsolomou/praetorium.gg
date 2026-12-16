@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.340.2 (2026-12-16)
+
+### Patch Changes
+
+- 9a757fc: [simulator] A torrent weapon given Sustained Hits, such as by a Stratagem, no longer makes the simulator refuse the attack as too large.
+
 ## 0.340.1 (2026-12-16)
 
 ### Patch Changes
