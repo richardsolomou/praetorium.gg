@@ -1085,6 +1085,9 @@ const RULED: {
     }),
     why: 'the Space Marines Faction Pack keeps PSYKER units out of Black Templars armies, so VS Data refuses the Librarius Adept a Black Templars list (`excludedUnits`) that BSData’s Black Templars book offers it in, and the Chapter option it opens only there is never taken (U2 on richardsolomou-hedge#186)',
   },
+  // The Daemonic Charioteer and the Immortal Champion are left differing, so they stay catalogue picks: their datasheets
+  // keep the catalogue's lines while VS Data collapses their per-god weapons (`HELD_UNITS`), so a VS pick of either would
+  // print no profile.
   {
     check: 'wargear',
     ...reviewed({
@@ -1107,38 +1110,11 @@ const RULED: {
         'only VS Data offers vehement-aggression',
         'only VS Data offers vengeful-exhortation',
       ],
-      'chaos-daemons.daemonic-charioteer': [
-        'only VS Data offers attendants-hellblades',
-        'only VS Data offers blade-of-blood',
-        'only VS Data offers juggernauts-bladed-horn',
-        'only VS Data offers acidic-maw',
-        'only VS Data offers diseased-claws-and-teeth',
-        'only VS Data offers foul-balesword',
-        'only VS Data offers foul-mouthparts',
-        'only VS Data offers tiny-balesword',
-        'only VS Data offers tiny-corrupted-staff',
-        'only VS Data offers close-combat-weapon',
-        'only VS Data offers screamer-bites',
-        'only VS Data offers deaths-heads',
-        'only VS Data offers disgusting-sneezes',
-        'only VS Data offers arcane-fireball',
-      ],
       'chaos-daemons.daemonic-herald': [
         'only VS Data offers diseased-claws-and-teeth',
         'only VS Data offers foul-balesword',
         'only VS Data offers tiny-balesword',
         'only VS Data offers tiny-corrupted-staff',
-        'only VS Data offers deaths-heads',
-        'only VS Data offers disgusting-sneezes',
-        'only VS Data offers arcane-fireball',
-      ],
-      'chaos-daemons.immortal-champion': [
-        'only VS Data offers blade-of-blood',
-        'only VS Data offers diseased-claws-and-teeth',
-        'only VS Data offers foul-balesword',
-        'only VS Data offers tiny-balesword',
-        'only VS Data offers tiny-corrupted-staff',
-        'only VS Data offers close-combat-weapon',
         'only VS Data offers deaths-heads',
         'only VS Data offers disgusting-sneezes',
         'only VS Data offers arcane-fireball',
@@ -1157,7 +1133,7 @@ const RULED: {
       ),
       'tau-empire.heavy-gun-drones': ['only VS Data offers markerlight'],
     }),
-    why: 'VS Data stands where it offers a Crucible or Legends unit more than BSData, as no printed source in reach settles either side: the Black Templars vows and wargear, the Daemon patrons’ weapons and Arcane Fireball, the organisms’ Synaptic Senses and psychic powers, and the Heavy Gun Drones’ markerlight (the conductor’s ruling on richardsolomou-hedge#186)',
+    why: 'VS Data stands where it offers a Crucible or Legends unit more than BSData, as no printed source in reach settles either side: the Black Templars vows and wargear, the Daemonic Herald’s patron weapons and Arcane Fireball, the organisms’ Synaptic Senses and psychic powers, and the Heavy Gun Drones’ markerlight (the conductor’s ruling on richardsolomou-hedge#186)',
   },
   {
     check: 'wargear',
@@ -1178,11 +1154,8 @@ const RULED: {
     check: 'keywords',
     ...reviewed({
       'space-marines.venerable-battle-brother': ['BSData keywords change with Black Templars (+blacktemplars)'],
-      'chaos-daemons.daemonic-charioteer': [
-        'BSData keywords change with Daemon of Change (+scintillatinglegions +tzeentch -legionsofexcess -slaanesh)',
-      ],
     }),
-    why: 'VS Data gives a Venerable Battle-Brother BLACK TEMPLARS from its Black Templars army, not from the Chapter option BSData adds it through; and a Daemonic Charioteer with Daemon of Change FLY too, as the Daemon of Change rule says (the conductor’s ruling on richardsolomou-hedge#186)',
+    why: 'VS Data gives a Venerable Battle-Brother BLACK TEMPLARS from its Black Templars army, not from the Chapter option BSData adds it through (the conductor’s ruling on richardsolomou-hedge#186)',
   },
   {
     check: 'wargear counts',
@@ -1392,13 +1365,18 @@ const RULED: {
     why: 'VS Data gives these units’ invulnerable save in the rule of the option that grants it (Conversion Field, Terminator Armour, Leader-beast, Daemon of Change), its `invulnerableSave`, and no line of their own; BSData prints it in the line’s InSv column, or a “-” there where no option grants one (U2 on richardsolomou-hedge#186)',
   },
   ruledItems(
-    'BSData adds Sickening Vitality’s 1" Move and Unclean Icon’s 1 OC to the Tri-lobe Vector’s line whether or not it leads a unit, where its own text and VS Data’s give them only while it leads one; and Terminator Armour’s T 7, Sv 2+, W 5 and 4+ invulnerable save go to the one model that takes it, which VS Data types in the rule for its bearer and BSData prints as that model’s line (U3 on richardsolomou-hedge#186)',
+    'BSData adds Sickening Vitality’s 1" Move and Unclean Icon’s 1 OC to the Tri-lobe Vector’s line whether or not it leads a unit, where its own text and VS Data’s give them only while it leads one (U3 on richardsolomou-hedge#186)',
     {
       'death-guard.tri-lobe-vectors': [
         'no VS build reaches Tri-lobe Vector:6"/6/3+/4/6+/1/40mm (VS builds show 5"/6/3+/4/6+/1/40mm)',
         'no VS build reaches Tri-lobe Vector:5"/6/3+/4/6+/2/40mm (VS builds show 5"/6/3+/4/6+/1/40mm)',
-        'no VS build reaches Tri-lobe Vector:5"/7/2+/5/6+/1/4+/40mm (VS builds show 5"/6/3+/4/6+/1/40mm)',
       ],
+    },
+  ),
+  ruledItems(
+    'Terminator Armour’s T 7, Sv 2+, W 5 and 4+ invulnerable save go to the one Tri-lobe Vector that takes it, which VS Data types in the armour’s rule for its bearer, so the builder shows them in that rule, where BSData prints that model a line of its own (U3 on richardsolomou-hedge#186)',
+    {
+      'death-guard.tri-lobe-vectors': ['no VS build reaches Tri-lobe Vector:5"/7/2+/5/6+/1/4+/40mm (VS builds show 5"/6/3+/4/6+/1/40mm)'],
     },
   ),
   ruledItems(
