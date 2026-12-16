@@ -31,13 +31,25 @@ const FOLLOW_PX = 160
 export function Conversation({ ticketId, onBack }: { ticketId: string; onBack: () => void }) {
   const available = useSupportAvailable()
   const dates = useDateFormatting()
-  const { data, error, isPending } = useQuery(supportMessagesQuery(ticketId, Boolean(available)))
+  const { data, error, errorUpdatedAt, isPending } = useQuery(supportMessagesQuery(ticketId, Boolean(available)))
   const list = useSupportTickets()
-  // Support refuses to read a conversation this browser or account did not write, as when a reply email is opened elsewhere;
-  // only once a current list holds every conversation it can read is a failed read known to be that. A failed refresh
-  // keeps the previous list, which may predate a conversation just sent, so it proves nothing.
+  const { refetch: rereadList } = list
+  // Support refuses to read a conversation this browser or account did not write, as when a reply email is opened elsewhere.
+  // Only a list read after the refusal that holds every conversation it can read shows that: an older or failed one may
+  // predate a conversation just sent.
+  const [failedAt, setFailedAt] = useState<number>()
+  if (error && failedAt === undefined) setFailedAt(errorUpdatedAt)
+  useEffect(() => {
+    if (failedAt !== undefined) void rereadList()
+  }, [failedAt, rereadList])
   const elsewhere = Boolean(
-    error && list.tickets && !list.error && !list.hasNextPage && !list.tickets.some((ticket) => ticket.id === ticketId),
+    error &&
+    failedAt !== undefined &&
+    list.dataUpdatedAt >= failedAt &&
+    list.tickets &&
+    !list.error &&
+    !list.hasNextPage &&
+    !list.tickets.some((ticket) => ticket.id === ticketId),
   )
   const first = data?.messages[0]
   const kind = first ? readTicketMessage(first.content).kind : undefined
