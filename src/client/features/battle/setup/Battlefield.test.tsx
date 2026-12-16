@@ -8,7 +8,7 @@ import { ALICE, BOB, log, NAMES, roster } from '../../../../core/battle.fixtures
 import { battleView, type BattleView } from '../../../../core/battleView'
 import { KOTC_MATCHUP_ID, KOTC_BATTLEFIELD_MATCHUP_IDS, type Deployment, type TerrainLayout } from '../../../../contracts/terrain'
 import { deploymentsQuery, terrainReferencesQuery } from '../../../queries'
-import { Battlefield } from './Battlefield'
+import { Battlefield, battlefieldOwed, updatedBattlefield } from './Battlefield'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -114,3 +114,24 @@ it('offers a chosen layout again with the deployment a layout revision moved it 
     container.remove()
   }
 })
+
+// Setup's summary, its Start battle button and the step's highlight all read `battlefieldOwed`; beginning refuses a pair
+// a revision split, so a battle without lists, where the step is otherwise optional, owes it too.
+it.each([{ optional: true }, { optional: false }])(
+  'holds Start battle on a layout a revision moved until it is chosen again, optional=$optional',
+  ({ optional }) => {
+    const view = battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], log([ALICE, roster('A')], [BOB, roster('B')])), ALICE)
+    view.settings.terrainLayoutId = layout.id
+    view.deploymentId = 'colosseum-before-the-revision'
+    const stale = updatedBattlefield(view, [layout])
+    expect(stale).toBe(layout)
+    expect(battlefieldOwed(view, Boolean(stale), optional)).toBe(true)
+    // What Use the updated layout sends folds into the battle's deployment.
+    const chosenAgain = { ...view, deploymentId: chosen.patternId }
+    const current = updatedBattlefield(chosenAgain, [layout])
+    expect(current).toBeNull()
+    expect(battlefieldOwed(chosenAgain, Boolean(current), optional)).toBe(false)
+    const none = { ...view, deploymentId: null, settings: { ...view.settings, terrainLayoutId: null } }
+    expect(battlefieldOwed(none, Boolean(updatedBattlefield(none, [layout])), optional)).toBe(!optional)
+  },
+)
