@@ -982,7 +982,9 @@ async function combatant(
       ...datasheetCitation(corpus, sheet),
     }
   })
-  return { snapshot, units, nearby, rules: selection.rules, choices: selection.choices, resolved, role }
+  // What the unit costs with its attached units, their Enhancements and upgrades, as the list prices them.
+  const points = price ? resolved.members.reduce((total, index) => total + (pricedUnit(index)?.points ?? 0), 0) : undefined
+  return { snapshot, units, nearby, points, rules: selection.rules, choices: selection.choices, resolved, role }
 }
 
 type Combatant = Awaited<ReturnType<typeof combatant>>
@@ -1261,8 +1263,16 @@ async function combatSimulation(input: SimulateCombatInput, rosters: SideRosters
   if (!corpora) return { error: refused([REFERENCE_UNAVAILABLE], 'unavailable') }
   const built = await combatSides(corpora, input, rosters, swap)
   if (!built.sides) return { error: built.error }
-  const [attacker, defender] = built.sides
-  const { excluded, weapons: leftOut } = built.excluded
+  return { result: await builtSimulation(corpora, built.sides, built.excluded, input) }
+}
+
+/** The simulate_combat answer for two sides already built, each citing the corpus it was built from. */
+async function builtSimulation(
+  corpora: readonly [ReferenceCorpus, ReferenceCorpus],
+  [attacker, defender]: readonly [Combatant, Combatant],
+  { excluded, weapons: leftOut }: ReturnType<typeof excludedWeapons>,
+  input: Pick<SimulateCombatInput, 'attacker' | 'defender' | 'modifiers' | 'weaponModes'>,
+) {
   const adjustments = input.modifiers ?? {}
   const { matchup, answer, phase, preferences } = await calculateMatchup(
     attacker.snapshot,
@@ -1312,7 +1322,7 @@ async function combatSimulation(input: SimulateCombatInput, rosters: SideRosters
     revisions: corpora[0].catalogue.revisions,
     attribution: [...new Set(documents.flatMap((document) => document.attribution))],
   }
-  return { result }
+  return result
 }
 
 export const rosterMatchupSchema = z.object({
@@ -1715,11 +1725,30 @@ type EnhancementRow = {
   detachment?: string
   upgrade?: true
 } & ({ outcome: PhaseOutcome; notCalculated?: true } | { refused: string })
-/** Better first: the likelier kill, then more models, then more wounds; an outcome the simulator could not fully estimate last. */
-const rowRank = (row: EnhancementRow) =>
-  'outcome' in row && !row.notCalculated
-    ? [row.outcome.destroyedChance ?? -1, row.outcome.expectedModelsDestroyed ?? -1, row.outcome.expectedWoundsLost ?? -1]
-    : [-2, -2, -2]
+type SimulatedMatchup = Awaited<ReturnType<typeof builtSimulation>>
+/** One phase of a simulate_combat answer, its odds or why it has none, without its weapons. */
+function phaseOutcome(result: SimulatedMatchup, phase: 'shootingThenMelee' | 'shooting' | 'melee'): PhaseOutcome {
+  const { status, ...rest } = result[phase]
+  return 'reasons' in rest
+    ? { status, reasons: rest.reasons }
+    : 'expectedWoundsLost' in rest
+      ? {
+          status,
+          expectedModelsDestroyed: rest.expectedModelsDestroyed,
+          expectedWoundsLost: rest.expectedWoundsLost,
+          destroyedChance: rest.destroyedChance,
+        }
+      : { status }
+}
+/**
+ * Better first: the likelier kill, then more models, then more wounds; an outcome the simulator could not fully
+ * estimate, or none, last.
+ */
+const outcomeRank = (phase: PhaseOutcome | undefined) =>
+  phase ? [phase.destroyedChance ?? -1, phase.expectedModelsDestroyed ?? -1, phase.expectedWoundsLost ?? -1] : [-2, -2, -2]
+const byOutcomeRank = (left: readonly number[], right: readonly number[]) =>
+  right[0]! - left[0]! || right[1]! - left[1]! || right[2]! - left[2]!
+const rowRank = (row: EnhancementRow) => outcomeRank('outcome' in row && !row.notCalculated ? row.outcome : undefined)
 
 /** Each enhancement the attacking unit's characters can take in its detachment, simulated in turn against the defender. */
 export async function compareEnhancements(input: CompareEnhancementsInput, reader: PrivateRosterReader = NO_PRIVATE_READER) {
@@ -1779,19 +1808,7 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
     )
   const simulated = (swap: EnhancementSwap) =>
     combatSimulation({ attacker: input.attacker, defender: input.defender, modifiers: input.modifiers }, rosters, swap)
-  const phaseOf = (result: NonNullable<Awaited<ReturnType<typeof combatSimulation>>['result']>): PhaseOutcome => {
-    const { status, ...rest } = result[PHASE_OF_MODE[input.mode]]
-    return 'reasons' in rest
-      ? { status, reasons: rest.reasons }
-      : 'expectedWoundsLost' in rest
-        ? {
-            status,
-            expectedModelsDestroyed: rest.expectedModelsDestroyed,
-            expectedWoundsLost: rest.expectedWoundsLost,
-            destroyedChance: rest.destroyedChance,
-          }
-        : { status }
-  }
+  const phaseOf = (result: SimulatedMatchup) => phaseOutcome(result, PHASE_OF_MODE[input.mode])
   const without = await simulated({ member: null })
   if (without.error) return without.error
   const rows: EnhancementRow[] = []
@@ -1804,10 +1821,7 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
     const unestimated = found.result.attacker.notCalculated.some((rule) => joinKey(rule.name) === joinKey(row.enhancement))
     rows.push({ ...row, outcome: phaseOf(found.result), ...(unestimated ? { notCalculated: true as const } : {}) })
   }
-  rows.sort((left, right) => {
-    const [a, b] = [rowRank(left), rowRank(right)]
-    return b[0]! - a[0]! || b[1]! - a[1]! || b[2]! - a[2]!
-  })
+  rows.sort((left, right) => byOutcomeRank(rowRank(left), rowRank(right)))
   return structured({ mode: input.mode, without: phaseOf(without.result), enhancements: rows }, { enhancements: rows.length })
 }
 
@@ -1834,11 +1848,17 @@ function sharedSide({ resolved }: Combatant, rules: SideInput['rules']) {
   }
 }
 
-// What simulate_focus_fire (`focusFireTools.ts`) shares with simulate_combat, so the two build and report sides alike.
+// What simulate_focus_fire (`focusFireTools.ts`) and compare_units (`compareUnitsTools.ts`) share with simulate_combat,
+// so they build and report sides alike.
 export {
   COMBAT_TOOL_MAX_WORK,
   REFERENCE_UNAVAILABLE,
+  builtSimulation,
+  byOutcomeRank,
   combatant,
+  excludedWeapons,
+  outcomeRank,
+  phaseOutcome,
   rosterCorpora,
   savedRosters,
   outcome as combatOutcome,
@@ -1846,6 +1866,7 @@ export {
   ruleSummary as combatRuleSummary,
   simulateCombatInputSchema,
   type Combatant,
+  type PhaseOutcome,
 }
 
 /** `reader` lets a side name the caller's own private roster by id; without it, public and unlisted ones only. */
