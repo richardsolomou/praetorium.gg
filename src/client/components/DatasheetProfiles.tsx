@@ -382,8 +382,11 @@ export function ProfileTable({
                       <td key={column.key} className="readout px-3 py-2 text-center text-bone last:bleed-px-3">
                         {datasheetCharacteristicKindOf(column.characteristic) === 'keywords' && value?.value ? (
                           <KeywordList value={value.value} rules={keywordRules} className="text-bone" />
+                        ) : value ? (
+                          // The builder's sheets carry modifiers, such as a bearer's Shieldvanes, which keep their mark here.
+                          <ProfileValue value={value} />
                         ) : (
-                          (value?.value ?? '—')
+                          '—'
                         )}
                       </td>
                     )
