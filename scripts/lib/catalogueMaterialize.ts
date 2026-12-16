@@ -103,8 +103,9 @@ async function materializeSummaries(
   }
   // Every rules version reads VS Data, so a build offers none without the release its roster loads from (`constructionIn`:
   // a base version's `summaries` where it names one, any other's own). It builds one `defined-entries.json` lists nothing
-  // for yet, as `scripts/freezeImportNames.ts` lists a version's entries from a snapshot that already composes it; until
-  // then CI's frozen-names test fails the change and a live refresh refuses the catalogue (`checkFrozenNames`).
+  // for yet, as `scripts/freezeImportNames.ts` lists a version's entries from a snapshot that already composes it. Until
+  // then CI's frozen-names test fails the change, so it never reaches main, and its preview reads no datasheet of that
+  // version as a VS Data unit.
   for (const entry of (composition ?? configured)?.editions ?? []) {
     const release = entry.base ? (entry.summaries ?? entry.edition.id) : entry.edition.id
     if (!fs.existsSync(path.join(target, `${release}.construction.json`)))
