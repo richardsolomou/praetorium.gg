@@ -5,6 +5,7 @@ import type { CombatPhase } from '../../../core/combat'
 import { combatUnitKeywords } from '../../../core/combatUnit'
 import { combatMatchup, loadoutSides, noExclusions, type CombatantSnapshot, type CombatRequest } from '../../../core/combatMatchup'
 import { combineWeaponAdjustments, type CombatAdjustments } from '../../../core/combatAdjustments'
+import { withoutAttackOrder } from '../../../core/combatScenario'
 import { CombatResults } from './CombatResults'
 import { LoadoutOddsContext, LoadoutOptimizationContext, type LoadoutOptimization } from './LoadoutOdds'
 import { useLoadoutOdds } from './useLoadoutOdds'
@@ -253,8 +254,9 @@ export function CombatMatchup({
     () => ({
       ...(JSON.parse(optimizationKey) as Omit<LoadoutOptimization, 'apply'>),
       apply: (optimizedPreferences: Record<string, string>) => {
-        // The search scored every loadout without the weapons switched off, so they stay off for the loadout it found.
-        setPreferences(optimizedPreferences)
+        // The search scored every loadout without the weapons switched off, so they stay off for the loadout it found. It
+        // started from the attack order searched for the current loadout, which the new loadout searches again.
+        setPreferences(withoutAttackOrder(optimizedPreferences))
         setInvalidatedChoice(false)
       },
     }),

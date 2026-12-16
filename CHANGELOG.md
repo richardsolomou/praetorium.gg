@@ -1,5 +1,51 @@
 # praetorium
 
+## 0.340.0 (2026-12-16)
+
+### Minor Changes
+
+- 6ca26ad: [assistant] Assistants can compare several units against several targets in one request, so Claude asks for approval once instead of for every matchup.
+
+### Patch Changes
+
+- a4008b5: [reference] Datasheet pages now show weapons carried inside a unit's wargear, such as The Twin Lance's twin pulse blaster, and abilities like Commander Farsight's Independent Power.
+- 2c2a2cb: [simulator] A unit picked from VS Data and the same unit from the catalogue fight with the same weapons in the same order again, so both give the same numbers.
+- 2f4720e: [simulator] The Twin Lance's gun drones now fire their twin pulse blasters in a unit whose wargear was saved before its army moved to VS Data, as they already did in the same unit picked today.
+
+## 0.339.3 (2026-12-16)
+
+### Patch Changes
+
+- 84905bd: [assistant] The assistant help explains how to stop Claude asking before every Praetorium lookup or simulation.
+
+## 0.339.2 (2026-12-16)
+
+### Patch Changes
+
+- b048efb: [reference] Datasheet reference pages and agent tools now show only VS Data's points, base size, loadout and wargear options, and show none where VS Data has none yet.
+
+## 0.339.1 (2026-12-16)
+
+### Patch Changes
+
+- 83698e8: [simulator] A unit's weapons now attack in the order that does most against the defender, so the order its datasheet lists them in no longer changes a result.
+
+## 0.339.0 (2026-12-16)
+
+### Minor Changes
+
+- fc5f637: [app] Question marks on more pages, including a roster's own page, tournament pages, Discover, Data updates, battle replays, leagues and the leaderboard, now open guided tours of the roster editor, wargear optimizer, tournament lists, points updates, ability reminders, replays, leagues, King of the Colosseum and the leaderboard.
+
+### Patch Changes
+
+- 59b7ce9: [app] A guided tour's prompt now stays on screen and no longer covers the part of the page it is pointing at.
+
+## 0.338.11 (2026-12-16)
+
+### Patch Changes
+
+- d9f0ab6: [rosters] A Necron Lord who takes a Resurrection Orb now shows it on his datasheet, and his unit's durability grade counts it.
+
 ## 0.338.10 (2026-12-16)
 
 ### Patch Changes
