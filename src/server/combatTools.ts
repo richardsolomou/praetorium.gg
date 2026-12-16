@@ -1065,13 +1065,13 @@ function ruleSummary(
   }
 }
 
-/** The saved roster each side names, a roster both name read once; or the answer reading one gives, which never says whether a private roster exists. */
+/** The saved roster each side names, a roster several name read once; or the answer reading one gives, which never says whether a private roster exists. */
 type SideRosters = readonly [SavedRoster | undefined, SavedRoster | undefined]
-async function sideRosters(
-  input: Pick<SimulateCombatInput, 'attacker' | 'defender'>,
+async function savedRosters(
+  sides: readonly Pick<SideInput, 'roster'>[],
   reader: PrivateRosterReader,
-): Promise<{ rosters: SideRosters; error?: undefined } | { error: ReturnType<typeof toolError> }> {
-  const sources = [input.attacker.roster, input.defender.roster]
+): Promise<{ rosters: (SavedRoster | undefined)[]; error?: undefined } | { error: ReturnType<typeof toolError> }> {
+  const sources = sides.map((side) => side.roster)
   const named = sources.filter((source) => source !== undefined)
   // Held, so a pick saved before VS Data defined its unit fields the translation the builder prices and fields it by.
   const reads = await rostersOfSources(named, reader, { held: true })
@@ -1086,7 +1086,15 @@ async function sideRosters(
     const read = reads[next++]!
     return 'roster' in read ? { id: rosterIdOf(source)!, roster: read.roster } : undefined
   })
-  return { rosters: [rosters[0], rosters[1]] }
+  return { rosters }
+}
+
+async function sideRosters(
+  input: Pick<SimulateCombatInput, 'attacker' | 'defender'>,
+  reader: PrivateRosterReader,
+): Promise<{ rosters: SideRosters; error?: undefined } | { error: ReturnType<typeof toolError> }> {
+  const read = await savedRosters([input.attacker, input.defender], reader)
+  return read.error ? read : { rosters: [read.rosters[0], read.rosters[1]] }
 }
 
 /** Both sides built, or the tool error naming every reason either side cannot be. */
@@ -1128,16 +1136,21 @@ async function combatSides(
 
 /**
  * The reference corpus each side reads: the rules version its saved roster stands on, else the current one, so a named
- * side finds its faction whatever version the other side's roster stands on. Null while either is unavailable.
+ * side finds its faction whatever version another side's roster stands on. Null while any is unavailable.
  */
-async function sidesCorpora(rosters: SideRosters): Promise<readonly [ReferenceCorpus, ReferenceCorpus] | null> {
+async function rosterCorpora(rosters: readonly (SavedRoster | undefined)[]): Promise<ReferenceCorpus[] | null> {
   const reads = new Map<string, ReturnType<typeof activeReferenceCorpus>>()
   const corpusOf = (saved: SavedRoster | undefined) => {
     const edition = saved && catalogueEditionId(saved.roster.catalogueId) ? saved.roster.catalogueId : ''
     return remember(reads, edition, () => activeReferenceCorpus(edition || undefined))
   }
-  const [attacker, defender] = await Promise.all([corpusOf(rosters[0]), corpusOf(rosters[1])])
-  return attacker && defender ? [attacker, defender] : null
+  const corpora = await Promise.all(rosters.map(corpusOf))
+  return corpora.every((corpus): corpus is ReferenceCorpus => corpus !== null) ? corpora : null
+}
+
+async function sidesCorpora(rosters: SideRosters): Promise<readonly [ReferenceCorpus, ReferenceCorpus] | null> {
+  const corpora = await rosterCorpora(rosters)
+  return corpora && [corpora[0]!, corpora[1]!]
 }
 
 /**
@@ -1817,6 +1830,20 @@ function sharedSide({ resolved }: Combatant, rules: SideInput['rules']) {
       ? { attached: attached.map(({ attachedTo, ...member }) => (attachedTo ? { ...member, attachedTo } : member)) }
       : {}),
   }
+}
+
+// What simulate_focus_fire (`focusFireTools.ts`) shares with simulate_combat, so the two build and report sides alike.
+export {
+  COMBAT_TOOL_MAX_WORK,
+  REFERENCE_UNAVAILABLE,
+  combatant,
+  rosterCorpora,
+  savedRosters,
+  outcome as combatOutcome,
+  refused as combatRefused,
+  ruleSummary as combatRuleSummary,
+  simulateCombatInputSchema,
+  type Combatant,
 }
 
 /** `reader` lets a side name the caller's own private roster by id; without it, public and unlisted ones only. */
