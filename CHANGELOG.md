@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.338.2 (2026-12-16)
+
+### Patch Changes
+
+- f240d58: [rosters] A unit built from VS Data now exports to BattleScribe with the abilities its datasheet shows.
+- a169078: [rosters] A keyword a unit's wargear gives it, such as a Marker Drone's Markerlight, now shows as one of its keywords instead of as an ability.
+
 ## 0.338.1 (2026-12-16)
 
 ### Patch Changes
