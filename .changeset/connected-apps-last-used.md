@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[account] Connected apps now shows when each app last used Praetorium.
+[app] Connected apps now shows when each app last used Praetorium.
