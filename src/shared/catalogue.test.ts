@@ -17,7 +17,9 @@ import { ability, bookOf, bookWithFacts, shelfOf } from '../server/catalogue.fix
 import { MODEL_LINES_MAX } from '../core/commands'
 import { battleSizeSelection } from '../core/evaluate'
 import { buildUnit } from '../core/roster'
-import { vsRosterData } from './vsDataLegality'
+import { vsPickFacts, vsRosterData } from './vsDataLegality'
+import { factsKey } from '../core/textFacts'
+import { textToken } from '../core/sourceText'
 
 const unitProfile = (name: string, wounds: string) => ({ id: name, name, type: 'Unit', values: [{ name: 'W', value: wounds }] })
 const rifle = { id: 'rifle', name: 'Rifle', type: 'Ranged Weapons', values: [{ name: 'A', value: '2' }] }
@@ -96,6 +98,18 @@ describe('the model lines a battle names casualties by', () => {
     it('are nothing where the card says the unit has it', () => {
       const sheet = datasheetFixture({ wargearOptions: ['This unit can have 1 Signal drone.'] })
       expect(modelLinesOf(troopers, wargear, 5, sheet)).toBeUndefined()
+    })
+
+    // A VS pick reads a card only by the VS Data records its IDs join, which hold no wargear a unit has, never by the
+    // facts recorded for the card's words; a catalogue pick keeps reading those until M3 migrates it.
+    it('read the card’s recorded words for a catalogue pick, but not for a VS pick', () => {
+      const words = textToken({ file: '0123abcd', transform: 'prose', hash: '0123456789abcdef' })
+      const sheet = datasheetFixture({ wargearOptions: [words] })
+      const textFacts = new Map([[factsKey(words), { unitHeldWargear: ['Signal drone'] }]])
+      expect({
+        catalogue: modelLinesOf(troopers, wargear, 5, sheet, textFacts),
+        vs: modelLinesOf(troopers, wargear, 5, sheet, vsPickFacts({}, sheet.id))?.length,
+      }).toEqual({ catalogue: undefined, vs: 2 })
     })
   })
 })

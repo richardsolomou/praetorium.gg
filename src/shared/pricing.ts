@@ -1732,8 +1732,9 @@ function calculateRoster(
       // Read once for this unit, and only where its model lines or its export need it.
       let read: readonly CombatCarrier[] | undefined
       const carriersOf = () => (read ??= unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options))
-      // A VS pick reads what its unit holds rather than a model by its VS Data records alone (`vsPickFacts`); a catalogue
-      // pick still reads the words its datasheet prints, a temporary path until the stored-pick migration (M3).
+      // A VS pick reads no facts recorded for the words its card prints (`vsPickFacts`): no record says a unit rather than a
+      // model holds a piece of wargear, so its tokenized options name none. A catalogue pick still reads them, a temporary
+      // path until the stored-pick migration (M3).
       const unitFacts = unit.vs ? vsPickFacts(loaded, unit.entryId) : loaded.index.textFacts
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
         const carriers = carriersOf()
