@@ -157,7 +157,10 @@ export function describeDatasheetAbilities(
     const vsFacts = ability.vsDataId
       ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)
       : vsHeldRuleFactsOf(loaded, ability.id, sheet.id)
-    const reminder = reminderSuggestionOf(loaded, description, vsFacts)
+    // Where that record says nothing of when the rule acts, a granted chip reads the record stating what it grants, as
+    // Mortal Sorcery's Cabal of Sorcerers, and a core rule its core ability's record, as Deadly Demise's.
+    const recorded = [vsFacts, statedFacts(loaded, ability), coreRuleFacts(loaded, ability)].find((facts) => facts?.reminder) ?? vsFacts
+    const reminder = reminderSuggestionOf(loaded, description, recorded)
     return {
       ...ability,
       name: withoutUpgrade(ability.name),
@@ -368,6 +371,18 @@ function wordlessAbilityFacts(
   const armyRule = ability.kind === 'faction' ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
   if (armyRule) return vsRecordFactsOf(loaded, `ability:${armyRule}`)
   const key = keywordRecordKey(ability.name, (candidate) => Boolean(vsRecordFactsOf(loaded, candidate as VsRuleKey)))
+  return key ? vsRecordFactsOf(loaded, key as VsRuleKey) : undefined
+}
+
+/** The facts of the VS Data record a granted chip's every grant names as stating it (`grantStatedIn`). */
+const statedFacts = (loaded: LoadedCatalogue, ability: { grantStatedIn?: string }) =>
+  ability.grantStatedIn ? vsRecordFactsOf(loaded, `ability:${ability.grantStatedIn}`) : undefined
+
+/** The facts of the VS Data core ability a core row is by its name (`keywordRecordKey`), as `Deadly Demise D6` is `core-ability:deadly-demise`. */
+function coreRuleFacts(loaded: LoadedCatalogue, ability: { kind: string; name: string }) {
+  if (ability.kind !== 'core') return undefined
+  const has = (key: string) => key.startsWith('core-ability:') && Boolean(vsRecordFactsOf(loaded, key as VsRuleKey))
+  const key = keywordRecordKey(ability.name, has)
   return key ? vsRecordFactsOf(loaded, key as VsRuleKey) : undefined
 }
 
