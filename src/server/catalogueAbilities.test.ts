@@ -3775,7 +3775,16 @@ describe('the alert a datasheet ability suggests', () => {
         null,
         () => undefined,
       ),
-      facts: { 'ability:host.volley': { reminder: { timings } }, 'ability:host.vigil': { reminder: { timings: [] } } },
+      facts: {
+        'ability:host.volley': { reminder: { timings } },
+        'ability:host.vigil': { reminder: { timings: [] } },
+        'core-ability:deadly-demise': { reminder: { timings: [], whileDestroyed: true } },
+        'ability:host.ward': { reminder: { timings } },
+        'ability:host.oath': {
+          reminder: { timings: [] },
+          abilityGrants: { matched: true, grants: [{ written: 'Ward', recipient: 'unit' as const }] },
+        },
+      },
       abilities: { records: { byId: { vigil: 'ability:host.vigil' }, bySheet: {} }, names: {} },
     },
   }
@@ -3794,6 +3803,26 @@ describe('the alert a datasheet ability suggests', () => {
       ['Volley', { timings }],
       ['Vigil', { timings: [] }],
       ['Watch', { timings: [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }] }],
+    ])
+  })
+
+  // A row with no words reads its core ability's record, and a granted chip the record of its own ability, never the
+  // timing of the rule granting it, as VS Data's are the only facts such rows have.
+  it('suggests a wordless core row’s or granted chip’s timing from its own record, never the granting rule’s', () => {
+    const granted = { description: null, kind: 'core' as const, source: 'Oath' }
+    const abilities = [
+      { id: 'demise', name: 'Deadly Demise D6', description: null, kind: 'core' as const },
+      { ...granted, id: 'granted:ward', name: 'Ward', grantStatedIn: 'host.ward' },
+      { ...granted, id: 'granted:shield', name: 'Shield', grantRecord: 'host.ward', grantStatedIn: 'host.oath' },
+      { ...granted, id: 'granted:aegis', name: 'Aegis', grantStatedIn: 'host.oath' },
+    ]
+    const sheet = { ...datasheetIn(book, 'cat', 'trooper')!, abilities }
+
+    expect(describeDatasheetAbilities(loaded, 'cat', sheet, null)?.abilities.map(({ name, reminder }) => [name, reminder])).toEqual([
+      ['Deadly Demise D6', { timings: [], whileDestroyed: true }],
+      ['Ward', { timings }],
+      ['Shield', { timings }],
+      ['Aegis', undefined],
     ])
   })
 })
