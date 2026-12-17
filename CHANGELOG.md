@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.341.4 (2026-12-17)
+
+### Patch Changes
+
+- 006f2d9: [simulator] The simulator now picks the best combination of a unit's weapon modes when there are only a few, so the order its models are listed in no longer changes which modes it fires.
+
 ## 0.341.3 (2026-12-17)
 
 ### Patch Changes
