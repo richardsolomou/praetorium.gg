@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.343.7 (2026-12-17)
+
+### Patch Changes
+
+- a43f61b: [app] Units picked from VS Data now explain the core and faction rules their abilities name, such as Deadly Demise, Leader and Deep Strike, the way catalogue units already do.
+
+## 0.343.6 (2026-12-17)
+
+### Patch Changes
+
+- 326c5ab: [rosters] A Bannernob's Waaagh! Banner and Breaka Boyz's Trophy Hunters no longer read as the World Eaters' Blessings of Khorne, so the simulator stops giving their units Sustained Hits and Devastating Wounds.
+  [rosters] Aleya's Tactical Perception and Lelith Hesperax's Blur of Blades now give the unit they lead Fights First.
+
 ## 0.343.5 (2026-12-17)
 
 ### Patch Changes
