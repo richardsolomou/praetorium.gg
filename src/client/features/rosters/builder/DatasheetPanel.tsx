@@ -30,13 +30,14 @@ import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 import { abilityRecordKey } from '../../../../core/datasheet'
 import type { DetachmentRule } from './useDetachmentRules'
 
-/** A row of chips led by its label, as a printed datasheet lists CORE: and FACTION: abilities and its keywords. Every
- * row's label takes the same width, so the chips of each row, wrapped ones too, start on one line. */
+const ROW_LABEL = 'eyebrow mr-1'
+
+/** A row of chips led by its label, as a printed datasheet lists CORE: and FACTION: abilities and its keywords. */
 function ChipRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-start gap-1.5">
-      <h3 className="eyebrow flex h-6 w-20 shrink-0 items-center">{label}</h3>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{children}</div>
+    <div className="flex flex-wrap items-center gap-1">
+      <h3 className={ROW_LABEL}>{label}</h3>
+      {children}
     </div>
   )
 }
@@ -178,9 +179,7 @@ export function DatasheetPanel({
         detachmentRuleOwners={detachmentRuleOwners}
         keywords={
           sheet.referenceRoute ? (
-            <ChipRow key="keywords" label="Keywords:">
-              <UnitKeywords className="w-full min-w-0" sheet={sheet} />
-            </ChipRow>
+            <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} heading={<h3 className={ROW_LABEL}>Keywords:</h3>} />
           ) : null
         }
       />
@@ -321,7 +320,7 @@ export function AbilitySummary({
             return (
               <span
                 key={ability.id}
-                className={reminders ? `${ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS} gap-1 pr-0` : 'inline-flex'}
+                className={reminders ? `${ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS} gap-0 pr-0` : 'inline-flex'}
               >
                 <Keyword
                   name={ability.name}
@@ -449,7 +448,7 @@ export function AbilitySummary({
           </>
         )
         return (
-          <span key={rule.id} className={reminders ? `${KEYWORD_TAG_CLASS} gap-1 pr-0` : 'inline-flex'}>
+          <span key={rule.id} className={reminders ? `${KEYWORD_TAG_CLASS} gap-0 pr-0` : 'inline-flex'}>
             {owner ? <DatasheetUnit.Provider value={owner}>{chip}</DatasheetUnit.Provider> : chip}
           </span>
         )
