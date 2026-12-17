@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.341.2 (2026-12-17)
+
+### Patch Changes
+
+- 61e7921: [simulator] Optimize now picks the same loadout however many loadouts it checks, and finds the best weapon mode for every model in an attached unit.
+
 ## 0.341.1 (2026-12-17)
 
 ### Patch Changes
