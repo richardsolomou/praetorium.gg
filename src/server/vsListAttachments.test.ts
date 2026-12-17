@@ -324,6 +324,16 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     ])
   })
 
+  // A battle reads the threat of a unit only VS picks make from its rules, and one the catalogue builds in part from its sheet.
+  it('fields a unit as VS-only only where it and every unit attached to it are VS picks', () => {
+    const vsOnly = (guard: RosterPick) =>
+      rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [guard, picked('host.lord', 0)], pickIndex: 0 })?.vsOnly
+    expect([vsOnly({ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }), vsOnly({ entryId: 'guard' })]).toEqual([
+      true,
+      false,
+    ])
+  })
+
   it('prints each host in the role its record gives it in some armies, a host it joins by keywords, and who it leads beside', () => {
     const sheet = (unit: string) =>
       rosterLoadoutDatasheets(

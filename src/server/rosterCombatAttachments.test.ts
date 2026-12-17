@@ -138,6 +138,37 @@ it('reports illegal attachments restored from a link', () => {
   ).toEqual([{ entryId: 'other', entryName: 'Other', message: 'cannot be attached to another unit' }])
 })
 
+it('offers no unit the list already holds, even standing apart', () => {
+  expect(
+    rosterCombatant(loaded, null, { ...request, picks: [...request.picks, { entryId: 'leader' }] })?.attachmentOptions?.map(
+      (option) => option.entryId,
+    ),
+  ).toEqual(['alternate', 'support'])
+})
+
+it('offers replacements for the members attached to the unit alone, never for the unit they join', () => {
+  const result = rosterCombatant(loaded, null, {
+    ...request,
+    picks: [...request.picks, { entryId: 'leader', attachedTo: 0 }, { entryId: 'support', attachedTo: 0 }],
+  })!
+  expect(Object.keys(result.attachmentReplacements)).toEqual(['1', '2'])
+})
+
+// A loadout search reads no attachments, a member already attached has its own place, and a list of eight units offers
+// none; a Leader alone picks its bodyguard, never once the list holds another unit.
+it('offers no attachments to a loadout search, an attached member, a list of eight units, or a Leader beside another unit', () => {
+  const offered = (picks: { entryId: string; attachedTo?: number }[], pickIndex = 0, attachmentChoices?: boolean) =>
+    rosterCombatant(loaded, null, { ...request, picks, pickIndex }, undefined, { attachmentChoices })
+  const searched = offered(request.picks, 0, false)
+  expect([
+    searched?.attachmentOptions,
+    searched?.attachmentReplacements,
+    offered([...request.picks, { entryId: 'leader', attachedTo: 0 }], 1)?.attachmentOptions,
+    offered([...request.picks, ...Array.from({ length: 7 }, () => ({ entryId: 'other' }))])?.attachmentOptions,
+    offered([{ entryId: 'leader' }, { entryId: 'other' }])?.attachmentOptions,
+  ]).toEqual([[], {}, [], [], []])
+})
+
 it('reports an attached member that cannot be projected instead of omitting it silently', () => {
   expect(
     rosterCombatant(loaded, null, { ...request, picks: [...request.picks, { entryId: 'missing', attachedTo: 0 }] })?.attachmentErrors,
