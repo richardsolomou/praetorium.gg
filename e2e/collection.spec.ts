@@ -844,7 +844,7 @@ test('an army suggests unowned datasheets from the player’s rosters, then thos
   await expect(async () => {
     await page.reload()
     await showAll()
-    await expect(suggestion).toContainText(/In \d+ of \d+ lists? on Discover/, { timeout: 2_000 })
+    await expect(suggestion).toContainText(/In \d+ of \d+ public rosters?/, { timeout: 2_000 })
   }).toPass({ timeout: 150_000 })
   // A datasheet the player's own roster fields but their shelf lacks is suggested from that roster.
   await expect(page.locator('[data-suggestion="Necron Warriors"]')).toContainText('In your roster')

@@ -192,5 +192,5 @@ function reason(suggestion: Suggestion) {
   if (suggestion.from === 'battles') return `You fielded it in ${countLabel(suggestion.battles, 'battle')}`
   if (suggestion.from === 'yours')
     return suggestion.of === 1 ? 'In your roster' : `In ${suggestion.rosters} of your ${countLabel(suggestion.of, 'roster')}`
-  return `In ${suggestion.rosters} of ${countLabel(suggestion.of, 'list')} on Discover`
+  return `In ${suggestion.rosters} of ${countLabel(suggestion.of, 'public roster')}`
 }
