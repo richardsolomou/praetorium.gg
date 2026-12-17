@@ -92,7 +92,7 @@ describe.skipIf(!process.env.DATABASE_URL)('the saved-pick migration backup', ()
       rosterId: inputs[5]!.id,
       rosterSnapshot: '{}',
     })
-    const keptIds = new Set(ids.slice(3))
+    const keptIds = new Set<string>(ids.slice(3))
     const kept = (await rows()).filter((row) => keptIds.has(row.id))
 
     const { totals } = await restoreRosters(fresh.database, file)
