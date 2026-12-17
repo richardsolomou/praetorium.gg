@@ -1,8 +1,7 @@
 import type { OwnSelections } from '../core/attach'
 import type { BattleSize } from '../core/battleFormat'
 import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core/roster'
-import { defaultSelection } from '../core/expand'
-import { type ChoiceOptions, unitChoices, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
+import { type ChoiceOptions, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
 import {
@@ -22,7 +21,6 @@ import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from '
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
-import { vsCarriedOnly, vsGroupsIn, vsPartlyUnmatched, vsShellIn, vsShellLoadout } from './vsDataShell'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -90,21 +88,15 @@ type PickList = { catalogueId: string; detachmentIds: readonly string[]; unitCat
  * One pick built the way its roster builds it: a VS pick by VS Data's definitions beside the catalogue's tree of it
  * (`buildVsUnit`), any other pick, and a VS pick of a datasheet VS Data does not define here, by the catalogue alone.
  */
-export function buildPick(
-  loaded: LoadedCatalogue,
-  held: RosterPick,
-  list: PickList,
-  context: ChoiceOptions,
-  loadout = false,
-): BuiltUnit | null {
+export function buildPick(loaded: LoadedCatalogue, held: RosterPick, list: PickList, context: ChoiceOptions): BuiltUnit | null {
   // Only the Enhancements and Upgrades the list buys are built or offered (`boughtEnhancements`): a catalogue pick's are
   // read here, a VS Data pick's in the release that builds it.
   const bought = boughtEnhancements(loaded, list)
-  const own = builtVsPick(loaded, held, list, context, bought, loadout)
+  const own = builtVsPick(loaded, held, list, context, bought)
   if (own !== undefined) return own
   // One this version no longer holds is read in the rules version it was saved in, where that version still holds it.
   const saved = held.vs && held.rulesVersion ? savedVersionOf(loaded, held.rulesVersion) : null
-  const kept = saved ? builtVsPick(saved, held, list, context, bought, loadout) : undefined
+  const kept = saved ? builtVsPick(saved, held, list, context, bought) : undefined
   // A pick the catalogue builds is read in the current release.
   const pick = withBoughtChoices(bought, loaded.vsRoster, held)
   if (kept?.vs) return { ...kept, vs: { ...kept.vs, rulesVersion: pick.rulesVersion! } }
@@ -124,17 +116,6 @@ export function buildPick(
   const built = nearest === wanted ? plain : (offeredOnly(build(nearest), bought, loaded.vsRoster) ?? plain)
   return { ...built, size: { ...built.size, min: sizes[0]!, max: sizes.at(-1)!, options: sizes } }
 }
-
-/**
- * One pick built as `buildPick` builds it, a VS pick's tree armed with each of its VS Data choices the options map files
- * under a catalogue option (`vsShellLoadout`), so the wargear it reads is the loadout's, not the default's. Only #3397's
- * reads that still take a VS pick's catalogue tree take this one (`withVsLoadoutTrees`): the order its weapons attack in
- * and what VS Data's lines lack of one (`asPrinted`), the grants and characteristics its sheet in the list shows
- * (`withVsListGrants`, `withVsShownCharacteristics`). It goes once VS Data holds what those reads take from it (#184) and
- * they read VS Data alone (F2, #141).
- */
-export const buildLoadoutPick = (loaded: LoadedCatalogue, held: RosterPick, list: PickList, context: ChoiceOptions) =>
-  buildPick(loaded, held, list, context, true)
 
 /** A catalogue-built unit offering no Enhancement or Upgrade its list doesn't buy, so what it offers is what it keeps. */
 function offeredOnly(built: BuiltUnit | null, bought: BoughtEnhancements | null, release: VsRosterData | undefined): BuiltUnit | null {
@@ -182,7 +163,6 @@ function builtVsPick(
   list: PickList,
   context: ChoiceOptions,
   bought: BoughtEnhancements | null = null,
-  loadout = false,
 ): BuiltUnit | null | undefined {
   const book = list.unitCatalogueId ?? list.catalogueId
   const unit = pick.vs && vsUnitIdOf(loaded, book, pick.entryId)
@@ -198,26 +178,7 @@ function builtVsPick(
       ([key, id]) => id === vs.enhancement && detachments.includes(key.slice(0, key.indexOf('/'))),
     )
     // The pick's tree is its datasheet's default at the size, Warlord, Enhancement and allegiance VS Data fields it with:
-    // VS Data prices, checks and arms its choices, so a translated pick's own catalogue choices arm none of it. The loadout
-    // tree (`buildLoadoutPick`) takes each of its VS Data choices the options map files under a catalogue option.
-    const shell = loadout ? vsShellIn(loaded, book, pick.entryId) : undefined
-    const spreads = loadout
-      ? vsShellLoadout(
-          shell,
-          vs.options,
-          {
-            replaces: (option) =>
-              Object.keys(definitions.optionsOf(unit).find((candidate) => candidate.id === option)?.data.replaces ?? {}).length > 0,
-            // Only a single slot is emptied: a group several models fill keeps its default for every model, which the
-            // models that gave it up then lose on their own (`vsCarriedOnly`).
-            optionsOf: (key) => {
-              const choice = slotChoicesOf(loaded, pick.entryId).find((candidate) => candidate.key === key)
-              return choice?.room === 1 ? choice.options.map((option) => option.id) : []
-            },
-          },
-          vsGroupsIn(loaded, book, pick.entryId),
-        )
-      : undefined
+    // VS Data prices, checks and arms its choices, so a translated pick's own catalogue choices arm none of it.
     const built = buildVsUnit(
       { ...pick, vs },
       loaded.index,
@@ -228,39 +189,18 @@ function builtVsPick(
         ...(faction ? { army: faction } : {}),
       },
       context,
-      spreads?.spreads,
     )
     if (!built?.vs) return built
-    // A re-pick of a partly unmatched entry can leave a default its unmapped choice gave up in a slot no kept choice empties,
-    // or on every model of a group several models fill.
-    const repicked = spreads && vsPartlyUnmatched(loaded, book, pick.entryId) && spreads.unmapped.length > 0
-    const selection =
-      repicked && built.selection
-        ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit, built.vs.carriers)
-        : built.selection
     // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's, not the catalogue tree's.
     const roster = { roster: { faction: faction ?? '', detachments, ...granting }, warlordElsewhere: context.warlordElsewhere, offered }
     // A Warlord a datasheet must be, as Angron must, is VS Data's too (`warlord: 'required'`), so its toggle says so.
     return {
       ...built,
-      selection,
       choices: vsUnitChoices(definitions, built.vs.unit, roster),
       toggles: vsUnitToggles(definitions, built.vs.unit, roster),
     }
   }
   return undefined
-}
-
-/** A datasheet's catalogue choices as its default tree offers them, read once per loaded catalogue. */
-const slotChoices = new WeakMap<LoadedCatalogue['index'], Map<string, ReturnType<typeof unitChoices>>>()
-function slotChoicesOf(loaded: LoadedCatalogue, entryId: string) {
-  const byEntry = slotChoices.get(loaded.index) ?? new Map<string, ReturnType<typeof unitChoices>>()
-  slotChoices.set(loaded.index, byEntry)
-  if (!byEntry.has(entryId)) {
-    const selection = defaultSelection(entryId, loaded.index)
-    byEntry.set(entryId, selection ? unitChoices(entryId, selection, loaded.index) : [])
-  }
-  return byEntry.get(entryId)!
 }
 
 /** The sizes VS Data steps a datasheet's unit between, where it fields some but not all between its smallest and largest. */
@@ -348,7 +288,7 @@ export function vsPickKeywords(
 }
 
 /**
- * Every keyword a VS pick's Detachments' rules give it in its list (`givenKeywordsOf`), as `vsPickKeywords` reads them:
+ * Every keyword a VS pick's Detachments' rules and the rules it holds give it in its list (`givenKeywordsOf`), as `vsPickKeywords` reads them:
  * what a sheet drawn from its catalogue tree adds, each it lacks, to show the pick as VS Data fields it.
  */
 export function vsPickGivenKeywords(

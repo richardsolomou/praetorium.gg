@@ -183,8 +183,10 @@ export function inSequence(unit: CombatantSnapshot | null): CombatantSnapshot | 
 /** Whether a choice picks which weapon or weapon profile attacks, rather than how the unit shoots or what it has already spent. */
 const weaponChoice = (key: string) => key !== SHOOTING_TYPE_KEY && !/:(?:group|one-shot)$/.test(key)
 
-/** The weapon a melee model fights with, from `combatPlan`. */
-const FOUGHT_WITH = /^melee:\d+:weapon$/
+/** The weapon a melee model fights with, from `combatPlan`, under its member's `attachedProfilePrefix` in an attached unit. */
+const FOUGHT_WITH = /^(?:attached:\d+:)?melee:\d+:weapon$/
+/** The `attachedProfilePrefix` a choice's key carries, or none for the unit leading the attached group. */
+const memberOf = (key: string) => /^attached:\d+:/.exec(key)?.[0] ?? ''
 
 /**
  * The given weapon choices, with each one left open set to the option that does most against the defender, and each
@@ -261,6 +263,8 @@ export async function strongestWeaponPreferences(
       .filter(
         (choice) =>
           choice.key !== key &&
+          // Option values are profile IDs within one member, so another member's choice never fights with this mode.
+          memberOf(choice.key) === memberOf(key) &&
           weaponChoice(choice.key) &&
           (!settled.has(choice.key) || !choice.options.some((option) => option.value === preferences[choice.key])),
       )
