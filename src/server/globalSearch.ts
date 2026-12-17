@@ -13,6 +13,7 @@ export type { GlobalSearchIndex, GlobalSearchResult }
 import { nameOf, targetOf } from '../core/catalogue'
 import type { RuleSummary } from '../contracts/rules'
 import { datasheetIn, datasheetSearchFieldsIn } from '../shared/catalogue'
+import { withVsReferenceSearchKeywords } from '../shared/vsReferenceSheet'
 import { datasheetSlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
@@ -187,7 +188,9 @@ function globalSearchIndexFor(
       const found = datasheetSearchFieldsIn(loaded, faction.id, entryId)
       if (!found) continue
       const effects = abilityEffects(loaded, rules, finder, coreSummaries, faction.id, entryId)
-      const fields = effects.length ? { ...found, abilityDescriptions: effects } : found
+      // Found by the keywords its page prints, its VS Data unit's.
+      const keyworded = withVsReferenceSearchKeywords(loaded, faction.id, entryId, found)
+      const fields = effects.length ? { ...keyworded, abilityDescriptions: effects } : keyworded
       const name = nameOf(entry, loaded.index.definitions)
       datasheets.push({
         targetId: targetOf(entry, loaded.index.definitions).id,

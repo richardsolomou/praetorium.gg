@@ -18,6 +18,7 @@ import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf } from '../shared/catalogue'
 import { vsLoadoutOf, vsWargearOptionsOf } from '../shared/vsDataLoadout'
 import { vsDatasheetTransportLinesOf } from '../shared/vsDatasheetReference'
+import { vsReferenceKeywordsOf, withVsReferenceKeywords } from '../shared/vsReferenceSheet'
 import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
@@ -38,7 +39,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 80 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 81 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -273,6 +274,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(77),
     z.literal(78),
     z.literal(79),
+    z.literal(80),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -445,7 +447,10 @@ export function* canonicalCatalogueSteps(
       const cardDescribed = describeDatasheetAbilities(loaded, faction.id, projected, rules, { reference: true })
       if (!cardDescribed) continue
       // A card's wargear groups are its own option words; the sheet's wargear is VS Data's alone (`wargearOptions`).
-      const { wargearGroups: _cardWargearGroups, ...described } = cardDescribed
+      const { wargearGroups: _cardWargearGroups, ...cardless } = cardDescribed
+      // Its keywords are its VS Data unit's, read by the frozen entry ID it keeps, as it keeps its name and route.
+      const vsKeywords = vsReferenceKeywordsOf(loaded, faction.id, entryId)
+      const described = withVsReferenceKeywords(loaded, faction.id, entryId, cardless)
       // Costs, base, loadout and wargear are VS Data's alone: where its release has none, the sheet shows none and lists the
       // field unresolved, a VS Data gap, rather than BSData's or a card's value.
       const baseSize = described.baseSize || null
@@ -511,7 +516,7 @@ export function* canonicalCatalogueSteps(
           fields: {
             identity: sourceOrUnresolved('definitions'),
             points: pointsResolution,
-            keywords: sourceOrUnresolved('definitions'),
+            keywords: sourceOrUnresolved(vsKeywords ? 'summaries' : 'definitions'),
             profiles:
               transport && profiles.some((profile) => profile.kind === 'transport')
                 ? resolution(['definitions', 'summaries'], 'merged')

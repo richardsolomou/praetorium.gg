@@ -650,7 +650,7 @@ describe('canonical catalogue', () => {
     }
   })
 
-  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78, 79])(
+  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78, 79, 80])(
     'keeps compiler %s artifacts readable for audits while serving recompiles them',
     (compilerVersion) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
