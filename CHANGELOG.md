@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.343.0 (2026-12-17)
+
+### Minor Changes
+
+- 27fb0b5: [app] Suggestions now start with units from your own rosters that aren't on your shelf, then the units Discover's public rosters, played armies and tournament lists field, instead of only recent public rosters.
+
+### Patch Changes
+
+- 7538f59: [app] Collection suggestions are grouped by where they come from, each with a line showing how many rosters field the unit, and every row in an army's wishlist and suggestions lines up on one edge.
+
 ## 0.342.6 (2026-12-17)
 
 ### Patch Changes
