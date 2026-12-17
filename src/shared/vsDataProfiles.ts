@@ -29,6 +29,8 @@ export type WeaponLine = {
   name: string
   wargear?: string
   onlyAgainst?: string[]
+  /** The weapon ability record each keyword reads where it is a variant, as `WeaponProfileData.keywordRules`. */
+  keywordRecords?: Record<string, string>
 }
 /**
  * One rules version's VS Data stat lines, by the BSData entry IDs saved lists hold: each datasheet's VS Data unit, and
@@ -290,6 +292,7 @@ export function vsProfilesIndex(
               : name,
         ...(data.wargear ? { wargear: data.wargear } : {}),
         ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
+        ...(data.keywordRules && Object.keys(data.keywordRules).length ? { keywordRecords: data.keywordRules } : {}),
       }
     })
     return {

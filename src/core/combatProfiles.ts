@@ -254,8 +254,11 @@ export const keywordEffectsNotModelled = (profile: Profile) =>
     return effect ? [{ keyword, effect }] : []
   })
 
-// Only this printing omits "successful", so a 4 a penalty would fail still crits; sheets hold keyword rule text as tokens, so its name identifies it.
-const conversionIgnoresFailure = (sheet: Datasheet) =>
+// The Conversion that omits "successful", so a 4 a penalty would fail still crits: VS Data's variant record a line's keyword
+// reads, else the catalogue's printing, whose keyword rule text sheets hold as tokens, so its name identifies it.
+const CONVERSION_WITHOUT_SUCCESS = 'conversion-12-without-success'
+const conversionIgnoresFailure = (sheet: Datasheet, profile: Profile) =>
+  profile.keywordRecords?.CONVERSION === CONVERSION_WITHOUT_SUCCESS ||
   sheet.keywordRules.some(({ name }) => joinKey(name) === joinKey('Conversion (Thunderkyn)'))
 
 export function combatWeapons(sheet: Datasheet, targetKeywords: readonly string[], phase: CombatPhase) {
@@ -267,7 +270,11 @@ export function combatWeapons(sheet: Datasheet, targetKeywords: readonly string[
       profile,
       weapon:
         valid && !unsupported.length
-          ? { ...weapon, count, ...(weapon.conversion && conversionIgnoresFailure(sheet) ? { conversion: 'criticalHit' as const } : {}) }
+          ? {
+              ...weapon,
+              count,
+              ...(weapon.conversion && conversionIgnoresFailure(sheet, profile) ? { conversion: 'criticalHit' as const } : {}),
+            }
           : null,
       error: unsupported.length
         ? `Unsupported: ${unsupported.join(', ')}.`

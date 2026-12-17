@@ -204,6 +204,7 @@ const profileOf = (line: WeaponLine, catalogue: Profile | undefined): Profile =>
     const written = modified(kind, value, catalogue && characteristic(catalogue, kind))
     return written.value ? [{ name: LABELS[kind], ...written }] : []
   }),
+  ...(line.keywordRecords ? { keywordRecords: line.keywordRecords } : {}),
 })
 
 /** The weapon a VS Data record gives a model (`givenWeapon`), as a datasheet prints it, under the profile ID `id`. */

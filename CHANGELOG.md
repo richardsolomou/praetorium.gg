@@ -1,5 +1,21 @@
 # praetorium
 
+## 0.342.1 (2026-12-17)
+
+### Patch Changes
+
+- 0a1ccdc: [simulator] A Brôkhyr Thunderkyn's SP conversion beamer and an Armiger Moirax's or War Dog Moirax's conversion beam cannon built from VS Data now score a Critical Hit on any unmodified Hit roll of 4+ beyond half range, success or not, as their Conversion rule reads.
+
+## 0.342.0 (2026-12-17)
+
+### Minor Changes
+
+- fed3df2: [rosters] Lists can now take the Legends Secutarii Hoplites, Munitorum Servitors, Death Guard Cultists, Veteran Bike Squad, Skyclaws, Sky-slasher Swarms and the three Wolf Guard Pack Leaders, each built with its full set of options.
+
+### Patch Changes
+
+- 96e155c: [reference] The Crucible Immortal Champion's and Daemonic Charioteer's datasheets now print the same stat lines as other Crucible datasheets, with Lance on every Charioteer melee weapon its Malefic Impact grants it.
+
 ## 0.341.7 (2026-12-17)
 
 ### Patch Changes
