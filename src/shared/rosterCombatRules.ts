@@ -75,7 +75,7 @@ import { keywordIdsBySelection, keywordNames } from '../core/evaluate'
 import { isWeaponProfile, loadoutSheet, namespaceCarriers, namespaceSheet } from '../core/combatLoadouts'
 import { attachedProfilePrefix } from '../core/combatScenario'
 import { byId, remember } from '../core/collections'
-import { WEAPON_ABILITY_KINDS } from '../core/combatKeywords'
+import { normalizeCombatKeyword, WEAPON_ABILITY_KINDS } from '../core/combatKeywords'
 import { rulesNamed } from './catalogueRules'
 
 /**
@@ -127,7 +127,7 @@ const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof f
 const wordedFeelNoPain = (ability: Pick<Datasheet['abilities'][number], 'id' | 'kind' | 'name' | 'core'>) =>
   ability.kind === 'core' &&
   !ability.id.startsWith('core-ability:') &&
-  (ability.core?.ability === 'feel-no-pain' || /^feel\s+no\s+pain\b/i.test(ability.name))
+  (ability.core?.ability === 'feel-no-pain' || /^feel\s+no\s+pain\b/.test(normalizeCombatKeyword(ability.name)))
 
 /**
  * A combatant as a device holding no source's words fields it: a rule named by its words' token takes part only where

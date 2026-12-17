@@ -407,7 +407,7 @@ describe("a unit's own Feel No Pain", () => {
 
   // VS Data keeps no record of core Feel No Pain, so a row whose rule prints no words reads as the words did: the
   // defender's, nothing calculated, with the roll applied by its name.
-  it('lists it by its name where its rule prints no words', () => {
+  it.each(['Feel No Pain 5+', '[FEEL NO PAIN 5+]'])('lists %s by its name where its rule prints no words', (name) => {
     const rule = rosterCombatant(
       bookWithFacts(
         {
@@ -417,9 +417,7 @@ describe("a unit's own Feel No Pain", () => {
               id: 'brute',
               name: 'Brute',
               type: 'model',
-              infoGroups: [
-                { id: 'core', name: 'Core', infoLinks: [{ id: 'fnp-link', targetId: 'fnp', type: 'rule', name: 'Feel No Pain 5+' }] },
-              ],
+              infoGroups: [{ id: 'core', name: 'Core', infoLinks: [{ id: 'fnp-link', targetId: 'fnp', type: 'rule', name }] }],
             },
           ],
         },
@@ -427,7 +425,7 @@ describe("a unit's own Feel No Pain", () => {
       ),
       null,
       { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'brute' }], pickIndex: 0 },
-    )?.rules.find((candidate) => candidate.name === 'Feel No Pain 5+')
+    )?.rules.find((candidate) => candidate.name === name)
     expect([rule?.included, rule?.reading?.roles, rule?.reading?.compiled]).toEqual([true, ['defender'], null])
   })
 })
