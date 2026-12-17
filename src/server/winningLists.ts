@@ -7,7 +7,6 @@ import { fieldedUnits } from '../core/fieldedUnits'
 import { editionFamilyId, listFamilyId } from '../core/catalogueEdition'
 import { withCurrentFamily } from '../core/retiredCatalogueIds'
 import { historyList } from '../core/historyIds'
-import { MIN_WINNING_LISTS, type StapleCohort } from '../core/rosterGrades'
 import { rosterUseProblem } from '../core/rosterLegality'
 import {
   TOP_FOUR_MIN_PLAYERS,
@@ -99,7 +98,7 @@ type Verdict = z.infer<typeof verdictSchema>
 const verdicts = z.object({ revision: z.string(), lists: z.record(z.string(), verdictSchema) })
 /**
  * Older finished verdicts (for instance before `fielded` was added or reshaped) still satisfy everything the tab,
- * unit counts, grades, and non-loadout filters read, so they stand in while the current shape re-imports.
+ * unit counts and non-loadout filters read, so they stand in while the current shape re-imports.
  */
 const standInVerdicts = z.object({
   revision: z.string(),
@@ -469,31 +468,6 @@ function countedUnits(lists: readonly WinningList[]) {
   return { lists: lists.length, units }
 }
 
-/**
- * `unitCounts` for the lists a roster with `detachmentIds` is compared with, and which lists those are: those fielding
- * exactly its detachments when there are enough to compare with, else those fielding any of them, else the faction's.
- */
-export function cohortUnitCounts(
-  lists: readonly WinningList[],
-  catalogueId: string,
-  battleSize: number | undefined,
-  detachmentIds: readonly string[],
-): ReturnType<typeof unitCounts> & { cohort: StapleCohort } {
-  const faction = factionLists(lists, catalogueId).filter((list) => !battleSize || list.limit === battleSize)
-  // Detachments compare by the IDs stored, as datasheets are counted by theirs: mapping one but not the other would
-  // split a datasheet's count between its retired and current IDs.
-  const wanted = new Set(detachmentIds)
-  const detachmentsOf = (list: WinningList) => new Set(list.detachmentIds)
-  const exact = faction.filter((list) => {
-    const ids = detachmentsOf(list)
-    return ids.size === wanted.size && [...ids].every((id) => wanted.has(id))
-  })
-  if (wanted.size && exact.length >= MIN_WINNING_LISTS) return { ...countedUnits(exact), cohort: 'detachments' }
-  const sharing = faction.filter((list) => [...detachmentsOf(list)].some((id) => wanted.has(id)))
-  if (sharing.length >= MIN_WINNING_LISTS) return { ...countedUnits(sharing), cohort: 'detachment' }
-  return { ...countedUnits(faction), cohort: 'faction' }
-}
-
 /** A faction's lists, counted by family as unitCounts counts them, narrowed to one detachment and one battle size when given. */
 export function matchingLists(
   lists: readonly WinningList[],
@@ -637,11 +611,6 @@ export function winningListsStore(
     unitCounts: (catalogueId: string, battleSize?: number) => {
       read()
       return shown?.complete ? unitCounts(shown.topFour, catalogueId, battleSize) : null
-    },
-    /** As `unitCounts`, from the lists a roster with these detachments is compared with (`cohortUnitCounts`). */
-    cohortUnitCounts: (catalogueId: string, battleSize: number, detachmentIds: readonly string[]) => {
-      read()
-      return shown?.complete ? cohortUnitCounts(shown.topFour, catalogueId, battleSize, detachmentIds) : null
     },
     unitLists: (catalogueId: string, entryId: string) => {
       read()
