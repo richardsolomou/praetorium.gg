@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { VsPick } from '../../src/core/roster'
-import { firstDifference, migratedPicks, migrationSchema, rewriteOf, sheetOf, shown } from './savedPickMigration'
+import { acceptsOf, firstDifference, migratedPicks, migrationSchema, rewriteOf, settle, sheetOf, shown } from './savedPickMigration'
 
 describe('the migration gate', () => {
   it('reads past the IDs and order a VS pick spells differently', () => {
@@ -59,11 +59,67 @@ describe('the migrated rows', () => {
     ])
   })
 
-  it('restores exactly what it wrote, only over what it wrote', () => {
-    const sent = rewriteOf(migration, 'stored')
-    const restored = rewriteOf(migration, 'migrated')
-    expect([sent.read.picks, sent.picks]).toEqual([stored, migration.migrated])
-    expect([restored.read.picks, restored.picks]).toEqual([migration.migrated, stored])
-    expect({ ...restored, read: sent.read, picks: sent.picks }).toEqual(sent)
+  // `rewrite_roster_ids` writes a row only while it holds `read`, and stores the Detachments as `JSON.stringify(detachmentIds)`.
+  it.each([['d'], [null], ['["d","e"]']])('restores a row the send wrote, with Detachments stored as %j', (detachmentId) => {
+    const row = { ...migration, detachmentId }
+    const sent = rewriteOf(row, 'stored')
+    const written = { detachmentId: JSON.stringify(sent.detachmentIds), picks: sent.picks }
+    const restored = rewriteOf(row, 'migrated')
+    expect(restored.read).toEqual({ ...sent.read, ...written })
+    expect(restored.picks).toBe(stored)
+    expect(restored.detachmentIds).toEqual(sent.detachmentIds)
+  })
+})
+
+describe('settling which picks migrate', () => {
+  const vs = {} as VsPick
+  const pick = (points = 10, rules = ['Oath of Moment'], damage = '1.000') => ({
+    points,
+    legality: {},
+    simulator: { rules, damage },
+    sheet: {},
+  })
+  const read = (list: string, ...picks: ReturnType<typeof pick>[]) => ({ list, picks })
+  const before = read('list', pick(), pick(), pick())
+  const all = new Map([
+    [0, vs],
+    [1, vs],
+  ])
+  const everything = acceptsOf(['simulator', 'sheet'])
+
+  it('never migrates a pick that moves its points, whatever is accepted', async () => {
+    const reads = (found: ReadonlyMap<number, VsPick>) => read('list', pick(found.has(0) ? 15 : 10), pick(), pick())
+    const settled = await settle(before, all, async (found) => reads(found), everything)
+    expect([...settled.found.keys()]).toEqual([1])
+    expect(settled.dropped).toEqual(new Map([[0, 'points']]))
+  })
+
+  it('keeps every pick of a list when a pick left on its catalogue choices moves', async () => {
+    const reads = (found: ReadonlyMap<number, VsPick>) => read('list', pick(), pick(), pick(found.has(1) ? 20 : 10))
+    const settled = await settle(before, all, async (found) => reads(found), everything)
+    expect(settled.found.size).toBe(0)
+    expect(new Set(settled.dropped.values())).toEqual(new Set(['another pick, points']))
+  })
+
+  it('keeps every pick of a list whose own points or errors move', async () => {
+    const settled = await settle(before, all, async () => read('list moved', pick(), pick(), pick()), everything)
+    expect(settled.found.size).toBe(0)
+    expect(new Set(settled.dropped.values())).toEqual(new Set(['list']))
+  })
+
+  it('lets through only the fields a review accepts, and names each', async () => {
+    const reads = (found: ReadonlyMap<number, VsPick>) =>
+      read(
+        'list',
+        pick(10, found.has(0) ? ['Oath of Moment', 'Lone Operative'] : undefined),
+        pick(10, undefined, found.has(1) ? '2.000' : undefined),
+        pick(),
+      )
+    const settled = await settle(before, all, async (found) => reads(found), acceptsOf(['simulator.rules']))
+    expect([...settled.found.keys()]).toEqual([0])
+    expect(settled.accepted).toEqual(new Map([[0, ['simulator (rules)']]]))
+    expect(settled.dropped).toEqual(new Map([[1, 'simulator (damage)']]))
+    expect(() => acceptsOf(['points'])).toThrow()
+    expect(() => acceptsOf(['legality.models'])).toThrow()
   })
 })

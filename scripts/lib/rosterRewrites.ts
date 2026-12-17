@@ -67,7 +67,7 @@ export async function sendRewrites(
         failure = stop()
         if (failure) break
         try {
-          // A one-off operator run that changes nothing a read gives, so nothing is published.
+          // A one-off operator run whose rows read as before (each script's gate checks it), so nothing is published.
           const sent = sentSchema.parse(await callProduct(database, () => {}, 'rewrite_roster_ids', [JSON.stringify(rows)]))
           totals.rewritten += sent.rewritten
           totals.sealed += sent.sealed
