@@ -3,6 +3,9 @@ import { compareText } from './text'
 
 type Roster = { entryIds: readonly string[] }
 
+/** A datasheet to suggest, for the army `catalogueId` names, fielded by `rosters` of `of` rosters; `yours` when they are the player's own. */
+export type WishlistSuggestion = { entryId: string; catalogueId: string; rosters: number; of: number; yours?: true }
+
 /** How many of the rosters field each datasheet, counting a roster once however often it fields it. */
 const rosterCounts = (rosters: readonly Roster[], keep: (entryId: string) => boolean) =>
   countBy(
@@ -22,7 +25,7 @@ const rosterCounts = (rosters: readonly Roster[], keep: (entryId: string) => boo
 export function wishlistSuggestions(
   own: readonly (Roster & { catalogueId: string; active: boolean })[],
   armies: readonly { catalogueId: string; rosters: readonly Roster[] }[],
-) {
+): WishlistSuggestion[] {
   const yours = [
     ...groupBy(
       own.filter((roster) => roster.active),
