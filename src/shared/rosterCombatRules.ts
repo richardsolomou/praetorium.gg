@@ -55,7 +55,8 @@ import {
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
-import { describeDatasheetAbilities } from './datasheetDescriptions'
+import { describeDatasheetAbilities, grantedArmyRuleOf } from './datasheetDescriptions'
+import { routeSlug } from '../core/slug'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
@@ -607,7 +608,6 @@ function printedAbilities(
     (ability) =>
       (ability.kind === 'datasheet' || ability.kind === 'wargear') &&
       !/invulnerable save/i.test(ability.name) &&
-      ability.description &&
       fights(ability) &&
       !givenUp(ability),
   )
@@ -692,7 +692,11 @@ function vsFielding(
         everyPrinted(printedFor(true), datasheetIn(loaded, catalogueId, entryId)),
         catalogue(),
         (ability) => Boolean(ability.vsDataId) && !vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.combat,
-        (ability) => Boolean(combatFactsIn(ability.description!, loaded.index.textFacts, ability.id)),
+        // What a printed ability does is read by the record its profile is on this datasheet, where VS Data states one, so
+        // it fights without its words, as a Fortification profile reads the record VS Data aliases it to.
+        (ability) =>
+          Boolean(vsHeldRuleFactsOf(loaded, ability.id, entryId)?.combat) ||
+          Boolean(ability.description && combatFactsIn(ability.description, loaded.index.textFacts, ability.id)),
         decidedBy(loaded, built.unit.unit, entryId),
         vsPrintedOrder(loaded, built.unit.unit),
       )
@@ -1356,6 +1360,16 @@ function rosterCombatRules(
   // profile's alias to another unit's record is left to the summary's own reading under the unit's owner
   // (`combatRuleLookup`).
   const summaryRecordOf = abilitySummaryRecords(loaded, rules, data)
+  /**
+   * The record a granted ability the catalogue prints no words for stands for by its name: the army rule's it names, as
+   * Disciples of Be'lakor grants Dark Pacts (`grantedArmyRuleOf`), else the core rule's, as a Stealth one rule grants
+   * under a condition.
+   */
+  const namedRecordFacts = (ability: (typeof sheet.abilities)[number]) => {
+    const armyRule = grantedArmyRuleOf(loaded, selectedPick.catalogueId ?? data.catalogueId, ability)
+    if (armyRule) return vsRecordFactsOf(loaded, `ability:${armyRule}`)
+    return ability.kind === 'core' ? vsRecordFactsOf(loaded, `ability:core.${routeSlug(ability.name.replace(/\*$/, ''))}`) : undefined
+  }
   const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'name' | 'vsDataId' | 'kind'>, pick: RosterPick) => {
     const own = summaryRecordOf(ability, pick)
     return own ? { summaryVsDataId: own } : {}
@@ -1423,9 +1437,18 @@ function rosterCombatRules(
       ability.core?.ability ??
       (ability.kind === 'core' && ability.id.startsWith('core-ability:') ? ability.id.slice('core-ability:'.length) : undefined)
     const typedCore = !ability.vsDataId && !ability.description && core ? vsRecordFactsOf(loaded, `ability:core.${core}`) : undefined
-    const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : typedCore
-    if (!ability.description && !vsFacts) continue
-    const grants = vsFacts ? (vsFacts.abilityGrants?.grants ?? []) : abilityGrantsIn(ability.description!, loaded.index.textFacts).grants
+    const vsFacts = ability.vsDataId
+      ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {})
+      : (typedCore ?? (ability.description ? undefined : namedRecordFacts(ability)))
+    // A profile the catalogue prints no words for reads the record it is on its datasheet, through its holder, as one with
+    // words does (`recordedCombat`).
+    const held = ability.description || vsFacts ? undefined : vsHeldRuleFactsOf(loaded, ability.id, selectedPick.entryId)
+    if (!ability.description && !vsFacts && !held) continue
+    const grants = vsFacts
+      ? (vsFacts.abilityGrants?.grants ?? [])
+      : held
+        ? (held.abilityGrants?.grants ?? [])
+        : abilityGrantsIn(ability.description!, loaded.index.textFacts).grants
     add(
       {
         id: `unit:${ability.id}`,
@@ -1467,7 +1490,8 @@ function rosterCombatRules(
       // A VS unit's abilities read as VS Data's combat reading states them, where it has one, as its own do.
       const stated = vs && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
       const vsFacts = stated?.combat ? stated : undefined
-      if (!ability.description && !vsFacts) continue
+      const held = ability.description || vsFacts ? undefined : vsHeldRuleFactsOf(loaded, ability.id, data.picks[unit.pickIndex]!.entryId)
+      if (!ability.description && !vsFacts && !held?.combat) continue
       add(
         {
           id: `roster:${ability.id}`,
