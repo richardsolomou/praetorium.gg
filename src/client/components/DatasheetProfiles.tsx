@@ -301,8 +301,11 @@ function ProfileValue({ value }: { value: DisplayValue }) {
 export function characteristicProfileGroups(profiles: StructuredDatasheetProfile[]) {
   return [
     ...groupBy(profiles, (profile) =>
+      // What modified a value keys it too, so a line a modifier lands on another line's figures stays its own row, marked.
       JSON.stringify(
-        profile.values.filter((value) => datasheetCharacteristicKindOf(value) !== 'base-size').map(({ name, value }) => ({ name, value })),
+        profile.values
+          .filter((value) => datasheetCharacteristicKindOf(value) !== 'base-size')
+          .map(({ name, value, baseValue, modifiers }) => ({ name, value, baseValue, modifiers })),
       ),
     ).values(),
   ]

@@ -2,6 +2,7 @@ import type { VsDataDefinitions } from '../../src/core/vsDataConstruction'
 import { modelBounds, modelCounts, type VsRosterUnit } from '../../src/core/vsDataRoster'
 import { vsRegrouped, vsResized, vsUnitOptions, vsUnitProblems, type VsUnitOption, vsWithChoice } from '../../src/core/vsDataUnit'
 import { datasheetCharacteristicKind, withInvulnerableColumn } from '../../src/core/datasheetStructure'
+import { printedTransport } from '../../src/core/transport'
 
 /**
  * A datasheet a catalogue lists: its catalogue, entry, the VS Data unit it is in that book, whether that unit is the
@@ -419,10 +420,7 @@ export const TRANSPORT = /^(capacity|transport)$/i
 /** The invulnerable saves a name or value states, keeping the asterisk BSData marks a save against only some attacks with ("5+*"). */
 export const savesNamed = (name: string) => [...name.matchAll(/(\d)\+(\*?)/g)].map((match) => `${match[1]}+${match[2]}`)
 /** The main capacity a transport's text states ("a transport capacity of 12 …"), as BSData's Transport profile prints it. */
-export const capacityIn = (text: string) => {
-  const capacity = text.match(/capacity of (\d+)/i)?.[1]
-  return capacity === undefined ? undefined : Number(capacity)
-}
+export const capacityIn = (text: string) => printedTransport(text)?.main.capacity
 
 /**
  * An ability's name apart from the value it prints ("Feel No Pain 5+", "Scouts 6\"", "Damaged: 1-7 Wounds Remaining"),
