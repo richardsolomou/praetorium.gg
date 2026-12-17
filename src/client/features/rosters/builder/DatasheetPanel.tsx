@@ -30,8 +30,8 @@ import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 import { abilityRecordKey } from '../../../../core/datasheet'
 import type { DetachmentRule } from './useDetachmentRules'
 
-/** A heading its chips flow beside rather than under, so a short list takes one line. */
-const INLINE_RUBRIC = 'rubric mr-1.5'
+/** A heading its chips flow beside rather than under, so a short list takes one line; the chips count themselves. */
+const INLINE_RUBRIC = 'rubric mr-1.5 text-sm'
 
 type Props = {
   catalogueId: string
@@ -292,9 +292,7 @@ export function AbilitySummary({
       ]
       return (
         <section key={kind} className="flex flex-wrap items-center gap-1">
-          <h2 className={INLINE_RUBRIC}>
-            {title} <span className="readout text-faint">{found.length}</span>
-          </h2>
+          <h2 className={INLINE_RUBRIC}>{title}</h2>
           {found.map((ability) => {
             const note = ability.source ? `Added by ${ability.source}` : undefined
             // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own,
@@ -378,7 +376,7 @@ export function AbilitySummary({
               </>
             )
             return (
-              <article key={ability.id} className="relative border-b border-edge bleed-px-2 py-2.5">
+              <article key={ability.id} className="relative border-b border-edge bleed-px-2 py-2.5 last:border-b-0">
                 {owner ? <DatasheetUnit.Provider value={owner}>{body}</DatasheetUnit.Provider> : body}
               </article>
             )
@@ -393,9 +391,7 @@ export function AbilitySummary({
     Object.keys(abilitySections).indexOf('faction') + 1,
     0,
     <section key="detachment" className="flex flex-wrap items-center gap-1">
-      <h2 className={INLINE_RUBRIC}>
-        Detachment rules <span className="readout text-faint">{detachmentRules.length}</span>
-      </h2>
+      <h2 className={INLINE_RUBRIC}>Detachment rules</h2>
       {detachmentRules.map((rule) => {
         const owner = ownerOf(rule)
         // A rule that names its VS Data record reads it in its owner's rules version, before its name or its words.
