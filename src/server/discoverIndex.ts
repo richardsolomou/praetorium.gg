@@ -25,8 +25,11 @@ const COMMUNITY_PAGES = 400
 
 type Faction = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionIndexFor']>>>['factions'][number]
 type CommunityRow = DiscoverRow & { ownerId: string; name: string; inRange: boolean }
-/** Every public roster read, and whether each was priced: a warm-up leaves some unpriced, which Discover counts from a reader's read. */
-type CommunityRead = { rows: CommunityRow[]; whole: boolean }
+/**
+ * The public rosters read, whether each was priced (a warm-up leaves some unpriced, which Discover counts from a reader's read),
+ * and whether the read stopped at its page cap with more left, so the rows are only the most recently saved.
+ */
+type CommunityRead = { rows: CommunityRow[]; whole: boolean; capped: boolean }
 type PlayedRow = DiscoverRow & { seated: readonly string[] }
 
 /** How long one read of every public battle's armies serves every reader's counts, as the community read does. */
@@ -93,10 +96,11 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: Sum
         matches: (q) => words.some((word) => word !== undefined && matchesSearch(word, q)),
       })
     }
-    if (!nextCursor) return { rows, whole }
+    if (!nextCursor) return { rows, whole, capped: false }
     before = nextCursor
   }
-  return null
+  // Too many to count, but the most recent still serve a reader that can do with some, such as wishlist suggestions.
+  return { rows, whole: false, capped: true }
 }
 
 function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryReading) {
@@ -224,7 +228,7 @@ export async function discoverRowsFor(
     ...(playedCurrent ?? []),
     ...tournamentRows(indexed),
   ]
-  return { rows, whole: Boolean(community && playedCurrent) }
+  return { rows, whole: Boolean(community && !community.capped && playedCurrent) }
 }
 
 /**

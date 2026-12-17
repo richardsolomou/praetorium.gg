@@ -162,7 +162,16 @@ export const wishlistSuggestions = createServerFn({ method: 'GET' }).handler(() 
         .toSorted(([, a], [, b]) => b.length - a.length)
         .slice(0, WISHLIST_ARMIES)
         .map(([family]) => family)
-      const { rows } = families.length ? await discoverRowsFor(viewerId, indexed) : { rows: [] }
+      // The player's own suggestions need none of Discover, so a failed Discover read leaves them standing.
+      const rows = families.length
+        ? await discoverRowsFor(viewerId, indexed).then(
+            (discovered) => discovered.rows,
+            (error: unknown) => {
+              reportServerFailure({ event: 'wishlist_discover_failed', error }, 'warn')
+              return []
+            },
+          )
+        : []
       return suggestFromRosters(
         own.map((roster) => ({
           ...fieldedEntryIds(roster),
