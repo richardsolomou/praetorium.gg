@@ -2,8 +2,8 @@
 type Positioned = { attachedTo?: number; embarkedIn?: number }
 
 /**
- * A change to a list's picks in one step. `remove` and `replace` name entries from 1, as `check_roster` and
- * `grade_roster` number them. A pick's `attachedTo` and `embarkedIn` index the list's picks followed by the added
+ * A change to a list's picks in one step. `remove` and `replace` name entries from 1, as `check_roster` numbers
+ * them. A pick's `attachedTo` and `embarkedIn` index the list's picks followed by the added
  * ones, as they stand before anything is removed.
  */
 export type RosterPatch<T> = {

@@ -9,7 +9,7 @@ import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatA
 import { ignoredAdjustments } from '../core/combatAdjustmentEffects'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { saveRosterSchema, type PriceInput } from '../contracts/schemas'
+import { saveRosterSchema } from '../contracts/schemas'
 import type { CanonicalDatasheet } from '../contracts/catalogue'
 import type { CombatCarrier } from '../core/combatLoadout'
 import { remember } from '../core/collections'
@@ -50,7 +50,7 @@ import { fuzzyNameScore } from '../core/datasheetSearch'
 import { TOOL_ERROR_TYPE_META, type ToolErrorType } from '../contracts/agentTools'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app, type App } from './app'
-import { combatantSnapshot } from '../shared/rosterGradeMeasures'
+import { combatantSnapshot } from '../shared/combatSnapshots'
 import { NO_PRIVATE_READER, rosterIdOf, rostersOfSources, type PrivateRosterReader } from './rosterSources'
 import { datasheetProfilesByKind } from '../core/datasheetStructure'
 import { wargearKey } from '../core/wargearNames'
@@ -993,26 +993,6 @@ type Combatant = Awaited<ReturnType<typeof combatant>>
 const defaultLoadout = (member: Pick<MemberInput, 'choices' | 'spreads' | 'vs'> | undefined) =>
   !member?.choices && !member?.spreads && !member?.vs
 
-/**
- * A named faction's unit at full strength with its passive rules, or null when the reference data cannot field it.
- * A script passes the snapshot it loaded in place of the server's.
- */
-export async function namedCombatant(
-  faction: string,
-  unit: string,
-  models?: number,
-  source?: { corpus: ReferenceCorpus; catalogues: CombatCatalogues },
-): Promise<CombatantSnapshot | null> {
-  const corpus = source ? source.corpus : await activeReferenceCorpus()
-  if (!corpus) return null
-  try {
-    return (await combatant(corpus, { faction, unit, ...(models ? { models } : {}) }, 'defender', source?.catalogues)).snapshot
-  } catch (error) {
-    if (error instanceof CombatRefusal) return null
-    throw error
-  }
-}
-
 const COMMAND_REROLL = 'stratagem:core.command-re-roll'
 
 /**
@@ -1323,84 +1303,6 @@ async function builtSimulation(
     attribution: [...new Set(documents.flatMap((document) => document.attribution))],
   }
   return result
-}
-
-export const rosterMatchupSchema = z.object({
-  entry: z.int().min(1).describe('The numbered roster entry to test. Use the main unit entry; its saved attachments come with it.'),
-  role: z.enum(['attacker', 'defender']).describe('Whether the roster unit attacks or receives the attack.'),
-  opponentFaction: factionField,
-  opponentUnit: memberShape.unit,
-  opponentModels: memberShape.models,
-  phase: z.enum(['shooting', 'melee']),
-  distance: z.int().min(1).max(200).optional().describe('Inches to the target in a shooting example.'),
-  cover: z.boolean().optional().describe('Whether the defender has cover in a shooting example.'),
-  charged: z.boolean().optional().describe('Whether the attacker charged in a melee example.'),
-})
-
-/** Test one saved unit and its attachments without translating any of its selections into tool arguments. */
-export async function simulateRosterMatchup(data: PriceInput, scenario: z.infer<typeof rosterMatchupSchema>) {
-  const { catalogueId, detachmentIds, units: picks } = data
-  const { entry, role, phase, opponentFaction, opponentUnit, opponentModels } = scenario
-  const pickIndex = entry - 1
-  if (!picks[pickIndex] || attachmentHost(picks, pickIndex) !== pickIndex)
-    return structured({ status: 'refused', entry, reason: 'Choose the numbered entry of a main roster unit.' })
-
-  const [corpus, loaded, rules, defence] = await Promise.all([
-    activeReferenceCorpus(catalogueId),
-    app().catalogueFor(catalogueId),
-    app().rulesFor(catalogueId),
-    servedVsDataUnits(catalogueId),
-  ])
-  if (!corpus || !loaded) return structured({ status: 'refused', entry, reason: REFERENCE_UNAVAILABLE })
-  const fielded = rosterCombatant(loaded, rules, { catalogueId, detachmentIds, picks, pickIndex }, undefined, { attachmentChoices: false })
-  if (!fielded || fielded.attachmentErrors.length || fielded.refusedModels)
-    return structured({ status: 'refused', entry, reason: 'The roster unit could not be fielded with its saved size and attachments.' })
-
-  try {
-    const opponentRole = role === 'attacker' ? 'defender' : 'attacker'
-    const opponent = await combatant(corpus, { faction: opponentFaction, unit: opponentUnit, models: opponentModels }, opponentRole)
-    if (catalogueEditionId(opponent.resolved.catalogueId) !== catalogueEditionId(catalogueId))
-      return structured({ status: 'refused', entry, reason: 'The selected opponent uses a different rules version.' })
-
-    const projection = withVsDataSaves(fielded, defence)
-    const selection = combatRuleSelections([...projection.rules, ...projection.companions.flatMap((member) => member.rules)], {})
-    const roster = { ...selection, role, snapshot: combatantSnapshot(projection, selection) }
-    const [attacker, defender] = role === 'attacker' ? [roster, opponent] : [opponent, roster]
-    const conditions =
-      phase === 'shooting' ? { distance: scenario.distance, cover: scenario.cover ?? false } : { charged: scenario.charged ?? false }
-    const adjustments = phase === 'shooting' ? { ranged: conditions } : { melee: conditions }
-    const calculated = (await calculateMatchup(attacker.snapshot, defender.snapshot, adjustments)).phase(
-      phase === 'shooting' ? 'ranged' : 'melee',
-    )
-    const matchup = {
-      entry,
-      role,
-      phase,
-      conditions,
-      rosterUnit: [projection, ...projection.companions].map(({ selected, models }) => ({ name: selected.name, models })),
-      opponent: opponent.units.map(({ name: unitName, models }) => ({ name: unitName, models })),
-    }
-    if (calculated.status !== 'estimated')
-      return structured({
-        ...matchup,
-        status: calculated.status,
-        ...('reasons' in calculated ? { reasons: calculated.reasons } : {}),
-      })
-    return structured({
-      ...matchup,
-      status: calculated.status,
-      expectedModelsDestroyed: calculated.expectedModelsDestroyed,
-      expectedWoundsLost: calculated.expectedWoundsLost,
-      destroyedChance: calculated.destroyedChance,
-      notCalculated: [
-        ...ruleSummary(attacker, defender).notCalculated.map((rule) => rule.name),
-        ...ruleSummary(defender, attacker).notCalculated.map((rule) => rule.name),
-      ],
-    })
-  } catch (error) {
-    if (!(error instanceof CombatRefusal)) throw error
-    return structured({ status: 'refused', entry, reasons: error.reasons })
-  }
 }
 
 const optimizeLoadoutInputSchema = simulateCombatInputSchema.omit({ weaponModes: true }).extend({

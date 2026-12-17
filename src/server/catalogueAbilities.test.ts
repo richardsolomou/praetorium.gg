@@ -9,10 +9,10 @@ import { vsRosterData } from '../shared/vsDataLegality'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
-import { rosterLoadoutDatasheets } from '../shared/rosterReads'
+import { rosterDatasheet, rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { keywordsOf as vsKeywordsOf } from '../core/vsDataRoster'
-import { type CombatProjection, defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
+import { type CombatProjection, defaultSnapshot, unitTotal } from '../shared/combatSnapshots'
 import { frozenCombatants, frozenCombatIn } from '../shared/frozenCombat'
 import { combatUnitTarget } from '../core/combatUnit'
 import type { CombatRuleEffect } from '../core/combatRules'
@@ -2445,7 +2445,7 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
         pickIndex: 0,
       })!
 
-    it('counts the wounds its sheet prints, as grades and roster comparisons read them', () =>
+    it('counts the wounds its sheet prints, as roster comparisons read them', () =>
       expect(unitTotal(defaultSnapshot(fielded()), 'wounds')).toBe(9))
 
     it('defends its bearer on a line of its own', () =>
@@ -2456,6 +2456,147 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
         { models: 1, wounds: 5 },
       ]))
   })
+})
+
+describe('the invulnerable saves a VS pick’s list gives it on its builder sheet', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const synaptoprescience = 'host.swarm.synaptoprescience'
+  const shield = 'host.pack.scattershield'
+  const [leader, rider, hound] = ['host.pack.leader', 'host.pack.rider', 'host.pack.hound']
+  const book = bookOf({
+    selectionEntries: [
+      { id: 'prime', name: 'Prime', type: 'unit' },
+      { id: 'pack', name: 'Pack', type: 'unit' },
+    ],
+  })
+  const loaded = {
+    ...book,
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            detachment: { 'host.swarm': record('Swarm', { faction: 'host' }) },
+            unit: {
+              'host.prime': record('Prime', { faction: 'host', keywords: ['MONSTER'], sizes: [1] }),
+              'host.pack': record('Pack', { faction: 'host', keywords: ['MOUNTED'], sizes: [4] }),
+            },
+            model: {
+              'host.prime.prime': record('Prime', { unit: 'host.prime', min: 1, max: 1, wargear: {} }),
+              // The Riders and the Hound carry the shield; their Pack Leader doesn't.
+              [leader]: record('Pack Leader', { unit: 'host.pack', min: 1, max: 1, wargear: {} }),
+              [rider]: record('Rider', { unit: 'host.pack', min: 2, max: 2, wargear: { [shield]: 1 } }),
+              [hound]: record('Hound', { unit: 'host.pack', min: 1, max: 1, wargear: { [shield]: 1 } }),
+            },
+            wargear: { [shield]: record('Scattershield', { rules: [shield] }) },
+            enhancement: {
+              [synaptoprescience]: record('Synaptoprescience', {
+                detachment: 'host.swarm',
+                type: 'model',
+                eligibility: { anyOf: [{ keywords: ['MONSTER'] }] },
+              }),
+            },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { prime: 'host.prime', pack: 'host.pack' }, enhancements: {} },
+        null,
+        (entryId) => (entryId === 'prime' ? 'Prime' : entryId === 'pack' ? 'Pack' : undefined),
+      ),
+      facts: {
+        // As VS Data's effect blocks state it: a 4+ invulnerable save its bearer's unit always has.
+        [`ability:${synaptoprescience}`]: textFactsOfVsData({
+          invulnerableSave: { roll: 4 },
+          combat: {
+            readings: [
+              {
+                choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4 }] }],
+                default: 1,
+                roles: ['defender'],
+              },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.one.known': 0, 'own.many.known': 0 },
+          },
+        }),
+        // A save VS Data's combat reading gives the models bearing the shield alone.
+        [`ability:${shield}`]: {
+          invulnerableSave: '4+',
+          combat: {
+            judging: { target: null },
+            readings: {},
+            leaves: [
+              {
+                compiled: {
+                  choices: [
+                    { label: 'Active', effects: [{ role: 'defender', phases: ['ranged', 'melee'], invulnerable: 4, bearerOnly: true }] },
+                  ],
+                  defaultChoice: 1,
+                },
+                legacy: [],
+                legacyDefault: 0,
+                roles: ['defender'],
+              },
+            ],
+          },
+        },
+      },
+      abilities: {
+        records: { byId: {}, bySheet: {} },
+        names: { [synaptoprescience]: 'Synaptoprescience', [shield]: 'Scattershield' },
+      },
+    },
+    // VS Data's stat lines, which print no save: the Prime's one line, and the Pack's line its Pack Leader shares with the
+    // Riders, named for them, beside the Hound's own.
+    vsProfiles: {
+      units: { prime: 'host.prime', pack: 'host.pack' },
+      lines: {
+        'host.prime': { models: [], unit: [{ id: 'host.prime.line', name: 'Prime', values: { toughness: '10' }, saves: [] }], weapons: [] },
+        'host.pack': {
+          models: [],
+          unit: [
+            {
+              id: 'host.pack.rider-line',
+              name: 'Rider',
+              models: ['Pack Leader', 'Rider'],
+              modelIds: [leader, rider],
+              values: { toughness: '5' },
+              saves: [],
+            },
+            { id: 'host.pack.hound-line', name: 'Hound', models: ['Hound'], modelIds: [hound], values: { toughness: '4' }, saves: [] },
+          ],
+          weapons: [],
+        },
+      },
+    },
+  } as typeof book
+  /** The InSv each Unit line of the pick's sheet prints as the builder reads it in its list (`rosterDatasheet`). */
+  const savesOf = (pick: RosterPick) => {
+    const data = { catalogueId: 'cat', entryId: pick.entryId, detachmentIds: [], picks: [pick], pickIndex: 0 }
+    return rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)
+      ?.profiles.filter((profile) => profile.type === 'Unit')
+      .map((profile) => [profile.name, profile.values.find((value) => value.name === 'InSv') ?? null])
+  }
+
+  it('shows the invulnerable save its Enhancement gives it, credited to the Enhancement', () => {
+    const prime = (enhancement?: string): RosterPick => ({
+      entryId: 'prime',
+      vs: { models: { 'host.prime.prime': 1 }, options: {}, ...(enhancement ? { enhancement } : {}) },
+    })
+    expect([savesOf(prime(synaptoprescience)), savesOf(prime())]).toEqual([
+      [['Prime', { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Synaptoprescience'] }]],
+      [['Prime', null]],
+    ])
+  })
+
+  it('puts a save only some models bear on the line whose every model bears it, not on one they share with a model that doesn’t', () =>
+    expect(savesOf({ entryId: 'pack', vs: { models: { [leader]: 1, [rider]: 2, [hound]: 1 }, options: {} } })).toEqual([
+      ['Rider', null],
+      ['Hound', { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Scattershield'] }],
+    ]))
 })
 
 describe('a catalogue pick’s shield bearer on the line the catalogue prints for it', () => {

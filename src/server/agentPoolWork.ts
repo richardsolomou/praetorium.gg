@@ -72,7 +72,7 @@ export function deadlineWorkSlots({ running, queued, longestMs, shortestMs }: De
   return { acquire, release }
 }
 
-// Anonymous agents share the calculation workers with the site's simulator and grades; this caps how many of their
+// Anonymous agents share the calculation workers with the site's simulator; this caps how many of their
 // roster-wide runs hold the pool at once, so they can never fill its queue ahead of the site.
 const poolSlots = workSlots(2)
 
