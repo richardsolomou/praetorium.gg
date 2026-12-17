@@ -1,10 +1,11 @@
 import { hash } from 'node:crypto'
 import { withRuleSummaries, withoutText } from '../core/sourceText'
 import { publishedTextLocations } from './publishedTextFiles'
-import { REFERENCE_KINDS, type ReferenceDocument, type ReferenceKind } from '../contracts/reference'
+import { REFERENCE_KINDS, type ReferenceApiVersion, type ReferenceDocument, type ReferenceKind } from '../contracts/reference'
 import { app } from './app'
 import {
   datasheetRoute,
+  publishedRevisions,
   referenceCorpusCooperatively,
   referenceDocument,
   referenceDocumentMarkdown,
@@ -61,6 +62,23 @@ type ReferenceRecord = {
   revisions: Record<string, string>
   attribution: string[]
   data: unknown
+}
+
+/**
+ * A record as version 1 publishes it, with the `provenance.definitions` and `provenance.datacards` it requires and version 2
+ * drops: the upstream catalogue revision and the record's id in it, the datacards revision a Detachment's snapshot pins, and
+ * no datacard for a datasheet, as the reference joins none by name since compiling from VS Data. Other records are the same.
+ */
+function asVersion(version: ReferenceApiVersion, kind: string, data: unknown, revisions: Record<string, string>) {
+  if (version === 2 || !data || typeof data !== 'object' || !('id' in data)) return data
+  const definitions = revisions.definitions ?? 'unknown'
+  if (kind === 'datasheet' && 'provenance' in data && data.provenance && typeof data.provenance === 'object')
+    return { ...data, provenance: { definitions: { revision: definitions, entryId: data.id }, datacards: null, ...data.provenance } }
+  if (kind === 'detachment') {
+    const datacards = { revision: revisions.datacards ?? 'unknown' }
+    return { ...data, provenance: { definitions: { revision: definitions, detachmentId: data.id }, datacards } }
+  }
+  return data
 }
 
 /** Each army's current rules, by the faction id the reference files them under. */
@@ -211,7 +229,7 @@ export const referenceSearchResponse = rateLimited(async (request: Request) => {
 export const referenceFactionsResponse = rateLimited(async (request: Request) => {
   const corpus = await activeReferenceCorpus()
   if (!corpus) return referenceUnavailable()
-  const data = { factions: referenceFactions(corpus), revisions: corpus.catalogue.revisions }
+  const data = { factions: referenceFactions(corpus), revisions: publishedRevisions(corpus.catalogue.revisions) }
   const markdown = `# Factions\n\n${data.factions.map((faction) => `- [${faction.name}](/factions/${faction.slug}) (${faction.datasheets} datasheets, ${faction.detachments} detachments)`).join('\n')}\n`
   return referenceResponse(request, corpus.revision, 'factions', data, markdown)
 })
@@ -290,51 +308,57 @@ export const referenceUnitsResponse = rateLimited(async (request: Request, catal
   )
 }, unitsRateLimit)
 
-export const referenceRecordResponse = rateLimited(async (request: Request, id: string) => {
+export const referenceRecordResponse = rateLimited(async (request: Request, id: string, version: ReferenceApiVersion = 2) => {
   const found = await referenceRecordFor(id)
   if (!found) return referenceUnavailable()
   const { corpus, record } = found
   if (!record) return problem('reference record not found', 404)
-  return referenceResponse(request, corpus.revision, `record:${id}`, record, referenceDocumentMarkdown(record.document))
+  const data = asVersion(version, record.document.kind, record.data, corpus.catalogue.revisions)
+  const markdown = referenceDocumentMarkdown(record.document)
+  return referenceResponse(request, corpus.revision, `v${version}:record:${id}`, { ...record, data }, markdown)
 })
 
-export const referenceDatasheetResponse = rateLimited(async (request: Request, catalogueId: string, slug: string) => {
-  const corpus = await corpusOrProblem(catalogueId, 'datasheet not found')
-  if (corpus instanceof Response) return corpus
-  const data = datasheetPageBySlug(
-    versionRecords(corpus, catalogueId).datasheets.filter(
-      (sheet) => sheet.catalogueId === catalogueId || sheet.referenceRoute?.catalogueId === catalogueId,
-    ),
-    slug,
-  )
-  if (!data) return problem('datasheet not found', 404)
-  const route = datasheetRoute(data)
-  const document = corpus.byId.get(`datasheet:${route.catalogueId}:${route.slug}`)
-  return recordResponse(request, corpus, document, {
-    kind: 'datasheet',
-    canonicalUrl: document?.url ?? `/factions/${route.catalogueId}/datasheets/${route.slug}`,
-    revisions: document?.revisions ?? corpus.catalogue.revisions,
-    attribution: document?.attribution ?? [],
-    data: datasheetWithSummaries(corpus.summaries, data),
-  })
-})
+export const referenceDatasheetResponse = rateLimited(
+  async (request: Request, catalogueId: string, slug: string, version: ReferenceApiVersion = 2) => {
+    const corpus = await corpusOrProblem(catalogueId, 'datasheet not found')
+    if (corpus instanceof Response) return corpus
+    const data = datasheetPageBySlug(
+      versionRecords(corpus, catalogueId).datasheets.filter(
+        (sheet) => sheet.catalogueId === catalogueId || sheet.referenceRoute?.catalogueId === catalogueId,
+      ),
+      slug,
+    )
+    if (!data) return problem('datasheet not found', 404)
+    const route = datasheetRoute(data)
+    const document = corpus.byId.get(`datasheet:${route.catalogueId}:${route.slug}`)
+    return recordResponse(request, corpus, document, version, {
+      kind: 'datasheet',
+      canonicalUrl: document?.url ?? `/factions/${route.catalogueId}/datasheets/${route.slug}`,
+      revisions: document?.revisions ?? publishedRevisions(corpus.catalogue.revisions),
+      attribution: document?.attribution ?? [],
+      data: datasheetWithSummaries(corpus.summaries, data),
+    })
+  },
+)
 
-export const referenceDetachmentResponse = rateLimited(async (request: Request, catalogueId: string, slug: string) => {
-  const corpus = await corpusOrProblem(catalogueId, 'detachment not found')
-  if (corpus instanceof Response) return corpus
-  const data = versionRecords(corpus, catalogueId).detachments.find(
-    (detachment) => detachment.slug === slug && (detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId),
-  )
-  if (!data) return problem('detachment not found', 404)
-  const document = corpus.byId.get(`detachment:${data.factionSlug}:${data.slug}`)
-  return recordResponse(request, corpus, document, {
-    kind: 'detachment',
-    canonicalUrl: document?.url ?? `/factions/${data.factionSlug}/detachments/${data.slug}`,
-    revisions: document?.revisions ?? corpus.catalogue.revisions,
-    attribution: document?.attribution ?? [data.attribution],
-    data: detachmentWithSummaries(corpus.summaries, data, corpus.bearers),
-  })
-})
+export const referenceDetachmentResponse = rateLimited(
+  async (request: Request, catalogueId: string, slug: string, version: ReferenceApiVersion = 2) => {
+    const corpus = await corpusOrProblem(catalogueId, 'detachment not found')
+    if (corpus instanceof Response) return corpus
+    const data = versionRecords(corpus, catalogueId).detachments.find(
+      (detachment) => detachment.slug === slug && (detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId),
+    )
+    if (!data) return problem('detachment not found', 404)
+    const document = corpus.byId.get(`detachment:${data.factionSlug}:${data.slug}`)
+    return recordResponse(request, corpus, document, version, {
+      kind: 'detachment',
+      canonicalUrl: document?.url ?? `/factions/${data.factionSlug}/detachments/${data.slug}`,
+      revisions: document?.revisions ?? publishedRevisions(corpus.catalogue.revisions),
+      attribution: document?.attribution ?? [data.attribution],
+      data: detachmentWithSummaries(corpus.summaries, data, corpus.bearers),
+    })
+  },
+)
 
 export const referenceRuleSectionResponse = rateLimited(async (request: Request, documentId: string, sectionId: string) => {
   const corpus = await activeReferenceCorpus()
@@ -375,12 +399,18 @@ export const referenceDocumentResponse = rateLimited(async (request: Request, id
   return referenceResponse(request, corpus.revision, id, document, referenceDocumentMarkdown(document))
 })
 
-function recordResponse(request: Request, corpus: ReferenceCorpus, document: ReferenceDocument | undefined, record: ReferenceRecord) {
+function recordResponse(
+  request: Request,
+  corpus: ReferenceCorpus,
+  document: ReferenceDocument | undefined,
+  version: ReferenceApiVersion,
+  record: ReferenceRecord,
+) {
   return referenceResponse(
     request,
     corpus.revision,
-    document?.id ?? record.canonicalUrl,
-    record,
+    `v${version}:${document?.id ?? record.canonicalUrl}`,
+    { ...record, data: asVersion(version, record.kind, record.data, corpus.catalogue.revisions) },
     document ? referenceDocumentMarkdown(document) : '',
   )
 }

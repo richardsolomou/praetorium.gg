@@ -98,7 +98,7 @@ export function factionDatasheetHead(loaderData: Awaited<ReturnType<typeof loadF
     path,
     article: true,
     image: previewImage(`/datasheets/${faction.slug}/${sheet.slug}`, title),
-    markdown: `/api/reference/v1/datasheets/${faction.id}/${sheet.slug}`,
+    markdown: `/api/reference/v2/datasheets/${faction.id}/${sheet.slug}`,
     breadcrumbs: [
       { name: 'Factions', path: '/factions' },
       { name: faction.displayName, path: factionReferenceHref(faction) },
@@ -140,7 +140,7 @@ export function factionDetachmentHead(
     path,
     article: true,
     image: previewImage(`/detachments/${faction.slug}/${detachmentId}`, title),
-    markdown: `/api/reference/v1/detachments/${faction.id}/${detachmentId}`,
+    markdown: `/api/reference/v2/detachments/${faction.id}/${detachmentId}`,
     breadcrumbs: [
       { name: 'Factions', path: '/factions' },
       { name: faction.displayName, path: factionReferenceHref(faction) },

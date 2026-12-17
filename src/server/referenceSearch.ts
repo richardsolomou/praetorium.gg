@@ -8,7 +8,7 @@ import {
 } from '../contracts/reference'
 import { distance } from 'fastest-levenshtein'
 import { capitalised, foldedText } from '../core/text'
-import type { ReferenceCorpus } from './referenceCorpus'
+import { publishedRevisions, type ReferenceCorpus } from './referenceCorpus'
 import { remember } from '../core/collections'
 import { referenceFaction } from './referenceService'
 import { searchReference as searchCatalogue, type GlobalSearchIndex } from '../core/referenceSearch'
@@ -77,7 +77,7 @@ export function searchReference(
   const named = rankReferencePart(corpus, input)
   return finishReferenceSearch(
     input,
-    corpus.catalogue.revisions,
+    publishedRevisions(corpus.catalogue.revisions),
     catalogue ? [...named, ...rankEffectPart(corpus, input, catalogue, named)] : named,
   )
 }
