@@ -3,7 +3,7 @@ import { absentAbilitiesFor, compactReleaseIn, withoutAbsentAbilities } from './
 import { withDefinitionTokens, withDefinitionTokensIn } from './sourceTexts'
 import { definitionTexts } from './definitionTexts'
 import { cardTwins } from './cardTwins'
-import { textOfFactsKey, type TextFacts, type TextFactsByKey } from '../core/textFacts'
+import { heldFactsKey, textOfFactsKey, type TextFacts, type TextFactsByKey } from '../core/textFacts'
 import { vsDataTextFacts } from './vsDataEffects'
 import { combatOfVsDataOrWords } from '../shared/vsDataEffects'
 import { combatRuleRoles } from '../core/combatRules'
@@ -143,10 +143,18 @@ export function* loadCatalogueSteps(
   const readFacts = new Map<string, TextFacts | undefined>()
   // Held alone, so the facts keep none of the cards' other readings alive.
   const cardWords = cards.textWords
-  const factsOf = (key: string) => {
+  // A rule or profile's facts by its id are those of the record its id joins, with what the words of the one text it
+  // prints state besides; one printing several texts is read by each text's token. One whose own record VS Data has not
+  // read yet reads as the text it prints does, as another unit's record printing the same words, until the cards go.
+  const heldFactsOf = (id: string) => {
+    const held = shown.held?.(id)
+    const [text, ...others] = new Set(held?.texts)
+    if (!held || !text || others.length) return undefined
+    return factsOf(text, effects!.held({ id, within: held.within }) ?? effects!.get(heldFactsKey(text, id)) ?? effects!.get(text))
+  }
+  const factsOf = (key: string, recorded: TextFacts | undefined) => {
     // A text's facts for one rule or profile holding it are recorded only where its holders read differently.
     const text = textOfFactsKey(key)
-    const recorded = effects!.get(key)
     if (!recorded && text !== key) return undefined
     const facts = withLegality(recorded ?? NO_FACTS, shown.fact(text) ?? cardFacts?.get(text))
     const vsData = facts.combat
@@ -170,7 +178,8 @@ export function* loadCatalogueSteps(
         shown.shown(selected),
         effects
           ? {
-              get: (key) => remember(readFacts, key, () => factsOf(key)),
+              get: (key) =>
+                remember(readFacts, key, () => (key.startsWith('@') ? heldFactsOf(key.slice(1)) : factsOf(key, effects!.get(key)))),
             }
           : undefined,
       ),

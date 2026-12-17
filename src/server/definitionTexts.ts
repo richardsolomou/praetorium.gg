@@ -1,7 +1,7 @@
 import type { CatalogueFile } from '../core/catalogue'
 import { datasheetCharacteristicKind, datasheetProfileKind, weaponShaped } from '../core/datasheetStructure'
 import { resolvedText, textKey, textToken, textTokensIn } from '../core/sourceText'
-import { heldFactsKey, type TextFacts } from '../core/textFacts'
+import { heldFactsKey, holderFactsKey, type TextFacts } from '../core/textFacts'
 import { remember } from '../core/collections'
 import { paragraphsOf } from '../shared/datacards'
 import type { DefinitionTexts, LoadedCatalogue } from '../shared/catalogueIndex'
@@ -37,13 +37,20 @@ export function definitionTexts(
   const tokens = new Map<string, string>()
   const words = new Map<string, string>()
   const holders = new Map<string, TextHolder[]>()
+  // Each rule or profile's whole texts, as it prints them rather than a paragraph of one, and every entry it sits within.
+  const holderTexts = new Map<string, { texts: Set<string>; within: Set<string> }>()
   // A statline's string takes part in which file names a string first, as published tokens always chose, but has no words to keep.
-  const register = (raw: string, token: string, rules: boolean, holder: TextHolder | undefined) => {
+  const register = (raw: string, token: string, rules: boolean, holder: TextHolder | undefined, whole = false) => {
     if (!tokens.has(raw)) tokens.set(raw, token)
     if (!rules) return
     const key = textKey(textTokensIn(tokens.get(raw)!)[0]!)
     words.set(key, raw)
     if (holder && !holders.get(key)?.some((held) => held.id === holder.id)) remember(holders, key, () => []).push(holder)
+    if (holder && whole) {
+      const held = remember(holderTexts, holder.id, () => ({ texts: new Set<string>(), within: new Set<string>() }))
+      held.texts.add(key)
+      for (const entry of holder.within) held.within.add(entry)
+    }
   }
   const textTypes = new Set<string>()
   for (const { file, path } of files) {
@@ -53,7 +60,7 @@ export function definitionTexts(
       file,
       (raw, rules, found) => {
         const holder = found && typeof catalogue === 'string' ? { ...found, catalogue } : found
-        register(raw, texts(raw, 'plain'), rules, holder)
+        register(raw, texts(raw, 'plain'), rules, holder, true)
         for (const [at, paragraph] of paragraphsOf(raw).entries())
           if (paragraph !== raw) register(paragraph, texts(raw, `para${at}`), rules, holder)
       },
@@ -96,6 +103,10 @@ export function definitionTexts(
       })
     }
     const twinTokens = new Map([...twins.values()].map((twin) => [twin.own, twin.token]))
+    const shownKey = (key: string) => {
+      const twin = twins.get(key)
+      return twin ? textKey(textTokensIn(twin.token)[0]!) : key
+    }
     const shown = <T>(value: T): T => (twinTokens.size ? withTokensSwapped(value, twinTokens) : value)
     let shownFiles: DefinitionTexts['files'] | undefined
     return {
@@ -108,11 +119,15 @@ export function definitionTexts(
       fact: factOf,
       said: (key) => words.get(ownKey(key)),
       holders: (key) => holders.get(ownKey(key)) ?? [],
+      held: (id) => {
+        const held = holderTexts.get(id)
+        return held && { texts: [...held.texts].map(shownKey), within: [...held.within] }
+      },
       shown,
     }
   }
   const own = withTwins(new Map())
-  return { files: own.files, token, words: own.words, facts: own.facts, fact: own.fact, holders: own.holders, withTwins }
+  return { files: own.files, token, words: own.words, facts: own.facts, fact: own.fact, holders: own.holders, held: own.held, withTwins }
 }
 
 /** Definitions that show card twins' tokens, and the same swap for files already built from the definitions. */
@@ -230,14 +245,16 @@ function withRulesTokens(file: CatalogueFile, textTypes: ReadonlySet<string>, sw
 }
 
 /**
- * The facts a device downloads: what the catalogue's rules read of every text its definitions and cards hold, and for
- * each rule or profile holding one where they read differently (`heldFactsKey`), as the server reads them. A reference that names no rule the catalogue holds matches nothing, and bold text can mark a whole
+ * The facts a device downloads: what the catalogue's rules read of every text its definitions and cards hold, for each
+ * rule or profile holding one where they read differently (`heldFactsKey`), and for each by its id (`holderFactsKey`),
+ * as the server reads them. A reference that names no rule the catalogue holds matches nothing, and bold text can mark a whole
  * sentence, so only references to known rules travel.
  */
 export function downloadedDefinitionFacts(loaded: LoadedCatalogue) {
   const texts = [...loaded.definitions!.facts().keys(), ...(loaded.datacards.textFacts ? [...loaded.datacards.textFacts.keys()] : [])]
-  const held = texts.flatMap((key) => (loaded.definitions!.holders?.(key) ?? []).map((holder) => heldFactsKey(key, holder.id)))
-  const keys = new Set([...texts, ...held])
+  const holders = texts.flatMap((key) => (loaded.definitions!.holders?.(key) ?? []).map((holder) => [key, holder.id] as const))
+  const held = holders.map(([key, holder]) => heldFactsKey(key, holder))
+  const keys = new Set([...texts, ...held, ...holders.map(([, holder]) => holderFactsKey(holder))])
   return new Map(
     [...keys].flatMap((key) => {
       const facts = loaded.index.textFacts?.get(key)
