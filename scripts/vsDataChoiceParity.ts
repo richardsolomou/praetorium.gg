@@ -805,14 +805,8 @@ const RULED: {
   ruledItems(
     'the Space Wolves Faction Pack starts no Wolf Guard Pack Leader with a storm shield, so VS Data gives the shield’s 4+ invulnerable save, or W 4 in Terminator Armour, only to a Pack Leader that takes it, where BSData’s default loadout carries one; and VS Data reads the Terminator Armour sheet’s printed 4+ invulnerable save into its profile, not as an ability',
     {
-      'space-wolves.wolf-guard-pack-leader': [
-        'invulnerable save: BSData 4+, VS Data none',
-        'no VS build reaches Wolf Guard Pack Leader:6"/4/3+/2/6+/1/4+/40mm (VS builds show 6"/4/3+/2/6+/1/40mm)',
-      ],
-      'space-wolves.wolf-guard-pack-leader-with-jump-pack': [
-        'invulnerable save: BSData 4+, VS Data none',
-        'no VS build reaches Wolf Guard Pack Leader with Jump Pack:12"/4/3+/2/6+/1/4+/32mm (VS builds show 12"/4/3+/2/6+/1/32mm)',
-      ],
+      'space-wolves.wolf-guard-pack-leader': ['invulnerable save: BSData 4+, VS Data none'],
+      'space-wolves.wolf-guard-pack-leader-with-jump-pack': ['invulnerable save: BSData 4+, VS Data none'],
       'space-wolves.wolf-guard-pack-leader-in-terminator-armour': [
         'Wolf Guard Pack Leader in Terminator Armour W: BSData 4, VS Data 3',
         'no VS build reaches invulnerablesave',
