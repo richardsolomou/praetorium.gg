@@ -17,7 +17,7 @@ import type {
 import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf } from '../shared/catalogue'
 import { vsLoadoutOf, vsWargearOptionsOf } from '../shared/vsDataLoadout'
-import { vsDatasheetTransportLinesOf } from '../shared/vsDatasheetReference'
+import { vsDatasheetTransportLinesOf, vsPrintsTransportRule } from '../shared/vsDatasheetReference'
 import { vsReferenceKeywordsOf, vsReferenceProfilesOf, withVsReferenceKeywords, withVsReferenceProfiles } from '../shared/vsReferenceSheet'
 import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
@@ -39,7 +39,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 82 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 83 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -276,6 +276,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(79),
     z.literal(80),
     z.literal(81),
+    z.literal(82),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -486,6 +487,9 @@ export function* canonicalCatalogueSteps(
       // What the transport carries in Praetorium's words, from VS Data: the card's transport rule and BSData's Capacity are
       // rules texts, published only as tokens that agents and the reference index read as nothing.
       const transport = vsDatasheetTransportLinesOf(loaded, faction.id, entryId)?.join(' ') ?? null
+      // Who it joins and who joins it are VS Data's alone (`datasheetAttachmentOf`): unresolved where it has no VS Data unit, or
+      // a record that both leads and supports, which no page reads.
+      const vsJoiner = loaded.vs?.saved.unit(faction.id, entryId)
       const profiles = withTransportCapacity(structureDatasheetProfiles(described.profiles), transport)
       // VS Data's prices in the field manual's shape, where it prices the datasheet.
       const vsUnit = mfmUnitFor(loaded, faction.id, entryId)
@@ -523,7 +527,7 @@ export function* canonicalCatalogueSteps(
         loadout: vsLoadout,
         wargearOptions: vsWargearOptions ?? [],
         transport,
-        transportRule: Boolean(described.transport),
+        transportRule: vsPrintsTransportRule(loaded, faction.id, entryId),
         costs: sourceCosts,
         provenance: {
           definitions: { revision: revisions.definitions ?? loaded.index.revision, entryId },
@@ -546,7 +550,7 @@ export function* canonicalCatalogueSteps(
             baseSize: sourceOrUnresolved(baseSize ? 'summaries' : null),
             transport: sourceOrUnresolved(transport ? 'summaries' : null),
             costs: costsResolution,
-            relationships: sourceOrUnresolved('definitions'),
+            relationships: sourceOrUnresolved(vsJoiner && !loaded.vs?.attachment(vsJoiner)?.bothRoles ? 'summaries' : null),
           },
         },
       }

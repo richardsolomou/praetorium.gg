@@ -24,7 +24,6 @@ import {
   targetOf,
 } from '../core/catalogue'
 import { comparableText, withoutText } from '../core/sourceText'
-import { attachmentRoles } from '../core/attach'
 import { type PrintedTransport, withPrintedWargear } from '../core/transport'
 import {
   flattenedModifiers,
@@ -668,7 +667,7 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
   if (!walked) return null
   const { root, name, catalogueOptions } = walked
   const details = datacardOf(loaded, catalogueId, entryId)?.details ?? null
-  const attachment = datasheetAttachmentOf(loaded, catalogueId, entryId, root)
+  const attachment = datasheetAttachmentOf(loaded, catalogueId, entryId)
   const relationships = relationshipsFor(loaded, catalogueId, root.id, name)
   // Resolved here, while the book and rules version are known, so the client reads the unit's VS Data by its own id.
   const vsUnitId = vsUnitIdOf(loaded, catalogueId, entryId)
@@ -698,11 +697,9 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
     transport: details?.transport ?? null,
     ...transportCapacityOf(loaded, catalogueId, entryId, details),
     costs: details?.points ?? [],
-    attachments: attachment
-      ? attachmentRoles(attachment).flatMap((kind) =>
-          attachment.targets.map((target) => relationshipFor(loaded, catalogueId, target, kind)),
-        )
-      : [],
+    attachments: (attachment?.roles ?? []).flatMap(({ kind, targets }) =>
+      targets.map((target) => relationshipFor(loaded, catalogueId, target, kind)),
+    ),
     ...(attachment?.besideAnother?.length
       ? {
           leadsBeside: attachment.besideAnother.map(({ targets, besideNames = [], besideKeywords = [] }) => ({

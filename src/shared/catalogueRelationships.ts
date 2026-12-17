@@ -1,5 +1,4 @@
 import { cachedIn, remember } from '../core/collections'
-import { attachmentRoles } from '../core/attach'
 import { nameOf } from '../core/catalogue'
 import { nonMatchedPlayKind, unitNameKey } from '../core/name'
 import { sameText } from '../core/text'
@@ -60,15 +59,15 @@ function relationshipsByHost(loaded: LoadedCatalogue, catalogueId: string) {
   for (const candidateId of datasheetsOf(loaded.index, catalogueId)) {
     const candidate = loaded.index.definitions.get(candidateId)
     if (!candidate || !isOfferedDatasheetIn(loaded, catalogueId, candidateId, candidate, true)) continue
-    const attachment = datasheetAttachmentOf(loaded, catalogueId, candidateId, candidate)
-    if (!attachment?.targets.length) continue
+    const attachment = datasheetAttachmentOf(loaded, catalogueId, candidateId)
+    if (!attachment?.roles.length) continue
     const related = { entryId: candidateId, name: nameOf(candidate, loaded.index.definitions) }
     const own = isReferenceDatasheet(loaded, catalogueId, candidateId)
-    const roles = attachmentRoles(attachment)
-    for (const target of attachment.targets) {
-      const { leaders, supporters } = remember(byHost, unitNameKey(target), () => ({ leaders: [], supporters: [] }))
-      for (const role of roles) addRelated(role === 'leader' ? leaders : supporters, related, own, ownOf, unitOf)
-    }
+    for (const { kind, targets } of attachment.roles)
+      for (const target of targets) {
+        const { leaders, supporters } = remember(byHost, unitNameKey(target), () => ({ leaders: [], supporters: [] }))
+        addRelated(kind === 'leader' ? leaders : supporters, related, own, ownOf, unitOf)
+      }
   }
   return byHost
 }
