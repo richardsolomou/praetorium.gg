@@ -3778,7 +3778,7 @@ describe('the alert a datasheet ability suggests', () => {
       facts: {
         'ability:host.volley': { reminder: { timings } },
         'ability:host.vigil': { reminder: { timings: [] } },
-        'core-ability:deadly-demise': { reminder: { timings: [], whileDestroyed: true } },
+        'core-ability:deadly-demise': { reminder: { timings: [], whileDestroyed: true as const } },
         'ability:host.ward': { reminder: { timings } },
         'ability:host.oath': {
           reminder: { timings: [] },
