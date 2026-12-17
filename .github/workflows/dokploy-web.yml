@@ -170,6 +170,8 @@ jobs:
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
+          # Docker Hub refuses CI runners' anonymous pulls once they hit its rate limit; Google's mirror serves the same image.
+          image: mirror.gcr.io/tonistiigi/binfmt:latest
       - name: Build and publish Node image
         id: image
         uses: richardsolomou/ras-stack/actions/publish-production-image@v1
