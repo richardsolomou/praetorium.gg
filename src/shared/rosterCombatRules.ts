@@ -601,7 +601,7 @@ function printedAbilities(
   decided: (ability: AbilityNamed) => boolean,
   givenUp: (ability: Datasheet['abilities'][number]) => boolean,
 ) {
-  // #184: an ability of the datasheet whose words read as combat (`fights`) and VS Data has none of the name of, as a
+  // #184: an ability of the datasheet that reads as combat (`fights`) and VS Data has none of the name of, as a
   // Deathwing Strikemaster's Tactical Precision, or gives no combat reading of (`unread`), as Longstrike's Armour Hunter.
   // An invulnerable save VS Data gives the unit's lines (`withSaves`), not an ability.
   const theirs = (printed?.abilities ?? []).filter(
@@ -692,11 +692,12 @@ function vsFielding(
         everyPrinted(printedFor(true), datasheetIn(loaded, catalogueId, entryId)),
         catalogue(),
         (ability) => Boolean(ability.vsDataId) && !vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.combat,
-        // What a printed ability does is read by the record its profile is on this datasheet, where VS Data states one, so
-        // it fights without its words, as a Fortification profile reads the record VS Data aliases it to.
+        // A printed ability fights by its words; one printed without words, by the record its profile is on this datasheet,
+        // as a Fortification profile reads the record VS Data aliases it to.
         (ability) =>
-          Boolean(vsHeldRuleFactsOf(loaded, ability.id, entryId)?.combat) ||
-          Boolean(ability.description && combatFactsIn(ability.description, loaded.index.textFacts, ability.id)),
+          ability.description
+            ? Boolean(combatFactsIn(ability.description, loaded.index.textFacts, ability.id))
+            : Boolean(vsHeldRuleFactsOf(loaded, ability.id, entryId)?.combat),
         decidedBy(loaded, built.unit.unit, entryId),
         vsPrintedOrder(loaded, built.unit.unit),
       )
@@ -1441,9 +1442,9 @@ function rosterCombatRules(
       ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {})
       : (typedCore ?? (ability.description ? undefined : namedRecordFacts(ability)))
     // A profile the catalogue prints no words for reads the record it is on its datasheet, through its holder, as one with
-    // words does (`recordedCombat`).
+    // words does (`recordedCombat`), and is left out where that record states no combat, as another unit's is.
     const held = ability.description || vsFacts ? undefined : vsHeldRuleFactsOf(loaded, ability.id, selectedPick.entryId)
-    if (!ability.description && !vsFacts && !held) continue
+    if (!ability.description && !vsFacts && !held?.combat) continue
     const grants = vsFacts
       ? (vsFacts.abilityGrants?.grants ?? [])
       : held
