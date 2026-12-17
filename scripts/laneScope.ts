@@ -40,17 +40,11 @@ const lanes = {
     ],
     inputs: [catalogueData, comparisonRevisions],
   },
-  // The points lane's check that `src/shared/vsNativeUnits.json` is what the choice parity enrols. The run takes half an
-  // hour and imports most of the domain, so a pull request runs it only for the file, the parity script's own files, the
-  // snapshot pin and the simulator its damage check fights with (`combatAttacks`), whose defaults can move both sides
-  // apart; main runs it after every merge, which catches any other code change that moves what it enrols.
+  // The points lane's check that `src/shared/vsNativeUnits.json` is what the choice parity enrols, for each edition
+  // `progress.ts editions` lists. It reads the snapshot the pin names, the legacy ids and the enrolled file from disk.
   choice: {
-    entries: () => ['src/core/combatScenario.ts'],
-    inputs: [
-      catalogueData,
-      /^src\/shared\/vsNativeUnits\.json$/,
-      /^scripts\/(?:vsDataChoiceParity\.ts|vsDataKeywordRulings\.json|lib\/(?:choiceParity|vsDataSheetRulings)\.ts)$/,
-    ],
+    entries: () => ['scripts/vsDataChoiceParity.ts', 'scripts/progress.ts'],
+    inputs: [catalogueData, /^src\/shared\/vsNativeUnits\.json$/],
   },
   e2e: {
     // Every application file is an entry, since only some are reached through imports, plus what the build and the test stack run.
@@ -79,6 +73,10 @@ const affects = (lane: Lane, file: string, reached: ReadonlySet<string>) =>
   reached.has(file) ||
   everything.some((pattern) => pattern.test(file)) ||
   (!testFile.test(file) && lanes[lane].inputs.some((pattern) => pattern.test(file)))
+
+/** The repository files each of a lane's entries imports, and this file's own, since a change to it moves every lane. */
+export const laneClosures = (lane: Lane, directory = process.cwd()) =>
+  importClosures(directory, [...lanes[lane].entries(), 'scripts/laneScope.ts'])
 
 export function laneNeeded(lane: Lane, files: readonly string[], reached: ReadonlySet<string>) {
   return files.some((file) => affects(lane, file, reached))
@@ -140,7 +138,7 @@ if (isEntryPoint(import.meta.url)) {
     const { BASE_SHA: base, HEAD_SHA: head } = process.env
     if (!base || !head) throw new Error('lane scope requires BASE_SHA and HEAD_SHA')
     const files = changedFiles(base, head)
-    const closures = await importClosures(process.cwd(), [...lanes[lane].entries(), 'scripts/laneScope.ts'])
+    const closures = await laneClosures(lane)
     if (lane === 'e2e') {
       const specs = browserSpecs(files, closures, JSON.parse(fs.readFileSync('e2e/selection.json', 'utf8')) as Selection)
       stepOutput({ needed: specs.length > 0, specs: specs === 'all' ? 'all' : specs.map((spec) => `e2e/${spec}`).join(' ') })
