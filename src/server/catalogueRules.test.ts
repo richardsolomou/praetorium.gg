@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rulesNamed } from '../shared/catalogueRules'
+import { keywordRulesNamed, rulesNamed } from '../shared/catalogueRules'
 import { vsRosterData } from '../shared/vsDataLegality'
 
 /** A rules version whose VS Data records one army rule and two Detachments' rules, one name held by two records. */
@@ -24,7 +24,7 @@ const vsRoster = {
   ),
   abilities: {
     records: { byId: {}, bySheet: {} },
-    names: { 'host.oath': 'Oath of the Host', 'host.rite.vow': 'Vow', 'host.pact.vow': 'Vow' },
+    names: { 'host.oath': 'Oath of the Host’s Gift', 'host.rite.vow': 'Vow', 'host.pact.vow': 'Vow' },
   },
 }
 
@@ -72,13 +72,13 @@ describe('keyword rule definitions', () => {
     ])
   })
 
-  it('names a VS Data army rule record by its id, and keeps a catalogue rule’s words beside the record of its name', () => {
-    const rule = { id: 'rule', name: 'Oath of the Host', description: 'Catalogue definition.' }
-    expect(rulesNamed({ index: { rules: new Map() }, keywords: [], vsRoster }, ['Oath of the Host'])).toEqual([
-      { name: 'Oath of the Host', description: '', vsDataId: 'host.oath' },
+  it('names a VS Data army rule record by its id, its apostrophes curly or not, and keeps a catalogue rule’s words beside it', () => {
+    const rule = { id: 'rule', name: "Oath of the Host's Gift", description: 'Catalogue definition.' }
+    expect(rulesNamed({ index: { rules: new Map() }, keywords: [], vsRoster }, ["Oath of the Host's Gift"])).toEqual([
+      { name: 'Oath of the Host’s Gift', description: '', vsDataId: 'host.oath' },
     ])
-    expect(rulesNamed({ index: { rules: new Map([[rule.id, rule]]) }, keywords: [], vsRoster }, ['Oath of the Host'])).toEqual([
-      { name: 'Oath of the Host', description: 'Catalogue definition.', vsDataId: 'host.oath' },
+    expect(rulesNamed({ index: { rules: new Map([[rule.id, rule]]) }, keywords: [], vsRoster }, ['Oath of the Host’s Gift'])).toEqual([
+      { name: "Oath of the Host's Gift", description: 'Catalogue definition.', vsDataId: 'host.oath' },
     ])
   })
 
@@ -87,6 +87,19 @@ describe('keyword rule definitions', () => {
     expect(rulesNamed({ index: { rules: new Map() }, keywords: [], vsRoster }, ['Vow'])).toEqual([])
     expect(rulesNamed({ index: { rules: new Map([[rule.id, rule]]) }, keywords: [], vsRoster }, ['Vow'])).toEqual([
       { name: 'Vow', description: 'Catalogue definition.' },
+    ])
+  })
+
+  it('reads a starred or bracketed name as the keyword it qualifies, and a row with no words as its plain keyword only', () => {
+    const rules = new Map([['fnp', { id: 'fnp', name: 'Feel No Pain 5+', description: 'Ignore a wound on a 5+.' }]])
+    const loaded = { index: { rules }, keywords: ['Feel No Pain', 'Conversion', 'Damaged'] }
+    expect(rulesNamed(loaded, ['Feel No Pain 4+*', 'Conversion (Thunderkyn)'])).toEqual([
+      { name: 'Feel No Pain', description: '' },
+      { name: 'Conversion', description: '' },
+    ])
+    expect(keywordRulesNamed(loaded, ['Feel No Pain 5+', 'Damaged: 1-6 Wounds Remaining', 'Unrecorded'])).toEqual([
+      { name: 'Feel No Pain', description: '' },
+      { name: 'Damaged', description: '' },
     ])
   })
 })

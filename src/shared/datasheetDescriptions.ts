@@ -3,7 +3,7 @@ import { suggestReminderTimings, suggestReminderWhileDestroyed, type ReminderSug
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { routeSlug } from '../core/slug'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
-import { rulesNamed, rulesReferencedIn } from './catalogueRules'
+import { keywordRulesNamed, rulesNamed, rulesReferencedIn } from './catalogueRules'
 import { datasheetIn, detachmentAbilitiesIn, vsDataAbilityIdOf } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
@@ -228,6 +228,12 @@ export function describeDatasheetAbilities(
         ...rulesNamed(
           loaded,
           abilities.filter((ability) => ability.source).map((ability) => ability.name),
+        ),
+        // A row with no words that is a core or weapon keyword, as a Damaged row, names that keyword's rule,
+        // whether or not its VS Data record references it.
+        ...keywordRulesNamed(
+          loaded,
+          abilities.filter((ability) => !ability.description).map((ability) => ability.name),
         ),
         ...rulesNamed(loaded, weaponAbilityNames),
       ],
