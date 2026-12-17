@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.1 (2026-12-17)
+
+### Patch Changes
+
+- 17b0bd1: [reference] Datasheet pages, search and the reference API now print each unit's characteristics and weapons as VS Data gives them, weapons in name order, and an Anathema Psykana datasheet's faction keyword explains its rule again.
+
 ## 0.343.0 (2026-12-17)
 
 ### Minor Changes

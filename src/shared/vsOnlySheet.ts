@@ -10,7 +10,7 @@ import { unitNameKey } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { loadoutSheet } from '../core/combatLoadouts'
 import { vsAbilityId, vsBearerLineId, type VsBuiltUnit } from '../core/vsDataBuild'
-import type { CoreAbility, Definition } from '../core/vsDataConstruction'
+import type { CoreAbility, Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
@@ -228,26 +228,7 @@ function vsUnitSheet(
     core.push({ id: 'core-ability:firing-deck', name: `Firing Deck ${firingDeck}`, description: null, kind: 'core' })
   }
   const factionKeywords = new Set(unit.data.factionKeywords)
-  const profiles: Datasheet['profiles'] = lines.map((line) => {
-    // A save that holds against every attack, as `vsDefenderLines` reads one.
-    const save = Math.min(...line.saves.flatMap((each) => (each.against || each.conditional ? [] : [each.roll])))
-    const base = vsDataBaseSizeSchema.safeParse(definitions.get('unit-profile', line.id)?.data.baseSize)
-    const baseText = base.success ? lineBaseText(base.data, line.modelIds) : null
-    return {
-      id: `vs:${line.id}`,
-      name: line.name,
-      type: 'Unit',
-      values: [
-        ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
-          const value = line.values[kind as keyof typeof UNIT_NAMES]
-          return value === undefined ? [] : [{ name, value }]
-        }),
-        ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
-        // Its models' base, as a datasheet's Unit profile prints it in its Base column.
-        ...(baseText ? [{ name: 'Base', value: baseText }] : []),
-      ],
-    }
-  })
+  const profiles = lines.map((line) => vsUnitLineProfile(definitions, line))
   return {
     id: entryId,
     slug: '',
@@ -284,6 +265,28 @@ function vsUnitSheet(
     leaders: relatedBy('leader', related.leaders),
     supporters: relatedBy('support', related.supporters),
     keywordRules: [],
+  }
+}
+
+/** A VS Data stat line as a datasheet's Unit profile prints it, under `vs:<line>`, with its invulnerable save and base. */
+export function vsUnitLineProfile(definitions: VsDataDefinitions, line: UnitLines[number]): Datasheet['profiles'][number] {
+  // A save that holds against every attack, as `vsDefenderLines` reads one.
+  const save = Math.min(...line.saves.flatMap((each) => (each.against || each.conditional ? [] : [each.roll])))
+  const base = vsDataBaseSizeSchema.safeParse(definitions.get('unit-profile', line.id)?.data.baseSize)
+  const baseText = base.success ? lineBaseText(base.data, line.modelIds) : null
+  return {
+    id: `vs:${line.id}`,
+    name: line.name,
+    type: 'Unit',
+    values: [
+      ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
+        const value = line.values[kind as keyof typeof UNIT_NAMES]
+        return value === undefined ? [] : [{ name, value }]
+      }),
+      ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
+      // Its models' base, as a datasheet's Unit profile prints it in its Base column.
+      ...(baseText ? [{ name: 'Base', value: baseText }] : []),
+    ],
   }
 }
 
