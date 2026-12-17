@@ -82,7 +82,8 @@ const vsRoster = vsRosterData(
       'transport-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', capacity: rhinoCapacity }) },
       'unit-profile': {
         'host.squad': record('Squad', { unit: 'host.squad', ...SQUAD_STATS, invulnerableSave: { roll: 5, against: 'ranged' } }),
-        'host.rhino': record('Rhino', { unit: 'host.rhino', ...RHINO_STATS }),
+        // VS Data writes some names with a non-breaking hyphen, as Caladius Grav‑Tank; the page prints a plain one.
+        'host.rhino': record('Grav\u2011Rhino', { unit: 'host.rhino', ...RHINO_STATS }),
       },
       // Record IDs sort the Flamer before the Bolter; the page prints them by name.
       'weapon-profile': {
@@ -235,7 +236,7 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
     })
     expect(read('rhino')).toEqual({
       profiles: [
-        ['Unit', 'Rhino', 'M 12", T 9, Sv 3+, W 10, LD 6+, OC 2'],
+        ['Unit', 'Grav-Rhino', 'M 12", T 9, Sv 3+, W 10, LD 6+, OC 2'],
         ['Transport', 'rhino', 'Capacity Carries 12 INFANTRY models.'],
       ],
       source: { sources: ['definitions', 'summaries'], strategy: 'merged' },

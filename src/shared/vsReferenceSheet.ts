@@ -2,14 +2,21 @@ import type { Datasheet } from '../contracts/catalogue'
 import { nameOf } from '../core/catalogue'
 import { cachedIn, uniqueBy } from '../core/collections'
 import { printedKeyword } from '../core/printedKeyword'
-import { plainDashes } from '../core/text'
+import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
+import { datasheetProfileKind, invulnerableSaveOf, withInvulnerableColumn } from '../core/datasheetStructure'
+import type { InvulnerableSave } from '../core/vsDataConstruction'
+import { splitWeaponKeywords } from '../core/ruleReference'
+import { compareText, plainDashes } from '../core/text'
 import { modelOnlyKeywords } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
+import { vsWeaponLineProfile } from './vsCarrierProfiles'
+import { vsUnitLineProfile } from './vsOnlySheet'
 
 /** The keywords a reference datasheet prints, from its VS Data unit. */
 export type VsReferenceKeywords = Pick<Datasheet, 'keywords' | 'modelKeywords'>
 
 const keywordsCache = new WeakMap<LoadedCatalogue, Map<string, VsReferenceKeywords | null>>()
+const profilesCache = new WeakMap<LoadedCatalogue, Map<string, Datasheet['profiles'] | null>>()
 
 /** A VS Data keyword as a datasheet prints it (`printedKeyword`), as Jump Pack, with any dash a plain hyphen. */
 const keywordOf = (keyword: string) => printedKeyword(plainDashes(keyword))
@@ -55,15 +62,34 @@ export function vsReferenceKeywordsOf(loaded: LoadedCatalogue, catalogueId: stri
   })
 }
 
-/** What search reads of a reference datasheet, with the keywords its page prints (`vsReferenceKeywordsOf`). */
-export function withVsReferenceSearchKeywords<Fields extends Pick<Datasheet, 'keywords'>>(
+/**
+ * What search reads of a reference datasheet, with the keywords (`vsReferenceKeywordsOf`) and the weapons and their
+ * keywords (`vsReferenceProfilesOf`) its page prints.
+ */
+export function withVsReferenceSearchFields<Fields extends Pick<DatasheetSearchFields, 'keywords' | 'weapons' | 'weaponKeywords'>>(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
   fields: Fields,
 ): Fields {
   const read = vsReferenceKeywordsOf(loaded, catalogueId, entryId)
-  return read ? { ...fields, keywords: read.keywords } : fields
+  const weapons = vsReferenceProfilesOf(loaded, catalogueId, entryId)?.filter((profile) => datasheetProfileKind(profile.type) !== 'unit')
+  return {
+    ...fields,
+    ...(read ? { keywords: read.keywords } : {}),
+    ...(weapons
+      ? {
+          weapons: dedupeWeapons(weapons.map((weapon) => weapon.name)),
+          weaponKeywords: [
+            ...new Set(
+              weapons.flatMap((weapon) =>
+                weapon.values.flatMap((value) => (value.name === 'Keywords' ? splitWeaponKeywords(value.value) : [])),
+              ),
+            ),
+          ],
+        }
+      : {}),
+  }
 }
 
 /** A reference datasheet with the keywords its VS Data unit prints (`vsReferenceKeywordsOf`), or as it was where it has none. */
@@ -77,4 +103,63 @@ export function withVsReferenceKeywords<Sheet extends VsReferenceKeywords>(
   if (!read) return sheet
   const { modelKeywords: _catalogue, ...rest } = sheet
   return { ...rest, ...read } as Sheet
+}
+
+/** The profile kinds a reference datasheet prints from its VS Data unit's lines (`vsReferenceProfilesOf`). */
+const LINE_KINDS: ReadonlySet<string> = new Set(['unit', 'ranged-weapon', 'melee-weapon'])
+
+// A weapon's modes sit together, by its name, as VS Data keeps its lines in record ID order, which splits them.
+const weaponName = (profile: Datasheet['profiles'][number]) => profile.name.replace(/^➤\s*/, '')
+
+/**
+ * The Unit and weapon profiles a reference datasheet prints, from the VS Data unit its frozen entry ID stands for: each
+ * stat line as a Unit profile (`vsUnitLineProfile`), then each weapon line (`vsWeaponLineProfile`) by its name. Null
+ * where VS Data prints no stat line for the unit, whose sheet keeps the catalogue's.
+ */
+export function vsReferenceProfilesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Datasheet['profiles'] | null {
+  return cachedIn(profilesCache, loaded, `${catalogueId}:${entryId}`, () => {
+    const id = loaded.vs?.saved.unit(catalogueId, entryId)
+    const definitions = loaded.vs?.definitions
+    const lines = id ? loaded.vsProfiles?.lines[id] : undefined
+    if (!definitions || !lines?.unit.length) return null
+    const weapons = lines.weapons
+      .map(vsWeaponLineProfile)
+      .toSorted((left, right) => compareText(weaponName(left).toLowerCase(), weaponName(right).toLowerCase()))
+    // VS Data writes some names with a non-breaking hyphen or an en dash, as Caladius Grav‑Tank, which search and a
+    // copied name would miss; they print with a plain hyphen, as the page's keywords do.
+    return [...lines.unit.map((line) => withLimitedSaves(vsUnitLineProfile(definitions, line), line.saves)), ...weapons].map((profile) => ({
+      ...profile,
+      name: plainDashes(profile.name),
+    }))
+  })
+}
+
+/**
+ * A Unit profile with the saves that hold against only some attacks, or under a condition, in its InSv column, as the
+ * catalogue prints them, "5+ (Ranged)" or "4+*", where it holds no save against every attack (`vsUnitLineProfile`). The
+ * page shows VS Data's typed saves in its place; the API and agents read the column.
+ */
+function withLimitedSaves(profile: Datasheet['profiles'][number], saves: readonly InvulnerableSave[]): Datasheet['profiles'][number] {
+  if (!saves.length || invulnerableSaveOf(profile.values)) return profile
+  const value = saves
+    .map(
+      (save) => `${save.roll}+${save.conditional ? '*' : ''}${save.against ? ` (${save.against === 'ranged' ? 'Ranged' : 'Melee'})` : ''}`,
+    )
+    .join(' / ')
+  return { ...profile, values: withInvulnerableColumn(profile.values, { name: 'InSv', value }) }
+}
+
+/**
+ * A reference datasheet with the Unit and weapon profiles its VS Data unit prints (`vsReferenceProfilesOf`) in place of
+ * the catalogue's, keeping its other profiles, as a Transport's; or as it was where VS Data prints none.
+ */
+export function withVsReferenceProfiles<Sheet extends Pick<Datasheet, 'profiles'>>(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  sheet: Sheet,
+): Sheet {
+  const read = vsReferenceProfilesOf(loaded, catalogueId, entryId)
+  if (!read) return sheet
+  return { ...sheet, profiles: [...read, ...sheet.profiles.filter((profile) => !LINE_KINDS.has(datasheetProfileKind(profile.type)))] }
 }
