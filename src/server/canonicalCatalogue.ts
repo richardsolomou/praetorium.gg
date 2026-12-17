@@ -195,7 +195,15 @@ const canonicalDetachmentSchema = z.object({
 })
 
 const issueSchema = z.object({
-  kind: z.enum(['source-field-conflict', 'source-field-fallback', 'unclassified-profile', 'unclassified-characteristic']),
+  // The compile reports neither join kind since compiler 83; an audit still reads older artifacts that do.
+  kind: z.enum([
+    'missing-source-record',
+    'source-name-fallback',
+    'source-field-conflict',
+    'source-field-fallback',
+    'unclassified-profile',
+    'unclassified-characteristic',
+  ]),
   severity: z.enum(['notice', 'warning']),
   catalogueId: z.string(),
   entryId: z.string(),
@@ -262,6 +270,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(79),
     z.literal(80),
     z.literal(81),
+    z.literal(82),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),

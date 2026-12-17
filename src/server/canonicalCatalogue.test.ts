@@ -643,7 +643,7 @@ describe('canonical catalogue', () => {
     }
   })
 
-  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78, 79, 80, 81])(
+  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78, 79, 80, 81, 82])(
     'keeps compiler %s artifacts readable for audits while serving recompiles them',
     (compilerVersion) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
@@ -658,6 +658,46 @@ describe('canonical catalogue', () => {
       }
     },
   )
+
+  it('reads a compiler 82 artifact that joined its datasheets to Game Datacards for audits', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-joined-'))
+    try {
+      const compiled = compileCanonicalCatalogue(catalogue(), revisions)
+      const [sheet] = compiled.datasheets
+      const file = path.join(root, 'canonical', 'catalogue.json')
+      fs.mkdirSync(path.dirname(file))
+      fs.writeFileSync(
+        file,
+        JSON.stringify({
+          ...compiled,
+          compilerVersion: 82,
+          datasheets: [
+            {
+              ...sheet,
+              provenance: {
+                ...sheet!.provenance,
+                definitions: { revision: 'definitions', entryId: sheet!.id },
+                datacards: { revision: 'datacards', resolution: 'normalized-name' },
+              },
+            },
+          ],
+          issues: [
+            {
+              kind: 'source-name-fallback',
+              severity: 'notice',
+              catalogueId: sheet!.catalogueId,
+              entryId: sheet!.id,
+              path: '/provenance/datacards',
+              message: `${sheet!.name} joins Game Datacards by normalized name`,
+            },
+          ],
+        }),
+      )
+      expect(readCanonicalCatalogue(file).issues.map((issue) => issue.kind)).toEqual(['source-name-fallback'])
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
 
   it('keeps the VS Data unit a datasheet is, and the VS Data ability of each ability, through the packaged copy', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-vs-ids-'))

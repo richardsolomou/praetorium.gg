@@ -126,7 +126,14 @@ export type CanonicalDetachment = {
 }
 
 export type CanonicalCatalogueIssue = {
-  kind: 'source-field-conflict' | 'source-field-fallback' | 'unclassified-profile' | 'unclassified-characteristic'
+  // Compilers before 83 also reported each datasheet's Game Datacards join; an audit still reads those artifacts.
+  kind:
+    | 'missing-source-record'
+    | 'source-name-fallback'
+    | 'source-field-conflict'
+    | 'source-field-fallback'
+    | 'unclassified-profile'
+    | 'unclassified-characteristic'
   severity: 'notice' | 'warning'
   catalogueId: string
   entryId: string
@@ -218,6 +225,7 @@ export type CanonicalCatalogue = {
     | 80
     | 81
     | 82
+    | 83
   revisions: Record<string, string>
   datasheets: CanonicalDatasheet[]
   detachments: CanonicalDetachment[]
