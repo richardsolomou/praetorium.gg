@@ -18,7 +18,7 @@ import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf } from '../shared/catalogue'
 import { vsLoadoutOf, vsWargearOptionsOf } from '../shared/vsDataLoadout'
 import { vsDatasheetTransportLinesOf } from '../shared/vsDatasheetReference'
-import { vsReferenceKeywordsOf, withVsReferenceKeywords } from '../shared/vsReferenceSheet'
+import { vsReferenceKeywordsOf, vsReferenceProfilesOf, withVsReferenceKeywords, withVsReferenceProfiles } from '../shared/vsReferenceSheet'
 import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
@@ -39,7 +39,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 81 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 82 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -275,6 +275,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(78),
     z.literal(79),
     z.literal(80),
+    z.literal(81),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -407,6 +408,17 @@ function withTransportCapacity(profiles: CanonicalDatasheet['profiles'], capacit
   })
 }
 
+/**
+ * Where a sheet's profiles come from: VS Data's lines (`vsProfiles`), BSData's, or both, where a profile VS Data prints no
+ * line for, as a Transport's, stays BSData's or VS Data's capacity fills it in.
+ */
+function profilesResolution(vsProfiles: boolean, profiles: CanonicalDatasheet['profiles'], transport: string | null) {
+  const kept = profiles.some((profile) => !['unit', 'ranged-weapon', 'melee-weapon'].includes(profile.kind))
+  const filled = Boolean(transport) && profiles.some((profile) => profile.kind === 'transport')
+  if (vsProfiles) return kept ? resolution(['definitions', 'summaries'], 'merged') : sourceOrUnresolved('summaries')
+  return filled ? resolution(['definitions', 'summaries'], 'merged') : sourceOrUnresolved('definitions')
+}
+
 /** A compile that pauses before each datasheet; a driver decides whether other work runs in between. */
 export type CanonicalCatalogueSteps = Steps<CanonicalCatalogue>
 
@@ -444,7 +456,16 @@ export function* canonicalCatalogueSteps(
       const projected = datasheetIn(loaded, faction.id, entryId)
       if (!projected) continue
       const joined = datacardOf(loaded, faction.id, entryId)
-      const cardDescribed = describeDatasheetAbilities(loaded, faction.id, projected, rules, { reference: true })
+      // Its Unit and weapon profiles are its VS Data unit's, its other profiles, as a Transport's, staying the catalogue's;
+      // described after, so its weapon keyword rules are those of the weapons it prints.
+      const vsProfiles = vsReferenceProfilesOf(loaded, faction.id, entryId)
+      const cardDescribed = describeDatasheetAbilities(
+        loaded,
+        faction.id,
+        withVsReferenceProfiles(loaded, faction.id, entryId, projected),
+        rules,
+        { reference: true },
+      )
       if (!cardDescribed) continue
       // A card's wargear groups are its own option words; the sheet's wargear is VS Data's alone (`wargearOptions`).
       const { wargearGroups: _cardWargearGroups, ...cardless } = cardDescribed
@@ -517,10 +538,7 @@ export function* canonicalCatalogueSteps(
             identity: sourceOrUnresolved('definitions'),
             points: pointsResolution,
             keywords: sourceOrUnresolved(vsKeywords ? 'summaries' : 'definitions'),
-            profiles:
-              transport && profiles.some((profile) => profile.kind === 'transport')
-                ? resolution(['definitions', 'summaries'], 'merged')
-                : sourceOrUnresolved('definitions'),
+            profiles: profilesResolution(Boolean(vsProfiles), profiles, transport),
             abilities: resolution(['definitions'], 'single-source'),
             composition: sourceOrUnresolved(vsComposition?.length ? 'summaries' : cardsComposition.length ? 'datacards' : null),
             loadout: sourceOrUnresolved(vsLoadout ? 'summaries' : null),

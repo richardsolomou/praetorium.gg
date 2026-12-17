@@ -207,6 +207,9 @@ const profileOf = (line: WeaponLine, catalogue: Profile | undefined): Profile =>
   ...(line.keywordRecords ? { keywordRecords: line.keywordRecords } : {}),
 })
 
+/** A VS Data weapon line as a datasheet prints it (`profileOf`), with no catalogue profile beside it to change it. */
+export const vsWeaponLineProfile = (line: WeaponLine): Profile => profileOf(line, undefined)
+
 /** The weapon a VS Data record gives a model (`givenWeapon`), as a datasheet prints it, under the profile ID `id`. */
 export const vsGivenWeaponProfile = (
   id: string,
@@ -313,7 +316,7 @@ export function vsWeaponLines(
   const lines = unit ? index?.lines[unit]?.weapons : undefined
   if (!lines?.length) return null
   return {
-    weapons: lines.map((line) => profileOf(line, undefined)),
+    weapons: lines.map(vsWeaponLineProfile),
     carriers: carriers.map((carrier) => ({
       ...carrier,
       weapons: carrier.weapons.map(({ profileIds: _catalogue, ...weapon }) => {
