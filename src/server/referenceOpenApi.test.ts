@@ -3,7 +3,7 @@ import { CANONICAL_SOURCE_NAMES } from '../contracts/catalogue'
 import { referenceOpenApi } from './referenceOpenApi'
 
 it('publishes concrete OpenAPI response contracts', () => {
-  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'))
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'), 1)
 
   expect(openApi).toMatchObject({
     paths: {
@@ -39,7 +39,7 @@ it('publishes concrete OpenAPI response contracts', () => {
 })
 
 it('documents the Markdown format parameter on every read', () => {
-  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'))
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'), 1)
 
   expect(
     Object.values(openApi.paths).every(({ get }) => get.parameters.some((parameter) => 'name' in parameter && parameter.name === 'format')),
@@ -47,7 +47,7 @@ it('documents the Markdown format parameter on every read', () => {
 })
 
 it('documents the official source, citations and provisional marker of every rule summary', () => {
-  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json')) as {
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'), 1) as {
     components: { schemas: Record<string, { properties?: Record<string, unknown> }> }
   }
   expect(Object.keys(openApi.components.schemas.RuleSummary?.properties ?? {})).toEqual(
@@ -64,22 +64,25 @@ const closedObjects = (schema: unknown, at: string): string[] =>
       ]
     : []
 
-it('leaves every response object open, so an older client accepts the optional fields a later minor version adds', () => {
-  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'))
+it.each([1, 2] as const)(
+  'leaves every response object of version %i open, so an older client accepts the optional fields a later minor version adds',
+  (version) => {
+    const openApi = referenceOpenApi(new Request(`https://praetorium.gg/api/reference/v${version}/openapi.json`), version)
 
-  expect(closedObjects(openApi.components.schemas, '#/components/schemas')).toEqual([])
-})
+    expect(closedObjects(openApi.components.schemas, '#/components/schemas')).toEqual([])
+  },
+)
 
 it('publishes no pointers to upstream rules text', () => {
-  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'))
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'), 1)
 
-  expect(openApi.info.version).toBe('1.7.0')
+  expect(openApi.info.version).toBe('1.8.0')
   expect(JSON.stringify(openApi.components)).not.toContain('TextSources')
   expect(JSON.stringify(openApi.components)).not.toContain('textSources')
 })
 
 it('accepts every source a datasheet field can cite in its provenance, VS Data summaries included', () => {
-  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json')) as {
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'), 1) as {
     components: { schemas: Record<string, { properties?: Record<string, { items?: { enum?: string[] } }> }> }
   }
   // A hand-copied list once lacked `summaries`, so 1.2.0 rejected every datasheet whose base size or loadout VS Data gave.
@@ -89,7 +92,7 @@ it('accepts every source a datasheet field can cite in its provenance, VS Data s
 })
 
 it('deprecates the upstream provenance sources while version 1 still publishes them', () => {
-  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'))
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'), 1)
   const deprecated = { deprecated: true }
 
   // Dropping a required field needs a new API path, so 1.x marks them and keeps them required until /api/reference/v2.
@@ -106,5 +109,26 @@ it('deprecates the upstream provenance sources while version 1 still publishes t
         },
       },
     },
+  })
+})
+
+it('publishes version 2 under its own path, without the upstream provenance sources', () => {
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v2/openapi.json'), 2) as {
+    info: { version: string }
+    paths: Record<string, unknown>
+    components: { schemas: Record<string, { required?: string[]; properties?: Record<string, unknown> }> }
+  }
+  const { DatasheetProvenance, Detachment } = openApi.components.schemas
+
+  expect({
+    version: openApi.info.version,
+    paths: Object.keys(openApi.paths).every((path) => path.startsWith('/api/reference/v2/')),
+    datasheet: { required: DatasheetProvenance?.required, properties: Object.keys(DatasheetProvenance?.properties ?? {}) },
+    detachment: { provenance: 'provenance' in (Detachment?.properties ?? {}) || Detachment?.required?.includes('provenance') },
+  }).toEqual({
+    version: '2.0.0',
+    paths: true,
+    datasheet: { required: ['rules', 'fields'], properties: ['rules', 'fields'] },
+    detachment: { provenance: false },
   })
 })

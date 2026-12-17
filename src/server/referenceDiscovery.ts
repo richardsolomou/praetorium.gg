@@ -1,6 +1,7 @@
 import { hash } from 'node:crypto'
 import { publicOrigin } from './origins'
 import { activeReferenceCorpus } from './referenceApi'
+import { publishedRevisions } from './referenceCorpus'
 import { app } from './app'
 import { updateId } from './catalogueHistory'
 import { factionsLastUpdated, listedHistory, referencesLastUpdated } from './catalogueChangeLog'
@@ -102,25 +103,27 @@ export function referenceRobots(request: Request) {
 export async function referenceLlms(request: Request) {
   const corpus = await activeReferenceCorpus()
   const origin = publicOrigin(request)
-  const revisions = corpus ? Object.entries(corpus.catalogue.revisions).map(([source, revision]) => `- ${source}: ${revision}`) : []
+  const revisions = corpus
+    ? Object.entries(publishedRevisions(corpus.catalogue.revisions)).map(([source, revision]) => `- ${source}: ${revision}`)
+    : []
   const body = `# Praetorium
 
 Praetorium is a free Warhammer 40,000 army builder, combat simulator, battle tracker, and community-data reference. Visitors can keep one roster and simulate a matchup without an account; the roster stays on this device across visits. Visitors can also import roster text. Sign in to save rosters to your account, open them on other devices, or play battles. Reference answers come from verified immutable snapshots and never from generated summaries.
 
 ## Agent interfaces
 
-- [OpenAPI](${origin}/api/reference/v1/openapi.json): versioned read-only HTTP API
-- [Praetorium guide](${origin}/api/reference/v1/about): product capabilities, privacy boundaries, and efficient agent workflow
-- [Reference index](${origin}/api/reference/v1/): discover kinds, mission packs, rule documents, factions, and active revisions
-- [Search](${origin}/api/reference/v1/search?q=movement): search missions, force dispositions, deployments, terrain, rules, detachments, and datasheets
-- [Factions](${origin}/api/reference/v1/factions): discover available factions
+- [OpenAPI](${origin}/api/reference/v2/openapi.json): versioned read-only HTTP API
+- [Praetorium guide](${origin}/api/reference/v2/about): product capabilities, privacy boundaries, and efficient agent workflow
+- [Reference index](${origin}/api/reference/v2/): discover kinds, mission packs, rule documents, factions, and active revisions
+- [Search](${origin}/api/reference/v2/search?q=movement): search missions, force dispositions, deployments, terrain, rules, detachments, and datasheets
+- [Factions](${origin}/api/reference/v2/factions): discover available factions
 - [MCP](${origin}/mcp): public reference and combat simulator tools with optional account sign-in for rosters and battles. Players add it to their assistant with ${docLink(origin, 'connect-an-assistant')}, or from [Claude's connector directory](https://claude.ai/directory/praetorium) or [ChatGPT's plugin directory](https://chatgpt.com/plugins/plugin_asdk_app_6adb29330cd08191b5833c45b0fffc79).
 
-For roster planning, read \`/api/reference/v1/factions/{catalogueId}/units\` once to get compact unit-size costs, composition, attachment relationships, limits, keywords, links, and optional detachment rules instead of reading every datasheet. Legends and Crucible datasheets are listed only with \`nonMatchedPlay=true\`, and \`query\` narrows a large faction to units whose name or keywords contain it. API reads return JSON by default. Send \`Accept: text/markdown\` or add \`format=markdown\` for compact text. Responses carry names, numbers, points, computed results, and each rule's \`ruleSummary\`: VS Data's original summary of the rule, never the official text, credited by its \`source\` and \`citations\`, with \`record\` naming the VS Data record it is. Search results include canonical page URLs, source revisions, attribution, and cursor pagination. A datasheet’s and a detachment’s \`provenance.definitions\` and \`provenance.datacards\` are deprecated: version 1 keeps publishing them, and \`/api/reference/v2\` drops them once the reference reads VS Data alone.
+For roster planning, read \`/api/reference/v2/factions/{catalogueId}/units\` once to get compact unit-size costs, composition, attachment relationships, limits, keywords, links, and optional detachment rules instead of reading every datasheet. Legends and Crucible datasheets are listed only with \`nonMatchedPlay=true\`, and \`query\` narrows a large faction to units whose name or keywords contain it. API reads return JSON by default. Send \`Accept: text/markdown\` or add \`format=markdown\` for compact text. Responses carry names, numbers, points, computed results, and each rule's \`ruleSummary\`: VS Data's original summary of the rule, never the official text, credited by its \`source\` and \`citations\`, with \`record\` naming the VS Data record it is. Search results include canonical page URLs, source revisions, attribution, and cursor pagination. Version 2 leaves out a datasheet’s and a detachment’s \`provenance.definitions\` and \`provenance.datacards\`, which \`/api/reference/v1\` still publishes, deprecated.
 
 ## Common questions
 
-- How many points does a unit cost? Read \`/api/reference/v1/factions/{catalogueId}/units\` or the unit's datasheet page under [Factions](${origin}/factions), and cite that page.
+- How many points does a unit cost? Read \`/api/reference/v2/factions/{catalogueId}/units\` or the unit's datasheet page under [Factions](${origin}/factions), and cite that page.
 - Is an army list legal? Build or import it in [Rosters](${origin}/rosters). The builder checks points and supported construction restrictions, and names any restriction it cannot check: ${docLink(origin, 'list-checks')}.
 - How do I move a list from another app? Paste a Games Workshop text export into Import roster: ${docLink(origin, 'import-a-list')}.
 - Which loadout or unit does more damage? Use the free [combat simulator](${origin}/simulator) or the \`simulate_combat\` MCP tool: ${docLink(origin, 'change-the-loadout')}.
