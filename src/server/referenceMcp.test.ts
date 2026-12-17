@@ -81,6 +81,7 @@ vi.mock('./app', () => ({
       mcpResource: 'https://praetorium.gg/mcp',
       issuer: 'https://praetorium.gg/api/auth',
       hasMcpConsent,
+      recordMcpUse: async () => {},
     },
   }),
 }))

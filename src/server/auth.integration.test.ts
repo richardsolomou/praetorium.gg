@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { createEmailVerificationToken } from 'better-auth/api'
 import { account, deletedUser, twoFactor, user } from '../db/authSchema'
-import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/oauthSchema'
+import { mcpClientUse, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/oauthSchema'
 import { AccountRepository } from './accountRepository'
 import type { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
@@ -794,13 +794,38 @@ it('lists a player’s MCP connections and revokes one with every token it issue
       createdAt: now,
     })
   }
+  const lastUsed = async () => (await auth.mcpConnectionsFor(player.user.id)).map((connection) => connection.lastUsedAt)
+  const unused = await lastUsed()
+  // A use within five minutes of the recorded one leaves it; a later one moves it.
+  const [granted] = await local.database
+    .select({ clientId: oauthConsent.clientId })
+    .from(oauthConsent)
+    .where(eq(oauthConsent.id, consents[0]!))
+  const minutes = (count: number) => new Date(now.getTime() + count * 60_000)
+  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(0))
+  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(4))
+  const recorded = await lastUsed()
+  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(6))
+  const moved = await lastUsed()
   const listed = (await auth.mcpConnectionsFor(player.user.id)).map((connection) => connection.name)
   await auth.revokeMcpConsent(player.user.id, consents[0]!)
   expect({
+    unused,
+    recorded,
+    moved,
     listed,
     after: await auth.mcpConnectionsFor(player.user.id),
+    uses: (await local.database.select().from(mcpClientUse).where(eq(mcpClientUse.userId, player.user.id))).length,
     tokens: (await local.database.select().from(oauthAccessToken).where(eq(oauthAccessToken.userId, player.user.id))).length,
-  }).toEqual({ listed: ['Granted client'], after: [], tokens: 1 })
+  }).toEqual({
+    unused: [null],
+    recorded: [minutes(0)],
+    moved: [minutes(6)],
+    listed: ['Granted client'],
+    after: [],
+    uses: 0,
+    tokens: 1,
+  })
 })
 
 const githubEnvironment = {

@@ -8,13 +8,13 @@ import { admin, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins'
 import { mcp } from '@better-auth/mcp'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
-import { and, desc, eq, gt, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, lt, ne, sql } from 'drizzle-orm'
 import type { AppDatabase } from '../db/database'
 import { z } from 'zod'
 import { authEmails, type EmailDelivery } from '../adapters/email'
 import { PASSWORD_MIN_LENGTH, SOCIAL_PROVIDERS, type SocialAuthProvider } from '../authConfig'
 import { account, deletedUser, schema, session as sessionTable, twoFactor as twoFactorTable, user } from '../db/authSchema'
-import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, oauthSchema } from '../db/oauthSchema'
+import { mcpClientUse, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, oauthSchema } from '../db/oauthSchema'
 import type { AdminConnection, AdminSession } from '../admin'
 import { APPLE_AUTH_ORIGIN, appleCredentials, revokeAppleToken } from './appleAuth'
 import { configuredAuthProviderOptions } from './authProviders'
@@ -504,20 +504,23 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         scopes: oauthConsent.scopes,
         resources: oauthConsent.resources,
         createdAt: oauthConsent.createdAt,
+        lastUsedAt: mcpClientUse.lastUsedAt,
       })
       .from(oauthConsent)
       .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
+      .leftJoin(mcpClientUse, and(eq(mcpClientUse.userId, oauthConsent.userId), eq(mcpClientUse.clientId, oauthConsent.clientId)))
       .where(eq(oauthConsent.userId, userId))
       .orderBy(desc(oauthConsent.createdAt))
       .limit(100)
     return rows
       .filter((row) => grantedMcpResource(row.resources))
-      .map(({ id, clientId, name, scopes, createdAt }) => ({
+      .map(({ id, clientId, name, scopes, createdAt, lastUsedAt }) => ({
         id,
         clientId,
         name: name || clientId,
         scopes,
         createdAt,
+        lastUsedAt,
       }))
   }
 
@@ -546,6 +549,26 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     })
   }
 
+  /**
+   * Records that a connected app just called the MCP server under the player's consent. A busy assistant calls many
+   * times a minute, so the row moves only once its stored time is `MCP_USE_PRECISION_MS` old. Never throws: a lost
+   * record must not fail the call.
+   */
+  const recordMcpUse = async (userId: string, clientId: string, at = new Date()) => {
+    try {
+      await database
+        .insert(mcpClientUse)
+        .values({ userId, clientId, lastUsedAt: at })
+        .onConflictDoUpdate({
+          target: [mcpClientUse.userId, mcpClientUse.clientId],
+          set: { lastUsedAt: at },
+          setWhere: lt(mcpClientUse.lastUsedAt, new Date(at.getTime() - MCP_USE_PRECISION_MS)),
+        })
+    } catch (error) {
+      ;(await auth.$context).logger.error('MCP use record failed', error)
+    }
+  }
+
   // Better Auth's consent deletion does not remove previously issued tokens.
   const revokeMcpConsent = async (userId: string, id: string) => {
     const revoked = await database.transaction(async (transaction) => {
@@ -562,6 +585,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         .delete(oauthAccessToken)
         .where(and(eq(oauthAccessToken.userId, userId), eq(oauthAccessToken.clientId, consent.clientId)))
       await transaction.delete(oauthConsent).where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, consent.clientId)))
+      await transaction.delete(mcpClientUse).where(and(eq(mcpClientUse.userId, userId), eq(mcpClientUse.clientId, consent.clientId)))
       return consent
     })
     await captureMcpConnection(userId, 'mcp_disconnected', revoked.clientId, revoked.scopes)
@@ -583,11 +607,13 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     deleteAppleAccount,
     revokeAppleTokens,
     hasMcpConsent,
+    recordMcpUse,
     revokeMcpConsent,
   })
 }
 
 const MCP_CLIENT_NAME_MAX = 64
+const MCP_USE_PRECISION_MS = 5 * 60_000
 
 const consentBody = z.object({ accept: z.boolean(), scope: z.string().optional(), oauth_query: z.string().default('') })
 
