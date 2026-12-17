@@ -260,6 +260,9 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'thousand-sons.forgefiend': ['only BSData has ability Blazing Salvos'],
   'thousand-sons.heldrake': ['only BSData has ability Hover'],
   'thousand-sons.kairos-fateweaver': ['only BSData has ability Tactical Leader'],
+  'thousand-sons.magister': [
+    'no VS build reaches Magister:6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/5+/40mm or 10"/4/3+/4/6+/1/5+/40mm or 5"/5/2+/5/6+/1/4+/40mm)',
+  ],
   'thousand-sons.sorcerer': ['Sorcerer BASE: BSData 40mm, VS Data 32mm'],
   'tyranids.neurogaunts': ['Neurogaunts BASE: BSData 25mm, VS Data 28.5mm'],
   'tyranids.norn-emissary': ['only BSData has ability Unnatural Resistance'],
