@@ -127,6 +127,8 @@ export type UnitData = {
   defaultModels?: Record<string, number>
   /** The datasheet's core abilities; `[]` where it prints none, and absent where VS Data could not read them. */
   coreAbilities?: CoreAbility[]
+  /** Every wargear any of its models can carry with a weapon profile, in the order its datasheet prints them (v0.1.19). */
+  weapons?: string[]
 }
 /** `keywords` are those the model has beyond its unit's, as when a squad's leader is a Character. */
 /**
@@ -160,7 +162,12 @@ export type OptionData = {
  * A piece of wargear, or a bundle of the wargear in `includes`; `rules` are the unit abilities a unit gains while it
  * carries it, its record's own and every ability naming it as the wargear it is the rule of.
  */
-export type WargearData = { includes?: Counts; rules?: string[] }
+export type WargearData = {
+  includes?: Counts
+  rules?: string[]
+  /** Its weapon profiles, in the order its datasheet prints its modes (v0.1.19). */
+  profiles?: string[]
+}
 
 // The profile shapes mirror VS Data's profiles.v1.schema.json: a field a gap names is left out, never guessed.
 /** A field VS Data leaves out, and why: `unrepresentable`, `no-source` or `no-target`. */

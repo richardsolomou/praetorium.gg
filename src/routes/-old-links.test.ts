@@ -1,7 +1,7 @@
 import { isRedirect } from '@tanstack/react-router'
 import { expect, it } from 'vitest'
 import { PRODUCT_DOCS } from '../contracts/productDocs'
-import { MOVED } from './docs.$docId'
+import { MOVED, Route as DocRoute } from './docs.$docId'
 
 type BeforeLoad = (context: { params: Record<string, string>; location: { searchStr: string } }) => unknown
 
@@ -33,4 +33,16 @@ it.each(OLD_LINKS)('sends %s on to where it lives now', async (path, route, para
 
 it('moves no docs slug a current page still uses', () => {
   expect(PRODUCT_DOCS.filter((doc) => Object.hasOwn(MOVED, doc.slug))).toEqual([])
+})
+
+it('sends the retired roster grades doc to the assistant answers page', () => {
+  const { loader } = DocRoute.options as unknown as { loader: (context: { params: Record<string, string> }) => unknown }
+  const thrown = (() => {
+    try {
+      loader({ params: { docId: 'roster-grades' } })
+    } catch (error) {
+      return error
+    }
+  })()
+  expect(isRedirect(thrown) && thrown.options).toMatchObject({ to: '/docs/$docId', params: { docId: 'assistant-answers' } })
 })

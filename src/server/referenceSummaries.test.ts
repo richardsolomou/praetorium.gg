@@ -236,6 +236,31 @@ it('serves a keyword rule the summary of the record its name reads as, as its ch
   expect(found).toMatchObject({ blocks: [{ paragraph: [{ text: 'Wounds the keyword more easily.' }] }] })
 })
 
+// A glossary rule naming its army or Detachment rule record (`vsDataId`) reads that record, as its chip does: with an owner
+// always, with none only where it has no words of its own; and a record its rules version doesn't summarize reads the rule
+// as it would without one.
+it('serves a glossary rule the record it names, by its owner', () => {
+  const { summaries } = snapshot([
+    { kind: 'ability', id: 'necrons.oath', aliases: [], summary: 'The army rule.' },
+    { kind: 'core-rule', id: 'fall-back', aliases: [], summary: 'Move away from combat.' },
+  ])
+  const finder = ruleSummaryFinder(summaries)
+  const owner = { catalogueId: 'necrons', subject: 'necrons-unit' }
+  const read = (description: string | null, vsDataId: string, by?: typeof owner) =>
+    finder.keywordRule({ name: 'Fall Back', description, vsDataId }, by)?.record ?? null
+  expect({
+    owned: read('Catalogue words.', 'necrons.oath', owner),
+    unowned: read(null, 'necrons.oath'),
+    wordedUnowned: read('Catalogue words.', 'necrons.oath'),
+    unsummarized: read(null, 'necrons.missing', owner),
+  }).toEqual({
+    owned: { kind: 'ability', id: 'necrons.oath' },
+    unowned: { kind: 'ability', id: 'necrons.oath' },
+    wordedUnowned: { kind: 'core-rule', id: 'fall-back' },
+    unsummarized: { kind: 'core-rule', id: 'fall-back' },
+  })
+})
+
 // An agent can name the record a summary is, as a page links it: found by an id, the record holding that id, an aliased
 // id's active one; found in a tool's answer by the words a rule prints, the record printing them; found through an
 // owner's records by those words, none, as nothing there says which record that was.

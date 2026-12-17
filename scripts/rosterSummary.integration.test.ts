@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import type { PriceInput } from '../src/contracts/schemas'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { NECRON_DESTROYER_LIST } from './rosterGradeLists.fixtures'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -13,15 +13,33 @@ vi.mock('../src/server/app', () => ({
 
 const { rosterSummary } = await import('../src/server/rosterTools')
 
+/** A Necron Cursed Legion and Skyshroud Spearhead list at 2,000 points, as saved picks. */
+const NECRON_LIST: Omit<PriceInput, 'units'> = {
+  catalogueId: 'b654-a18a-ea1-3bf2',
+  detachmentIds: ['c4ee-83c7-812c-5ff0', '51c2-e233-ea51-14df'],
+  disposition: 'purge-the-foe',
+  limit: 2000,
+}
+
+/** Tomb Blades with Nebuloscopes and Particle Beamers, leaving the free Shieldvanes off. */
+const TOMB_BLADES: PriceInput['units'][number] = {
+  entryId: '77cf-f4ac-7e36-6464',
+  vs: {
+    models: { 'necrons.tomb-blades.tomb-blade': 3 },
+    options: {
+      'necrons.tomb-blades.tomb-blade-wargear': { 'necrons.tomb-blades.nebuloscope': 3 },
+      'necrons.tomb-blades.tomb-blade-twin-gauss-blaster': { 'necrons.tomb-blades.particle-beamer': 3 },
+    },
+  },
+}
+
 describe.skipIf(!fs.existsSync(directory))('the wargear check_roster says a list leaves off', () => {
   beforeAll(() => {
     snapshot.value = sharedSnapshot(directory)
   }, 180_000)
 
   it('lists the Shieldvanes Tomb Blades leave off as a trade-off, with the Move and save they trade', async () => {
-    const { units, ...list } = NECRON_DESTROYER_LIST
-    const tombBlades = units.find((pick) => pick.vs?.models['necrons.tomb-blades.tomb-blade'])!
-    const summary = await rosterSummary({ ...list, name: 'Army', picks: [tombBlades] })
+    const summary = await rosterSummary({ ...NECRON_LIST, name: 'Army', picks: [TOMB_BLADES] })
     expect({
       free: summary?.freeWargearLeftOut.map((item) => item.wargear),
       tradeOffs: summary?.wargearTradeOffs?.map(({ wargear, changes }) => ({ wargear, changes })),
@@ -32,9 +50,7 @@ describe.skipIf(!fs.existsSync(directory))('the wargear check_roster says a list
   })
 
   it('marks the Shieldvanes unmeasured where the Tomb Blades can’t be fielded to tell', async () => {
-    const { units, ...list } = NECRON_DESTROYER_LIST
-    const tombBlades = units.find((pick) => pick.vs?.models['necrons.tomb-blades.tomb-blade'])!
-    const summary = await rosterSummary({ ...list, name: 'Army', picks: [{ ...tombBlades, attachedTo: 5 }] })
+    const summary = await rosterSummary({ ...NECRON_LIST, name: 'Army', picks: [{ ...TOMB_BLADES, attachedTo: 5 }] })
     expect({
       free: summary?.freeWargearLeftOut.map(({ wargear, unmeasured }) => ({ wargear, unmeasured })),
       tradeOffs: summary?.wargearTradeOffs,

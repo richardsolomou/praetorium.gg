@@ -58,7 +58,11 @@ describe('keyword rule definitions', () => {
     ])
   })
 
-  it('names no record for a name two Detachments’ rules share', () => {
-    expect(rulesNamed({ index: { rules: new Map() }, keywords: [], vsRoster }, ['Vow'])).toEqual([{ name: 'Vow', description: '' }])
+  it('names no rule for a name only two Detachments’ rules share, and no record beside a catalogue rule of that name', () => {
+    const rule = { id: 'rule', name: 'Vow', description: 'Catalogue definition.' }
+    expect(rulesNamed({ index: { rules: new Map() }, keywords: [], vsRoster }, ['Vow'])).toEqual([])
+    expect(rulesNamed({ index: { rules: new Map([[rule.id, rule]]) }, keywords: [], vsRoster }, ['Vow'])).toEqual([
+      { name: 'Vow', description: 'Catalogue definition.' },
+    ])
   })
 })

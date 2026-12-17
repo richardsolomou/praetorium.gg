@@ -10,7 +10,7 @@ type NativeContext = {
 }
 
 // The reference tools a signed-out page registers; account tools wait for sign-in.
-const signedOutTools = 30
+const signedOutTools = 29
 
 function nativeTools() {
   return (document as Document & { modelContext: NativeContext }).modelContext.getTools()
