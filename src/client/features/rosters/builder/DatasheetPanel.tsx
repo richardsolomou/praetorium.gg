@@ -305,11 +305,14 @@ export function AbilitySummary({
             const grantText = ability.grantRecord ?? ability.grantStatedIn
             const grantRecord = grantText && catalogueId ? { catalogueId, id: grantText } : undefined
             return (
-              <span key={ability.id} className="inline-flex items-center gap-0.5">
+              <span
+                key={ability.id}
+                className={reminders ? `${ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS} gap-1 pr-0` : 'inline-flex'}
+              >
                 <Keyword
                   name={ability.name}
                   rules={described}
-                  className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
+                  className={reminders ? 'leading-none hover:text-bone' : ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
                   note={note}
                   condition={ability.condition}
                   grantSource={ability.source}
@@ -320,22 +323,24 @@ export function AbilitySummary({
                   abilityId={ability.id}
                 />
                 {reminders ? (
-                  <ReminderButton
-                    subject={ability}
-                    controls={reminders}
-                    rule={
-                      <KeywordExplanation
-                        name={ability.name}
-                        rules={described}
-                        note={note}
-                        condition={ability.condition}
-                        summaryKey={abilityRecordKey(ability)}
-                        record={record}
-                        grantRecord={grantRecord}
-                        abilityId={ability.id}
-                      />
-                    }
-                  />
+                  <span className="-my-1 inline-flex">
+                    <ReminderButton
+                      subject={ability}
+                      controls={reminders}
+                      rule={
+                        <KeywordExplanation
+                          name={ability.name}
+                          rules={described}
+                          note={note}
+                          condition={ability.condition}
+                          summaryKey={abilityRecordKey(ability)}
+                          record={record}
+                          grantRecord={grantRecord}
+                          abilityId={ability.id}
+                        />
+                      }
+                    />
+                  </span>
                 ) : null}
               </span>
             )
@@ -407,17 +412,25 @@ export function AbilitySummary({
         const chip = (
           <>
             {explained ? (
-              <HoverTooltip className={`${KEYWORD_TAG_CLASS} hover:text-bone`} title={rule.name} body={explained}>
+              <HoverTooltip
+                className={reminders ? 'leading-none hover:text-bone' : `${KEYWORD_TAG_CLASS} hover:text-bone`}
+                title={rule.name}
+                body={explained}
+              >
                 {rule.name}
               </HoverTooltip>
             ) : (
-              <Keyword name={rule.name} rules={described} className={KEYWORD_TAG_CLASS} />
+              <Keyword name={rule.name} rules={described} className={reminders ? 'leading-none hover:text-bone' : KEYWORD_TAG_CLASS} />
             )}
-            {reminders ? <ReminderButton subject={rule} controls={reminders} rule={explained ?? named} /> : null}
+            {reminders ? (
+              <span className="-my-1 inline-flex">
+                <ReminderButton subject={rule} controls={reminders} rule={explained ?? named} />
+              </span>
+            ) : null}
           </>
         )
         return (
-          <span key={rule.id} className="inline-flex items-center gap-0.5">
+          <span key={rule.id} className={reminders ? `${KEYWORD_TAG_CLASS} gap-1 pr-0` : 'inline-flex'}>
             {owner ? <DatasheetUnit.Provider value={owner}>{chip}</DatasheetUnit.Provider> : chip}
           </span>
         )
