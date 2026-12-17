@@ -24,14 +24,20 @@ const vsRoster = vsRosterData(
       faction: { host: record('Host', {}), other: record('Other', {}) },
       unit: {
         'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
-        'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [10] }),
+        'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY', 'HOST'], factionKeywords: ['HOST'], sizes: [10] }),
         'host.rhino': record('Rhino', { faction: 'host', keywords: ['VEHICLE', 'TRANSPORT'], sizes: [1] }),
         'other.priest': record('Priest', { faction: 'other', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
         'other.gunners': record('Gunners', { faction: 'other', keywords: ['INFANTRY'], sizes: [5] }),
       },
       model: {
         'host.priest.model': record('Priest', { unit: 'host.priest', min: 1, max: 1, wargear: {} }),
-        'host.squad.model': record('Trooper', { unit: 'host.squad', min: 10, max: 10, wargear: { 'host.bolter': 1 } }),
+        'host.squad.model': record('Trooper', {
+          unit: 'host.squad',
+          min: 10,
+          max: 10,
+          wargear: { 'host.bolter': 1 },
+          keywords: ['GRENADES'],
+        }),
         'host.rhino.model': record('Rhino', { unit: 'host.rhino', min: 1, max: 1, wargear: {} }),
       },
       wargear: { 'host.bolter': record('Bolter', {}), 'host.flamer': record('Flamer', {}) },
@@ -124,6 +130,16 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
       capacity: [[{ name: 'Capacity', value: 'Carries 12 INFANTRY models.', kind: 'other' }]],
     })
     expect(read('squad')).toEqual({ transport: null, capacity: [] })
+  })
+
+  it('prints the keywords its VS Data unit holds, faction keywords marked and those of its models apart', () => {
+    const squad = compileCanonicalCatalogue(loaded, {}).datasheets.find((sheet) => sheet.id === 'squad')
+    expect([squad?.name, squad?.keywords, squad?.modelKeywords, squad?.provenance.fields.keywords.sources]).toEqual([
+      'Squad',
+      ['Faction: Host', 'Infantry'],
+      [{ models: ['Trooper'], keywords: ['Grenades'] }],
+      ['summaries'],
+    ])
   })
 
   it('tells agents each wargear option with every limit VS Data puts on it', () => {
