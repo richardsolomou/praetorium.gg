@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.341.3 (2026-12-17)
+
+### Patch Changes
+
+- f696b32: [assistant] When an assistant estimates several units attacking one, each unit's weapon choice is now picked against the defences it actually meets in that sequence.
+- f696b32: [assistant] When an assistant estimates several units attacking one, each unit now notes the weapon abilities the estimate leaves out, as a single matchup does.
+- f696b32: [assistant] Asking an assistant how several units would destroy one now has one limit on the calculation for the whole question, so a very large one is turned down quickly instead of running long.
+
 ## 0.341.2 (2026-12-17)
 
 ### Patch Changes
