@@ -456,15 +456,22 @@ export function* canonicalCatalogueSteps(
       const projected = datasheetIn(loaded, faction.id, entryId)
       if (!projected) continue
       const joined = datacardOf(loaded, faction.id, entryId)
-      const cardDescribed = describeDatasheetAbilities(loaded, faction.id, projected, rules, { reference: true })
+      // Its Unit and weapon profiles are its VS Data unit's, its other profiles, as a Transport's, staying the catalogue's;
+      // described after, so its weapon keyword rules are those of the weapons it prints.
+      const vsProfiles = vsReferenceProfilesOf(loaded, faction.id, entryId)
+      const cardDescribed = describeDatasheetAbilities(
+        loaded,
+        faction.id,
+        withVsReferenceProfiles(loaded, faction.id, entryId, projected),
+        rules,
+        { reference: true },
+      )
       if (!cardDescribed) continue
       // A card's wargear groups are its own option words; the sheet's wargear is VS Data's alone (`wargearOptions`).
       const { wargearGroups: _cardWargearGroups, ...cardless } = cardDescribed
       // Its keywords are its VS Data unit's, read by the frozen entry ID it keeps, as it keeps its name and route.
       const vsKeywords = vsReferenceKeywordsOf(loaded, faction.id, entryId)
-      // So are its Unit and weapon profiles, its other profiles, as a Transport's, staying the catalogue's.
-      const vsProfiles = vsReferenceProfilesOf(loaded, faction.id, entryId)
-      const described = withVsReferenceProfiles(loaded, faction.id, entryId, withVsReferenceKeywords(loaded, faction.id, entryId, cardless))
+      const described = withVsReferenceKeywords(loaded, faction.id, entryId, cardless)
       // Costs, base, loadout and wargear are VS Data's alone: where its release has none, the sheet shows none and lists the
       // field unresolved, a VS Data gap, rather than BSData's or a card's value.
       const baseSize = described.baseSize || null

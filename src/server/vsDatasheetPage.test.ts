@@ -21,7 +21,8 @@ const SQUAD_STATS = { movement: 6, toughness: 4, save: 3, wounds: 1, leadership:
 const RHINO_STATS = { movement: 12, toughness: 9, save: 3, wounds: 10, leadership: 6, objectiveControl: 2 }
 const BOLTER = { range: 24, attacks: 2, skill: 3, strength: 4, armourPenetration: 0, damage: 1, keywords: ['Rapid Fire 1'] }
 const FLAMER = { range: 12, attacks: 'D6', skill: null, strength: 4, armourPenetration: 0, damage: 1, keywords: ['Torrent'] }
-const unitNames = (id: string) => ({ priest: 'Priest', squad: 'Squad', rhino: 'Rhino', gunners: 'Gunners', command: 'Command HQ' })[id]
+const unitNames = (id: string) =>
+  ({ priest: 'Priest', squad: 'Squad', 'old-rhino': 'Rhino [Legends]', rhino: 'Rhino', gunners: 'Gunners', command: 'Command HQ' })[id]
 const vsRoster = vsRosterData(
   {
     release: 'test',
@@ -84,6 +85,13 @@ const vsRoster = vsRosterData(
         'host.squad': record('Squad', { unit: 'host.squad', ...SQUAD_STATS, invulnerableSave: { roll: 5, against: 'ranged' } }),
         // VS Data writes some names with a non-breaking hyphen, as Caladius Grav‑Tank; the page prints a plain one.
         'host.rhino': record('Grav\u2011Rhino', { unit: 'host.rhino', ...RHINO_STATS }),
+        // VS Data records no Toughness for the Command HQ, so its page prints the catalogue's line, which has one.
+        'host.command': record('Command HQ', {
+          unit: 'host.command',
+          ...SQUAD_STATS,
+          toughness: undefined,
+          gaps: [{ field: 'toughness', reason: 'not printed' }],
+        }),
       },
       // Record IDs sort the Flamer before the Bolter; the page prints them by name.
       'weapon-profile': {
@@ -99,6 +107,8 @@ const vsRoster = vsRosterData(
       'cat/priest': 'host.priest',
       priest: 'other.priest',
       squad: 'host.squad',
+      // The map joins the Legends Rhino to its current namesake, whose lines and keywords are not its own.
+      'old-rhino': 'host.rhino',
       'cat/rhino': 'host.rhino',
       gunners: 'other.gunners',
       command: 'host.command',
@@ -108,7 +118,13 @@ const vsRoster = vsRosterData(
   null,
   unitNames,
 )
-const vsUnits = { 'cat/priest': 'host.priest', squad: 'host.squad', 'cat/rhino': 'host.rhino', command: 'host.command' }
+const vsUnits = {
+  'cat/priest': 'host.priest',
+  squad: 'host.squad',
+  'old-rhino': 'host.rhino',
+  'cat/rhino': 'host.rhino',
+  command: 'host.command',
+}
 // BSData prints a transport's Capacity as rules text, which reaches agents only as a token.
 const capacityProfile = (id: string) => ({
   id: `${id}-transport`,
@@ -129,13 +145,23 @@ const bsdataSquadProfiles = [
   },
   { id: 'squad-boltgun', name: 'Boltgun', typeName: 'Ranged Weapons', characteristics: [{ name: 'Range', $text: '24"' }] },
 ]
+const unitLine = (id: string, name: string, movement: string, toughness: string) => ({
+  id,
+  name,
+  typeName: 'Unit',
+  characteristics: [
+    { name: 'M', $text: movement },
+    { name: 'T', $text: toughness },
+  ],
+})
 const book = bookOf({
   selectionEntries: [
     { id: 'priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') },
     { id: 'squad', name: 'Squad', type: 'unit', profiles: [capacityProfile('squad'), ...bsdataSquadProfiles] },
     { id: 'rhino', name: 'Rhino', type: 'model', profiles: [capacityProfile('rhino')] },
     { id: 'gunners', name: 'Gunners', type: 'unit' },
-    { id: 'command', name: 'Command HQ', type: 'unit' },
+    { id: 'command', name: 'Command HQ', type: 'unit', profiles: [unitLine('command-unit', 'Commander', '6"', '3')] },
+    { id: 'old-rhino', name: 'Rhino [Legends]', type: 'model', profiles: [unitLine('old-rhino-unit', 'Rhino', '10"', '8')] },
   ],
 })
 const loaded = {
@@ -241,6 +267,19 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
       ],
       source: { sources: ['definitions', 'summaries'], strategy: 'merged' },
     })
+  })
+
+  it("keeps the catalogue's lines where VS Data lacks one's characteristic, or the unit is a Legends sheet's namesake", () => {
+    const sheets = compileCanonicalCatalogue(loaded, {}).datasheets
+    const read = (id: string) => {
+      const sheet = sheets.find((candidate) => candidate.id === id)
+      return [
+        sheet?.profiles.map(({ name, values }) => [name, values.map((value) => `${value.name} ${value.value}`).join(', ')]),
+        sheet?.keywords,
+      ]
+    }
+    expect(read('command')[0]).toEqual([['Commander', 'M 6", T 3']])
+    expect(read('old-rhino')).toEqual([[['Rhino', 'M 10", T 8']], []])
   })
 
   it('finds and serves a sheet by the weapons its page prints', () => {

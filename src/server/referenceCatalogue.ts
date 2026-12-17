@@ -30,15 +30,20 @@ export function referenceDatasheetBySlug(sources: ReferenceSources, data: { cata
     )
   }
   const loaded = sources.catalogue()
-  const sheet = loaded
-    ? describeDatasheetAbilities(loaded, data.catalogueId, datasheetInBySlug(loaded, data.catalogueId, data.slug), sources.rules(), {
-        reference: true,
-      })
-    : null
-  // With its VS Data unit's keywords and profiles, as the compiled page has (`canonicalCatalogueSteps`).
-  return loaded && sheet
-    ? withVsReferenceProfiles(loaded, data.catalogueId, sheet.id, withVsReferenceKeywords(loaded, data.catalogueId, sheet.id, sheet))
-    : sheet
+  const projected = loaded ? datasheetInBySlug(loaded, data.catalogueId, data.slug) : null
+  // With its VS Data unit's profiles, described after so its weapon keyword rules are the printed weapons', and its
+  // keywords, as the compiled page has (`canonicalCatalogueSteps`).
+  const sheet =
+    loaded && projected
+      ? describeDatasheetAbilities(
+          loaded,
+          data.catalogueId,
+          withVsReferenceProfiles(loaded, data.catalogueId, projected.id, projected),
+          sources.rules(),
+          { reference: true },
+        )
+      : null
+  return loaded && sheet ? withVsReferenceKeywords(loaded, data.catalogueId, sheet.id, sheet) : sheet
 }
 
 function referenceRuleDocuments(sources: ReferenceSources) {
