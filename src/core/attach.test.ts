@@ -1405,6 +1405,12 @@ describe('attachment legality', () => {
       ).toEqual(['Malignant Plaguecaster: cannot lead POXWALKERS, which is already led by Typhus'])
     })
 
+    it('cannot join beside another of itself', () => {
+      expect(
+        messages([{ entryId: 'blightbringer', attachedTo: 2 }, { entryId: 'blightbringer', attachedTo: 2 }, { entryId: 'poxwalkers' }]),
+      ).toEqual(['Noxious Blightbringer: cannot lead POXWALKERS, which is already led by Noxious Blightbringer'])
+    })
+
     it('makes room for only one more', () => {
       expect(
         messages([
