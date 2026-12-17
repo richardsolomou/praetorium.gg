@@ -78,7 +78,7 @@ const { corpus } = vi.hoisted(() => ({
       },
     ],
     catalogue: {
-      revisions: { definitions: 'revision' },
+      revisions: { summaries: 'revision' },
       datasheets: [{ referenceRoute: { catalogueId: 'test', slug: 'unit' } }],
       detachments: [{ factionSlug: 'test', slug: 'detachment' }],
       ruleDocuments: [
@@ -118,7 +118,7 @@ import { referenceLlms, referenceRobots, referenceSitemap } from './referenceDis
 
 afterEach(() => {
   corpus.revision = 'snapshot-one'
-  corpus.catalogue.revisions.definitions = 'revision'
+  corpus.catalogue.revisions.summaries = 'revision'
   history.entries = []
   corpus.documents[0]!.id = 'datasheet:test:unit'
   corpus.documents[0]!.url = '/factions/test/datasheets/unit'
@@ -288,7 +288,7 @@ it('links agents and players to the MCP setup guide and canonical answers for co
   const body = await (await referenceLlms(new Request('https://praetorium.gg/llms.txt'))).text()
 
   expect(body).toMatch(
-    /\[MCP\]\(https:\/\/praetorium\.gg\/mcp\).*\(https:\/\/praetorium\.gg\/docs\/connect-an-assistant\).*## Common questions.*points.*\/api\/reference\/v1\/factions\/\{catalogueId\}\/units.*\(https:\/\/praetorium\.gg\/docs\/list-checks\).*\(https:\/\/praetorium\.gg\/docs\/import-a-list\).*\(https:\/\/praetorium\.gg\/docs\/change-the-loadout\).*## Human reference/s,
+    /\[MCP\]\(https:\/\/praetorium\.gg\/mcp\).*\(https:\/\/praetorium\.gg\/docs\/connect-an-assistant\).*## Common questions.*points.*\/api\/reference\/v2\/factions\/\{catalogueId\}\/units.*\(https:\/\/praetorium\.gg\/docs\/list-checks\).*\(https:\/\/praetorium\.gg\/docs\/import-a-list\).*\(https:\/\/praetorium\.gg\/docs\/change-the-loadout\).*## Human reference/s,
   )
 })
 
@@ -302,11 +302,11 @@ it('serves conditional llms.txt responses', async () => {
 it('returns updated discovery text when its content changes without a corpus revision change', async () => {
   const request = new Request('https://praetorium.gg/llms.txt')
   const etag = (await referenceLlms(request)).headers.get('etag')!
-  corpus.catalogue.revisions.definitions = 'replacement'
+  corpus.catalogue.revisions.summaries = 'replacement'
 
   const response = await referenceLlms(new Request(request, { headers: { 'If-None-Match': etag } }))
 
-  expect({ status: response.status, containsReplacement: (await response.text()).includes('definitions: replacement') }).toEqual({
+  expect({ status: response.status, containsReplacement: (await response.text()).includes('summaries: replacement') }).toEqual({
     status: 200,
     containsReplacement: true,
   })

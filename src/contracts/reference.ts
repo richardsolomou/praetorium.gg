@@ -3,6 +3,9 @@ import type { RuleSummaryCitation, RuleSummaryProvenance, RuleSummarySource } fr
 export const REFERENCE_KINDS = ['datasheet', 'deployment', 'detachment', 'disposition', 'mission', 'rule', 'terrain'] as const
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number]
 
+/** The path a reference API answer is read under: `/api/reference/v1` or `/api/reference/v2`. Both read the same corpus. */
+export type ReferenceApiVersion = 1 | 2
+
 /** The anchor prefix of a force disposition's primary missions in one pack, which a pack filter finds it by. */
 export const DISPOSITION_PACK_SECTION = 'missions-'
 
