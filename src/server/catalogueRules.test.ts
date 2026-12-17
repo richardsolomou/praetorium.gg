@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rulesNamed } from '../shared/catalogueRules'
+import { rulesNamed, rulesReferencedIn } from '../shared/catalogueRules'
 import { vsRosterData } from '../shared/vsDataLegality'
 
 /** A rules version whose VS Data records one army rule and two Detachments' rules, one name held by two records. */
@@ -46,6 +46,30 @@ describe('keyword rule definitions', () => {
     expect(rulesNamed({ index: { rules: new Map([[rule.id, rule]]) }, keywords: ['Stealth'] }, ['Stealth'])).toEqual([
       { name: 'Stealth', description: 'Catalogue definition.' },
     ])
+  })
+
+  it('names a catalogue rule VS Data keeps a keyword of by its catalogue name, words or none', () => {
+    const rules = new Map([
+      ['scouts', { id: 'scouts', name: 'Scouts 6"' }],
+      ['quarters', { id: 'quarters', name: 'Close-quarters' }],
+      ['other', { id: 'other', name: 'Unrecorded' }],
+    ])
+    expect(rulesNamed({ index: { rules }, keywords: ['Scouts', 'CLOSE-QUARTERS'] }, ['Scouts 6"', 'CLOSE-QUARTERS', 'Unrecorded'])).toEqual(
+      [
+        { name: 'Scouts 6"', description: '' },
+        { name: 'Close-quarters', description: '' },
+      ],
+    )
+  })
+
+  it('finds a valued weapon keyword by the VS Data keyword it is where no name matches', () => {
+    expect(rulesNamed({ index: { rules: new Map() }, keywords: ['Anti-'] }, ['Anti-FLY 3+'])).toEqual([{ name: 'Anti', description: '' }])
+  })
+
+  it('names the rules an ability’s VS Data record references where its words are not read', () => {
+    expect(
+      rulesReferencedIn({ index: { rules: new Map() }, keywords: ['Lethal Hits'] }, [null], [{ references: ['Lethal Hits'] }, undefined]),
+    ).toEqual([{ name: 'Lethal Hits', description: '' }])
   })
 
   it('names a VS Data army rule record by its id, and keeps a catalogue rule’s words beside the record of its name', () => {
