@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.5 (2026-12-17)
+
+### Patch Changes
+
+- 1ecced2: [app] "Want more" now sits at the end of each datasheet's shelf line, so long datasheet names wrap less.
+
 ## 0.343.4 (2026-12-17)
 
 ### Patch Changes
