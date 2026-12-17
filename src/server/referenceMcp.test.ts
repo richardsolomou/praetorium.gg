@@ -45,7 +45,7 @@ const corpus: ReferenceCorpus = {
   summaries: ruleSummaryFinder(null),
 }
 
-const { hasMcpConsent, importCollection, ownRoster, rateLimit } = vi.hoisted(() => ({
+const { hasMcpConsent, importCollection, ownRoster, rateLimit, recordMcpUse } = vi.hoisted(() => ({
   importCollection: vi.fn(),
   // The signed-in collector's one saved roster, which is private.
   ownRoster: async (userId: string, id: string) =>
@@ -53,6 +53,7 @@ const { hasMcpConsent, importCollection, ownRoster, rateLimit } = vi.hoisted(() 
       ? { name: 'Army', catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2000, prep: null, picks: [{ entryId: 'unit' }] }
       : null,
   hasMcpConsent: vi.fn(async () => true),
+  recordMcpUse: vi.fn(async () => {}),
   rateLimit: vi.fn(() => null as Response | null),
 }))
 
@@ -81,7 +82,7 @@ vi.mock('./app', () => ({
       mcpResource: 'https://praetorium.gg/mcp',
       issuer: 'https://praetorium.gg/api/auth',
       hasMcpConsent,
-      recordMcpUse: async () => {},
+      recordMcpUse,
     },
   }),
 }))
@@ -93,6 +94,7 @@ beforeEach(() => {
   rateLimit.mockReturnValue(null)
   hasMcpConsent.mockResolvedValue(true)
   importCollection.mockReset()
+  recordMcpUse.mockClear()
 })
 
 const toolRequest = (name: string, args: object = {}) =>
@@ -511,6 +513,8 @@ it('accepts a large collection replacement in one management call', async () => 
     const response = await handleReferenceMcp(await signedRequest(toolRequest('import_collection', { rows, replace: true }), 'mcp:manage'))
     expect(response.status).toBe(200)
     expect(importCollection).toHaveBeenCalledWith('collector', rows, true)
+    // Connected apps shows when the app last called, so a granted call records its use.
+    expect(recordMcpUse).toHaveBeenCalledWith('collector', 'review-client')
   } finally {
     vi.unstubAllGlobals()
   }
@@ -555,6 +559,7 @@ it('refuses a management token when the required grant is gone', async () => {
     const response = await handleReferenceMcp(await signedRequest(toolRequest('import_collection', { rows, replace: false }), 'mcp:manage'))
     expect(response.status).toBe(401)
     expect(importCollection).not.toHaveBeenCalled()
+    expect(recordMcpUse).not.toHaveBeenCalled()
   } finally {
     vi.unstubAllGlobals()
   }
