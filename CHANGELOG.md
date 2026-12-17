@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.342.4 (2026-12-17)
+
+### Patch Changes
+
+- d0a3fb2: [reference] Datasheet pages, search and the reference API now print each unit's keywords as VS Data gives them, with a keyword only some of its models have, such as Saint Celestine's Character, listed beside those models, and without list-building tags such as Allies: Unaligned Forces.
+
 ## 0.342.3 (2026-12-17)
 
 ### Patch Changes
