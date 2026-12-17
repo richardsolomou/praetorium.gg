@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.9 (2026-12-17)
+
+### Patch Changes
+
+- 9a7381c: [rosters] Alerts for Deadly Demise, Firing Deck and Fights First on VS Data units now suggest when they apply, as other units do.
+
 ## 0.343.8 (2026-12-17)
 
 ### Patch Changes

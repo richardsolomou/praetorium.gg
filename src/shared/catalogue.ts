@@ -506,10 +506,10 @@ export function offeredPicksIn(
         if (holding && !holding.counts(profile.id, profile.name)) continue
         // A profile standing for an ability the pick holds offers what that ability's record states, under its own name.
         const stands = holding?.standsFor(profile.id)
-        const description = profileDescription(profile)
+        // One that stands for none offers what the record its BSData id joins states, which a profile with no words has too.
         offer(
           profile.name,
-          stands ? (stands.facts?.pickedGrants ?? []) : description ? pickedGrantsOf(description, pickFacts, profile.id) : [],
+          stands ? (stands.facts?.pickedGrants ?? []) : pickedGrantsOf(profileDescription(profile) ?? '', pickFacts, profile.id),
         )
       }
   // And those the abilities it holds that no profile stands for offer, by VS Data's facts, as Marneus Calgar's
@@ -522,8 +522,8 @@ function abilityProfileNames(definition: Definition, index: LoadedCatalogue['ind
   const names = new Set<string>()
   for (const profile of abilityProfilesOf(definition, index, absent)) {
     const name = profile.name
-    const description = profileDescription(profile)
-    if (deploymentAbilities(name).length && description?.trim()) {
+    if (deploymentAbilities(name).length) {
+      const description = profileDescription(profile) ?? ''
       const parsed = parseAbilityGrants(normalizedAbilityGrantsIn(description, index.textFacts, profile.id), false, [name], true)
       if (parsed.matched && !parsed.grants.some((grant) => ruleReferenceMatches(grant.name, name))) continue
     }
@@ -2486,13 +2486,12 @@ function grantedAbilitiesInAttachedUnit(
             if (holding && !holding.counts(profile.id, profile.name)) continue
             // A profile standing for an ability the pick holds grants what that ability's record states, under its own name.
             const stands = holding?.standsFor(profile.id)
-            const description = profileDescription(profile)
+            // One that stands for none grants what the record its BSData id joins states (`abilityGrantsIn`), with or
+            // without words, as Belisarius Cawl's Mechanicus Bodyguard grants Lone Operative.
             const grants = parsedAbilityGrants(
               stands
                 ? (stands.facts?.abilityGrants ?? null)
-                : description
-                  ? abilityGrantsIn(description, factsOf ? factsOf(at) : index.textFacts, profile.id)
-                  : null,
+                : abilityGrantsIn(profileDescription(profile) ?? '', factsOf ? factsOf(at) : index.textFacts, profile.id),
               companionIndexes.length > 0,
               linkedAbilities,
               !hasConditionalAbilityLink,
