@@ -7515,5 +7515,42 @@
   {
     "reason": "Aleya's Tactical Perception now reads its own VS Data record by its BSData ID and gives the unit she leads Fights First in every Detachment, so Fights First leaves the Emissaries Imperatus list of abilities that Detachment alone adds to her sheet.",
     "entries": ["adeptus-custodes / Aleya [Legends] / Emissaries Imperatus detachment abilities: Fights First"]
+  },
+  {
+    "reason": "VS Data's keyword name Anti- is named Anti in a glossary, as the catalogue's own Anti rule is, so a sheet that listed both lists Anti once, and one that listed Anti- alone lists Anti.",
+    "entries": [
+      "chaos-daemons / Seeker Chariot [Legends] keyword rules: Anti-",
+      "chaos-space-marines / Seeker Chariot [Legends] keyword rules: Anti-",
+      "titanicus-traitoris / Seeker Chariot [Legends] keyword rules: Anti-",
+      "adepta-sororitas / Inquisitor Greyfax keyword rules: Anti-",
+      "blood-angels / Inquisitor Greyfax keyword rules: Anti-",
+      "deathwatch / Inquisitor Greyfax keyword rules: Anti-",
+      "iron-hands / Inquisitor Greyfax keyword rules: Anti-",
+      "salamanders / Inquisitor Greyfax keyword rules: Anti-",
+      "space-wolves / Inquisitor Greyfax keyword rules: Anti-",
+      "white-scars / Inquisitor Greyfax keyword rules: Anti-",
+      "adeptus-mechanicus / Inquisitor Greyfax keyword rules: Anti-",
+      "agents-of-the-imperium / Inquisitor Greyfax keyword rules: Anti-",
+      "grey-knights / Inquisitor Greyfax keyword rules: Anti-",
+      "aeldari / Asurmen keyword rules: Anti-",
+      "genestealer-cults / Colossus [Legends] keyword rules: Anti-",
+      "chaos-knights / Seeker Chariot [Legends] keyword rules: Anti-",
+      "world-eaters / Bloodcult Champion [Crucible] keyword rules: Anti-",
+      "world-eaters / Butcherlord [Crucible] keyword rules: Anti-",
+      "world-eaters / Eight-blessed Lord [Crucible] keyword rules: Anti-",
+      "black-templars / Inquisitor Greyfax keyword rules: Anti-",
+      "dark-angels / Inquisitor Greyfax keyword rules: Anti-",
+      "dark-angels / Ravenwing Black Knights keyword rules: Anti-",
+      "imperial-fists / Inquisitor Greyfax keyword rules: Anti-",
+      "raven-guard / Inquisitor Greyfax keyword rules: Anti-",
+      "space-marines / Inquisitor Greyfax keyword rules: Anti-",
+      "ultramarines / Inquisitor Greyfax keyword rules: Anti-",
+      "adeptus-custodes / Inquisitor Greyfax keyword rules: Anti-",
+      "adeptus-titanicus / Inquisitor Greyfax keyword rules: Anti-",
+      "astra-militarum / Colossus [Legends] keyword rules: Anti-",
+      "astra-militarum / Inquisitor Greyfax keyword rules: Anti-",
+      "imperial-knights / Inquisitor Greyfax keyword rules: Anti-",
+      "drukhari / Raider keyword rules: Anti-"
+    ]
   }
 ]

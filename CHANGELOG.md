@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.7 (2026-12-17)
+
+### Patch Changes
+
+- a43f61b: [app] Units picked from VS Data now explain the core and faction rules their abilities name, such as Deadly Demise, Leader and Deep Strike, the way catalogue units already do.
+
 ## 0.343.6 (2026-12-17)
 
 ### Patch Changes

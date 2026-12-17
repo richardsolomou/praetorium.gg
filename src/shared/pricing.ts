@@ -1654,7 +1654,11 @@ function calculateRoster(
               return {
                 ...option,
                 description,
-                keywordRules: rulesReferencedIn(loaded, [description]),
+                keywordRules: rulesReferencedIn(
+                  loaded,
+                  [description],
+                  [description ? undefined : filed && vsRecordFactsOf(loaded, `ability:${filed.vsDataId}`)],
+                ),
                 ...(detachment ? { detachment } : {}),
                 ...(filed ? { vsDataId: filed.vsDataId } : {}),
                 // A device that holds no words judges the option in combat and suggests its reminder from these.
@@ -1697,7 +1701,11 @@ function calculateRoster(
             name,
             points: cost?.value ?? 0,
             description,
-            keywordRules: rulesReferencedIn(loaded, [description]),
+            keywordRules: rulesReferencedIn(
+              loaded,
+              [description],
+              [description ? undefined : filed && vsRecordFactsOf(loaded, `ability:${filed.vsDataId}`)],
+            ),
             ...(detachment ? { detachment } : {}),
             ...(filed ? { vsDataId: filed.vsDataId } : {}),
           },

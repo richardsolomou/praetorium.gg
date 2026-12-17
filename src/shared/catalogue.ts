@@ -923,8 +923,16 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     }
     for (const link of definition.infoLinks ?? []) {
       const linkedRule = link.type === 'rule' ? loaded.index.rules.get(link.targetId) : undefined
-      if (!weaponsOnly && !link.hidden && !linkedRule?.hidden && link.name && linkedRule?.description) {
-        keywordRules.set(link.name.toLowerCase(), { name: link.name, description: linkedRule.description })
+      if (!weaponsOnly && !link.hidden && linkedRule && !linkedRule.hidden && link.name) {
+        // A linked rule with no words of its own is still one where the glossary knows its name (`rulesNamed`), as a core
+        // or weapon keyword VS Data has a record of, whose summary explains it.
+        const known = linkedRule.description ? undefined : rulesNamed(loaded, [link.name])[0]
+        if (linkedRule.description || known)
+          keywordRules.set(link.name.toLowerCase(), {
+            name: link.name,
+            description: linkedRule.description || '',
+            ...(known?.vsDataId ? { vsDataId: known.vsDataId } : {}),
+          })
       }
       if (ownRules) addRule(link, 'faction')
       const shared = loaded.index.shared.get(link.targetId)
