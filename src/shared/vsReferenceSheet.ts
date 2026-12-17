@@ -1,4 +1,5 @@
 import type { Datasheet } from '../contracts/catalogue'
+import { nameOf } from '../core/catalogue'
 import { cachedIn, uniqueBy } from '../core/collections'
 import { printedKeyword } from '../core/printedKeyword'
 import { plainDashes } from '../core/text'
@@ -30,8 +31,12 @@ export function vsReferenceKeywordsOf(loaded: LoadedCatalogue, catalogueId: stri
     const unit = id ? definitions?.get('unit', id) : undefined
     if (!unit || !definitions) return null
     const factionKeywords = new Set(unit.data.factionKeywords ?? [])
+    // The keyword naming the datasheet prints as the page's frozen name, so Centaur RSV keeps its acronym.
+    const entry = loaded.index.definitions.get(entryId)
+    const name = entry ? nameOf(entry, loaded.index.definitions) : undefined
+    const keywordOfUnit = (keyword: string) => (name?.toUpperCase() === keyword.toUpperCase() ? name : keywordOf(keyword))
     const printed = (keywords: readonly string[] = []) =>
-      sorted(keywords.map((keyword) => keywordOf(factionKeywords.has(keyword) ? `Faction: ${keyword}` : keyword)))
+      sorted(keywords.map((keyword) => (factionKeywords.has(keyword) ? keywordOf(`Faction: ${keyword}`) : keywordOfUnit(keyword))))
     const own = printed(unit.data.keywords)
     // Every model counts, one with no keywords beyond the unit's too, so a keyword one model lacks stays the others'.
     // Models of one name holding one set are one entry, as a Command Squad's four Veteran Guardsmen.
