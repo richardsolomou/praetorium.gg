@@ -1363,10 +1363,13 @@ function rosterCombatRules(
   const summaryRecordOf = abilitySummaryRecords(loaded, rules, data)
   /**
    * The record a granted ability the catalogue prints no words for stands for by its name: the army rule's it names, as
-   * Disciples of Be'lakor grants Dark Pacts (`grantedArmyRuleOf`), else the core rule's, as a Stealth one rule grants
-   * under a condition.
+   * Disciples of Be'lakor grants Dark Pacts (`grantedArmyRuleOf`), else the core rule's, as a rule granting Stealth
+   * outright gives the Benefit of Cover. A chip that holds only under a condition or while an option is chosen
+   * (`condition`) stands for none: its granting rule applies it under that condition or option, while a record read by
+   * the chip's name would apply it always. The chip is left untyped for the same reason (`grantedAbilitiesInAttachedUnit`).
    */
   const namedRecordFacts = (ability: (typeof sheet.abilities)[number]) => {
+    if (ability.condition) return undefined
     const armyRule = grantedArmyRuleOf(loaded, selectedPick.catalogueId ?? data.catalogueId, ability)
     if (armyRule) return vsRecordFactsOf(loaded, `ability:${armyRule}`)
     return ability.kind === 'core' ? vsRecordFactsOf(loaded, `ability:core.${routeSlug(ability.name.replace(/\*$/, ''))}`) : undefined
