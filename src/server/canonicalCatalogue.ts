@@ -17,7 +17,7 @@ import type {
 import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf } from '../shared/catalogue'
 import { vsLoadoutOf, vsWargearOptionsOf } from '../shared/vsDataLoadout'
-import { vsDatasheetTransportLinesOf } from '../shared/vsDatasheetReference'
+import { vsDatasheetTransportLinesOf, vsDecidesJoining, vsPrintsTransportRule } from '../shared/vsDatasheetReference'
 import { vsReferenceKeywordsOf, vsReferenceProfilesOf, withVsReferenceKeywords, withVsReferenceProfiles } from '../shared/vsReferenceSheet'
 import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
@@ -486,7 +486,7 @@ export function* canonicalCatalogueSteps(
         loadout: vsLoadout,
         wargearOptions: vsWargearOptions ?? [],
         transport,
-        transportRule: Boolean(described.transport),
+        transportRule: vsPrintsTransportRule(loaded, faction.id, entryId),
         costs: sourceCosts,
         provenance: {
           rules: null,
@@ -502,7 +502,8 @@ export function* canonicalCatalogueSteps(
             baseSize: sourceOrUnresolved(baseSize ? 'summaries' : null),
             transport: sourceOrUnresolved(transport ? 'summaries' : null),
             costs: costsResolution,
-            relationships: sourceOrUnresolved('definitions'),
+            // Who it joins and who joins it: VS Data's record alone, or the catalogue's reading where none decides (`datasheetAttachmentOf`).
+            relationships: sourceOrUnresolved(vsDecidesJoining(loaded, faction.id, entryId) ? 'summaries' : 'definitions'),
           },
         },
       }

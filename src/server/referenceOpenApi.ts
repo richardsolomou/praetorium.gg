@@ -267,7 +267,7 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
               ...nullable({ type: 'string' }),
               description: 'What the transport carries, in Praetorium’s words from VS Data; null where VS Data records no capacity.',
             },
-            transportRule: { type: 'boolean', description: 'Whether the datasheet’s card prints a transport rule.' },
+            transportRule: { type: 'boolean', description: 'Whether the datasheet prints a transport rule.' },
             modelCount: { type: 'string', description: 'How many models the composition prints, such as "1 model".' },
             costs: {
               type: 'array',
