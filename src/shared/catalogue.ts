@@ -2837,14 +2837,18 @@ function weaponAbilitiesInAttachedUnit(context: DatasheetContext, loaded: Loaded
   const found = new Map<string, GrantedWeaponAbility>()
   const add = (granted: GrantedWeaponAbility) =>
     found.set(`${granted.source}:${granted.keyword}:${granted.profileTypes.join(',')}`, granted)
+  // The whole unit reads VS Data alone or the catalogue's words: `companions` leaves out the selected pick, so asking
+  // `vsOnlyAt` at a companion would miss a catalogue pick selected beside it.
+  const vsOnly = vsOnlyAt(context, unitSelectionIndex)
   for (const at of [unitSelectionIndex, ...companionIndexes]) {
     const holding = vsHoldingAt(loaded, context, at)
     const absent = absentIn(selections, [at], index)
+    const pickFacts = vsOnly ? factsAt(loaded, context, at) : index.textFacts
     for (const definition of definitionsInSelections(selections, [at], index)) {
       for (const source of definitionAndTarget(definition, index)) {
         for (const profile of abilityProfilesOf(source, index, absent)) {
           const description = profileDescription(profile)
-          const grant = description ? ledWeaponGrantOf(description, factsAt(loaded, context, at), profile.id) : null
+          const grant = description ? ledWeaponGrantOf(description, pickFacts, profile.id) : null
           if (!grant || (holding && !holding.counts(profile.id))) continue
           add({ keyword: grant.keyword, source: profile.name, profileTypes: grant.profileTypes })
         }
