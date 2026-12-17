@@ -18,6 +18,8 @@ import { catalogueChanges } from '../../src/core/catalogueChanges'
 import { CANONICAL_CATALOGUE_SOURCE_NAMES } from '../../src/server/canonicalCatalogueSources'
 import type { RosterPointsMark } from '../../src/core/rosterPointsMarks'
 import { noticeRosterPointsChanges } from '../../src/server/rosterPointsNotices'
+import { snapshotRules, compileCanonicalDetachments } from '../../src/server/canonicalCatalogue'
+import { factionsFor } from '../../src/shared/factionReferences'
 
 const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
@@ -454,6 +456,29 @@ it('records inherited detachment price changes in their qualified reference home
   const before = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
   fs.writeFileSync(file, construction(2))
   const after = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
+  {
+    const editionDir = path.join(directory, 'editions', edition.id)
+    const loaded = loadCatalogue(editionDir, edition)!
+    const rules = snapshotRules(editionDir, loaded)
+    const full = rules ? factionsFor(loaded, rules) : null
+    console.log(
+      'G5DIAG',
+      JSON.stringify({
+        rulesNull: rules === null,
+        factionNames: [...(rules?.factionNames ?? [])],
+        factionKeys: [...(rules?.factionKeys ?? [])],
+        refs: [...(rules?.detachmentReferences ?? [])].map(([k, v]) => [k, [...v.keys()]]),
+        vsDetachments: loaded.vsRoster ? Object.keys(loaded.vsRoster.construction.definitions.detachment ?? {}) : 'no vsRoster',
+        factions: loaded.factions.map((f) => [f.id, f.name]),
+        contents: [...(loaded.factionContents?.keys() ?? [])],
+        options: [...loaded.detachments].map(([k, v]) => [k, v.options.map((o) => [o.id, o.name])]),
+        full: full?.factions.map((f) => ({ id: f.id, display: f.displayName, ref: f.referenceDetachmentIds, d: f.detachments.map((d) => [d.id, d.referenceRoute]) })),
+        canonical: compileCanonicalDetachments(loaded, {}, rules).map((d) => [d.catalogueId, d.id, d.slug, d.points]),
+        before: before.detachments.map((d) => [d.catalogueId, d.id, d.points, d.faction]),
+        after: after.detachments.map((d) => [d.catalogueId, d.id, d.points, d.faction]),
+      }),
+    )
+  }
   expect(catalogueChanges(before, after).factions).toEqual([
     {
       catalogueId: 'custodes-codex~cat',
