@@ -59,7 +59,7 @@ function relationshipsByHost(loaded: LoadedCatalogue, catalogueId: string) {
   for (const candidateId of datasheetsOf(loaded.index, catalogueId)) {
     const candidate = loaded.index.definitions.get(candidateId)
     if (!candidate || !isOfferedDatasheetIn(loaded, catalogueId, candidateId, candidate, true)) continue
-    const attachment = datasheetAttachmentOf(loaded, catalogueId, candidateId)
+    const attachment = datasheetAttachmentOf(loaded, catalogueId, candidateId, candidate)
     if (!attachment?.roles.length) continue
     const related = { entryId: candidateId, name: nameOf(candidate, loaded.index.definitions) }
     const own = isReferenceDatasheet(loaded, catalogueId, candidateId)

@@ -1,5 +1,5 @@
-import type { Attachment, BesideAnother } from '../core/attach'
-import { nameOf } from '../core/catalogue'
+import { type Attachment, attachmentRoles, type BesideAnother, referenceAttachmentOf } from '../core/attach'
+import { type Definition, nameOf } from '../core/catalogue'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import { normalizedName } from '../core/name'
 import { compareText } from '../core/text'
@@ -42,19 +42,42 @@ const everyNameOf = (loaded: LoadedCatalogue) =>
 /** Who a datasheet page says a unit joins: the hosts of each role it takes, and the bodyguards it leads beside another leader. */
 export type DatasheetJoining = { roles: { kind: Attachment['kind']; targets: string[] }[]; besideAnother?: BesideAnother[] }
 
+/** The VS Data attachment record that decides who a datasheet joins, if any: one that both leads and supports is left unread. */
+function vsJoiningOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const unit = loaded.vs?.saved.unit(catalogueId, entryId)
+  const read = unit ? loaded.vs!.attachment(unit) : undefined
+  return read && !read.bothRoles ? read : undefined
+}
+
+/** Whether VS Data alone names who a datasheet joins and who joins it (`datasheetAttachmentOf`). */
+export const vsDecidesJoining = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
+  Boolean(vsJoiningOf(loaded, catalogueId, entryId))
+
 /**
  * Who a datasheet page says a unit joins, read from its VS Data unit's attachment record as its book names the unit,
  * with each host named as the datasheets of that unit are (`named`): the hosts of the role it takes in any army and those
  * only some armies give it, in the role they give, and the units it joins as part of them, which a page lists as those it
  * supports. A host the record takes by keyword is listed by the units holding it, not by the keyword. VS Data alone
- * decides them, as it does a list's (`withVsData`). Null where the unit has no record, or a record that both leads and
- * supports, which the view leaves unread (`bothRoles`).
+ * decides them, as it does a list's (`withVsData`). Where it has no record, or one that both leads and supports, the
+ * catalogue's reading stands, as it does for a list; no served datasheet without a record names a host by it.
  */
-export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetJoining | null {
+export function datasheetAttachmentOf(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  definition: Definition,
+): DatasheetJoining | null {
   const vs = loaded.vs
-  const unit = vs?.saved.unit(catalogueId, entryId)
-  const read = unit ? vs!.attachment(unit) : undefined
-  if (!vs || !read || read.bothRoles) return null
+  const read = vsJoiningOf(loaded, catalogueId, entryId)
+  if (!vs || !read) {
+    const catalogue = referenceAttachmentOf(definition, loaded.index)
+    return (
+      catalogue && {
+        roles: attachmentRoles(catalogue).map((kind) => ({ kind, targets: catalogue.targets })),
+        ...(catalogue.besideAnother?.length ? { besideAnother: catalogue.besideAnother } : {}),
+      }
+    )
+  }
   const names = bookNamesOf(loaded, catalogueId)
   const everyName = everyNameOf(loaded)
   // A host is named as this book's datasheets of it are, then as every book's are, then as VS Data names it (`vsUnitName`).
@@ -62,8 +85,8 @@ export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: stri
     const found = [...(names.get(host) ?? []), ...(everyName.get(host) ?? [])]
     if (found.length) return found
     // A unit no catalogue datasheet stands for is labelled as the picker and search label it, Legends and Crucible marked.
-    const definition = vs.definitions.get('unit', host)
-    return [definition ? vsUnitName(definition) : host]
+    const record = vs.definitions.get('unit', host)
+    return [record ? vsUnitName(record) : host]
   }
   const hosts = new Map<Attachment['kind'], string[]>()
   const add = (kind: Attachment['kind'], units: readonly string[]) => hosts.set(kind, [...(hosts.get(kind) ?? []), ...units])

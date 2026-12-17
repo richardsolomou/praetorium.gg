@@ -667,7 +667,7 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
   if (!walked) return null
   const { root, name, catalogueOptions } = walked
   const details = datacardOf(loaded, catalogueId, entryId)?.details ?? null
-  const attachment = datasheetAttachmentOf(loaded, catalogueId, entryId)
+  const attachment = datasheetAttachmentOf(loaded, catalogueId, entryId, root)
   const relationships = relationshipsFor(loaded, catalogueId, root.id, name)
   // Resolved here, while the book and rules version are known, so the client reads the unit's VS Data by its own id.
   const vsUnitId = vsUnitIdOf(loaded, catalogueId, entryId)
