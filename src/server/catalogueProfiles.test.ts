@@ -950,6 +950,16 @@ describe('the profile modifiers on a datasheet', () => {
     expect(keywords('captain', 0, [])).toEqual(
       appliesAlone ? [{ name: 'Keywords', value: keyword, baseValue: '', modifiers: ['Tactical Instinct'] }] : [],
     )
+    // A VS leader reads the words the catalogue prints while a catalogue pick stands with it, but no VS Data record joins
+    // this rule, so a pair of VS picks gains nothing from it.
+    const led = (vsAt: number[]) =>
+      datasheetIn(book, 'cat', 'veterans', {
+        selections,
+        unitSelectionIndex: 1,
+        companions: [0],
+        vsAtSelection: Object.fromEntries(vsAt.map((at) => [at, { unit: `host.${selections[at]!.id}`, models: {}, options: {} }])),
+      })?.profiles.flatMap((profile) => profile.values.filter((value) => value.name === 'Keywords'))
+    expect({ mixed: led([0]), vs: led([0, 1]) }).toEqual({ mixed: keywords('veterans', 1, [0]), vs: [] })
   })
 
   it('shows abilities granted by enhancements and attached units as core abilities', () => {

@@ -73,7 +73,7 @@ import { readsVsUnit, type VsStatValues, vsStatLineModelsOf, vsStatLinesOf } fro
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
-import { vsDataBook, vsRecordFactsOf } from './vsDataLegality'
+import { vsDataBook, vsPickFacts, vsRecordFactsOf } from './vsDataLegality'
 import { joinsArmyByRule, vsArmyRules } from './detachmentRecords'
 import { outsideArmyFaction } from './vsDataOffers'
 import { inBook } from './vsDataPoints'
@@ -266,6 +266,20 @@ const vsOnlyAt = (context: Pick<DatasheetContext, 'vsAtSelection' | 'companions'
   at !== undefined &&
   Boolean(context.vsAtSelection?.[at]) &&
   (context.companions ?? []).every((companion) => Boolean(context.vsAtSelection?.[companion]))
+
+/**
+ * The text facts the pick at `at` reads its profiles by: one standing only with VS picks (`vsOnlyAt`) reads the VS Data
+ * records their BSData IDs join alone (`vsPickFacts`), never the words the catalogue or the cards print. Any other pick
+ * reads those words, a temporary path until the stored-pick migration (M3) makes saved catalogue picks VS picks.
+ */
+const factsAt = (
+  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>,
+  context: Pick<DatasheetContext, 'selections' | 'vsAtSelection' | 'companions'>,
+  at: number | undefined,
+): TextFactsByKey | undefined => {
+  const sheet = at === undefined ? undefined : context.selections[at]?.id
+  return sheet !== undefined && vsOnlyAt(context, at) ? vsPickFacts(loaded, sheet) : loaded.index.textFacts
+}
 
 /** The fields a VS pick's sheet still takes the catalogue's modifiers for: whether a profile shows, and what it is called. */
 const PRINTING_FIELDS = new Set(['hidden', 'name', 'annotation'])
@@ -481,6 +495,7 @@ export function offeredPicksIn(
   const definitions = [root, ...(selected ? definitionsInSelections([selected], [0], loaded.index) : [])]
   // A VS pick offers what the abilities it holds offer: a profile standing for one it doesn't hold offers nothing.
   const holding = at === undefined ? null : vsHoldingAt(loaded, context, at)
+  const pickFacts = factsAt(loaded, context, at)
   const found = new Map<string, { rule: string; grant: PickedGrant }>()
   const offer = (rule: string, grants: readonly PickedGrant[]) => {
     for (const grant of grants) found.set(JSON.stringify([rule, grant]), { rule, grant })
@@ -494,9 +509,7 @@ export function offeredPicksIn(
         // One that stands for none offers what the record its BSData id joins states, which a profile with no words has too.
         offer(
           profile.name,
-          stands
-            ? (stands.facts?.pickedGrants ?? [])
-            : pickedGrantsOf(profileDescription(profile) ?? '', loaded.index.textFacts, profile.id),
+          stands ? (stands.facts?.pickedGrants ?? []) : pickedGrantsOf(profileDescription(profile) ?? '', pickFacts, profile.id),
         )
       }
   // And those the abilities it holds that no profile stands for offer, by VS Data's facts, as Marneus Calgar's
@@ -784,6 +797,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
             undefined,
             // A unit only VS picks make holds what VS Data says it does; one the catalogue builds in part reads as it did.
             vsOnly ? (at) => vsHoldingAt(loaded, context, at) : undefined,
+            vsOnly ? (at) => factsAt(loaded, context, at) : undefined,
           ),
           ...(vsPicked ? vsWargearGrantsOf(loaded, vsPicked) : []),
         ]
@@ -2311,6 +2325,7 @@ const leaderGrantsAt = (loaded: LoadedCatalogue, catalogueId: string, context: D
     context.keywordIds,
     undefined,
     vsOnlyAt(context, at) ? (place) => vsHoldingAt(loaded, context, place) : undefined,
+    vsOnlyAt(context, at) ? (place) => factsAt(loaded, context, place) : undefined,
   )
 
 /**
@@ -2349,6 +2364,8 @@ function grantedAbilitiesInAttachedUnit(
   selectedKeywordIds?: readonly string[],
   rosterKeywordIds?: readonly (readonly string[])[],
   holdingAt?: (at: number) => ReturnType<typeof vsHoldingAt>,
+  /** The text facts each pick reads its profiles by (`factsAt`), where they are not the catalogue's. */
+  factsOf?: (at: number) => TextFactsByKey | undefined,
 ): GrantedChip[] {
   if (unitSelectionIndex === undefined) return []
   const found = new Map<
@@ -2474,7 +2491,7 @@ function grantedAbilitiesInAttachedUnit(
             const grants = parsedAbilityGrants(
               stands
                 ? (stands.facts?.abilityGrants ?? null)
-                : abilityGrantsIn(profileDescription(profile) ?? '', index.textFacts, profile.id),
+                : abilityGrantsIn(profileDescription(profile) ?? '', factsOf ? factsOf(at) : index.textFacts, profile.id),
               companionIndexes.length > 0,
               linkedAbilities,
               !hasConditionalAbilityLink,
@@ -2692,12 +2709,13 @@ export function removedAbilitiesIn(
     for (const removal of removals ?? []) if (removal.recipient !== 'leader') removed.add(removal.ability)
   }
   const holding = vsHoldingAt(loaded, context, unitSelectionIndex)
+  const pickFacts = factsAt(loaded, context, unitSelectionIndex)
   const absent = absentIn(selections, [unitSelectionIndex], index)
   for (const definition of definitionsInSelections(selections, [unitSelectionIndex], index))
     for (const source of definitionAndTarget(definition, index))
       for (const profile of abilityProfilesOf(source, index, absent)) {
         const description = profileDescription(profile)
-        if (description && (!holding || holding.counts(profile.id))) take(abilityRemovalsIn(description, index.textFacts, profile.id))
+        if (description && (!holding || holding.counts(profile.id))) take(abilityRemovalsIn(description, pickFacts, profile.id))
       }
   for (const { facts } of holding?.unshown() ?? []) take(facts?.abilityRemovals)
   return [...removed]
@@ -2794,12 +2812,13 @@ function weaponAbilitiesInSelectedUnit(context: DatasheetContext, loaded: Loaded
   const add = (granted: GrantedWeaponAbility) =>
     found.set(`${granted.keyword.toLowerCase()}:${granted.profileTypes.join(',')}:${granted.source}`, granted)
   const holding = vsHoldingAt(loaded, context, unitSelectionIndex)
+  const pickFacts = factsAt(loaded, context, unitSelectionIndex)
   const absent = absentIn(selections, [unitSelectionIndex], index)
   for (const definition of definitionsInSelections(selections, [unitSelectionIndex], index)) {
     for (const source of definitionAndTarget(definition, index)) {
       for (const profile of abilityProfilesOf(source, index, absent)) {
         const description = profileDescription(profile)
-        const grant = description ? ownWeaponGrantOf(description, index.textFacts, profile.id) : null
+        const grant = description ? ownWeaponGrantOf(description, pickFacts, profile.id) : null
         if (!grant || (holding && !holding.counts(profile.id))) continue
         add({ keyword: grant.keyword, source: profile.name, profileTypes: grant.profileTypes })
       }
@@ -2818,14 +2837,18 @@ function weaponAbilitiesInAttachedUnit(context: DatasheetContext, loaded: Loaded
   const found = new Map<string, GrantedWeaponAbility>()
   const add = (granted: GrantedWeaponAbility) =>
     found.set(`${granted.source}:${granted.keyword}:${granted.profileTypes.join(',')}`, granted)
+  // The whole unit reads VS Data alone or the catalogue's words: `companions` leaves out the selected pick, so asking
+  // `vsOnlyAt` at a companion would miss a catalogue pick selected beside it.
+  const vsOnly = vsOnlyAt(context, unitSelectionIndex)
   for (const at of [unitSelectionIndex, ...companionIndexes]) {
     const holding = vsHoldingAt(loaded, context, at)
     const absent = absentIn(selections, [at], index)
+    const pickFacts = vsOnly ? factsAt(loaded, context, at) : index.textFacts
     for (const definition of definitionsInSelections(selections, [at], index)) {
       for (const source of definitionAndTarget(definition, index)) {
         for (const profile of abilityProfilesOf(source, index, absent)) {
           const description = profileDescription(profile)
-          const grant = description ? ledWeaponGrantOf(description, index.textFacts, profile.id) : null
+          const grant = description ? ledWeaponGrantOf(description, pickFacts, profile.id) : null
           if (!grant || (holding && !holding.counts(profile.id))) continue
           add({ keyword: grant.keyword, source: profile.name, profileTypes: grant.profileTypes })
         }
@@ -2851,6 +2874,7 @@ function invulnerableSavesInSelectedUnit(
     definitionsInSelections(selections, [unitSelectionIndex], index),
     absentIn(selections, [unitSelectionIndex], index),
     index,
+    factsAt(loaded, context, unitSelectionIndex),
     holding?.counts,
   )
   // A save VS Data types for an ability a profile stands for holds as one no profile shows does, which a VS pick no
@@ -3657,13 +3681,14 @@ function invulnerableSavesOnDatasheet(root: Definition, index: LoadedCatalogue['
         visit(child)
   }
   visit(root)
-  return invulnerableSavesIn([...found.values()], root.absentAbilities, index)
+  return invulnerableSavesIn([...found.values()], root.absentAbilities, index, index.textFacts)
 }
 
 function invulnerableSavesIn(
   definitions: readonly Definition[],
   absent: AbsentAbilities,
   index: LoadedCatalogue['index'],
+  facts: TextFactsByKey | undefined,
   counts: (profileId: string) => boolean = () => true,
 ) {
   const found = new Map<string, GrantedInvulnerableSave>()
@@ -3674,8 +3699,8 @@ function invulnerableSavesIn(
         // An ability named for the save may hold its value alone, as a Legends datasheet's does.
         const value =
           description &&
-          (invulnerableSaveOf(description, index.textFacts, profile.id) ??
-            (isWrittenInvulnerableSave(profile.name) ? bareValueOf(description, index.textFacts, profile.id) : null))
+          (invulnerableSaveOf(description, facts, profile.id) ??
+            (isWrittenInvulnerableSave(profile.name) ? bareValueOf(description, facts, profile.id) : null))
         if (!value || !counts(profile.id)) continue
         // A save is its own model's alone, by id rather than by its type or keywords, which every model shares.
         const granted = {
