@@ -11,6 +11,7 @@ import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { isOfferedDatasheetIn } from '../src/shared/catalogueUnit'
 import { isOfferedToLists, isVsUnoffered, vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { nameOf, targetOf } from '../src/core/catalogue'
+import { nonMatchedPlayKind } from '../src/core/name'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
@@ -393,7 +394,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the datash
       return (
         !entry.hidden &&
         !target.hidden &&
-        !(owner && loaded.index.catalogues.get(owner)?.name === 'Unaligned Forces') &&
+        // Unaligned Forces' mission-only battlefield assets; its Legends fortifications count, as their names mark them.
+        !(
+          owner &&
+          loaded.index.catalogues.get(owner)?.name === 'Unaligned Forces' &&
+          !nonMatchedPlayKind(nameOf(entry, loaded.index.definitions))
+        ) &&
         ![...(entry.categoryLinks ?? []), ...(target.categoryLinks ?? [])].some((link) => link.primary && link.name === 'Reference')
       )
     }
