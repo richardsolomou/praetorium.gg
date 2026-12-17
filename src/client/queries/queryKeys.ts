@@ -52,6 +52,7 @@ export const collectionWishesKey = () => ['collection-wishes']
 export const collectionCountsAsKey = () => ['collection-counts-as']
 export const fieldedDatasheetsKey = () => ['fielded-datasheets']
 export const wishlistSuggestionsKey = () => ['wishlist-suggestions']
+export const ownRosterSuggestionsKey = () => ['own-roster-suggestions']
 /** Every administration read sits under one key, so an administrator's change refreshes all of them. */
 export const adminKey = () => ['admin']
 /** Every Support read sits under one key, so a change of identity resets all of them. */

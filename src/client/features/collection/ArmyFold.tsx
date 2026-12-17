@@ -1,5 +1,5 @@
-import { Swords, Users } from 'lucide-react'
-import { useState } from 'react'
+import { Bookmark, BookmarkPlus, PackagePlus, ScrollText, Swords, Users } from 'lucide-react'
+import { type CSSProperties, type ReactNode, useState } from 'react'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -19,6 +19,7 @@ const ROWS = 'phone-bleed grid grid-cols-1 gap-x-6 border-t border-edge @2xl/arm
 
 export type Suggestion =
   | { sheet: Datasheet; from: 'battles'; battles: number }
+  | { sheet: Datasheet; from: 'yours'; rosters: number; of: number }
   | { sheet: Datasheet; from: 'players'; rosters: number; of: number }
 
 /** A datasheet the player wants more of, with how many are on their shelf already, or null while that is loading. */
@@ -65,9 +66,9 @@ export function ArmyFold({
       {/* The whole line opens the list, as the roster's own collection line does; its summary is read with the title. */}
       <h3 className="text-sm font-semibold">
         <CollapsibleTrigger className="group flex w-full flex-wrap items-center gap-x-1 py-2 text-left text-bone">
-          <span className="-ml-1.5 flex size-6 shrink-0 items-center justify-center">
+          <Lead>
             <DisclosureChevron />
-          </span>
+          </Lead>
           <span className="mr-auto">{title}</span>
           <span className="ml-auto pl-3 text-xs font-normal text-dim" data-fold-summary>
             {summary}
@@ -77,25 +78,45 @@ export function ArmyFold({
       <CollapsibleContent>
         <div className="space-y-4 pt-1 pb-2">
           {wishes.length ? (
-            <ul aria-label={`${army.faction} datasheets you want`} className={ROWS}>
-              {wishes.map((wish) => (
-                <WishRow key={wish.sheet.id} wish={wish} />
-              ))}
-            </ul>
-          ) : null}
-          {suggestions.length ? (
             <div className="space-y-1.5">
-              {wishes.length ? <p className="text-xs text-dim">Suggested</p> : null}
-              <ul aria-label={`Suggested ${army.faction} datasheets`} className={ROWS}>
-                {shown.map((suggestion) => (
-                  <SuggestionRow key={suggestion.sheet.id} suggestion={suggestion} onAdd={onAdd} onWant={onWant} />
+              {suggestions.length ? (
+                <GroupHeading title="Wanted" count={wishes.length} icon={<Bookmark aria-hidden className="size-4 text-faint" />} />
+              ) : null}
+              <ul aria-label={`${army.faction} datasheets you want`} className={ROWS}>
+                {wishes.map((wish) => (
+                  <WishRow key={wish.sheet.id} wish={wish} />
                 ))}
               </ul>
-              {suggestions.length > shown.length ? (
-                <Button variant="ghost" size="sm" className="h-auto min-h-7 whitespace-normal text-dim" onClick={() => setAll(true)}>
-                  Show {countLabel(suggestions.length - shown.length, 'more suggestion')}
-                </Button>
-              ) : null}
+            </div>
+          ) : null}
+          {SOURCES.map(({ from, title: heading, icon: Icon }) => {
+            const group = shown.filter((suggestion) => suggestion.from === from)
+            return group.length ? (
+              <div key={from} className="space-y-1.5">
+                <GroupHeading
+                  title={heading}
+                  count={suggestions.filter((suggestion) => suggestion.from === from).length}
+                  icon={<Icon aria-hidden className="size-4 text-faint" />}
+                />
+                <ul aria-label={`${heading}: suggested ${army.faction} datasheets`} className={ROWS}>
+                  {group.map((suggestion) => (
+                    <SuggestionRow key={suggestion.sheet.id} suggestion={suggestion} onAdd={onAdd} onWant={onWant} />
+                  ))}
+                </ul>
+              </div>
+            ) : null
+          })}
+          {suggestions.length > shown.length ? (
+            <div className="flex items-center gap-x-1">
+              <Lead />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-ml-2 h-auto min-h-7 px-2 whitespace-normal text-dim"
+                onClick={() => setAll(true)}
+              >
+                Show {countLabel(suggestions.length - shown.length, 'more suggestion')}
+              </Button>
             </div>
           ) : null}
         </div>
@@ -104,45 +125,110 @@ export function ArmyFold({
   )
 }
 
+/**
+ * The fold's leading column: the line's chevron, each group's icon and each wish's chevron sit in it, and a suggestion leaves it
+ * empty, so every heading, name and meter in the fold starts at the same left edge.
+ */
+function Lead({ children }: { children?: ReactNode }) {
+  return <span className="-ml-1.5 flex size-6 shrink-0 items-center justify-center">{children}</span>
+}
+
+/** A group of rows within the fold: a section heading's small form, the title with its count in Faint. */
+function GroupHeading({ title, count, icon }: { title: string; count: number; icon: ReactNode }) {
+  return (
+    <h4 className="flex items-center gap-x-1 text-sm font-semibold text-bone">
+      <Lead>{icon}</Lead>
+      {title}
+      <span className="readout ml-1 text-faint">{count}</span>
+    </h4>
+  )
+}
+
 /** One wanted datasheet: its count at a glance, its counter and the move to the shelf a tap away. */
 function WishRow({ wish: { sheet, wanted, onShelf } }: { wish: Wish }) {
   const mutation = useCollectionWantedMutation()
   return (
     <Collapsible render={<li data-wish={sheet.name} />} className="border-b border-edge">
-      <CollapsibleTrigger className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 bleed-px-3 py-2 text-left text-sm hover:bg-raised">
-        <DisclosureChevron className="-ml-1" />
-        <span className="min-w-32 flex-1">
+      <CollapsibleTrigger className="flex w-full items-center gap-x-1 bleed-px-0 py-2 text-left text-sm">
+        <Lead>
+          <DisclosureChevron />
+        </Lead>
+        <span className="min-w-0 flex-1">
           <span className="block font-semibold break-words text-bone">{sheet.name}</span>
           <span className="block text-xs text-dim">{onShelf ? `${onShelf} on your shelf` : 'None on your shelf yet'}</span>
         </span>
-        <span className="ml-auto border border-info px-1.5 py-0.5 text-xs whitespace-nowrap text-info">{wanted} wanted</span>
+        <span className="ml-auto flex items-baseline gap-x-1.5">
+          <span className="text-xs text-dim">Wanted</span>
+          <span className="figure text-lg text-info">{wanted}</span>
+        </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="flex flex-wrap items-center gap-2 bg-panel bleed-px-3 py-2.5">
-          <ModelCounter
-            count={wanted}
-            label={`wanted ${sheet.name}`}
-            inputLabel={`${sheet.name} models wanted`}
-            min={0}
-            max={MAX_COLLECTION_MODELS}
-            blocked={`Up to ${MAX_COLLECTION_MODELS.toLocaleString()} models`}
-            onChange={(next) => mutation.mutateAsync({ entryId: sheet.id, wanted: next })}
-          />
-          <WishToCollection entryId={sheet.id} name={sheet.name} wanted={wanted} onShelf={onShelf} labelled />
-          <FactionReferenceLink
-            to="/factions/$catalogueId/datasheets/$entryId"
-            params={{ catalogueId: sheet.catalogueId, entryId: sheet.slug }}
-            className="ml-auto text-xs text-info underline underline-offset-4"
-          >
-            Open datasheet
-          </FactionReferenceLink>
+        <div className="flex items-center bg-panel bleed-px-0 py-2.5">
+          {/* The counter starts at the fold's left edge too, under the name it counts. */}
+          <Lead />
+          <div className="ml-1 flex flex-1 flex-wrap items-center gap-2 pr-3">
+            <ModelCounter
+              count={wanted}
+              label={`wanted ${sheet.name}`}
+              inputLabel={`${sheet.name} models wanted`}
+              min={0}
+              max={MAX_COLLECTION_MODELS}
+              blocked={`Up to ${MAX_COLLECTION_MODELS.toLocaleString()} models`}
+              onChange={(next) => mutation.mutateAsync({ entryId: sheet.id, wanted: next })}
+            />
+            <WishToCollection entryId={sheet.id} name={sheet.name} wanted={wanted} onShelf={onShelf} labelled />
+            <FactionReferenceLink
+              to="/factions/$catalogueId/datasheets/$entryId"
+              params={{ catalogueId: sheet.catalogueId, entryId: sheet.slug }}
+              className="ml-auto text-xs text-info underline underline-offset-4"
+            >
+              Open datasheet
+            </FactionReferenceLink>
+          </div>
         </div>
       </CollapsibleContent>
     </Collapsible>
   )
 }
 
-/** One suggested datasheet, why it is here, and the two things the player can do with it, named in words. */
+/** Where suggestions come from, in the order the army lists them; each source heads its own group of rows. */
+const SOURCES = [
+  { from: 'battles', title: 'From your battles', icon: Swords },
+  { from: 'yours', title: 'From your rosters', icon: ScrollText },
+  { from: 'players', title: 'From public rosters', icon: Users },
+] as const
+
+/** Up to this many rosters get a tick each; beyond it the line is split by share instead, as the shelf line does. */
+const TICKED_ROSTERS = 12
+
+/**
+ * How many of the rosters counted field a datasheet, as a line of ticks in Chart Blue: secondary information, never an action.
+ * The figures beside it say the same in words, so the line is hidden from screen readers.
+ */
+function ShareLine({ rosters, of }: { rosters: number; of: number }) {
+  const style = { '--line-colour': 'var(--color-info)' } as CSSProperties
+  if (of > TICKED_ROSTERS)
+    return (
+      <span aria-hidden className="flex h-1.5 w-full gap-1">
+        {rosters ? <span data-line="done" className="line-segment min-w-1" style={{ ...style, flexGrow: rosters }} /> : null}
+        {of - rosters ? <span data-line="todo" className="line-segment min-w-1" style={{ flexGrow: of - rosters }} /> : null}
+      </span>
+    )
+  return (
+    <span aria-hidden className="flex h-1.5 w-full gap-0.5">
+      {Array.from({ length: of }, (_, index) => (
+        <span
+          key={index}
+          data-line={index < rosters ? 'done' : 'todo'}
+          className="line-segment flex-1"
+          style={index < rosters ? style : undefined}
+        />
+      ))}
+    </span>
+  )
+}
+
+/** One suggested datasheet, how strongly its source names it, and the two things the player can do with it, named in words. */
 function SuggestionRow({
   suggestion,
   onAdd,
@@ -154,30 +240,31 @@ function SuggestionRow({
 }) {
   const { sheet } = suggestion
   return (
-    <li data-suggestion={sheet.name} className="flex flex-wrap border-b border-edge items-center gap-x-3 gap-y-1.5 bleed-px-3 py-2 text-sm">
-      <span className="min-w-32 flex-1">
-        <FactionReferenceLink
-          to="/factions/$catalogueId/datasheets/$entryId"
-          params={{ catalogueId: sheet.catalogueId, entryId: sheet.slug }}
-          className="font-semibold break-words text-bone underline-offset-4 hover:text-info hover:underline"
-        >
-          {sheet.name}
-        </FactionReferenceLink>
-        <span className="flex items-center gap-1 text-xs text-dim">
-          {suggestion.from === 'battles' ? (
-            <Swords aria-hidden className="size-3.5 shrink-0" />
-          ) : (
-            <Users aria-hidden className="size-3.5 shrink-0" />
-          )}
-          {reason(suggestion)}
+    <li data-suggestion={sheet.name} className="flex flex-wrap items-center gap-y-2 border-b border-edge bleed-px-0 py-2.5 text-sm">
+      <Lead />
+      <span className="ml-1 flex min-w-0 flex-[1_1_8rem] flex-col gap-1.5">
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <FactionReferenceLink
+            to="/factions/$catalogueId/datasheets/$entryId"
+            params={{ catalogueId: sheet.catalogueId, entryId: sheet.slug }}
+            className="mr-auto font-semibold break-words text-bone underline-offset-4 hover:text-info hover:underline"
+          >
+            {sheet.name}
+          </FactionReferenceLink>
+          <span data-suggestion-reason className="readout shrink-0 text-xs text-dim">
+            {reason(suggestion)}
+          </span>
         </span>
+        {suggestion.from === 'battles' ? null : <ShareLine rosters={suggestion.rosters} of={suggestion.of} />}
       </span>
-      <span className="ml-auto flex items-center gap-1.5">
+      <span className="ml-auto flex flex-wrap items-center justify-end gap-1 pl-4">
         {/* Labelled outright: Chromium reads a visually hidden span as a separate word, so ": name" would gain a space. */}
         <Button variant="outline" size="xs" aria-label={`I have it: ${sheet.name}`} onClick={() => onAdd(sheet.id)}>
+          <PackagePlus aria-hidden />
           I have it
         </Button>
         <Button variant="outline" size="xs" aria-label={`Want it: ${sheet.name}`} onClick={() => onWant(sheet.id)}>
+          <BookmarkPlus aria-hidden />
           Want it
         </Button>
       </span>
@@ -185,7 +272,9 @@ function SuggestionRow({
   )
 }
 
-const reason = (suggestion: Suggestion) =>
-  suggestion.from === 'battles'
-    ? `You fielded it in ${countLabel(suggestion.battles, 'battle')}`
-    : `In ${suggestion.rosters} of ${countLabel(suggestion.of, 'recent public roster')}`
+/** Why a row is here, short enough to sit beside its name: its group's heading names the source. */
+function reason(suggestion: Suggestion) {
+  if (suggestion.from === 'battles') return `Fielded in ${countLabel(suggestion.battles, 'battle')}`
+  if (suggestion.from === 'yours') return suggestion.of === 1 ? 'In your roster' : `In ${suggestion.rosters} of ${suggestion.of}`
+  return `In ${suggestion.rosters} of ${suggestion.of}`
+}

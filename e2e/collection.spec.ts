@@ -820,7 +820,8 @@ test('photos of another build stay with the models they show and appear on that 
   await expect(unlinked.getByLabel('Choose photos of your Immortals')).toHaveCount(0)
 })
 
-test('an army suggests unowned datasheets other players field that none of the player’s rosters use', async ({ page, browser }) => {
+test('an army suggests unowned datasheets from the player’s rosters, then those Discover’s lists field', async ({ page, browser }) => {
+  test.setTimeout(300_000)
   const publisher = await browser.newPage()
   await savedArmy(publisher, 'Wishlist publisher', { name: 'Published', visibility: 'public' })
   await publisher.close()
@@ -835,13 +836,26 @@ test('an army suggests unowned datasheets other players field that none of the p
   // An army shows six suggestions until asked for the rest.
   const showAll = async () => {
     const more = necrons.getByRole('button', { name: /^Show \d+ more suggestions?$/ })
+    // The button renders with the fold's rows, so wait for a row before asking whether it is there.
+    await expect(necrons.locator('[data-suggestion]').first()).toBeVisible()
     if (await more.isVisible()) await more.click()
   }
   // With nothing of the army on the shelf or wanted, its suggestions start open.
   await expect(necrons.locator('[data-army-fold] h3 button')).toHaveAttribute('aria-expanded', 'true')
-  await showAll()
-  await expect(suggestion).toContainText(/In \d+ of \d+ recent public rosters?/)
-  await expect(page.locator('[data-suggestion="Necron Warriors"]')).toHaveCount(0)
+  // Discover's lists are read once a minute for every reader, so the publisher's list can take that long to count.
+  await expect(async () => {
+    await page.reload()
+    await showAll()
+    await expect(
+      necrons.getByRole('list', { name: 'From public rosters: suggested Necrons datasheets', exact: true }).locator(suggestion),
+    ).toContainText(/In \d+ of \d+/, { timeout: 2_000 })
+  }).toPass({ timeout: 150_000 })
+  // A datasheet the player's own roster fields but their shelf lacks is suggested from that roster.
+  await expect(
+    necrons
+      .getByRole('list', { name: 'From your rosters: suggested Necrons datasheets', exact: true })
+      .locator('[data-suggestion="Necron Warriors"]'),
+  ).toContainText('In your roster')
   // Lokhust Destroyers stay suggested throughout, so the open fold proves Immortals left it rather than the fold closing.
   const other = page.locator('[data-suggestion="Lokhust Destroyers"]')
   const fold = necrons.locator('[data-army-fold] h3 button')

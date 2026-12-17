@@ -25,6 +25,7 @@ const queryFamilies = {
     'outdated-sealed-event-entries',
     'unit-loadouts',
     'sealed-event-roster-sharing',
+    'own-roster-suggestions',
     'achievement-news',
     'saved-lists',
   ],
