@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.4 (2026-12-17)
+
+### Patch Changes
+
+- 2b72d0a: [app] A player's collection tab now lists each army's wishlist under that army's shelf, as the collection page does, instead of in a separate section at the end.
+
 ## 0.343.3 (2026-12-17)
 
 ### Patch Changes
