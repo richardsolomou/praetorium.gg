@@ -193,11 +193,11 @@ const JOINT_COMBINATIONS = 16
 /**
  * The given weapon choices, with each one left open set to the option that does most against the defender, and each
  * phase's weapons in the order that does most. A phase's open choices are settled together while they make up to
- * `JOINT_COMBINATIONS` combinations, each choice taken as the others reveal it, so the result never depends on the order
- * the unit offers them. More are settled one at a time in that order with the rest at their defaults, so a unit whose
- * choices interact may not get its best combination, though a weapon's mode is also scored as the weapon its model
- * fights with. Each combination or option is scored in its best order of up to
- * three weapons, else in the unit's own order. Up to three weapons then attack in the best of every order; more are
+ * `JOINT_COMBINATIONS` combinations, each choice taken as the others reveal it, so the best score never depends on the
+ * order the unit offers them; a tie keeps the combination the unit offers first. More are settled one at a time in that
+ * order with the rest at their defaults, so a unit whose choices interact may not get its best combination, though a
+ * weapon's mode is also scored as the weapon its model fights with. Each combination or option is scored in its best
+ * order of up to three weapons, else in the unit's own order. Up to three weapons then attack in the best of every order; more are
  * placed one at a time, each where it does most among those already placed, which may miss the best order. A tie keeps
  * the option and the order the unit lists first: never one by name or ID, which differ between a unit's catalogue and
  * VS Data builds. The order is always the search's own: one among the given choices is dropped.
@@ -287,13 +287,16 @@ export async function strongestWeaponPreferences(
       (choice) => !settled.has(choice.key) && !(choice.key in candidate) && choice.options.length > 1 && weaponChoice(choice.key),
     )
   /**
-   * The candidate with the choice taken. A model the candidate fights with a weapon whose mode this is keeps fighting
-   * with it, in the mode taken: `melee:<at>:weapon` offers a weapon by the profile of its mode.
+   * The candidate with the choice taken. When it is a weapon's mode, the carrier fighting with that weapon keeps
+   * fighting with it, in the mode taken: `melee:<at>:weapon` offers a weapon by the profile of its mode. Another carrier
+   * offering the same profiles keeps its own pick, so models can split the weapons they share.
    */
   const withMode = (candidate: Record<string, string>, choice: CombatWeaponChoice, value: string) => {
     const taken = { ...candidate, [choice.key]: value }
+    if (FOUGHT_WITH.test(choice.key)) return taken
     for (const [key, held] of Object.entries(candidate)) {
-      if (FOUGHT_WITH.test(key) && memberOf(key) === memberOf(choice.key) && choice.options.some((option) => option.value === held))
+      const carrier = key.slice(0, -'weapon'.length)
+      if (FOUGHT_WITH.test(key) && choice.key.startsWith(carrier) && choice.options.some((option) => option.value === held))
         taken[key] = value
     }
     return taken
