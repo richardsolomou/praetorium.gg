@@ -1091,8 +1091,6 @@ const RULED: {
     }),
     why: 'the Space Marines Faction Pack keeps PSYKER units out of Black Templars armies, so VS Data refuses the Librarius Adept a Black Templars list (`excludedUnits`) that BSData’s Black Templars book offers it in, and the Chapter option it opens only there is never taken (U2 on richardsolomou-hedge#186)',
   },
-  // The Daemonic Charioteer and the Immortal Champion are left differing, so they stay catalogue picks: VS Data offers
-  // them each god's weapons, which BSData lacks, and only BSData changes the Charioteer's keywords with its patron.
   {
     check: 'wargear',
     ...reviewed({
@@ -1124,6 +1122,33 @@ const RULED: {
         'only VS Data offers disgusting-sneezes',
         'only VS Data offers arcane-fireball',
       ],
+      'chaos-daemons.daemonic-charioteer': [
+        'only VS Data offers attendants-hellblades',
+        'only VS Data offers blade-of-blood',
+        'only VS Data offers juggernauts-bladed-horn',
+        'only VS Data offers acidic-maw',
+        'only VS Data offers diseased-claws-and-teeth',
+        'only VS Data offers foul-balesword',
+        'only VS Data offers foul-mouthparts',
+        'only VS Data offers tiny-balesword',
+        'only VS Data offers tiny-corrupted-staff',
+        'only VS Data offers close-combat-weapon',
+        'only VS Data offers screamer-bites',
+        'only VS Data offers deaths-heads',
+        'only VS Data offers disgusting-sneezes',
+        'only VS Data offers arcane-fireball',
+      ],
+      'chaos-daemons.immortal-champion': [
+        'only VS Data offers blade-of-blood',
+        'only VS Data offers diseased-claws-and-teeth',
+        'only VS Data offers foul-balesword',
+        'only VS Data offers tiny-balesword',
+        'only VS Data offers tiny-corrupted-staff',
+        'only VS Data offers close-combat-weapon',
+        'only VS Data offers deaths-heads',
+        'only VS Data offers disgusting-sneezes',
+        'only VS Data offers arcane-fireball',
+      ],
       ...Object.fromEntries(
         ['tyranids.macro-organism', 'tyranids.node-organism', 'tyranids.prime-organism'].map((unit) => [
           unit,
@@ -1138,7 +1163,7 @@ const RULED: {
       ),
       'tau-empire.heavy-gun-drones': ['only VS Data offers markerlight'],
     }),
-    why: 'VS Data stands where it offers a Crucible or Legends unit more than BSData, as no printed source in reach settles either side: the Black Templars vows and wargear, the Daemonic Herald’s patron weapons and Arcane Fireball, the organisms’ Synaptic Senses and psychic powers, and the Heavy Gun Drones’ markerlight (the conductor’s ruling on richardsolomou-hedge#186)',
+    why: 'VS Data stands where it offers a Crucible or Legends unit more than BSData, as no printed source in reach settles either side: the Black Templars vows and wargear, the patron weapons and Arcane Fireball of the Daemonic Herald, the Daemonic Charioteer and the Immortal Champion, the organisms’ Synaptic Senses and psychic powers, and the Heavy Gun Drones’ markerlight (the conductor’s ruling on richardsolomou-hedge#186)',
   },
   {
     check: 'wargear',
@@ -1151,6 +1176,15 @@ const RULED: {
       'space-marines.venerable-battle-brother': ['BSData keywords change with Black Templars (+blacktemplars)'],
     }),
     why: 'VS Data gives a Venerable Battle-Brother BLACK TEMPLARS from its Black Templars army, not from the Chapter option BSData adds it through (the conductor’s ruling on richardsolomou-hedge#186)',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'chaos-daemons.daemonic-charioteer': [
+        'BSData keywords change with Daemon of Change (+scintillatinglegions +tzeentch -legionsofexcess -slaanesh)',
+      ],
+    }),
+    why: 'both sides swap SLAANESH and LEGIONS OF EXCESS for TZEENTCH and SCINTILLATING LEGIONS, as with the Daemonic Herald; VS Data also gives the Charioteer FLY, as the Daemon of Change rule does a DAEMONIC CHARIOTEER, which BSData leaves off (vs-data#397, U2 on richardsolomou-hedge#186)',
   },
   {
     check: 'wargear counts',
