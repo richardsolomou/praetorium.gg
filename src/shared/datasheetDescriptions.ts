@@ -13,6 +13,7 @@ import { DATACARDS_ATTRIBUTION } from './datacards'
 import { factionContentOf } from './factionNames'
 import { withoutUpgrade } from './mfm'
 import { withoutFactionPrefix } from '../core/name'
+import { keywordRecordKey } from '../core/datasheet'
 import { isNonMatchedPlayIn } from './catalogueUnit'
 import type { EnhancementEligibility } from '../contracts/factions'
 import { enhancementAdmits, keywordsOf } from '../core/vsDataRoster'
@@ -22,7 +23,7 @@ import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
 import { offeredDetachments } from './vsDataOffers'
 import type { DetachmentRulesDetail } from '../contracts/factions'
-import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
+import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 
 /** The names, as `cardName`s, of the unit upgrades a faction's detachments offer, as their VS Data records type them. */
 export function detachmentUpgradeNames(loaded: LoadedCatalogue, catalogueId: string, loadedRules: LoadedRules | null | undefined) {
@@ -217,9 +218,12 @@ export function describeDatasheetAbilities(
             ? [{ name: ability.name, description: ability.description }]
             : [],
         ),
+        // An ability with no words names the rules its VS Data record references: its own, else the army rule of its name
+        // for a faction ability, else the core or weapon keyword its name is.
         ...rulesReferencedIn(
           loaded,
           abilities.map((ability) => ability.description),
+          abilities.map((ability) => (ability.description ? undefined : wordlessAbilityFacts(loaded, catalogueId, sheet.id, ability))),
         ),
         ...rulesNamed(
           loaded,
@@ -347,6 +351,25 @@ function cardEligibility(sheet: NonNullable<ReturnType<typeof datasheetIn>>) {
  */
 const weaponKeywords = (profiles: NonNullable<ReturnType<typeof datasheetIn>>['profiles']) =>
   profiles.flatMap((profile) => profile.values.flatMap((value) => (value.name === 'Keywords' ? splitWeaponKeywords(value.value) : [])))
+
+/**
+ * The facts of the VS Data record an ability row with no words is: its own (`abilityRecordFacts`), else for a faction
+ * ability the army rule of its name, as a Dark Pacts row, else the core or weapon keyword its name is
+ * (`keywordRecordKey`), as a `Feel No Pain 5+` row.
+ */
+function wordlessAbilityFacts(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  sheet: string,
+  ability: { id: string; name: string; kind: string; vsDataId?: string },
+) {
+  const own = abilityRecordFacts(loaded, ability, sheet)
+  if (own) return own
+  const armyRule = ability.kind === 'faction' ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
+  if (armyRule) return vsRecordFactsOf(loaded, `ability:${armyRule}`)
+  const key = keywordRecordKey(ability.name, (candidate) => Boolean(vsRecordFactsOf(loaded, candidate as VsRuleKey)))
+  return key ? vsRecordFactsOf(loaded, key as VsRuleKey) : undefined
+}
 
 function mergeKeywordRules<T extends { name: string }>(preferred: readonly T[], fallback: readonly T[]) {
   return [...new Map([...fallback, ...preferred].map((rule) => [rule.name.toLowerCase(), rule])).values()]
