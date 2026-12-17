@@ -807,6 +807,41 @@ const RULED: {
     }),
     why: 'the Space Wolves Faction Pack gives each Wolf Guard Pack Leader its starting equipment, which VS Data starts it on, so its damage differs from BSData’s default loadout',
   },
+  // The three Wolf Guard Pack Leaders against the Space Wolves Faction Pack v1.3 (pages 30 to 35), V6 on
+  // richardsolomou-hedge#186: VS Data types each sheet as printed; BSData's default loadouts carry a storm shield.
+  {
+    check: 'wargear counts',
+    ...reviewed({ 'space-wolves.wolf-guard-pack-leader': ['twin-lightning-claws: BSData up to 2, VS Data up to 1 at 1'] }),
+    why: 'the Space Wolves Faction Pack lets the Wolf Guard Pack Leader replace its bolt pistol and boltgun with 1 twin lightning claws and keeps them out of its two-weapon list, as VS Data types it; BSData allows two',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'space-wolves.wolf-guard-pack-leader-with-jump-pack': ['only BSData offers close-combat-weapon', 'only BSData offers boltgun'],
+      'space-wolves.wolf-guard-pack-leader-in-terminator-armour': [
+        'only VS Data offers power-weapon',
+        'only VS Data offers twin-lightning-claws',
+      ],
+    }),
+    why: 'the Space Wolves Faction Pack equips the Pack Leader with Jump Pack with a bolt pistol and an Astartes chainsword and prints no close combat weapon or boltgun on its sheet, and equips the Pack Leader in Terminator Armour with a storm bolter and a power weapon, either swappable for 1 twin lightning claws, as VS Data types them',
+  },
+  ruledItems(
+    'the Space Wolves Faction Pack starts no Wolf Guard Pack Leader with a storm shield, so VS Data gives the shield’s 4+ invulnerable save, or W 4 in Terminator Armour, only to a Pack Leader that takes it, where BSData’s default loadout carries one; and VS Data reads the Terminator Armour sheet’s printed 4+ invulnerable save into its profile, not as an ability',
+    {
+      'space-wolves.wolf-guard-pack-leader': [
+        'invulnerable save: BSData 4+, VS Data none',
+        'no VS build reaches Wolf Guard Pack Leader:6"/4/3+/2/6+/1/4+/40mm (VS builds show 6"/4/3+/2/6+/1/40mm)',
+      ],
+      'space-wolves.wolf-guard-pack-leader-with-jump-pack': [
+        'invulnerable save: BSData 4+, VS Data none',
+        'no VS build reaches Wolf Guard Pack Leader with Jump Pack:12"/4/3+/2/6+/1/4+/32mm (VS builds show 12"/4/3+/2/6+/1/32mm)',
+      ],
+      'space-wolves.wolf-guard-pack-leader-in-terminator-armour': [
+        'Wolf Guard Pack Leader in Terminator Armour W: BSData 4, VS Data 3',
+        'no VS build reaches invulnerablesave',
+      ],
+    },
+  ),
   {
     check: 'simulator',
     ...reviewed({

@@ -30,12 +30,6 @@ export const isVsNative = (loaded: VsLoaded, unit: string) =>
  */
 const HELD_COPIES: Readonly<Record<string, ReadonlySet<string>>> = {
   'mfm-1-7': new Set([
-    // Only BSData's default loadout has a 4+ invulnerable save; BSData allows two twin lightning claws, VS Data one.
-    'space-wolves.wolf-guard-pack-leader',
-    // Only BSData's default loadout has a 4+ invulnerable save; only BSData offers a close combat weapon and a boltgun.
-    'space-wolves.wolf-guard-pack-leader-with-jump-pack',
-    // Only BSData's default loadout has an invulnerable save; only VS Data offers a power weapon and twin lightning claws.
-    'space-wolves.wolf-guard-pack-leader-in-terminator-armour',
     // Only VS Data offers a combi-bolter and a combi-weapon.
     'chaos-space-marines.chaos-lord-on-steed-of-slaanesh',
     // BSData's keywords are the Adeptus Mechanicus ones, VS Data's the Grey Knights ones.
