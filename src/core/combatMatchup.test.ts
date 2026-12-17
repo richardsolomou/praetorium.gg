@@ -223,6 +223,46 @@ describe("a datasheet's order of weapons", () => {
     expect(listed!.meanDamage).toBeGreaterThan(unsearched!.meanDamage)
   })
 
+  it('settles choices that interact the same whichever carrier the unit lists first', async () => {
+    const mode = (id: string, attacks: string, damage: string) => ({
+      ...weapon(id, id, damage),
+      values: values({ A: attacks, BS: '2+', S: '8', AP: '0', D: damage }),
+    })
+    // One two-wound model: any 2-damage wound destroys it, a 1-damage wound only with another. With the other launcher at
+    // its first mode, the beta launcher does most with two 1-damage shots, yet with the alpha's two 2-damage shots its
+    // single 2-damage shot does more.
+    const launchers = {
+      alpha: { name: 'Alpha', modes: [mode('alpha single', '1', '1'), mode('alpha twin', '2', '2')] },
+      beta: { name: 'Beta', modes: [mode('beta heavy', '1', '2'), mode('beta twin', '2', '1')] },
+    }
+    const squad = (carriers: (typeof launchers)[keyof typeof launchers][]): CombatantSnapshot => ({
+      ...unit(
+        carriers.flatMap(({ modes }) => modes),
+        [],
+      ),
+      models: 2,
+      carriers: carriers.map(({ name, modes }) => ({
+        name,
+        models: 1,
+        weapons: [{ name: `${name} launcher`, count: 1, profileIds: modes.map(({ id }) => id) }],
+      })),
+    })
+    const lone: CombatantSnapshot = {
+      ...target,
+      sheet: { ...target.sheet, profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '2' }) }] },
+      models: 1,
+    }
+    const destroys = async (attacker: CombatantSnapshot) => {
+      const preferences = await strongestWeaponPreferences(attacker, lone, choices, {}, async (requests) =>
+        requests.map((request) => resolveCombatRequest(request)),
+      )
+      return resolveCombatRequest(combatMatchup(attacker, lone, { ...choices, preferences }).request({})).ranged!.result.wipe
+    }
+    const best = 1 - (1 - (5 / 6) ** 2) ** 3
+    expect(await destroys(squad([launchers.alpha, launchers.beta]))).toBeCloseTo(best, 9)
+    expect(await destroys(squad([launchers.beta, launchers.alpha]))).toBeCloseTo(best, 9)
+  })
+
   const fired = (profiles: Datasheet['profiles'], keywords: string[] = []) =>
     combatAttacks(
       unit(profiles, [{ name: 'Launcher', count: 1, profileIds: profiles.map(({ id }) => id) }]),
