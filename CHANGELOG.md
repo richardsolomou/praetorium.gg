@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.341.6 (2026-12-17)
+
+### Patch Changes
+
+- 3eca326: [reference] Faction pages now list Strategic Commander among the army rules of every faction that has it, and the Orks page names War Cry as its rule record does.
+- 9551666: [reference] Detachment pages now name each rule as its rule record does and define the keywords their rules use, and Drukhari Detachment pages no longer repeat Corsairs and Travelling Players, which the Drukhari faction page lists.
+
 ## 0.341.5 (2026-12-17)
 
 ### Patch Changes
