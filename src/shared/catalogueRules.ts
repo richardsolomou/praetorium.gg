@@ -3,18 +3,53 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { referencesIn } from './textFacts'
 import { remember } from '../core/collections'
 import { comparableText } from '../core/sourceText'
+import { vsDefinitionsOf } from './vsDataBuild'
 
-type RuleSource = Pick<LoadedCatalogue, 'keywords'> & { index: Pick<LoadedCatalogue['index'], 'rules' | 'textFacts'> }
+type RuleSource = Pick<LoadedCatalogue, 'keywords' | 'vsRoster'> & { index: Pick<LoadedCatalogue['index'], 'rules' | 'textFacts'> }
+
+/** A rule the glossary names, and the VS Data army or Detachment rule record it is where only one has its name. */
+export type NamedRuleText = { name: string; description: string; vsDataId?: string }
 
 export function rulesReferencedIn(loaded: RuleSource, texts: readonly (string | null)[]) {
   return rulesNamed(loaded, referencesIn(texts, loaded.index.textFacts))
 }
 
 /** A rule's wordings by what they say, so one rule copied into several files is one wording. */
-type NamedRule = { name: string; descriptions: Map<string, string>; order: number }
+type NamedRule = { name: string; descriptions: Map<string, string>; order: number; vsDataId?: string }
 const wording = (description: string) => [comparableText(description), description] as const
 const ruleNameIndexCache = new WeakMap<RuleSource, Map<string, NamedRule[]>>()
 
+/**
+ * The army and Detachment rule records of the rules version's VS Data release, by name: each army rule its factions
+ * list, each rule its Detachments list, and each `shared.*` rule it gives several factions' units. A name several
+ * records hold, as two factions' rules may share one, stands for none of them.
+ */
+function vsRuleRecords(loaded: RuleSource) {
+  const definitions = vsDefinitionsOf(loaded)
+  const links = loaded.vsRoster?.abilities
+  const byName = new Map<string, { name: string; ids: Set<string> }>()
+  if (!definitions || !links) return byName
+  const ids = [
+    ...definitions.all('faction').flatMap((faction) => faction.data.armyRules ?? []),
+    ...definitions.all('detachment').flatMap((detachment) => detachment.data.rules ?? []),
+    ...Object.values(links.unitRules ?? {}).flat(),
+  ]
+  for (const id of ids) {
+    const name = links.names[id]
+    if (!name) continue
+    const key = normalizeRuleReference(name)
+    const named = byName.get(key) ?? { name, ids: new Set<string>() }
+    named.ids.add(id)
+    byName.set(key, named)
+  }
+  return byName
+}
+
+/**
+ * Every rule a glossary can name: the catalogue's by its words, then VS Data's weapon and core abilities and its army
+ * and Detachment rule records, whose summaries say what they do. A name the catalogue holds keeps its words, and carries
+ * the VS Data record of that name where there is one; a name only VS Data holds has no words to carry.
+ */
 function ruleNameIndex(loaded: RuleSource) {
   return remember(ruleNameIndexCache, loaded, () => {
     const index = new Map<string, NamedRule[]>()
@@ -28,16 +63,27 @@ function ruleNameIndex(loaded: RuleSource) {
       if (existing && !existing.descriptions.has(comparableText(rule.description))) existing.descriptions.set(...wording(rule.description))
       else if (!existing) bucket.push({ name: rule.name, descriptions: new Map([wording(rule.description)]), order: order++ })
     }
-    // A keyword the catalogue prints no rule for is VS Data's ability of that name, which has no text to carry.
+    const unworded = (name: string, vsDataId?: string): NamedRule => ({
+      name,
+      descriptions: new Map([['', '']]),
+      order: order++,
+      ...(vsDataId ? { vsDataId } : {}),
+    })
     for (const name of loaded.keywords ?? []) {
       const key = normalizeRuleReference(name)
-      if (!index.has(key)) index.set(key, [{ name, descriptions: new Map([['', '']]), order: order++ }])
+      if (!index.has(key)) index.set(key, [unworded(name)])
+    }
+    for (const [key, { name, ids }] of vsRuleRecords(loaded)) {
+      const vsDataId = ids.size === 1 ? [...ids][0] : undefined
+      const bucket = index.get(key)
+      if (!bucket) index.set(key, [unworded(name, vsDataId)])
+      else if (vsDataId) for (const rule of bucket) rule.vsDataId ??= vsDataId
     }
     return index
   })
 }
 
-export function rulesNamed(loaded: RuleSource, names: readonly string[]) {
+export function rulesNamed(loaded: RuleSource, names: readonly string[]): NamedRuleText[] {
   const index = ruleNameIndex(loaded)
   const matched = new Set<NamedRule>()
   for (const reference of names) {
@@ -47,5 +93,7 @@ export function rulesNamed(loaded: RuleSource, names: readonly string[]) {
   }
   return [...matched]
     .toSorted((left, right) => left.order - right.order)
-    .flatMap(({ name, descriptions }) => (descriptions.size === 1 ? [{ name, description: descriptions.values().next().value! }] : []))
+    .flatMap(({ name, descriptions, vsDataId }) =>
+      descriptions.size === 1 ? [{ name, description: descriptions.values().next().value!, ...(vsDataId ? { vsDataId } : {}) }] : [],
+    )
 }

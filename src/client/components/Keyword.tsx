@@ -1,13 +1,14 @@
-import type { ComponentProps } from 'react'
+import { useContext, type ComponentProps } from 'react'
 import type { Datasheet } from '../../core/datasheet'
 import { printedKeyword } from '../../core/printedKeyword'
 import { ruleReferenceMatches } from '../../core/ruleReference'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
-import { useDatasheetAbilitySummary, useVsDataSummaryRead } from './UnitFromVsData'
+import { DatasheetUnit, useDatasheetAbilitySummary, useVsDataSummaryRead } from './UnitFromVsData'
 import { useAbilitySummary, useKeywordSummary, useProfileKeywords, useUnitKeywordRecord } from '../ruleSummaries'
 import { HoverTooltip } from './HoverTooltip'
 
-export type KeywordRule = { name: string; description: string }
+/** A rule a keyword names, with the VS Data army or Detachment rule record of that name where the glossary knows one. */
+export type KeywordRule = { name: string; description: string; vsDataId?: string }
 /** A VS Data ability by its id, read in the rules version `catalogueId` is of. */
 export type KeywordRecord = { catalogueId: string; id: string }
 export const KEYWORD_TAG_CLASS =
@@ -176,11 +177,11 @@ function KeyedRuleSummary({ summaryKey, className }: { summaryKey: string; class
 }
 
 /**
- * A keyword's rule, where no VS Data record is known for it: VS Data's weapon or core ability of its name; else the
- * record a grant links it to, as Cursed Legion's Strategic Commander; else the ability of that name of the datasheet
- * around it or its faction, as a faction ability chip names one (`useDatasheetAbilitySummary`), by its BSData id first
- * where it has one, as a Dark Angels datasheet's Transhuman Strategist is the Space Marines record; and else the core
- * rule of that name.
+ * A keyword's rule, where the keyword itself is no VS Data record it was given: VS Data's weapon or core ability of its
+ * name; else the army or Detachment rule record the glossary names for it, else the one a grant links it to, as Cursed
+ * Legion's Strategic Commander; else the ability of that name of the datasheet around it or its faction, as a faction
+ * ability chip names one (`useDatasheetAbilitySummary`), by its BSData id first where it has one, as a Dark Angels
+ * datasheet's Transhuman Strategist is the Space Marines record; and else the core rule of that name.
  */
 function KeywordRuleSummary({
   rule,
@@ -193,12 +194,16 @@ function KeywordRuleSummary({
   grantRecord?: KeywordRecord
   abilityId?: string
 }) {
-  // VS Data's weapon or core ability of the keyword's name comes first, as an owner can print the same rule in other words.
+  // VS Data's weapon or core ability of the keyword's name comes first, as an owner can print the same rule in other words;
+  // then the army or Detachment rule record the glossary names, read in the rules version of the datasheet around it.
   const keyword = useKeywordSummary(rule.name)
-  const asked = keyword === null && !grantRecord
+  // Outside a datasheet, as a Stratagem's glossary, only a rule with no words of its own reads it, in the current version.
+  const catalogueId = useContext(DatasheetUnit)?.split('#', 1)[0]
+  const record = rule.vsDataId && (catalogueId || !rule.description) ? { catalogueId: catalogueId ?? '', id: rule.vsDataId } : grantRecord
+  const asked = keyword === null && !record
   const own = useDatasheetAbilitySummary(asked && rule.description ? rule.name : undefined, abilityId)
   const named = useAbilitySummary(asked && own === null ? { name: rule.name } : null)
-  if (keyword === null && grantRecord) return <RecordRuleSummary record={grantRecord} className={className} />
+  if (keyword === null && record) return <RecordRuleSummary record={record} className={className} />
   if (keyword === undefined || own === undefined || named === undefined) return <RuleSummarySkeleton className={className} />
   const shown = keyword ?? own ?? named
   return shown ? <RuleSummaryText summary={shown} className={className} abilities={false} /> : null

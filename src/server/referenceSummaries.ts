@@ -136,6 +136,26 @@ export function ruleSummaryFinder(
   const owned = (text: string, name: string | undefined, id: string | undefined, owner: SummaryOwner | undefined): RecordSummary | null =>
     datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, text ? printed(text) : [], name)
 
+  /**
+   * `useVsDataSummaries`: a rule by its VS Data id in the rules version of `catalogueId`, then in the current one. A
+   * former id an active record is aliased under is that record, as on the page. With `followRetired`, a retired record's
+   * id, which no active record holds, reads the one record replacing it in that version (`summariesByKey`), as a stored
+   * key does: only a datasheet ability VS Data keys asks this, since a detachment card or Stratagem keeps its own name
+   * and would serve its successor's rules under it. A summary found by an id names the record it is (`withRecords`); one
+   * read through a retired id names none, as no lookup by key says which record replaced it.
+   */
+  const byId = (catalogueId: string, id: string, { followRetired = false }: { followRetired?: boolean } = {}): RecordSummary | null => {
+    const edition = catalogueEditionId(catalogueId)
+    const key = `ability:${id}`
+    const inVersion = (version: string | null) => {
+      if (!summaries) return null
+      const own = withRecords(summaries, version).abilities[id]
+      if (own) return own
+      return followRetired ? (summaries.summariesByKey(version, [key])[key] ?? null) : null
+    }
+    return inVersion(edition) ?? (edition === null ? null : inVersion(null))
+  }
+
   return {
     /**
      * The summary of the rule a text prints, naming the VS Data record it is where only one prints those words: where
@@ -158,28 +178,15 @@ export function ruleSummaryFinder(
       return owned(text ?? '', name, id, owner) ?? (name ? named(name) : null)
     },
     /** `KeywordRuleSummary`. */
-    keywordRule(rule: { name: string; description: string | null }, owner?: SummaryOwner) {
-      return keyword(rule.name) ?? owned('', rule.description ? rule.name : undefined, undefined, owner) ?? named(rule.name)
+    keywordRule(rule: { name: string; description: string | null; vsDataId?: string }, owner?: SummaryOwner) {
+      const found = keyword(rule.name)
+      if (found) return found
+      // Then the army or Detachment rule record the glossary names, read in the owner's rules version, as the page reads it;
+      // without an owner, only for a rule with no words of its own.
+      if (rule.vsDataId && (owner || !rule.description)) return byId(owner?.catalogueId ?? '', rule.vsDataId)
+      return owned('', rule.description ? rule.name : undefined, undefined, owner) ?? named(rule.name)
     },
-    /**
-     * `useVsDataSummaries`: a rule by its VS Data id in the rules version of `catalogueId`, then in the current one. A
-     * former id an active record is aliased under is that record, as on the page. With `followRetired`, a retired record's
-     * id, which no active record holds, reads the one record replacing it in that version (`summariesByKey`), as a stored
-     * key does: only a datasheet ability VS Data keys asks this, since a detachment card or Stratagem keeps its own name
-     * and would serve its successor's rules under it. A summary found by an id names the record it is (`withRecords`); one
-     * read through a retired id names none, as no lookup by key says which record replaced it.
-     */
-    byId: (catalogueId: string, id: string, { followRetired = false }: { followRetired?: boolean } = {}): RecordSummary | null => {
-      const edition = catalogueEditionId(catalogueId)
-      const key = `ability:${id}`
-      const inVersion = (version: string | null) => {
-        if (!summaries) return null
-        const own = withRecords(summaries, version).abilities[id]
-        if (own) return own
-        return followRetired ? (summaries.summariesByKey(version, [key])[key] ?? null) : null
-      }
-      return inVersion(edition) ?? (edition === null ? null : inVersion(null))
-    },
+    byId,
     /** `useMissionSummary`. */
     mission: (kind: MissionKind, id: string) => ofRecord(`${kind}:${id}`, summariesIn(MISSION_SUMMARIES).records[`${kind}:${id}`]),
     /** `useRuleEntrySummaries`: a rule or clarification of the rules documents, by VS Data id. */
