@@ -179,7 +179,7 @@ export function* loadCatalogueSteps(
         effects
           ? {
               get: (key) =>
-                remember(readFacts, key, () => (key.startsWith('@') ? heldFactsOf(key.slice(1)) : factsOf(key, effects!.get(key)))),
+                remember(readFacts, key, () => (key.startsWith('@') ? heldFactsOf(key.slice(1)) : factsOf(key, effects.get(key)))),
             }
           : undefined,
       ),
