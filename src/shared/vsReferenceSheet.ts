@@ -34,7 +34,7 @@ export function vsReferenceKeywordsOf(loaded: LoadedCatalogue, catalogueId: stri
     // The keyword naming the datasheet prints as the page's frozen name, so Centaur RSV keeps its acronym.
     const entry = loaded.index.definitions.get(entryId)
     const name = entry ? nameOf(entry, loaded.index.definitions) : undefined
-    const keywordOfUnit = (keyword: string) => (name?.toUpperCase() === keyword.toUpperCase() ? name : keywordOf(keyword))
+    const keywordOfUnit = (keyword: string) => (name?.toUpperCase() === plainDashes(keyword).toUpperCase() ? name : keywordOf(keyword))
     const printed = (keywords: readonly string[] = []) =>
       sorted(keywords.map((keyword) => (factionKeywords.has(keyword) ? keywordOf(`Faction: ${keyword}`) : keywordOfUnit(keyword))))
     const own = printed(unit.data.keywords)
