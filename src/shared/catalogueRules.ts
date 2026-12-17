@@ -73,11 +73,13 @@ function ruleNameIndex(loaded: RuleSource) {
       const key = normalizeRuleReference(name)
       if (!index.has(key)) index.set(key, [unworded(name)])
     }
+    // A name several records hold names none: with no words of its own either, it has nothing to show, so it stays out.
     for (const [key, { name, ids }] of vsRuleRecords(loaded)) {
-      const vsDataId = ids.size === 1 ? [...ids][0] : undefined
+      if (ids.size !== 1) continue
+      const vsDataId = [...ids][0]!
       const bucket = index.get(key)
       if (!bucket) index.set(key, [unworded(name, vsDataId)])
-      else if (vsDataId) for (const rule of bucket) rule.vsDataId ??= vsDataId
+      else for (const rule of bucket) rule.vsDataId ??= vsDataId
     }
     return index
   })

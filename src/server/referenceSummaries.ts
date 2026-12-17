@@ -182,8 +182,9 @@ export function ruleSummaryFinder(
       const found = keyword(rule.name)
       if (found) return found
       // Then the army or Detachment rule record the glossary names, read in the owner's rules version, as the page reads it;
-      // without an owner, only for a rule with no words of its own.
-      if (rule.vsDataId && (owner || !rule.description)) return byId(owner?.catalogueId ?? '', rule.vsDataId)
+      // without an owner, only for a rule with no words of its own. A version with no summary for it reads as before.
+      const record = rule.vsDataId && (owner || !rule.description) ? byId(owner?.catalogueId ?? '', rule.vsDataId) : null
+      if (record) return record
       return owned('', rule.description ? rule.name : undefined, undefined, owner) ?? named(rule.name)
     },
     byId,

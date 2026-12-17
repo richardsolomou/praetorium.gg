@@ -1,4 +1,4 @@
-import { useContext, type ComponentProps } from 'react'
+import { useContext, type ComponentProps, type ReactNode } from 'react'
 import type { Datasheet } from '../../core/datasheet'
 import { printedKeyword } from '../../core/printedKeyword'
 import { ruleReferenceMatches } from '../../core/ruleReference'
@@ -162,11 +162,11 @@ function GrantingRuleSummary({ grantedBy, className }: { grantedBy: GrantingAbil
   return summary ? <RuleSummaryText summary={summary} className={className} abilities={false} /> : null
 }
 
-/** A keyword's rule by the VS Data ability it is, by its id in its rules version. */
-function RecordRuleSummary({ record, className }: { record: KeywordRecord; className: string }) {
+/** A keyword's rule by the VS Data ability it is, by its id in its rules version; else `fallback`. */
+function RecordRuleSummary({ record, className, fallback = null }: { record: KeywordRecord; className: string; fallback?: ReactNode }) {
   const read = useVsDataSummaryRead(record.catalogueId, record.id)
   if (read === undefined) return <RuleSummarySkeleton className={className} />
-  return read && read !== 'failed' ? <RuleSummaryText summary={read} className={className} abilities={false} /> : null
+  return read && read !== 'failed' ? <RuleSummaryText summary={read} className={className} abilities={false} /> : fallback
 }
 
 /** A keyword's rule by the VS Data record it is, read exactly, with no name matched. */
@@ -203,7 +203,18 @@ function KeywordRuleSummary({
   const asked = keyword === null && !record
   const own = useDatasheetAbilitySummary(asked && rule.description ? rule.name : undefined, abilityId)
   const named = useAbilitySummary(asked && own === null ? { name: rule.name } : null)
-  if (keyword === null && record) return <RecordRuleSummary record={record} className={className} />
+  if (keyword === null && record) {
+    // A rules version with no summary for the glossary's record reads the rule as it would without one, as by its words.
+    const unrecorded = rule.vsDataId ? (
+      <KeywordRuleSummary
+        rule={{ name: rule.name, description: rule.description }}
+        className={className}
+        grantRecord={grantRecord}
+        abilityId={abilityId}
+      />
+    ) : null
+    return <RecordRuleSummary record={record} className={className} fallback={unrecorded} />
+  }
   if (keyword === undefined || own === undefined || named === undefined) return <RuleSummarySkeleton className={className} />
   const shown = keyword ?? own ?? named
   return shown ? <RuleSummaryText summary={shown} className={className} abilities={false} /> : null
