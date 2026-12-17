@@ -844,10 +844,16 @@ test('an army suggests unowned datasheets from the player’s rosters, then thos
   await expect(async () => {
     await page.reload()
     await showAll()
-    await expect(suggestion).toContainText(/In \d+ of \d+ public rosters?/, { timeout: 2_000 })
+    await expect(
+      necrons.getByRole('list', { name: 'From public rosters: suggested Necrons datasheets', exact: true }).locator(suggestion),
+    ).toContainText(/In \d+ of \d+/, { timeout: 2_000 })
   }).toPass({ timeout: 150_000 })
   // A datasheet the player's own roster fields but their shelf lacks is suggested from that roster.
-  await expect(page.locator('[data-suggestion="Necron Warriors"]')).toContainText('In your roster')
+  await expect(
+    necrons
+      .getByRole('list', { name: 'From your rosters: suggested Necrons datasheets', exact: true })
+      .locator('[data-suggestion="Necron Warriors"]'),
+  ).toContainText('In your roster')
   // Lokhust Destroyers stay suggested throughout, so the open fold proves Immortals left it rather than the fold closing.
   const other = page.locator('[data-suggestion="Lokhust Destroyers"]')
   const fold = necrons.locator('[data-army-fold] h3 button')
