@@ -38,7 +38,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 78 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 79 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -270,6 +270,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(75),
     z.literal(76),
     z.literal(77),
+    z.literal(78),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),

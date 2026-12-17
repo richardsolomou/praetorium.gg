@@ -7269,5 +7269,18 @@
   {
     "reason": "Army rules come from VS Data faction records alone, so the Orks army rule takes its record's name, War Cry, in place of the supplement card's War Cry (Once per battle, per army); coverage gains War Cry.",
     "entries": ["orks army rules: War Cry (Once per battle, per army)"]
+  },
+  {
+    "reason": "Detachment pages list their VS Data record's rules alone, so Drukhari Detachments no longer repeat Corsairs and Travelling Players, a catalogue rule no Detachment record lists; the Drukhari faction page lists it among the army rules.",
+    "entries": [
+      "drukhari / Covenite Coterie rules: Corsairs and Travelling Players",
+      "drukhari / Exhibition of Slaughter rules: Corsairs and Travelling Players",
+      "drukhari / Kabalite Agonysts rules: Corsairs and Travelling Players",
+      "drukhari / Kabalite Cartel rules: Corsairs and Travelling Players",
+      "drukhari / Realspace Raiders rules: Corsairs and Travelling Players",
+      "drukhari / Skysplinter Assault rules: Corsairs and Travelling Players",
+      "drukhari / Spectacle of Spite rules: Corsairs and Travelling Players",
+      "drukhari / Tools of Torment rules: Corsairs and Travelling Players"
+    ]
   }
 ]

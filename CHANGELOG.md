@@ -1,5 +1,19 @@
 # praetorium
 
+## 0.341.5 (2026-12-17)
+
+### Patch Changes
+
+- 8e270cf: [reference] Thousand Sons datasheets list Cabal of Sorcerers once instead of twice.
+- 8e270cf: [reference] Datasheets now show what their Damaged, Crucible, Bondsman and Super-heavy War Engine abilities do.
+- 8e270cf: [rosters] Units show the army rules of the army they're in: Daemon and Chaos Knight units in a Chaos Titan Legions list no longer get Daemon or Chaos Knight army rules, and Librarians in Space Marine chapter lists now show Librarius.
+
+## 0.341.4 (2026-12-17)
+
+### Patch Changes
+
+- 006f2d9: [simulator] The simulator now picks the best combination of a unit's weapon modes when there are only a few, so the order its models are listed in no longer changes which modes it fires.
+
 ## 0.341.3 (2026-12-17)
 
 ### Patch Changes

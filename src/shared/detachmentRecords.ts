@@ -271,7 +271,8 @@ const nameKey = (name: string) =>
 /**
  * A Detachment's rules, Enhancements, Upgrades and Stratagems by its VS Data record (`vsDetachmentRecord`): which it has,
  * and their ids and names, with each card's text, points and type where a card prints it. The reference page, its counts on
- * the faction page and the agents' catalogue all list a Detachment's rows through this one join. A card the record does not
+ * the faction page and the agents' catalogue all list a Detachment's rows through this one join; the reference page passes it
+ * no rules, Enhancements or Upgrades of its own, so it lists the record's rows alone. A card the record does not
  * list stays, so nothing a player read before goes until VS Data's record says so. An Enhancement the record types an
  * Upgrade, or a card prints as one, is an Upgrade, under the card's name where one prints it.
  *
