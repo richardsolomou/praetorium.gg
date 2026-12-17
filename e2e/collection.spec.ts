@@ -836,6 +836,8 @@ test('an army suggests unowned datasheets from the player’s rosters, then thos
   // An army shows six suggestions until asked for the rest.
   const showAll = async () => {
     const more = necrons.getByRole('button', { name: /^Show \d+ more suggestions?$/ })
+    // The button renders with the fold's rows, so wait for a row before asking whether it is there.
+    await expect(necrons.locator('[data-suggestion]').first()).toBeVisible()
     if (await more.isVisible()) await more.click()
   }
   // With nothing of the army on the shelf or wanted, its suggestions start open.
