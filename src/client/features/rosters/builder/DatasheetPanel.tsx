@@ -144,7 +144,12 @@ export function DatasheetPanel({
   const melee = uncounted(structured.melee)
   const transport = separateTransport(sheet)
   const content = (
-    <div data-slot="datasheet-content" data-onboarding="roster-datasheet" className="w-full min-w-0 space-y-4">
+    // A section after ruled ability rows stands under their last rule rather than drawing its own beside it.
+    <div
+      data-slot="datasheet-content"
+      data-onboarding="roster-datasheet"
+      className="w-full min-w-0 space-y-4 [&>[data-ruled-rows]+*]:border-t-0 [&>[data-ruled-rows]+*]:pt-0"
+    >
       {!embedded && model ? <UnitLines profile={model} lines={lines} keywordRules={sheet.keywordRules} /> : null}
       {!embedded && saves.length ? <InvulnerableSaves saves={saves} look="panel" /> : null}
       {!embedded && ranged.length ? (
@@ -152,6 +157,9 @@ export function DatasheetPanel({
       ) : null}
       {!embedded && melee.length ? (
         <WeaponSummary title={everyWeapon ? 'Melee weapon options' : 'Melee weapons'} weapons={melee} rules={sheet.keywordRules} />
+      ) : null}
+      {sheet.referenceRoute ? (
+        <UnitKeywords className="min-w-0" sheet={sheet} heading={<h2 className={INLINE_RUBRIC}>Keywords</h2>} />
       ) : null}
       <AbilitySummary
         // The save shown with the profile, here or in the loadout around it, stands for the ability writing it out.
@@ -166,11 +174,6 @@ export function DatasheetPanel({
       />
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
       <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} vsUnitId={sheet.vsUnitId} abilities={sheet.abilities} />
-      {sheet.referenceRoute ? (
-        <section className="phone-bleed border-t border-edge bleed-px-0 pt-3">
-          <UnitKeywords className="min-w-0" sheet={sheet} heading={<h2 className={INLINE_RUBRIC}>Keywords</h2>} />
-        </section>
-      ) : null}
       <RelationshipSummary sheet={sheet} hiddenSources={hiddenAttachmentSources} onSelect={onRelationshipSelect} />
     </div>
   )
@@ -341,7 +344,7 @@ export function AbilitySummary({
       )
     }
     return (
-      <section key={kind}>
+      <section key={kind} data-ruled-rows>
         <h2 className="rubric">
           {title} <span className="readout text-faint">{found.length}</span>
         </h2>
@@ -376,7 +379,7 @@ export function AbilitySummary({
               </>
             )
             return (
-              <article key={ability.id} className="relative border-b border-edge bleed-px-2 py-2.5 last:border-b-0">
+              <article key={ability.id} className="relative border-b border-edge bleed-px-2 py-2.5">
                 {owner ? <DatasheetUnit.Provider value={owner}>{body}</DatasheetUnit.Provider> : body}
               </article>
             )
