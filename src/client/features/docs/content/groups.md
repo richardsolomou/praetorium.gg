@@ -4,6 +4,8 @@ To start one, press **New group** on [Groups](/groups), then use **Copy invite l
 
 ![A group page header with the group's name, members and organizers, and New game and Copy invite link beside it.](screenshot:groups-page 'Copy invite link, beside New game')
 
+Under **Your groups**, each group shows the armies from its latest games, your place on its leaderboard, and the league game you owe with its due date.
+
 ## Set up a group
 
 Under **Who can find it**, **Public** lists the group on the groups page. **Private link** keeps it to people you send the link to, and only members can see its leaderboard.
