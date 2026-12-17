@@ -153,7 +153,7 @@ function WishRow({ wish: { sheet, wanted, onShelf } }: { wish: Wish }) {
         <Lead>
           <DisclosureChevron />
         </Lead>
-        <span className="min-w-32 flex-1">
+        <span className="min-w-0 flex-1">
           <span className="block font-semibold break-words text-bone">{sheet.name}</span>
           <span className="block text-xs text-dim">{onShelf ? `${onShelf} on your shelf` : 'None on your shelf yet'}</span>
         </span>
@@ -242,8 +242,8 @@ function SuggestionRow({
   return (
     <li data-suggestion={sheet.name} className="flex flex-wrap items-center gap-y-2 border-b border-edge bleed-px-0 py-2.5 text-sm">
       <Lead />
-      <span className="ml-1 flex min-w-40 flex-1 flex-col gap-1.5">
-        <span className="flex items-baseline gap-2">
+      <span className="ml-1 flex min-w-0 flex-[1_1_8rem] flex-col gap-1.5">
+        <span className="flex flex-wrap items-baseline gap-x-2">
           <FactionReferenceLink
             to="/factions/$catalogueId/datasheets/$entryId"
             params={{ catalogueId: sheet.catalogueId, entryId: sheet.slug }}
@@ -257,7 +257,7 @@ function SuggestionRow({
         </span>
         {suggestion.from === 'battles' ? null : <ShareLine rosters={suggestion.rosters} of={suggestion.of} />}
       </span>
-      <span className="ml-auto flex items-center gap-1 pl-4">
+      <span className="ml-auto flex flex-wrap items-center justify-end gap-1 pl-4">
         {/* Labelled outright: Chromium reads a visually hidden span as a separate word, so ": name" would gain a space. */}
         <Button variant="outline" size="xs" aria-label={`I have it: ${sheet.name}`} onClick={() => onAdd(sheet.id)}>
           <PackagePlus aria-hidden />
