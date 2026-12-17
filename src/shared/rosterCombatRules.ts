@@ -13,7 +13,7 @@ import { readText, type TextFacts } from '../core/textFacts'
 import { recoveryIn, type CombatRecovery, type RecoveryReading } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
 import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
-import { actsOutsideCombat, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
+import { actsOutsideCombat, FEEL_NO_PAIN_FACTS, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
 import { COMBAT_PHASES } from '../core/combat'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
@@ -118,6 +118,16 @@ const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof f
     weaponAbilityRules: weaponAbilityRulesIn(loaded),
     battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded),
   }
+
+/**
+ * Whether a row the catalogue built from words is a core Feel No Pain, by its typed ability or its name, starred or not,
+ * which no record states (`FEEL_NO_PAIN_FACTS`). One VS Data types itself (`core-ability:`) never had words, and the
+ * simulator lists none for it while the target reads its roll by its name.
+ */
+const wordedFeelNoPain = (ability: Pick<Datasheet['abilities'][number], 'id' | 'kind' | 'name' | 'core'>) =>
+  ability.kind === 'core' &&
+  !ability.id.startsWith('core-ability:') &&
+  (ability.core?.ability === 'feel-no-pain' || /^feel\s+no\s+pain\b/i.test(ability.name))
 
 /**
  * A combatant as a device holding no source's words fields it: a rule named by its words' token takes part only where
@@ -1449,12 +1459,16 @@ function rosterCombatRules(
     // A profile the catalogue prints no words for reads the record it is on its datasheet, through its holder, as one with
     // words does (`recordedCombat`), and is left out where that record states no combat, as another unit's is.
     const held = ability.description || vsFacts ? undefined : vsHeldRuleFactsOf(loaded, ability.id, selectedPick.entryId)
-    if (!ability.description && !vsFacts && !held?.combat) continue
+    // A Feel No Pain the catalogue prints no words for, which no record states, reads as its words did.
+    const named = ability.description || vsFacts || held?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
+    if (!ability.description && !vsFacts && !held?.combat && !named) continue
     const grants = vsFacts
       ? (vsFacts.abilityGrants?.grants ?? [])
       : held
         ? (held.abilityGrants?.grants ?? [])
-        : abilityGrantsIn(ability.description!, loaded.index.textFacts, ability.id).grants
+        : named
+          ? []
+          : abilityGrantsIn(ability.description!, loaded.index.textFacts, ability.id).grants
     add(
       {
         id: `unit:${ability.id}`,
@@ -1484,7 +1498,7 @@ function rosterCombatRules(
       },
       { origin: 'own', attached: selectedPick.attachedTo !== undefined },
       { id: ability.id, sheet: selectedPick.entryId },
-      vsFacts,
+      vsFacts ?? named,
     )
   }
   withoutRetiredSwitches()
