@@ -105,7 +105,7 @@ export function useDatasheetAbilitySummary(name: string | undefined, id?: string
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const units = useVsDataUnits(catalogueId, Boolean(subject && name))
   if (units === undefined) return undefined
-  return datasheetAbilitySummary(units, subject, id, [], name)
+  return datasheetAbilitySummary(units, subject, id, name)
 }
 
 // Each loaded answer's view from each book, as every rule a page draws reads the same few.
@@ -134,7 +134,7 @@ export function useSourcedRuleSummaries(rules: readonly SourcedRule[]): (RuleSum
   const owns = read.map(({ rule, catalogueId, subject, withUnits }) => {
     const answer = withUnits ? answers[catalogues.indexOf(catalogueId)] : undefined
     const units = answer?.data ? bookOf(answer.data, catalogueId) : answer?.isPending ? undefined : null
-    return units === undefined ? undefined : datasheetAbilitySummary(units, subject, rule.abilityId, [], rule.name)
+    return units === undefined ? undefined : datasheetAbilitySummary(units, subject, rule.abilityId, rule.name)
   })
   const unowned = rules.flatMap((rule, at) => (rule.name && owns[at] === null ? [{ name: rule.name }] : []))
   const core = useAbilitySummaries(unowned)

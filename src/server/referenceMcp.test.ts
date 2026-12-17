@@ -65,10 +65,7 @@ vi.mock('./referenceApi', async () => {
     referenceRateLimit: rateLimit,
   }
 })
-vi.mock('./publishedTextFiles', () => ({
-  publishedTextLocations: async () => ({ files: {} }),
-}))
-vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null, answerRuleSummary: async () => () => null }))
+vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null }))
 vi.mock('./app', () => ({
   app: () => ({
     searchIndexFor: async () => null,
