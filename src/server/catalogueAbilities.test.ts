@@ -862,6 +862,30 @@ describe('the abilities and wargear a datasheet lists', () => {
     expect(granted?.filter(heldOnlyWhileChosen).map((shown) => shown.name)).toEqual(['Feel No Pain 6+*'])
   })
 
+  // Two datasheets can print one text for different records, as a Bannernob's Waaagh! Banner prints the words of the
+  // World Eaters' Blessings of Khorne: each profile reads its own record, by its id, never the one its words join.
+  it("reads a profile's facts by its id, not by the words another datasheet's record prints alike", () => {
+    const words = 'This model’s unit has the Feel No Pain 5+ ability.'
+    const unit = (id: string, profile: string) => ({
+      id,
+      name: id,
+      type: 'model' as const,
+      profiles: [{ id: profile, name: 'Banner', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: words }] }],
+    })
+    const book = bookWithFacts(
+      { selectionEntries: [unit('berzerker', 'blessings'), unit('bannernob', 'banner')] },
+      { [words]: { grants: { abilities: [{ ability: 'Feel No Pain 5+', to: 'unit', named: true }] } } },
+      { banner: {} },
+    )
+    const granted = (entry: string) =>
+      datasheetIn(book, 'cat', entry, { selections: [{ id: entry }], unitSelectionIndex: 0 })
+        ?.abilities.filter((shown) => shown.id.startsWith('granted:'))
+        .map((shown) => shown.name)
+
+    expect(granted('berzerker')).toEqual(['Feel No Pain 5+'])
+    expect(granted('bannernob')).toEqual([])
+  })
+
   // Deadly Demise holds model by model, so the models bearing what gives it have it though the rest do not, while Stealth
   // holds for a unit only where every model has it (#3246).
   it('shows a per-model ability only some models bear as theirs alone, and a unit-wide one only once every model bears it', () => {
