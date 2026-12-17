@@ -35,7 +35,7 @@ export const groupStandings = createServerFn({ method: 'GET' })
     rpc(async () => app().service.groupResultsService.groupStandings(data.token, await currentUserId(), await app().battleFactionsFor())),
   )
 
-/** The reader's place, next unstarted league game and the armies of the latest games in each group home or the groups page lists. */
+/** The reader's place, next unstarted league game and the group's most-played army in each group home or the groups page lists. */
 export const homeGroups = createServerFn({ method: 'GET' })
   .validator(z.object({ tokens: z.array(tokenSchema.shape.token).max(HOME_GROUPS_SHOWN) }))
   .handler(({ data }) =>

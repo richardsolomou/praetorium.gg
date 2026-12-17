@@ -73,7 +73,7 @@ export function GroupIndex() {
 
 /** What the groups read says about the reader in one of their groups. */
 type Standing = {
-  armies: readonly { slug: string; displayName: string; icon: string | null }[]
+  army: { slug: string; displayName: string; icon: string | null } | null
   place: { place: number; of: number } | null
   fixture: { round: number; opponent: string; deadline: number | null; overdue: boolean } | null
 }
@@ -101,22 +101,19 @@ function GroupShelf({
               <Link
                 to="/groups/$token"
                 params={{ token: group.token }}
-                className="group flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1.5 bleed-px-2 py-3"
+                className="group relative flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1.5 overflow-hidden bleed-px-2 py-3"
               >
-                <div className="min-w-0 flex-[1_1_18rem]">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <h3 className="truncate text-lg leading-tight group-hover:underline">{group.name}</h3>
-                    {own?.armies.length ? (
-                      <span
-                        className="flex shrink-0 items-center gap-1"
-                        aria-label={`Armies in the latest games: ${own.armies.map((army) => army.displayName).join(', ')}`}
-                      >
-                        {own.armies.map((army) => (
-                          <FactionMark key={army.slug} faction={army} size="sm" />
-                        ))}
-                      </span>
-                    ) : null}
-                  </div>
+                {/* The army the group brings most, faint behind the line, as roster and battle cards carry theirs. */}
+                {own?.army ? (
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute top-1/2 right-[calc(--spacing(3)+max(--spacing(3),var(--phone-bleed,0px)))] -translate-y-1/2 opacity-[0.05]"
+                  >
+                    <FactionMark faction={own.army} edition={null} className="size-20" />
+                  </span>
+                ) : null}
+                <div className="relative min-w-0 flex-[1_1_18rem]">
+                  <h3 className="truncate text-lg leading-tight group-hover:underline">{group.name}</h3>
                   <p className="mt-1 flex items-center gap-2 text-2xs text-dim">
                     <VisibilityIcon visibility={group.visibility} labelled />
                     <span className="truncate">{admissionLabel(group.admission)}</span>
@@ -132,7 +129,7 @@ function GroupShelf({
                     </p>
                   )}
                 </div>
-                <div className="flex min-w-0 shrink-0 items-baseline gap-x-3 gap-y-0.5 text-sm max-sm:w-full max-sm:flex-wrap sm:flex-col sm:items-end sm:gap-0.5 sm:text-right">
+                <div className="relative flex min-w-0 shrink-0 items-baseline gap-x-3 gap-y-0.5 text-sm max-sm:w-full max-sm:flex-wrap sm:flex-col sm:items-end sm:gap-0.5 sm:text-right">
                   {/* A request still waiting is the one thing about the reader worth saying; otherwise, how lively the group is. */}
                   {group.ownMember?.status === 'pending' ? (
                     <span className="truncate font-semibold text-discarded">Request sent</span>
