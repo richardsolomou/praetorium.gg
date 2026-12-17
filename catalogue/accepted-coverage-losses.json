@@ -7367,5 +7367,9 @@
       "white-scars / Inquisitor Greyfax attachments: BATTLELINE IMPERIUM INFANTRY units",
       "white-scars / Inquisitor attachments: BATTLELINE IMPERIUM INFANTRY units"
     ]
+  },
+  {
+    "reason": "Aleya's Tactical Perception now reads its own VS Data record by its BSData ID and gives the unit she leads Fights First in every Detachment, so Fights First leaves the Emissaries Imperatus list of abilities that Detachment alone adds to her sheet.",
+    "entries": ["adeptus-custodes / Aleya [Legends] / Emissaries Imperatus detachment abilities: Fights First"]
   }
 ]
