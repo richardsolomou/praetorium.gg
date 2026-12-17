@@ -8,6 +8,7 @@ import { isFull, type ServingCatalogue } from './referenceLookups'
 import { datasheetInBySlug, datasheetSearchFieldsIn } from '../shared/catalogue'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
+import { vsReferenceKeywordsOf, withVsReferenceKeywords } from '../shared/vsReferenceSheet'
 import type { LoadedRules } from '../shared/rules'
 import { ruleIndexOf, ruleSectionOf } from './rulesCore'
 
@@ -27,11 +28,13 @@ export function referenceDatasheetBySlug(sources: ReferenceSources, data: { cata
     )
   }
   const loaded = sources.catalogue()
-  return loaded
+  const sheet = loaded
     ? describeDatasheetAbilities(loaded, data.catalogueId, datasheetInBySlug(loaded, data.catalogueId, data.slug), sources.rules(), {
         reference: true,
       })
     : null
+  // With its VS Data unit's keywords, as the compiled page has (`canonicalCatalogueSteps`).
+  return loaded && sheet ? withVsReferenceKeywords(loaded, data.catalogueId, sheet.id, sheet) : sheet
 }
 
 function referenceRuleDocuments(sources: ReferenceSources) {
@@ -53,9 +56,13 @@ export function referenceRuleSection(sources: ReferenceSources, data: { document
 export async function referenceFactionDatasheets(catalogue: LoadedCatalogue, data: { catalogueId: string; query: string }) {
   const options = { factionCards: true, nonMatchedPlay: true }
   await completeStepsCooperatively(stepThrough(unitSummaries(catalogue, data.catalogueId, options)))
-  return unitsIn(catalogue, data.catalogueId, data.query, options).flatMap((unit): FactionDatasheet[] =>
-    isReferenceDatasheet(catalogue, data.catalogueId, unit.id)
-      ? [{ ...unit, keywords: datasheetSearchFieldsIn(catalogue, data.catalogueId, unit.id)?.keywords ?? [] }]
-      : [],
-  )
+  return unitsIn(catalogue, data.catalogueId, data.query, options).flatMap((unit): FactionDatasheet[] => {
+    if (!isReferenceDatasheet(catalogue, data.catalogueId, unit.id)) return []
+    // Listed with the keywords its page prints, its VS Data unit's (`vsReferenceKeywordsOf`).
+    const keywords =
+      vsReferenceKeywordsOf(catalogue, data.catalogueId, unit.id)?.keywords ??
+      datasheetSearchFieldsIn(catalogue, data.catalogueId, unit.id)?.keywords ??
+      []
+    return [{ ...unit, keywords }]
+  })
 }
