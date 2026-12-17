@@ -469,7 +469,6 @@ const ROOTS: Record<Source, string[]> = {
     'src/shared/datacards.ts',
     'src/shared/datasheetJoin.ts',
     'src/server/datacards.ts',
-    'src/server/datacardFactions.ts',
     ...CANONICAL,
     ...PIPELINE,
   ],
