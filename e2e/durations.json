@@ -419,7 +419,6 @@
   "roster-exchange.spec.ts › a roster too long for a QR code still offers its exchange code": 6.9,
   "roster-exchange.spec.ts › an exchange code carries a roster to another account and to a visitor": 24.7,
   "roster-exchange.spec.ts › damaged, unsupported and unavailable exchange codes explain why they cannot import": 7,
-  "roster-grades.spec.ts › grades a mixed model unit using its combined wounds": 31.6,
   "roster-lending.spec.ts › a borrower hands a lent roster back": 17.2,
   "roster-lending.spec.ts › a borrower seals and simulates a lent roster": 25.2,
   "roster-lending.spec.ts › a friend fields a lent roster, and the battle keeps it after the loan ends": 25.5,

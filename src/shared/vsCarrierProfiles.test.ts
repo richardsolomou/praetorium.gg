@@ -353,8 +353,7 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
       carriers: [carrier('a', 2), carrier('b', 1)],
     })
 
-    it('keeps the catalogue’s lines, which the datasheet, grades and summary read', () =>
-      expect(fielded.sheet.profiles).toEqual(catalogueLines))
+    it('keeps the catalogue’s lines, which the datasheet and summary read', () => expect(fielded.sheet.profiles).toEqual(catalogueLines))
 
     it('defends on VS Data’s lines', () =>
       expect(

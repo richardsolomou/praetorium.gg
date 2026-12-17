@@ -4,7 +4,7 @@ The best option is tagged **Best kill %**. If kill chances tie, it's **Best mode
 
 ![A Plasma pistol option in the Loadout panel with its shooting and melee odds.](screenshot:compare-loadouts-best-kill 'Best kill % marks the option most likely to destroy the defender')
 
-Use a weapon's switch under **Shooting** or **Melee** to leave it out of that phase without changing the loadout. If a weapon has more than one mode, or a choice like **One Shot available** or **Already fired**, pick it from the dropdown above the weapons. Until you pick, a model with a choice of weapons or modes uses the one that does most against the defender. A unit's weapons attack in the order that does most against the defender, whatever order its datasheet lists them in. With four or more weapons in a phase, that order is a close estimate rather than a full search.
+Use a weapon's switch under **Shooting** or **Melee** to leave it out of that phase without changing the loadout. If a weapon has more than one mode, or a choice like **One Shot available** or **Already fired**, pick it from the dropdown above the weapons. Until you pick, a model with a choice of weapons or modes uses the one that does most against the defender. The simulator lists a unit's weapons, and each weapon's modes, in the order its datasheet prints them, and wargear that gives a keyword, such as a Marker Drone's **MARKERLIGHT**, adds that keyword to the unit. A unit's weapons attack in the order that does most against the defender, whatever order its datasheet lists them in. With four or more weapons in a phase, that order is a close estimate rather than a full search.
 
 ## Optimize
 

@@ -3,7 +3,6 @@ import {
   Archive,
   ArchiveRestore,
   Download,
-  ClipboardCheck,
   Copy,
   EllipsisVertical,
   GitBranchPlus,
@@ -83,7 +82,6 @@ export function RosterRow({
   onShare,
   onLend,
   onStartBattle,
-  onGrade,
   onDelete,
   points,
   label,
@@ -114,7 +112,6 @@ export function RosterRow({
   onShare: () => void
   onLend: () => void
   onStartBattle: () => void
-  onGrade: () => void
   onDelete: () => void
   /** Priced with every other list in the library, so a row asks for nothing of its own. */
   points?: number | null
@@ -150,7 +147,6 @@ export function RosterRow({
     onShare,
     onLend,
     onStartBattle,
-    onGrade,
     onDelete,
     onNeedsAccount,
     onEditTags,
@@ -257,7 +253,6 @@ function RosterActionItems({
   onShare,
   onLend,
   onStartBattle,
-  onGrade,
   onDelete,
   onNeedsAccount,
   onEditTags,
@@ -275,7 +270,6 @@ function RosterActionItems({
   onShare: () => void
   onLend: () => void
   onStartBattle: () => void
-  onGrade: () => void
   onDelete: () => void
   onNeedsAccount?: (reason: AccountReason) => void
   onEditTags?: () => void
@@ -300,9 +294,6 @@ function RosterActionItems({
           <Swords /> Start a battle
         </Item>
         {legal && firstBattle ? <p className="max-w-60 px-2 pb-1 pl-8 text-xs text-dim">{TRACKER_HINT}</p> : null}
-        <Item disabled={!roster.unitCount} onClick={onGrade}>
-          <ClipboardCheck /> Grade this roster
-        </Item>
       </MenuSection>
       <MenuSection label="Edit">
         <Item disabled={roster.locked} onClick={onEdit}>
