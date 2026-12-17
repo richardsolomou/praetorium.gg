@@ -795,13 +795,15 @@ it('lists a player’s MCP connections and revokes one with every token it issue
     })
   }
   const lastUsed = async () => (await auth.mcpConnectionsFor(player.user.id)).map((connection) => connection.lastUsedAt)
-  const unused = await lastUsed()
-  // A use within five minutes of the recorded one leaves it; a later one moves it.
   const [granted] = await local.database
     .select({ clientId: oauthConsent.clientId })
     .from(oauthConsent)
     .where(eq(oauthConsent.id, consents[0]!))
   const minutes = (count: number) => new Date(now.getTime() + count * 60_000)
+  // A use left from an earlier grant, such as a call still in flight while it was revoked, isn't this grant's.
+  await local.database.insert(mcpClientUse).values({ userId: player.user.id, clientId: granted!.clientId, lastUsedAt: minutes(-60) })
+  const unused = await lastUsed()
+  // A use within five minutes of the recorded one leaves it; a later one moves it.
   await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(0))
   await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(4))
   const recorded = await lastUsed()

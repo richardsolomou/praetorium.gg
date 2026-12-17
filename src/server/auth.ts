@@ -8,7 +8,7 @@ import { admin, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins'
 import { mcp } from '@better-auth/mcp'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
-import { and, desc, eq, gt, lt, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, gte, lt, ne, sql } from 'drizzle-orm'
 import type { AppDatabase } from '../db/database'
 import { z } from 'zod'
 import { authEmails, type EmailDelivery } from '../adapters/email'
@@ -508,7 +508,16 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
       })
       .from(oauthConsent)
       .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
-      .leftJoin(mcpClientUse, and(eq(mcpClientUse.userId, oauthConsent.userId), eq(mcpClientUse.clientId, oauthConsent.clientId)))
+      // Only a use since this grant counts: a call still in flight while the app was revoked, or a grant an account
+      // recovery removed, can leave a row from an earlier connection behind.
+      .leftJoin(
+        mcpClientUse,
+        and(
+          eq(mcpClientUse.userId, oauthConsent.userId),
+          eq(mcpClientUse.clientId, oauthConsent.clientId),
+          gte(mcpClientUse.lastUsedAt, oauthConsent.createdAt),
+        ),
+      )
       .where(eq(oauthConsent.userId, userId))
       .orderBy(desc(oauthConsent.createdAt))
       .limit(100)

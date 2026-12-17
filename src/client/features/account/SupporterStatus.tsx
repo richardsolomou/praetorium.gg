@@ -25,7 +25,8 @@ export function SupporterStatus({ label, state, children }: { label: string; sta
       >
         <Heart className={state === 'public' ? 'fill-current' : ''} aria-hidden />
       </PopoverTrigger>
-      <PopoverContent align="end" side="bottom" className="max-w-[calc(100vw-2rem)] space-y-2.5 p-3 text-xs text-dim">
+      {/* The popover renders outside the account page, so it keeps a private sponsorship out of session replay itself. */}
+      <PopoverContent align="end" side="bottom" className="ph-no-capture max-w-[calc(100vw-2rem)] space-y-2.5 p-3 text-xs text-dim">
         {children}
       </PopoverContent>
     </Popover>

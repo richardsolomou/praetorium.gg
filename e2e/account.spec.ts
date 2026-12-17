@@ -114,7 +114,8 @@ test('profile lists sign-in methods and two-factor together without a notificati
   const password = methods.getByText('Password', { exact: true })
   const twoFactor = methods.getByText('Two-factor authentication', { exact: true })
   await expect(twoFactor).toBeVisible()
-  expect((await password.boundingBox())!.y).toBe((await twoFactor.boundingBox())!.y)
+  // One list at every width: two-factor follows the sign-in methods it protects.
+  expect((await password.boundingBox())!.y).toBeLessThan((await twoFactor.boundingBox())!.y)
   await expect(page.getByText('Notifications on your phone')).toHaveCount(0)
   await screenshot(page, 'profile-settings.png', { fullPage: true })
 
@@ -188,7 +189,8 @@ test('a player can edit their display name and profile picture', async ({ page }
   await page.reload()
   await expect(page.getByLabel('Display name')).toHaveValue('Commander Alice')
   const picture = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Profile', exact: true }) })
-  await expect(picture.locator('img')).toHaveAttribute('src', /\/avatars\/[0-9a-f]+\.jpg$/)
+  // The first picture is the avatar; the colour picker previews the same picture beside the name.
+  await expect(picture.locator('img').first()).toHaveAttribute('src', /\/avatars\/[0-9a-f]+\.jpg$/)
   await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled()
   await page.setViewportSize(PHONE)
   await screenshot(page, 'profile-phone.png', { fullPage: true })

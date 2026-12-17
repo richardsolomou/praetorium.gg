@@ -118,7 +118,9 @@ export function DeploymentPlanner({
     if (unseen) setPlaced((current) => current.filter((unit) => fits(unit) || pending(unit)))
   })
   const isPlaced = (pick: number) => placed.some((unit) => unit.pick === pick)
-  const groupPlaced = (group: PlannerGroup) => group.members.some((member) => isPlaced(member.pick))
+  // A plan saved before a leader joined its unit can hold the unit without the leader: the group is still to place
+  // until each member with bases is down, and placing it adds only the missing ones.
+  const groupComplete = (group: PlannerGroup) => group.members.every((member) => !member.bases?.length || isPlaced(member.pick))
   const withoutGroup = (current: Placed[], group: PlannerGroup) =>
     current.filter((other) => !group.members.some((member) => member.pick === other.pick))
   // A list names a group; selecting it selects the first of its models on the board.
@@ -129,8 +131,11 @@ export function DeploymentPlanner({
     setSelected(null)
   }
 
-  const placing = (group: PlannerGroup, current: Placed[]): Placed[] => {
-    const members = group.members.filter((member) => member.bases?.length)
+  const placing = (group: PlannerGroup, before: Placed[]): Placed[] => {
+    // Members already down stay where they are; a member's placement that no longer fits is replaced.
+    const inGroup = (pick: number) => group.members.some((member) => member.pick === pick)
+    const current = before.filter((other) => !inGroup(other.pick) || fits(other) || pending(other))
+    const members = group.members.filter((member) => member.bases?.length && !current.some((other) => other.pick === member.pick))
     if (!members.length) return current
     // Each model keeps clear of the base its stored key names, also while its unit's bases reload.
     const down = current
@@ -150,7 +155,7 @@ export function DeploymentPlanner({
     ]
   }
   const place = (group: PlannerGroup) => {
-    setPlaced((current) => placing(group, withoutGroup(current, group)))
+    setPlaced((current) => placing(group, current))
     setSelected({ pick: (group.members.find((member) => member.bases?.length) ?? group).pick, model: 0 })
   }
   const remove = (group: PlannerGroup) => {
@@ -159,9 +164,7 @@ export function DeploymentPlanner({
   }
   const placeAll = () =>
     setPlaced((current) =>
-      groups
-        .filter((group) => !groupPlaced(group) && group.bases?.length)
-        .reduce((next, group) => placing(group, withoutGroup(next, group)), current),
+      groups.filter((group) => !groupComplete(group) && group.bases?.length).reduce((next, group) => placing(group, next), current),
     )
   const move = (moving: Moving, delta: Point) =>
     setPlaced((current) => {
@@ -396,8 +399,8 @@ export function DeploymentPlanner({
       Clear
     </Button>
   )
-  const toPlace = groups.filter((group) => !groupPlaced(group))
-  const onBoard = groups.filter(groupPlaced)
+  const toPlace = groups.filter((group) => !groupComplete(group))
+  const onBoard = groups.filter(groupComplete)
   const unitGroup = (title: string, listed: PlannerGroup[], empty: string) => (
     <section className="space-y-1">
       <h4 className="eyebrow text-dim">
@@ -409,10 +412,10 @@ export function DeploymentPlanner({
             <UnitRow
               key={unit.pick}
               unit={unit}
-              placed={groupPlaced(unit)}
+              placed={groupComplete(unit)}
               current={selectedGroup === unit}
               onSelect={() => selectGroup(unit)}
-              onToggle={() => (groupPlaced(unit) ? remove(unit) : place(unit))}
+              onToggle={() => (groupComplete(unit) ? remove(unit) : place(unit))}
             />
           ))}
         </ul>
@@ -511,7 +514,7 @@ export function DeploymentPlanner({
           // Swiped sideways: one press places a unit, or picks out one already down.
           <ul className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Units to place or select">
             {groups.map((unit) => {
-              const down = groupPlaced(unit)
+              const down = groupComplete(unit)
               return (
                 <li key={unit.pick} className="shrink-0">
                   <Button

@@ -73,7 +73,8 @@ export function GroupIndex() {
 
 /** What the groups read says about the reader in one of their groups. */
 type Standing = {
-  armies: readonly { slug: string; displayName: string; icon: string | null }[]
+  /** Missing from a summary an earlier release answered and the browser kept. */
+  armies?: readonly { slug: string; displayName: string; icon: string | null }[]
   place: { place: number; of: number } | null
   fixture: { round: number; opponent: string; deadline: number | null; overdue: boolean } | null
 }
@@ -104,7 +105,7 @@ function GroupShelf({
                 className="group relative flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1.5 overflow-hidden bleed-px-2 py-3"
               >
                 {/* The armies of the latest games, faint behind the line as roster and battle cards carry theirs, newest nearest the edge. */}
-                {own?.armies.length ? (
+                {own?.armies?.length ? (
                   <span
                     aria-hidden
                     className="pointer-events-none absolute top-1/2 right-[calc(--spacing(3)+max(--spacing(3),var(--phone-bleed,0px)))] flex -translate-y-1/2 flex-row-reverse gap-2 opacity-[0.05]"
