@@ -23,7 +23,7 @@ import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
 import { offeredDetachments } from './vsDataOffers'
 import type { DetachmentRulesDetail } from '../contracts/factions'
-import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
+import { abilityRecordFacts, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 
 /** The names, as `cardName`s, of the unit upgrades a faction's detachments offer, as their VS Data records type them. */
 export function detachmentUpgradeNames(loaded: LoadedCatalogue, catalogueId: string, loadedRules: LoadedRules | null | undefined) {
@@ -154,10 +154,14 @@ export function describeDatasheetAbilities(
         ? rulesNamed(loaded, [ability.name]).toSorted((left, right) => right.name.length - left.name.length)[0]?.description || null
         : null)
     // A VS Data ability the catalogue prints no text for is its record; a catalogue one is the record VS Data links on this sheet.
-    const vsFacts = ability.vsDataId
-      ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)
-      : vsHeldRuleFactsOf(loaded, ability.id, sheet.id)
-    const reminder = reminderSuggestionOf(loaded, description, vsFacts)
+    const vsFacts = abilityRecordFacts(loaded, ability, sheet.id)
+    // Where that record says nothing of when the rule acts, a granted chip reads its own record, a core row its core
+    // ability's, as Deadly Demise's, and then a chip the record that states it, as Mortal Sorcery's Cabal of Sorcerers.
+    const recorded =
+      [vsFacts, grantedRecordFacts(loaded, ability.grantRecord), coreRuleFacts(loaded, ability), statedFacts(loaded, ability)].find(
+        (facts) => facts?.reminder,
+      ) ?? vsFacts
+    const reminder = reminderSuggestionOf(loaded, description, recorded)
     return {
       ...ability,
       name: withoutUpgrade(ability.name),
@@ -374,6 +378,26 @@ function wordlessAbilityFacts(
   const armyRule = ability.kind === 'faction' ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
   if (armyRule) return vsRecordFactsOf(loaded, `ability:${armyRule}`)
   const key = keywordRecordKey(ability.name, (candidate) => Boolean(vsRecordFactsOf(loaded, candidate as VsRuleKey)))
+  return key ? vsRecordFactsOf(loaded, key as VsRuleKey) : undefined
+}
+
+const grantedRecordFacts = (loaded: LoadedCatalogue, record: string | undefined) =>
+  record ? vsRecordFactsOf(loaded, `ability:${record}`) : undefined
+
+/**
+ * The facts of the VS Data record a granted chip's every grant names as stating it (`grantStatedIn`), where that record
+ * grants nothing: one that does is the granting rule's, whose reminder is when that rule acts, not the chip.
+ */
+function statedFacts(loaded: LoadedCatalogue, ability: { grantStatedIn?: string }) {
+  const facts = grantedRecordFacts(loaded, ability.grantStatedIn)
+  return facts?.abilityGrants?.grants.length ? undefined : facts
+}
+
+/** The facts of the VS Data core ability a core row is by its name (`keywordRecordKey`), as `Deadly Demise D6` is `core-ability:deadly-demise`. */
+function coreRuleFacts(loaded: LoadedCatalogue, ability: { kind: string; name: string }) {
+  if (ability.kind !== 'core') return undefined
+  const has = (key: string) => key.startsWith('core-ability:') && Boolean(vsRecordFactsOf(loaded, key as VsRuleKey))
+  const key = keywordRecordKey(ability.name, has)
   return key ? vsRecordFactsOf(loaded, key as VsRuleKey) : undefined
 }
 
