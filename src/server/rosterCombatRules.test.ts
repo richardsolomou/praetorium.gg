@@ -489,6 +489,16 @@ describe('a Feel No Pain a rule gives models only under one of its options', () 
 // Benefit of Cover; one a rule grants only while an option is chosen holds only then, which the rule's own reading of
 // that option applies, so the core rule's record read by the chip's name would apply it always.
 describe('a core ability a rule grants its unit only while one of its options is chosen', () => {
+  // core.stealth as VS Data records it: the unit has the Benefit of Cover against ranged attacks.
+  const cover = textFactsOfVsData({
+    combat: {
+      readings: [
+        { choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged'], rolls: { cover: true } }] }], default: 1 },
+      ],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+    },
+  })
   const fielded = (text: string, grant: Record<string, unknown>) => {
     const priestBook = bookWithFacts(
       {
@@ -509,7 +519,7 @@ describe('a core ability a rule grants its unit only while one of its options is
       null,
       () => undefined,
     )
-    const loaded = { ...priestBook, vsRoster: { ...vsRoster, facts: { 'ability:core.stealth': shooting } } } as typeof priestBook
+    const loaded = { ...priestBook, vsRoster: { ...vsRoster, facts: { 'ability:core.stealth': cover } } } as typeof priestBook
     return rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'priest' }], pickIndex: 0 })
       ?.rules.map((rule) => rule.name)
       .filter((name) => name.startsWith('Stealth'))
