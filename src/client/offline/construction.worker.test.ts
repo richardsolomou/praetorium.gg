@@ -56,7 +56,16 @@ afterEach(() => {
 
 const source = { id: 'download', parts: { catalogue: '/catalogue', rules: '/rules', editions: { mfm: '/mfm' } } }
 const PARTS: Record<string, unknown> = {
-  '/catalogue': { version: 1, revision: 'base', files: [], datacards: {}, mfm: null, editions: [] },
+  // Its roster data carries the release's construction, marking its exact copies, as every current download's does.
+  '/catalogue': {
+    version: 1,
+    revision: 'base',
+    files: [],
+    datacards: {},
+    mfm: null,
+    vsRoster: { construction: { definitions: { unit: { u: { name: 'U', data: { exact: true } } } } } },
+    editions: [],
+  },
   '/rules': { revision: 'base', rules: {} },
 }
 const prepare = (catalogueId = 'cat') =>
@@ -89,7 +98,11 @@ it('gives up on a download whose current rules it cannot read', async () => {
 
 it('gives up on a download from before the current rules version’s VS Data carried its construction', async () => {
   const edition = { id: 'mfm', name: 'MFM', status: 'released', catalogueIds: ['cat'], releases: [{ at: 1, status: 'released' }] }
-  const catalogue = { ...(PARTS['/catalogue'] as object), editions: [{ base: true, version: 1, revision: 'base', edition }] }
+  const catalogue = {
+    ...(PARTS['/catalogue'] as object),
+    vsRoster: undefined,
+    editions: [{ base: true, version: 1, revision: 'base', edition }],
+  }
   mocks.part.mockImplementation(async (asset: string) => structuredClone(asset === '/catalogue' ? catalogue : PARTS[asset]))
   await prepare()
   expect(posted.some((answer) => 'unavailable' in answer)).toBe(true)

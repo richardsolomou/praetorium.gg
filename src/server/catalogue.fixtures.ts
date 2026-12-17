@@ -17,7 +17,8 @@ import { datasheetIn } from '../shared/catalogue'
 import { characteristicNamesOf, detachmentsOf, factionsIn, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { unitsIn } from '../shared/cataloguePicker'
 import type { DatasheetDetails, FactionContent, LoadedDatacards } from '../shared/datacards'
-import type { VsCurrent } from '../shared/vsCurrent'
+import { type VsCurrent, vsCurrentOf } from '../shared/vsCurrent'
+import type { VsRosterData } from '../shared/vsDataLegality'
 
 export const PTS = 'cost-pts'
 
@@ -112,6 +113,16 @@ function shelfWithFacts(facts: ReadonlyMap<string, TextFacts>, ...catalogues: Pa
   }
   return { ...loaded, vs: catalogueVs(loaded) }
 }
+
+/**
+ * A shelf that reads a VS Data roster, as the service loads one: `vs` is the roster's own (`vsCurrentOf`), so only the
+ * datasheets it maps are offered, and its attachment, Detachment and faction records decide.
+ */
+export const onRoster = <T extends object, R extends VsRosterData>(loaded: T, vsRoster: R) => ({
+  ...loaded,
+  vsRoster,
+  vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion ?? 'test'),
+})
 
 const FIXTURE_FACTION = 'fixture'
 const FACTION_PREFIX = 'Faction: '

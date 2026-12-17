@@ -6,6 +6,7 @@ import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
@@ -2468,7 +2469,7 @@ describe('the invulnerable saves a VS pick’s list gives it on its builder shee
       { id: 'pack', name: 'Pack', type: 'unit' },
     ],
   })
-  const loaded = {
+  const held = {
     ...book,
     vsRoster: {
       ...vsRosterData(
@@ -2501,7 +2502,12 @@ describe('the invulnerable saves a VS pick’s list gives it on its builder shee
             },
           },
         },
-        { books: { cat: 'host' }, detachments: {}, units: { prime: 'host.prime', pack: 'host.pack' }, enhancements: {} },
+        {
+          books: { cat: 'host' },
+          detachments: { swarm: 'host.swarm' },
+          units: { prime: 'host.prime', pack: 'host.pack' },
+          enhancements: {},
+        },
         null,
         (entryId) => (entryId === 'prime' ? 'Prime' : entryId === 'pack' ? 'Pack' : undefined),
       ),
@@ -2572,9 +2578,11 @@ describe('the invulnerable saves a VS pick’s list gives it on its builder shee
       },
     },
   } as typeof book
+  // The Prime's list buys Swarm, so it may take Swarm's Enhancement.
+  const loaded = { ...held, vs: vsCurrentOf(held.vsRoster!, 'test') }
   /** The InSv each Unit line of the pick's sheet prints as the builder reads it in its list (`rosterDatasheet`). */
   const savesOf = (pick: RosterPick) => {
-    const data = { catalogueId: 'cat', entryId: pick.entryId, detachmentIds: [], picks: [pick], pickIndex: 0 }
+    const data = { catalogueId: 'cat', entryId: pick.entryId, detachmentIds: ['swarm'], picks: [pick], pickIndex: 0 }
     return rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)
       ?.profiles.filter((profile) => profile.type === 'Unit')
       .map((profile) => [profile.name, profile.values.find((value) => value.name === 'InSv') ?? null])

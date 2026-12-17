@@ -198,7 +198,7 @@ describe('canonical catalogue', () => {
         datacards: { revision: 'datacards-revision', resolution: 'normalized-name' },
         rules: null,
         fields: {
-          keywords: { sources: ['definitions'], strategy: 'single-source' },
+          keywords: { sources: ['summaries'], strategy: 'single-source' },
           abilities: { sources: ['definitions'], strategy: 'single-source' },
           relationships: { sources: ['definitions'], strategy: 'single-source' },
         },
@@ -856,7 +856,7 @@ describe('canonical catalogue', () => {
     expect(fields(catalogue())).toEqual({
       identity: single('definitions'),
       points: unresolved,
-      keywords: single('definitions'),
+      keywords: single('summaries'),
       profiles: single('definitions'),
       abilities: single('definitions'),
       composition: single('datacards'),

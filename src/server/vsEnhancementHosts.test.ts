@@ -4,7 +4,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsRosterData } from '../shared/vsDataLegality'
-import { bookOf, categories } from './catalogue.fixtures'
+import { bookOf, categories, onRoster } from './catalogue.fixtures'
 
 // VS picks whose held rules add hosts, checked as a list is (`calculateRosterPrice`): a Warboss's Kaptin's Hat and a
 // Technomancer's Murdermind, Enhancements whose hosts the catalogue's associations no longer give, under the role each
@@ -101,11 +101,10 @@ const book = bookOf({
       : { id: key, name, type: 'model' as const, categoryLinks: categories('Character') },
   ),
 })
-const loaded = {
-  ...book,
-  index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+const loaded = onRoster(
+  { ...book, index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } },
   vsRoster,
-} as unknown as LoadedCatalogue
+) as unknown as LoadedCatalogue
 const picked = (key: keyof typeof entries, attachedTo?: number, enhancement?: string): RosterPick => ({
   entryId: key,
   ...(attachedTo === undefined ? {} : { attachedTo }),

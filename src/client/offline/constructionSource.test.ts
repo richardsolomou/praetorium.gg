@@ -4,8 +4,17 @@ import { downloadedRoster } from '../../contracts/offlineReference'
 import { packRuntimeData } from '../../contracts/runtimeData'
 import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
 import type { VsRecordFacts } from '../../core/textFacts'
+import { offlineRoster } from './offlineRoster.fixtures'
 
-const catalogue = { version: 1, revision: 'base', files: [], datacards: {}, mfm: null, editions: [] }
+const catalogue = {
+  version: 1,
+  revision: 'base',
+  files: [],
+  datacards: {},
+  mfm: null,
+  vsRoster: packRuntimeData(offlineRoster()),
+  editions: [],
+}
 const rules = { revision: 'base', rules: {} }
 const reading = (parts: Record<string, unknown>) => async (asset: string) => structuredClone(parts[asset])
 
@@ -120,7 +129,7 @@ it.each([
   ['saved for a rules version this release no longer builds', 'mfm-1-6', { rulesVersion: 'mfm-1-6', construction: {} }],
 ])('refuses a download %s, so the service answers its reads', async (_, base, vsRoster, status = 'released') => {
   const edition = { id: base, name: base, status, catalogueIds: ['cat'], releases: [{ at: 1, status }] }
-  const download = { ...catalogue, editions: [{ base: true, version: 1, revision: 'base', edition }] }
+  const download = { ...catalogue, vsRoster: undefined, editions: [{ base: true, version: 1, revision: 'base', edition }] }
   await expect(
     loadConstructionData(
       { catalogue: '/catalogue', rules: '/rules', vs: '/vs', editions: {} },
@@ -132,7 +141,7 @@ it.each([
 
 it('reads a download whose VS Data carries the construction of a rules version this release builds', async () => {
   const edition = { id: 'mfm-1-7', name: 'MFM 1.7', status: 'released', catalogueIds: ['cat'], releases: [{ at: 1, status: 'released' }] }
-  const download = { ...catalogue, editions: [{ base: true, version: 1, revision: 'base', edition }] }
+  const download = { ...catalogue, vsRoster: undefined, editions: [{ base: true, version: 1, revision: 'base', edition }] }
   const vsRoster = { rulesVersion: 'mfm-1-7', construction: { definitions: { unit: { u: { name: 'U', data: { exact: true } } } } } }
   const data = await loadConstructionData(
     { catalogue: '/catalogue', rules: '/rules', vs: '/vs', editions: {} },

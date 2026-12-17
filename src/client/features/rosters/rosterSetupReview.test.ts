@@ -7,7 +7,7 @@ import type { LoadedRules } from '../../../shared/rules'
 import type { FormatRuleId } from '../../../core/battle'
 import { vsRosterData } from '../../../shared/vsDataLegality'
 import type { LoadedCatalogue } from '../../../shared/catalogueIndex'
-import { bookOf, categories, enhancement } from '../../../server/catalogue.fixtures'
+import { bookOf, categories, enhancement, onRoster } from '../../../server/catalogue.fixtures'
 
 const mocks = vi.hoisted(() => ({ price: vi.fn(), load: vi.fn(), owner: 'alice' as string | null, serverOnly: false }))
 vi.mock('../../functions', () => ({ priceRoster: mocks.price, sharedRoster: mocks.load }))
@@ -220,11 +220,10 @@ describe('a removed Detachment, priced and reported as the device prices and rep
       },
     ],
   })
-  const loaded = {
-    ...book,
-    index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+  const loaded = onRoster(
+    { ...book, index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } },
     vsRoster,
-  } as unknown as LoadedCatalogue
+  ) as unknown as LoadedCatalogue
   // The read the device answers pricing with, and the `roster_priced` event it sends for it, as `construction.worker`
   // runs both; the event goes to a fake sink, unsampled. The server function sends the same properties.
   const construction = { catalogue: loaded, rules: null as unknown as LoadedRules }
