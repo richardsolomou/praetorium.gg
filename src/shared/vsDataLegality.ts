@@ -106,6 +106,16 @@ export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: s
 }
 
 /**
+ * The text facts a VS pick on the datasheet `sheet` reads: only those of the record a rule or profile's own ID joins
+ * (`vsHeldRuleFactsOf`), never a text token's, whose facts come from the words the catalogue or the cards print. A text
+ * no record holds says nothing on a VS pick. A catalogue pick keeps reading `index.textFacts`, and so its words, until
+ * the stored-pick migration (M3) turns saved catalogue picks into VS picks.
+ */
+export const vsPickFacts = (loaded: { vsRoster?: VsRosterData }, sheet: string): TextFactsByKey => ({
+  get: (key) => (key.startsWith('@') ? vsHeldRuleFactsOf(loaded, key.slice(1), sheet) : undefined),
+})
+
+/**
  * The facts of the VS Data record an ability row is: by its VS Data id, else by the record its catalogue profile is on the
  * datasheet `sheet` (`vsHeldRuleFactsOf`), never by its words. Undefined where it is no record VS Data has read, which
  * leaves the row to its words' facts.

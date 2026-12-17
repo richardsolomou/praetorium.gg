@@ -107,6 +107,7 @@ import {
   vsDataWithoutDetachments,
   SAVED_CHOICE_UNAVAILABLE,
   vsPickErrors,
+  vsPickFacts,
   vsRecordFactsOf,
   vsRuleCombatOf,
 } from './vsDataLegality'
@@ -1723,10 +1724,13 @@ function calculateRoster(
       // Read once for this unit, and only where its model lines or its export need it.
       let read: readonly CombatCarrier[] | undefined
       const carriersOf = () => (read ??= unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options))
+      // A VS pick reads what its unit holds rather than a model by its VS Data records alone (`vsPickFacts`); a catalogue
+      // pick still reads the words its datasheet prints, a temporary path until the stored-pick migration (M3).
+      const unitFacts = unit.vs ? vsPickFacts(loaded, unit.entryId) : loaded.index.textFacts
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
         const carriers = carriersOf()
         const linesOn = (sheet: ReturnType<typeof datasheetIn>, fielded = carriers, named = false) =>
-          modelLinesOf(fielded, held, unit.size.models, sheet, loaded.index.textFacts, named)
+          modelLinesOf(fielded, held, unit.size.models, sheet, unitFacts, named)
         // A VS pick whose wargear changes a characteristic reads it off its datasheet holding that wargear, as the roster
         // sheet shows it; nothing else in the roster changes it, so it is kept with the built unit.
         const { vs, selection } = unit
@@ -1779,13 +1783,7 @@ function calculateRoster(
       // Read without the VS pick's allegiance, which the list writes on its own.
       const kindLines =
         mode === 'export'
-          ? modelKindLinesOf(
-              carriersOf(),
-              wargear,
-              unit.size.models,
-              datasheetIn(loaded, catalogueId, unit.entryId),
-              loaded.index.textFacts,
-            )
+          ? modelKindLinesOf(carriersOf(), wargear, unit.size.models, datasheetIn(loaded, catalogueId, unit.entryId), unitFacts)
           : undefined
       return {
         key: unit.key,

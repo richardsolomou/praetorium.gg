@@ -7,12 +7,13 @@ import {
   vsDataErrors,
   vsDataWithoutDetachments,
   vsPickErrors,
+  vsPickFacts,
   vsRosterDefinitions,
   vsRuleCombatOf,
   type CheckedUnit,
   vsDataCheck,
 } from './vsDataLegality'
-import { factsKey } from '../core/textFacts'
+import { factsKey, readText, type TextFacts } from '../core/textFacts'
 import { textToken } from '../core/sourceText'
 import { textFactsOfVsData } from './vsDataEffects'
 import { checkVsRoster, keywordsOf, vsUnitAllowance, type VsRoster } from '../core/vsDataRoster'
@@ -745,4 +746,37 @@ describe('abilityRecordFacts', () => {
   ] as const)('reads $case', ({ ability, sheet, held }) =>
     expect(abilityRecordFacts(loaded, ability, sheet)).toBe(held && loaded.vsRoster.facts[held]),
   )
+})
+
+// A VS pick reads a rule or profile only by the record its own ID joins, never by the facts recorded for the words it
+// prints, which the catalogue's or the cards' text gives; a catalogue pick still reads those words (until M3).
+describe('vsPickFacts', () => {
+  const words = textToken({ file: '0123abcd', transform: 'prose', hash: '0123456789abcdef' })
+  const loaded = {
+    vsRoster: {
+      ...data,
+      facts: { 'ability:host.sheet': { unitHeldWargear: ['banner'] } satisfies TextFacts },
+      abilities: { records: { byId: {}, bySheet: { 'warrior/ambitious': 'ability:host.sheet' } }, names: {} },
+    },
+  }
+  const index = new Map<string, TextFacts>([[factsKey(words), { unitHeldWargear: ['horn'] }]])
+  const held = (facts: Parameters<typeof readText>[1], holder?: string) =>
+    readText(
+      words,
+      facts,
+      () => [],
+      (recorded) => recorded.unitHeldWargear ?? [],
+      holder,
+    )
+
+  it('reads a profile by the record its ID joins on the datasheet', () => {
+    expect(held(vsPickFacts(loaded, 'warrior'), 'ambitious')).toEqual(['banner'])
+  })
+
+  it('reads nothing from words no record holds, which a catalogue pick reads', () => {
+    expect({ vs: held(vsPickFacts(loaded, 'scout'), 'ambitious'), catalogue: held(index, 'ambitious') }).toEqual({
+      vs: [],
+      catalogue: ['horn'],
+    })
+  })
 })
