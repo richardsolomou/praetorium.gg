@@ -41,70 +41,78 @@ export function definitionFactsOf(words: string): TextFacts {
 
 const NO_GRANTS = { matched: false, grants: [] }
 
-export const abilityGrantsIn = (text: string, facts: TextFactsByKey | undefined) =>
+export const abilityGrantsIn = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
   readText(
     text,
     facts,
     () => NO_GRANTS,
     (found) => found.abilityGrants ?? NO_GRANTS,
+    holder,
   )
 
 /** The grants an ability's words state once normalised, as deployment abilities are compared. */
-export const normalizedAbilityGrantsIn = (text: string, facts: TextFactsByKey | undefined) =>
+export const normalizedAbilityGrantsIn = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
   readText(
     text,
     facts,
     () => NO_GRANTS,
     (found) => found.normalizedAbilityGrants ?? found.abilityGrants ?? NO_GRANTS,
+    holder,
   )
 
 /** The abilities a text gives the units the player picks as the battle begins, which only its recorded facts state. */
-export const pickedGrantsOf = (text: string, facts: TextFactsByKey | undefined) =>
+export const pickedGrantsOf = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
   readText(
     text,
     facts,
     () => [],
     (found) => found.pickedGrants ?? [],
+    holder,
   )
 
-export const abilityRemovalsIn = (text: string, facts: TextFactsByKey | undefined) =>
+export const abilityRemovalsIn = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
   readText(
     text,
     facts,
     () => [],
     (found) => found.abilityRemovals ?? [],
+    holder,
   )
 
-export const ownWeaponGrantOf = (text: string, facts: TextFactsByKey | undefined) =>
+export const ownWeaponGrantOf = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
   readText(
     text,
     facts,
     () => null,
     (found) => found.ownWeaponGrant ?? null,
+    holder,
   )
 
-export const ledWeaponGrantOf = (text: string, facts: TextFactsByKey | undefined) =>
+export const ledWeaponGrantOf = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
   readText(
     text,
     facts,
     () => null,
     (found) => found.ledWeaponGrant ?? null,
+    holder,
   )
 
-export const invulnerableSaveOf = (text: string, facts: TextFactsByKey | undefined) =>
+export const invulnerableSaveOf = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
   readText(
     text,
     facts,
     () => null,
     (found) => found.invulnerableSave ?? null,
+    holder,
   )
 
-export const bareValueOf = (text: string, facts: TextFactsByKey | undefined) =>
+export const bareValueOf = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
   readText(
     text,
     facts,
     (words) => /^\s*(\d+\+)\s*$/.exec(words)?.[1] ?? null,
     (found) => found.bareValue ?? null,
+    holder,
   )
 
 /**
@@ -121,20 +129,22 @@ export const combatFactsIn = (text: string, facts: TextFactsByKey | undefined, h
   )
 
 /** What a token's words suggest for a reminder, where they suggest anything. */
-export const reminderIn = (text: string, facts: TextFactsByKey | undefined) =>
+export const reminderIn = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
   readText<TextFacts['reminder']>(
     text,
     facts,
     () => undefined,
     (found) => found.reminder,
+    holder,
   )
 
-export const linksWeapon = (text: string, facts: TextFactsByKey | undefined) =>
+export const linksWeapon = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
   readText(
     text,
     facts,
     () => false,
     (found) => Boolean(found.linkedWeapon),
+    holder,
   )
 
 export function weaponGrantsIn(text: string | null, facts?: TextFactsByKey) {
@@ -162,8 +172,8 @@ function referencedRuleNames(text: string): string[] {
 }
 
 /** What a text allows a unit's battle choices, recorded for each token it holds. */
-export const allowancesIn = (text: string, facts?: TextFactsByKey) =>
-  statedIn(text, facts).recorded.flatMap((fact) => fact.battleChoiceAllowances ?? [])
+export const allowancesIn = (text: string, facts?: TextFactsByKey, holder?: string) =>
+  statedIn(text, facts, holder).recorded.flatMap((fact) => fact.battleChoiceAllowances ?? [])
 
 /** The options a rule's text offers by their plural, recorded for each token it holds. */
 export const offeredOptionsOf = (text: string, facts?: TextFactsByKey) =>

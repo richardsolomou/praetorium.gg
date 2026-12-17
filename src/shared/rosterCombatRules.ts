@@ -148,7 +148,7 @@ function battleChoiceAllowancesFor(
     [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap((ability) => {
       const recorded = abilityRecordFacts(loaded, ability, sheet.id)
       if (recorded) return recorded.battleChoiceAllowances ?? []
-      return ability.description ? allowancesIn(ability.description, facts) : []
+      return ability.description ? allowancesIn(ability.description, facts, ability.id) : []
     }),
   )
   const offered = combatant.rules.map((rule) => ({
@@ -1188,7 +1188,7 @@ function rosterRecovery(
       const reading = namedRecovery(
         loaded,
         ability.description
-          ? readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null)
+          ? readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null, ability.id)
           : ability.vsDataId
             ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.recovery
             : null,
@@ -1449,7 +1449,7 @@ function rosterCombatRules(
       ? (vsFacts.abilityGrants?.grants ?? [])
       : held
         ? (held.abilityGrants?.grants ?? [])
-        : abilityGrantsIn(ability.description!, loaded.index.textFacts).grants
+        : abilityGrantsIn(ability.description!, loaded.index.textFacts, ability.id).grants
     add(
       {
         id: `unit:${ability.id}`,
