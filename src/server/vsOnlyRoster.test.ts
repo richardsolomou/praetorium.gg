@@ -537,28 +537,47 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ])
   })
 
-  it('fields an alert saved on its tree’s profile of an ability its VS Data sheet prints by another name’s value, and none for one it doesn’t print', () => {
-    // The tree's Damaged 3 has no VS Data record, so only its name ties it to the VS sheet's Damaged: 1-3 Wounds Remaining.
-    const tree = {
-      id: priest.entryId,
-      name: 'Ministorum Priest',
-      type: 'unit',
-      profiles: [abilityProfile('tree-damaged', 'Damaged 3'), abilityProfile('tree-gone', 'Errata Gone')],
-    }
+  /** The read with a catalogue tree for the Priest of these ability profiles, each of the VS Data record `records` names. */
+  const treedPriest = (profiles: ReturnType<typeof abilityProfile>[], records: Record<string, string> = {}): LoadedCatalogue => {
+    const tree = { id: priest.entryId, name: 'Ministorum Priest', type: 'unit', profiles }
     const sheets = new Set([...(read.index.datasheets.get(sororitas.catalogueId) ?? []), priest.entryId])
     const index = {
       ...read.index,
       definitions: new Map(read.index.definitions).set(priest.entryId, tree as never),
       datasheets: new Map(read.index.datasheets).set(sororitas.catalogueId, sheets),
     }
-    const treed: LoadedCatalogue = { ...read, index }
+    const links = read.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
+    const bySheet = {
+      ...links.records.bySheet,
+      ...Object.fromEntries(Object.entries(records).map(([id, held]) => [`${priest.entryId}/${id}`, held])),
+    }
+    return { ...read, index, vsRoster: { ...read.vsRoster!, abilities: { ...links, records: { ...links.records, bySheet } } } }
+  }
+  /** The alerts a list of the squad and the Priest fields of those saved on these keys. */
+  const fieldedOf = (treed: LoadedCatalogue, keys: string[]) => {
     const roster = { ...list, picks: [swapped, picked(priest.entryId, sororitas.catalogueId)] }
     const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
     const units = [
       { key: 0, name: 'Intercessor Squad', choices: [] },
       { key: 1, name: 'Ministorum Priest', choices: [] },
     ]
-    const settings = ['datasheet:tree-damaged', 'datasheet:tree-gone'].map((key) => ({ key, ability: 'Damaged', description: '', timings }))
-    expect(fieldingReminders(treed, null, roster, units, settings).map(({ key }) => key)).toEqual(['datasheet:tree-damaged:1'])
+    const settings = keys.map((key) => ({ key, ability: 'Damaged', description: '', timings }))
+    return fieldingReminders(treed, null, roster, units, settings).map(({ key }) => key)
+  }
+
+  it('fields an alert saved on its tree’s profile of an ability its VS Data sheet prints by another name’s value, and none for one it doesn’t print', () => {
+    // The tree's Damaged 3 has no VS Data record, so only its name ties it to the VS sheet's Damaged: 1-3 Wounds Remaining.
+    const treed = treedPriest([abilityProfile('tree-damaged', 'Damaged 3'), abilityProfile('tree-gone', 'Errata Gone')])
+    expect(fieldedOf(treed, ['datasheet:tree-damaged', 'datasheet:tree-gone'])).toEqual(['datasheet:tree-damaged:1'])
+  })
+
+  it('fields an alert saved on a tree profile by name where its VS Data record is another unit’s, as a shared Fortification’s', () => {
+    const treed = treedPriest([abilityProfile('tree-damaged', 'Damaged 3')], { 'tree-damaged': 'ability:another-unit.damaged' })
+    expect(fieldedOf(treed, ['datasheet:tree-damaged'])).toEqual(['datasheet:tree-damaged:1'])
+  })
+
+  it('fields no alert by name where its tree prints two abilities under that name, so one variant’s never comes back on the other', () => {
+    const treed = treedPriest([abilityProfile('tree-damaged', 'Damaged 3'), abilityProfile('tree-damaged-other', 'Damaged 4')])
+    expect(fieldedOf(treed, ['datasheet:tree-damaged', 'datasheet:tree-damaged-other'])).toEqual([])
   })
 })

@@ -5,6 +5,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { attachmentOfUntreedPick, placedUnits, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import {
+  datasheetAbilitiesIn,
   datasheetViewsIn,
   datasheetIn,
   shownPickSheet,
@@ -183,44 +184,72 @@ export const readsOwnVsSheet = (
  * profile's ID, which a VS Data ability's key never matches. The alert keeps its key, so nothing saved is rewritten; the
  * ability shows it as its own, and its unit fields it. An entry with no catalogue tree has no such keys.
  *
- * A profile with no VS Data record lends its keys by name instead, to the one ability its sheet prints under that name
- * apart from its value (`abilityNameStem`): the two sheets type some abilities apart, as the tree's Leader and Bondsman
- * against VS Data's core Leader and army rule Bondsman, or the tree's core Damaged 4 against VS Data's Damaged: 1-4 Wounds
- * Remaining. An ability the VS Data sheet doesn't print, as one an errata deleted, keeps no key. Only this read knows the
- * old keys, so an alert saved on the VS Data key isn't read by a build that keys the pick by its tree.
+ * The keys come from the entry's tree alone and from its tree in the list (`placed`) with every wargear profile shown: a
+ * saved pick held some profiles only once their wargear was taken, as a Vox-caster, and some under another kind or
+ * profile than its bare tree prints, as a Cabal of Sorcerers held as a core rule.
+ *
+ * A profile whose record the sheet doesn't print, or that has none, lends its keys by name instead, to the one ability
+ * its sheet prints under that name apart from its value (`abilityNameStem`): the two sheets type some abilities apart, as
+ * the tree's Leader and Bondsman against VS Data's core Leader and army rule Bondsman, or the tree's core Damaged 4
+ * against VS Data's Damaged: 1-4 Wounds Remaining, and a profile shared by several datasheets, as a Fortification, has
+ * another unit's record. One whose record the sheet prints lends to that ability alone, so no other ability of its name
+ * shows its alert. The tree must print one name under that stem too, so an alert saved on Daemonic Pact: Khorne never
+ * comes back on Daemonic Pact: Tzeentch. An ability the VS Data sheet doesn't print, as one an errata deleted, keeps no key.
+ * Only this read knows the old keys, so an alert saved on the VS Data key isn't read by a build that keys the pick by its
+ * tree.
  */
-function withCatalogueAlertKeys(loaded: LoadedCatalogue, catalogueId: string, entryId: string, sheet: Datasheet): Datasheet {
+function catalogueAlertKeys(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  placed: Parameters<typeof datasheetAbilitiesIn>[3] | undefined,
+): (sheet: Datasheet) => Datasheet {
   const printed = loaded.index.definitions.has(entryId) ? datasheetIn(loaded, catalogueId, entryId) : null
-  if (!printed) return sheet
+  if (!printed) return (sheet) => sheet
+  const held = placed ? datasheetAbilitiesIn(loaded, catalogueId, entryId, { ...placed, everyWargearAbility: true }) : null
   const byRecord = new Map<string, Set<string>>()
-  const byName = new Map<string, Set<string>>()
-  const lend = (to: Map<string, Set<string>>, at: string, keys: readonly string[]) => to.set(at, new Set([...(to.get(at) ?? []), ...keys]))
-  for (const ability of printed.abilities) {
+  // Each name's keys, with the record of the profile that lends them, if it has one.
+  const byName = new Map<string, { record: string | null; key: string }[]>()
+  const treeNames = new Map<string, Set<string>>()
+  // The tree in its list also shows rules VS Data gives, to wargear the catalogue prints none for (`vs:`) or by a
+  // Detachment (`granted:vs:`), which no alert was saved under a catalogue key of.
+  const fromVsData = (id: string) => id.startsWith('vs:') || id.startsWith('granted:vs:')
+  const tree = [...printed.abilities, ...(held?.abilities.filter((ability) => !fromVsData(ability.id)) ?? [])]
+  for (const ability of tree) {
+    const stem = abilityNameStem(ability.name)
+    treeNames.set(stem, new Set([...(treeNames.get(stem) ?? []), ability.name.toLowerCase()]))
     for (const id of [ability.id, ...(ability.mergedIds ?? [])]) {
       // A wargear profile that is a Detachment's Upgrade was shown, and keyed, as the Upgrade.
       const kinds = ability.kind === 'wargear' ? (['wargear', 'upgrade'] as const) : [ability.kind]
       const keys = kinds.map((kind) => reminderKey({ ...ability, id, kind }))
-      lend(byName, abilityNameStem(ability.name), keys)
       // Core and army rules have no record of their own.
-      const record = ability.kind === 'core' || ability.kind === 'faction' ? null : vsDataAbilityIdOf(loaded, catalogueId, entryId, id)
-      if (record) lend(byRecord, record, keys)
+      const record =
+        ability.kind === 'core' || ability.kind === 'faction' ? null : (vsDataAbilityIdOf(loaded, catalogueId, entryId, id) ?? null)
+      if (record) byRecord.set(record, new Set([...(byRecord.get(record) ?? []), ...keys]))
+      byName.set(stem, [...(byName.get(stem) ?? []), ...keys.map((key) => ({ record, key }))])
     }
   }
-  const named = new Map<string, number>()
-  for (const ability of sheet.abilities) named.set(abilityNameStem(ability.name), (named.get(abilityNameStem(ability.name)) ?? 0) + 1)
-  let changed = false
-  const abilities = sheet.abilities.map((ability) => {
-    const own = reminderKey(ability)
-    const stem = abilityNameStem(ability.name)
-    const keys = [
-      ...(ability.vsDataId ? (byRecord.get(ability.vsDataId) ?? []) : []),
-      ...(stem && named.get(stem) === 1 ? (byName.get(stem) ?? []) : []),
-    ].filter((key) => key !== own)
-    if (!keys.length) return ability
-    changed = true
-    return { ...ability, mergedKeys: [...new Set([...(ability.mergedKeys ?? []), ...keys])] }
-  })
-  return changed ? { ...sheet, abilities } : sheet
+  return (sheet) => {
+    const named = new Map<string, number>()
+    for (const ability of sheet.abilities) named.set(abilityNameStem(ability.name), (named.get(abilityNameStem(ability.name)) ?? 0) + 1)
+    const records = new Set(sheet.abilities.flatMap((ability) => ability.vsDataId ?? []))
+    const lentByName = (stem: string) =>
+      stem !== '' && named.get(stem) === 1 && treeNames.get(stem)?.size === 1
+        ? (byName.get(stem) ?? []).flatMap(({ record, key }) => (record && records.has(record) ? [] : [key]))
+        : []
+    let changed = false
+    const abilities = sheet.abilities.map((ability) => {
+      const own = reminderKey(ability)
+      const keys = [
+        ...(ability.vsDataId ? (byRecord.get(ability.vsDataId) ?? []) : []),
+        ...lentByName(abilityNameStem(ability.name)),
+      ].filter((key) => key !== own)
+      if (!keys.length) return ability
+      changed = true
+      return { ...ability, mergedKeys: [...new Set([...(ability.mergedKeys ?? []), ...keys])] }
+    })
+    return changed ? { ...sheet, abilities } : sheet
+  }
 }
 
 /** An ability's name apart from the value it prints and its punctuation: "Damaged: 1-4 Wounds Remaining" and "Damaged 4" are "damaged". */
@@ -277,11 +306,16 @@ function vsOwnViews(
           read.carriers,
         )
       : sheet
+  // Its tree alone under the list's Detachments, which the old keys need, as cheaper to walk than its tree in the list.
+  const tree = placedContext?.selections[placedContext.unitSelectionIndex]
+  const alertKeys = catalogueAlertKeys(
+    loaded,
+    data.catalogueId,
+    data.entryId,
+    tree && { selections: [...roster.detachments, tree], unitSelectionIndex: roster.detachments.length },
+  )
   const granted = (sheet: Datasheet) =>
-    withCatalogueAlertKeys(
-      loaded,
-      data.catalogueId,
-      data.entryId,
+    alertKeys(
       shown({
         ...withDetachmentGrants(loaded, data.catalogueId, context, sheet),
         ...(printed ? { slug: printed.slug, referenceRoute: printed.referenceRoute } : {}),
