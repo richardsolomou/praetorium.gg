@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.13 (2026-12-17)
+
+### Patch Changes
+
+- a15e72c: [rosters] Setting an alert for Assault Ramp on a Chaos or Grey Knights Land Raider now fills in the start of your Movement phase, as it already did on other Land Raiders.
+
 ## 0.343.12 (2026-12-17)
 
 ### Patch Changes
