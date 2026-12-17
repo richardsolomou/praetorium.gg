@@ -30,8 +30,8 @@ function loadoutMarkup(
       profiles,
     })
     const data: NonNullable<Awaited<ReturnType<typeof loadoutDatasheets>>> = {
-      selected: { ...sheet, detachments: [], attribution: null },
-      available: { ...sheet, detachments: [], attribution: null },
+      selected: sheet,
+      available: sheet,
       carriers: [],
     }
     queryClient.setQueryData(loadoutDatasheetsQuery('catalogue', unit.entryId, [], picks, 0).queryKey, data)
@@ -385,8 +385,8 @@ it("reads an allied unit's battle choices with its list's book, as the simulator
   const picks = [{ entryId: 'ally', catalogueId: 'ally-book' }]
   const sheet = datasheetFixture({ id: 'ally', slug: 'ally', name: 'Ally', points: 60, profiles: [] })
   const sheets: NonNullable<Awaited<ReturnType<typeof loadoutDatasheets>>> = {
-    selected: { ...sheet, detachments: [], attribution: null },
-    available: { ...sheet, detachments: [], attribution: null },
+    selected: sheet,
+    available: sheet,
     carriers: [],
   }
   queryClient.setQueryData(loadoutDatasheetsQuery('ally-book', 'ally', [], picks, 0, undefined, false, 'list-book').queryKey, sheets)
@@ -467,8 +467,8 @@ describe('a pick no catalogue datasheet stands for', () => {
       profiles: [{ id: 'cannon', name: 'Test Cannon', type: 'Ranged Weapons', count: 1, values: [{ name: 'A', value: '2' }] }],
     })
     const sheets: NonNullable<Awaited<ReturnType<typeof loadoutDatasheets>>> = {
-      selected: { ...sheet, detachments: [], attribution: null },
-      available: { ...sheet, detachments: [], attribution: null },
+      selected: sheet,
+      available: sheet,
       carriers: [],
     }
     queryClient.setQueryData(
