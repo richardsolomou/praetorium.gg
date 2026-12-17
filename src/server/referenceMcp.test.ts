@@ -86,6 +86,7 @@ vi.mock('./app', () => ({
 }))
 
 import { handleReferenceMcp, referenceMcpOptions } from './referenceMcp'
+import { PRAETORIUM_GUIDE } from './referenceGuide'
 
 beforeEach(() => {
   rateLimit.mockReturnValue(null)
@@ -177,11 +178,10 @@ it('declares which tools need an account', async () => {
     schemes.get_my_roster,
     schemes.get_reference,
     schemes.check_roster,
-    schemes.grade_roster,
     schemes.compare_rosters,
     schemes.simulate_combat,
     schemes.simulate_focus_fire,
-  ]).toEqual([[{ type: 'oauth2', scopes: ['mcp:read'] }], [{ type: 'noauth' }], readsOwn, readsOwn, readsOwn, readsOwn, readsOwn])
+  ]).toEqual([[{ type: 'oauth2', scopes: ['mcp:read'] }], [{ type: 'noauth' }], readsOwn, readsOwn, readsOwn, readsOwn])
 })
 
 describe('a signed-in call while the signing keys cannot be read', () => {
@@ -632,4 +632,13 @@ it('keeps every published tool and argument', async () => {
       served.has(name) ? args.filter((arg) => !served.get(name)!.includes(arg)).map((arg) => `${name}.${arg}`) : [name],
     ),
   ).toEqual([])
+})
+
+// Roster grades were removed, so an assistant reading the tools or the guide must not be told it can grade a list.
+it('offers no roster grading in any tool description or the guide', async () => {
+  const response = await handleReferenceMcp(rpcRequest('tools/list'))
+  const { tools } = ((await response.json()) as { result: { tools: { name: string; description?: string }[] } }).result
+  const grading = /\bgrad(e|es|ed|ing)\b/i
+  expect(tools.filter((tool) => grading.test(tool.description ?? '')).map((tool) => tool.name)).toEqual([])
+  expect(JSON.stringify(PRAETORIUM_GUIDE)).not.toMatch(grading)
 })
