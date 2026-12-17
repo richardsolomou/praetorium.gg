@@ -309,4 +309,36 @@ describe("a datasheet's order of weapons", () => {
     expect(await fought(fighter)).toEqual(['smash'])
     expect(await fought({ ...leader, companions: [fighter] })).toEqual(['fist', 'smash'])
   })
+
+  it('splits the weapons two models share when one each does most', async () => {
+    const melee = (id: string, skill: string, damage: string) => ({
+      ...weapon(id, id, damage),
+      type: 'Melee Weapons',
+      count: 2,
+      values: values({ A: '1', WS: skill, S: '8', AP: '0', D: damage }),
+    })
+    // One three-wound model: only the sure 1-damage blow and the unsure 2-damage blow together destroy it.
+    const pair: CombatantSnapshot = {
+      ...unit([melee('sure', '2+', '1'), melee('heavy', '4+', '2')], []),
+      models: 2,
+      carriers: [0, 1].map(() => ({
+        name: 'Unit',
+        models: 1,
+        weapons: [
+          { name: 'sure', count: 1, profileIds: ['sure'] },
+          { name: 'heavy', count: 1, profileIds: ['heavy'] },
+        ],
+      })),
+    }
+    const lone: CombatantSnapshot = {
+      ...target,
+      sheet: { ...target.sheet, profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '3' }) }] },
+      models: 1,
+    }
+    const preferences = await strongestWeaponPreferences(pair, lone, choices, {}, async (requests) =>
+      requests.map((request) => resolveCombatRequest(request)),
+    )
+    const wipe = resolveCombatRequest(combatMatchup(pair, lone, { ...choices, preferences }).request({})).melee?.result?.wipe
+    expect(wipe).toBeCloseTo((25 / 36) * (15 / 36), 9)
+  })
 })
