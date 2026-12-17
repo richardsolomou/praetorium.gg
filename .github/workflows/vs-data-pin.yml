@@ -1,6 +1,6 @@
 name: VS Data pin
 
-# A summaries pin moves simulations, grades and verdicts, so a pull request that moves one (any rules version's release
+# A summaries pin moves simulations and verdicts, so a pull request that moves one (any rules version's release
 # repository, tag, archive or SHA-256) needs a review from someone who can push to the repository approving those exact
 # pins, posted once the release passes the production-copy gate. The approval names the pins' digest
 # (`scripts/vsDataPin.ts`), so a later push that moves them again needs a new one. VS Data live approves the pins it

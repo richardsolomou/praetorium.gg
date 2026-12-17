@@ -4,12 +4,12 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { Datasheet } from '../src/core/datasheet'
 import type { RosterPick } from '../src/core/roster'
 import { combatUnitTarget } from '../src/core/combatUnit'
-import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { buildRosterPick, rosterDatasheetContext, withVsLoadoutTrees } from '../src/shared/rosterDatasheetContext'
-import { defaultSnapshot } from '../src/shared/rosterGradeMeasures'
+import { buildRosterPick } from '../src/shared/rosterDatasheetContext'
+import { defaultSnapshot } from '../src/shared/combatSnapshots'
 import type { LoadedRules } from '../src/shared/rules'
+import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -35,7 +35,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
         : [],
     )
   /**
-   * The player's and the simulator's Unit lines for a datasheet picked with `options`, the player's bearer saves, and the
+   * The simulator's Unit lines for a datasheet picked with `options`, and the
    * groups the simulator defends with against shooting, its rules applied. A model named in `omitted` has no count
    * saved, as a mandatory one may not; `catalogue` is what the pick saves for the catalogue to build it by.
    */
@@ -53,14 +53,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     const first = vsFirstPickOf(loaded, list, entryId)!
     const counts = Object.fromEntries(Object.entries({ ...first.models, ...models }).filter(([model]) => !omitted.includes(model)))
     const picks: RosterPick[] = [{ entryId, ...catalogue, vs: { ...first, models: counts, options: { ...first.options, ...options } } }]
-    // The catalogue's sheet of the pick's loadout tree, which #3397's printed reads take (`withVsLoadoutTrees`).
-    const context = rosterDatasheetContext(loaded, { ...list, picks, pickIndex: 0 })
-    const sheet = datasheetIn(loaded, catalogueId, entryId, context && withVsLoadoutTrees(context))
     const combatant = rosterCombatant(loaded, rules, { ...list, picks, pickIndex: 0 }, undefined, { attachmentChoices: false })!
     const { target, error } = combatUnitTarget(defaultSnapshot(combatant), 'ranged')
     return {
-      sheet: shown(sheet?.profiles),
-      bearerSaves: sheet?.bearerSaves ?? [],
       combat: shown(combatant.selected.profiles),
       /** The lines the simulator defends on, which the roster assessment prints too. */
       defence: shown(combatant.selected.defence),
@@ -81,40 +76,34 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       target: ['16: Sv 7+, W 1'],
     }))
 
-  // The simulator resolves a unit's weapons in its sheet's order, against a target whose wounds an earlier weapon can
-  // waste; a model takes the first melee weapon it carries, and a weapon its first mode.
+  // A VS pick lists its weapons in the order VS Data prints its datasheet's (`unit.weapons`), and each weapon's modes in
+  // theirs (`wargear.profiles`), which may differ from its catalogue pick's.
   it.each([
     ['Imperium - Adepta Sororitas', 'Exorcist'],
     ['Imperium - Astra Militarum', 'Primaris Psyker'],
     ['Imperium - Astra Militarum', 'Commissar Yarrick'],
     ['Chaos - Chaos Space Marines', 'Sorcerer on Bike [Legends]'],
-  ])('fires a VS pick’s weapons in the order its datasheet prints them, as its catalogue pick does (%s %s)', (book, unit) => {
+  ])('lists a VS pick’s weapons and their modes in the order VS Data prints them (%s %s)', (book, unit) => {
     const catalogueId = [...loaded.index.datasheets.keys()].find((id) => loaded.index.catalogues.get(id)?.name === book)!
     const list = { catalogueId, detachmentIds: [] }
     const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === unit)!
-    const named = (name: string) =>
-      name
-        .replace(/^[^a-z]+/i, '')
-        .replace(/\s*[-–]\s+/g, ' - ')
-        .toLowerCase()
-    const order = (pick: RosterPick) => {
-      const combatant = rosterCombatant(loaded, rules, { ...list, picks: [pick], pickIndex: 0 }, undefined, { attachmentChoices: false })!
-      const profiles = combatant.selected.profiles.filter((profile) => profile.type.endsWith('Weapons'))
-      const nameOf = (id: string) => named(profiles.find((profile) => profile.id === id)?.name ?? id)
-      const melee = (id: string) => profiles.find((profile) => profile.id === id)?.type.startsWith('Melee')
-      return {
-        profiles: profiles.map((profile) => named(profile.name)),
-        // Each model's first melee weapon, and each weapon's modes in their order.
-        melee: combatant.carriers.map((carrier) => carrier.weapons.find((weapon) => weapon.profileIds?.some(melee))?.name.toLowerCase()),
-        modes: combatant.carriers.map((carrier) =>
-          carrier.weapons
-            .map((weapon) => (weapon.profileIds ?? []).map(nameOf))
-            .map((modes) => modes.join(' | '))
-            .toSorted((left, right) => left.localeCompare(right)),
-        ),
-      }
+    const definitions = vsDefinitionsOf(loaded)!
+    const printed = definitions.get('unit', vsUnitIdOf(loaded, catalogueId, entryId)!)!.data.weapons ?? []
+    const pick = { entryId, vs: vsFirstPickOf(loaded, list, entryId)! }
+    const combatant = rosterCombatant(loaded, rules, { ...list, picks: [pick], pickIndex: 0 }, undefined, { attachmentChoices: false })!
+    const at = (order: readonly string[], id = '') => (order.includes(id) ? order.indexOf(id) : order.length)
+    const weapons = combatant.carriers.flatMap((carrier) => carrier.weapons.filter((weapon) => weapon.profileIds?.length))
+    const firstFiring = (id: string) => weapons.find((weapon) => weapon.profileIds!.includes(id))!
+    const placed = (id: string) => {
+      const weapon = firstFiring(id)
+      const modes = definitions.get('wargear', weapon.wargear?.[0] ?? '')?.data.profiles ?? []
+      return at(printed, weapon.wargear?.[0]) * 100 + at(modes, id)
     }
-    expect(order({ entryId, vs: vsFirstPickOf(loaded, list, entryId)! })).toEqual(order({ entryId }))
+    const sorted = (values: number[]) => values.toSorted((left, right) => left - right)
+    const sheet = combatant.selected.profiles.filter((profile) => profile.type.endsWith('Weapons')).map((profile) => placed(profile.id))
+    const carried = combatant.carriers.map((carrier) => carrier.weapons.map((weapon) => at(printed, weapon.wargear?.[0])))
+    expect(weapons.map((weapon) => weapon.wargear?.[0]).filter((id) => printed.includes(id ?? ''))).not.toEqual([])
+    expect({ sheet, carried }).toEqual({ sheet: sorted(sheet), carried: carried.map(sorted) })
   })
 
   // Where VS Data names a model, weapon or mode otherwise, or lacks a mode, a model's own print of a weapon, or an ability's
@@ -137,6 +126,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
       (id) => (loaded.index.definitions.get(id)?.name ?? '').replace(/\s*\[[^\]]*\]$/, '') === unit,
     )!
+    const byKey = (left: unknown, right: unknown) => JSON.stringify(left).localeCompare(JSON.stringify(right))
+    const unordered = (carriers: [number, string[][]][]) =>
+      carriers.map(([models, weapons]) => [models, weapons.map((modes) => modes.toSorted()).toSorted(byKey)]).toSorted(byKey)
     const fights = (pick: RosterPick) => {
       const combatant = rosterCombatant(loaded, rules, { ...list, picks: [pick], pickIndex: 0 }, undefined, { attachmentChoices: false })!
       const printing = (id: string) => {
@@ -145,7 +137,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
         return profile ? [profile.type, ...profile.values.map(({ value }) => value.toLowerCase().replace(/^-$/, 'n/a'))].join('/') : id
       }
       return {
-        carriers: combatant.carriers.map((carrier) => [
+        carriers: combatant.carriers.map((carrier): [number, string[][]] => [
           carrier.models,
           carrier.weapons.map((weapon) => (weapon.profileIds ?? []).map(printing)),
         ]),
@@ -156,7 +148,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       }
     }
     const [vs, catalogue] = [fights({ entryId, vs: vsFirstPickOf(loaded, list, entryId)! }), fights({ entryId })]
-    expect(vs.carriers).toEqual(catalogue.carriers)
+    // A VS pick's models and weapons come in VS Data's order, which may differ from the catalogue's.
+    expect(unordered(vs.carriers)).toEqual(unordered(catalogue.carriers))
     // VS Data reads some abilities the catalogue's words don't.
     expect(vs.rules).toEqual(expect.arrayContaining(catalogue.rules))
   })
@@ -170,7 +163,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       'Scout Bike Squad',
       'space-marines.scout-bike-squad.scout-biker-sergeant-bolt-pistol',
       'power-fist',
-      ['power fist', 'combat knife'],
+      [['combat knife'], ['combat knife', 'power fist']],
       [],
     ],
     [
@@ -178,7 +171,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       'Corsair Voidscarred',
       'aeldari.corsair-voidscarred.corsair-voidscarred-wargear',
       'faolchu',
-      ['power sword', 'power sword', 'power sword'],
+      [
+        ['close combat weapon', 'power sword'],
+        ['close combat weapon', 'power sword'],
+        ['close combat weapon', 'power sword'],
+      ],
       [],
     ],
     [
@@ -186,7 +183,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       'Sentinel Commander',
       'astra-militarum.sentinel-commander.ability-martial-zealot',
       'dauntless-veteran',
-      ['power fist'],
+      [['power fist']],
       ['power fist (martial zealot)'],
     ],
   ])('fights a VS choice of %s %s as the catalogue fights it', (book, unit, option, choice, melee, unfired) => {
@@ -203,39 +200,38 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     const profiles = combatant.selected.profiles.filter((profile) => profile.type.endsWith('Weapons'))
     const fired = new Set(combatant.carriers.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? [])))
     const isMelee = (id: string) => profiles.find((profile) => profile.id === id)?.type.startsWith('Melee')
+    // The melee weapons each model holds, in VS Data's order of its models.
     expect(
-      combatant.carriers.flatMap((carrier) => carrier.weapons.find((weapon) => weapon.profileIds?.some(isMelee))?.name.toLowerCase() ?? []),
+      combatant.carriers.map((carrier) =>
+        carrier.weapons
+          .filter((weapon) => weapon.profileIds?.some(isMelee))
+          .map((weapon) => weapon.name.toLowerCase())
+          .toSorted(),
+      ),
     ).toEqual(melee)
     expect(profiles.filter((profile) => fired.has(profile.id) && unfired.includes(profile.name.toLowerCase()))).toEqual([])
   })
 
   it('moves and saves as its sarcophagus says on the line the catalogue renames for it, the save in play left to the rule', () =>
     expect(linesOf('Adepta Sororitas', 'Mortifiers', sarcophagus)).toMatchObject({
-      sheet: ['Mortifier w/ sarcophagus: M 7", Sv 3+, W 5, InSv 6+'],
       // A VS pick fights on VS Data's line, under VS Data's name.
       combat: ['Mortifiers: M 7", Sv 4+, W 5, InSv 6+'],
       target: ['1: Sv 3+, W 5, InSv 6+'],
     }))
 
-  it('prints a Mortifier beside one with the sarcophagus on its own line', () =>
+  it('defends a Mortifier apart from one with the sarcophagus', () =>
     expect(linesOf('Adepta Sororitas', 'Mortifiers', sarcophagus, { 'adepta-sororitas.mortifiers.mortifier': 2 })).toMatchObject({
-      sheet: ['Mortifier: M 8", Sv 4+, W 5, InSv 6+', 'Mortifier w/ sarcophagus: M 7", Sv 3+, W 5, InSv 6+'],
       target: ['1: Sv 4+, W 5, InSv 6+', '1: Sv 3+, W 5, InSv 6+'],
     }))
 
   const bullgryn = 'astra-militarum.bullgryn-squad'
   const bruteShields = (option: string, count = 1) => ({ [`${bullgryn}.${option}`]: { [`${bullgryn}.brute-shield`]: count } })
   const oneBruteShield = {
-    sheet: ['Bullgryn (Brute Shield): M 6", Sv 3+, W 3, InSv 4+', 'Bullgryn (Slabshield): M 6", Sv 3+, W 4'],
-    bearerSaves: [],
     target: ['1: Sv 3+, W 3, InSv 4+', '2: Sv 3+, W 4'],
   }
 
   it('keeps the Bullgryn holding Slabshields at 4 Wounds beside a Bone ’ead that swaps its own for a Brute Shield', () =>
-    expect(linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-bone-ead-slabshield'))).toMatchObject({
-      ...oneBruteShield,
-      sheet: ['Bullgryn (Brute shield): M 6", Sv 3+, W 3, InSv 4+', 'Bullgryn (Slabshield): M 6", Sv 3+, W 4'],
-    }))
+    expect(linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-bone-ead-slabshield'))).toMatchObject(oneBruteShield))
 
   it('splits the Bullgryn who swap a Slabshield for a Brute Shield from those who keep theirs', () =>
     expect(linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-slabshield'))).toMatchObject(oneBruteShield))
@@ -248,10 +244,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       combat: ['Bullgryn Squad: M 6", Sv 3+, W 3', 'Bullgryn Squad (Slabshield): M 6", Sv 3+, W 4'],
     }))
 
-  it('prints no Brute Shield on the Bone ’ead keeping its Slabshield once every other Bullgryn swaps', () =>
+  it('gives no Brute Shield to the Bone ’ead keeping its Slabshield once every other Bullgryn swaps', () =>
     expect(linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-slabshield', 2))).toMatchObject({
-      sheet: ['Bullgryn (Brute Shield): M 6", Sv 3+, W 3, InSv 4+', 'Bullgryn (Slabshield): M 6", Sv 3+, W 4'],
-      bearerSaves: [],
       target: ['2: Sv 3+, W 3, InSv 4+', '1: Sv 3+, W 4'],
     }))
 
@@ -276,7 +270,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     expect(
       linesOf('Necrons', 'Tomb Blades', { 'necrons.tomb-blades.tomb-blade-wargear-2': { 'necrons.tomb-blades.shieldvanes': 1 } }),
     ).toMatchObject({
-      sheet: ['Tomb Blade: M 12", Sv 4+, W 2', 'Tomb Blade (Shieldvanes): M 8", Sv 3+, W 2'],
       combat: ['Tomb Blades: M 12", Sv 4+, W 2', 'Tomb Blades (Shieldvanes): M 8", Sv 4+, W 2'],
       target: ['2: Sv 4+, W 2', '1: Sv 3+, W 2'],
     }))
@@ -286,22 +279,16 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     Object.fromEntries(
       holders.map((holder) => [`${terminators}.${holder}-twin-lightning-claws`, { [`${terminators}.storm-shield-and-thunder-hammer`]: 1 }]),
     )
-  const terminatorLines = [
-    'Assault Terminator w/ Storm Shield: M 5", Sv 2+, W 4, InSv 4+',
-    'Assault Terminator w/ Lightning Claws: M 5", Sv 2+, W 3, InSv 4+',
-    'Assault Terminator Sergeant w/ Storm Shield: M 5", Sv 2+, W 4, InSv 4+',
-  ]
 
-  it('splits none of the lines the catalogue prints for each Assault Terminator loadout by the Sergeant’s Storm Shield', () =>
+  it('gives the Sergeant’s Storm Shield its Wound alone', () =>
     expect(linesOf('Adeptus Astartes - Space Marines', 'Terminator Assault Squad', stormShields('terminator-sergeant'))).toMatchObject({
-      sheet: terminatorLines,
       target: ['4: Sv 2+, W 3, InSv 4+', '1: Sv 2+, W 4, InSv 4+'],
     }))
 
   it('keeps the Sergeant’s Storm Shield Wound beside a Terminator taking one too', () =>
     expect(
       linesOf('Adeptus Astartes - Space Marines', 'Terminator Assault Squad', stormShields('terminator-sergeant', 'terminator')),
-    ).toMatchObject({ sheet: terminatorLines, target: ['3: Sv 2+, W 3, InSv 4+', '2: Sv 2+, W 4, InSv 4+'] }))
+    ).toMatchObject({ target: ['3: Sv 2+, W 3, InSv 4+', '2: Sv 2+, W 4, InSv 4+'] }))
 
   it.each([
     ['Fireknife', ''],
@@ -309,11 +296,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     ['Sunforge', ', InSv 4+'],
   ])('gives the one Crisis %s Shas’ui with a Shield Drone its Wound on a line of its own', (kind, save) => {
     const unit = `tau-empire.crisis-${kind.toLowerCase()}-battlesuits`
-    const lines = [
-      `Crisis ${kind} Shas’ui: M 10", Sv 3+, W 4${save}`,
-      `Crisis ${kind} Shas’ui (Shield Drone): M 10", Sv 3+, W 5${save}`,
-      `Crisis ${kind} Shas’vre: M 10", Sv 3+, W 4${save}`,
-    ]
     // VS Data prints one line for the unit, which the Shield Drone's bearer leaves for a line of its own.
     const combat = [
       `Crisis ${kind} Battlesuits: M 10", Sv 3+, W 4${save}`,
@@ -323,6 +305,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       linesOf('au Empire', `Crisis ${kind} Battlesuits`, {
         [`${unit}.crisis-${kind.toLowerCase()}-shasui-wargear`]: { [`${unit}.shield-drone`]: 1 },
       }),
-    ).toMatchObject({ sheet: lines, combat, target: [`2: Sv 3+, W 4${save}`, `1: Sv 3+, W 5${save}`] })
+    ).toMatchObject({ combat, target: [`2: Sv 3+, W 4${save}`, `1: Sv 3+, W 5${save}`] })
   })
 })

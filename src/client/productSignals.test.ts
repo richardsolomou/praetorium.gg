@@ -157,7 +157,6 @@ describe('refreshes after local work syncs', () => {
   it('refreshes saved rosters and sealed event entries after a roster save without reloading catalogue data, prices or settings', async () => {
     const keys = [
       ['roster-access', 'roster-1'],
-      ['roster-assessment', 2, 'public', 'roster-1'],
       ['saved-roster-summaries'],
       ['outdated-sealed-event-entries', 'roster-1'],
       ['units', 'faction', 2000],
@@ -170,7 +169,7 @@ describe('refreshes after local work syncs', () => {
 
     await invalidateSyncedQueries(client, [{ id: crypto.randomUUID(), kind: 'saveRoster', resource: 'roster:roster-1' }])
 
-    expect(invalidated(client, keys)).toEqual([true, true, true, true, false, false, false, false, false])
+    expect(invalidated(client, keys)).toEqual([true, true, true, false, false, false, false, false])
   })
 
   it('refreshes once when the same acknowledgement is reported twice', async () => {

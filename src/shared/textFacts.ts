@@ -39,21 +39,6 @@ export function definitionFactsOf(words: string): TextFacts {
   }
 }
 
-/** The units a text adds to its army, the movement it allows and the Advance it fixes, as its recorded facts state them. */
-export function gradeReadingsIn(text: string, facts: TextFactsByKey | undefined) {
-  const found = readText(
-    text,
-    facts,
-    () => undefined,
-    (recorded) => recorded,
-  )
-  return {
-    unitGeneration: found?.unitGeneration ?? [],
-    movementTools: found?.movementTools ?? [],
-    ...(found?.fixedAdvance ? { fixedAdvance: found.fixedAdvance } : {}),
-  }
-}
-
 const NO_GRANTS = { matched: false, grants: [] }
 
 export const abilityGrantsIn = (text: string, facts: TextFactsByKey | undefined) =>
