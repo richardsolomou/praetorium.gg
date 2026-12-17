@@ -34,7 +34,12 @@ const vsRoster = vsRosterData(
       unit: {
         'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
         'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY', 'HOST'], factionKeywords: ['HOST'], sizes: [10] }),
-        'host.rhino': record('Rhino', { faction: 'host', keywords: ['VEHICLE', 'TRANSPORT'], sizes: [1] }),
+        'host.rhino': record('Rhino', {
+          faction: 'host',
+          keywords: ['VEHICLE', 'TRANSPORT'],
+          sizes: [1],
+          abilities: ['host.rhino.transport'],
+        }),
         'host.command': record('Command HQ', {
           faction: 'host',
           keywords: ['INFANTRY', 'HOST', 'COMMAND HQ'],
@@ -167,7 +172,8 @@ const book = bookOf({
 const loaded = {
   ...book,
   index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
-  vsRoster,
+  // The Rhino's Transport ability, by the name VS Data gives it; no card joins any datasheet here.
+  vsRoster: { ...vsRoster, abilities: { records: {}, names: { 'host.rhino.transport': 'Transport' } } },
   vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
   vsProfiles: vsProfilesIndex(vsRosterDefinitions(vsRoster), vsUnits, null, [], unitNames),
 } as unknown as LoadedCatalogue
@@ -205,6 +211,12 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
       capacity: [[{ name: 'Capacity', value: 'Carries 12 INFANTRY models.', kind: 'other' }]],
     })
     expect(read('squad')).toEqual({ transport: null, capacity: [] })
+  })
+
+  it('says a transport prints its Transport rule by its VS Data unit, with no card', () => {
+    const sheets = compileCanonicalCatalogue(loaded, {}).datasheets
+    const printsRule = (id: string) => sheets.find((candidate) => candidate.id === id)?.transportRule
+    expect([printsRule('rhino'), printsRule('squad')]).toEqual([true, false])
   })
 
   it("prints its VS Data unit's keywords and its models', faction keywords marked and those only some models hold apart", () => {
@@ -307,9 +319,10 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
 
 describe('the hosts and joining units a page names beside the catalogue', () => {
   // A Captain whose Leader text names VETERANS, a Legends datasheet its VS Data record leaves out, TACTICALS, a
-  // datasheet VS Data has no unit for, and BATTLELINE IMPERIUM INFANTRY, a keyword, beside the Squad its record names; a
-  // Priest the book holds twice, its own datasheet and another faction book's it links, both its unit; and two
-  // Acolytes, the book's own and another book's, which share a name but are different VS Data units.
+  // datasheet VS Data has no unit for, and BATTLELINE IMPERIUM INFANTRY, a keyword, beside the Squad its record names and
+  // the BATTLELINE units it leads in some armies; a Priest the book holds twice, its own datasheet and another faction
+  // book's it links, both its unit; two Acolytes, the book's own and another book's, which share a name but are different
+  // VS Data units; and a Champion who supports the Squad beside the Captain and leads it otherwise.
   const hostsRoster = vsRosterData(
     {
       release: 'test',
@@ -322,12 +335,27 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
           'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
           'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
           'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [10] }),
+          'host.line': record('Line Squad', { faction: 'host', keywords: ['INFANTRY', 'BATTLELINE'], sizes: [10] }),
+          'host.champion': record('Champion', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
           'host.veterans': record('Veterans', { faction: 'host', keywords: ['INFANTRY'], sizes: [5], legends: true }),
           'host.acolyte': record('Acolyte', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
           'host.other-acolyte': record('Acolyte', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
         },
         attachment: {
-          'host.captain': { name: 'Captain', data: { unit: 'host.captain', leads: ['host.squad'] } },
+          'host.captain': {
+            name: 'Captain',
+            data: { unit: 'host.captain', leads: ['host.squad'], conditional: [{ role: 'leads', keywords: ['BATTLELINE'] }] },
+          },
+          'host.champion': {
+            name: 'Champion',
+            data: {
+              unit: 'host.champion',
+              conditional: [
+                { role: 'supports', units: ['host.squad'], when: { withUnit: 'host.captain' } },
+                { role: 'leads', units: ['host.squad'], when: { withoutUnit: 'host.captain' } },
+              ],
+            },
+          },
           'host.priest': { name: 'Priest', data: { unit: 'host.priest', leads: ['host.squad'] } },
           'host.acolyte': { name: 'Acolyte', data: { unit: 'host.acolyte', leads: ['host.squad'] } },
           'host.other-acolyte': { name: 'Acolyte', data: { unit: 'host.other-acolyte', leads: ['host.squad'] } },
@@ -342,6 +370,8 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
         'cat/priest': 'host.priest',
         'cat/other-priest': 'host.priest',
         squad: 'host.squad',
+        line: 'host.line',
+        champion: 'host.champion',
         veterans: 'host.veterans',
         'cat/acolyte': 'host.acolyte',
         'cat/other-acolyte': 'host.other-acolyte',
@@ -355,6 +385,8 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
         priest: 'Priest',
         'other-priest': 'Priest',
         squad: 'Squad',
+        line: 'Line Squad',
+        champion: 'Champion',
         veterans: 'Veterans [Legends]',
         acolyte: 'Acolyte',
         'other-acolyte': 'Acolyte',
@@ -384,6 +416,8 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
         { id: 'priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') },
         { id: 'acolyte', name: 'Acolyte', type: 'model', categoryLinks: categories('Character') },
         { id: 'squad', name: 'Squad', type: 'unit' },
+        { id: 'line', name: 'Line Squad', type: 'unit' },
+        { id: 'champion', name: 'Champion', type: 'model', categoryLinks: categories('Character') },
         { id: 'veterans', name: 'Veterans [Legends]', type: 'unit' },
         { id: 'tacticals', name: 'Tacticals', type: 'unit' },
       ],
@@ -403,13 +437,19 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
     vs: vsCurrentOf(hostsRoster, 'mfm-1-7'),
   } as unknown as LoadedCatalogue
 
-  it("drops the hosts the catalogue names where the unit's complete VS Data record leaves them out, as its list does", () => {
-    // VETERANS names the Veterans [Legends] datasheet, a unit VS Data defines, and TACTICALS one it has no unit for: the
-    // Captain's record decides both. A list admits any host holding the keyword, so the page keeps it.
-    expect(datasheetIn(hostsLoaded, 'cat', 'captain')?.attachments.map(({ name }) => name)).toEqual([
-      'BATTLELINE IMPERIUM INFANTRY units',
-      'Squad',
+  it("names only the hosts the unit's VS Data record names, a keyword host as the units holding it", () => {
+    // VETERANS names the Veterans [Legends] datasheet, a unit VS Data defines, TACTICALS one it has no unit for, and
+    // BATTLELINE IMPERIUM INFANTRY a keyword the record does not take: the Captain's record decides all three.
+    expect(datasheetIn(hostsLoaded, 'cat', 'captain')?.attachments.map(({ name }) => name)).toEqual(['Line Squad', 'Squad'])
+  })
+
+  it('lists a unit in both roles where its record leads in some armies and supports in others', () => {
+    expect(datasheetIn(hostsLoaded, 'cat', 'champion')?.attachments.map(({ kind, name }) => [kind, name])).toEqual([
+      ['support', 'Squad'],
+      ['leader', 'Squad'],
     ])
+    const squad = datasheetIn(hostsLoaded, 'cat', 'squad')
+    expect([squad?.leaders, squad?.supporters].map((members) => members?.some(({ name }) => name === 'Champion'))).toEqual([true, true])
   })
 
   it("names a joining unit once, as the book's own datasheet, beside another book's of that name", () => {
