@@ -842,6 +842,74 @@ describe('a VS Data swap pressed step by step', () => {
   })
 })
 
+describe('a VS Data patron that counts toward a minimum', () => {
+  // A Daemonic Charioteer's shape: Plague counts as its melee weapon, and another patron's weapons need that patron taken.
+  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+  const id = 'host.chariot'
+  const [chariot, patron, blades] = [`${id}.chariot`, `${id}.patron`, `${id}.blades`]
+  const records = vsUnitRecords(
+    vsDataDefinitions({
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host') },
+        unit: {
+          [id]: record('Chariot', {
+            faction: 'host',
+            keywords: ['MONSTER'],
+            sizes: [1],
+            optionGroups: [{ min: 1, max: 2, options: [{ option: blades }, { option: patron, choices: ['host.plague'] }] }],
+          }),
+        },
+        model: { [chariot]: record('Chariot', { unit: id, min: 1, max: 1, wargear: { 'host.excess': 1 } }) },
+        'roster-option': {
+          [patron]: record('Patron', {
+            unit: id,
+            carrier: chariot,
+            choose: { min: 0, max: 1 },
+            replaces: { 'host.excess': 1 },
+            choices: ['host.plague', 'host.change'],
+          }),
+          [blades]: record('Blades', {
+            unit: id,
+            carrier: chariot,
+            choose: { min: 0, max: 1 },
+            choices: ['host.blade'],
+            requires: { option: patron, choices: ['host.change'] },
+          }),
+        },
+        wargear: Object.fromEntries(['excess', 'plague', 'change', 'blade'].map((name) => [`host.${name}`, record(name)])),
+      },
+    }),
+    id,
+  )!
+  const choices = [
+    {
+      key: patron,
+      options: [
+        { id: 'host.plague', count: 1 },
+        { id: 'host.change', count: 0 },
+      ],
+    },
+  ]
+  const onPlague = {
+    key: 0,
+    entryId: 'chariot',
+    catalogueId: 'host',
+    vs: { models: { [chariot]: 1 }, options: { [patron]: { 'host.plague': 1 } } },
+  }
+
+  it('takes another patron, whose weapons the player arms next', () => {
+    expect(vsTakesSteps(onPlague, { choices, vs: records }, [[patron, 'host.change']])).toBe(true)
+  })
+
+  it('gives the starting patron back', () => {
+    expect(vsTakesSteps(onPlague, { choices, vs: records }, [[patron, '']])).toBe(true)
+  })
+})
+
 describe('a saved pick the price could not build', () => {
   const picks = [
     { key: 10, entryId: 'retired' },
