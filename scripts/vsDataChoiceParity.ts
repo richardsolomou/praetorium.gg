@@ -57,6 +57,7 @@ import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS } from '../src/core/combat'
 import { combatAttacks } from '../src/core/combatScenario'
+import { noExclusions, resolveCombatRequest, strongestWeaponPreferences } from '../src/core/combatMatchup'
 import { activeCombatRules } from '../src/core/combatRules'
 import { combatUnitTarget } from '../src/core/combatUnit'
 import { combatKeyword, normalizeCombatKeyword, WEAPON_ABILITY_KINDS } from '../src/core/combatKeywords'
@@ -1817,15 +1818,19 @@ const marines = loaded.factions.find((faction) => faction.name === 'Imperium - A
 const defenderTarget = (name: string) => {
   const entryId = unitIdsIn(loaded, marines).find((id) => loaded.index.definitions.get(id)?.name === name)!
   const defender = rosterCombatant(loaded, rules, { catalogueId: marines, detachmentIds: [], picks: [{ entryId }], pickIndex: 0 })!
+  const fielded = { sheet: defender.selected, carriers: defender.carriers, models: defender.models }
   return {
-    target: combatUnitTarget({ sheet: defender.selected, carriers: defender.carriers, models: defender.models }).target!,
+    target: combatUnitTarget(fielded).target!,
     keywords: defender.selected.keywords,
+    defender: { ...fielded, rules: activeCombatRules(defender.rules, {}) },
   }
 }
 const targets = [
   { name: 'Intercessors', ...defenderTarget('Intercessor Squad') },
   { name: 'a Land Raider', ...defenderTarget('Land Raider') },
 ]
+/** Every choice left open, for the weapon search to settle. */
+const searched = { preferences: {}, excluded: noExclusions(), allocation: [] }
 
 let units = 0
 /** The name of each datasheet compared, by VS Data unit ID. */
@@ -2493,7 +2498,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
 
     // The simulator fields a VS pick by VS Data's carriers, so each weapon has to find its profile as the catalogue's does.
     // Each fights with its rules as they start active, as the simulator fields it: a VS pick's sheet leaves a leader's
-    // buffs to its rules, which a BSData pick's profiles already count.
+    // buffs to its rules, which a BSData pick's profiles already count. Each attacks with the choices and in the order the
+    // weapon search settles, as every screen reads it: unsearched, a VS pick attacks in printed order and a BSData pick in
+    // the catalogue's, which allocate wounds apart.
     count('simulator')
     const attacksOf = (pick: RosterPick) => {
       const unit = rosterCombatant(loaded, rules, { catalogueId: faction.id, detachmentIds: [], picks: [pick], pickIndex: 0 })
@@ -2503,9 +2510,15 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         models: unit.models,
         rules: activeCombatRules(unit.rules, {}),
       }
-      return (keywords: readonly string[]) => attacker && combatAttacks(attacker, { keywords, rules: [] }, {}, { ranged: [], melee: [] })
+      return async ({ keywords, defender }: (typeof targets)[number]) => {
+        if (!attacker) return attacker
+        const preferences = await strongestWeaponPreferences(attacker, defender, searched, {}, async (requests) =>
+          requests.map((request) => resolveCombatRequest(request)),
+        )
+        return combatAttacks(attacker, { keywords, rules: [] }, preferences, noExclusions())
+      }
     }
-    const damage = (attacks: ReturnType<ReturnType<typeof attacksOf>>, target: (typeof targets)[number]['target']) =>
+    const damage = (attacks: Awaited<ReturnType<ReturnType<typeof attacksOf>>>, target: (typeof targets)[number]['target']) =>
       attacks
         ? (['ranged', 'melee'] as const)
             .map((phase) => {
@@ -2535,9 +2548,10 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     if (faults.length) differ('simulator', unitId, `VS Data can't field the build it is simulated as: ${[...new Set(faults)].join('; ')}`)
     const vsAttacks = faults.length ? undefined : attacksOf(vsPick)
     if (vsAttacks)
-      for (const { name, target, keywords } of targets) {
-        const bsDamage = damage(bsAttacks(keywords), target)
-        const vsDamage = damage(vsAttacks(keywords), target)
+      for (const measured of targets) {
+        const { name, target } = measured
+        const bsDamage = damage(await bsAttacks(measured), target)
+        const vsDamage = damage(await vsAttacks(measured), target)
         if (bsDamage !== vsDamage) differ('simulator', unitId, `BSData ${bsDamage}, VS Data ${vsDamage} against ${name}`)
       }
 
