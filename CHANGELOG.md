@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.12 (2026-12-17)
+
+### Patch Changes
+
+- 7369ecf: [rosters] Saved units built from the old catalogue now use VS Data's current datasheets, so the simulator's odds for some of them change.
+
 ## 0.343.11 (2026-12-17)
 
 ### Patch Changes
