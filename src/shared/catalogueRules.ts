@@ -33,12 +33,26 @@ const ruleNameIndexCache = new WeakMap<RuleSource, RuleNameIndex>()
 /**
  * The VS Data core or weapon keyword a name is (`keywordRecordKey`), as `Anti-FLY 3+` and `Scouts 6"` are Anti and
  * Scouts, among the rules version's keywords, or null. Only their names reach the catalogue, so a record is known by the
- * slug of its name, whatever its kind.
+ * slug of its name, whatever its kind. A name that stars its value or qualifies it in brackets is the keyword it
+ * qualifies, as `Feel No Pain 4+*` is Feel No Pain and `Conversion (Thunderkyn)` is Conversion.
  */
 function keywordOf(loaded: Pick<RuleSource, 'keywords'>) {
   const slugs = new Set((loaded.keywords ?? []).map((name) => keywordRecordKey(name, () => true)?.replace(/^[^:]*:/, '')).filter(Boolean))
-  return (name: string) => keywordRecordKey(name, (key) => slugs.has(key.slice(key.indexOf(':') + 1)))
+  const known = (key: string) => slugs.has(key.slice(key.indexOf(':') + 1))
+  return (name: string) =>
+    keywordRecordKey(name, known) ??
+    keywordRecordKey(
+      name
+        .replaceAll(/\*|\^\^/g, '')
+        .replace(/\s*\([^()]*\)\s*$/, '')
+        .trim(),
+      known,
+    )
 }
+
+/** A rule name's key (`normalizeRuleReference`) with its apostrophes plain, as VS Data writes `Nurgle’s Gift (Aura)`. */
+const ruleKey = (name: string) => normalizeRuleReference(plainApostrophes(name))
+const plainApostrophes = (name: string) => name.replaceAll(/[‘’]/g, "'")
 
 /**
  * The army and Detachment rule records of the rules version's VS Data release, by name: each army rule its factions
@@ -58,7 +72,7 @@ function vsRuleRecords(loaded: RuleSource) {
   for (const id of ids) {
     const name = links.names[id]
     if (!name) continue
-    const key = normalizeRuleReference(name)
+    const key = ruleKey(name)
     const named = byName.get(key) ?? { name, ids: new Set<string>() }
     named.ids.add(id)
     byName.set(key, named)
@@ -83,9 +97,9 @@ function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
     let order = 0
     for (const rule of loaded.index.rules.values()) {
       const keyword = rule.name ? keywordFor(rule.name) : null
-      const recorded = rule.name ? records.get(normalizeRuleReference(rule.name))?.ids.size === 1 : false
+      const recorded = rule.name ? records.get(ruleKey(rule.name))?.ids.size === 1 : false
       if (!rule.name || !(rule.description || keyword || recorded)) continue
-      const key = normalizeRuleReference(rule.name)
+      const key = ruleKey(rule.name)
       const bucket = index.get(key) ?? []
       if (!index.has(key)) index.set(key, bucket)
       const existing = bucket.find((candidate) => candidate.name === rule.name)
@@ -111,7 +125,7 @@ function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
     // holds only valued rules of it, as Feel No Pain 5+.
     for (const name of loaded.keywords ?? []) {
       const plain = name.replace(/-$/, '')
-      const key = normalizeRuleReference(plain)
+      const key = ruleKey(plain)
       if (!index.has(key)) index.set(key, [unworded(plain)])
       const keyword = keywordFor(name)
       if (keyword) plainOf.set(keyword, index.get(key)!)
@@ -136,13 +150,34 @@ export function rulesNamed(loaded: RuleSource, names: readonly string[]): NamedR
   const { byName, plainOf, keywordFor } = ruleNameIndex(loaded)
   const matched = new Set<NamedRule>()
   for (const reference of names) {
-    const found = ruleReferenceKeys(reference).flatMap((key) => byName.get(key) ?? [])
+    const found = ruleReferenceKeys(plainApostrophes(reference)).flatMap((key) => byName.get(key) ?? [])
     const keyword = found.length ? null : keywordFor(reference)
     for (const candidate of found.length ? found : (keyword && plainOf.get(keyword)) || []) matched.add(candidate)
   }
-  return [...matched]
+  return namedTexts(matched)
+}
+
+/**
+ * The plain rule of each VS Data core or weapon keyword `names` are, as a `Damaged: 1-6 Wounds Remaining` row is Damaged
+ * and a `Feel No Pain 5+*` row Feel No Pain: for ability rows with no words, whose VS Data record need not reference the
+ * keyword the row itself is.
+ */
+export function keywordRulesNamed(loaded: RuleSource, names: readonly string[]): NamedRuleText[] {
+  const { plainOf, keywordFor } = ruleNameIndex(loaded)
+  return namedTexts(
+    new Set(
+      names.flatMap((name) => {
+        const keyword = keywordFor(name)
+        return (keyword && plainOf.get(keyword)) || []
+      }),
+    ),
+  )
+}
+
+/** Matched rules in index order, each with its one wording, and none whose copies word it differently. */
+const namedTexts = (matched: ReadonlySet<NamedRule>): NamedRuleText[] =>
+  [...matched]
     .toSorted((left, right) => left.order - right.order)
     .flatMap(({ name, descriptions, vsDataId }) =>
       descriptions.size <= 1 ? [{ name, description: descriptions.values().next().value ?? '', ...(vsDataId ? { vsDataId } : {}) }] : [],
     )
-}
