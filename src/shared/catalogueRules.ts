@@ -25,7 +25,7 @@ type NamedRule = { name: string; descriptions: Map<string, string>; order: numbe
 const wording = (description: string) => [comparableText(description), description] as const
 type RuleNameIndex = {
   byName: Map<string, NamedRule[]>
-  byKeyword: Map<string, NamedRule[]>
+  plainOf: Map<string, NamedRule[]>
   keywordFor: (name: string) => string | null
 }
 const ruleNameIndexCache = new WeakMap<RuleSource, RuleNameIndex>()
@@ -71,17 +71,14 @@ function vsRuleRecords(loaded: RuleSource) {
  * and Detachment rule records, whose summaries say what they do. A name the catalogue holds keeps its words, and carries
  * the VS Data record of that name where there is one; a name only VS Data holds has no words to carry. A catalogue rule
  * that is a VS Data core or weapon keyword, or the one army or Detachment rule record of its name, is named by its name
- * alone, words or none, so a glossary finds the same rules whether the catalogue's words are read or not; `byKeyword`
- * finds each keyword's rules by the record it is.
+ * alone, words or none, so a glossary finds the same rules whether the catalogue's words are read or not. `plainOf`
+ * finds the rules named a keyword itself, with no value, by the record it is.
  */
 function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
   return remember(ruleNameIndexCache, loaded, () => {
     const index = new Map<string, NamedRule[]>()
-    const byKeyword = new Map<string, NamedRule[]>()
+    const plainOf = new Map<string, NamedRule[]>()
     const keywordFor = keywordOf(loaded)
-    const keyed = (keyword: string | null, rule: NamedRule) => {
-      if (keyword) byKeyword.set(keyword, [...(byKeyword.get(keyword) ?? []), rule])
-    }
     const records = vsRuleRecords(loaded)
     let order = 0
     for (const rule of loaded.index.rules.values()) {
@@ -103,7 +100,6 @@ function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
         order: order++,
       }
       bucket.push(named)
-      keyed(keyword, named)
     }
     const unworded = (name: string, vsDataId?: string): NamedRule => ({
       name,
@@ -111,14 +107,14 @@ function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
       order: order++,
       ...(vsDataId ? { vsDataId } : {}),
     })
-    // A keyword no catalogue rule is goes by VS Data's name for it, as `Anti-` is Anti.
+    // A keyword no catalogue rule is named goes by VS Data's name for it, as `Anti-` is Anti, even where the catalogue
+    // holds only valued rules of it, as Feel No Pain 5+.
     for (const name of loaded.keywords ?? []) {
+      const plain = name.replace(/-$/, '')
+      const key = normalizeRuleReference(plain)
+      if (!index.has(key)) index.set(key, [unworded(plain)])
       const keyword = keywordFor(name)
-      if (keyword && byKeyword.has(keyword)) continue
-      const named = unworded(name.replace(/-$/, ''))
-      const key = normalizeRuleReference(named.name)
-      if (!index.has(key)) index.set(key, [named])
-      keyed(keyword, named)
+      if (keyword) plainOf.set(keyword, index.get(key)!)
     }
     // A name several records hold names none: with no words of its own either, it has nothing to show, so it stays out.
     for (const [key, { name, ids }] of records) {
@@ -128,23 +124,21 @@ function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
       if (!bucket) index.set(key, [unworded(name, vsDataId)])
       else for (const rule of bucket) rule.vsDataId ??= vsDataId
     }
-    return { byName: index, byKeyword, keywordFor }
+    return { byName: index, plainOf, keywordFor }
   })
 }
 
 /**
- * The rules `names` name: by name, and a name none matches by the VS Data core or weapon keyword it is, as `Anti-FLY 3+`
- * is Anti and `Feel No Pain X+` is Feel No Pain. A rule whose copies word it differently is none.
+ * The rules `names` name: by name, and a name none matches by the plain rule of the VS Data core or weapon keyword it
+ * is, as `Feel No Pain X+` is Feel No Pain, never a valued rule of it. A rule whose copies word it differently is none.
  */
 export function rulesNamed(loaded: RuleSource, names: readonly string[]): NamedRuleText[] {
-  const { byName, byKeyword, keywordFor } = ruleNameIndex(loaded)
+  const { byName, plainOf, keywordFor } = ruleNameIndex(loaded)
   const matched = new Set<NamedRule>()
   for (const reference of names) {
     const found = ruleReferenceKeys(reference).flatMap((key) => byName.get(key) ?? [])
     const keyword = found.length ? null : keywordFor(reference)
-    // The keyword itself, as Feel No Pain, rather than each valued rule of it, as Feel No Pain 5+.
-    const plain = keyword ? (byKeyword.get(keyword) ?? []).toSorted((left, right) => left.name.length - right.name.length)[0] : undefined
-    for (const candidate of plain ? [plain] : found) matched.add(candidate)
+    for (const candidate of found.length ? found : (keyword && plainOf.get(keyword)) || []) matched.add(candidate)
   }
   return [...matched]
     .toSorted((left, right) => left.order - right.order)

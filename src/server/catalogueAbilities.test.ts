@@ -806,6 +806,36 @@ describe('the abilities and wargear a datasheet lists', () => {
     ])
   })
 
+  it('names the rules a wordless ability’s VS Data record references', () => {
+    const book = bookOf({
+      sharedRules: [{ id: 'lethal', name: 'Lethal Hits', description: 'Critical hits wound automatically.' }],
+      selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
+    })
+    const sheet = {
+      ...datasheetIn(book, 'cat', 'unit')!,
+      abilities: [{ id: 'hunters', name: 'Hunters', description: null, kind: 'datasheet' as const, vsDataId: 'host.hunters' }],
+    }
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const vsRoster = {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: { faction: { host: record('Host', {}) } },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      ),
+      facts: { 'ability:host.hunters': { references: ['Lethal Hits'] } },
+    }
+    expect(describeDatasheetAbilities({ ...book, vsRoster }, 'cat', sheet, null)?.keywordRules).toEqual([
+      { name: 'Lethal Hits', description: 'Critical hits wound automatically.' },
+    ])
+  })
+
   it('describes a granted core ability from its parameterized rule definition', () => {
     const book = bookOf({
       sharedRules: [{ id: 'fnp', name: 'Feel No Pain', description: 'Ignore lost wounds.' }],
