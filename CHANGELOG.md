@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.342.3 (2026-12-17)
+
+### Patch Changes
+
+- c644cea: [battles] Tapping Battle on a friend twice while the battle opens now starts one battle and sends them one invite.
+
 ## 0.342.2 (2026-12-17)
 
 ### Patch Changes
