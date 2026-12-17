@@ -5,6 +5,7 @@ import { normalizedName } from '../core/name'
 import { compareText } from '../core/text'
 import { type PrintedTransport, vsTransport } from '../core/transport'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
+import { listsEveryHost } from './vsAttachmentView'
 import { vsUnitName } from './vsDataOffers'
 import { transportLines } from './vsDataUnitLines'
 
@@ -42,11 +43,15 @@ const everyNameOf = (loaded: LoadedCatalogue) =>
 /** Who a datasheet page says a unit joins: the hosts of each role it takes, and the bodyguards it leads beside another leader. */
 export type DatasheetJoining = { roles: { kind: Attachment['kind']; targets: string[] }[]; besideAnother?: BesideAnother[] }
 
-/** The VS Data attachment record that decides who a datasheet joins, if any: one that both leads and supports is left unread. */
+/**
+ * The VS Data attachment record that decides who a datasheet joins, if any, as it decides a list's (`listsEveryHost`): a
+ * record with a gap where it names hosts, of a unit VS Data has no roster definition for yet, that both leads and supports,
+ * or that names no host is left to the catalogue's reading.
+ */
 function vsJoiningOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const unit = loaded.vs?.saved.unit(catalogueId, entryId)
   const read = unit ? loaded.vs!.attachment(unit) : undefined
-  return read && !read.bothRoles ? read : undefined
+  return read && listsEveryHost(read) ? read : undefined
 }
 
 /** Whether VS Data alone names who a datasheet joins and who joins it (`datasheetAttachmentOf`). */
@@ -58,8 +63,8 @@ export const vsDecidesJoining = (loaded: LoadedCatalogue, catalogueId: string, e
  * with each host named as the datasheets of that unit are (`named`): the hosts of the role it takes in any army and those
  * only some armies give it, in the role they give, and the units it joins as part of them, which a page lists as those it
  * supports. A host the record takes by keyword is listed by the units holding it, not by the keyword. VS Data alone
- * decides them, as it does a list's (`withVsData`). Where it has no record, or one that both leads and supports, the
- * catalogue's reading stands, as it does for a list; no served datasheet without a record names a host by it.
+ * decides them, as it does a list's (`withVsData`). Where no record decides (`vsJoiningOf`), the catalogue's reading
+ * stands, as it does for a list.
  */
 export function datasheetAttachmentOf(
   loaded: LoadedCatalogue,
