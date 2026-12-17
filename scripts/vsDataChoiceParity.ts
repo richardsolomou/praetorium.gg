@@ -1091,9 +1091,8 @@ const RULED: {
     }),
     why: 'the Space Marines Faction Pack keeps PSYKER units out of Black Templars armies, so VS Data refuses the Librarius Adept a Black Templars list (`excludedUnits`) that BSData’s Black Templars book offers it in, and the Chapter option it opens only there is never taken (U2 on richardsolomou-hedge#186)',
   },
-  // The Daemonic Charioteer and the Immortal Champion are left differing, so they stay catalogue picks: their datasheets
-  // keep the catalogue's lines while VS Data collapses their per-god weapons (`HELD_UNITS`), so a VS pick of either would
-  // print no profile.
+  // The Daemonic Charioteer and the Immortal Champion are left differing, so they stay catalogue picks: VS Data offers
+  // them each god's weapons, which BSData lacks, and only BSData changes the Charioteer's keywords with its patron.
   {
     check: 'wargear',
     ...reviewed({
@@ -1140,16 +1139,6 @@ const RULED: {
       'tau-empire.heavy-gun-drones': ['only VS Data offers markerlight'],
     }),
     why: 'VS Data stands where it offers a Crucible or Legends unit more than BSData, as no printed source in reach settles either side: the Black Templars vows and wargear, the Daemonic Herald’s patron weapons and Arcane Fireball, the organisms’ Synaptic Senses and psychic powers, and the Heavy Gun Drones’ markerlight (the conductor’s ruling on richardsolomou-hedge#186)',
-  },
-  {
-    check: 'wargear',
-    ...reviewed({
-      'space-wolves.wolf-guard-pack-leader-in-terminator-armour': [
-        'only VS Data offers power-weapon',
-        'only VS Data offers twin-lightning-claws',
-      ],
-    }),
-    why: 'the Space Wolves Faction Pack (version 1.3, pages 32–33) equips the Wolf Guard Pack Leader in Terminator Armour with a power weapon and offers twin lightning claws, which VS Data types and BSData hides (U3 on richardsolomou-hedge#186)',
   },
   {
     check: 'wargear',
@@ -1386,15 +1375,6 @@ const RULED: {
     'Terminator Armour’s T 7, Sv 2+, W 5 and 4+ invulnerable save go to the one Tri-lobe Vector that takes it, which VS Data types in the armour’s rule for its bearer, so the builder shows them in that rule, where BSData prints that model a line of its own (U3 on richardsolomou-hedge#186)',
     {
       'death-guard.tri-lobe-vectors': ['no VS build reaches Tri-lobe Vector:5"/7/2+/5/6+/1/4+/40mm (VS builds show 5"/6/3+/4/6+/1/40mm)'],
-    },
-  ),
-  ruledItems(
-    'the Space Wolves Faction Pack (version 1.3, pages 32–33) equips the Wolf Guard Pack Leader in Terminator Armour with a storm bolter and power weapon at W 3, the storm shield’s W 4 only once taken, and prints its 4+ invulnerable save on the datasheet, as VS Data reads them; BSData starts it with the storm shield and gives the save as an ability (U3 on richardsolomou-hedge#186)',
-    {
-      'space-wolves.wolf-guard-pack-leader-in-terminator-armour': [
-        'Wolf Guard Pack Leader in Terminator Armour W: BSData 4, VS Data 3',
-        'no VS build reaches invulnerablesave',
-      ],
     },
   ),
   {
