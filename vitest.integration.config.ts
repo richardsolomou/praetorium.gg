@@ -25,7 +25,6 @@ const sharedSnapshotSuites = [
   'marineDetachments',
   'perModelWargear',
   'replacedTextSummaries',
-  'rosterGrades',
   'rosterMigrations',
   'rosterTextImports',
   'simulatorCatalogue',

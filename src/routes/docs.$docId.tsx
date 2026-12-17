@@ -10,6 +10,7 @@ export const MOVED: Record<string, ProductDoc['slug']> = {
   'play-in-a-league': 'play-in-a-tournament',
   'league-problems': 'tournament-problems',
   'play-with-a-guest': 'start-a-battle',
+  'roster-grades': 'assistant-answers',
 }
 
 export const Route = createFileRoute('/docs/$docId')({

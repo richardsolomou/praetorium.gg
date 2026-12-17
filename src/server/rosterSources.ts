@@ -21,7 +21,6 @@ export const NO_PRIVATE_READER: PrivateRosterReader = async () => null
 /** The tools that read a caller's own private roster by id, and the grant they read it under. */
 export const ROSTER_READ_SCOPES = {
   check_roster: 'mcp:read',
-  grade_roster: 'mcp:read',
   compare_rosters: 'mcp:read',
   simulate_combat: 'mcp:read',
   simulate_focus_fire: 'mcp:read',
@@ -192,7 +191,7 @@ export async function rosterOfSource(
     }
   const saved = await savedRoster(id, reader)
   if (!saved) return { refusal: toolError('not_found', NOT_FOUND) }
-  // Read as its JSON reads when pasted, so a roster grades the same whichever way it is passed.
+  // Read as its JSON reads when pasted, so a roster reads the same whichever way it is passed.
   const read = saveRosterSchema.safeParse(held ? { ...saved, picks: saved.picks.map(withHeldVs) } : saved)
   if (!read.success)
     return { refusal: toolError('refused', 'This saved roster can no longer be read as a roster; open it on Praetorium to fix it.') }

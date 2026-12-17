@@ -1,12 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import type { Selection } from '../src/core/evaluate'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { rosterDatasheetSelections } from '../src/shared/rosterDatasheetContext'
 import type { LoadedRules } from '../src/shared/rules'
-import { buildLoadoutPick, buildPick } from '../src/shared/vsDataBuild'
+import { buildPick } from '../src/shared/vsDataBuild'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -34,33 +32,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved pi
     spreads: { [leftArm]: { [heavyWraithcannon]: 1 } },
     vs,
   }
-  const names = (selection: Selection): string[] => [
-    loaded.index.definitions.get(selection.id)?.name ?? '',
-    ...(selection.selections ?? []).flatMap(names),
-  ]
-
-  // VS Data arms a VS pick, so the catalogue choices a translation kept beside its `vs` arm neither of its trees.
-  it('builds both trees of a Wraithknight from its VS Data choices alone, whatever catalogue choices it kept', () => {
+  // VS Data arms a VS pick, so the catalogue choices a translation kept beside its `vs` arm none of its tree.
+  it('builds a Wraithknight from its VS Data choices alone, whatever catalogue choices it kept', () => {
     const fresh = { entryId: wraithknight, vs }
     expect(buildPick(loaded, translated, list, {})!.selection).toEqual(buildPick(loaded, fresh, list, {})!.selection)
-    const loadout = buildLoadoutPick(loaded, translated, list, {})!.selection!
-    expect(loadout).toEqual(buildLoadoutPick(loaded, fresh, list, {})!.selection)
-    // The loadout tree still takes the heavy wraithcannon its VS Data choice swaps the scattershield for.
-    expect(names(loadout)).not.toContain('Scattershield')
   })
 
-  // Every reader takes a VS pick's default tree; only #3397's catalogue reads take its loadout tree (`withVsLoadoutTrees`).
-  it("projects a Wraithknight's default tree for its list, and its loadout tree only when asked", () => {
-    const projection = rosterDatasheetSelections(loaded, { ...list, picks: [translated] })
-    const unit = projection.detachments.length
-    expect([names(projection.selections[unit]!), names(projection.loadoutSelections()[unit]!)]).toEqual([
-      expect.arrayContaining(['Scattershield']),
-      expect.not.arrayContaining(['Scattershield']),
-    ])
-  })
-
-  // Its kept catalogue choices change nothing it fights with, down to the order its weapons attack in, which main's
-  // loadout tree took from the catalogue choice it kept.
+  // Its kept catalogue choices change nothing it fights with, down to the order it lists its weapons in.
   it('fights a translated War Dog Moirax exactly as the same pick picked today', () => {
     const chaosKnights = { catalogueId: '46d8-abc8-ef3a-9f85', detachmentIds: [] }
     const moirax = 'ac91-fe54-bd09-4145'

@@ -127,18 +127,15 @@ const sameName = (name: string) =>
  * (keywords, abilities, attachments, the BattleScribe export) reads in its place. VS Data arms the pick's choices, so the
  * catalogue `choices` and `spreads` a translated pick keeps arm nothing; its other `toggles` still apply.
  * `enhancementOption` is the catalogue option the frozen maps file `vs.enhancement` under in the list's Detachments.
- * `loadout` arms the tree with the spreads its VS Data choices stand for, for the few reads that still take the
- * catalogue tree's wargear (`buildLoadoutPick`).
  */
 export function buildVsUnit(
   pick: RosterPick & { vs: VsPick },
   index: CatalogueIndex,
   vs: { definitions: VsDataDefinitions; unit: string; enhancementOption?: string; army?: string },
   context?: ChoiceOptions,
-  loadout?: Readonly<Record<string, Record<string, number>>> | null,
 ): BuiltUnit | null {
   const built = vsBuiltUnit(vs.definitions, vs.unit, pick.vs, vs.army)
-  const own = { ...context, ...(loadout ? { spreads: loadout } : {}), toggles: pick.toggles, floor: pick.floor }
+  const own = { ...context, toggles: pick.toggles, floor: pick.floor }
   const plain = buildUnit(pick.entryId, index, built.size.models, undefined, own)
   // A unit only VS Data defines has no catalogue tree; VS Data alone fields it.
   if (!plain) return { size: { ...built.size, path: [] }, choices: [], toggles: [], vs: built }
