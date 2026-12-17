@@ -487,7 +487,8 @@ describe('a Feel No Pain a rule gives models only under one of its options', () 
 
 // A granted chip prints no words, so the simulator reads the core rule it names by that name, as core.stealth gives the
 // Benefit of Cover; one a rule grants only while an option is chosen holds only then, which the rule's own reading of
-// that option applies, so the core rule's record read by the chip's name would apply it always.
+// that option applies, so the core rule's record read by the chip's name would apply it always. One a rule grants while
+// it applies reads it, as the catalogue types it.
 describe('a core ability a rule grants its unit only while one of its options is chosen', () => {
   // core.stealth as VS Data records it: the unit has the Benefit of Cover against ranged attacks.
   const cover = textFactsOfVsData({
@@ -527,6 +528,17 @@ describe('a core ability a rule grants its unit only while one of its options is
 
   it('fields the core rule under a chip the rule grants always', () =>
     expect(fielded('This unit has the Stealth ability.', { ability: 'Stealth', to: 'unit', named: true })).toEqual(['Stealth']))
+
+  // The catalogue types such a chip's core where VS Data types its grant, which the simulator then applies whole.
+  it('fields the core rule under a chip the rule grants while it applies', () =>
+    expect(
+      fielded('While this model is on the battlefield, this unit has the Stealth ability.', {
+        ability: 'Stealth',
+        to: 'unit',
+        named: true,
+        conditional: true,
+      }),
+    ).toEqual(['Stealth']))
 
   it('fields no core rule under a chip only a chosen option gives', () =>
     expect(
