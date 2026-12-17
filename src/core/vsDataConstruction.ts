@@ -191,6 +191,8 @@ export type WeaponProfileData = {
   armourPenetration?: number
   damage?: number | string
   keywords?: string[]
+  /** The weapon ability record each keyword reads where it is a variant, by the keyword as `keywords` prints it (vs-data#409). */
+  keywordRules?: Record<string, string>
   /** The target keywords, any one of which a target must hold for the profile to be used, as a Hunter mode's. */
   onlyAgainst?: string[]
   gaps?: Gap[]

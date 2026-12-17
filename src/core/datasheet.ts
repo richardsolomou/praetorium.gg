@@ -37,6 +37,8 @@ export type Datasheet = {
     count?: number
     equipmentName?: string
     values: { name: string; value: string; baseValue?: string; modifiers?: string[] }[]
+    /** On a VS Data line, the weapon ability record each keyword reads where it is a variant, by the keyword as VS Data prints it. */
+    keywordRecords?: Record<string, string>
   }[]
   abilities: {
     id: string

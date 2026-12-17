@@ -33,8 +33,10 @@ const sheet = (keywords = ''): Datasheet =>
     ],
   })
 
-const conversionWeapon = (halfRange: boolean, keywordRules: Datasheet['keywordRules'] = []) => {
-  const weapon = combatWeapons({ ...sheet('Conversion, Lethal Hits'), keywordRules }, [], 'ranged')[0]!.weapon!
+const conversionWeapon = (halfRange: boolean, keywordRules: Datasheet['keywordRules'] = [], keywordRecords?: Record<string, string>) => {
+  const printed = sheet('Conversion, Lethal Hits')
+  const profiles = printed.profiles.map((profile) => (keywordRecords && profile.id === 'weapon' ? { ...profile, keywordRecords } : profile))
+  const weapon = combatWeapons({ ...printed, profiles, keywordRules }, [], 'ranged')[0]!.weapon!
   const target = { groups: [{ models: 3, toughness: 7, save: 2, invulnerable: 4, wounds: 4 }], feelNoPain: null }
   const base = { weapons: [weapon], mortalWounds: [], profileIds: [] }
   return combatAttackInput({ base }, target, { ...DEFAULT_COMBAT_OPTIONS, halfRange }, {})!.weapons[0]!
@@ -49,6 +51,12 @@ describe('combat profiles', () => {
   })
   it('scores Critical Hits on failed 4s with the Thunderkyn printing of Conversion', () => {
     expect(conversionWeapon(false, [{ name: 'Conversion (Thunderkyn)', description: '⟦token⟧' }]).criticalHit).toBe(4)
+  })
+  it.each([
+    ['conversion-12-without-success', 'criticalHit'],
+    ['conversion', 'successfulCriticalHit'],
+  ])('scores Critical Hits on 4s by the Conversion record %s a VS Data line reads', (record, crit) => {
+    expect(conversionWeapon(false, [], { CONVERSION: record })[crit as 'criticalHit']).toBe(4)
   })
   it('loses Conversion when shooting a unit it is engaged with', () => {
     const vehicle = { ...sheet('Conversion'), keywords: ['Vehicle'] }

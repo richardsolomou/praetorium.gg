@@ -166,6 +166,15 @@ it('gives a VS Data weapon what the catalogue adds to the profile it stands for'
   ])
 })
 
+it('keeps the keyword records a VS Data weapon line reads on the profile it fires', () => {
+  const variant: VsProfilesIndex = {
+    ...index,
+    lines: { unit: { models: [], unit: [], weapons: [{ ...blade, keywordRecords: { CONVERSION: 'conversion-12-without-success' } }] } },
+  }
+  const fired = vsDataFiring(variant, 'book', 'entry', holding('trooper'), [printed('trooper', 'Lethal Hits')])
+  expect(fired?.weapons[0]?.keywordRecords).toEqual({ CONVERSION: 'conversion-12-without-success' })
+})
+
 it('leaves a unit to the catalogue where its models print one VS Data weapon differently', () => {
   const profiles = [printed('trooper', 'Lethal Hits'), printed('leader', '')]
   expect(vsDataFiring(index, 'book', 'entry', holding('trooper', 'leader'), profiles)).toBeNull()
