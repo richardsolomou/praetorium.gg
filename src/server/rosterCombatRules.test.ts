@@ -615,6 +615,23 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
       { options: 'Contracts', extra: 3, rules: ['Agenda'] },
     ])
   })
+
+  // Ambitious fights too, by its record, but offers no Contract, so the allowance leaves it be.
+  it('widens only the rules that offer its options', () => {
+    const fighting = textFactsOfVsData({
+      options: { allowances: [{ options: 'Contracts', extra: 1 }] },
+      combat: {
+        readings: [{ choices: [{ effects: [{ role: 'attacker', attacks: ['melee'], weaponAbility: 'LETHAL HITS' }] }], default: 0 }],
+        trees: [[{ reading: 0 }]],
+        contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+      },
+    })
+    const combatant = cartelOf(undefined, fighting)
+    expect([combatant.rules.map((rule) => rule.name), combatant.battleChoiceAllowances]).toEqual([
+      ['Ambitious', 'Agenda'],
+      [{ options: 'Contracts', extra: 1, rules: ['Agenda'] }],
+    ])
+  })
 })
 
 describe('a switch from a profile VS Data no longer holds for the unit', () => {
@@ -856,4 +873,90 @@ describe('the recovery a unit fields between turns', () => {
     expect(frozen[1]!.dedupeKey).toBe(frozen[2]!.dedupeKey)
     expect(frozen[0]!.dedupeKey).not.toBe(frozen[1]!.dedupeKey)
   })
+})
+
+// A Captain leading Warriors, who prints the army's rules on its own datasheet, as an officer prints Orders.
+describe("a leader's own copies of the army's rules, and what it allows the unit it leads", () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const hostBook = bookOf({
+    selectionEntries: [
+      { id: 'warrior', name: 'Warrior', type: 'model', categoryLinks: categories('Faction: Host', 'Infantry') },
+      {
+        id: 'captain',
+        name: 'Captain',
+        type: 'model',
+        categoryLinks: categories('Faction: Host', 'Character', 'Infantry'),
+        profiles: [
+          profile('Leader', 'This model can be attached to the following units:\n■ Warrior'),
+          profile('Creed', 'Each time a model in this unit makes a ranged attack, it fights by the Creed.'),
+          profile('Voice', 'In your Command phase, this model can issue one Order.'),
+          profile('Inspiring', 'While this model is leading a unit, that unit can be under one more Contract at once.'),
+        ],
+      },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: { faction: { host: record('Host', { armyRules: ['host.creed', 'host.voice'] }) } },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  // Each record reads its shooting bonus for the unit's own copy and for the army's; the Voice's is an Order.
+  const placements = ['unit', 'detachment'].flatMap((scope) => ['1:1', '1:0', '0:1', '0:0'].map((key) => [`${scope}:${key}`, [0]]))
+  const read = (judging: Record<string, unknown>) => ({
+    combat: { ...shooting.combat, judging, readings: Object.fromEntries(placements) } as unknown as CombatFacts,
+  })
+  const loaded = {
+    ...hostBook,
+    vsRoster: {
+      ...vsRoster,
+      facts: {
+        'ability:host.creed': read({ target: null }),
+        'ability:host.voice': read({ target: null, orders: { target: null } }),
+        'ability:host.inspiring': textFactsOfVsData({ options: { allowances: [{ options: 'Contracts', extra: 1, whileLeading: true }] } }),
+      },
+      abilities: {
+        records: {
+          byId: { Inspiring: 'ability:host.inspiring' },
+          bySheet: { 'captain/Creed': 'ability:host.creed', 'captain/Voice': 'ability:host.voice' },
+        },
+        names: { 'host.creed': 'Creed', 'host.voice': 'Voice' },
+      },
+    },
+  } as typeof hostBook
+  const fielded = (picks: { entryId: string; attachedTo?: number }[]) =>
+    datasheetCombatant(loaded, commandRules, { catalogueId: 'cat', detachmentIds: [], picks, pickIndex: 0 })!
+  const armyRules = (picks: { entryId: string; attachedTo?: number }[]) =>
+    fielded(picks)
+      .rules.filter((rule) => rule.id.startsWith('army:'))
+      .map(({ id, scope }) => [id, scope])
+
+  // The Captain's copy reaches the whole unit it leads, so the army's copy would count the Creed twice.
+  it('leaves an army rule to the copy of the leader that leads the unit, and not to a leader that stands apart', () =>
+    expect([
+      armyRules([{ entryId: 'warrior' }, { entryId: 'captain', attachedTo: 0 }]),
+      armyRules([{ entryId: 'warrior' }, { entryId: 'captain' }]),
+    ]).toEqual([
+      [['army:host.voice', 'unit']],
+      [
+        ['army:host.creed', 'detachment'],
+        ['army:host.voice', 'unit'],
+      ],
+    ]))
+
+  // The Captain's own copies of both read by their records; only the Creed's stands in for the army's.
+  it("fields Orders as the army's own beside an officer's copy, which any other army rule's copy stands in for", () =>
+    expect(armyRules([{ entryId: 'captain' }])).toEqual([['army:host.voice', 'unit']]))
+
+  it('allows the unit one more Contract only while the Captain leads it', () =>
+    expect([
+      fielded([{ entryId: 'warrior' }, { entryId: 'captain', attachedTo: 0 }]).battleChoiceAllowances,
+      fielded([{ entryId: 'captain' }]).battleChoiceAllowances,
+    ]).toEqual([[{ options: 'Contracts', extra: 1, rules: [] }], []]))
 })
