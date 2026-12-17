@@ -145,6 +145,8 @@ export function FriendsPage() {
                       friend={friend}
                       viewerId={me.id}
                       played={played.get(friend.id)}
+                      // Every row: until the battle's page draws, this page stays up, and another start is a second invite.
+                      starting={startBattle.isPending}
                       onBattle={() => startBattle.mutate({ friendId: friend.id })}
                       onRemove={() => setConfirming({ kind: 'remove', person: friend })}
                     />
@@ -216,12 +218,14 @@ function FriendCard({
   friend,
   viewerId,
   played,
+  starting,
   onBattle,
   onRemove,
 }: {
   friend: Person
   viewerId: string
   played?: Facet
+  starting: boolean
   onBattle: () => void
   onRemove: () => void
 }) {
@@ -252,7 +256,14 @@ function FriendCard({
           <p className="truncate text-xs text-faint">No games played yet</p>
         )}
       </div>
-      <Button variant="outline" size="sm" className="shrink-0" aria-label={`New battle with ${friend.name}`} onClick={onBattle}>
+      <Button
+        variant="outline"
+        size="sm"
+        className="shrink-0"
+        aria-label={`New battle with ${friend.name}`}
+        disabled={starting}
+        onClick={onBattle}
+      >
         <Swords /> Battle
       </Button>
       <DropdownMenu>
