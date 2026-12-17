@@ -152,7 +152,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
   })
 
   // A VS line pairs with the printed profile of its own phase, so a weapon printing a ranged and a melee profile of one
-  // name keeps the catalogue's order, which the simulator and simulate_combat's weapon list follow.
+  // name keeps one of each, in the order VS Data prints them for a VS pick.
   it('pairs a weapon’s ranged and melee profiles of one name each in its own phase, as Hellflayers’ Lashes of torment', () => {
     const catalogueId = loaded.factions.find((faction) => faction.name.endsWith('Chaos Daemons'))!.id
     const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === 'Hellflayers')!
@@ -162,7 +162,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
       rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [pick], pickIndex: 0 })!
         .selected.profiles.filter((profile) => profile.name.toLowerCase() === 'lashes of torment')
         .map((profile) => profile.type)
-    expect(lashes({ entryId, vs })).toEqual(['Ranged Weapons', 'Melee Weapons'])
+    expect(lashes({ entryId, vs }).toSorted()).toEqual(['Melee Weapons', 'Ranged Weapons'])
     expect(lashes({ entryId })).toEqual(['Ranged Weapons', 'Melee Weapons'])
   })
 
