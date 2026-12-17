@@ -76,21 +76,16 @@ async function onDatabase<T>(use: (database: AppDatabase) => Promise<T>) {
  * file exists: an exit code. Nothing is sent unless the backup is written whole.
  */
 async function send(migrations: readonly Migration[]) {
+  const batches = rewriteBatches(migrations.map((row) => rewriteOf(row)))
   let backedUp: number
   try {
-    backedUp = await onDatabase((database) =>
-      backUpRosters(
-        database,
-        migrations.map((row) => row.rosterId),
-        BACKUP,
-      ),
-    )
+    backedUp = await onDatabase((database) => backUpRosters(database, batches.flat(), BACKUP))
   } catch (error) {
     console.log(`backup failed: ${describeFailure(error)}; nothing sent`)
     return 1
   }
   console.log(`backup: ${BACKUP}, ${backedUp} rows`)
-  return (await sendRewrites(rewriteBatches(migrations.map((row) => rewriteOf(row))), stopped)).failure ? 1 : 0
+  return (await sendRewrites(batches, stopped)).failure ? 1 : 0
 }
 
 if (values.restore) {
