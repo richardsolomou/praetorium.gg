@@ -4,11 +4,13 @@ import { routeSlug } from '../core/slug'
 import { compareText, joinKey } from '../core/text'
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { pointsAt } from '../core/vsDataPoints'
-import { type ConstructionEnhancement, datacardsFactionKeys, gdcEnhancementAlias, type LoadedDatacards } from '../shared/datacards'
+import { datacardsFactionKeys, type FactionContent, gdcEnhancementAlias, type LoadedDatacards } from '../shared/datacards'
 import { enhancementKey, isUpgrade, withoutUpgrade } from '../shared/mfm'
 import { SUPPLEMENTAL_FACTION_ICONS } from './factionIconSources'
 import type { DetachmentReference, DetachmentRulesDetail, LoadedFactions } from './rulesFactions'
 import type { VsStratagemCard } from './vsDataStratagems'
+
+type ConstructionEnhancement = FactionContent['enhancements'] extends ReadonlyMap<string, readonly (infer Card)[]> ? Card : never
 
 /**
  * Whether a rules version's build has a Detachment at all, its Stratagems by its name, and, where its release lists what
