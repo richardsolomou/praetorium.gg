@@ -337,6 +337,7 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
           'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [10] }),
           'host.line': record('Line Squad', { faction: 'host', keywords: ['INFANTRY', 'BATTLELINE'], sizes: [10] }),
           'host.champion': record('Champion', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
+          'host.lieutenant': record('Lieutenant', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
           'host.veterans': record('Veterans', { faction: 'host', keywords: ['INFANTRY'], sizes: [5], legends: true }),
           'host.acolyte': record('Acolyte', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
           'host.other-acolyte': record('Acolyte', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
@@ -356,6 +357,11 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
               ],
             },
           },
+          // A gap where it names hosts: VS Data could not name every unit it leads.
+          'host.lieutenant': {
+            name: 'Lieutenant',
+            data: { unit: 'host.lieutenant', leads: ['host.squad'], gaps: [{ field: 'leads', reason: 'no-target' }] },
+          },
           'host.priest': { name: 'Priest', data: { unit: 'host.priest', leads: ['host.squad'] } },
           'host.acolyte': { name: 'Acolyte', data: { unit: 'host.acolyte', leads: ['host.squad'] } },
           'host.other-acolyte': { name: 'Acolyte', data: { unit: 'host.other-acolyte', leads: ['host.squad'] } },
@@ -372,6 +378,7 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
         squad: 'host.squad',
         line: 'host.line',
         champion: 'host.champion',
+        lieutenant: 'host.lieutenant',
         veterans: 'host.veterans',
         'cat/acolyte': 'host.acolyte',
         'cat/other-acolyte': 'host.other-acolyte',
@@ -387,6 +394,7 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
         squad: 'Squad',
         line: 'Line Squad',
         champion: 'Champion',
+        lieutenant: 'Lieutenant',
         veterans: 'Veterans [Legends]',
         acolyte: 'Acolyte',
         'other-acolyte': 'Acolyte',
@@ -418,6 +426,21 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
         { id: 'squad', name: 'Squad', type: 'unit' },
         { id: 'line', name: 'Line Squad', type: 'unit' },
         { id: 'champion', name: 'Champion', type: 'model', categoryLinks: categories('Character') },
+        {
+          id: 'lieutenant',
+          name: 'Lieutenant',
+          type: 'model',
+          categoryLinks: categories('Character'),
+          profiles: [
+            {
+              id: 'lieutenant-leader',
+              name: 'Leader',
+              characteristics: [
+                { name: 'Description', $text: 'This model can be attached to the following units:\n■ SQUAD\n■ LINE SQUAD' },
+              ],
+            },
+          ],
+        },
         { id: 'veterans', name: 'Veterans [Legends]', type: 'unit' },
         { id: 'tacticals', name: 'Tacticals', type: 'unit' },
       ],
@@ -441,6 +464,14 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
     // VETERANS names the Veterans [Legends] datasheet, a unit VS Data defines, TACTICALS one it has no unit for, and
     // BATTLELINE IMPERIUM INFANTRY a keyword the record does not take: the Captain's record decides all three.
     expect(datasheetIn(hostsLoaded, 'cat', 'captain')?.attachments.map(({ name }) => name)).toEqual(['Line Squad', 'Squad'])
+  })
+
+  it("keeps the catalogue's hosts where the record has a gap where it names them, as a list does", () => {
+    expect(
+      datasheetIn(hostsLoaded, 'cat', 'lieutenant')
+        ?.attachments.map(({ name }) => name)
+        .toSorted(),
+    ).toEqual(['Line Squad', 'Squad'])
   })
 
   it('lists a unit in both roles where its record leads in some armies and supports in others', () => {
