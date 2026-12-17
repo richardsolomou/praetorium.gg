@@ -1,14 +1,16 @@
 import { completeStepsCooperatively } from './canonicalCatalogue'
 import { stepThrough } from '../shared/steps'
-import { unitSummaries, unitsIn } from '../shared/cataloguePicker'
+import { searchFieldsOf, unitSummaries } from '../shared/cataloguePicker'
 import { isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { coreRulesFirst } from '../shared/ruleDocuments'
 import type { FactionDatasheet } from '../contracts/catalogue'
 import { isFull, type ServingCatalogue } from './referenceLookups'
-import { datasheetInBySlug, datasheetSearchFieldsIn } from '../shared/catalogue'
+import { datasheetInBySlug } from '../shared/catalogue'
+import { remember } from '../core/collections'
+import { searchDatasheetEntries, type DatasheetSearchFields } from '../core/datasheetSearch'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
-import { vsReferenceKeywordsOf, withVsReferenceKeywords } from '../shared/vsReferenceSheet'
+import { withVsReferenceKeywords, withVsReferenceSearchKeywords } from '../shared/vsReferenceSheet'
 import type { LoadedRules } from '../shared/rules'
 import { ruleIndexOf, ruleSectionOf } from './rulesCore'
 
@@ -56,13 +58,15 @@ export function referenceRuleSection(sources: ReferenceSources, data: { document
 export async function referenceFactionDatasheets(catalogue: LoadedCatalogue, data: { catalogueId: string; query: string }) {
   const options = { factionCards: true, nonMatchedPlay: true }
   await completeStepsCooperatively(stepThrough(unitSummaries(catalogue, data.catalogueId, options)))
-  return unitsIn(catalogue, data.catalogueId, data.query, options).flatMap((unit): FactionDatasheet[] => {
-    if (!isReferenceDatasheet(catalogue, data.catalogueId, unit.id)) return []
-    // Listed with the keywords its page prints, its VS Data unit's (`vsReferenceKeywordsOf`).
-    const keywords =
-      vsReferenceKeywordsOf(catalogue, data.catalogueId, unit.id)?.keywords ??
-      datasheetSearchFieldsIn(catalogue, data.catalogueId, unit.id)?.keywords ??
-      []
-    return [{ ...unit, keywords }]
-  })
+  // Found and listed by the keywords its page prints, its VS Data unit's, as global search finds it.
+  const read = new Map<string, DatasheetSearchFields | null>()
+  const fieldsOf = (entryId: string) =>
+    remember(read, entryId, () => {
+      const fields = searchFieldsOf(catalogue, data.catalogueId, entryId, true)
+      return fields && withVsReferenceSearchKeywords(catalogue, data.catalogueId, entryId, fields)
+    })
+  const units = unitSummaries(catalogue, data.catalogueId, options).get()
+  return searchDatasheetEntries(units, data.query, (unit) => fieldsOf(unit.id)).flatMap((unit): FactionDatasheet[] =>
+    isReferenceDatasheet(catalogue, data.catalogueId, unit.id) ? [{ ...unit, keywords: fieldsOf(unit.id)?.keywords ?? [] }] : [],
+  )
 }

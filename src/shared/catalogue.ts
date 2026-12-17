@@ -1495,7 +1495,7 @@ function keywordsOf(
 }
 
 /** The keywords only some of a unit's models have, with the models that have each set. */
-function modelOnlyKeywords(models: readonly { name: string; keywords: string[] }[]): Keywords['modelKeywords'] {
+export function modelOnlyKeywords(models: readonly { name: string; keywords: string[] }[]): Keywords['modelKeywords'] {
   // Faction keywords are the unit's, though the data links them only on Marneus Calgar and not his Victrix Honour Guard.
   const everyModel = new Set(
     models
