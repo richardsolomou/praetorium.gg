@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { packRuntimeData } from '../../contracts/runtimeData'
 import type { ConstructionWorkerAnswer, ConstructionWorkerRequest } from './construction.worker'
+import { offlineRoster } from './offlineRoster.fixtures'
 
 const mocks = vi.hoisted(() => ({
   part: vi.fn(),
@@ -163,7 +165,7 @@ it('reports how long a rules version took to load and build, once per cold build
   mocks.part.mockImplementation(async (asset: string, limit: number) => {
     clock += 1000
     const decoded = await decode(asset, limit)
-    return asset === source.parts.catalogue ? { ...decoded, files } : decoded
+    return asset === source.parts.catalogue ? { ...decoded, files, vsRoster: packRuntimeData(offlineRoster()) } : decoded
   })
   mocks.source.mockImplementation(actual.constructionSource)
   mocks.build.mockImplementation(

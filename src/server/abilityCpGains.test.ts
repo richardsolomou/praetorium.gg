@@ -90,10 +90,13 @@ function loadedRelease() {
           points: [],
           definitions: {
             faction: { host: definition('Host', {}) },
+            unit: { 'host.warrior': definition('Warrior', { faction: 'host', keywords: [], sizes: [1] }) },
+            model: { 'host.warrior.model': definition('Warrior', { unit: 'host.warrior', min: 1, max: 1, wargear: {} }) },
             detachment: { 'host.companions': definition('Companions', { faction: 'host', rules: ['host.test.oath'] }) },
           },
         },
-        { books: { cat: 'host' }, detachments: { companions: 'host.companions' }, units: {}, enhancements: {} },
+        // The Warrior's VS unit, which places the book in its faction.
+        { books: { cat: 'host' }, detachments: { companions: 'host.companions' }, units: { warrior: 'host.warrior' }, enhancements: {} },
         null,
         () => undefined,
       ),

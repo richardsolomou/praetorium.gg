@@ -43,6 +43,12 @@ const vsRoster = {
       points: [],
       definitions: {
         faction: { host: record('Host', {}) },
+        // The Detachments whose Enhancements the picks take: a list keeps an Enhancement only under a Detachment it buys.
+        detachment: {
+          'host.wreckas': record('Wreckas', { faction: 'host' }),
+          'host.cursed-legion': record('Cursed Legion', { faction: 'host' }),
+          'host.pactbound': record('Pactbound Zealots', { faction: 'host' }),
+        },
         // A VS pick keeps only an Enhancement the release defines (`vsPickIn`), and a list checks who may take it: each
         // eligibility is its v0.18.29 record's, with its unit ID moved into this fixture's faction.
         enhancement: {
@@ -81,7 +87,7 @@ const vsRoster = {
     },
     {
       books: { cat: 'host' },
-      detachments: { 'det-pactbound': 'host.pactbound' },
+      detachments: { 'det-wreckas': 'host.wreckas', 'det-cursed': 'host.cursed-legion', 'det-pactbound': 'host.pactbound' },
       units: Object.fromEntries(Object.entries(entries).map(([key, [id]]) => [key, id])),
       enhancements: {},
     },
@@ -125,15 +131,18 @@ const refusals = (units: RosterPick[], detachmentIds: string[] = []) =>
 describe('the hosts a held VS Data rule adds, as a list checks them', () => {
   it("lets a Warboss with Kaptin's Hat lead Flash Gitz, and not without it", () => {
     expect([
-      refusals([{ entryId: 'gitz' }, picked('warboss', 0, 'host.wreckas.kaptins-hat')]),
-      refusals([{ entryId: 'gitz' }, picked('warboss', 0)]),
+      refusals([{ entryId: 'gitz' }, picked('warboss', 0, 'host.wreckas.kaptins-hat')], ['det-wreckas']),
+      refusals([{ entryId: 'gitz' }, picked('warboss', 0)], ['det-wreckas']),
     ]).toEqual([[], ['cannot be attached to Flash Gitz']])
   })
 
   it('lets a Technomancer with Murdermind join Lokhust Destroyers as a support unit, as its record makes it, beside their Leader', () => {
     expect([
-      refusals([{ entryId: 'destroyers' }, picked('technomancer', 0, 'host.cursed-legion.murdermind'), picked('lokhust-lord', 0)]),
-      refusals([{ entryId: 'destroyers' }, picked('technomancer', 0)]),
+      refusals(
+        [{ entryId: 'destroyers' }, picked('technomancer', 0, 'host.cursed-legion.murdermind'), picked('lokhust-lord', 0)],
+        ['det-cursed'],
+      ),
+      refusals([{ entryId: 'destroyers' }, picked('technomancer', 0)], ['det-cursed']),
     ]).toEqual([[], ['cannot be attached to Lokhust Destroyers']])
   })
 
