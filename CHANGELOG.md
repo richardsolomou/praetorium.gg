@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.341.7 (2026-12-17)
+
+### Patch Changes
+
+- 10712fb: [reference] Datasheet, Detachment and Stratagem glossaries now explain the army and Detachment rules they name, such as Combat Doctrines and Flow of Magic.
+
 ## 0.341.6 (2026-12-17)
 
 ### Patch Changes
