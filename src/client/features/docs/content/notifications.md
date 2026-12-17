@@ -12,7 +12,7 @@ In the mobile app, open **More** and choose **Notifications**. A dot on **More**
 
 Your browser can show notifications while the site is closed, only in a browser where you turn them on and only while you're signed in there. When your browser can show them, Home shows **Get notified about your games**. Choose **Allow notifications**, then allow them when your browser asks. **Not now** hides the offer in that browser.
 
-You can also switch on **Notifications in this browser** under **Preferences** in [Account settings](/profile). The switch applies only to the browser you're using. Switching it off, or signing out, stops them in that browser; after you sign back in, turn them on again.
+You can also switch on **Notifications in this browser** under **Notifications** in [Account settings](/profile). The switch applies only to the browser you're using. Switching it off, or signing out, stops them in that browser; after you sign back in, turn them on again.
 
 On iPhone and iPad, Safari shows notifications only after you add praetorium.gg to your Home Screen. The Praetorium app is the simpler choice there.
 

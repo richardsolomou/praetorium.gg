@@ -187,7 +187,7 @@ test('a player can edit their display name and profile picture', async ({ page }
   await expect(page.getByRole('button', { name: 'Account menu for Commander Alice' })).toBeVisible()
   await page.reload()
   await expect(page.getByLabel('Display name')).toHaveValue('Commander Alice')
-  const picture = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Profile picture' }) })
+  const picture = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Profile', exact: true }) })
   await expect(picture.locator('img')).toHaveAttribute('src', /\/avatars\/[0-9a-f]+\.jpg$/)
   await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled()
   await page.setViewportSize(PHONE)
