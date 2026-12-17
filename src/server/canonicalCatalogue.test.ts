@@ -198,7 +198,7 @@ describe('canonical catalogue', () => {
         datacards: { revision: 'datacards-revision', resolution: 'normalized-name' },
         rules: null,
         fields: {
-          keywords: { sources: ['definitions'], strategy: 'single-source' },
+          keywords: { sources: ['summaries'], strategy: 'single-source' },
           abilities: { sources: ['definitions'], strategy: 'single-source' },
           relationships: { sources: ['definitions'], strategy: 'single-source' },
         },
@@ -650,7 +650,7 @@ describe('canonical catalogue', () => {
     }
   })
 
-  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78, 79, 80])(
+  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78, 79, 80, 81])(
     'keeps compiler %s artifacts readable for audits while serving recompiles them',
     (compilerVersion) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
@@ -856,7 +856,7 @@ describe('canonical catalogue', () => {
     expect(fields(catalogue())).toEqual({
       identity: single('definitions'),
       points: unresolved,
-      keywords: single('definitions'),
+      keywords: single('summaries'),
       profiles: single('definitions'),
       abilities: single('definitions'),
       composition: single('datacards'),

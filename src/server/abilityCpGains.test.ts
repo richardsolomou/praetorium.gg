@@ -12,7 +12,7 @@ import { rosterDatasheetContext, rosterDatasheetSelections } from '../shared/ros
 import { textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { bsdataRecordsIn } from './bsdataRecords'
-import { ability, bookOf } from './catalogue.fixtures'
+import { ability, bookOf, onRoster } from './catalogue.fixtures'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { compactVsDataRelease } from './vsDataRelease'
 
@@ -74,14 +74,14 @@ function compacted(
 function loadedRelease() {
   const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const { facts, records } = compacted()
-  return {
-    ...bookOf({
+  return onRoster(
+    bookOf({
       selectionEntries: [
         { id: 'lord', name: 'Lord', type: 'model', profiles: Object.entries(blocks).map(([profile, { name }]) => ability(profile, name)) },
         { id: 'warrior', name: 'Warrior', type: 'model' },
       ],
     }),
-    vsRoster: {
+    {
       ...vsRosterData(
         {
           release: 'test',
@@ -90,17 +90,20 @@ function loadedRelease() {
           points: [],
           definitions: {
             faction: { host: definition('Host', {}) },
+            unit: { 'host.warrior': definition('Warrior', { faction: 'host', keywords: [], sizes: [1] }) },
+            model: { 'host.warrior.model': definition('Warrior', { unit: 'host.warrior', min: 1, max: 1, wargear: {} }) },
             detachment: { 'host.companions': definition('Companions', { faction: 'host', rules: ['host.test.oath'] }) },
           },
         },
-        { books: { cat: 'host' }, detachments: { companions: 'host.companions' }, units: {}, enhancements: {} },
+        // The Warrior's VS unit, which places the book in its faction.
+        { books: { cat: 'host' }, detachments: { companions: 'host.companions' }, units: { warrior: 'host.warrior' }, enhancements: {} },
         null,
         () => undefined,
       ),
       facts,
       abilities: { records, names: { 'host.test.oath': 'Heroes of Legend' } },
     },
-  }
+  )
 }
 
 it('freezes every typed CP gain a pick holds through its attach-roster, and nothing an unresolved block or unproven holder gives', () => {

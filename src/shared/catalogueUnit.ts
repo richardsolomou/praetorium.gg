@@ -1,7 +1,7 @@
-import { type CatalogueIndex, type Definition, nameOf, targetOf } from '../core/catalogue'
+import { type CatalogueIndex, type Definition, targetOf } from '../core/catalogue'
 import { evaluate, type Selection } from '../core/evaluate'
 import { cachedIn } from '../core/collections'
-import { type NonMatchedPlayKind, nonMatchedPlayKind } from '../core/name'
+import type { NonMatchedPlayKind } from '../core/name'
 import { buildUnit } from '../core/roster'
 import { unitReadsRoster } from '../core/unitRosterDependence'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -17,14 +17,9 @@ type Loaded = VsLoaded & { index: CatalogueIndex }
 /**
  * Whether a book's datasheet is a Legends or Crucible copy, and which, as matched-play lists leave both out: by the current
  * rules version's VS Data record alone. Every surface reads it here, so the picker, its filters, the reference pages and VS
- * Data's checks agree. A catalogue loaded without VS Data, as a download saved before its roster data carried the
- * release's construction is, reads the suffix the community data names the datasheet with.
+ * Data's checks agree, never by the suffix the community data names the datasheet with.
  */
 export function nonMatchedPlayKindIn(loaded: Loaded, catalogueId: string, entryId: string): NonMatchedPlayKind | null {
-  if (!loaded.vs) {
-    const entry = loaded.index.definitions.get(entryId)
-    return entry ? nonMatchedPlayKind(nameOf(entry, loaded.index.definitions)) : null
-  }
   const record = vsUnitRecordOf(loaded, catalogueId, entryId)
   return record?.data.legends ? 'legends' : record?.data.crucible ? 'crucible' : null
 }
@@ -39,19 +34,11 @@ export const isNonMatchedPlayIn = (loaded: Loaded, catalogueId: string, entryId:
 
 /**
  * `isOfferedDatasheet` for a book's datasheet: none the rules version's VS Data has no unit for, as the mission-only
- * battlefield assets Unaligned Forces holds (Sentry Gun, Searchlight, Breaching Robot). A catalogue loaded without VS
- * Data offers none of Unaligned Forces' datasheets but its Legends ones, as its catalogue can't tell those assets apart.
+ * battlefield assets Unaligned Forces holds (Sentry Gun, Searchlight, Breaching Robot).
  */
-export const isOfferedDatasheetIn = (loaded: Loaded, catalogueId: string, entryId: string, entry: Definition, nonMatchedPlay: boolean) => {
-  const marked = isNonMatchedPlayIn(loaded, catalogueId, entryId)
-  const placed = loaded.vs ? Boolean(vsUnitRecordOf(loaded, catalogueId, entryId)) : marked || !isUnalignedForces(loaded.index, entry)
-  return placed && isOfferedDatasheet(loaded.index, entry, nonMatchedPlay, marked)
-}
-
-const isUnalignedForces = (index: CatalogueIndex, entry: Definition) => {
-  const owner = index.catalogueOf.get(targetOf(entry, index.definitions).id)
-  return Boolean(owner && index.catalogues.get(owner)?.name === 'Unaligned Forces')
-}
+export const isOfferedDatasheetIn = (loaded: Loaded, catalogueId: string, entryId: string, entry: Definition, nonMatchedPlay: boolean) =>
+  Boolean(vsUnitRecordOf(loaded, catalogueId, entryId)) &&
+  isOfferedDatasheet(loaded.index, entry, nonMatchedPlay, isNonMatchedPlayIn(loaded, catalogueId, entryId))
 
 export const isMatchedPlayDatasheet = (loaded: Loaded, catalogueId: string, entryId: string, entry: Definition) =>
   isOfferedDatasheetIn(loaded, catalogueId, entryId, entry, false)

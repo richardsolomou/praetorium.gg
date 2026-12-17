@@ -19,6 +19,10 @@ export type VsLoaded = {
   keywords?: readonly string[]
   /** Each datasheet's base size text from the rules version's VS Data release, by BSData entry id (`baseSizeOf`). */
   baseSizes?: Readonly<Record<string, string>>
-  /** The rules version's VS Data by VS Data's own IDs, with the saved IDs it reads lists by; absent only where its roster data carries no release's construction. */
+  /**
+   * The rules version's VS Data by VS Data's own IDs, with the saved IDs it reads lists by. Every rules version the
+   * service composes or a download carries has it (`materializeSummaries`, `OutdatedDownload`); a catalogue without it
+   * has no VS Data unit, so it offers no datasheet.
+   */
   vs?: VsCurrent
 }

@@ -28,6 +28,36 @@ const reads = vi.hoisted(() => ({
   rulesVersionLoaded: vi.fn(),
 }))
 vi.mock('../../src/server/app', () => ({ app: () => reads }))
+// Every rules version the directory composes reads a VS Data release that defines the book's Guard, as every rules
+// version the service composes has one (`materializeSummaries`); the frozen ID maps hold no fixture's entry IDs.
+vi.mock('../../src/server/vsDataPoints', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/server/vsDataPoints')>()
+  const { vsRosterData } = await import('../../src/shared/vsDataLegality')
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const roster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { custodes: record('Custodes', {}) },
+        unit: { 'custodes.guard': record('Guard', { faction: 'custodes', keywords: [], sizes: [1] }) },
+        model: { 'custodes.guard.model': record('Guard', { unit: 'custodes.guard', min: 1, max: 1, wargear: {} }) },
+      },
+    },
+    { books: { cat: 'custodes' }, detachments: {}, units: { guard: 'custodes.guard', 'guard-offer': 'custodes.guard' }, enhancements: {} },
+    null,
+    (entryId) => (entryId === 'guard' || entryId === 'guard-offer' ? 'Guard' : undefined),
+  )
+  return {
+    ...original,
+    vsRosterDefinitionsIn: (_directory: string, _nameOf: unknown, editionId?: string) => ({
+      ...roster,
+      rulesVersion: editionId ?? 'current',
+    }),
+  }
+})
 
 let root: string
 const disabled = new Set(['icons', 'battlemaster', 'translations', 'summaries'] as const)

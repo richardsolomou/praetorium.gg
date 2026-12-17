@@ -12,6 +12,7 @@ import { datacardOf } from '../../shared/datasheetJoin'
 import { datasheetIn } from '../../shared/catalogue'
 import { attachmentErrors } from '../../core/attach'
 import { vsRosterData } from '../../shared/vsDataLegality'
+import { offlineRoster } from './offlineRoster.fixtures'
 import { vsCurrentOf } from '../../shared/vsCurrent'
 import { textFactsOfVsData } from '../../shared/vsDataEffects'
 import type { LoadedCatalogue } from '../../shared/catalogueIndex'
@@ -92,6 +93,7 @@ function source(cost: number, versioned = false): OfflineConstructionSource {
     ],
     datacards: packRuntimeData(loaded.datacards),
     mfm: packRuntimeData(null),
+    vsRoster: packRuntimeData(offlineRoster()),
     rules: packRuntimeData(rules),
     ...(versioned
       ? {
