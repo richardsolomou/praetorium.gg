@@ -69,7 +69,7 @@ import { combatLoadoutCandidates } from '../shared/combatLoadouts'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { boughtDetachmentIds, exclusiveDetachments } from '../shared/rosterDetachments'
 import { activeReferenceCorpus, currentFactionIds } from './referenceApi'
-import type { ReferenceCorpus } from './referenceCorpus'
+import { publishedRevisions, type ReferenceCorpus } from './referenceCorpus'
 import { datasheetCitation, factionDatasheets, factionUnits, referenceFaction } from './referenceService'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -1299,7 +1299,7 @@ async function builtSimulation(
       matchup: { adjustments, preferences: withoutAttackOrder(preferences), excluded, allocation: [] },
     })}`,
     // The attacker's, which the answer is about; a defender's saved roster on another rules version cites its own documents.
-    revisions: corpora[0].catalogue.revisions,
+    revisions: publishedRevisions(corpora[0].catalogue.revisions),
     attribution: [...new Set(documents.flatMap((document) => document.attribution))],
   }
   return result

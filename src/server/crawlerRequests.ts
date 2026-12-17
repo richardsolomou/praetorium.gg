@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto'
  * battle, sealed event or saved list, so a request for one can be recorded without its owner.
  */
 export const PUBLIC_PATH =
-  /^\/(?:|factions(?:\/.*)?|missions(?:\/.*)?|mission-packs(?:\/.*)?|mission-matchups\/.*|force-dispositions(?:\/.*)?|rules(?:\/.*)?|data-updates(?:\/.*)?|leaderboard|simulator|sources|rosters|sitemap\.xml|robots\.txt|llms\.txt|api\/reference\/v1(?:\/.*)?)$/
+  /^\/(?:|factions(?:\/.*)?|missions(?:\/.*)?|mission-packs(?:\/.*)?|mission-matchups\/.*|force-dispositions(?:\/.*)?|rules(?:\/.*)?|data-updates(?:\/.*)?|leaderboard|simulator|sources|rosters|sitemap\.xml|robots\.txt|llms\.txt|api\/reference\/v[12](?:\/.*)?)$/
 
 /** A GET or HEAD for a public page. */
 export function publicRead(request: Request) {

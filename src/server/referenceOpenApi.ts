@@ -1,5 +1,5 @@
 import { CANONICAL_RESOLUTION_STRATEGIES, CANONICAL_SOURCE_NAMES } from '../contracts/catalogue'
-import { REFERENCE_KINDS, type ReferenceKind } from '../contracts/reference'
+import { REFERENCE_KINDS, type ReferenceApiVersion, type ReferenceKind } from '../contracts/reference'
 import { z } from 'zod'
 import { REFERENCE_FILTER_MAX_LENGTH, REFERENCE_QUERY_MAX_LENGTH, REFERENCE_RESULT_MAX } from './referenceSearch'
 import {
@@ -15,33 +15,38 @@ import {
   unitSummarySchema,
 } from './referenceSchemas'
 
-export function referenceOpenApi(request: Request) {
+/** Version 1's history, which version 2 starts from. */
+const VERSION_1 =
+  'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place. Version 1.5.0 states a datasheet’s transport from VS Data and adds its optional transportRule, whether its card prints a transport rule. Version 1.6.0 deprecates provenance.definitions and provenance.datacards on datasheets and detachments, the upstream catalogue and datacard revisions a record was compiled from: version 1 keeps publishing them with the same values, and /api/reference/v2 drops them once the reference reads VS Data alone. Version 1.7.0 adds each keyword rule’s optional vsDataId, the VS Data army or Detachment rule record of its name.'
+
+const DESCRIPTIONS: Record<ReferenceApiVersion, string> = {
+  1: `${VERSION_1} Version 1.8.0 follows the reference’s compile from VS Data: a datasheet’s provenance.datacards is null, as no datacard is joined by name any more, and revisions name VS Data where a record reads it, never the upstream catalogue or datacards. A detachment’s provenance lists only the definitions and datacards it publishes. /api/reference/v2 drops provenance.definitions and provenance.datacards.`,
+  2: 'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 2.0.0 answers as version 1.8.0 under /api/reference/v1 does, without a datasheet’s and a detachment’s provenance.definitions and provenance.datacards, the upstream catalogue and datacard revisions the reference no longer compiles from. A minor version only adds optional fields, so ignore properties you don’t know.',
+}
+
+export function referenceOpenApi(request: Request, version: ReferenceApiVersion) {
   const origin = new URL(request.url).origin
+  const base = `/api/reference/v${version}`
   return {
     openapi: '3.1.0',
-    info: {
-      title: 'Praetorium game reference API',
-      version: '1.7.0',
-      description:
-        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place. Version 1.5.0 states a datasheet’s transport from VS Data and adds its optional transportRule, whether its card prints a transport rule. Version 1.6.0 deprecates provenance.definitions and provenance.datacards on datasheets and detachments, the upstream catalogue and datacard revisions a record was compiled from: version 1 keeps publishing them with the same values, and /api/reference/v2 drops them once the reference reads VS Data alone. Version 1.7.0 adds each keyword rule’s optional vsDataId, the VS Data army or Detachment rule record of its name.',
-    },
+    info: { title: 'Praetorium game reference API', version: version === 1 ? '1.8.0' : '2.0.0', description: DESCRIPTIONS[version] },
     servers: [{ url: origin }],
-    paths: withFormat({
-      '/api/reference/v1/about': {
+    paths: withFormat(base, {
+      '/about': {
         get: {
           operationId: 'getPraetoriumGuide',
           summary: 'Describe Praetorium and the agent workflow',
           responses: responseSchemas('Praetorium guide', schemaRef('ProductGuide')),
         },
       },
-      '/api/reference/v1/': {
+      '/': {
         get: {
           operationId: 'getReferenceIndex',
           summary: 'List reference kinds, factions, mission packs, rule documents, and revisions',
           responses: responseSchemas('Reference index', schemaRef('ReferenceIndex')),
         },
       },
-      '/api/reference/v1/search': {
+      '/search': {
         get: {
           operationId: 'searchReference',
           summary: 'Search missions, rules, detachments, and datasheets',
@@ -61,14 +66,14 @@ export function referenceOpenApi(request: Request) {
           responses: responseSchemas('Search results', schemaRef('ReferenceSearchResponse')),
         },
       },
-      '/api/reference/v1/factions': {
+      '/factions': {
         get: {
           operationId: 'listFactions',
           summary: 'List factions in the reference',
           responses: responseSchemas('Faction index', schemaRef('FactionIndex')),
         },
       },
-      '/api/reference/v1/factions/{catalogueId}/units': {
+      '/factions/{catalogueId}/units': {
         get: {
           operationId: 'listFactionUnits',
           summary: 'List compact roster-planning unit summaries in one bounded read',
@@ -92,7 +97,7 @@ export function referenceOpenApi(request: Request) {
           responses: responseSchemas('Faction units', schemaRef('UnitIndex')),
         },
       },
-      '/api/reference/v1/datasheets/{catalogueId}/{slug}': {
+      '/datasheets/{catalogueId}/{slug}': {
         get: {
           operationId: 'getDatasheet',
           summary: 'Get one datasheet',
@@ -100,7 +105,7 @@ export function referenceOpenApi(request: Request) {
           responses: responseSchemas('Datasheet', schemaRef('DatasheetRecord')),
         },
       },
-      '/api/reference/v1/detachments/{catalogueId}/{slug}': {
+      '/detachments/{catalogueId}/{slug}': {
         get: {
           operationId: 'getDetachment',
           summary: 'Get one detachment',
@@ -108,7 +113,7 @@ export function referenceOpenApi(request: Request) {
           responses: responseSchemas('Detachment', schemaRef('DetachmentRecord')),
         },
       },
-      '/api/reference/v1/rules/{documentId}/{sectionId}': {
+      '/rules/{documentId}/{sectionId}': {
         get: {
           operationId: 'getRuleSection',
           summary: 'Get one rules section',
@@ -116,7 +121,7 @@ export function referenceOpenApi(request: Request) {
           responses: responseSchemas('Rules section', schemaRef('RuleSectionRecord')),
         },
       },
-      '/api/reference/v1/documents/{id}': {
+      '/documents/{id}': {
         get: {
           operationId: 'getReferenceDocument',
           summary: 'Get one search result document',
@@ -124,7 +129,7 @@ export function referenceOpenApi(request: Request) {
           responses: responseSchemas('Reference document', schemaRef('ReferenceDocument')),
         },
       },
-      '/api/reference/v1/records/{id}': {
+      '/records/{id}': {
         get: {
           operationId: 'getReferenceRecord',
           summary: 'Get the structured record behind a reference document',
@@ -262,7 +267,7 @@ export function referenceOpenApi(request: Request) {
               ...nullable({ type: 'string' }),
               description: 'What the transport carries, in Praetorium’s words from VS Data; null where VS Data records no capacity.',
             },
-            transportRule: { type: 'boolean', description: 'Whether the datasheet’s card prints a transport rule.' },
+            transportRule: { type: 'boolean', description: 'Whether the datasheet prints a transport rule.' },
             modelCount: { type: 'string', description: 'How many models the composition prints, such as "1 model".' },
             costs: {
               type: 'array',
@@ -338,17 +343,19 @@ export function referenceOpenApi(request: Request) {
         ),
         DatasheetProvenance: objectSchema(
           {
-            definitions: deprecatedSource(
-              objectSchema({ revision: { type: 'string' }, entryId: { type: 'string' } }, ['revision', 'entryId']),
-            ),
-            datacards: deprecatedSource(
-              nullable(
-                objectSchema(
-                  { revision: { type: 'string' }, resolution: { type: 'string', enum: ['external-reference', 'normalized-name'] } },
-                  ['revision', 'resolution'],
+            ...version1(version, {
+              definitions: deprecatedSource(
+                objectSchema({ revision: { type: 'string' }, entryId: { type: 'string' } }, ['revision', 'entryId']),
+              ),
+              datacards: deprecatedSource(
+                nullable(
+                  objectSchema(
+                    { revision: { type: 'string' }, resolution: { type: 'string', enum: ['external-reference', 'normalized-name'] } },
+                    ['revision', 'resolution'],
+                  ),
                 ),
               ),
-            ),
+            }),
             rules: nullable(
               objectSchema(
                 {
@@ -364,7 +371,7 @@ export function referenceOpenApi(request: Request) {
               additionalProperties: schemaRef('CanonicalFieldResolution'),
             },
           },
-          ['definitions', 'datacards', 'rules', 'fields'],
+          [...(version === 1 ? ['definitions', 'datacards'] : []), 'rules', 'fields'],
         ),
         Detachment: objectSchema(
           {
@@ -382,16 +389,17 @@ export function referenceOpenApi(request: Request) {
             stratagems: { type: 'array', items: schemaRef('Stratagem') },
             keywordRules: { type: 'array', items: schemaRef('KeywordRule') },
             attribution: { type: 'string' },
-            provenance: objectSchema(
-              {
-                definitions: deprecatedSource(
-                  objectSchema({ revision: { type: 'string' }, detachmentId: { type: 'string' } }, ['revision', 'detachmentId']),
-                ),
-                rules: objectSchema({ revision: { type: 'string' } }, ['revision']),
-                datacards: deprecatedSource(objectSchema({ revision: { type: 'string' } }, ['revision'])),
-              },
-              ['definitions', 'rules', 'datacards'],
-            ),
+            ...version1(version, {
+              provenance: objectSchema(
+                {
+                  definitions: deprecatedSource(
+                    objectSchema({ revision: { type: 'string' }, detachmentId: { type: 'string' } }, ['revision', 'detachmentId']),
+                  ),
+                  datacards: deprecatedSource(objectSchema({ revision: { type: 'string' } }, ['revision'])),
+                },
+                ['definitions', 'datacards'],
+              ),
+            }),
           },
           [
             'catalogueId',
@@ -408,7 +416,7 @@ export function referenceOpenApi(request: Request) {
             'stratagems',
             'keywordRules',
             'attribution',
-            'provenance',
+            ...(version === 1 ? ['provenance'] : []),
           ],
         ),
         NamedRule: objectSchema({ name: { type: 'string' }, description: nullable({ type: 'string' }), ...ruleWords }, [
@@ -537,21 +545,28 @@ const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] })
 const stringArray = () => ({ type: 'array', items: { type: 'string' } })
 
 /**
- * A provenance source the reference stops reading once it compiles from VS Data alone. It stays required in version 1,
- * because dropping a required field needs a new API path, so only /api/reference/v2 leaves it out.
+ * A provenance source the reference no longer compiles from. It stays required in version 1, because dropping a required
+ * field needs a new API path, so only /api/reference/v2 leaves it out.
  */
 const deprecatedSource = (schema: object) => ({
   ...schema,
   deprecated: true,
-  description: 'Deprecated in 1.6.0: an upstream source revision that /api/reference/v2 drops once the reference reads VS Data alone.',
+  description: 'Deprecated in 1.6.0: an upstream source revision that /api/reference/v2 drops.',
 })
+
+/** Properties only version 1 publishes. */
+const version1 = (version: ReferenceApiVersion, properties: Record<string, unknown>) => (version === 1 ? properties : {})
 
 /** Every read answers Markdown for `format=markdown` as it does for `Accept: text/markdown`. */
 const FORMAT_PARAMETER = { name: 'format', in: 'query', schema: { type: 'string', enum: ['markdown'] } }
 
-const withFormat = <Operation extends { parameters?: object[] }>(paths: Record<string, { get: Operation }>) =>
+/** Each path under the version's base, with the Markdown parameter. */
+const withFormat = <Operation extends { parameters?: object[] }>(base: string, paths: Record<string, { get: Operation }>) =>
   Object.fromEntries(
-    Object.entries(paths).map(([path, { get }]) => [path, { get: { ...get, parameters: [...(get.parameters ?? []), FORMAT_PARAMETER] } }]),
+    Object.entries(paths).map(([path, { get }]) => [
+      `${base}${path}`,
+      { get: { ...get, parameters: [...(get.parameters ?? []), FORMAT_PARAMETER] } },
+    ]),
   )
 
 const pathParameters = (...names: string[]) => names.map((name) => ({ name, in: 'path', required: true, schema: { type: 'string' } }))

@@ -117,8 +117,11 @@ export type ReferenceCorpus = {
 
 export type EnhancementBearers = (detachment: CanonicalDetachment) => CanonicalDetachment
 
-/** The summaries that stand in for a corpus's withheld words, and who may take each Enhancement. */
-type CorpusFiles = { summaries: RuleSummaryFinder; bearers: EnhancementBearers }
+/**
+ * The summaries that stand in for a corpus's withheld words, who may take each Enhancement, and the VS Data revision a
+ * record that reads VS Data names.
+ */
+type CorpusFiles = { summaries: RuleSummaryFinder; bearers: EnhancementBearers; vsData: Record<string, string> }
 type CachedCorpus = {
   catalogue: LoadedCatalogue | null
   rules: LoadedRules | null
@@ -202,11 +205,11 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
   const files: CorpusFiles = {
     summaries: ruleSummaryFinder(sources.summaries ?? null),
     bearers: (detachment) => (loaded ? withEnhancementBearers(loaded, detachment) : detachment),
+    vsData: definedRevisions({ summaries: canonical.revisions.summaries }),
   }
   const cached = corpora.get(canonical)
   if (cached && isCurrent(cached, sources, loaded, rules)) return cached.corpus
-  const compiled =
-    canonical.detachments.length || !loaded || !rules ? null : compileCanonicalDetachments(loaded, canonical.revisions, rules)
+  const compiled = canonical.detachments.length || !loaded || !rules ? null : compileCanonicalDetachments(loaded, rules)
   const full = completeCatalogue(sources, canonical)
   // Documents and the revision read every record in full; the corpus keeps the reference it was given.
   const catalogue = compiled ? { ...full, detachments: compiled } : full
@@ -479,7 +482,7 @@ function dispositionDocument(
     title: disposition.name,
     faction: null,
     url,
-    revisions: definedRevisions({ summaries: revisions.summaries, definitions: revisions.definitions }),
+    revisions: missionRevisions(revisions),
     attribution: [VS_DATA_ATTRIBUTION],
     sections: present([
       section(url, 'summary', 'Summary', [disposition.text]),
@@ -525,6 +528,15 @@ function battlefieldSources(revisions: CanonicalCatalogue['revisions'], matchupI
     revisions: definedRevisions({ summaries: revisions.summaries, battlemaster: revisions.battlemaster }),
     attribution: [VS_DATA_ATTRIBUTION, 'Terrain geometry provided by Battlemaster'],
   }
+}
+
+/**
+ * The revisions an answer publishes: every source's but the upstream catalogue's and datacards', which answers stopped
+ * naming once the reference compiled from VS Data. The catalogue keeps them, as its snapshot pins them.
+ */
+export function publishedRevisions(revisions: Record<string, string>) {
+  const { definitions: _definitions, datacards: _datacards, ...published } = revisions
+  return published
 }
 
 /** The sources that pinned a revision, in the order given. */
@@ -739,7 +751,7 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: s
     title: sheet.name,
     faction: sheet.faction,
     url,
-    revisions: revisionsForDatasheet(sheet),
+    revisions: revisionsForDatasheet(files, sheet),
     attribution: datasheetAttribution(sheet),
     sections: present([
       section(url, 'summary', 'Summary', [
@@ -787,18 +799,17 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: s
   }
 }
 
+const readsVsData = (sheet: CanonicalDatasheet) =>
+  Object.values(sheet.provenance.fields).some((field) => field.sources.includes('summaries'))
+
 /** VS Data's credit wherever a field of the sheet comes from it, as its costs, base, loadout and wargear now only do, then the sheet's own. */
 function datasheetAttribution(sheet: CanonicalDatasheet) {
-  const fromVsData = Object.values(sheet.provenance.fields).some((field) => field.sources.includes('summaries'))
-  return [...(fromVsData ? [VS_DATA_ATTRIBUTION] : []), ...attribution(sheet.attribution)]
+  return [...(readsVsData(sheet) ? [VS_DATA_ATTRIBUTION] : []), ...attribution(sheet.attribution)]
 }
 
-function revisionsForDatasheet(sheet: CanonicalDatasheet) {
-  return definedRevisions({
-    definitions: sheet.provenance.definitions.revision,
-    datacards: sheet.provenance.datacards?.revision,
-    rules: sheet.provenance.rules?.revision,
-  })
+/** VS Data's revision where the sheet reads it, as its credit does, and never the upstream catalogue's or datacards'. */
+function revisionsForDatasheet(files: CorpusFiles, sheet: CanonicalDatasheet) {
+  return definedRevisions({ ...(readsVsData(sheet) ? files.vsData : {}), rules: sheet.provenance.rules?.revision })
 }
 
 function detachmentDocument(files: CorpusFiles, stored: CanonicalDetachment, url: string): ReferenceDocument {
@@ -810,10 +821,7 @@ function detachmentDocument(files: CorpusFiles, stored: CanonicalDetachment, url
     title: detachment.name,
     faction: detachment.faction,
     url,
-    revisions: {
-      definitions: detachment.provenance.definitions.revision,
-      datacards: detachment.provenance.datacards.revision,
-    },
+    revisions: files.vsData,
     attribution: [detachment.attribution],
     sections: present([
       section(url, 'summary', 'Summary', [
@@ -915,7 +923,7 @@ function armyRuleDocuments(files: CorpusFiles, factions: NonNullable<ReferenceSo
         title: rule.name,
         faction: name,
         url: `${page}#${anchor}`,
-        revisions: definedRevisions({ summaries: catalogue.revisions.summaries, definitions: catalogue.revisions.definitions }),
+        revisions: files.vsData,
         attribution: [VS_DATA_ATTRIBUTION],
         sections: present([section(page, anchor, rule.name, [name, 'Army rule', rule.description], summary)]),
       })

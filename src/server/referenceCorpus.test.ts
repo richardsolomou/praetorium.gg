@@ -706,10 +706,6 @@ it('keeps missing source descriptions explicit in bounded documents', () => {
     stratagems: [],
     keywordRules: [],
     attribution: 'Community data',
-    provenance: {
-      definitions: { revision: 'one', detachmentId: 'detachment' },
-      datacards: { revision: 'one' },
-    },
   })
 
   const document = referenceCorpusFor({ canonicalCatalogue: () => source, catalogue: () => null, rules: () => null })!.byId.get(
@@ -780,7 +776,6 @@ it.each([
       stratagems: [],
       keywordRules: [],
       attribution: 'Community data',
-      provenance: { definitions: { revision: 'one', detachmentId: slug }, datacards: { revision: 'one' } },
     })
     const base = canonical('one', 'Rule text.')
     base.detachments.push(detachment('test', 'kept'))

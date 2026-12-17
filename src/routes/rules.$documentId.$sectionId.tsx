@@ -19,7 +19,7 @@ export const Route = createFileRoute('/rules/$documentId/$sectionId')({
     return referencePageHead(match.context.origin, ruleSectionPreview(document.title, section.title), {
       path,
       article: true,
-      markdown: `/api/reference/v1/rules/${document.slug}/${section.slug}`,
+      markdown: `/api/reference/v2/rules/${document.slug}/${section.slug}`,
       breadcrumbs: [
         { name: 'Rules', path: '/rules' },
         { name: document.title, path: `/rules/${document.slug}` },

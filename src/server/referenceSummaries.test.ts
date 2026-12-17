@@ -95,7 +95,6 @@ function agentAnswer(summary: string, data?: Record<string, unknown>, id = 'necr
     ],
     keywordRules: [],
     attribution: 'Community data',
-    provenance: { definitions: { revision: 'one', detachmentId: 'test' }, datacards: { revision: 'one' } },
   }
   const catalogue: CanonicalCatalogue = {
     format: 'praetorium.canonical-catalogue.v1',

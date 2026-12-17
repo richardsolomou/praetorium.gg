@@ -24,7 +24,7 @@ const absoluteDocument = {
 const catalogue: CanonicalCatalogue = {
   format: 'praetorium.canonical-catalogue.v1',
   compilerVersion: 1,
-  revisions: { datacards: 'revision' },
+  revisions: { summaries: 'revision' },
   datasheets: [
     {
       id: 'move',
