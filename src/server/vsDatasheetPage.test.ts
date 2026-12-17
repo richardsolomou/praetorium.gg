@@ -7,6 +7,8 @@ import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { bookOf, categories, shelfOf } from './catalogue.fixtures'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
+import { compiledGlobalSearchIndex } from './globalSearch'
+import { referenceDatasheetBySlug, referenceFactionDatasheets } from './referenceCatalogue'
 
 // A datasheet page in the current rules version reads who a unit joins, who joins it, and what a transport carries from
 // its VS Data unit, as its book names it. Here the Priest and the Rhino are named only under their book's own key, as a
@@ -26,6 +28,7 @@ const vsRoster = vsRosterData(
         'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
         'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY', 'HOST'], factionKeywords: ['HOST'], sizes: [10] }),
         'host.rhino': record('Rhino', { faction: 'host', keywords: ['VEHICLE', 'TRANSPORT'], sizes: [1] }),
+        'host.command': record('Command Squad', { faction: 'host', keywords: ['INFANTRY', 'HOST'], factionKeywords: ['HOST'], sizes: [2] }),
         'other.priest': record('Priest', { faction: 'other', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
         'other.gunners': record('Gunners', { faction: 'other', keywords: ['INFANTRY'], sizes: [5] }),
       },
@@ -39,6 +42,14 @@ const vsRoster = vsRosterData(
           keywords: ['GRENADES'],
         }),
         'host.rhino.model': record('Rhino', { unit: 'host.rhino', min: 1, max: 1, wargear: {} }),
+        'host.command.commander': record('Commander', {
+          unit: 'host.command',
+          min: 1,
+          max: 1,
+          wargear: {},
+          keywords: ['CHARACTER', 'GRENADES'],
+        }),
+        'host.command.guard': record('Guardsman', { unit: 'host.command', min: 1, max: 1, wargear: {}, keywords: ['GRENADES'] }),
       },
       wargear: { 'host.bolter': record('Bolter', {}), 'host.flamer': record('Flamer', {}) },
       'roster-option': {
@@ -69,11 +80,12 @@ const vsRoster = vsRosterData(
       squad: 'host.squad',
       'cat/rhino': 'host.rhino',
       gunners: 'other.gunners',
+      command: 'host.command',
     },
     enhancements: {},
   },
   null,
-  (id) => ({ priest: 'Priest', squad: 'Squad', rhino: 'Rhino', gunners: 'Gunners' })[id],
+  (id) => ({ priest: 'Priest', squad: 'Squad', rhino: 'Rhino', gunners: 'Gunners', command: 'Command Squad' })[id],
 )
 // BSData prints a transport's Capacity as rules text, which reaches agents only as a token.
 const capacityProfile = (id: string) => ({
@@ -88,6 +100,7 @@ const book = bookOf({
     { id: 'squad', name: 'Squad', type: 'unit', profiles: [capacityProfile('squad')] },
     { id: 'rhino', name: 'Rhino', type: 'model', profiles: [capacityProfile('rhino')] },
     { id: 'gunners', name: 'Gunners', type: 'unit' },
+    { id: 'command', name: 'Command Squad', type: 'unit' },
   ],
 })
 const loaded = {
@@ -132,14 +145,34 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
     expect(read('squad')).toEqual({ transport: null, capacity: [] })
   })
 
-  it('prints the keywords its VS Data unit holds, faction keywords marked and those of its models apart', () => {
-    const squad = compileCanonicalCatalogue(loaded, {}).datasheets.find((sheet) => sheet.id === 'squad')
-    expect([squad?.name, squad?.keywords, squad?.modelKeywords, squad?.provenance.fields.keywords.sources]).toEqual([
-      'Squad',
-      ['Faction: Host', 'Infantry'],
-      [{ models: ['Trooper'], keywords: ['Grenades'] }],
+  it("prints its VS Data unit's keywords and its models', faction keywords marked and those only some models hold apart", () => {
+    const sheets = compileCanonicalCatalogue(loaded, {}).datasheets
+    const read = (id: string) => {
+      const sheet = sheets.find((candidate) => candidate.id === id)
+      return [sheet?.name, sheet?.keywords, sheet?.modelKeywords, sheet?.provenance.fields.keywords.sources]
+    }
+    // Every Trooper holds GRENADES, so it is the Squad's; only the Commander holds CHARACTER.
+    expect(read('squad')).toEqual(['Squad', ['Faction: Host', 'Grenades', 'Infantry'], undefined, ['summaries']])
+    expect(read('command')).toEqual([
+      'Command Squad',
+      ['Character', 'Faction: Host', 'Grenades', 'Infantry'],
+      [{ models: ['Commander'], keywords: ['Character'] }],
       ['summaries'],
     ])
+  })
+
+  it('finds, lists and serves a sheet by the keywords its page prints', async () => {
+    const keywords = ['Character', 'Faction: Host', 'Grenades', 'Infantry']
+    const searched = compiledGlobalSearchIndex(loaded, null).datasheets.find(({ result }) => result.id === 'datasheet:cat:command')
+    const listed = await referenceFactionDatasheets(loaded, { catalogueId: 'cat', query: 'grenades' })
+    const served = referenceDatasheetBySlug(
+      { canonicalCatalogue: () => null, catalogue: () => loaded, rules: () => null },
+      { catalogueId: 'cat', slug: 'command-squad' },
+    )
+    expect(searched?.fields.keywords).toEqual(keywords)
+    expect(listed.map(({ id }) => id)).toEqual(expect.arrayContaining(['command', 'squad']))
+    expect(listed.find(({ id }) => id === 'command')?.keywords).toEqual(keywords)
+    expect([served?.keywords, served?.modelKeywords]).toEqual([keywords, [{ models: ['Commander'], keywords: ['Character'] }]])
   })
 
   it('tells agents each wargear option with every limit VS Data puts on it', () => {
