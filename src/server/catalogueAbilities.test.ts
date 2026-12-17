@@ -12,7 +12,7 @@ import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { keywordsOf as vsKeywordsOf } from '../core/vsDataRoster'
-import { type CombatProjection, defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
+import { type CombatProjection, defaultSnapshot, unitTotal } from '../shared/combatSnapshots'
 import { frozenCombatants, frozenCombatIn } from '../shared/frozenCombat'
 import { combatUnitTarget } from '../core/combatUnit'
 import type { CombatRuleEffect } from '../core/combatRules'
@@ -2445,7 +2445,7 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
         pickIndex: 0,
       })!
 
-    it('counts the wounds its sheet prints, as grades and roster comparisons read them', () =>
+    it('counts the wounds its sheet prints, as roster comparisons read them', () =>
       expect(unitTotal(defaultSnapshot(fielded()), 'wounds')).toBe(9))
 
     it('defends its bearer on a line of its own', () =>

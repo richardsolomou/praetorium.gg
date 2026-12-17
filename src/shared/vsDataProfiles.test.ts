@@ -267,7 +267,7 @@ it('explains a keyword VS Data prints on a weapon by its ability, where the cata
 
 const SQUAD = { movement: '6"', toughness: '4', save: '3+', wounds: '2', leadership: '6+', 'objective-control': '2' } as const
 
-// A Move VS Data states as none, which Threats and grades would read as 0", leaves the profile the catalogue's, and its
+// A Move VS Data states as none, which Threats would read as 0", leaves the profile the catalogue's, and its
 // models and save with it.
 it('hands nothing from a line the readers can’t take, its save neither', () => {
   const index = indexOf({ 'unit-profile': { [unit]: record('Squad', { unit, ...STATS, movement: null }) } })
