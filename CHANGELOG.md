@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.342.0 (2026-12-17)
+
+### Minor Changes
+
+- fed3df2: [rosters] Lists can now take the Legends Secutarii Hoplites, Munitorum Servitors, Death Guard Cultists, Veteran Bike Squad, Skyclaws, Sky-slasher Swarms and the three Wolf Guard Pack Leaders, each built with its full set of options.
+
+### Patch Changes
+
+- 96e155c: [reference] The Crucible Immortal Champion's and Daemonic Charioteer's datasheets now print the same stat lines as other Crucible datasheets, with Lance on every Charioteer melee weapon its Malefic Impact grants it.
+
 ## 0.341.7 (2026-12-17)
 
 ### Patch Changes
