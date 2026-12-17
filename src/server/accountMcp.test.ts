@@ -14,10 +14,7 @@ const { ownRoster, saveOwnedRoster, setRosterVisibility, capture, shelf, battles
   playerRankings: vi.fn(),
 }))
 vi.mock('./saveOwnedRoster', () => ({ saveOwnedRoster }))
-vi.mock('./publishedTextFiles', () => ({
-  publishedTextLocations: async () => ({ files: {} }),
-}))
-vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null, answerRuleSummary: async () => () => null }))
+vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null }))
 vi.mock('./app', () => ({
   app: () => ({
     service: {

@@ -19,7 +19,7 @@ import { remember } from '../core/collections'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { hasTextTokens } from '../core/sourceText'
 import { routeSlug } from '../core/slug'
-import { abilityKeysNamed, recordsPrinting, wholeRuleTokens } from '../shared/ruleSummaries'
+import { abilityKeysNamed } from '../shared/ruleSummaries'
 import { datasheetAbilitySummary, unitsInBook } from '../shared/vsDataAbilities'
 import { NO_RULE_SUMMARIES, type VsDataSummaries } from './vsDataSummaries'
 
@@ -67,18 +67,11 @@ export const detachmentOwner = (detachment: Pick<CanonicalDetachment, 'catalogue
 })
 
 /**
- * The VS Data summaries the app's pages show, found the way those pages find them: by the token a rule's text prints,
- * by its owner's record of its name, or by VS Data id for missions, the rules documents and Stratagems only the app
- * prints. Each lookup mirrors one component, named beside it, so an agent reads what a player sees.
+ * The VS Data summaries the app's pages show, found the way those pages find them: by its owner's record of its name,
+ * or by VS Data id for missions, the rules documents and Stratagems only the app prints. Each lookup mirrors one
+ * component, named beside it, so an agent reads what a player sees.
  */
-export function ruleSummaryFinder(
-  summaries: VsDataSummaries | null,
-  /**
-   * The current file of each string by hash, and the files the snapshot holds: a token a battle or reminder saved before
-   * a data update names a file the update replaced, so its string is looked up where it lives now.
-   */
-  homes?: { homeOf: (hash: string) => string | null; files: Readonly<Record<string, unknown>> },
-) {
+export function ruleSummaryFinder(summaries: VsDataSummaries | null) {
   let abilities: Record<string, RuleSummary> | undefined
   let coreRules: Record<string, RuleSummary> | undefined
   // Each book's view of its rules version's units (`unitsInBook`), and each file's summaries, kept for the corpus that reads
@@ -106,15 +99,6 @@ export function ruleSummaryFinder(
       ? within(files, summaries.holderOf(summaries.editionOfFile(file)), file, () => summaries.summariesIn(file))
       : NO_RULE_SUMMARIES
 
-  /** `useRuleSummaries`' records of a printed text. */
-  const printed = (text: string) => {
-    const tokens = (summaries ? wholeRuleTokens(text) : []).map((token) => {
-      const home = homes && !(token.file in homes.files) ? homes.homeOf(token.hash) : null
-      return home ? { ...token, file: home } : token
-    })
-    if (!summaries || !tokens.length) return []
-    return recordsPrinting(tokens, new Map(tokens.map((token) => [token.file, summariesIn(token.file)])))
-  }
   const abilitiesHeld = () => (abilities ??= summaries?.abilities() ?? {})
   /** `useKeywordSummary`: the weapon or core ability a keyword's name reads as one record, as "Anti-Infantry 4+" is Anti. */
   const keyword = (name: string) => {
@@ -132,9 +116,9 @@ export function ruleSummaryFinder(
     const coreRule = keys.find((key) => core[key])
     return coreRule ? ofRecord(coreRule, core[coreRule]) : null
   }
-  /** `useSourcedRuleSummaries`: the record its id is, one its words print, or its owner's record of its name. */
-  const owned = (text: string, name: string | undefined, id: string | undefined, owner: SummaryOwner | undefined): RecordSummary | null =>
-    datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, text ? printed(text) : [], name)
+  /** `useSourcedRuleSummaries`: the record its id is, or its owner's record of its name. */
+  const owned = (name: string | undefined, id: string | undefined, owner: SummaryOwner | undefined): RecordSummary | null =>
+    datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, name)
 
   /**
    * `useVsDataSummaries`: a rule by its VS Data id in the rules version of `catalogueId`, then in the current one. A
@@ -158,24 +142,12 @@ export function ruleSummaryFinder(
 
   return {
     /**
-     * The summary of the rule a text prints, naming the VS Data record it is where only one prints those words: where
-     * several do, as one Stratagem several Detachments offer, the first one's summary describes them all
-     * (`recordsPrinting`), but nothing here says which record the text is.
+     * `RuleText`: a rule whose words are a token, or one a name alone stands for, by its id or its name, never by the
+     * token itself.
      */
-    printed: (text: string): RecordSummary | null => {
-      const found = printed(text)
-      const [first] = found
-      return first ? ofRecord(found.length === 1 ? first.id : null, first.summary) : null
-    },
-    /** The summary of the record `key` (`kind:id`), where it is among those a text prints. */
-    printedAs: (text: string, key: string): RecordSummary | null => {
-      const found = printed(text).find(({ id }) => id === key)
-      return found ? ofRecord(found.id, found.summary) : null
-    },
-    /** `RuleText`: a rule printed by token, or one a name alone stands for. */
     rule(text: string | null | undefined, { name, id, owner }: { name?: string; id?: string; owner?: SummaryOwner } = {}) {
       if (text ? !hasTextTokens(text) : !name) return null
-      return owned(text ?? '', name, id, owner) ?? (name ? named(name) : null)
+      return owned(name, id, owner) ?? (name ? named(name) : null)
     },
     /** `KeywordRuleSummary`. */
     keywordRule(rule: { name: string; description: string | null; vsDataId?: string }, owner?: SummaryOwner) {
@@ -185,7 +157,7 @@ export function ruleSummaryFinder(
       // without an owner, only for a rule with no words of its own. A version with no summary for it reads as before.
       const record = rule.vsDataId && (owner || !rule.description) ? byId(owner?.catalogueId ?? '', rule.vsDataId) : null
       if (record) return record
-      return owned('', rule.description ? rule.name : undefined, undefined, owner) ?? named(rule.name)
+      return owned(rule.description ? rule.name : undefined, undefined, owner) ?? named(rule.name)
     },
     byId,
     /** `useMissionSummary`. */
@@ -198,20 +170,9 @@ export function ruleSummaryFinder(
 export type RuleSummaryFinder = ReturnType<typeof ruleSummaryFinder>
 
 /**
- * The summary of a rule a tool's answer prints by token in its `description`, as the battle and export screens find
- * it, served for `withRuleSummaries` with the VS Data record it is where only one record prints it; any other record is
- * no rule this can tell.
- */
-export const printedRuleSummary = (finder: RuleSummaryFinder) => (record: Record<string, unknown>) => {
-  const summary = typeof record.description === 'string' ? finder.printed(record.description) : null
-  return summary && servedRuleSummary(summary)
-}
-
-/**
  * The summary an alert a battle froze shows on its battle screen (`reminderSummarySource`, `reminderRuleSummary`): a
- * Detachment rule frozen with its VS Data record by that record, else as its words, the unit it alerts for and the
- * ability's id in its key find it, or any owner's for a Detachment's card. An army or core rule's key names it by its
- * name, which is no id.
+ * Detachment rule frozen with its VS Data record by that record, else as the unit it alerts for, the ability's id in
+ * its key and its name find it. An army or core rule's key names it by its name, which is no id.
  */
 export function reminderSummary(
   finder: RuleSummaryFinder,
@@ -220,18 +181,15 @@ export function reminderSummary(
 ): RecordSummary | null {
   // A wargear ability VS Data gives no BSData id is keyed `wargear:vs:<VS Data id>:<unit>` (`vsAbilityId`).
   const [kind, first, second] = reminder.key.split(':')
-  if (built && kind === 'detachment' && reminder.vsDataId)
-    return finder.byId(built.catalogueId, reminder.vsDataId) ?? finder.printedAs(reminder.description, `ability:${reminder.vsDataId}`)
+  if (built && kind === 'detachment' && reminder.vsDataId) return finder.byId(built.catalogueId, reminder.vsDataId)
   const id = first === 'vs' ? second : first
   const pick = built?.picks?.[reminder.unit?.index ?? 0]
   const owner = built && pick ? { catalogueId: pick.catalogueId ?? built.catalogueId, subject: pick.entryId } : undefined
-  const found = finder.rule(reminder.description, {
+  return finder.rule(reminder.description, {
     name: reminder.ability,
     ...(id && kind !== 'faction' && kind !== 'core' ? { id } : {}),
     ...(owner ? { owner } : {}),
   })
-  const anyOwner = kind === 'detachment' || kind === 'enhancement' || kind === 'upgrade'
-  return found ?? (anyOwner ? finder.printed(reminder.description) : null)
 }
 
 /** `AwardCondition`: an award's summary by its VS Data id. */
@@ -239,7 +197,7 @@ export const awardSummary = (finder: RuleSummaryFinder, award: Award) => (award.
 
 /**
  * A detachment's rules, enhancements, upgrades and Stratagems, each with the summary its page shows (`CardSummary`,
- * `SummaryById`): a card by its VS Data id, or else by the rule its text prints, and a Stratagem by its id.
+ * `SummaryById`): a card by its VS Data id, or else by its owner's record of its name, and a Stratagem by its id.
  */
 export function detachmentSummaries(finder: RuleSummaryFinder, detachment: CanonicalDetachment) {
   const owner = detachmentOwner(detachment)
@@ -261,7 +219,7 @@ export function detachmentSummaries(finder: RuleSummaryFinder, detachment: Canon
 /**
  * A datasheet's abilities and keyword rules, each with the summary its page shows: an ability VS Data keys (`vsDataId`,
  * which a reference sheet sets wherever VS Data links the ability) by that id in the sheet's rules version, a retired id
- * by the record replacing it, else by the rule its text prints or its owner's record of its name.
+ * by the record replacing it, else by its owner's record of its name.
  */
 export function datasheetSummaries(
   finder: RuleSummaryFinder,

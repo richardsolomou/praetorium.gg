@@ -6,11 +6,8 @@ const { sealedEvent, sealedEventResults, reportTableResult, createSealedEventBat
   reportTableResult: vi.fn(),
   createSealedEventBattle: vi.fn(),
 }))
-vi.mock('./publishedTextFiles', () => ({
-  publishedTextLocations: async () => ({ files: {} }),
-}))
 vi.mock('./productActions', () => ({ productActions: { createSealedEventBattle } }))
-vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null, answerRuleSummary: async () => () => null }))
+vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null }))
 vi.mock('./app', () => ({
   app: () => ({
     service: {
