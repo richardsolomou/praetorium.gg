@@ -12,13 +12,7 @@ import { datasheetIn } from '../../src/shared/catalogue'
 import { datasheetsOf, type LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import { baseSizeOf } from '../../src/shared/vsDataBaseSizes'
 import { idsIn, inBook } from '../../src/shared/vsDataPoints'
-import {
-  comparableValue as comparable,
-  HELD_UNITS,
-  readsVsUnit,
-  vsStatLinesOf,
-  type VsProfilesIndex,
-} from '../../src/shared/vsDataProfiles'
+import { comparableValue as comparable, readsVsUnit, vsStatLinesOf, type VsProfilesIndex } from '../../src/shared/vsDataProfiles'
 
 type Difference = { datasheet: string; profile: string; characteristic: string; catalogue: string; vsData: string }
 /** What still reads the catalogue's, by book: a datasheet, one of its profiles, its base size or its transport capacity. */
@@ -148,11 +142,9 @@ export function vsDataProfileParity({
             ? 'datasheet: no VS Data unit'
             : construction.unavailable.has(vsUnit)
               ? 'datasheet: VS Data marks its unit unavailable'
-              : HELD_UNITS.has(vsUnit)
-                ? 'datasheet: VS Data collapses its per-god weapons to one allegiance'
-                : unitRecord && !readsVsUnit(sheet.name, unitRecord)
-                  ? 'datasheet: a Legends datasheet reads no current unit'
-                  : 'datasheet: VS Data prints no lines for its unit',
+              : unitRecord && !readsVsUnit(sheet.name, unitRecord)
+                ? 'datasheet: a Legends datasheet reads no current unit'
+                : 'datasheet: VS Data prints no lines for its unit',
         )
         continue
       }
