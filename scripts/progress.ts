@@ -465,14 +465,7 @@ const ROOTS: Record<Source, string[]> = {
     ...CANONICAL,
     ...PIPELINE,
   ],
-  gdc: [
-    'src/shared/datacards.ts',
-    'src/shared/datasheetJoin.ts',
-    'src/server/datacards.ts',
-    'src/server/datacardFactions.ts',
-    ...CANONICAL,
-    ...PIPELINE,
-  ],
+  gdc: ['src/shared/datacards.ts', 'src/shared/datasheetJoin.ts', 'src/server/datacards.ts', ...CANONICAL, ...PIPELINE],
   mfm: ['src/shared/mfm.ts', 'src/server/mfm.ts', 'src/shared/unitPoints.ts', ...PIPELINE],
 }
 /**

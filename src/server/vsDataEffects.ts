@@ -29,6 +29,8 @@ export type VsDataTextFacts = TextFactsByKey & {
   abilities: () => VsAbilityLinks
   /** The records the cards printing a lone whole-string token are, which a catalogue text it stands in for must be. */
   printed: (key: string) => readonly string[]
+  /** The facts of the record a BSData rule or profile is by its id alone, on the entries it sits within, whatever it prints. */
+  held: (holder: { id: string; within: readonly string[] }) => TextFacts | undefined
 }
 
 /**
@@ -156,6 +158,11 @@ export function vsDataTextFacts(
           Object.entries(release.units).flatMap(([unit, held]) => (held.shared?.length ? [[unit, held.shared]] : [])),
         ),
       }
+    },
+    held: (holder) => {
+      const candidates = recordsOf(holder)
+      const record = agreed(candidates) ?? standingIn(candidates)
+      return record && effects[record] ? factsOf(record) : undefined
     },
     printed: (key) => (WHOLE_STRING.has(key.slice(0, key.indexOf(':'))) ? (printed.get(key.slice(key.indexOf(':') + 1)) ?? []) : []),
     get: (key) => {
