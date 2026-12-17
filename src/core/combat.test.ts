@@ -709,6 +709,20 @@ describe('combat', () => {
     Object.assign(scenario.weapons[0]!, { count: 100, attacks: { dice: 0, sides: 6, bonus: 100 }, devastating: true })
     expect(() => calculateCombat(scenario)).toThrow('This attack is too large to simulate.')
   })
+  it('bounds several calculations by one shared budget, telling one the others left no room for from one too large alone', () => {
+    const measured = { each: 1_000_000, left: 1_000_000 }
+    calculateCombat(input(), measured)
+    const one = 1_000_000 - measured.left
+    expect(one).toBeGreaterThan(0)
+    const shared = { each: one, left: one * 1.5 }
+    calculateCombat(input(), shared)
+    expect(() => calculateCombat(input(), shared)).toThrow('This attack is too large to simulate.')
+    // A refused calculation spends nothing, so what is left still serves a smaller one.
+    expect(shared).toEqual({ each: one, left: one * 0.5, exhausted: true })
+    const alone = { each: one - 1, left: one * 2 }
+    expect(() => calculateCombat(input(), alone)).toThrow('This attack is too large to simulate.')
+    expect(alone).toEqual({ each: one - 1, left: one * 2 })
+  })
 })
 
 describe('Psychic damage prevention', () => {
