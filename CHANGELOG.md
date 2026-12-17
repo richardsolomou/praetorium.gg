@@ -1,5 +1,16 @@
 # praetorium
 
+## 0.342.2 (2026-12-17)
+
+### Patch Changes
+
+- dc2359b: [rosters] A new Champion of the Chapter in a Dark Angels list no longer offers the Relic weapon, which came from the Dark Angels' own weapon list rather than the Champion's sheet.
+- 21b968d: [rosters] A new Champion of the Chapter or Venerable Battle-Brother whose Chapter is set to Black Templars can now take the Black Templars abilities, such as Armour of Faith and Vehement Aggression, and the Champion also the Black Sword, pyre pistol or pyreblaster.
+- b71af1e: [rosters] A new Daemonic Herald now takes the weapons and Arcane Fireball of the patron it swaps to.
+- 21b968d: [rosters] New Heavy Gun Drones with a burst cannon now carry their markerlight as wargear, with its rule.
+- 21b968d: [rosters] A new Macro, Node or Prime Organism with the Leader-beast Specialism can now take Synaptic Senses, Psychic Terror and the psychic attacks Psychic Overload, Psychic Scream and Psychoclastic Torrent.
+- 21b968d: [rosters] A new Tri-lobe Vectors unit no longer shows Sickening Vitality's extra Move and Unclean Icon's extra Objective Control on its own profile, as the rules give them only while it leads a unit, and its model in Terminator Armour shows the armour's Toughness, Save, Wounds and invulnerable save in the armour's rule instead of a profile of its own.
+
 ## 0.342.1 (2026-12-17)
 
 ### Patch Changes
