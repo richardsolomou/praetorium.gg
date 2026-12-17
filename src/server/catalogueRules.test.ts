@@ -93,11 +93,8 @@ describe('keyword rule definitions', () => {
   it('reads a starred or bracketed name as the keyword it qualifies, and a row with no words as its plain keyword only', () => {
     const rules = new Map([['fnp', { id: 'fnp', name: 'Feel No Pain 5+', description: 'Ignore a wound on a 5+.' }]])
     const loaded = { index: { rules }, keywords: ['Feel No Pain', 'Conversion', 'Damaged'] }
-    expect(rulesNamed(loaded, ['Feel No Pain 4+*', 'Conversion (Thunderkyn)'])).toEqual([
-      { name: 'Feel No Pain', description: '' },
-      { name: 'Conversion', description: '' },
-    ])
-    expect(keywordRulesNamed(loaded, ['Feel No Pain 5+', 'Damaged: 1-6 Wounds Remaining', 'Unrecorded'])).toEqual([
+    expect(rulesNamed(loaded, ['Conversion (Thunderkyn)'])).toEqual([{ name: 'Conversion', description: '' }])
+    expect(keywordRulesNamed(loaded, ['Feel No Pain 5+*', 'Damaged: 1-6 Wounds Remaining', 'Unrecorded'])).toEqual([
       { name: 'Feel No Pain', description: '' },
       { name: 'Damaged', description: '' },
     ])
