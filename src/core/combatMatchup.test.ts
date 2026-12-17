@@ -256,7 +256,7 @@ describe("a datasheet's order of weapons", () => {
       const preferences = await strongestWeaponPreferences(attacker, lone, choices, {}, async (requests) =>
         requests.map((request) => resolveCombatRequest(request)),
       )
-      return resolveCombatRequest(combatMatchup(attacker, lone, { ...choices, preferences }).request({})).ranged!.result.wipe
+      return resolveCombatRequest(combatMatchup(attacker, lone, { ...choices, preferences }).request({})).ranged?.result?.wipe
     }
     const best = 1 - (1 - (5 / 6) ** 2) ** 3
     expect(await destroys(squad([launchers.alpha, launchers.beta]))).toBeCloseTo(best, 9)
