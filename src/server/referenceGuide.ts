@@ -22,7 +22,7 @@ export const PRAETORIUM_GUIDE = {
   ],
   dataModel: [
     'Game data is fetched from verified community snapshots and does not live in the repository.',
-    'Reference results carry canonical URLs, source revisions, and attribution. A datasheet’s and a detachment’s provenance.definitions and provenance.datacards are deprecated: version 1 keeps publishing them, and /api/reference/v2 drops them once the reference reads VS Data alone.',
+    'Reference results carry canonical URLs, source revisions, and attribution. The reference compiles from VS Data: /api/reference/v2 and the MCP tools leave out a datasheet’s and a detachment’s provenance.definitions and provenance.datacards, which version 1 still publishes, deprecated, with no datacard on a datasheet.',
     'Praetorium returns names, numbers, points, computed results, and a ruleSummary for each rule, ability, stratagem, enhancement, detachment rule, mission card and core rule it has one for: VS Data’s original summary of that rule, written by an open community project, never the official text. Answer rules questions from these summaries, credit each by its source and citations, and say when a rule has none. A summary’s record names the VS Data record it is, by kind and id, and a roster summary’s records name each Detachment and points snapshot it reads.',
     'Missing, conflicting, or unavailable source facts remain explicit. They must not be repaired or guessed from model memory.',
     'Battle state is derived from an append-only command log rather than stored as a second mutable score or phase.',

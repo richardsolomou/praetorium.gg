@@ -25,7 +25,7 @@ import { mfmCopyLabel } from '../shared/mfm'
 import type { VsAttachment } from '../core/attach'
 import { CRUCIBLE_UNITS_PER_ROSTER } from '../core/vsDataRoster'
 import { terrainMatchupIds } from '../contracts/terrainReference'
-import { datasheetRoute, referenceDocument, type ReferenceCorpus, versionRecords } from './referenceCorpus'
+import { datasheetRoute, publishedRevisions, referenceDocument, type ReferenceCorpus, versionRecords } from './referenceCorpus'
 import type { LoadedRules } from '../shared/rules'
 
 export type ReferenceFaction = { id: string; slug: string; name: string; datasheets: number; detachments: number }
@@ -58,7 +58,7 @@ export function referenceIndex(corpus: ReferenceCorpus) {
   const kinds = Object.fromEntries(countBy(corpus.documents, (document) => document.kind))
   return {
     corpusRevision: corpus.revision,
-    revisions: corpus.catalogue.revisions,
+    revisions: publishedRevisions(corpus.catalogue.revisions),
     kinds,
     factions: referenceFactions(corpus),
     missionPacks: corpus.documents.filter((document) => document.id.startsWith('mission-pack:')).map(documentSummary),
@@ -119,7 +119,7 @@ export function referenceUnits(
     // and only when this answer lists one of them.
     crucibleUnitLimit: units.some((unit) => unit.nonMatchedPlay === 'crucible') ? CRUCIBLE_UNITS_PER_ROSTER : null,
     units,
-    revisions: corpus.catalogue.revisions,
+    revisions: publishedRevisions(corpus.catalogue.revisions),
   }
 }
 
@@ -655,7 +655,10 @@ export function missionMatchup(corpus: ReferenceCorpus, rules: LoadedRules, quer
       ...setup,
       ...objectiveProvenance(
         corpus,
-        { revisions: packDocument?.revisions ?? corpus.catalogue.revisions, attribution: packDocument?.attribution ?? [] },
+        {
+          revisions: packDocument?.revisions ?? publishedRevisions(corpus.catalogue.revisions),
+          attribution: packDocument?.attribution ?? [],
+        },
         setup.terrain,
       ),
     },

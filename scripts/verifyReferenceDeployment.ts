@@ -76,6 +76,12 @@ if (
 ) {
   throw new Error('OpenAPI discovery omitted a reference operation or response schema')
 }
+// Version 2, the one llms.txt and the page alternates point agents at, publishes the same operations under its own path.
+const openApi2Response = await request('/api/reference/v2/openapi.json')
+const openApi2 = (await openApi2Response.json()) as { info?: { version?: string }; paths?: Record<string, unknown> }
+if (!openApi2Response.ok || !openApi2.info?.version?.startsWith('2.') || !openApi2.paths?.['/api/reference/v2/records/{id}']) {
+  throw new Error('OpenAPI discovery omitted version 2 of the reference API')
+}
 
 const guideResponse = await request('/api/reference/v1/about')
 const guide = (await guideResponse.json()) as { agentWorkflow?: string[] }
@@ -281,7 +287,7 @@ const robots = await request('/robots.txt')
 if (!(await robots.text()).includes(new URL('/sitemap.xml', base).toString())) throw new Error('robots.txt omitted the sitemap')
 const llms = await request('/llms.txt')
 const llmsText = await llms.text()
-if (!llmsText.includes('/api/reference/v1/openapi.json') || !llmsText.includes('/mcp') || !llmsText.includes('AGPL-3.0')) {
+if (!llmsText.includes('/api/reference/v2/openapi.json') || !llmsText.includes('/mcp') || !llmsText.includes('AGPL-3.0')) {
   throw new Error('llms.txt omitted API, MCP, or licence discovery')
 }
 

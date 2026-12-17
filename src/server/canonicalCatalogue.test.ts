@@ -194,8 +194,6 @@ describe('canonical catalogue', () => {
         { kind: 'ranged-weapon', values: [{ name: 'A', value: '2', kind: 'attacks' }] },
       ],
       provenance: {
-        definitions: { revision: 'definitions-revision', entryId: 'squad' },
-        datacards: { revision: 'datacards-revision', resolution: 'normalized-name' },
         rules: null,
         fields: {
           keywords: { sources: ['summaries'], strategy: 'single-source' },
@@ -231,11 +229,10 @@ describe('canonical catalogue', () => {
     }).toEqual({ attribution: null, points: null, costs: [], loadout: null, wargearOptions: [], wargearGroups: undefined })
   })
 
-  it('reports uncertain joins and fields rather than guessing', () => {
+  it('reports uncertain fields rather than guessing', () => {
     expect(compileCanonicalCatalogue(catalogue(), revisions).issues).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: 'unclassified-characteristic', entryId: 'squad', path: '/profiles/0/values/1' }),
-        expect.objectContaining({ kind: 'source-name-fallback', entryId: 'squad' }),
       ]),
     )
   })
@@ -455,10 +452,6 @@ describe('canonical catalogue', () => {
         slug: 'vanguard',
         // Without a VS Data record it lists no rules, never the catalogue's.
         rules: [],
-        provenance: {
-          definitions: { revision: 'definitions-revision', detachmentId: 'vanguard' },
-          datacards: { revision: 'datacards-revision' },
-        },
       }),
     ])
   })
@@ -666,6 +659,46 @@ describe('canonical catalogue', () => {
     },
   )
 
+  it('reads a compiler 82 artifact that joined its datasheets to Game Datacards for audits', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-joined-'))
+    try {
+      const compiled = compileCanonicalCatalogue(catalogue(), revisions)
+      const [sheet] = compiled.datasheets
+      const file = path.join(root, 'canonical', 'catalogue.json')
+      fs.mkdirSync(path.dirname(file))
+      fs.writeFileSync(
+        file,
+        JSON.stringify({
+          ...compiled,
+          compilerVersion: 82,
+          datasheets: [
+            {
+              ...sheet,
+              provenance: {
+                ...sheet!.provenance,
+                definitions: { revision: 'definitions', entryId: sheet!.id },
+                datacards: { revision: 'datacards', resolution: 'normalized-name' },
+              },
+            },
+          ],
+          issues: [
+            {
+              kind: 'source-name-fallback',
+              severity: 'notice',
+              catalogueId: sheet!.catalogueId,
+              entryId: sheet!.id,
+              path: '/provenance/datacards',
+              message: `${sheet!.name} joins Game Datacards by normalized name`,
+            },
+          ],
+        }),
+      )
+      expect(readCanonicalCatalogue(file).issues.map((issue) => issue.kind)).toEqual(['source-name-fallback'])
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('keeps the VS Data unit a datasheet is, and the VS Data ability of each ability, through the packaged copy', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-vs-ids-'))
     try {
@@ -712,42 +745,17 @@ describe('canonical catalogue', () => {
     }
   })
 
+  // The reference compiles from VS Data, so it names no upstream catalogue or datacard, whether or not a card shares the name.
   it.each([
-    {
-      scenario: 'a datasheet joined to its card by name',
-      loaded: catalogue,
-      revisions,
-      provenance: {
-        definitions: { revision: 'definitions-revision', entryId: 'squad' },
-        datacards: { revision: 'datacards-revision', resolution: 'normalized-name' },
-      },
-      issue: { kind: 'source-name-fallback', severity: 'notice', message: 'Squad joins Game Datacards by normalized name' },
-    },
-    {
-      scenario: 'a datasheet joined to its card, from a snapshot that names no source revisions',
-      loaded: catalogue,
-      revisions: {},
-      provenance: {
-        definitions: { revision: 'test-revision', entryId: 'squad' },
-        datacards: { revision: 'unknown', resolution: 'normalized-name' },
-      },
-      issue: { kind: 'source-name-fallback', severity: 'notice', message: 'Squad joins Game Datacards by normalized name' },
-    },
-    {
-      scenario: 'a datasheet no card matches',
-      loaded: () => bookOf({ selectionEntries: [squad] }),
-      revisions,
-      provenance: { definitions: { revision: 'definitions-revision', entryId: 'squad' }, datacards: null },
-      issue: { kind: 'missing-source-record', severity: 'warning', message: 'Squad has no matching Game Datacards record' },
-    },
-  ])('records where $scenario comes from', ({ loaded, revisions: given, provenance, issue }) => {
-    const compiled = compileCanonicalCatalogue(loaded(), given)
-    const { definitions, datacards } = compiled.datasheets[0]!.provenance
+    ['a datasheet a card shares its name with', catalogue],
+    ['a datasheet no card matches', () => bookOf({ selectionEntries: [squad] })],
+  ])('joins no card to %s, and reports no join', (_, loaded) => {
+    const compiled = compileCanonicalCatalogue(loaded(), revisions)
 
-    expect({ definitions, datacards, issues: compiled.issues.filter((entry) => entry.path === '/provenance/datacards') }).toEqual({
-      ...provenance,
-      issues: [{ ...issue, catalogueId: 'cat', entryId: 'squad', path: '/provenance/datacards' }],
-    })
+    expect({
+      provenance: Object.keys(compiled.datasheets[0]!.provenance),
+      issues: compiled.issues.filter((entry) => entry.path === '/provenance/datacards'),
+    }).toEqual({ provenance: ['rules', 'fields'], issues: [] })
   })
 
   it.each([
@@ -840,7 +848,7 @@ describe('canonical catalogue', () => {
     }).toEqual({
       revisions: ['datacards', 'definitions', 'summaries'],
       datasheets: ['Squad', 'Veterans'],
-      issues: ['squad /profiles/0/values/1', 'squad /provenance/datacards', 'veterans /provenance/datacards'],
+      issues: ['squad /profiles/0/values/1'],
     })
   })
 
@@ -960,11 +968,11 @@ describe('canonical catalogue', () => {
 
     expect({
       datasheets: compiled.datasheets.map(({ faction, name, id }) => `${faction}: ${name} (${id})`),
-      detachments: compiled.detachments.map(({ faction, name, provenance }) => `${faction}: ${name} (${provenance.datacards.revision})`),
+      detachments: compiled.detachments.map(({ faction, name }) => `${faction}: ${name}`),
       ruleDocuments: compiled.ruleDocuments.map(({ id, provenance }) => `${id} (${provenance.summaries.revision})`),
     }).toEqual({
       datasheets: ['Alpha Host: Zealots (b-unit)', 'Zeta Host: Acolytes (a-unit)'],
-      detachments: ['Alpha Host: Warband (unknown)', 'Zeta Host: Vanguard (unknown)'],
+      detachments: ['Alpha Host: Warband', 'Zeta Host: Vanguard'],
       ruleDocuments: ['appendix-a (unknown)', 'appendix-b (unknown)', 'core (unknown)'],
     })
   })

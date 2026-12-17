@@ -17,14 +17,13 @@ import type {
 import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf } from '../shared/catalogue'
 import { vsLoadoutOf, vsWargearOptionsOf } from '../shared/vsDataLoadout'
-import { vsDatasheetTransportLinesOf } from '../shared/vsDatasheetReference'
+import { vsDatasheetTransportLinesOf, vsDecidesJoining, vsPrintsTransportRule } from '../shared/vsDatasheetReference'
 import { vsReferenceKeywordsOf, vsReferenceProfilesOf, withVsReferenceKeywords, withVsReferenceProfiles } from '../shared/vsReferenceSheet'
 import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { DATACARDS_ATTRIBUTION } from '../shared/datacards'
-import { datacardOf } from '../shared/datasheetJoin'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { detachmentReference } from '../shared/detachmentReference'
 import { factionsFor } from '../shared/factionReferences'
@@ -145,8 +144,6 @@ const canonicalDatasheetSchema = z.object({
   supporters: z.array(relationshipSchema),
   keywordRules: z.array(keywordRuleSchema),
   provenance: z.object({
-    definitions: z.object({ revision: z.string(), entryId: z.string() }),
-    datacards: z.object({ revision: z.string(), resolution: z.enum(['external-reference', 'normalized-name']) }).nullable(),
     rules: z.object({ revision: z.string(), unitId: z.string(), resolution: z.literal('external-reference') }).nullable(),
     fields: z.object({
       identity: fieldResolutionSchema,
@@ -195,13 +192,10 @@ const canonicalDetachmentSchema = z.object({
   ),
   keywordRules: z.array(keywordRuleSchema),
   attribution: z.string(),
-  provenance: z.object({
-    definitions: z.object({ revision: z.string(), detachmentId: z.string() }),
-    datacards: z.object({ revision: z.string() }),
-  }),
 })
 
 const issueSchema = z.object({
+  // The compile reports neither join kind since compiler 83; an audit still reads older artifacts that do.
   kind: z.enum([
     'missing-source-record',
     'source-name-fallback',
@@ -286,11 +280,7 @@ const canonicalCatalogueSchema = z.object({
   issues: z.array(issueSchema),
 })
 
-export function compileCanonicalDetachments(
-  loaded: LoadedCatalogue,
-  revisions: Record<string, string>,
-  rules: LoadedRules | null,
-): CanonicalDetachment[] {
+export function compileCanonicalDetachments(loaded: LoadedCatalogue, rules: LoadedRules | null): CanonicalDetachment[] {
   if (!rules) return []
   return factionsFor(loaded, rules)
     .factions.flatMap((faction) =>
@@ -306,10 +296,6 @@ export function compileCanonicalDetachments(
             factionSlug: faction.slug,
             id: detachment.id,
             slug: detachment.slug,
-            provenance: {
-              definitions: { revision: revisions.definitions ?? loaded.index.revision, detachmentId: detachment.id },
-              datacards: { revision: revisions.datacards ?? 'unknown' },
-            },
           },
         ]
       }),
@@ -333,31 +319,8 @@ function singleUnqualifiedPoint(costs: readonly CanonicalDatasheet['costs'][numb
   return Number(unqualified[0]!.cost)
 }
 
-function issuesFor(
-  sheet: CanonicalDatasheet,
-  joined: ReturnType<typeof datacardOf>,
-  definitionsPoints: number | null,
-): CanonicalCatalogueIssue[] {
+function issuesFor(sheet: CanonicalDatasheet, definitionsPoints: number | null): CanonicalCatalogueIssue[] {
   const issues: CanonicalCatalogueIssue[] = []
-  if (!joined) {
-    issues.push({
-      kind: 'missing-source-record',
-      severity: 'warning',
-      catalogueId: sheet.catalogueId,
-      entryId: sheet.id,
-      path: '/provenance/datacards',
-      message: `${sheet.name} has no matching Game Datacards record`,
-    })
-  } else {
-    issues.push({
-      kind: 'source-name-fallback',
-      severity: 'notice',
-      catalogueId: sheet.catalogueId,
-      entryId: sheet.id,
-      path: '/provenance/datacards',
-      message: `${sheet.name} joins Game Datacards by normalized name`,
-    })
-  }
   if (sheet.points !== null && definitionsPoints !== null && sheet.points !== definitionsPoints) {
     issues.push({
       kind: 'source-field-conflict',
@@ -456,7 +419,6 @@ export function* canonicalCatalogueSteps(
         continue
       const projected = datasheetIn(loaded, faction.id, entryId)
       if (!projected) continue
-      const joined = datacardOf(loaded, faction.id, entryId)
       // Its Unit and weapon profiles are its VS Data unit's, its other profiles, as a Transport's, staying the catalogue's;
       // described after, so its weapon keyword rules are those of the weapons it prints.
       const vsProfiles = vsReferenceProfilesOf(loaded, faction.id, entryId)
@@ -524,16 +486,9 @@ export function* canonicalCatalogueSteps(
         loadout: vsLoadout,
         wargearOptions: vsWargearOptions ?? [],
         transport,
-        transportRule: Boolean(described.transport),
+        transportRule: vsPrintsTransportRule(loaded, faction.id, entryId),
         costs: sourceCosts,
         provenance: {
-          definitions: { revision: revisions.definitions ?? loaded.index.revision, entryId },
-          datacards: joined
-            ? {
-                revision: revisions.datacards ?? 'unknown',
-                resolution: 'normalized-name',
-              }
-            : null,
           rules: null,
           fields: {
             identity: sourceOrUnresolved('definitions'),
@@ -547,12 +502,13 @@ export function* canonicalCatalogueSteps(
             baseSize: sourceOrUnresolved(baseSize ? 'summaries' : null),
             transport: sourceOrUnresolved(transport ? 'summaries' : null),
             costs: costsResolution,
-            relationships: sourceOrUnresolved('definitions'),
+            // Who it joins and who joins it: VS Data's record alone, or the catalogue's reading where none decides (`datasheetAttachmentOf`).
+            relationships: sourceOrUnresolved(vsDecidesJoining(loaded, faction.id, entryId) ? 'summaries' : 'definitions'),
           },
         },
       }
       datasheets.push(sheet)
-      issues.push(...issuesFor(sheet, joined, described.points))
+      issues.push(...issuesFor(sheet, described.points))
     }
   }
   const canonicalRoutes = new Set(
@@ -578,7 +534,7 @@ export function* canonicalCatalogueSteps(
     datasheets: routedDatasheets.toSorted(
       (left, right) => compareText(left.faction, right.faction) || compareText(left.name, right.name) || compareText(left.id, right.id),
     ),
-    detachments: compileCanonicalDetachments(loaded, revisions, rules),
+    detachments: compileCanonicalDetachments(loaded, rules),
     ruleDocuments: compileCanonicalRuleDocuments(rules?.ruleDocuments ?? [], revisions.summaries ?? 'unknown'),
     issues: issues.toSorted(
       (left, right) =>
