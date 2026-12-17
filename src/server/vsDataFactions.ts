@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { routeSlug } from '../core/slug'
-import { compareText, joinKey } from '../core/text'
+import { compareText } from '../core/text'
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { pointsAt } from '../core/vsDataPoints'
 import { datacardsFactionKeys, type FactionContent, gdcEnhancementAlias, type LoadedDatacards } from '../shared/datacards'
@@ -42,8 +42,8 @@ type Cards = Pick<LoadedDatacards, 'factions'>
  * Dispositions and Enhancement points VS Data gives it, and the Enhancements its record lists, in its order. Maps are
  * keyed by the slug of VS Data's name for the faction, which is the Game Datacards cards', and of the Detachment's name.
  *
- * `cards` lend words alone, where the Game Datacards cards print them: an Enhancement's text and who may take it, and the
- * faction's army rule. Without them every name, number and list is VS Data's, as a snapshot without cards loads it.
+ * `cards` lend words alone, where the Game Datacards cards print them: an Enhancement's text and who may take it.
+ * Without them every name, number and list is VS Data's, as a snapshot without cards loads it.
  */
 export function factionsFromVsData({
   definitions,
@@ -65,7 +65,6 @@ export function factionsFromVsData({
   const factions: LoadedFactions = {
     factionNames: new Map(),
     factionIcons: factionIcons(iconDirectory),
-    factionRules: new Map(),
     factionKeys: new Map(),
     factionParents: new Map(),
     detachmentReferences: new Map(),
@@ -82,8 +81,6 @@ export function factionsFromVsData({
     for (const key of datacardsFactionKeys(faction.name)) factions.factionKeys.set(key, slug)
     const parent = faction.data.parent && slugOf.get(faction.data.parent)
     if (parent) factions.factionParents.set(slug, parent)
-    const rule = printedArmyRule(cards, faction)
-    if (rule) factions.factionRules.set(slug, rule)
   }
   // A faction answers to its own name before another's catalogue name for it.
   for (const slug of slugOf.values()) factions.factionKeys.set(slug, slug)
@@ -206,17 +203,6 @@ function detachmentOf(
       stratagems,
     },
   }
-}
-
-/**
- * The army rule a faction's datasheets print, with its card's words: only the faction page reads it, for a book whose
- * cards list no army rules. None without cards.
- */
-function printedArmyRule(cards: Cards | undefined, faction: Definition<'faction'>) {
-  const content = cards?.factions.get(routeSlug(faction.name))
-  // Only the faction the cards are filed under prints its rule, not each name the file answers to.
-  if (!content || routeSlug(content.name) !== routeSlug(faction.name)) return undefined
-  return content.armyRules.find((rule) => [...content.factionAbilityNames].some((name) => joinKey(name) === joinKey(rule.name)))
 }
 
 function within<T>(maps: Map<string, Map<string, T>>, key: string) {

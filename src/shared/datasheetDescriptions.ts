@@ -1,28 +1,18 @@
 import { readText, type TextFacts } from '../core/textFacts'
 import { suggestReminderTimings, suggestReminderWhileDestroyed, type ReminderSuggestion } from '../core/reminders'
-import { canonicalDetachmentName } from '../core/detachmentName'
 import { routeSlug } from '../core/slug'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { keywordRulesNamed, rulesNamed, rulesReferencedIn } from './catalogueRules'
-import { datasheetIn, detachmentAbilitiesIn, vsDataAbilityIdOf } from './catalogue'
+import { datasheetIn, referenceAbilitiesIn, vsDataAbilityIdOf } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { type LoadedRules, rulesFaction } from './rules'
+import type { LoadedRules } from './rules'
 import { joinKey } from '../core/text'
 import { cardName } from './cardName'
-import { DATACARDS_ATTRIBUTION } from './datacards'
-import { factionContentOf } from './factionNames'
 import { withoutUpgrade } from './mfm'
-import { withoutFactionPrefix } from '../core/name'
 import { keywordRecordKey } from '../core/datasheet'
-import { isNonMatchedPlayIn } from './catalogueUnit'
-import type { EnhancementEligibility } from '../contracts/factions'
-import { enhancementAdmits, keywordsOf } from '../core/vsDataRoster'
-import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { remember } from '../core/collections'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
-import { offeredDetachments } from './vsDataOffers'
-import type { DetachmentRulesDetail } from '../contracts/factions'
 import { abilityRecordFacts, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 
 /** The names, as `cardName`s, of the unit upgrades a faction's detachments offer, as their VS Data records type them. */
@@ -130,13 +120,8 @@ export function describeDatasheetAbilities(
   options: { reference?: boolean } = {},
 ) {
   if (!sheet) return null
-  const faction = loaded.index.catalogues.get(catalogueId)
-  const factionSlug = faction ? rulesFaction(loadedRules, routeSlug(faction.name)) : null
-  const detachmentDetails = factionSlug ? [...(loadedRules?.detachmentDetails.get(factionSlug)?.values() ?? [])] : []
-  const factionContent = faction ? factionContentOf(loaded, faction.name) : undefined
   const upgradeNames = detachmentUpgradeNames(loaded, catalogueId, loadedRules)
-  const referenceAbilities = options.reference ? detachmentAbilitiesIn(loaded, catalogueId, sheet.id) : null
-  const sourceAbilities = referenceAbilities?.abilities ?? sheet.abilities
+  const sourceAbilities = options.reference ? referenceAbilitiesIn(loaded, catalogueId, sheet.id) : sheet.abilities
   // A faction ability shows where VS Data lists it for the book, once: one VS Data gives the unit by its record
   // (`vsReleasedAbilities`), as Strategic Commander, is its own, and one the sheet also prints as a rule of that name, as
   // a Traitor Enforcer's Dark Pacts, is that rule.
@@ -187,31 +172,6 @@ export function describeDatasheetAbilities(
   }
   const abilities = visibleAbilities.map((ability) => keyedByRecord(describeAbility(ability), ability))
   const weaponAbilityNames = weaponKeywords(sheet.profiles)
-  const takes = enhancementsTaken(loaded, catalogueId, sheet)
-  const abilitiesByDetachment = new Map(
-    referenceAbilities?.detachments.map((detachment) => [joinKey(canonicalDetachmentName(detachment.name)), detachment] as const) ?? [],
-  )
-  const detachments = faction
-    ? sheetDetachments(loaded, catalogueId, loadedRules, detachmentDetails).map((detachment) => ({
-        id: detachment.id,
-        slug: routeSlug(detachment.name),
-        name: detachment.name,
-        abilities: (abilitiesByDetachment.get(joinKey(canonicalDetachmentName(detachment.name)))?.abilities ?? []).map(describeAbility),
-        enhancements: detachment.enhancements.filter(takes),
-      }))
-    : []
-  const describedDetachmentNames = new Set(detachments.map((detachment) => joinKey(canonicalDetachmentName(detachment.name))))
-  for (const detachment of referenceAbilities?.detachments ?? []) {
-    if (describedDetachmentNames.has(joinKey(canonicalDetachmentName(detachment.name)))) continue
-    detachments.push({
-      id: detachment.id,
-      slug: routeSlug(detachment.name),
-      name: detachment.name,
-      abilities: detachment.abilities.map(describeAbility),
-      enhancements: [],
-    })
-  }
-  const suppliedDetachmentDescriptions = detachments.some((detachment) => detachment.enhancements.some((entry) => entry.description))
   return {
     ...sheet,
     abilities,
@@ -243,116 +203,7 @@ export function describeDatasheetAbilities(
       ],
       sheet.keywordRules,
     ),
-    detachments,
-    attribution: suppliedDetachmentDescriptions ? (factionContent?.attribution ?? DATACARDS_ATTRIBUTION) : null,
   }
-}
-
-/**
- * The Detachments a sheet lists, each with every Enhancement it offers: the book's Detachments as VS Data records them
- * (`offeredDetachments`), with the Enhancements their records list (`vsDetachmentRecord`), priced as VS Data prices them.
- * No card lends a row, a name, words or who may take it, so the list stands without the Game Datacards cards. A rules
- * version VS Data keeps no roster definitions for lists its cards' Detachments instead.
- */
-function sheetDetachments(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  loadedRules: LoadedRules | null | undefined,
-  cards: readonly DetachmentRulesDetail[],
-): Pick<DetachmentRulesDetail, 'id' | 'name' | 'enhancements'>[] {
-  if (!loaded.vsRoster) return [...cards]
-  return offeredDetachments(loaded, catalogueId).flatMap((option) => {
-    const record = vsDetachmentRecord(loaded, loadedRules ?? null, option.id)
-    if (!record) return []
-    const prices = new Map((loaded.vsPoints?.detachments[option.id]?.enhancements ?? []).map((row) => [row.id, row.points]))
-    const enhancements = record.enhancements.flatMap((enhancement) =>
-      enhancement.upgrade
-        ? []
-        : [
-            {
-              name: enhancement.name,
-              points: prices.get(enhancement.id) ?? null,
-              description: null,
-              eligibility: null,
-              vsDataId: enhancement.id,
-            },
-          ],
-    )
-    return [{ id: routeSlug(option.name), name: option.name, enhancements }]
-  })
-}
-
-// Whether VS Data admits an Enhancement on a unit, by faction, unit and Enhancement: the same for every pick of the
-// datasheet, and a sheet read for each loadout would otherwise read every unit's keywords again for each Enhancement.
-const vsAdmitted = new WeakMap<VsDataDefinitions, Map<string, boolean>>()
-
-/**
- * Whether the datasheet may take a Detachment's Enhancement: as the Enhancement's rule facts admit some model of the
- * datasheet's VS Data unit under that Detachment, with or without an allegiance the unit may take there (and carry the
- * wargear it needs), carrying any wargear the Enhancement needs. A datasheet VS Data does not define, or an Enhancement
- * it has no record of, is read from its Game Datacards card's wording instead. Beside VS Data's reading, so is a Warhammer
- * Legends or Crucible datasheet, which no app build prints to check VS Data's copy against, and any datasheet of an
- * earlier rules version, whose frozen maps can still name another faction's unit of the same name.
- */
-function enhancementsTaken(loaded: LoadedCatalogue, catalogueId: string, sheet: NonNullable<ReturnType<typeof datasheetIn>>) {
-  const definitions = vsDefinitionsOf(loaded)
-  const unitId = vsUnitIdOf(loaded, catalogueId, sheet.id)
-  const unit = unitId ? definitions?.get('unit', unitId) : undefined
-  const card = cardEligibility(sheet)
-  if (!definitions || !unit) return card
-  const alsoCard = isNonMatchedPlayIn(loaded, catalogueId, sheet.id) || Boolean(loaded.edition && !loaded.edition.default)
-  const faction = loaded.vsRoster?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? unit.data.faction
-  const carried = [
-    ...definitions.modelsOf(unit.id).flatMap((model) => Object.keys(model.data.wargear)),
-    ...Object.keys(unit.data.wargear ?? {}),
-    ...definitions.optionsOf(unit.id).flatMap((option) => option.data.choices),
-  ]
-  const reachable = new Set([...carried, ...carried.flatMap((id) => Object.keys(definitions.get('wargear', id)?.data.includes ?? {}))])
-  const reachableNames = new Set([...reachable].map((id) => (definitions.get('wargear', id)?.name ?? id).toLowerCase()))
-  // Every model fielded, each taking one option choice at a time, so a keyword a piece of wargear gives counts.
-  const models = Object.fromEntries(definitions.modelsOf(unit.id).map((model) => [model.id, model.data.max]))
-  const loadouts = [
-    {},
-    ...definitions.optionsOf(unit.id).flatMap((option) => option.data.choices.map((choice) => ({ [option.id]: { [choice]: 1 } }))),
-  ]
-  const admitted = remember(vsAdmitted, definitions, () => new Map<string, boolean>())
-  const admits = (enhancement: Definition<'enhancement'>) =>
-    remember(admitted, `${faction}\u0000${unit.id}\u0000${enhancement.id}`, () => admitsUncached(enhancement))
-  const admitsUncached = (enhancement: Definition<'enhancement'>) => {
-    const { detachment } = enhancement.data
-    const roster = { faction, detachments: [detachment], units: [] }
-    const offered = (unit.data.allegiances ?? []).filter((offer) => !offer.detachment || offer.detachment === detachment)
-    const allegiances = offered.flatMap((offer) =>
-      offer.choices.filter((choice) => !offer.requires?.[choice] || reachable.has(offer.requires[choice])),
-    )
-    return (
-      (enhancement.data.eligibility.requiredWargear ?? []).every((name) => reachableNames.has(name.toLowerCase())) &&
-      [undefined, ...allegiances].some((allegiance) => {
-        const picked = { unit: unit.id, size: unit.data.sizes[0], ...(allegiance ? { allegiance } : {}) }
-        return loadouts.some((options) =>
-          enhancementAdmits(definitions, enhancement, picked, keywordsOf(definitions, roster, { ...picked, models, options })),
-        )
-      })
-    )
-  }
-  return (enhancement: { vsDataId?: string; eligibility: EnhancementEligibility | null }) => {
-    const record = enhancement.vsDataId ? definitions.get('enhancement', enhancement.vsDataId) : undefined
-    return record ? admits(record) || (alsoCard && card(enhancement)) : card(enhancement)
-  }
-}
-
-function cardEligibility(sheet: NonNullable<ReturnType<typeof datasheetIn>>) {
-  const keywords = new Set(sheet.keywords.map((keyword) => routeSlug(withoutFactionPrefix(keyword))))
-  if (!keywords.has('character') || keywords.has('epic-hero')) return () => false
-  const named = (keyword: string) => keywords.has(routeSlug(keyword)) || routeSlug(sheet.name) === routeSlug(keyword)
-  return ({ eligibility }: { eligibility: EnhancementEligibility | null }) =>
-    eligibility !== null &&
-    eligibility.anyOf.some((required) => required.every(named)) &&
-    eligibility.excluded.every((keyword) => !named(keyword)) &&
-    (eligibility.requiredAbilities ?? []).every((name) => sheet.abilities.some((ability) => routeSlug(ability.name) === routeSlug(name))) &&
-    (eligibility.requiredWargear ?? []).every((name) =>
-      sheet.profiles.some((profile) => /weapons?/i.test(profile.type) && joinKey(profile.name) === joinKey(name)),
-    )
 }
 
 /**

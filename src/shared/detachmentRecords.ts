@@ -14,7 +14,7 @@ import { remember } from '../core/collections'
 
 // The single builder of a rules version's Detachments and army rules from VS Data's records, by VS Data id: the rules
 // reference reads it, and reminders (P17) and the simulator (P18) move onto it before the card-built
-// `detachmentReference` and `LoadedRules.factionRules` go.
+// `detachmentReference` goes.
 
 /** A rule a record names, by its VS Data id and VS Data's name for it. */
 export type VsRuleRef = { id: string; name: string }
@@ -154,16 +154,6 @@ export function joinsArmyByRule(loaded: LoadedCatalogue, catalogueId: string, ke
       replacement.units.some((selector) => matchesKeywordSelector(selector, keywords)),
     )
   })
-}
-
-/**
- * The `shared.*` rules VS Data publishes once for units of several factions rather than on a faction's record, as
- * Strategic Commander: an army rule card a book's own records do not list may be one of them (`withVsArmyRules`).
- */
-export function vsSharedRules(loaded: Loaded): VsRuleRef[] {
-  // `unitRules` holds each unit's `shared.<rule>` records by its VS Data id; `shared` is keyed by unit, not rule.
-  const ids = new Set(Object.values(loaded.vsRoster?.abilities?.unitRules ?? {}).flat())
-  return [...ids].map((id) => ({ id, name: nameOf(loaded, id) }))
 }
 
 /**

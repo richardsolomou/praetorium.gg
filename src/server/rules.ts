@@ -137,7 +137,6 @@ export function* loadRulesSteps(
     detachmentDetails: factions.detachmentDetails,
     factionNames: factions.factionNames,
     factionIcons: factions.factionIcons,
-    factionRules: factions.factionRules,
     core: core.map(({ type: _type, ...card }) => card),
     coreDetails: core.map((card) => {
       // Written only for tabs on the release before Stratagems read their records, which read a download this code saves

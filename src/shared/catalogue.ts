@@ -1571,44 +1571,12 @@ export function datasheetViewsIn(loaded: LoadedCatalogue, catalogueId: string, e
   }
 }
 
-export function detachmentAbilitiesIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const detachment = loaded.detachments.get(catalogueId)
-  const project = (detachmentId?: string) => {
-    const selectedDetachments: Selection[] =
-      detachment && detachmentId
-        ? [
-            {
-              id: detachment.wrapperId,
-              selections: [{ id: detachment.groupId, selections: [{ id: detachmentId }] }],
-            },
-          ]
-        : []
-    const unit = defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId, roster: selectedDetachments })
-    if (!unit) return []
-    return (
-      walk(
-        loaded,
-        catalogueId,
-        entryId,
-        { selections: [...selectedDetachments, unit], unitSelectionIndex: selectedDetachments.length, everyWargearAbility: true },
-        true,
-      )?.abilities ?? []
-    )
-  }
-  const abilities = project()
-  const base = new Set(abilities.map(abilitySignature))
-  return {
-    abilities,
-    detachments:
-      detachment?.options.flatMap((option) => {
-        const added = project(option.id).filter((ability) => !base.has(abilitySignature(ability)))
-        return added.length ? [{ id: option.id, name: option.name, abilities: added }] : []
-      }) ?? [],
-  }
+/** A reference sheet's abilities: those of its default unit with no Detachment chosen, with every ability its wargear may give. */
+export function referenceAbilitiesIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const unit = defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId, roster: [] })
+  if (!unit) return []
+  return walk(loaded, catalogueId, entryId, { selections: [unit], unitSelectionIndex: 0, everyWargearAbility: true }, true)?.abilities ?? []
 }
-
-const abilitySignature = (ability: Datasheet['abilities'][number]) =>
-  JSON.stringify({ id: ability.id, name: ability.name, source: ability.source, description: ability.description, kind: ability.kind })
 
 type GrantedWeaponAbility = { keyword: string; source: string; profileTypes: readonly string[] }
 /**

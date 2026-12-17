@@ -68,7 +68,7 @@ export type ReferenceSources = {
     DispositionFaction & {
       vsFaction?: { id: string; name: string } | null
       isDefault?: boolean
-      /** The army rules its page lists (`withVsArmyRules`), a parent faction's among them, each a document of its own. */
+      /** The army rules its page lists (`vsArmyRules`), a parent faction's among them, each a document of its own. */
       armyRules?: readonly { name: string; description: string; vsDataId?: string }[]
     })[]
   /** The VS Data summaries the pages show, which stand in for the words they withhold. */

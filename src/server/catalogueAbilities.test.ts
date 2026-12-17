@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { rulesReferencedIn } from '../shared/catalogueRules'
-import { abilityNamesIn, contextualAbilityNamesIn, datasheetIn, detachmentAbilitiesIn, heldOnlyWhileChosen } from '../shared/catalogue'
+import { abilityNamesIn, contextualAbilityNamesIn, datasheetIn, heldOnlyWhileChosen, referenceAbilitiesIn } from '../shared/catalogue'
 import { calculateRosterPrice } from '../shared/pricing'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
-import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
@@ -195,10 +194,7 @@ describe('the abilities and wargear a datasheet lists', () => {
         ({ name }) => name,
       )
 
-    expect(detachmentAbilitiesIn(book, 'cat', 'squad').abilities.map(({ name }) => name)).toEqual([
-      'Defenders of the Faith',
-      'Simulacrum Imperialis',
-    ])
+    expect(referenceAbilitiesIn(book, 'cat', 'squad').map(({ name }) => name)).toEqual(['Defenders of the Faith', 'Simulacrum Imperialis'])
     expect(abilitiesWith([{ id: 'sister' }])).toEqual(['Defenders of the Faith'])
     expect(abilitiesWith([{ id: 'sister' }, { id: 'bearer', selections: [{ id: 'simulacrum' }] }])).toEqual([
       'Defenders of the Faith',
@@ -335,9 +331,6 @@ describe('the abilities and wargear a datasheet lists', () => {
     expect(abilityNames('pantheon')).toEqual(['Distortion Fields (Aura)'])
     const reference = describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', 'nightbringer'), null, { reference: true })
     expect(reference?.abilities.map(({ name }) => name)).toEqual(['Resurrection Orb'])
-    expect(reference?.detachments.map(({ name, abilities }) => [name, abilities.map((entry) => entry.name)])).toEqual([
-      ['Pantheon of Woe', ['Distortion Fields (Aura)']],
-    ])
   })
 
   it.each(['Death in the Dark', 'Death in the Dark (Upgrade)'])(
@@ -407,192 +400,6 @@ describe('the abilities and wargear a datasheet lists', () => {
       expect(described?.abilities).toContainEqual(expect.objectContaining({ name: 'Death in the Dark', kind: 'upgrade' }))
     },
   )
-
-  it('does not offer an enhancement when its eligibility semantics are unavailable', () => {
-    const book = bookOf({
-      categoryEntries: [{ id: 'character', name: 'Character' }],
-      selectionEntries: [
-        { id: 'captain', name: 'Captain', type: 'unit', categoryLinks: [{ id: 'character-link', targetId: 'character', primary: true }] },
-      ],
-    })
-    const rules = {
-      factionKeys: new Map(),
-      detachmentDetails: new Map([
-        [
-          'test-catalogue',
-          new Map([
-            [
-              'detachment',
-              {
-                id: 'detachment',
-                name: 'Detachment',
-                points: 1,
-                dispositions: ['disruption'],
-                rules: [],
-                enhancements: [
-                  { name: 'Known', points: 10, description: 'Known.', eligibility: { anyOf: [[]], excluded: [] } },
-                  { name: 'Unknown', points: 10, description: 'Unknown.', eligibility: null },
-                ],
-                upgrades: [],
-                stratagems: [],
-              },
-            ],
-          ]),
-        ],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
-
-    expect(
-      describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', 'captain'), rules)?.detachments[0]?.enhancements.map(
-        ({ name }) => name,
-      ),
-    ).toEqual(['Known'])
-  })
-
-  it('offers an enhancement to either allowed keyword but excludes the barred one', () => {
-    const categories = ['Character', 'Infantry', 'Mounted', 'Damned']
-    const book = bookOf({
-      categoryEntries: categories.map((name) => ({ id: name.toLowerCase(), name })),
-      selectionEntries: [
-        { id: 'captain', name: 'Captain', keyword: 'Infantry' },
-        { id: 'rider', name: 'Rider', keyword: 'Mounted' },
-        { id: 'fallen', name: 'Fallen', keyword: 'Damned' },
-      ].map(({ id, name, keyword }) => ({
-        id,
-        name,
-        type: 'unit' as const,
-        categoryLinks: ['Character', keyword, ...(keyword === 'Damned' ? ['Infantry'] : [])].map((category) => ({
-          id: `${name}-${category}`,
-          targetId: category.toLowerCase(),
-        })),
-      })),
-    })
-    const rules = {
-      factionKeys: new Map(),
-      detachmentDetails: new Map([
-        [
-          'test-catalogue',
-          new Map([
-            [
-              'detachment',
-              {
-                id: 'detachment',
-                name: 'Detachment',
-                points: 1,
-                dispositions: [],
-                rules: [],
-                enhancements: [
-                  {
-                    name: 'Restricted',
-                    points: 10,
-                    description: 'Restricted.',
-                    eligibility: { anyOf: [['Infantry'], ['Mounted']], excluded: ['Damned'] },
-                  },
-                ],
-                upgrades: [],
-                stratagems: [],
-              },
-            ],
-          ]),
-        ],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
-    const offered = (id: string) =>
-      describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', id), rules)?.detachments[0]?.enhancements.map(({ name }) => name)
-    expect([offered('captain'), offered('rider'), offered('fallen')]).toEqual([['Restricted'], ['Restricted'], []])
-  })
-
-  it('requires a printed ability before offering its enhancement', () => {
-    const book = bookOf({
-      categoryEntries: ['Character', 'Heretic Astartes'].map((name) => ({ id: name.toLowerCase(), name })),
-      selectionEntries: ['striker', 'walker'].map((id) => ({
-        id,
-        name: id,
-        type: 'unit' as const,
-        categoryLinks: ['Character', 'Heretic Astartes'].map((name) => ({ id: `${id}-${name}`, targetId: name.toLowerCase() })),
-        profiles: id === 'striker' ? [ability('deep-strike', 'Deep Strike')] : [],
-      })),
-    })
-    const rules = {
-      factionKeys: new Map(),
-      detachmentDetails: new Map([
-        [
-          'test-catalogue',
-          new Map([
-            [
-              'detachment',
-              {
-                id: 'detachment',
-                name: 'Detachment',
-                points: 1,
-                dispositions: [],
-                rules: [],
-                enhancements: [
-                  {
-                    name: 'Warpstrike',
-                    points: 10,
-                    description: 'Warpstrike.',
-                    eligibility: { anyOf: [['Heretic Astartes']], excluded: [], requiredAbilities: ['Deep Strike'] },
-                  },
-                ],
-                upgrades: [],
-                stratagems: [],
-              },
-            ],
-          ]),
-        ],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
-    const offered = (id: string) =>
-      describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', id), rules)?.detachments[0]?.enhancements.map(({ name }) => name)
-    expect([offered('striker'), offered('walker')]).toEqual([['Warpstrike'], []])
-  })
-
-  it('offers a weapon-dependent enhancement only to a datasheet with that weapon', () => {
-    const book = bookOf({
-      categoryEntries: [{ id: 'character', name: 'Character' }],
-      selectionEntries: [{ id: 'leader', name: 'Leader', type: 'unit', categoryLinks: [{ id: 'character-link', targetId: 'character' }] }],
-    })
-    const rules = {
-      factionKeys: new Map(),
-      detachmentDetails: new Map([
-        [
-          'test-catalogue',
-          new Map([
-            [
-              'detachment',
-              {
-                id: 'detachment',
-                name: 'Detachment',
-                points: 1,
-                dispositions: [],
-                rules: [],
-                enhancements: [
-                  {
-                    name: 'Iron Ambassador',
-                    points: 5,
-                    description: 'Requires the Autoch-pattern combi-bolter.',
-                    eligibility: { anyOf: [[]], excluded: [], requiredWargear: ['Autoch‑pattern combi‑bolter'] },
-                  },
-                ],
-                upgrades: [],
-                stratagems: [],
-              },
-            ],
-          ]),
-        ],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
-    const sheet = datasheetIn(book, 'cat', 'leader')!
-    const offered = (weapon: string) =>
-      describeDatasheetAbilities(
-        book,
-        'cat',
-        { ...sheet, profiles: [{ id: 'weapon', name: weapon, type: 'Ranged Weapons', values: [] }] },
-        rules,
-      )?.detachments[0]?.enhancements.map(({ name }) => name)
-    expect([offered('Autoch-pattern combi-bolter'), offered('Autoch-pattern bolter')]).toEqual([['Iron Ambassador'], []])
-  })
 
   it('classifies game-system rules linked by a datasheet as core abilities', () => {
     const loaded = shelfOf({
@@ -1076,93 +883,6 @@ describe('the abilities and wargear a datasheet lists', () => {
       { name: 'Lethal Hits', description: 'Critical hits wound automatically.' },
     ])
   })
-})
-
-describe('the Enhancements a datasheet VS Data defines lists', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-  const enhancement = (detachment: string) =>
-    record('Gift', { detachment: `host.${detachment}`, type: 'model', eligibility: { anyOf: [{ factionKeywords: ['HOST'] }] } })
-  const book = {
-    ...bookOf({
-      sharedSelectionEntries: [
-        {
-          id: 'detachment',
-          name: 'Detachment',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            {
-              id: 'detachments',
-              name: 'Detachment',
-              selectionEntries: [
-                { id: 'lance', name: 'Lance', type: 'upgrade' },
-                { id: 'court', name: 'Court', type: 'upgrade' },
-              ],
-            },
-          ],
-        },
-      ],
-      selectionEntries: [{ id: 'walker', name: 'Walker', type: 'unit' }],
-    }),
-    vsRoster: vsRosterData(
-      {
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: {
-          faction: { host: record('Host', {}) },
-          detachment: {
-            'host.lance': record('Lance', { faction: 'host', enhancements: ['host.lance.gift'] }),
-            'host.court': record('Court', { faction: 'host', enhancements: ['host.court.gift'] }),
-          },
-          unit: {
-            'host.walker': record('Walker', {
-              faction: 'host',
-              keywords: ['VEHICLE', 'HOST'],
-              sizes: [1],
-              conditionalKeywords: [{ keywords: ['CHARACTER'], when: { allegiance: 'host.lance.character' } }],
-              allegiances: [{ choices: ['host.lance.character'], detachment: 'host.lance' }],
-            }),
-          },
-          model: { 'host.walker.walker': record('Walker', { unit: 'host.walker', min: 1, max: 1, wargear: {} }) },
-          enhancement: { 'host.lance.gift': enhancement('lance'), 'host.court.gift': enhancement('court') },
-        },
-      },
-      {
-        books: { cat: 'host' },
-        detachments: { lance: 'host.lance', court: 'host.court' },
-        units: { walker: 'host.walker' },
-        enhancements: {},
-      },
-      null,
-      () => 'Walker',
-    ),
-  }
-  const detachment = (id: string) => ({
-    id,
-    name: id,
-    points: 1,
-    dispositions: [],
-    rules: [],
-    enhancements: [{ name: 'Gift', points: 10, description: null, eligibility: null, vsDataId: `host.${id}.gift` }],
-    upgrades: [],
-    stratagems: [],
-  })
-  const rules = {
-    factionKeys: new Map(),
-    detachmentDetails: new Map([['test-catalogue', new Map(['lance', 'court'].map((id) => [id, detachment(id)]))]]),
-  } as Partial<LoadedRules> as LoadedRules
-
-  it('offers a Detachment Character upgrade only under its own Detachment', () =>
-    expect(
-      describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', 'walker'), rules)?.detachments.map(({ id, enhancements }) => [
-        id,
-        enhancements.length,
-      ]),
-    ).toEqual([
-      ['court', 0],
-      ['lance', 1],
-    ]))
 })
 
 describe('the abilities a rules version’s VS Data release replaces or adds', () => {
@@ -3671,11 +3391,11 @@ describe('the abilities a datasheet lists once for the VS Data ability they stan
   it('lists once on the reference page the wargear abilities that stand for one VS Data ability', () =>
     expect(
       named(
-        detachmentAbilitiesIn(
+        referenceAbilitiesIn(
           sheetBook(shieldOptions, shieldRecords('host.sheet.relic-shield', 'host.sheet.relic-shield')),
           'cat',
           'sheet',
-        ).abilities.filter((shown) => shown.kind === 'wargear'),
+        ).filter((shown) => shown.kind === 'wargear'),
       ),
     ).toEqual(['Relic Shield']))
 

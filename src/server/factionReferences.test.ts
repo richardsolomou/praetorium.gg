@@ -109,7 +109,6 @@ describe('joining catalogue detachments to their rules reference', () => {
       factionKeys: new Map([['death-guard', 'death-guard']]),
       factionNames: new Map(),
       factionIcons: new Map(),
-      factionRules: new Map(),
       detachmentReferences: new Map([
         ['death-guard', new Map([['flyblown-host', { enhancements: 0, upgrades: 0, stratagems: 0, points: null, dispositions: [] }]])],
       ]),
@@ -292,7 +291,6 @@ it('counts each Enhancement and Upgrade a Detachment page lists once, as its VS 
     factionKeys: new Map([['deathwatch', 'deathwatch']]),
     factionNames: new Map(),
     factionIcons: new Map(),
-    factionRules: new Map(),
     detachmentReferences: new Map([
       ['deathwatch', new Map([['black-spear-task-force', { enhancements: 1, upgrades: 1, stratagems: 0, points: 1, dispositions: [] }]])],
     ]),
@@ -362,7 +360,6 @@ it("reads a chapter's army rules and Detachment pages from its VS Data records, 
     factionKeys: new Map([['deathwatch', 'deathwatch']]),
     factionNames: new Map(),
     factionIcons: new Map(),
-    factionRules: new Map(),
     detachmentDetails: new Map(),
     dispositions: new Map(),
     detachmentReferences: new Map([
