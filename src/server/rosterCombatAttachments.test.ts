@@ -145,7 +145,6 @@ it('reports an attached member that cannot be projected instead of omitting it s
 })
 
 const characterRules = {
-  abilityDescriptions: new Map(),
   factionKeys: new Map(),
   byDetachment: new Map(),
   factionRules: new Map(),

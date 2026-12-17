@@ -24,7 +24,7 @@ import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../sha
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { DATACARDS_ATTRIBUTION } from '../shared/datacards'
 import { datacardOf } from '../shared/datasheetJoin'
-import { describeDatasheetAbilitiesWithContributions } from '../shared/datasheetDescriptions'
+import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { detachmentReference } from '../shared/detachmentReference'
 import { factionsFor } from '../shared/factionReferences'
 import { factionContentOf, factionDisplayName } from '../shared/factionNames'
@@ -38,7 +38,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 77 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 80 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -66,6 +66,7 @@ const characteristicSchema = z.object({
   ]),
 })
 
+const keywordRuleSchema = z.object({ name: z.string(), description: z.string(), vsDataId: z.string().optional() })
 const relationshipSchema = z.object({
   kind: z.enum(['leader', 'support']).optional(),
   nonMatchedPlay: z.enum(['legends', 'crucible']).nullable().optional(),
@@ -141,7 +142,7 @@ const canonicalDatasheetSchema = z.object({
   leadsBeside: z.array(z.object({ hosts: z.array(z.string()), beside: z.array(z.string()).optional() })).optional(),
   leaders: z.array(relationshipSchema),
   supporters: z.array(relationshipSchema),
-  keywordRules: z.array(z.object({ name: z.string(), description: z.string() })),
+  keywordRules: z.array(keywordRuleSchema),
   provenance: z.object({
     definitions: z.object({ revision: z.string(), entryId: z.string() }),
     datacards: z.object({ revision: z.string(), resolution: z.enum(['external-reference', 'normalized-name']) }).nullable(),
@@ -191,7 +192,7 @@ const canonicalDetachmentSchema = z.object({
       turn: z.string().nullable(),
     }),
   ),
-  keywordRules: z.array(z.object({ name: z.string(), description: z.string() })),
+  keywordRules: z.array(keywordRuleSchema),
   attribution: z.string(),
   provenance: z.object({
     definitions: z.object({ revision: z.string(), detachmentId: z.string() }),
@@ -269,6 +270,9 @@ const canonicalCatalogueSchema = z.object({
     z.literal(74),
     z.literal(75),
     z.literal(76),
+    z.literal(77),
+    z.literal(78),
+    z.literal(79),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -438,10 +442,9 @@ export function* canonicalCatalogueSteps(
       const projected = datasheetIn(loaded, faction.id, entryId)
       if (!projected) continue
       const joined = datacardOf(loaded, faction.id, entryId)
-      const description = describeDatasheetAbilitiesWithContributions(loaded, faction.id, projected, rules, { reference: true })
-      if (!description) continue
+      const cardDescribed = describeDatasheetAbilities(loaded, faction.id, projected, rules, { reference: true })
+      if (!cardDescribed) continue
       // A card's wargear groups are its own option words; the sheet's wargear is VS Data's alone (`wargearOptions`).
-      const { datasheet: cardDescribed, contributions: abilityContributions } = description
       const { wargearGroups: _cardWargearGroups, ...described } = cardDescribed
       // Costs, base, loadout and wargear are VS Data's alone: where its release has none, the sheet shows none and lists the
       // field unresolved, a VS Data gap, rather than BSData's or a card's value.
@@ -468,13 +471,8 @@ export function* canonicalCatalogueSteps(
       const sourceCosts = vsDataCosts ?? pricedCosts
       const costPoint = singleUnqualifiedPoint(pricedCosts)
       const points = sourceCosts.length ? costPoint : null
-      const usesDatacards = Boolean(cardsComposition.length || abilityContributions.datacards)
-      const attribution =
-        usesDatacards || abilityContributions.rules ? (factionContentOf(loaded, faction.name)?.attribution ?? DATACARDS_ATTRIBUTION) : null
-      const abilitySources = uniqueSources([
-        'definitions',
-        ...(abilityContributions.datacards || abilityContributions.rules ? (['datacards'] as const) : []),
-      ])
+      const usesDatacards = Boolean(cardsComposition.length)
+      const attribution = usesDatacards ? (factionContentOf(loaded, faction.name)?.attribution ?? DATACARDS_ATTRIBUTION) : null
       const costsResolution = sourceOrUnresolved(sourceCosts.length ? 'summaries' : null)
       const pointSources = uniqueSources([
         ...(described.points === null ? [] : (['definitions'] as const)),
@@ -518,7 +516,7 @@ export function* canonicalCatalogueSteps(
               transport && profiles.some((profile) => profile.kind === 'transport')
                 ? resolution(['definitions', 'summaries'], 'merged')
                 : sourceOrUnresolved('definitions'),
-            abilities: resolution(abilitySources, abilitySources.length > 1 ? 'merged' : 'single-source'),
+            abilities: resolution(['definitions'], 'single-source'),
             composition: sourceOrUnresolved(vsComposition?.length ? 'summaries' : cardsComposition.length ? 'datacards' : null),
             loadout: sourceOrUnresolved(vsLoadout ? 'summaries' : null),
             wargear: sourceOrUnresolved(vsWargearOptions ? 'summaries' : null),

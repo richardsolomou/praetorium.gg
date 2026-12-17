@@ -142,7 +142,6 @@ describe('roster support rules', () => {
 })
 
 const commandRules = {
-  abilityDescriptions: new Map(),
   factionKeys: new Map(),
   byDetachment: new Map(),
   factionRules: new Map(),

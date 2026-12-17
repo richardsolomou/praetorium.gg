@@ -21,9 +21,9 @@ export function referenceOpenApi(request: Request) {
     openapi: '3.1.0',
     info: {
       title: 'Praetorium game reference API',
-      version: '1.6.0',
+      version: '1.7.0',
       description:
-        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place. Version 1.5.0 states a datasheet’s transport from VS Data and adds its optional transportRule, whether its card prints a transport rule. Version 1.6.0 deprecates provenance.definitions and provenance.datacards on datasheets and detachments, the upstream catalogue and datacard revisions a record was compiled from: version 1 keeps publishing them with the same values, and /api/reference/v2 drops them once the reference reads VS Data alone.',
+        'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place. Version 1.5.0 states a datasheet’s transport from VS Data and adds its optional transportRule, whether its card prints a transport rule. Version 1.6.0 deprecates provenance.definitions and provenance.datacards on datasheets and detachments, the upstream catalogue and datacard revisions a record was compiled from: version 1 keeps publishing them with the same values, and /api/reference/v2 drops them once the reference reads VS Data alone. Version 1.7.0 adds each keyword rule’s optional vsDataId, the VS Data army or Detachment rule record of its name.',
     },
     servers: [{ url: origin }],
     paths: withFormat({
@@ -324,7 +324,18 @@ export function referenceOpenApi(request: Request) {
           },
           ['name', 'entryId', 'route'],
         ),
-        KeywordRule: objectSchema({ name: { type: 'string' }, description: { type: 'string' }, ...ruleWords }, ['name', 'description']),
+        KeywordRule: objectSchema(
+          {
+            name: { type: 'string' },
+            description: { type: 'string' },
+            vsDataId: {
+              type: 'string',
+              description: 'The VS Data army or Detachment rule record of this name, whose summary explains it.',
+            },
+            ...ruleWords,
+          },
+          ['name', 'description'],
+        ),
         DatasheetProvenance: objectSchema(
           {
             definitions: deprecatedSource(

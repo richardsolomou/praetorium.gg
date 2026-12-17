@@ -481,7 +481,7 @@ describe('global datasheet search', () => {
     expect(direct.find((result) => result.group === 'Datasheets')?.fuzzy).toBeUndefined()
   })
 
-  it('uses faction rules rather than the imported catalogue to place detachments', async () => {
+  it('places each Detachment under its VS Data record’s faction, not the catalogue that imports it', async () => {
     const catalogue = shelfOf(
       {
         name: 'Space Marines',
@@ -543,6 +543,7 @@ describe('global datasheet search', () => {
           new Map([['1st-company-task-force', { enhancements: 0, upgrades: 0, stratagems: 0, points: null, dispositions: [] }]]),
         ],
       ]),
+      byDetachment: new Map(),
       detachmentDetails: new Map(),
       factionNames: new Map(),
       factionIcons: new Map(),
@@ -567,6 +568,52 @@ describe('global datasheet search', () => {
       restrictions: [],
       restrictionLists: [],
     })
+    // Each Detachment's VS Data record places it under its own faction's book, and Black Spear's lists its rows; the
+    // catalogue's rule and the card's words list none.
+    const blackSpear = 'deathwatch.black-spear'
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: {
+            'space-marines': record('Space Marines'),
+            deathwatch: record('Deathwatch'),
+            'imperial-fists': record('Imperial Fists'),
+          },
+          detachment: {
+            'space-marines.1st-company': record('1st Company Task Force', { faction: 'space-marines' }),
+            [blackSpear]: record('Black Spear Task Force', {
+              faction: 'deathwatch',
+              rules: [`${blackSpear}.masterful-tactics`],
+              enhancements: [`${blackSpear}.superior-creation`, `${blackSpear}.veteran-training`],
+              stratagems: [`${blackSpear}.unyielding-sentinels`],
+            }),
+          },
+          enhancement: {
+            [`${blackSpear}.superior-creation`]: record('Superior Creation', { detachment: blackSpear, type: 'model' }),
+            [`${blackSpear}.veteran-training`]: record('Veteran Training (Upgrade)', { detachment: blackSpear, type: 'upgrade' }),
+          },
+        },
+      },
+      {
+        books: { cat: 'space-marines', 'cat-1': 'deathwatch', 'cat-2': 'imperial-fists' },
+        detachments: { 'black-spear': blackSpear, 'first-company': 'space-marines.1st-company' },
+        units: {},
+        enhancements: {},
+      },
+      null,
+      () => undefined,
+    )
+    catalogue.vsRoster = {
+      ...vsRoster,
+      abilities: {
+        records: { byId: {}, bySheet: {} },
+        names: { [`${blackSpear}.masterful-tactics`]: 'Masterful Tactics', [`${blackSpear}.unyielding-sentinels`]: 'Unyielding Sentinels' },
+      },
+    }
     rules.detachmentDetails.set('deathwatch', new Map())
     rules.detachmentDetails.get('deathwatch')!.set('black-spear-task-force', {
       id: 'black-spear',
@@ -604,8 +651,6 @@ describe('global datasheet search', () => {
           'Each time a model is destroyed, that model can fight before it is removed.',
         ),
       },
-      // The record of the rule the catalogue prints, by its BSData id.
-      aliases: { masterful: 'deathwatch.black-spear.masterful-tactics' },
     })
 
     for (const query of ['superior creation', 'unyielding sentinels', 'veteran training']) {

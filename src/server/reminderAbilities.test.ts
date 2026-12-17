@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Catalogue } from '../core/catalogue'
 import { abilityRemindersFromRosters } from '../core/reminders'
-import { routeSlug } from '../core/slug'
 import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminderAbilities'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -138,7 +137,17 @@ describe('the abilities a roster’s units hold for alerts', () => {
   })
 
   describe('a detachment upgrade the datasheet lists as wargear', () => {
-    const upgradeBook = bookOf({
+    const catalogueBook = bookOf({
+      sharedSelectionEntries: [
+        {
+          id: 'wrapper',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'assets', name: 'Subversion Assets', type: 'upgrade' }] },
+          ],
+        },
+      ],
       selectionEntries: [
         {
           id: 'incursors',
@@ -156,24 +165,32 @@ describe('the abilities a roster’s units hold for alerts', () => {
         },
       ],
     } as never)
-    const detachment = {
-      id: 'assets',
-      name: 'Subversion Assets',
-      points: null,
-      dispositions: [],
-      rules: [],
-      enhancements: [],
-      stratagems: [],
-    }
-    const rules = {
-      factionKeys: new Map(),
-      detachmentDetails: new Map([
-        [
-          'test-catalogue',
-          new Map([['assets', { ...detachment, upgrades: [{ name: 'Death in the Dark', points: 15, description: '' }] }]]),
-        ],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
+    // VS Data's record of the Detachment types Death in the Dark an Upgrade, which a unit takes.
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          detachment: { 'host.subversion': record('Subversion Assets', { faction: 'host', enhancements: ['host.subversion.death'] }) },
+          enhancement: {
+            'host.subversion.death': record('Death in the Dark (Upgrade)', {
+              detachment: 'host.subversion',
+              type: 'upgrade',
+              eligibility: { anyOf: [] },
+            }),
+          },
+        },
+      },
+      { books: { cat: 'host' }, detachments: { assets: 'host.subversion' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const upgradeBook = { ...catalogueBook, vsRoster }
+    const rules = { factionKeys: new Map(), detachmentDetails: new Map() } as Partial<LoadedRules> as LoadedRules
     const upgradeRoster = { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'incursors' }] }
 
     it('keys it as the upgrade the builder shows', () => {
@@ -256,40 +273,9 @@ describe('a fielded Detachment rule’s alert', () => {
     ]).toEqual([[], [['detachment:raid/havoc:army', 'other.raid.havoc']]])
   })
 
-  // Each rule the catalogue prints freezes the record its reference joins it to (`withVsDetachmentRecord`): by the same
-  // name, then by a near name only where one record is near, so no earlier rule takes the record whose name a later rule
-  // prints exactly. The row takes the record's name, under which its alert is saved.
-  it('freezes each catalogue rule’s record by its exact name, then the single record near its name, under the record’s name', () => {
-    const catalogueRules = [
-      { id: 'oaths', name: 'Oaths of Steel', description: 'Its name exactly, and near Oath of Steel.' },
-      { id: 'blade', name: 'Blade Unbroken', description: 'Near one record.' },
-      { id: 'wall', name: 'Shield Wall', description: 'Near two records.' },
-    ]
-    const carded = readingOf(
-      {
-        'host.guard.oath': 'Oath of Steel',
-        'host.guard.oaths': 'Oaths of Steel',
-        'host.guard.blades': 'Blades Unbroken',
-        'host.guard.walls': 'Shield Walls',
-        'host.guard.shields': 'Shields Wall',
-      },
-      {
-        sharedSelectionEntries: [
-          {
-            id: 'wrapper',
-            name: 'Detachment',
-            type: 'upgrade',
-            selectionEntryGroups: [
-              {
-                id: 'choices',
-                name: 'Detachment',
-                selectionEntries: [{ id: 'guard', name: 'Guard', type: 'upgrade', rules: catalogueRules }],
-              },
-            ],
-          },
-        ],
-      },
-    )
+  // The builder offers an alert only on a row the Detachment's page lists, so one saved for a row it no longer lists, as a
+  // catalogue rule its record does not name, has no row to turn it off from and fields nothing.
+  it('fields a Detachment rule’s alert under its record, and none for a rule the Detachment no longer lists', () => {
     const guard = { id: 'guard', name: 'Guard', points: 0, dispositions: [], rules: [], enhancements: [], upgrades: [], stratagems: [] }
     const rules = {
       attribution: 'Community data',
@@ -298,11 +284,24 @@ describe('a fielded Detachment rule’s alert', () => {
       detachmentDetails: new Map([['test-catalogue', new Map([['guard', guard]])]]),
       dispositions: new Map(),
     } as Partial<LoadedRules> as LoadedRules
-    const keys = ['Oaths of Steel', 'Blades Unbroken', 'Shield Wall'].map((name) => `detachment:guard/${routeSlug(name)}`)
-    expect(fielded(['guard'], keys, carded, rules).map(({ key, vsDataId }) => [key, vsDataId])).toEqual([
-      ['detachment:guard/oaths-of-steel:army', 'host.guard.oaths'],
-      ['detachment:guard/blades-unbroken:army', 'host.guard.blades'],
-      ['detachment:guard/shield-wall:army', undefined],
+    const withGuard = readingOf(
+      { 'host.guard.oath': 'Oath of Steel' },
+      {
+        sharedSelectionEntries: [
+          {
+            id: 'wrapper',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'guard', name: 'Guard', type: 'upgrade' }] },
+            ],
+          },
+        ],
+      },
+    )
+    const keys = ['detachment:guard/oath-of-steel', 'detachment:guard/shield-wall']
+    expect(fielded(['guard'], keys, withGuard, rules).map(({ key, vsDataId }) => [key, vsDataId])).toEqual([
+      ['detachment:guard/oath-of-steel:army', 'host.guard.oath'],
     ])
   })
 })

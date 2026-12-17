@@ -152,7 +152,8 @@ export type Datasheet = {
   leadsBeside?: { hosts: string[]; beside?: string[] }[]
   leaders: DatasheetRelationship[]
   supporters: DatasheetRelationship[]
-  keywordRules: { name: string; description: string }[]
+  /** The rules its keywords and abilities name: words where the catalogue prints them, and the VS Data army or Detachment rule record of that name, whose summary explains it. */
+  keywordRules: { name: string; description: string; vsDataId?: string }[]
 }
 
 export type DatasheetProfileKind = 'unit' | 'ranged-weapon' | 'melee-weapon' | 'transport' | 'rule' | 'other'

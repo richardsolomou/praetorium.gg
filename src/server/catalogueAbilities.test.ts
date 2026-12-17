@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { rulesReferencedIn } from '../shared/catalogueRules'
 import { abilityNamesIn, contextualAbilityNamesIn, datasheetIn, detachmentAbilitiesIn, heldOnlyWhileChosen } from '../shared/catalogue'
 import { calculateRosterPrice } from '../shared/pricing'
-import { describeDatasheetAbilities, describeDatasheetAbilitiesWithContributions } from '../shared/datasheetDescriptions'
+import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -114,11 +114,8 @@ describe('the abilities and wargear a datasheet lists', () => {
       'My Will Be Done',
       'Resurrection Orb',
     ])
-    const described = describeDatasheetAbilitiesWithContributions(book, 'cat', datasheetIn(book, 'cat', 'lord'), null, {
-      reference: true,
-    })
-    expect(described?.datasheet.abilities).toContainEqual(expect.objectContaining({ name: 'Resurrection Orb', kind: 'wargear' }))
-    expect(described?.contributions).toEqual({ datacards: false, rules: false })
+    const described = describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', 'lord'), null, { reference: true })
+    expect(described?.abilities).toContainEqual(expect.objectContaining({ name: 'Resurrection Orb', kind: 'wargear' }))
     expect(datasheetIn(book, 'cat', 'lord', { selections: [{ id: 'lord' }], unitSelectionIndex: 0 })?.abilities).not.toContainEqual(
       expect.objectContaining({ name: 'Resurrection Orb' }),
     )
@@ -353,6 +350,14 @@ describe('the abilities and wargear a datasheet lists', () => {
             type: 'upgrade',
             profiles: [ability('upgrade-ability', catalogueName)],
           },
+          {
+            id: 'wrapper',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'subversion', name: 'Subversion Assets', type: 'upgrade' }] },
+            ],
+          },
         ],
         selectionEntries: [
           {
@@ -370,36 +375,35 @@ describe('the abilities and wargear a datasheet lists', () => {
         ],
       })
       const selections = [{ id: 'incursors', selections: [{ id: 'enhancements', selections: [{ id: 'selected-upgrade' }] }] }]
-      const rules = {
-        abilityDescriptions: new Map(),
-        factionKeys: new Map(),
-        detachmentDetails: new Map([
-          [
-            'test-catalogue',
-            new Map([
-              [
-                'subversion-assets',
-                {
-                  id: 'subversion-assets',
-                  name: 'Subversion Assets',
-                  points: null,
-                  dispositions: [],
-                  rules: [],
-                  enhancements: [],
-                  upgrades: [{ name: 'Death in the Dark', points: 15, description: 'Strike from concealment.' }],
-                  stratagems: [],
-                },
-              ],
-            ]),
-          ],
-        ]),
-      } as Partial<LoadedRules> as LoadedRules
+      // VS Data's record of the Detachment types Death in the Dark an Upgrade, which a unit takes.
+      const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+      const vsRoster = vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            detachment: { 'host.subversion': record('Subversion Assets', { faction: 'host', enhancements: ['host.subversion.death'] }) },
+            enhancement: {
+              'host.subversion.death': record('Death in the Dark (Upgrade)', {
+                detachment: 'host.subversion',
+                type: 'upgrade',
+                eligibility: { anyOf: [] },
+              }),
+            },
+          },
+        },
+        { books: { cat: 'host' }, detachments: { subversion: 'host.subversion' }, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      )
       const sheet = datasheetIn(book, 'cat', 'incursors', { selections, unitSelectionIndex: 0 })
 
       expect(datasheetIn(book, 'cat', 'incursors', { selections: [{ id: 'incursors' }], unitSelectionIndex: 0 })?.abilities).toEqual([])
-      const described = describeDatasheetAbilitiesWithContributions(book, 'cat', sheet, rules)
-      expect(described?.datasheet.abilities).toContainEqual(expect.objectContaining({ name: 'Death in the Dark', kind: 'upgrade' }))
-      expect(described?.contributions.rules).toBe(true)
+      const described = describeDatasheetAbilities({ ...book, vsRoster }, 'cat', sheet, null)
+      expect(described?.abilities).toContainEqual(expect.objectContaining({ name: 'Death in the Dark', kind: 'upgrade' }))
     },
   )
 
@@ -411,7 +415,6 @@ describe('the abilities and wargear a datasheet lists', () => {
       ],
     })
     const rules = {
-      abilityDescriptions: new Map(),
       factionKeys: new Map(),
       detachmentDetails: new Map([
         [
@@ -464,7 +467,6 @@ describe('the abilities and wargear a datasheet lists', () => {
       })),
     })
     const rules = {
-      abilityDescriptions: new Map(),
       factionKeys: new Map(),
       detachmentDetails: new Map([
         [
@@ -511,7 +513,6 @@ describe('the abilities and wargear a datasheet lists', () => {
       })),
     })
     const rules = {
-      abilityDescriptions: new Map(),
       factionKeys: new Map(),
       detachmentDetails: new Map([
         [
@@ -552,7 +553,6 @@ describe('the abilities and wargear a datasheet lists', () => {
       selectionEntries: [{ id: 'leader', name: 'Leader', type: 'unit', categoryLinks: [{ id: 'character-link', targetId: 'character' }] }],
     })
     const rules = {
-      abilityDescriptions: new Map(),
       factionKeys: new Map(),
       detachmentDetails: new Map([
         [
@@ -1067,7 +1067,6 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
     stratagems: [],
   })
   const rules = {
-    abilityDescriptions: new Map(),
     factionKeys: new Map(),
     detachmentDetails: new Map([['test-catalogue', new Map(['lance', 'court'].map((id) => [id, detachment(id)]))]]),
   } as Partial<LoadedRules> as LoadedRules
