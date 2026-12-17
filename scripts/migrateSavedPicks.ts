@@ -281,7 +281,7 @@ async function migrate() {
       const { id: rosterId, userId, catalogueId, detachmentId, borrowedDetachmentId } = row
       migrations.push({
         ...{ rosterId, userId, catalogueId, detachmentId: detachmentId ?? null, borrowedDetachmentId: borrowedDetachmentId ?? null },
-        updatedAt: Number(row.updatedAt),
+        updatedAt: row.updatedAt,
         stored: row.picks,
         migrated,
       })
