@@ -156,14 +156,17 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
               }
             />
             {SOCIAL_PROVIDERS.filter((provider) => available.has(provider) || linked.has(provider)).map((provider) => (
-              <div key={provider} className="space-y-2">
-                <MethodRow
-                  method={provider}
-                  name={SOCIAL_AUTH_PROVIDER_NAMES[provider]}
-                  linked={linked.has(provider)}
-                  available={available.has(provider)}
-                  action={
-                    linked.has(provider) ? (
+              <MethodRow
+                key={provider}
+                method={provider}
+                name={SOCIAL_AUTH_PROVIDER_NAMES[provider]}
+                linked={linked.has(provider)}
+                available={available.has(provider)}
+                action={
+                  <div className="flex items-center gap-1">
+                    {provider === 'github' ? <GithubSupporter /> : null}
+                    {provider === 'discord' ? <KofiSupporter /> : null}
+                    {linked.has(provider) ? (
                       canRemove(provider) ? (
                         <Button variant="ghost" size="sm" onClick={() => setRemoving(provider)}>
                           Unlink
@@ -188,12 +191,10 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
                       >
                         Link
                       </Button>
-                    )
-                  }
-                />
-                {provider === 'github' ? <GithubSupporter /> : null}
-                {provider === 'discord' ? <KofiSupporter /> : null}
-              </div>
+                    )}
+                  </div>
+                }
+              />
             ))}
             <SettingRow
               icon={<ShieldCheck className="size-4 text-parchment" aria-hidden />}
