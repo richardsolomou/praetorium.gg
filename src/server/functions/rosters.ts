@@ -32,7 +32,7 @@ import { rosterActions } from '../rosterActions'
 import { currentCatalogueFamilyId, currentEntryId } from '../../core/retiredCatalogueIds'
 import { byId, groupBy, chunks } from '../../core/collections'
 import type { RosterPick } from '../../core/roster'
-import { wishlistSuggestions as suggestFromRosters } from '../../core/wishlistSuggestions'
+import { ownRosterSuggestions as suggestFromOwnRosters, wishlistSuggestions as suggestFromRosters } from '../../core/wishlistSuggestions'
 import { ROSTER_NAME_MAX_LENGTH } from '../../core/battle'
 import { rosterPlayHistory, type RosterPlayHistory } from '../../core/rosterPlays'
 import { playedBattle } from '../standingsRefresh'
@@ -147,9 +147,26 @@ const fieldedEntryIds = (roster: { catalogueId: string; picks: readonly RosterPi
 })
 
 /**
- * Datasheets for the player's wishlist: first those the player's own unarchived rosters field, then those the lists Discover
- * shows in the player's most-built armies field that none of the player's rosters use, ranked by the share of those lists
- * that field them. Discover's lists are taken even while it cannot read them all, as some are enough to suggest from.
+ * Datasheets the player's own unarchived rosters field, for their wishlist. Asked apart from `wishlistSuggestions`, so they
+ * show without waiting on Discover's read of every public list.
+ */
+export const ownRosterSuggestions = createServerFn({ method: 'GET' }).handler(() =>
+  rpc(() =>
+    forSignedIn([], async (viewerId) => {
+      const own = await app().service.rosterService.savedRosters(viewerId)
+      return suggestFromOwnRosters(
+        own
+          .filter((roster) => !roster.archived)
+          .map((roster) => ({ ...fieldedEntryIds(roster), catalogueId: currentCatalogueFamilyId(roster.catalogueId) })),
+      )
+    }),
+  ),
+)
+
+/**
+ * Datasheets the lists Discover shows in the player's most-built armies, counting only unarchived rosters, field that none
+ * of the player's rosters use, ranked by the share of those lists that field them. Discover's lists are taken even while it
+ * cannot read them all, as some are enough to suggest from.
  */
 export const wishlistSuggestions = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() =>
@@ -157,27 +174,19 @@ export const wishlistSuggestions = createServerFn({ method: 'GET' }).handler(() 
       const instance = app()
       const [own, factionIndex] = await Promise.all([instance.service.rosterService.savedRosters(viewerId), instance.factionIndexFor()])
       const indexed = await listedFactions(factionIndex?.factions ?? [])
-      const active = own.filter((roster) => !roster.archived)
-      const families = [...groupBy(active, (roster) => currentCatalogueFamilyId(roster.catalogueId))]
+      const families = [
+        ...groupBy(
+          own.filter((roster) => !roster.archived),
+          (roster) => currentCatalogueFamilyId(roster.catalogueId),
+        ),
+      ]
         .toSorted(([, a], [, b]) => b.length - a.length)
         .slice(0, WISHLIST_ARMIES)
         .map(([family]) => family)
-      // The player's own suggestions need none of Discover, so a failed Discover read leaves them standing.
-      const rows = families.length
-        ? await discoverRowsFor(viewerId, indexed).then(
-            (discovered) => discovered.rows,
-            (error: unknown) => {
-              reportServerFailure({ event: 'wishlist_discover_failed', error }, 'warn')
-              return []
-            },
-          )
-        : []
+      if (!families.length) return []
+      const { rows } = await discoverRowsFor(viewerId, indexed)
       return suggestFromRosters(
-        own.map((roster) => ({
-          ...fieldedEntryIds(roster),
-          catalogueId: currentCatalogueFamilyId(roster.catalogueId),
-          active: !roster.archived,
-        })),
+        own.map(fieldedEntryIds),
         families.map((family) => {
           const filter = { faction: { in: [family], out: [] }, rules: { in: ['current'], out: [] } }
           return {

@@ -19,6 +19,7 @@ import {
   datasheetPhotos,
   fieldedDatasheets,
   wishlistSuggestions,
+  ownRosterSuggestions,
   datasheet,
   datasheetOfferedBy,
   discoverRosters,
@@ -68,6 +69,7 @@ import {
   factionDatasheetsKey,
   fieldedDatasheetsKey,
   wishlistSuggestionsKey,
+  ownRosterSuggestionsKey,
   homeRostersKey,
   rosterAccessKey,
   rosterBootstrapKey,
@@ -220,6 +222,8 @@ export const fieldedDatasheetsQuery = () =>
   queryOptions({ queryKey: fieldedDatasheetsKey(), queryFn: () => fieldedDatasheets(), staleTime: SSR_STALE_TIME })
 export const wishlistSuggestionsQuery = () =>
   queryOptions({ queryKey: wishlistSuggestionsKey(), queryFn: () => wishlistSuggestions(), staleTime: SSR_STALE_TIME })
+export const ownRosterSuggestionsQuery = () =>
+  queryOptions({ queryKey: ownRosterSuggestionsKey(), queryFn: () => ownRosterSuggestions(), staleTime: SSR_STALE_TIME })
 export const collectionCountsQuery = () =>
   queryOptions({ queryKey: collectionCountsKey(), queryFn: () => collectionCounts(), staleTime: SSR_STALE_TIME })
 /** Only datasheets with built models appear; the rest have none built or painted. */

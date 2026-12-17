@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { wishlistSuggestions } from './wishlistSuggestions'
+import { ownRosterSuggestions, wishlistSuggestions } from './wishlistSuggestions'
 
 const roster = (...entryIds: string[]) => ({ entryIds })
-const mine = (entryIds: string[], active = true) => ({ entryIds, catalogueId: 'necrons', active })
 const army = (rosters: { entryIds: string[] }[], catalogueId = 'necrons') => ({ catalogueId, rosters })
 
 describe('wishlist suggestions', () => {
   it('suggests a datasheet other players field that none of the player’s rosters use, for the army that fields it', () => {
-    expect(wishlistSuggestions([mine(['warriors'], false)], [army([roster('warriors', 'scarabs')])])).toEqual([
+    expect(wishlistSuggestions([roster('warriors')], [army([roster('warriors', 'scarabs')])])).toEqual([
       { entryId: 'scarabs', catalogueId: 'necrons', rosters: 1, of: 1 },
     ])
   })
@@ -33,16 +32,11 @@ describe('wishlist suggestions', () => {
     ).toEqual(['termagants', 'wraiths', 'scarabs'])
   })
 
-  it('leads with the datasheets the player’s active rosters field, most rosters first, ahead of other players’', () => {
-    expect(
-      wishlistSuggestions(
-        [mine(['warriors', 'lord']), mine(['warriors', 'warriors']), mine(['wraiths'], false)],
-        [army([roster('scarabs'), roster('wraiths')])],
-      ),
-    ).toEqual([
-      { entryId: 'warriors', catalogueId: 'necrons', rosters: 2, of: 2, yours: true },
-      { entryId: 'lord', catalogueId: 'necrons', rosters: 1, of: 2, yours: true },
-      { entryId: 'scarabs', catalogueId: 'necrons', rosters: 1, of: 2 },
+  it('ranks the player’s own rosters’ datasheets by how many of that army’s rosters field them', () => {
+    const mine = (...entryIds: string[]) => ({ entryIds, catalogueId: 'necrons' })
+    expect(ownRosterSuggestions([mine('warriors', 'lord'), mine('warriors', 'warriors')])).toEqual([
+      { entryId: 'warriors', catalogueId: 'necrons', rosters: 2, of: 2 },
+      { entryId: 'lord', catalogueId: 'necrons', rosters: 1, of: 2 },
     ])
   })
 })
