@@ -1745,14 +1745,15 @@ const bookOf = (catalogueId: string) => ids.books[catalogueId.slice(catalogueId.
 const matchedPlay = new Set(loaded.factions.flatMap((faction) => unitIdsIn(loaded, faction.id).flatMap((id) => mapped.get(id) ?? [])))
 // The Legends and Crucible units the picker offers a list by a catalogue datasheet in the current rules version: listed for
 // a book and let into its lists (`isOfferedToLists`). An unoffered one, a copy VS Data marks not exact (`isVsUnoffered`), never becomes a
-// VS pick; a Legends datasheet the catalogue hides becomes one only for the lists already saved with it (`savedOnly`).
+// VS pick; a Legends datasheet the catalogue hides becomes one only for the lists already saved with it (`savedOnly`). A copy
+// the picker holds (`HELD_COPIES`) is read as its release marks it, so the parity can still enrol it.
 const offeredOutsideMatchedPlay = new Set(
   version.base
     ? loaded.factions.flatMap((faction) =>
         unitIdsIn(loaded, faction.id, { nonMatchedPlay: true }).flatMap((entryId) => {
           const unit = inBook(mapped, faction.id, entryId)
           const data = unit ? definitions.get('unit', unit)?.data : undefined
-          return unit && (data?.legends || data?.crucible) && isOfferedToLists(loaded, faction.id, entryId) ? [unit] : []
+          return unit && (data?.legends || data?.crucible) && isOfferedToLists(loaded, faction.id, entryId, { held: false }) ? [unit] : []
         }),
       )
     : [],
@@ -1794,7 +1795,7 @@ for (const chapter of [false, true])
       if (unit && !listedEntries.has(entryId) && data?.legends && data.faction === owner) {
         listing.set(`${entryId}|${unit}`, { catalogueId: faction.id, entryId, unitId: unit })
         listedEntries.add(entryId)
-        if (version.base && isOfferedToLists(loaded, faction.id, entryId)) savedOnly.add(unit)
+        if (version.base && isOfferedToLists(loaded, faction.id, entryId, { held: false })) savedOnly.add(unit)
       }
     }
   }
@@ -1815,7 +1816,7 @@ for (const faction of loaded.factions) {
   for (const entryId of unitIdsIn(loaded, faction.id, { nonMatchedPlay: true })) {
     const unitId = inBook(mapped, faction.id, entryId)
     const readings = unitId ? gateReadings.get(unitId) : undefined
-    if (!unitId || !readings || !isOfferedToLists(loaded, faction.id, entryId)) continue
+    if (!unitId || !readings || !isOfferedToLists(loaded, faction.id, entryId, { held: false })) continue
     const reading = gateReading(unitId, book)
     if (readings.has(reading)) continue
     readings.add(reading)

@@ -25,7 +25,8 @@ export const isVsNative = (loaded: VsLoaded, unit: string) =>
 /**
  * Units each rules version leaves out as if its release marked them not exact: copies VS Data marks exact that
  * `scripts/vsDataChoiceParity.ts` still finds differing from the catalogue, so the catalogue would build them. Each entry
- * names its difference, so a release that settles it can lift it on its own; enrolling one natively offers it too.
+ * names its difference, so a release that settles it can lift it on its own. The choice parity reads past them (`held`),
+ * so it can still enrol one, which offers it natively.
  */
 const HELD_COPIES: Readonly<Record<string, ReadonlySet<string>>> = {
   'mfm-1-7': new Set([
@@ -50,13 +51,13 @@ const HELD_COPIES: Readonly<Record<string, ReadonlySet<string>>> = {
  * Whether the rules version `loaded` reads leaves a VS Data unit out of the picker and out of every saved list: a Legends or
  * Crucible copy whose release marks it not exact (`exact: false`), or that the version holds (`HELD_COPIES`), and that the
  * builder doesn't field natively, as the catalogue still builds it. A release that marks no unit, as no rules version
- * without VS Data does, leaves none out.
+ * without VS Data does, leaves none out. `held: false` reads a held copy as its release marks it.
  */
-export function isVsUnoffered(loaded: VsLoaded, unit: string | undefined) {
+export function isVsUnoffered(loaded: VsLoaded, unit: string | undefined, { held = true } = {}) {
   const data = unit ? vsDefinitionsOf(loaded)?.get('unit', unit)?.data : undefined
   if (!unit || !data || isVsNative(loaded, unit)) return false
   const rulesVersion = loaded.vsRoster?.rulesVersion
-  return data.exact === false || Boolean(rulesVersion && HELD_COPIES[rulesVersion]?.has(unit))
+  return data.exact === false || (held && Boolean(rulesVersion && HELD_COPIES[rulesVersion]?.has(unit)))
 }
 
 /**
@@ -76,9 +77,9 @@ function gatedUnit(loaded: VsLoaded, catalogueId: string, entryId: string) {
  * Only what offers units to a list reads it: the reference pages, search and the simulator still list every datasheet, and
  * a list that holds an unoffered one still builds and counts it until the player replaces it.
  */
-export function isOfferedToLists(loaded: VsLoaded, catalogueId: string, entryId: string) {
+export function isOfferedToLists(loaded: VsLoaded, catalogueId: string, entryId: string, options?: { held?: boolean }) {
   const unit = gatedUnit(loaded, catalogueId, entryId)
-  return !(loaded.vs && !unit) && !isVsUnoffered(loaded, unit)
+  return !(loaded.vs && !unit) && !isVsUnoffered(loaded, unit, options)
 }
 
 /**
