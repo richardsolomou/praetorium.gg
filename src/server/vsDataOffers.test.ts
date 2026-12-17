@@ -9,7 +9,7 @@ import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { offeredDetachments, vsDataRefusedUnits, vsUnitName } from '../shared/vsDataOffers'
 import type { RosterPick } from '../core/roster'
-import { categories, points, shelfOf, system } from './catalogue.fixtures'
+import { categories, onRoster, points, shelfOf, system } from './catalogue.fixtures'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const unitIn = (faction: string) => ({ faction, keywords: ['INFANTRY'], sizes: [1] })
@@ -128,7 +128,7 @@ const engines: Partial<Catalogue> = {
     },
   ],
 }
-const loaded = { ...shelfOf(book, titans, engines), vsRoster }
+const loaded = onRoster(shelfOf(book, titans, engines), vsRoster)
 const offered = unitsIn(loaded, 'cat', '')
 
 describe('the units a book offers under VS Data', () => {
@@ -174,53 +174,35 @@ describe('the Detachments a book offers under VS Data', () => {
     expect(offeredDetachments(loaded, 'cat-1')).toEqual([])
   })
 
-  it('buys a Titan army no Detachment its list holds, held or borrowed, on the current rules version, and refuses it once', () => {
-    const current = { ...loaded, vs: vsCurrentOf(vsRoster, 'test') }
+  it('buys a Titan army no Detachment its list holds, held or borrowed, and refuses it once', () => {
     const list = { catalogueId: 'cat-2', detachmentIds: ['storm'], disposition: null, limit: 2000, units: [] }
-    const held = calculateRosterPrice(list, current, null)!
-    const borrowed = calculateRosterPrice({ ...list, detachmentIds: [], borrowedDetachmentId: 'storm' }, current, null)!
-    // An earlier rules version prices a list as it was built, as a battle or sealed entry re-read in it is.
-    const earlier = calculateRosterPrice(list, loaded, null)!
+    const held = calculateRosterPrice(list, loaded, null)!
+    const borrowed = calculateRosterPrice({ ...list, detachmentIds: [], borrowedDetachmentId: 'storm' }, loaded, null)!
     // A Titan book VS Data can't place says it of a borrowed Detachment as of a held one.
-    const unplaced = calculateRosterPrice(
-      { ...list, catalogueId: 'cat-1', detachmentIds: [], borrowedDetachmentId: 'tide' },
-      current,
-      null,
-    )!
+    const unplaced = calculateRosterPrice({ ...list, catalogueId: 'cat-1', detachmentIds: [], borrowedDetachmentId: 'tide' }, loaded, null)!
     const both = calculateRosterPrice(
       { ...list, catalogueId: 'cat-1', detachmentIds: ['tide'], borrowedDetachmentId: 'tide' },
-      current,
+      loaded,
       null,
     )!
     const refusals = (price: typeof held) =>
       [price.detachmentError, ...price.errors.map((error) => error.message)].filter((message) => message?.includes('take'))
-    expect([
-      held.detachments,
-      refusals(held),
-      refusals(borrowed),
-      refusals(unplaced),
-      refusals(both),
-      earlier.detachments.map((detachment) => detachment.id),
-    ]).toEqual([
+    expect([held.detachments, refusals(held), refusals(borrowed), refusals(unplaced), refusals(both)]).toEqual([
       [],
       ['takes no Detachment'],
       ['takes no Detachment'],
       ['This roster has a detachment, which this army cannot take.'],
       ['This roster has detachments, which this army cannot take.'],
-      ['storm'],
     ])
   })
 
-  it('names a Titan list by its book, not by a Detachment it holds but does not buy, on the current rules version', () => {
+  it('names a Titan list by its book, not by a Detachment it holds but does not buy', () => {
     const list = { catalogueId: 'cat-2', detachmentIds: ['storm'], disposition: null, limit: 2000, units: [] }
-    expect([
-      calculateRosterTotals(list, { ...loaded, vs: vsCurrentOf(vsRoster, 'test') }, null)?.label,
-      calculateRosterTotals(list, loaded, null)?.label,
-    ]).toEqual(['Book 2 2K', 'Storm 2K'])
+    expect(calculateRosterTotals(list, loaded, null)?.label).toBe('Book 2 2K')
   })
 
   it('buys only the Detachments a current book offers, never another book’s', () => {
-    expect(boughtDetachmentIds({ ...loaded, vs: vsCurrentOf(vsRoster, 'test') }, 'cat', ['guard', 'storm'])).toEqual(['guard'])
+    expect(boughtDetachmentIds(loaded, 'cat', ['guard', 'storm'])).toEqual(['guard'])
   })
 
   it('leaves out a Detachment the release has no record of', () => {
@@ -228,7 +210,7 @@ describe('the Detachments a book offers under VS Data', () => {
   })
 
   it('lists a current book’s Detachments from the release’s records, by the option IDs and names its lists store', () => {
-    expect(offeredDetachments({ ...loaded, vs: vsCurrentOf(vsRoster, 'test') }, 'cat')).toEqual([
+    expect(offeredDetachments(loaded, 'cat')).toEqual([
       { id: 'guard', name: 'Guard', disposition: 'take-and-hold' },
       { id: 'wall', name: 'Wall', disposition: 'purge-the-foe' },
     ])
@@ -401,16 +383,6 @@ describe('the allies a current book offers under VS Data', () => {
       unitsIn(reading, 'cat', '').flatMap((unit) => (unit.name === 'Priest' ? [[unit.id, unit.alliedFaction]] : [])),
       price.units.map((unit) => [unit.name, unit.points]),
     ]).toEqual([[['priest', 'Alpha']], [['Priest', 40]]])
-  })
-
-  it('keeps the catalogue’s allies on an earlier rules version', () => {
-    expect(listed({ ...shelf, vsRoster: allied })).toEqual([
-      ['Mob', null],
-      ['Priest', null],
-      ['Brute', 'Beta Library'],
-      ['Charioteer [Crucible]', 'Beta Library'],
-      ['Lancer', 'Alpha Library'],
-    ])
   })
 })
 

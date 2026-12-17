@@ -14,6 +14,7 @@ import type { LocalRoster } from './localRuntime'
 import { savedDownload } from './savedReference.fixtures'
 // The roster module's own projection, which `../functions` loads lazily, so the test projects before it reads.
 import { projectLocalState as projectRosters } from './rosterFunctions'
+import { offlineRoster } from './offlineRoster.fixtures'
 
 const mocks = vi.hoisted(() => ({
   page: vi.fn(),
@@ -109,6 +110,7 @@ beforeEach(() => {
         ],
         datacards: packRuntimeData(catalogue.datacards),
         mfm: packRuntimeData(null),
+        vsRoster: packRuntimeData(offlineRoster()),
         rules: packRuntimeData({
           factionKeys: new Map(),
           detachmentReferences: new Map(),

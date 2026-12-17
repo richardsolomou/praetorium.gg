@@ -276,8 +276,8 @@ function* listUnits(
     alliedFaction: string | null
     alliedOrder: number
   }[] = []
-  // Allied books come in the order the current rules version's faction record lists them; on an earlier one they keep
-  // the catalogue's order, and one only VS Data names an ally comes after them.
+  // Allied books come in the order the faction record lists them; where VS Data places no book they keep the
+  // catalogue's order, and one only VS Data names an ally comes after them.
   const orders =
     vsDataOffer(loaded, catalogueId)?.alliedOrder ??
     new Map([...(loaded.index.alliedDatasheets.get(catalogueId)?.values() ?? [])].map(({ name, order }) => [name, order]))

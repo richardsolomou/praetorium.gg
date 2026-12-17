@@ -8,6 +8,7 @@ import { buildPick, vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from 
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import { textFactsOfVsData } from './vsDataEffects'
 import { vsRosterData } from './vsDataLegality'
+import { onRoster } from '../server/catalogue.fixtures'
 
 const bounded = (min: number, max: number) => [
   { id: 'min', type: 'min' as const, value: min, field: 'selections', scope: 'parent' },
@@ -55,7 +56,7 @@ const vsRoster = vsRosterData(
 )
 const built = (models?: number, vs?: RosterPick['vs']) =>
   buildPick(
-    { index, vsRoster } as LoadedCatalogue,
+    onRoster({ index, detachments: new Map() }, vsRoster) as unknown as LoadedCatalogue,
     { entryId: 'bs-mob', models, ...(vs ? { vs } : {}) },
     { catalogueId: 'bs-host', detachmentIds: [] },
     {},
@@ -80,7 +81,7 @@ describe('a VS pick moved into this rules version', () => {
 describe('a VS pick’s keywords', () => {
   const keywordsOf = (models: Record<string, number>) =>
     vsPickKeywords(
-      { index, vsRoster } as LoadedCatalogue,
+      onRoster({ index, detachments: new Map() }, vsRoster) as unknown as LoadedCatalogue,
       { catalogueId: 'bs-host', detachmentIds: [], limit: 2000 },
       [{ entryId: 'bs-mob', vs: built(undefined, { models, options: {} })!.vs }],
       0,
@@ -93,7 +94,7 @@ describe('a VS pick’s keywords', () => {
   it('hold a keyword only some models have on those models', () =>
     expect(
       vsPickModelKeywords(
-        { index, vsRoster } as LoadedCatalogue,
+        onRoster({ index, detachments: new Map() }, vsRoster) as unknown as LoadedCatalogue,
         built(undefined, { models: { 'host.mob.grunt': 9, 'host.mob.boss': 1 }, options: {} })!.vs!,
       ),
     ).toEqual([{ models: ['Boss'], keywords: ['Character'] }]))
@@ -127,7 +128,7 @@ describe('a VS pick holding an upgrade that removes a keyword', () => {
       }),
     },
   }
-  const loaded = { index, vsRoster: mounted } as unknown as LoadedCatalogue
+  const loaded = onRoster({ index, detachments: new Map() }, mounted) as unknown as LoadedCatalogue
   const vs = buildPick(
     loaded,
     { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } },
@@ -146,9 +147,9 @@ describe('a VS pick holding an upgrade that removes a keyword', () => {
 describe('a VS pick holding a rule that lets it join units', () => {
   // The Mob's Steed gives the rule; a release's facts name the units it joins and, as Murdermind does, the role.
   const holding = (attachment: Record<string, unknown>) => {
-    const loaded = {
-      index,
-      vsRoster: {
+    const loaded = onRoster(
+      { index, detachments: new Map() },
+      {
         ...vsRosterData(
           {
             release: 'test',
@@ -170,7 +171,7 @@ describe('a VS pick holding a rule that lets it join units', () => {
         ),
         facts: { 'ability:host.mob.ride': textFactsOfVsData({ attachment }) },
       },
-    } as unknown as LoadedCatalogue
+    ) as unknown as LoadedCatalogue
     const vs = buildPick(
       loaded,
       { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } },
