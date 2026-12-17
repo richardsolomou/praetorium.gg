@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { wishlistSuggestions } from './wishlistSuggestions'
 
 const roster = (...entryIds: string[]) => ({ entryIds })
+const mine = (entryIds: string[], active = true) => ({ entryIds, catalogueId: 'necrons', active })
 const army = (rosters: { entryIds: string[] }[], catalogueId = 'necrons') => ({ catalogueId, rosters })
 
 describe('wishlist suggestions', () => {
   it('suggests a datasheet other players field that none of the player’s rosters use, for the army that fields it', () => {
-    expect(wishlistSuggestions([roster('warriors')], [army([roster('warriors', 'scarabs')])])).toEqual([
+    expect(wishlistSuggestions([mine(['warriors'], false)], [army([roster('warriors', 'scarabs')])])).toEqual([
       { entryId: 'scarabs', catalogueId: 'necrons', rosters: 1, of: 1 },
     ])
   })
@@ -30,5 +31,18 @@ describe('wishlist suggestions', () => {
         [army([roster('wraiths'), roster('scarabs', 'wraiths'), roster()]), army([roster('termagants')], 'tyranids')],
       ).map((row) => row.entryId),
     ).toEqual(['termagants', 'wraiths', 'scarabs'])
+  })
+
+  it('leads with the datasheets the player’s active rosters field, most rosters first, ahead of other players’', () => {
+    expect(
+      wishlistSuggestions(
+        [mine(['warriors', 'lord']), mine(['warriors', 'warriors']), mine(['wraiths'], false)],
+        [army([roster('scarabs'), roster('wraiths')])],
+      ),
+    ).toEqual([
+      { entryId: 'warriors', catalogueId: 'necrons', rosters: 2, of: 2, yours: true },
+      { entryId: 'lord', catalogueId: 'necrons', rosters: 1, of: 2, yours: true },
+      { entryId: 'scarabs', catalogueId: 'necrons', rosters: 1, of: 2 },
+    ])
   })
 })

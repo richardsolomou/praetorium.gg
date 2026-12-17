@@ -1,4 +1,4 @@
-import { Swords, Users } from 'lucide-react'
+import { ScrollText, Swords, Users } from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ const ROWS = 'phone-bleed grid grid-cols-1 gap-x-6 border-t border-edge @2xl/arm
 
 export type Suggestion =
   | { sheet: Datasheet; from: 'battles'; battles: number }
+  | { sheet: Datasheet; from: 'yours'; rosters: number; of: number }
   | { sheet: Datasheet; from: 'players'; rosters: number; of: number }
 
 /** A datasheet the player wants more of, with how many are on their shelf already, or null while that is loading. */
@@ -166,6 +167,8 @@ function SuggestionRow({
         <span className="flex items-center gap-1 text-xs text-dim">
           {suggestion.from === 'battles' ? (
             <Swords aria-hidden className="size-3.5 shrink-0" />
+          ) : suggestion.from === 'yours' ? (
+            <ScrollText aria-hidden className="size-3.5 shrink-0" />
           ) : (
             <Users aria-hidden className="size-3.5 shrink-0" />
           )}
@@ -185,7 +188,9 @@ function SuggestionRow({
   )
 }
 
-const reason = (suggestion: Suggestion) =>
-  suggestion.from === 'battles'
-    ? `You fielded it in ${countLabel(suggestion.battles, 'battle')}`
-    : `In ${suggestion.rosters} of ${countLabel(suggestion.of, 'recent public roster')}`
+function reason(suggestion: Suggestion) {
+  if (suggestion.from === 'battles') return `You fielded it in ${countLabel(suggestion.battles, 'battle')}`
+  if (suggestion.from === 'yours')
+    return suggestion.of === 1 ? 'In your roster' : `In ${suggestion.rosters} of your ${countLabel(suggestion.of, 'roster')}`
+  return `In ${suggestion.rosters} of ${countLabel(suggestion.of, 'list')} on Discover`
+}

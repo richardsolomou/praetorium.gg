@@ -820,7 +820,8 @@ test('photos of another build stay with the models they show and appear on that 
   await expect(unlinked.getByLabel('Choose photos of your Immortals')).toHaveCount(0)
 })
 
-test('an army suggests unowned datasheets other players field that none of the player’s rosters use', async ({ page, browser }) => {
+test('an army suggests unowned datasheets from the player’s rosters, then those Discover’s lists field', async ({ page, browser }) => {
+  test.setTimeout(300_000)
   const publisher = await browser.newPage()
   await savedArmy(publisher, 'Wishlist publisher', { name: 'Published', visibility: 'public' })
   await publisher.close()
@@ -839,9 +840,14 @@ test('an army suggests unowned datasheets other players field that none of the p
   }
   // With nothing of the army on the shelf or wanted, its suggestions start open.
   await expect(necrons.locator('[data-army-fold] h3 button')).toHaveAttribute('aria-expanded', 'true')
-  await showAll()
-  await expect(suggestion).toContainText(/In \d+ of \d+ recent public rosters?/)
-  await expect(page.locator('[data-suggestion="Necron Warriors"]')).toHaveCount(0)
+  // Discover's lists are read once a minute for every reader, so the publisher's list can take that long to count.
+  await expect(async () => {
+    await page.reload()
+    await showAll()
+    await expect(suggestion).toContainText(/In \d+ of \d+ lists? on Discover/, { timeout: 2_000 })
+  }).toPass({ timeout: 150_000 })
+  // A datasheet the player's own roster fields but their shelf lacks is suggested from that roster.
+  await expect(page.locator('[data-suggestion="Necron Warriors"]')).toContainText('In your roster')
   // Lokhust Destroyers stay suggested throughout, so the open fold proves Immortals left it rather than the fold closing.
   const other = page.locator('[data-suggestion="Lokhust Destroyers"]')
   const fold = necrons.locator('[data-army-fold] h3 button')

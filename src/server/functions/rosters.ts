@@ -17,8 +17,7 @@ import { captureMutation } from '../mutationTelemetry'
 import { captureRosterCreated } from '../rosterTelemetry'
 import { ROSTER_PRICED_SAMPLE_RATE, rosterPricedProperties, rosterTelemetryProperties } from '../../shared/rosterTelemetry'
 import { isRosterExchangeCode } from '../../core/rosterExchange'
-import { ROSTER_DISCOVERY_MAX_PAGE_SIZE } from '../../core/rosterDiscovery'
-import { discoveryCounts, discoveryScope, inDiscoveryScope, type DiscoveryCounts } from '../../core/rosterDiscoveryScope'
+import { discoveryCounts, inDiscoveryScope, type DiscoveryCounts } from '../../core/rosterDiscoveryScope'
 import { detachmentIds } from '../../core/savedRoster'
 import { rosterFaction } from '../../shared/rosterFaction'
 import { listFaction } from '../../shared/listFaction'
@@ -26,7 +25,7 @@ import { variantDifferences } from '../rosterDifferences'
 import { variantGroupComparison } from '../variantComparison'
 import type { RosterService } from '../services/rosterService'
 import { discoverRosterPage } from '../rosterDiscoveryPage'
-import { discoverCountsFor, rosterViewCountsFor } from '../discoverIndex'
+import { discoverCountsFor, discoverRowsFor, rosterViewCountsFor } from '../discoverIndex'
 import { discoverCountsSchema, rosterViewCountsSchema } from '../../core/discoverCounts'
 import { saveOwnedRoster } from '../saveOwnedRoster'
 import { rosterActions } from '../rosterActions'
@@ -148,45 +147,38 @@ const fieldedEntryIds = (roster: { catalogueId: string; picks: readonly RosterPi
 })
 
 /**
- * Datasheets other players' recent public rosters field in the player's most-built armies, counting only unarchived rosters, that none of
- * the player's rosters use, ranked by the share of those rosters that field them.
+ * Datasheets for the player's wishlist: first those the player's own unarchived rosters field, then those the lists Discover
+ * shows in the player's most-built armies field that none of the player's rosters use, ranked by the share of those lists
+ * that field them. Discover's lists are taken even while it cannot read them all, as some are enough to suggest from.
  */
 export const wishlistSuggestions = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() =>
     forSignedIn([], async (viewerId) => {
       const instance = app()
       const [own, factionIndex] = await Promise.all([instance.service.rosterService.savedRosters(viewerId), instance.factionIndexFor()])
-      const factions = factionIndex?.factions ?? []
-      const indexed = await listedFactions(factions)
-      const armies = [
-        ...groupBy(
-          own.filter((roster) => !roster.archived),
-          (roster) => currentCatalogueFamilyId(roster.catalogueId),
-        ).entries(),
-      ]
+      const indexed = await listedFactions(factionIndex?.factions ?? [])
+      const active = own.filter((roster) => !roster.archived)
+      const families = [...groupBy(active, (roster) => currentCatalogueFamilyId(roster.catalogueId))]
         .toSorted(([, a], [, b]) => b.length - a.length)
         .slice(0, WISHLIST_ARMIES)
-        .map(([faction]) => ({ faction: { in: [faction], out: [] }, rules: { in: ['current'], out: [] } }))
-      const published = await Promise.all(
-        armies.map(async (filter) => {
-          const scope = discoveryScope(filter, indexed)
-          if (!scope) return []
-          const { rosters } = await instance.service.rosterService.discoverRosters({
-            ...scope,
-            audience: 'public',
-            viewerId,
-            sort: 'updated-desc',
-            before: null,
-            limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE,
-          })
-          return rosters
-            .filter(({ summary }) => inDiscoveryScope(summary, filter, indexed))
-            .map(({ priceable }) => fieldedEntryIds(priceable))
-        }),
-      )
+        .map(([family]) => family)
+      const { rows } = families.length ? await discoverRowsFor(viewerId, indexed) : { rows: [] }
       return suggestFromRosters(
-        own.map(fieldedEntryIds),
-        armies.map((filter, index) => ({ catalogueId: filter.faction.in[0]!, rosters: published[index]! })),
+        own.map((roster) => ({
+          ...fieldedEntryIds(roster),
+          catalogueId: currentCatalogueFamilyId(roster.catalogueId),
+          active: !roster.archived,
+        })),
+        families.map((family) => {
+          const filter = { faction: { in: [family], out: [] }, rules: { in: ['current'], out: [] } }
+          return {
+            catalogueId: family,
+            rosters: rows
+              // A played army the summaries job has not reached yet has no units to count, so it stays out of the share too.
+              .filter((row) => row.units.length && inDiscoveryScope(row, filter, indexed))
+              .map((row) => ({ entryIds: row.units.map((unit) => currentEntryId(unit.entryId, row.catalogueId)) })),
+          }
+        }),
       )
     }),
   ),

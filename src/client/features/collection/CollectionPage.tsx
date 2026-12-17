@@ -109,7 +109,7 @@ export function CollectionPage() {
     if (wanted[id])
       armyOf(sheet).wishes.push({ sheet, wanted: wanted[id], onShelf: !owned.has(id) ? 0 : counts.isPending ? null : countOf(id) })
   }
-  // Suggestions leave out what the player can already field or already wants; a datasheet both lists name shows once, from battles.
+  // Suggestions leave out what the player can already field or already wants; a datasheet several sources name shows once, from the first.
   const suggestible = (sheet: Datasheet) => showsOptionalDatasheet(sheet, hidden) && !usable.has(sheet.id) && !wanted[sheet.id]
   const suggested = new Set<string>()
   for (const { entryId, battles } of fielded.data ?? []) {
@@ -118,14 +118,15 @@ export function CollectionPage() {
     suggested.add(entryId)
     armyOf(sheet).suggestions.push({ sheet, from: 'battles', battles })
   }
-  for (const { entryId, catalogueId, rosters, of } of popular.data ?? []) {
+  // The player's own rosters' datasheets come first in the answer, ahead of those other players' lists field.
+  for (const { entryId, catalogueId, rosters, of, yours } of popular.data ?? []) {
     const base = datasheets.get(entryId)
     const army = presentation(catalogueId)
     if (!base || !army || !suggestible(base) || suggested.has(entryId)) continue
     suggested.add(entryId)
     // A datasheet many armies share is suggested as part of the army that fields it.
     const sheet = { ...base, catalogueId: army.id, faction: army.displayName, presentation: army }
-    armyOf(sheet).suggestions.push({ sheet, from: 'players', rosters, of })
+    armyOf(sheet).suggestions.push({ sheet, from: yours ? 'yours' : 'players', rosters, of })
   }
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
   // Armies with models on the shelf lead; those only wanted or suggested follow.
