@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.3 (2026-12-17)
+
+### Patch Changes
+
+- 238945a: [reference] Datasheet pages now list who a unit joins and who joins it as VS Data gives them, in name order, and every transport shows its Transport rule.
+
 ## 0.343.2 (2026-12-17)
 
 ### Patch Changes
