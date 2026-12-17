@@ -12,6 +12,7 @@ import { battleSizeSelection } from '../src/core/evaluate'
 import type { RosterPick, VsPick } from '../src/core/roster'
 import { savedPicksPinSchema, savedPickTranslations, translatesSavedAt, withVsPicks } from '../src/core/savedPicks'
 import { vsPickIn } from '../src/core/vsPickUpgrade'
+import { type AppDatabase, connect, databaseUrl } from '../src/db/database'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { rosterFromRow } from '../src/server/rosterPersistence'
@@ -24,8 +25,8 @@ import rawPin from '../src/shared/savedPicks.pin.json' with { type: 'json' }
 import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { u64 } from './lib/productionRosters'
-import { copyRosters, rewriteBatches, sendRewrites, sourceKey } from './lib/rosterRewrites'
-import { acceptsOf, type Migration, migratedPicks, migrationSchema, rewriteOf, settle, sheetOf, shown } from './lib/savedPickMigration'
+import { backUpRosters, copyRosters, describeFailure, restoreRosters, rewriteBatches, sendRewrites, sourceKey } from './lib/rosterRewrites'
+import { acceptsOf, type Migration, migratedPicks, rewriteOf, settle, sheetOf, shown } from './lib/savedPickMigration'
 import { ids, translate, vsDefinitionsIn } from './lib/savedPickTranslation'
 import { copiedAtOf, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
 
@@ -36,7 +37,7 @@ import { copiedAtOf, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
  *
  *   pnpm exec tsx scripts/migrateSavedPicks.ts [catalogue directory] --copy data-dev/production-lists.ndjson.gz [--translations <file>] [--accept <check or field>]...
  *   DATABASE_URL=… pnpm exec tsx scripts/migrateSavedPicks.ts [catalogue directory] --copy … --translations … --send [--limit <n>]
- *   DATABASE_URL=… pnpm exec tsx scripts/migrateSavedPicks.ts --restore data-dev/saved-pick-migration-<time>.ndjson
+ *   DATABASE_URL=… pnpm exec tsx scripts/migrateSavedPicks.ts --restore data-dev/saved-pick-backup-<time>.ndjson
  */
 const { values, positionals } = parseArgs({
   options: {
@@ -49,8 +50,10 @@ const { values, positionals } = parseArgs({
   },
   allowPositionals: true,
 })
-// Each run writes its own migration file, so a later run never overwrites the record an earlier send restores from.
-const MIGRATION = `data-dev/saved-pick-migration-${new Date().toISOString().replaceAll(':', '-')}.ndjson`
+// Each run writes its own migration file and backup, so a later run never overwrites the record an earlier send restores from.
+const RUN = new Date().toISOString().replaceAll(':', '-')
+const MIGRATION = `data-dev/saved-pick-migration-${RUN}.ndjson`
+const BACKUP = `data-dev/saved-pick-backup-${RUN}.ndjson`
 const STOP = 'data-dev/stop-saved-pick-migration'
 const accepts = acceptsOf(values.accept ?? [])
 const limit = values.limit === undefined ? undefined : Number(values.limit)
@@ -58,13 +61,41 @@ if (limit !== undefined && !(Number.isInteger(limit) && limit > 0)) throw new Er
 /** Every choice left open, for the weapon search to settle, as every screen reads it. */
 const searched = { preferences: {}, excluded: noExclusions(), allocation: [] }
 
-/** Sends rewrites, stopping before a batch once the stop file exists: an exit code. */
-const send = async (rewrites: Parameters<typeof rewriteBatches>[0]) =>
-  (await sendRewrites(rewriteBatches(rewrites), () => (fs.existsSync(STOP) ? `stopped by ${STOP}` : undefined))).failure ? 1 : 0
+const stopped = () => (fs.existsSync(STOP) ? `stopped by ${STOP}` : undefined)
+/** Runs `use` on `DATABASE_URL`'s database, then closes it. */
+async function onDatabase<T>(use: (database: AppDatabase) => Promise<T>) {
+  const database = connect(databaseUrl())
+  try {
+    return await use(database)
+  } finally {
+    await database.$client.end({ timeout: 5 }).catch(() => {})
+  }
+}
+/**
+ * Backs up every row the migrations write, as it is just before, then sends them, stopping before a batch once the stop
+ * file exists: an exit code. Nothing is sent unless the backup is written whole.
+ */
+async function send(migrations: readonly Migration[]) {
+  let backedUp: number
+  try {
+    backedUp = await onDatabase((database) =>
+      backUpRosters(
+        database,
+        migrations.map((row) => row.rosterId),
+        BACKUP,
+      ),
+    )
+  } catch (error) {
+    console.log(`backup failed: ${describeFailure(error)}; nothing sent`)
+    return 1
+  }
+  console.log(`backup: ${BACKUP}, ${backedUp} rows`)
+  return (await sendRewrites(rewriteBatches(migrations.map((row) => rewriteOf(row))), stopped)).failure ? 1 : 0
+}
 
 if (values.restore) {
-  const lines = fs.readFileSync(path.resolve(values.restore), 'utf8').split('\n').filter(Boolean)
-  process.exitCode = await send(lines.map((line) => rewriteOf(migrationSchema.parse(JSON.parse(line)), 'migrated')))
+  const file = path.resolve(values.restore)
+  process.exitCode = (await onDatabase((database) => restoreRosters(database, file, stopped))).failure ? 1 : 0
 } else await migrate()
 
 async function migrate() {
@@ -286,5 +317,5 @@ async function migrate() {
   if (failures.length) {
     console.log(`gate failed: ${failures.join(', ')}${values.send ? '; nothing sent' : ''}`)
     process.exitCode = 1
-  } else if (values.send) process.exitCode = await send(migrations.slice(0, limit).map((row) => rewriteOf(row, 'stored')))
+  } else if (values.send) process.exitCode = await send(migrations.slice(0, limit))
 }

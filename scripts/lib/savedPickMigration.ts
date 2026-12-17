@@ -20,26 +20,25 @@ export const migrationSchema = z.strictObject({
 export type Migration = z.infer<typeof migrationSchema>
 
 /**
- * A migration as the `rewrite_roster_ids` row that makes it (`from` its stored picks) or puts it back (`from` its migrated
- * ones): written only while the row still holds `from` at the same version, keeping its book and Detachments. The
- * procedure stores the Detachments as a JSON list, so a row the send wrote holds them so, however it held them before (no
- * Detachment, or one bare ID from before lists took several), and a restore reads them so and leaves them so; both read
- * the same (`detachmentIds`).
+ * A migration as the `rewrite_roster_ids` row that makes it: written only while the row still stores its picks at the
+ * same version, keeping its book and Detachments. The procedure stores the Detachments as a JSON list, so a row the send
+ * wrote holds them so, however it held them before (no Detachment, or one bare ID from before lists took several), which
+ * reads the same (`detachmentIds`); a restore from the send's backup puts back the form it held.
  */
-export const rewriteOf = (row: Migration, from: 'stored' | 'migrated'): z.input<typeof rosterIdRewritesSchema>[number] => ({
+export const rewriteOf = (row: Migration): z.input<typeof rosterIdRewritesSchema>[number] => ({
   rosterId: row.rosterId,
   userId: row.userId,
   updatedAt: row.updatedAt,
   read: {
     catalogueId: row.catalogueId,
-    detachmentId: from === 'stored' ? row.detachmentId : JSON.stringify(detachmentIds(row.detachmentId)),
+    detachmentId: row.detachmentId,
     borrowedDetachmentId: row.borrowedDetachmentId,
-    picks: row[from],
+    picks: row.stored,
   },
   catalogueId: row.catalogueId,
   detachmentIds: detachmentIds(row.detachmentId),
   borrowedDetachmentId: row.borrowedDetachmentId,
-  picks: row[from === 'stored' ? 'migrated' : 'stored'],
+  picks: row.migrated,
 })
 
 /** The stored picks with each migrated one's `vs` added, every other field, and the order they are stored in, kept. */

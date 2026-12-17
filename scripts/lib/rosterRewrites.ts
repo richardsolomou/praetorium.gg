@@ -1,9 +1,11 @@
 import fs from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createGunzip } from 'node:zlib'
+import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { ROSTER_CONVERSIONS_MAX, rosterIdRewritesSchema } from '../../src/core/rosterConversions'
-import { connect, databaseUrl } from '../../src/db/database'
+import { type AppDatabase, connect, databaseUrl } from '../../src/db/database'
+import { rosters as storedRosters } from '../../src/db/schema'
 import { callProduct } from '../../src/server/product/dispatch'
 
 /** A list is a sealed source only through its owner's own entry, as `rewrite_roster_ids` reads it, so the key pairs the two. */
@@ -41,6 +43,13 @@ export function rewriteBatches(rewrites: z.input<typeof rosterIdRewritesSchema>)
   return batches
 }
 
+/** A database error can carry the parameters it bound, which name players and their lists, so only its class and code print. */
+export const describeFailure = (error: unknown) => {
+  const code =
+    (error as { code?: unknown; cause?: { code?: unknown } } | null)?.code ?? (error as { cause?: { code?: unknown } } | null)?.cause?.code
+  return `${error instanceof Error ? error.constructor.name : typeof error}${typeof code === 'string' ? ` ${code}` : ''}`
+}
+
 /**
  * Sends batches to `DATABASE_URL` through `rewrite_roster_ids`, one transaction each, until one fails or, between batches,
  * `stop` says to, and prints what was sent. It returns the totals and why it stopped short, if it did.
@@ -51,13 +60,6 @@ export async function sendRewrites(
 ) {
   const totals = { rewritten: 0, sealed: 0, skipped: 0, failed: 0 }
   const sentSchema = z.object({ rewritten: z.number().int().min(0), sealed: z.number().int().min(0), skipped: z.number().int().min(0) })
-  // A database error can carry the parameters it bound, which name players and their lists, so only its class and code print.
-  const describe = (error: unknown) => {
-    const code =
-      (error as { code?: unknown; cause?: { code?: unknown } } | null)?.code ??
-      (error as { cause?: { code?: unknown } } | null)?.cause?.code
-    return `${error instanceof Error ? error.constructor.name : typeof error}${typeof code === 'string' ? ` ${code}` : ''}`
-  }
   const total = batches.reduce((sum, batch) => sum + batch.length, 0)
   let failure: string | undefined
   try {
@@ -73,7 +75,7 @@ export async function sendRewrites(
           totals.sealed += sent.sealed
           totals.skipped += sent.skipped
         } catch (error) {
-          failure = describe(error)
+          failure = describeFailure(error)
           break
         }
       }
@@ -82,12 +84,82 @@ export async function sendRewrites(
     }
   } catch (error) {
     // The connection itself failed: nothing past what was counted went out.
-    failure ??= describe(error)
+    failure ??= describeFailure(error)
   }
   totals.failed = total - totals.rewritten - totals.sealed - totals.skipped
   console.log(
     `sent: ${totals.rewritten} rewritten, ${totals.sealed} skipped as sealed sources, ${totals.skipped} skipped as saved since the copy, ${totals.failed} not sent`,
   )
   if (failure) console.log(`send stopped: ${failure}`)
+  return { totals, failure }
+}
+
+/** A stored roster as `backUpRosters` keeps it: every column, its versions as decimal strings. */
+const backedUpSchema = z.looseObject({
+  id: z.string(),
+  userId: z.string(),
+  updatedAt: z.string().regex(/^\d+$/),
+  catalogueId: z.string(),
+  detachmentId: z.string().nullable(),
+  borrowedDetachmentId: z.string().nullable(),
+  picks: z.string(),
+})
+
+/**
+ * Writes every column of the stored rosters with these IDs, as `database` holds them now, to a new `file`, one row a line:
+ * what `restoreRosters` puts back. It names players and their lists, so it is kept private, never in Git.
+ */
+export async function backUpRosters(database: AppDatabase, ids: readonly string[], file: string) {
+  const rows: (typeof storedRosters.$inferSelect)[] = []
+  for (let offset = 0; offset < ids.length; offset += 1_000)
+    rows.push(
+      ...(await database
+        .select()
+        .from(storedRosters)
+        .where(inArray(storedRosters.id, ids.slice(offset, offset + 1_000)))),
+    )
+  const line = (row: object) => JSON.stringify(row, (_, value: unknown) => (typeof value === 'bigint' ? value.toString() : value))
+  fs.writeFileSync(file, rows.map((row) => `${line(row)}\n`).join(''), { mode: 0o600, flag: 'wx' })
+  return rows.length
+}
+
+/**
+ * Puts back, byte for byte, the book, Detachments, borrowed Detachment and picks of each roster `backUpRosters` kept, where
+ * its owner has not saved it since (it holds the same version, which a rewrite keeps), until `stop` says to, between
+ * batches of one transaction each. A row saved since keeps that save. It prints and returns the totals.
+ */
+export async function restoreRosters(database: AppDatabase, file: string, stop: () => string | undefined = () => undefined) {
+  const rows = fs
+    .readFileSync(file, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => backedUpSchema.parse(JSON.parse(line)))
+  const totals = { restored: 0, savedSince: 0, left: rows.length }
+  let failure: string | undefined
+  for (let offset = 0; offset < rows.length; offset += ROSTER_CONVERSIONS_MAX) {
+    failure = stop()
+    if (failure) break
+    const batch = rows.slice(offset, offset + ROSTER_CONVERSIONS_MAX)
+    let restored: number
+    try {
+      restored = await database.transaction(async (tx) => {
+        let written = 0
+        for (const { id, userId, updatedAt, catalogueId, detachmentId, borrowedDetachmentId, picks } of batch) {
+          const at = and(eq(storedRosters.id, id), eq(storedRosters.userId, userId), eq(storedRosters.updatedAt, BigInt(updatedAt)))
+          const set = { catalogueId, detachmentId, borrowedDetachmentId, picks }
+          written += (await tx.update(storedRosters).set(set).where(at).returning({ id: storedRosters.id })).length
+        }
+        return written
+      })
+    } catch (error) {
+      failure = describeFailure(error)
+      break
+    }
+    totals.restored += restored
+    totals.savedSince += batch.length - restored
+    totals.left -= batch.length
+  }
+  console.log(`restored: ${totals.restored} put back, ${totals.savedSince} saved since and kept, ${totals.left} not reached`)
+  if (failure) console.log(`restore stopped: ${failure}`)
   return { totals, failure }
 }

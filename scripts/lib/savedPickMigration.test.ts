@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { VsPick } from '../../src/core/roster'
-import { acceptsOf, differences, migratedPicks, migrationSchema, rewriteOf, settle, sheetOf, shown } from './savedPickMigration'
+import { acceptsOf, differences, migratedPicks, migrationSchema, settle, sheetOf, shown } from './savedPickMigration'
 
 describe('the migration gate', () => {
   it('reads past the IDs and order a VS pick spells differently', () => {
@@ -55,17 +55,6 @@ describe('the migrated rows', () => {
       { entryId: 'b', vs: { models: { other: 1 } } },
       { entryId: 'c', warlord: true, vs },
     ])
-  })
-
-  // `rewrite_roster_ids` writes a row only while it holds `read`, and stores the Detachments as `JSON.stringify(detachmentIds)`.
-  it.each([['d'], [null], ['["d","e"]']])('restores a row the send wrote, with Detachments stored as %j', (detachmentId) => {
-    const row = { ...migration, detachmentId }
-    const sent = rewriteOf(row, 'stored')
-    const written = { detachmentId: JSON.stringify(sent.detachmentIds), picks: sent.picks }
-    const restored = rewriteOf(row, 'migrated')
-    expect(restored.read).toEqual({ ...sent.read, ...written })
-    expect(restored.picks).toBe(stored)
-    expect(restored.detachmentIds).toEqual(sent.detachmentIds)
   })
 })
 
