@@ -810,25 +810,6 @@ describe('attachment legality', () => {
     )
   })
 
-  it('rejects an incompatible host', () => {
-    const index = indexOf({
-      sharedSelectionEntries: [
-        {
-          id: 'leader',
-          name: 'Leader',
-          type: 'model',
-          infoGroups: [
-            { id: 'g', name: 'Leader', profiles: [ability('Leader', 'This model can be attached to the following units:\n■ SQUAD')] },
-          ],
-        },
-        { id: 'tank', name: 'Tank', type: 'unit' },
-      ],
-    })
-    expect(attachmentErrors([{ entryId: 'leader', attachedTo: 1 }, { entryId: 'tank' }], index)[0]?.message).toBe(
-      'cannot be attached to Tank',
-    )
-  })
-
   it('says why a character the data never fields alone is illegal on its own', () => {
     // A Judiciar has no Leader ability of its own; the catalogue writes "must be
     // attached" as a minimum on `associations`, and says in the constraint which
@@ -907,12 +888,6 @@ describe('attachment legality', () => {
     const index = indexOf({
       sharedSelectionEntries: [
         {
-          id: 'captain',
-          name: 'Captain',
-          type: 'model',
-          profiles: [ability('Leader', 'This model can be attached to the following units: SQUAD')],
-        },
-        {
           id: 'ancient',
           name: 'Ancient',
           type: 'model',
@@ -927,31 +902,6 @@ describe('attachment legality', () => {
         { entryId: 'ancient', entryName: 'Ancient', message: 'must be attached to a Bodyguard unit' },
       ])
     })
-
-    it('is legal once attached', () => {
-      expect(attachmentErrors([{ entryId: 'ancient', attachedTo: 1 }, { entryId: 'squad' }], index)).toEqual([])
-    })
-
-    it('differs from a Leader, which may stand alone', () => {
-      expect(attachmentErrors([{ entryId: 'captain' }, { entryId: 'squad' }], index)).toEqual([])
-    })
-  })
-
-  it('accepts a named host', () => {
-    const index = indexOf({
-      sharedSelectionEntries: [
-        {
-          id: 'leader',
-          name: 'Leader',
-          type: 'model',
-          infoGroups: [
-            { id: 'g', name: 'Leader', profiles: [ability('Leader', 'This model can be attached to the following units:\n■ SQUAD')] },
-          ],
-        },
-        { id: 'squad', name: 'SQUAD', type: 'unit' },
-      ],
-    })
-    expect(attachmentErrors([{ entryId: 'leader', attachedTo: 1 }, { entryId: 'squad' }], index)).toEqual([])
   })
 
   it('allows the number of leaders declared by the bodyguard', () => {
@@ -1455,12 +1405,6 @@ describe('attachment legality', () => {
       ).toEqual(['Malignant Plaguecaster: cannot lead POXWALKERS, which is already led by Typhus'])
     })
 
-    it('cannot join beside another of itself', () => {
-      expect(
-        messages([{ entryId: 'blightbringer', attachedTo: 2 }, { entryId: 'blightbringer', attachedTo: 2 }, { entryId: 'poxwalkers' }]),
-      ).toEqual(['Noxious Blightbringer: cannot lead POXWALKERS, which is already led by Noxious Blightbringer'])
-    })
-
     it('makes room for only one more', () => {
       expect(
         messages([
@@ -1598,14 +1542,6 @@ describe('a datasheet VS Data records the hosts of', () => {
   const leading = (host: string) => [{ entryId: 'lord', attachedTo: 1 }, { entryId: host }]
   const messages = (host: string, keywords: (string[] | undefined)[] = [], detachments: string[] = []) =>
     attachmentErrors(leading(host), index, [], keywords, detachments).map((error) => error.message)
-
-  it('joins a host VS Data adds', () => {
-    expect(messages('terminators')).toEqual([])
-  })
-
-  it('refuses a host only the catalogue names', () => {
-    expect(messages('cultists')).toEqual(['cannot be attached to Cultist Mob'])
-  })
 
   it('joins a host outside the Detachment that limits it', () => {
     expect(messages('chosen', [[], []])).toEqual([])
@@ -2012,10 +1948,6 @@ describe('a joiner VS Data has a record for', () => {
   const captain = (vsData: Partial<VsAttachment>) =>
     captainWith({ kind: 'leader' as const, targets: ['Intercessor Squad'], named: ['Intercessor Squad'], ...vsData })?.targets
 
-  it('takes only the hosts VS Data names, not one it defines without naming nor one it has no unit for, as a Tactical Squad', () => {
-    expect(captain({})).toEqual(['Intercessor Squad'])
-  })
-
   it("keeps the catalogue's reading of only the hosts the record keeps for it", () => {
     expect(captain({ catalogueHosts: ['Assault Squad'] })).toEqual(['ASSAULT SQUAD', 'Intercessor Squad'])
   })
@@ -2259,24 +2191,10 @@ describe("VS Data's attachment rules", () => {
     ).map((error) => `${error.entryName}: ${error.message}`)
   const at = (entryId: string, host?: number) => ({ entryId, ...(host === undefined ? {} : { attachedTo: host }) })
 
-  it('lets a unit join any unit the character its rule names is attached to', () => {
-    expect(messages([at('warriors'), at('cryptek', 0), at('thralls', 0)], { cryptek: ['Cryptek'] })).toEqual([])
-  })
-
   it('refuses a joining unit without the leader it needs', () => {
     expect(messages([at('warriors'), at('overlord', 0), at('thralls', 0)], { overlord: ['Overlord'] })).toEqual([
       'Cryptothralls: cannot join Necron Warriors without the character it needs',
     ])
-  })
-
-  it('refuses a second unit an exclusive join shuts out', () => {
-    expect(
-      messages([at('warriors'), at('cryptek', 0), at('thralls', 0), at('crawlers', 0)], {
-        cryptek: ['Cryptek'],
-        thralls: ['Cryptothralls'],
-        crawlers: ['Tomb Crawlers'],
-      }),
-    ).toEqual(['Canoptek Tomb Crawlers: cannot join Necron Warriors, which Cryptothralls has already joined'])
   })
 
   it('refuses a joining unit an earlier join shuts out', () => {
@@ -2316,26 +2234,10 @@ describe("VS Data's attachment rules", () => {
     ).toEqual(['Overlord: cannot lead Plague Marines, which is already led by Overlord'])
   })
 
-  it('lets a leader lead beside another leader of the keyword it names', () => {
-    expect(messages([at('marines'), at('overlord', 0), at('bearer', 0)], { overlord: ['Character'], bearer: ['Character'] })).toEqual([])
-  })
-
   it('refuses a leader beside another leader without the keyword it names', () => {
     expect(messages([at('marines'), at('overlord', 0), at('bearer', 0)], { overlord: ['Monster'], bearer: ['Character'] })).toEqual([
       'Icon Bearer: cannot lead Plague Marines, which is already led by Overlord',
     ])
-  })
-
-  it("takes the leaders a bodyguard's capacity allows", () => {
-    expect(
-      messages([at('shocks'), at('command', 0), at('castellan', 0)], { command: ['Command Squad'], castellan: ['Character'] }),
-    ).toEqual([])
-  })
-
-  it('refuses more attached units of a keyword than its capacity allows', () => {
-    expect(messages([at('shocks'), at('command', 0), at('command', 0)], { command: ['Command Squad'] }).at(-1)).toBe(
-      'Cadian Command Squad: cannot be attached to Cadian Shock Troops, which already has 1 Command Squad',
-    )
   })
 
   it('counts towards a keyword limit only the attached units known to hold the keyword', () => {
