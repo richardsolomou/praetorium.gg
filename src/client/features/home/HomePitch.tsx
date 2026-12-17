@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router'
 import {
   Bell,
   Boxes,
-  ClipboardCheck,
   ClipboardPaste,
   Code,
   Coffee,
@@ -26,11 +25,6 @@ const COLUMNS = [
         icon: WandSparkles,
         title: 'Optimize your wargear',
         text: 'Find the loadout that does most against a target, or run one whole list against another.',
-      },
-      {
-        icon: ClipboardCheck,
-        title: 'Roster grades',
-        text: 'Score a list out of 100 against tournament lists of the same size, centred on your faction’s, and see what it lacks.',
       },
       {
         icon: Trophy,

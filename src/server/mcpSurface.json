@@ -99,7 +99,6 @@
   "get_skill": ["name"],
   "get_unit_options": ["faction", "units", "battleSize", "detachment"],
   "get_winning_list": ["id"],
-  "grade_roster": ["roster", "patch"],
   "import_battlebase_history": ["username", "before"],
   "import_collection": ["rows", "replace"],
   "import_roster": ["file"],

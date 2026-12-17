@@ -14,7 +14,7 @@ import {
 import { combatAttacks } from '../src/core/combatScenario'
 import { combatUnitKeywords, combatUnitTarget } from '../src/core/combatUnit'
 import { buildUnit, type RosterPick } from '../src/core/roster'
-import { combatantSnapshot } from '../src/shared/rosterGradeMeasures'
+import { combatantSnapshot } from '../src/shared/combatSnapshots'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { combatLoadoutCandidates, EXHAUSTIVE_STATES } from '../src/shared/combatLoadouts'
 import { calculateRosterPrice } from '../src/shared/pricing'

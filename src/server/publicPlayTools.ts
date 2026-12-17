@@ -174,7 +174,7 @@ export function registerPublicPlayTools(server: AgentTools) {
     {
       title: 'Read a public roster',
       description:
-        "Returns a roster anyone may open, by an id from list_public_rosters or from a roster link someone shared: public and unlisted rosters, never private ones. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total and any problems under today's army data; it is null while army data is unavailable. roster holds the choices by catalogue id, the shape check_roster, grade_roster, compare_rosters and save_roster take, so grade it or set it against another list rather than judging it yourself.",
+        "Returns a roster anyone may open, by an id from list_public_rosters or from a roster link someone shared: public and unlisted rosters, never private ones. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total and any problems under today's army data; it is null while army data is unavailable. roster holds the choices by catalogue id, the shape check_roster, compare_rosters and save_roster take, so set it against another list rather than judging it yourself.",
       inputSchema: rosterIdSchema.shape,
       annotations: READ_ONLY_TOOL,
     },
