@@ -141,17 +141,24 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
           carrier.models,
           carrier.weapons.map((weapon) => (weapon.profileIds ?? []).map(printing)),
         ]),
-        // What each rule does, as either source names it.
-        rules: combatant.rules
-          .flatMap((rule) => (rule.reading ? [JSON.stringify(rule.reading)] : []))
-          .toSorted((left, right) => left.localeCompare(right)),
+        // What each rule does, as either source names it; the sources may differ in a name's case.
+        rules: combatant.rules.flatMap((rule) =>
+          rule.reading
+            ? [{ name: rule.name.toLowerCase(), effect: rule.reading.compiled !== null, reading: JSON.stringify(rule.reading) }]
+            : [],
+        ),
       }
     }
     const [vs, catalogue] = [fights({ entryId, vs: vsFirstPickOf(loaded, list, entryId)! }), fights({ entryId })]
     // A VS pick's models and weapons come in VS Data's order, which may differ from the catalogue's.
     expect(unordered(vs.carriers)).toEqual(unordered(catalogue.carriers))
-    // VS Data reads some abilities the catalogue's words don't.
-    expect(vs.rules).toEqual(expect.arrayContaining(catalogue.rules))
+    // VS Data reads some abilities the catalogue's words don't, and gives an effect to some the catalogue reads with none,
+    // as Longstrike's Damaged ability since VS Data v0.1.23.
+    const readings = new Set(vs.rules.map((rule) => rule.reading))
+    const effects = new Set(vs.rules.filter((rule) => rule.effect).map((rule) => rule.name))
+    expect(
+      catalogue.rules.filter((rule) => !readings.has(rule.reading) && (rule.effect || !effects.has(rule.name))).map((rule) => rule.name),
+    ).toEqual([])
   })
 
   // A VS choice fights as the catalogue's same choice: a weapon it swaps in takes the place of the one it replaces, a model

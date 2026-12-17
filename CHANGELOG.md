@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.10 (2026-12-17)
+
+### Patch Changes
+
+- 972bf39: [simulator] Legends vehicles and monsters built from VS Data now hit with -1 to their Hit rolls while Damaged, as their Damaged rule reads.
+
 ## 0.343.9 (2026-12-17)
 
 ### Patch Changes
