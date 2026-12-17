@@ -265,7 +265,7 @@ export const referenceGuideResponse = rateLimited(async (request: Request) => {
   )
 })
 
-export const referenceUnitsResponse = rateLimited(async (request: Request, catalogueId: string) => {
+export const referenceUnitsResponse = rateLimited(async (request: Request, catalogueId: string, version: ReferenceApiVersion) => {
   const url = new URL(request.url)
   const rawBattleSize = url.searchParams.get('battleSize')
   const battleSize = rawBattleSize === null ? undefined : Number(rawBattleSize)
@@ -279,8 +279,12 @@ export const referenceUnitsResponse = rateLimited(async (request: Request, catal
   const nonMatchedPlay = url.searchParams.get('nonMatchedPlay') === 'true'
   const found = await referenceUnitsFor(catalogueId, { battleSize, detachment, nonMatchedPlay, query })
   if (!found) return referenceUnavailable()
-  const { corpus, units: data } = found
-  if (!data) return problem('faction or detachment not found', 404)
+  const { corpus, units } = found
+  if (!units) return problem('faction or detachment not found', 404)
+  // Version 1 requires the selected Detachment's provenance, as its record does.
+  const data = units.detachment
+    ? { ...units, detachment: asVersion(version, 'detachment', units.detachment, corpus.catalogue.revisions) as typeof units.detachment }
+    : units
   const markdown = [
     `# ${data.faction.name} roster planning`,
     data.detachment ? `Detachment: ${data.detachment.name}` : null,
@@ -302,7 +306,7 @@ export const referenceUnitsResponse = rateLimited(async (request: Request, catal
   return referenceResponse(
     request,
     corpus.revision,
-    `units:${catalogueId}:${battleSize ?? ''}:${detachment ?? ''}:${nonMatchedPlay}:${query ?? ''}`,
+    `v${version}:units:${catalogueId}:${battleSize ?? ''}:${detachment ?? ''}:${nonMatchedPlay}:${query ?? ''}`,
     data,
     markdown,
   )

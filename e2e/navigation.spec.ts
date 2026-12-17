@@ -410,7 +410,7 @@ test('public reference data renders without client JavaScript', async ({ browser
   await expectCanonical(page, '/factions/necrons/datasheets/overlord')
   await expect(page.locator('link[rel="alternate"][type="text/markdown"]')).toHaveAttribute(
     'href',
-    /\/api\/reference\/v1\/datasheets\/[^/]+\/overlord\?format=markdown$/,
+    /\/api\/reference\/v2\/datasheets\/[^/]+\/overlord\?format=markdown$/,
   )
 
   await page.goto('/factions/necrons/detachments/cryptek-conclave')
