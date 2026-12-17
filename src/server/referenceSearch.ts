@@ -77,7 +77,7 @@ export function searchReference(
   const named = rankReferencePart(corpus, input)
   return finishReferenceSearch(
     input,
-    publishedRevisions(corpus.catalogue.revisions),
+    corpus.catalogue.revisions,
     catalogue ? [...named, ...rankEffectPart(corpus, input, catalogue, named)] : named,
   )
 }
@@ -149,7 +149,7 @@ export function finishReferenceSearch(
   return {
     query: input.query.trim(),
     results,
-    revisions,
+    revisions: publishedRevisions(revisions),
     nextCursor: offset + limit < ranked.length ? encodeCursor(offset + limit) : null,
   }
 }
