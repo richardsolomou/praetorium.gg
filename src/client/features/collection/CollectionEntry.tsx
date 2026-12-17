@@ -26,8 +26,8 @@ export type Datasheet = SourceTaggedDatasheet & {
 }
 
 /**
- * One datasheet on the player's shelf, beside a square of their photo. More of it the player wants is a word beside its name,
- * its counter a tap away, so wanting more never changes the card's height.
+ * One datasheet on the player's shelf, beside a square of their photo. More of it the player wants is a word at the end of
+ * its shelf line, its counter a tap away, so wanting more never changes the card's height.
  */
 export function CollectionEntry({
   sheet,
@@ -58,14 +58,19 @@ export function CollectionEntry({
               {sheet.name}
             </FactionReferenceLink>
           </span>
-          <WantMore entryId={sheet.id} name={sheet.name} onShelf={counts.isPending ? null : (counts.data?.[sheet.id] ?? 1)} />
           <EntryMenu name={sheet.name} onCountsAs={onCountsAs} onRemove={onRemove} />
         </div>
-        {counts.isPending || progress.isPending ? (
-          <div className="h-px bg-edge" />
-        ) : (
-          <ShelfLine owned={counts.data?.[sheet.id] ?? 1} {...(progress.data?.[sheet.id] ?? { built: 0, painted: 0 })} />
-        )}
+        {/* Want more ends the shelf line rather than sharing the name's line, so a long name wraps less. */}
+        <div className="-my-1 flex items-center gap-2">
+          <span className="min-w-0 flex-1">
+            {counts.isPending || progress.isPending ? (
+              <div className="h-px bg-edge" />
+            ) : (
+              <ShelfLine owned={counts.data?.[sheet.id] ?? 1} {...(progress.data?.[sheet.id] ?? { built: 0, painted: 0 })} />
+            )}
+          </span>
+          <WantMore entryId={sheet.id} name={sheet.name} onShelf={counts.isPending ? null : (counts.data?.[sheet.id] ?? 1)} />
+        </div>
         <CollectionEntryCounts entryId={sheet.id} name={sheet.name} />
         <CollectionCountsAs entryId={sheet.id} candidates={army} />
       </div>
@@ -114,7 +119,7 @@ function WantMore({ entryId, name, onShelf }: { entryId: string; name: string; o
     <Popover>
       <PopoverTrigger
         render={
-          <Button variant="ghost" size="sm" className={`shrink-0 px-2 text-xs ${wanted ? 'text-info' : 'text-dim hover:text-bone'}`} />
+          <Button variant="ghost" size="sm" className={`h-6 shrink-0 px-2 text-xs ${wanted ? 'text-info' : 'text-dim hover:text-bone'}`} />
         }
       >
         {/* The name is read with the visible words, so a screen reader hears which card the button belongs to. */}

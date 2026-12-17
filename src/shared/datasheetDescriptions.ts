@@ -21,6 +21,8 @@ import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { remember } from '../core/collections'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
+import { offeredDetachments } from './vsDataOffers'
+import type { DetachmentRulesDetail } from '../contracts/factions'
 import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 
 /** The names, as `cardName`s, of the unit upgrades a faction's detachments offer, as their VS Data records type them. */
@@ -186,7 +188,7 @@ export function describeDatasheetAbilities(
     referenceAbilities?.detachments.map((detachment) => [joinKey(canonicalDetachmentName(detachment.name)), detachment] as const) ?? [],
   )
   const detachments = faction
-    ? detachmentDetails.map((detachment) => ({
+    ? sheetDetachments(loaded, catalogueId, loadedRules, detachmentDetails).map((detachment) => ({
         id: detachment.id,
         slug: routeSlug(detachment.name),
         name: detachment.name,
@@ -234,6 +236,40 @@ export function describeDatasheetAbilities(
     detachments,
     attribution: suppliedDetachmentDescriptions ? (factionContent?.attribution ?? DATACARDS_ATTRIBUTION) : null,
   }
+}
+
+/**
+ * The Detachments a sheet lists, each with every Enhancement it offers: the book's Detachments as VS Data records them
+ * (`offeredDetachments`), with the Enhancements their records list (`vsDetachmentRecord`), priced as VS Data prices them.
+ * No card lends a row, a name, words or who may take it, so the list stands without the Game Datacards cards. A rules
+ * version VS Data keeps no roster definitions for lists its cards' Detachments instead.
+ */
+function sheetDetachments(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  loadedRules: LoadedRules | null | undefined,
+  cards: readonly DetachmentRulesDetail[],
+): Pick<DetachmentRulesDetail, 'id' | 'name' | 'enhancements'>[] {
+  if (!loaded.vsRoster) return [...cards]
+  return offeredDetachments(loaded, catalogueId).flatMap((option) => {
+    const record = vsDetachmentRecord(loaded, loadedRules ?? null, option.id)
+    if (!record) return []
+    const prices = new Map((loaded.vsPoints?.detachments[option.id]?.enhancements ?? []).map((row) => [row.id, row.points]))
+    const enhancements = record.enhancements.flatMap((enhancement) =>
+      enhancement.upgrade
+        ? []
+        : [
+            {
+              name: enhancement.name,
+              points: prices.get(enhancement.id) ?? null,
+              description: null,
+              eligibility: null,
+              vsDataId: enhancement.id,
+            },
+          ],
+    )
+    return [{ id: routeSlug(option.name), name: option.name, enhancements }]
+  })
 }
 
 // Whether VS Data admits an Enhancement on a unit, by faction, unit and Enhancement: the same for every pick of the

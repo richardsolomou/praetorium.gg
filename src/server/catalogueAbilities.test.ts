@@ -1059,7 +1059,26 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
   const enhancement = (detachment: string) =>
     record('Gift', { detachment: `host.${detachment}`, type: 'model', eligibility: { anyOf: [{ factionKeywords: ['HOST'] }] } })
   const book = {
-    ...bookOf({ selectionEntries: [{ id: 'walker', name: 'Walker', type: 'unit' }] }),
+    ...bookOf({
+      sharedSelectionEntries: [
+        {
+          id: 'detachment',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            {
+              id: 'detachments',
+              name: 'Detachment',
+              selectionEntries: [
+                { id: 'lance', name: 'Lance', type: 'upgrade' },
+                { id: 'court', name: 'Court', type: 'upgrade' },
+              ],
+            },
+          ],
+        },
+      ],
+      selectionEntries: [{ id: 'walker', name: 'Walker', type: 'unit' }],
+    }),
     vsRoster: vsRosterData(
       {
         release: 'test',
@@ -1068,7 +1087,10 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
         points: [],
         definitions: {
           faction: { host: record('Host', {}) },
-          detachment: { 'host.lance': record('Lance', { faction: 'host' }), 'host.court': record('Court', { faction: 'host' }) },
+          detachment: {
+            'host.lance': record('Lance', { faction: 'host', enhancements: ['host.lance.gift'] }),
+            'host.court': record('Court', { faction: 'host', enhancements: ['host.court.gift'] }),
+          },
           unit: {
             'host.walker': record('Walker', {
               faction: 'host',
@@ -1082,7 +1104,12 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
           enhancement: { 'host.lance.gift': enhancement('lance'), 'host.court.gift': enhancement('court') },
         },
       },
-      { books: { cat: 'host' }, detachments: {}, units: { walker: 'host.walker' }, enhancements: {} },
+      {
+        books: { cat: 'host' },
+        detachments: { lance: 'host.lance', court: 'host.court' },
+        units: { walker: 'host.walker' },
+        enhancements: {},
+      },
       null,
       () => 'Walker',
     ),
@@ -1109,8 +1136,8 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
         enhancements.length,
       ]),
     ).toEqual([
-      ['lance', 1],
       ['court', 0],
+      ['lance', 1],
     ]))
 })
 
