@@ -75,7 +75,6 @@ import { tagKey } from '../../../core/rosterTags'
 import { matchesSearch } from '../../text'
 import { RosterRow, rosterMenus } from './RosterRow'
 import { RosterLoanDialog } from './RosterLoanDialog'
-import { SavedRosterGradesDialog } from './RosterGradesDialog'
 import { useNewBattle } from '../battles/NewBattle'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
 import { ROSTER_CARD_STILL, rosterCardStyle, rosterTitle } from './RosterSummary'
@@ -476,7 +475,6 @@ export function RosterLibraryPage({
   const sharing = saved.find((roster) => roster.id === sharingId) ?? null
   const [lendingId, setLendingId] = useState<string | null>(null)
   const startBattle = useNewBattle()
-  const [grading, setGrading] = useState<string | null>(null)
   const [session, setEditing] = useWorkspaceState<EditingSession>(WORKSPACE_PATH, SETUP_STATE)
   const editing = saved.find((roster) => roster.id === session?.rosterId) ?? null
   // Only a signed-in player's own rosters can be changed together; rosters a filter hides stay out of the action.
@@ -564,7 +562,6 @@ export function RosterLibraryPage({
         onShare={() => setSharingId(roster.id)}
         onLend={() => setLendingId(roster.id)}
         onStartBattle={() => startBattle.mutate({ rosterId: roster.id })}
-        onGrade={() => setGrading(roster.id)}
         onDelete={() => setDeleting({ rosters: [roster], together: false })}
         onNeedsAccount={guest ? account.ask : undefined}
         selection={selectionOf(roster)}
@@ -1016,22 +1013,6 @@ export function RosterLibraryPage({
         />
       ) : null}
       {lendingId ? <RosterLoanDialog rosterId={lendingId} open onClose={() => setLendingId(null)} /> : null}
-      {grading ? (
-        <SavedRosterGradesDialog
-          id={grading}
-          guest={guest}
-          onClose={() => setGrading(null)}
-          makePublic={
-            guest
-              ? undefined
-              : {
-                  start: () => actions.access.mutate({ id: grading, visibility: 'public' }),
-                  pending: actions.access.isPending && actions.access.variables?.id === grading,
-                  error: actions.access.isError && actions.access.variables?.id === grading ? actions.access.error : undefined,
-                }
-          }
-        />
-      ) : null}
       <RosterExportDialog exported={actions.exportText} onClose={actions.clearExport} />
       <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.clearExchange} />
     </main>

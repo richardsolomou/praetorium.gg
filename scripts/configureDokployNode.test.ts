@@ -155,17 +155,6 @@ it('leaves the IndexNow key out of staging, whose pages search engines should no
   expect(nodeEnvironment({ ...environment, INDEXNOW_KEY: 'index-key' }, 'staging')).not.toContain('INDEXNOW_KEY')
 })
 
-it('enables roster assessments only in production with both Workers AI credentials', () => {
-  const credentials = { ROSTER_AI_ACCOUNT_ID: 'test-account', ROSTER_AI_TOKEN: 'test-token' }
-  const production = nodeEnvironment({ ...environment, ...apple, ...credentials }, 'production')
-  expect(production).toContain('ROSTER_AI_ACCOUNT_ID=test-account')
-  expect(production).toContain('ROSTER_AI_TOKEN=test-token')
-  expect(nodeEnvironment({ ...environment, ...credentials }, 'staging')).not.toContain('ROSTER_AI_')
-  expect(nodeEnvironment({ ...environment, ...apple, ROSTER_AI_ACCOUNT_ID: credentials.ROSTER_AI_ACCOUNT_ID }, 'production')).not.toContain(
-    'ROSTER_AI_',
-  )
-})
-
 it('refuses a database URL that is not Postgres', () => {
   expect(() => nodeEnvironment({ ...environment, DATABASE_URL: 'file:/data/auth.sqlite' }, 'staging')).toThrow(
     'DATABASE_URL must be a Postgres URL',

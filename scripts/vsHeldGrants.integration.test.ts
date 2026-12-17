@@ -6,7 +6,6 @@ import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
-import { measureRosterUnits } from '../src/shared/rosterGradeMeasures'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -51,19 +50,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what the a
         .filter((ability) => ability.source === 'Daemonic Speed')
         .map((ability) => ({ name: ability.name, condition: ability.condition })),
     ).toEqual([{ name: 'Fights First*', condition: 'while Daemonic Speed is chosen' }])
-  })
-
-  it('grades a unit with the movement one of its abilities allows', async () => {
-    // The book's other Watch Master, whose catalogue sheet prints Strategic Acumen where VS Data holds Strategic Knowledge.
-    const watchMaster = listOf('Deathwatch', ['155b-1e42-3f86-598c'])
-    const [unit] = await measureRosterUnits({
-      loaded,
-      rules,
-      data: { ...watchMaster, disposition: null, limit: 500, units: watchMaster.picks },
-      references: { targets: {}, attackers: [] },
-      calculate: async () => [],
-    })
-    expect(unit?.movementTools).toContain('Advance and charge')
   })
 
   it('offers battle setup the pick one of its abilities gives other units', () => {
