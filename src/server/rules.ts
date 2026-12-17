@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { uniqueBy } from '../core/collections'
 import { loadDatacardsSteps } from './datacards'
-import { factionsFromDatacards } from './datacardFactions'
+import { factionsFromVsData } from './vsDataFactions'
 import { missionTerrain } from './missionTerrain'
 import { kotcTerrain } from './kotcTerrain'
 import { combatPatrolTerrain } from './combatPatrolTerrain'
@@ -11,6 +11,7 @@ import { readVsDataRelease } from './vsDataSummaries'
 import { vsDataMissions } from './vsDataMissions'
 import { unfiledStratagems, vsDataStratagems } from './vsDataStratagems'
 import { vsDataIndex } from '../shared/vsData'
+import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { importNamesOf } from '../shared/importNames'
 import { legacyImportIds } from './legacyNames'
 import { vsDataRuleDocuments } from '../shared/ruleDocuments'
@@ -42,8 +43,11 @@ export function* loadRulesSteps(
     snapshotDirectory?: string
     /** The rules version whose Stratagems these rules read. */
     rulesVersion?: string
-    /** The catalogue already read, whose cards are parsed once. */
-    catalogue?: Pick<LoadedCatalogue, 'datacards'>
+    /**
+     * The catalogue already read: its VS Data records, which every faction and Detachment is, and its cards where it has
+     * read them, parsed once; else they are read from `datacardsDirectory`.
+     */
+    catalogue?: Pick<LoadedCatalogue, 'vsRoster'> & Partial<Pick<LoadedCatalogue, 'datacards'>>
   } = {},
 ): Steps<LoadedRules | null> {
   const datacards = catalogue?.datacards ?? (yield* loadDatacardsSteps(datacardsDirectory))
@@ -82,36 +86,24 @@ export function* loadRulesSteps(
       listing,
     }
   }
-  // The Game Datacards IDs of the Enhancements a release lists, through the aliases VS Data gives them.
-  const enhancementIds = (ids: readonly string[]) =>
-    ids.flatMap((id) =>
-      indexes
-        .flatMap((index) => index.aliasesOf({ kind: 'ability', id }))
-        .flatMap((alias) => (alias.startsWith('gdc.enhancement.') ? [alias.slice('gdc.enhancement.'.length).replaceAll('.', '-')] : [])),
-    )
   const core = pools[0]?.core ?? []
   const absentRules = absentDetachmentRuleKeys(releases[0] ?? null)
-  const factions = factionsFromDatacards(
-    datacards,
+  const factions = factionsFromVsData({
+    definitions: catalogue ? vsDefinitionsOf(catalogue) : null,
     iconDirectory,
-    (name, owners) => {
+    detachmentCards: (name, owners) => {
       const { cards, unlisted, listing } = inDetachment(name, owners)
       if (listing?.absent) return { absent: true, stratagems: [] }
       return {
         stratagems: cards,
-        ...(listing
-          ? {
-              stratagemsUnlisted: unlisted,
-              enhancements: new Set(enhancementIds(listing.enhancements)),
-              enhancementsUnlisted: listing.enhancementsUnlisted,
-            }
-          : {}),
+        ...(listing ? { stratagemsUnlisted: unlisted, enhancementsUnlisted: listing.enhancementsUnlisted } : {}),
       }
     },
     absentRules,
     // The rules version's own release first, as for its Stratagems, then the base's.
-    (aliases) => indexes.flatMap((index) => index.entry(aliases) ?? []).find((ref) => ref.kind === 'ability')?.id,
-  )
+    aliasesOf: (id) => indexes.flatMap((index) => index.aliasesOf({ kind: 'ability', id })),
+    cards: datacards,
+  })
   const packs = vsData?.missionPacks ?? []
   const missions = vsDataMissions(packs, vsData?.missionActions ?? [])
   yield
