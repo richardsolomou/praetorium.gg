@@ -1274,17 +1274,10 @@ const RULED: {
   },
   {
     check: 'datasheet',
-    units: new Set([
-      'space-marines.champion-of-the-chapter',
-      'space-marines.librarius-adept',
-      'space-marines.venerable-battle-brother',
-      'tyranids.macro-organism',
-      'tyranids.prime-organism',
-      'chaos-daemons.daemonic-herald',
-    ]),
+    units: new Set(['tyranids.macro-organism', 'tyranids.prime-organism']),
     detail: /^characteristics or abilities differ/,
     delta: (item, unit) => saveInOptionRule(item, unit),
-    why: 'VS Data gives these units’ invulnerable save in the rule of the option that grants it (Conversion Field, Terminator Armour, Leader-beast, Daemon of Change), its `invulnerableSave`, and no line of their own; BSData prints it in the line’s InSv column, or a “-” there where no option grants one (U2 on richardsolomou-hedge#186)',
+    why: 'VS Data gives these units’ invulnerable save in the rule of the option that grants it (Leader-beast), its `invulnerableSave`, and no line of their own; BSData prints it in the line’s InSv column, or a “-” there where no option grants one (U2 on richardsolomou-hedge#186)',
   },
   {
     check: 'datasheet',
