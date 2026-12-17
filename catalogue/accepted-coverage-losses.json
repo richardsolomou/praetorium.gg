@@ -7511,5 +7511,9 @@
       "adeptus-mechanicus / Watch Captain Artemis / Haloscreed Battle Clade detachment abilities: Stealth*",
       "adeptus-mechanicus / Watch Master / Haloscreed Battle Clade detachment abilities: Stealth*"
     ]
+  },
+  {
+    "reason": "Aleya's Tactical Perception now reads its own VS Data record by its BSData ID and gives the unit she leads Fights First in every Detachment, so Fights First leaves the Emissaries Imperatus list of abilities that Detachment alone adds to her sheet.",
+    "entries": ["adeptus-custodes / Aleya [Legends] / Emissaries Imperatus detachment abilities: Fights First"]
   }
 ]

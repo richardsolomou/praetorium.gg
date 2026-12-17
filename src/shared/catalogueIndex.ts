@@ -50,6 +50,8 @@ export type DefinitionTexts = {
   facts: () => ReadonlyMap<string, TextFacts>
   /** The rules and profiles that hold a text, by `textKey`: each by its id and name, the entries it sits within and its catalogue. */
   holders?: (key: string) => readonly { id: string; name: string; within: readonly string[]; catalogue?: string }[]
+  /** The whole texts a rule or profile prints, by `textKey` as they are shown, and every entry it sits within, by its id. */
+  held?: (id: string) => { texts: readonly string[]; within: readonly string[] } | undefined
 }
 export const DISPOSITIONS = new Set(['take-and-hold', 'disruption', 'purge-the-foe', 'priority-assets', 'reconnaissance'])
 const DETACHMENT_ENTRY = 'detachment'

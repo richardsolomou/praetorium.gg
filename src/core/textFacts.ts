@@ -264,8 +264,19 @@ export type PickedGrant = {
 /** Lookup by `textKey`; a server may read facts only when asked. */
 export type TextFactsByKey = Pick<ReadonlyMap<string, TextFacts>, 'get'>
 
-/** A text's own words, where it has them, and the facts recorded for each token it carries. */
-export function statedIn(text: string, facts: TextFactsByKey | undefined) {
+/**
+ * Where the facts of the rule or profile with BSData id `holder` are recorded by that id alone, whatever text it prints:
+ * those of the VS Data record the id joins. A catalogue can be read without its rules texts only through these.
+ */
+export const holderFactsKey = (holder: string) => `@${holder}`
+
+/**
+ * A text's own words, where it has them, and the facts recorded for each token it carries: those recorded for the rule or
+ * profile `holder` by its id in their place, where there are any.
+ */
+export function statedIn(text: string, facts: TextFactsByKey | undefined, holder?: string) {
+  const held = holder === undefined ? undefined : facts?.get(holderFactsKey(holder))
+  if (held) return { words: '', recorded: [held] }
   if (!hasTextTokens(text)) return { words: text, recorded: [] }
   return { words: withoutText(text), recorded: textTokensIn(text).flatMap((token) => facts?.get(textKey(token)) ?? []) }
 }
@@ -289,8 +300,9 @@ export const heldFactsKey = (key: string, holder: string) => `${key}@${holder}`
 export const textOfFactsKey = (key: string) => key.split('@')[0]!
 
 /**
- * What one text says, read from its words or, where it holds tokens, from the facts recorded for it: for the rule or
- * profile `holder` where the text's facts are recorded for it alone. Unrecorded, it says nothing.
+ * What one text says: the facts recorded for the rule or profile `holder` by its id where there are any, and otherwise
+ * read from its words or, where it holds tokens, from the facts recorded for it, for `holder` alone where its holders
+ * read differently. Unrecorded, it says nothing.
  */
 export function readText<T>(
   text: string,
@@ -299,6 +311,8 @@ export function readText<T>(
   recorded: (facts: TextFacts) => T,
   holder?: string,
 ): T {
+  const held = holder === undefined ? undefined : facts?.get(holderFactsKey(holder))
+  if (held) return recorded(held)
   if (!hasTextTokens(text)) return read(text)
   const key = factsKey(text)
   return recorded((holder === undefined ? undefined : facts?.get(heldFactsKey(key, holder))) ?? facts?.get(key) ?? {})

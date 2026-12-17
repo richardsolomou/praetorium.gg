@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { buildIndex, type Catalogue, type CatalogueFile, type Modifier, nameOf, targetOf } from '../core/catalogue'
 import { nonMatchedPlayKind } from '../core/name'
 import { textToken } from '../core/sourceText'
-import { factsKey, type TextFacts } from '../core/textFacts'
+import { factsKey, holderFactsKey, type TextFacts } from '../core/textFacts'
 import type { Definition, DefinitionKind, VsDataDefinitions } from '../core/vsDataConstruction'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { datasheetIn } from '../shared/catalogue'
@@ -217,10 +217,18 @@ export const fixtureToken = (text: string) =>
 
 /**
  * A book whose rules texts named in `blocks` are published as tokens (`fixtureToken`), as a snapshot publishes them,
- * with the facts VS Data's effect blocks give each (`textFactsOfVsData`); every other text keeps its words.
+ * with the facts VS Data's effect blocks give each (`textFactsOfVsData`); every other text keeps its words. The rules
+ * and profiles named in `held` have the facts of their own record by their id (`holderFactsKey`), as the loader joins it.
  */
-export function bookWithFacts(catalogue: Partial<Catalogue>, blocks: Readonly<Record<string, Readonly<Record<string, unknown>>>>) {
-  const facts = new Map(Object.entries(blocks).map(([text, given]) => [factsKey(fixtureToken(text)), textFactsOfVsData(given)]))
+export function bookWithFacts(
+  catalogue: Partial<Catalogue>,
+  blocks: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+  held: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {},
+) {
+  const facts = new Map([
+    ...Object.entries(blocks).map(([text, given]) => [factsKey(fixtureToken(text)), textFactsOfVsData(given)] as const),
+    ...Object.entries(held).map(([id, given]) => [holderFactsKey(id), textFactsOfVsData(given)] as const),
+  ])
   const published = (value: unknown): unknown =>
     typeof value === 'string'
       ? value in blocks
