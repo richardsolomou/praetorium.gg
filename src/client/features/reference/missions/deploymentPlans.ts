@@ -58,3 +58,32 @@ export function plannedPlacements(
   if (plan.layoutChanged) return { units: [], battlefield: drawn ?? null }
   return { units: plan.placements.units, battlefield: plan.layoutFingerprint ?? drawn ?? null }
 }
+
+/** A unit as the planner places, selects and moves it: a pick with every pick attached to it, the host first. */
+export type PlannerGroup = PlannerUnit & { members: readonly PlannerUnit[] }
+
+/**
+ * The roster's units with each attached unit joined to the one it is attached to, as they deploy and move together. The
+ * group is named for all of its members and has all their bases, host first; it loads while any member loads and fails
+ * where any member's read failed. A plan still stores each pick's models on their own, so plans saved before a unit was
+ * joined keep fitting. A unit whose host isn't among the units stands alone.
+ */
+export function plannerGroups(units: readonly PlannerUnit[]): PlannerGroup[] {
+  const picks = new Set(units.map((unit) => unit.pick))
+  const hostOf = (unit: PlannerUnit) => (unit.host !== undefined && picks.has(unit.host) ? unit.host : unit.pick)
+  return units
+    .filter((unit) => hostOf(unit) === unit.pick)
+    .map((host) => {
+      const members = [host, ...units.filter((unit) => unit !== host && hostOf(unit) === host.pick)]
+      if (members.length === 1) return { ...host, members }
+      const failed = members.some((member) => member.failed)
+      const bases = members.some((member) => member.bases === undefined) ? undefined : members.flatMap((member) => member.bases ?? [])
+      return {
+        pick: host.pick,
+        name: members.map((member) => member.name).join(' + '),
+        bases: failed ? null : bases?.length === 0 ? null : bases,
+        ...(failed ? { failed } : {}),
+        members,
+      }
+    })
+}
