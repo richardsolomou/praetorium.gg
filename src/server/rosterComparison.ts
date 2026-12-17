@@ -29,7 +29,7 @@ import {
 } from '../core/rosterCombatTable'
 import { forEachConcurrently } from '../shared/forEachConcurrently'
 import { calculateRosterPrice } from '../shared/pricing'
-import { combatantSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
+import { combatantSnapshot, unitTotal } from '../shared/combatSnapshots'
 import { rosterCombatants } from '../shared/rosterCombatants'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
@@ -45,7 +45,7 @@ import {
   type PrivateRosterReader,
 } from './rosterSources'
 
-// The table holds the shared workers simulate_combat and grading use, so one request may not hold them for long.
+// The table holds the shared workers simulate_combat uses, so one request may not hold them for long.
 const COMPARISON_TIMEOUT_MS = 30_000
 // A 3,000-point list fields about 25 units; past that the answer grows beyond what an agent can read.
 const MAX_PAIRINGS = 625

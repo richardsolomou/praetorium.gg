@@ -57,6 +57,7 @@ import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS } from '../src/core/combat'
 import { combatAttacks } from '../src/core/combatScenario'
+import { noExclusions, resolveCombatRequest, strongestWeaponPreferences } from '../src/core/combatMatchup'
 import { activeCombatRules } from '../src/core/combatRules'
 import { combatUnitTarget } from '../src/core/combatUnit'
 import { combatKeyword, normalizeCombatKeyword, WEAPON_ABILITY_KINDS } from '../src/core/combatKeywords'
@@ -594,30 +595,6 @@ const RULED: {
   },
   {
     check: 'simulator',
-    units: new Set(['leagues-of-votann.brokhyr-iron-master']),
-    detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: the Ironkin Assistant attacks with its close combat weapon, a profile BSData’s carrier names but its sheet never prints',
-  },
-  {
-    check: 'simulator',
-    units: new Set(['tau-empire.the-twin-lance']),
-    detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: each suit’s MV15 Gun Drone fires its twin pulse blaster, a profile BSData’s carrier names but its sheet never prints',
-  },
-  {
-    check: 'simulator',
-    units: new Set([
-      'adepta-sororitas.paragon-warsuits',
-      'aeldari.shining-spears',
-      'chaos-daemons.plague-drones',
-      'death-guard.plague-drones',
-      'leagues-of-votann.einhyr-hearthguard',
-    ]),
-    detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: the same weapons, grouped by model on one side and merged on the other, which the simulator rounds apart',
-  },
-  {
-    check: 'simulator',
     ...reviewed({
       'space-wolves.wolf-scouts': [
         'BSData ranged 7.08, melee 6.95, VS Data ranged 3.70, melee 3.67 against Intercessors',
@@ -711,15 +688,15 @@ const RULED: {
     check: 'simulator',
     ...reviewed({
       'space-marines.assault-squad-with-jump-packs': [
-        'BSData ranged 1.59, melee 3.55, VS Data ranged 0.37, melee 2.22 against Intercessors',
+        'BSData ranged 1.70, melee 3.55, VS Data ranged 0.37, melee 2.22 against Intercessors',
         'BSData ranged 0.65, melee 1.26, VS Data ranged 0.09, melee 0.74 against a Land Raider',
       ],
       'space-marines.chaplain-venerable-dreadnought': [
-        'BSData ranged 1.75, melee 0.74, VS Data ranged 1.48, melee 3.70 against Intercessors',
-        'BSData ranged 0.39, melee 0.09, VS Data ranged 0.70, melee 2.50 against a Land Raider',
+        'BSData ranged 1.75, melee 3.70, VS Data ranged 1.48, melee 3.70 against Intercessors',
+        'BSData ranged 0.39, melee 2.50, VS Data ranged 0.70, melee 2.50 against a Land Raider',
       ],
       'space-marines.command-squad': [
-        'BSData ranged 0.52, melee 2.20, VS Data ranged 0.52, melee 2.60 against Intercessors',
+        'BSData ranged 0.52, melee 2.44, VS Data ranged 0.52, melee 2.89 against Intercessors',
         'BSData ranged 0.13, melee 0.65, VS Data ranged 0.13, melee 0.76 against a Land Raider',
       ],
       'space-marines.company-veterans-on-bikes': [
@@ -731,7 +708,7 @@ const RULED: {
         'BSData ranged 3.33, melee 0.17, VS Data ranged 2.04, melee 0.17 against a Land Raider',
       ],
       'space-marines.land-speeder-storm': [
-        'BSData ranged 1.64, melee 0.00, VS Data ranged 1.64, melee 0.22 against Intercessors',
+        'BSData ranged 1.81, melee 0.00, VS Data ranged 1.81, melee 0.22 against Intercessors',
         'BSData ranged 0.40, melee 0.00, VS Data ranged 0.40, melee 0.06 against a Land Raider',
       ],
       'space-marines.land-speeder-tornado': [
@@ -739,8 +716,8 @@ const RULED: {
         'BSData ranged 1.96, melee 0.06, VS Data ranged 0.94, melee 0.06 against a Land Raider',
       ],
       'space-marines.librarian-on-bike': [
-        'BSData ranged 1.19, melee 1.43, VS Data ranged 0.25, melee 1.43 against Intercessors',
-        'BSData ranged 0.33, melee 0.30, VS Data ranged 0.07, melee 0.30 against a Land Raider',
+        'BSData ranged 2.10, melee 1.43, VS Data ranged 0.25, melee 1.43 against Intercessors',
+        'BSData ranged 0.85, melee 0.30, VS Data ranged 0.07, melee 0.30 against a Land Raider',
       ],
       'space-marines.mortis-dreadnought': [
         'BSData ranged 2.67, melee 0.74, VS Data ranged 3.74, melee 0.74 against Intercessors',
@@ -761,7 +738,7 @@ const RULED: {
         'BSData ranged 0.31, melee 0.08, VS Data ranged 0.48, melee 0.08 against a Land Raider',
       ],
       'orks.kill-tank': [
-        'BSData ranged 1.74, melee 4.72, VS Data ranged 1.90, melee 4.72 against Intercessors',
+        'BSData ranged 2.33, melee 4.72, VS Data ranged 2.50, melee 4.72 against Intercessors',
         'BSData ranged 2.86, melee 1.33, VS Data ranged 2.88, melee 1.33 against a Land Raider',
       ],
       'space-marines.centurion-assault-squad': [
@@ -783,7 +760,7 @@ const RULED: {
       ],
       // Its two combi-weapons fire the lines VS Data prints for them, which BSData's tree has no profile of.
       'space-marines.terrax-pattern-termite': [
-        'BSData ranged 4.36, melee 3.33, VS Data ranged 5.16, melee 3.33 against Intercessors',
+        'BSData ranged 4.36, melee 3.33, VS Data ranged 5.97, melee 3.33 against Intercessors',
         'BSData ranged 3.11, melee 4.95, VS Data ranged 4.14, melee 4.95 against a Land Raider',
       ],
     }),
@@ -797,8 +774,8 @@ const RULED: {
         'BSData ranged 0.02, melee 0.04, VS Data ranged 0.04, melee 0.04 against a Land Raider',
       ],
       'space-wolves.wolf-guard-pack-leader-in-terminator-armour': [
-        'BSData ranged 0.59, melee 0.00, VS Data ranged 0.15, melee 0.89 against Intercessors',
-        'BSData ranged 0.13, melee 0.00, VS Data ranged 0.04, melee 0.22 against a Land Raider',
+        'BSData ranged 1.07, melee 0.00, VS Data ranged 0.15, melee 0.89 against Intercessors',
+        'BSData ranged 0.78, melee 0.00, VS Data ranged 0.04, melee 0.22 against a Land Raider',
       ],
       'space-wolves.wolf-guard-pack-leader-with-jump-pack': [
         'BSData ranged 0.07, melee 0.22, VS Data ranged 0.07, melee 0.44 against Intercessors',
@@ -846,15 +823,15 @@ const RULED: {
     check: 'simulator',
     ...reviewed({
       'aeldari-2.wasp-assault-walker': [
-        'BSData ranged 1.67, melee 0.33, VS Data ranged 2.10, melee 0.33 against Intercessors',
+        'BSData ranged 1.67, melee 0.33, VS Data ranged 2.33, melee 0.33 against Intercessors',
         'BSData ranged 0.28, melee 0.06, VS Data ranged 0.39, melee 0.06 against a Land Raider',
       ],
       'aeldari-2.wraithseer': [
-        'BSData ranged 1.49, melee 2.22, VS Data ranged 0.88, melee 2.22 against Intercessors',
+        'BSData ranged 1.64, melee 2.50, VS Data ranged 0.88, melee 2.50 against Intercessors',
         'BSData ranged 1.22, melee 1.00, VS Data ranged 0.19, melee 1.00 against a Land Raider',
       ],
       'astra-militarum.malcador-annihilator': [
-        'BSData ranged 6.35, melee 0.67, VS Data ranged 6.82, melee 0.67 against Intercessors',
+        'BSData ranged 6.43, melee 0.67, VS Data ranged 6.91, melee 0.67 against Intercessors',
         'BSData ranged 6.68, melee 0.17, VS Data ranged 6.48, melee 0.17 against a Land Raider',
       ],
       'astra-militarum.malcador-infernus': [
@@ -862,8 +839,8 @@ const RULED: {
         'BSData ranged 1.53, melee 0.17, VS Data ranged 1.17, melee 0.17 against a Land Raider',
       ],
       'chaos-space-marines.chaos-lord-on-steed-of-slaanesh': [
-        'BSData ranged 0.37, melee 0.74, VS Data ranged 0.09, melee 0.74 against Intercessors',
-        'BSData ranged 0.14, melee 0.21, VS Data ranged 0.02, melee 0.21 against a Land Raider',
+        'BSData ranged 0.93, melee 1.16, VS Data ranged 0.09, melee 1.16 against Intercessors',
+        'BSData ranged 0.37, melee 0.40, VS Data ranged 0.02, melee 0.40 against a Land Raider',
       ],
       'dark-angels.deathwing-strikemaster': [
         'BSData ranged 0.19, melee 0.00, VS Data ranged 0.19, melee 2.78 against Intercessors',
@@ -1187,7 +1164,7 @@ const RULED: {
     check: 'simulator',
     ...reviewed({
       'deathwatch.talonstrike-kill-team': [
-        'BSData ranged 8.05, melee 5.32, VS Data ranged 8.87, melee 4.99 against Intercessors',
+        'BSData ranged 8.28, melee 5.32, VS Data ranged 9.01, melee 4.99 against Intercessors',
         'BSData ranged 2.67, melee 1.11, VS Data ranged 3.24, melee 1.02 against a Land Raider',
       ],
     }),
@@ -1231,7 +1208,7 @@ const RULED: {
     check: 'simulator',
     ...reviewed({
       'chaos-space-marines.greater-blight-drone': [
-        'BSData ranged 5.10, melee 0.00, VS Data ranged 4.13, melee 1.00 against Intercessors',
+        'BSData ranged 5.37, melee 0.00, VS Data ranged 4.41, melee 1.00 against Intercessors',
         'BSData ranged 2.46, melee 0.00, VS Data ranged 2.13, melee 0.33 against a Land Raider',
       ],
     }),
@@ -1250,9 +1227,19 @@ const RULED: {
   {
     check: 'simulator',
     ...reviewed({
-      'imperial-agents.kill-team-cassius': ['BSData ranged 4.14, melee 9.57, VS Data ranged 4.14, melee 9.58 against Intercessors'],
+      'space-marines.ancient-on-bike': [
+        'BSData ranged 0.25, melee 2.37, VS Data ranged 0.25, melee 0.56 against Intercessors',
+        'BSData ranged 0.07, melee 0.89, VS Data ranged 0.07, melee 0.19 against a Land Raider',
+      ],
     }),
-    why: 'BSData prints Kill Team Cassius’s close combat weapon once for each of the three models that carry it and VS Data once for all three, which the simulator rounds apart',
+    why: 'BSData’s default Ancient on Bike carries a power fist beside its chainsword, which the weapon search fights with; VS Data starts it on the chainsword alone',
+  },
+  {
+    check: 'simulator',
+    ...reviewed({
+      'imperial-knights.knight-crusader': ['BSData ranged 9.90, melee 1.33, VS Data ranged 9.89, melee 1.33 against Intercessors'],
+    }),
+    why: 'the weapon search orders more than three weapons from the order each build lists them in, and BSData and VS Data list the Knight Crusader’s four guns differently, so the same profiles settle orders 0.01 apart',
   },
   // The app's build 1008 (2.9.0, 9 December 2026), which VS Data reads from rules-mfm-1-7-v0.1.1 and BSData doesn't yet.
   {
@@ -1292,10 +1279,10 @@ const RULED: {
         'BSData ranged 1.54, melee 0.44, VS Data ranged 1.26, melee 0.44 against a Land Raider',
       ],
       'aeldari.wraithknight-with-ghostglaive': [
-        'BSData ranged 0.00, melee 4.63, VS Data ranged 0.00, melee 8.58 against Intercessors',
+        'BSData ranged 0.00, melee 7.98, VS Data ranged 0.00, melee 8.58 against Intercessors',
         'BSData ranged 0.00, melee 8.38, VS Data ranged 0.00, melee 11.75 against a Land Raider',
       ],
-      'black-templars.crusader-squad': ['BSData ranged 2.94, melee 5.30, VS Data ranged 2.94, melee 5.82 against Intercessors'],
+      'black-templars.crusader-squad': ['BSData ranged 3.05, melee 5.30, VS Data ranged 3.05, melee 5.82 against Intercessors'],
     }),
     why: 'the app (build 1008) arms the Harpy with a single Stranglethorn cannon (4 attacks, BLAST 2) and the Wraithknight with one Titanic ghostglaive profile in place of Strike and Sweep, and gives Crusader Squad Initiates Knives and Fists (Strength 5) in place of a close combat weapon, as VS Data reads them',
   },
@@ -1315,17 +1302,10 @@ const RULED: {
   },
   {
     check: 'datasheet',
-    units: new Set([
-      'space-marines.champion-of-the-chapter',
-      'space-marines.librarius-adept',
-      'space-marines.venerable-battle-brother',
-      'tyranids.macro-organism',
-      'tyranids.prime-organism',
-      'chaos-daemons.daemonic-herald',
-    ]),
+    units: new Set(['tyranids.macro-organism', 'tyranids.prime-organism']),
     detail: /^characteristics or abilities differ/,
     delta: (item, unit) => saveInOptionRule(item, unit),
-    why: 'VS Data gives these units’ invulnerable save in the rule of the option that grants it (Conversion Field, Terminator Armour, Leader-beast, Daemon of Change), its `invulnerableSave`, and no line of their own; BSData prints it in the line’s InSv column, or a “-” there where no option grants one (U2 on richardsolomou-hedge#186)',
+    why: 'VS Data gives these units’ invulnerable save in the rule of the option that grants it (Leader-beast), its `invulnerableSave`, and no line of their own; BSData prints it in the line’s InSv column, or a “-” there where no option grants one (U2 on richardsolomou-hedge#186)',
   },
   {
     check: 'datasheet',
@@ -1866,15 +1846,19 @@ const marines = loaded.factions.find((faction) => faction.name === 'Imperium - A
 const defenderTarget = (name: string) => {
   const entryId = unitIdsIn(loaded, marines).find((id) => loaded.index.definitions.get(id)?.name === name)!
   const defender = rosterCombatant(loaded, rules, { catalogueId: marines, detachmentIds: [], picks: [{ entryId }], pickIndex: 0 })!
+  const fielded = { sheet: defender.selected, carriers: defender.carriers, models: defender.models }
   return {
-    target: combatUnitTarget({ sheet: defender.selected, carriers: defender.carriers, models: defender.models }).target!,
+    target: combatUnitTarget(fielded).target!,
     keywords: defender.selected.keywords,
+    defender: { ...fielded, rules: activeCombatRules(defender.rules, {}) },
   }
 }
 const targets = [
   { name: 'Intercessors', ...defenderTarget('Intercessor Squad') },
   { name: 'a Land Raider', ...defenderTarget('Land Raider') },
 ]
+/** Every choice left open, for the weapon search to settle. */
+const searched = { preferences: {}, excluded: noExclusions(), allocation: [] }
 
 let units = 0
 /** The name of each datasheet compared, by VS Data unit ID. */
@@ -2542,7 +2526,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
 
     // The simulator fields a VS pick by VS Data's carriers, so each weapon has to find its profile as the catalogue's does.
     // Each fights with its rules as they start active, as the simulator fields it: a VS pick's sheet leaves a leader's
-    // buffs to its rules, which a BSData pick's profiles already count.
+    // buffs to its rules, which a BSData pick's profiles already count. Each attacks with the choices and in the order the
+    // weapon search settles, as every screen reads it: unsearched, a VS pick attacks in printed order and a BSData pick in
+    // the catalogue's, which allocate wounds apart.
     count('simulator')
     const attacksOf = (pick: RosterPick) => {
       const unit = rosterCombatant(loaded, rules, { catalogueId: faction.id, detachmentIds: [], picks: [pick], pickIndex: 0 })
@@ -2552,9 +2538,15 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         models: unit.models,
         rules: activeCombatRules(unit.rules, {}),
       }
-      return (keywords: readonly string[]) => attacker && combatAttacks(attacker, { keywords, rules: [] }, {}, { ranged: [], melee: [] })
+      return async ({ keywords, defender }: (typeof targets)[number]) => {
+        if (!attacker) return attacker
+        const preferences = await strongestWeaponPreferences(attacker, defender, searched, {}, async (requests) =>
+          requests.map((request) => resolveCombatRequest(request)),
+        )
+        return combatAttacks(attacker, { keywords, rules: [] }, preferences, noExclusions())
+      }
     }
-    const damage = (attacks: ReturnType<ReturnType<typeof attacksOf>>, target: (typeof targets)[number]['target']) =>
+    const damage = (attacks: Awaited<ReturnType<ReturnType<typeof attacksOf>>>, target: (typeof targets)[number]['target']) =>
       attacks
         ? (['ranged', 'melee'] as const)
             .map((phase) => {
@@ -2584,9 +2576,10 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     if (faults.length) differ('simulator', unitId, `VS Data can't field the build it is simulated as: ${[...new Set(faults)].join('; ')}`)
     const vsAttacks = faults.length ? undefined : attacksOf(vsPick)
     if (vsAttacks)
-      for (const { name, target, keywords } of targets) {
-        const bsDamage = damage(bsAttacks(keywords), target)
-        const vsDamage = damage(vsAttacks(keywords), target)
+      for (const measured of targets) {
+        const { name, target } = measured
+        const bsDamage = damage(await bsAttacks(measured), target)
+        const vsDamage = damage(await vsAttacks(measured), target)
         if (bsDamage !== vsDamage) differ('simulator', unitId, `BSData ${bsDamage}, VS Data ${vsDamage} against ${name}`)
       }
 

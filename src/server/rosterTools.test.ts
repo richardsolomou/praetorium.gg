@@ -67,14 +67,6 @@ vi.mock('./publishedTextFiles', () => ({
 }))
 vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null, answerRuleSummary: async () => () => null }))
 
-// The simulator runs on shared workers this test has none of; this grade names the units it was asked to grade.
-vi.mock('./rosterGrades', () => ({
-  calculateRosterGrades: async (input: { units: { entryId: string }[] }) => ({
-    score: null,
-    missing: [],
-    units: input.units.map(({ entryId }) => ({ name: entryId })),
-  }),
-}))
 // Comparisons refused before any pairing runs never reach the simulator's workers.
 vi.mock('./combatCalculationPool', () => ({ combatCalculationPool: {} }))
 
@@ -180,11 +172,6 @@ it('refuses a patch against a stale read of a saved roster and names the entries
     updatedAt: 1000,
     patched: { removed: [{ entry: 1, name: 'Gunner' }], replaced: [{ entry: 2, name: 'Trooper' }] },
   })
-})
-
-it('grades a saved roster with its patch applied', async () => {
-  const answer = await tools().execute('grade_roster', { roster: 'public-pair', patch: { remove: [1] } })
-  expect((answer.structuredContent as { grades: { units: { name: string }[] } }).grades.units).toEqual([{ name: 'trooper' }])
 })
 
 // An agent can name the VS Data records a summary's facts read, as it names a rule's: the list's Detachment, and the

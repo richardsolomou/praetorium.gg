@@ -1370,10 +1370,10 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     (timing) => JSON.stringify(timing),
   ).slice(0, REMINDER_TIMINGS_MAX)
   const roster = blockOf(blocks, 'roster')
-  // A `movement` entry letting units Advance and then charge is the roster grades' Advance and charge, kept only where VS
-  // Data scopes it to some units' keywords; an unscoped one reaches the grades through `roster.movement`. Reach scores
-  // what a unit can always do, so an entry that holds only under a condition or within a range of another unit is left out,
-  // and so is one for a unit's Leader or bearer alone rather than the friendly units its keywords name.
+  // A `movement` entry letting units Advance and then charge, kept only where VS Data scopes it to some units' keywords;
+  // an unscoped one is `roster.movement`. Only what a unit can always do counts, so an entry that holds only under a
+  // condition or within a range of another unit is left out, and so is one for a unit's Leader or bearer alone rather
+  // than the friendly units its keywords name.
   const scopedMovementTools = (blockOf(blocks, 'movement') ?? []).flatMap((entry) =>
     entry.kind === 'allows' &&
     entry.to === 'friendly' &&
@@ -1385,7 +1385,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? [{ tool: ADVANCE_AND_CHARGE, recipients: entry.recipientKeywords }]
       : [],
   )
-  // A `movement` entry adding to the rule's own unit's charge rolls is the roster grades' charge bonus. As above, one that
+  // A `movement` entry adding to the rule's own unit's charge rolls is its charge bonus. As above, one that
   // holds only under a condition or within a range of another unit is left out, and so is one reaching other units.
   const chargeBonus = Math.max(
     0,

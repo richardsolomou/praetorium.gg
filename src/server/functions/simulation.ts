@@ -1,14 +1,13 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { rosterCombatantsSchema, combatRequestsSchema } from '../../contracts/combatCalculation'
-import { forgetMatchupSchema, priceSchema, rememberMatchupSchema } from '../../contracts/schemas'
+import { forgetMatchupSchema, rememberMatchupSchema } from '../../contracts/schemas'
 import { battleCombatants } from '../battleCombatants'
 import { app } from '../app'
 import { currentUserId, forSignedIn } from '../playerSession'
 import { productActions, signedInAction } from '../productActions'
 import { mutationRpc, rpc } from '../rpc'
 import { combatCalculationPool } from '../combatCalculationPool'
-import { calculateRosterGrades } from '../rosterGrades'
 import { servedFactionIds } from '../preferenceIds'
 
 /** Favourites and remembered pairings under the IDs the faction index advertises (`servedFactionIds`). */
@@ -50,8 +49,3 @@ export const rememberMatchup = createServerFn({ method: 'POST' })
 export const forgetMatchup = createServerFn({ method: 'POST' })
   .validator(forgetMatchupSchema)
   .handler(({ data }) => signedInAction(productActions.forgetMatchup, data))
-
-/** The roster grades for the picks on screen, calculated on the shared combat workers. */
-export const rosterGrades = createServerFn({ method: 'POST' })
-  .validator(priceSchema)
-  .handler(({ data }) => mutationRpc(() => calculateRosterGrades(data, getRequest().signal)))

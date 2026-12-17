@@ -475,6 +475,49 @@ describe('combat', () => {
     Object.assign(scenario.weapons[0]!, { torrent: true, lethal: true, sustained: 2 })
     expect(attackSequence(scenario, rolls(1)).damage).toBe(0)
   })
+  it("sizes a torrent weapon's work without the sustained hits it cannot score", () => {
+    // Six D6 flamers against a leader whose invulnerable save splits the target's saves: with Sustained Hits 2 counted,
+    // the estimate went past the MCP tools' cap although the distribution is the one without it.
+    const flamers = (sustained: number) => {
+      const scenario = input()
+      scenario.target.groups = [
+        { models: 1, toughness: 4, save: 3, invulnerable: 4, wounds: 5 },
+        { models: 9, toughness: 4, save: 3, invulnerable: null, wounds: 2 },
+      ]
+      Object.assign(scenario.weapons[0]!, {
+        count: 6,
+        attacks: { dice: 1, sides: 6, bonus: 0 },
+        damage: { dice: 0, sides: 6, bonus: 1 },
+        torrent: true,
+        lethal: true,
+        sustained,
+      })
+      return scenario
+    }
+    expect(calculateCombat(flamers(2), 5_000_000)).toEqual(calculateCombat(flamers(0), 5_000_000))
+  })
+  it('extends a target for uncapped means only as far as a torrent weapon can reach without sustained hits', () => {
+    // Six D6 Torrent attacks reach at most 36 models; counting Sustained Hits 2 would extend the target to 100, whose
+    // work passes this budget, so the uncapped means were dropped although they match the ones without Sustained Hits.
+    const flamers = (sustained: number) => {
+      const scenario = input()
+      scenario.target.groups = [{ models: 10, toughness: 4, save: 3, invulnerable: null, wounds: 2 }]
+      Object.assign(scenario.weapons[0]!, {
+        count: 6,
+        attacks: { dice: 1, sides: 6, bonus: 0 },
+        strength: 5,
+        ap: -1,
+        damage: { dice: 0, sides: 6, bonus: 1 },
+        torrent: true,
+        devastating: true,
+        sustained,
+      })
+      return scenario
+    }
+    const result = calculateCombat(flamers(2), 600_000)
+    expect(result.uncappedKills).toBeDefined()
+    expect(result).toEqual(calculateCombat(flamers(0), 600_000))
+  })
   it('extra sustained hits still roll to wound when the original hit is lethal', () => {
     const scenario = input()
     Object.assign(scenario.weapons[0]!, { lethal: true, sustained: 1 })
@@ -665,6 +708,20 @@ describe('combat', () => {
     const scenario = input()
     Object.assign(scenario.weapons[0]!, { count: 100, attacks: { dice: 0, sides: 6, bonus: 100 }, devastating: true })
     expect(() => calculateCombat(scenario)).toThrow('This attack is too large to simulate.')
+  })
+  it('bounds several calculations by one shared budget, telling one the others left no room for from one too large alone', () => {
+    const measured = { each: 1_000_000, left: 1_000_000 }
+    calculateCombat(input(), measured)
+    const one = 1_000_000 - measured.left
+    expect(one).toBeGreaterThan(0)
+    const shared = { each: one, left: one * 1.5 }
+    calculateCombat(input(), shared)
+    expect(() => calculateCombat(input(), shared)).toThrow('This attack is too large to simulate.')
+    // A refused calculation spends nothing, so what is left still serves a smaller one.
+    expect(shared).toEqual({ each: one, left: one * 0.5, exhausted: true })
+    const alone = { each: one - 1, left: one * 2 }
+    expect(() => calculateCombat(input(), alone)).toThrow('This attack is too large to simulate.')
+    expect(alone).toEqual({ each: one - 1, left: one * 2 })
   })
 })
 
