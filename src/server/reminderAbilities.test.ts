@@ -138,7 +138,17 @@ describe('the abilities a roster’s units hold for alerts', () => {
   })
 
   describe('a detachment upgrade the datasheet lists as wargear', () => {
-    const upgradeBook = bookOf({
+    const catalogueBook = bookOf({
+      sharedSelectionEntries: [
+        {
+          id: 'wrapper',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'assets', name: 'Subversion Assets', type: 'upgrade' }] },
+          ],
+        },
+      ],
       selectionEntries: [
         {
           id: 'incursors',
@@ -156,24 +166,32 @@ describe('the abilities a roster’s units hold for alerts', () => {
         },
       ],
     } as never)
-    const detachment = {
-      id: 'assets',
-      name: 'Subversion Assets',
-      points: null,
-      dispositions: [],
-      rules: [],
-      enhancements: [],
-      stratagems: [],
-    }
-    const rules = {
-      factionKeys: new Map(),
-      detachmentDetails: new Map([
-        [
-          'test-catalogue',
-          new Map([['assets', { ...detachment, upgrades: [{ name: 'Death in the Dark', points: 15, description: '' }] }]]),
-        ],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
+    // VS Data's record of the Detachment types Death in the Dark an Upgrade, which a unit takes.
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          detachment: { 'host.subversion': record('Subversion Assets', { faction: 'host', enhancements: ['host.subversion.death'] }) },
+          enhancement: {
+            'host.subversion.death': record('Death in the Dark (Upgrade)', {
+              detachment: 'host.subversion',
+              type: 'upgrade',
+              eligibility: { anyOf: [] },
+            }),
+          },
+        },
+      },
+      { books: { cat: 'host' }, detachments: { assets: 'host.subversion' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const upgradeBook = { ...catalogueBook, vsRoster }
+    const rules = { factionKeys: new Map(), detachmentDetails: new Map() } as Partial<LoadedRules> as LoadedRules
     const upgradeRoster = { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'incursors' }] }
 
     it('keys it as the upgrade the builder shows', () => {

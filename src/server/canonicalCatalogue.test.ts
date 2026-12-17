@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { ability, bookOf, card, categories, fixtureToken, points, shelfOf, system, withCards } from './catalogue.fixtures'
+import { bookOf, card, categories, fixtureToken, points, shelfOf, system, withCards } from './catalogue.fixtures'
 import {
   CANONICAL_CATALOGUE_COMPILER_VERSION,
   CANONICAL_CATALOGUE_FORMAT,
@@ -229,59 +229,6 @@ describe('canonical catalogue', () => {
       wargearOptions: sheet.wargearOptions,
       wargearGroups: sheet.wargearGroups,
     }).toEqual({ attribution: null, points: null, costs: [], loadout: null, wargearOptions: [], wargearGroups: undefined })
-  })
-
-  it('attributes a rules-backed ability reclassification', () => {
-    const loaded = bookOf({
-      selectionEntries: [
-        {
-          id: 'squad',
-          name: 'Squad',
-          type: 'unit',
-          costs: points(100),
-          categoryLinks: categories('Faction: Test catalogue'),
-          selectionEntries: [
-            {
-              id: 'upgrade',
-              name: 'Death in the Dark',
-              type: 'upgrade',
-              profiles: [ability('upgrade-ability', 'Death in the Dark')],
-            },
-          ],
-        },
-      ],
-    })
-    const rules = {
-      abilityDescriptions: new Map(),
-      factionKeys: new Map(),
-      factionNames: new Map(),
-      ruleDocuments: [],
-      detachmentDetails: new Map([
-        [
-          'test-catalogue',
-          new Map([
-            [
-              'detachment',
-              {
-                id: 'detachment',
-                name: 'Detachment',
-                points: null,
-                dispositions: [],
-                rules: [],
-                enhancements: [],
-                upgrades: [{ name: 'Death in the Dark', points: 15, description: 'Strike from concealment.' }],
-                stratagems: [],
-              },
-            ],
-          ]),
-        ],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
-
-    const sheet = compileCanonicalCatalogue(loaded, revisions, rules).datasheets[0]
-
-    expect(sheet?.provenance.fields.abilities).toEqual({ sources: ['definitions', 'datacards'], strategy: 'merged' })
-    expect(sheet?.attribution).toBe(DATACARDS_ATTRIBUTION)
   })
 
   it('reports uncertain joins and fields rather than guessing', () => {
@@ -702,7 +649,7 @@ describe('canonical catalogue', () => {
     }
   })
 
-  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76])(
+  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77])(
     'keeps compiler %s artifacts readable for audits while serving recompiles them',
     (compilerVersion) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
