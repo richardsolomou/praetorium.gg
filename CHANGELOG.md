@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.342.1 (2026-12-17)
+
+### Patch Changes
+
+- 0a1ccdc: [simulator] A Brôkhyr Thunderkyn's SP conversion beamer and an Armiger Moirax's or War Dog Moirax's conversion beam cannon built from VS Data now score a Critical Hit on any unmodified Hit roll of 4+ beyond half range, success or not, as their Conversion rule reads.
+
 ## 0.342.0 (2026-12-17)
 
 ### Minor Changes
