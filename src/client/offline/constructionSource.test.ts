@@ -110,6 +110,7 @@ it('reads a battle army on a rules version the download no longer carries as ret
 
 it.each([
   ['without VS Data', 'mfm-1-7', undefined],
+  ['whose base is in preview without VS Data', 'mfm-1-7', undefined, 'preview'],
   ['whose VS Data predates its construction', 'mfm-1-7', { rulesVersion: 'mfm-1-7' }],
   [
     'whose VS Data predates its exact-copy marks',
@@ -117,8 +118,8 @@ it.each([
     { rulesVersion: 'mfm-1-7', construction: { definitions: { unit: { u: { name: 'U', data: {} } } } } },
   ],
   ['saved for a rules version this release no longer builds', 'mfm-1-6', { rulesVersion: 'mfm-1-6', construction: {} }],
-])('refuses a download %s, so the service answers its reads', async (_, base, vsRoster) => {
-  const edition = { id: base, name: base, status: 'released', catalogueIds: ['cat'], releases: [{ at: 1, status: 'released' }] }
+])('refuses a download %s, so the service answers its reads', async (_, base, vsRoster, status = 'released') => {
+  const edition = { id: base, name: base, status, catalogueIds: ['cat'], releases: [{ at: 1, status }] }
   const download = { ...catalogue, editions: [{ base: true, version: 1, revision: 'base', edition }] }
   await expect(
     loadConstructionData(

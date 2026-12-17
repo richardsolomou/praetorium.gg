@@ -7,13 +7,17 @@
  */
 
 import { createHash } from 'node:crypto'
-import { buildIndex, type Catalogue, type CatalogueFile, type Modifier } from '../core/catalogue'
+import { buildIndex, type Catalogue, type CatalogueFile, type Modifier, nameOf, targetOf } from '../core/catalogue'
+import { nonMatchedPlayKind } from '../core/name'
 import { textToken } from '../core/sourceText'
 import { factsKey, type TextFacts } from '../core/textFacts'
+import type { Definition, DefinitionKind, VsDataDefinitions } from '../core/vsDataConstruction'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
+import { datasheetIn } from '../shared/catalogue'
 import { characteristicNamesOf, detachmentsOf, factionsIn, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { unitsIn } from '../shared/cataloguePicker'
 import type { DatasheetDetails, FactionContent, LoadedDatacards } from '../shared/datacards'
+import type { VsCurrent } from '../shared/vsCurrent'
 
 export const PTS = 'cost-pts'
 
@@ -98,13 +102,98 @@ function shelfWithFacts(facts: ReadonlyMap<string, TextFacts>, ...catalogues: Pa
     armyRules: new Map(),
     constructionDetachments: new Map(),
   }
-  return {
+  const loaded: LoadedCatalogue = {
     index,
     characteristicNames: characteristicNamesOf([system, ...files]),
     factions: factionsIn(index, detachmentsOf(files, index)),
     detachments: detachmentsOf(files, index),
     factionContents: datacards.factions,
     datacards,
+  }
+  return { ...loaded, vs: catalogueVs(loaded) }
+}
+
+const FIXTURE_FACTION = 'fixture'
+const FACTION_PREFIX = 'Faction: '
+
+/**
+ * The VS Data a shelf's books read by, as every rules version has its release: a unit for each datasheet, one per
+ * datasheet its entries link to, holding the keywords the catalogue prints for it (`datasheetIn`) and marked Legends or
+ * Crucible as its name is, and none for a mission asset Unaligned Forces holds, as a release has none. It holds no
+ * attachment, profile, point or Detachment record, and names no faction for a book, so every other read stays the
+ * catalogue's. A test of VS Data's own records gives `vs` itself.
+ */
+function catalogueVs(catalogue: LoadedCatalogue): VsCurrent {
+  const { index } = catalogue
+  const units = new Map<string, Definition<'unit'> | null>()
+  const models = new Map<string, Definition<'model'>[]>()
+  const recordOf = (catalogueId: string, entryId: string, id: string): Definition<'unit'> | null => {
+    const entry = index.definitions.get(entryId)!
+    const target = targetOf(entry, index.definitions)
+    if (target.type === 'upgrade') return null
+    const name = nameOf(entry, index.definitions)
+    const kind = nonMatchedPlayKind(name)
+    const owner = index.catalogueOf.get(target.id)
+    if (!kind && owner && index.catalogues.get(owner)?.name === 'Unaligned Forces') return null
+    const sheet = datasheetIn(catalogue, catalogueId, entryId)
+    const groups = sheet?.modelKeywords ?? []
+    const modelOnly = new Set(groups.flatMap((group) => group.keywords))
+    const printed = (sheet?.keywords ?? []).filter((keyword) => !modelOnly.has(keyword))
+    const bare = (keyword: string) => (keyword.startsWith(FACTION_PREFIX) ? keyword.slice(FACTION_PREFIX.length) : keyword)
+    const model = (modelName: string, keywords: string[], at: number) =>
+      ({ id: `${id}.model-${at}`, name: modelName, data: { unit: id, keywords } }) as unknown as Definition<'model'>
+    // A model holding none of the others' keywords keeps each group's its own, as the catalogue lists them.
+    const grouped = groups.flatMap((group) => group.models.map((modelName) => ({ modelName, keywords: group.keywords })))
+    models.set(id, [model(name, [], 0), ...grouped.map((held, at) => model(held.modelName, held.keywords.map(bare), at + 1))])
+    const data = {
+      faction: FIXTURE_FACTION,
+      keywords: printed.map(bare),
+      factionKeywords: printed.filter((keyword) => keyword.startsWith(FACTION_PREFIX)).map(bare),
+      sizes: [1],
+      ...(kind === 'legends' ? { legends: true } : kind === 'crucible' ? { crucible: true } : {}),
+    }
+    return { id, name, data } as Definition<'unit'>
+  }
+  const unitOf = (catalogueId: string, entryId: string) => {
+    const entry = index.definitions.get(entryId)
+    if (!entry) return undefined
+    const id = `${FIXTURE_FACTION}.${targetOf(entry, index.definitions).id}`
+    if (!units.has(id)) units.set(id, recordOf(catalogueId, entryId, id))
+    return units.get(id) ? id : undefined
+  }
+  const definitions: VsDataDefinitions = {
+    release: 'fixture',
+    get: <K extends DefinitionKind>(kind: K, id: string) =>
+      (kind === 'unit'
+        ? (units.get(id) ?? undefined)
+        : kind === 'model'
+          ? [...models.values()].flat().find((model) => model.id === id)
+          : undefined) as Definition<K> | undefined,
+    all: <K extends DefinitionKind>(kind: K) =>
+      (kind === 'unit' ? [...units.values()].filter((unit) => unit !== null) : []) as Definition<K>[],
+    modelsOf: (unit) => models.get(unit) ?? [],
+    optionsOf: () => [],
+    unitProfilesOf: () => [],
+    weaponProfilesOf: () => [],
+    unavailable: new Set(),
+    current: (unit) => unit,
+    points: [],
+    keywordChangesOf: () => undefined,
+    changesKeywords: false,
+  }
+  return {
+    release: 'fixture',
+    rulesVersion: 'fixture',
+    definitions,
+    attachment: () => undefined,
+    saved: {
+      unit: unitOf,
+      faction: () => undefined,
+      detachment: () => undefined,
+      detachmentOptions: () => [],
+      detachmentOption: () => undefined,
+      enhancement: () => undefined,
+    },
   }
 }
 

@@ -18,7 +18,6 @@ import {
   type VsAttachment,
   referenceAttachmentOf,
   referenceTargetsOf,
-  vsDecidesHost,
 } from './attach'
 import { attachedUnit } from './attachedUnits'
 import {
@@ -1990,34 +1989,6 @@ describe('whether VS Data decides a host', () => {
     attachments: { captain: { kind: 'leader' as const, targets: ['Intercessor Squad'], named: ['Intercessor Squad'] } },
     attachmentHosts: ['Intercessor Squad', 'Assault Squad'],
   }
-
-  it('admits a host VS Data names', () => {
-    expect(vsDecidesHost(index, 'captain', 'Intercessor Squad', [])).toBe(true)
-  })
-
-  it('refuses a host VS Data defines and does not name', () => {
-    expect(vsDecidesHost(index, 'captain', 'Assault Squad', [])).toBe(false)
-  })
-
-  it('refuses a host VS Data has no unit for, and leaves the catalogue only one the record keeps for it', () => {
-    const keeping = { ...index, attachments: { captain: { ...index.attachments.captain, catalogueHosts: ['Tactical Squad'] } } }
-    expect([vsDecidesHost(index, 'captain', 'Tactical Squad', []), vsDecidesHost(keeping, 'captain', 'Tactical Squad', [])]).toEqual([
-      false,
-      undefined,
-    ])
-  })
-
-  it('leaves every host but those it refuses to the catalogue for a joiner whose VS Data hosts are not settled', () => {
-    const unsettled = (more: object) => ({
-      ...index,
-      attachments: { captain: { ...index.attachments.captain, catalogueHosts: true as const, ...more } },
-    })
-    const refusing = unsettled({ refused: ['Assault Squad', 'Devastator Squad'] })
-    expect([
-      ...['Intercessor Squad', 'ASSAULT SQUAD', 'Tactical Squad'].map((host) => vsDecidesHost(refusing, 'captain', host, [])),
-      vsDecidesHost(unsettled({}), 'captain', 'Intercessor Squad', []),
-    ]).toEqual([undefined, false, undefined, undefined])
-  })
 
   it("takes only its record's hosts for a datasheet with no text of its own, though the record keeps the catalogue's", () => {
     const unsettled = (record: object) => {

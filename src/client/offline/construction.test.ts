@@ -68,6 +68,28 @@ function saveDownload(base: OfflineConstructionSource, editions: (OfflineConstru
   })
 }
 
+/** Roster data carrying its release's construction, as every download's does, with a unit for the datasheet `source` holds. */
+function sourceRoster() {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const roster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: { 'host.unit': record('Unit', { faction: 'host', keywords: [], sizes: [1], exact: true }) },
+        model: { 'host.unit.model': record('Unit', { unit: 'host.unit', min: 1, max: 1, wargear: {} }) },
+      },
+    },
+    { books: {}, detachments: {}, units: { unit: 'host.unit' }, enhancements: {} },
+    null,
+    (id) => (id === 'unit' ? 'Unit' : undefined),
+  )
+  return { ...roster, rulesVersion: 'test' }
+}
+
 function source(cost: number, versioned = false): OfflineConstructionSource {
   const loaded = bookOf({ selectionEntries: [{ id: 'unit', name: 'Unit', type: 'model', costs: points(cost) }] })
   const rules = {
@@ -92,6 +114,7 @@ function source(cost: number, versioned = false): OfflineConstructionSource {
     ],
     datacards: packRuntimeData(loaded.datacards),
     mfm: packRuntimeData(null),
+    vsRoster: packRuntimeData(sourceRoster()),
     rules: packRuntimeData(rules),
     ...(versioned
       ? {

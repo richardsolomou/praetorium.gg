@@ -500,27 +500,6 @@ function withVsData(read: Attachment | null, vsData: VsAttachment | undefined, i
 }
 
 /**
- * Whether VS Data lets the datasheet `joinerEntryId` join a host of this name and keywords, in any army: true or false
- * where VS Data decides, undefined where the catalogue's reading stands: for a joiner it has no record of, or a pair
- * `catalogueHosts` keeps. It reads entry IDs, so a list not yet built from VS Data asks it.
- */
-export function vsDecidesHost(
-  index: CatalogueIndex,
-  joinerEntryId: string,
-  hostName: string,
-  hostKeywords?: readonly string[],
-): boolean | undefined {
-  const joiner = index.definitions.get(joinerEntryId)
-  const vsData = joiner && vsAttachmentOf(joiner, index)
-  if (!vsData) return undefined
-  const host = normalizedName(hostName)
-  if (vsData.catalogueHosts === true) return vsData.refused?.some((name) => normalizedName(name) === host) ? false : undefined
-  if (keptForCatalogue(vsData, (set) => set.has(host))) return undefined
-  const decided = withVsData(null, vsData, index)
-  return Boolean(decided && admitsHost(decided, hostName, hostKeywords))
-}
-
-/**
  * VS Data's record with the hosts the unit's own selection unlocks kept as the catalogue reads them, as Murdermind lets a
  * Chronomancer support Destroyer Cult units: VS Data's records say nothing of a unit's selections.
  */
