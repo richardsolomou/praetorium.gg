@@ -546,8 +546,9 @@ type PackUnit = { catalogueId: string; sheets: { selected?: Datasheet | null } }
 function appendixRules(
   pack: {
     groups: readonly { host: PackUnit; joined: readonly PackUnit[] }[]
-    cards: { keywordRules: readonly { name: string; description: string }[] }
-    detachments: readonly { keywordRules: readonly { name: string; description: string }[] }[]
+    faction: { armyRules: readonly { vsDataId?: string }[] }
+    cards: { keywordRules: readonly Datasheet['keywordRules'][number][] }
+    detachments: readonly { keywordRules: readonly Datasheet['keywordRules'][number][]; rules: readonly { vsDataId?: string }[] }[]
   },
   catalogueId: string,
   has: (key: string) => boolean,
@@ -562,8 +563,17 @@ function appendixRules(
   }
   // A record is one rule within its rules version, as two versions can word one ability differently.
   const recordKey = (book: string, record: string) => `${catalogueEditionId(book) ?? ''}:${record}`
-  const keyword = (book: string, { name, description }: { name: string; description: string }) => {
+  // The army and Detachment rules the pack prints in their own sections, which the appendix doesn't repeat.
+  const sectioned = new Set(
+    [...pack.faction.armyRules, ...pack.detachments.flatMap((detachment) => detachment.rules)].flatMap((rule) => rule.vsDataId ?? []),
+  )
+  const keyword = (book: string, { name, description, vsDataId }: Datasheet['keywordRules'][number]) => {
     const record = keywordRecordKey(name, has)
+    // An army or Detachment rule the glossary names by its record prints that record, as the rule's tooltip reads it.
+    if (!record && vsDataId) {
+      if (!sectioned.has(vsDataId)) add(name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
+      return
+    }
     const key = record ? recordKey(book, record) : `text:${name}\0${description}`
     add(name, key, record && !description ? { record } : { text: description })
   }

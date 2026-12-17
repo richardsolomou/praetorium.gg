@@ -39,7 +39,7 @@ it('waits for the whole core rule a rule with no text of its own falls back to b
   expect({ before, after: render() }).toEqual({ before: '<p>waiting: asked</p>', after: '<p>ready: Cover improves the save.</p>' })
 })
 
-it('prints an army rule the catalogue words by its VS Data record, as the faction page shows it', () => {
+it('prints an army rule, and a rule a card’s glossary names, by its VS Data record, as their pages show them', () => {
   // Its words name a file that holds no record for them, so only the record the rule is finds its summary.
   const description = textToken({ file: 'aaaaaaaa', transform: 'prose', hash: '3333333333333333' })
   const input = {
@@ -66,7 +66,16 @@ it('prints an army rule the catalogue words by its VS Data record, as the factio
   const pack = {
     faction: { displayName: 'Army', armyRules: [{ name: 'Waaagh!', description, vsDataId: 'orks.waaagh' }], detachments: [] },
     detachments: [],
-    cards: { core: [], stratagems: [], written: [], keywordRules: [] },
+    // A Detachment rule a Stratagem names, which no catalogue words: only its record says what it does.
+    cards: {
+      core: [],
+      stratagems: [],
+      written: [],
+      keywordRules: [
+        { name: 'Flow of Magic', description: '', vsDataId: 'host.flow' },
+        { name: 'Waaagh!', description: '', vsDataId: 'orks.waaagh' },
+      ],
+    },
     groups: [],
   }
   const client = new QueryClient()
@@ -75,11 +84,13 @@ it('prints an army rule the catalogue words by its VS Data record, as the factio
   client.setQueryData(ruleCoreSummaryQuery('core-rule:waaagh').queryKey, null)
   client.setQueryData(ruleUnitsQuery(null).queryKey, {
     units: {},
-    abilities: { 'orks.waaagh': summaryOf('Record rule.') },
+    abilities: { 'orks.waaagh': summaryOf('Record rule.'), 'host.flow': summaryOf('Glossary record.') },
     aliases: {},
   } satisfies VsDataUnits)
   const shown = renderToStaticMarkup(
     createElement(QueryClientProvider, { client }, createElement(RosterPrintPack, { input, onClose: () => {} })),
   )
-  expect(shown).toContain('Record rule.')
+  // Once, under the army rules: the appendix doesn't repeat a rule the pack prints in its own section.
+  expect(shown.split('Record rule.').length - 1).toBe(1)
+  expect(shown).toContain('Glossary record.')
 })

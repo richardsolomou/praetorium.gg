@@ -38,7 +38,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 79 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 80 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -66,6 +66,7 @@ const characteristicSchema = z.object({
   ]),
 })
 
+const keywordRuleSchema = z.object({ name: z.string(), description: z.string(), vsDataId: z.string().optional() })
 const relationshipSchema = z.object({
   kind: z.enum(['leader', 'support']).optional(),
   nonMatchedPlay: z.enum(['legends', 'crucible']).nullable().optional(),
@@ -141,7 +142,7 @@ const canonicalDatasheetSchema = z.object({
   leadsBeside: z.array(z.object({ hosts: z.array(z.string()), beside: z.array(z.string()).optional() })).optional(),
   leaders: z.array(relationshipSchema),
   supporters: z.array(relationshipSchema),
-  keywordRules: z.array(z.object({ name: z.string(), description: z.string() })),
+  keywordRules: z.array(keywordRuleSchema),
   provenance: z.object({
     definitions: z.object({ revision: z.string(), entryId: z.string() }),
     datacards: z.object({ revision: z.string(), resolution: z.enum(['external-reference', 'normalized-name']) }).nullable(),
@@ -191,7 +192,7 @@ const canonicalDetachmentSchema = z.object({
       turn: z.string().nullable(),
     }),
   ),
-  keywordRules: z.array(z.object({ name: z.string(), description: z.string() })),
+  keywordRules: z.array(keywordRuleSchema),
   attribution: z.string(),
   provenance: z.object({
     definitions: z.object({ revision: z.string(), detachmentId: z.string() }),
@@ -271,6 +272,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(76),
     z.literal(77),
     z.literal(78),
+    z.literal(79),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),

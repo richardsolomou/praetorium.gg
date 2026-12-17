@@ -122,7 +122,7 @@ export type CanonicalDetachment = {
     /** Each phase with its own turn, where they differ; then it decides over `phases` and `turn`. */
     windows?: StratagemWindow[]
   }[]
-  keywordRules: { name: string; description: string }[]
+  keywordRules: { name: string; description: string; vsDataId?: string }[]
   attribution: string
   provenance: {
     definitions: { revision: string; detachmentId: string }
@@ -226,6 +226,7 @@ export type CanonicalCatalogue = {
     | 77
     | 78
     | 79
+    | 80
   revisions: Record<string, string>
   datasheets: CanonicalDatasheet[]
   detachments: CanonicalDetachment[]
