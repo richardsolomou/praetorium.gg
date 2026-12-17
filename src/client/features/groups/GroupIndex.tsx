@@ -73,7 +73,7 @@ export function GroupIndex() {
 
 /** What the groups read says about the reader in one of their groups. */
 type Standing = {
-  army: { slug: string; displayName: string; icon: string | null } | null
+  armies: readonly { slug: string; displayName: string; icon: string | null }[]
   place: { place: number; of: number } | null
   fixture: { round: number; opponent: string; deadline: number | null; overdue: boolean } | null
 }
@@ -103,13 +103,15 @@ function GroupShelf({
                 params={{ token: group.token }}
                 className="group relative flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1.5 overflow-hidden bleed-px-2 py-3"
               >
-                {/* The army the group brings most, faint behind the line, as roster and battle cards carry theirs. */}
-                {own?.army ? (
+                {/* The armies of the latest games, faint behind the line as roster and battle cards carry theirs, newest nearest the edge. */}
+                {own?.armies.length ? (
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute top-1/2 right-[calc(--spacing(3)+max(--spacing(3),var(--phone-bleed,0px)))] -translate-y-1/2 opacity-[0.05]"
+                    className="pointer-events-none absolute top-1/2 right-[calc(--spacing(3)+max(--spacing(3),var(--phone-bleed,0px)))] flex -translate-y-1/2 flex-row-reverse gap-2 opacity-[0.05]"
                   >
-                    <FactionMark faction={own.army} edition={null} className="size-20" />
+                    {own.armies.map((army) => (
+                      <FactionMark key={army.slug} faction={army} edition={null} className="size-20" />
+                    ))}
                   </span>
                 ) : null}
                 <div className="relative min-w-0 flex-[1_1_18rem]">
