@@ -30,9 +30,16 @@ import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 import { abilityRecordKey } from '../../../../core/datasheet'
 import type { DetachmentRule } from './useDetachmentRules'
 
-/** A row of chips led by its label, as a printed datasheet lists CORE: and FACTION: abilities and its keywords. */
-const CHIP_ROW = 'flex flex-wrap items-center gap-1'
-const ROW_LABEL = 'eyebrow mr-1.5'
+/** A row of chips led by its label, as a printed datasheet lists CORE: and FACTION: abilities and its keywords. Every
+ * row's label takes the same width, so the chips of each row, wrapped ones too, start on one line. */
+function ChipRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-1.5">
+      <h3 className="eyebrow flex h-6 w-20 shrink-0 items-center">{label}</h3>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{children}</div>
+    </div>
+  )
+}
 
 type Props = {
   catalogueId: string
@@ -171,7 +178,9 @@ export function DatasheetPanel({
         detachmentRuleOwners={detachmentRuleOwners}
         keywords={
           sheet.referenceRoute ? (
-            <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} heading={<h3 className={ROW_LABEL}>Keywords:</h3>} />
+            <ChipRow key="keywords" label="Keywords:">
+              <UnitKeywords className="w-full min-w-0" sheet={sheet} />
+            </ChipRow>
           ) : null
         }
       />
@@ -300,8 +309,7 @@ export function AbilitySummary({
         ...rules,
       ]
       const row = (
-        <div key={kind} className={CHIP_ROW}>
-          <h3 className={ROW_LABEL}>{kind === 'core' ? 'Core:' : 'Faction:'}</h3>
+        <ChipRow key={kind} label={kind === 'core' ? 'Core:' : 'Faction:'}>
           {found.map((ability) => {
             const note = ability.source ? `Added by ${ability.source}` : undefined
             // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own,
@@ -351,7 +359,7 @@ export function AbilitySummary({
               </span>
             )
           })}
-        </div>
+        </ChipRow>
       )
       return { row }
     }
@@ -410,8 +418,7 @@ export function AbilitySummary({
     rule.description ? [{ name: rule.name, description: rule.description }] : [],
   )
   const detachment = detachmentRules?.length ? (
-    <div key="detachment" className={CHIP_ROW}>
-      <h3 className={ROW_LABEL}>Detachment:</h3>
+    <ChipRow key="detachment" label="Detachment:">
       {detachmentRules.map((rule) => {
         const owner = ownerOf(rule)
         // A rule that names its VS Data record reads it in its owner's rules version, before its name or its words.
@@ -447,7 +454,7 @@ export function AbilitySummary({
           </span>
         )
       })}
-    </div>
+    </ChipRow>
   ) : null
   // As on a printed datasheet: one Abilities block, its CORE: and FACTION: chips over the datasheet's own abilities, then
   // the keywords, and here the list's detachment rules the unit plays under.
