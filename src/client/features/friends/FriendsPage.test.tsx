@@ -10,6 +10,7 @@ import { activeFriendInviteQuery, friendshipsQuery, meQuery } from '../../querie
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const FRIEND = { id: 'friend-ally', name: 'Ally', image: null }
+const OTHER = { id: 'friend-rival', name: 'Rival', image: null }
 
 // The service: every draft started and every invite it sends a friend, and a start it refuses once when told to.
 const service = vi.hoisted(() => ({
@@ -44,11 +45,11 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup()
 })
 
-/** The Friends page with one friend, where the battle's page stays loading, as on a slow phone: the address moves, and Friends stays up. */
+/** The Friends page with two friends, where the battle's page stays loading, as on a slow phone: the address moves, and Friends stays up. */
 async function friendsPage() {
   const queryClient = new QueryClient()
   queryClient.setQueryData(meQuery().queryKey, { id: 'me', name: 'Vex' } as never)
-  queryClient.setQueryData(friendshipsQuery().queryKey, { friends: [FRIEND], incoming: [], outgoing: [] } as never)
+  queryClient.setQueryData(friendshipsQuery().queryKey, { friends: [FRIEND, OTHER], incoming: [], outgoing: [] } as never)
   queryClient.setQueryData(activeFriendInviteQuery().queryKey, null)
   const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient; origin: string }>()()
   const friendsRoute = Route.update({ id: '/friends', path: '/friends', getParentRoute: () => rootRoute } as never)
@@ -75,18 +76,19 @@ async function friendsPage() {
     queryClient.clear()
   })
   return {
-    battle: () => container.querySelector<HTMLButtonElement>(`button[aria-label="New battle with ${FRIEND.name}"]`)!,
+    battle: (friend = FRIEND) => container.querySelector<HTMLButtonElement>(`button[aria-label="New battle with ${friend.name}"]`)!,
     opened: (token: string) => act(() => vi.waitFor(() => expect(router.state.location.pathname).toBe(`/battles/${token}`))),
   }
 }
 
-it('sends a friend one invite when Battle is tapped again while their battle opens', async () => {
+it('sends one invite when Battle is tapped again, on any friend, while the battle opens', async () => {
   const { battle, opened } = await friendsPage()
 
   await act(async () => battle().click())
   await opened('draft-1')
-  expect(battle().disabled).toBe(true)
+  expect([battle().disabled, battle(OTHER).disabled]).toEqual([true, true])
   await act(async () => battle().click())
+  await act(async () => battle(OTHER).click())
 
   expect(service).toMatchObject({ drafts: ['draft-1'], invites: [{ token: 'draft-1', friendId: FRIEND.id }] })
 })
