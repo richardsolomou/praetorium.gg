@@ -221,22 +221,13 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
       .filter((faction) => !catalogueIds || catalogueIds.has(faction.id))
       .map((faction) => {
         const { summary, detachments, referenceDetachments } = factionSummary(loaded, rules, faction)
-        const content = factionContentOf(loaded, faction.name)
         const rulesId = rulesFaction(rules, routeSlug(faction.name))
         const exclusive = exclusiveDetachments(loaded, faction.id)
         // A faction that takes no Detachment plays its own dispositions.
         const without = vsDataWithoutDetachments(loaded.vsRoster, faction.id)
         return {
           ...summary,
-          armyRules: withVsArmyRules(
-            content?.armyRules.length
-              ? content.armyRules
-              : rules?.factionRules?.get(routeSlug(summary.displayName))
-                ? [rules.factionRules.get(routeSlug(summary.displayName))!]
-                : [],
-            vsArmyRules(loaded, faction.id),
-            shared,
-          ),
+          armyRules: factionArmyRules(loaded, rules, faction, summary.displayName, shared),
           referenceDetachmentIds: referenceDetachments.map((detachment) => detachment.id),
           ...battleSizesFor(loaded),
           ...(without
@@ -285,6 +276,23 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
         }
       }),
   }
+}
+
+/**
+ * A book's army rules: its VS Data records alone (`vsArmyRules`), each read by its summary, as no card lends one a name or
+ * words. A rules version VS Data keeps no roster definitions for reads its cards.
+ */
+function factionArmyRules(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null | undefined,
+  faction: LoadedCatalogue['factions'][number],
+  displayName: string,
+  shared: readonly VsRuleRef[],
+) {
+  if (loaded.vsRoster) return withVsArmyRules([], vsArmyRules(loaded, faction.id))
+  const content = factionContentOf(loaded, faction.name)
+  const factionRule = rules?.factionRules?.get(routeSlug(displayName))
+  return withVsArmyRules(content?.armyRules.length ? content.armyRules : factionRule ? [factionRule] : [], [], shared)
 }
 
 /**
