@@ -404,6 +404,30 @@ describe("a unit's own Feel No Pain", () => {
   // The simulator applies it however the book cases or brackets its name, so it offers no switch for it as well.
   it('counts it as projected whatever case or brackets its name prints', () =>
     expect([ruleNamed('Feel No Pain 5+')?.included, ruleNamed('[FEEL NO PAIN 5+]')?.included]).toEqual([true, true]))
+
+  // VS Data keeps no record of core Feel No Pain, so a row whose rule prints no words reads as the words did: the
+  // defender's, nothing calculated, with the roll applied by its name.
+  it.each(['Feel No Pain 5+', '[FEEL NO PAIN 5+]'])('lists %s by its name where its rule prints no words', (name) => {
+    const rule = rosterCombatant(
+      bookWithFacts(
+        {
+          sharedRules: [{ id: 'fnp', name: 'Feel No Pain' }],
+          selectionEntries: [
+            {
+              id: 'brute',
+              name: 'Brute',
+              type: 'model',
+              infoGroups: [{ id: 'core', name: 'Core', infoLinks: [{ id: 'fnp-link', targetId: 'fnp', type: 'rule', name }] }],
+            },
+          ],
+        },
+        {},
+      ),
+      null,
+      { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'brute' }], pickIndex: 0 },
+    )?.rules.find((candidate) => candidate.name === name)
+    expect([rule?.included, rule?.reading?.roles, rule?.reading?.compiled]).toEqual([true, ['defender'], null])
+  })
 })
 
 // The Twin Lance links Sustained Hits so its sheet explains what Exemplars of Mont'ka gives; the unit itself has no such rule.

@@ -954,6 +954,15 @@ export const UNREAD_COMBAT: CombatFacts = {
 }
 
 /**
+ * Core Feel No Pain as its words read in every placement: the defender's, with nothing calculated, since the simulator
+ * applies its roll by the row's typed threshold or name (`feelNoPainRoll`). VS Data keeps no record of it, so a row of it
+ * the catalogue prints no words for reads this, and stays listed as its words had it.
+ */
+export const FEEL_NO_PAIN_FACTS: TextFacts = {
+  combat: { ...UNREAD_COMBAT, leaves: [{ compiled: null, legacy: [], legacyDefault: 0, roles: ['defender'] }] },
+}
+
+/**
  * A record's combat with every placement its block reads nothing for held back as `UNREAD_COMBAT` holds it, for a rule
  * read by its record alone: there it is listed as not calculated, never read from a card's words. A Stratagem placement
  * whose every reading is empty, where the record states effects elsewhere, is held back too, as A Trap Well Laid's,
