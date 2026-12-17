@@ -24,7 +24,6 @@ import {
   targetOf,
 } from '../core/catalogue'
 import { comparableText, withoutText } from '../core/sourceText'
-import { attachmentRoles } from '../core/attach'
 import { type PrintedTransport, withPrintedWargear } from '../core/transport'
 import {
   flattenedModifiers,
@@ -698,11 +697,9 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
     transport: details?.transport ?? null,
     ...transportCapacityOf(loaded, catalogueId, entryId, details),
     costs: details?.points ?? [],
-    attachments: attachment
-      ? attachmentRoles(attachment).flatMap((kind) =>
-          attachment.targets.map((target) => relationshipFor(loaded, catalogueId, target, kind)),
-        )
-      : [],
+    attachments: (attachment?.roles ?? []).flatMap(({ kind, targets }) =>
+      targets.map((target) => relationshipFor(loaded, catalogueId, target, kind)),
+    ),
     ...(attachment?.besideAnother?.length
       ? {
           leadsBeside: attachment.besideAnother.map(({ targets, besideNames = [], besideKeywords = [] }) => ({

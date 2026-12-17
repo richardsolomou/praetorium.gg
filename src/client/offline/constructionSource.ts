@@ -62,8 +62,8 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     ...(saved.vsPoints ? { vsPoints: unpackRuntimeData<NonNullable<LoadedCatalogue['vsPoints']>>(saved.vsPoints) } : {}),
     ...(vsProfiles ? { vsProfiles } : {}),
     ...(saved.edition ? { edition: saved.edition } : {}),
-    // The rules version by VS Data's own IDs, base or not, as each one offered has its release; a download published
-    // before its roster data carried the release's construction has no definitions to read.
+    // The rules version by VS Data's own IDs, base or not, as each one offered has its release; a download whose base
+    // carries none is refused before it is built (`OutdatedDownload`).
     ...(vsRoster?.construction && vsRoster.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
     ...(data && !saved.edition ? { vsRosterIn: (rulesVersion: string) => savedVersionRoster(data, rulesVersion) } : {}),
   }
@@ -154,28 +154,28 @@ export function constructionSource(source: OfflineConstructionData | undefined, 
 }
 
 /**
- * A download whose current rules this release doesn't read by VS Data: any saved before MFM 1.7 (10 Dec 2026), which takes
- * in every one saved before its roster data carried the release's construction or before VS Data named the Detachment that
- * offers Deathwatch, and one saved before VS Data marked which copies are exact. Readers take a datasheet's Legends or Crucible mark, whether a list may take it and its Detachment
- * lock from VS Data's records alone, so such a download answers no read: the service answers them online, offline the
- * player is asked to download the rules again, and the next online launch replaces it, as it does any download older
- * than the one published.
+ * A download whose current rules this release doesn't read by VS Data: any whose roster data carries no release's
+ * construction, its base in preview or not, any saved before MFM 1.7 (10 Dec 2026), which takes in every one saved before
+ * VS Data named the Detachment that offers Deathwatch, and one saved before VS Data marked which copies are exact. Readers
+ * take a datasheet's Legends or Crucible mark, whether a list may take it and its Detachment lock from VS Data's records
+ * alone, so such a download answers no read: the service answers them online, offline the player is asked to download the
+ * rules again, and the next online launch replaces it, as it does any download older than the one published.
  */
 export class OutdatedDownload extends Error {}
 
 /**
- * Whether the released base rules version's VS Data carries its construction, for a rules version this release builds
- * lists of. A download whose base is still in preview, or that marks none, reads as it was saved: by its roster data's
- * VS Data where that carries a release's construction (`buildConstruction`), else by its catalogue alone, as the
- * service still reads a catalogue loaded without VS Data. Every download the device's store keeps marks a base.
+ * Whether the base rules version's VS Data carries its construction, marking which copies are exact, and, once released,
+ * is a rules version this release builds lists of. A base still in preview comes only from a preview deployment, which
+ * carries current releases, so its rules version is read as it was saved. Every download the device's store keeps marks
+ * a base.
  */
 function readsVsData(data: OfflineConstructionData) {
   const base = data.editions?.find((entry): entry is OfflineConstructionBase => 'base' in entry)?.edition
-  if (base?.status !== 'released') return true
   // Packed roster data keeps an object's fields as they are, so neither needs the roster data unpacked.
   const roster = data.vsRoster as { construction?: MarkedConstruction; rulesVersion?: unknown } | null | undefined
-  const rulesVersion = typeof roster?.rulesVersion === 'string' ? roster.rulesVersion : base.id
-  return marksExactCopies(roster?.construction) && buildsRulesVersion(rulesVersion)
+  if (!marksExactCopies(roster?.construction)) return false
+  if (base?.status !== 'released') return true
+  return buildsRulesVersion(typeof roster?.rulesVersion === 'string' ? roster.rulesVersion : base.id)
 }
 
 type MarkedConstruction = { definitions?: { unit?: Record<string, { data?: { exact?: unknown } } | undefined> } }

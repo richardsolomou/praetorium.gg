@@ -28,6 +28,7 @@ import {
   simulateCombatInputSchema,
   type Combatant,
 } from './combatTools'
+import { publishedRevisions } from './referenceCorpus'
 import { NO_PRIVATE_READER, type PrivateRosterReader } from './rosterSources'
 
 /** Each attacker adds a weapon-choice search's matchups on the shared server, so a call takes a handful. */
@@ -337,7 +338,7 @@ export async function simulateFocusFire(input: FocusFireInput, reader: PrivateRo
     ...whole,
     steps: summaries,
     // The defender's, which the answer is about; an attacker's saved roster on another rules version cites its own documents.
-    revisions: corpora[0]!.catalogue.revisions,
+    revisions: publishedRevisions(corpora[0]!.catalogue.revisions),
     attribution: [...new Set(documents.flatMap((document) => document.attribution))],
   }
   return structured(result, {

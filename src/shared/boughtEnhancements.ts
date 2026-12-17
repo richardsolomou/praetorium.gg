@@ -11,8 +11,8 @@ export type BoughtEnhancements = NonNullable<ReturnType<typeof boughtEnhancement
 /**
  * Which Enhancements and Upgrades a list buys, the one authority every build of a pick asks (`buildPick`): on the current
  * rules version only one whose own Detachment is among those the list buys (`boughtDetachmentIds`), so one of a
- * Detachment it holds but doesn't buy, as a Titan army's, or doesn't hold at all, is neither built nor offered. Null on an
- * earlier rules version, which keeps every Enhancement its catalogue or release builds.
+ * Detachment it holds but doesn't buy, as a Titan army's, or doesn't hold at all, is neither built nor offered. Null where
+ * the rules version holds no VS Data roster, which keeps every Enhancement its catalogue builds.
  */
 export function boughtEnhancements(loaded: LoadedCatalogue, list: { catalogueId: string; detachmentIds: readonly string[] }) {
   // Asked for every pick a list builds, so read once per list's book and Detachments.
@@ -24,7 +24,7 @@ export function boughtEnhancements(loaded: LoadedCatalogue, list: { catalogueId:
 
 function boughtEnhancementsOf(loaded: LoadedCatalogue, list: { catalogueId: string; detachmentIds: readonly string[] }) {
   const data = loaded.vsRoster
-  if (!loaded.vs || !data) return null
+  if (!data) return null
   const bought = boughtDetachmentIds(loaded, list.catalogueId, list.detachmentIds)
   const allowedIn = new Map<VsRosterData, ReadonlySet<string>>()
   return {

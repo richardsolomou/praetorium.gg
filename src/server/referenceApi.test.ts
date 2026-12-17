@@ -294,6 +294,7 @@ it(
     const units = await referenceUnitsResponse(
       new Request('https://praetorium.gg/api/reference/v1/units?battleSize=0', { headers }),
       'faction',
+      1,
     )
     expect(units.status).toBe(400)
   },

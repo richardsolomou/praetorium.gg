@@ -7,7 +7,7 @@ import {
   referenceRecordFor,
   referenceUnitsFor,
 } from './referenceApi'
-import { referenceDocumentMarkdown } from './referenceCorpus'
+import { publishedRevisions, referenceDocumentMarkdown } from './referenceCorpus'
 import {
   REFERENCE_FILTER_MAX_LENGTH,
   REFERENCE_QUERY_MAX_LENGTH,
@@ -88,7 +88,7 @@ export function registerReferenceTools(server: AgentTools) {
     {
       title: 'Read structured Praetorium reference data',
       description:
-        'Returns the structured record behind a search result, including mission cards, force dispositions (missions by opposing disposition, detachments that offer them), deployments, terrain geometry, detachments, and datasheets. Read scoring markers from a terrain record’s objectives or a deployment record’s objectiveSets entry for the chosen layout. Each rule in it, such as an ability, stratagem, enhancement, detachment rule, mission card, award or action, carries its ruleSummary: VS Data’s original summary of the rule, never the official text, where it has one. A datasheet’s or detachment’s provenance.definitions and provenance.datacards are deprecated, and a later API version drops them. A terrain layout’s geometry, a mission pack or a large datasheet runs to tens of thousands of characters, and such an answer starts with a note naming its largest sections: pass sections to read only the named top-level fields of data, such as ["objectives"] to leave out a terrain layout’s geometry or ["profiles"] for a datasheet’s weapons, and layout with a terrain layout id to read one of a deployment’s objectiveSets or a mission’s setups. A filtered answer keeps the record’s id, name, url, revisions, attribution and source citations, leaves out the document’s sections, and lists in filter which sections it left out. An unknown section or layout is refused with the valid ones. Each mission of a mission pack is also its own record, mission:<pack id>:<mission id>.',
+        'Returns the structured record behind a search result, including mission cards, force dispositions (missions by opposing disposition, detachments that offer them), deployments, terrain geometry, detachments, and datasheets. Read scoring markers from a terrain record’s objectives or a deployment record’s objectiveSets entry for the chosen layout. Each rule in it, such as an ability, stratagem, enhancement, detachment rule, mission card, award or action, carries its ruleSummary: VS Data’s original summary of the rule, never the official text, where it has one. A datasheet’s or detachment’s provenance carries no definitions or datacards, as /api/reference/v2 answers. A terrain layout’s geometry, a mission pack or a large datasheet runs to tens of thousands of characters, and such an answer starts with a note naming its largest sections: pass sections to read only the named top-level fields of data, such as ["objectives"] to leave out a terrain layout’s geometry or ["profiles"] for a datasheet’s weapons, and layout with a terrain layout id to read one of a deployment’s objectiveSets or a mission’s setups. A filtered answer keeps the record’s id, name, url, revisions, attribution and source citations, leaves out the document’s sections, and lists in filter which sections it left out. An unknown section or layout is refused with the valid ones. Each mission of a mission pack is also its own record, mission:<pack id>:<mission id>.',
       inputSchema: {
         id: referenceIdSchema,
         sections: z
@@ -146,7 +146,7 @@ export function registerReferenceTools(server: AgentTools) {
     async () => {
       const corpus = await activeReferenceCorpus()
       if (!corpus) return unavailable()
-      return structured({ factions: referenceFactions(corpus), revisions: corpus.catalogue.revisions })
+      return structured({ factions: referenceFactions(corpus), revisions: publishedRevisions(corpus.catalogue.revisions) })
     },
   )
   server.registerTool(

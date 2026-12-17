@@ -9,6 +9,7 @@ import { battleSizeSelection, rosterLimit } from '../src/core/evaluate'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { type LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { routeSlug } from '../src/core/slug'
+import { compareText } from '../src/core/text'
 import { datasheetIn } from '../src/shared/catalogue'
 import { isMatchedPlayDatasheet } from '../src/shared/catalogueUnit'
 import { rosterDetachments } from '../src/shared/rosterDetachments'
@@ -122,19 +123,15 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
       entry.name,
       entry.route?.catalogueId,
     ])
-    const onlyVs = pageOnlyHosts[name] ?? []
-    expect({
-      count: shown.length,
-      catalogue: shown.slice(0, targets.length),
-      onlyVs: shown
-        .slice(targets.length)
-        .map(([shownKind, shownName]) => `${shownKind} ${shownName}`)
-        .toSorted(),
-    }).toEqual({
-      count: targets.length + onlyVs.length,
-      catalogue: targets.map((target) => [kind, target, route]),
-      onlyVs: onlyVs.map((host) => `${kind} ${host}`).toSorted(),
-    })
+    // A page lists the hosts in name order: the catalogue's linked, the VS-only sodalities unlinked among them.
+    const byName = (entries: readonly (readonly [string, string, string | undefined])[]) =>
+      entries.toSorted(([, a], [, b]) => compareText(a.toLowerCase(), b.toLowerCase()))
+    expect(shown).toEqual(
+      byName([
+        ...targets.map((target) => [kind, target, route] as const),
+        ...(pageOnlyHosts[name] ?? []).map((host) => [kind, host, undefined] as const),
+      ]),
+    )
   })
 
   it.each(attachments.flatMap(({ name, targets }) => targets.map((target) => ({ name, target }))))(

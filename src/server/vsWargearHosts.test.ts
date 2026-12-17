@@ -4,7 +4,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { vsRosterData } from '../shared/vsDataLegality'
-import { bookOf, categories } from './catalogue.fixtures'
+import { bookOf, categories, onRoster } from './catalogue.fixtures'
 
 // A Champion of Titan that VS Data lets lead Paladin Squads only in Terminator Armour and Strike Squads only without it,
 // a specialism its catalogue datasheet has no entry for, so its catalogue tree never carries the armour.
@@ -67,11 +67,10 @@ const book = bookOf({
     { id: 'paladins', name: 'Paladin Squad', type: 'unit' },
   ],
 })
-const loaded = {
-  ...book,
-  index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+const loaded = onRoster(
+  { ...book, index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } },
   vsRoster,
-} as unknown as LoadedCatalogue
+) as unknown as LoadedCatalogue
 const champion = (armoured: boolean, attachedTo: number): RosterPick => ({
   entryId: 'champion',
   attachedTo,
