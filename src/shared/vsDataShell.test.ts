@@ -532,8 +532,17 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
       ] as Parameters<typeof shelfOf>[0]['selectionEntries'],
     })
   const loaded = shelf(true)
-  const partly = (entryId: string, key: string) =>
-    vsShellOf({ [entryId]: { unit: 'host.unit', unmatched: ['elsewhere|other'], choices: { [key]: gains } } }) as VsRosterWithShell
+  // A release with no records beside the shell, as every rules version reads one: a list's Detachments read it.
+  const bare = vsRosterData(
+    { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+    { books: {}, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const partly = (entryId: string, key: string): VsRosterWithShell => ({
+    ...bare,
+    ...vsShellOf({ [entryId]: { unit: 'host.unit', unmatched: ['elsewhere|other'], choices: { [key]: gains } } }),
+  })
   const decided = (on: LoadedCatalogue, vsRoster: VsRosterWithShell, entryId: string) => {
     const at = { ...on, vsRoster }
     completeSteps(vsShellDecisions(at))

@@ -51,7 +51,7 @@ const referenceEvaluationFixtures: readonly Fixture[] = [
   {
     name: 'plural weapon name',
     expectedDocumentId: 'datasheet:adepta-sororitas:battle-sisters-squad',
-    expectedSectionId: 'profile-df04-84ff-f841-7e9c',
+    expectedSectionId: 'profile-adepta-sororitas.battle-sisters-squad.meltagun',
     query: { kind: 'section-title-plural' },
     kinds: ['datasheet'],
     faction: 'Adepta Sororitas',

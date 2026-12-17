@@ -56,3 +56,21 @@ it('prints the keywords a VS Data sheet gives in capitals in the case a datashee
   await act(async () => root.unmount())
   container.remove()
 })
+
+it('explains a faction keyword VS Data marks by the rule the datasheet names for the faction alone', async () => {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const rule = { name: 'Anathema Psykana', description: 'Each time an attack targets this unit, subtract 1 from the Wound roll.' }
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <UnitKeywords sheet={{ keywords: ['Faction: Anathema Psykana', 'Infantry'], keywordRules: [rule], abilities: [] }} />
+      </QueryClientProvider>,
+    ),
+  )
+  // A keyword with a rule to explain it is a chip that opens it; one with none is plain text.
+  expect([...container.querySelectorAll('button')].map((chip) => chip.textContent)).toEqual(['Faction: Anathema Psykana'])
+  await act(async () => root.unmount())
+  container.remove()
+})

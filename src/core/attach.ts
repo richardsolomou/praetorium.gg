@@ -502,7 +502,8 @@ function withVsData(read: Attachment | null, vsData: VsAttachment | undefined, i
 /**
  * Whether VS Data lets the datasheet `joinerEntryId` join a host of this name and keywords, in any army: true or false
  * where VS Data decides, undefined where the catalogue's reading stands: for a joiner it has no record of, or a pair
- * `catalogueHosts` keeps. It reads entry IDs, so a list not yet built from VS Data asks it.
+ * `catalogueHosts` keeps. It reads entry IDs, so the attachment parity report asks it
+ * of the catalogue's reading; the builder reads VS Data's records alone.
  */
 export function vsDecidesHost(
   index: CatalogueIndex,

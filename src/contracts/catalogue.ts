@@ -68,13 +68,13 @@ export type CanonicalDatasheet = Omit<Datasheet, 'profiles'> & {
   attribution: string | null
   profiles: StructuredDatasheetProfile[]
   /**
-   * Whether the card prints a transport rule, which the reference page states by its VS Data summary. `transport` can't
-   * say so: it holds VS Data's capacity, where a catalogue sheet's holds the printed rule.
+   * Whether the datasheet prints a Transport rule, as its VS Data unit holds a Transport ability, which the reference page
+   * states by its VS Data summary. `transport` can't say so: it holds VS Data's capacity, where a catalogue sheet's holds
+   * the printed rule.
    */
   transportRule?: boolean
+  /** Where each field comes from. No upstream catalogue or datacard revision: the reference names VS Data's in `revisions`. */
   provenance: {
-    definitions: { revision: string; entryId: string }
-    datacards: { revision: string; resolution: 'external-reference' | 'normalized-name' } | null
     rules: { revision: string; unitId: string; resolution: 'external-reference' } | null
     fields: {
       identity: CanonicalFieldResolution
@@ -124,13 +124,10 @@ export type CanonicalDetachment = {
   }[]
   keywordRules: { name: string; description: string; vsDataId?: string }[]
   attribution: string
-  provenance: {
-    definitions: { revision: string; detachmentId: string }
-    datacards: { revision: string }
-  }
 }
 
 export type CanonicalCatalogueIssue = {
+  // Compilers before 83 also reported each datasheet's Game Datacards join; an audit still reads those artifacts.
   kind:
     | 'missing-source-record'
     | 'source-name-fallback'
@@ -228,6 +225,8 @@ export type CanonicalCatalogue = {
     | 79
     | 80
     | 81
+    | 82
+    | 83
   revisions: Record<string, string>
   datasheets: CanonicalDatasheet[]
   detachments: CanonicalDetachment[]

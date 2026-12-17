@@ -265,12 +265,8 @@ describe('a fielded Detachment rule’s alert', () => {
     ])
   })
 
-  // An earlier rules version buys every Detachment a list stores, so there the borrowed one still alerts.
-  it('alerts for a borrowed Detachment only where the list buys it, with its record', () => {
-    expect([
-      fielded(['guard', 'raid'], ['detachment:raid/havoc']),
-      fielded(['guard', 'raid'], ['detachment:raid/havoc'], { ...loaded, vs: undefined }).map(({ key, vsDataId }) => [key, vsDataId]),
-    ]).toEqual([[], [['detachment:raid/havoc:army', 'other.raid.havoc']]])
+  it('alerts for no borrowed Detachment the list does not buy', () => {
+    expect(fielded(['guard', 'raid'], ['detachment:raid/havoc'])).toEqual([])
   })
 
   // The builder offers an alert only on a row the Detachment's page lists, so one saved for a row it no longer lists, as a

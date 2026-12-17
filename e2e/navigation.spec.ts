@@ -410,7 +410,7 @@ test('public reference data renders without client JavaScript', async ({ browser
   await expectCanonical(page, '/factions/necrons/datasheets/overlord')
   await expect(page.locator('link[rel="alternate"][type="text/markdown"]')).toHaveAttribute(
     'href',
-    /\/api\/reference\/v1\/datasheets\/[^/]+\/overlord\?format=markdown$/,
+    /\/api\/reference\/v2\/datasheets\/[^/]+\/overlord\?format=markdown$/,
   )
 
   await page.goto('/factions/necrons/detachments/cryptek-conclave')
@@ -1232,7 +1232,8 @@ test('a dense squad datasheet remains readable at desktop and phone widths', asy
   const plasma = page.getByRole('rowgroup', { name: 'plasma cannon profiles' })
   await expect(plasma.getByRole('rowheader', { name: 'Standard', exact: true })).toBeVisible()
   await expect(plasma.getByRole('rowheader', { name: 'Supercharge', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Melee weapons 3', exact: true })).toBeVisible()
+  // VS Data names the Chainfist's Hunter profile as a weapon of its own, not a mode, so it counts apart.
+  await expect(page.getByRole('heading', { name: 'Melee weapons 4', exact: true })).toBeVisible()
   await expect(page.getByText('Captain in Terminator Armour', { exact: true })).toBeVisible()
   await expect(page.getByText(/^Ancient in Terminator Armou?r$/)).toBeVisible()
   await screenshot(page, 'deathwing-terminator-datasheet.png', { fullPage: true })

@@ -54,4 +54,4 @@ Choose **Revoke access** next to an app to disconnect it straight away. It loses
 
 ## Other ways in
 
-Assistants and crawlers can also read the same reference over a read-only web API, described at `/api/reference/v1/openapi.json`, and `/llms.txt` lists these interfaces. You don't need either to connect an assistant.
+Assistants and crawlers can also read the same reference over a read-only web API, described at `/api/reference/v2/openapi.json`, and `/llms.txt` lists these interfaces. You don't need either to connect an assistant.

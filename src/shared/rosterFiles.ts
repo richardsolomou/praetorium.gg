@@ -1,6 +1,6 @@
 import { countBy, groupBy, remember } from '../core/collections'
 import { version } from '../../package.json'
-import { admitsHost, referenceAttachmentOf, type Attachment, type HostRole, vsDecidesHost } from '../core/attach'
+import { admitsHost, referenceAttachmentOf, type Attachment, type HostRole } from '../core/attach'
 import { vsDecidesUnitHost } from './vsAttachmentView'
 import { attachmentRows } from '../core/attachmentRows'
 import { fromBattleBaseText, isPraetoriumFamilyText } from '../core/battlebase'
@@ -861,7 +861,7 @@ function importTextRoster(
   // the picker, one VS Data refuses the list's book or Detachments stays out; a Legends or Crucible unit comes in as a
   // catalogue Legends datasheet does, for the list's check to judge.
   const offeredVs =
-    !holdsNoBsdataBooks(loaded) && spellings.vsMaps && loaded.vs && (!loaded.edition || loaded.edition.default)
+    !holdsNoBsdataBooks(loaded) && spellings.vsMaps && (!loaded.edition || loaded.edition.default)
       ? (() => {
           const refused = vsDataRefused(loaded, faction.id, detachmentIds)
           return vsOnlyUnitsIn(loaded, faction.id).filter(
@@ -1085,8 +1085,7 @@ function importTextRoster(
     const hostName = nameOf(bodyguard, loaded.index.definitions)
     const hostKeywords = keywordsIn(loaded, faction.id, host.entryId)
     const attachment = referenceAttachmentOf(leader, loaded.index)
-    const decided = loaded.vs ? undefined : vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords)
-    return decided ?? Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
+    return Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
   }
   // The links pricing refuses among those `linked` makes, in the whole list as imported so far, each unit with the loadout
   // it came in with, as a Leader's own wargear gives or takes away hosts (`withWargear`, `withoutWargear`). Each refusal is
