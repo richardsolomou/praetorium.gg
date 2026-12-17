@@ -44,8 +44,8 @@ const HELD_COPIES: Readonly<Record<string, ReadonlySet<string>>> = {
 /**
  * Whether the rules version `loaded` reads leaves a VS Data unit out of the picker and out of every saved list: a Legends or
  * Crucible copy whose release marks it not exact (`exact: false`), or that the version holds (`HELD_COPIES`), and that the
- * builder doesn't field natively, as the catalogue still builds it. A release that marks no unit, as no rules version
- * without VS Data does, leaves none out. `held: false` reads a held copy as its release marks it.
+ * builder doesn't field natively, as the catalogue still builds it. A release that marks no unit leaves none out.
+ * `held: false` reads a held copy as its release marks it.
  */
 export function isVsUnoffered(loaded: VsLoaded, unit: string | undefined, { held = true } = {}) {
   const data = unit ? vsDefinitionsOf(loaded)?.get('unit', unit)?.data : undefined
@@ -56,13 +56,12 @@ export function isVsUnoffered(loaded: VsLoaded, unit: string | undefined, { held
 
 /**
  * The VS Data unit a book's datasheet is gated as: one the current rules version defines, holds available and fields
- * models for, read through `loaded.vs`; a rules version without it reads the roster data as before.
+ * models for, read through `loaded.vs`.
  */
 function gatedUnit(loaded: VsLoaded, catalogueId: string, entryId: string) {
-  if (!loaded.vs) return vsUnitIdOf(loaded, catalogueId, entryId)
-  const id = loaded.vs.saved.unit(catalogueId, entryId)
-  const { definitions } = loaded.vs
-  return id && definitions.get('unit', id) && !definitions.unavailable.has(id) && definitions.modelsOf(id).length ? id : undefined
+  const id = loaded.vs?.saved.unit(catalogueId, entryId)
+  const definitions = loaded.vs?.definitions
+  return id && definitions?.get('unit', id) && !definitions.unavailable.has(id) && definitions.modelsOf(id).length ? id : undefined
 }
 
 /**
@@ -73,7 +72,7 @@ function gatedUnit(loaded: VsLoaded, catalogueId: string, entryId: string) {
  */
 export function isOfferedToLists(loaded: VsLoaded, catalogueId: string, entryId: string, options?: { held?: boolean }) {
   const unit = gatedUnit(loaded, catalogueId, entryId)
-  return !(loaded.vs && !unit) && !isVsUnoffered(loaded, unit, options)
+  return Boolean(unit) && !isVsUnoffered(loaded, unit, options)
 }
 
 /**

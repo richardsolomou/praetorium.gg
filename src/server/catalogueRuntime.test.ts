@@ -17,6 +17,37 @@ import { prepareCatalogueRuntime } from '../../scripts/lib/catalogueRuntimeCache
 import { isFull } from './referenceLookups'
 import { referenceCorpusFor, versionRecords } from './referenceCorpus'
 
+// Every rules version the directory composes reads a VS Data release that defines its authored unit, as every rules
+// version the service composes has one (`materializeSummaries`); the frozen ID maps hold no fixture's entry IDs.
+vi.mock('./vsDataPoints', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./vsDataPoints')>()
+  const { vsRosterData } = await import('../shared/vsDataLegality')
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const roster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { army: record('Army', {}) },
+        unit: { 'army.unit': record('Authored unit', { faction: 'army', keywords: [], sizes: [1] }) },
+        model: { 'army.unit.model': record('Authored unit', { unit: 'army.unit', min: 1, max: 1, wargear: {} }) },
+      },
+    },
+    { books: { army: 'army' }, detachments: {}, units: { unit: 'army.unit' }, enhancements: {} },
+    null,
+    (entryId) => (entryId === 'unit' ? 'Authored unit' : undefined),
+  )
+  return {
+    ...original,
+    vsRosterDefinitionsIn: (_directory: string, _nameOf: unknown, editionId?: string) => ({
+      ...roster,
+      rulesVersion: editionId ?? 'current',
+    }),
+  }
+})
+
 let directory: string
 let output: string
 beforeEach(() => {

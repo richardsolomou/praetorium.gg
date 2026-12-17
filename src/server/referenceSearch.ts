@@ -8,7 +8,7 @@ import {
 } from '../contracts/reference'
 import { distance } from 'fastest-levenshtein'
 import { capitalised, foldedText } from '../core/text'
-import type { ReferenceCorpus } from './referenceCorpus'
+import { publishedRevisions, type ReferenceCorpus } from './referenceCorpus'
 import { remember } from '../core/collections'
 import { referenceFaction } from './referenceService'
 import { searchReference as searchCatalogue, type GlobalSearchIndex } from '../core/referenceSearch'
@@ -149,7 +149,7 @@ export function finishReferenceSearch(
   return {
     query: input.query.trim(),
     results,
-    revisions,
+    revisions: publishedRevisions(revisions),
     nextCursor: offset + limit < ranked.length ? encodeCursor(offset + limit) : null,
   }
 }

@@ -92,9 +92,14 @@ export function Keyword({
 
 const referenceName = (name: string, condition: string | undefined) => (condition ? name.replace(/\*$/, '') : name)
 
+// A faction keyword VS Data prints as `Faction: Anathema Psykana` reads the rule named for the faction alone, as the
+// datasheet links it.
 const matchingRule = (reference: string, rules: KeywordRule[]) =>
   rules
-    .filter((candidate) => ruleReferenceMatches(reference, candidate.name))
+    .filter(
+      (candidate) =>
+        ruleReferenceMatches(reference, candidate.name) || ruleReferenceMatches(reference.replace(/^Faction: /, ''), candidate.name),
+    )
     .toSorted((left, right) => right.name.length - left.name.length)[0]
 
 /** What a keyword's tooltip explains: when a granted ability holds, then its rule. */
