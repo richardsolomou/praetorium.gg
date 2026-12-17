@@ -485,6 +485,73 @@ describe('a Feel No Pain a rule gives models only under one of its options', () 
   it('still counts a conditional grant with no option as projected', () => expect(stances(grant)?.included).toBe(true))
 })
 
+// A granted chip prints no words, so the simulator reads the core rule it names by that name, as core.stealth gives the
+// Benefit of Cover; one a rule grants only while an option is chosen holds only then, which the rule's own reading of
+// that option applies, so the core rule's record read by the chip's name would apply it always. One a rule grants while
+// it applies reads it, as the catalogue types it.
+describe('a core ability a rule grants its unit only while one of its options is chosen', () => {
+  // core.stealth as VS Data records it: the unit has the Benefit of Cover against ranged attacks.
+  const cover = textFactsOfVsData({
+    combat: {
+      readings: [
+        { choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged'], rolls: { cover: true } }] }], default: 1 },
+      ],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+    },
+  })
+  const fielded = (text: string, grant: Record<string, unknown>) => {
+    const priestBook = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'priest',
+            name: 'Priest',
+            type: 'model',
+            profiles: [{ id: 'psalms', name: 'Psalms', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: text }] }],
+          },
+        ],
+      },
+      { [text]: { grants: { abilities: [grant] } } },
+    )
+    const vsRoster = vsRosterData(
+      { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+      { books: {}, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const loaded = { ...priestBook, vsRoster: { ...vsRoster, facts: { 'ability:core.stealth': cover } } } as typeof priestBook
+    return rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'priest' }], pickIndex: 0 })
+      ?.rules.map((rule) => rule.name)
+      .filter((name) => name.startsWith('Stealth'))
+  }
+
+  it('fields the core rule under a chip the rule grants always', () =>
+    expect(fielded('This unit has the Stealth ability.', { ability: 'Stealth', to: 'unit', named: true })).toEqual(['Stealth']))
+
+  // The catalogue types such a chip's core where VS Data types its grant, which the simulator then applies whole.
+  it('fields the core rule under a chip the rule grants while it applies', () =>
+    expect(
+      fielded('While this model is on the battlefield, this unit has the Stealth ability.', {
+        ability: 'Stealth',
+        to: 'unit',
+        named: true,
+        conditional: true,
+      }),
+    ).toEqual(['Stealth']))
+
+  it('fields no core rule under a chip only a chosen option gives', () =>
+    expect(
+      fielded('Pick a psalm: while Shroudpsalm is chosen, this unit has the Stealth ability.', {
+        ability: 'Stealth',
+        to: 'unit',
+        named: true,
+        option: 'Shroudpsalm',
+        conditional: true,
+      }),
+    ).toEqual([]))
+})
+
 describe('the options a bought Detachment rule offers by its VS Data record', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   // A unit's own ability lets it take one more Contract, as Warrior Elite lets a unit take one more Order.
