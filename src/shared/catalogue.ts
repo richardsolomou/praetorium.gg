@@ -3884,11 +3884,12 @@ function uniqueAbilities(
   const worded = uniqueBy(
     abilities.filter((ability) => ability.kind === 'wargear' || !wargearNames.has(ability.name.trim().toLowerCase())),
     // A grant to some of the unit's models, or under a condition, is a copy of its own, as Shadow Legion's Deep Strike for
-    // its models beside one the whole unit holds.
+    // its models beside one the whole unit holds. One printed without words is told apart by its kind, so a datasheet's
+    // Leader, which names whom it leads, and the core Leader rule stay two.
     (ability) =>
       JSON.stringify({
         name: ability.name.toLowerCase(),
-        description: ability.description && comparableText(ability.description),
+        description: ability.description ? comparableText(ability.description) : `${ability.kind}:`,
         models: ability.models?.toLowerCase() ?? '',
         condition: ability.condition ?? '',
       }),
