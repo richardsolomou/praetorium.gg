@@ -65,6 +65,24 @@ it('reads an imported support datasheet from its exact qualified reference URL',
   })
 })
 
+it.each([
+  ['datasheet', (version: 1 | 2) => referenceDatasheetResponse(request(), 'codex~parent', 'captain', version)],
+  ['structured record', (version: 1 | 2) => referenceRecordResponse(request(), 'datasheet:codex~parent:captain', version)],
+])('publishes a %s’s upstream provenance sources under version 1 only, and no revision of them', async (_name, read) => {
+  const [one, two] = await Promise.all([1 as const, 2 as const].map(async (version) => (await read(version)).json()))
+
+  // Version 1 requires them (OpenAPI 1.x), so it keeps them, though the compile no longer joins a datacard by name.
+  expect({
+    one: one.data.provenance,
+    two: Object.keys(two.data.provenance),
+    revisions: [...Object.keys(one.revisions ?? one.document.revisions), ...Object.keys(two.revisions ?? two.document.revisions)],
+  }).toEqual({
+    one: expect.objectContaining({ definitions: { revision: 'edition', entryId: 'captain' }, datacards: null }),
+    two: ['rules', 'fields'],
+    revisions: [],
+  })
+})
+
 it.each([referenceDocumentResponse, referenceRecordResponse])(
   'reads qualified support records through document and structured endpoints',
   async (read) => {

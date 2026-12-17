@@ -43,11 +43,6 @@ it('returns roster-planning facts for a whole detachment in one read', () => {
     stratagems: [],
     keywordRules: [],
     attribution: 'Community data',
-    provenance: {
-      definitions: { revision: 'definitions', detachmentId: 'vanguard' },
-      rules: { revision: 'rules' },
-      datacards: { revision: 'datacards' },
-    },
   }
   const catalogue: CanonicalCatalogue = {
     format: 'praetorium.canonical-catalogue.v1',
