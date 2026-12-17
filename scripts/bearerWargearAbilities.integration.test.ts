@@ -105,7 +105,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
   })
 
   // Gifted with Infection gives its bearer Deadly Demise, which holds model by model, so one bearer of three keeps it
-  // (#3246). The builder no longer offers Tri-lobe Vectors, so this reads a saved pick.
+  // (#3246), on a VS pick saved with three Tri-lobe Vectors.
   it('shows a per-model ability on its bearers alone, on a saved VS pick', { timeout: 60_000 }, () => {
     const bookId = [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === 'Chaos - Death Guard')!.id
     const triLobes = [...loaded.index.definitions.values()].find(
