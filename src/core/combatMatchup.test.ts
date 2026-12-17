@@ -223,6 +223,46 @@ describe("a datasheet's order of weapons", () => {
     expect(listed!.meanDamage).toBeGreaterThan(unsearched!.meanDamage)
   })
 
+  it('settles choices that interact the same whichever carrier the unit lists first', async () => {
+    const mode = (id: string, attacks: string, damage: string) => ({
+      ...weapon(id, id, damage),
+      values: values({ A: attacks, BS: '2+', S: '8', AP: '0', D: damage }),
+    })
+    // One two-wound model: any 2-damage wound destroys it, a 1-damage wound only with another. With the other launcher at
+    // its first mode, the beta launcher does most with two 1-damage shots, yet with the alpha's two 2-damage shots its
+    // single 2-damage shot does more.
+    const launchers = {
+      alpha: { name: 'Alpha', modes: [mode('alpha single', '1', '1'), mode('alpha twin', '2', '2')] },
+      beta: { name: 'Beta', modes: [mode('beta heavy', '1', '2'), mode('beta twin', '2', '1')] },
+    }
+    const squad = (carriers: (typeof launchers)[keyof typeof launchers][]): CombatantSnapshot => ({
+      ...unit(
+        carriers.flatMap(({ modes }) => modes),
+        [],
+      ),
+      models: 2,
+      carriers: carriers.map(({ name, modes }) => ({
+        name,
+        models: 1,
+        weapons: [{ name: `${name} launcher`, count: 1, profileIds: modes.map(({ id }) => id) }],
+      })),
+    })
+    const lone: CombatantSnapshot = {
+      ...target,
+      sheet: { ...target.sheet, profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '2' }) }] },
+      models: 1,
+    }
+    const destroys = async (attacker: CombatantSnapshot) => {
+      const preferences = await strongestWeaponPreferences(attacker, lone, choices, {}, async (requests) =>
+        requests.map((request) => resolveCombatRequest(request)),
+      )
+      return resolveCombatRequest(combatMatchup(attacker, lone, { ...choices, preferences }).request({})).ranged?.result?.wipe
+    }
+    const best = 1 - (1 - (5 / 6) ** 2) ** 3
+    expect(await destroys(squad([launchers.alpha, launchers.beta]))).toBeCloseTo(best, 9)
+    expect(await destroys(squad([launchers.beta, launchers.alpha]))).toBeCloseTo(best, 9)
+  })
+
   const fired = (profiles: Datasheet['profiles'], keywords: string[] = []) =>
     combatAttacks(
       unit(profiles, [{ name: 'Launcher', count: 1, profileIds: profiles.map(({ id }) => id) }]),
@@ -268,5 +308,37 @@ describe("a datasheet's order of weapons", () => {
     const leader = unit([melee('fist', 'Fist', '1')], [{ name: 'Fist', count: 1, profileIds: ['fist'] }])
     expect(await fought(fighter)).toEqual(['smash'])
     expect(await fought({ ...leader, companions: [fighter] })).toEqual(['fist', 'smash'])
+  })
+
+  it('splits the weapons two models share when one each does most', async () => {
+    const melee = (id: string, skill: string, damage: string) => ({
+      ...weapon(id, id, damage),
+      type: 'Melee Weapons',
+      count: 2,
+      values: values({ A: '1', WS: skill, S: '8', AP: '0', D: damage }),
+    })
+    // One three-wound model: only the sure 1-damage blow and the unsure 2-damage blow together destroy it.
+    const pair: CombatantSnapshot = {
+      ...unit([melee('sure', '2+', '1'), melee('heavy', '4+', '2')], []),
+      models: 2,
+      carriers: [0, 1].map(() => ({
+        name: 'Unit',
+        models: 1,
+        weapons: [
+          { name: 'sure', count: 1, profileIds: ['sure'] },
+          { name: 'heavy', count: 1, profileIds: ['heavy'] },
+        ],
+      })),
+    }
+    const lone: CombatantSnapshot = {
+      ...target,
+      sheet: { ...target.sheet, profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '3' }) }] },
+      models: 1,
+    }
+    const preferences = await strongestWeaponPreferences(pair, lone, choices, {}, async (requests) =>
+      requests.map((request) => resolveCombatRequest(request)),
+    )
+    const wipe = resolveCombatRequest(combatMatchup(pair, lone, { ...choices, preferences }).request({})).melee?.result?.wipe
+    expect(wipe).toBeCloseTo((25 / 36) * (15 / 36), 9)
   })
 })
