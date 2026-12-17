@@ -419,8 +419,17 @@ const INVULNERABLE = /invulnerable save/i
 export const TRANSPORT = /^(capacity|transport)$/i
 /** The invulnerable saves a name or value states, keeping the asterisk BSData marks a save against only some attacks with ("5+*"). */
 export const savesNamed = (name: string) => [...name.matchAll(/(\d)\+(\*?)/g)].map((match) => `${match[1]}+${match[2]}`)
-/** The main capacity a transport's text states ("a transport capacity of 12 …"), as BSData's Transport profile prints it. */
-export const capacityIn = (text: string) => printedTransport(text)?.main.capacity
+/**
+ * The main capacity a transport's text states ("a transport capacity of 12 …"), as BSData's Transport profile prints it,
+ * read as the battle checks read it. A text that states one in a sentence the checks can't read fails the run, so a new
+ * phrasing never turns the capacity comparison off without a word.
+ */
+export const capacityIn = (text: string) => {
+  const capacity = printedTransport(text)?.main.capacity
+  if (capacity === undefined && /capacity of \d+/i.test(text))
+    throw new Error(`printedTransport can't read this transport text, so its capacity goes unchecked: ${text}`)
+  return capacity
+}
 
 /**
  * An ability's name apart from the value it prints ("Feel No Pain 5+", "Scouts 6\"", "Damaged: 1-7 Wounds Remaining"),
