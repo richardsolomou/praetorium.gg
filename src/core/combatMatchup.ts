@@ -17,7 +17,7 @@ import { uniqueBy } from './collections'
 import { recoverBetweenTurns, type CombatRecovery } from './combatRecovery'
 import { adjustCombatTarget, combineAttackAdjustments, combineWeaponAdjustments, type CombatAdjustments } from './combatAdjustments'
 import { compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
-import { SHOOTING_TYPE_KEY } from './combatProfiles'
+import { SHOOTING_TYPE_KEY, type CombatWeaponChoice } from './combatProfiles'
 import { combatRuleOptions, ruleInSequence, withMemberAttacks } from './combatRules'
 import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
 import { combatUnitKeywords, combatUnitSequenceError, combatUnitTarget, type CombatMember } from './combatUnit'
@@ -187,11 +187,16 @@ const FOUGHT_WITH = /^(?:attached:\d+:)?melee:\d+:weapon$/
 /** The `attachedProfilePrefix` a choice's key carries, or none for the unit leading the attached group. */
 const memberOf = (key: string) => /^attached:\d+:/.exec(key)?.[0] ?? ''
 
+/** Open choices making up to this many combinations are settled together, every combination scored. */
+const JOINT_COMBINATIONS = 16
+
 /**
  * The given weapon choices, with each one left open set to the option that does most against the defender, and each
- * phase's weapons in the order that does most. Open choices are settled one at a time in the order the unit offers
- * them with the rest at their defaults, so a unit whose choices interact may not get its best combination, though a
- * weapon's mode is also scored as the weapon its model fights with. Each option is scored in its best order of up to
+ * phase's weapons in the order that does most. A phase's open choices are settled together while they make up to
+ * `JOINT_COMBINATIONS` combinations, each choice taken as the others reveal it, so the result never depends on the order
+ * the unit offers them. More are settled one at a time in that order with the rest at their defaults, so a unit whose
+ * choices interact may not get its best combination, though a weapon's mode is also scored as the weapon its model
+ * fights with. Each combination or option is scored in its best order of up to
  * three weapons, else in the unit's own order. Up to three weapons then attack in the best of every order; more are
  * placed one at a time, each where it does most among those already placed, which may miss the best order. A tie keeps
  * the option and the order the unit lists first: never one by name or ID, which differ between a unit's catalogue and
@@ -214,8 +219,7 @@ export async function strongestWeaponPreferences(
     matchup: phaseMatchup(attacker, defender, { ...choices, preferences: { ...preferences, ...candidate } }),
   })
   /** The candidate, then in every other order of up to `EXHAUSTIVE_SEQUENCE` weapons it attacks with in the phase. */
-  const inEveryOrder = (phase: CombatPhase, candidate: Record<string, string>): Group => {
-    const first = trial(candidate)
+  const inEveryOrder = (phase: CombatPhase, candidate: Record<string, string>, first = trial(candidate)): Group => {
     const keys = first.matchup.attacks?.[phase].sequence ?? []
     const orders = keys.length <= EXHAUSTIVE_SEQUENCE ? permutations(keys).slice(1) : []
     return { first, rest: () => orders.map((order) => trial({ ...candidate, [sequenceKey(phase)]: sequencePreference(order) })) }
@@ -277,12 +281,50 @@ export async function strongestWeaponPreferences(
           .filter((option) => option.value !== value)
           .map((option) => ({ [key]: option.value, [choice.key]: option.value }))
       })
+  /** The first weapon choice of the phase that is still open, beside those the candidate takes. */
+  const openIn = (phase: CombatPhase, scored: typeof matchup, candidate: Record<string, string> = {}) =>
+    scored.plans[phase]?.choices.find(
+      (choice) => !settled.has(choice.key) && !(choice.key in candidate) && choice.options.length > 1 && weaponChoice(choice.key),
+    )
+  /**
+   * The candidate with the choice taken. A model the candidate fights with a weapon whose mode this is keeps fighting
+   * with it, in the mode taken: `melee:<at>:weapon` offers a weapon by the profile of its mode.
+   */
+  const withMode = (candidate: Record<string, string>, choice: CombatWeaponChoice, value: string) => {
+    const taken = { ...candidate, [choice.key]: value }
+    for (const [key, held] of Object.entries(candidate)) {
+      if (FOUGHT_WITH.test(key) && memberOf(key) === memberOf(choice.key) && choice.options.some((option) => option.value === held))
+        taken[key] = value
+    }
+    return taken
+  }
+  /**
+   * Every combination of the phase's open choices, each choice taken as the options before it reveal it, such as a
+   * weapon's mode once a model fights with it; null past `JOINT_COMBINATIONS`.
+   */
+  const everyCombination = (phase: CombatPhase) => {
+    const found: Trial[] = []
+    const extend = (taken: Trial): boolean => {
+      const open = openIn(phase, taken.matchup, taken.candidate)
+      if (!open) return found.push(taken) <= JOINT_COMBINATIONS
+      return open.options.every((option) => extend(trial(withMode(taken.candidate, open, option.value))))
+    }
+    return extend({ candidate: {}, matchup }) ? found : null
+  }
   for (const phase of COMBAT_PHASES) {
     const key = sequenceKey(phase)
-    for (;;) {
-      const open = matchup.plans[phase]?.choices.find(
-        (choice) => !settled.has(choice.key) && choice.options.length > 1 && weaponChoice(choice.key),
+    const combinations = everyCombination(phase)
+    if (combinations && combinations.length > 1) {
+      for (const { candidate } of combinations) Object.keys(candidate).forEach((choice) => settled.add(choice))
+      await strongest(
+        phase,
+        combinations.map((taken) => inEveryOrder(phase, taken.candidate, taken)),
       )
+      // The order scored this combination alone; the phase's order is settled below.
+      delete preferences[key]
+    }
+    for (;;) {
+      const open = openIn(phase, matchup)
       if (!open) break
       settled.add(open.key)
       await strongest(
