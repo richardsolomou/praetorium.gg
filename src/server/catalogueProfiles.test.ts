@@ -1581,6 +1581,17 @@ describe('the profile modifiers on a datasheet', () => {
     expect(abilitiesWith({ id: 'novitiates' })).toContain('Infiltrators')
     expect(abilitiesWith({ id: 'battle-sisters' })).not.toContain('Scouts 6"')
     expect(abilitiesWith({ id: 'battle-sisters' })).not.toContain('Infiltrators')
+    // Pricing's deployment rules read a pair of VS picks' grants from VS Data's records alone, as their sheets do: no
+    // record joins this rule, so its words give nothing.
+    const picked = (unit: string) => ({ unit, models: {}, options: {} })
+    expect(
+      contextualAbilityNamesIn(book, 'cat', 'priest', {
+        selections: [{ id: 'priest' }, { id: 'dominion' }],
+        unitSelectionIndex: 0,
+        companions: [1],
+        vsAtSelection: { 0: picked('host.priest'), 1: picked('host.dominion') },
+      }),
+    ).not.toContain('Scouts 6"')
   })
 
   it('applies a model-has attachment grant to the named bodyguard unit', () => {
