@@ -17,7 +17,7 @@ import { autoPlace, baseOfKey, boardShift, clashes, layoutWalls, type PlannedBas
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
 import { pointInPolygon, svgPoints } from './terrainGeometry'
-import { type PlannerGroup, plannerGroups } from './deploymentPlans'
+import { groupComplete as isGroupComplete, type PlannerGroup, plannerGroups } from './deploymentPlans'
 import type { PlannerUnit } from './useRosterBases'
 
 type Zone = { player: string; name: string; points: Point[] }
@@ -118,9 +118,7 @@ export function DeploymentPlanner({
     if (unseen) setPlaced((current) => current.filter((unit) => fits(unit) || pending(unit)))
   })
   const isPlaced = (pick: number) => placed.some((unit) => unit.pick === pick)
-  // A plan saved before a leader joined its unit can hold the unit without the leader: the group is still to place
-  // until each member with bases is down, and placing it adds only the missing ones.
-  const groupComplete = (group: PlannerGroup) => group.members.every((member) => !member.bases?.length || isPlaced(member.pick))
+  const groupComplete = (group: PlannerGroup) => isGroupComplete(group, isPlaced)
   const withoutGroup = (current: Placed[], group: PlannerGroup) =>
     current.filter((other) => !group.members.some((member) => member.pick === other.pick))
   // A list names a group; selecting it selects the first of its models on the board.

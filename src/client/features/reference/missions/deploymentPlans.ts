@@ -85,3 +85,15 @@ export function plannerGroups(units: readonly PlannerUnit[]): PlannerGroup[] {
     }
   })
 }
+
+/**
+ * Whether a group is down: at least one member is placed and every member with bases is. A plan saved before a leader
+ * joined its unit holds the unit without the leader, so the group stays to place until the leader is down too; a
+ * member whose bases are loading, failed or unknown cannot be placed, so it never holds the group back, but it never
+ * counts as down on its own either.
+ */
+export function groupComplete(group: PlannerGroup, isPlaced: (pick: number) => boolean) {
+  return (
+    group.members.some((member) => isPlaced(member.pick)) && group.members.every((member) => !member.bases?.length || isPlaced(member.pick))
+  )
+}

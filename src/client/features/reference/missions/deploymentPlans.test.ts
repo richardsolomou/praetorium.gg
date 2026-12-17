@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
 import { plannedBases } from './deploymentPlanner'
-import { layoutFit, planFit, plannerGroups } from './deploymentPlans'
+import { groupComplete, layoutFit, planFit, plannerGroups } from './deploymentPlans'
 import type { PlannerUnit } from './useRosterBases'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
@@ -72,5 +72,18 @@ describe('the units the planner places as one', () => {
   it('waits for every member to load, and stands a unit whose host is gone on its own', () => {
     expect(plannerGroups([squad, { ...captain, bases: undefined }])[0]!.bases).toBeUndefined()
     expect(plannerGroups([captain, tank]).map((group) => group.pick)).toEqual([1, 2])
+  })
+
+  it('counts a group down once each member with bases is placed, never a unit with no bases placed', () => {
+    const [group] = plannerGroups([squad, captain])
+    const placed =
+      (...picks: number[]) =>
+      (pick: number) =>
+        picks.includes(pick)
+    expect([groupComplete(group!, placed(0)), groupComplete(group!, placed(0, 1))]).toEqual([false, true])
+    const [loading] = plannerGroups([{ ...tank, bases: undefined }])
+    const [failed] = plannerGroups([{ ...tank, bases: undefined, failed: true }])
+    expect([groupComplete(loading!, placed()), groupComplete(failed!, placed())]).toEqual([false, false])
+    expect(groupComplete(plannerGroups([squad, { ...captain, bases: undefined }])[0]!, placed(0))).toBe(true)
   })
 })
