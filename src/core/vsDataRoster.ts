@@ -91,6 +91,12 @@ export type VsProblemCode =
 /** `unit` is the position in the roster, absent for the roster as a whole. */
 export type VsProblem = { code: VsProblemCode; unit?: number; message: string }
 
+/** Said of options that together take fewer than VS Data asks, which the player fills by taking one of them. */
+const UNDER_MINIMUM = / together take at least \d+, have \d+$/
+
+/** Whether `problem` is only options taking fewer together than VS Data asks, as a new pick's often do until armed. */
+export const vsUnderMinimum = (problem: VsProblem) => problem.code === 'option-group-count' && UNDER_MINIMUM.test(problem.message)
+
 /** What each unit costs, and what the roster's Detachments cost, with every item VS Data does not price named. */
 export type VsRosterPrice = {
   units: { points: number; unpriced: string[] }[]

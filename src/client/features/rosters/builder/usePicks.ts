@@ -15,7 +15,7 @@ import {
   vsWithSpread,
 } from '../../../../core/unitChoices'
 import type { VsDataDefinitions } from '../../../../core/vsDataConstruction'
-import type { VsRosterUnit } from '../../../../core/vsDataRoster'
+import { type VsProblem, type VsRosterUnit, vsUnderMinimum } from '../../../../core/vsDataRoster'
 import { vsRegrouped, vsResized, vsUnitDefinitions, vsUnitProblems, vsUnitSize, type VsUnitRecords } from '../../../../core/vsDataUnit'
 import { type KeyedPick, positionedAnnotatedPicks, positionedPicks } from '../rosterPicks'
 import { pressedCounts, type SpreadUpdate } from './loadoutModel'
@@ -81,6 +81,8 @@ function vsEdited<T extends RosterPick>(
   pick: T,
   records: VsUnitRecords | undefined,
   edit: (definitions: VsDataDefinitions, unit: VsRosterUnit, vs: VsPick, army: string | undefined) => VsRosterUnit | null,
+  /** Problems the edit may add, as a swap may leave options under their minimum for the player to fill next. */
+  allowed: (problem: VsProblem) => boolean = () => false,
 ): T {
   if (!pick.vs || !records) return pick
   const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
@@ -88,7 +90,8 @@ function vsEdited<T extends RosterPick>(
   // The army the list is in opens or closes the unit's army-gated options, as the price that sent the records read it.
   const { army } = records
   const next = edit(definitions, unit, pick.vs, army)
-  if (!next || vsUnitProblems(definitions, next, army).length > vsUnitProblems(definitions, unit, army).length) return pick
+  const counted = (picked: VsRosterUnit) => vsUnitProblems(definitions, picked, army).filter((problem) => !allowed(problem)).length
+  if (!next || counted(next) > counted(unit)) return pick
   const options = next.options ?? {}
   // A translated pick's own catalogue choices stand for its VS Data choices only while those are unchanged; they arm nothing.
   const { choices: _choices, spreads: _spreads, ...rest } = pick
@@ -98,14 +101,24 @@ function vsEdited<T extends RosterPick>(
   return { ...kept, vs: { ...vs, models: next.models ?? pick.vs.models, options } }
 }
 
-/** A VS Data pick with one of its option groups answered, as a press makes it: unchanged where VS Data's checker refuses it. */
+/**
+ * A VS Data pick with one of its option groups answered, as a press makes it: unchanged where VS Data's checker refuses it.
+ * An answer may leave options under their minimum, as a Daemonic Charioteer leaving Daemon of Plague, which counts as its
+ * melee weapon, for a patron whose weapons it has yet to take: the player arms it next, as they arm a new pick. Refused,
+ * the patron could never change back.
+ */
 function vsChosen<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined, key: string, optionId: string): T {
   const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
-  return vsEdited(pick, unit?.vs, (definitions, picked, held, army) => {
-    const current = Object.fromEntries(ids.map((id) => [id, held.options[key]?.[id] ?? 0]))
-    const counts = Object.fromEntries(ids.map((id) => [id, id === optionId ? 1 : 0]))
-    return vsWithSpread(definitions, picked, key, current, counts, army)
-  })
+  return vsEdited(
+    pick,
+    unit?.vs,
+    (definitions, picked, held, army) => {
+      const current = Object.fromEntries(ids.map((id) => [id, held.options[key]?.[id] ?? 0]))
+      const counts = Object.fromEntries(ids.map((id) => [id, id === optionId ? 1 : 0]))
+      return vsWithSpread(definitions, picked, key, current, counts, army)
+    },
+    vsUnderMinimum,
+  )
 }
 
 /** A VS Data pick with one group's counts changed by `update`, as a press makes it: unchanged where VS Data's checker refuses it. */
