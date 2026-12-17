@@ -2,7 +2,8 @@ import type { RosterPick } from '../../../core/roster'
 import { combatDamageStateSelections, combatRuleSelections } from '../../../core/combatRules'
 import type { CombatantSnapshot } from '../../../core/combatMatchup'
 import type { combatantDatasheet } from '../../functions'
-import { combatAtHealth } from '../../../core/combatSurvivors'
+import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
+import type { CombatMember } from '../../../core/combatUnit'
 import type { CombatRoster } from './useCombatant'
 import type { RosterOwner } from './rosterOwners'
 import type { BuiltRoster } from '../../../core/battle'
@@ -51,6 +52,16 @@ export function sealedCombatRoster(roster: { built?: Omit<BuiltRoster, 'units'> 
   }
 }
 
+type LiveUnit = NonNullable<CombatRoster['battle']>['units'][number]
+
+/**
+ * A unit at the battle's health, its survivors read off the model lines the battle records them by, as the simulator
+ * opened on one of its matchups reads them; else the casualties it can tell from the unit alone.
+ */
+function atBattleHealth<T extends CombatMember>(unit: T, live: LiveUnit) {
+  return combatAtHealth(unit, live, live.lines && lineSurvivors(unit.carriers, live.wargear ?? [], live.lines))
+}
+
 export function rosterCombatSnapshot(
   data: ProjectedCombatant,
   picks: readonly RosterPick[],
@@ -91,8 +102,8 @@ export function rosterCombatSnapshot(
           rules: selections.active(member.rules),
           appliedDefenceSources: selections.appliedDefenceSources(member.rules),
         }
-        return live ? combatAtHealth(projected, live.units[member.pickIndex]!) : projected
+        return live ? atBattleHealth(projected, live.units[member.pickIndex]!) : projected
       }),
   }
-  return live ? combatAtHealth(snapshot, live.units[live.pickIndex]!) : snapshot
+  return live ? atBattleHealth(snapshot, live.units[live.pickIndex]!) : snapshot
 }

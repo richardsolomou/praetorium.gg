@@ -8,7 +8,7 @@ import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { rosterDatasheet } from '../src/shared/rosterReads'
-import { defaultSnapshot } from '../src/shared/rosterGradeMeasures'
+import { defaultSnapshot } from '../src/shared/combatSnapshots'
 import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
@@ -96,7 +96,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
     return Object.fromEntries(values.map(({ name, value }) => [name, value]))
   }
 
-  it('gives a VS unit the weapon ability of the VS leader whose rule names that leader, in the simulator and its grade', () => {
+  it('gives a VS unit the weapon ability of the VS leader whose rule names that leader, in the simulator and its passive rules', () => {
     const aestred = led(/Adepta Sororitas/, 'Celestian Sacresants', 'Aestred Thurga and Agathae Dolan')
     // VS Data's spelling, which names the combat rule of a VS pick.
     const rule = 'Auto-Tapestry of the Emperor’s Judgement'
@@ -107,7 +107,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
     ]).toEqual([true, false, true])
   })
 
-  it('gives a VS unit the save of the VS leader whose rule asks for its Cult Demagogue, in the simulator and its grade', () => {
+  it('gives a VS unit the save of the VS leader whose rule asks for its Cult Demagogue, in the simulator and its passive rules', () => {
     const commune = led(/Chaos Space Marines$/, 'Cultist Mob', 'Dark Commune')
     const saves = (choices: Record<string, number>) =>
       activeCombatRules(combatantOf(commune).rules, choices).flatMap(({ name, effects }) =>

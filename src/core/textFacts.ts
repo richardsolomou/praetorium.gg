@@ -4,10 +4,12 @@ import type { CombatFacts } from './combatReading'
 import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
 import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
-import type { UnitGeneration } from './rosterGrades'
 import type { FixedAdvance } from './unitReach'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
+
+/** Facts about creating a new unit, never an estimate of how many will be created or survive. */
+export type UnitGeneration = { unit: string; trigger: 'shooting' | 'kill'; shared: boolean }
 
 /**
  * VS Data's reading of each rule record of a rules version, by record key (`ability:<id>`, `core-ability:<id>`,
@@ -146,7 +148,7 @@ export type TextFacts = {
   cpGain?: Omit<FrozenCpGain, 'ability'>
   /** The 1 CP the rule gains each time an event happens, by VS Data's `cpGain`, which a list whose Detachment has it freezes. */
   cpGainEvent?: Omit<FrozenEventCpGain, 'ability'>
-  /** The units the text adds to its army, and the movement it allows, as the roster grades read them. */
+  /** The units the text adds to its army, and the movement it allows. */
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
   /**

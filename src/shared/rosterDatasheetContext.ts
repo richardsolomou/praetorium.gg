@@ -10,15 +10,7 @@ import { keywordsIn } from './catalogue'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { detachmentKeywordsIn, unmetKeywordsAt, vsKeywordsWithName, withoutUnmet } from './fieldedKeywords'
 import { rosterDetachments } from './rosterDetachments'
-import {
-  buildLoadoutPick,
-  buildPick,
-  savedVersionOf,
-  vsDefinitionsOf,
-  vsListOf,
-  vsOwnSelections,
-  vsPickFieldedKeywordsFor,
-} from './vsDataBuild'
+import { buildPick, savedVersionOf, vsDefinitionsOf, vsListOf, vsOwnSelections, vsPickFieldedKeywordsFor } from './vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { isVsOnlyEntry } from './vsDataPoints'
 import { vsOnlyUnitOf } from './vsDataOffers'
@@ -40,28 +32,6 @@ export function buildRosterPick(
   return buildPick(loaded, pick, list, { primaryCatalogueId: catalogueId, roster: detachments })
 }
 
-/** One pick built as `buildRosterPick` builds it, a VS pick's tree armed with its VS Data choices (`buildLoadoutPick`). */
-export function buildRosterLoadoutPick(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  detachments: readonly Selection[],
-  pick: RosterPick,
-  detachmentIds: readonly string[] = [],
-  unitCatalogueId?: string,
-) {
-  const list = { catalogueId, detachmentIds, ...(unitCatalogueId ? { unitCatalogueId } : {}) }
-  return buildLoadoutPick(loaded, pick, list, { primaryCatalogueId: catalogueId, roster: detachments })
-}
-
-/**
- * A projection whose trees are its loadout trees (`loadoutSelections`), for #3397's reads that still take a VS pick's
- * catalogue tree's wargear (`buildLoadoutPick`) until they read VS Data alone (#184, F2 #141). Every other reader takes
- * `selections`, where a VS pick's tree is its datasheet's default.
- */
-export const withVsLoadoutTrees = <Projection extends { selections: readonly Selection[]; loadoutSelections?: () => Selection[] }>(
-  projection: Projection,
-): Projection => (projection.loadoutSelections ? { ...projection, selections: projection.loadoutSelections() } : projection)
-
 export function rosterDatasheetSelections(
   loaded: LoadedCatalogue,
   data: {
@@ -81,14 +51,12 @@ export function rosterDatasheetSelections(
   // The list buys its Detachments from its own book, whichever book a pick's sheet is read with.
   const listCatalogueId = data.listCatalogueId ?? data.catalogueId
   const detachments = rosterDetachments(loaded, listCatalogueId, data.detachmentIds).selections
-  const build = (pick: RosterPick, loadout: boolean) => {
-    const builder = loadout ? buildRosterLoadoutPick : buildRosterPick
-    return picksInOwnBook
-      ? builder(loaded, listCatalogueId, detachments, pick, data.detachmentIds, pick.catalogueId)
-      : builder(loaded, data.catalogueId, detachments, pick, data.detachmentIds)
-  }
+  const build = (pick: RosterPick) =>
+    picksInOwnBook
+      ? buildRosterPick(loaded, listCatalogueId, detachments, pick, data.detachmentIds, pick.catalogueId)
+      : buildRosterPick(loaded, data.catalogueId, detachments, pick, data.detachmentIds)
   const builtUnits = data.picks.flatMap((pick, index) => {
-    const unit = build(pick, false)
+    const unit = build(pick)
     if (!unit) return []
     // A VS pick is sized by its `vs`, so only a catalogue build can be asked for a size it does not field.
     const refused = !unit.vs && pick.models !== undefined && pick.models !== unit.size.models ? pick.models : undefined
@@ -98,17 +66,6 @@ export function rosterDatasheetSelections(
     return [{ index, selection, models: unit.size.models, refused, vs: unit.vs, warlord: hasWarlordToggle(unit.toggles) }]
   })
   const trees = builtUnits.flatMap((unit) => unit.selection ?? [])
-  // A VS pick's loadout tree stands where its default tree does, built only once a reader asks (`withVsLoadoutTrees`).
-  let loadoutTrees: Selection[] | undefined
-  const loadoutSelections = () =>
-    (loadoutTrees ??= [
-      ...detachments,
-      ...builtUnits.flatMap((unit) => {
-        if (!unit.selection) return []
-        if (!unit.vs) return [unit.selection]
-        return [build(data.picks[unit.index]!, true)?.selection ?? unit.selection]
-      }),
-    ])
   let nextPlace = detachments.length
   const vsUnits: Record<number, VsBuiltUnit> = {}
   for (const unit of builtUnits) if (unit.vs) vsUnits[unit.index] = unit.vs
@@ -116,7 +73,6 @@ export function rosterDatasheetSelections(
     selections: [...detachments, ...trees],
     /** The Detachments' selections, which open `selections`. */
     detachments,
-    loadoutSelections,
     /** Each VS pick by its index in the list, as VS Data fields it: its roster unit, size, models, carriers and wargear. */
     vsUnits,
     /**

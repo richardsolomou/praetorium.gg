@@ -45,6 +45,23 @@ const loaded = shelfOf({
         profile('warp-gun', 'Warp gun', 'Ranged Weapons', { A: '1', BS: '3+', S: '4', AP: '0', D: '1', Keywords: 'Unheard Of' }),
       ],
     },
+    {
+      id: 'whaler',
+      name: 'Whaler',
+      type: 'model',
+      profiles: [
+        profile('whaler-stats', 'Whaler', 'Unit', { T: '4', Sv: '4+', W: '3' }),
+        profile('harpoon', 'Harpoon', 'Ranged Weapons', {
+          Range: '18"',
+          A: '1',
+          BS: '3+',
+          S: '6',
+          AP: '-1',
+          D: '2',
+          Keywords: 'Harpooned',
+        }),
+      ],
+    },
   ],
 })
 const canonical = (id: string, name: string) => ({
@@ -65,13 +82,13 @@ const document = (name: string) => ({
   revisions: { datacards: 'revision' },
   attribution: ['Community data'],
 })
-const documents = ['Squad', 'Oddity'].map(document)
+const documents = ['Squad', 'Oddity', 'Whaler'].map(document)
 const corpus: ReferenceCorpus = {
   catalogue: {
     format: 'praetorium.canonical-catalogue.v1',
     compilerVersion: 1,
     revisions: { datacards: 'revision' },
-    datasheets: [canonical('squad', 'Squad'), canonical('oddity', 'Oddity')],
+    datasheets: [canonical('squad', 'Squad'), canonical('oddity', 'Oddity'), canonical('whaler', 'Whaler')],
     detachments: [],
     ruleDocuments: [],
     issues: [],
@@ -102,7 +119,12 @@ const squad = { faction: 'test', unit: 'squad', models: 10 }
 // Five models of two wounds, which ten of the same can destroy.
 const target = { faction: 'test', unit: 'squad' }
 type Answer = { status: string; destroyedChance?: number; expectedWoundsLost?: number; woundsLostChance?: number[]; steps: Step[] }
-type Step = { status: string; reasons?: string[]; sofar?: { destroyedChance: number; expectedWoundsLost: number } }
+type Step = {
+  status: string
+  reasons?: string[]
+  sofar?: { destroyedChance: number; expectedWoundsLost: number }
+  notModelled?: string[]
+}
 const focusFire = async (input: Parameters<typeof simulateFocusFire>[0]) => (await simulateFocusFire(input)).structuredContent as Answer
 
 it('gives one attacker the result simulate_combat gives its phase', async () => {
@@ -153,6 +175,20 @@ it('keeps the steps before a refused one and leaves the whole sequence out', asy
   expect(answer).not.toHaveProperty('destroyedChance')
   expect(answer.steps.map((step) => step.status)).toEqual(['estimated', 'refused', 'not reached'])
   expect(answer.steps[1]!.reasons).toEqual(['Warp gun: Unsupported: Unheard Of.'])
+})
+
+it("names each step's weapon keywords the calculation leaves out, as simulate_combat names them", async () => {
+  const whaler = { faction: 'test', unit: 'whaler' }
+  const alone = (await simulateCombat({ attacker: whaler, defender: target })).structuredContent as { shooting: { notModelled: string[] } }
+  const answer = await focusFire({
+    attackers: [
+      { attacker: squad, phase: 'shooting' },
+      { attacker: whaler, phase: 'shooting' },
+    ],
+    defender: target,
+  })
+  expect(alone.shooting.notModelled).toHaveLength(1)
+  expect(answer.steps.map((step) => step.notModelled)).toEqual([undefined, alone.shooting.notModelled])
 })
 
 it('refuses shooting after the fight and a Command Re-roll spent twice in a phase', async () => {

@@ -171,12 +171,18 @@ export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, pic
 }
 
 /**
- * Every keyword a picked unit's Detachments' rules give it in this roster, those its own keywords hold too included, so a
- * sheet lacking one takes it as `keywordsOf` holds it.
+ * Every keyword a picked unit's Detachments' rules give it in this roster, those its own keywords hold too included, and
+ * each the rules it holds give it (`withKeywordChanges`), as a Marker Drone gives its unit MARKERLIGHT and a Tiger
+ * Shark's Transport Bay TRANSPORT, so a sheet lacking one takes it as `keywordsOf` holds it.
  */
 export function givenKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
   const own = ownKeywordsOf(definitions, roster, picked)
-  return own ? detachmentKeywordsOf(definitions, fieldingDetachments(roster), own) : []
+  if (!own) return []
+  const detachments = detachmentKeywordsOf(definitions, fieldingDetachments(roster), own)
+  if (picked.size !== undefined && !picked.models) return detachments
+  const held = new Set(upper(own))
+  const wargear = upper(withKeywordChanges(definitions, picked, own)).filter((keyword) => !held.has(keyword))
+  return [...new Set([...detachments, ...wargear])]
 }
 
 /** A picked unit's keywords in this roster before its Detachments' rules give it any; null for a unit VS Data lacks. */

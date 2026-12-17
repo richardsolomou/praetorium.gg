@@ -1,6 +1,6 @@
 ---
 name: import-a-list
-description: Bring an army list from the official Warhammer 40,000 app, New Recruit, BattleBase or another builder into Praetorium, report what didn't match, and check, grade, save or export it. Use when someone pastes a list or exchange code, or asks to import, check or convert a list from another app.
+description: Bring an army list from the official Warhammer 40,000 app, New Recruit, BattleBase or another builder into Praetorium, report what didn't match, and check, save or export it. Use when someone pastes a list or exchange code, or asks to import, check or convert a list from another app.
 ---
 
 # Import a list
@@ -16,6 +16,6 @@ description: Bring an army list from the official Warhammer 40,000 app, New Recr
    - `battleSizeStated` false: the draft uses Strike Force (2,000 points). Ask the player for the battle size and change `limit` if it's different.
 4. **Check it.** Call `check_roster` with `draft`. Show its `summary` units and total, every one of its `problems`, and each `unchecked` restriction for the player to check in the source rules. Never repair a mismatch by guessing a unit or option the export didn't name; ask the player, and use `list_units` for what the faction offers.
 5. **Offer what's next:**
-   - Grade it with the grade-a-roster skill.
+   - Assess how it plays with the build-a-roster skill's assessment step, or set it against another list with `compare_rosters`.
    - Save it with `save_roster`, which needs their Praetorium account. Leave visibility private unless they ask.
    - Export it with `export_roster` for a tournament organiser or another app, or pass on its exchange `code`.

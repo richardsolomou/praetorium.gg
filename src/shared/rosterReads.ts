@@ -3,13 +3,7 @@ import type { RosterPick } from '../core/roster'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
-import {
-  attachmentOfUntreedPick,
-  placedUnits,
-  rosterDatasheetContext,
-  rosterDatasheetSelections,
-  withVsLoadoutTrees,
-} from './rosterDatasheetContext'
+import { attachmentOfUntreedPick, placedUnits, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import {
   datasheetViewsIn,
   datasheetIn,
@@ -271,9 +265,8 @@ function vsOwnViews(
   // fields it (`withVsShownCharacteristics`), as a Tomb Blade's Shieldvanes, and its weapons and abilities what its list
   // gives them (`withVsListGrants`), as a Detachment's Assault.
   const printed = datasheetIn(loaded, data.catalogueId, data.entryId)
-  // Both read the pick's loadout tree, armed with its VS Data choices (`withVsLoadoutTrees`), until #141 reads VS Data alone.
   const placedContext = printed ? rosterDatasheetContext(loaded, data, roster) : undefined
-  const placed = placedContext ? withVsLoadoutTrees({ ...placedContext, ...context }) : undefined
+  const placed = placedContext ? { ...placedContext, ...context } : undefined
   const shown = (sheet: Datasheet) =>
     placed
       ? withVsListGrants(

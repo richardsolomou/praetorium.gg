@@ -4,6 +4,7 @@ import CombatWorker from './combatWorker'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   compareLoadouts,
+  compareOutcomes,
   applyOptimizedLoadout,
   loadoutChanges,
   type LoadoutBatch,
@@ -130,6 +131,8 @@ export function useLoadoutOptimizer(combatant: Combatant) {
       // The first search's first candidate is the current loadout, which says what wargear it already takes and which
       // every tie is kept closest to.
       let start: LoadoutCandidate | undefined
+      // The current loadout is scored alone first, so the baseline takes the outcome the search ranks it by.
+      let startRanked = false
       let scored = false
       let skipped = false
       let reason: string | undefined
@@ -250,7 +253,7 @@ export function useLoadoutOptimizer(combatant: Combatant) {
             wake = undefined
             continue
           }
-          const batch = space.candidates.splice(0, 16)
+          const batch = space.candidates.splice(0, startRanked ? 16 : 1)
           drained?.()
           const results = await Promise.all(
             workers.flatMap((worker, index) => {
@@ -259,6 +262,14 @@ export function useLoadoutOptimizer(combatant: Combatant) {
             }),
           )
           if (!current()) break
+          if (!startRanked) {
+            startRanked = true
+            // The search tries every weapon mode, so when it fields the current wargear better than the modes set here,
+            // the baseline keeps only its result and the loop below takes the search's modes as an improvement.
+            const searched = results[0]?.best
+            if (best && searched?.ranking && compareOutcomes(searched.result, best.result) <= 0)
+              best = { ...best, ranking: searched.ranking }
+          }
           for (const result of results) {
             if (result.skipped) {
               skipped = true

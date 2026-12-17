@@ -28,7 +28,6 @@ import {
 import { weaponPhase } from './datasheetStructure'
 import { wargearKey } from './wargearNames'
 import { activeCombatRules, combatRuleDefences, combatRuleOptions, ruleInSequence, type CombatRule } from './combatRules'
-import { compareText } from './text'
 
 export type LoadoutOptimizationMode = 'combined' | CombatPhase
 
@@ -98,7 +97,13 @@ export type LoadoutBatch = LoadoutCandidates & { built: number; scheduled: numbe
 export type OptimizedLoadout = {
   picks: { pickIndex: number; pick: RosterPick }[]
   preferences: Record<string, string>
+  /** The outcome as the simulator fields the loadout, each phase in its best attack order. */
   result: CombatResult
+  /**
+   * The outcome `optimizeLoadout` ranked the loadout by, with weapons in the unit's own order, which `compareLoadouts` reads in
+   * place of `result`, so the best of several searches is the best of them searched as one. Never answered or stored.
+   */
+  ranking?: RankedOutcome
   freeAdditions?: number
   wargearPoints?: number
   changes?: number
@@ -163,15 +168,18 @@ const SAME = 1e-9
 const OUTCOME_PRIORITIES = ['wipe', 'meanKills', 'meanDamage'] as const
 export type OutcomePriority = (typeof OUTCOME_PRIORITIES)[number]
 
-function outcomePriority(left: CombatResult, right: CombatResult): OutcomePriority | undefined {
+function outcomePriority(left: RankedOutcome, right: RankedOutcome): OutcomePriority | undefined {
   for (const field of OUTCOME_PRIORITIES) {
     if (Math.abs(left[field] - right[field]) > SAME) return field
   }
   return undefined
 }
 
+/** What `compareOutcomes` reads of a result. */
+export type RankedOutcome = Pick<CombatResult, OutcomePriority>
+
 /** Positive when `left` is the better attack: likelier to destroy the unit, then more models, then more wounds. */
-export function compareOutcomes(left: CombatResult, right: CombatResult) {
+export function compareOutcomes(left: RankedOutcome, right: RankedOutcome) {
   const field = outcomePriority(left, right)
   return field ? left[field] - right[field] : 0
 }
@@ -185,13 +193,14 @@ export function permutations(keys: readonly string[]): string[][] {
   return keys.flatMap((key, at) => permutations(keys.toSpliced(at, 1)).map((rest) => [key, ...rest]))
 }
 
-/** `next` in each place among `placed`, from the last place to the first, so a tie keeps the order by key. */
+/** `next` in each place among `placed`, from the last place to the first, so a tie keeps the unit's own order. */
 export const insertions = (placed: readonly string[], next: string) =>
   placed.map((_, at) => placed.toSpliced(placed.length - at, 0, next)).concat([[next, ...placed]])
 
 /**
- * The order of `keys`, sorted, that does most by `score`, found as `strongestWeaponPreferences` finds a phase's order:
- * every order of up to `EXHAUSTIVE_SEQUENCE`, else one key at a time where it does most. Ties keep the earlier order.
+ * The order of `keys` that does most by `score`, found as `strongestWeaponPreferences` finds a phase's order: every
+ * order of up to `EXHAUSTIVE_SEQUENCE`, else one key at a time where it does most, starting from the order given, the
+ * unit's own. Ties keep the earlier order.
  * Undefined when the first order `score` tries cannot be calculated.
  */
 export function bestAttackOrder(keys: readonly string[], score: (order: readonly string[]) => CombatResult | undefined) {
@@ -205,11 +214,10 @@ export function bestAttackOrder(keys: readonly string[], score: (order: readonly
     }
     return best?.order
   }
-  const sorted = keys.toSorted(compareText)
-  if (sorted.length <= EXHAUSTIVE_SEQUENCE) return strongest(permutations(sorted))
+  if (keys.length <= EXHAUSTIVE_SEQUENCE) return strongest(permutations(keys))
   let placed: string[] | undefined
-  for (const next of sorted.slice(1)) {
-    const chosen = strongest(insertions(placed ?? [sorted[0]!], next))
+  for (const next of keys.slice(1)) {
+    const chosen = strongest(insertions(placed ?? [keys[0]!], next))
     if (!chosen) break
     placed = chosen
   }
@@ -225,13 +233,14 @@ export function bestAttackOrder(keys: readonly string[], score: (order: readonly
 export function compareLoadouts(left: RankedLoadout, right: RankedLoadout) {
   const free = left.freeAdditions ?? 0
   return (
-    compareOutcomes(left.result, right.result) ||
+    // Rankings compare only with each other: a loadout the simulator scored, rather than a search, has only its result.
+    (left.ranking && right.ranking ? compareOutcomes(left.ranking, right.ranking) : compareOutcomes(left.result, right.result)) ||
     free - (right.freeAdditions ?? 0) ||
     (right.changes ?? 0) - (left.changes ?? 0) ||
     (free ? (right.wargearPoints ?? 0) - (left.wargearPoints ?? 0) : 0)
   )
 }
-type RankedLoadout = Pick<OptimizedLoadout, 'result' | 'freeAdditions' | 'wargearPoints' | 'changes'>
+type RankedLoadout = Pick<OptimizedLoadout, 'result' | 'ranking' | 'freeAdditions' | 'wargearPoints' | 'changes'>
 
 /** How many of the candidate's weapon choices differ from `start`'s, the loadout the search began from. */
 export function loadoutChanges(candidate: LoadoutCandidate, start: LoadoutCandidate) {
@@ -472,9 +481,13 @@ export function optimizeLoadout(
       reason ??= error instanceof Error ? error.message : String(error)
     }
   }
-  // Ranking reads only capped outcomes in the order by key, so only the loadout reported pays for its uncapped means,
-  // calculated in each phase's best attack order as the simulator then fields it.
-  return { best: best && { ...best.loadout, result: calculate(...(best.ordered?.() ?? best.inputs), true) }, skipped, reason }
+  if (!best) return { skipped, reason }
+  // Ranking reads only capped outcomes in the unit's own order, so only the loadout reported pays for its uncapped means,
+  // calculated in each phase's best attack order as the simulator then fields it. It keeps the outcome it won by, so a
+  // caller comparing the best of several chunks picks what one chunk holding them all would.
+  const { wipe, meanKills, meanDamage } = best.loadout.result
+  const reported = calculate(...(best.ordered?.() ?? best.inputs), true)
+  return { best: { ...best.loadout, result: reported, ranking: { wipe, meanKills, meanDamage } }, skipped, reason }
 
   function calculate(inputs: CombatInput[], meleeAfterLosses: CombatAfterLosses[], uncapped: boolean) {
     return mode === 'combined'
