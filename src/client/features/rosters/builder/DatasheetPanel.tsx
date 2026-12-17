@@ -30,6 +30,9 @@ import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 import { abilityRecordKey } from '../../../../core/datasheet'
 import type { DetachmentRule } from './useDetachmentRules'
 
+/** A heading its chips flow beside rather than under, so a short list takes one line. */
+const INLINE_RUBRIC = 'rubric mr-1.5'
+
 type Props = {
   catalogueId: string
   /** The list's own book, where `catalogueId` is the pick's, as an allied pick's is. */
@@ -165,8 +168,7 @@ export function DatasheetPanel({
       <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} vsUnitId={sheet.vsUnitId} abilities={sheet.abilities} />
       {sheet.referenceRoute ? (
         <section className="phone-bleed border-t border-edge bleed-px-0 pt-3">
-          <h2 className="rubric">Keywords</h2>
-          <UnitKeywords className="mt-2 min-w-0" sheet={sheet} />
+          <UnitKeywords className="min-w-0" sheet={sheet} heading={<h2 className={INLINE_RUBRIC}>Keywords</h2>} />
         </section>
       ) : null}
       <RelationshipSummary sheet={sheet} hiddenSources={hiddenAttachmentSources} onSelect={onRelationshipSelect} />
@@ -289,56 +291,54 @@ export function AbilitySummary({
         ...rules,
       ]
       return (
-        <section key={kind}>
-          <h2 className="rubric">
+        <section key={kind} className="flex flex-wrap items-center gap-1">
+          <h2 className={INLINE_RUBRIC}>
             {title} <span className="readout text-faint">{found.length}</span>
           </h2>
-          <div className="mt-2 flex flex-wrap gap-1">
-            {found.map((ability) => {
-              const note = ability.source ? `Added by ${ability.source}` : undefined
-              // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own,
-              // nor does one a Detachment's grant links to its record, as Cursed Legion's Strategic Commander.
-              const record = ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined
-              // A grant whose ability has no record of its own reads the text of the rule that states it.
-              const grantText = ability.grantRecord ?? ability.grantStatedIn
-              const grantRecord = grantText && catalogueId ? { catalogueId, id: grantText } : undefined
-              return (
-                <span key={ability.id} className="inline-flex items-center gap-0.5">
-                  <Keyword
-                    name={ability.name}
-                    rules={described}
-                    className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
-                    note={note}
-                    condition={ability.condition}
-                    grantSource={ability.source}
-                    highlightNote={false}
-                    summaryKey={abilityRecordKey(ability)}
-                    record={record}
-                    grantRecord={grantRecord}
-                    abilityId={ability.id}
+          {found.map((ability) => {
+            const note = ability.source ? `Added by ${ability.source}` : undefined
+            // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own,
+            // nor does one a Detachment's grant links to its record, as Cursed Legion's Strategic Commander.
+            const record = ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined
+            // A grant whose ability has no record of its own reads the text of the rule that states it.
+            const grantText = ability.grantRecord ?? ability.grantStatedIn
+            const grantRecord = grantText && catalogueId ? { catalogueId, id: grantText } : undefined
+            return (
+              <span key={ability.id} className="inline-flex items-center gap-0.5">
+                <Keyword
+                  name={ability.name}
+                  rules={described}
+                  className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
+                  note={note}
+                  condition={ability.condition}
+                  grantSource={ability.source}
+                  highlightNote={false}
+                  summaryKey={abilityRecordKey(ability)}
+                  record={record}
+                  grantRecord={grantRecord}
+                  abilityId={ability.id}
+                />
+                {reminders ? (
+                  <ReminderButton
+                    subject={ability}
+                    controls={reminders}
+                    rule={
+                      <KeywordExplanation
+                        name={ability.name}
+                        rules={described}
+                        note={note}
+                        condition={ability.condition}
+                        summaryKey={abilityRecordKey(ability)}
+                        record={record}
+                        grantRecord={grantRecord}
+                        abilityId={ability.id}
+                      />
+                    }
                   />
-                  {reminders ? (
-                    <ReminderButton
-                      subject={ability}
-                      controls={reminders}
-                      rule={
-                        <KeywordExplanation
-                          name={ability.name}
-                          rules={described}
-                          note={note}
-                          condition={ability.condition}
-                          summaryKey={abilityRecordKey(ability)}
-                          record={record}
-                          grantRecord={grantRecord}
-                          abilityId={ability.id}
-                        />
-                      }
-                    />
-                  ) : null}
-                </span>
-              )
-            })}
-          </div>
+                ) : null}
+              </span>
+            )
+          })}
         </section>
       )
     }
@@ -392,45 +392,37 @@ export function AbilitySummary({
   return sections.toSpliced(
     Object.keys(abilitySections).indexOf('faction') + 1,
     0,
-    <section key="detachment">
-      <h2 className="rubric">
+    <section key="detachment" className="flex flex-wrap items-center gap-1">
+      <h2 className={INLINE_RUBRIC}>
         Detachment rules <span className="readout text-faint">{detachmentRules.length}</span>
       </h2>
-      <div className="mt-2 flex flex-wrap gap-1">
-        {detachmentRules.map((rule) => {
-          const owner = ownerOf(rule)
-          // A rule that names its VS Data record reads it in its owner's rules version, before its name or its words.
-          const recordCatalogue = owner ? ownerCatalogueId(owner) : catalogueId
-          const named = <KeywordExplanation name={rule.name} rules={described} />
-          const explained =
-            rule.vsDataId && recordCatalogue ? (
-              <SummaryById
-                catalogueId={recordCatalogue}
-                id={rule.vsDataId}
-                className="mt-0 text-xs"
-                abilities={false}
-                unpublished={named}
-              />
-            ) : null
-          const chip = (
-            <>
-              {explained ? (
-                <HoverTooltip className={`${KEYWORD_TAG_CLASS} hover:text-bone`} title={rule.name} body={explained}>
-                  {rule.name}
-                </HoverTooltip>
-              ) : (
-                <Keyword name={rule.name} rules={described} className={KEYWORD_TAG_CLASS} />
-              )}
-              {reminders ? <ReminderButton subject={rule} controls={reminders} rule={explained ?? named} /> : null}
-            </>
-          )
-          return (
-            <span key={rule.id} className="inline-flex items-center gap-0.5">
-              {owner ? <DatasheetUnit.Provider value={owner}>{chip}</DatasheetUnit.Provider> : chip}
-            </span>
-          )
-        })}
-      </div>
+      {detachmentRules.map((rule) => {
+        const owner = ownerOf(rule)
+        // A rule that names its VS Data record reads it in its owner's rules version, before its name or its words.
+        const recordCatalogue = owner ? ownerCatalogueId(owner) : catalogueId
+        const named = <KeywordExplanation name={rule.name} rules={described} />
+        const explained =
+          rule.vsDataId && recordCatalogue ? (
+            <SummaryById catalogueId={recordCatalogue} id={rule.vsDataId} className="mt-0 text-xs" abilities={false} unpublished={named} />
+          ) : null
+        const chip = (
+          <>
+            {explained ? (
+              <HoverTooltip className={`${KEYWORD_TAG_CLASS} hover:text-bone`} title={rule.name} body={explained}>
+                {rule.name}
+              </HoverTooltip>
+            ) : (
+              <Keyword name={rule.name} rules={described} className={KEYWORD_TAG_CLASS} />
+            )}
+            {reminders ? <ReminderButton subject={rule} controls={reminders} rule={explained ?? named} /> : null}
+          </>
+        )
+        return (
+          <span key={rule.id} className="inline-flex items-center gap-0.5">
+            {owner ? <DatasheetUnit.Provider value={owner}>{chip}</DatasheetUnit.Provider> : chip}
+          </span>
+        )
+      })}
     </section>,
   )
 }
