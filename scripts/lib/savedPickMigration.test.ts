@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { VsPick } from '../../src/core/roster'
-import { acceptsOf, firstDifference, migratedPicks, migrationSchema, rewriteOf, settle, sheetOf, shown } from './savedPickMigration'
+import { acceptsOf, differences, migratedPicks, migrationSchema, rewriteOf, settle, sheetOf, shown } from './savedPickMigration'
 
 describe('the migration gate', () => {
   it('reads past the IDs and order a VS pick spells differently', () => {
@@ -9,27 +9,25 @@ describe('the migration gate', () => {
       weapons: [{ name: 'Fists' }, { id: 'vs.bolt', name: 'Bolt rifle', referenceRoute: '/x' }],
       keywords: ['GRENADES', 'INFANTRY'],
     }
-    expect(firstDifference(shown(catalogue), shown(vs))).toBeNull()
+    expect(differences(shown(catalogue), shown(vs))).toEqual([])
   })
 
   it('finds a change a player would see, with where it is', () => {
     const before = shown({ damage: { 'melee against Land Raider': '1.200' }, rules: ['Oath of Moment'] })
-    expect(firstDifference(before, shown({ damage: { 'melee against Land Raider': '1.500' }, rules: ['Oath of Moment'] }))).toEqual({
-      path: 'damage.melee against Land Raider',
-      before: '1.200',
-      after: '1.500',
-    })
     expect(
-      firstDifference(before, shown({ damage: { 'melee against Land Raider': '1.200' }, rules: ['Oath of Moment', 'Lone Operative'] })),
-    ).toMatchObject({ path: 'rules', before: [], after: ['"Lone Operative"'] })
+      differences(before, shown({ damage: { 'melee against Land Raider': '1.500' }, rules: ['Oath of Moment', 'Lone Operative'] })),
+    ).toEqual([
+      { path: 'damage.melee against Land Raider', before: '1.200', after: '1.500' },
+      { path: 'rules', before: [], after: ['"Lone Operative"'] },
+    ])
   })
 
   it('counts ability words apart from the rest of the sheet', () => {
     const before = sheetOf({ abilities: [{ name: 'Deep Strike', description: 'BSData words' }] })
     const after = sheetOf({ abilities: [{ name: 'Deep Strike', description: 'VS Data words' }] })
-    expect(firstDifference(before.sheet, after.sheet)).toBeNull()
+    expect(differences(before.sheet, after.sheet)).toEqual([])
     expect(before.words).not.toBe(after.words)
-    expect(firstDifference(before.sheet, sheetOf({ abilities: [{ name: 'Scouts', description: 'BSData words' }] }).sheet)).not.toBeNull()
+    expect(differences(before.sheet, sheetOf({ abilities: [{ name: 'Scouts', description: 'BSData words' }] }).sheet)).not.toEqual([])
   })
 })
 
@@ -73,10 +71,10 @@ describe('the migrated rows', () => {
 
 describe('settling which picks migrate', () => {
   const vs = {} as VsPick
-  const pick = (points = 10, rules = ['Oath of Moment'], damage = '1.000') => ({
+  const pick = (points = 10, rules = ['Oath of Moment'], damage = '1.000', target = '3+') => ({
     points,
     legality: {},
-    simulator: { rules, damage },
+    simulator: { damage, rules, target },
     sheet: {},
   })
   const read = (list: string, ...picks: ReturnType<typeof pick>[]) => ({ list, picks })
@@ -113,12 +111,19 @@ describe('settling which picks migrate', () => {
         'list',
         pick(10, found.has(0) ? ['Oath of Moment', 'Lone Operative'] : undefined),
         pick(10, undefined, found.has(1) ? '2.000' : undefined),
-        pick(),
+        pick(10, found.has(2) ? ['Lone Operative'] : undefined, undefined, found.has(2) ? '4+' : undefined),
       )
-    const settled = await settle(before, all, async (found) => reads(found), acceptsOf(['simulator.rules']))
+    const three = new Map([...all, [2, vs]])
+    const settled = await settle(before, three, async (found) => reads(found), acceptsOf(['simulator.rules']))
     expect([...settled.found.keys()]).toEqual([0])
     expect(settled.accepted).toEqual(new Map([[0, ['simulator (rules)']]]))
-    expect(settled.dropped).toEqual(new Map([[1, 'simulator (damage)']]))
+    // A rule change never carries the target change after it through.
+    expect(settled.dropped).toEqual(
+      new Map([
+        [1, 'simulator (damage)'],
+        [2, 'simulator (target)'],
+      ]),
+    )
     expect(() => acceptsOf(['points'])).toThrow()
     expect(() => acceptsOf(['legality.models'])).toThrow()
   })

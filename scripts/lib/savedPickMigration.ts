@@ -76,25 +76,24 @@ export function sheetOf(sheet: unknown) {
 }
 
 /**
- * The first field two reads differ in, as a path without list positions ('' for the whole value), with what it held
- * before and after (of a list that changed length, what only one of them holds), or null where they agree.
+ * Every field two reads differ in, as a path without list positions ('' for the whole value), with what it held before
+ * and after (of a list that changed length, what only one of them holds); empty where they agree.
  */
-export function firstDifference(a: unknown, b: unknown, at = ''): { path: string; before: unknown; after: unknown } | null {
-  if (JSON.stringify(a) === JSON.stringify(b)) return null
+export function differences(a: unknown, b: unknown, at = ''): { path: string; before: unknown; after: unknown }[] {
+  if (JSON.stringify(a) === JSON.stringify(b)) return []
   if (Array.isArray(a) && Array.isArray(b) && a.length !== b.length) {
     const held = (list: unknown[]) => new Set(list.map((item) => JSON.stringify(item)))
     const [left, right] = [held(a), held(b)]
-    return { path: at, before: [...left].filter((item) => !right.has(item)), after: [...right].filter((item) => !left.has(item)) }
+    return [{ path: at, before: [...left].filter((item) => !right.has(item)), after: [...right].filter((item) => !left.has(item)) }]
   }
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b))
-    return { path: at, before: a, after: b }
+    return [{ path: at, before: a, after: b }]
   const left = a as Record<string, unknown>
   const right = b as Record<string, unknown>
-  for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
-    const inner = firstDifference(left[key], right[key], Array.isArray(a) ? at : at ? `${at}.${key}` : key)
-    if (inner) return inner
-  }
-  return { path: at, before: a, after: b }
+  const inner = [...new Set([...Object.keys(left), ...Object.keys(right)])].flatMap((key) =>
+    differences(left[key], right[key], Array.isArray(a) ? at : at ? `${at}.${key}` : key),
+  )
+  return inner.length ? inner : [{ path: at, before: a, after: b }]
 }
 
 /** What the gate compares of each pick, in the order a pick's first change is named by. */
@@ -138,12 +137,16 @@ export async function settle<Read extends GateRead>(
     const moved = new Map<number, string>()
     for (const [at, pick] of after.picks.entries())
       for (const check of CHECKS) {
-        const difference = firstDifference(before.picks[at]![check], pick[check])
-        if (!difference || moved.has(at)) continue
-        const cause = `${check}${difference.path && ` (${difference.path})`}`
-        if (!examples.has(cause)) examples.set(cause, { at, before: difference.before, after: difference.after })
-        if (accepts(check, difference.path)) accepted.set(at, [...(accepted.get(at) ?? []), cause])
-        else moved.set(at, cause)
+        if (moved.has(at)) continue
+        // Every changed field counts, so an accepted field never carries an unaccepted one through with it.
+        const changes = differences(before.picks[at]![check], pick[check]).map((difference) => ({
+          ...difference,
+          cause: `${check}${difference.path && ` (${difference.path})`}`,
+        }))
+        for (const { cause, ...difference } of changes) if (!examples.has(cause)) examples.set(cause, { at, ...difference })
+        const refused = changes.find((change) => !accepts(check, change.path))
+        if (refused) moved.set(at, refused.cause)
+        else if (changes.length) accepted.set(at, [...new Set([...(accepted.get(at) ?? []), ...changes.map((change) => change.cause)])])
       }
     if (!moved.size && after.list === before.list) break
     const kept = [...moved].find(([at]) => !found.has(at))
