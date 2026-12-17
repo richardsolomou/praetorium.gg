@@ -42,6 +42,8 @@ vi.mock('../../src/server/vsDataPoints', async (importOriginal) => {
       points: [],
       definitions: {
         faction: { custodes: record('Custodes', {}) },
+        // The rules build a faction's Detachments from its VS Data records, so the preview book's Detachment has one.
+        detachment: { 'custodes.codex-detachment': record('codex-detachment', { faction: 'custodes' }) },
         unit: { 'custodes.guard': record('Guard', { faction: 'custodes', keywords: [], sizes: [1] }) },
         model: { 'custodes.guard.model': record('Guard', { unit: 'custodes.guard', min: 1, max: 1, wargear: {} }) },
       },
