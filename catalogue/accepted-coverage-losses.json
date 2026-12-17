@@ -7513,6 +7513,10 @@
     ]
   },
   {
+    "reason": "Aleya's Tactical Perception now reads its own VS Data record by its BSData ID and gives the unit she leads Fights First in every Detachment, so Fights First leaves the Emissaries Imperatus list of abilities that Detachment alone adds to her sheet.",
+    "entries": ["adeptus-custodes / Aleya [Legends] / Emissaries Imperatus detachment abilities: Fights First"]
+  },
+  {
     "reason": "VS Data's keyword name Anti- is named Anti in a glossary, as the catalogue's own Anti rule is, so a sheet that listed both lists Anti once, and one that listed Anti- alone lists Anti.",
     "entries": [
       "chaos-daemons / Seeker Chariot [Legends] keyword rules: Anti-",

@@ -494,7 +494,7 @@ export function offeredPicksIn(
         const description = profileDescription(profile)
         offer(
           profile.name,
-          stands ? (stands.facts?.pickedGrants ?? []) : description ? pickedGrantsOf(description, loaded.index.textFacts) : [],
+          stands ? (stands.facts?.pickedGrants ?? []) : description ? pickedGrantsOf(description, loaded.index.textFacts, profile.id) : [],
         )
       }
   // And those the abilities it holds that no profile stands for offer, by VS Data's facts, as Marneus Calgar's
@@ -509,7 +509,7 @@ function abilityProfileNames(definition: Definition, index: LoadedCatalogue['ind
     const name = profile.name
     const description = profileDescription(profile)
     if (deploymentAbilities(name).length && description?.trim()) {
-      const parsed = parseAbilityGrants(normalizedAbilityGrantsIn(description, index.textFacts), false, [name], true)
+      const parsed = parseAbilityGrants(normalizedAbilityGrantsIn(description, index.textFacts, profile.id), false, [name], true)
       if (parsed.matched && !parsed.grants.some((grant) => ruleReferenceMatches(grant.name, name))) continue
     }
     names.add(name)
@@ -2469,7 +2469,11 @@ function grantedAbilitiesInAttachedUnit(
             const stands = holding?.standsFor(profile.id)
             const description = profileDescription(profile)
             const grants = parsedAbilityGrants(
-              stands ? (stands.facts?.abilityGrants ?? null) : description ? abilityGrantsIn(description, index.textFacts) : null,
+              stands
+                ? (stands.facts?.abilityGrants ?? null)
+                : description
+                  ? abilityGrantsIn(description, index.textFacts, profile.id)
+                  : null,
               companionIndexes.length > 0,
               linkedAbilities,
               !hasConditionalAbilityLink,
@@ -2692,7 +2696,7 @@ export function removedAbilitiesIn(
     for (const source of definitionAndTarget(definition, index))
       for (const profile of abilityProfilesOf(source, index, absent)) {
         const description = profileDescription(profile)
-        if (description && (!holding || holding.counts(profile.id))) take(abilityRemovalsIn(description, index.textFacts))
+        if (description && (!holding || holding.counts(profile.id))) take(abilityRemovalsIn(description, index.textFacts, profile.id))
       }
   for (const { facts } of holding?.unshown() ?? []) take(facts?.abilityRemovals)
   return [...removed]
@@ -2794,7 +2798,7 @@ function weaponAbilitiesInSelectedUnit(context: DatasheetContext, loaded: Loaded
     for (const source of definitionAndTarget(definition, index)) {
       for (const profile of abilityProfilesOf(source, index, absent)) {
         const description = profileDescription(profile)
-        const grant = description ? ownWeaponGrantOf(description, index.textFacts) : null
+        const grant = description ? ownWeaponGrantOf(description, index.textFacts, profile.id) : null
         if (!grant || (holding && !holding.counts(profile.id))) continue
         add({ keyword: grant.keyword, source: profile.name, profileTypes: grant.profileTypes })
       }
@@ -2820,7 +2824,7 @@ function weaponAbilitiesInAttachedUnit(context: DatasheetContext, loaded: Loaded
       for (const source of definitionAndTarget(definition, index)) {
         for (const profile of abilityProfilesOf(source, index, absent)) {
           const description = profileDescription(profile)
-          const grant = description ? ledWeaponGrantOf(description, index.textFacts) : null
+          const grant = description ? ledWeaponGrantOf(description, index.textFacts, profile.id) : null
           if (!grant || (holding && !holding.counts(profile.id))) continue
           add({ keyword: grant.keyword, source: profile.name, profileTypes: grant.profileTypes })
         }
@@ -3669,8 +3673,8 @@ function invulnerableSavesIn(
         // An ability named for the save may hold its value alone, as a Legends datasheet's does.
         const value =
           description &&
-          (invulnerableSaveOf(description, index.textFacts) ??
-            (isWrittenInvulnerableSave(profile.name) ? bareValueOf(description, index.textFacts) : null))
+          (invulnerableSaveOf(description, index.textFacts, profile.id) ??
+            (isWrittenInvulnerableSave(profile.name) ? bareValueOf(description, index.textFacts, profile.id) : null))
         if (!value || !counts(profile.id)) continue
         // A save is its own model's alone, by id rather than by its type or keywords, which every model shares.
         const granted = {
@@ -3892,11 +3896,12 @@ function uniqueAbilities(
   const worded = uniqueBy(
     abilities.filter((ability) => ability.kind === 'wargear' || !wargearNames.has(ability.name.trim().toLowerCase())),
     // A grant to some of the unit's models, or under a condition, is a copy of its own, as Shadow Legion's Deep Strike for
-    // its models beside one the whole unit holds.
+    // its models beside one the whole unit holds. One printed without words is told apart by its kind, so a datasheet's
+    // Leader, which names whom it leads, and the core Leader rule stay two.
     (ability) =>
       JSON.stringify({
         name: ability.name.toLowerCase(),
-        description: ability.description && comparableText(ability.description),
+        description: ability.description ? comparableText(ability.description) : `${ability.kind}:`,
         models: ability.models?.toLowerCase() ?? '',
         condition: ability.condition ?? '',
       }),

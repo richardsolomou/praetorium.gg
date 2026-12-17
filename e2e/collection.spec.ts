@@ -861,8 +861,12 @@ test('an army suggests unowned datasheets from the player’s rosters, then thos
   const fold = necrons.locator('[data-army-fold] h3 button')
   const openFold = async () => {
     if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
-    await showAll()
-    await expect(other).toBeVisible()
+    // Lokhust Destroyers is Discover's suggestion, which arrives after the player's own rows, so the button that shows the
+    // rest can appear only once it does: ask again until it is there.
+    await expect(async () => {
+      await showAll()
+      await expect(other).toBeVisible({ timeout: 1_000 })
+    }).toPass({ timeout: 15_000 })
   }
   await addDatasheet(page, 'Immortals', 'Necrons')
   await openFold()
