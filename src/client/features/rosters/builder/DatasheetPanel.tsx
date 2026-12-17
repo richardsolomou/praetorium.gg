@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { datasheetProfilesByKind, isWrittenInvulnerableSave } from '../../../../core/datasheetStructure'
@@ -30,8 +30,9 @@ import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 import { abilityRecordKey } from '../../../../core/datasheet'
 import type { DetachmentRule } from './useDetachmentRules'
 
-/** A heading its chips flow beside rather than under, so a short list takes one line; the chips count themselves. */
-const INLINE_RUBRIC = 'rubric mr-1.5 text-sm'
+/** A row of chips led by its label, as a printed datasheet lists CORE: and FACTION: abilities and its keywords. */
+const CHIP_ROW = 'flex flex-wrap items-center gap-1'
+const ROW_LABEL = 'eyebrow mr-1.5'
 
 type Props = {
   catalogueId: string
@@ -158,9 +159,6 @@ export function DatasheetPanel({
       {!embedded && melee.length ? (
         <WeaponSummary title={everyWeapon ? 'Melee weapon options' : 'Melee weapons'} weapons={melee} rules={sheet.keywordRules} />
       ) : null}
-      {sheet.referenceRoute ? (
-        <UnitKeywords className="min-w-0" sheet={sheet} heading={<h2 className={INLINE_RUBRIC}>Keywords</h2>} />
-      ) : null}
       <AbilitySummary
         // The save shown with the profile, here or in the loadout around it, stands for the ability writing it out.
         abilities={referenceAbilities(sheet.abilities, sheet.attachments).filter(
@@ -171,6 +169,11 @@ export function DatasheetPanel({
         reminders={abilityReminders}
         detachmentRules={detachmentRules}
         detachmentRuleOwners={detachmentRuleOwners}
+        keywords={
+          sheet.referenceRoute ? (
+            <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} heading={<h3 className={ROW_LABEL}>Keywords:</h3>} />
+          ) : null
+        }
       />
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
       <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} vsUnitId={sheet.vsUnitId} abilities={sheet.abilities} />
@@ -272,6 +275,7 @@ export function AbilitySummary({
   reminders,
   detachmentRules,
   detachmentRuleOwners,
+  keywords,
 }: {
   abilities: Datasheet['abilities']
   rules: Datasheet['keywordRules']
@@ -280,6 +284,8 @@ export function AbilitySummary({
   reminders?: ReminderControls
   detachmentRules?: readonly DetachmentRule[]
   detachmentRuleOwners?: Readonly<Record<string, string>>
+  /** The unit's keywords, listed after its abilities as on a printed datasheet. */
+  keywords?: ReactNode
 }) {
   const ownerOf = (rule: DetachmentRule | undefined) => {
     const detachmentId = rule?.detachmentId ?? rule?.id?.split('/')[0]
@@ -293,9 +299,9 @@ export function AbilitySummary({
         ...found.flatMap((ability) => (ability.description ? [{ name: ability.name, description: ability.description }] : [])),
         ...rules,
       ]
-      return (
-        <section key={kind} className="flex flex-wrap items-center gap-1">
-          <h2 className={INLINE_RUBRIC}>{title}</h2>
+      const row = (
+        <div key={kind} className={CHIP_ROW}>
+          <h3 className={ROW_LABEL}>{kind === 'core' ? 'Core:' : 'Faction:'}</h3>
           {found.map((ability) => {
             const note = ability.source ? `Added by ${ability.source}` : undefined
             // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own,
@@ -345,61 +351,67 @@ export function AbilitySummary({
               </span>
             )
           })}
-        </section>
-      )
-    }
-    return (
-      <section key={kind} data-ruled-rows>
-        <h2 className="rubric">
-          {title} <span className="readout text-faint">{found.length}</span>
-        </h2>
-        <div className="phone-bleed mt-2 border-t border-edge">
-          {found.map((ability) => {
-            // A rule the list's detachment gives the unit, as Possessed Slaughterband's Brazen Fury on Eightbound, is that
-            // detachment's: the one that is its VS Data record, else the one of its name where either names no record, as
-            // two rules naming different records are different rules whatever they are called.
-            const byRecord = ability.vsDataId ? detachmentRules?.find((rule) => rule.vsDataId === ability.vsDataId) : undefined
-            const granted = byRecord ?? detachmentRules?.find((rule) => rule.name === ability.name && (!ability.vsDataId || !rule.vsDataId))
-            const owner = ownerOf(granted)
-            const worded = ability.description ? (
-              <RuleText text={ability.description} rules={rules} name={ability.name} abilityId={ability.id} />
-            ) : null
-            // The VS Data record the ability is comes before the words its text prints, which name a record by its file; a
-            // detachment's own record is read in that detachment's rules version, as its chip reads it.
-            const recordCatalogue = byRecord && owner ? ownerCatalogueId(owner) : catalogueId
-            const text =
-              ability.vsDataId && recordCatalogue ? (
-                <SummaryById catalogueId={recordCatalogue} id={ability.vsDataId} unpublished={worded} />
-              ) : (
-                worded
-              )
-            const body = (
-              <>
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-xs">{ability.source ?? ability.name}</h3>
-                  {reminders ? <ReminderButton subject={ability} controls={reminders} rule={text} /> : null}
-                </div>
-                {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
-                {text}
-              </>
-            )
-            return (
-              <article key={ability.id} className="relative border-b border-edge bleed-px-2 py-2.5">
-                {owner ? <DatasheetUnit.Provider value={owner}>{body}</DatasheetUnit.Provider> : body}
-              </article>
-            )
-          })}
         </div>
-      </section>
+      )
+      return { row }
+    }
+    const cards = (
+      <div className="phone-bleed mt-2 border-t border-edge">
+        {found.map((ability) => {
+          // A rule the list's detachment gives the unit, as Possessed Slaughterband's Brazen Fury on Eightbound, is that
+          // detachment's: the one that is its VS Data record, else the one of its name where either names no record, as
+          // two rules naming different records are different rules whatever they are called.
+          const byRecord = ability.vsDataId ? detachmentRules?.find((rule) => rule.vsDataId === ability.vsDataId) : undefined
+          const granted = byRecord ?? detachmentRules?.find((rule) => rule.name === ability.name && (!ability.vsDataId || !rule.vsDataId))
+          const owner = ownerOf(granted)
+          const worded = ability.description ? (
+            <RuleText text={ability.description} rules={rules} name={ability.name} abilityId={ability.id} />
+          ) : null
+          // The VS Data record the ability is comes before the words its text prints, which name a record by its file; a
+          // detachment's own record is read in that detachment's rules version, as its chip reads it.
+          const recordCatalogue = byRecord && owner ? ownerCatalogueId(owner) : catalogueId
+          const text =
+            ability.vsDataId && recordCatalogue ? (
+              <SummaryById catalogueId={recordCatalogue} id={ability.vsDataId} unpublished={worded} />
+            ) : (
+              worded
+            )
+          const body = (
+            <>
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="text-xs">{ability.source ?? ability.name}</h3>
+                {reminders ? <ReminderButton subject={ability} controls={reminders} rule={text} /> : null}
+              </div>
+              {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
+              {text}
+            </>
+          )
+          return (
+            <article key={ability.id} className="relative border-b border-edge bleed-px-2 py-2.5">
+              {owner ? <DatasheetUnit.Provider value={owner}>{body}</DatasheetUnit.Provider> : body}
+            </article>
+          )
+        })}
+      </div>
     )
+    if (kind === 'datasheet') return { cards }
+    return {
+      section: (
+        <section key={kind} data-ruled-rows>
+          <h2 className="rubric">
+            {title} <span className="readout text-faint">{found.length}</span>
+          </h2>
+          {cards}
+        </section>
+      ),
+    }
   })
-  if (!detachmentRules?.length) return sections
-  const described = detachmentRules.flatMap((rule) => (rule.description ? [{ name: rule.name, description: rule.description }] : []))
-  return sections.toSpliced(
-    Object.keys(abilitySections).indexOf('faction') + 1,
-    0,
-    <section key="detachment" className="flex flex-wrap items-center gap-1">
-      <h2 className={INLINE_RUBRIC}>Detachment rules</h2>
+  const described = (detachmentRules ?? []).flatMap((rule) =>
+    rule.description ? [{ name: rule.name, description: rule.description }] : [],
+  )
+  const detachment = detachmentRules?.length ? (
+    <div key="detachment" className={CHIP_ROW}>
+      <h3 className={ROW_LABEL}>Detachment:</h3>
       {detachmentRules.map((rule) => {
         const owner = ownerOf(rule)
         // A rule that names its VS Data record reads it in its owner's rules version, before its name or its words.
@@ -435,8 +447,23 @@ export function AbilitySummary({
           </span>
         )
       })}
-    </section>,
-  )
+    </div>
+  ) : null
+  // As on a printed datasheet: one Abilities block, its CORE: and FACTION: chips over the datasheet's own abilities, then
+  // the keywords, and here the list's detachment rules the unit plays under.
+  const above = sections.flatMap((part) => (part && 'row' in part ? [part.row] : []))
+  const cards = sections.find((part) => part && 'cards' in part)?.cards
+  const below = [keywords, detachment].filter(Boolean)
+  const block =
+    above.length || cards || below.length ? (
+      <section key="abilities" data-ruled-rows={cards && !below.length ? '' : undefined}>
+        <h2 className="rubric">Abilities</h2>
+        {above.length ? <div className="mt-2 space-y-1.5">{above}</div> : null}
+        {cards}
+        {below.length ? <div className={`${cards ? 'mt-3' : 'mt-2'} space-y-1.5`}>{below}</div> : null}
+      </section>
+    ) : null
+  return [block, ...sections.flatMap((part) => (part && 'section' in part ? [part.section] : []))]
 }
 
 /** A transport's capacity, in a section shown only where there is one. */
