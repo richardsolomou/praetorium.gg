@@ -196,6 +196,35 @@ it.each([3, 4, 5, 6])('prices saved %i-model squads from VS Data across copy tie
   )
 })
 
+it('prices a fixed-size squad VS Data prices at one model at that price', () => {
+  const catalogue = bookOf({
+    selectionEntries: [
+      {
+        id: 'squad',
+        name: 'Squad',
+        type: 'unit',
+        costs: points(95),
+        selectionEntries: [
+          {
+            id: 'body',
+            name: 'Body',
+            type: 'model',
+            constraints: [
+              { id: 'min', type: 'min', value: 3, field: 'selections', scope: 'parent' },
+              { id: 'max', type: 'max', value: 3, field: 'selections', scope: 'parent' },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  catalogue.vsPoints = vsPriced('squad', [{ copies: { from: 1 }, costs: [{ models: 1, points: 110 }] }])
+  expect({ adjustment: unitPointAdjustment(catalogue, 'cat', 'cat', 'squad'), picker: priceOf(catalogue, 'cat', 'squad') }).toEqual({
+    adjustment: 15,
+    picker: 110,
+  })
+})
+
 it('uses VS Data wargear prices after a selected option is saved and reloaded', () => {
   const catalogue = bookOf({
     selectionEntries: [
