@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CanonicalCatalogue, CanonicalDatasheet } from '../contracts/catalogue'
-import { shelfOf, withCards } from './catalogue.fixtures'
+import { shelfOf } from './catalogue.fixtures'
 import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
 import type { CatalogueEdition } from '../core/catalogueEdition'
 import type { LoadedRules } from '../shared/rules'
@@ -82,7 +82,7 @@ afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
 const books = (prefix = '') => {
   const parent = `${prefix}parent`,
     child = `${prefix}child`
-  const loaded = shelfOf(
+  return shelfOf(
     {
       id: parent,
       name: 'Marines',
@@ -108,10 +108,6 @@ const books = (prefix = '') => {
       catalogueLinks: [{ targetId: parent, importRootEntries: true }],
     },
   )
-  const cards = withCards('Marines', [])
-  cards.detachments.add('Shared detachment')
-  loaded.factionContents.set('marines', cards)
-  return loaded
 }
 
 function versions(catalogueIds: string[], promoted = false, runtime: CatalogueRuntime | null = null, onDemand = ON_DEMAND_VERSIONS) {

@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[battles] A Wave Serpent picked from the older catalogue list no longer has a transport capacity until VS Data records one.
+[battles] A Wave Serpent has no transport capacity, so it can't take passengers in battle setup, until VS Data records its capacity.
