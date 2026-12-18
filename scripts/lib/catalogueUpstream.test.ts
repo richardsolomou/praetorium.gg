@@ -47,7 +47,7 @@ it('resolves all root sources and active rules while retaining historical pins a
 
   expect({
     definitions: next.sources.definitions.revision,
-    points: next.sources.points.revision,
+    points: next.sources.points?.revision,
     datacards: next.sources.datacards.revision,
     terrain: next.sources.battlemaster.revision,
     overlays: next.composition!.overlays.map((entry) => entry.revision),

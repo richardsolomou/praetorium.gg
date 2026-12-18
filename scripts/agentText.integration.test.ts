@@ -25,7 +25,6 @@ vi.stubEnv('CATALOGUE_DIR', root)
 
 const { createAgentTools } = await import('../src/server/createAgentTools')
 const { referenceRecordResponse, referenceSearchResponse } = await import('../src/server/referenceApi')
-const { textLocationsIn } = await import('../src/server/publishedTextFiles')
 const { REFERENCE_QUERY_MAX_LENGTH, REFERENCE_RESULT_MAX, searchReference } = await import('../src/server/referenceSearch')
 
 /** A served summary's words without its Markdown bold and list markers, as the search index reads the summary. */
@@ -59,7 +58,6 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
     const canonical = loadCanonicalCatalogue(root) ?? compileCanonicalCatalogueFromSnapshot(catalogue, rules, root)
     // Built once, as the app's catalogue loader does: the corpus is cached only while these stay the same objects.
     const summaries = completeSteps(vsDataSummariesSteps(root, canonical?.ruleDocuments ?? rules?.ruleDocuments ?? []))
-    const textLocations = textLocationsIn(root)
     // The same index without summaries, so what abilities say has nothing to match. Compiled first: the index cache
     // keeps the last one built, which should be the app's.
     const withoutSummaries: GlobalSearchIndex = compiledGlobalSearchIndex(catalogue, rules)
@@ -77,7 +75,6 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
       combatUnitsFor: async () => combatUnitsFor(catalogue, rules),
       searchIndexFor: async () => searchIndex,
       vsDataSummaries: async () => summaries,
-      textLocations: async () => textLocations,
     }
     prose = sourceProse(root, ['definitions', 'datacards'])
 

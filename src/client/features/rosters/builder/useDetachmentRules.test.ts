@@ -12,12 +12,11 @@ it('reads a detachment rule a datasheet shows as the detachment’s, which anoth
   }
   const owner = detachmentRuleOwners('titans', {
     slug: 'titanicus-traitoris',
-    detachments: [{ id: 'legion', slug: 'blood-legion' }],
+    detachments: [{ id: 'legion', slug: 'blood-legion', vsDataId: 'chaos-daemons.blood-legion' }],
   }).legion!
-  const printed = [{ id: 'ability:chaos-daemons.blood-legion.murdercall', summary }]
   expect([
-    datasheetAbilitySummary(units, 'titan', undefined, printed),
-    datasheetAbilitySummary(units, owner.split('#')[1]!, undefined, printed),
+    datasheetAbilitySummary(units, 'titan', undefined, 'Murdercall'),
+    datasheetAbilitySummary(units, owner.split('#')[1]!, undefined, 'Murdercall'),
   ]).toEqual([null, summary])
 })
 

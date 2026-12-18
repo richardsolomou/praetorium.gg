@@ -157,9 +157,6 @@ beforeEach(() => {
     ],
     stratagems: [{ id: 'grim-reapers', name: { en: 'Grim Reapers' }, detachment: 'Flyblown Host', effect: { en: 'Cut them down.' } }],
   })
-  write(path.join(datacards, 'core.json'), {
-    stratagems: [{ id: 'command-re-roll', name: { en: 'Command Re-roll' }, effect: { en: 'Re-roll.' } }],
-  })
   vs = {
     definitions: {
       faction: { 'death-guard': record('Death Guard') },
@@ -268,32 +265,15 @@ it('loads the Colosseum battlefield the VS Data release draws', () => {
   expect(layout).toMatchObject({ matchupId: 'king-of-the-colosseum', deploymentId: 'deployment-king-of-the-colosseum-2' })
 })
 
-it('takes a Detachment’s points, dispositions and Enhancements from VS Data, its Stratagems from the release, and its card’s words', () => {
+it('takes a Detachment’s points, dispositions and Enhancements from VS Data and its Stratagems from the release, never its card’s words', () => {
   expect(rules().detachmentDetails.get('death-guard')?.get('flyblown-host')).toMatchObject({
     points: 2,
     dispositions: ['disruption'],
     stratagems: [{ id: 'death-guard.flyblown-host.grim-reapers', cp: 1, phases: ['fight'], turn: 'either', type: 'Battle Tactic' }],
     enhancements: [
-      { name: 'Living Plague', points: 25, description: expect.any(String), vsDataId: 'death-guard.flyblown-host.living-plague' },
+      { name: 'Living Plague', points: 25, description: null, eligibility: null, vsDataId: 'death-guard.flyblown-host.living-plague' },
     ],
   })
-})
-
-it('builds every Detachment from VS Data without cards, leaving their words out', () => {
-  fs.rmSync(path.join(directory, 'datacards'), { recursive: true })
-  const loaded = rules()
-  expect([
-    loaded.factionKeys.get('death-guard'),
-    loaded.byDetachment
-      .get('death-guard')
-      ?.get('flyblown-host')
-      ?.map((stratagem) => stratagem.key),
-    loaded.detachmentDetails.get('death-guard')?.get('flyblown-host')?.enhancements,
-  ]).toEqual([
-    'death-guard',
-    [reapers.id],
-    [{ name: 'Living Plague', points: 25, description: null, eligibility: null, vsDataId: 'death-guard.flyblown-host.living-plague' }],
-  ])
 })
 
 it('files an Enhancement VS Data types an Upgrade among the Detachment’s Upgrades', () => {
@@ -821,30 +801,8 @@ const chapters = () =>
     ],
   )
 
-it('files chapter-specific detachments under their declared faction, with the words their parent’s cards print', () => {
+it('files chapter-specific detachments under their declared faction', () => {
   chapters()
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'marines.json'), {
-    name: 'Adeptus Astartes',
-    datasheets: [],
-    detachments: [
-      {
-        name: { en: "Forgefather's Seekers" },
-        faction: 'Salamanders',
-        detachmentPoints: 2,
-        forceDisposition: { name: { en: 'Priority Assets' } },
-      },
-      { name: { en: 'Gladius Task Force' }, detachmentPoints: 3, forceDisposition: { name: { en: 'Take and Hold' } } },
-    ],
-    enhancements: [
-      {
-        id: 'relic',
-        name: { en: 'Forged Relic' },
-        detachment: "Forgefather's Seekers",
-        cost: 15,
-        description: { en: 'Protect the bearer.' },
-      },
-    ],
-  })
   release({
     stratagems: [
       { ...reapers, id: 'salamanders.forgefathers-seekers.seek-the-relics', name: 'Seek the Relics', detachment: "Forgefather's Seekers" },
@@ -854,7 +812,7 @@ it('files chapter-specific detachments under their declared faction, with the wo
   expect(loaded.detachmentDetails.get('salamanders')?.get('forgefathers-seekers')).toMatchObject({
     points: 2,
     dispositions: ['priority-assets'],
-    enhancements: [{ name: 'Forged Relic', points: 15, description: expect.any(String) }],
+    enhancements: [{ name: 'Forged Relic', points: 15, description: null }],
     stratagems: [{ name: 'Seek the Relics' }],
   })
 })

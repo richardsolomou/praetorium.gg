@@ -225,13 +225,12 @@ export function describedSummaries(
     const ref = records?.[at]
     if (!ref)
       return (
-        datasheetAbilitySummary(sources.unitsOf(sources.catalogueId), ability.owner, ability.id, [], ability.name) ??
-        coreNamed(ability.name)
+        datasheetAbilitySummary(sources.unitsOf(sources.catalogueId), ability.owner, ability.id, ability.name) ?? coreNamed(ability.name)
       )
     const units = sources.unitsOf(ref.catalogueId)
     const own = ref.vsDataId ? (units?.abilities[ref.vsDataId] ?? sources.current?.abilities[ref.vsDataId]) : undefined
     const owned = units
-      ? (ownedAlias(units, ref.owner, ref.id) ?? datasheetAbilitySummary(units, ref.owner, undefined, [], ref.name))
+      ? (ownedAlias(units, ref.owner, ref.id) ?? datasheetAbilitySummary(units, ref.owner, undefined, ref.name))
       : undefined
     return own ?? owned ?? (ref.record ? sources.core?.[ref.record] : undefined) ?? coreNamed(ref.name)
   })

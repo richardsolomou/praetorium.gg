@@ -1,6 +1,5 @@
 import { hash } from 'node:crypto'
 import { withRuleSummaries, withoutText } from '../core/sourceText'
-import { publishedTextLocations } from './publishedTextFiles'
 import { REFERENCE_KINDS, type ReferenceApiVersion, type ReferenceDocument, type ReferenceKind } from '../contracts/reference'
 import { app } from './app'
 import {
@@ -44,7 +43,6 @@ import { catalogueEditionId } from '../core/catalogueEdition'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { unitsIn } from '../shared/cataloguePicker'
 import { currentFactionIdsOf } from '../shared/factionReferences'
-import { answerRuleSummary } from './servedVsData'
 import { GLOBAL_SEARCH_INDEX_VERSION } from './globalSearch'
 import { RecentlyUsed } from '../core/collections'
 import { datasheetWithSummaries, detachmentWithSummaries, sectionWithSummaries } from './referenceSummaries'
@@ -446,7 +444,7 @@ export function parseReferenceSearch(url: URL): ReferenceSearchInput | { error: 
 
 async function referenceResponse(request: Request, revision: string, key: string, published: unknown, withTokens: string) {
   // Programs get facts and VS Data's summaries, never the words.
-  const data = withRuleSummaries(published, await answerRuleSummary(published, await publishedTextLocations()))
+  const data = withRuleSummaries(published)
   const markdown = withoutText(withTokens)
   // A query parameter as well as the header, so a plain link can name the Markdown representation.
   const asMarkdown =
