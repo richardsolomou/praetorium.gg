@@ -22,3 +22,27 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a shared d
     expect({ borrowed, own }).toEqual({ borrowed: own, own: expect.any(String) })
   })
 })
+
+describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a datasheet’s size, transport and costs', () => {
+  let loaded: LoadedCatalogue
+
+  beforeAll(() => {
+    ;({ catalogue: loaded } = sharedSnapshot(directory))
+  })
+
+  it('are its VS Data unit’s', () => {
+    // World Eaters' Jakhals, fielded at 10 or 20 models; Grey Knights' Rhino, one model priced by how many the list takes.
+    const jakhals = datasheetIn(loaded, 'df9a-59b2-f464-59ad', '8568-71db-b833-93d5')
+    const rhino = datasheetIn(loaded, '50c4-3e83-fe54-97c4', '41e6-9a15-f40e-149f')
+    expect(jakhals?.modelCount).toBe('10 or 20 models')
+    expect(rhino).toMatchObject({
+      modelCount: '1 model',
+      transport: expect.stringMatching(/^Carries 12 GREY KNIGHTS INFANTRY models\./),
+      transportRule: true,
+      costs: [
+        expect.objectContaining({ models: '1', copies: expect.stringMatching(/^Your 1st To \d+\w+ Units Cost$/) }),
+        expect.objectContaining({ models: '1', copies: expect.stringMatching(/^Your \d+\w+ \+ Unit Costs$/) }),
+      ],
+    })
+  })
+})
