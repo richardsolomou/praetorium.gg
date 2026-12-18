@@ -1655,10 +1655,12 @@ function calculateRoster(
                   }
                 : vsDataEnhancement(option.id)
               const detachment = filed?.detachment ?? enhancementDetachment(option.id, option.name, byVsDataIdFor(unit))
-              // An option known by its VS Data record reads its combat through that record, never another its words join.
+              // An option known by its VS Data record reads its combat through that record, never another its words join; one
+              // without words, as any whose words only a card printed, reads its combat and reminder from its record alone.
+              const facts = filed && description === null ? vsRecordFactsOf(loaded, `ability:${filed.vsDataId}`) : undefined
               const combat =
-                description === null ? undefined : vsRuleCombatOf(loaded, filed ? `ability:${filed.vsDataId}` : undefined, description)
-              const reminder = description === null ? undefined : reminderIn(description, loaded.index.textFacts)
+                description === null ? facts?.combat : vsRuleCombatOf(loaded, filed ? `ability:${filed.vsDataId}` : undefined, description)
+              const reminder = description === null ? facts?.reminder : reminderIn(description, loaded.index.textFacts)
               return {
                 ...option,
                 description,

@@ -4,13 +4,11 @@ import { routeSlug } from '../core/slug'
 import { compareText } from '../core/text'
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { pointsAt } from '../core/vsDataPoints'
-import { datacardsFactionKeys, type FactionContent, gdcEnhancementAlias, type LoadedDatacards } from '../shared/datacards'
+import { datacardsFactionKeys } from '../shared/datacards'
 import { enhancementKey, isUpgrade, withoutUpgrade } from '../shared/mfm'
 import { SUPPLEMENTAL_FACTION_ICONS } from './factionIconSources'
 import type { DetachmentReference, DetachmentRulesDetail, LoadedFactions } from './rulesFactions'
 import type { VsStratagemCard } from './vsDataStratagems'
-
-type ConstructionEnhancement = FactionContent['enhancements'] extends ReadonlyMap<string, readonly (infer Card)[]> ? Card : never
 
 /**
  * Whether a rules version's build has a Detachment at all, its Stratagems by its name, and, where its release lists what
@@ -34,33 +32,26 @@ export type DetachmentCards = (
  */
 const FACTION_ALIASES: ReadonlySet<string> = new Set(['aeldari-2'])
 
-type Cards = Pick<LoadedDatacards, 'factions'>
-
 /**
  * Every faction, its parent, and its Detachments with their Enhancements, Upgrades and Stratagems, as the rules version's
  * VS Data records state them: each Detachment its record files under the faction, the Detachment points, Force
  * Dispositions and Enhancement points VS Data gives it, and the Enhancements its record lists, in its order. Maps are
  * keyed by the slug of VS Data's name for the faction, which is the Game Datacards cards', and of the Detachment's name.
  *
- * `cards` lend words alone, where the Game Datacards cards print them: an Enhancement's text and who may take it.
- * Without them every name, number and list is VS Data's, as a snapshot without cards loads it.
+ * No card lends a word: an Enhancement or Upgrade reads as its record's summary by its `vsDataId`, and who may take it is
+ * its record's eligibility (`enhancementAdmits`), so each carries no description or eligibility of its own.
  */
 export function factionsFromVsData({
   definitions,
   iconDirectory,
   detachmentCards,
   absentRules = () => new Set(),
-  aliasesOf = () => [],
-  cards,
 }: {
   definitions: VsDataDefinitions | null
   iconDirectory: string
   detachmentCards: DetachmentCards
   /** The `abilityKey`s of the rules the rules version marks absent under a Detachment, which every view of its rules leaves out. */
   absentRules?: (faction: string, detachment: string) => ReadonlySet<string>
-  /** The aliases VS Data gives a record, by which an Enhancement's Game Datacards card is found. */
-  aliasesOf?: (id: string) => readonly string[]
-  cards?: Cards
 }): LoadedFactions {
   const factions: LoadedFactions = {
     factionNames: new Map(),
@@ -91,12 +82,8 @@ export function factionsFromVsData({
     const parent = parentOf(faction)
     const listed = detachmentCards(detachment.name, [owner, ...(parent ? [routeSlug(parent.name)] : [])])
     if (listed.absent) continue
-    // A chapter's Detachment can be printed on its parent's cards.
-    const printed = [faction, ...(parent ? [parent] : [])].flatMap((holder) =>
-      [...(cards?.factions.get(routeSlug(holder.name))?.enhancements.values() ?? [])].flat(),
-    )
     const id = routeSlug(detachment.name)
-    const { reference, detail } = detachmentOf(definitions, detachment, listed, printed, aliasesOf)
+    const { reference, detail } = detachmentOf(definitions, detachment, listed)
     const absent = absentRules(owner, id)
     within(factions.detachmentReferences, owner).set(id, reference)
     within(factions.detachmentDetails, owner).set(id, { id, ...detail, ...(absent.size ? { absentRules: [...absent] } : {}) })
@@ -124,8 +111,6 @@ function detachmentOf(
   definitions: VsDataDefinitions,
   detachment: Definition<'detachment'>,
   listed: ReturnType<DetachmentCards>,
-  printed: readonly ConstructionEnhancement[],
-  aliasesOf: (id: string) => readonly string[],
 ): { reference: DetachmentReference; detail: Omit<DetachmentRulesDetail, 'id'> } {
   const priced = (ref: { kind: 'detachment' } | { kind: 'enhancement'; enhancement: string }) => {
     const found = pointsAt(definitions.points, { ...ref, faction: detachment.data.faction, detachment: detachment.id })
@@ -135,28 +120,17 @@ function detachmentOf(
   const dispositions = (detachment.data.dispositions ?? []).map((id) => id.slice(id.lastIndexOf('.') + 1))
   // VS Data gives both or neither, as a Detachment's construction card printed them.
   const construction = points !== null && dispositions.length ? { points, dispositions } : { points: null, dispositions: [] }
-  // The card printing an Enhancement, by the Game Datacards ID VS Data aliases its record to, else by its name.
-  const cardOf = (enhancement: Definition<'enhancement'>) => {
-    const aliases = new Set(aliasesOf(enhancement.id))
-    return (
-      printed.find((card) => card.ids?.some((cardId) => aliases.has(gdcEnhancementAlias(cardId)))) ??
-      printed.find((card) => enhancementKey(card.name) === enhancementKey(enhancement.name))
-    )
-  }
   const records = (detachment.data.enhancements ?? []).flatMap((id) => definitions.get('enhancement', id) ?? [])
   const enhancements: DetachmentRulesDetail['enhancements'] = [
     ...records
       .filter((enhancement) => enhancement.data.type !== 'upgrade')
-      .map((enhancement) => {
-        const card = cardOf(enhancement)
-        return {
-          name: enhancement.name,
-          points: priced({ kind: 'enhancement', enhancement: enhancement.id }),
-          description: card?.description ?? null,
-          eligibility: card?.eligibility ?? null,
-          vsDataId: enhancement.id,
-        }
-      }),
+      .map((enhancement) => ({
+        name: enhancement.name,
+        points: priced({ kind: 'enhancement', enhancement: enhancement.id }),
+        description: null,
+        eligibility: null,
+        vsDataId: enhancement.id,
+      })),
     // Printed in this build but not yet published, so shown by name like any card without a summary.
     ...(listed.enhancementsUnlisted ?? [])
       .filter((name) => !isUpgrade(name) && !records.some((enhancement) => enhancementKey(enhancement.name) === enhancementKey(name)))
@@ -167,7 +141,7 @@ function detachmentOf(
     .map((enhancement) => ({
       name: withoutUpgrade(enhancement.name),
       points: priced({ kind: 'enhancement', enhancement: enhancement.id }),
-      description: cardOf(enhancement)?.description ?? null,
+      description: null,
       vsDataId: enhancement.id,
     }))
   const stratagems: DetachmentRulesDetail['stratagems'] = [
