@@ -651,8 +651,8 @@ export function datasheetAbilitiesIn(loaded: LoadedCatalogue, catalogueId: strin
 
 /**
  * What the datasheet's transport carries: VS Data's typed capacity, by the VS Data unit its book names in the current
- * rules version and by its datasheet in an earlier one. None where VS Data records the capacity as a gap it can't yet type
- * (vs-data#385), as the Wave Serpent's, until it does.
+ * rules version and by its datasheet in an earlier one. None where VS Data records the capacity as a gap it can't yet
+ * type; no card fills one in.
  */
 function transportCapacityOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const capacity = vsDatasheetTransportOf(loaded, catalogueId, entryId) ?? loaded.vsProfiles?.transports?.[entryId]
