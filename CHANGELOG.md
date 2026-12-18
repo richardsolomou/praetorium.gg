@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.25 (2026-12-18)
+
+### Patch Changes
+
+- a73d6bb: [battles] Units in battles played with older lists now read from VS Data, as the same units in saved lists already do.
+
 ## 0.343.24 (2026-12-18)
 
 ### Patch Changes
