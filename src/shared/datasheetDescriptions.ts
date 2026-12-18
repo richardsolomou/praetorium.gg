@@ -3,7 +3,7 @@ import { suggestReminderTimings, suggestReminderWhileDestroyed, type ReminderSug
 import { routeSlug } from '../core/slug'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { keywordRulesNamed, rulesNamed, rulesReferencedIn } from './catalogueRules'
-import { datasheetIn, referenceAbilitiesIn, vsDataAbilityIdOf } from './catalogue'
+import { datasheetIn, referenceAbilitiesIn, unitRecordNamed, vsDataAbilityIdOf } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { joinKey } from '../core/text'
@@ -11,7 +11,7 @@ import { cardName } from './cardName'
 import { withoutUpgrade } from './mfm'
 import { keywordRecordKey } from '../core/datasheet'
 import { remember } from '../core/collections'
-import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { vsDefinitionsOf } from './vsDataBuild'
 import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
 import { abilityRecordFacts, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 
@@ -65,22 +65,6 @@ function armyRuleRecordOf(loaded: LoadedCatalogue, catalogueId: string, name: st
     ),
   )
   return listing.size === 1 ? [...listing][0] : undefined
-}
-
-/**
- * The record of the sheet's VS Data unit that an ability no profile links stands for, by its name: one the unit lists among
- * its abilities or army rules, else the unit's own record of that name, as VS Data keys a Crucible sheet's `<unit>.crucible`
- * without listing it. A name's qualifier after a colon is the sheet's wording of it: "Damaged: 1-4 Wounds Remaining" is a
- * Sicaran's Damaged, where its unit's record says no more.
- */
-function unitRecordNamed(loaded: LoadedCatalogue, catalogueId: string, entryId: string, name: string): string | undefined {
-  const unitId = vsUnitIdOf(loaded, catalogueId, entryId)
-  const unit = unitId ? vsDefinitionsOf(loaded)?.get('unit', unitId) : undefined
-  const names = loaded.vsRoster?.abilities?.names
-  if (!unit || !names) return undefined
-  const listed = [...(unit.data.abilities ?? []), ...(unit.data.armyRules ?? []), `${unit.id}.${routeSlug(name)}`]
-  const named = (wanted: string) => listed.find((id) => names[id] !== undefined && joinKey(names[id]) === joinKey(wanted))
-  return named(name) ?? (name.includes(':') ? named(name.slice(0, name.indexOf(':'))) : undefined)
 }
 
 /**

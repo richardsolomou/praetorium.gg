@@ -81,11 +81,19 @@ function vsRuleRecords(loaded: RuleSource) {
 }
 
 /**
+ * The rules VS Data's records name (`references`), by key, as a Ratlings' Demolition Gear names the core rule Keywords:
+ * a catalogue rule of such a name is one a record's glossary lists, words or none.
+ */
+const vsReferencedNames = (loaded: RuleSource) =>
+  new Set(Object.values(loaded.vsRoster?.facts ?? {}).flatMap((facts) => (facts.references ?? []).map(ruleKey)))
+
+/**
  * Every rule a glossary can name: the catalogue's by its words, then VS Data's weapon and core abilities and its army
  * and Detachment rule records, whose summaries say what they do. A name the catalogue holds keeps its words, and carries
  * the VS Data record of that name where there is one; a name only VS Data holds has no words to carry. A catalogue rule
  * that is a VS Data core or weapon keyword, or the one army or Detachment rule record of its name, is named by its name
- * alone, words or none, so a glossary finds the same rules whether the catalogue's words are read or not. `plainOf`
+ * alone, words or none, and so is one a VS Data record names (`vsReferencedNames`), so a glossary finds the same rules
+ * whether the catalogue's words are read or not. `plainOf`
  * finds the rules named a keyword itself, with no value, by the record it is.
  */
 function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
@@ -94,11 +102,12 @@ function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
     const plainOf = new Map<string, NamedRule[]>()
     const keywordFor = keywordOf(loaded)
     const records = vsRuleRecords(loaded)
+    const referenced = vsReferencedNames(loaded)
     let order = 0
     for (const rule of loaded.index.rules.values()) {
       const keyword = rule.name ? keywordFor(rule.name) : null
       const recorded = rule.name ? records.get(ruleKey(rule.name))?.ids.size === 1 : false
-      if (!rule.name || !(rule.description || keyword || recorded)) continue
+      if (!rule.name || !(rule.description || keyword || recorded || referenced.has(ruleKey(rule.name)))) continue
       const key = ruleKey(rule.name)
       const bucket = index.get(key) ?? []
       if (!index.has(key)) index.set(key, bucket)

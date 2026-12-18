@@ -90,6 +90,19 @@ describe('keyword rule definitions', () => {
     ])
   })
 
+  it('names a catalogue rule with no words that a VS Data record names, as gear naming the core rule Keywords', () => {
+    const rules = new Map([
+      ['keywords', { id: 'keywords', name: 'Keywords' }],
+      ['other', { id: 'other', name: 'Unrecorded' }],
+    ])
+    const loaded = {
+      index: { rules },
+      keywords: [],
+      vsRoster: { ...vsRoster, facts: { 'ability:host.gear': { references: ['Keywords'] } } },
+    }
+    expect(rulesNamed(loaded, ['Keywords', 'Unrecorded'])).toEqual([{ name: 'Keywords', description: '' }])
+  })
+
   it('reads a starred or bracketed name as the keyword it qualifies, and a row with no words as its plain keyword only', () => {
     const rules = new Map([['fnp', { id: 'fnp', name: 'Feel No Pain 5+', description: 'Ignore a wound on a 5+.' }]])
     const loaded = { index: { rules }, keywords: ['Feel No Pain', 'Conversion', 'Damaged'] }
