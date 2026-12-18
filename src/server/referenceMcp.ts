@@ -50,6 +50,8 @@ export async function handleReferenceMcp(request: Request) {
         if (scope && !scopes.includes(scope)) throw createInsufficientScopeError([scope])
         if (!(canImport && scope === 'mcp:manage') && !(await auth.hasMcpConsent(claims.sub, claims.client_id, scope)))
           return revokedMcpResponse(resource)
+        // Unawaited: the record never throws and the call need not wait on it.
+        void auth.recordMcpUse(claims.sub, claims.client_id)
         // A public roster tool reads the caller's own private rosters only under a read grant the account still holds.
         const subject = claims.sub
         const client = claims.client_id

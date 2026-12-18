@@ -1,4 +1,5 @@
 import type { DeploymentPlan } from '../../../../contracts/deploymentPlans'
+import { attachedUnitList } from '../../../../core/attachedUnits'
 import type { PlannerUnit } from './useRosterBases'
 
 /** Whether a saved plan still places its roster: `unknown` while a unit's bases load or couldn't be read. */
@@ -57,4 +58,42 @@ export function plannedPlacements(
 ): { units: DeploymentPlan['placements']['units']; battlefield: string | null } {
   if (plan.layoutChanged) return { units: [], battlefield: drawn ?? null }
   return { units: plan.placements.units, battlefield: plan.layoutFingerprint ?? drawn ?? null }
+}
+
+/** A unit as the planner places, selects and moves it: a pick with every pick attached to it, the host first. */
+export type PlannerGroup = PlannerUnit & { members: readonly PlannerUnit[] }
+
+/**
+ * The roster's units with each attached unit joined to the one it is attached to, as they deploy and move together. The
+ * group is named for all of its members and has all their bases, host first; it loads while any member loads and fails
+ * where any member's read failed. A plan still stores each pick's models on their own, so plans saved before a unit was
+ * joined keep fitting. A unit whose host isn't among the units stands alone.
+ */
+export function plannerGroups(units: readonly PlannerUnit[]): PlannerGroup[] {
+  const keyed = units.map((unit) => ({ unit, key: unit.pick, attachedTo: unit.host }))
+  return attachedUnitList(keyed).map(({ host: { unit: host }, joined }) => {
+    const members = [host, ...joined.map((each) => each.unit)]
+    if (members.length === 1) return { ...host, members }
+    const failed = members.some((member) => member.failed)
+    const bases = members.some((member) => member.bases === undefined) ? undefined : members.flatMap((member) => member.bases ?? [])
+    return {
+      pick: host.pick,
+      name: members.map((member) => member.name).join(' + '),
+      bases: failed ? null : bases?.length === 0 ? null : bases,
+      ...(failed ? { failed } : {}),
+      members,
+    }
+  })
+}
+
+/**
+ * Whether a group is down: at least one member is placed and every member with bases is. A plan saved before a leader
+ * joined its unit holds the unit without the leader, so the group stays to place until the leader is down too; a
+ * member whose bases are loading, failed or unknown cannot be placed, so it never holds the group back, but it never
+ * counts as down on its own either.
+ */
+export function groupComplete(group: PlannerGroup, isPlaced: (pick: number) => boolean) {
+  return (
+    group.members.some((member) => isPlaced(member.pick)) && group.members.every((member) => !member.bases?.length || isPlaced(member.pick))
+  )
 }

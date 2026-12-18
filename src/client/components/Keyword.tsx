@@ -254,8 +254,13 @@ export function KeywordList({
 /** A datasheet's keywords, split into every model's and those only some models have. */
 export function UnitKeywords({
   sheet,
+  heading,
   ...props
-}: { sheet: Pick<Datasheet, 'keywords' | 'modelKeywords' | 'grantedKeywords' | 'keywordRules' | 'abilities'> } & ComponentProps<'div'>) {
+}: {
+  sheet: Pick<Datasheet, 'keywords' | 'modelKeywords' | 'grantedKeywords' | 'keywordRules' | 'abilities'>
+  /** A heading the chips flow beside, in the first row, rather than under. */
+  heading?: ReactNode
+} & ComponentProps<'div'>) {
   const groups = sheet.modelKeywords ?? []
   // A keyword the unit's selections or wargear give it shows as a granted ability does: the granted chip, naming what adds
   // it, with that ability's rule, as a keyword such as MARKERLIGHT has no rule of its own.
@@ -286,7 +291,8 @@ export function UnitKeywords({
     })
   if (!groups.length) {
     return (
-      <div {...props} className={`flex flex-wrap gap-1 ${props.className ?? ''}`}>
+      <div {...props} className={`flex flex-wrap items-center gap-1 ${props.className ?? ''}`}>
+        {heading}
         {tags(sheet.keywords)}
       </div>
     )
@@ -298,8 +304,9 @@ export function UnitKeywords({
   ]
   return (
     <div {...props} className={`space-y-1.5 ${props.className ?? ''}`}>
-      {rows.map((row) => (
+      {rows.map((row, index) => (
         <div key={row.label} className="flex flex-wrap items-center gap-1">
+          {index === 0 ? heading : null}
           <span className="eyebrow mr-1 text-dim">{row.label}</span>
           {tags(row.keywords)}
         </div>

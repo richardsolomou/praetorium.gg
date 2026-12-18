@@ -17,11 +17,14 @@ import { autoPlace, baseOfKey, boardShift, clashes, layoutWalls, type PlannedBas
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
 import { pointInPolygon, svgPoints } from './terrainGeometry'
+import { groupComplete as isGroupComplete, type PlannerGroup, plannerGroups } from './deploymentPlans'
 import type { PlannerUnit } from './useRosterBases'
 
 type Zone = { player: string; name: string; points: Point[] }
 type Placed = DeploymentPlacements['units'][number]
 type Selection = { pick: number; model: number }
+/** Models a drag moves: which of each pick's models, by their place in it. */
+type Moving = readonly { pick: number; models: ReadonlySet<number> }[]
 /** One layout's plan: the zone the roster deploys in and where each placed unit's models stand. */
 export type DeploymentPlan = DeploymentPlacements & { side: string }
 
@@ -92,6 +95,9 @@ export function DeploymentPlanner({
   const zone = zones.find((each) => each.player === side) ?? zones[0]!
   const units = roster ?? NO_UNITS
   const unitOf = (pick: number) => units.find((unit) => unit.pick === pick)
+  // An attached unit deploys and moves with the unit it joins, so the planner handles them as one.
+  const groups = useMemo(() => plannerGroups(units), [units])
+  const groupOf = (pick: number) => groups.find((group) => group.members.some((member) => member.pick === pick))
   const fits = (unit: Placed) => {
     const bases = unitOf(unit.pick)?.bases
     return bases?.length === unit.models.length && unit.models.every((model, index) => model.base === bases[index]!.key)
@@ -112,61 +118,68 @@ export function DeploymentPlanner({
     if (unseen) setPlaced((current) => current.filter((unit) => fits(unit) || pending(unit)))
   })
   const isPlaced = (pick: number) => placed.some((unit) => unit.pick === pick)
+  const groupComplete = (group: PlannerGroup) => isGroupComplete(group, isPlaced)
+  const withoutGroup = (current: Placed[], group: PlannerGroup) =>
+    current.filter((other) => !group.members.some((member) => member.pick === other.pick))
+  // A list names a group; selecting it selects the first of its models on the board.
+  const selectGroup = (group: PlannerGroup) =>
+    setSelected({ pick: (group.members.find((member) => isPlaced(member.pick)) ?? group).pick, model: 0 })
   const clear = () => {
     setPlaced(() => [])
     setSelected(null)
   }
 
-  const placing = (unit: PlannerUnit, current: Placed[]): Placed[] => {
-    if (!unit.bases?.length) return current
+  const placing = (group: PlannerGroup, before: Placed[]): Placed[] => {
+    // Members already down stay where they are; a member's placement that no longer fits is replaced.
+    const inGroup = (pick: number) => group.members.some((member) => member.pick === pick)
+    const current = before.filter((other) => !inGroup(other.pick) || fits(other) || pending(other))
+    const members = group.members.filter((member) => member.bases?.length && !current.some((other) => other.pick === member.pick))
+    if (!members.length) return current
     // Each model keeps clear of the base its stored key names, also while its unit's bases reload.
     const down = current
       .filter((other) => fits(other) || reloading(other))
       .flatMap((other) => other.models.map((model) => ({ at: model, base: baseOfKey(model.base) })))
-    const spots = autoPlace(unit.bases, zone.points, down, footprints)
-    return [...current, { pick: unit.pick, models: spots.map((at, index) => ({ ...at, base: unit.bases![index]!.key })) }]
-  }
-  const place = (unit: PlannerUnit) => {
-    setPlaced((current) =>
-      placing(
-        unit,
-        current.filter((other) => other.pick !== unit.pick),
-      ),
+    // The group's models go down together, each pick's models then stored under it.
+    const spots = autoPlace(
+      members.flatMap((member) => member.bases!),
+      zone.points,
+      down,
+      footprints,
     )
-    setSelected({ pick: unit.pick, model: 0 })
+    let next = 0
+    return [
+      ...current,
+      ...members.map((member) => ({ pick: member.pick, models: member.bases!.map((base) => ({ ...spots[next++]!, base: base.key })) })),
+    ]
   }
-  const remove = (unit: PlannerUnit) => {
-    setPlaced((current) => current.filter((other) => other.pick !== unit.pick))
-    if (selected?.pick === unit.pick) setSelected(null)
+  const place = (group: PlannerGroup) => {
+    setPlaced((current) => placing(group, current))
+    setSelected({ pick: (group.members.find((member) => member.bases?.length) ?? group).pick, model: 0 })
+  }
+  const remove = (group: PlannerGroup) => {
+    setPlaced((current) => withoutGroup(current, group))
+    if (selected && groupOf(selected.pick) === group) setSelected(null)
   }
   const placeAll = () =>
     setPlaced((current) =>
-      units
-        .filter((unit) => !isPlaced(unit.pick) && unit.bases?.length)
-        .reduce(
-          (next, unit) =>
-            placing(
-              unit,
-              next.filter((other) => other.pick !== unit.pick),
-            ),
-          current,
-        ),
+      groups.filter((group) => !groupComplete(group) && group.bases?.length).reduce((next, group) => placing(group, next), current),
     )
-  const move = (pick: number, models: Set<number>, delta: Point) =>
-    setPlaced((current) =>
-      current.map((unit) => {
-        if (unit.pick !== pick) return unit
-        const shift = boardShift(
-          unit.models.filter((_, index) => models.has(index)),
-          delta,
-          boardSize,
-        )
+  const move = (moving: Moving, delta: Point) =>
+    setPlaced((current) => {
+      const movingOf = (pick: number) => moving.find((each) => each.pick === pick)?.models
+      const models = current.flatMap((unit) => unit.models.filter((_, index) => movingOf(unit.pick)?.has(index)))
+      if (!models.length) return current
+      // One shift for every model, so a group keeps its shape against the board's edge.
+      const shift = boardShift(models, delta, boardSize)
+      return current.map((unit) => {
+        const moved = movingOf(unit.pick)
+        if (!moved) return unit
         return {
           ...unit,
-          models: unit.models.map((model, index) => (models.has(index) ? { ...model, x: model.x + shift.x, y: model.y + shift.y } : model)),
+          models: unit.models.map((model, index) => (moved.has(index) ? { ...model, x: model.x + shift.x, y: model.y + shift.y } : model)),
         }
-      }),
-    )
+      })
+    })
   // A model may cross anything on its way, as a model being set up may; only where it ends up is marked.
   const clashing = clashes(
     placed.flatMap((unit) => unit.models.map((model, index) => ({ key: `${unit.pick}-${index}`, at: model, base: baseOfKey(model.base) }))),
@@ -174,12 +187,27 @@ export function DeploymentPlanner({
   )
 
   const selectedUnit = selected ? unitOf(selected.pick) : undefined
+  const selectedGroup = selected ? groupOf(selected.pick) : undefined
   const selectedModels = selected ? placed.find((unit) => unit.pick === selected.pick)?.models : undefined
-  const outside =
-    selectedUnit?.bases && selectedModels
-      ? selectedModels.filter((model, index) => !whollyWithin(model, selectedUnit.bases![index]!, zone.points)).length
+  // Every model of the selected group on the board, with its base, which the notes and the whole-unit shade count.
+  const groupModels = (selectedGroup?.members ?? []).flatMap((member) => {
+    const down = placed.find((unit) => unit.pick === member.pick)
+    return down && member.bases
+      ? down.models.map((model, index) => ({ model, base: member.bases![index]!, key: `${member.pick}-${index}` }))
+      : []
+  })
+  const outside = groupModels.filter(({ model, base }) => !whollyWithin(model, base, zone.points)).length
+  const overlaps = groupModels.filter(({ key }) => clashing.has(key)).length
+  // The selected model's place among its group's models, which the toolbar counts it by.
+  const groupIndex =
+    selected && selectedGroup
+      ? selectedGroup.members
+          .slice(
+            0,
+            selectedGroup.members.findIndex((member) => member.pick === selected.pick),
+          )
+          .reduce((count, member) => count + (member.bases?.length ?? 0), selected.model)
       : 0
-  const overlaps = selected ? (selectedModels ?? []).filter((_, index) => clashing.has(`${selected.pick}-${index}`)).length : 0
   const outsideNote =
     outside || overlaps ? (
       <>
@@ -206,13 +234,13 @@ export function DeploymentPlanner({
   const viewers: SightInput['viewer'][] | null =
     viewer && dragOne
       ? [viewer]
-      : selectedUnit?.bases && selectedModels
-        ? selectedModels.map((model, index) => ({
+      : groupModels.length
+        ? groupModels.map(({ model, base }) => ({
             centre: { x: model.x, y: model.y },
-            radius: { x: selectedUnit.bases![index]!.width / 2, y: selectedUnit.bases![index]!.depth / 2 },
+            radius: { x: base.width / 2, y: base.depth / 2 },
           }))
         : null
-  const selection = selected ? (dragOne ? `${selected.pick}:${selected.model}` : `${selected.pick}`) : null
+  const selection = selected ? (dragOne ? `${selected.pick}:${selected.model}` : `${selectedGroup?.pick ?? selected.pick}`) : null
   // The shade follows the selection while it is dragged. Picking a model up selects it, so a drag that picks up another
   // unit moves the shade to the unit or model under the pointer: the shade always shows what is being placed.
   const sightOf = shade && geometry && viewer ? viewers : null
@@ -282,8 +310,10 @@ export function DeploymentPlanner({
         {wide ? (
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm">
-              <span className="font-semibold text-bone">{selectedUnit.name}</span>{' '}
-              <span className="text-xs text-dim">· {modelText(selectedUnit, selected.model)}</span>
+              <span className="font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</span>{' '}
+              <span className="text-xs text-dim">
+                · {modelText(selectedGroup ?? selectedUnit, selectedGroup ? groupIndex : selected.model)}
+              </span>
             </p>
             {outsideNote}
           </div>
@@ -314,10 +344,14 @@ export function DeploymentPlanner({
         unitOf={unitOf}
         side={side}
         selected={selected}
-        onPick={(pick, model) => {
+        selectedPicks={selectedGroup ? selectedGroup.members.map((member) => member.pick) : null}
+        onPick={(pick, model): Moving => {
           setSelected({ pick, model })
-          const unit = placed.find((each) => each.pick === pick)
-          return dragOne ? new Set([model]) : new Set(unit?.models.map((_, index) => index))
+          if (dragOne) return [{ pick, models: new Set([model]) }]
+          return (groupOf(pick)?.members ?? []).flatMap((member) => {
+            const down = placed.find((each) => each.pick === member.pick)
+            return down ? [{ pick: member.pick, models: new Set(down.models.map((_, index) => index)) }] : []
+          })
         }}
         onMove={move}
       />
@@ -353,7 +387,7 @@ export function DeploymentPlanner({
       size="sm"
       onClick={placeAll}
       // Until every unit's bases are in, Place all would skip the ones still loading.
-      disabled={units.some((unit) => unit.bases === undefined) || !units.some((unit) => unit.bases?.length)}
+      disabled={groups.some((group) => group.bases === undefined) || !groups.some((group) => group.bases?.length)}
     >
       Place all
     </Button>
@@ -363,9 +397,9 @@ export function DeploymentPlanner({
       Clear
     </Button>
   )
-  const toPlace = units.filter((unit) => !isPlaced(unit.pick))
-  const onBoard = units.filter((unit) => isPlaced(unit.pick))
-  const unitGroup = (title: string, listed: PlannerUnit[], empty: string) => (
+  const toPlace = groups.filter((group) => !groupComplete(group))
+  const onBoard = groups.filter(groupComplete)
+  const unitGroup = (title: string, listed: PlannerGroup[], empty: string) => (
     <section className="space-y-1">
       <h4 className="eyebrow text-dim">
         {title} · {listed.length}
@@ -376,10 +410,10 @@ export function DeploymentPlanner({
             <UnitRow
               key={unit.pick}
               unit={unit}
-              placed={isPlaced(unit.pick)}
-              current={selected?.pick === unit.pick}
-              onSelect={() => setSelected({ pick: unit.pick, model: 0 })}
-              onToggle={() => (isPlaced(unit.pick) ? remove(unit) : place(unit))}
+              placed={groupComplete(unit)}
+              current={selectedGroup === unit}
+              onSelect={() => selectGroup(unit)}
+              onToggle={() => (groupComplete(unit) ? remove(unit) : place(unit))}
             />
           ))}
         </ul>
@@ -463,7 +497,7 @@ export function DeploymentPlanner({
           <div className="min-w-0 space-y-1">
             <div className="flex min-w-0 items-center gap-2 rounded-lg border border-edge bg-panel py-1 pr-1 pl-3">
               <p className="min-w-0 flex-1 truncate text-sm">
-                <span className="font-semibold text-bone">{selectedUnit.name}</span>{' '}
+                <span className="font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</span>{' '}
                 <span className="text-xs text-dim">· {baseText(selectedUnit.bases![selected.model]?.key ?? 'stand-in')}</span>
               </p>
               <Button variant="ghost" size="icon-sm" aria-label="Deselect" onClick={() => setSelected(null)}>
@@ -474,20 +508,20 @@ export function DeploymentPlanner({
             {sightNote}
           </div>
         ) : null}
-        {units.length ? (
+        {groups.length ? (
           // Swiped sideways: one press places a unit, or picks out one already down.
           <ul className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Units to place or select">
-            {units.map((unit) => {
-              const down = isPlaced(unit.pick)
+            {groups.map((unit) => {
+              const down = groupComplete(unit)
               return (
                 <li key={unit.pick} className="shrink-0">
                   <Button
                     variant="outline"
                     size="sm"
-                    aria-pressed={selected?.pick === unit.pick}
+                    aria-pressed={selectedGroup === unit}
                     disabled={!down && !unit.bases?.length}
-                    onClick={() => (down ? setSelected({ pick: unit.pick, model: 0 }) : place(unit))}
-                    className={cn('max-w-44', selected?.pick === unit.pick && 'border-parchment/60 bg-parchment/12 text-parchment')}
+                    onClick={() => (down ? selectGroup(unit) : place(unit))}
+                    className={cn('max-w-44', selectedGroup === unit && 'border-parchment/60 bg-parchment/12 text-parchment')}
                   >
                     {down ? <span className={cn('size-1.5 shrink-0 rounded-full', sideDot(side))} aria-label="On the board" /> : null}
                     <span className="truncate">{unit.name}</span>
@@ -594,6 +628,7 @@ function PlannerLayer({
   unitOf,
   side,
   selected,
+  selectedPicks,
   onPick,
   onMove,
 }: {
@@ -603,12 +638,14 @@ function PlannerLayer({
   unitOf: (pick: number) => PlannerUnit | undefined
   side: string
   selected: Selection | null
-  /** Selects the model and says which of its unit's models a drag from it moves. */
-  onPick: (pick: number, model: number) => Set<number>
-  onMove: (pick: number, models: Set<number>, delta: Point) => void
+  /** The picks of the selected unit and those attached to it, drawn as selected together. */
+  selectedPicks: readonly number[] | null
+  /** Selects the model and says which models a drag from it moves. */
+  onPick: (pick: number, model: number) => Moving
+  onMove: (moving: Moving, delta: Point) => void
 }) {
   const layer = useRef<SVGGElement>(null)
-  const drag = useRef<{ pick: number; models: Set<number>; last: Point } | null>(null)
+  const drag = useRef<{ moving: Moving; last: Point } | null>(null)
   const toBoard = (event: { clientX: number; clientY: number }) => {
     const matrix = layer.current?.getScreenCTM()
     if (!matrix) return { x: 0, y: 0 }
@@ -636,9 +673,9 @@ function PlannerLayer({
         unit.models.map((model, index) => {
           const base = unitOf(unit.pick)?.bases?.[index]
           if (!base) return null
-          const inUnit = selected?.pick === unit.pick
+          const inUnit = Boolean(selectedPicks?.includes(unit.pick))
           const clash = clashing.has(`${unit.pick}-${index}`)
-          const strokeWidth = inUnit && selected.model === index ? 0.28 : inUnit ? 0.16 : 0.08
+          const strokeWidth = selected?.pick === unit.pick && selected.model === index ? 0.28 : inUnit ? 0.16 : 0.08
           return (
             <g
               // oxlint-disable-next-line react/no-array-index-key -- A unit's models never reorder: a model is its position in the unit.
@@ -650,12 +687,12 @@ function PlannerLayer({
                 // The board's pan and pinch never take a press that lands on a base.
                 event.stopPropagation()
                 event.currentTarget.setPointerCapture(event.pointerId)
-                drag.current = { pick: unit.pick, models: onPick(unit.pick, index), last: toBoard(event) }
+                drag.current = { moving: onPick(unit.pick, index), last: toBoard(event) }
               }}
               onPointerMove={(event) => {
                 if (!drag.current) return
                 const point = toBoard(event)
-                onMove(drag.current.pick, drag.current.models, { x: point.x - drag.current.last.x, y: point.y - drag.current.last.y })
+                onMove(drag.current.moving, { x: point.x - drag.current.last.x, y: point.y - drag.current.last.y })
                 drag.current.last = point
               }}
               onPointerUp={end}

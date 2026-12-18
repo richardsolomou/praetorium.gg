@@ -2,7 +2,7 @@ Praetorium is free, and nothing in it is locked behind a payment. If you'd like 
 
 ## GitHub Sponsors
 
-Sponsor Praetorium on GitHub, then link the same GitHub account under **Sign-in and security** in [Account settings](/profile). The badge shows while your sponsorship is active. Under the GitHub row, the refresh button checks your sponsorship again straight away.
+Sponsor Praetorium on GitHub, then link the same GitHub account under **Sign-in and security** in [Account settings](/profile). The badge shows while your sponsorship is active. The heart beside the GitHub row shows your sponsorship, and its **Check again** button checks it straight away.
 
 ## Ko-fi
 
@@ -11,7 +11,7 @@ When you give on Ko-fi, connect your Discord account on Ko-fi first. Then link t
 - **A one-off tip** counts for 30 days.
 - **A monthly membership** counts for 35 days from each payment, so a renewal arrives before the badge ends.
 
-Shop orders and commissions don't count. Under the Discord row, Account settings shows how long your Ko-fi support runs.
+Shop orders and commissions don't count. The heart beside the Discord row in Account settings shows how long your Ko-fi support runs.
 
 ## The Discord role
 
