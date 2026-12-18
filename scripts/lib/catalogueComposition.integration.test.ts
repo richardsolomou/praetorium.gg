@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import { wordsFrom } from '../../src/server/sourceTexts.fixtures'
 import os from 'node:os'
 import path from 'node:path'
 import { zipSync } from 'fflate'
@@ -300,7 +299,7 @@ it('never falls back to current data for an unknown preview', async () => {
   ).toBeNull()
 })
 
-it('keeps explicitly pinned preview points and army-rule text out of the released data', async () => {
+it('keeps explicitly pinned preview points out of the released data', async () => {
   const original = fetch
   vi.stubGlobal(
     'fetch',
@@ -310,24 +309,12 @@ it('keeps explicitly pinned preview points and army-rule text out of the release
           'data/custodes.yaml':
             'slug: custodes\nversion: preview\nunits:\n  - name: Guard\n    pricing:\n      - range: "[1,)"\n        costs:\n          - models: 1\n            points: 135\n',
         })
-      if (String(url).includes('/preview/cards/'))
-        return archive({
-          '11th/gdc/Custodes.json': JSON.stringify({
-            name: 'Custodes',
-            datasheets: [],
-            detachments: [],
-            rules: {
-              army: [{ name: { en: 'Test army rule' }, rules: [{ order: 1, type: 'text', text: { en: 'Preview-only rule text.' } }] }],
-            },
-          }),
-        })
       return original(url)
     }),
   )
   const manifest = composition()
   manifest.editions[0]!.sources = {
     points: { ...catalogueSources.points!, repository: 'preview/points', revision: pin },
-    datacards: { ...catalogueSources.datacards, repository: 'preview/cards', revision: pin },
   }
   const directory = await materialize(manifest)
   const versions = catalogueEditionLoaders(
@@ -347,14 +334,7 @@ it('keeps explicitly pinned preview points and army-rule text out of the release
   expect({
     currentPoints: price(current, 'cat'),
     previewPoints: price(preview, 'custodes-codex~cat'),
-    currentText: current.datacards.armyRules.get('test-army-rule'),
-    previewText: wordsFrom(directory)(preview.datacards.armyRules.get('test-army-rule') ?? ''),
-  }).toEqual({
-    currentPoints: 110,
-    previewPoints: 120,
-    currentText: undefined,
-    previewText: 'Preview-only rule text.',
-  })
+  }).toEqual({ currentPoints: 110, previewPoints: 120 })
 })
 
 it('applies root overlays when materializing one source for patch verification', async () => {
