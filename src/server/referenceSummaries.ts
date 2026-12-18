@@ -74,9 +74,9 @@ export const detachmentOwner = (detachment: Pick<CanonicalDetachment, 'catalogue
 export function ruleSummaryFinder(summaries: VsDataSummaries | null) {
   let abilities: Record<string, RuleSummary> | undefined
   let coreRules: Record<string, RuleSummary> | undefined
-  // Each book's view of its rules version's units (`unitsInBook`), and each file's summaries, kept for the corpus that reads
-  // every book and faction file in turn, more than the summaries keep recently used. Each is kept under the rules version
-  // it was read from, so it goes once that version is forgotten.
+  // Each book's view of its rules version's units (`unitsInBook`), kept for the corpus that reads every book in turn, more
+  // than the summaries keep recently used, and the mission and rules-document summaries. Each is kept under the rules
+  // version it was read from, so it goes once that version is forgotten.
   const books = new WeakMap<object, Map<string, UnitsWithRecords>>()
   const files = new WeakMap<object, Map<string, RuleSummaries>>()
   const within = <T>(cache: WeakMap<object, Map<string, T>>, holder: object | null, key: string, compute: () => T) =>
@@ -247,10 +247,7 @@ export const missionCardSummaries = (finder: RuleSummaryFinder, card: MissionCar
 const withEach = <T extends object>(entries: readonly T[], found: readonly (RecordSummary | null)[]) =>
   entries.map((entry, at) => withSummary(entry, found[at] ?? null))
 
-/**
- * An entry with its summary beside it, or marked as having none where its page shows none, so `withRuleSummaries` never
- * finds it a summary by its text alone that its page refuses.
- */
+/** An entry with its summary beside it, or marked as having none where its page shows none. */
 export const withSummary = <T extends object>(entry: T, summary: RecordSummary | null): T => ({
   ...entry,
   ruleSummary: summary && servedRuleSummary(summary),

@@ -19,8 +19,7 @@ export const servedVsDataUnits = async (catalogueId: string) => vsDataUnitsOf(aw
 
 /**
  * A battle with each alert of the seat's own roster carrying the summary its battle screen shows (`reminderSummary`),
- * naming its VS Data record, as the words it prints alone mostly find none; null where the screen shows it by its name
- * alone.
+ * naming its VS Data record; null where the screen shows none.
  */
 export async function withReminderSummaries<T extends { view: BattleView }>(screen: T): Promise<T> {
   const { players } = screen.view

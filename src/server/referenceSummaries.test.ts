@@ -45,10 +45,7 @@ function snapshot(records: Parameters<typeof vsDataReleaseFiles>[0], identity: P
   return { directory, summaries: completeSteps(vsDataSummariesSteps(directory, [])) }
 }
 
-/**
- * What agents read of a detachment whose Stratagem Game Datacards prints and VS Data summarizes as `summary`, under the
- * record `id`.
- */
+/** What agents read of a detachment whose Stratagem Game Datacards prints and VS Data summarizes as `summary`. */
 function agentAnswer(summary: string, data?: Record<string, unknown>) {
   const { summaries } = snapshot([
     { kind: 'ability', id: 'necrons.test.focused-fire', aliases: [aliasOf(stratagem)], summary, ...(data ? { data } : {}) },
@@ -247,7 +244,8 @@ it('names the VS Data record a summary found by its record is', () => {
 })
 
 // An agent reads a battle's alert as its battle screen shows it (`reminderSummarySource`): a core ability whose words name
-// no record by its name, and a Detachment rule frozen with its VS Data record by that record, each naming the record.
+// no record by its name, and a Detachment rule frozen with its VS Data record by that record, each naming the record. A
+// Detachment rule saved before alerts froze their record has none, as on the screen.
 it('names the VS Data record of a battle alert as its battle screen finds it', () => {
   const { summaries } = snapshot([
     { kind: 'core-ability', id: 'deadly-demise', aliases: [], summary: 'Hurts units nearby when destroyed.' },
@@ -263,8 +261,10 @@ it('names the VS Data record of a battle alert as its battle screen finds it', (
   expect({
     core: alert('core:deadly-demise-d3:0', 'Deadly Demise D3'),
     detachment: alert('detachment:test:awakened', 'Awakened', 'necrons.test.awakened'),
+    unrecorded: alert('detachment:test:awakened', 'Awakened'),
   }).toEqual({
     core: { kind: 'core-ability', id: 'deadly-demise' },
     detachment: { kind: 'ability', id: 'necrons.test.awakened' },
+    unrecorded: undefined,
   })
 })
