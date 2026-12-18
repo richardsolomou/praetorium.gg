@@ -95,7 +95,7 @@
         "commerce_description": "Praetorium is free and does not sell products or process payments."
       },
       "publication": {
-        "release_notes": "Join battles from invite links, record New Orders and outstanding scoring, manage model collections and roster loans, and run groups, leagues and tournaments from the assistant. Resume drafts, play sealed league fixtures, manage tournament tables, organize roster libraries, and import BattleBase history. Management actions require a separate permission."
+        "release_notes": "Praetorium's units, points, detachments and rule summaries now come from Praetorium's own rules data, with no third-party community datasheets. You can also join battles from invite links, record New Orders and outstanding scoring, manage model collections and roster loans, and run groups, leagues and tournaments from the assistant, including sealed league fixtures and tournament tables. Management actions need a separate permission."
       }
     }
   }

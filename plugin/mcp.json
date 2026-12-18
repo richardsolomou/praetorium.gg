@@ -6,7 +6,13 @@
       "url": "https://praetorium.gg/mcp",
       "extensions": {
         "com.openai": {
-          "auth": { "type": "mixed" }
+          "auth": {
+            "type": "mixed",
+            "authorizationUrl": "https://praetorium.gg/api/auth/oauth2/authorize",
+            "tokenUrl": "https://praetorium.gg/api/auth/oauth2/token",
+            "registrationUrl": "https://praetorium.gg/api/auth/oauth2/register",
+            "client": { "mode": "dcr" }
+          }
         }
       }
     }
