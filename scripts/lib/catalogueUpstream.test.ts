@@ -25,7 +25,7 @@ const composition = () =>
       edition: { id: status, name: status, status, default: false, catalogueIds: ['cat'], releases: [{ at: 1, status }] },
       sources: {
         definitions: { ...catalogueSources.definitions, repository: `approved/${status}` },
-        datacards: catalogueSources.datacards,
+        datacards: catalogueSources.datacards!,
       },
       overlays: [{ ...overlay, repository: `approved/${status}-overlay` }],
     })),
@@ -46,7 +46,7 @@ it('resolves all root sources and active rules while retaining historical pins a
 
   expect({
     definitions: next.sources.definitions.revision,
-    datacards: next.sources.datacards.revision,
+    datacards: next.sources.datacards!.revision,
     terrain: next.sources.battlemaster.revision,
     overlays: next.composition!.overlays.map((entry) => entry.revision),
     active: next.composition!.editions.slice(0, 2).map((entry) => [entry.sources.definitions!.revision, entry.overlays[0]!.revision]),

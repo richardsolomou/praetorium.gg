@@ -79,7 +79,7 @@ export function upstreamUrl(
   const name = source as 'definitions' | 'datacards'
   const overlaid = (overlays: CatalogueComposition['overlays']) =>
     overlays.find((overlay) => overlay.source === name && overlay.files.includes(file))
-  const root = (): Origin => overlaid(composition?.overlays ?? []) ?? base[name]
+  const root = (): Origin | null => overlaid(composition?.overlays ?? []) ?? base[name] ?? null
   let origin: Origin | null = root()
   if (editionId) {
     const edition = composition?.editions.find((candidate) => candidate.edition.id === editionId)
@@ -102,8 +102,9 @@ function retainedUrl(snapshotFile: string, snapshot: RetainedSnapshot | null, ba
   if (snapshot.composition) return upstreamUrl(snapshotFile, snapshot.composition)
   const [, source, file] = /^(definitions|datacards)\/(.+)$/.exec(snapshotFile) ?? []
   const revision = source ? snapshot.revisions[source] : undefined
-  if (!source || !file || !revision || !/^[0-9a-f]{40}$/.test(revision)) return null
-  return `https://raw.githubusercontent.com/${base[source as 'definitions' | 'datacards'].repository}/${revision}/${file}`
+  const origin = source ? base[source as 'definitions' | 'datacards'] : undefined
+  if (!origin || !file || !revision || !/^[0-9a-f]{40}$/.test(revision)) return null
+  return `https://raw.githubusercontent.com/${origin.repository}/${revision}/${file}`
 }
 
 /** The retained snapshots a snapshot root holds, read from their own files. */
