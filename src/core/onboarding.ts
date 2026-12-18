@@ -35,6 +35,14 @@ export const tourTaskIds = [
 
 type TourTaskId = (typeof tourTaskIds)[number]
 
+/**
+ * Tours that no longer exist. A device can still hold a queued completion of one from before its release, so writes
+ * accept it and store nothing: refusing it would block every later onboarding write queued behind it.
+ */
+export const retiredTourTaskIds = ['battle-replay'] as const
+
+export const isRetiredTourTask = (task: string) => (retiredTourTaskIds as readonly string[]).includes(task)
+
 const factTaskIds = ['roster', 'friend', 'battle', 'tournament'] as const
 
 /** What the rest of the database already says the player has done. */
@@ -47,7 +55,7 @@ export type OnboardingProgress = { completedTasks: OnboardingTaskId[] }
 
 export const EMPTY_ONBOARDING_PROGRESS: OnboardingProgress = { completedTasks: [] }
 
-export type OnboardingProgressOperation = { operation: 'complete'; task: TourTaskId }
+export type OnboardingProgressOperation = { operation: 'complete'; task: TourTaskId | (typeof retiredTourTaskIds)[number] }
 
 export function isTourTask(task: OnboardingTaskId): task is TourTaskId {
   return (tourTaskIds as readonly string[]).includes(task)

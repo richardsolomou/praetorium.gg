@@ -10,7 +10,7 @@ import { rosterSnapshot } from '../../core/rosterSnapshot'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
 import { matchingSealedEventBattles } from '../../shared/sealedEventBattleOptions'
-import { onboardingProgress as foldOnboarding, type OnboardingTaskId, type StoredOnboarding } from '../../core/onboarding'
+import { onboardingProgress as foldOnboarding, type StoredOnboarding } from '../../core/onboarding'
 import * as server from '../../server/functions'
 import { offlineActionSchemas, type OfflineActionKind } from '../../contracts/offlineActions'
 import { localClient, localOwner, localDocument, localEngine, hasLocalChanges, hasSyncableChanges, queueLocal } from './localRuntime'
@@ -597,7 +597,10 @@ export async function updateOnboardingProgress(
     tournament: current.completedTasks.includes('tournament'),
   }
   const stored: StoredOnboarding = {
-    tasks: [...new Set<OnboardingTaskId>([...current.completedTasks, input.task])].map((task) => ({ task, state: 'completed' as const })),
+    tasks: [...new Set<string>([...current.completedTasks, input.task])].map((task) => ({
+      task,
+      state: 'completed' as const,
+    })),
   }
   const next = onboardingAnswer(foldOnboarding(stored, facts))
   await defer('updateOnboardingProgress', input, queryResource(onboardingKey()), next)
