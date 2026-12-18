@@ -1,6 +1,6 @@
 # Local corrections
 
-- Paths start at the materialized root (`definitions/`, `datacards/`, `battlemaster/`); edition patches under `editions/<id>/<source>/`. Applied in filename order.
+- Paths start at the materialized root (`definitions/`, `battlemaster/`); edition patches under `editions/<id>/<source>/`. Applied in filename order.
 - Create: `git diff --no-index -- .output/catalogue-sources/definitions/definitions/<file> <edited-file>`, then fix its paths to start with `definitions/`.
 - Check: `pnpm catalogue:materialize --source definitions` (fails if upstream changes a patched area).
 - Keep patches minimal with verified provenance.
@@ -9,7 +9,6 @@
 
 ## Provenance
 
-- `insane-bravery-phase`: [core rules 15.04](https://github.com/game-datacards/datasources/blob/9c0762c8311db122c0faa9a3a09ef891c3c2d782/11th/gdc/core/core_rules.json); mirrored in `src/core/stratagemCorrections.ts`.
 - `crucible-tacticus-leaders-exclude-characters`: printed Leader ability, core rules 02.05.01.
 - `canis-rex-embarked-hekhtur-not-infantry`: [GDC Imperial Knights](https://github.com/game-datacards/datasources/blob/ebcd0cbedb197fd8246b7cff580fde3625c6f3f1/11th/gdc/imperialknights.json).
 - `terrain-labels`, `terrain-areas`: diagrams linked from [GDC layouts](https://github.com/game-datacards/datasources/blob/36825f5b1fca082b53475844469a4ed295a097dd/11th/gdc/layouts/layouts.json) (build 1008, the December 2026 Event Companion's revision) and 40kdc `link_group`; in a diagram a plain eye joins two footprints and a crossed-out eye keeps them apart.

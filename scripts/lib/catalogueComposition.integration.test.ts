@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import { wordsFrom } from '../../src/server/sourceTexts.fixtures'
 import os from 'node:os'
 import path from 'node:path'
 import { zipSync } from 'fflate'
@@ -146,7 +145,7 @@ beforeEach(() => {
             gameSystem: { ...system.gameSystem, costTypes: [...system.gameSystem!.costTypes!, { id: 'dp', name: 'DP' }] },
           }),
         })
-      return archive({ '11th/gdc/core.json': '{}' })
+      return archive({})
     }),
   )
 })
@@ -298,56 +297,6 @@ it('never falls back to current data for an unknown preview', async () => {
   ).toBeNull()
 })
 
-it("keeps a preview's pinned army-rule text and prices out of the released data", async () => {
-  const original = fetch
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string | URL) => {
-      if (String(url).includes('/preview/cards/'))
-        return archive({
-          '11th/gdc/Custodes.json': JSON.stringify({
-            name: 'Custodes',
-            datasheets: [],
-            detachments: [],
-            rules: {
-              army: [{ name: { en: 'Test army rule' }, rules: [{ order: 1, type: 'text', text: { en: 'Preview-only rule text.' } }] }],
-            },
-          }),
-        })
-      return original(url)
-    }),
-  )
-  const manifest = composition()
-  manifest.editions[0]!.sources = {
-    datacards: { ...catalogueSources.datacards, repository: 'preview/cards', revision: pin },
-  }
-  const directory = await materialize(manifest)
-  const versions = catalogueEditionLoaders(
-    directory,
-    () => loadCatalogue(directory),
-    () => null,
-  )
-  const current = versions.catalogueFor('cat')!
-  const preview = versions.catalogueFor('custodes-codex~cat')!
-  const price = (loaded: typeof current, id: string) =>
-    calculateRosterPrice(
-      { catalogueId: id, detachmentIds: [], disposition: null, limit: 2000, units: [{ entryId: 'guard-offer', models: 1 }] },
-      loaded,
-      null,
-    )?.points
-  expect({
-    currentPoints: price(current, 'cat'),
-    previewPoints: price(preview, 'custodes-codex~cat'),
-    currentText: current.datacards.armyRules.get('test-army-rule'),
-    previewText: wordsFrom(directory)(preview.datacards.armyRules.get('test-army-rule') ?? ''),
-  }).toEqual({
-    currentPoints: 110,
-    previewPoints: 120,
-    currentText: undefined,
-    previewText: 'Preview-only rule text.',
-  })
-})
-
 it('applies root overlays when materializing one source for patch verification', async () => {
   const directory = path.join(root, 'definitions-only')
   await materializeCatalogue(directory, catalogueSources, {
@@ -392,15 +341,6 @@ async function materializeChapterEdition() {
         }),
         'Unrelated.json': JSON.stringify({
           catalogue: { id: 'unrelated', name: 'Unrelated', selectionEntries: [{ id: 'other', name: 'Other', type: 'unit' }] },
-        }),
-      })
-    }
-    if (String(url).includes(`/${catalogueSources.datacards.repository}/`)) {
-      return archive({
-        '11th/gdc/Custodes.json': JSON.stringify({
-          name: 'Custodes',
-          datasheets: [{ name: { en: 'Guard' } }],
-          detachments: [{ name: { en: 'codex-detachment' }, detachmentPoints: 1, forceDisposition: { name: { en: 'Disruption' } } }],
         }),
       })
     }

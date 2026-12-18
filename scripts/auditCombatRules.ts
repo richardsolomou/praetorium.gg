@@ -53,11 +53,6 @@ function add(name: string, published: string | null, source: string, scope: Comb
   })
 }
 for (const rule of unselectedCombatRules(loaded)) add(rule.name, rule.description, rule.source, 'unit')
-for (const faction of new Set(loaded.datacards.factions.values())) {
-  for (const rule of faction.armyRules) add(rule.name, rule.description, faction.name, 'detachment')
-  for (const [detachment, enhancements] of faction.enhancements)
-    for (const rule of enhancements) add(rule.name, rule.description, `${faction.name} / ${detachment}`, 'unit')
-}
 for (const faction of loaded.factions) {
   if (values.faction && !faction.name.toLowerCase().includes(values.faction.toLowerCase())) continue
   for (const id of loaded.index.datasheets.get(faction.id) ?? []) {

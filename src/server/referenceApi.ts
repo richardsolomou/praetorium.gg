@@ -64,18 +64,16 @@ type ReferenceRecord = {
 
 /**
  * A record as version 1 publishes it, with the `provenance.definitions` and `provenance.datacards` it requires and version 2
- * drops: the upstream catalogue revision and the record's id in it, the datacards revision a Detachment's snapshot pins, and
- * no datacard for a datasheet, as the reference joins none by name since compiling from VS Data. Other records are the same.
+ * drops: the upstream catalogue revision and the record's id in it, and no datacard for a datasheet or a Detachment, as the
+ * reference joins none since compiling from VS Data and no snapshot pins Game Datacards any more. Other records are the same.
  */
 function asVersion(version: ReferenceApiVersion, kind: string, data: unknown, revisions: Record<string, string>) {
   if (version === 2 || !data || typeof data !== 'object' || !('id' in data)) return data
   const definitions = revisions.definitions ?? 'unknown'
   if (kind === 'datasheet' && 'provenance' in data && data.provenance && typeof data.provenance === 'object')
     return { ...data, provenance: { definitions: { revision: definitions, entryId: data.id }, datacards: null, ...data.provenance } }
-  if (kind === 'detachment') {
-    const datacards = { revision: revisions.datacards ?? 'unknown' }
-    return { ...data, provenance: { definitions: { revision: definitions, detachmentId: data.id }, datacards } }
-  }
+  if (kind === 'detachment')
+    return { ...data, provenance: { definitions: { revision: definitions, detachmentId: data.id }, datacards: null } }
   return data
 }
 

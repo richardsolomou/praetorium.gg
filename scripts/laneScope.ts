@@ -31,12 +31,7 @@ const lanes = {
     inputs: [catalogueData, comparisonRevisions],
   },
   points: {
-    entries: () => [
-      'scripts/checkDescriptions.ts',
-      'scripts/checkRestrictions.ts',
-      'scripts/checkJoins.ts',
-      'scripts/checkVsDataCoverage.ts',
-    ],
+    entries: () => ['scripts/checkDescriptions.ts', 'scripts/checkRestrictions.ts', 'scripts/checkVsDataCoverage.ts'],
     inputs: [catalogueData],
   },
   // The points lane's check that `src/shared/vsNativeUnits.json` is what the choice parity enrols, for each edition

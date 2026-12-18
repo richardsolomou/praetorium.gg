@@ -10,9 +10,12 @@ import { frozenNameOf } from '../shared/frozenNames'
 import { idsIn } from '../shared/vsDataPoints'
 import { CATALOGUE_COMPOSITION_FILE, PRICES_FILE } from './pricesRevisions'
 
-const sourceNames = ['definitions', 'datacards'] as const
-/** Adds the MFM fork's `points`, which an earlier published composition may overlay: read as history, never composed again. */
-const overlaySourceNames = [...sourceNames, 'points'] as const
+const sourceNames = ['definitions'] as const
+/**
+ * Adds the MFM fork's `points` and Game Datacards' `datacards`, which an earlier published composition may overlay: read as
+ * history, never composed again.
+ */
+const overlaySourceNames = [...sourceNames, 'points', 'datacards'] as const
 const relativeFile = z.string().max(240).refine(isSafeRelativePath, 'expected a relative file path')
 const overlaySchema = z
   .object({
@@ -45,7 +48,6 @@ export const catalogueCompositionSchema = z
             .optional(),
           sources: z.object({
             definitions: repositorySourceSchema.optional(),
-            datacards: repositorySourceSchema.optional(),
           }),
           overlays: z.array(overlaySchema).max(32),
         }),

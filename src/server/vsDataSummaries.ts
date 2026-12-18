@@ -19,8 +19,6 @@ import type { Steps } from '../shared/steps'
 import { idsIn, VS_ONLY_ENTRY } from '../shared/vsDataPoints'
 import {
   type BsdataRecords,
-  type GdcRuleKind,
-  gdcRuleRecords,
   vsDataIndex,
   vsDataKey,
   type VsDataAttribution,
@@ -30,7 +28,7 @@ import {
 } from '../shared/vsData'
 import { bsdataRecordsIn } from './bsdataRecords'
 import { readCatalogueComposition } from './catalogueComposition'
-import { editionTextFiles, textHash } from './sourceTexts'
+import { editionTextFiles } from './sourceTexts'
 import { legacyUnitIds } from './vsDataPoints'
 
 /** An alias naming a VS Data id, rather than another source's, such as `bsdata.` or `gdc.`. */
@@ -55,19 +53,14 @@ export function abilityAliases(records: BsdataRecords, summarized: (key: string)
   }
 }
 
-/** One Game Datacards record of a summarized rules version: whether VS Data names it, and whether its summary is served. */
-export type VsDataJoin = { kind: GdcRuleKind; key: string; named: boolean; served: boolean }
-
 export type VsDataSummaries = {
   /** The rules versions the pinned releases describe, the base first. */
   editions: string[]
   /**
-   * The summaries for the rules one Game Datacards file prints, by the file's token ID, read for its rules version;
-   * or, for `MISSION_SUMMARIES` and `RULE_SUMMARIES`, the current rules' mission or rules-document records by `kind:id`.
+   * For `MISSION_SUMMARIES` and `RULE_SUMMARIES`, the current rules' mission or rules-document records by `kind:id`; none
+   * for any other file, as no Game Datacards file is read.
    */
   summariesIn: (file: string) => RuleSummaries
-  /** Every Game Datacards record of one rules version, once each, for the coverage report. */
-  joins: (edition: string) => VsDataJoin[]
   /** Drops what was read of one rules version, which reads again when next asked for. */
   forget: (edition: string) => void
   /**
@@ -99,7 +92,6 @@ export type VsDataSummaries = {
 
 type Version = {
   edition: string
-  index: ReturnType<typeof vsDataIndex>
   summaries: Map<string, RuleSummary>
   /** The record each retired key reads as (`redirects`), which summary lookups by key and BSData profile joins consult. */
   redirects: Readonly<Record<string, string>>
@@ -113,8 +105,7 @@ export type VsDataRecords = Omit<VsDataUnits, 'abilities'> & { abilities: Record
 /**
  * The pinned VS Data releases, one file each, every one read for the rules version it describes and only once a rule
  * of that version is asked for, as a server mostly serves the current one. Materializing has already withheld every
- * summary repeating a source's words (`withholdCopiedSummaries`). A file several rules versions hold alike, which their
- * tokens name alike, is read as the base's where the base holds it. Links to core rules land on their rules pages.
+ * summary repeating a source's words (`withholdCopiedSummaries`). Links to core rules land on their rules pages.
  */
 export function* vsDataSummariesSteps(
   directory: string,
@@ -210,7 +201,6 @@ export function* vsDataSummariesSteps(
       }
       return {
         edition,
-        index,
         units,
         records: { ...units, abilities: abilitiesBy(([key]) => key) },
         summaries,
@@ -218,31 +208,7 @@ export function* vsDataSummariesSteps(
       }
     })
   }
-  const filesOf = (entry: (typeof held)[number]) => editionTextFiles(directory, entry.base ? null : entry.edition.id)
-  const cards = new Map<string, { file: string; edition: string }>()
-  for (const entry of held)
-    for (const file of filesOf(entry))
-      if (file.source === 'game-datacards' && !cards.has(file.id)) cards.set(file.id, { file: file.path, edition: entry.edition.id })
   yield
-  const read = (file: string) => gdcRuleRecords(readJson(file))
-  // Game Datacards prints every FAQ in a rules version's `faqs.json`.
-  const faqs = new Map<string, ReadonlyMap<string, string[]>>()
-  const faqsByText = (edition: string) =>
-    remember(faqs, edition, () => {
-      const byText = new Map<string, string[]>()
-      for (const file of filesOf(held.find((entry) => entry.edition.id === edition)!))
-        if (file.source === 'game-datacards' && path.basename(file.path) === 'faqs.json')
-          for (const record of read(file.path))
-            if (record.kind === 'FAQ') for (const text of record.texts) byText.set(textHash(text), record.keys)
-      return byText
-    })
-  // A clarification the core rules print in an FAQ's own words is that FAQ, which VS Data names.
-  const recordsIn = (file: string, edition: string) =>
-    read(file).map((record) =>
-      record.kind === 'core rule clarification'
-        ? { ...record, keys: [...record.keys, ...record.texts.flatMap((text) => faqsByText(edition).get(textHash(text)) ?? [])] }
-        : record,
-    )
   const answers = new RecentlyUsed<string, RuleSummaries>(16)
   return {
     editions: held.map((entry) => entry.edition.id),
@@ -283,40 +249,17 @@ export function* vsDataSummariesSteps(
         const kinds = id === MISSION_SUMMARIES ? MISSION_KINDS : ['core-rule:']
         return version ? remember(answers, id, () => summariesOfKinds(version.summaries, kinds)) : NO_RULE_SUMMARIES
       }
-      const card = cards.get(id)
-      const version = card && versionOf(card.edition)
-      return card && version
-        ? remember(answers, id, () => summariesFor(recordsIn(card.file, card.edition), version.index, version.summaries))
-        : NO_RULE_SUMMARIES
+      return NO_RULE_SUMMARIES
     },
     forget: (edition) => {
       versions.delete(edition)
-      faqs.delete(edition)
-      for (const [file, card] of cards) if (card.edition === edition) answers.delete(file)
+      if (edition === held[0]!.edition.id) for (const id of [MISSION_SUMMARIES, RULE_SUMMARIES]) answers.delete(id)
     },
     holderOf: (edition) => {
       const id = edition ?? held[0]!.edition.id
       return (held.some((entry) => entry.edition.id === id) && versionOf(id)) || null
     },
-    editionOfFile: (file) =>
-      file === MISSION_SUMMARIES || file === RULE_SUMMARIES ? held[0]!.edition.id : (cards.get(file)?.edition ?? null),
-    joins: (edition) => {
-      const joins = new Map<string, VsDataJoin>()
-      const entry = held.find((candidate) => candidate.edition.id === edition)
-      const version = entry && versionOf(edition)
-      for (const file of entry && version ? filesOf(entry) : [])
-        if (file.source === 'game-datacards')
-          for (const { kind, keys } of recordsIn(file.path, edition)) {
-            const ref = version!.index.entry(keys)
-            joins.set(keys[0]!, {
-              kind,
-              key: keys[0]!,
-              named: Boolean(ref),
-              served: Boolean(ref && version!.summaries.has(vsDataKey(ref))),
-            })
-          }
-      return [...joins.values()]
-    },
+    editionOfFile: (file) => (file === MISSION_SUMMARIES || file === RULE_SUMMARIES ? held[0]!.edition.id : null),
   }
 }
 
@@ -340,27 +283,6 @@ export function readVsDataRelease(directory: string, edition?: string): VsDataSu
   if (!file || !fs.existsSync(file)) return null
   const parsed = vsDataSummariesSchema.safeParse(readJson(file))
   return parsed.success ? parsed.data : null
-}
-
-function summariesFor(
-  records: ReturnType<typeof gdcRuleRecords>,
-  index: ReturnType<typeof vsDataIndex>,
-  summaries: ReadonlyMap<string, RuleSummary>,
-) {
-  const answer: RuleSummaries = { records: {}, texts: {}, entries: {} }
-  for (const { keys, texts, entry } of records) {
-    const ref = index.entry(keys)
-    const id = ref && vsDataKey(ref)
-    const summary = id && summaries.get(id)
-    if (!id || !summary) continue
-    answer.records[id] = summary
-    if (entry) answer.entries[entry] = id
-    for (const hash of new Set(texts.flatMap((text) => [textHash(text), textHash(text.trim())]))) {
-      const holders = (answer.texts[hash] ??= [])
-      if (!holders.includes(id)) holders.push(id)
-    }
-  }
-  return answer
 }
 
 /** The kinds of VS Data record a keyword chip names, whose summaries a tooltip shows. */

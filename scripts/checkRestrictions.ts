@@ -1,18 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { baselineShortfall } from './lib/baselines'
-import { loadDatacards } from '../src/server/datacards'
-import { factionRestrictionCoverageIssues } from '../src/shared/datacards'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 
+/** Every error restriction the catalogue's definitions write as a modifier, each in the one shape the rules read. */
 const directory = catalogueDataDirectory()
-const datacards = loadDatacards(path.join(directory, 'datacards', '11th', 'gdc'))
-if (!datacards.factions.size) throw new Error('Game Datacards data is unavailable')
-
-const issues = factionRestrictionCoverageIssues(datacards)
-console.log(`\n## named faction restrictions not captured (${issues.length})`)
-for (const issue of issues) console.log(`  ${issue}`)
-
 const modifierIssues: string[] = []
 let errorModifiers = 0
 const visit = (value: unknown, file: string) => {
@@ -39,4 +31,4 @@ for (const file of fs.readdirSync(definitions).filter((name) => name.endsWith('.
 }
 console.log(`\n## structured catalogue error restrictions (${errorModifiers})`)
 for (const file of modifierIssues) console.log(`  unsupported shape in ${file}`)
-if (issues.length || modifierIssues.length) baselineShortfall('named faction restrictions or error modifiers are unreadable')
+if (modifierIssues.length) baselineShortfall('error modifiers are unreadable')

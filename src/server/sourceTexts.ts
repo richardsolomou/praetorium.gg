@@ -58,14 +58,14 @@ function upstreamOf(root: string) {
 }
 
 type Origin = { repository: string; revision: string }
-const SOURCE = /^(?:editions\/([^/]+)\/)?(definitions|datacards)\/(.+)$/
+const SOURCE = /^(?:editions\/([^/]+)\/)?(definitions)\/(.+)$/
 
 /**
  * The pinned upstream file a snapshot file was copied from, as materialization chose it:
  * an overlay naming the file, else the edition's replacement source, else the root's.
  *
  * Null for a file no upstream holds as-is: a retained edition copied whole from an older
- * snapshot, or a path outside the three text sources. Corrections Praetorium applies are
+ * snapshot, or a path outside the text source. Corrections Praetorium applies are
  * not upstream either, so a corrected string finds no match and stays unavailable.
  */
 export function upstreamUrl(
@@ -76,7 +76,7 @@ export function upstreamUrl(
 ): string | null {
   const [, editionId, source, file] = SOURCE.exec(snapshotFile) ?? []
   if (!source || !file) return null
-  const name = source as 'definitions' | 'datacards'
+  const name = source as 'definitions'
   const overlaid = (overlays: CatalogueComposition['overlays']) =>
     overlays.find((overlay) => overlay.source === name && overlay.files.includes(file))
   const root = (): Origin => overlaid(composition?.overlays ?? []) ?? base[name]
@@ -100,10 +100,10 @@ type RetainedSnapshot = { composition: CatalogueComposition | null; revisions: R
 function retainedUrl(snapshotFile: string, snapshot: RetainedSnapshot | null, base: CatalogueSourceConfig) {
   if (!snapshot) return null
   if (snapshot.composition) return upstreamUrl(snapshotFile, snapshot.composition)
-  const [, source, file] = /^(definitions|datacards)\/(.+)$/.exec(snapshotFile) ?? []
+  const [, source, file] = /^(definitions)\/(.+)$/.exec(snapshotFile) ?? []
   const revision = source ? snapshot.revisions[source] : undefined
   if (!source || !file || !revision || !/^[0-9a-f]{40}$/.test(revision)) return null
-  return `https://raw.githubusercontent.com/${base[source as 'definitions' | 'datacards'].repository}/${revision}/${file}`
+  return `https://raw.githubusercontent.com/${base[source as 'definitions'].repository}/${revision}/${file}`
 }
 
 /** The retained snapshots a snapshot root holds, read from their own files. */
@@ -134,11 +134,7 @@ export function editionTextFiles(root: string, edition: string | null) {
         found.push({ id: textFileId(upstreamOf(root)(file) ?? file), path: path.join(root, file), source })
     }
   }
-  for (const [directory, source] of [
-    ['definitions', 'bsdata'],
-    ['datacards', 'game-datacards'],
-  ] as const)
-    if (fs.existsSync(path.join(root, prefix, directory))) visit(`${prefix}${directory}`, source)
+  if (fs.existsSync(path.join(root, prefix, 'definitions'))) visit(`${prefix}definitions`, 'bsdata')
   return found
 }
 
@@ -159,11 +155,7 @@ export function textSourcePaths(root: string, composition: CatalogueComposition 
   const editions = fs.existsSync(path.join(root, 'editions')) ? fs.readdirSync(path.join(root, 'editions')) : []
   // A file belongs to the source whose place in the snapshot it holds, whichever repository a correction or fork serves it from.
   for (const prefix of ['', ...editions.map((edition) => `editions/${edition}/`)])
-    for (const [directory, source] of [
-      ['definitions', 'bsdata'],
-      ['datacards', 'game-datacards'],
-    ] as const)
-      if (fs.existsSync(path.join(root, prefix, directory))) visit(`${prefix}${directory}`, source)
+    if (fs.existsSync(path.join(root, prefix, 'definitions'))) visit(`${prefix}definitions`, 'bsdata')
   return found
 }
 

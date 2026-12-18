@@ -76,7 +76,7 @@ it.each([1, 2] as const)(
 it('publishes no pointers to upstream rules text', () => {
   const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'), 1)
 
-  expect(openApi.info.version).toBe('1.8.0')
+  expect(openApi.info.version).toBe('1.9.0')
   expect(JSON.stringify(openApi.components)).not.toContain('TextSources')
   expect(JSON.stringify(openApi.components)).not.toContain('textSources')
 })

@@ -16,22 +16,20 @@ import { vsDataSummariesSteps, withholdCopiedSummaries } from './vsDataSummaries
 
 const when = 'Your Shooting phase.'
 const effect = 'Until the end of the phase, each time a model in your unit makes an attack, add 1 to the Hit roll.'
-const stratagem = { id: 'f06fa0ef-917a-57c2-955d-325a082d942c', when: { en: when }, effect: { en: effect } }
-const aliasOf = (printed: { id: string }) => `gdc.stratagem.${printed.id.replaceAll('-', '.')}`
 const directories: string[] = []
 
 afterEach(() => {
   for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
 })
 
-/** A snapshot of the base rules printing the Stratagem, summarized by one VS Data release of `records` and `identity`. */
+/** A snapshot of the base rules whose BSData words print the Stratagem's, summarized by one VS Data release of `records` and `identity`. */
 function snapshot(records: Parameters<typeof vsDataReleaseFiles>[0], identity: Parameters<typeof vsDataReleaseFiles>[2] = []) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reference-summaries-'))
   directories.push(directory)
   const base = composition.editions.filter((entry) => 'base' in entry && entry.base)
   writeFiles(directory, [
     ['composition.json', JSON.stringify({ ...composition, editions: base })],
-    ['datacards/11th/gdc/necrons.json', JSON.stringify({ id: 'necrons', stratagems: [stratagem] })],
+    ['definitions/necrons.json', JSON.stringify({ profiles: [{ characteristics: [when, effect] }] })],
   ])
   const unpacked = path.join(directory, 'release')
   writeFiles(unpacked, vsDataReleaseFiles(records, base[0]!.edition.name, identity))
@@ -45,11 +43,9 @@ function snapshot(records: Parameters<typeof vsDataReleaseFiles>[0], identity: P
   return { directory, summaries: completeSteps(vsDataSummariesSteps(directory, [])) }
 }
 
-/** What agents read of a detachment whose Stratagem Game Datacards prints and VS Data summarizes as `summary`. */
+/** What agents read of a detachment whose Stratagem VS Data summarizes as `summary`. */
 function agentAnswer(summary: string, data?: Record<string, unknown>) {
-  const { summaries } = snapshot([
-    { kind: 'ability', id: 'necrons.test.focused-fire', aliases: [aliasOf(stratagem)], summary, ...(data ? { data } : {}) },
-  ])
+  const { summaries } = snapshot([{ kind: 'ability', id: 'necrons.test.focused-fire', aliases: [], summary, ...(data ? { data } : {}) }])
   const detachment: CanonicalCatalogue['detachments'][number] = {
     catalogueId: 'necrons',
     faction: 'Necrons',

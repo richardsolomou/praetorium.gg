@@ -25,7 +25,7 @@ function SummaryCredits() {
 
 export function Sources() {
   return (
-    <LegalPage title="Data sources" updated="23 November 2026">
+    <LegalPage title="Data sources" updated="18 December 2026">
       <LegalSection title="Rules text">
         <p>
           Rules text is copyrighted material, so Praetorium never shows or serves it. Rules appear as plain-language summaries from VS Data,
@@ -40,13 +40,6 @@ export function Sources() {
             Faction entries, constraints, modifiers, and costs from{' '}
             <a href="https://github.com/richardsolomou/wh40k-11e" className={linkClass}>
               BSData
-            </a>
-            .
-          </li>
-          <li>
-            Detachment names and numbers from{' '}
-            <a href="https://github.com/game-datacards/datasources" className={linkClass}>
-              Game Datacards
             </a>
             .
           </li>

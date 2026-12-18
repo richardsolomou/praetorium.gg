@@ -1,9 +1,6 @@
 import fs from 'node:fs'
-import path from 'node:path'
-import { routeSlug } from '../../src/core/slug'
-import { constructionCardKey, datacardsFactionKeys } from '../../src/shared/datacards'
+import { constructionCardKey } from '../../src/shared/datacards'
 import { joinKey } from '../../src/core/text'
-import { catalogueDataDirectory } from './catalogueFiles'
 import { combatKeyword, combatKeywordKind } from '../../src/core/combatKeywords'
 
 /**
@@ -64,62 +61,9 @@ type FactionCoverage = {
 }
 type AcceptedLoss = { reason: string; entries: string[] }
 export const readAcceptedLosses = (file: string | undefined): AcceptedLoss[] => (file ? JSON.parse(fs.readFileSync(file, 'utf8')) : [])
-type RawConstruction = { name: string; enhancements: Set<string> }
-
-const localizedName = (value: unknown) => {
-  if (typeof value === 'string') return value
-  if (!value || typeof value !== 'object') return null
-  const english = (value as Record<string, unknown>).en
-  return typeof english === 'string' ? english : null
-}
-
-function rawConstructionReader(catalogueDirectory: string) {
-  const byFaction = new Map<string, Map<string, RawConstruction>>()
-  const factionParents = new Map<string, string>()
-  const datacardsDirectory = path.join(catalogueDirectory, 'datacards', '11th', 'gdc')
-  for (const file of fs.readdirSync(datacardsDirectory).filter((entry) => entry.endsWith('.json'))) {
-    const parsed = JSON.parse(fs.readFileSync(path.join(datacardsDirectory, file), 'utf8')) as Record<string, unknown>
-    if (typeof parsed.name !== 'string' || !Array.isArray(parsed.detachments)) continue
-    const detachments = new Map<string, RawConstruction>()
-    for (const entry of parsed.detachments) {
-      if (!entry || typeof entry !== 'object') continue
-      const name = localizedName((entry as Record<string, unknown>).name)
-      if (name) detachments.set(joinKey(name), { name, enhancements: new Set() })
-    }
-    if (Array.isArray(parsed.enhancements)) {
-      for (const entry of parsed.enhancements) {
-        if (!entry || typeof entry !== 'object') continue
-        const record = entry as Record<string, unknown>
-        const name = localizedName(record.name)
-        const detachment = typeof record.detachment === 'string' ? record.detachment : null
-        if (name && detachment) detachments.get(joinKey(detachment))?.enhancements.add(constructionCardKey(name))
-      }
-    }
-    for (const key of datacardsFactionKeys(parsed.name)) {
-      byFaction.set(key, detachments)
-      if (typeof parsed.parent_name === 'string') factionParents.set(key, routeSlug(parsed.parent_name))
-    }
-  }
-
-  return (factionName: string) => {
-    const faction = routeSlug(factionName)
-    const own = byFaction.get(faction)
-    const inherited = byFaction.get(factionParents.get(faction) ?? '')
-    const found = new Map<string, RawConstruction>()
-    for (const source of [inherited, own]) for (const [key, detachment] of source ?? []) found.set(key, detachment)
-    return found
-  }
-}
-
-export function compareCatalogueCoverage(
-  beforeFile: string,
-  afterFile: string,
-  accepted: AcceptedLoss[],
-  catalogueDirectory = catalogueDataDirectory(),
-) {
+export function compareCatalogueCoverage(beforeFile: string, afterFile: string, accepted: AcceptedLoss[]) {
   const before: FactionCoverage[] = JSON.parse(fs.readFileSync(beforeFile, 'utf8'))
   const after: FactionCoverage[] = JSON.parse(fs.readFileSync(afterFile, 'utf8'))
-  const rawConstructionFor = rawConstructionReader(catalogueDirectory)
   const lost: string[] = []
   const gained: string[] = []
   const compareLists = (where: string, earlier: readonly string[], later: readonly string[], key = (item: string) => item) => {
@@ -207,23 +151,21 @@ export function compareCatalogueCoverage(
       lost.push(`faction ${faction.name}`)
       continue
     }
-    const authoritative = rawConstructionFor(faction.name)
     compareLists(`${faction.slug} army rules`, faction.armyRules, now.armyRules)
     compareLists(
       `${faction.slug} detachments`,
-      faction.detachments.filter((detachment) => authoritative.has(joinKey(detachment.name))).map((detachment) => detachment.name),
+      faction.detachments.map((detachment) => detachment.name),
       now.detachments.map((detachment) => detachment.name),
     )
     for (const detachment of faction.detachments) {
       const current = now.detachments.find((candidate) => candidate.name === detachment.name)
       if (!current) continue
       const where = `${faction.slug} / ${detachment.name}`
-      const constructionNames = authoritative.get(joinKey(detachment.name))?.enhancements ?? new Set()
       // A rule row takes its VS Data record's name, which can differ from the one it had in letter case or apostrophes only.
       compareLists(`${where} rules`, detachment.rules, current.rules, joinKey)
       compareConstruction(
         `${where} construction cards`,
-        [...detachment.enhancements, ...detachment.upgrades].filter((entry) => constructionNames.has(constructionCardKey(entry.name))),
+        [...detachment.enhancements, ...detachment.upgrades],
         [...current.enhancements, ...current.upgrades],
       )
       compareDescribed(`${where} stratagems`, detachment.stratagems, current.stratagems, joinKey)

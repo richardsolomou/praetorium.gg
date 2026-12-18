@@ -39,7 +39,7 @@ export async function resolveCatalogueUpstream(
   composition: CatalogueComposition | null,
   report: (message: string) => void = () => {},
 ) {
-  const names: SourceName[] = ['definitions', 'datacards']
+  const names: SourceName[] = ['definitions']
   for (const entry of composition?.editions ?? []) {
     if (entry.edition.status === 'retired' && !entry.snapshot && (entry.base || names.some((name) => !entry.sources[name])))
       throw new Error(`${entry.edition.id} must pin every source before updating the current rules`)

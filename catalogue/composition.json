@@ -9,16 +9,6 @@
       "license": null,
       "attribution": "Custodes codex transcribed from orpheax/custobuilder and checked against scanned codex pages, maintained in the Praetorium fork.",
       "files": ["Imperium - Adeptus Custodes.json"]
-    },
-    {
-      "source": "datacards",
-      "repository": "richardsolomou/wh40k-11e",
-      "branch": "feat/custodes-codex",
-      "revision": "3b8a13e481254e369ca69fa69033a01549f80e17",
-      "license": null,
-      "attribution": "Custodes codex transcribed from orpheax/custobuilder and checked against scanned codex pages, maintained in the Praetorium fork.",
-      "path": "11th/gdc",
-      "files": ["11th/gdc/adeptuscustodes.json"]
     }
   ],
   "editions": [
