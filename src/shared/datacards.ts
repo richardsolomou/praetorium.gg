@@ -113,6 +113,14 @@ export type LoadedDatacards = {
   /** A card rule's words by `factsKey`, read from its file when asked; the server's alone. */
   textWords?: (key: string) => string | undefined
 }
+/** No cards, in the shape a tab on an earlier release requires of the offline download's cards part. */
+export const noDatacards = (): LoadedDatacards => ({
+  factions: new Map(),
+  detachmentRules: new Map(),
+  enhancements: new Map(),
+  armyRules: new Map(),
+  constructionDetachments: new Map(),
+})
 export type FactionRestrictions = {
   /** Lowercased datasheet names, each with the lowercased keyword that exempts a unit from it, if any. */
   excludedNames: ReadonlyMap<string, string | null>
