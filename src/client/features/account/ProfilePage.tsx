@@ -23,7 +23,7 @@ import { errorMessage } from '../../queryClient'
 import { prepareProfileImage } from './profileImage'
 import { refreshProfileQueries } from './refreshProfileQueries'
 import { Problem } from '../../components/Problem'
-import { SectionHeading } from '../../components/SectionHeading'
+import { SettingsSection } from './SettingsSection'
 
 const accountLinkErrorMessage = (error?: string) => {
   if (!error) return undefined
@@ -114,6 +114,103 @@ function ProfileForm({
     }
   }
 
+  const profileForm = (
+    <form
+      className="contents"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void save()
+      }}
+    >
+      <SettingsSection first title="Profile" description="How other players see you, and the email you sign in with.">
+        <div className="space-y-4">
+          <div className="flex items-center gap-4">
+            <PlayerAvatar name={name || me.name} image={image} className="size-16 text-2xl" />
+            <div className="flex flex-wrap gap-2">
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                aria-label="Choose profile picture"
+                onChange={(event) => void chooseImage(event.target.files?.[0])}
+              />
+              <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={preparing}>
+                <ImagePlus /> {preparing ? 'Preparing…' : image ? 'Replace picture' : 'Add picture'}
+              </Button>
+              {image ? (
+                <Button
+                  variant="ghost"
+                  className="text-dim hover:text-destructive"
+                  onClick={() => {
+                    setImage(null)
+                    setImageError(null)
+                    setSaved(false)
+                  }}
+                >
+                  <Trash2 /> Remove
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <p className="text-xs text-dim">JPEG, PNG or WebP up to 10 MB. Pictures are cropped to a square.</p>
+          {imageError ? <Problem className="mt-2">{imageError}</Problem> : null}
+          <div className="space-y-2">
+            <Label htmlFor="profile-name">Display name</Label>
+            <Input
+              id="profile-name"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value)
+                setSaved(false)
+                submit.clearError()
+              }}
+              maxLength={PROFILE_NAME_MAX_LENGTH}
+              autoComplete="nickname"
+              required
+            />
+            <p className="text-xs text-dim">Shown in battles, rosters and friend lists.</p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="profile-email">Email</Label>
+            <Input id="profile-email" value={me.email} readOnly className="text-dim" />
+            <p className="text-xs text-dim">Private. Used to sign in.</p>
+          </div>
+          <div className="space-y-2">
+            <PlayerColourPicker
+              userId={me.id}
+              name={name.trim() || me.name}
+              image={image}
+              colour={colour}
+              onChange={(next) => {
+                setColour(next)
+                setSaved(false)
+              }}
+            />
+            <p className="text-xs text-dim">
+              Your colour on your name and your side in battles. When two players’ colours are too alike, such as two blues, the player who
+              joined the battle gets another one for that game.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={!changed || !name.trim() || preparing || submit.busy}>
+              {submit.busy ? 'Saving…' : 'Save profile'}
+            </Button>
+            {submit.error ? <Problem>{submit.error}</Problem> : null}
+            {saved && !changed ? <output className="text-sm text-achieved">Profile saved.</output> : null}
+          </div>
+        </div>
+      </SettingsSection>
+    </form>
+  )
+  const preferences = (
+    <>
+      <PlayerDefaultsSettings />
+      <CalendarFeedSettings />
+      {me.impersonatedBy ? null : <BrowserNotificationSettings />}
+    </>
+  )
+
   return (
     <main className="ph-no-capture w-full">
       <PageHeader
@@ -131,110 +228,11 @@ function ProfileForm({
           <output className="block border border-achieved/40 bg-achieved/10 p-3 text-sm text-achieved">Email address verified.</output>
         ) : null}
 
-        <form
-          className="grid gap-8 md:grid-cols-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void save()
-          }}
-        >
-          <section>
-            <SectionHeading title="Profile picture" />
-            <div className="mt-4 flex items-center gap-4">
-              <PlayerAvatar name={name || me.name} image={image} className="size-24 text-3xl" />
-              <div className="flex flex-wrap gap-2">
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="sr-only"
-                  aria-label="Choose profile picture"
-                  onChange={(event) => void chooseImage(event.target.files?.[0])}
-                />
-                <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={preparing}>
-                  <ImagePlus /> {preparing ? 'Preparing…' : image ? 'Replace picture' : 'Add picture'}
-                </Button>
-                {image ? (
-                  <Button
-                    variant="ghost"
-                    className="text-dim hover:text-destructive"
-                    onClick={() => {
-                      setImage(null)
-                      setImageError(null)
-                      setSaved(false)
-                    }}
-                  >
-                    <Trash2 /> Remove
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-            <p className="mt-3 text-xs text-dim">JPEG, PNG or WebP up to 10 MB. Pictures are cropped to a square.</p>
-            {imageError ? <Problem className="mt-2">{imageError}</Problem> : null}
-          </section>
-
-          <section className="space-y-4">
-            <SectionHeading title="Details" />
-            <div className="space-y-2">
-              <Label htmlFor="profile-name">Display name</Label>
-              <Input
-                id="profile-name"
-                value={name}
-                onChange={(event) => {
-                  setName(event.target.value)
-                  setSaved(false)
-                  submit.clearError()
-                }}
-                maxLength={PROFILE_NAME_MAX_LENGTH}
-                autoComplete="nickname"
-                required
-              />
-              <p className="text-xs text-dim">Shown in battles, rosters and friend lists.</p>
-            </div>
-            <div className="space-y-2">
-              <PlayerColourPicker
-                userId={me.id}
-                name={name.trim() || me.name}
-                image={image}
-                colour={colour}
-                onChange={(next) => {
-                  setColour(next)
-                  setSaved(false)
-                }}
-              />
-              <p className="text-xs text-dim">
-                Your colour on your name and your side in battles. When two players’ colours are too alike, such as two blues, the player
-                who joined the battle gets another one for that game.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="profile-email">Email</Label>
-              <Input id="profile-email" value={me.email} readOnly className="text-dim" />
-              <p className="text-xs text-dim">Private. Used to sign in.</p>
-            </div>
-          </section>
-
-          <div className="flex flex-wrap items-center gap-3 border-t border-edge pt-4 md:col-span-2">
-            <Button type="submit" disabled={!changed || !name.trim() || preparing || submit.busy}>
-              {submit.busy ? 'Saving…' : 'Save profile'}
-            </Button>
-            {submit.error ? <Problem>{submit.error}</Problem> : null}
-            {saved && !changed ? <output className="text-sm text-achieved">Profile saved.</output> : null}
-          </div>
-        </form>
-        <AccountSecurity
-          me={me}
-          preferences={
-            <div>
-              <SectionHeading title="Preferences" />
-              <div className="mt-4 space-y-6">
-                <PlayerDefaultsSettings />
-                <CalendarFeedSettings />
-                {me.impersonatedBy ? null : <BrowserNotificationSettings />}
-              </div>
-            </div>
-          }
-        />
+        {/* One column of sections, so each one's top rule separates it from the one above. */}
+        <div className="grid gap-6">
+          {profileForm}
+          <AccountSecurity me={me} preferences={preferences} />
+        </div>
       </PageContent>
     </main>
   )

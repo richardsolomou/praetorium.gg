@@ -46,7 +46,7 @@ Changes go through the same checks as the site. A battle with nobody named start
 
 ## Revoke access
 
-Open your [profile](/profile) and find **Connected apps**. Each app shows what it can do, such as **Read rosters, battles and events**, **Change rosters, battles and events**, or **Manage rosters, collection, invites, events and BattleBase**.
+Open your [profile](/profile) and find **Connected apps**. Each app shows what it can do, such as **Read rosters, battles and events**, **Change rosters, battles and events**, or **Manage rosters, collection, invites, events and BattleBase**, and when it last used Praetorium.
 
 Choose **Revoke access** next to an app to disconnect it straight away. It loses access to your account, though public lookups still work. Connecting again later asks for permission again.
 

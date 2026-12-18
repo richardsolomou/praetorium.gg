@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
 import { plannedBases } from './deploymentPlanner'
-import { layoutFit, planFit } from './deploymentPlans'
+import { groupComplete, layoutFit, planFit, plannerGroups } from './deploymentPlans'
 import type { PlannerUnit } from './useRosterBases'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })
@@ -54,5 +54,36 @@ describe('whether a saved plan was placed on the battlefield the board draws', (
   it('is changed where the server says so, or can’t say and the device draws another', () => {
     expect(layoutFit({ layoutChanged: true, layoutFingerprint: 'old' }, 'old')).toBe('changed')
     expect(layoutFit({ layoutChanged: null, layoutFingerprint: 'old' }, 'current')).toBe('changed')
+  })
+})
+
+describe('the units the planner places as one', () => {
+  const squad = { ...unit(0, [need(5, { diameter: 32 })], 5), name: 'Intercessor Squad' }
+  const captain = { ...unit(1, [need(1, { diameter: 40 })], 1), name: 'Captain', host: 0 }
+  const tank = { ...unit(2, [need(1, 'hull')], 1), name: 'Tank' }
+
+  it('joins an attached unit to its host, host first, and leaves the rest alone', () => {
+    const [group, alone] = plannerGroups([squad, captain, tank])
+    expect(group).toMatchObject({ pick: 0, name: 'Intercessor Squad + Captain', members: [squad, captain] })
+    expect(group!.bases).toEqual([...squad.bases!, ...captain.bases!])
+    expect(alone).toMatchObject({ pick: 2, name: 'Tank', members: [tank] })
+  })
+
+  it('waits for every member to load, and stands a unit whose host is gone on its own', () => {
+    expect(plannerGroups([squad, { ...captain, bases: undefined }])[0]!.bases).toBeUndefined()
+    expect(plannerGroups([captain, tank]).map((group) => group.pick)).toEqual([1, 2])
+  })
+
+  it('counts a group down once each member with bases is placed, never a unit with no bases placed', () => {
+    const [group] = plannerGroups([squad, captain])
+    const placed =
+      (...picks: number[]) =>
+      (pick: number) =>
+        picks.includes(pick)
+    expect([groupComplete(group!, placed(0)), groupComplete(group!, placed(0, 1))]).toEqual([false, true])
+    const [loading] = plannerGroups([{ ...tank, bases: undefined }])
+    const [failed] = plannerGroups([{ ...tank, bases: undefined, failed: true }])
+    expect([groupComplete(loading!, placed()), groupComplete(failed!, placed())]).toEqual([false, false])
+    expect(groupComplete(plannerGroups([squad, { ...captain, bases: undefined }])[0]!, placed(0))).toBe(true)
   })
 })
