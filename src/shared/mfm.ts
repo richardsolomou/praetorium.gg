@@ -20,23 +20,7 @@ const unitSchema = z.object({
     .array(z.object({ item: z.string(), points: z.number().int().nonnegative(), free: z.number().int().positive().optional() }))
     .optional(),
 })
-const enhancementSchema = z.object({ name: z.string(), points: z.number().int().nonnegative() })
-const detachmentSchema = z.object({
-  name: z.string(),
-  dp: z.number().int().nonnegative(),
-  enhancements: z.array(enhancementSchema).optional(),
-})
-export const factionSchema = z.object({
-  slug: z.string(),
-  version: z.string(),
-  attribution: z.string().trim().min(1).max(500).optional(),
-  detachments: z.array(detachmentSchema).optional(),
-  units: z.array(unitSchema),
-})
 export type MfmUnit = z.infer<typeof unitSchema>
-export type MfmIndex = ReadonlyMap<string, z.infer<typeof factionSchema>>
-export const mfmVersions = (index: MfmIndex | null | undefined) =>
-  new Set([...(index?.values() ?? [])].filter((faction) => !faction.attribution).map((faction) => faction.version))
 
 const UPGRADE_MARK = /\s*\((?:upgrade|upgarde)\)\s*$/i
 /** Upgrades are listed among a detachment's enhancements, their names marked "(upgrade)", or "(Upgarde)" in older app data. */

@@ -10,15 +10,9 @@ const workflow = parse(fs.readFileSync(path.join(import.meta.dirname, '../.githu
   jobs: Record<'coverage' | 'coverage-data', { steps: { name?: string; run?: string }[] }>
 }
 const comparison = workflow.jobs.coverage.steps.find((step) => step.name === 'Compare snapshots')!.run!
-const pointsSteps = (
-  parse(fs.readFileSync(path.join(import.meta.dirname, '../.github/workflows/ci-points.yml'), 'utf8')) as {
-    jobs: { points: { steps: { name?: string; run?: string }[] } }
-  }
-).jobs.points.steps
 /** The step each catalogue lane resolves the revisions it compares with, as its workflow runs it. */
 const revisionSteps = {
   coverage: workflow.jobs['coverage-data'].steps.find((step) => step.name === 'Resolve compared revisions')!.run!,
-  points: pointsSteps.find((step) => step.name === 'Choose a compatible comparison revision')!.run!,
 }
 
 afterEach(() => {
@@ -182,34 +176,23 @@ function revisionsOf(lane: keyof typeof revisionSteps, event: 'pinned' | 'batch'
 
 it.each([
   ['coverage', 'pinned'],
-  ['points', 'pinned'],
   ['coverage', 'batch'],
-  ['points', 'batch'],
   ['coverage', 'main'],
-  ['points', 'main'],
   ['coverage', 'dispatch'],
-  ['points', 'dispatch'],
 ] as const)('has the %s lane measure %s as it lands on current main', (lane, event) => {
   const { measured, expected } = revisionsOf(lane, event)
   expect(measured).toEqual(expected)
 })
 
-/** Whether `lane`'s gate step passes a head that evaluates the floor against a base that read nothing from the snapshot. */
-function passesEmptyBase(lane: 'coverage' | 'points') {
+/** Whether the coverage gate passes a head that evaluates the floor against a base that read nothing from the snapshot. */
+function passesEmptyBase() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-empty-base-'))
   temporaryDirectories.push(root)
   const write = (file: string, text: string) => fs.writeFileSync(path.join(root, file), text)
-  let step: string
-  if (lane === 'coverage') {
-    step = workflow.jobs.coverage.steps.find((candidate) => candidate.name === 'Require no lost coverage')!.run!
-    write('coverage.txt', '## lost (0)\n## gained (0)\n')
-    write('base.json', '[]')
-    write('head.json', JSON.stringify([{ name: 'Faction', datasheets: Array.from({ length: 1600 }, (_, at) => ({ name: `${at}` })) }]))
-  } else {
-    step = pointsSteps.find((candidate) => candidate.name === 'Require no points regression')!.run!
-    write('base-points.txt', 'matched: 0\nevaluated: 0\n')
-    write('head-points.txt', 'matched: 1600\nevaluated: 1700\n')
-  }
+  const step = workflow.jobs.coverage.steps.find((candidate) => candidate.name === 'Require no lost coverage')!.run!
+  write('coverage.txt', '## lost (0)\n## gained (0)\n')
+  write('base.json', '[]')
+  write('head.json', JSON.stringify([{ name: 'Faction', datasheets: Array.from({ length: 1600 }, (_, at) => ({ name: `${at}` })) }]))
   try {
     execFileSync('bash', ['-c', step], { cwd: root, stdio: 'pipe' })
     return true
@@ -218,6 +201,6 @@ function passesEmptyBase(lane: 'coverage' | 'points') {
   }
 }
 
-it.each(['coverage', 'points'] as const)('fails the %s lane when its base reads nothing from the snapshot', (lane) => {
-  expect(passesEmptyBase(lane)).toBe(false)
+it('fails the coverage lane when its base reads nothing from the snapshot', () => {
+  expect(passesEmptyBase()).toBe(false)
 })

@@ -146,8 +146,6 @@ beforeEach(() => {
             gameSystem: { ...system.gameSystem, costTypes: [...system.gameSystem!.costTypes!, { id: 'dp', name: 'DP' }] },
           }),
         })
-      if (target.includes(`/${catalogueSources.points.repository}/`))
-        return archive({ 'data/empty.yaml': 'faction: Unknown\nslug: unknown\nversion: test\nunits: []\n' })
       return archive({ '11th/gdc/core.json': '{}' })
     }),
   )
@@ -300,16 +298,11 @@ it('never falls back to current data for an unknown preview', async () => {
   ).toBeNull()
 })
 
-it('keeps explicitly pinned preview points and army-rule text out of the released data', async () => {
+it("keeps a preview's pinned army-rule text and prices out of the released data", async () => {
   const original = fetch
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string | URL) => {
-      if (String(url).includes('/preview/points/'))
-        return archive({
-          'data/custodes.yaml':
-            'slug: custodes\nversion: preview\nunits:\n  - name: Guard\n    pricing:\n      - range: "[1,)"\n        costs:\n          - models: 1\n            points: 135\n',
-        })
       if (String(url).includes('/preview/cards/'))
         return archive({
           '11th/gdc/Custodes.json': JSON.stringify({
@@ -326,7 +319,6 @@ it('keeps explicitly pinned preview points and army-rule text out of the release
   )
   const manifest = composition()
   manifest.editions[0]!.sources = {
-    points: { ...catalogueSources.points, repository: 'preview/points', revision: pin },
     datacards: { ...catalogueSources.datacards, repository: 'preview/cards', revision: pin },
   }
   const directory = await materialize(manifest)
@@ -343,7 +335,6 @@ it('keeps explicitly pinned preview points and army-rule text out of the release
       loaded,
       null,
     )?.points
-  // The preview's pinned points file prices nothing: its Guard costs the catalogue's 120, not the file's 135.
   expect({
     currentPoints: price(current, 'cat'),
     previewPoints: price(preview, 'custodes-codex~cat'),

@@ -20,7 +20,7 @@ const everything = [
   /^\.github\/(?:workflows\/ci(?:-[a-z0-9-]+)?\.yml|actions\/)/,
 ]
 const catalogueData = /^catalogue(?:\.json|\/)/
-// The revisions the catalogue lanes compare, which they run from disk.
+// The revisions the coverage lane compares, which it runs from disk.
 const comparisonRevisions = /^scripts\/ciComparisonRevisions\.sh$/
 // The browser stack reads these by path or through tools other than the bundler: route files, styles, the database module, migrations, bundled skills.
 const browserInputs = [/^(?:src|e2e|public|drizzle|plugin\/skills)\//, /^CHANGELOG\.md$/, catalogueData]
@@ -33,12 +33,11 @@ const lanes = {
   points: {
     entries: () => [
       'scripts/checkDescriptions.ts',
-      'scripts/checkPoints.ts',
       'scripts/checkRestrictions.ts',
       'scripts/checkJoins.ts',
       'scripts/checkVsDataCoverage.ts',
     ],
-    inputs: [catalogueData, comparisonRevisions],
+    inputs: [catalogueData],
   },
   // The points lane's check that `src/shared/vsNativeUnits.json` is what the choice parity enrols, for each edition
   // `progress.ts editions` lists. It reads the snapshot the pin names, the legacy ids and the enrolled file from disk.
