@@ -47,6 +47,7 @@ import { readVsDataRelease, vsDataSummariesSteps } from '../../src/server/vsData
 import { spellingGroups } from '../../src/shared/importNames'
 import { completeSteps } from '../../src/shared/steps'
 import { vsDecidedRoster } from '../../src/shared/vsDataShell'
+import { NO_DATACARDS } from '../../src/shared/datacards'
 import type { CatalogueRuntime } from '../../src/server/catalogueRuntime'
 
 export function constructionFilesForEdition(files: CatalogueFile[], edition?: CatalogueEdition): CatalogueFile[] {
@@ -84,7 +85,7 @@ export function sharedEdition(source: OfflineConstructionSource, base: OfflineCo
       ) as CatalogueFile
     }),
     definitionFacts: shareRuntimeData(source.definitionFacts!, base.definitionFacts!),
-    datacards: shareRuntimeData(source.datacards, base.datacards),
+    ...(source.datacards && base.datacards ? { datacards: shareRuntimeData(source.datacards, base.datacards) } : {}),
     mfm: shareRuntimeData(source.mfm, base.mfm),
     ...(source.vsPoints && base.vsPoints ? { vsPoints: shareRuntimeData(source.vsPoints, base.vsPoints) } : {}),
     ...(source.vsRoster && base.vsRoster ? { vsRoster: shareRuntimeData(source.vsRoster, base.vsRoster) } : {}),
@@ -288,8 +289,8 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
       selectedCatalogue.edition,
     ),
     definitionFacts: packRuntimeData(downloadedTextFacts(downloadedDefinitionFacts(selectedCatalogue))),
-    // The facts above hold every card text's too, so the cards' own facts would only repeat them.
-    datacards: packRuntimeData({ ...selectedCatalogue.datacards, textFacts: undefined }),
+    // No catalogue reads a card any more; the empty part stays, as a tab on a release from before requires one.
+    datacards: packRuntimeData(NO_DATACARDS),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
     // No catalogue reads the field manual fork any more; the empty part stays, as a device checks that a download has one.
