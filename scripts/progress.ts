@@ -466,7 +466,7 @@ const ROOTS: Record<Source, string[]> = {
     ...PIPELINE,
   ],
   gdc: ['src/shared/datacards.ts', 'src/shared/datasheetJoin.ts', 'src/server/datacards.ts', ...CANONICAL, ...PIPELINE],
-  mfm: ['src/shared/mfm.ts', 'src/server/mfm.ts', 'src/shared/unitPoints.ts', ...PIPELINE],
+  mfm: ['src/shared/mfm.ts', 'src/shared/unitPoints.ts', ...PIPELINE],
 }
 /**
  * What #2007 names that is VS Data's side and stays, so the cross-check leaves it out: the pins and checks VS Data's own

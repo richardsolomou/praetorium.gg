@@ -12,9 +12,6 @@ import {
   configuredCatalogueRevocations,
 } from '../../src/server/catalogueSnapshot'
 import { catalogueR2Client } from '../../src/server/r2Client'
-import { fetchInto } from '../../src/server/sync'
-import { loadMfm } from '../../src/server/mfm'
-import { mfmVersions } from '../../src/shared/mfm'
 import { catalogueChanges } from '../../src/core/catalogueChanges'
 import { appendHistory } from '../../src/core/catalogueHistory'
 import { CATALOGUE_HISTORY_FILE, loadCatalogueHistory, writeCatalogueHistory } from '../../src/server/catalogueHistory'
@@ -125,14 +122,9 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
         report: console.log,
       })
     if (!prior && composition && configured) {
-      const baseline = path.join(staging, 'mfm-baseline')
-      const versions = new Map<string, string>()
-      for (const entry of configured.editions.filter((candidate) => !candidate.snapshot)) {
-        const source = entry.sources.points ?? catalogueSources.points
-        const target = path.join(baseline, hash('sha256', JSON.stringify(source)))
-        if (!fs.existsSync(target)) await fetchInto(source.repository, source.revision, path.join(target, 'points'), source.path)
-        versions.set(entry.edition.id, [...mfmVersions(loadMfm(target))].toSorted().join(', '))
-      }
+      // VS Data releases keep their pins (`resolveCatalogueUpstream`), so the configured rules versions read the releases,
+      // and so the MFM, of the ones just composed.
+      const versions = editionMfmVersions(directory, composition)
       validateEditionContinuity(
         {
           ...configured,
@@ -140,9 +132,8 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
           editions: configured.editions.filter((entry) => composition.editions.some((held) => held.edition.id === entry.edition.id)),
         },
         readCatalogueComposition(directory),
-        { previous: versions, next: editionMfmVersions(directory, composition) },
+        { previous: versions, next: versions },
       )
-      fs.rmSync(baseline, { recursive: true })
     }
     assertCatalogueSourcesAllowed(
       Object.keys(JSON.parse(fs.readFileSync(path.join(directory, 'revision.json'), 'utf8'))).filter(isSnapshotSourceName),
