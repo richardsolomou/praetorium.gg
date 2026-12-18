@@ -56,8 +56,6 @@ function downloads() {
     const target = String(url)
     if (target.includes(`/${catalogueSources.definitions.repository}/zip/`))
       return new Response(archive({ 'unit.json': '{"name":"Unit"}\n' }))
-    if (target.includes(`/${catalogueSources.points!.repository}/zip/`))
-      return new Response(archive({ 'data/points.yaml': 'points: 100\n' }))
     if (target.includes(`/${catalogueSources.datacards.repository}/zip/`)) {
       return new Response(archive({ '11th/gdc/core.json': '{}', '10th/gdc/core.json': '{}' }))
     }
@@ -111,7 +109,7 @@ it('builds from the committed pins', async () => {
       .mock.calls.map(([url]) => (typeof url === 'string' ? url : url instanceof URL ? url.href : url.url))
       .filter((url) => url.includes('codeload.github.com')),
   ).toEqual(
-    ['definitions', 'points', 'datacards', 'icons', 'translations'].map((name) => {
+    ['definitions', 'datacards', 'icons', 'translations'].map((name) => {
       const source = config[name as keyof typeof config]!
       return `https://codeload.github.com/${'repository' in source ? source.repository : ''}/zip/${source.revision}`
     }),
@@ -131,7 +129,7 @@ it('omits disabled sources without fetching or retaining old files', async () =>
   const download = vi.fn()
   vi.stubGlobal('fetch', download)
   await materializeCatalogue(directory, sources(), {
-    disabled: new Set(['definitions', 'points', 'datacards', 'battlemaster', 'icons', 'translations', 'summaries']),
+    disabled: new Set(['definitions', 'datacards', 'battlemaster', 'icons', 'translations', 'summaries']),
     patchesDirectory: path.join(root, 'patches'),
   })
 
