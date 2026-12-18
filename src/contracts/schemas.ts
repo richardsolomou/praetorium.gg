@@ -218,7 +218,16 @@ export const setRoundTimerSchema = z.object({
 export const checkInSchema = z.object({ ...sealedEvent, userId: id, checkedIn: z.boolean() })
 export const dropNoShowsSchema = z.object(sealedEvent)
 export const setTiebreakSchema = z.object({ ...sealedEvent, scheduleFirst: z.boolean() })
-export const swapTableSeatsSchema = z.object({ ...sealedEvent, players: z.tuple([id, id]) })
+/**
+ * Two values of one schema, typed as a pair. A z.tuple publishes draft-07 `items: [a, b]`, which ChatGPT's tool
+ * validator refuses, so agent tools publish one `items` schema with exactly two items instead.
+ */
+export const pair = <T extends z.ZodType>(item: T) =>
+  z
+    .array(item)
+    .length(2)
+    .transform((value) => value as [z.output<T>, z.output<T>])
+export const swapTableSeatsSchema = z.object({ ...sealedEvent, players: pair(id) })
 /** Starts a team by name, joins one by id, or leaves the reader's team with null. */
 export const setSquadSchema = z.object({
   ...sealedEvent,
@@ -241,7 +250,7 @@ export const pickSquadSchema = z.object({
 /** Each seat's final score, by the pairing's two players in order. */
 export const reportTableResultSchema = z.object({
   ...eventTable,
-  vp: z.tuple([z.number().int().min(0).max(999), z.number().int().min(0).max(999)]),
+  vp: pair(z.number().int().min(0).max(999)),
 })
 /** A layout to fix, `roll` to draw one of the table's layouts, or null to let the players choose. */
 export const setTableBattlefieldSchema = z.object({
@@ -323,7 +332,7 @@ export const groupLeagueClockSchema = z.object({ token, minutes: clockLimitMinut
 export const reportFixtureResultSchema = z.object({
   token,
   fixture: z.string().max(300),
-  vp: z.tuple([z.number().int().min(0).max(999), z.number().int().min(0).max(999)]),
+  vp: pair(z.number().int().min(0).max(999)),
   missionPackId: id.nullable(),
 })
 export const groupLeagueDeadlineSchema = z.object({
