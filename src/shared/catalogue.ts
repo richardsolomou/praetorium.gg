@@ -2,6 +2,8 @@ import { boughtDetachmentIds } from './rosterDetachments'
 import type { CharacteristicChange, PickedGrant, StatChange, UnitKeywordPath, WeaponAbilityGrant, WeaponChange } from '../core/textFacts'
 import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
+import { routeSlug } from '../core/slug'
+import { joinKey } from '../core/text'
 import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
 import { adjustedCharacteristic } from '../core/combatRules'
 import { combatTextKey } from '../core/combatRuleCompiler'
@@ -945,8 +947,13 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       const linkedRule = link.type === 'rule' ? loaded.index.rules.get(link.targetId) : undefined
       if (!weaponsOnly && !link.hidden && linkedRule && !linkedRule.hidden && link.name) {
         // A linked rule with no words of its own is still one where the glossary knows its name (`rulesNamed`), as a core
-        // or weapon keyword VS Data has a record of, whose summary explains it.
-        const known = linkedRule.description ? undefined : rulesNamed(loaded, [link.name])[0]
+        // or weapon keyword VS Data has a record of, or the record of its name the sheet's VS Data unit holds
+        // (`unitRecordNamed`), as a Crucible character's Crucible or a Kill Team's Kill Team: either summary explains it.
+        const unitRecord = () => {
+          const vsDataId = unitRecordNamed(loaded, catalogueId, entryId, link.name)
+          return vsDataId ? { vsDataId } : undefined
+        }
+        const known = linkedRule.description ? undefined : (rulesNamed(loaded, [link.name])[0] ?? unitRecord())
         if (linkedRule.description || known)
           keywordRules.set(link.name.toLowerCase(), {
             name: link.name,
@@ -3864,6 +3871,22 @@ function vsEntryRuleHeld(loaded: LoadedCatalogue, catalogueId: string, entryId: 
   if (vsAbilityRecordOf(loaded, catalogueId, entryId, id)) return true
   const unit = loaded.vsRoster ? inBook(loaded.vsRoster.units, catalogueId, entryId) : undefined
   return Boolean(unit && loaded.vsRoster?.abilities?.names[`${unit}.${unitAbilitySlug(name)}`])
+}
+
+/**
+ * The record of the sheet's VS Data unit that an ability no profile links stands for, by its name: one the unit lists among
+ * its abilities or army rules, else the unit's own record of that name, as VS Data keys a Crucible sheet's `<unit>.crucible`
+ * without listing it. A name's qualifier after a colon is the sheet's wording of it: "Damaged: 1-4 Wounds Remaining" is a
+ * Sicaran's Damaged, where its unit's record says no more.
+ */
+export function unitRecordNamed(loaded: LoadedCatalogue, catalogueId: string, entryId: string, name: string): string | undefined {
+  const unitId = vsUnitIdOf(loaded, catalogueId, entryId)
+  const unit = unitId ? vsDefinitionsOf(loaded)?.get('unit', unitId) : undefined
+  const names = loaded.vsRoster?.abilities?.names
+  if (!unit || !names) return undefined
+  const listed = [...(unit.data.abilities ?? []), ...(unit.data.armyRules ?? []), `${unit.id}.${routeSlug(name)}`]
+  const named = (wanted: string) => listed.find((id) => names[id] !== undefined && joinKey(names[id]) === joinKey(wanted))
+  return named(name) ?? (name.includes(':') ? named(name.slice(0, name.indexOf(':'))) : undefined)
 }
 
 /**
