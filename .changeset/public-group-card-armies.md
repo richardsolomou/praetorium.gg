@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[groups] Public groups on the groups page now show the faction emblems of their latest games too, not just your own groups.
+[events] Public groups on the groups page now show the faction emblems of their latest games too, not just your own groups.
