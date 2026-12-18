@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.343.21 (2026-12-18)
+
+### Patch Changes
+
+- 9955786: [battles] Legends transports now show their Transport rule when you embark units during setup.
+- 9955786: [reference] Datasheet model counts now come from VS Data, so units such as Boyz read "10 or 20 models" and Legends datasheets show their count too.
+
 ## 0.343.20 (2026-12-18)
 
 ### Patch Changes
