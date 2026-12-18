@@ -356,8 +356,17 @@ function compactUnits(
   }
   for (const record of recordsOf('profiles', 'transport-profile')) {
     const data = transportDataSchema.parse(record.data)
+    const whenEquipped = data.capacity?.whenEquipped?.map((condition) => ({
+      ...(condition.wargear ? { wargear: wargear(condition.wargear) } : {}),
+      ...(condition.model ? { model: model(condition.model) } : {}),
+      pool: condition.pool,
+    }))
     if (data.capacity || data.firingDeck !== undefined)
-      unitOf(data.unit).transport = { ...data.capacity, ...(data.firingDeck !== undefined ? { firingDeck: data.firingDeck } : {}) }
+      unitOf(data.unit).transport = {
+        ...data.capacity,
+        ...(whenEquipped ? { whenEquipped } : {}),
+        ...(data.firingDeck !== undefined ? { firingDeck: data.firingDeck } : {}),
+      }
   }
   for (const entry of identity)
     if (entry.kind === 'unit' && !entry.retired && entry.aliases?.some((alias) => alias.startsWith('bsdata.'))) unitOf(entry.id)

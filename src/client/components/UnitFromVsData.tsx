@@ -198,5 +198,9 @@ export const invulnerableSaveScope = (save: Pick<VsDataInvulnerableSave, 'agains
 /** Each option a unit's models take, in Praetorium's words. */
 export const unitOptions = (unit: VsDataUnit) => unit.options.map(unitOption)
 
-/** What a transport can carry, as lines, its keywords in bold; its Firing Deck is its core ability's. */
-export const unitTransport = (unit: VsDataUnit): Line[] => (unit.transport ? transportLines(unit.transport) : [])
+/**
+ * What a transport can carry, as lines, its keywords in bold, naming the wargear or model that changes it as the release
+ * reader named it; its Firing Deck is its core ability's.
+ */
+export const unitTransport = (unit: VsDataUnit): Line[] =>
+  unit.transport ? transportLines(unit.transport, (piece) => piece.wargear ?? piece.model) : []
