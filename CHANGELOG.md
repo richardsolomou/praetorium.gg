@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.24 (2026-12-18)
+
+### Patch Changes
+
+- 2264a96: [reference] The Data sources page no longer credits Game Datacards, as Praetorium no longer reads its cards.
+
 ## 0.343.23 (2026-12-18)
 
 ### Patch Changes
