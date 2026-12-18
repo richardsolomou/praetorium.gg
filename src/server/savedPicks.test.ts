@@ -3,14 +3,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { saveRosterSchema } from '../contracts/schemas'
-import type { Roster } from '../core/battle'
+import type { LoggedCommand, Roster } from '../core/battle'
 import type { RosterPick } from '../core/roster'
 import { lockedRosterRefusal, storedRosterContent } from '../core/rosterLock'
 import { app } from './app'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { rosterFromRow, rosterRow } from './rosterPersistence'
 import { rosterForUse } from './rosterUsage'
-import { savedPicks, servedLoadout, servedRoster, servedSealedRoster } from './savedPicks'
+import { battlePicksPin, savedPicks, servedBattleLog, servedLoadout, servedRoster, servedSealedRoster } from './savedPicks'
 import { RosterService } from './services/rosterService'
 import { SealedEventService } from './services/sealedEventService'
 import type { RepositoryPort } from './productRepository'
@@ -20,10 +20,13 @@ const fixture = vi.hoisted(() => ({
   copiedAt: '2026-11-20T00:00:00.000Z',
   pick: { entryId: 'captain', toggles: { warlord: 1 } } as RosterPick,
   vs: { models: { 'host.captain': 1 }, options: {} },
+  // What the battle gate kept for the same pick in one battle's army, apart from the saved lists' translation.
+  battleVs: { models: { 'host.captain': 1 }, options: { 'host.captain.relic': { 'host.relic-blade': 1 } } },
   // A Marine codex datasheet ID retired-ids.json replaces, and the replacement a saved roster would read it as.
   retired: { entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff' } as RosterPick,
   replacement: { entryId: '287a-5c60-5a7e-80a8' } as RosterPick,
   text: '',
+  battleText: '',
 }))
 
 vi.mock('../shared/savedPicks.pin.json', async () => {
@@ -41,6 +44,18 @@ vi.mock('../shared/savedPicks.pin.json', async () => {
       rulesVersion: 'older',
     },
   }
+})
+// A battle's translations hold one army, `battle-1`'s at seq 1, as the gate read it.
+vi.mock('../shared/battlePicks.pin.json', async () => {
+  const { hash } = await import('node:crypto')
+  const { historyList } = await import('../core/historyIds')
+  const { canonicalJson } = await import('../core/text')
+  const read = historyList({ catalogueId: fixture.catalogueId, detachmentIds: [] as string[], picks: [fixture.pick] })
+  const of = hash('sha256', canonicalJson({ catalogueId: read.catalogueId, detachmentIds: read.detachmentIds, picks: read.picks }))
+  const armies = { 'battle-1/1': { of, picks: { 0: fixture.battleVs } } }
+  fixture.battleText = JSON.stringify({ format: 'praetorium.battle-picks.v1', armies })
+  const pin = { format: 'praetorium.saved-picks-pin.v1', copiedAt: '2026-11-10T00:00:00.000Z', rulesVersion: 'codex' }
+  return { default: { ...pin, sha256: hash('sha256', fixture.battleText) } }
 })
 vi.mock('./app', () => ({ app: vi.fn() }))
 // A plain book ID reads on the base rules version, which these tests name `codex`, while its translations key in `older`.
@@ -93,6 +108,15 @@ const sealed = {
     units: [],
   },
 } as Roster
+/** A log of one army at seq 1, its picks as `sealed` holds them, fielded on their printed defaults, with `detachmentIds`. */
+const battleLog = (detachmentIds: string[] = []) => {
+  const fielded = { ...sealed, built: { ...sealed.built!, printedDefaults: true, detachmentIds } }
+  return [{ seq: 1, by: 'player-1', at: after, command: { kind: 'attach-roster', roster: fielded } }] as LoggedCommand[]
+}
+const fieldedVs = (log: readonly LoggedCommand[]) => {
+  const command = log[0]!.command
+  return command.kind === 'attach-roster' ? command.roster.built?.picks?.[0]?.vs : undefined
+}
 const service = (updatedAt: number) =>
   new RosterService(
     {
@@ -116,9 +140,11 @@ beforeAll(async () => {
   fs.mkdirSync(path.join(directory, 'saved-picks'))
   const { savedPicksPin } = await import('./savedPicks')
   fs.writeFileSync(path.join(directory, 'saved-picks', `${savedPicksPin.sha256}.json`), fixture.text)
+  fs.mkdirSync(path.join(directory, 'battle-picks'))
+  fs.writeFileSync(path.join(directory, 'battle-picks', `${battlePicksPin!.sha256}.json`), fixture.battleText)
   vi.stubEnv('DATA_DIR', directory)
   await vi.waitFor(() => {
-    if (!savedPicks()) throw new Error('the translations are still loading')
+    if (!savedPicks() || !fieldedVs(servedBattleLog('battle-1', battleLog()))) throw new Error('the translations are still loading')
   })
 })
 
@@ -270,4 +296,18 @@ it('waits for translations still loading before a write moves a list past them',
   const repository = { roster: vi.fn().mockResolvedValue(row(before)), keepRosterTranslations }
   await keepServedTranslations(repository as unknown as RepositoryPort, 'roster-1', 'user-1')
   expect(keepRosterTranslations.mock.calls[0]?.[2]?.[0]?.vs).toEqual(fixture.vs)
+})
+
+describe('a served battle log', () => {
+  it('gives the army the battle gate read its picks’ translations as their own, whenever it was fielded', () => {
+    expect(fieldedVs(servedBattleLog('battle-1', battleLog()))).toEqual(fixture.battleVs)
+  })
+
+  it('gives an army at the same place in another battle none', () => {
+    expect(fieldedVs(servedBattleLog('battle-2', battleLog()))).toBeUndefined()
+  })
+
+  it('gives an army that no longer reads as the gate read it none', () => {
+    expect(fieldedVs(servedBattleLog('battle-1', battleLog(['other-detachment'])))).toBeUndefined()
+  })
 })

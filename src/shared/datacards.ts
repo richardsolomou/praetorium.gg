@@ -93,16 +93,16 @@ export type LoadedDatacards = {
   textWords?: (key: string) => string | undefined
 }
 /**
- * The cards a catalogue holds now that it reads none: the server loads no Game Datacards file, so a device's download
- * carries this too. A download saved before then still restores its own cards.
+ * No cards: the server loads no Game Datacards file, so it and a device's download carry these, in the shape a tab on an
+ * earlier release requires of the download's cards part. A download saved before then still restores its own cards.
  */
-export const NO_DATACARDS: LoadedDatacards = {
+export const noDatacards = (): LoadedDatacards => ({
   factions: new Map(),
   detachmentRules: new Map(),
   enhancements: new Map(),
   armyRules: new Map(),
   constructionDetachments: new Map(),
-}
+})
 /** The faction-scoped construction join, folding accents and optional card-kind suffixes. */
 export const constructionCardKey = (name: string) => joinKey(name.replace(/(?:\s*\((?:aura|upgrade)\))+\s*$/i, ''))
 /** A card names its detachment and itself. */

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { savedPickTranslations, savedPicksPinSchema, savedPicksSchema } from '../../src/core/savedPicks'
+import { battlePicksSchema, savedPickTranslations, savedPicksPinSchema, savedPicksSchema } from '../../src/core/savedPicks'
 
 /**
  * One translator run's local output, written only once every part of it is read: the copy's capture time, the key of
@@ -30,3 +30,17 @@ export const SAVED_PICKS_RUN = 'data-dev/saved-picks.json'
 
 /** A run's translations by pick key, from the file `translateSavedPicks.ts` writes. */
 export const runTranslations = (raw: unknown) => savedPickTranslations(savedPicksRunSchema.parse(raw).translations)
+
+/**
+ * One battle translator run's local output (`scripts/translateBattlePicks.ts`): the copy's capture time and two sets of
+ * army translations, the gate's strict one and the one that also takes the changes `accepts` names, for the publish step
+ * to choose between. It names battles, from players' armies, so it stays in `data-dev`.
+ */
+export const battlePicksRunSchema = z.strictObject({
+  copiedAt: savedPicksPinSchema.shape.copiedAt,
+  rulesVersion: savedPicksPinSchema.shape.rulesVersion,
+  accepts: z.array(z.string()),
+  strict: battlePicksSchema,
+  accepted: battlePicksSchema,
+})
+export const BATTLE_PICKS_RUN = 'data-dev/battle-picks.json'

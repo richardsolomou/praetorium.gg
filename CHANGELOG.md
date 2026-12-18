@@ -1,5 +1,40 @@
 # praetorium
 
+## 0.343.23 (2026-12-18)
+
+### Patch Changes
+
+- b1bf08a: [reference] The core rules listed beside a datasheet now come from VS Data alone, so some datasheets no longer list Stealth, Damaged, Lance, Fights First, Heavy or Mobile until VS Data names them.
+- 41747be: [rosters] BSData's Captain Sicarius and Lieutenant Titus and the Legends Sanguinary Priest on Bike and Iron Priest on Thunderwolf, which VS Data has no unit for, no longer join any unit, and Captain Sicarius no longer shows a 4+ invulnerable save.
+- b1bf08a: [rosters] The unit picker and a faction's datasheet list now match abilities by name only, not by what they say; site search still finds units by what their abilities do.
+- b1bf08a: [simulator] The list of rules the simulator couldn't calculate now leaves out rules VS Data reads as taking no part in combat, such as a Vyper's Harassment Fire, and rules VS Data has no record of yet.
+
+## 0.343.22 (2026-12-18)
+
+### Patch Changes
+
+- cbbe3b2: [reference] Datasheet abilities now read in the catalogue's own words, and their rules glossary follows each unit's VS Data rules, so a few sheets gain rules their VS Data records name, such as Ignores Cover on Skitarii, and a few Ork and Crucible abilities no longer list rules or round-start reminders they don't have.
+- 54f9599: [battles] Wave Serpents can carry passengers again, and under MFM 1.7 any AELDARI INFANTRY can embark.
+
+## 0.343.21 (2026-12-18)
+
+### Patch Changes
+
+- 9955786: [battles] Legends transports now show their Transport rule when you embark units during setup.
+- 9955786: [reference] Datasheet model counts now come from VS Data, so units such as Boyz read "10 or 20 models" and Legends datasheets show their count too.
+
+## 0.343.20 (2026-12-18)
+
+### Patch Changes
+
+- 8e0b9f5: [app] The navigation rail now clearly fades its last visible link when more links are below, so it no longer looks like the list ends.
+
+## 0.343.19 (2026-12-18)
+
+### Patch Changes
+
+- 8d3ff5e: [app] The roster editor's datasheet now lists the detachment's rules right under the faction abilities instead of after the keywords.
+
 ## 0.343.18 (2026-12-18)
 
 ### Patch Changes

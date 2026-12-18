@@ -47,7 +47,7 @@ import { readVsDataRelease, vsDataSummariesSteps } from '../../src/server/vsData
 import { spellingGroups } from '../../src/shared/importNames'
 import { completeSteps } from '../../src/shared/steps'
 import { vsDecidedRoster } from '../../src/shared/vsDataShell'
-import { NO_DATACARDS } from '../../src/shared/datacards'
+import { noDatacards } from '../../src/shared/datacards'
 import type { CatalogueRuntime } from '../../src/server/catalogueRuntime'
 
 export function constructionFilesForEdition(files: CatalogueFile[], edition?: CatalogueEdition): CatalogueFile[] {
@@ -290,7 +290,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     ),
     definitionFacts: packRuntimeData(downloadedTextFacts(downloadedDefinitionFacts(selectedCatalogue))),
     // No catalogue reads a card any more; the empty part stays, as a tab on a release from before requires one.
-    datacards: packRuntimeData(NO_DATACARDS),
+    datacards: packRuntimeData(noDatacards()),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
     // No catalogue reads the field manual fork any more; the empty part stays, as a device checks that a download has one.

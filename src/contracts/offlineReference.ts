@@ -17,7 +17,7 @@ export type OfflineConstructionSource = {
    */
   definitionFacts?: RuntimeData
   /**
-   * Game Datacards' cards: none (`NO_DATACARDS`), where a download saved before carries its own. A tab on a release from
+   * Game Datacards' cards: none (`noDatacards`), where a download saved before carries its own. A tab on a release from
    * before requires the part, so every download still carries it empty; a device reads a download without it as none.
    */
   datacards?: RuntimeData
