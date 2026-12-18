@@ -4,7 +4,6 @@ import { routeSlug } from '../core/slug'
 import { sameRuleName } from './catalogueDescriptions'
 import { vsDetachmentRules } from './catalogue'
 import { enhancementBearerOf, vsDetachmentRecord, withVsDetachmentRecord } from './detachmentRecords'
-import { DATACARDS_ATTRIBUTION } from './datacards'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
@@ -12,10 +11,10 @@ import { vsMfmDetachment } from './vsDataPoints'
 import { pointsAt } from '../core/vsDataPoints'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { compareText } from '../core/text'
-import { factionContentOf } from './factionNames'
 import { reminderSuggestionOf } from './datasheetDescriptions'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { outsideArmyFaction } from './vsDataOffers'
+import { VS_DATA_ATTRIBUTION } from './vsData'
 
 export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, detachmentSlug: string) {
   const faction = loaded.index.catalogues.get(catalogueId)
@@ -24,7 +23,6 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   if (!option) return null
   const rulesId = rulesFaction(rules, routeSlug(faction.name))
   const detail = detachmentNamed(rules.detachmentDetails.get(rulesId), option.name)
-  const attribution = factionContentOf(loaded, faction.name)?.attribution
   const record = vsDetachmentRecord(loaded, rules, option.id)
   // Which rules, Enhancements and Upgrades the Detachment has, and their names, is its VS Data record's alone: each shows
   // its record's summary, never a card's or the catalogue's words. Its Stratagems are the release's typed cards
@@ -69,7 +67,6 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     ...vsDataIdOf(upgrade.vsDataId),
   }))
   const stratagems = listed.stratagems.toSorted((left, right) => compareText(left.name, right.name))
-  const sourceAttribution = attribution ? '' : 'Catalogue data from BSData/wh40k-11e'
   const vsDataId = loaded.vsRoster?.detachments[option.id]
   const vsRules = vsDetachmentRules(loaded, catalogueId, option.id)
   // A rule VS Data holds under another Army Faction than the book's does nothing in its lists, so it suggests no alert: its
@@ -104,8 +101,12 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
         ...stratagems.map(({ id }) => id),
       ].flatMap((recordId) => (recordId ? (vsRecordFactsOf(loaded, `ability:${recordId}`)?.references ?? []) : [])),
     ]),
-    attribution: detail ? [attribution ?? DATACARDS_ATTRIBUTION, sourceAttribution].filter(Boolean).join('. ') : sourceAttribution,
+    // The Detachment is the catalogue's option; everything its page lists is VS Data's, by its record or its rules version's
+    // release (`loadRules`), and no card's.
+    attribution: [...(detail || record ? [VS_DATA_ATTRIBUTION] : []), BSDATA_ATTRIBUTION].join('. '),
   }
 }
+
+const BSDATA_ATTRIBUTION = 'Catalogue data from BSData/wh40k-11e'
 
 const vsDataIdOf = (vsDataId: string | undefined): { vsDataId?: string } => (vsDataId ? { vsDataId } : {})

@@ -2,7 +2,6 @@ import { absentDetachmentRuleKeys } from './absentAbilities'
 import fs from 'node:fs'
 import path from 'node:path'
 import { uniqueBy } from '../core/collections'
-import { loadDatacardsSteps } from './datacards'
 import { factionsFromVsData } from './vsDataFactions'
 import { missionTerrain } from './missionTerrain'
 import { kotcTerrain } from './kotcTerrain'
@@ -10,7 +9,6 @@ import { combatPatrolTerrain } from './combatPatrolTerrain'
 import { readVsDataRelease } from './vsDataSummaries'
 import { vsDataMissions } from './vsDataMissions'
 import { unfiledStratagems, vsDataStratagems } from './vsDataStratagems'
-import { vsDataIndex } from '../shared/vsData'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { importNamesOf } from '../shared/importNames'
 import { legacyImportIds } from './legacyNames'
@@ -31,33 +29,26 @@ export function* loadRulesSteps(
   {
     battlemasterDirectory = path.join(directory, 'battlemaster'),
     iconDirectory = fs.existsSync(path.join(directory, 'icons')) ? path.join(directory, 'icons') : path.join(directory, 'faction-icons'),
-    datacardsDirectory = path.join(directory, 'datacards', '11th', 'gdc'),
     snapshotDirectory = directory,
     rulesVersion,
     catalogue,
   }: {
     battlemasterDirectory?: string
     iconDirectory?: string
-    datacardsDirectory?: string
     /** The snapshot root, holding the VS Data releases and the composition that says where its files live upstream. */
     snapshotDirectory?: string
     /** The rules version whose Stratagems these rules read. */
     rulesVersion?: string
-    /**
-     * The catalogue already read: its VS Data records, which every faction and Detachment is, and its cards where it has
-     * read them, parsed once; else they are read from `datacardsDirectory`.
-     */
-    catalogue?: Pick<LoadedCatalogue, 'vsRoster'> & Partial<Pick<LoadedCatalogue, 'datacards'>>
+    /** The catalogue already read: its VS Data records, which every faction and Detachment is. */
+    catalogue?: Pick<LoadedCatalogue, 'vsRoster'>
   } = {},
 ): Steps<LoadedRules | null> {
-  const datacards = catalogue?.datacards ?? (yield* loadDatacardsSteps(datacardsDirectory))
   // Missions are the current pack's whatever the rules version. Stratagems are the rules version's own, each Detachment's
   // the ones its release lists for it; a listed card its release does not type plays as the base release types it. No
-  // card's words are read here: a Stratagem's words are its VS Data summary, and its combat is its record's facts.
+  // card is read here: a Stratagem's or Enhancement's words are its VS Data summary, and its combat is its record's facts.
   const vsData = readVsDataRelease(snapshotDirectory)
   const releases = [rulesVersion ? readVsDataRelease(snapshotDirectory, rulesVersion) : null, vsData].filter((release) => release !== null)
   const pools = releases.map((release) => vsDataStratagems(release.stratagems, release.detachments))
-  const indexes = releases.map((release) => vsDataIndex(release.entries))
   const inDetachment = (name: string, factions: readonly string[]) => {
     const [own, base] = pools
     const listing = own?.listing(name)
@@ -100,9 +91,6 @@ export function* loadRulesSteps(
       }
     },
     absentRules,
-    // The rules version's own release first, as for its Stratagems, then the base's.
-    aliasesOf: (id) => indexes.flatMap((index) => index.aliasesOf({ kind: 'ability', id })),
-    cards: datacards,
   })
   const packs = vsData?.missionPacks ?? []
   const missions = vsDataMissions(packs, vsData?.missionActions ?? [])
@@ -138,15 +126,7 @@ export function* loadRulesSteps(
     factionNames: factions.factionNames,
     factionIcons: factions.factionIcons,
     core: core.map(({ type: _type, ...card }) => card),
-    coreDetails: core.map((card) => {
-      // Written only for tabs on the release before Stratagems read their records, which read a download this code saves
-      // and fight a core Stratagem by its card's words (`coreStratagemTexts`): through the Game Datacards IDs VS Data aliases.
-      const description = indexes
-        .flatMap((index) => index.aliasesOf({ kind: 'ability', id: card.key }))
-        .map((alias) => datacards.coreStratagemTexts?.get(alias.replace(/^gdc\.(?:core\.)?stratagem\./, '').replaceAll('.', '-')))
-        .find(Boolean)
-      return { id: card.key, type: card.type, ...(description ? { description } : {}) }
-    }),
+    coreDetails: core.map((card) => ({ id: card.key, type: card.type })),
     ruleDocuments: vsDataRuleDocuments(
       releases[0]?.coreRules ?? [],
       // The rules version's own CP wins over the base release's, as later entries of the map do.

@@ -56,7 +56,7 @@ function downloads() {
     const target = String(url)
     if (target.includes(`/${catalogueSources.definitions.repository}/zip/`))
       return new Response(archive({ 'unit.json': '{"name":"Unit"}\n' }))
-    if (target.includes(`/${catalogueSources.points.repository}/zip/`))
+    if (target.includes(`/${catalogueSources.points!.repository}/zip/`))
       return new Response(archive({ 'data/points.yaml': 'points: 100\n' }))
     if (target.includes(`/${catalogueSources.datacards.repository}/zip/`)) {
       return new Response(archive({ '11th/gdc/core.json': '{}', '10th/gdc/core.json': '{}' }))

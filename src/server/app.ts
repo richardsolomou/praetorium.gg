@@ -62,9 +62,7 @@ import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
 import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
 import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
-import { textLocationsIn } from './publishedTextFiles'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import type { TextLocations } from '../core/sourceText'
 import { freezeFieldedLater, freezeFieldedRoster, unheldRulesVersion, withCurrentAlliedBooks } from './rosterUsage'
 import { combatFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
@@ -109,8 +107,6 @@ export type App = {
   combatUnits: () => ReturnType<typeof combatUnitsFor>
   /** The pinned VS Data releases this catalogue serves, read once. */
   vsDataSummaries: () => Promise<VsDataSummaries | null>
-  /** Where each file a rules-text token names lives upstream, for this catalogue. */
-  textLocations: () => Promise<TextLocations>
   /** Which catalogue directory's loaders the catalogue fields read, replaced with them by a refresh. */
   catalogueGeneration: object
   combatUnitsFor: () => Promise<ReturnType<typeof combatUnitsFor>>
@@ -382,7 +378,6 @@ function catalogueLoaders(directory: string) {
       return kept && editions.withFullRecords(kept)
     },
     vsDataSummaries,
-    textLocations: memoize(() => textLocationsIn(directory)),
     rules,
     history: memoize(() => loadCatalogueHistory(directory)),
     removals: memoize(() => removedNamesOf(loadCatalogueHistory(directory) ?? [])),
@@ -454,7 +449,6 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   catalogueTranslations: loaded.translations,
   combatUnits: loaded.combatUnits,
   vsDataSummaries: loaded.vsDataSummaries,
-  textLocations: async () => loaded.textLocations(),
   construction: loaded.construction,
   servingEditions: loaded.servingEditions,
   ...catalogueReads(getInstance, loaded),
