@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.17 (2026-12-18)
+
+### Patch Changes
+
+- 532649a: [reference] Detachment pages now credit VS Data for their rules, Enhancements and Stratagems, which no longer come from Game Datacards.
+
 ## 0.343.16 (2026-12-18)
 
 ### Patch Changes
