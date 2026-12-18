@@ -59,7 +59,7 @@ function upstreamOf(root: string) {
 }
 
 type Origin = { repository: string; revision: string }
-const SOURCE = /^(?:editions\/([^/]+)\/)?(definitions|points|datacards)\/(.+)$/
+const SOURCE = /^(?:editions\/([^/]+)\/)?(definitions|datacards)\/(.+)$/
 
 /**
  * The pinned upstream file a snapshot file was copied from, as materialization chose it:
@@ -77,7 +77,7 @@ export function upstreamUrl(
 ): string | null {
   const [, editionId, source, file] = SOURCE.exec(snapshotFile) ?? []
   if (!source || !file) return null
-  const name = source as 'definitions' | 'points' | 'datacards'
+  const name = source as 'definitions' | 'datacards'
   const overlaid = (overlays: CatalogueComposition['overlays']) =>
     overlays.find((overlay) => overlay.source === name && overlay.files.includes(file))
   const root = (): Origin => overlaid(composition?.overlays ?? []) ?? base[name]
@@ -101,10 +101,10 @@ type RetainedSnapshot = { composition: CatalogueComposition | null; revisions: R
 function retainedUrl(snapshotFile: string, snapshot: RetainedSnapshot | null, base: CatalogueSourceConfig) {
   if (!snapshot) return null
   if (snapshot.composition) return upstreamUrl(snapshotFile, snapshot.composition)
-  const [, source, file] = /^(definitions|points|datacards)\/(.+)$/.exec(snapshotFile) ?? []
+  const [, source, file] = /^(definitions|datacards)\/(.+)$/.exec(snapshotFile) ?? []
   const revision = source ? snapshot.revisions[source] : undefined
   if (!source || !file || !revision || !/^[0-9a-f]{40}$/.test(revision)) return null
-  return `https://raw.githubusercontent.com/${base[source as 'definitions' | 'points' | 'datacards'].repository}/${revision}/${file}`
+  return `https://raw.githubusercontent.com/${base[source as 'definitions' | 'datacards'].repository}/${revision}/${file}`
 }
 
 /** The retained snapshots a snapshot root holds, read from their own files. */
