@@ -143,7 +143,7 @@ describe('the transport section of a unit VS Data both types the capacity of and
       createElement(
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'blackstar') },
-        createElement(TransportRule, { text: 'Carries twelve models.', catalogueId: 'cat', entryId: 'blackstar', abilities: [] }),
+        createElement(TransportRule, { rule: true, catalogueId: 'cat', entryId: 'blackstar', abilities: [] }),
       ),
     ),
   )
@@ -181,7 +181,7 @@ function impulsorTransport(abilities: { name: string }[]) {
       createElement(
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'impulsor') },
-        createElement(TransportRule, { text: null, catalogueId: 'cat', entryId: 'impulsor', abilities }),
+        createElement(TransportRule, { rule: false, catalogueId: 'cat', entryId: 'impulsor', abilities }),
       ),
     ),
   ).replaceAll(/<[^>]+>/g, '')
@@ -219,7 +219,7 @@ it('states a Firing Deck VS Data and the unit’s own rule agree on once across 
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'impulsor') },
         createElement(AbilitySummary, { abilities, rules: [] }),
-        createElement(TransportRule, { text: null, catalogueId: 'cat', entryId: 'impulsor', abilities }),
+        createElement(TransportRule, { rule: false, catalogueId: 'cat', entryId: 'impulsor', abilities }),
       ),
     ),
   ).replaceAll(/<[^>]+>/g, '')
@@ -251,7 +251,7 @@ it('keeps VS Data’s Firing Deck in the transport section where the Transport s
       createElement(
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'doomhammer') },
-        createElement(TransportRule, { text: 'Transport', catalogueId: 'cat', entryId: 'doomhammer', abilities: [] }),
+        createElement(TransportRule, { rule: true, catalogueId: 'cat', entryId: 'doomhammer', abilities: [] }),
       ),
     ),
   ).replaceAll(/<[^>]+>/g, '')

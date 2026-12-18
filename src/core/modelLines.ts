@@ -29,7 +29,7 @@ const perModel = (carrier: CombatCarrier) =>
 export function modelLineDrafts(
   carriers: readonly CombatCarrier[],
   wargear: readonly { name: string; count: number }[],
-  /** The `wargearKey`s of what the card says the unit has rather than a model (`unitHeldWargearIn`), which split off no bearer. */
+  /** The `wargearKey`s of what the unit has rather than a model (`unitHeldWargearIn`, `unitTakenWargearIn`), which split off no bearer. */
   unitHeld: ReadonlySet<string> = new Set(),
 ): ModelLineDraft[] {
   const lines = sameCarriers(carriers)
@@ -113,6 +113,19 @@ function sameCarriers(carriers: readonly CombatCarrier[]): ModelLineDraft[] {
  */
 export function unitHeldWargearIn(words: string): string[] {
   return [...words.matchAll(/\bthis unit can have (?:\d+|an?|one) ([^.,;]+?)\s*(?:[.,;]|$)/gi)].map((match) => match[1]!.trim())
+}
+
+/**
+ * The wargear VS Data's option lines (`vsOptionLines`) give the unit rather than a model: an option with no carrier is
+ * said of the unit, as "For every 3 models, the unit can take Plasmacyte" or "The unit can take up to 2 of Tome-skull".
+ */
+export function unitTakenWargearIn(line: string): string[] {
+  const choices = /\bthe unit (?:can take|takes) (?:up to \d+ of )?(.+?)(?: in place of |\.(?:\s|$)|$)/i.exec(line)?.[1] ?? ''
+  // A choice's own commas sit in brackets, as "Drakolithe (Once per battle, per token)".
+  return choices
+    .split(/(?:,? or |[,;])\s*(?![^(]*\))/)
+    .map((choice) => choice.replace(/^\d+×\s*/, '').trim())
+    .filter(Boolean)
 }
 
 function bearersApart(

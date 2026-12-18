@@ -42,7 +42,7 @@ import { wargearOf } from '../core/wargear'
 import { wargearKey } from '../core/wargearNames'
 import { carrierModelProfiles, type CombatCarrier, combatCarriers, referenceOnlyWeapon } from '../core/combatLoadout'
 import type { ModelLine } from '../core/battle'
-import { modelKindLines, modelLineDrafts, unitHeldWargearIn } from '../core/modelLines'
+import { modelKindLines, modelLineDrafts, unitHeldWargearIn, unitTakenWargearIn } from '../core/modelLines'
 import { factsOnSheet, grantedOutright, readText, type TextFactsByKey } from '../core/textFacts'
 import { MODEL_LINES_MAX } from '../core/commands'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
@@ -137,7 +137,12 @@ export function woundsOf(profiles: readonly { type: string; values: readonly { n
 /** The wargear a datasheet's options say the unit has rather than a model, by `wargearKey`. */
 function unitHeldWargear(sheet: Datasheet | null, facts: TextFactsByKey | undefined) {
   const named = (sheet?.wargearOptions ?? []).flatMap((option) =>
-    readText(option, facts, unitHeldWargearIn, (recorded) => recorded.unitHeldWargear ?? []),
+    readText(
+      option,
+      facts,
+      (words) => [...unitHeldWargearIn(words), ...unitTakenWargearIn(words)],
+      (recorded) => recorded.unitHeldWargear ?? [],
+    ),
   )
   return new Set(named.map((name) => wargearKey(name)))
 }
