@@ -102,8 +102,9 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
     },
   )
 
+  // VS Data's record names the hosts, in name order, as no catalogue text orders them any more.
   it.each(attachments)('offers exactly the accepted $kind targets for $name', ({ name, kind, targets }) => {
-    expect(attachmentOf(unit(name), loaded.index)).toEqual({ kind, targets })
+    expect(attachmentOf(unit(name), loaded.index)).toEqual({ kind, targets: targets.toSorted(compareText) })
   })
 
   it.each(attachments)('keeps $name reference attachments in the current rules version', ({ name, kind, targets }) => {
