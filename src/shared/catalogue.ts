@@ -51,7 +51,6 @@ import { matchesKeywordSelector, normalizeKeywordSelector } from '../core/keywor
 import { datasheetIdBySlug, datasheetSlug, datasheetsOf, referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
 import { listPriceOf } from './catalogueUnit'
-import { datacardOf } from './datasheetJoin'
 import { vsLoadoutOf, vsWargearOptionsOf } from './vsDataLoadout'
 import { vsSheetCosts } from './unitPoints'
 import { catalogueDetachmentRules } from './catalogueDescriptions'
@@ -648,26 +647,12 @@ export function datasheetAbilitiesIn(loaded: LoadedCatalogue, catalogueId: strin
 
 /**
  * What the datasheet's transport carries: VS Data's typed capacity, by the VS Data unit its book names in the current
- * rules version and by its datasheet in an earlier one, or the printed rule's where VS Data records it as a gap.
+ * rules version and by its datasheet in an earlier one. None where VS Data records the capacity as a gap it can't yet type
+ * (vs-data#385), as the Wave Serpent's, until it does.
  */
 function transportCapacityOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const capacity =
-    vsDatasheetTransportOf(loaded, catalogueId, entryId) ??
-    loaded.vsProfiles?.transports?.[entryId] ??
-    printedCapacityForVsGap(loaded, catalogueId, entryId)
+  const capacity = vsDatasheetTransportOf(loaded, catalogueId, entryId) ?? loaded.vsProfiles?.transports?.[entryId]
   return capacity ? { transportCapacity: capacity } : {}
-}
-
-/**
- * The one card read left on a sheet: a transport's printed capacity, only where VS Data's transport profile records its
- * capacity as a gap it can't yet type (vs-data#385), as the Wave Serpent's, so its embark checks hold until VS Data
- * types it. It goes once VS Data does.
- */
-function printedCapacityForVsGap(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
-  const profile = unit ? vsDefinitionsOf(loaded)?.get('transport-profile', unit) : undefined
-  if (!profile?.data.gaps?.some((gap) => gap.field === 'capacity')) return undefined
-  return datacardOf(loaded, catalogueId, entryId)?.details.transportCapacity
 }
 
 /** The datasheet's model counts as its VS Data unit fields them, or null where VS Data does not define it. */

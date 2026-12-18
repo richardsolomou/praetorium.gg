@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CanonicalCatalogue, CanonicalDatasheet } from '../contracts/catalogue'
-import { shelfOf, withCards } from './catalogue.fixtures'
+import { shelfOf } from './catalogue.fixtures'
 import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
 import type { CatalogueEdition } from '../core/catalogueEdition'
 import type { LoadedRules } from '../shared/rules'
@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   readPackage: undefined as unknown as (directory: string, key: string) => CanonicalCatalogue | null,
   built: [] as string[],
   building: { now: 0, most: 0 },
+  /** The rules every rules version loads: none, unless a test names a Detachment's reference home. */
+  rules: null as LoadedRules | null,
 }))
 vi.mock('../shared/cataloguePicker', async (original) => {
   const picker = await original<typeof import('../shared/cataloguePicker')>()
@@ -49,10 +51,10 @@ vi.mock('./catalogueIndex', async (original) => ({
 }))
 vi.mock('./rules', async (original) => ({
   ...(await original<typeof import('./rules')>()),
-  loadRules: () => null,
+  loadRules: () => mocks.rules,
   *loadRulesSteps() {
     yield
-    return null
+    return mocks.rules
   },
 }))
 vi.mock('./canonicalCatalogue', async (original) => {
@@ -72,6 +74,7 @@ let directory: string
 beforeEach(() => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-edition-'))
   vi.clearAllMocks()
+  mocks.rules = null
   mocks.packaged.mockReset().mockImplementation(mocks.readPackage)
 })
 afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
@@ -79,7 +82,7 @@ afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
 const books = (prefix = '') => {
   const parent = `${prefix}parent`,
     child = `${prefix}child`
-  const loaded = shelfOf(
+  return shelfOf(
     {
       id: parent,
       name: 'Marines',
@@ -105,10 +108,6 @@ const books = (prefix = '') => {
       catalogueLinks: [{ targetId: parent, importRootEntries: true }],
     },
   )
-  const cards = withCards('Marines', [])
-  cards.detachments.add('Shared detachment')
-  loaded.factionContents.set('marines', cards)
-  return loaded
 }
 
 function versions(catalogueIds: string[], promoted = false, runtime: CatalogueRuntime | null = null, onDemand = ON_DEMAND_VERSIONS) {
@@ -140,6 +139,17 @@ function versions(catalogueIds: string[], promoted = false, runtime: CatalogueRu
 }
 
 it('resolves inherited detachment destinations without offering support books as selectable codexes', () => {
+  // The rules name the shared Detachment under the parent alone, so that is its reference home.
+  mocks.rules = {
+    factionKeys: new Map(),
+    factionNames: new Map(),
+    factionIcons: new Map(),
+    detachmentReferences: new Map([
+      ['marines', new Map([['shared-detachment', { enhancements: 0, upgrades: 0, stratagems: 0, points: null, dispositions: [] }]])],
+    ]),
+    detachmentDetails: new Map(),
+    dispositions: new Map(),
+  } as Partial<LoadedRules> as LoadedRules
   const loaded = versions(['child'])
   const selected = loaded.factions()!.factions.find((faction) => faction.id === 'codex~child')!
   const destination = selected.detachments[0]!.referenceRoute!.catalogueId

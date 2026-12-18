@@ -25,7 +25,7 @@ export type SavedIds = {
   factions: Named
   datasheets: ReadonlyMap<string, Named>
   detachments: ReadonlyMap<string, Named>
-  /** Every enhancement name the cards print, normalized, which tells an enhancement from other options. */
+  /** Every VS Data Enhancement record's name, normalized, which tells an enhancement from other options. */
   enhancements: ReadonlySet<string>
   /** Every ID a saved choice, spread or toggle under this datasheet can hold, whole or as a key segment. */
   options: (entryId: string) => Named
