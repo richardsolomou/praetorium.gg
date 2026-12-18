@@ -17,9 +17,13 @@ const KEPT = {
   sealed_event_entries: 'sealedEventEntries',
   unit_loadouts: 'unitLoadouts',
   sealed_events: 'sealedEvents',
+  battle_combat_freezes: 'combatFreezes',
 }
 /** The columns kept of a table the copy reads only in part; every other table is kept whole. */
-const COLUMNS: Partial<Record<keyof typeof KEPT, string>> = { sealed_events: 'id, revealed_at' }
+const COLUMNS: Partial<Record<keyof typeof KEPT, string>> = {
+  sealed_events: 'id, revealed_at',
+  battle_combat_freezes: 'battle_id, roster_seq, status',
+}
 const PAGE = 1_000
 
 const camel = (name: string) => name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
