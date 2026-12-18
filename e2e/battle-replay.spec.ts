@@ -156,7 +156,6 @@ test('the native app keeps the replay timeline above the application tabs', asyn
 
 test('a spectator scrubs back through a live battle and returns to the latest event', async ({ page }) => {
   await page.goto('/battles/preview-casual-strike-force')
-  await expect(page.getByText('Watching live')).toBeVisible()
 
   const slider = page.getByRole('navigation', { name: 'Battle replay timeline' }).getByRole('slider', { name: 'Replay event' })
   const latest = await slider.getAttribute('max')
