@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 
-const FADE = '1.25rem'
-
 type Axis = 'x' | 'y'
 
-function edgeMask(axis: Axis, start: boolean, end: boolean) {
+function edgeMask(axis: Axis, start: boolean, end: boolean, fade: string) {
   if (!start && !end) return undefined
-  const opening = start ? `transparent 0, black ${FADE}` : 'black 0'
-  const closing = end ? `black calc(100% - ${FADE}), transparent 100%` : 'black 100%'
+  const opening = start ? `transparent 0, black ${fade}` : 'black 0'
+  const closing = end ? `black calc(100% - ${fade}), transparent 100%` : 'black 100%'
   return `linear-gradient(to ${axis === 'x' ? 'right' : 'bottom'}, ${opening}, ${closing})`
 }
 
@@ -22,9 +20,11 @@ function scrollEdges(axis: Axis, node: HTMLElement, current: { start: boolean; e
 
 /**
  * Fades whichever end of a scroller still holds content, so a list that has more
- * to show says so rather than ending in a hard clip mid-word.
+ * to show says so rather than ending in a hard clip mid-word. A scroller whose
+ * items have gaps between them needs a fade taller than a gap, or a cut that lands
+ * in one fades nothing.
  */
-export function useScrollEdges<T extends HTMLElement>(axis: Axis) {
+export function useScrollEdges<T extends HTMLElement>(axis: Axis, fade = '1.25rem') {
   const ref = useRef<T>(null)
   const [edges, setEdges] = useState({ start: false, end: false })
   useEffect(() => {
@@ -50,6 +50,6 @@ export function useScrollEdges<T extends HTMLElement>(axis: Axis) {
       items.disconnect()
     }
   }, [axis])
-  const mask = edgeMask(axis, edges.start, edges.end)
+  const mask = edgeMask(axis, edges.start, edges.end, fade)
   return { ref, style: mask ? ({ maskImage: mask, WebkitMaskImage: mask } satisfies CSSProperties) : undefined }
 }

@@ -29,7 +29,7 @@ export type LoadedCatalogue = VsLoaded & {
    */
   servedEdition?: Pick<CatalogueEdition, 'id' | 'name'>
   /**
-   * Game Datacards' cards: none on the server, which reads no card (`NO_DATACARDS`), and a device's own where its
+   * Game Datacards' cards: none on the server, which reads no card (`noDatacards`), and a device's own where its
    * download was saved before then.
    */
   datacards: LoadedDatacards
