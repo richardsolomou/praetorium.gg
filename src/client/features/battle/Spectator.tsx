@@ -135,7 +135,7 @@ export function Spectator({
   return (
     <>
       {/* Its phone gutter is named, so the sides' rules can run out over it to the screen's edges. */}
-      <main className="w-full space-y-2 px-3 pb-28 [--gutter:--spacing(3)] sm:px-6">
+      <main className="w-full space-y-2 px-3 pb-28 [--gutter:--spacing(3)]">
         {/* It holds the replay guide, so it shows at every width, even above a phone's sticky scoreboard. */}
         <div className="mx-auto flex h-8 max-w-7xl items-center justify-between gap-3">
           <p className="hidden shrink-0 text-sm font-medium text-dim lg:block">
