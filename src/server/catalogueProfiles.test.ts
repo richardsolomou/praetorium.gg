@@ -9,6 +9,24 @@ import { combatPlan, combatTarget } from '../core/combatProfiles'
 import { subjectReminder } from '../core/reminders'
 import { vsRosterData } from '../shared/vsDataLegality'
 
+/**
+ * The book with VS Data stat lines for one datasheet, each saving as given (null: no save): an ability named for the
+ * invulnerable save that prints only its value shows the save these lines agree on.
+ */
+const withVsLineSaves = (book: ReturnType<typeof bookOf>, entryId: string, rolls: readonly (number | null)[]) => ({
+  ...book,
+  vsProfiles: {
+    units: { [entryId]: `test.${entryId}` },
+    lines: {
+      [`test.${entryId}`]: {
+        models: [],
+        unit: rolls.map((roll, at) => ({ id: `test.${entryId}.${at}`, name: `Line ${at}`, values: {}, saves: roll ? [{ roll }] : [] })),
+        weapons: [],
+      },
+    },
+  },
+})
+
 describe('the profile modifiers on a datasheet', () => {
   it.each([4, 10])('counts fixed weapons for a %i-model composition choice', (count) => {
     const book = bookOf({
@@ -2479,8 +2497,8 @@ describe('the profile modifiers on a datasheet', () => {
     })
   })
 
-  it('reads a model invulnerable save the catalogue gives as an ability of that value, on its datasheet as in a roster', () => {
-    const book = bookOf({
+  it('reads a model invulnerable save the catalogue gives as an ability of that value from VS Data’s stat line, on its datasheet as in a roster', () => {
+    const printed = bookOf({
       selectionEntries: [
         {
           id: 'tycho',
@@ -2493,13 +2511,19 @@ describe('the profile modifiers on a datasheet', () => {
         },
       ],
     })
-    const saveOf = (context?: Parameters<typeof datasheetIn>[3]) =>
+    const saveOf = (book: ReturnType<typeof bookOf>, context?: Parameters<typeof datasheetIn>[3]) =>
       datasheetIn(book, 'cat', 'tycho', context)?.profiles[0]?.values.find((value) => value.name === 'InSv')?.value
-    expect([saveOf(), saveOf({ selections: [{ id: 'tycho' }], unitSelectionIndex: 0 })]).toEqual(['4+', '4+'])
+    const book = withVsLineSaves(printed, 'tycho', [4])
+    // The ability's own "4+" is BSData's words, which nothing reads: without VS Data's line it shows no save.
+    expect([saveOf(book), saveOf(book, { selections: [{ id: 'tycho' }], unitSelectionIndex: 0 }), saveOf(printed)]).toEqual([
+      '4+',
+      '4+',
+      undefined,
+    ])
   })
 
   it('puts an invulnerable save given as an ability before the base size, where the catalogue holds the column', () => {
-    const book = bookOf({
+    const printed = bookOf({
       selectionEntries: [
         {
           id: 'tycho',
@@ -2520,6 +2544,7 @@ describe('the profile modifiers on a datasheet', () => {
         },
       ],
     })
+    const book = withVsLineSaves(printed, 'tycho', [4])
     expect(datasheetIn(book, 'cat', 'tycho')?.profiles[0]?.values.map((value) => value.name)).toEqual(['Sv', 'InSv', 'Base'])
   })
 
@@ -2542,11 +2567,15 @@ describe('the profile modifiers on a datasheet', () => {
           : []),
       ],
     })
-    const book = bookOf({
-      selectionEntries: [
-        { id: 'kill-team', name: 'Kill Team', type: 'unit', selectionEntries: [model('Veteran'), model('Terminator', '4+')] },
-      ],
-    })
+    const book = withVsLineSaves(
+      bookOf({
+        selectionEntries: [
+          { id: 'kill-team', name: 'Kill Team', type: 'unit', selectionEntries: [model('Veteran'), model('Terminator', '4+')] },
+        ],
+      }),
+      'kill-team',
+      [null, 4],
+    )
     const savesOf = (context?: Parameters<typeof datasheetIn>[3]) =>
       datasheetIn(book, 'cat', 'kill-team', context)?.profiles.map(
         (profile) => profile.values.find((value) => value.name === 'InSv')?.value,

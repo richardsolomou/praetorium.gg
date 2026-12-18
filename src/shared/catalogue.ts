@@ -3684,7 +3684,9 @@ function vsLinesSave(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   // A Legends datasheet's own unit too, which battles read only through the printed datasheet (`vsUnitOf`): its save is the same.
   const unit = inBook(loaded.vsProfiles?.units, catalogueId, entryId)
   const lines = unit ? (loaded.vsProfiles?.lines[unit]?.unit ?? []) : []
-  const rolls = new Set(lines.flatMap((line) => line.saves.flatMap((save) => (save.against || save.conditional ? [] : [save.roll]))))
+  // A line without `saves`, as a download made before lines carried them, gives no save, as in `vsStatLineModelsOf`.
+  const saves = lines.flatMap((line) => ('saves' in line ? line.saves : []))
+  const rolls = new Set(saves.flatMap((save) => (save.against || save.conditional ? [] : [save.roll])))
   return rolls.size === 1 ? `${[...rolls][0]}+` : null
 }
 
