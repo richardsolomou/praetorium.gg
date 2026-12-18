@@ -644,6 +644,42 @@ describe('the abilities and wargear a datasheet lists', () => {
     ])
   })
 
+  // A text many sheets share joins no one record, so its words alone would name none of the rules each sheet's record does.
+  it('names the rules a worded ability’s own VS Data record references, but not the one its name states', () => {
+    const book = bookOf({
+      sharedRules: [
+        { id: 'pistol', name: 'Pistol', description: 'Shoot while in Engagement Range.' },
+        { id: 'damaged', name: 'Damaged', description: 'Worse while wounded.' },
+      ],
+      selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
+    })
+    const sheet = {
+      ...datasheetIn(book, 'cat', 'unit')!,
+      abilities: [
+        { id: 'fort', name: 'Fortification', description: 'Its own words.', kind: 'datasheet' as const, vsDataId: 'host.fort' },
+        { id: 'hurt', name: 'Damaged: 1-5 wounds remaining', description: 'Its words.', kind: 'datasheet' as const, vsDataId: 'host.hurt' },
+      ],
+    }
+    const vsRoster = {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: { faction: { host: { name: 'Host', data: { formatVersion: 2 } } } },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      ),
+      facts: { 'ability:host.fort': { references: ['Pistol'] }, 'ability:host.hurt': { references: ['Damaged'] } },
+    }
+    expect(describeDatasheetAbilities({ ...book, vsRoster }, 'cat', sheet, null)?.keywordRules).toEqual([
+      { name: 'Pistol', description: 'Shoot while in Engagement Range.' },
+    ])
+  })
+
   it('describes a granted core ability from its parameterized rule definition', () => {
     const book = bookOf({
       sharedRules: [{ id: 'fnp', name: 'Feel No Pain', description: 'Ignore lost wounds.' }],
