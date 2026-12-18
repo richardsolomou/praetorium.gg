@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.20 (2026-12-18)
+
+### Patch Changes
+
+- 8e0b9f5: [app] The navigation rail now clearly fades its last visible link when more links are below, so it no longer looks like the list ends.
+
 ## 0.343.19 (2026-12-18)
 
 ### Patch Changes
