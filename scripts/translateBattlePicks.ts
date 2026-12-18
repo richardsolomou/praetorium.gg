@@ -34,7 +34,7 @@ const kept = { strict: new Map<string, VsPick>(), accepted: new Map<string, VsPi
 const refused = { strict: new Set<string>(), accepted: new Set<string>() }
 const held = new Set<string>()
 const counts = new Map<string, number>()
-const count = (label: string, by = 1) => by && counts.set(label, (counts.get(label) ?? 0) + by)
+const count = (label: string, by = 1) => counts.set(label, (counts.get(label) ?? 0) + by)
 const meaning = (vs: VsPick) => JSON.stringify(shown(vs))
 
 type List = ReturnType<typeof rosterFromRow>
@@ -60,7 +60,9 @@ for (const army of await savedLists(copy)) {
     }
     const before = await readOf(list)
     for (const mode of ['strict', 'accepted'] as const) {
-      const settled = (await settle(before, found, (vs) => readOf(withVs(list, vs)), modes[mode])).found
+      const { found: settled, dropped } = await settle(before, found, (vs) => readOf(withVs(list, vs)), modes[mode])
+      // Why the gate kept a pick on its catalogue choices, by the first change it refused, so a publish can weigh the sets.
+      for (const cause of dropped.values()) count(`${mode}: refused by ${cause}`)
       for (const [at, key] of keys) {
         const vs = settled.get(at)
         const prior = kept[mode].get(key)
