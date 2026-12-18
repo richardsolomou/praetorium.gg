@@ -85,12 +85,14 @@ export function* loadCatalogueSteps(
     yield
   }
   if (!read.length) return null
-  // An ability VS Data marks absent from this rules version's datasheets is hidden there, so no view or calculation shows it.
+  // An ability VS Data marks absent from this rules version's datasheets is hidden there, and one it retires with no
+  // successor everywhere, so no view or calculation shows it.
   const absent = absentAbilitiesFor(directory, edition?.id)
   const visible = withoutAbsentAbilities(
     read.map((entry) => entry.file),
     absent.profiles,
     absent.names,
+    absent.retired,
   )
   for (const [at, entry] of read.entries()) entry.file = visible[at]!
 

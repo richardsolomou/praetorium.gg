@@ -769,6 +769,20 @@ export function compactVsDataRelease(directory: string, file: string) {
     for (const name of [vsDataKey(entry), entry.id, ...(entry.aliases ?? [])])
       if (!active.has(name) && !(name in redirects)) redirects[name] = successor
   }
+  // A BSData profile only a record retired with no successor names is a rule the rules version no longer prints: the
+  // loader withholds it wherever BSData gives it, as no record stands for it (`withoutAbsentAbilities`).
+  const named = new Set(current.flatMap((entry) => entry.aliases ?? []))
+  const retiredAbilities = [
+    ...new Set(
+      identity.flatMap((entry) =>
+        entry.kind === 'ability' && retiredSchema.safeParse(entry.retired).data?.replacedBy.length === 0
+          ? (entry.aliases ?? []).flatMap((alias) =>
+              alias.startsWith('bsdata.') && !named.has(alias) ? [alias.slice('bsdata.'.length).replaceAll('.', '-')] : [],
+            )
+          : [],
+      ),
+    ),
+  ].toSorted()
   const absent = absentAbilitiesOf(current)
   // Every category names the app data build it was converted from; a release built from several names the latest.
   const builds = manifest.categories.flatMap((category) =>
@@ -793,6 +807,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     ...(absent.profiles.length ? { absentAbilities: absent.profiles } : {}),
     ...(absent.names.length ? { absentAbilityNames: absent.names } : {}),
     ...(absent.detachments.length ? { absentDetachmentRules: absent.detachments } : {}),
+    ...(retiredAbilities.length ? { retiredAbilities } : {}),
     units,
     names,
     factions: Object.fromEntries(

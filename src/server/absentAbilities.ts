@@ -17,9 +17,9 @@ export type AbsentAbilityName = readonly [datasheet: string, key: string]
 export function absentAbilitiesFor(
   directory: string,
   editionId?: string,
-): { profiles: readonly AbsentAbility[]; names: readonly AbsentAbilityName[] } {
+): { profiles: readonly AbsentAbility[]; names: readonly AbsentAbilityName[]; retired: readonly string[] } {
   const release = compactReleaseIn(directory, editionId)
-  return { profiles: release?.absentAbilities ?? [], names: release?.absentAbilityNames ?? [] }
+  return { profiles: release?.absentAbilities ?? [], names: release?.absentAbilityNames ?? [], retired: release?.retiredAbilities ?? [] }
 }
 
 /** A rules version's compacted release, read from the snapshot `directory` is, or is under for a rules version. */
@@ -35,6 +35,7 @@ export function compactReleaseIn(directory: string, editionId?: string) {
     entries: Record<string, string[]>
     absentAbilities?: AbsentAbility[]
     absentAbilityNames?: AbsentAbilityName[]
+    retiredAbilities?: string[]
     absentDetachmentRules?: [string, string][]
     keywords?: Record<string, string>
     units?: VsDataSummariesFile['units']
@@ -54,8 +55,11 @@ export function withoutAbsentAbilities(
   files: CatalogueFile[],
   absent: readonly AbsentAbility[],
   named: readonly AbsentAbilityName[] = [],
+  /** Ability profiles, by BSData id, hidden on every datasheet: those only a record retired with no successor names. */
+  retired: readonly string[] = [],
 ): CatalogueFile[] {
-  if (!absent.length && !named.length) return files
+  if (!absent.length && !named.length && !retired.length) return files
+  const withheld = new Set(retired)
   const byDatasheet = new Map<string, Hiding>()
   const of = (datasheet: string) =>
     byDatasheet.get(datasheet) ?? byDatasheet.set(datasheet, { ids: new Set(), keys: new Set() }).get(datasheet)!
@@ -104,11 +108,15 @@ export function withoutAbsentAbilities(
       if (next !== value) (changed ??= { ...fields })[key] = next
     }
     const byName = typeof fields.name === 'string' && active?.keys.has(abilityKey(fields.name))
+    const retiredHere =
+      ('typeName' in fields && typeof fields.id === 'string' && isAbilityProfile(fields) && withheld.has(fields.id)) ||
+      (fields.type === 'profile' && typeof fields.targetId === 'string' && withheld.has(fields.targetId))
     const absentHere =
-      active &&
       !fields.hidden &&
-      (('typeName' in fields && typeof fields.id === 'string' && (active.ids.has(fields.id) || (isAbilityProfile(fields) && byName))) ||
-        (fields.type === 'profile' && ((typeof fields.targetId === 'string' && active.ids.has(fields.targetId)) || byName)))
+      (retiredHere ||
+        (active &&
+          (('typeName' in fields && typeof fields.id === 'string' && (active.ids.has(fields.id) || (isAbilityProfile(fields) && byName))) ||
+            (fields.type === 'profile' && ((typeof fields.targetId === 'string' && active.ids.has(fields.targetId)) || byName)))))
     const marked = typeof fields.id === 'string' ? datasheets.get(fields.id) : undefined
     if (marked) (changed ??= { ...fields }).absentAbilities = { profiles: [...marked.ids], keys: [...marked.keys] }
     return absentHere ? { ...(changed ?? fields), hidden: true } : (changed ?? node)
