@@ -178,7 +178,6 @@ it('reports an attached member that cannot be projected instead of omitting it s
 const characterRules = {
   factionKeys: new Map(),
   byDetachment: new Map(),
-  factionRules: new Map(),
   detachmentDetails: new Map(),
   core: [{ key: 'core.epic-challenge', name: 'Epic Challenge', cp: 1, limit: 'phase' }],
   coreDetails: [],

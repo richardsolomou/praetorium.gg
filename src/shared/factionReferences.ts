@@ -10,7 +10,7 @@ import { listedDatasheets } from './cataloguePicker'
 import { routeSlug } from '../core/slug'
 import { detachmentCatalogueDetail } from './catalogueDescriptions'
 import { isReferenceDatasheet, type LoadedCatalogue } from './catalogueIndex'
-import { factionContentOf, factionDisplayName, vsFactionOf } from './factionNames'
+import { factionDisplayName, vsFactionOf } from './factionNames'
 import { frozenBookNames } from './importNames'
 import { type LoadedRules, rulesFaction } from './rules'
 import { joinKey } from '../core/text'
@@ -18,7 +18,7 @@ import { exclusiveDetachments } from './rosterDetachments'
 import { enhancementKey } from './mfm'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { vsMfmDetachment } from './vsDataPoints'
-import { vsArmyRules, vsDetachmentRecord, type VsRuleRef, vsSharedRules, withVsDetachmentRecord } from './detachmentRecords'
+import { vsArmyRules, vsDetachmentRecord, withVsDetachmentRecord } from './detachmentRecords'
 
 /**
  * A Detachment's VS Data record where the current rules version's VS Data says what the Detachment is: null where it has
@@ -214,7 +214,6 @@ function buildFactionIndex(loaded: LoadedCatalogue, rules: LoadedRules | null | 
 }
 
 function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | undefined, catalogueIds?: ReadonlySet<string>) {
-  const shared = vsSharedRules(loaded)
   return {
     revision: loaded.index.revision,
     factions: loaded.factions
@@ -227,7 +226,7 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
         const without = vsDataWithoutDetachments(loaded.vsRoster, faction.id)
         return {
           ...summary,
-          armyRules: factionArmyRules(loaded, rules, faction, summary.displayName, shared),
+          armyRules: factionArmyRules(loaded, faction.id),
           referenceDetachmentIds: referenceDetachments.map((detachment) => detachment.id),
           ...battleSizesFor(loaded),
           ...(without
@@ -278,72 +277,9 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
   }
 }
 
-/**
- * A book's army rules: its VS Data records alone (`vsArmyRules`), each read by its summary, as no card lends one a name or
- * words. A rules version VS Data keeps no roster definitions for reads its cards.
- */
-function factionArmyRules(
-  loaded: LoadedCatalogue,
-  rules: LoadedRules | null | undefined,
-  faction: LoadedCatalogue['factions'][number],
-  displayName: string,
-  shared: readonly VsRuleRef[],
-) {
-  if (loaded.vsRoster) return withVsArmyRules([], vsArmyRules(loaded, faction.id))
-  const content = factionContentOf(loaded, faction.name)
-  const factionRule = rules?.factionRules?.get(routeSlug(displayName))
-  return withVsArmyRules(content?.armyRules.length ? content.armyRules : factionRule ? [factionRule] : [], [], shared)
-}
-
-/**
- * A book's army rules as its VS Data records list them (`vsArmyRules`), a parent faction's among them, each with the card
- * that prints it lending its name and words; then the cards no record lists. A card is its record by name, by the slug
- * of the record's ID, or by its name without a trailing qualifier, as "War Cry (Once per battle, per army)" is War Cry.
- * A rule only its record lists has no words here, so the client reads its VS Data summary by `vsDataId`.
- */
-export function withVsArmyRules<Rule extends { name: string; description: string }>(
-  cards: readonly Rule[],
-  records: readonly VsRuleRef[],
-  /**
-   * The `shared.*` rules VS Data publishes once for several factions (`vsSharedRules`), as Strategic Commander: a card
-   * no record of the book lists may be one of them, and reads its summary by it. None no card names is added.
-   */
-  shared: readonly VsRuleRef[] = [],
-): ((Rule & { vsDataId?: string }) | { name: string; description: string; vsDataId: string })[] {
-  const unqualified = (name: string) => joinKey(name.replace(/\s*\([^)]*\)\s*$/, ''))
-  const joins: ((card: Rule, record: VsRuleRef) => boolean)[] = [
-    (card, record) => joinKey(record.name) === joinKey(card.name),
-    (card, record) => record.id.slice(record.id.lastIndexOf('.') + 1) === routeSlug(card.name),
-    (card, record) => unqualified(record.name) === unqualified(card.name),
-  ]
-  const cardOf = new Map<string, Rule>()
-  for (const join of joins)
-    for (const card of cards) {
-      if ([...cardOf.values()].includes(card)) continue
-      const record = records.find((candidate) => !cardOf.has(candidate.id) && join(card, candidate))
-      if (record) cardOf.set(record.id, card)
-    }
-  const claimed = new Set(cardOf.values())
-  const sharedOf = new Map<Rule, string>()
-  for (const join of joins)
-    for (const card of cards) {
-      if (claimed.has(card) || sharedOf.has(card)) continue
-      const taken = new Set(sharedOf.values())
-      const record = shared.find((candidate) => !taken.has(candidate.id) && join(card, candidate))
-      if (record) sharedOf.set(card, record.id)
-    }
-  return [
-    ...records.map((record) => {
-      const card = cardOf.get(record.id)
-      return card ? { ...card, vsDataId: record.id } : { name: record.name, description: '', vsDataId: record.id }
-    }),
-    ...cards.flatMap((card) => {
-      if (claimed.has(card)) return []
-      const vsDataId = sharedOf.get(card)
-      return [vsDataId ? { ...card, vsDataId } : card]
-    }),
-  ]
-}
+/** A book's army rules: its VS Data records alone (`vsArmyRules`), each read by its summary, as no card lends one a name or words. */
+const factionArmyRules = (loaded: LoadedCatalogue, catalogueId: string) =>
+  vsArmyRules(loaded, catalogueId).map((record) => ({ name: record.name, description: '', vsDataId: record.id }))
 
 export type DispositionFaction = {
   slug: string

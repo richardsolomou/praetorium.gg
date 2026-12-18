@@ -547,7 +547,6 @@ describe('global datasheet search', () => {
       detachmentDetails: new Map(),
       factionNames: new Map(),
       factionIcons: new Map(),
-      factionRules: new Map(),
       factionRuleCards: new Map(),
       dispositions: new Map(),
       missions: new Map(),

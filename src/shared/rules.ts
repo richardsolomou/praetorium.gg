@@ -26,7 +26,6 @@ export type LoadedRules = {
   /** Player-facing faction names, separate from BSData's technical catalogue labels. */
   factionNames: Map<string, string>
   factionIcons: Map<string, string>
-  factionRules: Map<string, { name: string; description: string }>
   /** Stratagems every army has, offered alongside whatever the detachment brings. */
   core: Stratagem[]
   /** The rules documents the datacards source writes out, for the pages that read them. */

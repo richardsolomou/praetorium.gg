@@ -547,28 +547,6 @@ it('recognizes a detachment whose slug contains an accented name', () => {
   expect(hasDetachmentSemantics(rules(), { faction: 'Leagues of Votann', name: 'Dêlve Assault Shift' })).toBe(true)
 })
 
-it('does not substitute an unrelated army rule for a missing faction ability', () => {
-  recorded({ faction: { orks: record('Orks') } })
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'orks.json'), {
-    name: 'Orks',
-    datasheets: [{ abilities: { faction: [{ name: { en: 'Waaagh!' } }] } }],
-    detachments: [],
-    rules: { army: [{ name: { en: 'Da Boss' }, rules: [{ type: 'text', text: { en: 'Gain a command point.' } }] }] },
-  })
-  expect(rules().factionRules.has('orks')).toBe(false)
-})
-
-it('joins an army rule despite differences in name capitalization', () => {
-  recorded({ faction: { drukhari: record('Drukhari') } })
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'drukhari.json'), {
-    name: 'Drukhari',
-    datasheets: [{ abilities: { faction: [{ name: { en: 'Power from Pain' } }] } }],
-    detachments: [],
-    rules: { army: [{ name: { en: 'Power From Pain' }, rules: [{ type: 'text', text: { en: 'Gain pain tokens.' } }] }] },
-  })
-  expect(rules().factionRules.get('drukhari')?.name).toBe('Power From Pain')
-})
-
 it('finds the primary from its declared force disposition pairing', () => {
   expect(missionFor(rules(), 'disruption', 'take-and-hold', 'chapter-approved')).toMatchObject({
     id: 'chapter-approved.death-trap',

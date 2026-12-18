@@ -144,7 +144,6 @@ describe('roster support rules', () => {
 const commandRules = {
   factionKeys: new Map(),
   byDetachment: new Map(),
-  factionRules: new Map(),
   detachmentDetails: new Map(),
   core: [{ key: 'core.command-re-roll', name: 'Command Re-roll', cp: 1, limit: 'phase', phases: ['command'] }],
   coreDetails: [],

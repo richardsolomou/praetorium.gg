@@ -6,7 +6,6 @@ export type { DetachmentReference, DetachmentRulesDetail } from '../contracts/fa
 export type LoadedFactions = {
   factionNames: Map<string, string>
   factionIcons: Map<string, string>
-  factionRules: Map<string, { name: string; description: string }>
   factionKeys: Map<string, string>
   factionParents: Map<string, string>
   detachmentReferences: Map<string, Map<string, DetachmentReference>>
