@@ -159,6 +159,10 @@ export function* loadCatalogueSteps(
     if (!held || !text || others.length) return undefined
     const record = effects!.held({ id, within: held.within })
     if (sheet === undefined) return factsOf(text, record)
+    // The frozen map's row is its record on that datasheet, whatever its id's alias joins (`vsDataRecordOfBsdata`); a row
+    // frozen as no record has none, which the id's own facts must not stand in for.
+    const row = effects!.onSheet(id, sheet)
+    if (row !== undefined) return factsOf(text, row ?? undefined)
     // The datasheet a reader names, which the frozen map files a shared profile under though it sits in a shared entry.
     if (record) return undefined
     const own = effects!.held({ id, within: [sheet] })

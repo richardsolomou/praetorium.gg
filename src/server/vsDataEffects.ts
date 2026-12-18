@@ -31,6 +31,11 @@ export type VsDataTextFacts = TextFactsByKey & {
   printed: (key: string) => readonly string[]
   /** The facts of the record a BSData rule or profile is by its id alone, on the entries it sits within, whatever it prints. */
   held: (holder: { id: string; within: readonly string[] }) => TextFacts | undefined
+  /**
+   * The facts of the record the frozen map files a BSData rule or profile as on one datasheet: undefined where it files
+   * none there, null where that record is none VS Data has read.
+   */
+  onSheet: (id: string, sheet: string) => TextFacts | null | undefined
 }
 
 /**
@@ -166,6 +171,11 @@ export function vsDataTextFacts(
       const candidates = recordsOf(holder)
       const record = agreed(candidates) ?? standingIn(candidates)
       return record && effects[record] ? factsOf(record) : undefined
+    },
+    onSheet: (id, sheet) => {
+      const row = records.bySheet[`${sheet}/${id}`]
+      if (row === undefined) return undefined
+      return row && RULE_RECORD.test(row) && effects[row] ? factsOf(row) : null
     },
     printed: (key) => (WHOLE_STRING.has(key.slice(0, key.indexOf(':'))) ? (printed.get(key.slice(key.indexOf(':') + 1)) ?? []) : []),
     get: (key) => {
