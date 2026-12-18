@@ -10,8 +10,9 @@ import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { historyList } from '../core/historyIds'
 import type { RosterPick } from '../core/roster'
 import {
+  battleArmyKey,
   battlePicksKey,
-  type SavedPickTranslations,
+  battlePicksSchema,
   savedPickTranslations,
   savedPicksKey,
   savedPicksPinSchema,
@@ -29,7 +30,7 @@ import { objectsIn, privateR2Client } from './r2Client'
  */
 export const savedPicksPin = savedPicksPinSchema.parse(rawPin)
 /**
- * The pinned translations of the picks battles fielded, apart from the saved lists', as their own gate decides them
+ * The pinned translations of the armies battles fielded, apart from the saved lists', as their own gate decides them
  * (`scripts/translateBattlePicks.ts`); null until they are published.
  */
 export const battlePicksPin = savedPicksPinSchema.nullable().parse(rawBattlePin)
@@ -40,9 +41,9 @@ export const battlePicksPin = savedPicksPinSchema.nullable().parse(rawBattlePin)
  * loads, none, so a pick then reads as its catalogue choices and nothing waits on the bucket. The first read starts the
  * load; a failed one retries a minute later.
  */
-function translationStore(pin: z.infer<typeof savedPicksPinSchema>, objectKey: (sha256: string) => string) {
+function translationStore<T>(pin: z.infer<typeof savedPicksPinSchema>, objectKey: (sha256: string) => string, parse: (raw: unknown) => T) {
   let loading: Promise<unknown> | undefined
-  let loaded: SavedPickTranslations | undefined
+  let loaded: T | undefined
   let retryAt = 0
   async function bytesOf(dataDirectory = process.env.DATA_DIR ?? '/data'): Promise<Uint8Array> {
     const file = path.join(path.resolve(dataDirectory), objectKey(pin.sha256))
@@ -65,7 +66,7 @@ function translationStore(pin: z.infer<typeof savedPicksPinSchema>, objectKey: (
   const current = () => {
     if (!loaded && !loading && Date.now() >= retryAt)
       loading = bytesOf()
-        .then((bytes) => (loaded = savedPickTranslations(JSON.parse(new TextDecoder().decode(bytes)))))
+        .then((bytes) => (loaded = parse(JSON.parse(new TextDecoder().decode(bytes)))))
         .catch((error: unknown) => {
           console.error(`${objectKey(pin.sha256)} failed to load`, error)
           retryAt = Date.now() + 60_000
@@ -76,8 +77,8 @@ function translationStore(pin: z.infer<typeof savedPicksPinSchema>, objectKey: (
   return { bytesOf, current, loading: () => loading }
 }
 
-const savedStore = translationStore(savedPicksPin, savedPicksKey)
-const battleStore = battlePicksPin && translationStore(battlePicksPin, battlePicksKey)
+const savedStore = translationStore(savedPicksPin, savedPicksKey, savedPickTranslations)
+const battleStore = battlePicksPin && translationStore(battlePicksPin, battlePicksKey, (raw) => battlePicksSchema.parse(raw).armies)
 
 /** The pinned saved-list translations' bytes, verified against the pin. */
 export const savedPicksBytes = savedStore.bytesOf
@@ -109,8 +110,7 @@ async function savedPicksForWrite(savedAt: number, waitMs: number) {
  * The rules version a list's picks are keyed in, as the translator read it: its own, else the base the translator ran on,
  * which a plain book ID named then even once a newer base has released.
  */
-const rulesVersionOf = (catalogueId: string, pin: { rulesVersion: string } = savedPicksPin) =>
-  catalogueEditionId(catalogueId) ?? pin.rulesVersion
+const rulesVersionOf = (catalogueId: string) => catalogueEditionId(catalogueId) ?? savedPicksPin.rulesVersion
 
 /** `picks` with, as `translatedVs`, the `vs` each of `translated` was given where the pick holds none of its own. */
 const withTranslationsFrom = <T extends RosterPick>(picks: readonly T[], translated: readonly RosterPick[]) =>
@@ -123,7 +123,7 @@ const withTranslationsFrom = <T extends RosterPick>(picks: readonly T[], transla
  * The served readers below attach a frozen translation, as a pick's `translatedVs`, which no save keeps, only inside a
  * read the caller is already allowed, to the record it returns, and only where that record was last saved before the
  * copy the translations read: a record saved later never takes one, so saving a guessed pick can't reveal whether some
- * list held it. A battle's log takes its own translations (`servedBattleLog`).
+ * list held it. A battle's armies take their own translations (`servedBattleLog`).
  */
 
 /** A saved roster, as `rosterFromRow` reads it, with its picks' frozen translations. */
@@ -189,32 +189,36 @@ export function servedSealedRoster(roster: Roster, submittedAt: number | null): 
   return translated === read ? roster : { ...roster, built: { ...built, picks: withTranslationsFrom(built.picks, translated.picks) } }
 }
 
+/** An army as the battle gate read it, through the history reader, digested as `battlePicksSchema`'s `of`. */
+export const armyReadDigest = ({
+  catalogueId,
+  detachmentIds,
+  picks,
+}: {
+  catalogueId: string
+  detachmentIds: readonly string[]
+  picks: readonly RosterPick[]
+}) => hash('sha256', canonicalJson({ catalogueId, detachmentIds, picks }))
+
 /**
- * A battle's log with each army fielded before the copy the battle translations read given its picks' frozen
- * translations as their own `vs`, so every read of the army, the simulator's included, reads them as VS picks. The fold
- * reads no pick's `vs`, so the battle it folds is the same; a pick with none, refused or not yet published, keeps its
- * catalogue choices. Only a read the caller is already allowed serves it, and an army fielded since the copy never takes
- * one, so fielding a guessed pick can't reveal whether some army held it.
+ * A battle's log with each army the battle gate translated given its picks' frozen translations as their own `vs`, so
+ * every read of the army, the simulator's included, reads them as VS picks. The fold reads no pick's `vs`, so the
+ * battle it folds is the same; a pick with none, refused or not yet published, keeps its catalogue choices. An army
+ * takes only the translation kept for its own battle and place in the log, and only while it reads as the gate read it,
+ * so fielding a guessed pick never takes one and can't reveal whether some army held it.
  */
-export function servedBattleLog<T extends LoggedCommand>(log: readonly T[]): readonly T[] {
-  const fielded = (entry: T) =>
-    entry.command.kind === 'attach-roster' && battlePicksPin && translatesSavedAt(battlePicksPin.copiedAt, entry.at)
-      ? entry.command.roster.built
-      : undefined
-  const translations = battlePicksPin && log.some((entry) => fielded(entry)?.picks?.length) ? battleStore?.current() : undefined
-  if (!translations || !battlePicksPin) return log
+export function servedBattleLog<T extends LoggedCommand>(battleId: string, log: readonly T[]): readonly T[] {
+  const armies = battleStore?.current()
+  if (!armies) return log
   return log.map((entry) => {
-    const built = fielded(entry)
+    const army = armies[battleArmyKey(battleId, entry.seq)]
+    if (!army || entry.command.kind !== 'attach-roster') return entry
+    const built = entry.command.roster.built
     const picks = built && fieldedPicks(built)
-    if (!built?.picks || !picks || entry.command.kind !== 'attach-roster') return entry
-    // Keyed as the battle reads the army, its IDs through the history reader, as the gate keyed it.
-    const read = historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
-    const translated = withVsPicks(read, rulesVersionOf(read.catalogueId, battlePicksPin), translations)
-    if (translated === read) return entry
-    const own = built.picks.map((pick, at) => {
-      const vs = translated.picks[at]?.vs
-      return pick.vs || !vs ? pick : { ...pick, vs }
-    })
+    if (!built?.picks || !picks) return entry
+    if (armyReadDigest(historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })) !== army.of)
+      return entry
+    const own = built.picks.map((pick, at) => (pick.vs || !army.picks[at] ? pick : { ...pick, vs: army.picks[at] }))
     return { ...entry, command: { ...entry.command, roster: { ...entry.command.roster, built: { ...built, picks: own } } } }
   })
 }

@@ -17,8 +17,24 @@ export type SavedPicks = z.infer<typeof savedPicksSchema>
 
 /** The published translations' object in the players' private bucket, by their SHA-256. */
 export const savedPicksKey = (sha256: string) => `saved-picks/${sha256}.json`
-/** The published translations of the picks battles fielded, apart from the saved lists', in the same bucket. */
+/** The published translations of the armies battles fielded, apart from the saved lists', in the same bucket. */
 export const battlePicksKey = (sha256: string) => `battle-picks/${sha256}.json`
+
+/**
+ * Frozen translations of the armies battles fielded (`scripts/translateBattlePicks.ts`), by `battleArmyKey` of the command
+ * that fielded each: `of`, a digest of the army as the gate read it, and the `VsPick` each pick it kept stands for, by
+ * its position. A battle's log is only ever appended to, so an army takes its own translation and no other.
+ */
+export const battlePicksSchema = z.strictObject({
+  format: z.literal('praetorium.battle-picks.v1'),
+  armies: z.record(
+    z.string(),
+    z.strictObject({ of: z.string().regex(/^[0-9a-f]{64}$/), picks: z.record(z.string().regex(/^\d+$/), vsPickSchema.strict()) }),
+  ),
+})
+export type BattlePicks = z.infer<typeof battlePicksSchema>
+/** The army a battle's command `seq` fielded, as `battlePicksSchema` keys it. */
+export const battleArmyKey = (battleId: string, seq: number) => `${battleId}/${seq}`
 
 /** The published translations' address: the object `saved-picks/<sha256>.json` in the players' private bucket. */
 export const savedPicksPinSchema = z.strictObject({

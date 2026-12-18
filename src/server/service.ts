@@ -821,7 +821,7 @@ export class PraetoriumService {
     if (history.log.length > 10_000) return undefined
     return {
       ...history,
-      log: visibleBattleLog(history.players, servedBattleLog(history.log), userId),
+      log: visibleBattleLog(history.players, servedBattleLog(history.battle.id, history.log), userId),
       serverSeq: history.log.at(-1)?.seq ?? 0,
       serverNow: this.clock(),
       ...(refereeName ? { refereeName } : {}),
@@ -990,7 +990,7 @@ export class PraetoriumService {
     rules?: BattleReadRules | null,
     refereeName: string | null = null,
   ): { screen: SeatedScreen; state: BattleState } {
-    const fold = battleFoldArgs(history.players, servedBattleLog(history.log))
+    const fold = battleFoldArgs(history.players, servedBattleLog(history.battle.id, history.log))
     const state = reduceBattle(...fold)
     if (rules) hydrateAuthoritativeAwards(state, rules)
     const view = battleView(history.battle, history.players, state, userId, refereeName)

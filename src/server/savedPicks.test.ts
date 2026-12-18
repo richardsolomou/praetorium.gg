@@ -20,6 +20,8 @@ const fixture = vi.hoisted(() => ({
   copiedAt: '2026-11-20T00:00:00.000Z',
   pick: { entryId: 'captain', toggles: { warlord: 1 } } as RosterPick,
   vs: { models: { 'host.captain': 1 }, options: {} },
+  // What the battle gate kept for the same pick in one battle's army, apart from the saved lists' translation.
+  battleVs: { models: { 'host.captain': 1 }, options: { 'host.captain.relic': { 'host.relic-blade': 1 } } },
   // A Marine codex datasheet ID retired-ids.json replaces, and the replacement a saved roster would read it as.
   retired: { entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff' } as RosterPick,
   replacement: { entryId: '287a-5c60-5a7e-80a8' } as RosterPick,
@@ -43,13 +45,16 @@ vi.mock('../shared/savedPicks.pin.json', async () => {
     },
   }
 })
-// A battle's translations, apart from the saved lists', hold the same pick as its army fielded it.
+// A battle's translations hold one army, `battle-1`'s at seq 1, as the gate read it.
 vi.mock('../shared/battlePicks.pin.json', async () => {
   const { hash } = await import('node:crypto')
-  const { savedPickKey } = await import('../core/savedPicks')
-  const key = savedPickKey({ rulesVersion: 'codex', catalogueId: fixture.catalogueId, detachmentIds: [] }, fixture.pick)
-  fixture.battleText = JSON.stringify({ format: 'praetorium.saved-picks.v1', picks: { [key]: fixture.vs } })
-  const pin = { format: 'praetorium.saved-picks-pin.v1', copiedAt: fixture.copiedAt, rulesVersion: 'older' }
+  const { historyList } = await import('../core/historyIds')
+  const { canonicalJson } = await import('../core/text')
+  const read = historyList({ catalogueId: fixture.catalogueId, detachmentIds: [] as string[], picks: [fixture.pick] })
+  const of = hash('sha256', canonicalJson({ catalogueId: read.catalogueId, detachmentIds: read.detachmentIds, picks: read.picks }))
+  const armies = { 'battle-1/1': { of, picks: { 0: fixture.battleVs } } }
+  fixture.battleText = JSON.stringify({ format: 'praetorium.battle-picks.v1', armies })
+  const pin = { format: 'praetorium.saved-picks-pin.v1', copiedAt: '2026-11-10T00:00:00.000Z', rulesVersion: 'codex' }
   return { default: { ...pin, sha256: hash('sha256', fixture.battleText) } }
 })
 vi.mock('./app', () => ({ app: vi.fn() }))
@@ -103,10 +108,10 @@ const sealed = {
     units: [],
   },
 } as Roster
-/** A battle's log of one army, fielded at `at`, its picks as `sealed` holds them and as fielded on their printed defaults. */
-const battleLog = (at: number) => {
-  const fielded = { ...sealed, built: { ...sealed.built!, printedDefaults: true } }
-  return [{ seq: 1, by: 'player-1', at, command: { kind: 'attach-roster', roster: fielded } }] as LoggedCommand[]
+/** A log of one army at seq 1, its picks as `sealed` holds them, fielded on their printed defaults, with `detachmentIds`. */
+const battleLog = (detachmentIds: string[] = []) => {
+  const fielded = { ...sealed, built: { ...sealed.built!, printedDefaults: true, detachmentIds } }
+  return [{ seq: 1, by: 'player-1', at: after, command: { kind: 'attach-roster', roster: fielded } }] as LoggedCommand[]
 }
 const fieldedVs = (log: readonly LoggedCommand[]) => {
   const command = log[0]!.command
@@ -139,7 +144,7 @@ beforeAll(async () => {
   fs.writeFileSync(path.join(directory, 'battle-picks', `${battlePicksPin!.sha256}.json`), fixture.battleText)
   vi.stubEnv('DATA_DIR', directory)
   await vi.waitFor(() => {
-    if (!savedPicks() || !fieldedVs(servedBattleLog(battleLog(before)))) throw new Error('the translations are still loading')
+    if (!savedPicks() || !fieldedVs(servedBattleLog('battle-1', battleLog()))) throw new Error('the translations are still loading')
   })
 })
 
@@ -294,11 +299,15 @@ it('waits for translations still loading before a write moves a list past them',
 })
 
 describe('a served battle log', () => {
-  it('gives an army fielded before the copy its picks’ translations as their own', () => {
-    expect(fieldedVs(servedBattleLog(battleLog(before)))).toEqual(fixture.vs)
+  it('gives the army the battle gate read its picks’ translations as their own, whenever it was fielded', () => {
+    expect(fieldedVs(servedBattleLog('battle-1', battleLog()))).toEqual(fixture.battleVs)
   })
 
-  it('gives an army fielded since the copy none', () => {
-    expect(fieldedVs(servedBattleLog(battleLog(after)))).toBeUndefined()
+  it('gives an army at the same place in another battle none', () => {
+    expect(fieldedVs(servedBattleLog('battle-2', battleLog()))).toBeUndefined()
+  })
+
+  it('gives an army that no longer reads as the gate read it none', () => {
+    expect(fieldedVs(servedBattleLog('battle-1', battleLog(['other-detachment'])))).toBeUndefined()
   })
 })
