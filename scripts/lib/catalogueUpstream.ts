@@ -39,7 +39,7 @@ export async function resolveCatalogueUpstream(
   composition: CatalogueComposition | null,
   report: (message: string) => void = () => {},
 ) {
-  const names: SourceName[] = ['definitions', 'points', 'datacards']
+  const names: SourceName[] = ['definitions', 'datacards']
   for (const entry of composition?.editions ?? []) {
     if (entry.edition.status === 'retired' && !entry.snapshot && (entry.base || names.some((name) => !entry.sources[name])))
       throw new Error(`${entry.edition.id} must pin every source before updating the current rules`)
@@ -67,12 +67,7 @@ export async function resolveCatalogueUpstream(
       `battlemaster: held at ${sources.battlemaster.revision}; upstream serves ${terrain}, which needs its terrain corrections rewritten`,
     )
   const nextSources = catalogueSourcesSchema.parse({
-    ...Object.fromEntries(
-      [...names, 'icons' as const].flatMap((name) => {
-        const source = sources[name]
-        return source ? [[name, resolve(source, name)]] : []
-      }),
-    ),
+    ...Object.fromEntries([...names, 'icons' as const].map((name) => [name, resolve(sources[name], name)])),
     ...(sources.translations ? { translations: resolve(sources.translations, 'translations') } : {}),
     // A release is pinned by its archive and moves only when a new release is chosen.
     ...(sources.summaries ? { summaries: sources.summaries } : {}),

@@ -25,7 +25,6 @@ const composition = () =>
       edition: { id: status, name: status, status, default: false, catalogueIds: ['cat'], releases: [{ at: 1, status }] },
       sources: {
         definitions: { ...catalogueSources.definitions, repository: `approved/${status}` },
-        points: catalogueSources.points,
         datacards: catalogueSources.datacards,
       },
       overlays: [{ ...overlay, repository: `approved/${status}-overlay` }],
@@ -47,7 +46,6 @@ it('resolves all root sources and active rules while retaining historical pins a
 
   expect({
     definitions: next.sources.definitions.revision,
-    points: next.sources.points?.revision,
     datacards: next.sources.datacards.revision,
     terrain: next.sources.battlemaster.revision,
     overlays: next.composition!.overlays.map((entry) => entry.revision),
@@ -55,7 +53,6 @@ it('resolves all root sources and active rules while retaining historical pins a
     retired: next.composition!.editions[2],
   }).toEqual({
     definitions: latest,
-    points: latest,
     datacards: latest,
     terrain: catalogueSources.battlemaster.revision,
     overlays: [latest, latest],
@@ -111,7 +108,7 @@ it('leaves its input manifests unchanged when a later source fails', async () =>
 
 it('refuses historical rules that inherit changing root sources', async () => {
   const before = composition()
-  delete before.editions[2]!.sources.points
+  delete before.editions[2]!.sources.datacards
 
   await expect(resolveCatalogueUpstream(catalogueSources, before)).rejects.toThrow('retired must pin every source')
 })

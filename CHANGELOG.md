@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.18 (2026-12-18)
+
+### Patch Changes
+
+- 9d6b034: [app] The Sources page and printed list packs no longer credit the Munitorum Field Manual fork, which no price has come from since VS Data took over.
+
 ## 0.343.17 (2026-12-18)
 
 ### Patch Changes
