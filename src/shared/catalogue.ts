@@ -678,7 +678,7 @@ function transportCapacityOf(loaded: LoadedCatalogue, catalogueId: string, entry
  * capacity as a gap it can't yet type (vs-data#385), as the Wave Serpent's, so its embark checks hold until VS Data
  * types it. It goes once VS Data does.
  */
-function printedCapacityForVsGap(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+export function printedCapacityForVsGap(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const unit = vsUnitIdOf(loaded, catalogueId, entryId)
   const profile = unit ? vsDefinitionsOf(loaded)?.get('transport-profile', unit) : undefined
   if (!profile?.data.gaps?.some((gap) => gap.field === 'capacity')) return undefined

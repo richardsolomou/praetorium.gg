@@ -47,6 +47,9 @@ import { readVsDataRelease, vsDataSummariesSteps } from '../../src/server/vsData
 import { spellingGroups } from '../../src/shared/importNames'
 import { completeSteps } from '../../src/shared/steps'
 import { vsDecidedRoster } from '../../src/shared/vsDataShell'
+import { type FactionContent, type LoadedDatacards, noDatacards } from '../../src/shared/datacards'
+import { printedCapacityForVsGap } from '../../src/shared/catalogue'
+import { datacardOf } from '../../src/shared/datasheetJoin'
 import type { CatalogueRuntime } from '../../src/server/catalogueRuntime'
 
 export function constructionFilesForEdition(files: CatalogueFile[], edition?: CatalogueEdition): CatalogueFile[] {
@@ -91,6 +94,41 @@ export function sharedEdition(source: OfflineConstructionSource, base: OfflineCo
     ...(source.vsProfiles && base.vsProfiles ? { vsProfiles: shareRuntimeData(source.vsProfiles, base.vsProfiles) } : {}),
     rules: shareRuntimeData(source.rules, base.rules),
   }
+}
+
+/**
+ * The Game Datacards cards a device still reads: those `printedCapacityForVsGap` joins for a transport whose capacity VS
+ * Data records as a gap. Each faction file keeps only the cards that read could join, under every name it holds them by,
+ * so the device's join finds the same card the service's does. Nothing else of the files travels.
+ */
+export function deviceDatacards(loaded: LoadedCatalogue): LoadedDatacards {
+  const read = new Set<string>()
+  for (const [catalogueId, entryIds] of loaded.index.datasheets)
+    for (const entryId of entryIds)
+      if (printedCapacityForVsGap(loaded, catalogueId, entryId)) read.add(JSON.stringify(datacardOf(loaded, catalogueId, entryId)!.details))
+  const kept = new Map<FactionContent, FactionContent | null>()
+  const keep = (content: FactionContent) => {
+    const cards = [...content.datasheetDetails].filter(([, details]) => read.has(JSON.stringify(details)))
+    if (!cards.length) return null
+    return {
+      name: content.name,
+      datasheets: new Set(cards.map(([name]) => name)),
+      datasheetDetails: new Map(cards),
+      detachments: new Set<string>(),
+      enhancements: new Map(),
+      armyRules: [],
+      factionAbilityNames: new Set<string>(),
+      restrictions: [],
+      restrictionLists: [],
+    }
+  }
+  const factions = new Map<string, FactionContent>()
+  for (const [slug, content] of loaded.datacards.factions) {
+    if (!kept.has(content)) kept.set(content, keep(content))
+    const trimmed = kept.get(content)
+    if (trimmed) factions.set(slug, trimmed)
+  }
+  return { ...noDatacards(), factions }
 }
 
 /** The catalogue and rules the service reads a faction ID in, as `catalogueEditionLoaders` resolves them. */
@@ -289,7 +327,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     ),
     definitionFacts: packRuntimeData(downloadedTextFacts(downloadedDefinitionFacts(selectedCatalogue))),
     // The facts above hold every card text's too, so the cards' own facts would only repeat them.
-    datacards: packRuntimeData({ ...selectedCatalogue.datacards, textFacts: undefined }),
+    datacards: packRuntimeData(deviceDatacards(selectedCatalogue)),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
     // No catalogue reads the field manual fork any more; the empty part stays, as a device checks that a download has one.
