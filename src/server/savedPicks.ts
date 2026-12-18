@@ -95,8 +95,10 @@ const savedPicksFor = (savedAt: number) => (translatesSavedAt(savedPicksPin.copi
  */
 async function savedPicksForWrite(savedAt: number, waitMs: number) {
   if (!translatesSavedAt(savedPicksPin.copiedAt, savedAt)) return undefined
+  // `savedPicks()` starts the load, so the wait reads the load only after it: read first, a cold start finds none to wait on.
+  if (savedPicks()) return savedPicks()
   const loading = savedStore.loading()
-  if (savedPicks() || !loading) return savedPicks()
+  if (!loading) return savedPicks()
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([loading, new Promise((resolve) => (timer = setTimeout(resolve, waitMs)))])
   clearTimeout(timer)
