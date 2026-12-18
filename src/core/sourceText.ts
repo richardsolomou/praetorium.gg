@@ -92,22 +92,17 @@ export function withoutTexts<T>(value: T): T {
   return value
 }
 
-/** Where every file a token names lives upstream, by the id the token names it with. */
-export type TextLocations = { files: Readonly<Record<string, TextSourceFile>> }
-
 /**
- * A value with every token removed, where each record that lost text carries `ruleSummary`, VS Data's summary of the
- * rule, as it does already or `summaryOf` finds. Agents and other programs never get the words.
+ * A value with every token removed, as `withoutTexts` does, keeping each record's `ruleSummary`, VS Data's summary of the
+ * rule, where it has one. Agents and other programs never get the words.
  */
-export function withRuleSummaries<T>(value: T, summaryOf?: (record: Record<string, unknown>) => unknown): T {
+export function withRuleSummaries<T>(value: T): T {
   if (typeof value === 'string') return withoutTexts(value)
-  if (Array.isArray(value)) return value.map((entry) => withRuleSummaries(entry, summaryOf)) as T
+  if (Array.isArray(value)) return value.map(withRuleSummaries) as T
   if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value
-  // A null `ruleSummary` marks a record whose summary was looked for and none applies, so none is found for it here.
-  const { ruleSummary: given, ...record } = value as Record<string, unknown>
-  const published = Object.fromEntries(Object.entries(record).map(([key, entry]) => [key, withRuleSummaries(entry, summaryOf)]))
-  const lostText = Object.values(record).some((entry) => typeof entry === 'string' && hasTextTokens(entry))
-  const ruleSummary = given ?? (given === undefined && lostText ? summaryOf?.(record) : null)
+  // A null `ruleSummary` marks a record whose summary was looked for and none applies; it publishes as none.
+  const { ruleSummary, ...record } = value as Record<string, unknown>
+  const published = Object.fromEntries(Object.entries(record).map(([key, entry]) => [key, withRuleSummaries(entry)]))
   return (ruleSummary ? { ...published, ruleSummary } : published) as T
 }
 

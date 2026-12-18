@@ -5,7 +5,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { catalogueSources } from './catalogueSources'
 import type { CatalogueComposition } from './catalogueComposition'
-import { publishedTexts, sourceTexts, textFileId, textSourceFiles, upstreamUrl, withDefinitionTokens } from './sourceTexts'
+import { publishedTexts, sourceTexts, textFileId, textSourcePaths, upstreamUrl, withDefinitionTokens } from './sourceTexts'
 import { resolvedText, textTokensIn } from '../core/sourceText'
 
 const base = {
@@ -99,7 +99,7 @@ describe('the files a reader can load', () => {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
     fs.writeFileSync(path.join(root, file), '{}')
   }
-  const files = textSourceFiles(root, composition)
+  const files = Object.fromEntries(textSourcePaths(root, composition).map(({ url, source }) => [textFileId(url), { url, source }]))
 
   it('lists a root file at its upstream address', () => {
     const url = raw('owner/datacards', 'c'.repeat(40), '11th/gdc/necrons.json')
