@@ -72,7 +72,15 @@ export type AdminSession = {
   impersonatedBy: string | null
 }
 
-export type AdminConnection = { id: string; clientId: string; name: string; scopes: string[]; createdAt: Date }
+export type AdminConnection = {
+  id: string
+  clientId: string
+  name: string
+  scopes: string[]
+  createdAt: Date
+  /** When the app last called the MCP server, to within five minutes; null when it has not since this was recorded. */
+  lastUsedAt: Date | null
+}
 
 export type AdminBattle = {
   token: string

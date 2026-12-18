@@ -2,7 +2,7 @@ import { leagueComplete, leagueDraw, leagueFixtureOverdue, leagueFixtureStatus, 
 import { hiddenFromViewer } from '../../core/group'
 import { groupSummary } from '../../core/groupSummary'
 import type { BattleFilter, BattleOrder } from '../../core/battleFilter'
-import { sideScore, standings } from '../../core/standings'
+import { armyOf, sideScore, standings, type StandingFaction } from '../../core/standings'
 import { swissStandings } from '../../core/swiss'
 import { SEALED_EVENT_RESULTS_BATTLE_LIMIT } from '../../core/sealedEventResults'
 import type { BattlesCursor } from '../../contracts/battles'
@@ -12,6 +12,9 @@ import type { BattleFeedService, FeedPage } from './battleFeedService'
 import { isSeated } from './battleHistory'
 import type { GroupService } from './groupService'
 import { swissMatches } from './sealedEventResultsService'
+
+/** How many of the latest games' armies a group's line in a list of groups shows faint behind it. */
+const GROUP_ARMIES_SHOWN = 3
 
 /** Pages of 500 battles a group's table reads, newest first, before it rates only those. */
 const STANDINGS_PAGES = 20
@@ -46,13 +49,18 @@ export class GroupResultsService {
    * Each of the reader's groups as their home page sums it up: their place on its table, if they are placed, and their
    * next league game nobody has started yet. A game already started is on their battle list, so it is not repeated here.
    */
-  async homeGroups(tokens: readonly string[], viewerId: string) {
+  async homeGroups(tokens: readonly string[], viewerId: string, factions: readonly BattleFaction[] = []) {
     const now = this.clock()
     const read = async (token: string) => {
       const found = await this.groupService.groupWithLeague(token, viewerId)
       if (!found || hiddenFromViewer(found.group, viewerId)) return null
       const { group, league, battlesRevision } = found
-      const { table } = await this.standingsOf(token, group, battlesRevision, viewerId, [])
+      const { table, recent } = await this.standingsOf(token, group, battlesRevision, viewerId, factions)
+      // The armies brought to the latest games, newest first and each once, so a list of groups shows what each one plays.
+      const armies = new Map<string, StandingFaction>()
+      for (const faction of recent.flatMap((battle) => battle.factions)) {
+        if (faction && armies.size < GROUP_ARMIES_SHOWN && !armies.has(armyOf(faction))) armies.set(armyOf(faction), faction)
+      }
       const place = table.rows.findIndex((row) => row.id === viewerId)
       const playing = new Set(league?.players.filter((player) => !player.withdrawn).map((player) => player.userId))
       const next = league?.publishedAt
@@ -65,6 +73,7 @@ export class GroupResultsService {
       const deadline = next ? (league?.deadlines[next.round - 1] ?? null) : null
       return {
         token,
+        armies: [...armies.values()],
         place: place === -1 ? null : { place: place + 1, of: table.rows.length },
         fixture: next
           ? {

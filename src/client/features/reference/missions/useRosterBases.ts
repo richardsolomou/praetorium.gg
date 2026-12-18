@@ -1,5 +1,6 @@
 import { useQueries } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
+import { attachmentHost } from '../../../../core/attachedUnits'
 import type { RosterPick } from '../../../../core/roster'
 import { loadoutDatasheetsQuery } from '../../../queries'
 import { useVsDataUnitLookup } from '../../../components/UnitFromVsData'
@@ -10,7 +11,14 @@ import { plannedBases, type PlannedBase } from './deploymentPlanner'
  * A unit of the roster to place: undefined bases while they load, null where its models can't be counted or, with
  * `failed`, where a read they need failed.
  */
-export type PlannerUnit = { pick: number; name: string; bases: PlannedBase[] | null | undefined; failed?: boolean }
+export type PlannerUnit = {
+  pick: number
+  name: string
+  bases: PlannedBase[] | null | undefined
+  failed?: boolean
+  /** The pick this unit is attached to, through any chain of attachments, which the planner handles it as part of. */
+  host?: number
+}
 
 /** A priced unit of the roster, keyed by its pick's place in `picks`. */
 type PricedUnit = Parameters<typeof pickKinds>[0] & { key: number; name: string; entryId: string; size: { models: number } }
@@ -53,13 +61,15 @@ export function useRosterBases({ catalogueId, detachmentIds, picks, units: price
       priced?.map((unit): PlannerUnit => {
         const vs = vsUnit(bookOf(unit.key), unit.entryId)
         const sheets = reads[read.indexOf(unit)]
+        const host = attachmentHost(picks, unit.key)
+        const named = { pick: unit.key, name: unit.name, ...(host === unit.key ? {} : { host }) }
         // A failed read is not an answer that the sizes are unknown, so it never draws stand-ins.
-        if (vsFailed || sheets?.failed) return { pick: unit.key, name: unit.name, bases: null, failed: true }
+        if (vsFailed || sheets?.failed) return { ...named, bases: null, failed: true }
         // A pending answer is still loading, never a stand-in.
-        if (vs === undefined || sheets?.pending) return { pick: unit.key, name: unit.name, bases: undefined }
+        if (vs === undefined || sheets?.pending) return { ...named, bases: undefined }
         const kinds = pickKinds(unit, sheets?.data, Boolean(picks[unit.key]?.vs))
         const needs = baseNeeds(vs?.bases, kinds, unit.size.models)
-        return { pick: unit.key, name: unit.name, bases: plannedBases(needs, unit.size.models) }
+        return { ...named, bases: plannedBases(needs, unit.size.models) }
       }),
     [priced, picks, vsUnit, vsFailed, bookOf, read, reads],
   )

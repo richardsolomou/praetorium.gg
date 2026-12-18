@@ -1,5 +1,41 @@
 # praetorium
 
+## 0.343.15 (2026-12-18)
+
+### Patch Changes
+
+- a8489d2: [battles] A unit picked from VS Data now carries the Scouts or Infiltrators move its leader grants in battle setup, such as a Ministorum Priest's Battlefield Blessing or a Shadowseer's Mistweave.
+
+## 0.343.14 (2026-12-18)
+
+### Patch Changes
+
+- 0807773: [app] Account settings now lists each section down one column, with its title and a line about it beside the controls, and Email sits above Player colour.
+- 5553801: [app] Connected apps now shows when each app last used Praetorium.
+- e85adc7: [rosters] The datasheet panel now lists abilities as a printed datasheet does: Core and Faction chips, the unit's abilities, then its keywords and detachment rules, with each rule's alert bell inside its chip.
+- 35aefba: [events] Your groups list now shows the armies of each group's latest games, your place on its leaderboard and the league game you owe.
+- 35aefba: [app] Reference now sits above Play in the side menu.
+- e85adc7: [rosters] Plan deployment now places, selects and moves a leader together with the unit it's attached to.
+- 71a0d77: [app] Your GitHub sponsorship and Ko-fi support now open from a heart beside the GitHub and Discord sign-in rows, instead of a box under each.
+
+## 0.343.13 (2026-12-17)
+
+### Patch Changes
+
+- a15e72c: [rosters] Setting an alert for Assault Ramp on a Chaos or Grey Knights Land Raider now fills in the start of your Movement phase, as it already did on other Land Raiders.
+
+## 0.343.12 (2026-12-17)
+
+### Patch Changes
+
+- 7369ecf: [rosters] Saved units built from the old catalogue now use VS Data's current datasheets, so the simulator's odds for some of them change.
+
+## 0.343.11 (2026-12-17)
+
+### Patch Changes
+
+- 9537edd: [simulator] Lion El'Jonson picked from VS Data no longer gains Feel No Pain 4+ from The Watchers, matching current rules, which retired that ability.
+
 ## 0.343.10 (2026-12-17)
 
 ### Patch Changes
@@ -2128,200 +2164,3 @@
 ### Patch Changes
 
 - 05ef8d3: [rosters] An allied unit's in-battle choices in the builder now come from its list's Detachment and rules.
-
-## 0.296.1 (2026-12-04)
-
-### Patch Changes
-
-- 1fa6dd4: [rosters] Your rosters, your profile and Discover show each list's points and legality faster, and a list whose points an update brings back within its battle size shows on Discover straight away.
-
-## 0.296.0 (2026-12-04)
-
-### Minor Changes
-
-- 032dbef: [app] Shared links to battles, lists, players and reference pages now show a bolder preview picture: battles and players in their own colours, and rules, missions, docs and faction pages with their own title instead of the general site card.
-
-## 0.295.7 (2026-12-04)
-
-### Patch Changes
-
-- 2fd8775: [rosters] An allied unit's datasheet in the builder and the print pack no longer shows a keyword its army grants only with a Detachment the list doesn't have.
-- a00df59: [simulator] The simulator no longer gives a unit keywords, rules, saves or characteristics from a Detachment its army can't take.
-
-## 0.295.6 (2026-12-04)
-
-### Patch Changes
-
-- 7f7432d: [rosters] A unit's datasheet in the builder and the print pack, and the picker's search, no longer show a keyword its army grants only with a Detachment or Warlord the list doesn't have.
-
-## 0.295.5 (2026-12-04)
-
-### Patch Changes
-
-- 154a430: [rosters] A unit's loadout you build to filter lists by no longer loses your changes when its prices refresh.
-
-## 0.295.4 (2026-12-04)
-
-### Patch Changes
-
-- 359562d: [rosters] A unit no longer shows or counts a keyword, such as Battleline or Shadow Legion, that its army grants only with a Detachment or Warlord the list doesn't have.
-- cb17739: [rosters] Your roster list no longer shows Clear filters with nothing filtered, or redraws itself, when it reopens after an app update.
-
-## 0.295.3 (2026-12-04)
-
-### Patch Changes
-
-- 27f2702: [rosters] Daemonic Charioteer, Immortal Champion, Martial Agent, Ghost Warrior and Hyperscientist now show their base size.
-- 3e3aa27: [rosters] The Legends Captain on Bike is its own unit again, at 95 points with its own wargear, and saved lists that hold it show it instead of the regular Captain on Bike.
-
-## 0.295.2 (2026-12-04)
-
-### Patch Changes
-
-- 6556d36: [rosters] A busy simulator no longer holds up the AI roster assessment, which picks up the coverage grade the next time you open it, and roster grades say which roster entry a measure couldn't cover when two units share a name.
-
-## 0.295.1 (2026-12-04)
-
-### Patch Changes
-
-- c30d6a6: [app] Units from your battles played under an older rules version now count towards your collection suggestions.
-- d8dd286: [battles] Stratagems in a profile's battles played under an older rules version now link to their Detachment again.
-
-## 0.295.0 (2026-12-04)
-
-### Minor Changes
-
-- 9aebc5e: [rosters] Roster grades now count a unit's fighting by its chance to charge by round two, count a fixed Advance and abilities that let a unit charge after Advancing in its charge reach, count units up to 5% of the battle size as screens, and compare lists with tournament lists since the October points update.
-
-### Patch Changes
-
-- a0973a1: [app] Signing in with Google, Apple, Discord or GitHub in the app no longer gets stuck on "Completing secure sign-in" on iPhone, iPad, and Android 15 or later with Google Play services.
-- 7d7b66f: [battles] A battle's simulator and threats panel now read each unit as the battle fielded it, so a catalogue update during the battle no longer changes its stats, weapons or rules.
-
-## 0.294.1 (2026-12-04)
-
-### Patch Changes
-
-- 14ee516: [assistant] Assistants reading a Detachment from Praetorium now see every Detachment rule the current rules give it, under the names those rules use.
-- c4d1e09: [rosters] Discover no longer stays on "Updating…" after you change a filter with only some sources chosen, and a list that fails to load more offers to retry instead of loading forever.
-- e832228: [rosters] Discover leaves out community rosters that use under 90% of their points limit or more than 10% over it, so half-built lists no longer crowd it.
-- 1495632: [rosters] Duplicating a roster says it is under way while the copy is made, says so if it fails, and opens the copy sooner.
-- 12f901d: [rosters] The AI roster assessment now reads the roster’s measured coverage grade and explains where its own scores differ.
-
-## 0.294.0 (2026-12-04)
-
-### Minor Changes
-
-- 80f1641: [assistant] Your assistant can now check, grade and compare a saved roster from its link and try a swap without rebuilding the list, and it lists free wargear that would make some models worse, such as Shieldvanes, as a trade-off instead of something you forgot.
-
-## 0.293.2 (2026-12-04)
-
-### Patch Changes
-
-- 0d55208: [app] Signing in with Google in the Android app no longer fails when the sign-in page sends its answer twice.
-
-## 0.293.1 (2026-12-04)
-
-### Patch Changes
-
-- 87b5e02: [reference] Ferren Areios and the Primaris Company Champion no longer list Vanguard Veteran Squad among the units they can join.
-- e76eaa9: [rosters] An imported list attaches only the units its army lets join their group, and says why it leaves any other unattached.
-- e76eaa9: [reference] In the Deathwatch book, the Watch Master and Watch Captain Artemis no longer list Proteus Kill Team among the units they can join.
-- 87b5e02: [rosters] Inquisitors can no longer lead the Sisters of Battle's Sanctifiers, which differ from the Imperial Agents' Sanctifiers they can lead.
-- 87b5e02: [rosters] A Ministorum Priest, Watch Master or Watch Captain Artemis can now lead the squads its own army's datasheet lists, and no longer the Imperial Agents squads it can't.
-- 87b5e02: [battles] A transport only the current rules version adds now keeps its capacity in a battle.
-- 87b5e02: [rosters] A Leader or Support unit only the current rules version adds can now join the units it leads, and a Support unit among them must be attached.
-
-## 0.293.0 (2026-12-04)
-
-### Minor Changes
-
-- 6ce0cab: [rosters] Folders now sit as a row of chips above your rosters, so you can open one, see every roster with its folder named, or list the ones in no folder.
-
-### Patch Changes
-
-- 54b9637: [rosters] A roster library whose folders fail to load says so, with a way to try again, rather than showing every roster out of its folder.
-
-## 0.292.0 (2026-12-04)
-
-### Minor Changes
-
-- 75a2d79: [rosters] Roster grades now say which rules they counted for each unit, which they left off and which they can't measure, where its Move comes from, and what free wargear it leaves off would change.
-- ee631f5: [rosters] Roster grades now credit units that help finish a target, deep strike, infiltrate, scout or reach a charge early, show what each unit's points buy, show how much harder an attached leader makes its unit to remove, and name the list's disposition.
-
-### Patch Changes
-
-- c492c5a: [rosters] Roster grades now say they measure coverage and how their scores combine, stop counting units against five objectives, and compare a list with winning lists that share its detachments where there are enough.
-
-## 0.291.33 (2026-12-04)
-
-### Patch Changes
-
-- 5f5a66a: [reference] The Ministorum Priest, Watch Master and Watch Captain Artemis pages now list the squads each leads in its own army.
-- e80ca25: [reference] Leader pages now list the units they can lead that only the current rules version adds, such as the Custodian sodalities.
-
-## 0.291.32 (2026-12-04)
-
-### Patch Changes
-
-- f598a8a: [app] When Google or another provider can't sign you in because your email already has an account, the message now shows how to set a password with Forgot password?, so you can get back into your account.
-- f598a8a: [app] Signing in with Apple, Google, Discord or GitHub now says when your connection dropped instead of doing nothing.
-
-## 0.291.31 (2026-12-04)
-
-### Patch Changes
-
-- 29e1c67: [battles] The army picker shows a roster's new points right after you edit it, instead of the total from before the edit.
-- f7ac29e: [reference] Warhammer Legends datasheets now print and play the profiles of their Legends PDFs.
-- 915f828: [assistant] An assistant that asks for many best-loadout searches at once now has up to 18 of them wait their turn, instead of being told the searches are busy from the seventh on.
-
-## 0.291.30 (2026-12-04)
-
-### Patch Changes
-
-- fa8c2e8: [battles] A battle started from a roster opens with that army already chosen, instead of showing "No army yet" until the page catches up.
-- e27a79e: [app] Pages that show a date, such as a datasheet's points changes, no longer redraw themselves as they open in Safari.
-
-## 0.291.29 (2026-12-04)
-
-### Patch Changes
-
-- bc4b3eb: [rosters] Allied units are named by their faction and come in the order the app lists your faction's allies. The picker no longer offers allies the app doesn't allow, such as Legends daemons in a Titanicus Traitoris list, and a list holding one says so on its card. Adepta Sororitas and Astra Militarum lists can now take the Agents of the Imperium Ministorum Priest, and Adepta Sororitas lists its Sanctifiers.
-- 2637572: [rosters] A unit's chosen wargear now reaches the combat simulator, grades and weapon counts even when one of its choices can't be matched, instead of falling back to its default loadout.
-
-## 0.291.28 (2026-12-04)
-
-### Patch Changes
-
-- 5b451fa: [rosters] Importing a list no longer arms a model the list leaves over with a weapon it doesn't print, such as a Burna on a Boyz mob printed as 1 Boss Nob and 19 Boys.
-
-## 0.291.27 (2026-12-04)
-
-### Patch Changes
-
-- b7d4492: [app] The sidebar's links fade at whichever edge has more to scroll to, so a list cut off by the links below it shows there is more.
-
-## 0.291.26 (2026-12-04)
-
-### Patch Changes
-
-- 28f82e3: [rosters] Variants in the roster editor opens a menu of the lists in the group again, with each list's points and what it changes from the base, so you can open one with a tap; comparing starts only when you choose Compare changes.
-
-## 0.291.25 (2026-12-04)
-
-### Patch Changes
-
-- 606f988: [reference] Links to a faction's retired rules versions, such as an older Space Marines or Custodes codex, open the current rules again instead of a missing page.
-
-## 0.291.24 (2026-12-04)
-
-### Patch Changes
-
-- f986af1: [rosters] A Titan Legions or Chaos Titan Legions list that still holds a detachment no longer pays for it or gets its rules, and says the army can't take it until you remove it.
-
-## 0.291.23 (2026-12-04)
-
-### Patch Changes
-
-- 386fa77: [rosters] Rules versions before MFM 1.6 are no longer offered; lists that used them were moved to MFM 1.6.
-- dcd1543: [battles] A battle's army or a revealed hidden list no longer reads "Not legal" when today's points or rules price it differently from when it was played.

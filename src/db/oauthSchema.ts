@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core'
+import { index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core'
 import { session, user } from './authSchema'
 import { date, flag } from './columns'
 
@@ -169,6 +169,25 @@ export const oauthClientAssertion = pgTable('oauthClientAssertion', {
   id: text('id').primaryKey(),
   expiresAt: date('expiresAt').notNull(),
 })
+
+/**
+ * When each connected app last called the MCP server for a player, to within a few minutes. Ours, not Better Auth's,
+ * so it stays out of `oauthSchema`; revoking the connection deletes the row, and deleting the account or the client
+ * cascades to it.
+ */
+export const mcpClientUse = pgTable(
+  'mcpClientUse',
+  {
+    userId: text('userId')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    clientId: text('clientId')
+      .notNull()
+      .references(() => oauthClient.clientId, { onDelete: 'cascade' }),
+    lastUsedAt: date('lastUsedAt').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.clientId] })],
+)
 
 export const oauthSchema = {
   oauthClient,

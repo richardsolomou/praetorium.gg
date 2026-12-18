@@ -9,6 +9,7 @@ import { useCopyText } from '../../useCopyText'
 import { useOrigin } from '../../useOrigin'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Problem } from '../../components/Problem'
+import { SettingsSection } from './SettingsSection'
 
 /** The address a calendar app subscribes to for the player's league and tournament dates, and replacing or turning it off. */
 export function CalendarFeedSettings() {
@@ -33,11 +34,7 @@ export function CalendarFeedSettings() {
   const removing = dialog.action === 'remove'
   const url = token && origin ? `${origin}/api/calendar/${token}.ics` : null
   return (
-    <section className="grid gap-3 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-8">
-      <div>
-        <h3 className="text-base">Calendar</h3>
-        <p className="mt-1 text-sm text-dim">League round deadlines and tournament dates in your own calendar app.</p>
-      </div>
+    <SettingsSection title="Calendar" description="League round deadlines and tournament dates in your own calendar app.">
       <div className="space-y-3">
         {url ? (
           <>
@@ -82,6 +79,6 @@ export function CalendarFeedSettings() {
         onClose={() => setDialog((current) => ({ ...current, open: false }))}
         onConfirm={() => (removing ? remove.mutate() : replace.mutate())}
       />
-    </section>
+    </SettingsSection>
   )
 }

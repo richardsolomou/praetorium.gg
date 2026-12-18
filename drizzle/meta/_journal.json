@@ -92,6 +92,13 @@
       "when": 1797388313265,
       "tag": "0012_practice_opponents",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797539590652,
+      "tag": "0013_mcp_client_use",
+      "breakpoints": true
     }
   ]
 }

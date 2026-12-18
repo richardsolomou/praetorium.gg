@@ -205,3 +205,33 @@ it('scores nothing for a league bye', async () => {
 
   expect(table?.find((row) => row.userId === CAROL)).toMatchObject({ won: 0, points: 0 })
 })
+
+it('lists the armies of a group’s latest games for its line, newest first, each once and at most three', async () => {
+  const fielding = (catalogueId: string) => {
+    const army = builtRoster(catalogueId, ['Immortals']) as Extract<Command, { kind: 'attach-roster' }>
+    return { ...army, roster: { ...army.roster, built: { ...army.roster.built!, catalogueId } } }
+  }
+  const played = (id: string, alice: string, bob: string) =>
+    battleCard({
+      battle: { id, token: id, createdAt: 0 },
+      players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
+      log: log(
+        [ALICE, fielding(alice)],
+        [BOB, fielding(bob)],
+        [ALICE, tagged],
+        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+        [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }],
+      ),
+    })
+  const repository = repositoryFor()
+  repository.battlesByGroup.mockResolvedValue({
+    battles: [played('newest', 'necrons', 'orks'), played('middle', 'necrons', 'eldar'), played('oldest', 'tau', 'tyranids')],
+    nextCursor: null,
+  })
+  const faction = (id: string) => ({ id, slug: id, displayName: id, icon: null })
+  const factions = ['necrons', 'orks', 'eldar', 'tau', 'tyranids'].map(faction)
+
+  const [line] = await serviceOf(repository).groupResultsService.homeGroups(['group'], ALICE, factions)
+
+  expect(line?.armies.map((army) => army.slug)).toEqual(['necrons', 'orks', 'eldar'])
+})
