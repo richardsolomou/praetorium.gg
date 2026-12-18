@@ -119,7 +119,7 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
   await page.getByRole('button', { name: 'Pass the turn' }).click()
 
   await expect(scoreboard(page)).toContainText(`${roster} wins`)
-  await expect(page.getByText('Battle replay')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Battle replay timeline' })).toBeVisible()
   const facts = page.locator('dl').filter({ hasText: 'Tracking' }).first()
   await expect(facts).toContainText('Manual')
   for (const viewport of [desktopContext.viewport, phone]) {

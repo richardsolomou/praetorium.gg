@@ -23,7 +23,7 @@ import {
 import { matchupPairingSchema, RECENT_MATCHUP_LIMIT, recentMatchupSchema } from '../../../core/recentMatchups'
 import { simulatorPairing } from '../../../contracts/simulatorState'
 import { favouriteDetachmentFamily, pairingFamily, storedFactionRead } from '../../preferenceIds'
-import { onboardingTaskIds, tourTaskIds } from '../../../core/onboarding'
+import { isRetiredTourTask, onboardingTaskIds, tourTaskIds } from '../../../core/onboarding'
 import { alliedSealedEventRosterLimit } from '../../../core/sealedEvent'
 import { swissResultLocked } from '../../../core/swiss'
 import { HIDDEN_LIST_GAME_SIDES } from '../../../core/group'
@@ -579,7 +579,7 @@ export async function updateOnboardingIn(tx: Context, args: unknown[]) {
     const current = await tx.db.userOnboarding.userId.find(userId)
     if (current) await tx.db.userOnboarding.userId.update({ ...current, welcomed: true })
     else await tx.db.userOnboarding.insert({ userId, welcomed: true })
-  } else {
+  } else if (!isRetiredTourTask(task)) {
     if (!(onboardingTaskIds as readonly string[]).includes(task)) throw new SenderError('Invalid onboarding task')
     if (operation === 'complete' && !(tourTaskIds as readonly string[]).includes(task)) {
       throw new SenderError('Invalid onboarding completion')

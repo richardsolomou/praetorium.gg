@@ -11,9 +11,11 @@ import { PlayerTint } from './battleColours'
 import { SideNames } from './PlayerName'
 import { tint } from './battleTints'
 import { Elapsed, Remaining } from './Elapsed'
+import { FactionMark } from '../../components/FactionMark'
+import { useArmyFaction } from './sideRules'
 
 /** The guide's name for the scoreboard, which a seated player's tour and a replay's each point at. */
-type Props = { view: BattleView; clock: BattleClock; sides: Side[]; onboarding: 'battle-live-score' | 'replay-scoreboard' }
+type Props = { view: BattleView; clock: BattleClock; sides: Side[]; onboarding?: 'battle-live-score' }
 
 /**
  * The one line worth glancing at mid-turn: who is ahead, whose turn it is, and how
@@ -29,8 +31,11 @@ export function Scoreboard({ view, clock, sides, onboarding }: Props) {
       data-onboarding={onboarding}
       data-scoreboard
       aria-label="Battle scoreboard"
-      className="@container sticky top-(--app-header) z-20 -mx-3 border-b border-edge bg-sunken/95 px-3 py-2 backdrop-blur"
+      className="@container sticky top-(--app-header) z-20 -mx-3 overflow-hidden border-b border-edge bg-sunken/95 px-3 py-2 backdrop-blur"
     >
+      {sides.length > 1
+        ? sides.map((side, position) => <SideEmblem key={side.index} side={side} position={position === 0 ? 'start' : 'end'} />)
+        : null}
       {/*
        * A finished battle gives the whole strip to its result on a phone. Each side's
        * score is already at the top of its own panel a thumb away, and three columns
@@ -91,6 +96,25 @@ export function Scoreboard({ view, clock, sides, onboarding }: Props) {
         </div>
       </div>
     </section>
+  )
+}
+
+/** A side's faction emblem, faint behind the strip and facing the other side's across the round, as a battle card shows them. */
+function SideEmblem({ side, position }: { side: Side; position: 'start' | 'end' }) {
+  const army = side.armies.find((candidate) => candidate.roster?.built?.catalogueId || candidate.roster?.frozenRules)
+  const faction = useArmyFaction(army?.roster)
+  if (!faction) return null
+  return (
+    <span
+      aria-hidden
+      data-side-emblem={side.index}
+      className={cn(
+        'pointer-events-none absolute top-1/2 -translate-y-1/2 opacity-[0.05]',
+        position === 'start' ? 'right-[calc(50%+4.5rem)] sm:right-[calc(50%+6rem)]' : 'left-[calc(50%+4.5rem)] sm:left-[calc(50%+6rem)]',
+      )}
+    >
+      <FactionMark faction={faction} edition={null} className="size-14 sm:size-16" />
+    </span>
   )
 }
 

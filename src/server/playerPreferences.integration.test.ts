@@ -45,6 +45,11 @@ describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
     expect((await operator.onboardingProgress(userId)).completedTasks).toEqual(['friend', 'reference'])
   })
 
+  it('accepts a queued completion of a retired tour without counting it', async () => {
+    const userId = randomUUID()
+    expect((await operator.updateOnboardingProgress(userId, { operation: 'complete', task: 'battle-replay' })).completedTasks).toEqual([])
+  })
+
   function recordPreferenceEvents(factions: { id: string; isDefault: boolean; edition: { status: string } }[] = []) {
     const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
     const preferencesService = new PreferencesService(repository, Date.now)
