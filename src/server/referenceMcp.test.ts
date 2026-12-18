@@ -619,6 +619,19 @@ it('offers battle invites, organizer actions and collection edits as signed-in t
   ])
 })
 
+it('publishes no tuple-form items, which ChatGPT refuses for the whole server', async () => {
+  const response = await handleReferenceMcp(rpcRequest('tools/list'))
+  const { tools } = (await response.json()).result as { tools: { name: string; inputSchema: unknown; outputSchema?: unknown }[] }
+  const tuples = (node: unknown, path: string): string[] =>
+    node && typeof node === 'object'
+      ? Object.entries(node).flatMap(([key, value]) => [
+          ...(key === 'items' && Array.isArray(value) ? [path] : []),
+          ...tuples(value, `${path}.${key}`),
+        ])
+      : []
+  expect(tools.flatMap((tool) => [...tuples(tool.inputSchema, tool.name), ...tuples(tool.outputSchema, tool.name)])).toEqual([])
+})
+
 it('keeps every published tool and argument', async () => {
   const response = await handleReferenceMcp(rpcRequest('tools/list'))
   const { tools } = ((await response.json()) as { result: { tools: { name: string; inputSchema: { properties?: object } }[] } }).result
