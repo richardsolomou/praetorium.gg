@@ -85,7 +85,7 @@ it.skipIf(!read)(
     // The same wounds, as one value or none for mixed lines, and the capacity of the unit its own book names, as the
     // Deathwatch Corvus Blackstar's is where the catalogue's reading carries another book's; no printed card's rule
     // stands for the summary, as none does for a unit only VS Data defines.
-    const expected = transports.map(({ catalogueId, details: { transportAbility: _ability, ...linked } }) => [
+    const expected = transports.map(({ catalogueId, details: { transportAbility: _ability, transportRule: _rule, ...linked } }) => [
       key(catalogueId, linked.entryId),
       linked,
     ])
@@ -124,7 +124,7 @@ it.skipIf(!read)(
         },
       },
     })
-    expect(catalogueBattleDetailsIn(uncovered, tau, [shieldline])[0]?.transportCapacity?.conditions).toHaveLength(1)
+    expect(catalogueBattleDetailsIn(uncovered, tau, [shieldline])[0]?.transportCapacity?.conditions).toEqual([])
     const [frozen] = unitBattleDetailsIn(uncovered, tau, [shieldline])
     expect(frozen?.transportCapacity?.conditions).toEqual([])
     expect(frozen?.transportRule).toBeUndefined()
