@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The revisions the coverage and points lanes compare, written to $GITHUB_OUTPUT as base-sha and head-sha: what lands
+# The revisions the coverage lane compares, written to $GITHUB_OUTPUT as base-sha and head-sha: what lands
 # against what it lands on. GITHUB_SHA is the run's commit: on a pull request, a branch's or a batch's, GitHub's merge
 # commit with the base branch's current tip, which is its first parent; on a push of main, main's head and its parent;
 # on a manual run of another branch, its head and its fork from main.
