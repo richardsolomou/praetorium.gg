@@ -7643,5 +7643,26 @@
       "white-scars / Librarian with Jump Pack [Legends] keyword rules: Feel No Pain 4+",
       "white-scars / Librarian with Jump Pack [Legends] keyword rules: Feel No Pain 4+*"
     ]
+  },
+  {
+    "reason": "Without the cards, a datasheet's rules glossary follows its own VS Data rules: the Crucible Augmented Bone 'Ead, Front-line Commander and Sentinel Commander, the Bannernob and the Breaka Boyz no longer list rules their abilities don't grant.",
+    "entries": [
+      "genestealer-cults / Augmented Bone 'Ead [Crucible] keyword rules: Devastating Wounds",
+      "genestealer-cults / Augmented Bone 'Ead [Crucible] keyword rules: Lethal Hits",
+      "genestealer-cults / Front-line Commander [Crucible] keyword rules: Devastating Wounds",
+      "genestealer-cults / Front-line Commander [Crucible] keyword rules: Lethal Hits",
+      "genestealer-cults / Sentinel Commander [Crucible] keyword rules: Devastating Wounds",
+      "genestealer-cults / Sentinel Commander [Crucible] keyword rules: Lethal Hits",
+      "astra-militarum / Augmented Bone 'Ead [Crucible] keyword rules: Devastating Wounds",
+      "astra-militarum / Augmented Bone 'Ead [Crucible] keyword rules: Lethal Hits",
+      "astra-militarum / Front-line Commander [Crucible] keyword rules: Devastating Wounds",
+      "astra-militarum / Front-line Commander [Crucible] keyword rules: Lethal Hits",
+      "astra-militarum / Sentinel Commander [Crucible] keyword rules: Devastating Wounds",
+      "astra-militarum / Sentinel Commander [Crucible] keyword rules: Lethal Hits",
+      "orks / Bannernob keyword rules: Devastating Wounds",
+      "orks / Bannernob keyword rules: Sustained Hits",
+      "orks / Breaka Boyz keyword rules: Lethal Hits",
+      "orks / Breaka Boyz keyword rules: Sustained Hits"
+    ]
   }
 ]
