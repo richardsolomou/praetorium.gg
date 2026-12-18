@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.343.22 (2026-12-18)
+
+### Patch Changes
+
+- cbbe3b2: [reference] Datasheet abilities now read in the catalogue's own words, and their rules glossary follows each unit's VS Data rules, so a few sheets gain rules their VS Data records name, such as Ignores Cover on Skitarii, and a few Ork and Crucible abilities no longer list rules or round-start reminders they don't have.
+- 54f9599: [battles] Wave Serpents can carry passengers again, and under MFM 1.7 any AELDARI INFANTRY can embark.
+
 ## 0.343.21 (2026-12-18)
 
 ### Patch Changes
