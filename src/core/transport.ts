@@ -221,24 +221,6 @@ export function loadWargear(condition: { wargear: string }) {
 }
 
 /**
- * VS Data's capacity with each load wargear gives in the printed rule that VS Data records none for, as a Tidewall
- * Shieldline's defence platform; VS Data's own loads stand, whether it hangs them on wargear or on a model. The wargear
- * changes only how many ride: what may ride stays VS Data's, as the printed platform sentence misnames T'AU EMPIRE INFANTRY.
- */
-export function withPrintedWargear(capacity: PrintedTransport, printed: PrintedTransport | null | undefined): PrintedTransport {
-  const covered = new Set(capacity.conditions.map(loadWargear))
-  const missing = (printed?.conditions ?? []).filter((condition) => !covered.has(loadWargear(condition)))
-  if (!missing.length) return capacity
-  return {
-    ...capacity,
-    conditions: [
-      ...capacity.conditions,
-      ...missing.map(({ wargear, capacity: models }) => ({ ...capacity.main, wargear, capacity: models })),
-    ],
-  }
-}
-
-/**
  * A transport rule as the checks enforce it for the wargear a model carries, read from
  * the printed text or from what that text was already read into.
  */
