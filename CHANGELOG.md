@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.343.16 (2026-12-18)
+
+### Patch Changes
+
+- 00f4ae0: [reference] The Legends Librarian on Bike and Librarian with Jump Pack stop listing Feel No Pain 4+* as their own ability: their own Psychic Hood gives it to the unit they lead.
+- 09dbf50: [reference] Lion El'Jonson no longer shows The Watchers or Feel No Pain 4+*, which the current rules removed.
+- e405954: [reference] Canoptek Tomb Stalkers and Sentinels now show their Gloom Prism's Feel No Pain 4+ against psychic attacks.
+- e405954: [reference] Datasheets stop showing rules the current rules have no record of, such as the Honour Guard's Astartes Banner.
+- 09dbf50: [rosters] Setting an alert for Storm Assault on a Land Speeder Storm now fills in the start of your Movement phase.
+- 09dbf50: [simulator] Enhancements on a list built from the catalogue now count in a fight as they already did on other lists, such as Sanctuary's 5+ invulnerable save.
+- e405954: [simulator] A rule several datasheets print, such as a Titan's fire support or a battlesuit's Weapon Support System, now reads each datasheet's own version in a fight.
+
 ## 0.343.15 (2026-12-18)
 
 ### Patch Changes
