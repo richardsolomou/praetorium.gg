@@ -200,7 +200,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
   const { data: me } = useQuery(meQuery())
   const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose
   const frame = useRef<HTMLDivElement>(null)
-  const { ref: linksRef, style: linksStyle } = useScrollEdges<HTMLDivElement>('y')
+  const { ref: linksRef, style: linksStyle } = useScrollEdges<HTMLDivElement>('y', '3.5rem')
   return (
     <aside
       data-web-app-chrome
