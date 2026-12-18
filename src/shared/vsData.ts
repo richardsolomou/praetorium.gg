@@ -264,6 +264,13 @@ export type VsDataBaseSize = z.infer<typeof vsDataBaseSizeSchema>
 export type VsDataSingleBase = z.infer<typeof singleBaseSchema>
 export type VsDataEquippedBase = z.infer<typeof equippedBaseSchema>
 
+/** One allowance of a transport's load: up to `limit` models or units matching a selector, with no more Wounds than `maxWounds`. */
+const vsDataTransportPoolSchema = z.object({
+  count: z.string(),
+  limit: z.number().int(),
+  selectors: z.array(z.string()),
+  maxWounds: z.number().int().optional(),
+})
 /**
  * What a datasheet shows of a unit from VS Data's roster definitions and transport facts, with models and wargear
  * named: its models and how many of each, what each carries, the options its models take, and what it can carry.
@@ -330,7 +337,12 @@ export const vsDataUnitSchema = z.object({
   bases: z.array(z.object({ models: z.array(z.string()).optional(), size: vsDataBaseSizeSchema.nullable() })).optional(),
   transport: z
     .object({
-      loads: z.array(z.array(z.object({ count: z.string(), limit: z.number().int(), selectors: z.array(z.string()) }))).optional(),
+      loads: z.array(z.array(vsDataTransportPoolSchema)).optional(),
+      // A pool that replaces the first load's first pool while the transport carries the wargear, or fields the model,
+      // as a Land Raider Proteus with an Explorator Augury Web; the release names each by its record, this by its name.
+      whenEquipped: z
+        .array(z.object({ wargear: z.string().optional(), model: z.string().optional(), pool: vsDataTransportPoolSchema }))
+        .optional(),
       // A model is refused where it matches `selectors` (if any) and has more Wounds than `moreWoundsThan` (if any),
       // unless it matches `except`.
       excluded: z
