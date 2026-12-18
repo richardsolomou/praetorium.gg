@@ -1,7 +1,7 @@
 import type { CatalogueFile } from '../core/catalogue'
 import { datasheetCharacteristicKind, datasheetProfileKind, weaponShaped } from '../core/datasheetStructure'
 import { resolvedText, textKey, textToken, textTokensIn } from '../core/sourceText'
-import { heldFactsKey, holderFactsKey, type TextFacts } from '../core/textFacts'
+import { heldFactsKey, holderFactsKey, sheetHolderFactsKey, type TextFacts } from '../core/textFacts'
 import { remember } from '../core/collections'
 import { paragraphsOf } from '../shared/datacards'
 import type { DefinitionTexts, LoadedCatalogue } from '../shared/catalogueIndex'
@@ -247,14 +247,19 @@ function withRulesTokens(file: CatalogueFile, textTypes: ReadonlySet<string>, sw
 /**
  * The facts a device downloads: what the catalogue's rules read of every text its definitions and cards hold, for each
  * rule or profile holding one where they read differently (`heldFactsKey`), and for each by its id (`holderFactsKey`),
- * as the server reads them. A reference that names no rule the catalogue holds matches nothing, and bold text can mark a whole
+ * and on each datasheet it sits on where those are different records (`sheetHolderFactsKey`), as the server reads them. A reference that names no rule the catalogue holds matches nothing, and bold text can mark a whole
  * sentence, so only references to known rules travel.
  */
 export function downloadedDefinitionFacts(loaded: LoadedCatalogue) {
   const texts = [...loaded.definitions!.facts().keys(), ...(loaded.datacards.textFacts ? [...loaded.datacards.textFacts.keys()] : [])]
-  const holders = texts.flatMap((key) => (loaded.definitions!.holders?.(key) ?? []).map((holder) => [key, holder.id] as const))
-  const held = holders.map(([key, holder]) => heldFactsKey(key, holder))
-  const keys = new Set([...texts, ...held, ...holders.map(([, holder]) => holderFactsKey(holder))])
+  const holders = texts.flatMap((key) => (loaded.definitions!.holders?.(key) ?? []).map((holder) => [key, holder] as const))
+  const held = holders.map(([key, holder]) => heldFactsKey(key, holder.id))
+  // A shared profile sits within a shared entry, not the datasheets the frozen map files it under, so those are asked too.
+  const onSheets = [
+    ...holders.flatMap(([, holder]) => holder.within.map((sheet) => sheetHolderFactsKey(sheet, holder.id))),
+    ...Object.keys(loaded.vsRoster?.abilities?.records.bySheet ?? {}).map((key) => `@${key}`),
+  ]
+  const keys = new Set([...texts, ...held, ...holders.map(([, holder]) => holderFactsKey(holder.id)), ...onSheets])
   return new Map(
     [...keys].flatMap((key) => {
       const facts = loaded.index.textFacts?.get(key)

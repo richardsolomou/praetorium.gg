@@ -3,7 +3,7 @@ import { absentAbilitiesFor, compactReleaseIn, withoutAbsentAbilities } from './
 import { withDefinitionTokens, withDefinitionTokensIn } from './sourceTexts'
 import { definitionTexts } from './definitionTexts'
 import { cardTwins } from './cardTwins'
-import { heldFactsKey, textOfFactsKey, type TextFacts, type TextFactsByKey } from '../core/textFacts'
+import { textOfFactsKey, type TextFacts, type TextFactsByKey } from '../core/textFacts'
 import { vsDataTextFacts } from './vsDataEffects'
 import { combatOfVsDataOrWords } from '../shared/vsDataEffects'
 import { combatRuleRoles } from '../core/combatRules'
@@ -143,14 +143,24 @@ export function* loadCatalogueSteps(
   const readFacts = new Map<string, TextFacts | undefined>()
   // Held alone, so the facts keep none of the cards' other readings alive.
   const cardWords = cards.textWords
-  // A rule or profile's facts by its id are those of the record its id joins, with what the words of the one text it
-  // prints state besides; one printing several texts is read by each text's token. One whose own record VS Data has not
-  // read yet reads as the text it prints does, as another unit's record printing the same words, until the cards go.
-  const heldFactsOf = (id: string) => {
+  // A rule or profile's facts by its id are those of the record its id joins, as a device joins it, with what the words
+  // of the one text it prints state besides; one printing several texts is read by each text's token. One whose id joins
+  // no record VS Data has read has none of a record's facts, whatever record its words join. Where the datasheets it sits
+  // on are different records, as a Damaged profile several Land Raiders share, it has those of none of them by its id
+  // alone, and each datasheet's by its id on that datasheet (`sheetHolderFactsKey`).
+  const heldFactsOf = (key: string) => {
+    const slash = key.indexOf('/')
+    const sheet = slash < 0 ? undefined : key.slice(0, slash)
+    const id = key.slice(slash + 1)
     const held = shown.held?.(id)
     const [text, ...others] = new Set(held?.texts)
     if (!held || !text || others.length) return undefined
-    return factsOf(text, effects!.held({ id, within: held.within }) ?? effects!.get(heldFactsKey(text, id)) ?? effects!.get(text))
+    const record = effects!.held({ id, within: held.within })
+    if (sheet === undefined) return factsOf(text, record)
+    // The datasheet a reader names, which the frozen map files a shared profile under though it sits in a shared entry.
+    if (record) return undefined
+    const own = effects!.held({ id, within: [sheet] })
+    return own && factsOf(text, own)
   }
   const factsOf = (key: string, recorded: TextFacts | undefined) => {
     // A text's facts for one rule or profile holding it are recorded only where its holders read differently.
