@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.19 (2026-12-18)
+
+### Patch Changes
+
+- 8d3ff5e: [app] The roster editor's datasheet now lists the detachment's rules right under the faction abilities instead of after the keywords.
+
 ## 0.343.18 (2026-12-18)
 
 ### Patch Changes
