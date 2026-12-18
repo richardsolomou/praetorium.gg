@@ -446,6 +446,8 @@ export const vsDataSummariesSchema = z.object({
   absentAbilities: z.array(z.tuple([z.string(), z.string()])).optional(),
   absentAbilityNames: z.array(z.tuple([z.string(), z.string()])).optional(),
   absentDetachmentRules: z.array(z.tuple([z.string(), z.string()])).optional(),
+  /** Each ability profile, by BSData id, that only a record retired with no successor names: withheld wherever BSData gives it. */
+  retiredAbilities: z.array(z.string()).optional(),
   /** Each unit's datasheet data by VS Data id; its BSData aliases are in `entries` under `unit:<id>`. */
   units: z.record(z.string(), vsDataUnitSchema).default({}),
   /** Each faction's VS Data id by its name. */

@@ -9,7 +9,7 @@ import { uniqueBy } from '../core/collections'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
-import { readText, type TextFacts } from '../core/textFacts'
+import { factsOnSheet, readText, type TextFacts } from '../core/textFacts'
 import { recoveryIn, type CombatRecovery, type RecoveryReading } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
 import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
@@ -158,7 +158,7 @@ function battleChoiceAllowancesFor(
     [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap((ability) => {
       const recorded = abilityRecordFacts(loaded, ability, sheet.id)
       if (recorded) return recorded.battleChoiceAllowances ?? []
-      return ability.description ? allowancesIn(ability.description, facts, ability.id) : []
+      return ability.description ? allowancesIn(ability.description, factsOnSheet(facts, sheet.id), ability.id) : []
     }),
   )
   const offered = combatant.rules.map((rule) => ({
@@ -706,7 +706,7 @@ function vsFielding(
         // as a Fortification profile reads the record VS Data aliases it to.
         (ability) =>
           ability.description
-            ? Boolean(combatFactsIn(ability.description, loaded.index.textFacts, ability.id))
+            ? Boolean(combatFactsIn(ability.description, factsOnSheet(loaded.index.textFacts, entryId), ability.id))
             : Boolean(vsHeldRuleFactsOf(loaded, ability.id, entryId)?.combat),
         decidedBy(loaded, built.unit.unit, entryId),
         vsPrintedOrder(loaded, built.unit.unit),
@@ -1174,14 +1174,21 @@ function rosterRecovery(
   const scopeOf = (pickIndex: number) => (attached.includes(pickIndex) ? ('attached' as const) : ('nearby' as const))
   // The unit's own rules, then its leaders', then other units', so a leader's copy of a rule stands ahead of a nearby one's.
   const holders = [
-    { scope: 'unit' as const, pickIndex: -1, name: sheet.name, abilities: [...sheet.abilities, ...(sheet.enhancements ?? [])] },
+    {
+      scope: 'unit' as const,
+      pickIndex: -1,
+      sheet: sheet.id,
+      name: sheet.name,
+      abilities: [...sheet.abilities, ...(sheet.enhancements ?? [])],
+    },
     ...others
-      .flatMap(({ unit, source }) =>
+      .flatMap(({ unit, sheet: entryId, source }) =>
         source
           ? [
               {
                 scope: scopeOf(unit.pickIndex),
                 pickIndex: unit.pickIndex,
+                sheet: entryId,
                 name: source.name,
                 abilities: [...source.abilities, ...(source.enhancements ?? [])],
               },
@@ -1198,7 +1205,13 @@ function rosterRecovery(
       const reading = namedRecovery(
         loaded,
         ability.description
-          ? readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null, ability.id)
+          ? readText(
+              ability.description,
+              factsOnSheet(loaded.index.textFacts, holder.sheet),
+              recoveryIn,
+              (facts) => facts.recovery ?? null,
+              ability.id,
+            )
           : ability.vsDataId
             ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.recovery
             : null,
@@ -1287,7 +1300,14 @@ function rosterNeighbours(
     const read = source ?? (keywords ? { name: pick.entryId, abilities: [], enhancements: [], keywords } : null)
     // A unit only VS Data defines has no catalogue words to read, so its rules read by VS Data's facts even in a unit the
     // catalogue builds the rest of, as a Ministorum Priest's Holy Hatred reaches the Sisters of Battle Squad it leads.
-    return [{ unit, vs: vs || isVsOnlyEntry(pick.entryId) || Boolean(own), source: read && keywords ? { ...read, keywords } : read }]
+    return [
+      {
+        unit,
+        sheet: pick.entryId,
+        vs: vs || isVsOnlyEntry(pick.entryId) || Boolean(own),
+        source: read && keywords ? { ...read, keywords } : read,
+      },
+    ]
   })
   const unitKeywords = [
     ...new Set([
@@ -1321,7 +1341,7 @@ function rosterCombatRules(
   const recordedCombat = (description: string, holder?: Holder) =>
     heldRecordCombat(
       holder && vsHeldRuleFactsOf(loaded, holder.id, holder.sheet),
-      combatFactsIn(description, loaded.index.textFacts, holder?.id),
+      combatFactsIn(description, factsOnSheet(loaded.index.textFacts, holder?.sheet), holder?.id),
     )
   /**
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
@@ -1468,7 +1488,7 @@ function rosterCombatRules(
         ? (held.abilityGrants?.grants ?? [])
         : named
           ? []
-          : abilityGrantsIn(ability.description!, loaded.index.textFacts, ability.id).grants
+          : abilityGrantsIn(ability.description!, factsOnSheet(loaded.index.textFacts, selectedPick.entryId), ability.id).grants
     add(
       {
         id: `unit:${ability.id}`,

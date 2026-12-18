@@ -44,7 +44,7 @@ import { wargearKey } from '../core/wargearNames'
 import { carrierModelProfiles, type CombatCarrier, combatCarriers, referenceOnlyWeapon } from '../core/combatLoadout'
 import type { ModelLine } from '../core/battle'
 import { modelKindLines, modelLineDrafts, unitHeldWargearIn } from '../core/modelLines'
-import { grantedOutright, readText, type TextFactsByKey } from '../core/textFacts'
+import { factsOnSheet, grantedOutright, readText, type TextFactsByKey } from '../core/textFacts'
 import { MODEL_LINES_MAX } from '../core/commands'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { reminderKey } from '../core/reminders'
@@ -280,7 +280,7 @@ const factsAt = (
   at: number | undefined,
 ): TextFactsByKey | undefined => {
   const sheet = at === undefined ? undefined : context.selections[at]?.id
-  return sheet !== undefined && vsOnlyAt(context, at) ? vsPickFacts(loaded, sheet) : loaded.index.textFacts
+  return sheet !== undefined && vsOnlyAt(context, at) ? vsPickFacts(loaded, sheet) : factsOnSheet(loaded.index.textFacts, sheet)
 }
 
 /** The fields a VS pick's sheet still takes the catalogue's modifiers for: whether a profile shows, and what it is called. */
@@ -392,7 +392,7 @@ export function contextualAbilitiesIn(
         .filter((definition) => ownRules || !intrinsic.some((own) => own.id === definition.id))
         .flatMap((definition) =>
           definitionAndTarget(definition, loaded.index).flatMap((source) =>
-            abilityProfileNames(source, loaded.index, root.absentAbilities),
+            abilityProfileNames(source, loaded.index, root.absentAbilities, selected?.id ?? entryId),
           ),
         ),
     ]
@@ -524,13 +524,19 @@ export function offeredPicksIn(
   return [...found.values()]
 }
 
-function abilityProfileNames(definition: Definition, index: LoadedCatalogue['index'], absent: AbsentAbilities): string[] {
+function abilityProfileNames(
+  definition: Definition,
+  index: LoadedCatalogue['index'],
+  absent: AbsentAbilities,
+  sheet: string | undefined,
+): string[] {
   const names = new Set<string>()
+  const facts = factsOnSheet(index.textFacts, sheet)
   for (const profile of abilityProfilesOf(definition, index, absent)) {
     const name = profile.name
     if (deploymentAbilities(name).length) {
       const description = profileDescription(profile) ?? ''
-      const parsed = parseAbilityGrants(normalizedAbilityGrantsIn(description, index.textFacts, profile.id), false, [name], true)
+      const parsed = parseAbilityGrants(normalizedAbilityGrantsIn(description, facts, profile.id), false, [name], true)
       if (parsed.matched && !parsed.grants.some((grant) => ruleReferenceMatches(grant.name, name))) continue
     }
     names.add(name)
@@ -2388,7 +2394,7 @@ function grantedAbilitiesInAttachedUnit(
       ? definitionsInSelections([selection], [0], index).flatMap((selected) =>
           definitionAndTarget(selected, index).flatMap((source) => [
             ...linkedAbilityNames(source, index, catalogueId, selections),
-            ...abilityProfileNames(source, index, absentIn(selections, [at], index)),
+            ...abilityProfileNames(source, index, absentIn(selections, [at], index), selection.id),
           ]),
         )
       : []
@@ -2471,7 +2477,11 @@ function grantedAbilitiesInAttachedUnit(
             const grants = parsedAbilityGrants(
               stands
                 ? (stands.facts?.abilityGrants ?? null)
-                : abilityGrantsIn(profileDescription(profile) ?? '', factsOf ? factsOf(at) : index.textFacts, profile.id),
+                : abilityGrantsIn(
+                    profileDescription(profile) ?? '',
+                    factsOf ? factsOf(at) : factsOnSheet(index.textFacts, selections[at]?.id),
+                    profile.id,
+                  ),
               companionIndexes.length > 0,
               linkedAbilities,
               !hasConditionalAbilityLink,
@@ -2823,7 +2833,7 @@ function weaponAbilitiesInAttachedUnit(context: DatasheetContext, loaded: Loaded
   for (const at of [unitSelectionIndex, ...companionIndexes]) {
     const holding = vsHoldingAt(loaded, context, at)
     const absent = absentIn(selections, [at], index)
-    const pickFacts = vsOnly ? factsAt(loaded, context, at) : index.textFacts
+    const pickFacts = vsOnly ? factsAt(loaded, context, at) : factsOnSheet(index.textFacts, selections[at]?.id)
     for (const definition of definitionsInSelections(selections, [at], index)) {
       for (const source of definitionAndTarget(definition, index)) {
         for (const profile of abilityProfilesOf(source, index, absent)) {
@@ -3661,7 +3671,7 @@ function invulnerableSavesOnDatasheet(root: Definition, index: LoadedCatalogue['
         visit(child)
   }
   visit(root)
-  return invulnerableSavesIn([...found.values()], root.absentAbilities, index, index.textFacts)
+  return invulnerableSavesIn([...found.values()], root.absentAbilities, index, factsOnSheet(index.textFacts, root.id))
 }
 
 function invulnerableSavesIn(

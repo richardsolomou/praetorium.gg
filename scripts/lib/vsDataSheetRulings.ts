@@ -202,8 +202,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'space-marines.damned-legionnaires': [
     'Damned Legionnaires T: BSData 4, VS Data 5',
     'no VS build reaches Damned Legionnaires:6"/4/3+/2/6+/1/4+/32mm (VS builds show 6"/5/3+/2/6+/1/4+/32mm)',
-    'no VS build reaches grimspectres',
-    'only BSData has ability Grim Spectres',
   ],
   'space-marines.eradicator-squad-with-heavy-bolters': ['only BSData has ability Overlapping Detonations'],
   'space-marines.fire-raptor-gunship': [
@@ -291,7 +289,6 @@ export const VS_DATA_GAPS: Readonly<Record<string, readonly string[]>> = {
   'dark-angels.lion-eljonson': [
     "Lion El'Jonson InSv: BSData 3+, VS Data 4+",
     'invulnerable save: BSData 3+, VS Data 4+',
-    'only BSData has ability The Watchers',
     'only BSData has line Martial Exemplar [Aura]',
   ],
   'death-guard.mastodon': ['only BSData has a transport capacity'],

@@ -6,7 +6,7 @@ import type { DefinitionTexts } from '../shared/catalogueIndex'
 import { gdcRuleRecords, vsDataIndex, vsDataKey, vsDataRecordOfBsdata } from '../shared/vsData'
 import type { VsAbilityLinks } from '../shared/vsDataLegality'
 import { textFactsOfVsData, vsDataEffectsPath, type VsDataEffectsFile } from '../shared/vsDataEffects'
-import { bsdataRecordsIn } from './bsdataRecords'
+import { bsdataRecordsIn, enhancementRecordsIn } from './bsdataRecords'
 import { readCatalogueComposition } from './catalogueComposition'
 import { readSharedJson, shareRecords } from './sharedJson'
 import { textHash } from './sourceTexts'
@@ -31,6 +31,11 @@ export type VsDataTextFacts = TextFactsByKey & {
   printed: (key: string) => readonly string[]
   /** The facts of the record a BSData rule or profile is by its id alone, on the entries it sits within, whatever it prints. */
   held: (holder: { id: string; within: readonly string[] }) => TextFacts | undefined
+  /**
+   * The facts of the record the frozen map files a BSData rule or profile as on one datasheet: undefined where it files
+   * none there, null where that record is none VS Data has read.
+   */
+  onSheet: (id: string, sheet: string) => TextFacts | null | undefined
 }
 
 /**
@@ -86,12 +91,15 @@ export function vsDataTextFacts(
     const [core] = cores
     return cores.size === 1 && core && effects[core] ? core : null
   }
+  const enhancementRecords = enhancementRecordsIn(entry.base ? null : entry.edition.id)
   // The records a catalogue rule or profile is, on the datasheet it is held within where the frozen map files a profile
-  // several datasheets share under each.
-  const recordsOf = (holder: { id: string; within: readonly string[] }) =>
-    [...holder.within.map((sheet) => vsDataRecordOfBsdata(records, holder.id, sheet)), vsDataRecordOfBsdata(records, holder.id)].flatMap(
-      (key) => (key && RULE_RECORD.test(key) ? [key] : []),
-    )
+  // several datasheets share under each. One no alias or row joins, held in an Enhancement's entry, is that Enhancement,
+  // as VS Data aliases an Enhancement's card and not BSData's profile of it.
+  const recordsOf = (holder: { id: string; within: readonly string[] }) => {
+    const own = [...holder.within.map((sheet) => vsDataRecordOfBsdata(records, holder.id, sheet)), vsDataRecordOfBsdata(records, holder.id)]
+    const found = own.some(Boolean) ? own : holder.within.flatMap((held) => enhancementRecords.get(held) ?? [])
+    return found.flatMap((key) => (key && RULE_RECORD.test(key) ? [key] : []))
+  }
   const joinOf = (factsKey: string): VsDataJoin => {
     const keys = factsKey.startsWith('+') ? factsKey.slice(1).split('+') : [factsKey]
     const tokens = keys.map((key) => ({ transform: key.slice(0, key.indexOf(':')), hash: key.slice(key.indexOf(':') + 1) }))
@@ -163,6 +171,11 @@ export function vsDataTextFacts(
       const candidates = recordsOf(holder)
       const record = agreed(candidates) ?? standingIn(candidates)
       return record && effects[record] ? factsOf(record) : undefined
+    },
+    onSheet: (id, sheet) => {
+      const row = records.bySheet[`${sheet}/${id}`]
+      if (row === undefined) return undefined
+      return row && RULE_RECORD.test(row) && effects[row] ? factsOf(row) : null
     },
     printed: (key) => (WHOLE_STRING.has(key.slice(0, key.indexOf(':'))) ? (printed.get(key.slice(key.indexOf(':') + 1)) ?? []) : []),
     get: (key) => {
