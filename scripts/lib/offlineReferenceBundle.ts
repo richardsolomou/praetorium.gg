@@ -87,7 +87,7 @@ export function sharedEdition(source: OfflineConstructionSource, base: OfflineCo
       ) as CatalogueFile
     }),
     definitionFacts: shareRuntimeData(source.definitionFacts!, base.definitionFacts!),
-    datacards: shareRuntimeData(source.datacards, base.datacards),
+    ...(source.datacards && base.datacards ? { datacards: shareRuntimeData(source.datacards, base.datacards) } : {}),
     mfm: shareRuntimeData(source.mfm, base.mfm),
     ...(source.vsPoints && base.vsPoints ? { vsPoints: shareRuntimeData(source.vsPoints, base.vsPoints) } : {}),
     ...(source.vsRoster && base.vsRoster ? { vsRoster: shareRuntimeData(source.vsRoster, base.vsRoster) } : {}),
