@@ -17,8 +17,8 @@ export type OfflineConstructionSource = {
    */
   definitionFacts?: RuntimeData
   /**
-   * The Game Datacards cards a device still reads (`deviceDatacards`), where a download saved before carries them all. A
-   * tab on a release from before requires the part, so every download carries it, one with no card read left an empty one.
+   * Game Datacards' cards: none (`noDatacards`), where a download saved before carries its own. A tab on a release from
+   * before requires the part, so every download still carries it empty; a device reads a download without it as none.
    */
   datacards?: RuntimeData
   /** The rules version's weapon and core abilities by name; a download saved before VS Data named them has none. */

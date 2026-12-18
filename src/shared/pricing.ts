@@ -369,7 +369,7 @@ function selectionPointsOf(forces: readonly (readonly Selection[])[], evaluated:
 /**
  * What each pick costs, by its place in the list, and what that adds to the catalogue's total: VS Data's price for a pick
  * VS Data prices, which the catalogue's evaluation leaves at nothing; for any other pick, the catalogue's points moved to
- * VS Data's price of its datasheet or its card's, read from its catalogue tree.
+ * VS Data's price of its datasheet, read from its catalogue tree.
  */
 function unitPointsOf(
   loaded: LoadedCatalogue,

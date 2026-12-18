@@ -37,7 +37,7 @@ const sharedSources = new WeakMap<OfflineConstructionBase | OfflineConstructionS
  */
 export function buildConstruction(saved: OfflineConstructionSource, data?: OfflineConstructionData) {
   const files = saved.edition ? editionCatalogueFiles(saved.files, saved.edition) : saved.files
-  // A download carries only the cards a device still reads (`deviceDatacards`); one saved before carries them all.
+  // A download carries no card now, only the empty part a tab on an earlier release requires; one saved before carries its own.
   const datacards = saved.datacards ? unpackRuntimeData<LoadedCatalogue['datacards']>(saved.datacards) : noDatacards()
   const definitionFacts = saved.definitionFacts
     ? textFactsByKey(unpackRuntimeData<DownloadedTextFacts | ReadonlyMap<string, TextFacts>>(saved.definitionFacts))

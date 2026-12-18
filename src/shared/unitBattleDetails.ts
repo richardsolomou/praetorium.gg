@@ -90,10 +90,7 @@ export function unitBattleDetailsIn(loaded: LoadedCatalogue, catalogueId: string
   const catalogue = new Map(catalogueBattleDetailsIn(loaded, catalogueId, fromCatalogue).map((details) => [details.entryId, details]))
   return unique.flatMap((entryId) => {
     const held = catalogue.get(entryId)
-    // A transport VS Data has no capacity for yet (vs-data#385) still shows its Transport ability's summary for its rule.
-    const unit = held?.transportCapacity && !held.transportRule ? fieldedVsUnitOf(loaded, catalogueId, entryId) : undefined
-    const transportAbility = unit ? transportAbilityOf(loaded, unit) : undefined
-    if (held) return [{ ...held, ...(transportAbility ? { transportAbility } : {}) }]
+    if (held) return [held]
     const details = read.get(entryId)
     if (!details) return []
     const { wounds, ...transport } = details

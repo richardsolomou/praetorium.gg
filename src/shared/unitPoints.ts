@@ -34,7 +34,7 @@ const mfmUnits = new WeakMap<LoadedCatalogue, Map<string, MfmUnit | null>>()
 
 /**
  * The price rows a datasheet is priced from in a list of `primaryCatalogueId` with `detachments`: VS Data's, in the field
- * manual's shape (`vsMfmUnit`), or null for a datasheet VS Data does not price, which keeps its card's or catalogue's points.
+ * manual's shape (`vsMfmUnit`), or null for a datasheet VS Data does not price, which keeps its catalogue's points.
  */
 export const mfmUnitFor = (
   loaded: LoadedCatalogue,
@@ -46,7 +46,7 @@ export const mfmUnitFor = (
     vsMfmUnit(loaded.vsPoints, primaryCatalogueId, entryId, detachments),
   )
 
-/** Whether VS Data prices this datasheet, rather than its card or catalogue. */
+/** Whether VS Data prices this datasheet, rather than its catalogue. */
 export const vsDataPriced = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
   Boolean(inBook(loaded.vsPoints?.units, catalogueId, entryId))
 
@@ -62,7 +62,7 @@ export function vsSheetCosts(loaded: LoadedCatalogue, catalogueId: string, entry
 }
 
 /**
- * Replace the catalogue's default price with the card's current row, keeping evaluated choice and context costs.
+ * Replace the catalogue's default price with VS Data's current row, keeping evaluated choice and context costs.
  * Without `models`, the default unit is priced at its own size: a datasheet built without a model count can differ from
  * one built at that size, and a list price must compare against the unit it lists.
  */
@@ -145,7 +145,7 @@ type PricedPick = { choices: readonly UnitChoice[]; selection?: Selection; size:
 /**
  * A datasheet's price as VS Data gives it, for a datasheet VS Data prices: the cost row for its size and copy in the
  * list, every priced item it carries, by default or by choice, and the Enhancements and upgrades it takes. Null for a
- * datasheet or size VS Data does not price, which keeps its card's or catalogue's points (`unitPointAdjustment`).
+ * datasheet or size VS Data does not price, which keeps its catalogue's points (`unitPointAdjustment`).
  *
  * The current rules version prices it by VS Data's one calculation (`currentVsUnitPoints`). An earlier one, and the
  * conversion of lists saved in one, read its VS Data prices in the field manual's shape until its lists convert, as
@@ -238,7 +238,7 @@ function currentVsPick(loaded: LoadedCatalogue, catalogueId: string, entryId: st
   const definitions = vsRosterDefinitions(data)
   const id = inBook(data.units, catalogueId, entryId)
   const unit = id ? definitions.get('unit', id) : undefined
-  // The points index leaves out a datasheet VS Data cannot price by its size alone, which keeps its card's or catalogue's points.
+  // The points index leaves out a datasheet VS Data cannot price by its size alone, which keeps its catalogue's points.
   return unit && inBook(loaded.vsPoints?.units, catalogueId, entryId) ? { data, definitions, unit } : null
 }
 
