@@ -4,12 +4,12 @@ import { evaluate } from '../core/evaluate'
 import { normalizedNameVariants } from '../core/name'
 import { buildUnit, catalogueTreeOf } from '../core/roster'
 import { isResizable } from '../core/unitSize'
+import type { Datasheet } from '../core/datasheet'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { datacardOf } from './datasheetJoin'
 import { ownChoiceOptionWargear } from '../core/modelKinds'
 import type { Selection } from '../core/evaluate'
 import type { ChoiceOptions, UnitChoice } from '../core/unitChoices'
-import { inBook, type vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
+import { inBook, vsCostRows, type vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { priceVsUnit } from '../core/vsDataRoster'
@@ -17,7 +17,16 @@ import { pointsAt, unitWargearItems } from '../core/vsDataPoints'
 import { rosterDetachments } from './rosterDetachments'
 import { isWargearEntry, wargearOf } from '../core/wargear'
 import { sameWargear, wargearKey } from '../core/wargearNames'
-import { mfmEnhancementPoints, mfmWargearRow, withoutUpgrade, mfmPrice, type MfmUnit, mfmWargearOptionPoints } from './mfm'
+import {
+  mfmCopyLabel,
+  mfmCostRows,
+  mfmEnhancementPoints,
+  mfmWargearRow,
+  withoutUpgrade,
+  mfmPrice,
+  type MfmUnit,
+  mfmWargearOptionPoints,
+} from './mfm'
 
 const cache = new WeakMap<LoadedCatalogue, Map<string, number>>()
 
@@ -41,19 +50,15 @@ export const mfmUnitFor = (
 export const vsDataPriced = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
   Boolean(inBook(loaded.vsPoints?.units, catalogueId, entryId))
 
-function modelsIn(row: string, count: number) {
-  if (/^\d+$/.test(row)) return Number(row) === count
-  const range = /^(\d+)-(\d+)$/.exec(row)
-  return Boolean(range && count >= Number(range[1]) && count <= Number(range[2]))
-}
-
-/** The card must give exactly one unconditional price for this model count. */
-function cardPoints(loaded: LoadedCatalogue, catalogueId: string, entryId: string, models: number) {
-  const rows = datacardOf(loaded, catalogueId, entryId)?.details.points ?? []
-  if (rows.some((row) => row.keyword || row.faction || row.detachment)) return null
-  const prices = rows.filter((row) => modelsIn(row.models, models))
-  if (prices.length !== 1 || !/^\d+$/.test(prices[0]!.cost)) return null
-  return Number(prices[0]!.cost)
+/**
+ * A datasheet's cost rows from VS Data: its rows for other armies and Detachments, labelled, beside the one its own list
+ * pays, else its price in the field manual's shape; none where VS Data prices it not.
+ */
+export function vsSheetCosts(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Datasheet['costs'] {
+  const unit = mfmUnitFor(loaded, catalogueId, entryId)
+  if (!unit) return []
+  const rows = vsCostRows(loaded.vsPoints, catalogueId, entryId)
+  return rows ? rows.map((row) => (row.copies ? { ...row, copies: mfmCopyLabel(row.copies) } : row)) : mfmCostRows(unit)
 }
 
 /**
@@ -100,10 +105,8 @@ function computeUnitPointAdjustment(
   if (!built) return 0
   const models = requestedModels ?? built.size.models
   const fixed = !isResizable(built.size)
-  const price = unit
-    ? (mfmPrice(unit, models, copy) ?? (fixed ? mfmPrice(unit, 1, copy) : null))
-    : (cardPoints(loaded, catalogueId, entryId, models) ?? (fixed ? cardPoints(loaded, catalogueId, entryId, 1) : null))
-  if (price === null) return 0
+  const price = unit && (mfmPrice(unit, models, copy) ?? (fixed ? mfmPrice(unit, 1, copy) : null))
+  if (price === null || price === undefined) return 0
   const comparableCopies = Math.min(copy, 6)
   const evaluated = evaluate([...roster, ...Array.from({ length: comparableCopies }, () => built.selection)], loaded.index, {
     primaryCatalogueId,

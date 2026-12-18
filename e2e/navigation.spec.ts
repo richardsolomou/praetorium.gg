@@ -1221,7 +1221,7 @@ test('a guest roster stays within the native mobile builder viewport', async ({ 
 test('a dense squad datasheet remains readable at desktop and phone widths', async ({ page }) => {
   await page.goto('/factions/dark-angels/datasheets/deathwing-terminator-squad')
   await expect(page.getByRole('heading', { name: 'Deathwing Terminator Squad', exact: true })).toBeVisible()
-  await expect(page.getByText('5–10 models', { exact: true })).toBeVisible()
+  await expect(page.getByText('5 or 10 models', { exact: true })).toBeVisible()
   await expect(page.getByText('Models', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Invulnerable save', { exact: true })).toBeVisible()
   await expect(page.getByText('4+', { exact: true }).first()).toBeVisible()

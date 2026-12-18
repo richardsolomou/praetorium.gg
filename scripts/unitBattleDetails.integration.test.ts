@@ -72,6 +72,19 @@ it.skipIf(!read)(
   120_000,
 )
 
+it.skipIf(!read)('freezes a Wave Serpent’s printed capacity, which VS Data records as a gap, with its VS Data Transport ability', () => {
+  const [aeldari, serpent] = ['34a5-8c7e-f468-82d1', 'c302-5769-871e-853b']
+  const unit = read!.vs!.saved.unit(aeldari, serpent)!
+  expect(
+    vsDefinitionsOf(read!)
+      ?.get('transport-profile', unit)
+      ?.data.gaps?.map((gap) => gap.field),
+  ).toContain('capacity')
+  const [details] = unitBattleDetailsIn(read!, aeldari, [serpent])
+  expect(details?.transportCapacity?.main).toEqual({ capacity: 12, carries: 'ASURYANI INFANTRY' })
+  expect(read!.vsRoster?.abilities?.names[details?.transportAbility ?? '']?.toLowerCase()).toBe('transport')
+})
+
 it.skipIf(!read)(
   'freezes VS Data’s wounds and capacity for a transport whose Transport ability VS Data links none of, with no printed rule',
   () => {
@@ -85,7 +98,7 @@ it.skipIf(!read)(
     // The same wounds, as one value or none for mixed lines, and the capacity of the unit its own book names, as the
     // Deathwatch Corvus Blackstar's is where the catalogue's reading carries another book's; no printed card's rule
     // stands for the summary, as none does for a unit only VS Data defines.
-    const expected = transports.map(({ catalogueId, details: { transportAbility: _ability, ...linked } }) => [
+    const expected = transports.map(({ catalogueId, details: { transportAbility: _ability, transportRule: _rule, ...linked } }) => [
       key(catalogueId, linked.entryId),
       linked,
     ])
@@ -124,7 +137,7 @@ it.skipIf(!read)(
         },
       },
     })
-    expect(catalogueBattleDetailsIn(uncovered, tau, [shieldline])[0]?.transportCapacity?.conditions).toHaveLength(1)
+    expect(catalogueBattleDetailsIn(uncovered, tau, [shieldline])[0]?.transportCapacity?.conditions).toEqual([])
     const [frozen] = unitBattleDetailsIn(uncovered, tau, [shieldline])
     expect(frozen?.transportCapacity?.conditions).toEqual([])
     expect(frozen?.transportRule).toBeUndefined()

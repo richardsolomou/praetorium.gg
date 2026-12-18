@@ -26,7 +26,6 @@ import {
   targetOf,
 } from '../core/catalogue'
 import { comparableText, withoutText } from '../core/sourceText'
-import { type PrintedTransport, withPrintedWargear } from '../core/transport'
 import {
   flattenedModifiers,
   infoLinkHiddenByRules,
@@ -43,7 +42,7 @@ import { wargearOf } from '../core/wargear'
 import { wargearKey } from '../core/wargearNames'
 import { carrierModelProfiles, type CombatCarrier, combatCarriers, referenceOnlyWeapon } from '../core/combatLoadout'
 import type { ModelLine } from '../core/battle'
-import { modelKindLines, modelLineDrafts, unitHeldWargearIn } from '../core/modelLines'
+import { modelKindLines, modelLineDrafts, unitHeldWargearIn, unitTakenWargearIn } from '../core/modelLines'
 import { factsOnSheet, grantedOutright, readText, type TextFactsByKey } from '../core/textFacts'
 import { MODEL_LINES_MAX } from '../core/commands'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
@@ -53,6 +52,8 @@ import { datasheetIdBySlug, datasheetSlug, datasheetsOf, referenceDatasheetRoute
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
 import { listPriceOf } from './catalogueUnit'
 import { datacardOf } from './datasheetJoin'
+import { vsLoadoutOf, vsWargearOptionsOf } from './vsDataLoadout'
+import { vsSheetCosts } from './unitPoints'
 import { catalogueDetachmentRules } from './catalogueDescriptions'
 import { definitionTokens, displayRuleName, isConditionalModifier, modifiedProfileField } from './catalogueDisplay'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
@@ -98,9 +99,9 @@ import {
 import { vsAbilityId, vsBearerLineId } from '../core/vsDataBuild'
 import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
-import { compositionLines } from './vsDataUnitLines'
+import { compositionLines, unitSize } from './vsDataUnitLines'
 import { rulesNamed } from './catalogueRules'
-import { datasheetAttachmentOf, vsDatasheetTransportOf } from './vsDatasheetReference'
+import { datasheetAttachmentOf, vsDatasheetTransportLinesOf, vsDatasheetTransportOf, vsPrintsTransportRule } from './vsDatasheetReference'
 
 export function toughnessOf(profiles: readonly { type: string; values: readonly { name: string; value: string }[] }[]): number | null {
   const values = profiles
@@ -136,7 +137,12 @@ export function woundsOf(profiles: readonly { type: string; values: readonly { n
 /** The wargear a datasheet's options say the unit has rather than a model, by `wargearKey`. */
 function unitHeldWargear(sheet: Datasheet | null, facts: TextFactsByKey | undefined) {
   const named = (sheet?.wargearOptions ?? []).flatMap((option) =>
-    readText(option, facts, unitHeldWargearIn, (recorded) => recorded.unitHeldWargear ?? []),
+    readText(
+      option,
+      facts,
+      (words) => [...unitHeldWargearIn(words), ...unitTakenWargearIn(words)],
+      (recorded) => recorded.unitHeldWargear ?? [],
+    ),
   )
   return new Set(named.map((name) => wargearKey(name)))
 }
@@ -203,7 +209,8 @@ export function unitBattleDetailsIn(loaded: LoadedCatalogue, catalogueId: string
       {
         entryId,
         ...(wounds === null ? {} : { wounds }),
-        ...(sheet.transport ? { transportRule: sheet.transport } : {}),
+        // The rule a sheet prints, in VS Data's words for what it carries, which a battle shows beside the transport.
+        ...(sheet.transportRule && sheet.transport ? { transportRule: sheet.transport } : {}),
         ...(sheet.transportCapacity ? { transportCapacity: sheet.transportCapacity } : {}),
       },
     ]
@@ -661,17 +668,26 @@ export function datasheetAbilitiesIn(loaded: LoadedCatalogue, catalogueId: strin
 
 /**
  * What the datasheet's transport carries: VS Data's typed capacity, by the VS Data unit its book names in the current
- * rules version and by its datasheet in an earlier one, or failing that what its printed rule reads as.
+ * rules version and by its datasheet in an earlier one, or the printed rule's where VS Data records it as a gap.
  */
-function transportCapacityOf(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  entryId: string,
-  details: { transportCapacity?: PrintedTransport } | null,
-) {
-  const vsData = vsDatasheetTransportOf(loaded, catalogueId, entryId) ?? loaded.vsProfiles?.transports?.[entryId]
-  const capacity = vsData ? withPrintedWargear(vsData, details?.transportCapacity) : details?.transportCapacity
+function transportCapacityOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const capacity =
+    vsDatasheetTransportOf(loaded, catalogueId, entryId) ??
+    loaded.vsProfiles?.transports?.[entryId] ??
+    printedCapacityForVsGap(loaded, catalogueId, entryId)
   return capacity ? { transportCapacity: capacity } : {}
+}
+
+/**
+ * The one card read left on a sheet: a transport's printed capacity, only where VS Data's transport profile records its
+ * capacity as a gap it can't yet type (vs-data#385), as the Wave Serpent's, so its embark checks hold until VS Data
+ * types it. It goes once VS Data does.
+ */
+function printedCapacityForVsGap(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
+  const profile = unit ? vsDefinitionsOf(loaded)?.get('transport-profile', unit) : undefined
+  if (!profile?.data.gaps?.some((gap) => gap.field === 'capacity')) return undefined
+  return datacardOf(loaded, catalogueId, entryId)?.details.transportCapacity
 }
 
 /** The datasheet's model counts as its VS Data unit fields them, or null where VS Data does not define it. */
@@ -690,10 +706,19 @@ export function vsCompositionOf(loaded: LoadedCatalogue, catalogueId: string, en
   })
 }
 
+/** How many models the datasheet's VS Data unit fields, as its composition lines count them, for pages that print no lines. */
+function vsModelCountOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const definitions = vsDefinitionsOf(loaded)
+  const unitId = vsUnitIdOf(loaded, catalogueId, entryId)
+  const unit = unitId ? definitions?.get('unit', unitId) : undefined
+  if (!definitions || !unit) return {}
+  const { size, most } = unitSize({ sizes: unit.data.sizes, models: definitions.modelsOf(unit.id).map((model) => model.data) })
+  return most > 0 ? { modelCount: `${size} ${most === 1 ? 'model' : 'models'}` } : {}
+}
+
 function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string, walked: Walked | null): Datasheet | null {
   if (!walked) return null
   const { root, name, catalogueOptions } = walked
-  const details = datacardOf(loaded, catalogueId, entryId)?.details ?? null
   const attachment = datasheetAttachmentOf(loaded, catalogueId, entryId, root)
   const relationships = relationshipsFor(loaded, catalogueId, root.id, name)
   // Resolved here, while the book and rules version are known, so the client reads the unit's VS Data by its own id.
@@ -712,18 +737,20 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
     abilities: walked.abilities,
     ...(walked.enhancements.length ? { enhancements: walked.enhancements } : {}),
     ...(walked.bearerSaves.length ? { bearerSaves: walked.bearerSaves } : {}),
-    composition: vsCompositionOf(loaded, catalogueId, entryId) ?? details?.composition ?? [],
-    ...(details?.modelCount ? { modelCount: details.modelCount } : {}),
-    loadout: details?.loadout ?? null,
-    wargearOptions: details?.wargear.length
-      ? details.wargear
-      : catalogueOptions.map(({ name: optionName, options }) => `**${optionName}:** ${options}.`),
-    ...(details?.wargearGroups?.length ? { wargearGroups: details.wargearGroups } : {}),
+    // What a sheet shows of the unit beyond its rules is VS Data's alone, a catalogue pick's as a VS pick's: none where VS
+    // Data enrols no unit for the datasheet, never a card's.
+    composition: vsCompositionOf(loaded, catalogueId, entryId) ?? [],
+    ...vsModelCountOf(loaded, catalogueId, entryId),
+    loadout: vsLoadoutOf(loaded, catalogueId, entryId),
+    wargearOptions:
+      vsWargearOptionsOf(loaded, catalogueId, entryId) ??
+      catalogueOptions.map(({ name: optionName, options }) => `**${optionName}:** ${options}.`),
     // A Legends datasheet takes its own Legends unit's base alone, as it does its stat lines (`readsVsUnit`).
     baseSize: readsVsUnit(name, vsDefinitionsOf(loaded)?.get('unit', vsUnitId ?? '')) ? baseSizeOf(loaded, entryId) : null,
-    transport: details?.transport ?? null,
-    ...transportCapacityOf(loaded, catalogueId, entryId, details),
-    costs: details?.points ?? [],
+    transport: vsDatasheetTransportLinesOf(loaded, catalogueId, entryId)?.join(' ') ?? null,
+    transportRule: vsPrintsTransportRule(loaded, catalogueId, entryId),
+    ...transportCapacityOf(loaded, catalogueId, entryId),
+    costs: vsSheetCosts(loaded, catalogueId, entryId),
     attachments: (attachment?.roles ?? []).flatMap(({ kind, targets }) =>
       targets.map((target) => relationshipFor(loaded, catalogueId, target, kind)),
     ),
