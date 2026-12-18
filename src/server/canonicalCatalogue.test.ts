@@ -17,7 +17,7 @@ import {
   referenceCatalogue,
   writeCanonicalCatalogue,
 } from './canonicalCatalogue'
-import { DATACARDS_ATTRIBUTION, type DatasheetDetails } from '../shared/datacards'
+import type { DatasheetDetails } from '../shared/datacards'
 import type { SelectionEntry } from '../core/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -100,12 +100,6 @@ function pricedByVsData(loaded: LoadedCatalogue, costs: { models: number; points
 }
 
 describe('canonical catalogue', () => {
-  it('retains authored attribution on reference datasheets', () => {
-    const loaded = catalogue()
-    loaded.factionContents.get('test-catalogue')!.attribution = 'Community codex preview'
-
-    expect(compileCanonicalCatalogue(loaded, revisions).datasheets[0]?.attribution).toBe('Community codex preview')
-  })
   it('prints VS Data copy tiers and attributes their points to VS Data', () => {
     const loaded = catalogue()
     loaded.vsPoints = {
@@ -181,8 +175,8 @@ describe('canonical catalogue', () => {
       catalogueId: 'cat',
       faction: 'Test catalogue',
       name: 'Squad',
-      attribution: DATACARDS_ATTRIBUTION,
-      composition: ['1 Squad'],
+      attribution: null,
+      composition: [],
       profiles: [
         {
           kind: 'unit',
@@ -204,12 +198,9 @@ describe('canonical catalogue', () => {
     })
   })
 
-  it('attributes Game Datacards when it solely supplies composition', () => {
-    expect(compileCanonicalCatalogue(catalogue(), revisions).datasheets[0]?.attribution).toBe(DATACARDS_ATTRIBUTION)
-  })
-
-  // Costs, loadout and wargear are VS Data's alone, so a card's print nothing and credit no one.
+  // Composition, costs, loadout and wargear are VS Data's alone, so a card's print nothing and credit no one.
   it.each([
+    ['composition', { composition: ['1 Squad'] }],
     ['costs', { points: [{ models: '1', cost: '100', keyword: null, faction: null, detachment: null }] }],
     ['loadout', { loadout: 'This unit is equipped with one rifle.' }],
     ['wargear', { wargear: ['One rifle'] }],
@@ -221,12 +212,21 @@ describe('canonical catalogue', () => {
 
     expect({
       attribution: sheet.attribution,
+      composition: sheet.composition,
       points: sheet.points,
       costs: sheet.costs,
       loadout: sheet.loadout,
       wargearOptions: sheet.wargearOptions,
       wargearGroups: sheet.wargearGroups,
-    }).toEqual({ attribution: null, points: null, costs: [], loadout: null, wargearOptions: [], wargearGroups: undefined })
+    }).toEqual({
+      attribution: null,
+      composition: [],
+      points: null,
+      costs: [],
+      loadout: null,
+      wargearOptions: [],
+      wargearGroups: undefined,
+    })
   })
 
   it('reports uncertain fields rather than guessing', () => {
@@ -867,7 +867,7 @@ describe('canonical catalogue', () => {
       keywords: single('summaries'),
       profiles: single('definitions'),
       abilities: single('definitions'),
-      composition: single('datacards'),
+      composition: unresolved,
       loadout: unresolved,
       wargear: unresolved,
       baseSize: unresolved,
@@ -888,14 +888,13 @@ describe('canonical catalogue', () => {
     return loaded
   }
   it.each([
-    ['VS Data defines, its card adding nothing', withVsSquad, null],
-    ['its card supplies', catalogue, DATACARDS_ATTRIBUTION],
-    ['VS Data prices, its card supplying the rest', () => vsPriced(catalogue()), DATACARDS_ATTRIBUTION],
-  ])('credits only the sources it prints from, for a datasheet %s', (_, loaded, expected) => {
-    expect(compileCanonicalCatalogue(loaded(), revisions).datasheets[0]?.attribution).toBe(expected)
+    ['VS Data defines', withVsSquad],
+    ['VS Data prices alone', () => vsPriced(catalogue())],
+  ])('credits no card for a datasheet %s', (_, loaded) => {
+    expect(compileCanonicalCatalogue(loaded(), revisions).datasheets[0]?.attribution).toBeNull()
   })
 
-  it('keeps only the card’s composition lines in its own words, and shows no base or wargear VS Data gives none of', () => {
+  it('shows no composition, base or wargear VS Data gives none of', () => {
     const based = { ...squad, profiles: [{ ...squad.profiles![0]!, characteristics: [{ name: 'Base', $text: '32mm' }] }] }
     const loaded = catalogue([based])
     loaded.factionContents
@@ -913,7 +912,7 @@ describe('canonical catalogue', () => {
     }).toEqual({
       baseSize: null,
       from: { sources: [], strategy: 'unresolved' },
-      composition: ['1 Squad'],
+      composition: [],
       wargearOptions: [],
     })
   })

@@ -16,7 +16,7 @@ import {
   attachmentGroups,
   primaryUnitProfile,
   referenceAbilities,
-  separateTransport,
+  separateTransportRule,
 } from '../../../datasheet'
 import { RuleText, SummaryById } from '../../../components/RuleText'
 import { DatasheetUnit, datasheetUnit, ownerCatalogueId, useVsDataUnit } from '../../../components/UnitFromVsData'
@@ -151,7 +151,6 @@ export function DatasheetPanel({
     everyWeapon ? profiles.map(({ count: _count, ...profile }) => profile) : profiles
   const ranged = uncounted(structured.ranged)
   const melee = uncounted(structured.melee)
-  const transport = separateTransport(sheet)
   const content = (
     // A section after ruled ability rows stands under their last rule rather than drawing its own beside it.
     <div
@@ -184,7 +183,13 @@ export function DatasheetPanel({
         }
       />
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
-      <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} vsUnitId={sheet.vsUnitId} abilities={sheet.abilities} />
+      <TransportRule
+        rule={separateTransportRule(sheet)}
+        catalogueId={catalogueId}
+        entryId={sheet.id}
+        vsUnitId={sheet.vsUnitId}
+        abilities={sheet.abilities}
+      />
       <RelationshipSummary sheet={sheet} hiddenSources={hiddenAttachmentSources} onSelect={onRelationshipSelect} />
     </div>
   )
@@ -474,20 +479,21 @@ export function AbilitySummary({
 
 /** A transport's capacity, in a section shown only where there is one. */
 export function TransportRule({
-  text,
+  rule,
   catalogueId,
   entryId,
   vsUnitId,
   abilities,
 }: {
-  text: string | null
+  /** Whether the section states the printed transport rule (`separateTransportRule`). */
+  rule: boolean
   catalogueId: string
   entryId: string
   /** The sheet's own VS Data unit, read where its entry names none. */
   vsUnitId?: string
   abilities: readonly { name: string; description?: string | null; vsDataId?: string }[]
 }) {
-  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(text), abilities, vsUnitId)
+  const capacity = useTransportCapacity(catalogueId, entryId, rule, abilities, vsUnitId)
   if (!capacity) return null
   return (
     <section>

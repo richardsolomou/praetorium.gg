@@ -93,7 +93,6 @@ import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
 import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
 import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsPrintReading, vsTextPick } from './importedVsText'
-import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsDataEnhancementOptions } from './vsDataLegality'
 import { keywordsIn } from './catalogue'
@@ -2187,17 +2186,11 @@ function textRosterPick(
       ? opened
       : buildUnit(entryId, loaded.index, pick.models, pick.choices, { ...context, spreads: pick.spreads })
   const carried = imported ? carriedNames(imported.selection, loaded.index) : new Set<string>()
-  // What VS Data's unit carries that no option takes away, else what the datasheet's card says every model starts with,
-  // is carried where the catalogue names it nowhere, as a Solitaire's flip belt; a piece the catalogue does name was
-  // placed or lost with its option.
+  // What VS Data's unit carries that no option takes away is carried where the catalogue names it nowhere, as a
+  // Solitaire's flip belt; a piece the catalogue does name was placed or lost with its option.
   const vsUnit = vsUnitIdOf(loaded, catalogueId, entryId)
   const definitions = vsDefinitionsOf(loaded)
-  const startsWith =
-    vsUnit && definitions
-      ? vsFixedWargearNames(definitions, vsUnit)
-      : (datacardOf(loaded, catalogueId, entryId)?.details.wargearGroups ?? []).flatMap((group) =>
-          /^default wargear$/i.test(group.instruction) ? group.options : [],
-        )
+  const startsWith = vsUnit && definitions ? vsFixedWargearNames(definitions, vsUnit) : []
   for (const option of startsWith) if (!respelled.has(spellingKey(normalized(option)))) carried.add(withoutArticle(option))
   const unplaced = [...stated.keys()]
     .filter(

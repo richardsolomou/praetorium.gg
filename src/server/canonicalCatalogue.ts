@@ -23,11 +23,10 @@ import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
-import { DATACARDS_ATTRIBUTION } from '../shared/datacards'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { detachmentReference } from '../shared/detachmentReference'
 import { factionsFor } from '../shared/factionReferences'
-import { factionContentOf, factionDisplayName } from '../shared/factionNames'
+import { factionDisplayName } from '../shared/factionNames'
 import { loadRules } from './rules'
 import { type LoadedRules } from '../shared/rules'
 import { mfmCopyLabel, mfmCostRows } from '../shared/mfm'
@@ -439,11 +438,10 @@ export function* canonicalCatalogueSteps(
       // Costs, base, loadout and wargear are VS Data's alone: where its release has none, the sheet shows none and lists the
       // field unresolved, a VS Data gap, rather than BSData's or a card's value.
       const baseSize = described.baseSize || null
-      // Count lines VS Data fields; a card's lines are its own words, published only as tokens, so they say nothing here.
+      // Count lines VS Data fields, as every sheet's are: none where VS Data enrols no unit for the datasheet.
       const vsComposition = vsCompositionOf(loaded, faction.id, entryId)
       // The loadout in the reference page's words, from VS Data (`vsLoadoutOf`).
       const vsLoadout = vsLoadoutOf(loaded, faction.id, entryId)
-      const cardsComposition = vsComposition ? [] : described.composition.filter((line) => !hasTextTokens(line))
       // The wargear options in the reference page's words, from VS Data; a card's own option words are rules text, published
       // only as tokens that agents read as nothing, so none is kept.
       const vsWargearOptions = vsWargearOptionsOf(loaded, faction.id, entryId)
@@ -461,8 +459,6 @@ export function* canonicalCatalogueSteps(
       const sourceCosts = vsDataCosts ?? pricedCosts
       const costPoint = singleUnqualifiedPoint(pricedCosts)
       const points = sourceCosts.length ? costPoint : null
-      const usesDatacards = Boolean(cardsComposition.length)
-      const attribution = usesDatacards ? (factionContentOf(loaded, faction.name)?.attribution ?? DATACARDS_ATTRIBUTION) : null
       const costsResolution = sourceOrUnresolved(sourceCosts.length ? 'summaries' : null)
       const pointSources = uniqueSources([
         ...(described.points === null ? [] : (['definitions'] as const)),
@@ -479,11 +475,12 @@ export function* canonicalCatalogueSteps(
         ...described,
         catalogueId: faction.id,
         faction: factionDisplayName(faction.name, rules?.factionNames),
-        attribution: attribution || null,
+        // No card's words reach a sheet, so none needs its credit.
+        attribution: null,
         points,
         profiles,
         baseSize,
-        composition: vsComposition ?? cardsComposition,
+        composition: vsComposition ?? [],
         loadout: vsLoadout,
         wargearOptions: vsWargearOptions ?? [],
         transport,
@@ -497,7 +494,7 @@ export function* canonicalCatalogueSteps(
             keywords: sourceOrUnresolved(vsKeywords ? 'summaries' : 'definitions'),
             profiles: profilesResolution(Boolean(vsProfiles), profiles, transport),
             abilities: resolution(['definitions'], 'single-source'),
-            composition: sourceOrUnresolved(vsComposition?.length ? 'summaries' : cardsComposition.length ? 'datacards' : null),
+            composition: sourceOrUnresolved(vsComposition?.length ? 'summaries' : null),
             loadout: sourceOrUnresolved(vsLoadout ? 'summaries' : null),
             wargear: sourceOrUnresolved(vsWargearOptions ? 'summaries' : null),
             baseSize: sourceOrUnresolved(baseSize ? 'summaries' : null),
