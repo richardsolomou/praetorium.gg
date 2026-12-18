@@ -997,22 +997,6 @@ export function recordedPhases(combat: CombatFacts): CombatPhase[] {
   return COMBAT_PHASES.filter((phase) => reached.has(phase))
 }
 
-const uncalculated = (reading: CombatReading) => !reading.compiled && !reading.legacy.length && !reading.roles.length && !reading.shown
-
-/**
- * VS Data's combat facts, with the roles the words take wherever VS Data keeps no block or reads no choices for a rule:
- * VS Data has such a rule reported as not calculated, which the simulator does only for a rule with roles. Nothing the
- * rule does is read from the words.
- */
-export function combatOfVsDataOrWords(facts: CombatFacts | null | undefined, roles: () => CombatReading['roles']): CombatFacts | null {
-  if (facts && !facts.leaves.some(uncalculated)) return facts
-  const read = roles()
-  if (!read.length) return facts ?? null
-  const unread: CombatReading = { compiled: null, legacy: [], legacyDefault: 0, roles: read }
-  if (!facts) return { ...UNREAD_COMBAT, leaves: [unread] }
-  return { ...facts, leaves: facts.leaves.map((leaf) => (uncalculated(leaf) ? unread : leaf)) }
-}
-
 /**
  * A rule's combat by its own VS Data record (`own`), where that record states a combat block; else what its words' record
  * reads (`read`). Words two records print alike join one of them, so a rule whose own record states no combat block keeps

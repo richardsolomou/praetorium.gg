@@ -123,18 +123,13 @@ export function detachmentUnitFacts(loaded: LoadedCatalogue, catalogueId: string
  */
 export function unitsIn(loaded: LoadedCatalogue, catalogueId: string, query: string, options: UnitListOptions = {}): UnitSummary[] {
   return searchDatasheetEntries(unitSummaries(loaded, catalogueId, options).get(), query.trim().toLowerCase(), (unit) =>
-    searchFieldsOf(loaded, catalogueId, unit.id, true),
+    searchFieldsOf(loaded, catalogueId, unit.id),
   )
 }
 
 /** What search reads of a datasheet, and of a unit only VS Data defines, by its records (`vsOnlySearchFields`). */
-export function searchFieldsOf(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  entryId: string,
-  effects = false,
-): DatasheetSearchFields | null {
-  return datasheetSearchFieldsIn(loaded, catalogueId, entryId, effects) ?? vsOnlySearchFields(loaded, catalogueId, entryId)
+export function searchFieldsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetSearchFields | null {
+  return datasheetSearchFieldsIn(loaded, catalogueId, entryId) ?? vsOnlySearchFields(loaded, catalogueId, entryId)
 }
 
 export type UnitListOptions = {

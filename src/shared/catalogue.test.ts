@@ -528,16 +528,6 @@ describe('what a datasheet is found by', () => {
   it('names only the keywords its weapons print', () => {
     expect(datasheetSearchFieldsIn(book, 'cat', 'unit')?.weaponKeywords).toEqual(['Assault', 'Lethal Hits'])
   })
-
-  it('says what its datasheet and wargear abilities do only when asked for their effects', () => {
-    expect(datasheetSearchFieldsIn(book, 'cat', 'unit')).not.toHaveProperty('abilityDescriptions')
-    expect(
-      datasheetSearchFieldsIn(book, 'cat', 'unit', true)?.abilityDescriptions?.toSorted((one, other) => one.name.localeCompare(other.name)),
-    ).toEqual([
-      { name: 'Gear ability', description: 'Gear ability text' },
-      { name: 'Own', description: 'Own text' },
-    ])
-  })
 })
 
 describe('the weapon keyword rules a datasheet explains', () => {

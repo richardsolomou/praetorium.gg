@@ -69,7 +69,7 @@ export async function referenceFactionDatasheets(catalogue: LoadedCatalogue, dat
   const read = new Map<string, DatasheetSearchFields | null>()
   const fieldsOf = (entryId: string) =>
     remember(read, entryId, () => {
-      const fields = searchFieldsOf(catalogue, data.catalogueId, entryId, true)
+      const fields = searchFieldsOf(catalogue, data.catalogueId, entryId)
       return fields && withVsReferenceSearchFields(catalogue, data.catalogueId, entryId, fields)
     })
   const units = unitSummaries(catalogue, data.catalogueId, options).get()

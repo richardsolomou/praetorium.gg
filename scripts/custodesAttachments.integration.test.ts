@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { snapshotWords } from '../src/server/sourceTexts'
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { attachmentErrors, attachmentOf } from '../src/core/attach'
@@ -93,7 +94,7 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
     (name) => {
       expect(
         digest(
-          loaded.definitions!.words(
+          snapshotWords(source)(
             datasheetIn(loaded, catalogueId, unit(name).id)!.abilities.find((ability) => ability.name === 'Anathema Psykana')!.description!,
           ),
         ),
@@ -101,8 +102,13 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
     },
   )
 
+  // In VS Data's order, which no longer follows the order a Leader's printed text names its hosts in.
   it.each(attachments)('offers exactly the accepted $kind targets for $name', ({ name, kind, targets }) => {
-    expect(attachmentOf(unit(name), loaded.index)).toEqual({ kind, targets })
+    const offered = attachmentOf(unit(name), loaded.index)
+    expect(offered && { ...offered, targets: offered.targets.toSorted(compareText) }).toEqual({
+      kind,
+      targets: targets.toSorted(compareText),
+    })
   })
 
   it.each(attachments)('keeps $name reference attachments in the current rules version', ({ name, kind, targets }) => {
