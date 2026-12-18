@@ -231,7 +231,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
           <div
             ref={linksRef}
             style={linksStyle}
-            className="no-scrollbar min-h-0 flex-1 divide-y divide-edge overflow-y-auto px-2.5 pt-0.5 in-data-[rail=collapsed]:px-2 [&>*]:py-3 [&>*:first-child]:pt-0"
+            className="no-scrollbar min-h-0 flex-1 divide-y divide-edge overflow-y-auto px-2.5 pt-0.5 in-data-[rail=collapsed]:px-2 [&>*]:py-3 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0"
           >
             <RailSection links={ARMY_LINKS} name="Army" collapsed={collapsed} />
             <RailSection links={REFERENCE_LINKS} name="Reference" collapsed={collapsed} />
