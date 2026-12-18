@@ -72,7 +72,7 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     expect(relentlessMarch).toBeDefined()
     expect(summary).toBeDefined()
     expect(abilitySummaryIn(units, silentKing.id, relentlessMarch.name, relentlessMarch.id)).toBe(summary)
-    expect(datasheetAbilitySummary(units, silentKing.id, relentlessMarch.id, [], relentlessMarch.name)).toBe(summary)
+    expect(datasheetAbilitySummary(units, silentKing.id, relentlessMarch.id, relentlessMarch.name)).toBe(summary)
   })
 
   // Each is a profile of its own type under one of the unit's abilities, which VS Data aliases only by Game Datacards' id,
@@ -113,7 +113,7 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     expect(profile).toBeDefined()
     expect(summary).toBeDefined()
     expect(abilitySummaryIn(units, sheet.id, profile.name, profile.id)).toEqual(summary)
-    expect(datasheetAbilitySummary(units, sheet.id, profile.id, [], profile.name)).toEqual(summary)
+    expect(datasheetAbilitySummary(units, sheet.id, profile.id, profile.name)).toEqual(summary)
   })
 
   // A reference sheet keys each ability VS Data links by its record, so the summary an agent or search reads by that id is

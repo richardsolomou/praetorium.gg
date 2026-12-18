@@ -1,21 +1,6 @@
 import { ruleSummaryBlocks, type RuleSummaries, type RuleSummary } from '../contracts/rules'
 import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
-import { hasTextTokens, type TextToken, textToken, textTokensIn } from '../core/sourceText'
-
-/** A summary describes a whole rule, so it stands in only for tokens showing whole strings, not one bullet of a list. */
-const WHOLE_STRING = new Set(['prose', 'plain', 'trim'])
-
-/** The tokens of a text a summary can stand in for: none unless every one shows a whole string. */
-export function wholeRuleTokens(text: string) {
-  const tokens = hasTextTokens(text) ? textTokensIn(text) : []
-  return tokens.every((token) => WHOLE_STRING.has(token.transform)) ? tokens : []
-}
-
-/** The whole rule a clause of it is cut from, as a card's When Drawn condition is from its When Drawn rule. */
-export const wholeRuleOf = (clause: string) =>
-  textTokensIn(clause)
-    .map((token) => textToken({ ...token, transform: 'plain' }))
-    .join('')
+import type { TextToken } from '../core/sourceText'
 
 /**
  * The records of the rules printing every token's string, by `kind:id`, with their summaries. A line several rules share,
