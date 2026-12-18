@@ -90,10 +90,9 @@ export function savedIdsOf(loaded: LoadedCatalogue): SavedIds {
     detachments: new Map(
       [...loaded.detachments].map(([catalogueId, held]) => [catalogueId, new Map(held.options.map((option) => [option.id, option.name]))]),
     ),
+    // Named as VS Data's Enhancement records are, which the catalogue's Enhancement options are.
     enhancements: new Set(
-      [...loaded.factionContents.values()].flatMap((content) =>
-        [...content.enhancements.values()].flatMap((cards) => cards.map((card) => normalized(card.name))),
-      ),
+      Object.values(loaded.vsRoster?.construction.definitions.enhancement ?? {}).map((record) => normalized(record.name)),
     ),
     options: (entryId) => {
       let found = options.get(entryId)

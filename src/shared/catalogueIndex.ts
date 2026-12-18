@@ -28,7 +28,10 @@ export type LoadedCatalogue = VsLoaded & {
    * factions are named for it rather than for the field manual its points source was scraped from.
    */
   servedEdition?: Pick<CatalogueEdition, 'id' | 'name'>
-  /** Game Datacards, read once here and handed to the rules loader. */
+  /**
+   * Game Datacards' cards: none on the server, which reads no card (`NO_DATACARDS`), and a device's own where its
+   * download was saved before then.
+   */
   datacards: LoadedDatacards
   /** The catalogue's own texts as the server read them from its files; a device's catalogue has none. */
   definitions?: DefinitionTexts

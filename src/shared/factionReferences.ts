@@ -3,7 +3,6 @@ import { battleSizesOf } from './vsDataBuild'
 import type { BattleSize } from '../core/battleFormat'
 import { offeredDetachments } from './vsDataOffers'
 import { canonicalDetachmentName } from '../core/detachmentName'
-import { datacardsFactionKeys } from './datacards'
 import type { StandingFaction } from '../core/standings'
 import { targetOf } from '../core/catalogue'
 import { listedDatasheets } from './cataloguePicker'
@@ -22,7 +21,7 @@ import { vsArmyRules, vsDetachmentRecord, withVsDetachmentRecord } from './detac
 
 /**
  * A Detachment's VS Data record where the current rules version's VS Data says what the Detachment is: null where it has
- * none, and undefined on an older rules version or a snapshot without VS Data, which read the Game Datacards cards.
+ * none, and undefined on an older rules version or a snapshot without VS Data, which read the rules' Detachments.
  */
 function currentDetachmentRecord(loaded: LoadedCatalogue, optionId: string) {
   if ((loaded.edition && !loaded.edition.default) || !loaded.vsRoster) return undefined
@@ -41,17 +40,7 @@ export function isReferenceDetachment(
   const record = currentDetachmentRecord(loaded, detachment.id)
   if (record !== undefined)
     return record !== null && record.data.faction === loaded.vsRoster!.books[faction.id.slice(faction.id.indexOf('~') + 1)]
-  const displayName = factionDisplayName(faction.name, rules?.factionNames)
-  const slugId = routeSlug(displayName)
-  const content = loaded.factionContents.get(slugId)
   const rulesId = rulesFaction(rules, routeSlug(faction.name))
-  if (content)
-    return [...content.detachments].some(
-      (name) =>
-        joinKey(canonicalDetachmentName(name)) === joinKey(canonicalDetachmentName(detachment.name)) &&
-        (!content.detachmentFactions?.get(name) || datacardsFactionKeys(content.detachmentFactions.get(name)!).has(slugId)),
-    )
-
   if (!detachmentNamed(rules?.detachmentReferences.get(rulesId), detachment.name)) return false
 
   // Some catalogue chapters repeat the generic detachment options. When the

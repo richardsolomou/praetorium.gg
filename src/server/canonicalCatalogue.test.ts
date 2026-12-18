@@ -17,7 +17,7 @@ import {
   referenceCatalogue,
   writeCanonicalCatalogue,
 } from './canonicalCatalogue'
-import { DATACARDS_ATTRIBUTION, type DatasheetDetails } from '../shared/datacards'
+import { type DatasheetDetails } from '../shared/datacards'
 import type { SelectionEntry } from '../core/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -181,8 +181,8 @@ describe('canonical catalogue', () => {
       catalogueId: 'cat',
       faction: 'Test catalogue',
       name: 'Squad',
-      attribution: DATACARDS_ATTRIBUTION,
-      composition: ['1 Squad'],
+      attribution: null,
+      composition: [],
       profiles: [
         {
           kind: 'unit',
@@ -202,10 +202,6 @@ describe('canonical catalogue', () => {
         },
       },
     })
-  })
-
-  it('attributes Game Datacards when it solely supplies composition', () => {
-    expect(compileCanonicalCatalogue(catalogue(), revisions).datasheets[0]?.attribution).toBe(DATACARDS_ATTRIBUTION)
   })
 
   // Costs, loadout and wargear are VS Data's alone, so a card's print nothing and credit no one.
@@ -643,7 +639,7 @@ describe('canonical catalogue', () => {
     }
   })
 
-  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84])(
+  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85])(
     'keeps compiler %s artifacts readable for audits while serving recompiles them',
     (compilerVersion) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
@@ -867,7 +863,7 @@ describe('canonical catalogue', () => {
       keywords: single('summaries'),
       profiles: single('definitions'),
       abilities: single('definitions'),
-      composition: single('datacards'),
+      composition: unresolved,
       loadout: unresolved,
       wargear: unresolved,
       baseSize: unresolved,
@@ -888,14 +884,14 @@ describe('canonical catalogue', () => {
     return loaded
   }
   it.each([
-    ['VS Data defines, its card adding nothing', withVsSquad, null],
-    ['its card supplies', catalogue, DATACARDS_ATTRIBUTION],
-    ['VS Data prices, its card supplying the rest', () => vsPriced(catalogue()), DATACARDS_ATTRIBUTION],
-  ])('credits only the sources it prints from, for a datasheet %s', (_, loaded, expected) => {
-    expect(compileCanonicalCatalogue(loaded(), revisions).datasheets[0]?.attribution).toBe(expected)
+    ['VS Data defines', withVsSquad],
+    ['a card describes', catalogue],
+    ['VS Data prices', () => vsPriced(catalogue())],
+  ])('credits no card, for a datasheet %s', (_, loaded) => {
+    expect(compileCanonicalCatalogue(loaded(), revisions).datasheets[0]?.attribution).toBeNull()
   })
 
-  it('keeps only the card’s composition lines in its own words, and shows no base or wargear VS Data gives none of', () => {
+  it('prints no card’s composition, and no base or wargear VS Data gives none of', () => {
     const based = { ...squad, profiles: [{ ...squad.profiles![0]!, characteristics: [{ name: 'Base', $text: '32mm' }] }] }
     const loaded = catalogue([based])
     loaded.factionContents
@@ -913,7 +909,7 @@ describe('canonical catalogue', () => {
     }).toEqual({
       baseSize: null,
       from: { sources: [], strategy: 'unresolved' },
-      composition: ['1 Squad'],
+      composition: [],
       wargearOptions: [],
     })
   })
