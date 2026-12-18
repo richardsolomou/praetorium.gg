@@ -56,11 +56,6 @@ export class GroupResultsService {
       if (!found || hiddenFromViewer(found.group, viewerId)) return null
       const { group, league, battlesRevision } = found
       const { table, recent } = await this.standingsOf(token, group, battlesRevision, viewerId, factions)
-      // The armies brought to the latest games, newest first and each once, so a list of groups shows what each one plays.
-      const armies = new Map<string, StandingFaction>()
-      for (const faction of recent.flatMap((battle) => battle.factions)) {
-        if (faction && armies.size < GROUP_ARMIES_SHOWN && !armies.has(armyOf(faction))) armies.set(armyOf(faction), faction)
-      }
       const place = table.rows.findIndex((row) => row.id === viewerId)
       const playing = new Set(league?.players.filter((player) => !player.withdrawn).map((player) => player.userId))
       const next = league?.publishedAt
@@ -73,7 +68,7 @@ export class GroupResultsService {
       const deadline = next ? (league?.deadlines[next.round - 1] ?? null) : null
       return {
         token,
-        armies: [...armies.values()],
+        armies: latestArmies(recent),
         place: place === -1 ? null : { place: place + 1, of: table.rows.length },
         fixture: next
           ? {
@@ -84,6 +79,20 @@ export class GroupResultsService {
             }
           : null,
       }
+    }
+    return (await Promise.all(tokens.map(read))).filter((entry) => entry !== null)
+  }
+
+  /**
+   * The armies of the latest games in each group a list of groups shows, for groups the reader doesn't belong to, or
+   * reads signed out, whose lines `homeGroups` doesn't sum up. A private group shows them to members alone.
+   */
+  async groupArmies(tokens: readonly string[], viewerId: string | null, factions: readonly BattleFaction[] = []) {
+    const read = async (token: string) => {
+      const found = await this.groupService.groupWithLeague(token, viewerId)
+      if (!found || hiddenFromViewer(found.group, viewerId)) return null
+      const { recent } = await this.standingsOf(token, found.group, found.battlesRevision, viewerId, factions)
+      return { token, armies: latestArmies(recent) }
     }
     return (await Promise.all(tokens.map(read))).filter((entry) => entry !== null)
   }
@@ -340,6 +349,15 @@ export class GroupResultsService {
       options: seated ? options.map((group) => ({ id: group.id, ...summary(group) })) : [],
     }
   }
+}
+
+/** The armies brought to a group's latest games, newest first and each once, so a list of groups shows what each one plays. */
+function latestArmies(recent: readonly { factions: readonly (StandingFaction | null)[] }[]) {
+  const armies = new Map<string, StandingFaction>()
+  for (const faction of recent.flatMap((battle) => battle.factions)) {
+    if (faction && armies.size < GROUP_ARMIES_SHOWN && !armies.has(armyOf(faction))) armies.set(armyOf(faction), faction)
+  }
+  return [...armies.values()]
 }
 
 /**

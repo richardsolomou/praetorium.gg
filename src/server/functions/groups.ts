@@ -42,6 +42,13 @@ export const homeGroups = createServerFn({ method: 'GET' })
     rpc(async () => app().service.groupResultsService.homeGroups(data.tokens, await requireUserId(), await app().battleFactionsFor())),
   )
 
+/** The armies of the latest games in each group the groups page lists that `homeGroups` doesn't sum up: public groups the reader isn't in, or every group signed out. */
+export const groupArmies = createServerFn({ method: 'GET' })
+  .validator(z.object({ tokens: z.array(tokenSchema.shape.token).max(HOME_GROUPS_SHOWN) }))
+  .handler(({ data }) =>
+    rpc(async () => app().service.groupResultsService.groupArmies(data.tokens, await currentUserId(), await app().battleFactionsFor())),
+  )
+
 /** A page of every battle played for a group, narrowed as the battles page is. */
 export const groupBattles = createServerFn({ method: 'GET' })
   .validator(groupBattlesSchema)

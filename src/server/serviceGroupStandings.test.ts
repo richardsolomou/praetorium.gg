@@ -235,3 +235,11 @@ it('lists the armies of a group’s latest games for its line, newest first, eac
 
   expect(line?.armies.map((army) => army.slug)).toEqual(['necrons', 'orks', 'eldar'])
 })
+
+it('shows a public group’s latest armies to a reader outside it, and a private group’s to nobody outside it', async () => {
+  const factions = [{ id: 'cat', slug: 'necrons', displayName: 'Necrons', icon: null }]
+  const armiesFor = (visibility: string) => fixture({ visibility }).groupResultsService.groupArmies(['group'], null, factions)
+
+  expect(await armiesFor('public')).toEqual([{ token: 'group', armies: [expect.objectContaining({ slug: 'necrons' })] }])
+  expect(await armiesFor('private')).toEqual([])
+})
