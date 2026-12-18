@@ -147,7 +147,7 @@ describe('the picker', () => {
     expect(unitsIn(book, 'cat', 'cryptek').map((unit) => unit.name)).toEqual(['Cryptek Conclave', 'Technomancer'])
   })
 
-  it('indexes unit ability prose while excluding hidden fields and conditional shared groups', () => {
+  it('indexes no ability prose, hidden field or conditional shared group', () => {
     const book = bookOf({
       categoryEntries: [{ id: 'marker', name: 'Secret marker', hidden: true }],
       sharedInfoGroups: [{ id: 'conditional', name: 'Conditional', profiles: [ability('null-aegis', 'Null Aegis')] }],
@@ -180,9 +180,7 @@ describe('the picker', () => {
     expect(unitsIn(book, 'cat', 'secret')).toEqual([])
     expect(unitsIn(book, 'cat', 'hidden gun')).toEqual([])
     expect(unitsIn(book, 'cat', 'null aegis')).toEqual([])
-    expect(unitsIn(book, 'cat', 'destroyed').map((unit) => unit.matchReasons)).toEqual([
-      [{ kind: 'ability', value: 'Rites of Reanimation' }],
-    ])
+    expect(unitsIn(book, 'cat', 'destroyed')).toEqual([])
   })
 
   it('indexes no ability its datasheet hides, through a hidden link or a group the unit only has when taken', () => {
