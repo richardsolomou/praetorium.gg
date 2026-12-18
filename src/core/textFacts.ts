@@ -4,7 +4,6 @@ import type { CombatFacts } from './combatReading'
 import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
 import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
-import type { FixedAdvance } from './unitReach'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
 
@@ -22,9 +21,8 @@ export type VsRecordFacts = Readonly<Record<string, TextFacts>>
  *
  * The server and a reader's device both price and judge rosters, and neither holds a
  * source's words once they are published as tokens. What a rule does comes from the VS
- * Data record its text joins (`vsDataEffects`); the few facts VS Data does not state yet,
- * as a Leader's claims, are read from the words as the token is made (`definitionFactsOf`).
- * Both travel with the data, so both sides answer from the same facts.
+ * Data record its text joins (`vsDataEffects`), never from its words. The facts travel
+ * with the data, so both sides answer from the same facts.
  */
 export type CharacteristicChange = {
   /** The Save only a shown reading sets (`statChanges`), as a datasheet prints it. */
@@ -158,8 +156,6 @@ export type TextFacts = {
   scopedMovementTools?: { tool: string; recipients: string[] }[]
   /** The most VS Data's `movement` entries always add to the rule's own unit's charge rolls, as Sigismund's Heir's 1. */
   chargeBonus?: number
-  /** The distance the text always Advances its own unit, or its one model, in place of the roll. */
-  fixedAdvance?: FixedAdvance
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */
   battleChoiceAllowances?: StatedAllowance[]
   offeredOptions?: string[]

@@ -25,7 +25,7 @@ import {
   type Profile,
   targetOf,
 } from '../core/catalogue'
-import { comparableText, withoutText } from '../core/sourceText'
+import { comparableText } from '../core/sourceText'
 import {
   flattenedModifiers,
   infoLinkHiddenByRules,
@@ -603,32 +603,17 @@ export const abilityNamesIn = (loaded: LoadedCatalogue, catalogueId: string, ent
 ]
 
 /**
- * What a datasheet is found by, and with `effects` what its abilities say, for a search answered where it
- * runs: those fields never leave it. The server reads its tokens back into words; a device holds none to read.
+ * What a datasheet is found by: its name, keywords, abilities' names, weapons and wargear. What its abilities say is
+ * VS Data's summary, which only the site search reads (`globalSearch`); the catalogue's own words are never read.
  */
-export function datasheetSearchFieldsIn(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  entryId: string,
-  effects = false,
-): DatasheetSearchFields | null {
+export function datasheetSearchFieldsIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetSearchFields | null {
   const walked = walkRecord(loaded, catalogueId, entryId)
   if (!walked) return null
   const weapons = walked.profiles.filter((profile) => profile.type === 'Ranged Weapons' || profile.type === 'Melee Weapons')
-  const words = effects ? (loaded.definitions?.words ?? ((text: string) => text)) : undefined
   return {
     name: walked.name,
     keywords: walked.keywords,
     abilities: [...new Set(walked.abilities.filter((ability) => ability.kind !== 'rule').map((ability) => ability.name))],
-    ...(words
-      ? {
-          abilityDescriptions: walked.abilities.flatMap((ability) =>
-            (ability.kind === 'datasheet' || ability.kind === 'wargear' || ability.kind === 'upgrade') && ability.description
-              ? [{ name: ability.name, description: withoutText(words(ability.description)) }]
-              : [],
-          ),
-        }
-      : {}),
     weapons: dedupeWeapons(weapons.map((weapon) => weapon.name)),
     weaponKeywords: [
       ...new Set(

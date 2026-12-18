@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { wordsFrom } from '../src/server/sourceTexts.fixtures'
+import { snapshotWords } from '../src/server/sourceTexts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -95,7 +96,7 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
     (name) => {
       expect(
         digest(
-          loaded.definitions!.words(
+          snapshotWords(source)(
             datasheetIn(loaded, catalogueId, unit(name).id)!.abilities.find((ability) => ability.name === 'Anathema Psykana')!.description!,
           ),
         ),

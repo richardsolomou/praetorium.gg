@@ -1,12 +1,12 @@
 import type { CatalogueFile } from '../core/catalogue'
 import { datasheetCharacteristicKind, datasheetProfileKind, weaponShaped } from '../core/datasheetStructure'
-import { resolvedText, textKey, textToken, textTokensIn } from '../core/sourceText'
-import { heldFactsKey, holderFactsKey, sheetHolderFactsKey, type TextFacts } from '../core/textFacts'
+import { textKey, textTokensIn } from '../core/sourceText'
+import { restoresIn } from '../core/combatRecovery'
+import { heldFactsKey, holderFactsKey, sheetHolderFactsKey } from '../core/textFacts'
 import { remember } from '../core/collections'
 import { paragraphsOf } from '../shared/datacards'
 import type { DefinitionTexts, LoadedCatalogue } from '../shared/catalogueIndex'
 import { rulesNamed } from '../shared/catalogueRules'
-import { definitionFactsOf } from '../shared/textFacts'
 import { publishedTexts } from './sourceTexts'
 
 /** Profiles whose characteristics are numbers and keywords; every other profile's are its rules text. */
@@ -25,18 +25,18 @@ type Node = Record<string, unknown>
 
 /**
  * The definitions with every rules text — a rule's description, a rule-like profile's characteristics, and a
- * modifier that rewrites one — swapped for its token, and what the rules read from each.
+ * modifier that rewrites one — swapped for its token, and who holds each. The words are not kept: what a rule does is
+ * its VS Data record's (`vsDataTextFacts`).
  *
  * A string several files hold is published as the token of the first file read that holds it, as reference
  * pages always published it. A paragraph of a text has a token of its own, as a card that prints a table as
  * an image quotes the catalogue's paragraphs for it.
  */
-export function definitionTexts(files: readonly { file: CatalogueFile; path: string }[]): DefinitionTexts & {
-  /** A text's words by `textKey`, for what the rules read of them where VS Data's record does not say. */
-  said: (key: string) => string | undefined
-} {
+export function definitionTexts(files: readonly { file: CatalogueFile; path: string }[]): DefinitionTexts {
   const tokens = new Map<string, string>()
-  const words = new Map<string, string>()
+  const keys = new Set<string>()
+  // TODO(vs-data#391): the texts whose words restore wounds or models, which VS Data types no heal for yet.
+  const restoring = new Set<string>()
   const holders = new Map<string, TextHolder[]>()
   // Each rule or profile's whole texts, as it prints them rather than a paragraph of one, and every entry it sits within.
   const holderTexts = new Map<string, { texts: Set<string>; within: Set<string> }>()
@@ -45,7 +45,8 @@ export function definitionTexts(files: readonly { file: CatalogueFile; path: str
     if (!tokens.has(raw)) tokens.set(raw, token)
     if (!rules) return
     const key = textKey(textTokensIn(tokens.get(raw)!)[0]!)
-    words.set(key, raw)
+    keys.add(key)
+    if (restoresIn(raw)) restoring.add(key)
     if (holder && !holders.get(key)?.some((held) => held.id === holder.id)) remember(holders, key, () => []).push(holder)
     if (holder && whole) {
       const held = remember(holderTexts, holder.id, () => ({ texts: new Set<string>(), within: new Set<string>() }))
@@ -73,21 +74,12 @@ export function definitionTexts(files: readonly { file: CatalogueFile; path: str
     visitModifiers(file, textTypes, (raw) => register(raw, texts(raw, 'plain'), true, undefined))
   }
   const token = (raw: string) => tokens.get(raw) ?? null
-  const facts = new Map<string, TextFacts>()
-  const factsOf = (key: string) => {
-    let found = facts.get(key)
-    const raw = words.get(key)
-    if (!found && raw !== undefined) facts.set(key, (found = definitionFactsOf(raw)))
-    return found
-  }
   const tokenized = files.map(({ file, path }) => ({ file: withRulesTokens(file, textTypes, (raw) => tokens.get(raw) ?? raw), path }))
   return {
     files: tokenized,
     token,
-    words: (text) => resolvedText(text, (found) => words.get(textKey(found)) ?? null, textToken),
-    facts: () => new Map([...words.keys()].map((key) => [key, factsOf(key)!])),
-    fact: factsOf,
-    said: (key) => words.get(key),
+    keys: () => keys,
+    restores: (key) => restoring.has(key),
     holders: (key) => holders.get(key) ?? [],
     held: (id) => {
       const held = holderTexts.get(id)
@@ -180,13 +172,13 @@ function withRulesTokens(file: CatalogueFile, textTypes: ReadonlySet<string>, sw
 }
 
 /**
- * The facts a device downloads: what the catalogue's rules read of every text its definitions and cards hold, for each
+ * The facts a device downloads: what the catalogue's rules read of every text its definitions hold, for each
  * rule or profile holding one where they read differently (`heldFactsKey`), and for each by its id (`holderFactsKey`),
  * and on each datasheet it sits on where those are different records (`sheetHolderFactsKey`), as the server reads them. A reference that names no rule the catalogue holds matches nothing, and bold text can mark a whole
  * sentence, so only references to known rules travel.
  */
 export function downloadedDefinitionFacts(loaded: LoadedCatalogue) {
-  const texts = [...loaded.definitions!.facts().keys(), ...(loaded.datacards.textFacts ? [...loaded.datacards.textFacts.keys()] : [])]
+  const texts = [...loaded.definitions!.keys(), ...(loaded.datacards.textFacts ? [...loaded.datacards.textFacts.keys()] : [])]
   const holders = texts.flatMap((key) => (loaded.definitions!.holders?.(key) ?? []).map((holder) => [key, holder] as const))
   const held = holders.map(([key, holder]) => heldFactsKey(key, holder.id))
   // A shared profile sits within a shared entry, not the datasheets the frozen map files it under, so those are asked too.

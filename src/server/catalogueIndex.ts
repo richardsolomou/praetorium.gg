@@ -3,8 +3,6 @@ import { absentAbilitiesFor, compactReleaseIn, withoutAbsentAbilities } from './
 import { definitionTexts } from './definitionTexts'
 import { textOfFactsKey, type TextFacts } from '../core/textFacts'
 import { vsDataTextFacts } from './vsDataEffects'
-import { combatOfVsDataOrWords } from '../shared/vsDataEffects'
-import { combatRuleRoles } from '../core/combatRules'
 import fs from 'node:fs'
 import path from 'node:path'
 import { buildIndex, type CatalogueFile, editionCatalogueFiles } from '../core/catalogue'
@@ -31,21 +29,6 @@ import { completeSteps, type Steps } from '../shared/steps'
 import { liveCatalogueRevision } from './liveCatalogue'
 import { readRevisions } from './catalogueSources'
 const NO_FACTS: TextFacts = { combat: null }
-
-/**
- * What list building reads of a text, and a datasheet characteristic a catalogue prints as an ability's bare value, as
- * an Invulnerable Save of "4+": read from the catalogue until lists and datasheets are built from VS Data (#2007). What a
- * text restores between attacks is read from the catalogue too, until VS Data types healing, and so is a fixed Advance,
- * until the snapshot keeps VS Data's movement readings.
- */
-const CATALOGUE_FIELDS = ['attachment', 'substitutes', 'bareValue', 'unitHeldWargear', 'recovery', 'fixedAdvance'] as const
-const withLegality = (facts: TextFacts, words: TextFacts | undefined): TextFacts => {
-  const kept = Object.fromEntries(CATALOGUE_FIELDS.flatMap((field) => (words?.[field] === undefined ? [] : [[field, words[field]]])))
-  const { attachment: _attachment, substitutes: _substitutes, bareValue: _bareValue, unitHeldWargear: _unitHeld, ...rest } = facts
-  // The rules a text names, which a datasheet explains beside it, are VS Data's and the words' until VS Data names them all.
-  const references = [...new Set([...(facts.references ?? []), ...(words?.references ?? [])])]
-  return { ...rest, ...kept, ...(references.length ? { references } : {}) }
-}
 
 export function catalogueDirectory(dataDirectory = process.env.DATA_DIR ?? '/data') {
   const live = liveCatalogueRevision()
@@ -92,7 +75,7 @@ export function* loadCatalogueSteps(
   )
   for (const [at, entry] of read.entries()) entry.file = visible[at]!
 
-  // The catalogue reads its rules texts as tokens with their facts, as a device's catalogue does; only the server keeps the words.
+  // The catalogue reads its rules texts as tokens, as a device's catalogue does, and no text's words.
   const texts = definitionTexts(read)
   yield
   const revisionId = catalogueRevision({ ...revision, ...(edition ? { edition: edition.id } : {}) })
@@ -100,7 +83,7 @@ export function* loadCatalogueSteps(
   const policy = fs.existsSync(policyFile) ? catalogueReferencePolicySchema.parse(JSON.parse(fs.readFileSync(policyFile, 'utf8'))) : null
   const files = texts.files.map(({ file }) => file)
   const selected = edition ? editionCatalogueFiles(files, edition) : files
-  const index = buildIndex(selected, revisionId, { get: (key) => texts.fact(key) })
+  const index = buildIndex(selected, revisionId)
   yield
   const release = compactReleaseIn(directory, edition?.id)
   const names = frozenNameIn(edition?.id ?? baseRulesVersionIn(snapshotDirectory))
@@ -123,8 +106,8 @@ export function* loadCatalogueSteps(
   if (vsRoster && effects) Object.assign(vsRoster, { facts: effects.records(), abilities: effects.abilities() })
   yield
   const readFacts = new Map<string, TextFacts | undefined>()
-  // A rule or profile's facts by its id are those of the record its id joins, as a device joins it, with what the words
-  // of the one text it prints state besides; one printing several texts is read by each text's token. One whose id joins
+  // A rule or profile's facts by its id are those of the record its id joins, as a device joins it; one printing several
+  // texts is read by each text's token. One whose id joins
   // no record VS Data has read has none of a record's facts, whatever record its words join. Where the datasheets it sits
   // on are different records, as a Damaged profile several Land Raiders share, it has those of none of them by its id
   // alone, and each datasheet's by its id on that datasheet (`sheetHolderFactsKey`).
@@ -150,18 +133,10 @@ export function* loadCatalogueSteps(
     // A text's facts for one rule or profile holding it are recorded only where its holders read differently.
     const text = textOfFactsKey(key)
     if (!recorded && text !== key) return undefined
-    const facts = withLegality(recorded ?? NO_FACTS, texts.fact(text))
-    const vsData = facts.combat
-    const roles = () => {
-      const said = texts.said(text)
-      return said === undefined ? [] : combatRuleRoles(said)
-    }
-    let combat: TextFacts['combat']
-    // The words are read only when asked, as most texts' facts are never asked for their combat.
-    return Object.defineProperty(facts, 'combat', {
-      enumerable: true,
-      get: () => (combat === undefined ? (combat = combatOfVsDataOrWords(vsData, roles)) : combat),
-    })
+    const facts = recorded ?? NO_FACTS
+    // TODO(vs-data#391): a text whose words restore wounds or models that VS Data types no heal for is healing the
+    // simulator leaves out, which it names, rather than none.
+    return facts.recovery === undefined && texts.restores(text) ? { ...facts, recovery: { unread: true } } : facts
   }
   const vsProfiles = vsProfilesIn(directory, names, ownTexts.keywords ?? [], edition?.id)
   const loaded: LoadedCatalogue = {

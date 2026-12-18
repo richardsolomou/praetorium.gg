@@ -104,6 +104,9 @@ const READERS: { pattern: RegExp; read: (match: RegExpExecArray) => CombatRecove
   },
 ]
 
+/** Whether a rule's words restore wounds or models at all, however they do it. */
+export const restoresIn = (words: string) => RECOVERS.test(normalizeCombatText(words))
+
 /**
  * The recovery a rule's words state, read only from whole texts of the shapes above, so a rule restoring wounds in any other
  * way is reported unread rather than half applied; null where the words restore nothing.
