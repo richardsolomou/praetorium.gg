@@ -72,6 +72,7 @@ import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import { baseSizeOf } from './vsDataBaseSizes'
 import { readsVsUnit, type VsStatValues, vsStatLineModelsOf, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { datacardOf } from './datasheetJoin'
 import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
 import { vsDataBook, vsPickFacts, vsRecordFactsOf } from './vsDataLegality'
@@ -657,6 +658,18 @@ export function datasheetAbilitiesIn(loaded: LoadedCatalogue, catalogueId: strin
 function transportCapacityOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const capacity = vsDatasheetTransportOf(loaded, catalogueId, entryId) ?? loaded.vsProfiles?.transports?.[entryId]
   return capacity ? { transportCapacity: capacity } : {}
+}
+
+/**
+ * The one card read left on a sheet: a transport's printed capacity, only where VS Data's transport profile records its
+ * capacity as a gap it can't yet type (vs-data#385), as the Wave Serpent's, so its embark checks hold until VS Data
+ * types it. It goes once VS Data does.
+ */
+export function printedCapacityForVsGap(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
+  const profile = unit ? vsDefinitionsOf(loaded)?.get('transport-profile', unit) : undefined
+  if (!profile?.data.gaps?.some((gap) => gap.field === 'capacity')) return undefined
+  return datacardOf(loaded, catalogueId, entryId)?.details.transportCapacity
 }
 
 /** The datasheet's model counts as its VS Data unit fields them, or null where VS Data does not define it. */

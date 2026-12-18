@@ -11,7 +11,7 @@ import { resolvedText, textTokensIn } from '../core/sourceText'
 const base = {
   ...catalogueSources,
   definitions: { ...catalogueSources.definitions, repository: 'owner/definitions', revision: 'd'.repeat(40) },
-  datacards: { ...catalogueSources.datacards, repository: 'owner/datacards', revision: 'c'.repeat(40) },
+  datacards: { ...catalogueSources.datacards!, repository: 'owner/datacards', revision: 'c'.repeat(40) },
 }
 const fork = { repository: 'owner/fork', branch: 'codex', revision: 'f'.repeat(40), license: null }
 const composition = {
@@ -148,7 +148,7 @@ describe('the tokens a snapshot file publishes', () => {
 
   it('names the file by its upstream address', () => {
     expect(textTokensIn(token('datacards/11th/gdc/necrons.json'))[0]?.file).toBe(
-      textFileId(raw(catalogueSources.datacards.repository, catalogueSources.datacards.revision, '11th/gdc/necrons.json')),
+      textFileId(raw(catalogueSources.datacards!.repository, catalogueSources.datacards!.revision, '11th/gdc/necrons.json')),
     )
   })
 })

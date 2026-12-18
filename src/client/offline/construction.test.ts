@@ -178,7 +178,7 @@ it('reconstructs shared archived construction only when selected and keeps its o
     files: archived.files.map((file, index) =>
       shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)]),
     ),
-    datacards: shareRuntimeData(archived.datacards, base.datacards),
+    datacards: shareRuntimeData(archived.datacards!, base.datacards!),
     mfm: shareRuntimeData(archived.mfm, base.mfm),
     rules: shareRuntimeData(archived.rules, base.rules),
   } as OfflineConstructionSource
