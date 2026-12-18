@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.26 (2026-12-18)
+
+### Patch Changes
+
+- cea1712: [events] Public groups on the groups page now show the faction emblems of their latest games too, not just your own groups.
+
 ## 0.343.25 (2026-12-18)
 
 ### Patch Changes
