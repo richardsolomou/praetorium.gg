@@ -167,11 +167,16 @@ export function describeDatasheetAbilities(
             : [],
         ),
         // An ability with no words names the rules its VS Data record references: its own, else the army rule of its name
-        // for a faction ability, else the core or weapon keyword its name is.
+        // for a faction ability, else the core or weapon keyword its name is. One with words also names those its own record
+        // references, as a text many sheets share joins no one record: each Fortification ability's names Pistol.
         ...rulesReferencedIn(
           loaded,
           abilities.map((ability) => ability.description),
-          abilities.map((ability) => (ability.description ? undefined : wordlessAbilityFacts(loaded, catalogueId, sheet.id, ability))),
+          abilities.map((ability) =>
+            ability.description
+              ? ownRecordReferences(loaded, ability, sheet.id)
+              : wordlessAbilityFacts(loaded, catalogueId, sheet.id, ability),
+          ),
         ),
         ...rulesNamed(
           loaded,
@@ -238,4 +243,14 @@ function coreRuleFacts(loaded: LoadedCatalogue, ability: { kind: string; name: s
 
 function mergeKeywordRules<T extends { name: string }>(preferred: readonly T[], fallback: readonly T[]) {
   return [...new Map([...fallback, ...preferred].map((rule) => [rule.name.toLowerCase(), rule])).values()]
+}
+
+/**
+ * The rules an ability row's own VS Data record references (`abilityRecordFacts`), except the one its name starts with, as
+ * a `Damaged: 1-9 wounds remaining` row's Damaged, which the row itself states.
+ */
+function ownRecordReferences(loaded: LoadedCatalogue, ability: { id: string; name: string; vsDataId?: string }, sheet: string) {
+  const name = ability.name.toLowerCase()
+  const references = abilityRecordFacts(loaded, ability, sheet)?.references?.filter((rule) => !name.startsWith(rule.toLowerCase()))
+  return references?.length ? { references } : undefined
 }
