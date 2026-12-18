@@ -319,7 +319,7 @@ it("keeps a preview's pinned army-rule text and prices out of the released data"
   )
   const manifest = composition()
   manifest.editions[0]!.sources = {
-    datacards: { ...catalogueSources.datacards, repository: 'preview/cards', revision: pin },
+    datacards: { ...catalogueSources.datacards!, repository: 'preview/cards', revision: pin },
   }
   const directory = await materialize(manifest)
   const versions = catalogueEditionLoaders(
@@ -395,7 +395,7 @@ async function materializeChapterEdition() {
         }),
       })
     }
-    if (String(url).includes(`/${catalogueSources.datacards.repository}/`)) {
+    if (String(url).includes(`/${catalogueSources.datacards!.repository}/`)) {
       return archive({
         '11th/gdc/Custodes.json': JSON.stringify({
           name: 'Custodes',

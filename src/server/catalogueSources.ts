@@ -46,7 +46,8 @@ const releaseSourceSchema = releasePinSchema.extend({
 
 export const catalogueSourcesSchema = z.object({
   definitions: repositorySourceSchema,
-  datacards: repositorySourceSchema,
+  // Optional because snapshots that no longer pin Game Datacards record their sources without it.
+  datacards: repositorySourceSchema.optional(),
   icons: repositorySourceSchema.extend({
     icons: z
       .record(z.string().regex(/^[a-z0-9-]+$/), z.string())
