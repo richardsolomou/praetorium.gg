@@ -20,9 +20,9 @@ export function PersonalPerformancePanel({ performance }: { performance: Persona
           <section key={label} className="min-w-0">
             <h3 className="eyebrow mb-1">By {label.toLowerCase()}</h3>
             {rows.length ? (
-              <div className="divide-y divide-edge border-y border-edge">
+              <div className="phone-bleed divide-y divide-edge border-y border-edge">
                 {rows.map((row) => (
-                  <details key={row.key} className="px-1 py-2 text-sm">
+                  <details key={row.key} className="bleed-px-1 py-2 text-sm">
                     <summary className="flex cursor-pointer list-none items-center gap-2 text-bone [&::-webkit-details-marker]:hidden">
                       <DisclosureChevron />
                       <span className="min-w-0 flex-1 break-words">{row.label}</span>

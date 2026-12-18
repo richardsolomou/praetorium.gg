@@ -4,10 +4,14 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { RosterPick } from '../src/core/roster'
 import { priceVsRoster } from '../src/core/vsDataRoster'
 import { hasWarlordToggle } from '../src/core/unitChoices'
-import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
+import { datasheetsOf, type LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
+import { isOfferedDatasheetIn } from '../src/shared/catalogueUnit'
+import { isOfferedToLists, isVsUnoffered, vsFirstPickOf } from '../src/shared/vsDataPicks'
+import { nameOf, targetOf } from '../src/core/catalogue'
+import { nonMatchedPlayKind } from '../src/core/name'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
@@ -29,6 +33,7 @@ const legionaries = 'db9f-5b64-ba4-dcd7'
 const immortals = '821d-665-499f-e895'
 const lychguard = '902b-16a7-8dcf-af6c'
 const sorcerousChampion = '3a0b-a1e5-8fed-038f'
+const voidreavers = '94d7-39fb-35da-3a39'
 const apothecary = 'a74c-27a6-a054-e13c'
 const assaultBrethren = '549e-86b2-b786-c802'
 const squad = 'space-marines.terminator-squad'
@@ -134,12 +139,88 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     expect(unit.selected.profiles.some((profile) => profile.name === 'Tesla carbine')).toBe(true)
   })
 
+  // A core ability VS Data types on the datasheet prints no words, so only VS Data's shared record of it gives its effect.
+  it('fights with a core ability its datasheet types, as Rangers’ Stealth gives cover', () => {
+    const catalogueId = loaded.factions.find((faction) => faction.name.endsWith('Aeldari'))!.id
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === 'Rangers')!
+    const vs = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)
+    // A catalogue pick reads Stealth from BSData's words, with the same effect.
+    expect(vs).toBeDefined()
+    const unit = rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [{ entryId, vs }], pickIndex: 0 })!
+    expect(unit.rules.find((rule) => rule.name === 'Stealth')?.reading?.compiled?.choices[0]?.effects).toEqual([
+      { role: 'defender', phases: ['ranged'], options: { cover: true } },
+    ])
+  })
+
+  // A VS line pairs with the printed profile of its own phase, so a weapon printing a ranged and a melee profile of one
+  // name keeps one of each, in the order VS Data prints them for a VS pick.
+  it('pairs a weapon’s ranged and melee profiles of one name each in its own phase, as Hellflayers’ Lashes of torment', () => {
+    const catalogueId = loaded.factions.find((faction) => faction.name.endsWith('Chaos Daemons'))!.id
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === 'Hellflayers')!
+    const vs = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)
+    expect(vs).toBeDefined()
+    const lashes = (pick: RosterPick) =>
+      rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [pick], pickIndex: 0 })!
+        .selected.profiles.filter((profile) => profile.name.toLowerCase() === 'lashes of torment')
+        .map((profile) => profile.type)
+    expect(lashes({ entryId, vs }).toSorted()).toEqual(['Melee Weapons', 'Ranged Weapons'])
+    expect(lashes({ entryId })).toEqual(['Ranged Weapons', 'Melee Weapons'])
+  })
+
+  // A VS pick fights on the sheet VS Data's records make (`vsOnlySheet`), and its panel reads that sheet, so each takes
+  // what the pick's wargear gives from VS Data's records alone (`combatSheetIn`, `vsOwnViews`).
+  describe('with what its wargear gives', () => {
+    const pickOf = (faction: string, entryId: string, options: Record<string, Record<string, number>>) => {
+      const catalogueId = loaded.factions.find((each) => each.name.endsWith(faction))!.id
+      const first = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)
+      expect(first).toBeDefined()
+      return {
+        catalogueId,
+        detachmentIds: [],
+        entryId,
+        picks: [{ entryId, vs: { ...first!, options: { ...first!.options, ...options } } }],
+        pickIndex: 0,
+      }
+    }
+    const entryNamed = (faction: string, name: string) => {
+      const catalogueId = loaded.factions.find((each) => each.name.endsWith(faction))!.id
+      return [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === name)!
+    }
+
+    it('fights with an ability it gives, as a Craftworld Warleader’s Cameleoline Cloak gives Stealth', () => {
+      const warleader = 'aeldari-2.craftworld-warleader'
+      const data = pickOf('Aeldari', entryNamed('Aeldari', 'Craftworld Warleader [Crucible]'), {
+        [`${warleader}.specialisms`]: { [`${warleader}.cameleoline-cloak`]: 1 },
+      })
+      expect(
+        rosterCombatant(loaded, rules, data)!.rules.find((rule) => rule.name === 'Stealth')?.reading?.compiled?.choices[0]?.effects,
+      ).toEqual([{ role: 'defender', phases: ['ranged'], options: { cover: true } }])
+    })
+
+    it('fights on the characteristics it changes, as a Captain’s Relic Shield gives him a sixth wound', () => {
+      const data = pickOf('Space Marines', captain, {
+        'space-marines.captain.captain-master-crafted-bolter': { 'space-marines.captain.relic-shield': 1 },
+      })
+      const lines = rosterCombatant(loaded, rules, data)!.selected.profiles.filter((profile) => profile.type === 'Unit')
+      expect(lines.map((line) => `${line.name} W ${line.values.find((value) => value.name === 'W')?.value}`)).toEqual(['Captain W 6'])
+    })
+
+    it('shows on its panel what it gives its unit, as an Archaeopter Fusilave’s Chaff Launcher gives Smoke', () => {
+      const fusilave = 'adeptus-mechanicus.archaeopter-fusilave'
+      const data = pickOf('Adeptus Mechanicus', entryNamed('Adeptus Mechanicus', 'Archaeopter Fusilave'), {
+        [`${fusilave}.archaeopter-fusilave-command-uplink`]: { [`${fusilave}.chaff-launcher`]: 1 },
+      })
+      // SMOKE is a keyword, so the panel lists it among the unit's keywords rather than as an ability without text.
+      expect(rosterLoadoutDatasheets(loaded, data, rules).selected?.grantedKeywords?.map(({ keyword }) => keyword)).toContain('Smoke')
+    })
+  })
+
   describe('with a choice no catalogue option stands for', () => {
     const shownFor = (faction: string, entryId: string, vs: RosterPick['vs']) => {
       const catalogueId = loaded.factions.find((each) => each.name.endsWith(faction))!.id
       const data = { catalogueId, entryId, detachmentIds: [], picks: [{ entryId, vs }], pickIndex: 0 }
       return [
-        rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, rules),
+        rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, rules),
         rosterLoadoutDatasheets(loaded, data, rules).selected,
       ]
     }
@@ -168,6 +249,19 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
         ['1x 24" 2 2+ 4 0 1 Rapid Fire 2'],
       ])
     })
+
+    // The Voidreaver and the Felarch keep their power swords from different entries, but the pick's sheet is VS Data's,
+    // which prints the sword once, carried by both.
+    it('prints one power sword line for the models of both kinds that keep one', () => {
+      const unit = 'aeldari.corsair-voidreavers'
+      const vs = {
+        models: { [`${unit}.corsair-voidreaver`]: 4, [`${unit}.voidreaver-felarch`]: 1 },
+        options: { [`${unit}.corsair-voidreaver-power-sword-and-shuriken-pistol`]: { [`${unit}.shuriken-rifle`]: 3 } },
+      }
+      const swords = (sheet: Datasheet | null) =>
+        sheet?.profiles.flatMap((profile) => (profile.name === 'Power sword' ? [profile.count] : []))
+      expect(shownFor('Aeldari', voidreavers, vs).map(swords)).toEqual([[2], [2]])
+    })
   })
 
   describe('with the weapon its Enhancement gives', () => {
@@ -181,12 +275,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
 
     it('carries it', () => {
       expect(apothecaryWithSword().carriers.flatMap((carrier) => carrier.weapons.map((weapon) => weapon.name))).toContain(
-        "Imperium's Sword",
+        'Imperium’s Sword',
       )
     })
 
     it('prints its profile', () => {
-      expect(apothecaryWithSword().selected.profiles.some((profile) => profile.name === "Imperium's Sword")).toBe(true)
+      expect(apothecaryWithSword().selected.profiles.some((profile) => profile.name === 'Imperium’s Sword')).toBe(true)
     })
   })
 
@@ -276,6 +370,50 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
   it('builds from the catalogue where VS Data does not field the datasheet', () => {
     const vs = { models: { nothing: 3 }, options: {} }
     expect(priced({ entryId: legends, vs })[0]!.size.models).toBe(priced({ entryId: legends })[0]!.size.models)
+  })
+})
+
+/**
+ * The current rules version offers no list a datasheet without a VS Data unit (`isOfferedDatasheetIn`, `isOfferedToLists`),
+ * so one a catalogue refresh adds or gives a new ID before `catalogue/legacy-ids/units.json` maps it would leave the picker
+ * unnoticed. What the catalogue offers is read from the same snapshot's BSData alone: a datasheet neither it nor its target
+ * hides, no Reference page, and none of the mission-only battlefield assets Unaligned Forces files.
+ */
+describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the datasheets the current rules version offers a list', () => {
+  let loaded: LoadedCatalogue
+
+  beforeAll(() => {
+    loaded = sharedSnapshot(directory).catalogue
+  })
+
+  it('hold every datasheet the catalogue offers, unless its VS Data unit is left out on purpose', () => {
+    expect(loaded.vs).toBeDefined()
+    const catalogueOffers = (entry: NonNullable<ReturnType<typeof loaded.index.definitions.get>>) => {
+      const target = targetOf(entry, loaded.index.definitions)
+      const owner = loaded.index.catalogueOf.get(target.id)
+      return (
+        !entry.hidden &&
+        !target.hidden &&
+        // Unaligned Forces' mission-only battlefield assets; its Legends fortifications count, as their names mark them.
+        !(
+          owner &&
+          loaded.index.catalogues.get(owner)?.name === 'Unaligned Forces' &&
+          !nonMatchedPlayKind(nameOf(entry, loaded.index.definitions))
+        ) &&
+        ![...(entry.categoryLinks ?? []), ...(target.categoryLinks ?? [])].some((link) => link.primary && link.name === 'Reference')
+      )
+    }
+    const dropped = loaded.factions.flatMap((book) =>
+      [...datasheetsOf(loaded.index, book.id)].flatMap((entryId) => {
+        const entry = loaded.index.definitions.get(entryId)
+        if (!entry || !catalogueOffers(entry)) return []
+        if (isOfferedDatasheetIn(loaded, book.id, entryId, entry, true) && isOfferedToLists(loaded, book.id, entryId)) return []
+        return isVsUnoffered(loaded, loaded.vs?.saved.unit(book.id, entryId))
+          ? []
+          : [`${book.name}: ${nameOf(entry, loaded.index.definitions)}`]
+      }),
+    )
+    expect(dropped).toEqual([])
   })
 })
 

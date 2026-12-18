@@ -860,6 +860,48 @@ export const favouriteDatasheets = pgTable(
   (table) => [index('favourite_datasheets_user_id_idx').on(table.userId)],
 )
 
+/**
+ * Discover lists a player keeps to come back to: a bookmark of the list as its source shows it, never a copy. `key` is
+ * the player and `listKey` (`discoverListKey`), so a list is saved once; `list` is the `DiscoverList` it reads.
+ */
+export const savedLists = pgTable(
+  'saved_lists',
+  {
+    key: text('key').primaryKey(),
+    userId: text('user_id').notNull(),
+    listKey: text('list_key').notNull(),
+    list: text('list').notNull(),
+    savedAt: bigint('saved_at', { mode: 'bigint' }).notNull(),
+  },
+  (table) => [index('saved_lists_user_id_idx').on(table.userId)],
+)
+
+/**
+ * A player's deployment plans, each for one roster on one mission layout: where its models stand (`placements`, the
+ * `deploymentPlacements` JSON) in one side's zone. `rosterUnits` fingerprints the roster's picks when it was saved, so a
+ * plan reads as stale once its units change, and never for a lock, rename or visibility change. `layoutFingerprint`
+ * fingerprints the battlefield its models were placed on (`battlefieldDigest`), so it reads as stale once the layout is
+ * revised; null for a plan saved before it was stored, which reads against `LEGACY_PLAN_BATTLEFIELDS`.
+ * Owner-only; a plan goes with its roster or its owner's account.
+ */
+export const deploymentPlans = pgTable(
+  'deployment_plans',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    rosterId: text('roster_id').notNull(),
+    rosterUnits: text('roster_units').notNull(),
+    layoutId: text('layout_id').notNull(),
+    layoutFingerprint: text('layout_fingerprint'),
+    side: text('side').notNull(),
+    name: text('name').notNull(),
+    placements: text('placements').notNull(),
+    createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
+    savedAt: bigint('saved_at', { mode: 'bigint' }).notNull(),
+  },
+  (table) => [index('deployment_plans_user_id_idx').on(table.userId), index('deployment_plans_roster_id_idx').on(table.rosterId)],
+)
+
 export const unitLoadouts = pgTable(
   'unit_loadouts',
   {

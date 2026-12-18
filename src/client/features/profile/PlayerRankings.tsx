@@ -30,13 +30,13 @@ export function PlayerRankings({ rankings }: { rankings: Rankings }) {
   return (
     <section data-rankings>
       <SectionHeading title="Leaderboard" />
-      <div className="grid border-t border-edge sm:grid-cols-2 sm:gap-x-6 lg:grid-cols-3">
+      <div className="phone-bleed grid border-t border-edge sm:grid-cols-2 sm:gap-x-6 lg:grid-cols-3">
         {rows.map(({ faction, place, of, standing }) => (
           <Link
             key={faction?.slug ?? 'overall'}
             to="/leaderboard"
             search={{ faction: faction?.slug }}
-            className="flex min-w-0 items-center gap-3 border-b border-edge px-1 py-2.5 transition-colors hover:bg-raised"
+            className="flex min-w-0 items-center gap-3 border-b border-edge bleed-px-1 py-2.5 transition-colors hover:bg-raised"
           >
             <span className="figure w-14 shrink-0 text-2xl leading-none text-bone">
               #{place}

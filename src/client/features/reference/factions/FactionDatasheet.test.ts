@@ -2,10 +2,11 @@ import { type PropsWithChildren, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import { Abilities, ProfileTable, Relationships, TransportReference } from './FactionDatasheet'
+import { Abilities, Relationships, TransportReference } from './FactionDatasheet'
+import { ProfileTable } from '../../../components/DatasheetProfiles'
 import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
-import { ruleSummariesQuery, ruleUnitsQuery } from '../../../queries/references'
+import { ruleUnitsQuery } from '../../../queries/references'
 import type { VsDataInvulnerableSave, VsDataUnits } from '../../../../shared/vsData'
 
 // Summaries link to the core rules they name.
@@ -40,6 +41,30 @@ describe('faction datasheet profile table', () => {
     expect(markup).toContain('6&quot;')
     expect(markup).toContain('5&quot;')
     expect(markup).not.toContain('—')
+  })
+
+  it('marks a modified characteristic, as the builder shows a bearer line', () => {
+    const profiles = [
+      {
+        id: 'plain',
+        name: 'Tomb Blades',
+        type: 'Unit',
+        kind: 'unit' as const,
+        values: [{ name: 'M', value: '12"', kind: 'movement' as const }],
+      },
+      {
+        id: 'bearer',
+        name: 'Tomb Blades (Shieldvanes)',
+        type: 'Unit',
+        kind: 'unit' as const,
+        values: [{ name: 'M', value: '8"', baseValue: '12"', modifiers: ['Shieldvanes'], kind: 'movement' as const }],
+      },
+    ]
+
+    const markup = renderToStaticMarkup(createElement(ProfileTable, { title: 'Models', profiles, keywordRules: [] }))
+
+    expect(markup).toContain('aria-label="M 8&quot;, modified from 12&quot; by Shieldvanes"')
+    expect(markup.match(/modified from/g)).toHaveLength(1)
   })
 
   it('renders aliases for source profiles that share displayed characteristics', () => {
@@ -96,7 +121,7 @@ it('anchors structured transport profiles beside transport prose', () => {
   const markup = renderToStaticMarkup(
     withQueries(
       createElement(TransportReference, {
-        transport: 'Carries twelve models.',
+        rule: true,
         profiles: [{ id: 'capacity' }],
         abilities: [],
       }),
@@ -110,7 +135,7 @@ it('leaves the transport rule to the abilities when they already print it', () =
   const markup = renderToStaticMarkup(
     withQueries(
       createElement(TransportReference, {
-        transport: 'Carries twelve models.',
+        rule: true,
         profiles: [],
         abilities: [{ name: 'TRANSPORT' }],
       }),
@@ -136,7 +161,7 @@ it('shows VS Data’s summary of a Transport ability whose capacity it cannot ty
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'manta') },
         createElement(TransportReference, {
-          transport: 'Carries twelve models.',
+          rule: true,
           profiles: [],
           abilities: [],
           catalogueId: 'cat',
@@ -174,7 +199,7 @@ function transportMarkup(summary: string | null) {
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'blackstar') },
         createElement(TransportReference, {
-          transport: 'Carries twelve models.',
+          rule: true,
           profiles: [],
           abilities: [],
           catalogueId: 'cat',
@@ -217,7 +242,6 @@ it('keeps the passenger limit beside a Transport ability card VS Data has no sum
     abilities: {},
     aliases: {},
   } satisfies VsDataUnits)
-  client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
   const abilities = [{ id: 'transport', kind: 'datasheet' as const, name: 'Transport', description: '⟦2df30069:plain:47ec78527ac7a330⟧' }]
   const shown = renderToStaticMarkup(
     createElement(
@@ -227,7 +251,7 @@ it('keeps the passenger limit beside a Transport ability card VS Data has no sum
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'razorback') },
         createElement(Abilities, { abilities, rules: [] }),
-        createElement(TransportReference, { transport: 'Transport', profiles: [], abilities, catalogueId: 'cat', entryId: 'razorback' }),
+        createElement(TransportReference, { rule: true, profiles: [], abilities, catalogueId: 'cat', entryId: 'razorback' }),
       ),
     ),
   ).replaceAll(/<[^>]+>/g, '')
@@ -257,7 +281,7 @@ it('reads a datasheet’s VS Data unit by its own id where the answer keys it un
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'gunship') },
         createElement(TransportReference, {
-          transport: null,
+          rule: false,
           profiles: [],
           abilities: [],
           catalogueId: 'cat',
@@ -312,7 +336,7 @@ it('leaves the typed capacity to a Transport card that shows VS Data’s summary
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'gunship') },
         createElement(Abilities, { abilities, rules: [], catalogueId: 'cat' }),
-        createElement(TransportReference, { transport: 'Transport', profiles: [], abilities, catalogueId: 'cat', entryId: 'gunship' }),
+        createElement(TransportReference, { rule: true, profiles: [], abilities, catalogueId: 'cat', entryId: 'gunship' }),
       ),
     ),
   ).replaceAll(/<[^>]+>/g, '')

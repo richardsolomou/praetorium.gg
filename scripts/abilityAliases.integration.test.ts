@@ -9,6 +9,7 @@ import { datasheetsOf, isReferenceDatasheet } from '../src/shared/catalogueIndex
 import { battleScribeRosterFile } from '../src/shared/battleScribeRoster'
 import { describeDatasheetAbilities } from '../src/shared/datasheetDescriptions'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import { completeSteps } from '../src/shared/steps'
 import type { VsDataUnits } from '../src/shared/vsData'
 import { abilitySummaryIn, datasheetAbilitySummary } from '../src/shared/vsDataAbilities'
@@ -44,6 +45,19 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
   it('finds a detachment upgrade VS Data names with its "(Upgrade)" suffix', () =>
     expect(abilitySummaryIn(units, '@adepta-sororitas.sacred-champions', 'Writ of Compunction')).not.toBeNull())
 
+  // Its catalogue text names that record only by a Game Datacards token, so the option that takes it reads it by this.
+  it('gives a loadout’s Upgrade the record of its name in the list’s Detachment', () => {
+    const custodes = '1f19-6509-d906-ca10'
+    const entryId = [...datasheetsOf(catalogue.index, custodes)].find(
+      (id) => datasheetIn(catalogue, custodes, id)?.name === 'Pallas Grav-Attack',
+    )!
+    const list = { catalogueId: custodes, entryId, detachmentIds: ['pc-31e0c05a11c82fd853fe9942'], picks: [{ entryId }], pickIndex: 0 }
+    const { available } = rosterLoadoutDatasheets(catalogue, list, rules)
+    const upgrade = available?.abilities.find((ability) => ability.name === 'Anti-Gravitic Mobility')
+    expect(upgrade?.vsDataId).toBe('adeptus-custodes.grav-assault-force.anti-gravitic-mobility-upgrade')
+    expect(units.abilities[upgrade!.vsDataId!]).toBeDefined()
+  })
+
   it('finds a detachment rule VS Data keeps under another name and aliases by the name the detachment prints', () =>
     expect(abilitySummaryIn(units, '@imperial-knights.questor-forgepact', 'Mechanicus Allies')).not.toBeNull())
 
@@ -58,7 +72,7 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     expect(relentlessMarch).toBeDefined()
     expect(summary).toBeDefined()
     expect(abilitySummaryIn(units, silentKing.id, relentlessMarch.name, relentlessMarch.id)).toBe(summary)
-    expect(datasheetAbilitySummary(units, silentKing.id, relentlessMarch.id, [], relentlessMarch.name)).toBe(summary)
+    expect(datasheetAbilitySummary(units, silentKing.id, relentlessMarch.id, relentlessMarch.name)).toBe(summary)
   })
 
   // Each is a profile of its own type under one of the unit's abilities, which VS Data aliases only by Game Datacards' id,
@@ -99,7 +113,7 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     expect(profile).toBeDefined()
     expect(summary).toBeDefined()
     expect(abilitySummaryIn(units, sheet.id, profile.name, profile.id)).toEqual(summary)
-    expect(datasheetAbilitySummary(units, sheet.id, profile.id, [], profile.name)).toEqual(summary)
+    expect(datasheetAbilitySummary(units, sheet.id, profile.id, profile.name)).toEqual(summary)
   })
 
   // A reference sheet keys each ability VS Data links by its record, so the summary an agent or search reads by that id is
@@ -167,13 +181,14 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     {
       list: 'preview-top-ultramarines',
       pickIndex: 1,
-      rule: 'Furious Assault',
+      // A VS pick's combat rule takes VS Data's name.
+      rule: 'Furious Assault (Upgrade)',
       record: 'space-marines.assault-brethren.furious-assault-upgrade',
     },
     {
       list: 'preview-top-imperial-knights',
       pickIndex: 2,
-      rule: "Bearer of the Judicant's Helm",
+      rule: 'Bearer of the Judicant’s Helm',
       record: 'imperial-knights.valourstrike-lance.bearer-of-the-judicants-helm',
     },
   ])('carries $rule’s record on its combat rule copy', ({ list, pickIndex, rule, record }) => {

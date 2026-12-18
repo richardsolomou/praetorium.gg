@@ -5,18 +5,21 @@ import { z } from 'zod'
 import { catalogueEditionSchema, editionCatalogueId } from '../core/catalogueEdition'
 import { onFoldedEdition } from '../core/editionMigrations'
 import { catalogueSourcesSchema, repositorySourceSchema } from './catalogueSources'
-import { loadMfm } from './mfm'
-import { mfmVersions } from '../shared/mfm'
 import { isSafeRelativePath } from './relativePath'
 import { frozenNameOf } from '../shared/frozenNames'
 import { idsIn } from '../shared/vsDataPoints'
 import { CATALOGUE_COMPOSITION_FILE, PRICES_FILE } from './pricesRevisions'
 
-const sourceNames = ['definitions', 'points', 'datacards'] as const
+const sourceNames = ['definitions'] as const
+/**
+ * Adds the MFM fork's `points` and Game Datacards' `datacards`, which an earlier published composition may overlay: read as
+ * history, never composed again.
+ */
+const overlaySourceNames = [...sourceNames, 'points', 'datacards'] as const
 const relativeFile = z.string().max(240).refine(isSafeRelativePath, 'expected a relative file path')
 const overlaySchema = z
   .object({
-    source: z.enum(sourceNames),
+    source: z.enum(overlaySourceNames),
     ...repositorySourceSchema.shape,
     files: z.array(relativeFile).min(1).max(1000),
   })
@@ -45,8 +48,6 @@ export const catalogueCompositionSchema = z
             .optional(),
           sources: z.object({
             definitions: repositorySourceSchema.optional(),
-            points: repositorySourceSchema.optional(),
-            datacards: repositorySourceSchema.optional(),
           }),
           overlays: z.array(overlaySchema).max(32),
         }),
@@ -174,12 +175,21 @@ export function editionDirectory(directory: string, entry: CatalogueComposition[
   return entry.base ? directory : path.join(directory, 'editions', entry.edition.id)
 }
 
-/** Each rules version's MFM version numbers, from the points data its snapshot directory holds. */
+const releaseRulesVersionSchema = z.object({ rulesVersion: z.object({ update: z.string().min(1) }) })
+
+/**
+ * Each rules version's MFM, as the VS Data release it reads names it (`rulesVersion.update`, which
+ * `checkVsDataRelease` binds to the rules version of that name), from the snapshot `directory`.
+ */
 export function editionMfmVersions(directory: string, composition: CatalogueComposition | null) {
   return new Map(
     (composition?.editions ?? [])
       .filter((entry) => !entry.snapshot)
-      .map((entry) => [entry.edition.id, [...mfmVersions(loadMfm(editionDirectory(directory, entry)))].toSorted().join(', ')]),
+      .flatMap((entry) => {
+        const file = path.join(directory, 'summaries', `${entry.summaries ?? entry.edition.id}.json`)
+        const release = fs.existsSync(file) ? releaseRulesVersionSchema.safeParse(JSON.parse(fs.readFileSync(file, 'utf8'))) : null
+        return release?.success ? [[entry.edition.id, release.data.rulesVersion.update] as const] : []
+      }),
   )
 }
 
@@ -223,7 +233,7 @@ export function validateEditionContinuity(
       edition.status === 'retired'
         ? `rules version ${edition.id} is retired; keep its published sources for saved lists`
         : before && after
-          ? `rules version ${edition.id} publishes MFM ${before}; add a new version for MFM ${after}`
+          ? `rules version ${edition.id} publishes ${before}; add a new version for ${after}`
           : `rules version ${edition.id} has published rules; add a new version for source changes`,
     )
   }

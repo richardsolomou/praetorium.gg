@@ -2,7 +2,6 @@ import {
   Archive,
   ArchiveRestore,
   Calculator,
-  ClipboardCheck,
   Copy,
   Download,
   EllipsisVertical,
@@ -13,6 +12,7 @@ import {
   HandHelping,
   Lock,
   LockOpen,
+  MapPinned,
   Pencil,
   Share2,
   Swords,
@@ -51,7 +51,6 @@ export function RosterActionsMenu({
   hasUnits,
   frozen,
   pricing,
-  gradesAvailable,
   hasAttachedUnits,
   arrangement,
   layout,
@@ -63,13 +62,14 @@ export function RosterActionsMenu({
   variantCount,
   actions: { take, duplicateRoster, splitVariant, createVariant, lockRoster, archiveRoster },
   variantMenu,
+  saveToggle,
   onAsk,
   onSetup,
   onShare,
   onLend,
-  onGrade,
   onDelete,
   onTestTargets,
+  onPlanDeployment,
   onReadOnlyMode,
 }: {
   editable: boolean
@@ -83,7 +83,6 @@ export function RosterActionsMenu({
   frozen: boolean
   /** The price is still being worked out, so nothing that reads it can start yet. */
   pricing: boolean
-  gradesAvailable: boolean
   hasAttachedUnits: boolean
   arrangement: ShelfArrangement
   layout: RosterLayout
@@ -95,13 +94,15 @@ export function RosterActionsMenu({
   variantCount: number
   actions: RosterActions
   variantMenu: ReactNode
+  /** Saves someone else's list under Saved, beside the menu of a list the reader cannot edit. */
+  saveToggle?: ReactNode
   onAsk: (reason: AccountReason) => void
   onSetup: () => void
   onShare: () => void
   onLend: () => void
-  onGrade: () => void
   onDelete: () => void
   onTestTargets: () => void
+  onPlanDeployment: () => void
   onReadOnlyMode: (next: boolean) => void
 }) {
   const battle = useNewBattle()
@@ -187,15 +188,22 @@ export function RosterActionsMenu({
       <Calculator /> Test targets
     </DropdownMenuItem>
   ) : null
-  const gradeItem = gradesAvailable ? (
-    <DropdownMenuItem disabled={!hasUnits} onClick={chosen('roster_grades_opened', onGrade)}>
-      <ClipboardCheck /> Grade this roster
+  const planItem = !frozen ? (
+    <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_deployment_opened', onPlanDeployment)}>
+      <MapPinned /> Plan deployment
     </DropdownMenuItem>
   ) : null
 
+  // One trigger for both menus, so the guide finds the same control on a list the reader can edit and one they can't.
+  const actionsTrigger = (
+    <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Roster actions" data-onboarding="roster-actions" />}>
+      <EllipsisVertical />
+    </DropdownMenuTrigger>
+  )
+
   const canTrack = ownsSaved || guest
   const playSection =
-    testTargets || gradeItem || canTrack ? (
+    testTargets || planItem || canTrack ? (
       <MenuSection label="Play">
         {canTrack ? (
           <DropdownMenuItem
@@ -209,7 +217,7 @@ export function RosterActionsMenu({
           </DropdownMenuItem>
         ) : null}
         {testTargets}
-        {gradeItem}
+        {planItem}
       </MenuSection>
     ) : null
 
@@ -243,9 +251,7 @@ export function RosterActionsMenu({
         <TooltipContent side="bottom">View hides editing controls and simplifies cards and loadouts.</TooltipContent>
       </Tooltip>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Roster actions" />}>
-          <EllipsisVertical />
-        </DropdownMenuTrigger>
+        {actionsTrigger}
         <DropdownMenuContent align="end" className="w-max">
           {playSection}
           <MenuSection label="Edit">
@@ -311,10 +317,9 @@ export function RosterActionsMenu({
   ) : (
     <>
       {locked ? variantMenu : null}
+      {saveToggle}
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Roster actions" />}>
-          <EllipsisVertical />
-        </DropdownMenuTrigger>
+        {actionsTrigger}
         <DropdownMenuContent align="end" className="w-max">
           {playSection}
           {locked ? (

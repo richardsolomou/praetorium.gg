@@ -19,7 +19,8 @@ export function NotificationsPage() {
       />
       <PageContent>
         <NoticeList
-          className="border-y border-edge"
+          // First under the page's header, so on a phone it sits on the header's bottom rule rather than drawing a second one under it.
+          className="phone-bleed border-y border-edge max-sm:-mt-4 max-sm:border-t-0"
           empty={
             <PageState
               headingLevel={2}

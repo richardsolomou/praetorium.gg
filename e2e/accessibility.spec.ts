@@ -79,16 +79,17 @@ test('keeps the navigation rail controls on screen at double text size', async (
   await doubleText(page)
   const rail = page.locator('[data-web-app-chrome]')
   const outside = await rail.evaluate((element) =>
-    ['nav[aria-label="Army"]', 'nav[aria-label="Play"]', '[aria-label="Search Praetorium"]', '[aria-label="Account menu"]'].some(
-      (selector) => {
-        const bounds = element.querySelector(selector)!.getBoundingClientRect()
-        return bounds.width === 0 || bounds.right > innerWidth || bounds.bottom > innerHeight
-      },
-    ),
+    ['nav[aria-label="Army"]', '[aria-label="Search Praetorium"]', '[aria-label="Account menu"]'].some((selector) => {
+      const bounds = element.querySelector(selector)!.getBoundingClientRect()
+      return bounds.width === 0 || bounds.right > innerWidth || bounds.bottom > innerHeight
+    }),
   )
   expect(outside).toBe(false)
   await rail.getByRole('navigation', { name: 'Reference' }).getByRole('link', { name: 'Missions' }).click()
   await expect(page).toHaveURL(/\/missions/)
+  // The last section may run past the screen; the rail scrolls it into reach.
+  await rail.getByRole('navigation', { name: 'Play' }).getByRole('link', { name: 'Battles' }).click()
+  await expect(page).toHaveURL(/\/battles/)
 })
 
 test.describe('a touch device', () => {

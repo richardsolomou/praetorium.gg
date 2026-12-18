@@ -106,6 +106,16 @@ export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: s
 }
 
 /**
+ * The text facts a VS pick on the datasheet `sheet` reads: only those of the record a rule or profile's own ID joins
+ * (`vsHeldRuleFactsOf`), never a text token's, whose facts come from the words the catalogue or the cards print. A text
+ * no record holds says nothing on a VS pick. A catalogue pick keeps reading `index.textFacts`, and so its words, until
+ * the stored-pick migration (M3) turns saved catalogue picks into VS picks.
+ */
+export const vsPickFacts = (loaded: { vsRoster?: VsRosterData }, sheet: string): TextFactsByKey => ({
+  get: (key) => (key.startsWith('@') ? vsHeldRuleFactsOf(loaded, key.slice(1), sheet) : undefined),
+})
+
+/**
  * The facts of the VS Data record an ability row is: by its VS Data id, else by the record its catalogue profile is on the
  * datasheet `sheet` (`vsHeldRuleFactsOf`), never by its words. Undefined where it is no record VS Data has read, which
  * leaves the row to its words' facts.
@@ -484,6 +494,12 @@ export function vsDataBook(data: VsRosterData | undefined, catalogueId: string) 
 
 const ownedFactions = new WeakMap<VsRosterData, Map<string, Set<string>>>()
 
+/**
+ * What a list is told of a unit holding a choice its datasheet doesn't offer, as one saved before the data moved on. An
+ * agent's own new pick is told which ID instead (`vsPickStrays`).
+ */
+export const SAVED_CHOICE_UNAVAILABLE = 'a saved choice is no longer available; reselect this unit’s options'
+
 /** What a list is told of a unit its army may not take, in VS Data's checker's words. */
 export const ARMY_REFUSAL = 'cannot be taken by this army'
 
@@ -613,10 +629,12 @@ function unitWords(problem: VsProblem, named: (text: string) => string): string 
         problem.message,
       )
     case 'option-unavailable':
-      return words(
-        new RegExp(`^(.+) needs one of ${ids('wargear')} from roster-option:[\\w.-]+$`),
-        (option, wargear) => `needs ${joined(names(wargear), 'or')} to take ${option}`,
-        problem.message,
+      return (
+        words(
+          new RegExp(`^(.+) needs one of ${ids('wargear')} from roster-option:[\\w.-]+$`),
+          (option, wargear) => `needs ${joined(names(wargear), 'or')} to take ${option}`,
+          problem.message,
+        ) ?? words(/^(.+) is not offered in .+ armies$/, (option) => `cannot take ${option} in this army`)
       )
     case 'option-group-count':
       return (
@@ -637,7 +655,7 @@ function unitWords(problem: VsProblem, named: (text: string) => string): string 
     case 'unit-option':
     case 'option-choice':
     case 'option-quantity':
-      return 'a saved choice is no longer available; reselect this unit’s options'
+      return SAVED_CHOICE_UNAVAILABLE
     default:
       return undefined
   }

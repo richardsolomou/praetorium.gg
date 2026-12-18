@@ -4,7 +4,7 @@ import type { MissionReference } from './rosterStart'
 
 // Route search validation runs in the app's entry bundle, so these stay apart from the pages that render them.
 
-export const ROSTER_VIEWS = ['discover', 'friends', 'public', 'played', 'tournament-lists'] as const
+export const ROSTER_VIEWS = ['discover', 'friends', 'saved', 'public', 'played', 'tournament-lists'] as const
 type RosterView = (typeof ROSTER_VIEWS)[number]
 
 /** The tag address for lists with no tag, a name no tag may take. */

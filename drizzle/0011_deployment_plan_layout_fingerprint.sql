@@ -1,0 +1,1 @@
+ALTER TABLE "deployment_plans" ADD COLUMN "layout_fingerprint" text;

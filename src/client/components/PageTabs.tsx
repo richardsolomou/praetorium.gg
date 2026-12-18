@@ -1,9 +1,17 @@
+import type { OnboardingTarget } from '../onboardingTargets'
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 // A scroller clips at its padding box, so the baseline is painted inside it with room below for the active underline.
 const RAIL =
   'no-scrollbar -mb-[3px] flex gap-1 overflow-x-auto bg-[linear-gradient(var(--color-edge),var(--color-edge))] bg-size-[100%_1px] bg-position-[0_calc(100%-3px)] bg-no-repeat pb-[3px]'
+
+/*
+ * On a phone the rail runs to the screen's edges, as a ruled list does, so its baseline meets them and a tab bar that
+ * scrolls clips at the screen's edge. The tabs' own padding puts the first one's text on the gutter, and the rail pads
+ * out whatever the gutter is wider by. Its width is left to stretch, so the bleed's negative margins widen it.
+ */
+const BLEED = 'phone-bleed px-[max(0px,var(--phone-bleed,0px)-var(--spacing)*3.5)] max-sm:w-auto'
 
 // The active tab is underlined in green on the baseline.
 const GATE = 'after:absolute after:inset-x-2 after:-bottom-0.5 after:h-[3px] after:animate-draw after:bg-parchment'
@@ -32,11 +40,16 @@ function useActiveTabInView<T extends HTMLElement>() {
 /** A page's tab bar on a runner baseline, each tab with an optional count beside its label. */
 export function PageTabsList({
   tabs,
+  bleed = true,
   ...props
-}: { tabs: readonly { value: string; label: string; count?: number }[] } & Omit<ComponentProps<typeof TabsList>, 'children'>) {
+}: {
+  tabs: readonly { value: string; label: string; count?: number }[]
+  /** Off where the rail shares its row with something else, or sits in a column that names no `--gutter`. */
+  bleed?: boolean
+} & Omit<ComponentProps<typeof TabsList>, 'children'>) {
   const rail = useActiveTabInView<HTMLDivElement>()
   return (
-    <TabsList ref={rail} variant="line" className={`h-auto w-full justify-start p-0 ${RAIL}`} {...props}>
+    <TabsList ref={rail} variant="line" className={`h-auto w-full justify-start p-0 ${RAIL} ${bleed ? BLEED : ''}`} {...props}>
       {/* The primitive's underline variants key on an orientation attribute this setup never sets, so the gate is placed here. */}
       {tabs.map(({ value, label, count }) => (
         <TabsTrigger
@@ -52,11 +65,21 @@ export function PageTabsList({
   )
 }
 
-/** Tabs that are destinations: links in a nav, drawn like `PageTabsList`, the current one marked with `aria-current="page"`. */
-export function PageLinkTabs({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * Tabs that are destinations: links in a nav, drawn like `PageTabsList`, the current one marked with `aria-current="page"`.
+ * They sit at the foot of a `PageHeader` band, whose phone gutter is `px-3`. On a phone the band's own bottom rule is
+ * their baseline, so the rail draws none of its own a few pixels above it.
+ */
+export function PageLinkTabs({ label, onboarding, children }: { label: string; onboarding?: OnboardingTarget; children: ReactNode }) {
   const rail = useActiveTabInView<HTMLElement>()
   return (
-    <nav ref={rail} aria-label={label} className={RAIL}>
+    <nav
+      ref={rail}
+      aria-label={label}
+      data-page-link-tabs=""
+      data-onboarding={onboarding}
+      className={`${RAIL} ${BLEED} [--gutter:--spacing(3)] max-sm:bg-none`}
+    >
       {children}
     </nav>
   )

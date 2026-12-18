@@ -4,10 +4,21 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { keepCompactLoadout } from './rosterArrangement'
 
+export const COMPACT_LOADOUTS_LABEL = 'Compact loadouts'
+
+/** Turns compact loadouts on or off, from the unit pane's icon or its folded menu alike. */
+export function useCompactLoadoutChange() {
+  const posthog = usePostHog()
+  return (compact: boolean) => {
+    keepCompactLoadout(compact)
+    posthog.capture('roster_loadout_compact_changed', { compact, from: 'loadout' })
+  }
+}
+
 /** Compact loadouts, beside the unit pane's other tools, where what it changes is in view. */
 export function CompactLoadoutToggle({ compact }: { compact: boolean }) {
-  const posthog = usePostHog()
-  const label = compact ? 'Show full loadouts' : 'Compact loadouts'
+  const change = useCompactLoadoutChange()
+  const label = compact ? 'Show full loadouts' : COMPACT_LOADOUTS_LABEL
   return (
     <Tooltip>
       <TooltipTrigger
@@ -15,13 +26,10 @@ export function CompactLoadoutToggle({ compact }: { compact: boolean }) {
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="Compact loadouts"
+            aria-label={COMPACT_LOADOUTS_LABEL}
             aria-pressed={compact}
             className={compact ? 'text-parchment' : undefined}
-            onClick={() => {
-              keepCompactLoadout(!compact)
-              posthog.capture('roster_loadout_compact_changed', { compact: !compact, from: 'loadout' })
-            }}
+            onClick={() => change(!compact)}
           />
         }
       >

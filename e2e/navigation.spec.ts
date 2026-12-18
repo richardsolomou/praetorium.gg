@@ -410,7 +410,7 @@ test('public reference data renders without client JavaScript', async ({ browser
   await expectCanonical(page, '/factions/necrons/datasheets/overlord')
   await expect(page.locator('link[rel="alternate"][type="text/markdown"]')).toHaveAttribute(
     'href',
-    /\/api\/reference\/v1\/datasheets\/[^/]+\/overlord\?format=markdown$/,
+    /\/api\/reference\/v2\/datasheets\/[^/]+\/overlord\?format=markdown$/,
   )
 
   await page.goto('/factions/necrons/detachments/cryptek-conclave')
@@ -536,6 +536,29 @@ test('a mission card shows what each of its awards asks for', async ({ page }) =
   await expect(summaries.first()).toHaveText(/\S/)
   expect(await summaries.count()).toBeGreaterThan(1)
   await screenshot(page, 'mission-card-awards.png', { fullPage: true })
+})
+
+test('Back on a phone shows a frozen copy of the screen it returns to', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await page.addInitScript(() => {
+    const seen: boolean[] = []
+    Object.assign(window, { frozenCopies: seen })
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node instanceof HTMLElement && node.matches('[data-frozen-screen]')) seen.push(Boolean(node.querySelector('[data-faction]')))
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await page.goto('/factions')
+  await followLink(page.locator('[data-faction="Necrons"] a').first(), '/factions/necrons')
+  await expect(page.locator('a[href="/factions/necrons/detachments/awakened-dynasty"]')).toHaveCount(1)
+
+  await page.goBack()
+  await expect(page).toHaveURL('/factions')
+  // The only copy shown is the factions list's, and it goes once the list is drawn.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { frozenCopies: boolean[] }).frozenCopies)).toEqual([true])
+  await expect(page.locator('[data-frozen-screen]')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Factions')
 })
 
 test('the faction page shows its army rule in full when expanded', async ({ page }) => {
@@ -729,7 +752,7 @@ test('the signed-out home has a visitor bar and other pages a rail that stays fo
 test('terrain layouts show source-backed areas and measurement guidance', async ({ page }) => {
   await page.goto('/missions/chapter-approved-2026-2027/matchups/purge-the-foe/take-and-hold')
   const dialog = page.getByRole('dialog')
-  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Enlarge terrain layout A: Sweeping Engagement' }).click())
+  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Enlarge terrain layout C: Sweeping Engagement' }).click())
   const board = dialog.locator('svg[aria-label]').first()
   await expect(board).toBeVisible()
   expect(
@@ -750,7 +773,7 @@ test('terrain layouts show source-backed areas and measurement guidance', async 
   const distances = board.locator('line[marker-end]')
   await expect(distances).toHaveCount(42)
   await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(26)
-  await expect(board.locator('text').filter({ hasText: /^16⅜″$/ })).toHaveCount(2)
+  await expect(board.locator('text').filter({ hasText: /^19⅞″$/ })).toHaveCount(2)
   await expect(dialog.getByText('For tilted terrain, match the two distances', { exact: false })).toBeVisible()
   await expect(dialog.getByText('Placement distance · nearest ⅛″', { exact: true })).toBeVisible()
   await expect(board.locator('text').filter({ hasText: /″$/ }).first()).toBeVisible()
@@ -825,7 +848,7 @@ test('terrain layout preserves structural corners and source distances', async (
   await expect(board.locator('polyline[stroke-linejoin="miter"]').first()).toBeAttached()
   await expect(board.locator('text').filter({ hasText: /^AB$/ }).first()).toBeVisible()
   await expect(board.locator('line[marker-end]')).toHaveCount(44)
-  await expect(board.locator('text').filter({ hasText: /^3″$/ }).first()).toBeVisible()
+  await expect(board.locator('text').filter({ hasText: /^6″$/ }).first()).toBeVisible()
 })
 
 test('a matchup keeps each action in the column of the side whose mission asks for it', async ({ page }) => {
@@ -1198,7 +1221,7 @@ test('a guest roster stays within the native mobile builder viewport', async ({ 
 test('a dense squad datasheet remains readable at desktop and phone widths', async ({ page }) => {
   await page.goto('/factions/dark-angels/datasheets/deathwing-terminator-squad')
   await expect(page.getByRole('heading', { name: 'Deathwing Terminator Squad', exact: true })).toBeVisible()
-  await expect(page.getByText('5–10 models', { exact: true })).toBeVisible()
+  await expect(page.getByText('5 or 10 models', { exact: true })).toBeVisible()
   await expect(page.getByText('Models', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Invulnerable save', { exact: true })).toBeVisible()
   await expect(page.getByText('4+', { exact: true }).first()).toBeVisible()
@@ -1209,7 +1232,8 @@ test('a dense squad datasheet remains readable at desktop and phone widths', asy
   const plasma = page.getByRole('rowgroup', { name: 'plasma cannon profiles' })
   await expect(plasma.getByRole('rowheader', { name: 'Standard', exact: true })).toBeVisible()
   await expect(plasma.getByRole('rowheader', { name: 'Supercharge', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Melee weapons 3', exact: true })).toBeVisible()
+  // VS Data names the Chainfist's Hunter profile as a weapon of its own, not a mode, so it counts apart.
+  await expect(page.getByRole('heading', { name: 'Melee weapons 4', exact: true })).toBeVisible()
   await expect(page.getByText('Captain in Terminator Armour', { exact: true })).toBeVisible()
   await expect(page.getByText(/^Ancient in Terminator Armou?r$/)).toBeVisible()
   await screenshot(page, 'deathwing-terminator-datasheet.png', { fullPage: true })

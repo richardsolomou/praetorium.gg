@@ -46,7 +46,7 @@ Changes go through the same checks as the site. A battle with nobody named start
 
 ## Revoke access
 
-Open your [profile](/profile) and find **Connected apps**. Each app shows what it can do, such as **Read rosters, battles and events**, **Change rosters, battles and events**, or **Manage rosters, collection, invites, events and BattleBase**.
+Open your [profile](/profile) and find **Connected apps**. Each app shows what it can do, such as **Read rosters, battles and events**, **Change rosters, battles and events**, or **Manage rosters, collection, invites, events and BattleBase**, and when it last used Praetorium.
 
 Choose **Revoke access** next to an app to disconnect it straight away. It loses access to your account, though public lookups still work. Connecting again later asks for permission again.
 
@@ -54,4 +54,4 @@ Choose **Revoke access** next to an app to disconnect it straight away. It loses
 
 ## Other ways in
 
-Assistants and crawlers can also read the same reference over a read-only web API, described at `/api/reference/v1/openapi.json`, and `/llms.txt` lists these interfaces. You don't need either to connect an assistant.
+Assistants and crawlers can also read the same reference over a read-only web API, described at `/api/reference/v2/openapi.json`, and `/llms.txt` lists these interfaces. You don't need either to connect an assistant.

@@ -1,5 +1,5 @@
-import { Calculator, Crown, Plus } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Calculator, Camera, Crown, Ellipsis, FoldVertical, NotebookPen, Plus } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Datasheet } from '../../../contracts/catalogue'
@@ -10,7 +10,19 @@ import type { useRosterEdits } from './useRosterEdits'
 import type { useRosterPrice } from './useRosterPrice'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
 import { BaseSizes, type PickBases } from './builder/BaseSizes'
-import { ModelPhotosLink } from '../../components/ModelPhotosLink'
+import { ModelPhotosLink, modelPhotosUrl } from '../../components/ModelPhotosLink'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenuCheckboxItem, DropdownMenuItem } from '../../components/Menu'
+import { COMPACT_LOADOUTS_LABEL, CompactLoadoutToggle, useCompactLoadoutChange } from './CompactLoadoutToggle'
+import {
+  ANNOTATIONS_LABEL,
+  AnnotatedDot,
+  annotated,
+  UnitAnnotations,
+  UnitAnnotationsFromMenu,
+  type UnitAnnotationsProps,
+} from './builder/UnitAnnotations'
+import { usePaneToolsFolded } from './builder/Pane'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -132,7 +144,8 @@ export function LoadoutPaneTools({
   showReference,
   referenceRoute,
   unitName,
-  extra,
+  compactLoadout,
+  annotations,
 }: {
   frozen: boolean
   preview: { entryId: string } | null
@@ -143,13 +156,22 @@ export function LoadoutPaneTools({
   referenceRoute: Datasheet['referenceRoute'] | undefined | null
   /** The inspected unit's name, for its model photos. */
   unitName?: string
-  /** A tool about how the pane draws the unit, first among them. */
-  extra?: ReactNode
+  /** Whether loadouts are drawn compact, while the player can change it. */
+  compactLoadout?: boolean
+  /** The selected unit's custom name and note, while the player can change them. */
+  annotations?: UnitAnnotationsProps
 }) {
+  // Where a long name needs the room, the tools about how the unit is drawn and named fold behind one button.
+  const folded = usePaneToolsFolded()
   return (
     <>
-      {extra}
-      {unitName ? <ModelPhotosLink name={unitName} compact /> : null}
+      {folded ? null : (
+        <>
+          {compactLoadout === undefined ? null : <CompactLoadoutToggle compact={compactLoadout} />}
+          {annotations ? <UnitAnnotations {...annotations} /> : null}
+          {unitName ? <ModelPhotosLink name={unitName} compact /> : null}
+        </>
+      )}
       {!frozen && !preview && selected !== null ? (
         <Tooltip>
           <TooltipTrigger
@@ -177,6 +199,71 @@ export function LoadoutPaneTools({
           <FullDatasheetLinkLoading />
         )
       ) : null}
+      {folded ? <FoldedTools compactLoadout={compactLoadout} annotations={annotations} unitName={unitName} /> : null}
+    </>
+  )
+}
+
+/** The unit pane's tools about how the unit is drawn and named, behind one button, last among the tools. */
+function FoldedTools({
+  compactLoadout,
+  annotations,
+  unitName,
+}: {
+  compactLoadout?: boolean
+  annotations?: UnitAnnotationsProps
+  unitName?: string
+}) {
+  const changeCompactLoadout = useCompactLoadoutChange()
+  const [annotating, setAnnotating] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const filled = annotations ? annotated(annotations) : false
+  if (compactLoadout === undefined && !annotations && !unitName) return null
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              ref={trigger}
+              size="icon-sm"
+              variant="ghost"
+              aria-label={filled ? 'More unit tools, custom name or note filled in' : 'More unit tools'}
+              className="relative"
+            />
+          }
+        >
+          <Ellipsis aria-hidden />
+          {filled ? <AnnotatedDot /> : null}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          {compactLoadout === undefined ? null : (
+            <DropdownMenuCheckboxItem checked={compactLoadout} onCheckedChange={changeCompactLoadout}>
+              <FoldVertical /> {COMPACT_LOADOUTS_LABEL}
+            </DropdownMenuCheckboxItem>
+          )}
+          {annotations ? (
+            <DropdownMenuItem onClick={() => setAnnotating(true)}>
+              <NotebookPen className={filled ? 'text-parchment' : undefined} /> {ANNOTATIONS_LABEL}
+            </DropdownMenuItem>
+          ) : null}
+          {unitName ? (
+            <DropdownMenuItem
+              render={
+                <a
+                  href={modelPhotosUrl(unitName)}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  aria-label="Model photos, opens in a new tab"
+                />
+              }
+            >
+              <Camera /> Model photos
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {annotations ? <UnitAnnotationsFromMenu {...annotations} open={annotating} onOpenChange={setAnnotating} anchor={trigger} /> : null}
     </>
   )
 }

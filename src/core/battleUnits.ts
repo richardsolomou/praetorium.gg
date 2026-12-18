@@ -8,7 +8,11 @@ import type { SubmittedUnit, UnitState, Command, Refusal, BattleState } from './
 export const UNIT_FORMATIONS = ['battlefield', 'strategic-reserves', 'deep-strike', 'embarked'] as const
 export type UnitFormation = (typeof UNIT_FORMATIONS)[number]
 
-export const strategicReserveLimit = (pointsLimit: number) => pointsLimit / 2
+/**
+ * Half the points limit, rounded down: an odd custom budget would otherwise freeze a fractional limit, which the
+ * attach-roster schema refuses. Unit points are whole, so reserves fit under half exactly when they fit under the floor.
+ */
+export const strategicReserveLimit = (pointsLimit: number) => Math.floor(pointsLimit / 2)
 const startsInStrategicReserves = (formation: UnitFormation) => formation === 'strategic-reserves' || formation === 'deep-strike'
 
 type ReserveUnit = Pick<
@@ -254,12 +258,15 @@ export function startingEmbarks(fielded: readonly UnitState[], edited: readonly 
   return units
 }
 
-/** Why this unit cannot start in that transport alongside what the rest of the list starts in it. */
-export function startingEmbarkRefusal(fielded: readonly UnitState[], unitKey: string, transportKey: string): Refusal | null {
+/**
+ * Why this unit cannot start in a transport alongside what the rest of the list starts in it.
+ * The rest of the list is seated once, so judging every transport for one unit costs one seating rather than one each.
+ */
+export function startingEmbarkRefusals(fielded: readonly UnitState[], unitKey: string): (transportKey: string) => Refusal | null {
   const moving = new Set(attachedUnits(fielded, unitKey).map((unit) => unit.key))
   const units = startingEmbarks(fielded.map((unit) => (moving.has(unit.key) ? { ...unit, startsEmbarkedIn: undefined } : unit)))
   const table = settingUp(units)
-  return unitFormationRefusal(table, table.players[0], { unitKey, formation: 'embarked', transportKey })
+  return (transportKey) => unitFormationRefusal(table, table.players[0], { unitKey, formation: 'embarked', transportKey })
 }
 
 /** One army alone at a table being set, with no reserve limit to judge since embarking in a deployed transport adds none. */

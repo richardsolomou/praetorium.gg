@@ -311,21 +311,18 @@ test('building reports embarks, the roster layout and menu choices without namin
   await page.getByRole('menuitemcheckbox', { name: 'Group attached units' }).click()
   await page.getByRole('button', { name: 'Roster actions' }).click()
   await page.getByRole('menuitemcheckbox', { name: 'Show as list' }).click()
-  for (const item of ['Edit roster setup', 'Grade this roster']) {
-    await page.getByRole('button', { name: 'Roster actions' }).click()
-    await page.getByRole('menuitem', { name: item, exact: true }).click()
-    await page.keyboard.press('Escape')
-  }
+  await page.getByRole('button', { name: 'Roster actions' }).click()
+  await page.getByRole('menuitem', { name: 'Edit roster setup', exact: true }).click()
+  await page.keyboard.press('Escape')
 
   await expect
-    .poll(() => events.filter((event) => /^roster_(embark|arrangement|layout|setup|grades)_/.test(event.name)))
+    .poll(() => events.filter((event) => /^roster_(embark|arrangement|layout|setup)_/.test(event.name)))
     .toEqual([
       { name: 'roster_embark_updated', properties: { embarked: true } },
       { name: 'roster_embark_updated', properties: { embarked: false } },
       { name: 'roster_arrangement_changed', properties: { arrangement: 'role' } },
       { name: 'roster_layout_changed', properties: { layout: 'list' } },
       { name: 'roster_setup_opened', properties: {} },
-      { name: 'roster_grades_opened', properties: {} },
     ])
 })
 
@@ -797,6 +794,24 @@ test('a link from a reply email opens that conversation over the support page', 
   const panel = page.getByRole('dialog')
   await expect(panel.getByRole('region', { name: 'Conversation' }).getByText('We fixed it')).toBeVisible()
   await expect(page).toHaveURL(/\/support$/)
+})
+
+test('a reply link opened in a browser that did not write it says where to open it', async ({ page }) => {
+  // A guest's conversations belong to the browser that wrote them, so Support refuses to read this one here.
+  await supportOnFactions(page)
+  await page.evaluate((id) => {
+    history.pushState({}, '', `/support?conversation=${id}`)
+    dispatchEvent(new PopStateEvent('popstate'))
+  }, crypto.randomUUID())
+
+  const panel = page.getByRole('dialog')
+  await expect(panel.getByRole('heading', { name: 'Conversation not found' })).toBeVisible()
+  await expect(
+    panel.getByText(
+      'This browser can’t open it. Open the link in the browser you sent the feedback from, or sign in if you sent it while signed in.',
+    ),
+  ).toBeVisible()
+  await expect(panel.getByRole('alert')).toHaveCount(0)
 })
 
 test('an administrator opens the screenshot attached to feedback', async ({ page }) => {

@@ -19,12 +19,15 @@ import {
   combatAttackInput,
   combatAttacks,
   combatWeaponInputs,
+  sequenceKey,
+  sequencePreference,
+  withoutAttackOrder,
   type CombatAttacker,
   type CombatOpponent,
 } from './combatScenario'
 import { weaponPhase } from './datasheetStructure'
 import { wargearKey } from './wargearNames'
-import { activeCombatRules, combatRuleDefences, combatRuleOptions, type CombatRule } from './combatRules'
+import { activeCombatRules, combatRuleDefences, combatRuleOptions, ruleInSequence, type CombatRule } from './combatRules'
 
 export type LoadoutOptimizationMode = 'combined' | CombatPhase
 
@@ -94,7 +97,13 @@ export type LoadoutBatch = LoadoutCandidates & { built: number; scheduled: numbe
 export type OptimizedLoadout = {
   picks: { pickIndex: number; pick: RosterPick }[]
   preferences: Record<string, string>
+  /** The outcome as the simulator fields the loadout, each phase in its best attack order. */
   result: CombatResult
+  /**
+   * The outcome `optimizeLoadout` ranked the loadout by, with weapons in the unit's own order, which `compareLoadouts` reads in
+   * place of `result`, so the best of several searches is the best of them searched as one. Never answered or stored.
+   */
+  ranking?: RankedOutcome
   freeAdditions?: number
   wargearPoints?: number
   changes?: number
@@ -102,11 +111,24 @@ export type OptimizedLoadout = {
 /** The best of some candidates, and how many could not be estimated, with the first reason why. */
 export type LoadoutOptimization = { best?: OptimizedLoadout; skipped: number; reason?: string }
 
+/**
+ * The picks with each optimized member's wargear in place. A member keeps the size its loadout was scored at: spreads
+ * on a pick that names no size grow the unit by the models they hold, so Purgators given four psycannons and no size
+ * came back as nine models rather than five.
+ */
 export function applyOptimizedLoadout<T extends RosterPick>(picks: readonly T[], optimized: OptimizedLoadout['picks']): T[] {
   const updates = new Map(optimized.map((member) => [member.pickIndex, member.pick]))
   return picks.map((pick, index) => {
     const update = updates.get(index)
-    return update ? { ...pick, choices: update.choices, spreads: update.spreads, ...(update.vs ? { vs: update.vs } : {}) } : pick
+    return update
+      ? {
+          ...pick,
+          ...(update.models === undefined ? {} : { models: update.models }),
+          choices: update.choices,
+          spreads: update.spreads,
+          ...(update.vs ? { vs: update.vs } : {}),
+        }
+      : pick
   })
 }
 export type LoadoutScore = Record<CombatPhase, CombatResult | null>
@@ -146,17 +168,60 @@ const SAME = 1e-9
 const OUTCOME_PRIORITIES = ['wipe', 'meanKills', 'meanDamage'] as const
 export type OutcomePriority = (typeof OUTCOME_PRIORITIES)[number]
 
-function outcomePriority(left: CombatResult, right: CombatResult): OutcomePriority | undefined {
+function outcomePriority(left: RankedOutcome, right: RankedOutcome): OutcomePriority | undefined {
   for (const field of OUTCOME_PRIORITIES) {
     if (Math.abs(left[field] - right[field]) > SAME) return field
   }
   return undefined
 }
 
+/** What `compareOutcomes` reads of a result. */
+export type RankedOutcome = Pick<CombatResult, OutcomePriority>
+
 /** Positive when `left` is the better attack: likelier to destroy the unit, then more models, then more wounds. */
-export function compareOutcomes(left: CombatResult, right: CombatResult) {
+export function compareOutcomes(left: RankedOutcome, right: RankedOutcome) {
   const field = outcomePriority(left, right)
   return field ? left[field] - right[field] : 0
+}
+
+/** Orders of every length up to this are all tried; a longer one is built a weapon at a time. */
+export const EXHAUSTIVE_SEQUENCE = 3
+
+/** Every order of `keys`, in lexicographic order of their positions, so the first is `keys` itself. */
+export function permutations(keys: readonly string[]): string[][] {
+  if (keys.length < 2) return [[...keys]]
+  return keys.flatMap((key, at) => permutations(keys.toSpliced(at, 1)).map((rest) => [key, ...rest]))
+}
+
+/** `next` in each place among `placed`, from the last place to the first, so a tie keeps the unit's own order. */
+export const insertions = (placed: readonly string[], next: string) =>
+  placed.map((_, at) => placed.toSpliced(placed.length - at, 0, next)).concat([[next, ...placed]])
+
+/**
+ * The order of `keys` that does most by `score`, found as `strongestWeaponPreferences` finds a phase's order: every
+ * order of up to `EXHAUSTIVE_SEQUENCE`, else one key at a time where it does most, starting from the order given, the
+ * unit's own. Ties keep the earlier order.
+ * Undefined when the first order `score` tries cannot be calculated.
+ */
+export function bestAttackOrder(keys: readonly string[], score: (order: readonly string[]) => CombatResult | undefined) {
+  const strongest = (orders: readonly string[][]) => {
+    let best: { order: string[]; result: CombatResult } | undefined
+    for (const order of orders) {
+      const result = score(order)
+      // Every order attacks with the same weapons, so one too large to calculate is too large in all of them.
+      if (!result && !best) return undefined
+      if (result && (!best || compareOutcomes(result, best.result) > 0)) best = { order, result }
+    }
+    return best?.order
+  }
+  if (keys.length <= EXHAUSTIVE_SEQUENCE) return strongest(permutations(keys))
+  let placed: string[] | undefined
+  for (const next of keys.slice(1)) {
+    const chosen = strongest(insertions(placed ?? [keys[0]!], next))
+    if (!chosen) break
+    placed = chosen
+  }
+  return placed
 }
 
 /**
@@ -168,13 +233,14 @@ export function compareOutcomes(left: CombatResult, right: CombatResult) {
 export function compareLoadouts(left: RankedLoadout, right: RankedLoadout) {
   const free = left.freeAdditions ?? 0
   return (
-    compareOutcomes(left.result, right.result) ||
+    // Rankings compare only with each other: a loadout the simulator scored, rather than a search, has only its result.
+    (left.ranking && right.ranking ? compareOutcomes(left.ranking, right.ranking) : compareOutcomes(left.result, right.result)) ||
     free - (right.freeAdditions ?? 0) ||
     (right.changes ?? 0) - (left.changes ?? 0) ||
     (free ? (right.wargearPoints ?? 0) - (left.wargearPoints ?? 0) : 0)
   )
 }
-type RankedLoadout = Pick<OptimizedLoadout, 'result' | 'freeAdditions' | 'wargearPoints' | 'changes'>
+type RankedLoadout = Pick<OptimizedLoadout, 'result' | 'ranking' | 'freeAdditions' | 'wargearPoints' | 'changes'>
 
 /** How many of the candidate's weapon choices differ from `start`'s, the loadout the search began from. */
 export function loadoutChanges(candidate: LoadoutCandidate, start: LoadoutCandidate) {
@@ -209,7 +275,14 @@ export function loadoutProfileOdds(space: LoadoutSpace, scoring: LoadoutScoring)
     const setup = scoring.phases[phase]
     if (!setup) continue
     const inputs = combatWeaponInputs(
-      { ...member, sheet, carriers: space.carriers, companions: scoring.companions },
+      // A leader's odds count the bodyguard's models too, for its changes made per so many models in the unit.
+      {
+        ...member,
+        sheet,
+        carriers: space.carriers,
+        companions: scoring.companions,
+        unitModels: (scoring.companions ?? []).reduce((total, companion) => total + companion.models, scoring.models),
+      },
       scoring.opponent,
       phase,
       setup.target,
@@ -251,7 +324,10 @@ export type LoadoutScoring = {
   phases: LoadoutPhases
   /** The opponent once shooting destroys members whose defences the rest of its unit shared (`CombatAfterLosses`). */
   afterLosses?: readonly { units: string[]; opponent: CombatOpponent; phases: LoadoutPhases }[]
+  /** The sides as a shoot-then-fight sequence applies a rule used in one phase (`ruleInSequence`), for a combined search. */
+  sequence?: LoadoutSides
 }
+export type LoadoutSides = Pick<LoadoutScoring, 'rules' | 'opponent' | 'phases' | 'afterLosses'>
 type LoadoutPhases = Record<CombatPhase, { target: CombatInput['target']; options: CombatOptions; adjustment: WeaponAdjustment } | null>
 
 function loadoutMember(scoring: LoadoutScoring): CombatAttacker {
@@ -376,15 +452,18 @@ class SearchLimit extends Error {
  * The best of the candidates against the target. A candidate whose rules cannot be estimated is left out and counted,
  * so one unsupported loadout does not hide the others; work limits still end the search.
  */
-type Scored = { loadout: OptimizedLoadout; inputs: [CombatInput[], CombatAfterLosses[]] }
+type Scored = { loadout: OptimizedLoadout; inputs: [CombatInput[], CombatAfterLosses[]]; ordered?: () => Scored['inputs'] }
 
 export function optimizeLoadout(
   space: LoadoutCandidates,
-  scoring: LoadoutScoring,
+  requested: LoadoutScoring,
   mode: LoadoutOptimizationMode = 'combined',
   maxWork?: number,
 ): LoadoutOptimization {
-  if (mode === 'combined' && scoring.sequenceError) throw new Error(scoring.sequenceError)
+  if (mode === 'combined' && requested.sequenceError) throw new Error(requested.sequenceError)
+  // A combined search reads each rule as the sequence applies it, so a once-per-battle save holds in its phase alone.
+  const sequenced = mode === 'combined'
+  const scoring = sequenced && requested.sequence ? { ...requested, ...requested.sequence } : requested
   const phases = mode === 'combined' ? COMBAT_PHASES : [mode]
   let best: Scored | undefined
   let skipped = 0
@@ -402,8 +481,13 @@ export function optimizeLoadout(
       reason ??= error instanceof Error ? error.message : String(error)
     }
   }
-  // Ranking reads only capped outcomes, so only the loadout reported pays for its uncapped means.
-  return { best: best && { ...best.loadout, result: calculate(...best.inputs, true) }, skipped, reason }
+  if (!best) return { skipped, reason }
+  // Ranking reads only capped outcomes in the unit's own order, so only the loadout reported pays for its uncapped means,
+  // calculated in each phase's best attack order as the simulator then fields it. It keeps the outcome it won by, so a
+  // caller comparing the best of several chunks picks what one chunk holding them all would.
+  const { wipe, meanKills, meanDamage } = best.loadout.result
+  const reported = calculate(...(best.ordered?.() ?? best.inputs), true)
+  return { best: { ...best.loadout, result: reported, ranking: { wipe, meanKills, meanDamage } }, skipped, reason }
 
   function calculate(inputs: CombatInput[], meleeAfterLosses: CombatAfterLosses[], uncapped: boolean) {
     return mode === 'combined'
@@ -417,7 +501,7 @@ export function optimizeLoadout(
       sheet: member.sheet,
       carriers: member.carriers,
       models: member.models,
-      rules: activeCombatRules(member.rules, scoring.ruleChoices ?? {}),
+      rules: activeCombatRules(member.rules, scoring.ruleChoices ?? {}).map((rule) => (sequenced ? ruleInSequence(rule) : rule)),
     }))
     const attacker = { ...members[0]!, companions: members.slice(1) }
     if (!members.length) throw new Error('The attached unit could not be loaded.')
@@ -425,7 +509,7 @@ export function optimizeLoadout(
     const attacksOn = (opponent: CombatOpponent, preferences: Record<string, string>) => {
       let sheets = profiles.get(opponent)
       if (!sheets) profiles.set(opponent, (sheets = attackerRuleProfiles(attacker, opponent)))
-      return combatAttacks(attacker, opponent, preferences, { ranged: [], melee: [] }, sheets)
+      return combatAttacks(attacker, opponent, preferences, scoring.excluded, sheets)
     }
     for (const phase of phases) {
       const setup = scoring.phases[phase]
@@ -439,6 +523,29 @@ export function optimizeLoadout(
           JSON.stringify(combatRuleOptions(attacker.rules, 'attacker', phase, scoring.opponent.keywords))
       if (!sameDefences || !sameOptions) throw new Error('Some loadouts change unit-wide rules. Optimization could not finish.')
     }
+    const phaseInputs = (against: ReturnType<typeof combatAttacks>, setups: LoadoutPhases) =>
+      phases.map((phase) => {
+        const setup = setups[phase]
+        const attack = against[phase]
+        if (!setup || !attack.base)
+          throw new Error(`${attack.plan.errors[0] ?? 'Some loadouts contain unsupported rules.'} Optimization could not finish.`)
+        return (
+          combatAttackInput(attack, setup.target, setup.options, setup.adjustment) ?? {
+            target: setup.target,
+            weapons: [],
+            options: setup.options,
+          }
+        )
+      })
+    const scenario = (preferences: Record<string, string>, attacks = attacksOn(scoring.opponent, preferences)): Scored['inputs'] => [
+      phaseInputs(attacks, scoring.phases),
+      mode === 'combined'
+        ? (scoring.afterLosses ?? []).map(({ units, opponent, phases: setups }) => ({
+            units,
+            input: phaseInputs(attacksOn(opponent, preferences), setups)[1]!,
+          }))
+        : [],
+    ]
     const search = (preferences: Record<string, string>, chosen: ReadonlySet<string>) => {
       if (++work > 100_000) throw new SearchLimit()
       const attacks = attacksOn(scoring.opponent, preferences)
@@ -449,28 +556,7 @@ export function optimizeLoadout(
         for (const option of choice.options) search({ ...preferences, [choice.key]: option.value }, new Set([...chosen, choice.key]))
         return
       }
-      const phaseInputs = (against: typeof attacks, setups: LoadoutPhases) =>
-        phases.map((phase) => {
-          const setup = setups[phase]
-          const attack = against[phase]
-          if (!setup || !attack.base)
-            throw new Error(`${attack.plan.errors[0] ?? 'Some loadouts contain unsupported rules.'} Optimization could not finish.`)
-          return (
-            combatAttackInput(attack, setup.target, setup.options, setup.adjustment) ?? {
-              target: setup.target,
-              weapons: [],
-              options: setup.options,
-            }
-          )
-        })
-      const inputs = phaseInputs(attacks, scoring.phases)
-      const meleeAfterLosses =
-        mode === 'combined'
-          ? (scoring.afterLosses ?? []).map(({ units, opponent, phases: setups }) => ({
-              units,
-              input: phaseInputs(attacksOn(opponent, preferences), setups)[1]!,
-            }))
-          : []
+      const [inputs, meleeAfterLosses] = scenario(preferences, attacks)
       const key = JSON.stringify([inputs, meleeAfterLosses])
       let result = results.get(key)
       if (!result) {
@@ -491,7 +577,29 @@ export function optimizeLoadout(
           inputs: [inputs, meleeAfterLosses],
         }
     }
-    search({ ...scoring.preferences }, new Set())
+    // The order the matchup searched for the start's loadout is not this loadout's; the one reported gets its own.
+    search(withoutAttackOrder(scoring.preferences), new Set())
+    if (top) {
+      const found = top
+      found.ordered = () => {
+        const preferences = { ...found.loadout.preferences }
+        phases.forEach((phase, at) => {
+          const setup = scoring.phases[phase]
+          const keys = attacksOn(scoring.opponent, preferences)[phase].sequence
+          if (!setup || keys.length < 2) return
+          const order = bestAttackOrder(keys, (tried) => {
+            try {
+              const input = scenario({ ...preferences, [sequenceKey(phase)]: sequencePreference(tried) })[0][at]!
+              return calculateCombatSequence([input], maxWork, [], { uncapped: false })
+            } catch {
+              return undefined
+            }
+          })
+          if (order) preferences[sequenceKey(phase)] = sequencePreference(order)
+        })
+        return scenario(preferences)
+      }
+    }
     return top
   }
 }

@@ -12,7 +12,9 @@ import {
   factionIndexQuery,
   fieldedDatasheetsQuery,
   meQuery,
+  ownRosterSuggestionsQuery,
 } from '../client/queries'
+import { sitePageHead } from '../client/linkPreview'
 
 export const Route = createFileRoute('/collection')({
   loader: async ({ context }) => {
@@ -28,9 +30,11 @@ export const Route = createFileRoute('/collection')({
       context.queryClient.query({ ...collectionPhotoShowsQuery(), staleTime: 'static' }).catch(() => ({})),
       // Suggestions are optional; a failed read leaves them out instead of failing the page.
       context.queryClient.query({ ...fieldedDatasheetsQuery(), staleTime: 'static' }).catch(() => []),
+      context.queryClient.query({ ...ownRosterSuggestionsQuery(), staleTime: 'static' }).catch(() => []),
       context.queryClient.query({ ...combatUnitsQuery(), staleTime: 'static' }),
       context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' }),
     ])
   },
+  head: ({ match }) => sitePageHead(match.context.origin, '/collection'),
   component: CollectionPage,
 })

@@ -5,6 +5,7 @@ import type { CombatCarrier } from './combatLoadout'
 import { DEFAULT_COMBAT_OPTIONS } from './combat'
 import { combatAttackInput, combatAttacks } from './combatScenario'
 import {
+  compareLoadouts,
   compareOutcomes,
   estimateKey,
   loadoutOdds,
@@ -83,6 +84,50 @@ describe('optimization phase', () => {
     const one = { ...setup, target: { ...setup.target, groups: [{ ...setup.target.groups[0]!, models: 1 }] } }
     const best = optimizeLoadout(space, { ...scoring, phases: { ranged: one, melee: one } }, 'ranged').best
     expect(best?.result.uncappedKills).toBeCloseTo(4 * (5 / 6) ** 3, 10)
+  })
+  it('picks the same loadout whether its rivals are scored together or apart', () => {
+    const shooter = (entryId: string, guns: [id: string, damage: string, skill: string][]) => ({
+      members: [
+        {
+          pickIndex: 0,
+          pick: { entryId },
+          models: 1,
+          rules: [],
+          carriers: squad(Object.fromEntries(guns.map(([id]) => [id, 1])), 1),
+          sheet: datasheetFixture({
+            name: 'Walker',
+            profiles: guns.map(([id, damage, skill]) => ({
+              id,
+              name: id,
+              type: 'Ranged Weapons',
+              count: 1,
+              values: Object.entries({ A: '1', BS: skill, S: '8', AP: '0', D: damage }).map(([name, value]) => ({ name, value })),
+            })),
+          }),
+        },
+      ],
+    })
+    // Against two three-wound models, the ordered loadout's 3-damage shot wastes a wound when it follows the 1-damage
+    // shot, as it does in the unit's own order the search ranks by, but not before it, as reported; the steady one's
+    // best order is its own. So it reports more damage than the steady one, yet ranks below it.
+    const ordered = shooter('ordered', [
+      ['a-light', '1', '2+'],
+      ['b-heavy', '3', '2+'],
+    ])
+    const steady = shooter('steady', [
+      ['a-heavy', '3', '2+'],
+      ['b-light', '1', '4+'],
+    ])
+    const two = { ...setup, target: { ...setup.target, groups: [{ ...setup.target.groups[0]!, models: 2, save: 7, wounds: 3 }] } }
+    const options = { ...scoring, phases: { ranged: two, melee: null } }
+    const [first, second] = [ordered, steady].map((one) => optimizeLoadout({ candidates: [one] }, options, 'ranged').best)
+    expect(first!.result.meanDamage).toBeGreaterThan(second!.result.meanDamage)
+    const apart = compareLoadouts(first!, second!) >= 0 ? first : second
+    expect(apart?.picks[0]?.pick.entryId).toBe(
+      optimizeLoadout({ candidates: [ordered, steady] }, options, 'ranged').best?.picks[0]?.pick.entryId,
+    )
+    // The simulator's own result for the current loadout carries no ranking, so it compares by what is fielded.
+    expect(compareLoadouts(first!, { ...second!, ranking: undefined })).toBeGreaterThan(0)
   })
   it('keeps the shooting type the player chose', () => {
     const gun = weapon('Gun', 'ranged', '8')
@@ -413,6 +458,31 @@ describe('loadout odds', () => {
     const companion = { sheet: { ...sheet, profiles: [weapon('Boltgun', 1)] }, models: 1, carriers: squad({ Boltgun: 1 }, 1), rules: [] }
     const odds = loadoutProfileOdds({ ...space, carriers: companion.carriers }, { ...scoring, companions: [companion], memberIndex: 1 })
     expect(odds.get('Boltgun')).toMatchObject({ models: 1, result: { meanDamage: expect.closeTo(1 / 3, 12) } })
+  })
+  it('scales a leader’s change for every so many models by the whole unit it leads', () => {
+    const tough = { ...target, groups: [{ ...target.groups[0]!, toughness: 6 }] }
+    const powers = {
+      name: 'Powers',
+      effects: [
+        {
+          role: 'attacker' as const,
+          phases: ['ranged' as const],
+          characteristic: { kind: 'strength' as const, add: 1, per: { models: 5, in: ['unit' as const] } },
+        },
+      ],
+    }
+    const companion = {
+      sheet: { ...sheet, profiles: [weapon('Boltgun', 1)] },
+      models: 1,
+      carriers: squad({ Boltgun: 1 }, 1),
+      rules: [powers],
+    }
+    const odds = loadoutProfileOdds(
+      { ...space, carriers: companion.carriers },
+      { ...scoring, models: 10, companions: [companion], memberIndex: 1, phases: { ranged: { ...setup, target: tough }, melee: null } },
+    )
+    // Eleven models make the leader's Boltgun S6, wounding T6 on a 4+.
+    expect(odds.get('Boltgun')?.result.meanDamage).toBeCloseTo(2 * (4 / 6) * (3 / 6) * (3 / 6), 12)
   })
   it('refuses optimization when a shared defensive source lifetime is unsupported', () => {
     expect(() => optimizeLoadout({ candidates: [] }, { ...scoring, sequenceError: 'Shared defence can expire.' })).toThrow(

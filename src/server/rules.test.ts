@@ -4,19 +4,30 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import composition from '../../catalogue/composition.json' with { type: 'json' }
 import { loadRules } from './rules'
-import { wordsFrom } from './sourceTexts.fixtures'
 import { hasDetachmentSemantics, missionFor } from '../shared/rules'
+import type { PointsSnapshot, VsDataConstruction } from '../core/vsDataConstruction'
 import type { VsDataMissionPack, VsDataStratagem, VsDataSummariesFile, VsDataTerrain } from '../shared/vsData'
 import { missionPack } from './vsData.fixtures'
-import { bookOf } from './catalogue.fixtures'
-import { factionsFor } from '../shared/factionReferences'
+import { vsOnlyLoaded } from './vsOnly.fixtures'
 
 let directory: string
 const write = (file: string, value: unknown) => {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, JSON.stringify(value))
 }
-const rules = () => loadRules(directory)!
+
+type Records = VsDataConstruction['definitions']
+const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+/** The rules version's VS Data records and points, beside the seed's Space Marines (`vsOnlyLoaded`). */
+let vs: { definitions: Records; factions: PointsSnapshot['factions'] }
+/** Adds VS Data records and points to the rules version's. */
+const recorded = (definitions: Records, factions: PointsSnapshot['factions'] = []) => {
+  for (const [kind, records] of Object.entries(definitions)) vs.definitions[kind] = { ...vs.definitions[kind], ...records }
+  vs.factions.push(...factions)
+}
+const catalogue = () => vsOnlyLoaded(vs)
+const loadedRules = (options: Parameters<typeof loadRules>[1] = {}) => loadRules(directory, { catalogue: catalogue(), ...options })!
+const rules = () => loadedRules()
 const base = composition.editions.find((entry) => 'base' in entry && entry.base)!
 
 const reapers: VsDataStratagem = {
@@ -146,9 +157,34 @@ beforeEach(() => {
     ],
     stratagems: [{ id: 'grim-reapers', name: { en: 'Grim Reapers' }, detachment: 'Flyblown Host', effect: { en: 'Cut them down.' } }],
   })
-  write(path.join(datacards, 'core.json'), {
-    stratagems: [{ id: 'command-re-roll', name: { en: 'Command Re-roll' }, effect: { en: 'Re-roll.' } }],
-  })
+  vs = {
+    definitions: {
+      faction: { 'death-guard': record('Death Guard') },
+      detachment: {
+        'death-guard.flyblown-host': record('Flyblown Host', {
+          faction: 'death-guard',
+          dispositions: ['chapter-approved.disruption'],
+          enhancements: ['death-guard.flyblown-host.living-plague'],
+        }),
+      },
+      enhancement: {
+        'death-guard.flyblown-host.living-plague': record('Living Plague', {
+          detachment: 'death-guard.flyblown-host',
+          type: 'model',
+          eligibility: { anyOf: [{ factionKeywords: ['DEATH GUARD'] }] },
+        }),
+      },
+    },
+    factions: [
+      {
+        id: 'death-guard',
+        detachments: [
+          { id: 'death-guard.flyblown-host', dp: 2, enhancements: [{ id: 'death-guard.flyblown-host.living-plague', points: 25 }] },
+        ],
+        units: [],
+      },
+    ],
+  }
   release({})
 })
 
@@ -229,30 +265,38 @@ it('loads the Colosseum battlefield the VS Data release draws', () => {
   expect(layout).toMatchObject({ matchupId: 'king-of-the-colosseum', deploymentId: 'deployment-king-of-the-colosseum-2' })
 })
 
-it('uses the current detachment points and its VS Data Stratagems', () => {
+it('takes a Detachment’s points, dispositions and Enhancements from VS Data and its Stratagems from the release, never its card’s words', () => {
   expect(rules().detachmentDetails.get('death-guard')?.get('flyblown-host')).toMatchObject({
     points: 2,
     dispositions: ['disruption'],
     stratagems: [{ id: 'death-guard.flyblown-host.grim-reapers', cp: 1, phases: ['fight'], turn: 'either', type: 'Battle Tactic' }],
-    enhancements: [{ name: 'Living Plague', points: 20, eligibility: null }],
+    enhancements: [
+      { name: 'Living Plague', points: 25, description: null, eligibility: null, vsDataId: 'death-guard.flyblown-host.living-plague' },
+    ],
   })
 })
 
-it('takes a card older app data marks "(Upgarde)" as an Upgrade', () => {
-  const file = path.join(directory, 'datacards', '11th', 'gdc', 'deathguard.json')
-  const faction = JSON.parse(fs.readFileSync(file, 'utf8'))
-  faction.enhancements.push({ id: 'battery', name: { en: 'Plague Battery (Upgarde)' }, detachment: 'Flyblown Host', cost: 10 })
-  write(file, faction)
+it('files an Enhancement VS Data types an Upgrade among the Detachment’s Upgrades', () => {
+  recorded({
+    detachment: {
+      'death-guard.flyblown-host': record('Flyblown Host', {
+        faction: 'death-guard',
+        enhancements: ['death-guard.flyblown-host.living-plague', 'death-guard.flyblown-host.plague-battery'],
+      }),
+    },
+    enhancement: {
+      'death-guard.flyblown-host.plague-battery': record('Plague Battery', {
+        detachment: 'death-guard.flyblown-host',
+        type: 'upgrade',
+        eligibility: { anyOf: [] },
+      }),
+    },
+  })
   const detail = rules().detachmentDetails.get('death-guard')?.get('flyblown-host')
   expect([detail?.enhancements.map((card) => card.name), detail?.upgrades.map((card) => card.name)]).toEqual([
     ['Living Plague'],
     ['Plague Battery'],
   ])
-})
-
-it('describes a Stratagem with the Game Datacards card VS Data aliases', () => {
-  const [card] = rules().detachmentDetails.get('death-guard')?.get('flyblown-host')?.stratagems ?? []
-  expect(card?.description && wordsFrom(directory)(card.description)).toBe('**Effect:** Cut them down.')
 })
 
 it('leaves a Stratagem usable in any phase without a phase', () => {
@@ -298,7 +342,7 @@ it('fills a Detachment its release does not list from the base release’s print
     records: [],
   })
   expect(
-    loadRules(directory, { rulesVersion: 'earlier' })!
+    loadedRules({ rulesVersion: 'earlier' })
       .byDetachment.get('death-guard')
       ?.get('flyblown-host')
       ?.map((card) => card.key),
@@ -333,7 +377,7 @@ it('takes a retained Detachment’s Stratagems from its listing, and names the p
     records: [],
   }
   write(path.join(directory, 'summaries', 'earlier.json'), retained)
-  const loaded = loadRules(directory, { rulesVersion: 'earlier' })!
+  const loaded = loadedRules({ rulesVersion: 'earlier' })
   expect([
     loaded.byDetachment
       .get('death-guard')
@@ -366,7 +410,7 @@ it('plays a printed card its release does not publish as a release types the Gam
     records: [],
   })
   expect(
-    loadRules(directory, { rulesVersion: 'earlier' })!
+    loadedRules({ rulesVersion: 'earlier' })
       .byDetachment.get('death-guard')
       ?.get('flyblown-host')
       ?.map((card) => card.key),
@@ -401,14 +445,14 @@ it('plays a printed card its release does not publish as its own faction’s car
     records: [],
   })
   expect(
-    loadRules(directory, { rulesVersion: 'earlier' })!
+    loadedRules({ rulesVersion: 'earlier' })
       .byDetachment.get('death-guard')
       ?.get('flyblown-host')
       ?.map((stratagem) => stratagem.key),
   ).toEqual(['death-guard.plague-host.rot-unbound'])
 })
 
-it('takes an Enhancement a release names by the card of that name whatever qualifier either prints, and leaves out an Upgrade', () => {
+it('names an Enhancement its release prints but does not publish, unless VS Data records it or it is an Upgrade', () => {
   write(path.join(directory, 'summaries', 'earlier.json'), {
     release: '0.1.0',
     rulesVersion: { edition: '11th', update: 'Earlier' },
@@ -421,17 +465,20 @@ it('takes an Enhancement a release names by the card of that name whatever quali
         stratagems: [],
         stratagemsUnlisted: [],
         enhancements: [],
-        enhancementsUnlisted: ['Living Plague (Aura)', 'Plaguecaster (Upgrade)'],
+        enhancementsUnlisted: ['Living Plague (Aura)', 'Plaguecaster (Upgrade)', 'Rot Charm'],
       },
     ],
     records: [],
   })
   expect(
-    loadRules(directory, { rulesVersion: 'earlier' })!
+    loadedRules({ rulesVersion: 'earlier' })
       .detachmentDetails.get('death-guard')
       ?.get('flyblown-host')
       ?.enhancements.map((enhancement) => [enhancement.name, enhancement.points]),
-  ).toEqual([['Living Plague', 20]])
+  ).toEqual([
+    ['Living Plague', 25],
+    ['Rot Charm', null],
+  ])
 })
 
 it('drops a Detachment a rules version’s build does not have', () => {
@@ -446,7 +493,7 @@ it('drops a Detachment a rules version’s build does not have', () => {
     ],
     records: [],
   })
-  const loaded = loadRules(directory, { rulesVersion: 'earlier' })!
+  const loaded = loadedRules({ rulesVersion: 'earlier' })
   expect([
     loaded.byDetachment.get('death-guard')?.has('flyblown-host') ?? false,
     loaded.detachmentDetails.get('death-guard')?.has('flyblown-host') ?? false,
@@ -473,187 +520,11 @@ it('shows a Stratagem’s turn for each of its phases on its detachment’s refe
 })
 
 it('recognizes a detachment whose slug contains an accented name', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'votann.json'), {
-    name: 'Leagues of Votann',
-    datasheets: [],
-    detachments: [{ name: { en: 'Dêlve Assault Shift' }, detachmentPoints: 2, forceDisposition: { name: { en: 'Disruption' } } }],
-    stratagems: [
-      {
-        id: 'delve',
-        name: { en: 'Drill' },
-        detachment: 'Dêlve Assault Shift',
-        cost: 1,
-        phase: ['fight'],
-        turn: 'either',
-        effect: { en: 'Drill.' },
-      },
-    ],
+  recorded({
+    faction: { 'leagues-of-votann': record('Leagues of Votann') },
+    detachment: { 'leagues-of-votann.delve-assault-shift': record('Dêlve Assault Shift', { faction: 'leagues-of-votann' }) },
   })
   expect(hasDetachmentSemantics(rules(), { faction: 'Leagues of Votann', name: 'Dêlve Assault Shift' })).toBe(true)
-})
-
-it('does not substitute an unrelated army rule for a missing faction ability', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'orks.json'), {
-    name: 'Orks',
-    datasheets: [{ abilities: { faction: [{ name: { en: 'Waaagh!' } }] } }],
-    detachments: [],
-    rules: { army: [{ name: { en: 'Da Boss' }, rules: [{ type: 'text', text: { en: 'Gain a command point.' } }] }] },
-  })
-  expect(rules().factionRules.has('orks')).toBe(false)
-})
-
-it('fills a missing army ability from the same faction catalogue by exact name', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'orks.json'), {
-    name: 'Orks',
-    datasheets: [{ abilities: { faction: [{ name: { en: 'Waaagh!' } }] } }],
-    detachments: [],
-  })
-  write(path.join(directory, 'definitions', 'Orks.json'), {
-    catalogue: {
-      name: 'Xenos - Orks',
-      rules: [
-        { id: 'waaagh', name: 'Waaagh!', description: 'Orks become riled up.' },
-        { id: 'war-cry', name: 'War Cry', description: 'Friendly Orks with the **Waaagh!** ability become riled up.' },
-      ],
-    },
-  })
-  expect(rules().supplementalArmyRules.get('orks')).toEqual([
-    { name: 'Waaagh!', description: 'Orks become riled up.' },
-    { name: 'War Cry', description: 'Friendly Orks with the **Waaagh!** ability become riled up.' },
-  ])
-})
-
-it('uses a sole catalogue army rule when the faction card prints no army ability', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'titan.json'), {
-    name: 'Adeptus Titanicus',
-    datasheets: [{ abilities: { faction: [{ name: { en: 'Super-heavy Walker' } }] } }],
-    detachments: [],
-    rules: { army: [] },
-  })
-  write(path.join(directory, 'definitions', 'Imperium - Adeptus Titanicus.json'), {
-    catalogue: {
-      name: 'Imperium - Adeptus Titanicus',
-      rules: [{ id: 'towering', name: 'Towering Example', description: 'Choose one Titan as your Warlord.' }],
-    },
-  })
-  expect(rules().supplementalArmyRules.get('adeptus-titanicus')).toEqual([
-    { name: 'Towering Example', description: 'Choose one Titan as your Warlord.' },
-  ])
-})
-
-it('leaves an ambiguous catalogue army rule unselected', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'titan.json'), {
-    name: 'Adeptus Titanicus',
-    datasheets: [],
-    detachments: [],
-    rules: { army: [] },
-  })
-  write(path.join(directory, 'definitions', 'Imperium - Adeptus Titanicus.json'), {
-    catalogue: {
-      name: 'Imperium - Adeptus Titanicus',
-      rules: [
-        { id: 'first', name: 'Towering Example', description: 'One rule.' },
-        { id: 'second', name: 'Other Rule', description: 'Another rule.' },
-      ],
-    },
-  })
-  expect(rules().supplementalArmyRules.has('adeptus-titanicus')).toBe(false)
-})
-
-it('shows a sole catalogue army rule when the faction has no datacards file', () => {
-  write(path.join(directory, 'definitions', 'Chaos - Titanicus Traitoris.json'), {
-    catalogue: {
-      name: 'Chaos - Titanicus Traitoris',
-      rules: [{ id: 'towering', name: 'Towering Example', description: 'Choose one Chaos Titan as your Warlord.' }],
-    },
-  })
-  write(path.join(directory, 'definitions', 'Imperium - Adeptus Titanicus.json'), {
-    catalogue: {
-      name: 'Imperium - Adeptus Titanicus',
-      rules: [{ id: 'loyalist', name: 'Towering Example', description: 'Choose one Imperial Titan as your Warlord.' }],
-    },
-  })
-  const catalogue = bookOf({
-    name: 'Chaos - Titanicus Traitoris',
-    selectionEntries: [{ id: 'warhound', name: 'Warhound Titan', type: 'model' }],
-  })
-  expect(factionsFor(catalogue, rules()).factions[0]?.armyRules).toEqual([
-    { name: 'Towering Example', description: 'Choose one Chaos Titan as your Warlord.' },
-  ])
-})
-
-it('leaves army rules ambiguous when the faction has no datacards file', () => {
-  write(path.join(directory, 'definitions', 'Chaos - Titanicus Traitoris.json'), {
-    catalogue: {
-      name: 'Chaos - Titanicus Traitoris',
-      rules: [
-        { id: 'first', name: 'Towering Example', description: 'One rule.' },
-        { id: 'second', name: 'Other Rule', description: 'Another rule.' },
-      ],
-    },
-  })
-  expect(rules().supplementalArmyRules.has('titanicus-traitoris')).toBe(false)
-})
-
-it('does not publish a library as a faction when it has no datacards file', () => {
-  write(path.join(directory, 'definitions', 'Library - Titans.json'), {
-    catalogue: {
-      name: 'Library - Titans',
-      library: true,
-      rules: [{ id: 'towering', name: 'Towering Example', description: 'One rule.' }],
-    },
-  })
-  expect(rules().supplementalArmyRules.has('titans')).toBe(false)
-})
-
-it('reads a missing ability from its faction library alias', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'aeldari.json'), {
-    name: 'Asuryani',
-    datasheets: [{ abilities: { faction: [{ name: { en: 'Disparate Paths' } }] } }],
-    detachments: [],
-  })
-  write(path.join(directory, 'definitions', 'Aeldari - Aeldari Library.json'), {
-    catalogue: { name: 'Aeldari - Aeldari Library', rules: [{ id: 'paths', name: 'Disparate Paths', description: 'One path.' }] },
-  })
-  expect(rules().supplementalArmyRules.get('asuryani')).toEqual([{ name: 'Disparate Paths', description: 'One path.' }])
-})
-
-it('rejects a conflicting catalogue army ability', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'orks.json'), {
-    name: 'Orks',
-    datasheets: [{ abilities: { faction: [{ name: { en: 'Waaagh!' } }] } }],
-    detachments: [],
-  })
-  write(path.join(directory, 'definitions', 'Orks.json'), {
-    catalogue: {
-      name: 'Xenos - Orks',
-      rules: [
-        { id: 'first', name: 'Waaagh!', description: 'First wording.' },
-        { id: 'second', name: 'Waaagh!', description: 'Conflicting wording.' },
-      ],
-    },
-  })
-  expect(rules().supplementalArmyRules.has('orks')).toBe(false)
-})
-
-it('lists VS Data’s core ability of a name a faction prints among its army rules', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'titan.json'), {
-    name: 'Adeptus Titanicus',
-    datasheets: [{ abilities: { faction: [{ name: { en: 'Super-heavy Walker' } }] } }],
-    detachments: [],
-  })
-  release({ keywords: { 'core-ability:super-heavy-walker': 'Super-heavy Walker', 'weapon-ability:blast': 'Blast' } })
-  expect(rules().supplementalArmyRules.get('adeptus-titanicus')).toEqual([{ name: 'Super-heavy Walker', description: '' }])
-})
-
-it('joins an army rule despite differences in name capitalization', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'drukhari.json'), {
-    name: 'Drukhari',
-    datasheets: [{ abilities: { faction: [{ name: { en: 'Power from Pain' } }] } }],
-    detachments: [],
-    rules: { army: [{ name: { en: 'Power From Pain' }, rules: [{ type: 'text', text: { en: 'Gain pain tokens.' } }] }] },
-  })
-  expect(rules().factionRules.get('drukhari')?.name).toBe('Power From Pain')
 })
 
 it('finds the primary from its declared force disposition pairing', () => {
@@ -891,29 +762,47 @@ it('preserves the fifth-round fallback on opponent-turn secondaries', () => {
   expect(secondary({ awards: [award] })?.awards[0]?.trigger.timing).toBe('end-of-turn-or-final-round')
 })
 
-it('files chapter-specific detachments under their declared faction with complete cards', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'marines.json'), {
-    name: 'Adeptus Astartes',
-    datasheets: [],
-    detachments: [
-      {
-        name: { en: "Forgefather's Seekers" },
-        faction: 'Salamanders',
-        detachmentPoints: 2,
-        forceDisposition: { name: { en: 'Priority Assets' } },
+/** Salamanders' and Raven Guard's own Detachments, beside the Space Marines' Gladius Task Force. */
+const chapters = () =>
+  recorded(
+    {
+      faction: {
+        salamanders: record('Salamanders', { parent: 'space-marines' }),
+        'raven-guard': record('Raven Guard', { parent: 'space-marines' }),
       },
-      { name: { en: 'Gladius Task Force' }, detachmentPoints: 3, forceDisposition: { name: { en: 'Take and Hold' } } },
-    ],
-    enhancements: [
+      detachment: {
+        'salamanders.forgefathers-seekers': record("Forgefather's Seekers", {
+          faction: 'salamanders',
+          dispositions: ['chapter-approved.priority-assets'],
+          enhancements: ['salamanders.forgefathers-seekers.forged-relic'],
+        }),
+        'raven-guard.shadowmark-talon': record('Shadowmark Talon', { faction: 'raven-guard' }),
+      },
+      enhancement: {
+        'salamanders.forgefathers-seekers.forged-relic': record('Forged Relic', {
+          detachment: 'salamanders.forgefathers-seekers',
+          type: 'model',
+          eligibility: { anyOf: [] },
+        }),
+      },
+    },
+    [
       {
-        id: 'relic',
-        name: { en: 'Forged Relic' },
-        detachment: "Forgefather's Seekers",
-        cost: 15,
-        description: { en: 'Protect the bearer.' },
+        id: 'salamanders',
+        detachments: [
+          {
+            id: 'salamanders.forgefathers-seekers',
+            dp: 2,
+            enhancements: [{ id: 'salamanders.forgefathers-seekers.forged-relic', points: 15 }],
+          },
+        ],
+        units: [],
       },
     ],
-  })
+  )
+
+it('files chapter-specific detachments under their declared faction', () => {
+  chapters()
   release({
     stratagems: [
       { ...reapers, id: 'salamanders.forgefathers-seekers.seek-the-relics', name: 'Seek the Relics', detachment: "Forgefather's Seekers" },
@@ -923,77 +812,22 @@ it('files chapter-specific detachments under their declared faction with complet
   expect(loaded.detachmentDetails.get('salamanders')?.get('forgefathers-seekers')).toMatchObject({
     points: 2,
     dispositions: ['priority-assets'],
-    enhancements: [{ name: 'Forged Relic', points: 15 }],
+    enhancements: [{ name: 'Forged Relic', points: 15, description: null }],
     stratagems: [{ name: 'Seek the Relics' }],
   })
 })
 
 it('does not publish chapter-specific detachments as generic parent rules', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'marines.json'), {
-    name: 'Adeptus Astartes',
-    datasheets: [],
-    detachments: [
-      {
-        name: { en: "Forgefather's Seekers" },
-        faction: 'Salamanders',
-        detachmentPoints: 2,
-        forceDisposition: { name: { en: 'Priority Assets' } },
-      },
-    ],
-  })
+  chapters()
   expect(rules().detachmentReferences.get('adeptus-astartes')?.has('forgefathers-seekers')).toBe(false)
 })
 
-it('inherits generic Marine cards without leaking another chapter’s detachment', () => {
-  write(path.join(directory, 'datacards', '11th', 'gdc', 'marines.json'), {
-    name: 'Adeptus Astartes',
-    datasheets: [],
-    detachments: [
-      {
-        name: { en: "Forgefather's Seekers" },
-        faction: 'Salamanders',
-        detachmentPoints: 2,
-        forceDisposition: { name: { en: 'Priority Assets' } },
-      },
-      { name: { en: 'Shadowmark Talon' }, faction: 'Raven Guard', detachmentPoints: 2, forceDisposition: { name: { en: 'Disruption' } } },
-      {
-        name: { en: 'Gladius Task Force' },
-        faction: 'Adeptus Astartes',
-        detachmentPoints: 3,
-        forceDisposition: { name: { en: 'Take and Hold' } },
-      },
-    ],
-  })
+it('inherits the parent’s Detachments without leaking another chapter’s', () => {
+  chapters()
   expect([...rules().detachmentReferences.get('salamanders')!.keys()].sort()).toEqual(['forgefathers-seekers', 'gladius-task-force'])
 })
 
 it('offers no Stratagems from a snapshot that holds no VS Data release', () => {
   fs.rmSync(path.join(directory, 'summaries'), { recursive: true })
-  expect(loadRules(directory)?.byDetachment.get('death-guard')?.get('flyblown-host') ?? []).toEqual([])
-})
-
-it('names a detachment rule by the VS Data id its card’s alias resolves to, whatever VS Data calls it', () => {
-  const datacards = path.join(directory, 'datacards', '11th', 'gdc')
-  const file = JSON.parse(fs.readFileSync(path.join(datacards, 'deathguard.json'), 'utf8'))
-  write(path.join(datacards, 'deathguard.json'), {
-    ...file,
-    rules: {
-      detachment: [
-        {
-          detachment: 'Flyblown Host',
-          detachment_id: 'a1b2-c3d4',
-          rules: [{ name: { en: 'Nurgle’s Gift' }, rules: [{ order: 1, type: 'text', text: { en: 'Spread the gift.' } }] }],
-        },
-      ],
-    },
-  })
-  const summaries = path.join(directory, 'summaries', `${base.edition.id}.json`)
-  const file2 = JSON.parse(fs.readFileSync(summaries, 'utf8'))
-  write(summaries, {
-    ...file2,
-    entries: { ...file2.entries, 'ability:death-guard.flyblown-host.the-gift-of-nurgle': ['gdc.detachment.rule.a1b2.c3d4.nurgle.s.gift'] },
-  })
-  expect(rules().detachmentDetails.get('death-guard')?.get('flyblown-host')?.rules[0]?.vsDataId).toBe(
-    'death-guard.flyblown-host.the-gift-of-nurgle',
-  )
+  expect(loadedRules().byDetachment.get('death-guard')?.get('flyblown-host') ?? []).toEqual([])
 })

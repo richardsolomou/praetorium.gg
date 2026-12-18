@@ -149,9 +149,13 @@ export const PhaseWeapons = memo(function PhaseWeapons({
             const included = !excluded.includes(key)
             const unreached = group.every((profile) => outOfRange(profile.id))
             return (
-              <div key={group[0]!.id} data-weapon-card className="relative min-w-0 border-t border-edge [&_h3]:pr-10">
+              <div
+                key={group[0]!.id}
+                data-weapon-card
+                className="relative phone-bleed min-w-0 border-t border-edge bleed-px-0 [&_h3]:pr-10"
+              >
                 <Switch
-                  className="absolute top-2 right-3 z-10 border-edge data-checked:border-primary data-checked:bg-primary data-unchecked:bg-zinc-600 [&_[data-slot=switch-thumb]]:bg-white"
+                  className="absolute top-2 right-[calc(--spacing(3)+var(--phone-bleed,0px))] z-10 border-edge data-checked:border-primary data-checked:bg-primary data-unchecked:bg-zinc-600 [&_[data-slot=switch-thumb]]:bg-white"
                   aria-label={`Include ${group[0]!.name} in ${title.toLowerCase()} calculation`}
                   checked={included}
                   onCheckedChange={(checked) => onIncludedChange(key, checked)}

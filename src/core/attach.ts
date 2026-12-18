@@ -271,12 +271,11 @@ const constraintName = (constraint: { childId?: string; childName?: string }, in
   constraint.childName ?? index.categories.get(constraint.childId ?? '')?.name ?? ''
 
 /**
- * What a unit holds of its own, which an association asks about the unit itself, as Murdermind on a Chronomancer or a
- * Mark of Chaos: its catalogue tree, or for a VS pick what `ownByName` gives without one. `models` is its size, for the
- * capacity a bodyguard gains as it grows.
+ * What a VS pick holds of its own, read from VS Data rather than a catalogue tree: its size, for the capacity a bodyguard
+ * gains as it grows, the attachment claims of the rules it holds, and the wargear it carries. A catalogue association asks
+ * about a tree's selections, which a VS pick has none of, so the hosts its selections add come from these claims alone.
  */
 export type OwnSelections = {
-  holds: (childId: string | undefined, deep: boolean) => boolean
   models: () => number
   /** The attachment claims of the rules it holds, as a VS pick's upgrades. */
   claims?: () => readonly UpgradeClaim[]
@@ -290,38 +289,14 @@ export type OwnSelections = {
  */
 export type UpgradeClaim = { kind?: Attachment['kind']; claim: AttachmentClaim; enhancement?: true }
 
-const ownOf = (selection: Selection | OwnSelections, index: CatalogueIndex): OwnSelections =>
-  'holds' in selection
-    ? selection
-    : { holds: (childId, deep) => selectionHas(selection, childId, deep, index), models: () => modelCountOf(selection, index) }
+/** What a catalogue tree holds of its own, which an association asks about the unit itself, as Murdermind on a Chronomancer. */
+type TreeSelections = { holds: (childId: string | undefined, deep: boolean) => boolean }
 
-/**
- * A unit's own selections read from its datasheet and the names of what it holds, as a VS pick's allegiance, the keywords
- * that allegiance gives and its Enhancement: a condition on one of its selections holds where that selection's catalogue
- * entry or keyword bears one of `holding`. Names are compared across the whole index, so a keyword or allegiance that
- * ever shares an upgrade's name would hold that upgrade too.
- */
-export function ownByName(
-  definition: Definition,
-  index: CatalogueIndex,
-  holding: Iterable<string>,
-  models: number,
-  claims: readonly UpgradeClaim[] = [],
-  carrying?: readonly string[],
-): OwnSelections {
-  const held = new Set([...holding].map(ownName))
-  const named = (childId: string) => {
-    const entry = index.definitions.get(childId)
-    return index.categories.get(childId)?.name ?? (entry ? nameOf(entry, index.definitions) : childId)
-  }
-  return {
-    holds: (childId, deep) =>
-      definitionHas(definition, childId, index) || (deep && childId !== undefined && held.has(ownName(named(childId)))),
-    models: () => models,
-    claims: () => claims,
-    ...(carrying ? { carries: () => carrying } : {}),
-  }
-}
+const isOwn = (selection: Selection | OwnSelections): selection is OwnSelections => !('id' in selection)
+
+const treeOf = (selection: Selection, index: CatalogueIndex): TreeSelections => ({
+  holds: (childId, deep) => selectionHas(selection, childId, deep, index),
+})
 
 /**
  * The names of the wargear a unit carries, as a condition on its own wargear asks: every entry its catalogue tree
@@ -329,7 +304,7 @@ export function ownByName(
  */
 export function carriedNamesOf(selection: Selection | OwnSelections | undefined, index: CatalogueIndex): string[] | undefined {
   if (!selection) return undefined
-  if ('holds' in selection) return selection.carries ? [...selection.carries()] : undefined
+  if (isOwn(selection)) return selection.carries ? [...selection.carries()] : undefined
   const carried: string[] = []
   const walk = (node: Selection) => {
     for (const child of node.selections ?? []) {
@@ -341,12 +316,6 @@ export function carriedNamesOf(selection: Selection | OwnSelections | undefined,
   walk(selection)
   return carried
 }
-
-/** A selection's name as `ownByName` compares it: its letters and digits alone, without BSData's "upgrade". */
-const ownName = (name: string) =>
-  normalizedName(name)
-    .replace(/\bupgrade\b/g, '')
-    .replace(/[^\p{L}\p{N}]/gu, '')
 
 /**
  * Which units this entry may be attached to, read out of its own ability text and,
@@ -364,15 +333,18 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
   const vsData = vsAttachmentOf(definition, index)
   if (!selection) return remember(caches.merged, definition, () => withVsData(attachment, vsData, index))
 
-  const associated = attachmentFromAssociations(definition, ownOf(selection, index), index)
-  const claims = 'holds' in selection ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)
+  // A VS pick holds no catalogue selections for an association to ask about, so it reads the associations of its bare
+  // datasheet, as the datasheet's page does; the hosts its Enhancement or allegiance add come from their rules' claims.
+  const tree = isOwn(selection) ? { id: definition.id } : selection
+  const associated = attachmentFromAssociations(definition, treeOf(tree, index), index)
+  const claims = isOwn(selection) ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)
   const upgrades = claims.filter(({ claim }) => claim.replaces || claim.bearerKeywords)
   // A claim that only adds hosts gives them where it names their role (VS Data's `role`), whatever rule holds it, as the
   // catalogue's associations flatten them under the bearer's own role, and where it is a VS pick's selected Enhancement's
   // (Kaptin's Hat), since no catalogue association gives them once the catalogue is gone. Any other held rule's, as a unit
   // ability adding hosts its record allows only in some armies (a Master of Executions' Legionaries), stays as it was.
   const added = claims
-    .filter(({ claim, enhancement }) => !claim.replaces && !claim.bearerKeywords && (claim.kind || (enhancement && 'holds' in selection)))
+    .filter(({ claim, enhancement }) => !claim.replaces && !claim.bearerKeywords && (claim.kind || (enhancement && isOwn(selection))))
     .map(({ claim }) => claim)
   const settled = (merged: Attachment | null) =>
     withAddedHosts(upgrades.length ? withUpgradeClaims(merged, upgrades) : merged, added, merged)
@@ -385,7 +357,7 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
       ...(attachment?.requiresLeader ? { requiresLeader: true as const } : {}),
       ...(attachment?.swap ? { swap: attachment.swap } : {}),
     },
-    vsData && withUnlockedHosts(vsData, associated, attachmentFromAssociations(definition, ownOf({ id: definition.id }, index), index)),
+    vsData && withUnlockedHosts(vsData, associated, attachmentFromAssociations(definition, treeOf({ id: definition.id }, index), index)),
     index,
   )
   return settled(merged)
@@ -530,7 +502,8 @@ function withVsData(read: Attachment | null, vsData: VsAttachment | undefined, i
 /**
  * Whether VS Data lets the datasheet `joinerEntryId` join a host of this name and keywords, in any army: true or false
  * where VS Data decides, undefined where the catalogue's reading stands: for a joiner it has no record of, or a pair
- * `catalogueHosts` keeps. It reads entry IDs, so a list not yet built from VS Data asks it.
+ * `catalogueHosts` keeps. It reads entry IDs, so the attachment parity report asks it
+ * of the catalogue's reading; the builder reads VS Data's records alone.
  */
 export function vsDecidesHost(
   index: CatalogueIndex,
@@ -646,7 +619,7 @@ const datasheetsOf = (index: CatalogueIndex) =>
       .filter((candidate): candidate is Definition => Boolean(candidate)),
   )
 
-function attachmentFromAssociations(definition: Definition, own: OwnSelections, index: CatalogueIndex): Attachment | null {
+function attachmentFromAssociations(definition: Definition, own: TreeSelections, index: CatalogueIndex): Attachment | null {
   const sources = definitionAndTarget(definition, index)
   const associations = sources.flatMap((source) =>
     (source.associations ?? []).flatMap((association) => {
@@ -681,7 +654,7 @@ const associationKind = (association: Association): Attachment['kind'] | null =>
   return null
 }
 
-function selfAnswers(group: Association | ConditionGroup, own: OwnSelections): number[] {
+function selfAnswers(group: Association | ConditionGroup, own: TreeSelections): number[] {
   return [
     ...(group.conditions ?? []).flatMap((condition) =>
       condition.field === 'selections' && condition.queryFromSelf
@@ -692,7 +665,7 @@ function selfAnswers(group: Association | ConditionGroup, own: OwnSelections): n
   ]
 }
 
-function associationHolds(association: Association, own: OwnSelections, candidate: Definition, index: CatalogueIndex): boolean {
+function associationHolds(association: Association, own: TreeSelections, candidate: Definition, index: CatalogueIndex): boolean {
   const results = [
     ...(association.conditions ?? []).map((condition) => associationConditionHolds(condition, own, candidate, index)),
     ...(association.conditionGroups ?? []).map((group) => associationGroupHolds(group, own, candidate, index)),
@@ -700,7 +673,7 @@ function associationHolds(association: Association, own: OwnSelections, candidat
   return results.length > 0 && results.every(Boolean)
 }
 
-function associationGroupHolds(group: ConditionGroup, own: OwnSelections, candidate: Definition, index: CatalogueIndex): boolean {
+function associationGroupHolds(group: ConditionGroup, own: TreeSelections, candidate: Definition, index: CatalogueIndex): boolean {
   const results = [
     ...(group.conditions ?? []).map((condition) => associationConditionHolds(condition, own, candidate, index)),
     ...(group.conditionGroups ?? []).map((nested) => associationGroupHolds(nested, own, candidate, index)),
@@ -715,7 +688,7 @@ function associationGroupHolds(group: ConditionGroup, own: OwnSelections, candid
   return false
 }
 
-function associationConditionHolds(condition: Condition, own: OwnSelections, candidate: Definition, index: CatalogueIndex): boolean {
+function associationConditionHolds(condition: Condition, own: TreeSelections, candidate: Definition, index: CatalogueIndex): boolean {
   let measured: number
   if (condition.field === 'associations') measured = 0
   else if (condition.field !== 'selections') return false
@@ -981,7 +954,7 @@ export type AttachmentRefusal<T> =
 export function attachmentPartyOf(definition: Definition, index: CatalogueIndex, selection?: Selection | OwnSelections) {
   const attachment = attachmentOf(definition, index, selection)
   const limits = withVsCapacity(bodyguardLimitsOf(definition, index), vsAttachmentOf(definition, index)?.capacity)
-  const models = selection && limits.growths ? ownOf(selection, index).models() : 0
+  const models = !selection || !limits.growths ? 0 : isOwn(selection) ? selection.models() : modelCountOf(selection, index)
   const grown = (kind: Attachment['kind']) =>
     limits[kind] +
     (limits.growths ?? []).reduce((more, growth) => more + (growth.kind === kind && models >= growth.models ? growth.more : 0), 0)

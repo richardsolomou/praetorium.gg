@@ -4,9 +4,11 @@ import type { CombatFacts } from './combatReading'
 import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
 import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
-import type { UnitGeneration } from './rosterGrades'
-import type { FixedAdvance } from './unitReach'
+import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
+
+/** Facts about creating a new unit, never an estimate of how many will be created or survive. */
+export type UnitGeneration = { unit: string; trigger: 'shooting' | 'kill'; shared: boolean }
 
 /**
  * VS Data's reading of each rule record of a rules version, by record key (`ability:<id>`, `core-ability:<id>`,
@@ -19,9 +21,8 @@ export type VsRecordFacts = Readonly<Record<string, TextFacts>>
  *
  * The server and a reader's device both price and judge rosters, and neither holds a
  * source's words once they are published as tokens. What a rule does comes from the VS
- * Data record its text joins (`vsDataEffects`); the few facts VS Data does not state yet,
- * as a Leader's claims, are read from the words as the token is made (`definitionFactsOf`).
- * Both travel with the data, so both sides answer from the same facts.
+ * Data record its text joins (`vsDataEffects`), never from its words. The facts travel
+ * with the data, so both sides answer from the same facts.
  */
 export type CharacteristicChange = {
   /** The Save only a shown reading sets (`statChanges`), as a datasheet prints it. */
@@ -134,16 +135,16 @@ export type TextFacts = {
    */
   weaponChanges?: WeaponChange[]
   statChanges?: StatChange[]
-  /** A text that is a value alone, as the save an ability named for an invulnerable save holds. */
-  bareValue?: string
   /** An enhancement that upgrades a weapon it names after "following weapon:". */
   linkedWeapon?: true
+  /** The weapon an Enhancement gives its bearer, by VS Data's `givenWeapon`: its name and its one profile. */
+  givenWeapon?: { weapon: string; profile: Omit<WeaponProfileData, 'unit' | 'wargear' | 'onlyAgainst' | 'gaps'> }
   reminder?: ReminderSuggestion
   /** The 1 CP the rule gains at a fixed moment of the battle, by VS Data's `cpGain`, which a fielded unit holding it freezes. */
   cpGain?: Omit<FrozenCpGain, 'ability'>
   /** The 1 CP the rule gains each time an event happens, by VS Data's `cpGain`, which a list whose Detachment has it freezes. */
   cpGainEvent?: Omit<FrozenEventCpGain, 'ability'>
-  /** The units the text adds to its army, and the movement it allows, as the roster grades read them. */
+  /** The units the text adds to its army, and the movement it allows. */
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
   /**
@@ -151,8 +152,8 @@ export type TextFacts = {
    * unit's keywords must match, as a Detachment's rule scopes it to some of the army.
    */
   scopedMovementTools?: { tool: string; recipients: string[] }[]
-  /** The distance the text always Advances its own unit, or its one model, in place of the roll. */
-  fixedAdvance?: FixedAdvance
+  /** The most VS Data's `movement` entries always add to the rule's own unit's charge rolls, as Sigismund's Heir's 1. */
+  chargeBonus?: number
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */
   battleChoiceAllowances?: StatedAllowance[]
   offeredOptions?: string[]
@@ -206,6 +207,8 @@ export type WrittenAbilityGrant =
       record?: string
       /** The VS Data record whose summary states the ability, where it has no record of its own: for its text alone. */
       statedIn?: string
+      /** The core ability granted, with its value, where VS Data types it, as Feel No Pain 4+'s roll. */
+      core?: CoreAbility
     }
   | {
       name: string
@@ -221,6 +224,7 @@ export type WrittenAbilityGrant =
       recipients?: string[]
       record?: string
       statedIn?: string
+      core?: CoreAbility
     }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
 
@@ -241,13 +245,47 @@ export const grantedOutright = (grant: WrittenAbilityGrant): grant is Extract<Wr
  * (any unit where it names none), within `withinInches` of the bearer where the rule says so; `limited` where the rule
  * limits the units further in a way only its text gives.
  */
-export type PickedGrant = { ability: string; recipients: string[]; count?: number; withinInches?: number; limited?: true }
+export type PickedGrant = {
+  ability: string
+  recipients: string[]
+  count?: number
+  withinInches?: number
+  limited?: true
+  /** The core ability given, where VS Data types it, as Deep Strike. */
+  core?: CoreAbility
+}
 
 /** Lookup by `textKey`; a server may read facts only when asked. */
 export type TextFactsByKey = Pick<ReadonlyMap<string, TextFacts>, 'get'>
 
-/** A text's own words, where it has them, and the facts recorded for each token it carries. */
-export function statedIn(text: string, facts: TextFactsByKey | undefined) {
+/**
+ * Where the facts of the rule or profile with BSData id `holder` are recorded by that id alone, whatever text it prints:
+ * those of the VS Data record the id joins. A catalogue can be read without its rules texts only through these.
+ */
+export const holderFactsKey = (holder: string) => `@${holder}`
+
+/**
+ * Where a rule or profile's facts by its id are recorded for the datasheet `sheet` alone: only where the datasheets
+ * holding it are different records, as one Damaged profile id several Land Raiders share, each its own unit's record.
+ */
+export const sheetHolderFactsKey = (sheet: string, holder: string) => `@${sheet}/${holder}`
+
+/**
+ * The facts as read on the datasheet `sheet`: a rule or profile's by its id are those recorded for that datasheet, where
+ * its datasheets are different records, else those recorded for the id alone.
+ */
+export function factsOnSheet(facts: TextFactsByKey | undefined, sheet: string | undefined): TextFactsByKey | undefined {
+  if (!facts || sheet === undefined) return facts
+  return { get: (key) => (key.startsWith('@') ? (facts.get(sheetHolderFactsKey(sheet, key.slice(1))) ?? facts.get(key)) : facts.get(key)) }
+}
+
+/**
+ * A text's own words, where it has them, and the facts recorded for each token it carries: those recorded for the rule or
+ * profile `holder` by its id in their place, where there are any.
+ */
+export function statedIn(text: string, facts: TextFactsByKey | undefined, holder?: string) {
+  const held = holder === undefined ? undefined : facts?.get(holderFactsKey(holder))
+  if (held) return { words: '', recorded: [held] }
   if (!hasTextTokens(text)) return { words: text, recorded: [] }
   return { words: withoutText(text), recorded: textTokensIn(text).flatMap((token) => facts?.get(textKey(token)) ?? []) }
 }
@@ -271,8 +309,9 @@ export const heldFactsKey = (key: string, holder: string) => `${key}@${holder}`
 export const textOfFactsKey = (key: string) => key.split('@')[0]!
 
 /**
- * What one text says, read from its words or, where it holds tokens, from the facts recorded for it: for the rule or
- * profile `holder` where the text's facts are recorded for it alone. Unrecorded, it says nothing.
+ * What one text says: the facts recorded for the rule or profile `holder` by its id where there are any, and otherwise
+ * read from its words or, where it holds tokens, from the facts recorded for it, for `holder` alone where its holders
+ * read differently. Unrecorded, it says nothing.
  */
 export function readText<T>(
   text: string,
@@ -281,6 +320,8 @@ export function readText<T>(
   recorded: (facts: TextFacts) => T,
   holder?: string,
 ): T {
+  const held = holder === undefined ? undefined : facts?.get(holderFactsKey(holder))
+  if (held) return recorded(held)
   if (!hasTextTokens(text)) return read(text)
   const key = factsKey(text)
   return recorded((holder === undefined ? undefined : facts?.get(heldFactsKey(key, holder))) ?? facts?.get(key) ?? {})

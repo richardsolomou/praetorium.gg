@@ -57,11 +57,15 @@ export function Standings({
     <section data-standings>
       <SectionHeading title={title} count={table.players} />
       {table.rows.length ? (
-        <div className="overflow-x-auto border-y border-edge">
+        // On a phone the table runs to the screen's edges, its first column widened to take the gutter as its padding.
+        <div className="phone-bleed overflow-x-auto border-y border-edge">
           <table className="w-full table-fixed border-collapse text-sm min-w-lg">
             <thead>
               <tr className="eyebrow border-b border-edge text-left text-dim">
-                <th scope="col" className="w-12 py-2.5 pr-1 pl-2 font-bold sm:w-14 sm:px-3">
+                <th
+                  scope="col"
+                  className="w-12 py-2.5 pr-1 pl-2 font-bold max-sm:w-[calc(--spacing(10)+var(--phone-bleed))] max-sm:pl-(--phone-bleed) sm:w-14 sm:px-3"
+                >
                   #
                 </th>
                 <th scope="col" className="px-2 py-2.5 font-bold sm:px-3">
@@ -88,7 +92,7 @@ export function Standings({
                   data-standing={row.id}
                   className={`border-b border-edge transition-colors last:border-0 hover:bg-raised ${row.id === viewerId ? 'bg-parchment/8' : ''}`}
                 >
-                  <td className="py-2.5 pr-1 pl-2 sm:px-3">
+                  <td className="py-2.5 pr-1 pl-2 max-sm:pl-(--phone-bleed) sm:px-3">
                     <RankFigure place={place + 1} />
                   </td>
                   {player(row)}
@@ -100,7 +104,7 @@ export function Standings({
           </table>
         </div>
       ) : (
-        <p className="border-y border-edge px-2 py-6 text-sm text-dim">{empty}</p>
+        <p className="phone-bleed border-y border-edge bleed-px-2 py-6 text-sm text-dim">{empty}</p>
       )}
     </section>
   )

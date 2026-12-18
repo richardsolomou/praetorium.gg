@@ -1,7 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { grantsReserveExemptionIn, reserveSelectorsIn } from '../shared/textFacts'
-import { factsKey } from '../core/textFacts'
-import { textToken } from '../core/sourceText'
 import type { FormatRuleId, OptionalRuleId } from '../core/battle'
 import type { SelectionEntry } from '../core/catalogue'
 import {
@@ -1658,13 +1655,7 @@ describe('catalogue-backed deployment rules', () => {
                 name: 'Flyboyz',
                 points: 1,
                 dispositions: [],
-                rules: [
-                  {
-                    name: 'Air Superiority',
-                    description:
-                      'Friendly **Orks Aircraft** units do not count towards the combined points value of your **Strategic Reserves** units.',
-                  },
-                ],
+                rules: [],
                 enhancements,
                 upgrades,
                 stratagems: [],
@@ -1695,61 +1686,6 @@ describe('catalogue-backed deployment rules', () => {
 
   it('does not invent deployment options without matching abilities', () => {
     expect(deploymentRules(['Leader', 'Stealth'])).toEqual({ formationOptions: [], prebattleRules: [] })
-  })
-
-  it('reads reserve-limit exemptions from detachment rules and enhancements', () => {
-    expect(
-      reserveSelectorsIn([
-        '- Friendly **Orks Aircraft** units do not count towards the combined points value of your **strategic reserves** units.',
-      ]),
-    ).toEqual(['Orks Aircraft'])
-    expect(
-      grantsReserveExemptionIn(
-        "If the bearer's unit starts the battle in Strategic Reserves, its points value does not count towards the combined points limit for units from your army that are in Strategic Reserve.",
-      ),
-    ).toBe(true)
-    expect(grantsReserveExemptionIn('This unit can be set up in Strategic Reserves.')).toBe(false)
-  })
-
-  it('offers battle setup the pick a detachment rule gives the units it names as the battle begins', () => {
-    const book = detachmentBook(
-      {
-        id: 'dakkajet',
-        name: 'Dakkajet',
-        type: 'unit',
-        costs: pointsCost(135),
-        categoryLinks: [{ id: 'aircraft-link', targetId: 'aircraft' }],
-      },
-      { id: 'boyz', name: 'Boyz', type: 'unit', costs: pointsCost(80), categoryLinks: [{ id: 'orks-link', targetId: 'orks' }] },
-    )
-    const rule = textToken({ file: 'rules', transform: 'prose', hash: '0123456789abcdef' })
-    const loaded = {
-      ...book,
-      index: {
-        ...book.index,
-        textFacts: {
-          get: (key: string) =>
-            key === factsKey(rule) ? { pickedGrants: [{ ability: 'Deep Strike', recipients: ['AIRCRAFT'], count: 1 }] } : undefined,
-        },
-      },
-    }
-    const rules = flyboyzRules()
-    rules.detachmentDetails.get('orks')!.get('flyboyz')!.rules[0]!.description = rule
-    const priced = calculateRosterPrice(
-      {
-        catalogueId: 'cat',
-        detachmentIds: ['flyboyz'],
-        disposition: null,
-        limit: 2_000,
-        units: [{ entryId: 'dakkajet' }, { entryId: 'boyz' }],
-      },
-      loaded,
-      rules,
-    )
-    expect(priced?.units.map((unit) => unit.grantPicks)).toEqual([
-      [{ rule: 'Air Superiority', ability: 'deep-strike', count: 1 }],
-      undefined,
-    ])
   })
 
   describe("a pick a Detachment's VS Data rule gives as the battle begins", () => {
@@ -1827,35 +1763,13 @@ describe('catalogue-backed deployment rules', () => {
           abilities: { records: { byId: {}, bySheet: {} }, names },
         },
       }) as typeof book
-    const rulesWith = (card: { name: string; description: string; vsDataId?: string }[] | null) =>
-      ({
-        factionKeys: new Map([['death-guard', 'death-guard']]),
-        detachmentReferences: new Map([
-          ['death-guard', new Map([['flyblown-host', { enhancements: 0, upgrades: 0, stratagems: 0, points: 1, dispositions: [] }]])],
-        ]),
-        detachmentDetails: card
-          ? new Map([
-              [
-                'death-guard',
-                new Map([
-                  [
-                    'flyblown-host',
-                    {
-                      id: 'flyblown-host',
-                      name: 'Flyblown Host',
-                      points: 1,
-                      dispositions: [],
-                      rules: card,
-                      enhancements: [],
-                      upgrades: [],
-                      stratagems: [],
-                    },
-                  ],
-                ]),
-              ],
-            ])
-          : new Map(),
-      }) as Partial<LoadedRules> as LoadedRules
+    const noCards = {
+      factionKeys: new Map([['death-guard', 'death-guard']]),
+      detachmentReferences: new Map([
+        ['death-guard', new Map([['flyblown-host', { enhancements: 0, upgrades: 0, stratagems: 0, points: 1, dispositions: [] }]])],
+      ]),
+      detachmentDetails: new Map(),
+    } as Partial<LoadedRules> as LoadedRules
     const picksOf = (catalogue: LoadedCatalogue, rules: LoadedRules) =>
       calculateRosterPrice(
         {
@@ -1870,134 +1784,22 @@ describe('catalogue-backed deployment rules', () => {
       )?.units.map((unit) => unit.grantPicks)
 
     it('reads the pick and its count by rule ID, with no card', () => {
-      expect(picksOf(withGrant({ count: 2 }), rulesWith(null))).toEqual([
+      expect(picksOf(withGrant({ count: 2 }), noCards)).toEqual([
         [{ rule: 'Verminous Haze', ability: 'infiltrators', count: 2 }],
-        undefined,
-      ])
-    })
-
-    it("names the pick as the card prints its rule, so a pick saved under the card's name still finds it", () => {
-      // The card's text states nothing Praetorium reads, and VS Data names the rule by its ID alone.
-      const card = [{ name: 'Verminous Haze', description: 'Unread card text.', vsDataId: rule }]
-      expect(picksOf(withGrant({ count: 2 }, {}), rulesWith(card))).toEqual([
-        [{ rule: 'Verminous Haze', ability: 'infiltrators', count: 2 }],
-        undefined,
-      ])
-    })
-
-    it('names the pick after the card tied to the rule by ID before an earlier card that only shares its name', () => {
-      const cards = [
-        { name: 'Verminous Haze', description: 'Unread card text.' },
-        { name: 'Haze of Flies', description: 'Unread card text.', vsDataId: rule },
-      ]
-      expect(picksOf(withGrant({ count: 2 }), rulesWith(cards))).toEqual([
-        [{ rule: 'Haze of Flies', ability: 'infiltrators', count: 2 }],
         undefined,
       ])
     })
 
     // As Deceptors' rule, whose cap differs by battle size and which VS Data does not type yet.
     it('caps no count where VS Data gives the pick none', () => {
-      expect(picksOf(withGrant({}), rulesWith(null))).toEqual([[{ rule: 'Verminous Haze', ability: 'infiltrators' }], undefined])
-    })
-
-    // VS Data holds one of the rules under another Army Faction, as Brood Brothers Auxilia's outside a GENESTEALER CULTS
-    // army, and no facts for the other, so the card is read; the card's rule for the one left out still gives no pick.
-    it("reads no pick from the card's rule for one VS Data leaves out for its Army Faction", () => {
-      const auxilia = 'death-guard.flyblown-host.auxilia'
-      // Each a well-formed token, so the two texts keep their own facts (`factsKey`).
-      const [auxiliaText, hazeText] = ['0123456789abcdef', 'fedcba9876543210'].map((hash) =>
-        textToken({ file: '0123abcd', transform: 'prose', hash }),
-      )
-      const twoRules = vsRosterData(
-        {
-          release: 'test',
-          rulesVersion: { edition: '11th', update: 'test' },
-          unavailable: [],
-          points: [],
-          definitions: {
-            faction: { 'death-guard': { name: 'Death Guard', data: { formatVersion: 2 } } },
-            unit: {
-              'death-guard.poxwalkers': {
-                name: 'Poxwalkers',
-                data: { formatVersion: 2, faction: 'death-guard', factionKeywords: ['DEATH GUARD'], keywords: [], sizes: [1] },
-              },
-            },
-            detachment: {
-              'death-guard.flyblown-host': {
-                name: 'Flyblown Host',
-                data: { formatVersion: 2, faction: 'death-guard', rules: [auxilia, rule] },
-              },
-            },
-          },
-        },
-        { books: { cat: 'death-guard' }, detachments: { 'flyblown-host': 'death-guard.flyblown-host' }, units: {}, enhancements: {} },
-        null,
-        () => undefined,
-      )
-      const catalogue = {
-        ...book,
-        index: {
-          ...book.index,
-          textFacts: {
-            get: (key: string) =>
-              key === factsKey(auxiliaText!)
-                ? { pickedGrants: [{ ability: 'Scouts', recipients: ['PLAGUE MARINES'], count: 1 }] }
-                : key === factsKey(hazeText!)
-                  ? { pickedGrants: [{ ability: 'Infiltrators', recipients: ['PLAGUE MARINES'], count: 2 }] }
-                  : undefined,
-          },
-        },
-        vsRoster: {
-          ...twoRules,
-          facts: { [`ability:${auxilia}`]: { armyFaction: 'Genestealer Cults' } },
-          abilities: { records: { byId: {}, bySheet: {} }, names: { [auxilia]: 'Brood Brothers Auxilia', [rule]: 'Verminous Haze' } },
-        },
-      } as typeof book
-      const cards = [
-        { name: 'Brood Brothers Auxilia', description: auxiliaText!, vsDataId: auxilia },
-        { name: 'Verminous Haze', description: hazeText! },
-      ]
-      expect(picksOf(catalogue, rulesWith(cards))).toEqual([[{ rule: 'Verminous Haze', ability: 'infiltrators', count: 2 }], undefined])
-      // The card VS Data's aliases tie to the rule left out is the one left out, so an untagged card that only shares
-      // that rule's name still gives its pick.
-      const renamed = [
-        { name: 'Auxilia Pact', description: auxiliaText!, vsDataId: auxilia },
-        { name: 'Brood Brothers Auxilia', description: hazeText! },
-      ]
-      expect(picksOf(catalogue, rulesWith(renamed))).toEqual([
-        [{ rule: 'Brood Brothers Auxilia', ability: 'infiltrators', count: 2 }],
-        undefined,
-      ])
-    })
-  })
-
-  it('marks a unit matching a compound detachment keyword exemption', () => {
-    const loaded = detachmentBook({
-      id: 'dakkajet',
-      name: 'Dakkajet',
-      type: 'unit',
-      costs: pointsCost(135),
-      categoryLinks: [
-        { id: 'orks-link', targetId: 'orks' },
-        { id: 'aircraft-link', targetId: 'aircraft' },
-      ],
-    })
-
-    const priced = calculateRosterPrice(
-      { catalogueId: 'cat', detachmentIds: ['flyboyz'], disposition: null, limit: 2_000, units: [{ entryId: 'dakkajet' }] },
-      loaded,
-      flyboyzRules(),
-    )
-
-    expect(priced).toMatchObject({
-      strategicReserveFactsComplete: true,
-      units: [expect.objectContaining({ name: 'Dakkajet', strategicReserveExempt: true })],
+      expect(picksOf(withGrant({}), noCards)).toEqual([[{ rule: 'Verminous Haze', ability: 'infiltrators' }], undefined])
     })
   })
 
   describe('a Detachment VS Data names its rules for', () => {
     const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    // Its one Enhancement, which the frozen maps file the catalogue's option under.
+    const master = 'orks.flyboyz.master-of-manoeuvre'
     const vsRosterNaming = (rules: string[]) =>
       vsRosterData(
         {
@@ -2007,7 +1809,10 @@ describe('catalogue-backed deployment rules', () => {
           points: [],
           definitions: {
             faction: { orks: record('Orks', {}) },
-            detachment: { 'orks.flyboyz': record('Flyboyz', { faction: 'orks', rules }) },
+            detachment: { 'orks.flyboyz': record('Flyboyz', { faction: 'orks', rules, enhancements: [master] }) },
+            enhancement: {
+              [master]: record('Master of Manoeuvre', { detachment: 'orks.flyboyz', type: 'enhancement', eligibility: { anyOf: [{}] } }),
+            },
           },
         },
         { books: { cat: 'orks' }, detachments: { flyboyz: 'orks.flyboyz' }, units: {}, enhancements: {} },
@@ -2042,11 +1847,26 @@ describe('catalogue-backed deployment rules', () => {
         ],
       },
     )
+    const loonsFacts = { 'ability:orks.flyboyz.loons': { reserveSelectors: ['ORKS AIRCRAFT'] } }
     const loaded = {
       ...book,
+      vsPoints: {
+        books: {},
+        factions: {},
+        units: {},
+        detachments: {
+          flyboyz: {
+            faction: 'orks',
+            name: 'Flyboyz',
+            dp: 1,
+            enhancements: [{ name: 'Master of Manoeuvre', points: 20, id: master }],
+            enhancementIds: { master },
+          },
+        },
+      } satisfies VsPointsIndex,
       vsRoster: {
         ...vsRoster,
-        facts: { 'ability:orks.flyboyz.loons': { reserveSelectors: ['ORKS AIRCRAFT'] } },
+        facts: { ...loonsFacts, [`ability:${master}`]: {} },
         abilities: { records: { byId: {}, bySheet: {} }, names: { 'orks.flyboyz.loons': 'Skyborne Loons' } },
       },
     } as typeof book
@@ -2076,21 +1896,37 @@ describe('catalogue-backed deployment rules', () => {
       ])
     })
 
-    it('does not count its facts complete with no card while the list holds an Enhancement whose description is unread', () =>
-      expect(price(noCard())?.strategicReserveFactsComplete).toBe(false))
-
-    it('reads its card, not its rule IDs, where the rules version holds no VS Data facts', () => {
+    it('does not count its facts complete where the rules version holds no VS Data facts', () => {
       const withoutFacts = { ...book, vsRoster } as typeof book
       expect(price(noCard(), { entryId: 'warboss' }, withoutFacts)?.strategicReserveFactsComplete).toBe(false)
     })
 
     const withFacts = (facts: Record<string, object>) => ({ ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }) as typeof book
 
-    it('reads its card where VS Data holds no facts for one of its rules', () => {
+    // Any Enhancement the record lists may be taken, so one VS Data can't say frees its bearer leaves the cap unchecked
+    // though the list holds none.
+    it.each([
+      ['VS Data has not read an Enhancement its record lists', loonsFacts],
+      ["VS Data leaves an Enhancement's reserves unresolved", { ...loonsFacts, [`ability:${master}`]: { reserveUnread: true } }],
+    ])('does not count its facts complete where %s', (_, facts) =>
+      expect(price(noCard(), { entryId: 'warboss' }, withFacts(facts))?.strategicReserveFactsComplete).toBe(false),
+    )
+
+    it('does not count its facts complete where the list holds an Enhancement the frozen maps file under no record', () => {
+      // The maps file another entry, so this is the taken option they leave out, not a download saved before them.
+      const enhancementIds = { 'another-entry': master }
+      const unfiled = {
+        ...loaded,
+        vsPoints: { ...loaded.vsPoints!, detachments: { flyboyz: { ...loaded.vsPoints!.detachments.flyboyz!, enhancementIds } } },
+      }
+      expect(price(noCard(), withEnhancement, unfiled)?.strategicReserveFactsComplete).toBe(false)
+    })
+
+    it('does not count its facts complete where VS Data holds no facts for one of its rules', () => {
       const priced = price(flyboyzRules(), { entryId: 'warboss' }, withFacts({}))
-      expect(priced?.strategicReserveFactsComplete).toBe(true)
+      expect(priced?.strategicReserveFactsComplete).toBe(false)
       expect(exemptions(priced)).toEqual([
-        ['Dakkajet', true],
+        ['Dakkajet', false],
         ['Boyz', false],
         ['Warboss', false],
       ])
@@ -2112,7 +1948,7 @@ describe('catalogue-backed deployment rules', () => {
       expect(price(flyboyzRules(), { entryId: 'warboss' }, twoRules)?.strategicReserveFactsComplete).toBe(false)
     })
 
-    it("keeps an Enhancement's exemption, read from its own description, beside the rules' by ID", () => {
+    it("reads an Enhancement's exemption and picks from its VS Data record, never its card's words", () => {
       const rules = flyboyzRules([
         {
           name: 'Master of Manoeuvre',
@@ -2122,14 +1958,30 @@ describe('catalogue-backed deployment rules', () => {
           eligibility: { anyOf: [[]], excluded: [] },
         },
       ])
-      // The card's rule reads as no exemption, so only the rule's VS Data record can exempt the Dakkajet.
-      rules.detachmentDetails.get('orks')!.get('flyboyz')!.rules[0]!.description = ''
-      const priced = price(rules)
-      expect(priced?.strategicReserveFactsComplete).toBe(true)
-      expect(exemptions(priced)).toEqual([
+      const silent = price(rules)
+      expect(silent?.strategicReserveFactsComplete).toBe(true)
+      expect(exemptions(silent)).toEqual([
+        ['Dakkajet', true],
+        ['Boyz', false],
+        ['Warboss', false],
+      ])
+      const stated = price(
+        rules,
+        withEnhancement,
+        withFacts({
+          ...loonsFacts,
+          [`ability:${master}`]: { reserveExemption: true, pickedGrants: [{ ability: 'Deep Strike', recipients: ['AIRCRAFT'], count: 1 }] },
+        }),
+      )
+      expect(exemptions(stated)).toEqual([
         ['Dakkajet', true],
         ['Boyz', false],
         ['Warboss', true],
+      ])
+      expect(stated?.units.map((unit) => unit.grantPicks)).toEqual([
+        [{ rule: 'Master of Manoeuvre', ability: 'deep-strike', count: 1 }],
+        undefined,
+        undefined,
       ])
     })
   })
@@ -2147,27 +1999,7 @@ describe('catalogue-backed deployment rules', () => {
     expect(priced?.strategicReserveFactsComplete).toBe(false)
   })
 
-  it('does not treat a selected detachment with a missing enhancement description as complete', () => {
-    const loaded = detachmentBook({ id: 'warboss', name: 'Warboss', type: 'unit', costs: pointsCost(75) })
-    const rules = flyboyzRules([
-      {
-        name: 'Master of Manoeuvre',
-        points: 30,
-        description: '',
-        eligibility: { anyOf: [[]], excluded: [] },
-      },
-    ])
-
-    const priced = calculateRosterPrice(
-      { catalogueId: 'cat', detachmentIds: ['flyboyz'], disposition: null, limit: 2_000, units: [{ entryId: 'warboss' }] },
-      loaded,
-      rules,
-    )
-
-    expect(priced?.strategicReserveFactsComplete).toBe(false)
-  })
-
-  it('marks the unit carrying a selected reserve-limit enhancement', () => {
+  it('names a held Enhancement alike in the price and the assessment', () => {
     const loaded = detachmentBook(
       {
         id: 'warboss',
@@ -2206,13 +2038,11 @@ describe('catalogue-backed deployment rules', () => {
     const assessed = calculateRosterAssessment(input, loaded, rules)
 
     expect(priced).toMatchObject({
-      strategicReserveFactsComplete: true,
       units: [
-        expect.objectContaining({ name: 'Warboss', enhancements: ['Master of Manoeuvre'], strategicReserveExempt: true }),
+        expect.objectContaining({ name: 'Warboss', enhancements: ['Master of Manoeuvre'] }),
         expect.objectContaining({ name: 'Boyz', enhancements: [] }),
       ],
     })
-    expect(priced?.units[1]).not.toHaveProperty('strategicReserveExempt')
     expect(assessed?.units).toEqual(
       priced?.units.map(({ key, size, enhancements, upgrades, wargear }) => ({
         key,
@@ -2327,9 +2157,8 @@ describe('catalogue-backed deployment rules', () => {
     })
   })
 
-  // The Detachment's own Enhancement prices, as VS Data files them, beside a field manual price lists no longer read:
-  // an Enhancement VS Data leaves out keeps the catalogue's 20.
-  const flyboyzPriced = (vsData: number | null, fieldManual: number | null) => {
+  // The Detachment's own Enhancement prices, as VS Data files them: an Enhancement VS Data leaves out keeps the catalogue's 20.
+  const flyboyzPriced = (vsData: number | null) => {
     const loaded = detachmentBook({
       id: 'warboss',
       name: 'Warboss',
@@ -2357,18 +2186,6 @@ describe('catalogue-backed deployment rules', () => {
         },
       },
     }
-    if (fieldManual !== null)
-      loaded.mfm = new Map([
-        [
-          'orks',
-          {
-            slug: 'orks',
-            version: '1.6',
-            units: [],
-            detachments: [{ name: 'Flyboyz', dp: 2, enhancements: [{ name: 'Master of Manoeuvre', points: fieldManual }] }],
-          },
-        ],
-      ])
     const input = savedRosterPriceInput({
       catalogueId: 'cat',
       detachmentIds: ['flyboyz'],
@@ -2391,11 +2208,11 @@ describe('catalogue-backed deployment rules', () => {
   }
 
   it('uses VS Data enhancement points in the option, roster, assessment, and saved total', () => {
-    expect(flyboyzPriced(15, null)).toEqual({ option: 15, unit: 90, roster: 90, assessment: 90, savedTotal: 90 })
+    expect(flyboyzPriced(15)).toEqual({ option: 15, unit: 90, roster: 90, assessment: 90, savedTotal: 90 })
   })
 
-  it('keeps the catalogue price of an Enhancement VS Data leaves out, though the field manual prices it', () => {
-    expect(flyboyzPriced(null, 15)).toEqual({ option: 20, unit: 95, roster: 95, assessment: 95, savedTotal: 95 })
+  it('keeps the catalogue price of an Enhancement VS Data leaves out', () => {
+    expect(flyboyzPriced(null)).toEqual({ option: 20, unit: 95, roster: 95, assessment: 95, savedTotal: 95 })
   })
 })
 

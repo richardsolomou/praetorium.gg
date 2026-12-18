@@ -104,7 +104,8 @@ export const SidePanel = memo(function SidePanel({
       data-onboarding={side.isViewer ? 'battle-live-side' : undefined}
       data-panel="player"
       data-side={side.index}
-      className={cn('min-w-0 space-y-5 border-t-2 pt-3', colours.edge, className)}
+      // On a phone the side's rule runs to the screen's edges, its contents kept on the gutter.
+      className={cn('phone-bleed min-w-0 space-y-5 border-t-2 bleed-px-0 pt-3', colours.edge, className)}
     >
       {/*
        * Who is on this side: each player pictured and named, with the army they

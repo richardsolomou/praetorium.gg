@@ -47,8 +47,10 @@ export function ProfileForm({
   const main = played ?? lists.main
   if (!form.length && !main && !rank && !lists.count && !achievementPoints) return null
   return (
+    // On a phone the strip runs to the screen's edges inside the header band, whose gutter is `px-3`, and sits on the
+    // band's bottom rule, taking up the band's `pb-5`, rather than drawing a second rule just above it.
     <div
-      className="grid grid-cols-2 border-y border-edge sm:flex sm:flex-wrap sm:items-stretch sm:divide-x sm:divide-edge"
+      className="phone-bleed grid grid-cols-2 border-y border-edge [--gutter:--spacing(3)] max-sm:-mb-5 max-sm:border-b-0 sm:flex sm:flex-wrap sm:items-stretch sm:divide-x sm:divide-edge"
       data-profile-form
     >
       {form.length ? (

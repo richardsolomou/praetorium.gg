@@ -50,6 +50,55 @@
       "when": 1796932038281,
       "tag": "0006_roster_updates_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797135498564,
+      "tag": "0007_saved_lists",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797290121297,
+      "tag": "0008_kofi_supporters",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797291298274,
+      "tag": "0009_discord_supporter_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797297223749,
+      "tag": "0010_deployment_plans",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797340744010,
+      "tag": "0011_deployment_plan_layout_fingerprint",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797388313265,
+      "tag": "0012_practice_opponents",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797539590652,
+      "tag": "0013_mcp_client_use",
+      "breakpoints": true
     }
   ]
 }

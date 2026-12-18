@@ -16,6 +16,7 @@ import { KOTC_MATCHUP_ID } from '../contracts/terrain'
 import { missionMatchup, referenceRecord } from './referenceService'
 import { missionMatchupSchema } from './referenceSchemas'
 import type { VsDataSummaries } from './vsDataSummaries'
+import { searchReference } from './referenceSearch'
 
 /** A faction whose detachments offer no force disposition. */
 const noDetachments = { icon: null, referenceDetachmentIds: [], detachments: [] }
@@ -74,6 +75,57 @@ it.each([{ edition: null }, { edition: { id: 'previous', slug: 'codex-2026-10-13
     )
   },
 )
+
+// A chapter plays its parent's army rule by the parent's record: a search for the chapter finds the chapter's copy, and
+// one naming no faction finds the rule once, as the parent's.
+it("files each army rule under the factions playing it, and finds a parent's rule once where no faction is named", () => {
+  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
+  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
+  const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
+  const sheet = compiled.datasheets[0]!
+  const chapterSheet = {
+    ...sheet,
+    id: 'chapter-unit',
+    slug: 'chapter-unit',
+    catalogueId: 'chapter',
+    faction: 'Example Chapter',
+    referenceRoute: { catalogueId: 'example-chapter', slug: 'chapter-unit' },
+  }
+  const doctrines = { name: 'Battle Doctrines', description: '', vsDataId: 'example-army.battle-doctrines' }
+  const corpus = referenceCorpusFor({
+    canonicalCatalogue: () => ({ ...compiled, datasheets: [sheet, chapterSheet] }),
+    catalogue: () => loaded,
+    rules: () => null,
+    factions: [
+      {
+        id: 'cat',
+        slug: 'example-army',
+        displayName: 'Example Army',
+        vsFaction: { id: 'example-army', name: 'Example Army' },
+        armyRules: [doctrines],
+        ...noDetachments,
+      },
+      {
+        id: 'chapter',
+        slug: 'example-chapter',
+        displayName: 'Example Chapter',
+        vsFaction: { id: 'example-chapter', name: 'Example Chapter' },
+        armyRules: [doctrines],
+        ...noDetachments,
+      },
+    ],
+  })!
+  const found = (faction?: string) =>
+    searchReference(corpus, { query: 'Battle Doctrines', kinds: ['rule'], ...(faction ? { faction } : {}) }).results.map((result) => [
+      result.id,
+      result.url,
+    ])
+
+  expect(found('Example Chapter')).toEqual([
+    ['army-rule:example-chapter:battle-doctrines', '/factions/example-chapter#army-rule-battle-doctrines'],
+  ])
+  expect(found()).toEqual([['army-rule:example-army:battle-doctrines', '/factions/example-army#army-rule-battle-doctrines']])
+})
 
 it('invalidates cached citations when the faction route changes', () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
@@ -161,7 +213,7 @@ it('keeps each grouped rule’s official source, citations and provisional marke
     summariesUnder([
       { name: 'Sourced', summary: { blocks: [], questions: [], source: { title: 'A faction pack' }, citations } },
       { name: 'Copied', summary: { blocks: [], questions: [], provisional: true } },
-      { name: 'Unsummarized', summary: null, text: 'words' },
+      { name: 'Unsummarized', summary: null },
     ])?.grouped,
   ).toEqual([
     { name: 'Sourced', source: { title: 'A faction pack' }, citations },
@@ -654,10 +706,6 @@ it('keeps missing source descriptions explicit in bounded documents', () => {
     stratagems: [],
     keywordRules: [],
     attribution: 'Community data',
-    provenance: {
-      definitions: { revision: 'one', detachmentId: 'detachment' },
-      datacards: { revision: 'one' },
-    },
   })
 
   const document = referenceCorpusFor({ canonicalCatalogue: () => source, catalogue: () => null, rules: () => null })!.byId.get(
@@ -728,7 +776,6 @@ it.each([
       stratagems: [],
       keywordRules: [],
       attribution: 'Community data',
-      provenance: { definitions: { revision: 'one', detachmentId: slug }, datacards: { revision: 'one' } },
     })
     const base = canonical('one', 'Rule text.')
     base.detachments.push(detachment('test', 'kept'))
@@ -758,46 +805,12 @@ it('shares one build among concurrent reads of a corpus', async () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
   loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
   const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
-  let scans = 0
-  const sources = {
-    canonicalCatalogue: () => compiled,
-    catalogue: () => loaded,
-    rules: () => null,
-    textLocations: {
-      files: {},
-      holds: () => false,
-      recordsHolding: () => [],
-      scanFilesNamedIn: async () => {
-        scans += 1
-      },
-    },
-  }
+  const sources = { canonicalCatalogue: () => compiled, fullCatalogue: () => compiled, catalogue: () => loaded, rules: () => null }
 
-  await Promise.all([referenceCorpusCooperatively(sources), referenceCorpusCooperatively(sources)])
+  const [first, second] = await Promise.all([referenceCorpusCooperatively(sources), referenceCorpusCooperatively(sources)])
 
-  expect(scans).toBe(1)
-})
-
-it('keeps building the catalogue it scanned when another is published mid-build', async () => {
-  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
-  let current = compileCanonicalCatalogue(loaded, { definitions: 'scanned' })
-
-  const corpus = await referenceCorpusCooperatively({
-    canonicalCatalogue: () => current,
-    catalogue: () => loaded,
-    rules: () => null,
-    textLocations: {
-      files: {},
-      holds: () => false,
-      recordsHolding: () => [],
-      scanFilesNamedIn: async () => {
-        current = compileCanonicalCatalogue(loaded, { definitions: 'published' })
-      },
-    },
-  })
-
-  expect(corpus?.catalogue.revisions.definitions).toBe('scanned')
+  expect(first).not.toBeNull()
+  expect(second).toBe(first)
 })
 
 it('finds a mission record by the Game Datacards ID it once had', () => {

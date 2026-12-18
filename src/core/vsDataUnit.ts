@@ -1,9 +1,22 @@
 import type { Bounds, Counts, Definition, VsDataDefinitions } from './vsDataConstruction'
-import { checkVsUnit, modelBounds, modelCounts, optionBounds, requirements, type VsProblem, type VsRosterUnit } from './vsDataRoster'
+import {
+  armyOpens,
+  checkVsUnit,
+  modelBounds,
+  modelCounts,
+  optionBounds,
+  optionRequirements,
+  type VsProblem,
+  type VsRosterUnit,
+} from './vsDataRoster'
 
 /**
  * One of a unit's options as the player meets it: its scaled bounds at the unit's size, what it replaces, and each choice
- * with how many are taken and the most its caps leave room for. `open` is false until the option it requires is taken.
+ * with how many are taken and the most its caps leave room for. `open` is false until the option it requires is taken, and
+ * for good, with room for none, where the army the unit is taken in closes it.
+ *
+ * Every function here takes that army, the roster's VS Data `faction`, last. Where it is not given, an option gated on the
+ * army is undecided (`armyOpens`): it stays offered with what is taken of it but has no minimum, so no edit fills or drops it.
  */
 export type VsUnitOption = {
   id: string
@@ -28,9 +41,10 @@ const sizeOf = (definitions: VsDataDefinitions, picked: VsRosterUnit) => sum(mod
 
 /**
  * The unit as its datasheet first fields it, at its smallest size: its `defaultModels` and `defaults`, else each model's
- * minimum, in the composition of that size nearest them where its compositions decide.
+ * minimum, in the composition of that size nearest them where its compositions decide. A default of an option the army
+ * closes is left out; an undecided one stays, as every other edit keeps it.
  */
-export function vsFirstFielding(definitions: VsDataDefinitions, unitId: string): VsRosterUnit {
+export function vsFirstFielding(definitions: VsDataDefinitions, unitId: string, army?: string): VsRosterUnit {
   const unit = definitions.get('unit', unitId)
   if (!unit) return { unit: unitId }
   const smallest = Math.min(...unit.data.sizes)
@@ -38,12 +52,17 @@ export function vsFirstFielding(definitions: VsDataDefinitions, unitId: string):
     definitions.modelsOf(unitId).map((model) => [model.id, unit.data.defaultModels?.[model.id] ?? modelBounds(model.data, smallest).min]),
   )
   const models = Object.fromEntries(composed(definitions, unitId, least, smallest))
-  const options = Object.fromEntries(Object.entries(unit.data.defaults ?? {}).map(([id, counts]) => [id, { ...counts }]))
-  return withMinima(definitions, { unit: unitId, models, options })
+  const options = Object.fromEntries(
+    Object.entries(unit.data.defaults ?? {}).flatMap(([id, counts]) => {
+      const option = definitions.get('roster-option', id)
+      return option && armyOpens(option.data, army) === false ? [] : [[id, { ...counts }]]
+    }),
+  )
+  return withMinima(definitions, { unit: unitId, models, options }, army)
 }
 
 /** Every option of the unit at its current size and models. */
-export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUnit): VsUnitOption[] {
+export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUnit, army?: string): VsUnitOption[] {
   const counts = modelCounts(definitions, picked)
   const total = sum(counts.values())
   const takenOf = (optionId: string, only?: readonly string[]) =>
@@ -62,7 +81,9 @@ export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUn
     const { data } = option
     const carriers = data.carrier ? (counts.get(data.carrier) ?? 0) : total
     const chosen = picked.options?.[option.id] ?? {}
-    const bounds = optionBounds(data, total, carriers)
+    const opens = armyOpens(data, army)
+    const scaled = optionBounds(data, total, carriers)
+    const bounds = opens === true ? scaled : { min: 0, max: opens === false ? 0 : scaled.max }
     const caps = (data.caps ?? []).map((cap) => {
       const sized = cap.bySize?.find((row) => row.size === total)
       const blocks = carriers === 0 ? 0 : cap.per === 'carrier' ? carriers : cap.per ? Math.floor(total / cap.per.models) : 1
@@ -84,9 +105,11 @@ export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUn
       joint: groups.flatMap(({ members, joint }) => (joint && members.some((member) => member.option === option.id) ? [joint] : [])),
       uniform: Boolean(data.uniform),
       substitutes: data.substitutes ?? [],
-      open: requirements(data).every((requirement) =>
-        requirement.choices.some((choice) => (picked.options?.[requirement.option]?.[choice] ?? 0) > 0),
-      ),
+      open:
+        opens !== false &&
+        optionRequirements(data).every((requirement) =>
+          requirement.choices.some((choice) => (picked.options?.[requirement.option]?.[choice] ?? 0) > 0),
+        ),
       choices: data.choices.map((id) => {
         const count = chosen[id] ?? 0
         // Room the option and each cap on this choice leave, counting what is already taken of it.
@@ -116,12 +139,13 @@ export function vsWithChoice(
   picked: VsRosterUnit,
   optionId: string,
   counts: Readonly<Record<string, number>>,
+  army?: string,
 ): VsRosterUnit {
   const options = { ...picked.options }
   const kept = Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0))
   if (Object.keys(kept).length) options[optionId] = kept
   else delete options[optionId]
-  return withoutClosed(definitions, { ...picked, options })
+  return withoutClosed(definitions, { ...picked, options }, army)
 }
 
 /**
@@ -129,19 +153,19 @@ export function vsWithChoice(
  * and every option trimmed to what the new size allows, its minimum met from its first choice. Where the size changes and
  * the unit's compositions decide, the models take the composition of the new size nearest them (`composed`).
  */
-export function vsResized(definitions: VsDataDefinitions, picked: VsRosterUnit, size: number): VsRosterUnit {
-  return refitted(definitions, picked, size, sum(modelCounts(definitions, picked).values()) !== size)
+export function vsResized(definitions: VsDataDefinitions, picked: VsRosterUnit, size: number, army?: string): VsRosterUnit {
+  return refitted(definitions, picked, size, sum(modelCounts(definitions, picked).values()) !== size, army)
 }
 
 /**
  * The unit with the model counts the player set, refitted at `size` as `vsResized` fits it, but never moved into a
  * composition: a count none of its compositions fields stays for the checker to refuse, rather than becoming another.
  */
-export function vsRegrouped(definitions: VsDataDefinitions, picked: VsRosterUnit, size: number): VsRosterUnit {
-  return refitted(definitions, picked, size, false)
+export function vsRegrouped(definitions: VsDataDefinitions, picked: VsRosterUnit, size: number, army?: string): VsRosterUnit {
+  return refitted(definitions, picked, size, false, army)
 }
 
-function refitted(definitions: VsDataDefinitions, picked: VsRosterUnit, size: number, compose: boolean): VsRosterUnit {
+function refitted(definitions: VsDataDefinitions, picked: VsRosterUnit, size: number, compose: boolean, army?: string): VsRosterUnit {
   const models = definitions.modelsOf(picked.unit)
   const counts = modelCounts(definitions, picked)
   const next = new Map(models.map((model) => [model.id, clamp(counts.get(model.id) ?? 0, modelBounds(model.data, size))]))
@@ -152,13 +176,13 @@ function refitted(definitions: VsDataDefinitions, picked: VsRosterUnit, size: nu
     next.set(model.id, clamp(next.get(model.id)! + over, bounds))
   }
   const resized = { ...picked, models: Object.fromEntries(compose ? composed(definitions, picked.unit, next, size) : next) }
-  return withMinima(definitions, trimmed(definitions, resized))
+  return withMinima(definitions, trimmed(definitions, resized, army), army)
 }
 
 /** What is wrong with the unit's models and wargear alone. */
-export function vsUnitProblems(definitions: VsDataDefinitions, picked: VsRosterUnit): VsProblem[] {
+export function vsUnitProblems(definitions: VsDataDefinitions, picked: VsRosterUnit, army?: string): VsProblem[] {
   const problems: VsProblem[] = []
-  checkVsUnit(definitions, picked, (code, message) => problems.push({ code, message }))
+  checkVsUnit(definitions, picked, (code, message) => problems.push({ code, message }), army)
   return problems
 }
 
@@ -219,34 +243,34 @@ function composed(definitions: VsDataDefinitions, unitId: string, counts: Readon
  * the last choice still past its room, so a shared limit loses only its overflow. A uniform option then holds all of
  * its one choice again.
  */
-function trimmed(definitions: VsDataDefinitions, picked: VsRosterUnit): VsRosterUnit {
+function trimmed(definitions: VsDataDefinitions, picked: VsRosterUnit, army?: string): VsRosterUnit {
   let unit = picked
   for (;;) {
-    const over = vsUnitOptions(definitions, unit)
+    const over = vsUnitOptions(definitions, unit, army)
       .flatMap((option) => option.choices.map((choice) => ({ option, choice })))
       .findLast(({ choice }) => choice.count > Math.max(choice.most, 0))
     if (!over) break
     const counts = Object.fromEntries(over.option.choices.map((choice) => [choice.id, choice.count]))
     counts[over.choice.id] = over.choice.count - 1
-    unit = vsWithChoice(definitions, unit, over.option.id, counts)
+    unit = vsWithChoice(definitions, unit, over.option.id, counts, army)
   }
   // A cut that met one limit can leave room another cut made, so each choice takes back what it still fits.
-  for (const option of vsUnitOptions(definitions, unit))
+  for (const option of vsUnitOptions(definitions, unit, army))
     for (const choice of option.choices) {
       const before = picked.options?.[option.id]?.[choice.id] ?? 0
       for (let count = choice.count + 1; count <= before; count++) {
         const held = unit.options?.[option.id] ?? {}
-        const next = vsWithChoice(definitions, unit, option.id, { ...held, [choice.id]: count })
-        if (vsUnitProblems(definitions, next).length > vsUnitProblems(definitions, unit).length) break
+        const next = vsWithChoice(definitions, unit, option.id, { ...held, [choice.id]: count }, army)
+        if (vsUnitProblems(definitions, next, army).length > vsUnitProblems(definitions, unit, army).length) break
         unit = next
       }
     }
-  for (const option of vsUnitOptions(definitions, unit)) {
+  for (const option of vsUnitOptions(definitions, unit, army)) {
     const held = option.uniform && option.choices.find((choice) => choice.count > 0 && !option.substitutes.includes(choice.id))
     if (!held) continue
     const counts = Object.fromEntries(option.choices.map((choice) => [choice.id, choice.count]))
     counts[held.id] = option.bounds.max - sum(option.substitutes.map((id) => counts[id] ?? 0))
-    unit = vsWithChoice(definitions, unit, option.id, counts)
+    unit = vsWithChoice(definitions, unit, option.id, counts, army)
   }
   return unit
 }
@@ -256,29 +280,30 @@ function trimmed(definitions: VsDataDefinitions, picked: VsRosterUnit): VsRoster
  * purpose: a release names a first loadout only in the unit's `defaults`, and where it names none, as for a Soul
  * Grinder's wargear (`soul-grinder-wargear`, the one such option in the current release), the official app has the
  * player choose. Praetorium fills it so a new unit starts as lists have always built it. A group of options with a
- * minimum is never filled: the player chooses, and the check says so.
+ * minimum is never filled: the player chooses, and the check says so. An option the army closes, or one it leaves
+ * undecided, has no minimum to fill.
  */
-function withMinima(definitions: VsDataDefinitions, picked: VsRosterUnit): VsRosterUnit {
+function withMinima(definitions: VsDataDefinitions, picked: VsRosterUnit, army?: string): VsRosterUnit {
   let unit = picked
-  for (const option of vsUnitOptions(definitions, unit)) {
+  for (const option of vsUnitOptions(definitions, unit, army)) {
     const lacking = option.bounds.min - option.taken
     if (lacking <= 0 || !option.open) continue
     const first = option.choices[0]
     if (!first) continue
     const counts = Object.fromEntries(option.choices.map((choice) => [choice.id, choice.count]))
     counts[first.id] = counts[first.id]! + (option.uniform ? option.bounds.max - option.taken : lacking)
-    unit = vsWithChoice(definitions, unit, option.id, counts)
+    unit = vsWithChoice(definitions, unit, option.id, counts, army)
   }
   return unit
 }
 
-/** The unit without the options whose requirement it no longer takes. */
-function withoutClosed(definitions: VsDataDefinitions, picked: VsRosterUnit): VsRosterUnit {
-  const closed = vsUnitOptions(definitions, picked).filter((option) => !option.open && option.taken > 0)
+/** The unit without the options whose requirement it no longer takes, or that its army closes. */
+function withoutClosed(definitions: VsDataDefinitions, picked: VsRosterUnit, army?: string): VsRosterUnit {
+  const closed = vsUnitOptions(definitions, picked, army).filter((option) => !option.open && option.taken > 0)
   if (!closed.length) return picked
   const options = { ...picked.options }
   for (const option of closed) delete options[option.id]
-  return withoutClosed(definitions, { ...picked, options })
+  return withoutClosed(definitions, { ...picked, options }, army)
 }
 
 /** One unit's own records: the unit, its models and options, and the wargear they name, bundles' contents included. */
@@ -287,10 +312,12 @@ export type VsUnitRecords = {
   models: Definition<'model'>[]
   options: Definition<'roster-option'>[]
   wargear: Definition<'wargear'>[]
+  /** The army the unit is taken in, which its edits pass on, where one of its options is gated on the army. */
+  army?: string
 }
 
-/** What editing one unit reads, small enough to hand a device with the unit's price. */
-export function vsUnitRecords(definitions: VsDataDefinitions, unitId: string): VsUnitRecords | null {
+/** What editing one unit in an `army` reads, small enough to hand a device with the unit's price. */
+export function vsUnitRecords(definitions: VsDataDefinitions, unitId: string, army?: string): VsUnitRecords | null {
   const unit = definitions.get('unit', unitId)
   if (!unit) return null
   const models = definitions.modelsOf(unitId)
@@ -308,7 +335,9 @@ export function vsUnitRecords(definitions: VsDataDefinitions, unitId: string): V
     ...options.flatMap((option) => [...option.data.choices, ...Object.keys(option.data.replaces ?? {})]),
   ])
     name(id)
-  return { unit, models, options, wargear: [...wargear.values()] }
+  // Only a unit with an army-gated option carries the army, so every other unit's records stay as they were.
+  const gated = army && options.some((option) => armyOpens(option.data, undefined) === undefined)
+  return { unit, models, options, wargear: [...wargear.values()], ...(gated ? { army } : {}) }
 }
 
 /** Definitions holding one unit's records alone, which every function here reads as it reads the whole release. */

@@ -5,6 +5,7 @@ import { ruleSummaryFinder } from './referenceSummaries'
 import type { ReferenceCorpus } from './referenceCorpus'
 import { missionMatchup, referenceRecord, referenceUnits, referenceFaction } from './referenceService'
 import type { LoadedRules } from '../shared/rules'
+import { spaceMarines, intercessorSquad, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 it('returns roster-planning facts for a whole detachment in one read', () => {
   const loaded = bookOf({
@@ -42,11 +43,6 @@ it('returns roster-planning facts for a whole detachment in one read', () => {
     stratagems: [],
     keywordRules: [],
     attribution: 'Community data',
-    provenance: {
-      definitions: { revision: 'definitions', detachmentId: 'vanguard' },
-      rules: { revision: 'rules' },
-      datacards: { revision: 'datacards' },
-    },
   }
   const catalogue: CanonicalCatalogue = {
     format: 'praetorium.canonical-catalogue.v1',
@@ -159,6 +155,63 @@ it('states the cap Crucible datasheets share wherever it lists one', () => {
 
 it('names only the leaders a matched play list can take', () => {
   expect(referenceUnits(lordsCorpus(), lords, 'cat')?.units.find((unit) => unit.name === 'Immortals')?.canBeLedBy).toEqual(['Overlord'])
+})
+
+// A unit only VS Data defines (`vs:<unit>`) has no catalogue datasheet, so a planning list reads its facts from its
+// VS Data record rather than listing it bare.
+it('lists a unit only VS Data defines with its keywords, composition and points', () => {
+  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+  const chaplain = 'space-marines.reliquary-chaplain'
+  const loaded = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      definitions: {
+        unit: {
+          [chaplain]: record('Reliquary Chaplain', {
+            faction: spaceMarines.faction,
+            coreAbilities: [],
+            factionKeywords: ['ADEPTUS ASTARTES'],
+            keywords: ['INFANTRY', 'CHARACTER', 'ADEPTUS ASTARTES'],
+            sizes: [1],
+          }),
+        },
+        model: { [`${chaplain}.chaplain`]: record('Reliquary Chaplain', { unit: chaplain, min: 1, max: 1, wargear: {} }) },
+      },
+      factions: [
+        {
+          id: spaceMarines.faction,
+          detachments: [],
+          units: [{ id: chaplain, name: 'Reliquary Chaplain', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 60 }] }] }],
+        },
+      ],
+    }),
+  )
+  const corpus = {
+    ...lordsCorpus(),
+    catalogue: {
+      ...lordsCorpus().catalogue,
+      datasheets: [
+        {
+          id: intercessorSquad.entryId,
+          catalogueId: spaceMarines.catalogueId,
+          faction: 'Space Marines',
+          keywords: [],
+          attachments: [],
+          leaders: [],
+          supporters: [],
+        },
+      ],
+    },
+  } as unknown as ReferenceCorpus
+  expect(referenceUnits(corpus, loaded, spaceMarines.catalogueId, { query: 'reliquary' })?.units).toMatchObject([
+    {
+      id: `vs:${chaplain}`,
+      keywords: ['CHARACTER', 'Faction: ADEPTUS ASTARTES', 'INFANTRY'],
+      composition: ['1 × Reliquary Chaplain'],
+      costs: [{ models: '1', cost: '60' }],
+      url: null,
+      referenceId: null,
+    },
+  ])
 })
 
 it('narrows a planning list to the units a query names', () => {
@@ -295,6 +348,7 @@ it("cites an allied unit's page under the faction that owns it, not another fact
   const catalogue = {
     datasheets: [{ ...sheet('cat', 'army'), id: 'trooper' }, sheet('cat-1', 'agents'), sheet('mfm~cat-2', 'marines')],
     detachments: [],
+    revisions: {},
   } as unknown as CanonicalCatalogue
   const corpus: ReferenceCorpus = { catalogue, documents: [], byId: new Map(), revision: 'snapshot', summaries: ruleSummaryFinder(null) }
 
@@ -333,6 +387,7 @@ it.each([
   const catalogue = {
     datasheets: [{ ...sheet('cat', 'army'), id: 'trooper' }, sheet('cat-1', 'knights'), sheet('cat-2', 'marines')],
     detachments: [],
+    revisions: {},
   } as unknown as CanonicalCatalogue
   const corpus: ReferenceCorpus = { catalogue, documents: [], byId: new Map(), revision: 'snapshot', summaries: ruleSummaryFinder(null) }
 

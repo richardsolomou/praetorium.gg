@@ -168,6 +168,8 @@ export const unshouted = (printed: string) =>
 export const LEADING_CONDITION = 'While leading a unit'
 /** A condition label standing for words the reader keeps to itself, as it does a clause quoting the rule. */
 export const UNSTATED_CONDITION = 'Condition the rule states'
+/** The condition of an ability the player activates, as a once-per-battle save. */
+export const ACTIVATED_CONDITION = 'Ability activated'
 
 type CompileOptions = { enemy?: boolean; shown?: boolean }
 
@@ -698,7 +700,7 @@ function compileRule(
       return again(once[2]!, {
         ...context,
         phases: actionPhases(once[1]!),
-        conditions: [...context.conditions, 'Ability activated'],
+        conditions: [...context.conditions, ACTIVATED_CONDITION],
       })
     const selectedEnemyTest =
       /^Once per turn, at the start of your opponent's (Shooting|Fight) phase, select one enemy (.+?) unit visible to (?:this model|the bearer)\. That unit must take a Leadership test\. (Until .+)$/i.exec(
@@ -933,7 +935,7 @@ function compileRule(
         phases: [/fight/i.test(chargedActivation[1]!) ? 'melee' : 'ranged'],
       })
       return checked
-        ? again(chargedActivation[3]!, { ...checked, conditions: [...checked.conditions, 'Ability activated'] })
+        ? again(chargedActivation[3]!, { ...checked, conditions: [...checked.conditions, ACTIVATED_CONDITION] })
         : checked === false
           ? []
           : null
@@ -950,7 +952,7 @@ function compileRule(
           : /Shooting|selected to shoot/i.test(written.slice(0, written.indexOf('.')))
             ? ['ranged']
             : context.phases,
-        conditions: [...context.conditions, 'Ability activated'],
+        conditions: [...context.conditions, ACTIVATED_CONDITION],
       })
     const trigger = /^The first time each turn that (.+?), (?:after that unit has finished resolving its attacks, )?(until .+)$/i.exec(
       written,

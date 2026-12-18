@@ -1,5 +1,5 @@
 import { PREVIOUS_TERRAIN_GEOMETRY_VERSION, terrainReferenceKey } from '../../contracts/terrainReference'
-import { RULE_OUTLINE } from '../../contracts/rules'
+import { type MISSION_SUMMARIES, RULE_OUTLINE, type RULE_SUMMARIES } from '../../contracts/rules'
 import { withTimeout } from '../abortSignals'
 export { terrainMatchupIds } from '../../contracts/terrainReference'
 import { loadSearch, offlineSearch } from '../offline/runtime'
@@ -28,7 +28,6 @@ import {
   ruleSummaryCredits,
   ruleSummaryRecords,
   terrainReferences,
-  textHomesFor,
 } from '../functions'
 import { referenceQuery, referenceStaleTime, SSR_STALE_TIME } from './shared'
 import {
@@ -168,15 +167,9 @@ export const ruleUnitsQuery = (edition: string | null) => referenceQuery(['rule-
 export const ruleAbilitySummariesQuery = () => referenceQuery(['rule-ability-summaries'], () => ruleAbilitySummaries())
 /** The summary of one whole core rule, by `core-rule:id`, which an ability chip names where no ability summary does. */
 export const ruleCoreSummaryQuery = (key: string) => referenceQuery(['rule-core-summary', key], () => ruleCoreSummary({ data: { key } }))
-/** One source file's summaries; a failed read only leaves its rules on their own text, so it is not retried. */
-export const ruleSummariesQuery = (file: string) =>
+/** The mission pack's or the rules documents' summaries; a failed read only leaves them unsummarised, so it is not retried. */
+export const ruleSummariesQuery = (file: typeof MISSION_SUMMARIES | typeof RULE_SUMMARIES) =>
   queryOptions({
     ...referenceQuery(['rule-summary-records', file], () => ruleSummaryRecords({ data: { file } })),
-    retry: false,
-  })
-/** The file each string now lives in, by hash, for tokens naming a file a data update replaced; failing, they find no summary. */
-export const textHomesQuery = (hashes: readonly string[]) =>
-  queryOptions({
-    ...referenceQuery(['text-homes', hashes.join(',')], () => textHomesFor({ data: { hashes: [...hashes] } })),
     retry: false,
   })

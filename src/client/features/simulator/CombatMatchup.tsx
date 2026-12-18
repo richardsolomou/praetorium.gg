@@ -3,8 +3,9 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useState, type Dispa
 import { Button } from '@/components/ui/button'
 import type { CombatPhase } from '../../../core/combat'
 import { combatUnitKeywords } from '../../../core/combatUnit'
-import { combatMatchup, noExclusions, type CombatantSnapshot, type CombatRequest } from '../../../core/combatMatchup'
+import { combatMatchup, loadoutSides, noExclusions, type CombatantSnapshot, type CombatRequest } from '../../../core/combatMatchup'
 import { combineWeaponAdjustments, type CombatAdjustments } from '../../../core/combatAdjustments'
+import { withoutAttackOrder } from '../../../core/combatScenario'
 import { CombatResults } from './CombatResults'
 import { LoadoutOddsContext, LoadoutOptimizationContext, type LoadoutOptimization } from './LoadoutOdds'
 import { useLoadoutOdds } from './useLoadoutOdds'
@@ -104,7 +105,7 @@ export function CombatMatchup({
     () => combatMatchup(attacker, defender, { preferences: chosen, excluded: excludedWeapons, allocation }),
     [attacker, defender, chosen, excludedWeapons, allocation],
   )
-  const { target, labels, attackRules, defenceRules, plans, sequenceError } = matchup
+  const { target, labels, defenceRules, plans, sequenceError } = matchup
   const invalidChoices = useStableValue(
     !pending && !failed && !attacker?.allocationRequired
       ? phases.flatMap(([phase]) => (plans[phase]?.errors.length ? [] : invalidWeaponChoices(preferences, plans[phase]?.choices ?? [])))
@@ -164,27 +165,22 @@ export function CombatMatchup({
             sheet: attacker.sheet,
             carriers: attacker.carriers,
             models: attacker.models,
-            rules: attackRules,
             ruleChoices: attacker.ruleChoices,
             companions: attacker.companions,
             sequenceError,
-            opponent: { keywords: combatUnitKeywords(defender), rules: defenceRules },
             preferences: chosen,
             excluded: excludedWeapons,
-            phases: { ranged: matchup.phaseSetup('ranged', adjustments), melee: matchup.phaseSetup('melee', adjustments) },
-            afterLosses: matchup.afterLosses.map(({ units, matchup: after }) => ({
-              units,
-              opponent: { keywords: combatUnitKeywords(defender), rules: after.defenceRules },
-              phases: { ranged: after.phaseSetup('ranged', adjustments), melee: after.phaseSetup('melee', adjustments) },
-            })),
+            ...loadoutSides(matchup, combatUnitKeywords(defender), adjustments),
           }
         : null,
-    [attacker, defender, pending, failed, attackRules, sequenceError, defenceRules, chosen, excludedWeapons, matchup, adjustments],
+    [attacker, defender, pending, failed, sequenceError, chosen, excludedWeapons, matchup, adjustments],
   )
   const loadoutOdds = useLoadoutOdds({
     space: loadoutSpace,
     scoring: loadoutScoring,
     expected: scenarios,
+    // A failed load is not pending: the odds clear rather than wait greyed out for prices that never arrive.
+    pending: pending && !failed,
   })
   const optimizationKey = useMemo(
     () =>
@@ -258,30 +254,39 @@ export function CombatMatchup({
     () => ({
       ...(JSON.parse(optimizationKey) as Omit<LoadoutOptimization, 'apply'>),
       apply: (optimizedPreferences: Record<string, string>) => {
-        setPreferences(optimizedPreferences)
+        // The search scored every loadout without the weapons switched off, so they stay off for the loadout it found. It
+        // started from the attack order searched for the current loadout, which the new loadout searches again.
+        setPreferences(withoutAttackOrder(optimizedPreferences))
         setInvalidatedChoice(false)
-        setExcludedWeapons(noExclusions())
       },
     }),
     [optimizationKey, setPreferences],
   )
   return (
     <>
+      {/*
+       * On a phone each section's rule runs to the edges of the page, or of the dialog, whose body names its padding as
+       * `--gutter`, and its controls stay on that padding.
+       */}
       <div className="@container min-w-0 space-y-3" aria-label="Combat matchup">
-        <div className="grid border-t border-edge @xl:grid-cols-2 @xl:gap-x-6">
+        <div className="phone-bleed grid border-t border-edge bleed-px-0 @xl:grid-cols-2 @xl:gap-x-6">
           <section data-onboarding="simulator-attacker" aria-label="Attacker" className="min-w-0">
             <LoadoutOddsContext.Provider value={loadoutOdds}>
               <LoadoutOptimizationContext.Provider value={optimizationContext}>{attackerControl}</LoadoutOptimizationContext.Provider>
             </LoadoutOddsContext.Provider>
             <CombatDefences unit={attacker} />
           </section>
-          <section data-onboarding="simulator-defender" aria-label="Defender" className="min-w-0 border-t border-edge @xl:border-t-0">
+          <section
+            data-onboarding="simulator-defender"
+            aria-label="Defender"
+            className="phone-bleed min-w-0 border-t border-edge bleed-px-0 @xl:border-t-0"
+          >
             {defenderControl}
             <CombatDefences unit={defender} feelNoPain={feelNoPain} configured={configuredDefences} onAllocateEarlier={allocateEarlier} />
           </section>
         </div>
 
-        <div className="border-t border-edge pt-4">
+        <div className="phone-bleed border-t border-edge bleed-px-0 pt-4">
           {!pending && !failed && (invalidatedPreferences || invalidatedChoice) ? (
             <output className="mb-3 block text-xs text-dim">
               Some previous weapon choices no longer apply to this equipment. Current profiles are used.
@@ -320,7 +325,7 @@ export function CombatMatchup({
           </div>
           <details
             data-combat-buffs
-            className="group/buffs mt-3 border-t border-edge"
+            className="group/buffs phone-bleed mt-3 border-t border-edge bleed-px-0"
             open={buffsOpen ?? startOpen}
             onToggle={(event) => event.currentTarget.open !== (buffsOpen ?? startOpen) && setBuffsOpen(event.currentTarget.open)}
           >
@@ -333,7 +338,7 @@ export function CombatMatchup({
               {defenderBuffs}
             </div>
           </details>
-          <section aria-label="Modifiers" className="border-t border-edge">
+          <section aria-label="Modifiers" className="phone-bleed border-t border-edge bleed-px-0">
             <ManualModifiers
               matchup={matchup}
               adjustments={adjustments}

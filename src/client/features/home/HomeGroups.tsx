@@ -38,7 +38,7 @@ export function HomeGroups({ groups, tournaments }: { groups: readonly HomeGroup
   return (
     <section data-home-groups>
       <SectionHeading title="Your events" />
-      <ul className="divide-y divide-edge border-y border-edge">
+      <ul className="phone-bleed divide-y divide-edge border-y border-edge">
         {shownTournaments.map((tournament) => (
           <li key={tournament.token}>
             <Link to="/tournaments/$token" params={{ token: tournament.token }} className={ROW}>
@@ -81,7 +81,7 @@ export function HomeGroups({ groups, tournaments }: { groups: readonly HomeGroup
   )
 }
 
-const ROW = 'group flex min-h-14 items-center gap-3 px-2 py-2.5 transition-colors hover:bg-raised'
+const ROW = 'group flex min-h-14 items-center gap-3 bleed-px-2 py-2.5 transition-colors hover:bg-raised'
 
 function Row({ icon, name, children }: { icon: ReactNode; name: string; children: ReactNode }) {
   return (

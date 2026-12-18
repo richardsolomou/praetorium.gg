@@ -1,12 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import { contextualAbilityNamesIn, datasheetIn, datasheetViewsIn } from '../shared/catalogue'
-import { bookOf, bookWithFacts, fixtureToken, profileOperationCases } from './catalogue.fixtures'
+import { bookOf, bookWithFacts, profileOperationCases } from './catalogue.fixtures'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { primaryUnitProfile } from '../client/datasheet'
 import { defaultSelection } from '../core/expand'
-import { combatTarget } from '../core/combatProfiles'
+import { combatPlan, combatTarget } from '../core/combatProfiles'
 import { subjectReminder } from '../core/reminders'
+import { vsRosterData } from '../shared/vsDataLegality'
+
+/**
+ * The book with VS Data stat lines for one datasheet, each saving as given (null: no save): an ability named for the
+ * invulnerable save that prints only its value shows the save these lines agree on.
+ */
+const withVsLineSaves = (book: ReturnType<typeof bookOf>, entryId: string, rolls: readonly (number | null)[]) => ({
+  ...book,
+  vsProfiles: {
+    units: { [entryId]: `test.${entryId}` },
+    lines: {
+      [`test.${entryId}`]: {
+        models: [],
+        unit: rolls.map((roll, at) => ({ id: `test.${entryId}.${at}`, name: `Line ${at}`, values: {}, saves: roll ? [{ roll }] : [] })),
+        weapons: [],
+      },
+    },
+  },
+})
 
 describe('the profile modifiers on a datasheet', () => {
   it.each([4, 10])('counts fixed weapons for a %i-model composition choice', (count) => {
@@ -112,8 +131,6 @@ describe('the profile modifiers on a datasheet', () => {
     })
     const ruleText =
       'Each time a NECRONS model (excluding MONSTER models) from your army makes an attack that targets a unit within range of one or more objective markers, add 1 to the Hit roll. In addition, ranged weapons equipped by NECRONS VEHICLE and NECRONS MOUNTED models (excluding TITANIC models) from your army have the [ASSAULT] ability.'
-    const cardText =
-      'Each time a **NECRONS** model (excluding **MONSTER** models) from your army makes an attack that targets a unit within range of one or more objective markers, add 1 to the Hit roll. In addition, ranged weapons equipped by **NECRONS VEHICLE** and **NECRONS MOUNTED** models (excluding **TITANIC** models) from your army have the **[ASSAULT]** ability.'
     const assault = {
       weaponAbilities: [
         {
@@ -161,19 +178,8 @@ describe('the profile modifiers on a datasheet', () => {
           unit('warriors', ['necrons']),
         ],
       },
-      { [ruleText]: assault, [cardText]: assault },
+      { [ruleText]: assault },
     )
-    book.datacards.detachmentRules = new Map([
-      [
-        'starshatter-arsenal',
-        [
-          {
-            name: 'Relentless Onslaught',
-            description: fixtureToken(cardText),
-          },
-        ],
-      ],
-    ])
     const detachment = {
       id: 'detachments',
       selections: [{ id: 'detachment-choices', selections: [{ id: 'starshatter' }] }],
@@ -962,6 +968,16 @@ describe('the profile modifiers on a datasheet', () => {
     expect(keywords('captain', 0, [])).toEqual(
       appliesAlone ? [{ name: 'Keywords', value: keyword, baseValue: '', modifiers: ['Tactical Instinct'] }] : [],
     )
+    // A VS leader reads the words the catalogue prints while a catalogue pick stands with it, but no VS Data record joins
+    // this rule, so a pair of VS picks gains nothing from it.
+    const led = (vsAt: number[]) =>
+      datasheetIn(book, 'cat', 'veterans', {
+        selections,
+        unitSelectionIndex: 1,
+        companions: [0],
+        vsAtSelection: Object.fromEntries(vsAt.map((at) => [at, { unit: `host.${selections[at]!.id}`, models: {}, options: {} }])),
+      })?.profiles.flatMap((profile) => profile.values.filter((value) => value.name === 'Keywords'))
+    expect({ mixed: led([0]), vs: led([0, 1]) }).toEqual({ mixed: keywords('veterans', 1, [0]), vs: [] })
   })
 
   it('shows abilities granted by enhancements and attached units as core abilities', () => {
@@ -1583,6 +1599,17 @@ describe('the profile modifiers on a datasheet', () => {
     expect(abilitiesWith({ id: 'novitiates' })).toContain('Infiltrators')
     expect(abilitiesWith({ id: 'battle-sisters' })).not.toContain('Scouts 6"')
     expect(abilitiesWith({ id: 'battle-sisters' })).not.toContain('Infiltrators')
+    // Pricing's deployment rules read a pair of VS picks' grants from VS Data's records alone, as their sheets do: no
+    // record joins this rule, so its words give nothing.
+    const picked = (unit: string) => ({ unit, models: {}, options: {} })
+    expect(
+      contextualAbilityNamesIn(book, 'cat', 'priest', {
+        selections: [{ id: 'priest' }, { id: 'dominion' }],
+        unitSelectionIndex: 0,
+        companions: [1],
+        vsAtSelection: { 0: picked('host.priest'), 1: picked('host.dominion') },
+      }),
+    ).not.toContain('Scouts 6"')
   })
 
   it('applies a model-has attachment grant to the named bodyguard unit', () => {
@@ -2470,8 +2497,8 @@ describe('the profile modifiers on a datasheet', () => {
     })
   })
 
-  it('reads a model invulnerable save the catalogue gives as an ability of that value, on its datasheet as in a roster', () => {
-    const book = bookOf({
+  it('reads a model invulnerable save the catalogue gives as an ability of that value from VS Data’s stat line, on its datasheet as in a roster', () => {
+    const printed = bookOf({
       selectionEntries: [
         {
           id: 'tycho',
@@ -2484,13 +2511,19 @@ describe('the profile modifiers on a datasheet', () => {
         },
       ],
     })
-    const saveOf = (context?: Parameters<typeof datasheetIn>[3]) =>
+    const saveOf = (book: ReturnType<typeof bookOf>, context?: Parameters<typeof datasheetIn>[3]) =>
       datasheetIn(book, 'cat', 'tycho', context)?.profiles[0]?.values.find((value) => value.name === 'InSv')?.value
-    expect([saveOf(), saveOf({ selections: [{ id: 'tycho' }], unitSelectionIndex: 0 })]).toEqual(['4+', '4+'])
+    const book = withVsLineSaves(printed, 'tycho', [4])
+    // The ability's own "4+" is BSData's words, which nothing reads: without VS Data's line it shows no save.
+    expect([saveOf(book), saveOf(book, { selections: [{ id: 'tycho' }], unitSelectionIndex: 0 }), saveOf(printed)]).toEqual([
+      '4+',
+      '4+',
+      undefined,
+    ])
   })
 
   it('puts an invulnerable save given as an ability before the base size, where the catalogue holds the column', () => {
-    const book = bookOf({
+    const printed = bookOf({
       selectionEntries: [
         {
           id: 'tycho',
@@ -2511,6 +2544,7 @@ describe('the profile modifiers on a datasheet', () => {
         },
       ],
     })
+    const book = withVsLineSaves(printed, 'tycho', [4])
     expect(datasheetIn(book, 'cat', 'tycho')?.profiles[0]?.values.map((value) => value.name)).toEqual(['Sv', 'InSv', 'Base'])
   })
 
@@ -2533,11 +2567,15 @@ describe('the profile modifiers on a datasheet', () => {
           : []),
       ],
     })
-    const book = bookOf({
-      selectionEntries: [
-        { id: 'kill-team', name: 'Kill Team', type: 'unit', selectionEntries: [model('Veteran'), model('Terminator', '4+')] },
-      ],
-    })
+    const book = withVsLineSaves(
+      bookOf({
+        selectionEntries: [
+          { id: 'kill-team', name: 'Kill Team', type: 'unit', selectionEntries: [model('Veteran'), model('Terminator', '4+')] },
+        ],
+      }),
+      'kill-team',
+      [null, 4],
+    )
     const savesOf = (context?: Parameters<typeof datasheetIn>[3]) =>
       datasheetIn(book, 'cat', 'kill-team', context)?.profiles.map(
         (profile) => profile.values.find((value) => value.name === 'InSv')?.value,
@@ -2609,5 +2647,115 @@ describe('the summary line of a unit in its loadout', () => {
       null,
     )
     expect(primaryUnitProfile(sheets.selected!, sheets.carriers)?.name).toBe('Trooper')
+  })
+})
+
+describe('a datasheet read alone', () => {
+  // As The Twin Lance's MV15 Gun Drone holds its twin pulse blaster beside weapons its options reach through a shared
+  // group, and Commander Farsight's entry writes Independent Power, which VS Data holds, beside a rule VS Data holds under
+  // another name, as Seraptek's Titanic Walker.
+  it('holds the weapons inside linked wargear, after its options, and the rules on its own entry that VS Data holds', () => {
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const weapon = (id: string, name: string, S: string) => ({
+      id,
+      name,
+      typeName: 'Ranged Weapons',
+      characteristics: Object.entries({ Range: '18"', A: '2', BS: '4+', S, AP: '0', D: '1' }).map(([characteristic, $text]) => ({
+        name: characteristic,
+        typeId: characteristic,
+        $text,
+      })),
+    })
+    const book = {
+      ...bookOf({
+        sharedSelectionEntryGroups: [
+          {
+            id: 'arms',
+            name: 'Arms',
+            constraints: [
+              { id: 'arms-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
+              { id: 'arms-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+            ],
+            selectionEntries: [
+              { id: 'gun', name: 'Fusion gun', type: 'upgrade', profiles: [weapon('gun-profile', 'Fusion gun', '9')] },
+              { id: 'cannon', name: 'Ion cannon', type: 'upgrade', profiles: [weapon('cannon-profile', 'Ion cannon', '7')] },
+            ],
+          },
+        ],
+        sharedSelectionEntries: [
+          {
+            id: 'drone',
+            name: 'Gun Drone',
+            type: 'upgrade',
+            profiles: [{ id: 'drone-ability', name: 'Gun Drone', typeName: 'Abilities' }],
+            selectionEntries: [
+              { id: 'blaster', name: 'Twin blaster', type: 'upgrade', profiles: [weapon('blaster-profile', 'Twin blaster', '5')] },
+            ],
+          },
+        ],
+        selectionEntries: [
+          {
+            id: 'unit',
+            name: 'Lance',
+            type: 'unit',
+            rules: [
+              { id: 'held-rule', name: 'Independent Power', description: 'Rules text.' },
+              { id: 'other-rule', name: 'Old Name', description: 'Other rules text.' },
+            ],
+            selectionEntries: [
+              {
+                id: 'rider',
+                name: 'Rider',
+                type: 'model',
+                entryLinks: [
+                  { id: 'drone-link', name: 'Gun Drone', type: 'selectionEntry', targetId: 'drone' },
+                  { id: 'arms-link', name: 'Arms', type: 'selectionEntryGroup', targetId: 'arms' },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      vsRoster: {
+        ...vsRosterData(
+          {
+            release: 'test',
+            rulesVersion: { edition: '11th', update: 'test' },
+            unavailable: [],
+            points: [],
+            definitions: {
+              faction: { host: record('Host', {}) },
+              unit: { 'host.lance': record('Lance', { faction: 'host', keywords: [], sizes: [2] }) },
+            },
+          },
+          { books: { cat: 'host' }, detachments: {}, units: { unit: 'host.lance' }, enhancements: {} },
+          null,
+          () => 'Lance',
+        ),
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.lance.independent-power': 'Independent Power' } },
+      },
+    }
+    const sheet = datasheetIn(book, 'cat', 'unit')
+    const views = datasheetViewsIn(book, 'cat', 'unit', {
+      selections: [
+        {
+          id: 'unit',
+          selections: [{ id: 'rider', count: 2, selections: [{ id: 'gun' }, { id: 'drone-link', selections: [{ id: 'blaster' }] }] }],
+        },
+      ],
+      unitSelectionIndex: 0,
+    })
+    const plan = combatPlan(views.selected!, views.carriers, [], 'ranged')
+
+    expect(sheet?.profiles.map((profile) => profile.name)).toEqual(['Fusion gun', 'Ion cannon', 'Twin blaster'])
+    expect(sheet?.abilities.map((ability) => ability.name)).toEqual(['Independent Power', 'Gun Drone'])
+    // Each rider fires its fusion gun and its drone's blaster, told apart by Strength.
+    expect({ errors: plan.errors, fired: plan.weapons.map((fired) => [fired.strength, fired.count]) }).toEqual({
+      errors: [],
+      fired: [
+        [9, 2],
+        [5, 2],
+      ],
+    })
   })
 })

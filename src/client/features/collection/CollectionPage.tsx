@@ -1,12 +1,17 @@
-import { boundedProgress, collectionDatasheets, usableDatasheets, type CollectionEntry } from '../../../core/collection'
+import {
+  boundedProgress,
+  collectionDatasheets,
+  MAX_COLLECTION_MODELS,
+  usableDatasheets,
+  type CollectionEntry as ShelfEntry,
+} from '../../../core/collection'
 import { useQuery } from '@tanstack/react-query'
-import { Boxes, EllipsisVertical, Plus, Shuffle, Trash2 } from 'lucide-react'
+import { Boxes, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { HobbyKitCard } from '../../components/HobbyKitCard'
+import { ModelCounter } from '../../components/ModelCounter'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { SectionHeading } from '../../components/SectionHeading'
@@ -23,24 +28,33 @@ import {
   factionIndexQuery,
   fieldedDatasheetsQuery,
   meQuery,
+  wishlistSuggestionsQuery,
+  ownRosterSuggestionsQuery,
 } from '../../queries'
-import { useCollectionMutation } from '../../useCollection'
+import { useCollectionMutation, useCollectionWantedMutation } from '../../useCollection'
 import { ArmyHeader } from './ArmyHeader'
-import { CollectionCard, CollectionCardGrid } from './CollectionCard'
-import { CollectionEntryCounts } from './CollectionEntryCounts'
+import { ArmyFold, type Suggestion, type Wish } from './ArmyFold'
+import { CollectionEntry, type Datasheet } from './CollectionEntry'
 import { CollectionExchange } from './CollectionExchange'
-import { CollectionCountsAs, CountsAsDialog } from './CollectionCountsAs'
-import { CollectionPhoto } from './CollectionPhoto'
-import { CollectionWishlist, type Datasheet } from './CollectionWishlist'
+import { CountsAsDialog } from './CollectionCountsAs'
 import { RemoveFromCollection } from './RemoveFromCollection'
 import { ShelfLine } from './ShelfLine'
+import { WishToCollection } from './WishToCollection'
 import { groupBy } from '../../../core/collections'
 import { countLabel, percentLabel } from '../../text'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { advanceOnboarding } from '../onboarding/onboarding'
-import { DropdownMenuItem } from '../../components/Menu'
 
-const SUGGESTIONS_SHOWN = 6
+type Army = {
+  catalogueId: string
+  faction: string
+  presentation?: Datasheet['presentation']
+  /** On the shelf. */
+  entries: Datasheet[]
+  /** Wanted with none on the shelf. */
+  wishes: Wish[]
+  suggestions: Suggestion[]
+}
 
 export function CollectionPage() {
   const { data: me } = useQuery(meQuery())
@@ -50,41 +64,84 @@ export function CollectionPage() {
   const wishes = useQuery({ ...collectionWishesQuery(), enabled: Boolean(me) })
   const countsAs = useQuery({ ...collectionCountsAsQuery(), enabled: Boolean(me) })
   const fielded = useQuery({ ...fieldedDatasheetsQuery(), enabled: Boolean(me) })
+  const yours = useQuery({ ...ownRosterSuggestionsQuery(), enabled: Boolean(me) })
+  const popular = useQuery({ ...wishlistSuggestionsQuery(), enabled: Boolean(me) })
   const units = useQuery(combatUnitsQuery())
   const hidden = useHiddenDatasheetSources()
   const factions = useQuery(factionIndexQuery())
   const { mutate: setOwned } = useCollectionMutation()
+  const want = useCollectionWantedMutation()
   const [removing, setRemoving] = useState<Datasheet | null>(null)
   const [linking, setLinking] = useState<Datasheet | null>(null)
-  const [allSuggestions, setAllSuggestions] = useState(false)
   if (!me) return <SignInRequired title="Your collection" explanation="Sign in to keep track of the models you own." next="/collection" />
 
+  const presentation = (catalogueId: string) => factions.data?.factions.find((entry) => entry.id === catalogueId)
   const datasheets = new Map<string, Datasheet>(
-    [...collectionDatasheets(units.data ?? [])].map(([id, sheet]) => [
-      id,
-      { ...sheet, presentation: factions.data?.factions.find((entry) => entry.id === sheet.catalogueId) },
-    ]),
+    [...collectionDatasheets(units.data ?? [])].map(([id, sheet]) => [id, { ...sheet, presentation: presentation(sheet.catalogueId) }]),
   )
   const owned = new Set(collection.data ?? [])
+  const wanted = wishes.data ?? {}
   const countOf = (entryId: string) => counts.data?.[entryId] ?? 1
-  const byFaction = groupBy(
-    [...owned].flatMap((id) => datasheets.get(id) ?? []),
-    (sheet) => sheet.catalogueId,
-  )
-  const armies = [...byFaction.values()]
-    .map((sheets) => ({ sheets: sheets.toSorted((a, b) => a.name.localeCompare(b.name)), first: sheets[0]! }))
-    .toSorted((a, b) => a.first.faction.localeCompare(b.first.faction))
+  const usable = usableDatasheets(owned, countsAs.data ?? {})
   const armySheets = groupBy(
     [...datasheets.values()].toSorted((a, b) => a.name.localeCompare(b.name)),
     (sheet) => sheet.catalogueId,
   )
-  const retired = [...owned].filter((id) => !datasheets.has(id))
-  const usable = usableDatasheets(owned, countsAs.data ?? {})
-  const suggestions = (fielded.data ?? []).flatMap(({ entryId, battles }) => {
+
+  const armies = new Map<string, Army>()
+  const armyOf = (sheet: Datasheet) => {
+    const existing = armies.get(sheet.catalogueId)
+    if (existing) return existing
+    const army: Army = {
+      catalogueId: sheet.catalogueId,
+      faction: sheet.faction,
+      presentation: sheet.presentation,
+      entries: [],
+      wishes: [],
+      suggestions: [],
+    }
+    armies.set(sheet.catalogueId, army)
+    return army
+  }
+  for (const id of new Set([...owned, ...Object.keys(wanted)])) {
+    const sheet = datasheets.get(id)
+    if (!sheet) continue
+    if (owned.has(id)) armyOf(sheet).entries.push(sheet)
+    // The army's wishlist lists every datasheet wanted, those on the shelf too, so the player can shop from one list.
+    if (wanted[id])
+      armyOf(sheet).wishes.push({ sheet, wanted: wanted[id], onShelf: !owned.has(id) ? 0 : counts.isPending ? null : countOf(id) })
+  }
+  // Suggestions leave out what the player can already field or already wants; a datasheet several sources name shows once, from the first.
+  const suggestible = (sheet: Datasheet) => showsOptionalDatasheet(sheet, hidden) && !usable.has(sheet.id) && !wanted[sheet.id]
+  const suggested = new Set<string>()
+  for (const { entryId, battles } of fielded.data ?? []) {
     const sheet = datasheets.get(entryId)
-    return sheet && showsOptionalDatasheet(sheet, hidden) && !usable.has(entryId) ? [{ ...sheet, battles }] : []
-  })
-  const shelved = (entryIds: readonly string[]) =>
+    if (!sheet || !suggestible(sheet)) continue
+    suggested.add(entryId)
+    armyOf(sheet).suggestions.push({ sheet, from: 'battles', battles })
+  }
+  // The player's own rosters' datasheets come ahead of those other players' lists field.
+  const fromRosters = [
+    ...(yours.data ?? []).map((row) => ({ ...row, from: 'yours' as const })),
+    ...(popular.data ?? []).map((row) => ({ ...row, from: 'players' as const })),
+  ]
+  for (const { entryId, catalogueId, rosters, of, from } of fromRosters) {
+    const base = datasheets.get(entryId)
+    const army = presentation(catalogueId)
+    if (!base || !army || !suggestible(base) || suggested.has(entryId)) continue
+    suggested.add(entryId)
+    // A datasheet many armies share is suggested as part of the army that fields it.
+    const sheet = { ...base, catalogueId: army.id, faction: army.displayName, presentation: army }
+    armyOf(sheet).suggestions.push({ sheet, from, rosters, of })
+  }
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+  // Armies with models on the shelf lead; those only wanted or suggested follow.
+  const sortedArmies = [...armies.values()]
+    .map((army) => ({ ...army, entries: army.entries.toSorted(byName), wishes: army.wishes.toSorted((a, b) => byName(a.sheet, b.sheet)) }))
+    .toSorted((a, b) => Number(!a.entries.length) - Number(!b.entries.length) || a.faction.localeCompare(b.faction))
+
+  const retired = [...new Set([...owned, ...Object.keys(wanted)])].filter((id) => !datasheets.has(id))
+  const totals = (entryIds: readonly string[]) =>
     entryIds.reduce(
       (total, entryId) => {
         const ownedModels = countOf(entryId)
@@ -93,14 +150,14 @@ export function CollectionPage() {
       },
       { owned: 0, built: 0, painted: 0 },
     )
-  const shelf = shelved([...owned])
-  const exchanged = new Map<string, CollectionEntry>()
-  for (const id of new Set([...owned, ...Object.keys(wishes.data ?? {})]))
+  const shelf = totals([...owned])
+  const exchanged = new Map<string, ShelfEntry>()
+  for (const id of new Set([...owned, ...Object.keys(wanted)]))
     exchanged.set(id, {
       models: owned.has(id) ? countOf(id) : 0,
       built: progress.data?.[id]?.built ?? 0,
       painted: progress.data?.[id]?.painted ?? 0,
-      wanted: wishes.data?.[id] ?? 0,
+      wanted: wanted[id] ?? 0,
       countsAs: countsAs.data?.[id],
     })
   const pending = collection.isPending || units.isPending
@@ -108,49 +165,24 @@ export function CollectionPage() {
     setOwned({ entryId, owned: true })
     advanceOnboarding('collection', 'collection-add', 'collection-counts')
   }
-  // Suggestions lead an empty shelf and follow a stocked one, so the collection itself comes first.
-  const fieldedShelf = suggestions.length ? (
-    <section aria-labelledby="fielded-heading" className="@container/army space-y-3">
-      <div>
-        <SectionHeading id="fielded-heading" title="From your battles" count={suggestions.length} className="mb-0" />
-        <p className="text-xs text-dim">Fielded, not yet in your collection.</p>
-      </div>
-      <CollectionCardGrid>
-        {(allSuggestions ? suggestions : suggestions.slice(0, SUGGESTIONS_SHOWN)).map((sheet) => (
-          <CollectionCard
-            key={sheet.id}
-            data-suggestion={sheet.name}
-            name={sheet.name}
-            sheet={sheet}
-            description={countLabel(sheet.battles, 'battle')}
-            action={
-              <Button size="sm" variant="ghost" aria-label={`Add ${sheet.name} to your collection`} onClick={() => add(sheet.id)}>
-                <Plus /> Add
-              </Button>
-            }
-          />
-        ))}
-      </CollectionCardGrid>
-      {suggestions.length > SUGGESTIONS_SHOWN ? (
-        <Button variant="link" size="sm" className="mt-1 px-0 text-info" onClick={() => setAllSuggestions((shown) => !shown)}>
-          {allSuggestions ? 'Show fewer' : `Show all ${suggestions.length}`}
-        </Button>
-      ) : null}
-    </section>
-  ) : null
+  const wish = (entryId: string) => void want.mutateAsync({ entryId, wanted: 1 }).catch(() => undefined)
+  // A unit only VS Data defines (`vs`) is the simulator's alone; a collection holds datasheets.
+  const pickable = (leaveOut: (entryId: string) => boolean) =>
+    (units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !unit.vs && !leaveOut(unit.id)) }))
 
   return (
     <main className="w-full">
       <PageHeader
         title="Collection"
-        description="The models on your shelf, from sprue to painted, counted by datasheet. Add them here or from any datasheet’s page."
+        description="The models on your shelf, from sprue to painted, counted by datasheet, with those you want under each. Add them here or from any datasheet’s page."
         actions={<CollectionExchange sheets={[...datasheets.values()]} current={exchanged} />}
         help={<GuideHelp task="collection">Collection guide</GuideHelp>}
       />
       <PageContent className="space-y-8">
         <div className="space-y-4">
           {owned.size ? (
-            <section aria-label="Your shelf" className="space-y-3 border-y border-edge pb-3">
+            // First under the page's header, so on a phone it sits on the header's bottom rule rather than drawing a second one under it.
+            <section aria-label="Your shelf" className="phone-bleed space-y-3 border-y border-edge pb-3 max-sm:-mt-4 max-sm:border-t-0">
               {/* Columns sized by the text, so large text stacks the stages instead of pushing the page sideways. */}
               <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5rem),1fr))] divide-x divide-edge">
                 <Stage
@@ -166,102 +198,140 @@ export function CollectionPage() {
                   detail={share(shelf.painted, shelf.owned)}
                 />
               </dl>
-              <div className="px-1">{pending || progress.isPending ? <Skeleton className="h-1.5" /> : <ShelfLine {...shelf} />}</div>
+              <div className="bleed-px-1">{pending || progress.isPending ? <Skeleton className="h-1.5" /> : <ShelfLine {...shelf} />}</div>
             </section>
           ) : null}
-          <div data-onboarding="collection-add" className="w-full sm:w-80">
-            <UnitPicker
-              ariaLabel="Add a datasheet to your collection"
-              className="w-full"
-              popupClassName="min-w-[min(22rem,var(--available-width))]"
-              placeholder="Add a datasheet…"
-              searchPlaceholder="Search datasheets…"
-              loading={units.isPending}
-              onUnitChange={(_, entryId) => add(entryId)}
-              // A unit only VS Data defines (`vs`) is the simulator's alone; a collection holds datasheets.
-              index={(units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !unit.vs && !owned.has(unit.id)) }))}
-            />
+          <div className="flex flex-wrap gap-2">
+            <div data-onboarding="collection-add" className="w-full sm:w-72">
+              <UnitPicker
+                ariaLabel="Add a datasheet to your collection"
+                className="w-full"
+                popupClassName="min-w-[min(22rem,var(--available-width))]"
+                placeholder="Add a datasheet…"
+                searchPlaceholder="Search datasheets…"
+                loading={units.isPending}
+                onUnitChange={(_, entryId) => add(entryId)}
+                index={pickable((id) => owned.has(id))}
+              />
+            </div>
+            <div data-onboarding="collection-wishlist" className="w-full sm:w-72">
+              <UnitPicker
+                ariaLabel="Add a datasheet to your wishlist"
+                className="w-full"
+                popupClassName="min-w-[min(22rem,var(--available-width))]"
+                placeholder="Want a datasheet…"
+                searchPlaceholder="Search datasheets…"
+                loading={units.isPending}
+                onUnitChange={(_, entryId) => wish(entryId)}
+                index={pickable((id) => Boolean(wanted[id]))}
+              />
+            </div>
           </div>
         </div>
-
-        {owned.size ? null : fieldedShelf}
 
         {pending ? (
           <div className="space-y-4">
             <Skeleton className="h-40" />
             <Skeleton className="h-40" />
           </div>
-        ) : !owned.size ? (
+        ) : !sortedArmies.length && !retired.length ? (
           <PageState
             headingLevel={2}
             icon={Boxes}
             title="Your shelf is empty"
-            explanation={
-              suggestions.length
-                ? 'Add the datasheets you have fielded, or search for any datasheet, then set how many models you have.'
-                : 'Search for a datasheet above, or add one from its page, then set how many models you have.'
-            }
+            explanation="Search for a datasheet above, or add one from its page, then set how many models you have."
           />
         ) : (
           <div className="space-y-14">
-            {armies.map(({ sheets, first }) => (
-              <section key={first.catalogueId} aria-label={first.faction} className="@container/army space-y-5">
-                <ArmyHeader
-                  name={first.faction}
-                  faction={first.presentation}
-                  datasheets={sheets.length}
-                  totals={shelved(sheets.map((sheet) => sheet.id))}
-                  pending={counts.isPending || progress.isPending}
-                />
-                {/* Each datasheet sits beside a square of the player's photo. A column needs room for the photo, a caption
-                    and a counter side by side, so columns start at a wider shelf than a card alone would need; three fit only
-                    the page at its widest. Where a card is too narrow for both, as on the smallest phones or with large
-                    text, its details wrap under the photo. */}
-                <ul className="grid grid-cols-1 gap-x-6 @2xl/army:grid-cols-2 @[61rem]/army:grid-cols-3">
-                  {sheets.map((sheet) => (
-                    <li
-                      key={sheet.id}
-                      data-unit={sheet.name}
-                      className="@container/card flex flex-wrap items-start gap-3 border-b border-edge py-4"
-                    >
-                      <div className="contents">
-                        <CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} large />
-                      </div>
-                      <div className="flex min-w-0 grow basis-54 flex-col gap-2.5">
-                        <div className="flex items-start gap-2">
-                          <FactionReferenceLink
-                            to="/factions/$catalogueId/datasheets/$entryId"
-                            params={{ catalogueId: sheet.catalogueId, entryId: sheet.slug }}
-                            className="min-w-0 flex-1 break-words text-base font-semibold text-bone underline-offset-4 hover:text-info hover:underline"
-                          >
-                            {sheet.name}
-                          </FactionReferenceLink>
-                          <EntryMenu name={sheet.name} onCountsAs={() => setLinking(sheet)} onRemove={() => setRemoving(sheet)} />
-                        </div>
-                        {counts.isPending || progress.isPending ? null : (
-                          <ShelfLine owned={countOf(sheet.id)} {...(progress.data?.[sheet.id] ?? { built: 0, painted: 0 })} />
-                        )}
-                        <CollectionEntryCounts entryId={sheet.id} name={sheet.name} />
-                        <CollectionCountsAs entryId={sheet.id} candidates={armySheets.get(sheet.catalogueId) ?? []} />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+            {sortedArmies.map((army) => {
+              const ownedHere = army.entries.map((sheet) => sheet.id)
+              const wantedHere = army.wishes.reduce((sum, { wanted: models }) => sum + models, 0)
+              const wantedOnly = army.wishes.filter(({ sheet }) => !owned.has(sheet.id)).length
+              return (
+                <section key={army.catalogueId} aria-label={army.faction} className="@container/army space-y-5">
+                  <ArmyHeader
+                    name={army.faction}
+                    faction={army.presentation}
+                    detail={
+                      ownedHere.length
+                        ? countLabel(ownedHere.length, 'datasheet')
+                        : wantedOnly
+                          ? `${countLabel(wantedOnly, 'datasheet')} wanted`
+                          : undefined
+                    }
+                    totals={{ ...(ownedHere.length ? totals(ownedHere) : {}), ...(wantedHere ? { wanted: wantedHere } : {}) }}
+                    pending={counts.isPending || progress.isPending}
+                  />
+                  {/* Each datasheet sits beside a square of the player's photo. A column needs room for the photo, a caption
+                      and a counter side by side, so columns start at a wider shelf than a card alone would need; three fit only
+                      the page at its widest. Where a card is too narrow for both, as on the smallest phones or with large
+                      text, its details wrap under the photo. */}
+                  {army.entries.length ? (
+                    <ul className="phone-bleed grid grid-cols-1 gap-x-6 @2xl/army:grid-cols-2 @[61rem]/army:grid-cols-3">
+                      {army.entries.map((sheet) => (
+                        <CollectionEntry
+                          key={sheet.id}
+                          sheet={sheet}
+                          army={armySheets.get(sheet.catalogueId) ?? []}
+                          onCountsAs={() => setLinking(sheet)}
+                          onRemove={() => setRemoving(sheet)}
+                        />
+                      ))}
+                    </ul>
+                  ) : null}
+                  {army.wishes.length || army.suggestions.length ? (
+                    <ArmyFold
+                      army={army}
+                      wishes={army.wishes}
+                      suggestions={army.suggestions}
+                      openByDefault={!army.entries.length}
+                      onAdd={add}
+                      onWant={wish}
+                    />
+                  ) : null}
+                </section>
+              )
+            })}
             {retired.length ? (
               <section aria-label="Retired datasheets">
                 <SectionHeading title="No longer in the rules" count={retired.length} />
-                <ul className="divide-y divide-edge border-y border-edge">
+                <ul className="phone-bleed divide-y divide-edge border-y border-edge">
                   {retired.map((entryId) => (
-                    <li key={entryId} className="flex min-h-12 items-center gap-2 py-1.5 pr-1 pl-1 text-sm text-dim">
+                    <li key={entryId} className="flex min-h-12 flex-wrap items-center gap-2 bleed-px-1 py-1.5 text-sm text-dim">
                       <span className="min-w-0 flex-1">A datasheet from earlier rules</span>
+                      {/* A retired wish keeps its counter and its move to the shelf, as models bought for it still arrive. */}
+                      {wanted[entryId] ? (
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs text-info">Wanted</span>
+                          <ModelCounter
+                            count={wanted[entryId]}
+                            label="wanted models of this datasheet"
+                            inputLabel="Models of this datasheet wanted"
+                            min={0}
+                            max={MAX_COLLECTION_MODELS}
+                            blocked={`Up to ${MAX_COLLECTION_MODELS.toLocaleString()} models`}
+                            onChange={(next) => want.mutateAsync({ entryId, wanted: next })}
+                          />
+                          <WishToCollection
+                            entryId={entryId}
+                            name="this datasheet"
+                            wanted={wanted[entryId]}
+                            onShelf={owned.has(entryId) ? (counts.isPending ? null : countOf(entryId)) : 0}
+                          />
+                        </span>
+                      ) : null}
                       <Button
                         variant="ghost"
                         size="icon-sm"
                         className="text-faint hover:text-destructive"
-                        aria-label="Remove this datasheet from your collection"
-                        onClick={() => setRemoving({ id: entryId, slug: entryId, name: 'this datasheet', catalogueId: '', faction: '' })}
+                        aria-label={
+                          owned.has(entryId) ? 'Remove this datasheet from your collection' : 'Remove this datasheet from your wishlist'
+                        }
+                        onClick={() =>
+                          owned.has(entryId)
+                            ? setRemoving({ id: entryId, slug: entryId, name: 'this datasheet', catalogueId: '', faction: '' })
+                            : void want.mutateAsync({ entryId, wanted: 0 }).catch(() => undefined)
+                        }
                       >
                         <Trash2 />
                       </Button>
@@ -281,8 +351,6 @@ export function CollectionPage() {
             />
           </div>
         )}
-        {owned.size ? fieldedShelf : null}
-        <CollectionWishlist datasheets={datasheets} />
       </PageContent>
       <RemoveFromCollection datasheet={removing} onClose={() => setRemoving(null)} />
       <CountsAsDialog
@@ -299,7 +367,7 @@ const share = (part: number, whole: number) => (whole ? percentLabel(part / whol
 /** One stage of the shelf, from sprue to painted, with its figure rising into place as it changes. */
 function Stage({ label, value, detail, tally }: { label: string; value: number | null; detail: string | null; tally?: string }) {
   return (
-    <div className="min-w-0 px-3 pt-3 first:pl-1">
+    <div className="min-w-0 px-3 pt-3 first:pl-1 max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed)">
       <dt className="eyebrow">{label}</dt>
       <dd className="mt-1 flex flex-wrap items-baseline gap-x-2">
         {value === null ? (
@@ -312,34 +380,5 @@ function Stage({ label, value, detail, tally }: { label: string; value: number |
         {detail ? <span className="text-xs text-dim">{detail}</span> : null}
       </dd>
     </div>
-  )
-}
-
-function EntryMenu({ name, onCountsAs, onRemove }: { name: string; onCountsAs: () => void; onRemove: () => void }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            data-onboarding="collection-menu"
-            variant="ghost"
-            size="icon-sm"
-            className="text-faint"
-            aria-label={`Actions for ${name}`}
-          />
-        }
-      >
-        <EllipsisVertical />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuItem onClick={onCountsAs}>
-          <Shuffle /> Can also be…
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={onRemove}>
-          <Trash2 /> Remove
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }

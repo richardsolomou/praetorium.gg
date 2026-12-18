@@ -129,7 +129,9 @@ export function UnitCard({
   editable = true,
   fallen = false,
 }: Props) {
-  const rowClassName = `relative min-w-0 max-w-full border-b border-edge px-2 transition-colors [contain:layout_style] ${
+  // Inside a `phone-bleed` shelf the row's rule runs to the screen's edges and its padding grows by the bleed, so what it
+  // holds stays where it was; a row indented under another sets `--phone-bleed-start` to keep its own left edge.
+  const rowClassName = `relative min-w-0 max-w-full border-b border-edge ${BLEED_PX_2} transition-colors [contain:layout_style] ${
     selected ? 'bg-raised' : 'hover:bg-panel/60'
   }`
   const gate = selected ? 'current' : undefined
@@ -160,7 +162,7 @@ export function UnitCard({
           aria-label={nicknamedUnit(unit.name, nickname)}
         />
       ) : null}
-      <div className="flex items-start gap-2.5 py-2.5">
+      <div data-onboarding="roster-unit-card" className="flex items-start gap-2.5 py-2.5">
         <div className="pointer-events-none min-w-0 flex-1 text-left">
           <span className="block text-[1.0625rem] leading-snug font-semibold text-bone">
             {roles.map((row) => (
@@ -255,7 +257,11 @@ export function UnitCard({
       ))}
 
       {editable && (canJoin.length || canHost.length || canBoard.length || canCarry.length) ? (
-        <div data-print-hide className={`${ROW} pointer-events-none relative z-10 flex-wrap gap-x-3 [&_button]:pointer-events-auto`}>
+        <div
+          data-print-hide
+          data-onboarding="roster-unit-attach"
+          className={`${ROW} pointer-events-none relative z-10 flex-wrap gap-x-3 [&_button]:pointer-events-auto`}
+        >
           {canJoin.length ? <AttachMenu label="Attach to unit" unit={unit.name} choices={canJoin} onChoose={onJoin} /> : null}
           {canHost.length ? <AttachMenu label="Attach unit" unit={unit.name} choices={canHost} onChoose={onHost} /> : null}
           {canBoard.length ? (
@@ -312,6 +318,8 @@ const NONE: never[] = []
 
 /** A line under the unit's name: who it is standing with, or what can be done with it. */
 const ROW = 'flex items-center -mt-1.5 pb-1.5'
+/** `px-2`, widened on each side by the bleed of a `phone-bleed` shelf the row sits in. */
+const BLEED_PX_2 = 'pr-[calc(--spacing(2)+var(--phone-bleed,0px))] pl-[calc(--spacing(2)+var(--phone-bleed-start,var(--phone-bleed,0px)))]'
 const MENU = 'w-44'
 
 export function UnitActionMenu({ name, className, children }: { name: string; className?: string; children: ReactNode }) {

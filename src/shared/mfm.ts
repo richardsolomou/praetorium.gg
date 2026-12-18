@@ -1,10 +1,6 @@
-import { canonicalDetachmentName } from '../core/detachmentName'
 import { z } from 'zod'
 import { joinKey, placingLabel } from '../core/text'
-import { routeSlug } from '../core/slug'
 import { normalizedNameVariants } from '../core/name'
-import { factionDisplayName } from './factionNames'
-import type { LoadedCatalogue } from './catalogueIndex'
 import { grantedWargear } from './heldWargear'
 const costSchema = z.object({ models: z.number().int().positive(), points: z.number().int().nonnegative(), addon: z.boolean().optional() })
 const tierSchema = z.object({
@@ -24,51 +20,8 @@ const unitSchema = z.object({
     .array(z.object({ item: z.string(), points: z.number().int().nonnegative(), free: z.number().int().positive().optional() }))
     .optional(),
 })
-const enhancementSchema = z.object({ name: z.string(), points: z.number().int().nonnegative() })
-const detachmentSchema = z.object({
-  name: z.string(),
-  dp: z.number().int().nonnegative(),
-  enhancements: z.array(enhancementSchema).optional(),
-})
-export const factionSchema = z.object({
-  slug: z.string(),
-  version: z.string(),
-  attribution: z.string().trim().min(1).max(500).optional(),
-  detachments: z.array(detachmentSchema).optional(),
-  units: z.array(unitSchema),
-})
 export type MfmUnit = z.infer<typeof unitSchema>
-export type MfmIndex = ReadonlyMap<string, z.infer<typeof factionSchema>>
-export const mfmVersions = (index: MfmIndex | null | undefined) =>
-  new Set([...(index?.values() ?? [])].filter((faction) => !faction.attribution).map((faction) => faction.version))
 
-export function mfmAttribution(index: MfmIndex | null | undefined): string | null {
-  const factions = [...(index?.values() ?? [])]
-  const versions = mfmVersions(index)
-  const attributions = new Set<string>()
-  if (versions.size) {
-    attributions.add(`Points from BSData Munitorum Field Manual${versions.size === 1 ? ` ${versions.values().next().value}` : ''}`)
-  }
-  for (const faction of factions) if (faction.attribution) attributions.add(faction.attribution)
-  return [...attributions].join('. ') || null
-}
-/** The MFM factions a book's points may be filed under, in order: its own, any aliases, then Space Marines for a chapter. */
-export function mfmSlugs(catalogueName: string, ...aliases: string[]) {
-  const marineChapter = catalogueName.includes('Adeptus Astartes') ? ['space-marines'] : []
-  return [...new Set([routeSlug(factionDisplayName(catalogueName)), ...aliases, ...marineChapter])]
-}
-function mfmDetachment(index: MfmIndex | null | undefined, slugs: readonly string[], name: string) {
-  for (const slug of slugs) {
-    const matched =
-      index
-        ?.get(slug)
-        ?.detachments?.filter(
-          (detachment) => joinKey(canonicalDetachmentName(detachment.name)) === joinKey(canonicalDetachmentName(name)),
-        ) ?? []
-    if (matched.length) return matched.length === 1 ? matched[0]! : null
-  }
-  return null
-}
 const UPGRADE_MARK = /\s*\((?:upgrade|upgarde)\)\s*$/i
 /** Upgrades are listed among a detachment's enhancements, their names marked "(upgrade)", or "(Upgarde)" in older app data. */
 export const isUpgrade = (name: string) => UPGRADE_MARK.test(name)
@@ -103,11 +56,6 @@ export function mfmWargearOptionPoints(
   if (direct !== null) return direct
   const item = grantedWargear(name)
   return item ? mfmWargearPoints(unit, item) : null
-}
-/** A Detachment as the field manual prints it, by name, whose spellings imports also read. */
-export function fieldManualDetachment(loaded: LoadedCatalogue, catalogueId: string, name: string) {
-  const faction = loaded.index.catalogues.get(catalogueId)
-  return faction ? mfmDetachment(loaded.mfm, mfmSlugs(faction.name), name) : null
 }
 function copyBounds(range: string) {
   const match = /^\[(\d+),(\d*)\)$|^\[(\d+),(\d+)\]$/.exec(range)

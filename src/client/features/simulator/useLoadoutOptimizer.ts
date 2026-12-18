@@ -1,10 +1,10 @@
 import { posthog } from 'posthog-js'
-import { noExclusions } from '../../../core/combatMatchup'
 import { loadoutSearch } from '../../functions'
 import CombatWorker from './combatWorker'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   compareLoadouts,
+  compareOutcomes,
   applyOptimizedLoadout,
   loadoutChanges,
   type LoadoutBatch,
@@ -16,6 +16,7 @@ import {
   type LoadoutOptimizationMode,
 } from '../../../core/combatLoadouts'
 import type { RosterPick } from '../../../core/roster'
+import { withoutAttackOrder } from '../../../core/combatScenario'
 import { LoadoutOptimizationContext } from './LoadoutOdds'
 import type { Combatant } from './useCombatant'
 import { errorMessage } from '../../queryClient'
@@ -53,7 +54,8 @@ export function useLoadoutOptimizer(combatant: Combatant) {
     combatant.picks.positioned,
     combatant.ruleSelections,
     context?.key,
-    context?.preferences,
+    // The attack order is the matchup's own search, which runs again after an apply: it is no change of the player's.
+    context && withoutAttackOrder(context.preferences),
     context?.excluded,
   ])
   const latest = useRef(key)
@@ -129,6 +131,8 @@ export function useLoadoutOptimizer(combatant: Combatant) {
       // The first search's first candidate is the current loadout, which says what wargear it already takes and which
       // every tie is kept closest to.
       let start: LoadoutCandidate | undefined
+      // The current loadout is scored alone first, so the baseline takes the outcome the search ranks it by.
+      let startRanked = false
       let scored = false
       let skipped = false
       let reason: string | undefined
@@ -136,7 +140,14 @@ export function useLoadoutOptimizer(combatant: Combatant) {
       const notes: string[] = []
       const apply = (optimized: OptimizedLoadout) => {
         const picks = applyOptimizedLoadout(combatant.picks.positioned, optimized.picks)
-        job.key = JSON.stringify([combatant.identity, picks, combatant.ruleSelections, context.key, optimized.preferences, noExclusions()])
+        job.key = JSON.stringify([
+          combatant.identity,
+          picks,
+          combatant.ruleSelections,
+          context.key,
+          withoutAttackOrder(optimized.preferences),
+          context.excluded,
+        ])
         applied.current = job.key
         latest.current = job.key
         context.apply(optimized.preferences)
@@ -242,7 +253,7 @@ export function useLoadoutOptimizer(combatant: Combatant) {
             wake = undefined
             continue
           }
-          const batch = space.candidates.splice(0, 16)
+          const batch = space.candidates.splice(0, startRanked ? 16 : 1)
           drained?.()
           const results = await Promise.all(
             workers.flatMap((worker, index) => {
@@ -251,6 +262,14 @@ export function useLoadoutOptimizer(combatant: Combatant) {
             }),
           )
           if (!current()) break
+          if (!startRanked) {
+            startRanked = true
+            // The search tries every weapon mode, so when it fields the current wargear better than the modes set here,
+            // the baseline keeps only its result and the loop below takes the search's modes as an improvement.
+            const searched = results[0]?.best
+            if (best && searched?.ranking && compareOutcomes(searched.result, best.result) <= 0)
+              best = { ...best, ranking: searched.ranking }
+          }
           for (const result of results) {
             if (result.skipped) {
               skipped = true

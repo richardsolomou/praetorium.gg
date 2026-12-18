@@ -70,7 +70,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
   })
 
   // A keyword the wargear gives its bearer is the unit's from any model, as a unit has every keyword any model has: an
-  // assault launcher gives its bearer EXPLOSIVES.
+  // assault launcher gives its bearer EXPLOSIVES, which the sheet lists among its keywords.
   const explosive = (pick: Omit<RosterPick, 'entryId'>) => {
     const bookId = [...loaded.index.catalogues.values()].find(
       (catalogue) => catalogue.name === 'Imperium - Adeptus Astartes - Dark Angels',
@@ -82,7 +82,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
       picks: [{ entryId: unitId, ...pick }],
       pickIndices: [0],
       inactivePicks: [],
-    })[0]!.selected.abilities.some((ability) => ability.name === 'Explosives')
+    })[0]!.selected.keywords.some((keyword) => keyword.toUpperCase() === 'EXPLOSIVES')
   }
 
   it('gives the unit a keyword from one bearer of three, on a VS pick', { timeout: 60_000 }, () => {
@@ -105,7 +105,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
   })
 
   // Gifted with Infection gives its bearer Deadly Demise, which holds model by model, so one bearer of three keeps it
-  // (#3246). The builder no longer offers Tri-lobe Vectors, so this reads a saved pick.
+  // (#3246), on a VS pick saved with three Tri-lobe Vectors.
   it('shows a per-model ability on its bearers alone, on a saved VS pick', { timeout: 60_000 }, () => {
     const bookId = [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === 'Chaos - Death Guard')!.id
     const triLobes = [...loaded.index.definitions.values()].find(
@@ -153,7 +153,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
       abilities?.filter((ability) => ability.name === 'Relic Shield').length
     const pick = { ...list, entryId: captain, pickIndex: 0 }
     const sheet = rosterLoadoutDatasheets(loaded, pick, rules).selected
-    const unitSheet = rosterDatasheet(loaded, pick, rosterDatasheetContext(loaded, pick), false, rules)
+    const unitSheet = rosterDatasheet(loaded, pick, () => rosterDatasheetContext(loaded, pick), false, rules)
     const combatant = rosterCombatants(loaded, rules, { ...list, pickIndices: [0], inactivePicks: [] })[0]!
     // An alert a player saved on either copy before the merge is the shown chip's, so its button opens and replaces it.
     const shown = unitSheet?.abilities.find((ability) => ability.name === 'Relic Shield')
@@ -165,5 +165,37 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability
       bearers: combatant.rules.filter((rule) => rule.name === 'Relic Shield' && rule.heldBy).length,
       alerts: savedOn.map((key) => shown && subjectReminder([{ key }], shown)?.key),
     }).toEqual({ sheet: 1, unitSheet: 1, combat: 2, bearers: 2, alerts: savedOn })
+  })
+
+  // A T'au battlesuit's VS pick with a Marker Drone: Advanced Armour's Feel No Pain, granted by the profile's text and
+  // by VS Data's record of it, shows once, and the drone's MARKERLIGHT is a keyword, not a core ability without text.
+  it('shows a T’au battlesuit’s granted abilities once and its Marker Drone’s keyword as one', { timeout: 60_000 }, () => {
+    const bookId = [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === "Xenos - T'au Empire")!.id
+    const units = pickerUnitsFor(loaded, rules, bookId, '')
+    const sheetOf = (name: string, unit: string, model: string) => {
+      const unitId = units.find((each) => each.name === name)!.id
+      const vs = {
+        models: { [`tau-empire.${unit}.${model}-shasvre`]: 1, [`tau-empire.${unit}.${model}-shasui`]: 2 },
+        options: { [`tau-empire.${unit}.${model}-shasvre-wargear`]: { [`tau-empire.${unit}.marker-drone`]: 1 } },
+      }
+      const list = {
+        catalogueId: bookId,
+        detachmentIds: [loaded.detachments.get(bookId)!.options[0]!.id],
+        picks: [{ entryId: unitId, vs }],
+      }
+      const pick = { ...list, entryId: unitId, pickIndex: 0 }
+      const sheet = rosterDatasheet(loaded, pick, () => rosterDatasheetContext(loaded, pick), false, rules)!
+      return {
+        core: sheet.abilities.filter((ability) => ability.kind === 'core').map((ability) => ability.name),
+        keywords: (sheet.grantedKeywords ?? []).map(({ keyword }) => keyword),
+      }
+    }
+    expect({
+      broadside: sheetOf('Broadside Battlesuits', 'broadside-battlesuits', 'broadside').core,
+      starscythe: sheetOf('Crisis Starscythe Battlesuits', 'crisis-starscythe-battlesuits', 'crisis-starscythe'),
+    }).toEqual({
+      broadside: ['Feel No Pain 4+*'],
+      starscythe: { core: ['Deep Strike'], keywords: ['Markerlight'] },
+    })
   })
 })

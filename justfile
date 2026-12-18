@@ -40,10 +40,6 @@ rosters-audit *args:
 rosters-normalise *args:
     node --env-file-if-exists=.env.local --import tsx scripts/productionRosters.ts normalise {{ args }}
 
-# Rebuild roster grade percentiles from fetched tournament lists (build --since --until), or check their age (check)
-rosters-calibrate *args:
-    pnpm exec tsx scripts/calibrateRosterGrades.ts {{ args }}
-
 # The native application against this worktree's running preview
 mobile *args:
     url="${EXPO_PUBLIC_APP_URL:-$(node --import tsx scripts/mobileAppUrl.ts ios)}" && EXPO_PUBLIC_APP_URL="$url" pnpm mobile {{ args }}
@@ -144,11 +140,7 @@ catalogue-history-seed *args:
 descriptions:
     pnpm catalogue:descriptions
 
-# List where the snapshot's datasheets disagree with Game Datacards (pin and HEAD) and 40kdc-data (HEAD), into data-dev/drift/
-drift:
-    pnpm exec tsx scripts/catalogueDrift.ts
-
-# Price every datasheet against the Munitorum. A ratchet: it may not go down
+# Check the synced catalogue's error restrictions and VS Data coverage
 points:
     pnpm catalogue:points
 

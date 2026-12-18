@@ -24,7 +24,7 @@ export function SupportAside() {
 
       <section aria-labelledby="other-ways" className="space-y-2">
         <SectionHeading id="other-ways" title="Other ways to reach us" />
-        <ul className="divide-y divide-edge">
+        <ul className="phone-bleed divide-y divide-edge">
           <Channel icon={MessagesSquare} href={DISCORD} label="Praetorium Discord">
             Community help and feature ideas.
           </Channel>
@@ -35,7 +35,7 @@ export function SupportAside() {
           <Channel icon={Mail} href={`mailto:${PRIVACY_EMAIL}`} label={PRIVACY_EMAIL}>
             For a private account, privacy or deletion request.
           </Channel>
-          <li className="flex gap-3 py-3">
+          <li className="flex gap-3 bleed-px-0 py-3">
             <UserX className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
             <span>
               To delete your account yourself, follow{' '}
@@ -62,7 +62,7 @@ export function SupportAside() {
 function Channel({ icon: Icon, href, label, children }: { icon: LucideIcon; href: string; label: string; children: ReactNode }) {
   const external = href.startsWith('http')
   return (
-    <li className="flex gap-3 py-3">
+    <li className="flex gap-3 bleed-px-0 py-3">
       <Icon className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
       <span className="min-w-0">
         <a

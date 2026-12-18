@@ -12,11 +12,12 @@ import { PASSWORD_MIN_LENGTH, SOCIAL_AUTH_PROVIDER_NAMES, SOCIAL_PROVIDERS, type
 import { revokeMcpConnection, setOwnPassword, unlinkOwnAccount } from '../../functions'
 import { authClient } from '../../authClient'
 import { requestNativeAuth, useGithubAuthAvailability } from '../../nativeAuth'
-import { accountMethodsQuery, mcpConnectionsQuery, meQuery } from '../../queries'
+import { accountMethodsQuery, kofiSupportQuery, mcpConnectionsQuery, meQuery } from '../../queries'
 import { AuthMethodIcon } from './AuthMethodIcon'
 import { captureAuthFailure } from './authFailureReason'
 import { ConnectedAppIcon } from './ConnectedAppIcon'
 import { GithubSupporter } from './GithubSupporter'
+import { KofiSupporter } from './KofiSupporter'
 import {
   Dialog,
   DialogBody,
@@ -33,8 +34,10 @@ import { Problem } from '../../components/Problem'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useCopyText } from '../../useCopyText'
 import { useQrCode } from '../../components/useQrCode'
-import { SectionHeading } from '../../components/SectionHeading'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
+import { SettingsSection } from './SettingsSection'
+import { formatAgo, useDateFormatting } from '../../dates'
+import { useHydrated } from '../../useClientValue'
 
 type AccountIdentity = {
   email: string
@@ -64,6 +67,8 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: accountMethodsQuery().queryKey }),
       queryClient.invalidateQueries({ queryKey: meQuery().queryKey }),
+      // Unlinking Discord ends the Ko-fi support it carried.
+      queryClient.invalidateQueries({ queryKey: kofiSupportQuery().queryKey }),
     ])
   }
   const closeAndRefresh = async () => {
@@ -90,14 +95,18 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
   }
 
   return (
-    <div className="ph-no-capture grid gap-10">
-      <section id="sign-in-methods">
-        <SectionHeading title="Sign-in and security" />
+    // Its sections sit in the page's column beside the profile, so the wrapper adds no box of its own.
+    <div className="ph-no-capture contents">
+      <SettingsSection
+        id="sign-in-methods"
+        title="Sign-in and security"
+        description="The ways you sign in, and two-factor for your password."
+      >
         {methodsPending ? <AccountMethodsSkeleton /> : null}
         {methods ? (
-          <div className="grid items-start border-t border-edge lg:grid-cols-2 lg:gap-x-6">
+          <div className="phone-bleed border-t border-edge">
             {methods.emailDelivery && !methods.emailVerified ? (
-              <div className="border-b border-edge px-1 py-3 lg:col-span-2">
+              <div className="border-b border-edge bleed-px-1 py-3 lg:col-span-2">
                 <div className="flex items-start gap-3">
                   <span className="grid size-8 shrink-0 place-items-center bg-raised text-parchment">
                     <MailCheck className="size-4" aria-hidden />
@@ -153,14 +162,17 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
               }
             />
             {SOCIAL_PROVIDERS.filter((provider) => available.has(provider) || linked.has(provider)).map((provider) => (
-              <div key={provider} className="space-y-2">
-                <MethodRow
-                  method={provider}
-                  name={SOCIAL_AUTH_PROVIDER_NAMES[provider]}
-                  linked={linked.has(provider)}
-                  available={available.has(provider)}
-                  action={
-                    linked.has(provider) ? (
+              <MethodRow
+                key={provider}
+                method={provider}
+                name={SOCIAL_AUTH_PROVIDER_NAMES[provider]}
+                linked={linked.has(provider)}
+                available={available.has(provider)}
+                action={
+                  <div className="flex items-center gap-1">
+                    {provider === 'github' ? <GithubSupporter /> : null}
+                    {provider === 'discord' ? <KofiSupporter /> : null}
+                    {linked.has(provider) ? (
                       canRemove(provider) ? (
                         <Button variant="ghost" size="sm" onClick={() => setRemoving(provider)}>
                           Unlink
@@ -185,11 +197,10 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
                       >
                         Link
                       </Button>
-                    )
-                  }
-                />
-                {provider === 'github' ? <GithubSupporter /> : null}
-              </div>
+                    )}
+                  </div>
+                }
+              />
             ))}
             <SettingRow
               icon={<ShieldCheck className="size-4 text-parchment" aria-hidden />}
@@ -215,27 +226,30 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
             {linkError ? <Problem className="lg:col-span-2">Secure provider linking could not start. Try again.</Problem> : null}
           </div>
         ) : null}
-      </section>
+      </SettingsSection>
 
       {preferences}
 
-      <section>
-        <SectionHeading title="Connected apps" />
-        <p className="text-sm text-dim">
-          AI assistants and other apps you have allowed to read or change your rosters, battles and events.{' '}
-          <Link to="/docs/$docId" params={{ docId: 'connect-an-assistant' }} className="text-info underline-offset-4 hover:underline">
-            Connect ChatGPT, Claude or Gemini
-          </Link>
-        </p>
+      <SettingsSection
+        title="Connected apps"
+        description={
+          <>
+            AI assistants and other apps you have allowed to read or change your rosters, battles and events.{' '}
+            <Link to="/docs/$docId" params={{ docId: 'connect-an-assistant' }} className="text-info underline-offset-4 hover:underline">
+              Connect ChatGPT, Claude or Gemini
+            </Link>
+          </>
+        }
+      >
         {connectionsResult.isPending ? <Skeleton className="mt-4 h-10 w-full" /> : null}
         {connectionsResult.isError ? (
           <Button className="mt-4" variant="outline" onClick={() => void connectionsResult.refetch()}>
             Try again
           </Button>
         ) : null}
-        {connectionsResult.data?.length === 0 ? <p className="mt-4 text-sm text-dim">No apps connected.</p> : null}
+        {connectionsResult.data?.length === 0 ? <p className="text-sm text-dim">No apps connected.</p> : null}
         {connectionsResult.data?.length ? (
-          <div className="mt-4 border-t border-edge">
+          <div className="phone-bleed border-t border-edge">
             {connectionsResult.data.map((connection) => (
               <SettingRow
                 key={connection.id}
@@ -249,27 +263,28 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
                   .filter(Boolean)
                   .join(' · ')}
                 action={
-                  <Button variant="outline" size="sm" onClick={() => setRevoking(connection)}>
-                    Revoke access
-                  </Button>
+                  <div className="flex items-center gap-3">
+                    <LastUsed at={connection.lastUsedAt} />
+                    <Button variant="outline" size="sm" onClick={() => setRevoking(connection)}>
+                      Revoke access
+                    </Button>
+                  </div>
                 }
               />
             ))}
           </div>
         ) : null}
-      </section>
+      </SettingsSection>
 
-      <section className="border-t border-destructive/40 pt-4">
-        <SectionHeading title="Delete account" className="text-destructive" />
-        <div className="mt-4 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-dim">
-            Permanently deletes your rosters, friendships, tournaments, the groups you own and every battle you played.
-          </p>
-          <Button variant="destructive" disabled={!methods} onClick={() => setDialog('delete-account')}>
-            <Trash2 /> Delete account
-          </Button>
-        </div>
-      </section>
+      <SettingsSection
+        title="Delete account"
+        danger
+        description="Permanently deletes your rosters, friendships, tournaments, the groups you own and every battle you played."
+      >
+        <Button variant="destructive" disabled={!methods} onClick={() => setDialog('delete-account')}>
+          <Trash2 /> Delete account
+        </Button>
+      </SettingsSection>
 
       {dialog === 'create-password' ? (
         <AccountDialog
@@ -361,9 +376,9 @@ function PasswordField({
 
 function AccountMethodsSkeleton() {
   return (
-    <div className="grid border-t border-edge lg:grid-cols-2 lg:gap-x-6" aria-label="Loading sign-in methods">
+    <div className="phone-bleed grid border-t border-edge lg:grid-cols-2 lg:gap-x-6" aria-label="Loading sign-in methods">
       {Array.from({ length: 4 }, (_, index) => (
-        <div key={index} className="flex items-center gap-3 border-b border-edge px-1 py-3" aria-hidden>
+        <div key={index} className="flex items-center gap-3 border-b border-edge bleed-px-1 py-3" aria-hidden>
           <Skeleton className="size-8 shrink-0" />
           <div className="min-w-0 flex-1 space-y-2">
             <Skeleton className="h-4 w-24" />
@@ -432,6 +447,17 @@ function DeleteAccountForm({ hasPassword }: { hasPassword: boolean }) {
       </DialogFooter>
     </form>
   )
+}
+
+/**
+ * When an app last reached Praetorium for this player, in the reader's own terms
+ * once the page is live. Apps connected before uses were recorded read as not used
+ * until their next call.
+ */
+function LastUsed({ at }: { at: Date | null }) {
+  const hydrated = useHydrated()
+  const { date } = useDateFormatting()
+  return <span className="readout text-xs text-faint">{at ? `Used ${hydrated ? formatAgo(at) : date(at)}` : 'Not used yet'}</span>
 }
 
 function MethodRow({

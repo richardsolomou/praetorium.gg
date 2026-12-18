@@ -93,57 +93,17 @@ export function withoutTexts<T>(value: T): T {
 }
 
 /**
- * Where a withheld text can be read instead: its pinned upstream file, that file's source,
- * and the id of the record holding it there, when the record names one.
+ * A value with every token removed, as `withoutTexts` does, keeping each record's `ruleSummary`, VS Data's summary of the
+ * rule, where it has one. Agents and other programs never get the words.
  */
-export type TextPointer = { source: TextSource; url: string; id?: string }
-
-/**
- * Where every file a token names lives upstream, whether one of those files holds a record by its
- * id, and which record in it holds the string a token names.
- */
-export type TextLocations = {
-  files: Readonly<Record<string, TextSourceFile>>
-  holds: (url: string, id: string) => boolean
-  recordsHolding: (url: string, hash: string) => readonly string[]
-}
-
-/**
- * The upstream files the tokens in these texts name, once each, located by the record in each file
- * that holds the text, `id` first when several do, or else by `id` where the file holds a record
- * by it; a text drawn from a shared rule elsewhere is pointed at by file alone.
- */
-export function textPointersIn(texts: readonly (string | null | undefined)[], locations: TextLocations, id?: string): TextPointer[] {
-  const pointers = new Map<string, TextPointer>()
-  for (const text of texts)
-    for (const { file, hash } of text ? textTokensIn(text) : []) {
-      const found = locations.files[file]
-      if (!found || pointers.has(found.url)) continue
-      const holding = locations.recordsHolding(found.url, hash)
-      const record = id && holding.includes(id) ? id : (holding[0] ?? (id && locations.holds(found.url, id) ? id : undefined))
-      pointers.set(found.url, { ...found, ...(record ? { id: record } : {}) })
-    }
-  return [...pointers.values()]
-}
-
-/**
- * A value with every token removed, where each record that lost text carries `ruleSummary`, Praetorium's own wording
- * of the rule, as it does already or `summaryOf` finds; or else says where to read the words: `textSources` beside its
- * fields, located by the record's own `id`. Agents and other programs never get the words.
- */
-export function withTextPointers<T>(value: T, locations: TextLocations, summaryOf?: (record: Record<string, unknown>) => unknown): T {
+export function withRuleSummaries<T>(value: T): T {
   if (typeof value === 'string') return withoutTexts(value)
-  if (Array.isArray(value)) return value.map((entry) => withTextPointers(entry, locations, summaryOf)) as T
+  if (Array.isArray(value)) return value.map(withRuleSummaries) as T
   if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value
-  // A null `ruleSummary` marks a record whose summary was looked for and none applies, so none is found for it here.
-  const { ruleSummary: given, ...record } = value as Record<string, unknown>
-  const published = Object.fromEntries(Object.entries(record).map(([key, entry]) => [key, withTextPointers(entry, locations, summaryOf)]))
-  const strings = Object.values(record).filter((entry): entry is string => typeof entry === 'string' && hasTextTokens(entry))
-  const ruleSummary = given ?? (given === undefined && strings.length ? summaryOf?.(record) : null)
-  if (ruleSummary) return { ...published, ruleSummary } as T
-  if (!strings.length) return published as T
-  const pointers = textPointersIn(strings, locations, typeof record.id === 'string' ? record.id : undefined)
-  return (pointers.length ? { ...published, textSources: pointers } : published) as T
+  // A null `ruleSummary` marks a record whose summary was looked for and none applies; it publishes as none.
+  const { ruleSummary, ...record } = value as Record<string, unknown>
+  const published = Object.fromEntries(Object.entries(record).map(([key, entry]) => [key, withRuleSummaries(entry)]))
+  return (ruleSummary ? { ...published, ruleSummary } : published) as T
 }
 
 /** Every string a parsed source file holds, the strings a token can name. */

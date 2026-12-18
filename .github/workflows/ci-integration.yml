@@ -21,13 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+        image: public.ecr.aws/docker/library/postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
         env:
           POSTGRES_PASSWORD: ci
         ports: ['5432:5432']
         options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
       valkey:
-        image: valkey/valkey:9.2.1-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+        image: public.ecr.aws/valkey/valkey:9.2.1-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
         ports: ['6379:6379']
         options: --health-cmd "valkey-cli ping" --health-interval 2s --health-timeout 5s --health-retries 20
     steps:

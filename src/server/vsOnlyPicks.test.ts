@@ -25,7 +25,7 @@ const found = (catalogue: typeof loaded, query: string) =>
 
 /** The pick built, priced and checked the way its list does, with nothing but VS Data to read. */
 function fielded(vs: VsPick) {
-  const built = buildPick(loaded, { entryId, vs }, gladiusList, {}, 'priced') as BuiltUnit & { vs: NonNullable<BuiltUnit['vs']> }
+  const built = buildPick(loaded, { entryId, vs }, gladiusList, {}) as BuiltUnit & { vs: NonNullable<BuiltUnit['vs']> }
   const points = vsPickPrices(loaded, gladiusList, [{ entryId, vs: built.vs }]).get(0)
   const checked: CheckedUnit = {
     key: 0,
@@ -84,7 +84,7 @@ describe('a native VS pick with no BSData definitions', () => {
       }),
     )
     const vs = vsFirstPickOf(priced, gladiusList, entryId)!
-    const built = buildPick(priced, { entryId, vs }, gladiusList, {}, 'priced')!
+    const built = buildPick(priced, { entryId, vs }, gladiusList, {})!
     expect(vsPickPrices(priced, gladiusList, [{ entryId, vs: built.vs }]).get(0)).toBe(90)
   })
 })
@@ -116,7 +116,7 @@ describe('the picker of a catalogue with no BSData definitions', () => {
     // Each comes in as the builder adds it, a VS pick built from VS Data alone.
     const built = offered.map((id) => {
       const vs = vsFirstPickOf(withAdded, gladiusList, id)
-      return vs && buildPick(withAdded, { entryId: id, vs }, gladiusList, {}, 'priced')?.vs?.size.models
+      return vs && buildPick(withAdded, { entryId: id, vs }, gladiusList, {})?.vs?.size.models
     })
     expect(built).toEqual([5, 5])
   })

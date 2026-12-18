@@ -3,11 +3,11 @@ import {
   Archive,
   ArchiveRestore,
   Download,
-  ClipboardCheck,
   Copy,
   EllipsisVertical,
   GitBranchPlus,
   HandHelping,
+  ListChecks,
   Lock,
   LockOpen,
   Pencil,
@@ -31,6 +31,7 @@ import {
   type RosterUpdates,
   RosterVariantSummary,
   ROSTER_CARD,
+  ROSTER_CARD_PX,
   rosterCardStyle,
   rosterTitle,
 } from './RosterSummary'
@@ -81,7 +82,6 @@ export function RosterRow({
   onShare,
   onLend,
   onStartBattle,
-  onGrade,
   onDelete,
   points,
   label,
@@ -94,6 +94,7 @@ export function RosterRow({
   showVisibility = true,
   onNeedsAccount,
   selection,
+  onSelect,
   onEditTags,
   variantOf,
   variantHeading,
@@ -111,7 +112,6 @@ export function RosterRow({
   onShare: () => void
   onLend: () => void
   onStartBattle: () => void
-  onGrade: () => void
   onDelete: () => void
   /** Priced with every other list in the library, so a row asks for nothing of its own. */
   points?: number | null
@@ -126,6 +126,8 @@ export function RosterRow({
   /** A visitor's list on this device, whose account-only actions ask them to sign up instead. */
   onNeedsAccount?: (reason: AccountReason) => void
   selection?: RosterRowSelection
+  /** Starts choosing rosters with this one ticked, so a long library needn't be scrolled back to its Select button. */
+  onSelect?: () => void
   /** Tags the list, with its variants, in a picker beside the row; absent for a visitor's list on this device. */
   onEditTags?: () => void
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
@@ -145,10 +147,10 @@ export function RosterRow({
     onShare,
     onLend,
     onStartBattle,
-    onGrade,
     onDelete,
     onNeedsAccount,
     onEditTags,
+    onSelect,
     legal: points != null && !pointsLoading && !problem,
   }
 
@@ -160,16 +162,19 @@ export function RosterRow({
           data-roster={title}
           data-variant={layout === 'variant' || undefined}
           data-selected={selection?.checked || undefined}
-          // A list on its own is a card; a base and its variants share the card their group draws.
+          // A list on its own is a card; a base and its variants share the card their group draws. A card and a base reach
+          // the gutter inside a `phone-bleed`; a variant sits indented under its base.
           className={
             layout === 'card'
-              ? `relative flex items-center gap-1 overflow-hidden px-1 ${libraryRowFrame[layout]} ${ROSTER_CARD}`
-              : `relative flex items-center gap-1 px-1 ${libraryRowFrame[layout]} data-selected:bg-raised`
+              ? `relative flex items-center gap-1 overflow-hidden ${ROSTER_CARD_PX} ${libraryRowFrame[layout]} ${ROSTER_CARD}`
+              : `relative flex items-center gap-1 ${layout === 'base' ? ROSTER_CARD_PX : 'px-1'} ${libraryRowFrame[layout]} data-selected:bg-raised`
           }
           style={layout === 'card' ? rosterCardStyle(faction) : undefined}
         />
       }
     >
+      {/* Holds the box's place at the head of the row, where lists put it; the box itself sits in the overlay below. */}
+      {selection ? <span aria-hidden className="ml-1 size-5 shrink-0" /> : null}
       <Link
         to="/rosters/$id"
         params={{ id: roster.id }}
@@ -220,8 +225,8 @@ export function RosterRow({
         <EllipsisVertical />
       </rosterMenus.Trigger>
       {selection ? (
-        // Covers the whole row so a tap selects rather than opens it, with the box where the menu sat so nothing moves.
-        <label className="absolute inset-0 flex cursor-pointer items-center justify-end pr-3 has-disabled:cursor-not-allowed">
+        // Covers the whole row so a tap selects rather than opens it, and outlines the row once it is chosen.
+        <label className="absolute inset-0 flex cursor-pointer items-center pl-[calc(var(--card-px,--spacing(1))+--spacing(1))] has-checked:bg-parchment/10 has-checked:ring-2 has-checked:ring-parchment/70 has-checked:ring-inset has-disabled:cursor-not-allowed">
           <input
             type="checkbox"
             className="size-5 accent-parchment"
@@ -248,10 +253,10 @@ function RosterActionItems({
   onShare,
   onLend,
   onStartBattle,
-  onGrade,
   onDelete,
   onNeedsAccount,
   onEditTags,
+  onSelect,
   legal,
 }: {
   Item: RowMenuParts['Item']
@@ -265,10 +270,10 @@ function RosterActionItems({
   onShare: () => void
   onLend: () => void
   onStartBattle: () => void
-  onGrade: () => void
   onDelete: () => void
   onNeedsAccount?: (reason: AccountReason) => void
   onEditTags?: () => void
+  onSelect?: () => void
   /** Priced and fieldable under the current army data, so ready to take to the table. */
   legal: boolean
 }) {
@@ -276,14 +281,19 @@ function RosterActionItems({
   const orAccount = (reason: AccountReason, action: () => void) => (onNeedsAccount ? () => onNeedsAccount(reason) : action)
   return (
     <>
+      {onSelect ? (
+        <>
+          <Item onClick={onSelect}>
+            <ListChecks /> Select
+          </Item>
+          <Separator />
+        </>
+      ) : null}
       <MenuSection label="Play">
         <Item disabled={!roster.unitCount} onClick={orAccount('battle', onStartBattle)}>
           <Swords /> Start a battle
         </Item>
         {legal && firstBattle ? <p className="max-w-60 px-2 pb-1 pl-8 text-xs text-dim">{TRACKER_HINT}</p> : null}
-        <Item disabled={!roster.unitCount} onClick={onGrade}>
-          <ClipboardCheck /> Grade this roster
-        </Item>
       </MenuSection>
       <MenuSection label="Edit">
         <Item disabled={roster.locked} onClick={onEdit}>

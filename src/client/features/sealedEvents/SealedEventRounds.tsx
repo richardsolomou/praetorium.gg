@@ -319,9 +319,10 @@ export function SealedEventRounds({
             {rounds.map((round) => {
               const live = round === progress.round && !progress.complete
               return (
-                <div key={round} data-gate={live ? 'current' : undefined} className={live ? 'part' : undefined}>
+                // On a phone an earlier round runs to the screen's edges; the live one stays a card.
+                <div key={round} data-gate={live ? 'current' : undefined} className={live ? 'part' : 'phone-bleed'}>
                   {rounds.length > 1 ? (
-                    <p className={`flex min-h-10 items-center gap-2 border-b border-edge ${live ? 'px-3' : 'px-2'}`}>
+                    <p className={`flex min-h-10 items-center gap-2 border-b border-edge ${live ? 'px-3' : 'bleed-px-2'}`}>
                       <span className="eyebrow">Round {round}</span>
                       {round < progress.round ? (
                         <span className="ml-auto flex items-center gap-1 text-2xs text-faint">
@@ -409,7 +410,7 @@ function TableRow({
   return (
     <li
       data-table={pairing.table}
-      className={`flex min-h-13 min-w-0 flex-wrap items-center gap-x-2 gap-y-2 px-2 py-2 sm:gap-x-3 sm:px-3 ${own ? 'bg-parchment/5' : ''}`}
+      className={`flex min-h-13 min-w-0 flex-wrap items-center gap-x-2 gap-y-2 bleed-px-2 py-2 sm:gap-x-3 sm:px-3 ${own ? 'bg-parchment/5' : ''}`}
     >
       <span className="part-tag">{pairing.table}</span>
       <span className="min-w-0 flex-[1_1_8rem] text-[0.9375rem] font-bold break-words">

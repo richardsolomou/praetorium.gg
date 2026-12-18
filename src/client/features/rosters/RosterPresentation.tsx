@@ -5,6 +5,7 @@ import type { ChangeEventHandler, ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useScrollEdges } from '../../scrollEdges'
+import { touchGuardCommitted } from '../../hydrationTouchGuard'
 import { battleSizeLabel, type FormatRule } from '../../../core/battle'
 import type { OnboardingTarget } from '../../onboardingTargets'
 import { FactionLabel, type FactionPresentation } from '../../components/FactionMark'
@@ -14,7 +15,7 @@ import type { CatalogueEdition } from '../../../core/catalogueEdition'
 import { countLabel } from '../../text'
 import type { RosterLayout } from './rosterArrangement'
 
-type PresentedFaction = FactionPresentation & {
+export type PresentedFaction = FactionPresentation & {
   edition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
   detachments: readonly {
     id: string
@@ -273,7 +274,7 @@ export function PickerSkeleton() {
       <ShelfPlaceholder />
       <div className="pt-2">
         {[52, 66, 57, 43, 62, 54].map((width) => (
-          <div key={width} className="flex min-h-[3.1rem] items-center gap-1.5 border-b border-edge px-2.5 py-1.5">
+          <div key={width} className="phone-bleed flex min-h-[3.1rem] items-center gap-1.5 border-b border-edge bleed-px-2.5 py-1.5">
             <div className="min-w-12 flex-1" style={{ maxWidth: `${width}%` }}>
               <TextPlaceholder className="w-full text-sm leading-tight" />
             </div>
@@ -296,7 +297,7 @@ export function RosterUnitSkeleton({ rows, layout }: { rows: readonly number[]; 
           <TextPlaceholder className="w-10 text-xs" />
           <TextPlaceholder className="ml-auto w-7 text-lg leading-none" />
         </div>
-        <div className="mb-3 divide-y divide-edge overflow-hidden rounded-lg border border-edge bg-panel">
+        <div className="mb-3 divide-y divide-edge border-y border-edge">
           {rows.map((row) => (
             <div key={row} className="flex items-center justify-between gap-3 px-2.5 py-1.5">
               <TextPlaceholder className="w-2/5 text-sm" />
@@ -445,12 +446,24 @@ export function RosterBody({ children, threeColumn = false }: { children: ReactN
   )
 }
 
-export function RosterUnits({ children, onboarding }: { children: ReactNode; onboarding?: OnboardingTarget }) {
+export function RosterUnits({
+  children,
+  onboarding,
+  touchGuard = false,
+}: {
+  children: ReactNode
+  onboarding?: OnboardingTarget
+  /** Lets the browser scroll a server-rendered list before React has hydrated it (`hydrationTouchGuard`). */
+  touchGuard?: boolean
+}) {
   return (
     <div
+      ref={touchGuard ? touchGuardCommitted : undefined}
       data-slot="roster-units"
       data-onboarding={onboarding}
-      className="min-h-0 w-full min-w-0 max-w-full flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-x-none px-3"
+      data-touch-guard={touchGuard || undefined}
+      // The shelves' rules run out over this gutter to a phone's edges, so it is named for them.
+      className="min-h-0 w-full min-w-0 max-w-full flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-x-none px-3 [--gutter:--spacing(3)]"
     >
       {children}
     </div>

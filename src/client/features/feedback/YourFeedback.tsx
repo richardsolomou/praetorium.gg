@@ -20,7 +20,8 @@ export function YourFeedback() {
 
   return (
     <section aria-labelledby="your-conversations">
-      <h2 id="your-conversations" className="rubric flex items-baseline gap-3 border-b border-edge pb-2">
+      {/* On a phone the list draws the rule under the heading itself, so it runs to the screen's edges with the list's rows. */}
+      <h2 id="your-conversations" className="rubric flex items-baseline gap-3 border-b border-edge pb-2 max-sm:border-b-0">
         <span>Your conversations</span>
         {unread ? <span className="text-discarded">{unread} new</span> : null}
         <span className="readout ml-auto">{count ?? tickets.length}</span>
@@ -31,7 +32,7 @@ export function YourFeedback() {
         loadMore={hasNextPage && !isFetchingNextPage ? () => void fetchNextPage() : undefined}
         loadingMore={isFetchingNextPage}
         onOpen={openConversation}
-        className="max-h-[min(70vh,34rem)] border-b border-edge"
+        className="phone-bleed max-h-[min(70vh,34rem)] border-b border-edge max-sm:border-t"
       />
     </section>
   )
@@ -96,7 +97,7 @@ function TicketRow({ ticket, onOpen }: { ticket: Ticket; onOpen: (ticketId: stri
     <button
       type="button"
       onClick={() => onOpen(ticket.id)}
-      className="group flex w-full items-start gap-3 px-3 py-3 text-left hover:bg-raised focus-visible:bg-raised focus-visible:-outline-offset-2"
+      className="group flex w-full items-start gap-3 bleed-px-3 py-3 text-left hover:bg-raised focus-visible:bg-raised focus-visible:-outline-offset-2"
     >
       <span aria-hidden className={cn('mt-1.5 size-2 shrink-0 rounded-full', unread ? 'bg-discarded' : 'bg-transparent')} />
       <span className="min-w-0 flex-1">

@@ -93,6 +93,7 @@ function upstreamSources() {
   const config = catalogueSourcesSchema.parse(JSON.parse(fs.readFileSync(path.join(root, 'catalogue', 'sources.json'), 'utf8')))
   return CANONICAL_CATALOGUE_SOURCE_NAMES.map((name) => {
     const source = config[name]
+    if (!source) throw new Error(`catalogue/sources.json pins no ${name} to seed the history from`)
     const directory = path.join(clonesRoot, source.repository.replace('/', '__'))
     if (fs.existsSync(path.join(directory, 'HEAD')) || fs.existsSync(path.join(directory, '.git'))) {
       git(directory, 'fetch', '--quiet', 'origin', source.branch)

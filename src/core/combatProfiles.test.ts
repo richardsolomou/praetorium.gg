@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Datasheet } from '../contracts/catalogue'
 import { combatSurvivorSheet } from './combatSurvivors'
 import { DEFAULT_COMBAT_OPTIONS } from './combat'
-import { combatPlan, combatTarget, combatWeapons, weaponInShootingType } from './combatProfiles'
+import { combatPlan, combatTarget, combatWeapons, keywordEffectsNotModelled, weaponInShootingType } from './combatProfiles'
 import { combatAttackInput } from './combatScenario'
 import { wargearKey } from './wargearNames'
 import { datasheetFixture } from './datasheet.fixtures'
@@ -33,8 +33,10 @@ const sheet = (keywords = ''): Datasheet =>
     ],
   })
 
-const conversionWeapon = (halfRange: boolean, keywordRules: Datasheet['keywordRules'] = []) => {
-  const weapon = combatWeapons({ ...sheet('Conversion, Lethal Hits'), keywordRules }, [], 'ranged')[0]!.weapon!
+const conversionWeapon = (halfRange: boolean, keywordRules: Datasheet['keywordRules'] = [], keywordRecords?: Record<string, string>) => {
+  const printed = sheet('Conversion, Lethal Hits')
+  const profiles = printed.profiles.map((profile) => (keywordRecords && profile.id === 'weapon' ? { ...profile, keywordRecords } : profile))
+  const weapon = combatWeapons({ ...printed, profiles, keywordRules }, [], 'ranged')[0]!.weapon!
   const target = { groups: [{ models: 3, toughness: 7, save: 2, invulnerable: 4, wounds: 4 }], feelNoPain: null }
   const base = { weapons: [weapon], mortalWounds: [], profileIds: [] }
   return combatAttackInput({ base }, target, { ...DEFAULT_COMBAT_OPTIONS, halfRange }, {})!.weapons[0]!
@@ -50,10 +52,21 @@ describe('combat profiles', () => {
   it('scores Critical Hits on failed 4s with the Thunderkyn printing of Conversion', () => {
     expect(conversionWeapon(false, [{ name: 'Conversion (Thunderkyn)', description: '⟦token⟧' }]).criticalHit).toBe(4)
   })
+  it.each([
+    ['conversion-12-without-success', 'criticalHit'],
+    ['conversion', 'successfulCriticalHit'],
+  ])('scores Critical Hits on 4s by the Conversion record %s a VS Data line reads', (record, crit) => {
+    expect(conversionWeapon(false, [], { CONVERSION: record })[crit as 'criticalHit']).toBe(4)
+  })
   it('loses Conversion when shooting a unit it is engaged with', () => {
     const vehicle = { ...sheet('Conversion'), keywords: ['Vehicle'] }
     const { profile, weapon } = combatWeapons(vehicle, [], 'ranged')[0]!
     expect(weaponInShootingType(vehicle, profile, weapon!, 'close-quarters')?.conversion).toBeUndefined()
+  })
+  it('reads an AP printed as a dash as 0', () => {
+    const dashed = sheet()
+    dashed.profiles[1]!.values.find(({ name }) => name === 'AP')!.value = '-'
+    expect(combatWeapons(dashed, [], 'ranged')[0]?.weapon?.ap).toBe(0)
   })
   it.each(['Sustained Hits D3', 'Rapid Fire D6+3', 'Melta D3'])('parses a variable value for %s', (keyword) => {
     const weapon = combatWeapons(sheet(keyword), [], 'ranged')[0]?.weapon
@@ -82,6 +95,13 @@ describe('combat profiles', () => {
   })
   it('uses Cleave to add attacks per five targets', () => {
     expect(combatWeapons(sheet('Cleave 2'), [], 'ranged')[0]?.weapon?.cleave).toBe(2)
+  })
+  it('calculates a Harpooned weapon and names its charge bonus as not modelled', () => {
+    const [harpoon] = combatWeapons(sheet('Harpooned'), [], 'ranged')
+    expect({
+      error: harpoon?.error,
+      notModelled: harpoon && keywordEffectsNotModelled(harpoon.profile).map(({ keyword }) => keyword),
+    }).toEqual({ error: null, notModelled: ['Harpooned'] })
   })
   it('recognizes One Shot as an explicit weapon eligibility condition', () => {
     expect(combatWeapons(sheet('One Shot'), [], 'ranged')[0]?.weapon?.oneShot).toBe(true)
@@ -481,7 +501,7 @@ describe('automatic combat loadouts', () => {
       ['Blade', 4],
     ])
   })
-  it('uses one normal melee weapon per model plus Extra Attacks', () => {
+  it("uses one normal melee weapon per model, the carrier's first, plus Extra Attacks", () => {
     expect(
       selected(
         plan(
@@ -516,7 +536,7 @@ describe('automatic combat loadouts', () => {
       'Rifle: equipped weapons could not be matched to their models.',
     ])
   })
-  it('chooses only one mode of the same weapon', () => {
+  it("chooses only one mode of the same weapon, the carrier's first", () => {
     expect(
       selected(
         plan(

@@ -1,3 +1,4 @@
+import { GuideHelp } from '../onboarding/GuideHelp'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -49,6 +50,7 @@ import { openWinningImport } from './winningListImport'
 import { WINNING_FACETS, type DiscoverSearch, type WinningSearch } from './rosterSearch'
 import { winningListCounts, winningListFilters, winningListMatches, type WinningListFacts } from './winningListCounts'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
+import { SaveListToggle } from './SaveListToggle'
 
 export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
 
@@ -189,6 +191,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         title="Rosters"
         introduction
         description="Build, import, organize, and share your armies, or find one your friends and other players made public."
+        help={<GuideHelp task="discover-lists">Discover guide</GuideHelp>}
         actions={
           <>
             <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
@@ -201,6 +204,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
       <PageContent className="space-y-6">
         <FilterBar
           scope="rosters:winning"
+          onboarding="discover-filters"
           label="List"
           query={search.q ?? ''}
           onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
@@ -219,7 +223,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         />
         {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
-        <section>
+        <section data-onboarding="discover-results">
           <SectionHeading title="Tournament lists" count={lists ? shown.length : undefined} className="mb-1" />
           <p className="text-xs text-dim">
             Browse published top-ten lists from Warhammer 40,000 tournaments with at least 16 players and top-four lists from smaller
@@ -315,6 +319,7 @@ export function WinningListCard({
   disabled,
   onImport,
   discoverySearch,
+  fromSaved,
   onOpen,
   activity,
 }: {
@@ -325,8 +330,11 @@ export function WinningListCard({
   disabled: boolean
   onImport: () => void
   discoverySearch?: DiscoverSearch
+  /** Opened from Saved, so the list's page leads back there. */
+  fromSaved?: boolean
   onOpen?: () => void
-  activity?: RosterActivity
+  /** Null leaves the counts out, for a row shown outside Discover's feed. */
+  activity?: RosterActivity | null
 }) {
   const roster = { ...list, pointsBudget: null, waivedRules: [], updatedAt: Date.parse(list.event.date) }
   const title = rosterTitle(roster, faction)
@@ -338,7 +346,7 @@ export function WinningListCard({
         params={{ listId: list.id }}
         preload={false}
         onClick={onOpen}
-        state={(state) => ({ ...state, fromWinningLists: true, discoverySearch })}
+        state={(state) => ({ ...state, fromWinningLists: true, discoverySearch, fromSaved })}
         className={ROSTER_ROW_LINK}
       >
         <RosterSummary
@@ -369,10 +377,11 @@ export function WinningListCard({
           <span className="shrink-0">was {list.reportedPoints} points</span>
         ) : null}
         <span className={ROSTER_ROW_ACTIONS}>
+          <SaveListToggle list={{ source: 'tournament', id: list.id }} name={title} />
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Duplicate ${title}`}>
             <Copy /> {opening ? 'Opening…' : 'Duplicate'}
           </Button>
-          {discoverySearch ? <RosterActivityCounts activity={activity} /> : null}
+          {discoverySearch && activity !== null ? <RosterActivityCounts activity={activity} /> : null}
         </span>
       </div>
     </article>

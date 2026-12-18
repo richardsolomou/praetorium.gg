@@ -12,7 +12,14 @@ import { wargearKey } from '../../../../core/wargearNames'
 import { useCompactLoadout } from './compactLoadout'
 import { datasheetLoad, factionQuery, type Fielded, loadoutDatasheetsQuery } from '../../../queries'
 import { useSettled } from '../../../useSettled'
-import { UnitProfile, type WeaponMark, WeaponProfiles, WeaponSlotLabel, WeaponSummary } from '../../../components/DatasheetProfiles'
+import {
+  distinctUnitLines,
+  UnitLines,
+  type WeaponMark,
+  WeaponProfiles,
+  WeaponSlotLabel,
+  WeaponSummary,
+} from '../../../components/DatasheetProfiles'
 import {
   BANDS,
   bandOf,
@@ -42,7 +49,7 @@ import { vsTakesSpread, vsTakesSteps } from './usePicks'
 import { ChoiceCard } from './ChoiceCard'
 import { drawsCounted } from './loadoutChoices'
 import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
-import { BattleChoices, useBattleChoices } from './BattleChoices'
+import { BattleChoices, type ChoiceBattle, useBattleChoices } from './BattleChoices'
 import { detachmentRuleOwners } from './useDetachmentRules'
 import type { ReminderControls } from '../ReminderButton'
 import { Problem } from '../../../components/Problem'
@@ -56,8 +63,8 @@ type Props = {
   loading?: boolean
   detachmentIds: readonly string[]
   picks: readonly RosterPick[]
-  /** The list as fielded, where it differs from `picks`, as a battle's does once a unit falls: in-battle choices read both. */
-  choicePicks?: readonly RosterPick[]
+  /** The battle the list is fielded in, whose losses order the in-battle choices of an attached unit they cut apart. */
+  choiceBattle?: ChoiceBattle
   pickIndex: number | null
   onChoose: (key: string, optionId: string) => void
   onSpread: (key: string, update: SpreadUpdate) => void
@@ -108,7 +115,7 @@ export function Loadout({
   loading = false,
   detachmentIds,
   picks,
-  choicePicks,
+  choiceBattle,
   pickIndex,
   onChoose,
   onSpread,
@@ -187,7 +194,7 @@ export function Loadout({
     entryId: unit?.entryId,
     detachmentIds: detachments,
     picks: settledPicks,
-    choicePicks: choicePicks ?? settledPicks,
+    battle: choiceBattle,
     pickIndex,
     fielded,
   })
@@ -233,6 +240,7 @@ export function Loadout({
   const extraRanged = unmodeledGrantedWeapons(equippedRanged, unit.models, unit.choices)
   const extraMelee = unmodeledGrantedWeapons(equippedMelee, unit.models, unit.choices)
   const profile = primaryUnitProfile(sheet, sheets?.carriers)
+  const lines = distinctUnitLines(sheet)
 
   const viewed = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
   const mark: WeaponMark | undefined = standing
@@ -327,16 +335,19 @@ export function Loadout({
         <Container
           className={
             embedded
-              ? 'min-w-0 p-2.5'
-              : 'min-h-0 min-w-0 max-w-full flex-1 overflow-hidden [&_[data-slot=scroll-area-viewport]]:touch-pan-y [&_[data-slot=scroll-area-viewport]]:!overflow-x-hidden [&_[data-slot=scroll-area-viewport]]:overscroll-x-none [&_[data-slot=scroll-area-viewport]]:p-2.5'
+              ? 'min-w-0 p-(--gutter) [--gutter:--spacing(2.5)]'
+              : 'min-h-0 min-w-0 max-w-full flex-1 overflow-hidden [&_[data-slot=scroll-area-viewport]]:touch-pan-y [&_[data-slot=scroll-area-viewport]]:!overflow-x-hidden [&_[data-slot=scroll-area-viewport]]:overscroll-x-none [&_[data-slot=scroll-area-viewport]]:p-(--gutter) [--gutter:--spacing(2.5)]'
           }
         >
           <div className="w-full min-w-0 space-y-4">
             {controlsOnly ? null : (
               <div className="space-y-1.5">
-                {profile ? <UnitProfile profile={profile} invulnerable={false} /> : null}
+                {profile ? <UnitLines profile={profile} lines={lines} keywordRules={rules} /> : null}
                 {profile ? (
-                  <DatasheetSaves sheet={{ id: unit.entryId, profiles: [profile], bearerSaves: sheet.bearerSaves }} look="panel" />
+                  <DatasheetSaves
+                    sheet={{ id: unit.entryId, profiles: lines.length > 1 ? lines : [profile], bearerSaves: sheet.bearerSaves }}
+                    look="panel"
+                  />
                 ) : null}
                 <BattleChoices
                   choices={battle.choices}
@@ -360,7 +371,7 @@ export function Loadout({
                 </WeaponSlotLabel.Provider>
               </div>
             ) : hasLoadout ? (
-              <div>
+              <div data-onboarding="roster-loadout">
                 <h2 className="rubric mb-3">Loadout</h2>
                 <div className="space-y-6">
                   {unit.models.length ? (
@@ -421,7 +432,7 @@ export function Loadout({
               </div>
             ) : null}
             {specials.length ? (
-              <section>
+              <section data-onboarding="roster-enhancements">
                 <h2 className="rubric mb-3">
                   {specials.some((choice) => choice.kind === 'enhancement')
                     ? specials.some((choice) => choice.kind === 'upgrade')
@@ -584,7 +595,7 @@ function MeleeByModel({
                   <span className="readout normal-case text-dim">{group.count}</span>
                 </p>
               ) : null}
-              <div className="border-t border-edge">
+              <div className="phone-bleed border-t border-edge">
                 {/* A kind of model says only the places its own weapons were taken for. */}
                 <WeaponSlotLabel.Provider value={group.slotOf}>
                   <WeaponProfiles weapons={group.weapons} rules={rules} mark={mark} />

@@ -13,6 +13,7 @@ export type { GlobalSearchIndex, GlobalSearchResult }
 import { nameOf, targetOf } from '../core/catalogue'
 import type { RuleSummary } from '../contracts/rules'
 import { datasheetIn, datasheetSearchFieldsIn } from '../shared/catalogue'
+import { withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
 import { datasheetSlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
@@ -21,11 +22,9 @@ import { factionsFor } from '../shared/factionReferences'
 import { detachmentReference } from '../shared/detachmentReference'
 import { gameReferencesFor } from '../shared/gameReferences'
 import { abilityKeysNamed, summaryPlainText } from '../shared/ruleSummaries'
-import { datasheetAbilitySummary, unitsInBook } from '../shared/vsDataAbilities'
-import { detachmentOwner, ruleSummaryFinder, type RuleSummaryFinder } from './referenceSummaries'
+import { ruleSummaryFinder, type RuleSummaryFinder } from './referenceSummaries'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { factionReferenceHref } from '../core/factionReferenceRoute'
-import { catalogueEditionId } from '../core/catalogueEdition'
 import { uniqueBy } from '../core/collections'
 import type { CoreAbility } from '../core/vsDataConstruction'
 import { vsCoreAbilitiesOf } from '../shared/vsDataCoreAbilities'
@@ -150,17 +149,12 @@ function globalSearchIndexFor(
         href: factionReferenceHref(faction),
       },
     })
-    // The book's view of its rules version's records, whose aliases name the record a BSData id stands for.
-    const units = summaries && unitsInBook(summaries.unitsIn(catalogueEditionId(faction.id)), faction.id)
     for (const detachment of faction.detachments) {
       if (!faction.referenceDetachmentIds.includes(detachment.id)) continue
-      // The cards its page lists (`detachmentDetail`), so search finds no card the page it links to does not show.
+      // The rows its page lists (`detachmentReference`), so search finds no row the page it links to does not show.
       const detail = rules ? detachmentReference(loaded, rules, faction.id, detachment.slug) : null
-      const owner = detachmentOwner({ catalogueId: faction.id, factionSlug: faction.slug, slug: detachment.slug })
-      // A card's summary by the VS Data id its Detachment's record lists it under, else, for a rule only the catalogue
-      // prints beside it, the record VS Data keeps its BSData id as an alias of; never by its words or name.
-      const card = (part: { name: string; vsDataId?: string; bsdataId?: string }) =>
-        effectOf(part.vsDataId ? finder.byId(faction.id, part.vsDataId) : datasheetAbilitySummary(units, owner.subject, part.bsdataId, []))
+      // A row's summary by the VS Data id its Detachment's record lists it under; never by its words or name.
+      const card = (part: { vsDataId?: string }) => effectOf(part.vsDataId ? finder.byId(faction.id, part.vsDataId) : null)
       detachments.push({
         search: detachment.name.toLowerCase(),
         cards: [
@@ -194,7 +188,9 @@ function globalSearchIndexFor(
       const found = datasheetSearchFieldsIn(loaded, faction.id, entryId)
       if (!found) continue
       const effects = abilityEffects(loaded, rules, finder, coreSummaries, faction.id, entryId)
-      const fields = effects.length ? { ...found, abilityDescriptions: effects } : found
+      // Found by the keywords and weapons its page prints, its VS Data unit's.
+      const keyworded = withVsReferenceSearchFields(loaded, faction.id, entryId, found)
+      const fields = effects.length ? { ...keyworded, abilityDescriptions: effects } : keyworded
       const name = nameOf(entry, loaded.index.definitions)
       datasheets.push({
         targetId: targetOf(entry, loaded.index.definitions).id,

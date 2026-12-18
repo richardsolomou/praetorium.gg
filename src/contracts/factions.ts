@@ -36,6 +36,5 @@ export type DetachmentRulesDetail = {
     turn: string | null
     /** Each phase with its own turn, where they differ; then it decides over `phases` and `turn`. */
     windows?: StratagemWindow[]
-    description: string | null
   }[]
 }

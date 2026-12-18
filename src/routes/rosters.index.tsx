@@ -29,6 +29,7 @@ import {
   gameReferencesQuery,
   meQuery,
   playedArmiesQuery,
+  savedListsQuery,
   trendingRostersQuery,
   unitsQuery,
   winningListsQuery,
@@ -47,6 +48,8 @@ function rostersSearch(search: Record<string, unknown>): RostersSearch {
   if (view === 'discover')
     return { view, ...text, ...facetSearch(search, DISCOVER_FACETS), ...(search.order === 'trending' ? { order: 'trending' } : {}) }
   if (view === 'tournament-lists') return { view, ...text, ...facetSearch(search, WINNING_FACETS), ...periodSearch(search) }
+  // Saved lists take no filters, sorts or search.
+  if (view === 'saved') return { view }
   if (view) {
     const sort = ROSTER_SORTS.find((known) => known !== 'updated-desc' && known === search.sort)
     return { view, ...text, ...facetSearch(search, DISCOVERY_FACETS), ...periodSearch(search), ...(sort ? { sort } : {}) }
@@ -104,6 +107,8 @@ export const Route = createFileRoute('/rosters/')({
               staleTime: 'static',
             }),
         ])
+      } else if (view === 'saved') {
+        if (me) await context.queryClient.infiniteQuery({ ...savedListsQuery(), staleTime: 'static' })
       } else if (view === 'tournament-lists') await context.queryClient.query({ ...winningListsQuery(), staleTime: 'static' })
       else if (view === 'played')
         await context.queryClient.infiniteQuery({ ...playedArmiesQuery(playedFilter(search, factions)), staleTime: 'static' })

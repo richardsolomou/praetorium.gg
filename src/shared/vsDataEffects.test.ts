@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest'
+import { optimizeLoadout } from '../core/combatLoadouts'
+import {
+  combatMatchup,
+  loadoutSides,
+  noExclusions,
+  resolveCombatRequest,
+  type CombatantSnapshot,
+  type CombatRequest,
+} from '../core/combatMatchup'
 import { combatWeapons } from '../core/combatProfiles'
-import { combatRuleProfiles, combatRuleWeapons, type CombatRule } from '../core/combatRules'
+import { combatRuleProfiles, combatRuleSelections, combatRuleWeapons, type CombatRule } from '../core/combatRules'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { combatReadingFor } from '../core/combatReading'
-import { actsOutsideCombat, combatOfVsDataOrWords, heldRecordCombat, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
+import { actsOutsideCombat, heldRecordCombat, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
 
 const reroll = { role: 'attacker', attacks: ['melee'], rolls: { hitReroll: 'ones' } }
 /** A combat block whose one reading holds in an own and an aura context. */
@@ -99,6 +108,131 @@ it('reads a halved Attacks characteristic', () => {
   expect(facts.combat!.leaves[0]!.compiled!.choices[0]!.effects[0]!.characteristic).toEqual({ kind: 'attacks', divide: 2 })
 })
 
+describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield', () => {
+  const values = (stats: Record<string, string>) => Object.entries(stats).map(([name, value]) => ({ name, value }))
+  const unit = (name: string): CombatantSnapshot => ({
+    sheet: datasheetFixture({
+      id: name,
+      name,
+      keywords: ['Infantry'],
+      profiles: [
+        { id: `${name}:model`, name, type: 'Unit', values: values({ T: '9', Sv: '7+', W: '9' }) },
+        { id: `${name}:gun`, name: 'Gun', type: 'Ranged Weapons', count: 1, values: values({ A: '6', BS: '3+', S: '5', AP: '0', D: '1' }) },
+        {
+          id: `${name}:sword`,
+          name: 'Sword',
+          type: 'Melee Weapons',
+          count: 1,
+          values: values({ A: '6', WS: '3+', S: '5', AP: '0', D: '1' }),
+        },
+      ],
+    }),
+    models: 1,
+    carriers: [
+      {
+        name,
+        models: 1,
+        weapons: [
+          { name: 'Gun', count: 1, profileIds: [`${name}:gun`] },
+          { name: 'Sword', count: 1, profileIds: [`${name}:sword`] },
+        ],
+      },
+    ],
+  })
+  /**
+   * The defender's 3+ invulnerable save and -1 to be wounded in each phase alone and in each phase of the combined
+   * estimate, and whether a combined loadout search scores what the combined estimate does; as the real record, the
+   * activated choice repeats the -1 the ability always gives.
+   */
+  const defence = (activated: Record<string, unknown>, choice: number, attacks = ['ranged', 'melee']) => {
+    const wounded = { role: 'defender', attacks, rolls: { woundModifier: -1 } }
+    const facts = textFactsOfVsData({
+      combat: {
+        readings: [
+          {
+            choices: [
+              { conditions: [], effects: [wounded] },
+              { conditions: [activated], effects: [wounded, { role: 'defender', attacks, invulnerable: 3 }] },
+            ],
+            default: 0,
+          },
+        ],
+        trees: [[{ reading: 0 }]],
+        contexts: { 'own.one.known': 0 },
+      },
+    })
+    const placed: CombatRule = {
+      id: 'shield',
+      name: 'The Emperor’s Shield',
+      source: 'Lion',
+      description: '',
+      scope: 'unit',
+      models: 1,
+      keywords: ['Infantry'],
+    }
+    const rule = { ...placed, reading: combatReadingFor(facts.combat!, placed)! }
+    const defender = { ...unit('Lion'), rules: combatRuleSelections([rule], { shield: choice }).active([rule]) }
+    const attacker = unit('Attacker')
+    const matchup = combatMatchup(attacker, defender, { preferences: {}, excluded: noExclusions(), allocation: [] })
+    const request = matchup.request({})
+    const phases = ({ ranged, melee }: Pick<CombatRequest, 'ranged' | 'melee'>) =>
+      [ranged, melee].map((input) => [input?.target.groups[0]!.invulnerable, input?.options.woundModifier])
+    const candidate = {
+      pickIndex: 0,
+      pick: { entryId: 'attacker' },
+      models: 1,
+      rules: [],
+      carriers: [...attacker.carriers],
+      sheet: attacker.sheet,
+    }
+    const searched = optimizeLoadout(
+      { candidates: [{ members: [candidate] }] },
+      { sheet: attacker.sheet, models: 1, preferences: {}, excluded: noExclusions(), ...loadoutSides(matchup, ['Infantry'], {}) },
+    ).best?.result.meanDamage
+    return {
+      alone: phases(request),
+      combined: phases(request.sequence ?? request),
+      searched: searched !== undefined && Math.abs(searched - resolveCombatRequest(request).combined!.result!.meanDamage) < 1e-9,
+    }
+  }
+
+  it('holds in the fight once switched on, in shooting once picked there, in the one phase it reaches, and in both without lasting a phase', () => {
+    const both = [
+      [3, -1],
+      [3, -1],
+    ]
+    const shot = [
+      [3, -1],
+      [null, 0],
+    ]
+    expect({
+      fight: defence({ kind: 'activated', lasts: 'phase' }, 2),
+      shooting: defence({ kind: 'activated', lasts: 'phase' }, 3),
+      everyPhase: defence({ kind: 'activated' }, 2),
+      shootingOnly: defence({ kind: 'activated', lasts: 'phase' }, 2, ['ranged']),
+    }).toEqual({
+      fight: {
+        alone: both,
+        combined: [
+          [null, -1],
+          [3, -1],
+        ],
+        searched: true,
+      },
+      shooting: {
+        alone: both,
+        combined: [
+          [3, -1],
+          [null, -1],
+        ],
+        searched: true,
+      },
+      everyPhase: { alone: both, combined: both, searched: true },
+      shootingOnly: { alone: shot, combined: shot, searched: true },
+    })
+  })
+})
+
 /** Grants given under one of a rule's options, to units the player picks each battle round. */
 const optionGrants = {
   abilities: [
@@ -166,6 +300,34 @@ it('reads the summary VS Data gives each option of a rule', () => {
     },
   })
   expect(facts.combat!.leaves[0]!.optionSummaries).toEqual({ 'TAKE AIM!': 'Ranged attacks get +1 BS.' })
+})
+
+it('reads a change scaled by the unit’s size for the simulator alone, and prints none of it', () => {
+  const per = { models: 5, in: ['unit'] }
+  const strength = { role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', add: 1, per } }
+  const scaledLeadership = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'leadership', add: -1, per } }
+  const choices = [{ conditions: [], effects: [strength, scaledLeadership] }]
+  const facts = textFactsOfVsData(combat({ choices, default: 1, shown: { choices, default: 1 } }))
+  expect(facts.combat!.leaves[facts.combat!.readings['unit:0:1']![0] as number]!.compiled!.choices[0]!.effects).toEqual([
+    { role: 'attacker', phases: ['melee'], characteristic: { kind: 'strength', add: 1, per } },
+  ])
+  expect([facts.weaponChanges, facts.statChanges, facts.characteristics]).toEqual([undefined, undefined, undefined])
+})
+
+it.each([
+  ['a defender’s', { role: 'defender', attacks: ['melee'], characteristic: { name: 'damage', add: -1, per: { models: 5, in: ['unit'] } } }],
+  ['a set', { role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', set: 6, per: { models: 5, in: ['unit'] } } }],
+  [
+    'a dice',
+    {
+      role: 'attacker',
+      attacks: ['melee'],
+      characteristic: { name: 'attacks', add: { dice: 1, sides: 3, bonus: 0 }, per: { models: 5, in: ['unit'] } },
+    },
+  ],
+])('reads %s change scaled by the unit’s size as not calculated', (_, effect) => {
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [effect] }], default: 1 }))
+  expect(facts.combat!.leaves[0]!.compiled).toBeNull()
 })
 
 it('reads a combat block VS Data holds back as not calculated', () => {
@@ -271,6 +433,15 @@ it('gives a keyword a rule grants as an ability of that name', () => {
   expect(facts.abilityGrants!.grants).toEqual([{ written: 'Mobile', recipient: 'unit', keyword: true }])
 })
 
+it('reads a grant VS Data types as a core ability, and refuses a value that core ability does not take', () => {
+  const deepStrike = { ability: 'Deep Strike', to: 'unit', core: { ability: 'deep-strike' } }
+  expect(textFactsOfVsData({ grants: { abilities: [deepStrike] } }).abilityGrants!.grants).toEqual([
+    { written: 'Deep Strike', recipient: 'unit', core: { ability: 'deep-strike' } },
+  ])
+  const valued = { ...deepStrike, core: { ability: 'deep-strike', inches: 9 } }
+  expect(vsDataEffectBlocksSchema.shape.grants.safeParse({ abilities: [valued] }).success).toBe(false)
+})
+
 it('leaves out a deployment ability VS Data grants conditionally, as after a return from Strategic Reserves', () => {
   const facts = textFactsOfVsData({ grants: { abilities: [{ ability: 'Deep Strike', to: 'unit', conditional: true }] } })
   expect(facts.abilityGrants!.grants).toEqual([])
@@ -318,48 +489,6 @@ it('marks a grant VS Data makes conditional, as Lone Operative while near anothe
   expect(textFactsOfVsData({ grants: { abilities: [grant] } }).abilityGrants!.grants).toEqual([
     { written: 'Lone Operative', recipient: 'bearer', explicit: true, conditional: true },
   ])
-})
-
-/** The roles the words of a rule VS Data calculates nothing of take: only the attacker's. */
-const words = () => ['attacker' as const]
-/** A rule VS Data calculates as a unit's own ability but reads no choices for as an aura. */
-const partly = () =>
-  textFactsOfVsData({
-    combat: {
-      readings: [{ choices: [{ conditions: [], effects: [reroll] }], default: 1 }, {}],
-      trees: [[{ reading: 0 }], [{ reading: 1 }]],
-      contexts: { 'own.many.known': 0, 'aura.many.known': 1 },
-    },
-  }).combat!
-const leafAt = (facts: ReturnType<typeof partly>, placement: string) => facts.leaves[facts.readings[placement]![0] as number]
-
-it('lists a rule as not calculated where VS Data reads no choices for it', () => {
-  expect(leafAt(combatOfVsDataOrWords(partly(), words)!, 'nearby:0:1')).toEqual({
-    compiled: null,
-    legacy: [],
-    legacyDefault: 0,
-    roles: ['attacker'],
-  })
-})
-
-it('keeps what VS Data calculates beside a placement it reads no choices for', () => {
-  expect(leafAt(combatOfVsDataOrWords(partly(), words)!, 'unit:0:1')).toEqual(leafAt(partly(), 'unit:0:1'))
-})
-
-it('reads no words for a rule VS Data calculates', () => {
-  const calculated = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [reroll] }], default: 1 })).combat
-  expect(
-    combatOfVsDataOrWords(calculated, () => {
-      throw new Error('read the words')
-    }),
-  ).toBe(calculated)
-})
-
-it('lists a rule VS Data keeps no combat block for as not calculated', () => {
-  const leaves = combatOfVsDataOrWords(null, words)!.leaves
-  expect(new Set(leaves.map((leaf) => JSON.stringify(leaf)))).toEqual(
-    new Set([JSON.stringify({ compiled: null, legacy: [], legacyDefault: 0, roles: ['attacker'] })]),
-  )
 })
 
 it('shows an ability an effect gives some models as theirs alone', () => {
@@ -626,7 +755,7 @@ it('reads a null combat block as taking no part in combat, and a missing one as 
   const stated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'], combat: null })
   const unstated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'] })
   // VS Data's word that a rule takes no part stands over a field Praetorium cannot read.
-  const statedBeside = textFactsOfVsData({ combat: null, unread: ['givenWeapon'] })
+  const statedBeside = textFactsOfVsData({ combat: null, unread: ['restores'] })
   expect([
     vsDataEffectBlocksSchema.safeParse({ combat: null }).success,
     [stated.combat, stated.noCombat, actsOutsideCombat(stated)],
@@ -676,14 +805,123 @@ it('reads Advance and charge from a movement entry only with the keywords it is 
   ).toEqual([undefined, undefined, undefined, undefined])
 })
 
+// Sigismund's Heir's shape: +1 to its own unit's charge rolls.
+it('reads a charge bonus only from what a movement entry always adds to its own unit, leaving fights unchanged', () => {
+  const roll = { kind: 'roll', to: 'unit', roll: 'charge', modifier: 1 }
+  const own = textFactsOfVsData({ movement: [roll, { ...roll, modifier: 2, conditional: true }] })
+  // A rule whose one effect is a charge bonus stays listed as not calculated.
+  expect([own.chargeBonus, actsOutsideCombat(own)]).toEqual([1, false])
+  // Only under a condition, only within range of another unit, for other units, or a re-roll, it is no bonus the unit
+  // always has.
+  expect(
+    [
+      { ...roll, conditional: true },
+      { ...roll, withinInches: 6 },
+      { ...roll, to: 'friendly', recipientKeywords: ['AELDARI'] },
+      { kind: 'roll', to: 'unit', roll: 'charge', reroll: true },
+      { ...roll, roll: 'advance' },
+    ].map((entry) => textFactsOfVsData({ movement: [entry] }).chargeBonus),
+  ).toEqual([undefined, undefined, undefined, undefined, undefined])
+})
+
 // A record Praetorium cannot read all of may act in a fight, however much of it it can read.
 it('leaves no rule out with an effect it cannot read, nor one that only removes a keyword', () => {
   // A rule whose one effect it reads is movement outside a fight, which alone it would leave out.
   const movement = { roster: { movement: ['advance-and-charge'] } }
   expect(actsOutsideCombat(textFactsOfVsData(movement))).toBe(true)
   expect([
-    actsOutsideCombat(textFactsOfVsData({ ...movement, unread: ['givenWeapon'] })),
+    actsOutsideCombat(textFactsOfVsData({ ...movement, unread: ['restores'] })),
     actsOutsideCombat(textFactsOfVsData({ ...movement, grants: { unresolved: 'Praetorium cannot read this grants block' } })),
     actsOutsideCombat({ keywordRemovals: [{ keyword: 'Infantry', recipient: 'unit' }] }),
   ]).toEqual([false, false, false])
+})
+
+// A Catacomb Command Barge's Orb, as VS Data types it (vs-data#387): one unit picked near the Barge resurrects at a phase's end.
+const bargeOrb = {
+  kind: 'unit',
+  wounds: { dice: 1, sides: 6, bonus: 0 },
+  when: { phase: 'any', turn: 'any', end: true },
+  to: 'friendly',
+  select: 'one',
+  withinInches: 6,
+  recipientKeywords: ['NECRONS INFANTRY', 'NECRONS MOUNTED'],
+  activation: { kind: 'ability', id: 'necrons.reanimation-protocols' },
+  limit: 'once-per-battle',
+  shared: { name: 'resurrect', limit: 'once-per-turn' },
+  optional: true,
+}
+
+it('reads a heal VS Data types, and leaves one at a phase’s start unread rather than half applied', () => {
+  expect(textFactsOfVsData({ heals: { entries: [bargeOrb] } }).recovery).toEqual({
+    recovery: [
+      {
+        heals: 'unit',
+        wounds: { dice: 1, sides: 6, bonus: 0 },
+        moment: { at: 'phase-end', phase: 'any', turn: 'any' },
+        reach: { to: 'selected', withinInches: 6, target: { allowed: [['NECRONS INFANTRY'], ['NECRONS MOUNTED']], excluded: [] } },
+        activates: 'necrons.reanimation-protocols',
+        oncePerBattle: true,
+      },
+    ],
+  })
+  const atStart = { ...bargeOrb, when: { phase: 'command', turn: 'own', start: true } }
+  expect(textFactsOfVsData({ heals: { entries: [bargeOrb, atStart] } }).recovery).toEqual({ unread: true })
+})
+
+describe('a heal VS Data types beside a unit’s own', () => {
+  const read = (...entries: object[]) => textFactsOfVsData({ heals: { entries } }).recovery
+  const ownModel = { kind: 'model', wounds: 2, when: { phase: 'command', turn: 'own', end: true }, to: 'unit' }
+
+  it('reads a heal of one model of its own unit', () => {
+    expect(read(ownModel)).toEqual({
+      recovery: [
+        {
+          heals: 'model',
+          wounds: { dice: 0, sides: 6, bonus: 2 },
+          moment: { at: 'phase-end', phase: 'command', turn: 'own' },
+          reach: { to: 'own' },
+        },
+      ],
+    })
+  })
+
+  it('reads the wounds more a rule adds near it, once a round', () => {
+    const extra = {
+      kind: 'additional',
+      wounds: 1,
+      to: 'friendly',
+      withinInches: 3,
+      recipientKeywords: ['NECRONS'],
+      activation: { kind: 'ability', id: 'necrons.reanimation-protocols' },
+      limit: 'once-per-round',
+    }
+    expect(read(extra)).toEqual({
+      recovery: [
+        {
+          extra: 'necrons.reanimation-protocols',
+          wounds: { dice: 0, sides: 6, bonus: 1 },
+          reach: { to: 'aura', withinInches: 3, target: { allowed: [['NECRONS']], excluded: [] } },
+          oncePerRound: true,
+        },
+      ],
+    })
+  })
+
+  // A heal of friendly units with no range to find them in has no reach to read.
+  it('leaves a heal of friendly units with no range unread', () => {
+    expect(read({ ...ownModel, to: 'friendly' })).toEqual({ unread: true })
+  })
+
+  // A heal in the opponent's turn alone has no moment the app reads.
+  it('leaves a heal in the opponent’s turn alone unread', () => {
+    expect(read({ ...ownModel, when: { phase: 'shooting', turn: 'opponent', end: true } })).toEqual({ unread: true })
+  })
+})
+
+it('reads the weapon a rule gives of one mode, and none it has in place of its own or with several modes', () => {
+  const blade = { range: 'melee', attacks: 4, skill: 2, strength: 5, armourPenetration: -2, damage: 2, keywords: ['lance'] }
+  const given = (block: object) => textFactsOfVsData({ givenWeapon: { weapon: 'Blade', ...block } }).givenWeapon
+  expect(given({ profiles: [blade] })).toEqual({ weapon: 'Blade', profile: blade })
+  expect(given({ profiles: [blade, { ...blade, attacks: 2 }] })).toBeUndefined()
+  expect(given({ profiles: [blade], replaces: 'Sword' })).toBeUndefined()
 })

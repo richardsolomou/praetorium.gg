@@ -1,9 +1,10 @@
-import { useId, useMemo } from 'react'
+import { type ReactNode, useId, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { groupBy } from '../../../../core/collections'
 import { placingLabel } from '../../../text'
 
 import {
+  areaOutlineRuns,
   battlefieldObjectives,
   deploymentLines,
   deploymentObjectiveMarkers,
@@ -69,6 +70,7 @@ export function TerrainBoard({
   detailed = false,
   show = publishedOnly,
   ariaLabel,
+  overlay,
 }: {
   layout: { name: string; pieces: TerrainPiece[]; geometry: TerrainGeometry | null; publisherUrl?: string }
   templates: TerrainTemplate[]
@@ -81,6 +83,8 @@ export function TerrainBoard({
   detailed?: boolean
   show?: MeasurementSource[]
   ariaLabel?: string
+  /** Drawn over the terrain in board inches, as the deployment planner's bases are. */
+  overlay?: ReactNode
 }) {
   const patternId = useId().replaceAll(':', '')
   const board = layout.geometry?.board ?? { width: 60, height: 44 }
@@ -236,6 +240,7 @@ export function TerrainBoard({
             </g>
           )
         })}
+        {overlay}
       </g>
     </svg>
   )
@@ -252,19 +257,50 @@ export function TerrainBoard({
 }
 
 function ExactTerrainGeometry({ geometry, detailed }: { geometry: TerrainGeometry; detailed: boolean }) {
-  const terrainAreas = groupBy(geometry.areas, (area) => area.group ?? area.id)
+  const clipId = `terrain-${useId().replaceAll(':', '')}`
+  // Hand-traced footprints have hundreds of points each, and a dragged model redraws the board on every move.
+  const terrainAreas = useMemo(
+    () =>
+      [...groupBy(geometry.areas, (area) => area.group ?? area.id)].map(([key, footprints]) => ({
+        key,
+        footprints: footprints.map((area) => ({
+          area,
+          runs: areaOutlineRuns(
+            area.points,
+            footprints.filter((other) => other !== area).map((other) => other.points),
+          ),
+        })),
+      })),
+    [geometry.areas],
+  )
   return (
     <>
-      {/* Each footprint's fill covers the inner half of its doubled outline, so footprints of one area show only their shared perimeter. */}
-      {[...terrainAreas].map(([key, footprints]) => (
+      {/* The outline is drawn inside each footprint, clipped to it, so a base on the line stands on the terrain; it skips
+       the edges footprints of one area share, so the area shows only its own perimeter. */}
+      {terrainAreas.map(({ key, footprints }, areaIndex) => (
         <g key={key} className="stroke-parchment" opacity=".9">
-          {footprints.map((area) => (
-            <polygon key={area.id} points={svgPoints(area.points)} fill="none" strokeWidth={detailed ? '.36' : '.5'} />
-          ))}
-          {footprints.map((area) => (
+          {footprints.map(({ area }) => (
             <polygon key={area.id} points={svgPoints(area.points)} className="fill-raised" stroke="none">
               <title>{area.name}</title>
             </polygon>
+          ))}
+          {footprints.map(({ area, runs }, index) => (
+            <g key={area.id}>
+              <clipPath id={`${clipId}-${areaIndex}-${index}`}>
+                <polygon points={svgPoints(area.points)} />
+              </clipPath>
+              <g
+                clipPath={`url(#${clipId}-${areaIndex}-${index})`}
+                fill="none"
+                strokeWidth={detailed ? '.36' : '.5'}
+                strokeLinecap="square"
+              >
+                {runs.map((run, runIndex) => (
+                  // oxlint-disable-next-line react/no-array-index-key -- The runs are fixed for a footprint, in order.
+                  <polyline key={runIndex} points={svgPoints(run)} />
+                ))}
+              </g>
+            </g>
           ))}
         </g>
       ))}

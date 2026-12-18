@@ -167,11 +167,16 @@ export function SpineStep({
                   </div>
                 </div>
               ) : sides && renderSide ? (
-                <div className="grid grid-cols-2 items-stretch gap-2">
+                // On a phone the two sides' rules run out to the screen's edges, each side's answer kept on the gutter.
+                <div className="phone-bleed grid grid-cols-2 items-stretch gap-2">
                   {sides.map((side, position) => (
                     <div
                       key={side.index}
-                      className={cn('min-w-0 border-t-2 pt-2 text-sm', tint(side.index).edge, position ? 'text-right' : 'text-left')}
+                      className={cn(
+                        'min-w-0 border-t-2 pt-2 text-sm',
+                        tint(side.index).edge,
+                        position ? 'text-right max-sm:pr-(--phone-bleed)' : 'text-left max-sm:pl-(--phone-bleed)',
+                      )}
                     >
                       {renderSide(side)}
                     </div>

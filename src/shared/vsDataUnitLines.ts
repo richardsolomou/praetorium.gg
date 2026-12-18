@@ -1,4 +1,4 @@
-import type { RuleSummaryInline } from '../contracts/rules'
+import type { RuleSummaryBlock, RuleSummaryInline } from '../contracts/rules'
 import type { VsDataUnit } from './vsData'
 
 export type Line = RuleSummaryInline[]
@@ -47,15 +47,25 @@ export function unitComposition(
   }
   const lines = [...counts].map(([name, { min, max }]) => line(modelLine(name, min, max)))
   if (!unit.sizes.length) return lines
-  const sizes = [...new Set(unit.sizes)].toSorted((left, right) => left - right)
-  const [fewest, most] = [sizes[0]!, sizes.at(-1)!]
-  // A unit fielded at 10 or 20 models only says so, or its lines would read as allowing any size between.
-  const gaps = sizes.length !== most - fewest + 1
+  const { size, fewest, most, gaps } = unitSize(unit)
   const low = unit.models.reduce((total, model) => total + model.min, 0)
   const high = unit.models.reduce((total, model) => total + model.max, 0)
-  const size = gaps ? listed(sizes.map(String)).join('') : range(fewest, most)
   const sized = low === fewest && high === most && !gaps ? lines : [...lines, line(`${size} models in all`)]
   return unit.defaultModels ? [...sized, line('It starts as ', listed(counted(unit.defaultModels), 'and'), '.')] : sized
+}
+
+/**
+ * How many models a unit fields, as its composition counts them ("5–10", "10 or 20"): its sizes, else its model lines'
+ * fewest and most together.
+ */
+export function unitSize(unit: Pick<VsDataUnit, 'sizes'> & { models: readonly Pick<VsDataUnit['models'][number], 'min' | 'max'>[] }) {
+  const sizes = unit.sizes.length
+    ? [...new Set(unit.sizes)].toSorted((left, right) => left - right)
+    : [unit.models.reduce((total, model) => total + model.min, 0), unit.models.reduce((total, model) => total + model.max, 0)]
+  const [fewest, most] = [sizes[0]!, sizes.at(-1)!]
+  // A unit fielded at 10 or 20 models only says so, or its lines would read as allowing any size between.
+  const gaps = unit.sizes.length > 0 && new Set(sizes).size !== most - fewest + 1
+  return { size: gaps ? listed(sizes.map(String)).join('') : range(fewest, most), fewest, most, gaps }
 }
 
 /** `unitComposition` as plain lines, which is how agents, the reference index and the canonical catalogue print it. */
@@ -94,6 +104,97 @@ export function unitLoadout(unit: {
       ...defaults(model.name),
     ]),
     ...defaults(undefined),
+  ]
+}
+
+type CarriedPool = { count: string; limit: number; selectors: readonly string[]; maxWounds?: number }
+
+/**
+ * What a transport can carry, as lines, its keywords in bold: VS Data's typed capacity, whether the served unit's
+ * (`VsDataUnit.transport`) or its `transport-profile` record's, whose loads that some wargear or a model gives name that
+ * piece as `nameOf` does.
+ */
+export function transportLines(
+  transport: {
+    loads?: readonly (readonly CarriedPool[])[]
+    whenEquipped?: readonly ({ wargear?: string; model?: string } & { pool: CarriedPool })[]
+    excluded?: readonly { selectors?: readonly string[]; moreWoundsThan?: number; except?: readonly string[] }[]
+    space?: readonly { selectors?: readonly string[]; moreWoundsThan?: number; size: number }[]
+  },
+  nameOf: (piece: { wargear?: string; model?: string }) => string | undefined = () => undefined,
+): Line[] {
+  const selectors = (names: readonly string[]) => listed(names.map(bold))
+  const moreWounds = (wounds: number | undefined) =>
+    wounds === undefined ? '' : ` with more than ${wounds} Wound${wounds === 1 ? '' : 's'}`
+  const carried = (pool: CarriedPool) => {
+    const each = pool.count === 'models' ? 'model' : 'unit'
+    return line(
+      `${pool.limit} `,
+      selectors(pool.selectors),
+      ` ${pool.limit === 1 ? each : `${each}s`}`,
+      pool.maxWounds === undefined ? '' : ` with no more than ${pool.maxWounds} Wound${pool.maxWounds === 1 ? '' : 's'}`,
+    )
+  }
+  const loads = (transport.loads ?? []).map((load) => line(...listed(load.map(carried), 'and')))
+  const first = transport.loads?.[0]?.[0]
+  return [
+    ...(loads.length ? [line('Carries ', ...listed(loads), '.')] : []),
+    ...(first
+      ? (transport.whenEquipped ?? []).map((condition) =>
+          line(`With ${nameOf(condition) ?? 'some wargear'}, it carries `, carried(condition.pool), ' in place of ', carried(first), '.'),
+        )
+      : []),
+    ...(transport.excluded ?? []).map(({ selectors: named, moreWoundsThan, except }) =>
+      line(
+        'Cannot carry ',
+        ...(named?.length ? [...selectors(named), ' models'] : ['models']),
+        moreWounds(moreWoundsThan),
+        ...(except?.length ? [', except ', ...selectors(except), ' models'] : []),
+        '.',
+      ),
+    ),
+    ...(transport.space ?? []).map((space) =>
+      line(
+        space.selectors?.length ? [...selectors(space.selectors), ' models'] : 'Each model',
+        moreWounds(space.moreWoundsThan),
+        space.selectors?.length ? ' take' : ' takes',
+        ` the space of ${space.size} models.`,
+      ),
+    ),
+  ]
+}
+
+const optionTakers = (option: VsDataUnit['options'][number]) =>
+  option.carrier ? (option.perModels ? `For every ${option.perModels} models, 1 ${option.carrier}` : `Each ${option.carrier}`) : 'The unit'
+
+/** One option a unit's models take, in Praetorium's words: what it allows, then a short list of the limits on its choices. */
+export const unitOption = (option: VsDataUnit['options'][number]): RuleSummaryBlock[] => optionTakenBy(option)
+
+/** `unitOption` said of `who`, where the option reaches fewer models than its carrier names, as one of them alone. */
+export function optionTakenBy(option: VsDataUnit['options'][number], who = optionTakers(option)): RuleSummaryBlock[] {
+  // Semicolons keep a choice of several pieces, as "Holy fire and Plasma gun", from reading as separate choices.
+  const comma = option.choices.some((choice) => choice.includes(' and ')) ? ';' : ','
+  const how =
+    option.choose.max > 1
+      ? [`up to ${option.choose.max} of `, ...listed(option.choices, 'and', comma)]
+      : listed(option.choices, 'or', comma)
+  const routes = (option.via ?? []).flatMap((via) => [
+    ', or of a ',
+    ...listed(via.choices),
+    ' it takes in place of ',
+    ...listed(counted(via.replaces), 'and'),
+  ])
+  const instead = option.replaces?.length ? [' in place of ', ...listed(counted(option.replaces), 'and'), ...routes] : []
+  const limits = (option.caps ?? []).map((cap) =>
+    line(
+      `At most ${cap.max} `,
+      ...listed(cap.choices),
+      `${cap.perModels ? ` for every ${cap.perModels} models` : ''}${cap.shared ? ', across the unit’s options' : ''}.`,
+    ),
+  )
+  return [
+    { paragraph: line(`${who} ${option.choose.min ? 'takes' : 'can take'} `, how, instead, '.') },
+    ...(limits.length ? [{ list: 'unordered' as const, items: limits }] : []),
   ]
 }
 

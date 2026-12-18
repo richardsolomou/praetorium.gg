@@ -4,6 +4,7 @@ import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
 import { setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
+import type { ChoiceBattle } from '../rosters/builder/BattleChoices'
 import { normalisePicks } from '../rosters/rosterPicks'
 import { DatasheetPanel } from '../rosters/builder/DatasheetPanel'
 import { UnitPhoto } from '../rosters/builder/UnitPhoto'
@@ -31,6 +32,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   const { data: priced, error, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
   const selected = priced?.units[army.units.findIndex((candidate) => candidate.key === unit.key)]
   const standing = standingLoadoutPicks(picks, army.units, priced?.units ?? [])
+  const choiceBattle = loadoutPicksBattle(picks, army.units, priced?.units ?? [], army.roster!.fieldedAt ?? 0)
   const matches = selected?.entryId === unit.entryId
   const catalogueId = selected ? (picks[selected.key]?.catalogueId ?? built.catalogueId) : built.catalogueId
   const frozen = Boolean(army.roster!.frozenRules)
@@ -71,8 +73,8 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             loading={!priced}
             detachmentIds={detachmentIds}
             picks={standing}
-            // A pick made for an attached unit outlasts its losses: each part cut from it keeps the unit's pick as fielded.
-            choicePicks={picks}
+            // A pick made for an attached unit outlasts its losses: each part cut from it starts from what the unit showed.
+            choiceBattle={choiceBattle}
             pickIndex={selected?.key ?? null}
             onChoose={ignoreEdit}
             onSpread={ignoreEdit}
@@ -123,6 +125,21 @@ export function standingLoadoutPicks(
 ): RosterPick[] {
   const fallen = new Set(priced.flatMap(({ key, entryId }, at) => (units[at]?.destroyed && units[at].entryId === entryId ? [key] : [])))
   return standingAttachments(picks, (index) => !fallen.has(index))
+}
+
+/**
+ * The battle the list's in-battle picks are kept in: `fieldedAt` names this fielding of the list, and each pick's
+ * place gets the seqs at which its battle unit, matched as `standingLoadoutPicks` matches it, fell or stood again.
+ */
+export function loadoutPicksBattle(
+  picks: readonly RosterPick[],
+  units: readonly Pick<UnitState, 'entryId' | 'destroyedSeqs'>[],
+  priced: readonly { key: number; entryId: string }[],
+  fieldedAt: number,
+): ChoiceBattle {
+  const changes: (readonly number[] | undefined)[] = picks.map(() => undefined)
+  for (const [at, { key, entryId }] of priced.entries()) if (units[at]?.entryId === entryId) changes[key] = units[at].destroyedSeqs
+  return { fielded: picks, fielding: fieldedAt, changes }
 }
 
 /**

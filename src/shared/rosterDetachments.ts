@@ -5,17 +5,15 @@ import { offeredDetachmentIds } from './vsDataOffers'
 import { keywordName } from '../core/text'
 
 /**
- * The stored Detachments a list buys: on the current rules version only those its book offers, so one the offer leaves
- * out, as a Titan army holding a Chaos Daemons Detachment, or one of another book entirely, stays stored for the player
- * to remove, as one the catalogue no longer has does. An earlier rules version keeps the catalogue's, so a list read
- * there prices as it was built.
+ * The stored Detachments a list buys: only those its book offers, so one the offer leaves out, as a Titan army holding a
+ * Chaos Daemons Detachment, or one of another book entirely, stays stored for the player to remove, as one the catalogue
+ * no longer has does.
  */
 export function boughtDetachmentIds<T extends readonly string[]>(
   loaded: LoadedCatalogue,
   catalogueId: string,
   detachmentIds: T,
 ): T | string[] {
-  if (!loaded.vs) return detachmentIds
   const offered = offeredDetachmentIds(loaded, catalogueId)
   const bought = detachmentIds.filter((id) => offered.has(id))
   return bought.length === detachmentIds.length ? detachmentIds : bought

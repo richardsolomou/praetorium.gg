@@ -195,14 +195,14 @@ export function DetachmentsField({
           inputClassName="h-11"
         />
       ) : null}
-      <div className="mt-2 grid border-t border-edge sm:grid-cols-2 sm:gap-x-4">
+      <div className="phone-bleed mt-2 grid border-t border-edge sm:grid-cols-2 sm:gap-x-4">
         {availableDetachments.map((detachment) => {
           const chosen = setup.detachmentIds.includes(detachment.id)
           const refusal = refusals.get(detachment.id)
           return (
             <div
               key={detachment.id}
-              className={`flex items-center gap-1 border-b border-edge pr-1 transition-colors ${chosen ? 'bg-parchment/6' : refusal ? '' : 'hover:bg-raised'}`}
+              className={`flex items-center gap-1 border-b border-edge pr-1 transition-colors max-sm:bleed-px-0 ${chosen ? 'bg-parchment/6' : refusal ? '' : 'hover:bg-raised'}`}
             >
               {refusal ? (
                 <UnavailableDetachment detachment={detachment} refusal={refusal} />

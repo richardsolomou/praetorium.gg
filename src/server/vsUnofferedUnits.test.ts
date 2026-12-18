@@ -12,11 +12,15 @@ import { points, shelfOf } from './catalogue.fixtures'
 import type { ReferenceCorpus } from './referenceCorpus'
 import { ruleSummaryFinder } from './referenceSummaries'
 
-// Real IDs, since the rules version's list of units no list may take is the shipped one.
-const SKYCLAWS = 'space-wolves.skyclaws'
+// The Grenadier Squad's real ID, since the units the builder fields natively are the shipped ones. Skyclaws get one no
+// rules version has, so only the copy's own mark leaves it out.
+const SKYCLAWS = 'space-wolves.skyclaws-copy'
 const GRENADIERS = 'astra-militarum.death-korps-grenadier-squad'
+// A copy VS Data marks exact that MFM 1.7 still holds (`HELD_COPIES`), by its real ID.
+const SERVITORS = 'grey-knights.servitors'
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-const legends = (name: string) => record(name, { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true })
+// Neither copy is exact, as VS Data marks both.
+const legends = (name: string) => record(name, { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true, exact: false })
 const rosterOf = (unavailable: string[] = []) => ({
   ...vsRosterData(
     {
@@ -26,16 +30,37 @@ const rosterOf = (unavailable: string[] = []) => ({
       points: [],
       definitions: {
         faction: { 'space-wolves': record('Space Wolves', {}) },
-        unit: { [SKYCLAWS]: legends('Skyclaws'), [GRENADIERS]: legends('Death Korps Grenadier Squad') },
+        unit: {
+          [SKYCLAWS]: legends('Skyclaws'),
+          [GRENADIERS]: legends('Death Korps Grenadier Squad'),
+          [SERVITORS]: record('Servitors', {
+            faction: 'space-wolves',
+            keywords: ['INFANTRY'],
+            sizes: [1],
+            legends: true,
+            exact: true,
+          }),
+        },
         model: {
           [`${SKYCLAWS}.skyclaw`]: record('Skyclaw', { unit: SKYCLAWS, min: 5, max: 5, wargear: {} }),
           [`${GRENADIERS}.grenadier`]: record('Grenadier', { unit: GRENADIERS, min: 5, max: 5, wargear: {} }),
+          [`${SERVITORS}.servitor`]: record('Servitor', { unit: SERVITORS, min: 1, max: 1, wargear: {} }),
         },
       },
     },
-    { books: { cat: 'space-wolves' }, detachments: {}, units: { skyclaws: SKYCLAWS, grenadiers: GRENADIERS }, enhancements: {} },
+    {
+      books: { cat: 'space-wolves' },
+      detachments: {},
+      units: { skyclaws: SKYCLAWS, grenadiers: GRENADIERS, servitors: SERVITORS },
+      enhancements: {},
+    },
     null,
-    (id) => ({ skyclaws: 'Skyclaws [Legends]', grenadiers: 'Death Korps Grenadier Squad [Legends]' })[id],
+    (id) =>
+      ({
+        skyclaws: 'Skyclaws [Legends]',
+        grenadiers: 'Death Korps Grenadier Squad [Legends]',
+        servitors: 'Servitors [Legends]',
+      })[id],
   ),
   rulesVersion: 'mfm-1-7',
 })
@@ -45,6 +70,9 @@ const loaded = {
     selectionEntries: [
       { id: 'skyclaws', name: 'Skyclaws [Legends]', type: 'unit', costs: points(80) },
       { id: 'grenadiers', name: 'Death Korps Grenadier Squad [Legends]', type: 'unit', costs: points(65) },
+      { id: 'servitors', name: 'Servitors [Legends]', type: 'unit', costs: points(70) },
+      // The catalogue still builds it, but the release has no unit for it, as MFM 1.7 retires the Tactical Squad.
+      { id: 'tactical', name: 'Tactical Squad', type: 'unit', costs: points(140) },
     ],
   }),
   vsRoster,
@@ -56,7 +84,15 @@ it('leaves a datasheet whose unit the rules version offers no list out of the pi
   expect(listed).not.toContain('skyclaws')
 })
 
-it('still offers a Legends datasheet the rules version offers', () => {
+it('leaves out a copy marked exact that the rules version holds until the choice parity accepts it', () => {
+  expect(listed).not.toContain('servitors')
+})
+
+it('offers no list a datasheet the current rules version has no unit for', () => {
+  expect(listed).not.toContain('tactical')
+})
+
+it('still offers a copy that is not exact where the builder fields it natively', () => {
   expect(listed).toContain('grenadiers')
 })
 
@@ -65,9 +101,9 @@ it('gates as before where the rules version is read without its read model, from
   expect(isOfferedToLists(withoutReadModel, 'cat', 'skyclaws')).toBe(false)
 })
 
-it('gates no datasheet whose unit the release holds unavailable, as before', () => {
-  const held = rosterOf([SKYCLAWS])
-  expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-7') }, 'cat', 'skyclaws')).toBe(true)
+it('offers no list a datasheet whose unit the release holds unavailable', () => {
+  const held = rosterOf([GRENADIERS])
+  expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-7') }, 'cat', 'grenadiers')).toBe(false)
 })
 
 it('keeps such a datasheet on the reference pages', () => {
@@ -94,6 +130,19 @@ it('reads a saved pick of such a datasheet as no longer available, by its name',
     message: 'this saved datasheet is no longer available; choose a current unit',
     picks: [0],
   })
+})
+
+it('reads a saved pick of a datasheet the current rules version has no unit for as no longer available, still counted', () => {
+  const price = calculateRosterPrice({ ...saved, units: [{ entryId: 'tactical', models: 10 }] }, loaded, rules)
+  expect(price?.errors.filter((error) => error.entryId === 'tactical')).toEqual([
+    {
+      entryId: 'tactical',
+      entryName: 'Tactical Squad',
+      message: 'this saved datasheet is no longer available; choose a current unit',
+      picks: [0],
+    },
+  ])
+  expect(price?.points).toBe(140)
 })
 
 // The list still holds the unit, so it counts towards the total and every points cap until the player replaces it.

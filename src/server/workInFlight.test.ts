@@ -3,9 +3,9 @@ import { trackWork, workInFlight } from './workInFlight'
 
 it('keeps naming work while another call of the same name still runs', async () => {
   let finish = () => undefined as void
-  const long = trackWork('grade_roster', () => new Promise<void>((resolve) => (finish = resolve)))
-  await trackWork('grade_roster', async () => undefined)
-  expect(workInFlight()).toEqual(['grade_roster'])
+  const long = trackWork('compare_rosters', () => new Promise<void>((resolve) => (finish = resolve)))
+  await trackWork('compare_rosters', async () => undefined)
+  expect(workInFlight()).toEqual(['compare_rosters'])
   finish()
   await long
 })

@@ -3,12 +3,12 @@ import { abilityNamesIn, datasheetIn, datasheetSearchFieldsIn, datasheetViewsIn,
 import { ability, bookOf, card, categories, shelfOf, withCards } from './catalogue.fixtures'
 
 describe('a datasheet', () => {
-  it('reads the printed transport rule for a battle snapshot', () => {
+  it('freezes no card’s transport rule for a battle snapshot', () => {
     const book = bookOf({ selectionEntries: [{ id: 'rhino', name: 'Rhino', type: 'model' }] })
     const rule = 'This model has a transport capacity of 12 Adeptus Astartes Infantry models.'
     book.factionContents.set('test-catalogue', withCards('Test catalogue', new Map([['Rhino', card({ transport: rule })]])))
 
-    expect(unitBattleDetailsIn(book, 'cat', ['rhino'])).toEqual([{ entryId: 'rhino', transportRule: rule }])
+    expect(unitBattleDetailsIn(book, 'cat', ['rhino'])).toEqual([{ entryId: 'rhino' }])
   })
 
   it('reads battle details for a library unit through the army that fields it', () => {

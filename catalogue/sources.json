@@ -7,25 +7,6 @@
     "revision": "6fd981b3da1e4079804c1224d844d12ca8ec6ced",
     "attribution": "Community catalogue data from BSData."
   },
-  "points": {
-    "repository": "richardsolomou/wh40k-11e-mfm",
-    "branch": "main",
-    "path": "data",
-    "license": "MIT",
-    "licenseUrl": "https://github.com/richardsolomou/wh40k-11e-mfm/blob/main/LICENSE",
-    "attribution": "Copyright 2026 BSData",
-    "description": "Munitorum Field Manual 1.6 prices for units, detachments, enhancements, and upgrades.",
-    "revision": "6eed7b100ae508c1faa76a42bf7b55ecabb59107"
-  },
-  "datacards": {
-    "repository": "game-datacards/datasources",
-    "branch": "main",
-    "path": "11th/gdc",
-    "license": null,
-    "attribution": "Data provided by game-datacards",
-    "description": "Game Datacards data for Warhammer 40,000 11th edition, including factions, core rules, missions, and layouts.",
-    "revision": "ebcd0cbedb197fd8246b7cff580fde3625c6f3f1"
-  },
   "icons": {
     "repository": "Certseeds/wh40k-icon",
     "branch": "master",
@@ -92,17 +73,17 @@
     "license": null,
     "attribution": "Terrain geometry provided by Battlemaster",
     "description": "Exact public terrain-area, roof, and wall geometry for Chapter Approved and Combat Patrol layouts.",
-    "revision": "acabfa43bd2d7cabfc868789ff01c1d2f467e770baf1b77a5bf4c301ed3ab4e7"
+    "revision": "fc3dbb6f84394375b6bd2488b95c4fb0df0afb1922c0d59a406ccceeee18325d"
   },
   "summaries": {
     "repository": "richardsolomou/vs-data",
-    "release": "rules-mfm-1-7-v0.1.5",
-    "asset": "vs-data-mfm-1-7-rule-summaries-v0.1.5.tar",
+    "release": "rules-mfm-1-7-v0.1.27",
+    "asset": "vs-data-mfm-1-7-rule-summaries-v0.1.27.tar",
     "license": "MIT",
     "licenseUrl": "https://github.com/richardsolomou/vs-data/blob/main/LICENSE",
     "attribution": "Rules summaries from VS Data",
     "description": "Original plain-language summaries of the rules of each rules version, each citing the official sources it was checked against.",
-    "revision": "8c2d5fc92896b8aa2565d46603cc8c852abca5d39ba58b0f05e6185399bb8504",
+    "revision": "395ab0e8d5844de990d5f2df15c536567c0ba5d99b229c823fcd0a59b899302c",
     "earlier": []
   }
 }

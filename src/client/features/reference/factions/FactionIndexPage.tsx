@@ -116,7 +116,9 @@ function FactionShelf({
       <SectionHeading title={title} count={entries.length} />
       <div
         className={
-          featured ? 'grid gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4' : 'grid sm:grid-cols-2 sm:gap-x-6 xl:grid-cols-3'
+          featured
+            ? 'grid gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4'
+            : 'phone-bleed grid sm:grid-cols-2 sm:gap-x-6 xl:grid-cols-3'
         }
       >
         {entries.map((entry) => (
@@ -126,13 +128,13 @@ function FactionShelf({
             className={
               featured
                 ? 'flex min-h-17 items-center part pr-1.5 transition-colors hover:border-runner-hi hover:bg-raised'
-                : 'flex min-h-14 items-center border-t border-edge pr-1 transition-colors hover:bg-raised'
+                : 'flex min-h-14 items-center border-t border-edge pr-[max(--spacing(1),var(--phone-bleed,0px))] transition-colors hover:bg-raised'
             }
           >
             <FactionReferenceLink
               to="/factions/$catalogueId"
               params={{ catalogueId: entry.slug }}
-              className={`flex min-w-0 flex-1 items-center gap-3 self-stretch pr-1 ${featured ? 'py-2.5 pl-3' : 'py-2 pl-2'}`}
+              className={`flex min-w-0 flex-1 items-center gap-3 self-stretch pr-1 ${featured ? 'py-2.5 pl-3' : 'py-2 pl-[max(--spacing(2),var(--phone-bleed,0px))]'}`}
             >
               <FactionMark faction={entry} className={featured ? 'size-11' : 'size-8'} />
               <span className="min-w-0 flex-1">

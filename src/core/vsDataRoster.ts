@@ -1,6 +1,18 @@
 import { cachedIn } from './collections'
 import { matchesKeywordSelector } from './keywords'
-import type { Definition, Per, Requirement, UnitData, VsDataDefinitions, When, OptionData, Bounds } from './vsDataConstruction'
+import type {
+  ArmyRequirement,
+  Bounds,
+  Definition,
+  EnhancementData,
+  OptionData,
+  OptionRequirement,
+  Per,
+  Requirement,
+  UnitData,
+  VsDataDefinitions,
+  When,
+} from './vsDataConstruction'
 import { costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
 
 /**
@@ -79,6 +91,12 @@ export type VsProblemCode =
 /** `unit` is the position in the roster, absent for the roster as a whole. */
 export type VsProblem = { code: VsProblemCode; unit?: number; message: string }
 
+/** Said of options that together take fewer than VS Data asks, which the player fills by taking one of them. */
+const UNDER_MINIMUM = / together take at least \d+, have \d+$/
+
+/** Whether `problem` is only options taking fewer together than VS Data asks, as a new pick's often do until armed. */
+export const vsUnderMinimum = (problem: VsProblem) => problem.code === 'option-group-count' && UNDER_MINIMUM.test(problem.message)
+
 /** What each unit costs, and what the roster's Detachments cost, with every item VS Data does not price named. */
 export type VsRosterPrice = {
   units: { points: number; unpriced: string[] }[]
@@ -88,6 +106,23 @@ export type VsRosterPrice = {
 }
 
 export const requirements = (option: OptionData): Requirement[] => (option.requires === undefined ? [] : [option.requires].flat())
+/** An option's requirements on the unit's other options. */
+export const optionRequirements = (option: OptionData): OptionRequirement[] =>
+  requirements(option).filter((requirement): requirement is OptionRequirement => 'option' in requirement)
+
+/**
+ * Whether the army a unit is taken in, a roster's VS Data `faction`, opens an option its army requirements gate: `true`
+ * where every one holds or it has none, `false` where one closes it, and `undefined` where they name armies and `army` is
+ * unknown (absent or empty). A caller that cannot say the army gets `undefined` on purpose: an undecided option keeps
+ * what a saved list takes of it and is never filled or held to its minimum. Reading it as open would make every Tyranid
+ * organism take a Genestealer Cults Specialism; reading it as closed would drop a Black Templars Crucible unit's vows.
+ */
+export function armyOpens(option: OptionData, army: string | undefined): boolean | undefined {
+  const gates = requirements(option).filter((requirement): requirement is ArmyRequirement => !('option' in requirement))
+  if (!gates.length) return true
+  if (!army) return undefined
+  return gates.every((gate) => ('factions' in gate ? gate.factions.includes(army) : !gate.excludedFactions.includes(army)))
+}
 
 export const modelBounds = (model: Bounds & { bySize?: (Bounds & { size: number })[] }, size: number): Bounds =>
   model.bySize?.find((bounds) => bounds.size === size) ?? model
@@ -142,12 +177,18 @@ export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, pic
 }
 
 /**
- * Every keyword a picked unit's Detachments' rules give it in this roster, those its own keywords hold too included, so a
- * sheet lacking one takes it as `keywordsOf` holds it.
+ * Every keyword a picked unit's Detachments' rules give it in this roster, those its own keywords hold too included, and
+ * each the rules it holds give it (`withKeywordChanges`), as a Marker Drone gives its unit MARKERLIGHT and a Tiger
+ * Shark's Transport Bay TRANSPORT, so a sheet lacking one takes it as `keywordsOf` holds it.
  */
 export function givenKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
   const own = ownKeywordsOf(definitions, roster, picked)
-  return own ? detachmentKeywordsOf(definitions, fieldingDetachments(roster), own) : []
+  if (!own) return []
+  const detachments = detachmentKeywordsOf(definitions, fieldingDetachments(roster), own)
+  if (picked.size !== undefined && !picked.models) return detachments
+  const held = new Set(upper(own))
+  const wargear = upper(withKeywordChanges(definitions, picked, own)).filter((keyword) => !held.has(keyword))
+  return [...new Set([...detachments, ...wargear])]
 }
 
 /** A picked unit's keywords in this roster before its Detachments' rules give it any; null for a unit VS Data lacks. */
@@ -251,13 +292,16 @@ export function modelCounts(definitions: VsDataDefinitions, picked: VsRosterUnit
   )
 }
 
+/** Calls `each` with `n` of the item and with every item it bundles, nested bundles expanded, as a unit carries them. */
+function eachBundled(definitions: VsDataDefinitions, id: string, n: number, each: (item: string, n: number) => void) {
+  each(id, n)
+  for (const [inner, k] of Object.entries(definitions.get('wargear', id)?.data.includes ?? {})) eachBundled(definitions, inner, n * k, each)
+}
+
 /** How many of each wargear the unit carries: its models' and its own, changed by the options it takes, bundles expanded. */
 export function carried(definitions: VsDataDefinitions, picked: VsRosterUnit): Map<string, number> {
   const held = new Map<string, number>()
-  const carry = (id: string, n: number) => {
-    held.set(id, (held.get(id) ?? 0) + n)
-    for (const [inner, k] of Object.entries(definitions.get('wargear', id)?.data.includes ?? {})) carry(inner, n * k)
-  }
+  const carry = (id: string, n: number) => eachBundled(definitions, id, n, (item, k) => held.set(item, (held.get(item) ?? 0) + k))
   const counts = modelCounts(definitions, picked)
   for (const model of definitions.modelsOf(picked.unit))
     for (const [id, n] of Object.entries(model.data.wargear)) carry(id, n * (counts.get(model.id) ?? 0))
@@ -285,6 +329,21 @@ export function countedEnhancements(definitions: VsDataDefinitions, units: reado
 }
 
 /**
+ * Who may bear an Enhancement beyond the keywords its eligibility names: a CHARACTER unless `nonCharacters` and some
+ * keyword selector admits a unit without CHARACTER (Archraider's `nonCharacters` still names CHARACTER in each), and never
+ * an EPIC HERO unless `epicHeroes`. `enhancementAdmits` holds each bearer to it, and the reference states it beside VS
+ * Data's summary, whose Bearer line names only the keywords.
+ */
+export const enhancementBearer = ({ nonCharacters, epicHeroes, anyOf }: EnhancementData['eligibility']) => ({
+  character:
+    !nonCharacters || anyOf.every((entry) => upper([...(entry.keywords ?? []), ...(entry.factionKeywords ?? [])]).includes('CHARACTER')),
+  epicHero: Boolean(epicHeroes),
+})
+
+/** An Enhancement's bearer in words as a line of its own, as its page and reference record print it beside its summary. */
+export const enhancementTakenBy = (bearer: string) => `Taken by ${bearer}.`
+
+/**
  * Whether an Enhancement's eligibility admits this unit, before the roster's Warlord is considered. `keywords` are the
  * unit's before its own Enhancement (`keywordsOf` on `beforeEnhancement`), so a unit is admitted by no keyword an
  * Enhancement or upgrade it holds grants.
@@ -298,10 +357,11 @@ export function enhancementAdmits(
   const unit = definitions.get('unit', picked.unit)
   if (!unit || unit.data.enhancements === false) return false
   const { eligibility } = enhancement.data
+  const bearer = enhancementBearer(eligibility)
   const bears = (keywordsHeld: readonly string[]) => {
     const held = upper(keywordsHeld)
-    if (!eligibility.nonCharacters && !held.includes('CHARACTER')) return false
-    if (!eligibility.epicHeroes && held.includes('EPIC HERO')) return false
+    if (bearer.character && !held.includes('CHARACTER')) return false
+    if (!bearer.epicHero && held.includes('EPIC HERO')) return false
     if ((eligibility.excludedKeywords ?? []).some((keyword) => held.includes(keyword.toUpperCase()))) return false
     return eligibility.anyOf.some(
       (entry) =>
@@ -398,12 +458,27 @@ export function priceVsUnit(
     )
   }, 0)
   // A priced item costs for every one the unit carries, but for those `freeDefaultWargear` leaves free.
-  const wargearPoints = [...priced.carried].reduce((sum, [item, n]) => {
-    if (!(n > 0)) return sum
-    const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
-    return sum + (found.ok ? Math.max(0, n - freeDefaultWargear(unit.id, item)) * found.points : 0)
-  }, 0)
-  return { points: unitPoints + enhancementPoints + wargearPoints, unpriced: missing }
+  const carriedPoints = [...priced.carried].reduce(
+    (sum, [item, n]) => (n > 0 ? sum + Math.max(0, n - freeDefaultWargear(unit.id, item)) * itemPoints(definitions, unit, item) : sum),
+    0,
+  )
+  return { points: unitPoints + enhancementPoints + carriedPoints, unpriced: missing }
+}
+
+/** VS Data's price of one `item` on the unit, by its own points row alone; 0 where it has none. */
+function itemPoints(definitions: VsDataDefinitions, unit: Definition<'unit'>, item: string) {
+  const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
+  return found.ok ? found.points : 0
+}
+
+/**
+ * What one `item` the unit carries adds to its price, as `priceVsUnit` charges it: its own points row and those of every
+ * item it bundles. A combined choice, as a Dreadknight's "Heavy incinerator and Heavy psycannon", has no row of its own.
+ */
+export function wargearPoints(definitions: VsDataDefinitions, unit: Definition<'unit'>, item: string): number {
+  let points = 0
+  eachBundled(definitions, item, 1, (piece, n) => (points += n * itemPoints(definitions, unit, piece)))
+  return points
 }
 
 /** The price of every unit and the roster's Detachments under the rules version's points snapshots. */
@@ -436,8 +511,16 @@ export function priceVsRoster(definitions: VsDataDefinitions, roster: VsRoster):
   return { units, points: units.reduce((sum, unit) => sum + unit.points, 0), detachmentPoints, unpriced }
 }
 
-/** What is wrong with one unit's models and wargear alone, whatever the roster around it. */
-export function checkVsUnit(definitions: VsDataDefinitions, picked: VsRosterUnit, add: (code: VsProblemCode, message: string) => void) {
+/**
+ * What is wrong with one unit's models and wargear alone, in a roster of `army` (its VS Data `faction`) where that is
+ * known: an option the army closes may take nothing and an undecided one is held to no minimum (`armyOpens`).
+ */
+export function checkVsUnit(
+  definitions: VsDataDefinitions,
+  picked: VsRosterUnit,
+  add: (code: VsProblemCode, message: string) => void,
+  army?: string,
+) {
   const unit = definitions.get('unit', picked.unit)
   if (!unit) return add('missing-definition', `unit:${picked.unit} has no definition`)
   const models = definitions.modelsOf(unit.id)
@@ -488,8 +571,12 @@ export function checkVsUnit(definitions: VsDataDefinitions, picked: VsRosterUnit
       .reduce((sum, [, n]) => sum + n, 0)
   for (const option of options) {
     const carriers = option.data.carrier ? (counts.get(option.data.carrier) ?? 0) : total
-    const { min, max } = optionBounds(option.data, total, carriers)
+    const opens = armyOpens(option.data, army)
+    const bounds = optionBounds(option.data, total, carriers)
+    const { min, max } = opens === true ? bounds : { min: 0, max: bounds.max }
     const taken = takenOf(option.id)
+    if (opens === false && taken > 0)
+      add('option-unavailable', `${option.name} is not offered in ${definitions.get('faction', army!)?.name ?? army} armies`)
     const substitutes = option.data.substitutes ?? []
     const substituted = takenOf(option.id, substitutes)
     const kinds = Object.entries(picked.options?.[option.id] ?? {}).filter(([w, n]) => n > 0 && !substitutes.includes(w)).length
@@ -503,7 +590,7 @@ export function checkVsUnit(definitions: VsDataDefinitions, picked: VsRosterUnit
       if (capped > most)
         add('option-cap', `${option.name} takes at most ${most} of ${cap.choices.map((w) => `wargear:${w}`).join(', ')}, has ${capped}`)
     }
-    for (const requirement of requirements(option.data))
+    for (const requirement of optionRequirements(option.data))
       if (taken > 0 && takenOf(requirement.option, requirement.choices) === 0)
         add(
           'option-unavailable',
@@ -882,7 +969,7 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
         if (inUnit && !required.models.includes(warlord))
           add('warlord-required', `${required.name} needs one of ${required.models.map((m) => `model:${m}`).join(', ')} as warlord`)
     }
-    if (picked.size === undefined || picked.models) checkVsUnit(definitions, picked, add)
+    if (picked.size === undefined || picked.models) checkVsUnit(definitions, picked, add, roster.faction)
     else if (!unit.data.sizes.includes(picked.size))
       add('unit-size', `${unit.name} fields ${unit.data.sizes.join(' or ')} models, has ${picked.size}`)
 

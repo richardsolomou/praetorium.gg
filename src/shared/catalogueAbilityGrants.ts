@@ -1,6 +1,7 @@
 import { normalizeRuleReference, ruleReferenceMatches } from '../core/ruleReference'
 import { escapeRegExp } from '../core/text'
 import type { AbilityGrantStatement } from '../core/textFacts'
+import type { CoreAbility } from '../core/vsDataConstruction'
 
 type AbilityGrant = {
   name: string
@@ -15,6 +16,8 @@ type AbilityGrant = {
   statedIn?: string
   /** A keyword the rule grants rather than an ability, which a unit has where any of its models has it. */
   keyword?: true
+  /** The core ability granted, with its value, where VS Data types it. */
+  core?: CoreAbility
 }
 
 /**
@@ -43,7 +46,7 @@ export function parseAbilityGrants(
     written: string,
     recipient: Exclude<AbilityGrant['recipient'], 'models'>,
     explicitDeployment = false,
-    limits: Pick<AbilityGrant, 'condition' | 'conditional' | 'option' | 'record' | 'statedIn' | 'keyword'> = {},
+    limits: Pick<AbilityGrant, 'condition' | 'conditional' | 'option' | 'record' | 'statedIn' | 'keyword' | 'core'> = {},
   ): AbilityGrant[] => {
     // An invulnerable save is a characteristic the save collectors read, never a named ability.
     if (/\binvulnerable save\b/iu.test(written)) return []
@@ -93,6 +96,7 @@ export function parseAbilityGrants(
         ...(written.record ? { record: written.record } : {}),
         ...(written.statedIn ? { statedIn: written.statedIn } : {}),
         ...(written.keyword ? { keyword: written.keyword } : {}),
+        ...(written.core ? { core: written.core } : {}),
       })
     }),
   }

@@ -351,7 +351,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData n
   it('name every book, datasheet and Detachment of the current rules version', { timeout: 180_000 }, () => {
     const { catalogue } = sharedSnapshot(source)
     const unnamed = [
-      ...catalogue.factions.filter(({ id }) => !legacyImportIds.bookNames.has(id)).map(({ id }) => id),
+      ...[...catalogue.index.catalogues.keys()].filter((id) => !legacyImportIds.bookNames.has(id)),
       ...catalogue.factions.flatMap(({ id }) =>
         [...(catalogue.index.datasheets.get(id) ?? [])].filter((entry) => !legacyImportIds.datasheetNames.has(entry)),
       ),

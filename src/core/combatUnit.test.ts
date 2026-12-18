@@ -384,6 +384,23 @@ it('keeps a surviving source’s Feel No Pain when another source is destroyed',
   expect(calculateCombatSequence([input, input]).meanDamage).toBeCloseTo(10 / 36 + (25 / 36) * (1 + 2 / 3), 12)
 })
 
+it('reads a granted Feel No Pain by the roll VS Data types for it over the one its name prints', () => {
+  const squad = member('Bodyguard')
+  squad.sheet.abilities.push({ id: 'protection', name: 'Protection', kind: 'datasheet', description: 'Protects the leader.' })
+  const leader = member('Leader')
+  const core = { ability: 'feel-no-pain' as const, threshold: 5 }
+  leader.sheet.abilities.push({
+    id: 'granted:protection',
+    name: 'Feel No Pain 4+',
+    source: 'Protection',
+    kind: 'core',
+    description: null,
+    core,
+  })
+  squad.companions = [leader]
+  expect(combatUnitTarget(squad).target!.groups[1]!.feelNoPainSources).toEqual([{ unit: 'Bodyguard', value: 5 }])
+})
+
 it('refuses a shared Feel No Pain grant without its source', () => {
   const input = bodyguardProtection()
   input.target.groups[1]!.feelNoPainSources![0]!.unit = 'Missing'
@@ -507,6 +524,76 @@ describe('a leader’s bearer-only effect', () => {
       { name: 'Ward', source: 'Leader', effects: [{ role: 'defender', phases: ['ranged'], bearerOnly: true, damageReduction: 1 }] },
     ])
     expect(combatUnitTarget(squad, 'ranged').target?.groups.map((group) => group.damageReduction)).toEqual([0, 1])
+  })
+})
+
+describe('a change for every so many models in the attacking unit', () => {
+  const strengths = (unit: CombatMember) =>
+    combatAttacks(unit, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).ranged.base?.weapons.map((weapon) => weapon.strength)
+  const powered = (models: number): CombatMember => ({
+    ...member('Squad', models),
+    rules: [
+      {
+        name: 'Powers',
+        effects: [{ role: 'attacker', phases: ['ranged'], characteristic: { kind: 'strength', add: 1, per: { models: 5, in: ['unit'] } } }],
+      },
+    ],
+  })
+  it('holds once for every whole so many models, and not at all below them', () => {
+    expect(strengths(powered(4))).toEqual([4])
+    expect(strengths(powered(10))).toEqual([6])
+  })
+  it('counts the leader of an attached unit among them', () =>
+    expect(strengths({ ...powered(4), companions: [member('Leader')] })).toEqual([5, 4]))
+  it('adds beside the flat part of the rule the catalogue already prints', () => {
+    const squad = powered(10)
+    const rifle = squad.sheet.profiles[1]!
+    rifle.values = rifle.values.map((value) =>
+      value.name === 'S' ? { ...value, value: '5', baseValue: '4', modifiers: ['Powers'] } : value,
+    )
+    squad.rules = [
+      {
+        ...squad.rules![0]!,
+        effects: [{ role: 'attacker', phases: ['ranged'], characteristic: { kind: 'strength', add: 1 } }, ...squad.rules![0]!.effects],
+      },
+    ]
+    expect(strengths(squad)).toEqual([7])
+  })
+})
+
+describe('a defence against attacks by some models alone', () => {
+  const invulnerable = (keywords: string[]) => {
+    const attacker = member('Attacker', 5)
+    attacker.sheet.keywords.push(...keywords)
+    const defender: CombatMember = {
+      ...member('Inquisitor'),
+      rules: [
+        {
+          name: 'Malefic Wardings',
+          effects: [{ role: 'defender', phases: ['ranged', 'melee'], attackerKeywords: ['DAEMON'], invulnerable: 4 }],
+        },
+      ],
+    }
+    return combatMatchup(attacker, defender, { preferences: {}, excluded: noExclusions(), allocation: [] }).defencesIn('ranged', {})
+      ?.groups[0]?.invulnerable
+  }
+  it('holds against an attacker with one of those keywords', () => expect(invulnerable(['Daemon'])).toBe(4))
+  it('does not hold against any other attacker', () => expect(invulnerable([])).toBeNull())
+  it('takes no defence that holds against some weapons alone, as the attack may make none of them', () => {
+    const defender: CombatMember = {
+      ...member('Inquisitor'),
+      rules: [
+        {
+          name: 'Malefic Wardings',
+          effects: [
+            { role: 'defender', phases: ['ranged'], invulnerable: 6 },
+            { role: 'defender', phases: ['ranged'], requiresWeaponKeyword: 'Psychic', invulnerable: 4 },
+          ],
+        },
+      ],
+    }
+    const matchup = combatMatchup(member('Attacker', 5), defender, { preferences: {}, excluded: noExclusions(), allocation: [] })
+    expect(matchup.defencesIn('ranged', {})?.groups[0]?.invulnerable).toBe(6)
   })
 })
 

@@ -231,13 +231,13 @@ function StratagemCard({
           </DialogHeader>
           <DialogBody className="gap-2">
             <p className="eyebrow">Choose a mission to replace</p>
-            <div className="divide-y divide-edge border-y border-edge">
+            <div className="phone-bleed divide-y divide-edge border-y border-edge">
               {replaceable.map((secondary) => (
                 <Button
                   key={secondary.key}
                   variant="ghost"
                   aria-label={`Discard ${secondary.name} and draw a replacement`}
-                  className="group h-auto min-h-14 w-full justify-between rounded-none px-2 py-2.5 text-left hover:bg-raised"
+                  className="group h-auto min-h-14 w-full justify-between rounded-none px-2 py-2.5 text-left hover:bg-raised max-sm:bleed-px-2"
                   disabled={pending || !replacement || newOrdersCost === null}
                   onClick={() => {
                     if (!replacement || newOrdersCost === null) return

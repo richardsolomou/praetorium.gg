@@ -1,7 +1,17 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { toast } from 'sonner'
-import { type Dispatch, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { attachedUnitCount } from '../../../core/attachedUnits'
 import { canTransport } from '../../../core/battle'
 import type { RosterPick } from '../../../core/roster'
@@ -72,20 +82,23 @@ export function useRosterEdits({
   useEffect(() => {
     if (pricedOtherPicks) posthog.captureException(new Error('A roster price names picks this list lacks'), { operation: 'roster_embarks' })
   }, [pricedOtherPicks])
-  const embarksPending = pricePending || battleDetailsPending || pricedOtherPicks
+  // Details that arrive are judged in a later render that input can interrupt, so the cards draw and scroll first and
+  // the embark choices follow a moment after; until then the last judgement stays on screen.
+  const judgedDetails = useDeferredValue(battleDetails)
+  const embarksPending = pricePending || battleDetailsPending || pricedOtherPicks || judgedDetails !== battleDetails
   // The picks the last judgement described, so the next one knows which units the player has since changed.
   const judgedPicks = useRef(picks)
   // Judged only once the price and details describe these picks, so positions line up.
   const currentEmbarks = useMemo(
     () =>
-      !frozen && priced && battleDetails && !embarksPending
+      !frozen && priced && judgedDetails && !embarksPending
         ? embarkCards(
-            frozenUnits(annotated, priced.units, battleDetails),
+            frozenUnits(annotated, priced.units, judgedDetails),
             (at) => picks[priced.units[at]!.key]!.key,
             editedPicks(judgedPicks.current, picks),
           )
         : null,
-    [annotated, battleDetails, embarksPending, frozen, picks, priced],
+    [annotated, embarksPending, frozen, judgedDetails, picks, priced],
   )
   if (currentEmbarks) judgedPicks.current = picks
   // The last judgement stays on screen while an edit is priced; it names units by key, so a press still means the same units.

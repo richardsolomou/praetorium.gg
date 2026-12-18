@@ -38,14 +38,17 @@ export function VirtualRosterRows<T>({
     return () => cancelAnimationFrame(frame)
   }, [restoreIndex, onRestored, virtualizer])
   const content = (
-    <div ref={container} className="w-full" style={{ paddingBlockStart: before, paddingBlockEnd: after }}>
+    // On a phone the stack runs to the screen's edges, each card's text on the gutter; its width then follows the bleed.
+    <div ref={container} className="phone-bleed w-full max-sm:w-auto" style={{ paddingBlockStart: before, paddingBlockEnd: after }}>
       {items.map((item) => (
         <div
           key={item.key}
           data-index={item.index}
           data-roster-row={item.key}
           ref={virtualizer.measureElement}
-          className={cn(item.index && 'pt-2')}
+          // One ruled stack, as `card-stack` draws one: each card after the first lies over the rule above. The row is a
+          // flow root so the card's margin stays inside it, and the height the virtualizer measures is the height it takes.
+          className={cn(item.index && 'flow-root [&>*]:-mt-px')}
         >
           {children(rows[item.index]!)}
         </div>

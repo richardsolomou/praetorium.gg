@@ -6,6 +6,7 @@ import { reportRouteError } from '../client/routeErrors'
 import { captureWhenLoaded } from '../posthog'
 import { mcpConsentDetails } from '../server/mcpConsent'
 import { mcpConsentRefusal } from '../shared/mcpConsent'
+import { sitePageHead } from '../client/linkPreview'
 
 const refusalTitles = {
   expired: 'This connection request has expired',
@@ -14,7 +15,7 @@ const refusalTitles = {
 
 export const Route = createFileRoute('/mcp-consent')({
   loader: () => mcpConsentDetails(),
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  head: ({ match }) => sitePageHead(match.context.origin, '/mcp-consent'),
   component: () => <McpConsentPage {...Route.useLoaderData()} />,
   onCatch: (error) => {
     const reason = mcpConsentRefusal(error)

@@ -1,5 +1,4 @@
 import path from 'node:path'
-import { textSourceFiles } from '../../src/server/sourceTexts'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
 import { downloadedDefinitionFacts } from '../../src/server/definitionTexts'
@@ -26,8 +25,7 @@ import { readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { editionCatalogueId, type CatalogueEdition } from '../../src/core/catalogueEdition'
 import { catalogueEditionLoaders } from '../../src/server/catalogueEditions'
 import { routeSlug } from '../../src/core/slug'
-import { groupBy, remember } from '../../src/core/collections'
-import type { FactionContent, LoadedDatacards } from '../../src/shared/datacards'
+import { groupBy } from '../../src/core/collections'
 import { terrainMatchupIds, TERRAIN_GEOMETRY_VERSION } from '../../src/contracts/terrainReference'
 import { loadCatalogueHistory } from '../../src/server/catalogueHistory'
 import { recentReferenceChanges } from '../../src/server/catalogueChangeLog'
@@ -49,6 +47,7 @@ import { readVsDataRelease, vsDataSummariesSteps } from '../../src/server/vsData
 import { spellingGroups } from '../../src/shared/importNames'
 import { completeSteps } from '../../src/shared/steps'
 import { vsDecidedRoster } from '../../src/shared/vsDataShell'
+import { noDatacards } from '../../src/shared/datacards'
 import type { CatalogueRuntime } from '../../src/server/catalogueRuntime'
 
 export function constructionFilesForEdition(files: CatalogueFile[], edition?: CatalogueEdition): CatalogueFile[] {
@@ -62,22 +61,6 @@ export function constructionFilesForEdition(files: CatalogueFile[], edition?: Ca
     for (const link of file.catalogue?.catalogueLinks ?? []) required.add(link.targetId)
   }
   return files.filter((file) => required.has((file.catalogue ?? file.gameSystem)!.id))
-}
-
-/**
- * The cards as a device reads them: without their own facts, which `definitionFacts` already holds for every card text,
- * or the loadout items only the server's reference API gate reads (`vsLoadoutOf`). A faction several names share stays
- * one object.
- */
-function deviceDatacards(datacards: LoadedDatacards) {
-  const copies = new Map<FactionContent, FactionContent>()
-  const deviceFaction = (faction: FactionContent) =>
-    remember(copies, faction, () => ({
-      ...faction,
-      datasheetDetails: new Map([...faction.datasheetDetails].map(([name, { loadoutItems: _serverOnly, ...details }]) => [name, details])),
-    }))
-  const factions = new Map([...datacards.factions].map(([key, faction]) => [key, deviceFaction(faction)]))
-  return { ...datacards, factions, textFacts: undefined }
 }
 
 /** Gzips one part of the offline download, named by its content, refusing one a device should not decode at once. */
@@ -102,7 +85,7 @@ export function sharedEdition(source: OfflineConstructionSource, base: OfflineCo
       ) as CatalogueFile
     }),
     definitionFacts: shareRuntimeData(source.definitionFacts!, base.definitionFacts!),
-    datacards: shareRuntimeData(source.datacards, base.datacards),
+    ...(source.datacards && base.datacards ? { datacards: shareRuntimeData(source.datacards, base.datacards) } : {}),
     mfm: shareRuntimeData(source.mfm, base.mfm),
     ...(source.vsPoints && base.vsPoints ? { vsPoints: shareRuntimeData(source.vsPoints, base.vsPoints) } : {}),
     ...(source.vsRoster && base.vsRoster ? { vsRoster: shareRuntimeData(source.vsRoster, base.vsRoster) } : {}),
@@ -234,15 +217,13 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     icon: rules.factionIcons.get(routeSlug(faction.displayName)) ?? null,
   })))
     put(key, data)
-  const textFiles = textSourceFiles(directory, readCatalogueComposition(directory))
   const summaries = completeSteps(vsDataSummariesSteps(directory, canonical.ruleDocuments))
   put(['rule-summary-credits'], summaries?.attributions() ?? [])
   put(['rule-ability-summaries'], summaries?.abilities() ?? {})
   for (const [key, summary] of Object.entries(summaries?.coreRules() ?? {})) put(['rule-core-summary', key], summary)
   for (const [at, edition] of (summaries?.editions ?? []).entries()) put(['rule-units', at ? edition : null], summaries!.unitsIn(edition))
-  for (const file of summaries ? [...Object.keys(textFiles), MISSION_SUMMARIES, RULE_SUMMARIES] : []) {
+  for (const file of summaries ? [MISSION_SUMMARIES, RULE_SUMMARIES] : []) {
     const answer = summaries!.summariesIn(file)
-    // A file no summary reads stays out, and its query falls back to the source's own text as offline.
     if (Object.keys(answer.records).length) put(['rule-summary-records', file], answer)
   }
   // Pasted army text in another language is read on the device too, so the names it may state travel with the download:
@@ -308,10 +289,12 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
       selectedCatalogue.edition,
     ),
     definitionFacts: packRuntimeData(downloadedTextFacts(downloadedDefinitionFacts(selectedCatalogue))),
-    datacards: packRuntimeData(deviceDatacards(selectedCatalogue.datacards)),
+    // No catalogue reads a card any more; the empty part stays, as a tab on a release from before requires one.
+    datacards: packRuntimeData(noDatacards()),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
-    mfm: packRuntimeData(selectedCatalogue.mfm ?? null),
+    // No catalogue reads the field manual fork any more; the empty part stays, as a device checks that a download has one.
+    mfm: packRuntimeData(null),
     ...(selectedCatalogue.vsPoints ? { vsPoints: packRuntimeData(selectedCatalogue.vsPoints) } : {}),
     // A device reads the shells already decided, so it never decides one itself.
     ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(vsDecidedRoster(selectedCatalogue)) } : {}),

@@ -31,17 +31,19 @@ type RosterCardFacts = Pick<
 export type RosterSummaryFaction = FactionPresentation & { edition?: CatalogueEdition | null; detachments: { id: string; name: string }[] }
 export type RosterProblem = 'over-limit' | 'not-legal'
 
-/** Someone else's rosters, listed as the library lists the player's own: cards a little apart, with a line of who made it and what to do under the summary. */
-export const ROSTER_ROWS = 'grid gap-2'
+/** Someone else's rosters, listed as the library lists the player's own: one ruled stack, with a line of who made it and what to do under the summary. */
+export const ROSTER_ROWS = 'card-stack'
 /**
- * A roster card's frame: its border is drawn by `rosterCardStyle`, so the fill and the rim's lift are variables the hover
- * and selection change without covering the border. The still frame is for a card whose rows light up on their own.
+ * A roster card's frame: a rule above and below and no sides, as a list's rows have, drawn by `rosterCardStyle`, so the
+ * fill and the rim's lift are variables the hover and selection change without covering it. The still frame is for a
+ * card whose rows light up on their own. A hovered card rises over its neighbour in a `card-stack`, so its lifted rule
+ * shows on both edges.
  */
 export const ROSTER_CARD_STILL =
-  'rounded-lg border border-transparent [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] data-selected:[--card-fill:var(--color-raised)]'
-export const ROSTER_CARD = `${ROSTER_CARD_STILL} hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]`
+  'border-y border-transparent [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] data-selected:[--card-fill:var(--color-raised)]'
+export const ROSTER_CARD = `${ROSTER_CARD_STILL} hover:z-1 hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]`
 /**
- * A roster card's border, in its faction's colour at the left fading to the plain edge, as a battle card's is in its armies'.
+ * A roster card's rules, in its faction's colour at the left fading to the plain edge, as a battle card's are in its armies'.
  * Hovering lifts it: 20 more points of the faction's colour, or of the hovered-border grey on a card without one.
  */
 export function rosterCardStyle(faction?: { slug: string; displayName: string }) {
@@ -55,7 +57,12 @@ export function rosterCardStyle(faction?: { slug: string; displayName: string })
     ].join(', '),
   }
 }
-export const ROSTER_ROW = `relative overflow-hidden px-1 py-1.5 ${ROSTER_CARD}`
+/**
+ * A roster card's inline padding: `px-1`, widened inside a `phone-bleed` by what its link's own `p-1` leaves of the
+ * gutter, so the summary's text lines up with the section's heading. `--card-px` names it for a control placed on the card.
+ */
+export const ROSTER_CARD_PX = 'px-(--card-px) [--card-px:max(--spacing(1),calc(var(--phone-bleed,0px)-var(--spacing)))]'
+export const ROSTER_ROW = `relative overflow-hidden ${ROSTER_CARD_PX} py-1.5 ${ROSTER_CARD}`
 export const ROSTER_ROW_LINK = 'flex min-w-0 p-1'
 /** Starts where the summary's lines do: at the faction mark's edge on a phone, under the name beyond. */
 export const ROSTER_ROW_FOOT = 'flex flex-wrap items-center gap-x-3 gap-y-1 pr-1 pb-1 pl-1 text-xs text-dim sm:pl-13'

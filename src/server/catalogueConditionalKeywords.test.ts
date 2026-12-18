@@ -3,7 +3,8 @@ import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { pickerUnitsFor } from '../shared/pickerUnits'
 import { calculateRosterPrice } from '../shared/pricing'
-import { rosterLoadoutDatasheets } from '../shared/rosterReads'
+import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
+import { rosterDatasheet, rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { shelfOf } from './catalogue.fixtures'
@@ -193,6 +194,18 @@ describe('a catalogue pick holding a keyword its VS Data unit grants only condit
       sheetShows('cat', [own], ['shadow-legion']),
       sheetShows('cat', [own], []),
     ]).toEqual([true, false, false, false])
+  })
+
+  it('shows the keyword on the datasheet a list opens for the pick only where the list meets the condition', () => {
+    const datasheetShows = (detachmentIds: string[]) => {
+      const picks = [
+        { entryId: 'bloodletters', catalogueId: 'cat' },
+        { entryId: 'legionaries', catalogueId: 'cat-1' },
+      ]
+      const data = { catalogueId: 'cat', listCatalogueId: 'cat-1', entryId: 'bloodletters', detachmentIds, picks, pickIndex: 0 }
+      return rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)?.keywords.includes('Shadow Legion')
+    }
+    expect([datasheetShows(['shadow-legion']), datasheetShows(['warband'])]).toEqual([true, false])
   })
 
   it("finds a datasheet by the keyword in the picker's search only where a list's Detachments meet a grant of it", () => {

@@ -24,7 +24,7 @@ import { summaryBlocks } from '../../../../core/summaryMarkdown'
 import { pressedClass } from '../../../components/pressedClass'
 import { useStableValue } from '../../../useStableValue'
 import { useBattleChoicePicks } from './battleChoicePicks'
-import { unitPicksOf, withUnitPicks } from '../../../../core/battleChoicePicks'
+import { type PicksBattle, unitPicksOf, withUnitPicks } from '../../../../core/battleChoicePicks'
 
 function useCombatantDatasheet({
   enabled,
@@ -52,6 +52,9 @@ function useCombatantDatasheet({
   }).data
 }
 
+/** A battle a list's picks are kept in, with the list as it was fielded. */
+export type ChoiceBattle = PicksBattle & { fielded: readonly RosterPick[] }
+
 /**
  * The rules whose option the player picks during the battle for the selected unit, and its datasheet as the picked
  * options leave it. An army-wide pick follows the player from unit to unit; any other, as an Order, is the unit's own.
@@ -62,7 +65,7 @@ export function useBattleChoices({
   entryId,
   detachmentIds,
   picks,
-  choicePicks,
+  battle,
   pickIndex,
   fielded,
 }: {
@@ -74,10 +77,11 @@ export function useBattleChoices({
   /** The picks the datasheet is read with, so a rule from a unit no longer attached leaves the choices. */
   picks: readonly RosterPick[]
   /**
-   * The list as fielded, which a unit's choices are kept against with `picks`: a part a loss cut from its unit keeps the
-   * unit's pick until it is picked on its own, and the unit brought back reads the newest pick its parts made meanwhile.
+   * The battle the list is fielded in, none outside one: a unit's choices are read and kept against the list as fielded
+   * and its losses in the battle's order, so each part a loss cuts from an attached unit starts from what the unit
+   * showed and picks for itself after.
    */
-  choicePicks: readonly RosterPick[]
+  battle?: ChoiceBattle
   pickIndex: number | null
   fielded: Fielded
 }) {
@@ -85,10 +89,10 @@ export function useBattleChoices({
   const stored = useBattleChoicePicks(scope)
   const data = useCombatantDatasheet({ enabled, catalogueId, entryId, detachmentIds, picks, pickIndex, fielded })
   const choices = useMemo(() => (enabled && data ? battleChoices(data.rules, data.battleChoiceAllowances) : []), [enabled, data])
-  const lineUp = choicePicks.map((pick) => pick.entryId).join(',')
+  const lineUp = (battle?.fielded ?? picks).map((pick) => pick.entryId).join(',')
   const units = stored.picks.lineUp === lineUp ? stored.picks.units : {}
   const unitPick = (choice: BattleChoice) =>
-    pickIndex === null ? undefined : unitPicksOf(units, choicePicks, picks, pickIndex, choice.rule.name)
+    pickIndex === null ? undefined : unitPicksOf(units, picks, pickIndex, choice.rule.name, battle)
   const pickOf = (choice: BattleChoice) => {
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
@@ -125,7 +129,7 @@ export function useBattleChoices({
       const army = { ...stored.picks.army }
       let unitPicks = units
       const forUnit = (values: string[]) => {
-        if (pickIndex !== null) unitPicks = withUnitPicks(unitPicks, choicePicks, picks, pickIndex, rule, values)
+        if (pickIndex !== null) unitPicks = withUnitPicks(unitPicks, picks, pickIndex, rule, values, battle)
       }
       // Past the limit, the newest pick replaces the oldest, as a new Order replaces the last.
       const kept = options.slice(-choice.limit)

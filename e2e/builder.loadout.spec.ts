@@ -803,8 +803,9 @@ test('Legends visibility follows a player between Datasheets, Add units and the 
   const ark = page.getByRole('option', { name: /^Tesseract Ark/ })
   const searchSimulator = async () => {
     await page.goto('/simulator')
-    await chooseOption(page, 'Attacking with', 'Single unit')
-    await page.getByPlaceholder('Search units…').fill('Tesseract Ark')
+    const search = page.getByPlaceholder('Search units…')
+    await retryUntilVisible(search, () => page.getByRole('combobox', { name: 'Attacker unit', exact: true }).click())
+    await search.fill('Tesseract Ark')
   }
 
   await page.goto(datasheets)
@@ -1086,7 +1087,8 @@ async function orkLoadoutVariants(page: Page) {
   await page.getByRole('button', { name: 'View', exact: true }).click()
   const melee = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Melee/ }) })
   const ranged = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Ranged$/ }) })
-  await expect(melee.getByRole('heading', { name: 'Kustom Choppa (War Horde)', exact: true })).toBeVisible()
+  // The Boyz read VS Data's sheet, whose line keeps the weapon's name where the catalogue renamed it for War Horde.
+  await expect(melee.getByRole('heading', { name: 'Kustom Choppa', exact: true })).toBeVisible()
   await expect(ranged.getByRole('region', { name: /kombi-skorcha profiles/i })).toBeVisible()
   await expect(loadout.getByRole('button', { name: 'Fewer Kustom Choppa', exact: true })).toHaveCount(0)
   await page.goto(datasheetHref!)

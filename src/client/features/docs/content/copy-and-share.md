@@ -22,6 +22,10 @@ Choose **Trending** to see which lists people are reusing. Copies rank first, an
 
 Once other players have seen a private or unlisted list, Praetorium offers to share it with **Share** and the list's name: after a finished battle, once a tournament's rosters are revealed, and after the reveal in your latest hidden-list game or a league's lists. **Make public** shares the saved list as it is now, including any changes since you played or sealed it, and your notes stay private. **No thanks** is remembered for that list, so nothing asks about it again. You can still make it public from **Share…** any time.
 
+### Saved lists
+
+Signed in, choose **Save** on a Discover card, or on someone else's roster, to keep it under [Saved](/rosters?view=saved) without copying it. Saved lists come newest first and show each list as its owner keeps it now, so they change when the owner changes them. Choose **Saved** to remove one. When its owner makes a list private or deletes it, or it leaves the tournament lists, it stays under Saved as no longer available until you choose **Remove**. Saving needs a connection, and saved lists aren't kept for offline reading. Your own rosters are already under **Mine**, so they have no **Save**.
+
 ## Variants, copies and locking
 
 **Create variant** makes a copy grouped with this list. **Variants** in the header lists the base and each variant with its points and what it changes from the base; choose one to open it. **Compare changes** at the bottom of that menu compares the open list with the rest of its group without leaving the editor. Each unit in the roster is marked against the list in **Showing changes from**, the base unless you choose another, or the first variant when the base is open: **Added**, **Changed**, with its old and new models or wargear beneath it, or **Removed**, struck through where it sat. Unmarked units are the same. The marks follow your edits as you make them. If the army data can no longer build the list you compare with, the strip says so rather than marking anything. The panel beside the roster lists the base and each variant with its points and what it changes from the base, such as **+ Broodlord** or **Hormagaunts 20 → 19 models**, or counts such as **+3 units · −6 units · 1 changed** once more than three different units are added, removed or changed, each named when you hover over it; choose one to open it, still comparing. Choosing a unit shows its card instead, and **Variants** above the card or **Show variants** in the strip brings the list back. **Done**, or **Stop comparing** in the Variants menu, stops comparing. A unit's nickname and note don't count as changes. Offline, the panel shows this list's changes from its base, and comparing with another list waits for a connection.
@@ -44,9 +48,9 @@ Tags are labels you put on your lists, such as **Tournament**, **Campaign** or *
 
 Your tags sit above your lists. Choose one to see only its lists, **Untagged** for the lists with none, or **All** for every list. The search and filters still narrow what a tag shows, and each tag says how many lists it would show with them, archived lists included. A tag that would show none is greyed out until you change the search or filters.
 
-Choose **New tag** to name a tag and pick the lists it goes on. A name you already use, whatever its case, adds those lists to that tag. To change one list's tags, choose **Tags…** in its menu: type to find a tag you already use, most-used first, or type a new name and press Enter to make it. A tag exists while a list carries it: take it off every list and it's gone. **Untagged** is kept for lists with no tags.
+Choose **New tag** to name a tag and pick the lists it goes on. A name you already use, whatever its case, adds those lists to that tag. To change one list's tags, choose **Tags…** in its menu. Every tag you use is listed with the list's own ticked first: tap one to tick or untick it, or type to find one, or type a new name and press Enter to make it. With several lists selected, a dash marks a tag only some of them carry, and ticking it puts it on the rest. A tag exists while a list carries it: take it off every list and it's gone. **Untagged** is kept for lists with no tags.
 
-**Manage tags** lists every tag with how many lists carry it, and renames, merges or deletes one on every list at once. Renaming a tag to another tag's name merges the two, after asking. Deleting a tag removes no list. **Clear filters** leaves the tag you have open as it is.
+**Manage tags** lists every tag with how many lists carry it. Tap a tag's name to rename it, or open its **⋮** to rename, merge or delete it on every list at once. Renaming a tag to another tag's name merges the two, after asking. Deleting a tag removes no list. **Clear filters** leaves the tag you have open as it is.
 
 A variant carries its base list's tags and keeps them when it becomes its own roster, and a duplicate carries the tags of the list it came from.
 
@@ -54,7 +58,7 @@ Folders you made before tags are now tags: each list carries its folder's name a
 
 ## Change several lists at once
 
-**Select** in the library lets you tick up to 100 lists and **Archive** or **Unarchive**, **Lock** or **Unlock**, add or remove tags under **Tags…**, change **Visibility**, or **Delete** them. On a phone these are under **Actions**. Open **Archived** to tick archived lists.
+**Select** in the library, or **Select** in a list's **⋮** menu (long-press on a phone), lets you tick up to 100 lists. Tap anywhere on a list to tick or untick it. Then you can **Archive** or **Unarchive**, **Lock** or **Unlock**, add or remove tags under **Tags…**, change **Visibility**, or **Delete** them. On a phone these are under **Actions**. The bar stays at the foot of the screen while you scroll. Its box ticks every list shown, so filter first to tick a set at once, and clears them again. Open **Archived** to tick archived lists. **Done** stops selecting.
 
 ## Your collection
 

@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import { wordsFrom } from '../../src/server/sourceTexts.fixtures'
 import os from 'node:os'
 import path from 'node:path'
 import { zipSync } from 'fflate'
@@ -28,6 +27,44 @@ const reads = vi.hoisted(() => ({
   rulesVersionLoaded: vi.fn(),
 }))
 vi.mock('../../src/server/app', () => ({ app: () => reads }))
+// Every rules version the directory composes reads a VS Data release that defines the book's Guard, as every rules
+// version the service composes has one (`materializeSummaries`); the frozen ID maps hold no fixture's entry IDs.
+vi.mock('../../src/server/vsDataPoints', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/server/vsDataPoints')>()
+  const { vsRosterData } = await import('../../src/shared/vsDataLegality')
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const roster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { custodes: record('Custodes', {}) },
+        // The rules build a faction's Detachments from its VS Data records, so the preview book's Detachment has one, which
+        // the book offers by the option ID the IDs below map to it.
+        detachment: { 'custodes.codex-detachment': record('codex-detachment', { faction: 'custodes' }) },
+        unit: { 'custodes.guard': record('Guard', { faction: 'custodes', keywords: [], sizes: [1] }) },
+        model: { 'custodes.guard.model': record('Guard', { unit: 'custodes.guard', min: 1, max: 1, wargear: {} }) },
+      },
+    },
+    {
+      books: { cat: 'custodes' },
+      detachments: { '0017-3a94-11f8-7fca': 'custodes.codex-detachment' },
+      units: { guard: 'custodes.guard', 'guard-offer': 'custodes.guard' },
+      enhancements: {},
+    },
+    null,
+    (entryId) => (entryId === 'guard' || entryId === 'guard-offer' ? 'Guard' : undefined),
+  )
+  return {
+    ...original,
+    vsRosterDefinitionsIn: (_directory: string, _nameOf: unknown, editionId?: string) => ({
+      ...roster,
+      rulesVersion: editionId ?? 'current',
+    }),
+  }
+})
 
 let root: string
 const disabled = new Set(['icons', 'battlemaster', 'translations', 'summaries'] as const)
@@ -108,9 +145,7 @@ beforeEach(() => {
             gameSystem: { ...system.gameSystem, costTypes: [...system.gameSystem!.costTypes!, { id: 'dp', name: 'DP' }] },
           }),
         })
-      if (target.includes(`/${catalogueSources.points.repository}/`))
-        return archive({ 'data/empty.yaml': 'faction: Unknown\nslug: unknown\nversion: test\nunits: []\n' })
-      return archive({ '11th/gdc/core.json': '{}' })
+      return archive({})
     }),
   )
 })
@@ -262,69 +297,6 @@ it('never falls back to current data for an unknown preview', async () => {
   ).toBeNull()
 })
 
-it('keeps explicitly pinned preview points and army-rule text out of the released data', async () => {
-  const original = fetch
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string | URL) => {
-      if (String(url).includes('/preview/points/'))
-        return archive({
-          'data/custodes.yaml':
-            'slug: custodes\nversion: preview\nunits:\n  - name: Guard\n    pricing:\n      - range: "[1,)"\n        costs:\n          - models: 1\n            points: 135\n',
-        })
-      if (String(url).includes('/preview/cards/'))
-        return archive({
-          '11th/gdc/Custodes.json': JSON.stringify({
-            name: 'Custodes',
-            datasheets: [],
-            detachments: [],
-            rules: {
-              army: [{ name: { en: 'Test army rule' }, rules: [{ order: 1, type: 'text', text: { en: 'Preview-only rule text.' } }] }],
-            },
-          }),
-        })
-      return original(url)
-    }),
-  )
-  const manifest = composition()
-  manifest.editions[0]!.sources = {
-    points: { ...catalogueSources.points, repository: 'preview/points', revision: pin },
-    datacards: { ...catalogueSources.datacards, repository: 'preview/cards', revision: pin },
-  }
-  const directory = await materialize(manifest)
-  const versions = catalogueEditionLoaders(
-    directory,
-    () => loadCatalogue(directory),
-    () => null,
-  )
-  const current = versions.catalogueFor('cat')!
-  const preview = versions.catalogueFor('custodes-codex~cat')!
-  const price = (loaded: typeof current, id: string) =>
-    calculateRosterPrice(
-      { catalogueId: id, detachmentIds: [], disposition: null, limit: 2000, units: [{ entryId: 'guard-offer', models: 1 }] },
-      loaded,
-      null,
-    )?.points
-  // The pinned field manual reaches the preview's reference data alone; lists price from VS Data or the catalogue on both.
-  const forkGuard = (loaded: typeof current) =>
-    loaded.mfm?.get('custodes')?.units.find((unit) => unit.name === 'Guard')?.pricing[0]?.costs[0]?.points ?? null
-  expect({
-    currentPoints: price(current, 'cat'),
-    previewPoints: price(preview, 'custodes-codex~cat'),
-    currentFork: forkGuard(current),
-    previewFork: forkGuard(preview),
-    currentText: current.datacards.armyRules.get('test-army-rule'),
-    previewText: wordsFrom(directory)(preview.datacards.armyRules.get('test-army-rule') ?? ''),
-  }).toEqual({
-    currentPoints: 110,
-    previewPoints: 120,
-    currentFork: null,
-    previewFork: 135,
-    currentText: undefined,
-    previewText: 'Preview-only rule text.',
-  })
-})
-
 it('applies root overlays when materializing one source for patch verification', async () => {
   const directory = path.join(root, 'definitions-only')
   await materializeCatalogue(directory, catalogueSources, {
@@ -372,15 +344,6 @@ async function materializeChapterEdition() {
         }),
       })
     }
-    if (String(url).includes(`/${catalogueSources.datacards.repository}/`)) {
-      return archive({
-        '11th/gdc/Custodes.json': JSON.stringify({
-          name: 'Custodes',
-          datasheets: [{ name: { en: 'Guard' } }],
-          detachments: [{ name: { en: 'codex-detachment' }, detachmentPoints: 1, forceDisposition: { name: { en: 'Disruption' } } }],
-        }),
-      })
-    }
     return original(url)
   })
   const manifest = composition()
@@ -391,7 +354,9 @@ async function materializeChapterEdition() {
   return { directory, target, edition }
 }
 
-it('records inherited unit price changes without recording unrelated support factions', async () => {
+// A reference sheet's price is VS Data's alone, so an inherited book's BSData price moving changes no reference record;
+// the Detachment test below drives an inherited price change through VS Data.
+it('records no reference change for an inherited BSData unit price, nor any unrelated support faction', async () => {
   const { directory, target, edition } = await materializeChapterEdition()
   const before = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
   fs.writeFileSync(path.join(target, 'definitions', 'Marines.json'), book('Custodes', 135, 'codex-detachment'))
@@ -399,17 +364,7 @@ it('records inherited unit price changes without recording unrelated support fac
   expect({
     changes: catalogueChanges(before, after).factions.map((faction) => ({ catalogueId: faction.catalogueId, changes: faction.changes })),
     unrelated: after.datasheets.some((sheet) => sheet.catalogueId === `${edition.id}~unrelated`),
-  }).toEqual({
-    changes: [
-      {
-        catalogueId: 'custodes-codex~cat',
-        changes: [
-          { kind: 'datasheet-points', id: 'guard-offer', name: 'Guard', rows: [{ models: null, condition: null, from: '120', to: '135' }] },
-        ],
-      },
-    ],
-    unrelated: false,
-  })
+  }).toEqual({ changes: [], unrelated: false })
 })
 
 it('records inherited detachment price changes in their qualified reference home', async () => {

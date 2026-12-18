@@ -90,10 +90,10 @@ function CountsAsChoice({
             onChange={(event) => setSearch(event.target.value)}
           />
           {full ? <p className="text-xs text-dim">You can choose up to {MAX_COUNTS_AS} datasheets.</p> : null}
-          <ul className="divide-y divide-edge border border-edge">
+          <ul className="phone-bleed divide-y divide-edge border border-edge max-sm:border-x-0">
             {shown.map((sheet) => (
               <li key={sheet.id}>
-                <label className="flex min-h-11 items-center gap-3 px-3 py-2 text-sm">
+                <label className="flex min-h-11 items-center gap-3 bleed-px-3 py-2 text-sm">
                   <input
                     type="checkbox"
                     className="size-5 shrink-0 accent-parchment"
@@ -105,7 +105,7 @@ function CountsAsChoice({
                 </label>
               </li>
             ))}
-            {shown.length ? null : <li className="px-3 py-2 text-sm text-dim">No datasheet in this army matches.</li>}
+            {shown.length ? null : <li className="bleed-px-3 py-2 text-sm text-dim">No datasheet in this army matches.</li>}
           </ul>
           {mutation.error ? <Problem error={mutation.error} /> : null}
         </DialogBody>

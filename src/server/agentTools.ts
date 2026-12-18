@@ -1,7 +1,5 @@
 import { z } from 'zod'
-import { withTextPointers, withoutTexts } from '../core/sourceText'
-import { publishedTextLocations } from './publishedTextFiles'
-import { answerRuleSummary } from './servedVsData'
+import { withRuleSummaries, withoutTexts } from '../core/sourceText'
 import { trackWork } from './workInFlight'
 import { absoluteAgentLinks, absoluteAgentText, rewriteJsonText } from './agentLinks'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -31,20 +29,16 @@ type RegisteredTool = {
 }
 
 /**
- * A tool's answer as agents get it: facts, Praetorium's own summaries of the rules it names, and
- * pointers to where withheld rules text lives upstream where none is summarized, never the words.
+ * A tool's answer as agents get it: facts and VS Data's summaries of the rules it names, never the words.
  * JSON text mirrors the structured answer, so it gets the same; any other text only loses its tokens.
  */
-async function published(result: CallToolResult): Promise<CallToolResult> {
-  const locations = await publishedTextLocations()
-  const summaryOf = await answerRuleSummary(result, locations)
-  const publish = <T>(value: T) => withTextPointers(value, locations, summaryOf)
+function published(result: CallToolResult): CallToolResult {
   return {
     ...result,
     content: result.content.map((item) =>
-      item.type === 'text' ? { ...item, text: rewriteJsonText(item.text, publish, withoutTexts) } : withoutTexts(item),
+      item.type === 'text' ? { ...item, text: rewriteJsonText(item.text, withRuleSummaries, withoutTexts) } : withoutTexts(item),
     ),
-    ...(result.structuredContent ? { structuredContent: publish(result.structuredContent) } : {}),
+    ...(result.structuredContent ? { structuredContent: withRuleSummaries(result.structuredContent) } : {}),
   }
 }
 
@@ -177,7 +171,7 @@ export class AgentTools {
             },
           },
           async (input) => {
-            const result = await published(await mcpResult(() => trackWork(`mcp ${name}`, () => execute(input))))
+            const result = published(await mcpResult(() => trackWork(`mcp ${name}`, () => execute(input))))
             const unauthorized = result.isError && result._meta?.[TOOL_ERROR_TYPE_META] === 'unauthorized'
             return {
               ...result,

@@ -68,7 +68,7 @@
         "/api/health keeps one database round trip through the product store, as it did before the move.",
         "src/db/database.ts imports ./schema.ts with its extension, because the server entry loads it under Node's type stripping.",
         "src/server/database.integration.test.ts opens its own connection with openDatabase instead of app().database and writes user_onboarding instead of the starter table; other integration suites use src/db/testDatabase.ts for a fresh database each.",
-        "CI sets DATABASE_URL on the existing integration job, with a postgres:19.0-alpine service matching production's major version, instead of a separate database job."
+        "CI sets DATABASE_URL on the existing integration job, with a postgres:19.0-alpine service matching production's major version, instead of a separate database job. It pulls the image from public ECR's copy of Docker Hub by the same digest, because Docker Hub refuses CI runners' anonymous pulls once they hit its rate limit."
       ]
     },
     "deploy-dokploy": {
@@ -86,6 +86,7 @@
       },
       "notes": [
         "Dockerfile.node builds on Debian bookworm-slim, not Alpine, once on the build platform for every architecture so hashed assets match; it installs the target's production dependencies with `--os`, `--libc` and `--cpu`, swaps in the target's sharp binaries, copies drizzle/ for the startup migration, and keeps git, the source, and production node_modules in the image for scripts/nodeServer.ts and the catalogue refresh.",
+        "Dockerfile.node pulls node from public ECR's copy of Docker Hub's official images, and dokploy-web.yml's setup-qemu pulls binfmt from mirror.gcr.io (ras-stack's image actions pull BuildKit from there since v6.0.6), because Docker Hub refuses CI runners' anonymous pulls once they hit its rate limit.",
         "The container runs `node scripts/nodeServer.ts`, which migrates the database, seeds an empty preview, starts the catalogue refresh, spawns the Nitro server on an internal port, waits for /api/health, and proxies the public port (and, on local stacks, Centrifugo's `/connection/` WebSocket); it owns signals and shutdown, so there is no tini and no `start` script.",
         "src/server/shutdown.ts shuts down telemetry singletons from Nitro's close hook instead of closing an `app()` composition root, and src/server/warmPlugin.ts closes the combat worker pool there.",
         "dokploy-web.yml replaces deploy.yml: it deploys a released revision through the release workflow, refreshes and publishes live catalogue assets, sets the health check, and deploys the image digest with `deploy-dokploy-image`; Dokploy's environment comes from scripts/configureDokployNode.ts. Its jobs hold R2 keys of the `main-only` environment, so staging and production deploy only `main`'s revisions, dispatched from `main`.",

@@ -481,7 +481,7 @@ describe('global datasheet search', () => {
     expect(direct.find((result) => result.group === 'Datasheets')?.fuzzy).toBeUndefined()
   })
 
-  it('uses faction rules rather than the imported catalogue to place detachments', async () => {
+  it('places each Detachment under its VS Data record’s faction, not the catalogue that imports it', async () => {
     const catalogue = shelfOf(
       {
         name: 'Space Marines',
@@ -496,7 +496,12 @@ describe('global datasheet search', () => {
                 id: 'detachment-choices',
                 name: 'Detachment',
                 selectionEntries: [
-                  { id: 'black-spear', name: 'Black Spear Task Force', type: 'upgrade' },
+                  {
+                    id: 'black-spear',
+                    name: 'Black Spear Task Force',
+                    type: 'upgrade',
+                    rules: [{ id: 'masterful', name: 'Masterful Tactics', description: 'Printed words.' }],
+                  },
                   { id: 'first-company', name: '1st Company Task Force', type: 'upgrade' },
                 ],
               },
@@ -538,10 +543,10 @@ describe('global datasheet search', () => {
           new Map([['1st-company-task-force', { enhancements: 0, upgrades: 0, stratagems: 0, points: null, dispositions: [] }]]),
         ],
       ]),
+      byDetachment: new Map(),
       detachmentDetails: new Map(),
       factionNames: new Map(),
       factionIcons: new Map(),
-      factionRules: new Map(),
       factionRuleCards: new Map(),
       dispositions: new Map(),
       missions: new Map(),
@@ -557,24 +562,64 @@ describe('global datasheet search', () => {
       datasheetDetails: new Map(),
       detachments: new Set(['Black Spear Task Force']),
       enhancements: new Map(),
-      stratagemTexts: new Map(),
-      detachmentRules: new Map(),
       armyRules: [],
       factionAbilityNames: new Set(),
       restrictions: [],
       restrictionLists: [],
     })
+    // Each Detachment's VS Data record places it under its own faction's book, and Black Spear's lists its rows; the
+    // catalogue's rule and the card's words list none.
+    const blackSpear = 'deathwatch.black-spear'
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: {
+            'space-marines': record('Space Marines'),
+            deathwatch: record('Deathwatch'),
+            'imperial-fists': record('Imperial Fists'),
+          },
+          detachment: {
+            'space-marines.1st-company': record('1st Company Task Force', { faction: 'space-marines' }),
+            [blackSpear]: record('Black Spear Task Force', {
+              faction: 'deathwatch',
+              rules: [`${blackSpear}.masterful-tactics`],
+              enhancements: [`${blackSpear}.superior-creation`, `${blackSpear}.veteran-training`],
+              stratagems: [`${blackSpear}.unyielding-sentinels`],
+            }),
+          },
+          enhancement: {
+            [`${blackSpear}.superior-creation`]: record('Superior Creation', { detachment: blackSpear, type: 'model' }),
+            [`${blackSpear}.veteran-training`]: record('Veteran Training (Upgrade)', { detachment: blackSpear, type: 'upgrade' }),
+          },
+        },
+      },
+      {
+        books: { cat: 'space-marines', 'cat-1': 'deathwatch', 'cat-2': 'imperial-fists' },
+        detachments: { 'black-spear': blackSpear, 'first-company': 'space-marines.1st-company' },
+        units: {},
+        enhancements: {},
+      },
+      null,
+      () => undefined,
+    )
+    catalogue.vsRoster = {
+      ...vsRoster,
+      abilities: {
+        records: { byId: {}, bySheet: {} },
+        names: { [`${blackSpear}.masterful-tactics`]: 'Masterful Tactics', [`${blackSpear}.unyielding-sentinels`]: 'Unyielding Sentinels' },
+      },
+    }
     rules.detachmentDetails.set('deathwatch', new Map())
     rules.detachmentDetails.get('deathwatch')!.set('black-spear-task-force', {
       id: 'black-spear',
       name: 'Black Spear Task Force',
       points: null,
       dispositions: [],
-      rules: [
-        { name: 'Masterful Tactics', description: 'Printed words.', vsDataId: 'deathwatch.black-spear.masterful-tactics' },
-        // No VS Data id: its name is a core ability's, which says nothing of this Detachment.
-        { name: 'Oath of Moment', description: fixtureToken('Printed words of Oath of Moment.') },
-      ],
+      rules: [],
       // No summary: its printed words say nothing to search.
       upgrades: [{ name: 'Veteran Training', points: 10, description: 'Re-roll Advance rolls for the bearer.' }],
       enhancements: [
@@ -594,23 +639,18 @@ describe('global datasheet search', () => {
           type: null,
           phases: [],
           turn: null,
-          description: 'Printed words.',
         },
       ],
     })
-    const summaries = releaseOf(
-      {
-        abilities: {
-          'deathwatch.black-spear.masterful-tactics': summary('You gain 1 CP in your Command phase.'),
-          'deathwatch.black-spear.superior-creation': summary('The bearer can declare a charge even if it Advanced this turn.'),
-          'deathwatch.black-spear.unyielding-sentinels': summary(
-            'Each time a model is destroyed, that model can fight before it is removed.',
-          ),
-        },
+    const summaries = releaseOf({
+      abilities: {
+        'deathwatch.black-spear.masterful-tactics': summary('You gain 1 CP in your Command phase.'),
+        'deathwatch.black-spear.superior-creation': summary('The bearer can declare a charge even if it Advanced this turn.'),
+        'deathwatch.black-spear.unyielding-sentinels': summary(
+          'Each time a model is destroyed, that model can fight before it is removed.',
+        ),
       },
-      {},
-      { 'core-ability:oath-of-moment': summary('Re-roll the Hit roll against the chosen target.') },
-    )
+    })
 
     for (const query of ['superior creation', 'unyielding sentinels', 'veteran training']) {
       const matches = await searchEverything(query, {
@@ -635,7 +675,7 @@ describe('global datasheet search', () => {
         expect.objectContaining({ label: 'Black Spear Task Force', matchReasons: [{ kind, value }] }),
       ])
     }
-    for (const query of ['gain 2cp', 'advance fight death', 'printed words', 're-roll advance rolls', 're-roll the hit roll']) {
+    for (const query of ['gain 2cp', 'advance fight death', 'printed words', 're-roll advance rolls']) {
       expect(
         (await searchEverything(query, { catalogue, rules, summaries, own: async () => null })).filter(
           (result) => result.group === 'Detachments',

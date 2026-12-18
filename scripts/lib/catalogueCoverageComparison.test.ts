@@ -23,10 +23,6 @@ describe('catalogue coverage comparison', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-points-coverage-'))
     temporaryDirectories.push(root)
-    const catalogue = path.join(root, 'catalogue')
-    const rules = path.join(catalogue, 'rules')
-    fs.mkdirSync(path.join(catalogue, 'datacards', '11th', 'gdc'), { recursive: true })
-    fs.mkdirSync(path.join(rules, 'data', 'core'), { recursive: true })
     const snapshot = (points: number) => [
       {
         name: 'Example Faction',
@@ -56,7 +52,7 @@ describe('catalogue coverage comparison', () => {
     fs.writeFileSync(base, JSON.stringify(snapshot(100)))
     fs.writeFileSync(head, JSON.stringify(snapshot(price)))
 
-    expect(compareCatalogueCoverage(base, head, [], catalogue).lost).toEqual(lost)
+    expect(compareCatalogueCoverage(base, head, []).lost).toEqual(lost)
   })
 
   it.each([
@@ -88,8 +84,6 @@ describe('catalogue coverage comparison', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-count-coverage-'))
     temporaryDirectories.push(root)
-    const catalogue = path.join(root, 'catalogue')
-    fs.mkdirSync(path.join(catalogue, 'datacards', '11th', 'gdc'), { recursive: true })
     const snapshot = ({ models, wargear }: { models: string[]; wargear: string[] }) => [
       {
         name: 'Example Faction',
@@ -120,15 +114,13 @@ describe('catalogue coverage comparison', () => {
     fs.writeFileSync(base, JSON.stringify(snapshot(before)))
     fs.writeFileSync(head, JSON.stringify(snapshot(after)))
 
-    expect(compareCatalogueCoverage(base, head, [], catalogue).lost).toEqual(lost)
+    expect(compareCatalogueCoverage(base, head, []).lost).toEqual(lost)
   })
 
   it('keeps a roster option when another option joins its group', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-choice-coverage-'))
     temporaryDirectories.push(root)
-    const catalogue = path.join(root, 'catalogue')
-    fs.mkdirSync(path.join(catalogue, 'datacards', '11th', 'gdc'), { recursive: true })
     const snapshot = (choices: string[]) => [
       {
         name: 'Example Faction',
@@ -159,7 +151,7 @@ describe('catalogue coverage comparison', () => {
     fs.writeFileSync(base, JSON.stringify(snapshot(['Wargear: Hunter-killer missile'])))
     fs.writeFileSync(head, JSON.stringify(snapshot(['Wargear: Storm bolter; Hunter-killer missile'])))
 
-    expect(compareCatalogueCoverage(base, head, [], catalogue).lost).toEqual([])
+    expect(compareCatalogueCoverage(base, head, []).lost).toEqual([])
   })
 
   it.each([
@@ -185,10 +177,6 @@ describe('catalogue coverage comparison', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-profile-coverage-'))
     temporaryDirectories.push(root)
-    const catalogue = path.join(root, 'catalogue')
-    const rules = path.join(catalogue, 'rules')
-    fs.mkdirSync(path.join(catalogue, 'datacards', '11th', 'gdc'), { recursive: true })
-    fs.mkdirSync(path.join(rules, 'data', 'core'), { recursive: true })
     const snapshot = (profiles: string[]) => [
       {
         name: 'Example Faction',
@@ -219,7 +207,7 @@ describe('catalogue coverage comparison', () => {
     fs.writeFileSync(base, JSON.stringify(snapshot(before)))
     fs.writeFileSync(head, JSON.stringify(snapshot(after)))
 
-    expect(compareCatalogueCoverage(base, head, [], catalogue).lost).toEqual(lost)
+    expect(compareCatalogueCoverage(base, head, []).lost).toEqual(lost)
   })
 
   it.each([
@@ -237,9 +225,6 @@ describe('catalogue coverage comparison', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-search-coverage-'))
     temporaryDirectories.push(root)
-    const catalogue = path.join(root, 'catalogue')
-    fs.mkdirSync(path.join(catalogue, 'datacards', '11th', 'gdc'), { recursive: true })
-    fs.mkdirSync(path.join(catalogue, 'rules', 'data', 'core'), { recursive: true })
     const snapshot = (search: string[]) => [
       {
         name: 'Example Faction',
@@ -271,7 +256,7 @@ describe('catalogue coverage comparison', () => {
     fs.writeFileSync(base, JSON.stringify(snapshot(['weapon keyword:Anti-Infantry 4+'])))
     fs.writeFileSync(head, JSON.stringify(snapshot(after)))
 
-    expect(compareCatalogueCoverage(base, head, [], catalogue).lost).toEqual(lost)
+    expect(compareCatalogueCoverage(base, head, []).lost).toEqual(lost)
   })
 
   // A Legends line prints PISTOL where the catalogue printed Close-quarters, and BLAST for Blast 1: combat reads each pair
@@ -293,9 +278,6 @@ describe('catalogue coverage comparison', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-keyword-coverage-'))
     temporaryDirectories.push(root)
-    const catalogue = path.join(root, 'catalogue')
-    fs.mkdirSync(path.join(catalogue, 'datacards', '11th', 'gdc'), { recursive: true })
-    fs.mkdirSync(path.join(catalogue, 'rules', 'data', 'core'), { recursive: true })
     const snapshot = ({ search, keywordRules }: { search: string[]; keywordRules: string[] }) => [
       {
         name: 'Example Faction',
@@ -327,21 +309,13 @@ describe('catalogue coverage comparison', () => {
     fs.writeFileSync(base, JSON.stringify(snapshot(before)))
     fs.writeFileSync(head, JSON.stringify(snapshot(after)))
 
-    expect(compareCatalogueCoverage(base, head, [], catalogue).lost).toEqual(lost)
+    expect(compareCatalogueCoverage(base, head, []).lost).toEqual(lost)
   })
 
   it('reports a field removed from the head snapshot', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-coverage-comparison-'))
     temporaryDirectories.push(root)
-    const catalogue = path.join(root, 'catalogue')
-    const rules = path.join(catalogue, 'rules')
-    fs.mkdirSync(path.join(catalogue, 'datacards', '11th', 'gdc'), { recursive: true })
-    fs.mkdirSync(path.join(rules, 'data', 'core'), { recursive: true })
-    fs.writeFileSync(
-      path.join(catalogue, 'datacards', '11th', 'gdc', 'faction.json'),
-      JSON.stringify({ name: 'Example Faction', detachments: [] }),
-    )
     const base = path.join(root, 'base.json')
     const head = path.join(root, 'head.json')
     const faction = {
@@ -354,7 +328,7 @@ describe('catalogue coverage comparison', () => {
     fs.writeFileSync(base, JSON.stringify([faction]))
     fs.writeFileSync(head, JSON.stringify([{ ...faction, armyRules: [] }]))
 
-    const compared = compareCatalogueCoverage(base, head, [], catalogue)
+    const compared = compareCatalogueCoverage(base, head, [])
 
     expect(compared.lost).toEqual(['example-faction army rules: Example Rule'])
   })
@@ -363,12 +337,6 @@ describe('catalogue coverage comparison', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-stratagem-coverage-'))
     temporaryDirectories.push(root)
-    const catalogue = path.join(root, 'catalogue')
-    const rules = path.join(catalogue, 'rules')
-    const datacards = path.join(catalogue, 'datacards', '11th', 'gdc')
-    fs.mkdirSync(datacards, { recursive: true })
-    fs.mkdirSync(path.join(rules, 'data', 'core'), { recursive: true })
-    fs.writeFileSync(path.join(datacards, 'faction.json'), JSON.stringify({ name: 'Example Faction', detachments: [] }))
     const snapshot = (name: string) => [
       {
         name: 'Example Faction',
@@ -391,6 +359,6 @@ describe('catalogue coverage comparison', () => {
     fs.writeFileSync(base, JSON.stringify(snapshot('Coordinated Strike')))
     fs.writeFileSync(head, JSON.stringify(snapshot('Co-ordinated Strike')))
 
-    expect(compareCatalogueCoverage(base, head, [], catalogue).lost).toEqual([])
+    expect(compareCatalogueCoverage(base, head, []).lost).toEqual([])
   })
 })

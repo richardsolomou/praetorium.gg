@@ -13,6 +13,7 @@ import {
   combatRuleDefault,
   combatRuleDefences,
   combatRuleEligible,
+  combatRuleNotCalculated,
   combatRuleOptions,
   combatRuleProfiles,
   combatRuleRoles,
@@ -189,6 +190,26 @@ describe('judging a rule in its place in a roster', () => {
         origin: 'own',
       }),
     ).toBeNull())
+})
+
+// Combat Doctrines changes no roll; what it gives, [ASSAULT] and Advancing before a charge, acts outside the damage.
+it('leaves out of not calculated a rule whose reading changes no roll and shows what it gives, but not one showing nothing', () => {
+  const doctrine = (option: string, effects: ActiveCombatRule['effects']) => ({ label: option, option, effects })
+  const doctrines = (shown?: ReturnType<typeof doctrine>[]) =>
+    rule('', {
+      reading: {
+        compiled: { choices: [], defaultChoice: 0 },
+        ...(shown ? { shown: { choices: shown, defaultChoice: 0 } } : {}),
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['attacker'],
+      },
+    })
+  const devastator = doctrine('Devastator Doctrine', [{ ...rangedAttack, keyword: 'Assault' }])
+  expect(combatRuleNotCalculated(doctrines([doctrine('Assault Doctrine', []), devastator]), ['attacker'])).toBe(false)
+  // Options VS Data records without what they give, as a weapon's choice of Lethal or Sustained Hits, may change rolls.
+  expect(combatRuleNotCalculated(doctrines([doctrine('Lethal Hits', []), doctrine('Sustained Hits 1', [])]), ['attacker'])).toBe(true)
+  expect(combatRuleNotCalculated(doctrines(), ['attacker'])).toBe(true)
 })
 
 it('applies together the options of which VS Data says a player picks several', () => {
@@ -902,6 +923,18 @@ describe('combat rule effects', () => {
       expect(combatRuleOptions(optics, 'attacker', 'ranged', ['Vehicle']).singleRerolls).toEqual(['damage']))
     it('leaves them out against any other target', () =>
       expect(combatRuleOptions(optics, 'attacker', 'ranged', ['Infantry']).singleRerolls).toBeUndefined())
+  })
+  describe('a defender’s roll change against some attackers alone', () => {
+    const wardings = [
+      {
+        name: 'Wardings',
+        effects: [{ role: 'defender' as const, phases: ['ranged' as const], attackerKeywords: ['DAEMON'], options: { hitModifier: -1 } }],
+      },
+    ]
+    it('applies it against an attacker with the keyword', () =>
+      expect(combatRuleOptions(wardings, 'defender', 'ranged', ['Daemon']).hitModifier).toBe(-1))
+    it('leaves it out against any other attacker', () =>
+      expect(combatRuleOptions(wardings, 'defender', 'ranged', ['Infantry']).hitModifier).toBeUndefined())
   })
   it('stacks damage reduction from distinct rules', () => {
     const effects = [{ role: 'defender' as const, phases: ['ranged' as const], damageReduction: 1 }]

@@ -41,7 +41,7 @@ export const constructionReads = {
   datasheet: ({ catalogue, rules }: Construction, data: Data<typeof server.datasheet>) => {
     // One parse for the projection and the sheet, so both read the same migrated IDs.
     const parsed = datasheetSchema.parse(data)
-    return rosterDatasheet(catalogue, parsed, rosterDatasheetContext(catalogue, parsed), parsed.everyWeapon, rules)
+    return rosterDatasheet(catalogue, parsed, () => rosterDatasheetContext(catalogue, parsed), parsed.everyWeapon, rules)
   },
   loadoutDatasheets: ({ catalogue, rules }: Construction, data: Data<typeof server.loadoutDatasheets>) =>
     rosterLoadoutDatasheets(catalogue, datasheetSchema.parse(data), rules),

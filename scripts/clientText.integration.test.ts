@@ -40,8 +40,6 @@ type Payload = { name: string; value: unknown }
 describe.skipIf(!exists)('what the browser gets from Praetorium', () => {
   const published: Payload[] = []
   const construction: Payload[] = []
-  let datacards: Set<string>
-  let definitions: Set<string>
   let definitionRules: Set<string>
 
   beforeAll(async () => {
@@ -49,14 +47,11 @@ describe.skipIf(!exists)('what the browser gets from Praetorium', () => {
     const rules = loadRules(root, { iconDirectory: path.join(root, 'faction-icons'), catalogue })!
     const canonical = loadCanonicalCatalogue(root) ?? compileCanonicalCatalogueFromSnapshot(catalogue, rules, root)
     const sources = { catalogue: () => catalogue, rules: () => rules, canonicalCatalogue: () => canonical }
-    definitions = sourceProse(root, ['definitions'])
     const definitionFiles = fs
       .readdirSync(path.join(root, 'definitions'))
       .map((name) => JSON.parse(fs.readFileSync(path.join(root, 'definitions', name), 'utf8')) as unknown)
     const textTypes = textCharacteristicTypes(definitionFiles)
     definitionRules = sourceProse(root, ['definitions'], (parsed) => rulesTexts(parsed, textTypes))
-    // A card BSData prints word for word is BSData's text as well, which construction reads may carry.
-    datacards = new Set([...sourceProse(root, ['datacards'])].filter((words) => !definitions.has(words)))
 
     published.push({ name: 'factionIndex', value: factionIndexFor(catalogue, rules) })
     for (const faction of factionsFor(catalogue, rules).factions) published.push({ name: `faction ${faction.id}`, value: faction })
@@ -151,10 +146,6 @@ describe.skipIf(!exists)('what the browser gets from Praetorium', () => {
       'searchIndex',
       'units',
     ])
-  })
-
-  it('carries no Game Datacards rules text anywhere', { timeout: 120_000 }, () => {
-    expect(leaks([...published, ...construction], datacards).slice(0, 20)).toEqual([])
   })
 
   it('carries no BSData rules text anywhere', { timeout: 120_000 }, () => {

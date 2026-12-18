@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test'
 import { addUnit, seededRoster, signUp, expectNoPageOverflow, chooseOption, chooseRosterAction, PHONE } from './account'
-import { holdCombatCalculations, openCombatBreakdown } from './combat'
+import { compareWholeRoster, holdCombatCalculations, openCombatBreakdown } from './combat'
 import { screenshot } from './screenshots'
 
 test('new rosters compare customizable mixed-faction benchmarks and retain the target set', async ({ page }) => {
@@ -164,7 +164,7 @@ test('saved rosters compare every pairing, reverse direction, and open isolated 
   await addUnit(page, 'Terminator Squad')
   const defenderUrl = page.url()
   await page.goto('/simulator')
-  await chooseWholeRoster(page, 'Attacking with', 'Attacking Necrons')
+  await compareWholeRoster(page, 'Attacker', 'Attacking Necrons')
   const comparison = page.getByRole('region', { name: 'Roster comparison' })
   const firstGate = await holdCombatCalculations(page)
   await chooseWholeRoster(page, 'Defending with', 'Defending Marines')
@@ -230,7 +230,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
   await expect(menu.getByRole('menuitem')).toHaveText([
     'Track a battle',
     'Test targets',
-    'Grade this roster',
+    'Plan deployment',
     'Edit roster setup',
     'Lock roster',
     /Share…\s*Public/,
@@ -243,7 +243,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
   ])
   await expect(menu.getByRole('menuitem', { name: 'Track a battle', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Test targets', exact: true })).toHaveAttribute('aria-disabled', 'true')
-  await expect(menu.getByRole('menuitem', { name: 'Grade this roster', exact: true })).toHaveAttribute('aria-disabled', 'true')
+  await expect(menu.getByRole('menuitem', { name: 'Plan deployment', exact: true })).toHaveAttribute('aria-disabled', 'true')
   // Grouped under headings; a list with no attached unit has nothing to display differently.
   await expect(menu.getByRole('group')).toHaveText([/^Play/, /^Edit/, /^Share/, /^Copy/])
   await expect(menu.getByRole('separator')).toHaveCount(1)
@@ -252,8 +252,8 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
   await page.goto('/rosters')
   await page.getByRole('button', { name: 'Actions for Menu roster', exact: true }).click()
   await expect(menu.getByRole('menuitem')).toHaveText([
+    'Select',
     'Start a battle',
-    'Grade this roster',
     'Edit roster setup',
     'Tags…',
     'Lock roster',
@@ -266,17 +266,17 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
     'Delete',
   ])
   await expect(menu.getByRole('group')).toHaveText([/^Play/, /^Edit/, /^Share/, /^Copy/])
-  await expect(menu.getByRole('separator')).toHaveCount(1)
+  await expect(menu.getByRole('separator')).toHaveCount(2)
   await screenshot(page, `library-menu.png`)
   await page.keyboard.press('Escape')
   await page.getByRole('link', { name: /Menu roster/ }).click({ button: 'right' })
-  await expect(menu.getByRole('menuitem').first()).toHaveText('Start a battle')
+  await expect(menu.getByRole('menuitem').first()).toHaveText('Select')
   await expect(menu.getByRole('menuitem').last()).toHaveText('Delete')
-  await expect(menu.getByRole('separator')).toHaveCount(1)
+  await expect(menu.getByRole('separator')).toHaveCount(2)
 })
 
 /** Fields a whole roster on one side of the standalone simulator, which first lists the roster's units. */
-async function chooseWholeRoster(page: Page, side: 'Attacking with' | 'Defending with', roster: string) {
+async function chooseWholeRoster(page: Page, side: 'Defending with', roster: string) {
   await chooseOption(page, side, roster)
   await page.getByRole('option', { name: 'The whole roster', exact: true }).click()
 }

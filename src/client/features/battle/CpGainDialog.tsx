@@ -52,7 +52,7 @@ export function CpGainDialog({
         </DialogHeader>
 
         <DialogBody>
-          <article className="border-y border-edge py-3">
+          <article className="phone-bleed border-y border-edge bleed-px-0 py-3">
             <h3 className="text-sm font-semibold text-bone">{due.ability}</h3>
             <p className="mt-0.5 text-xs text-dim">{due.unit}</p>
             {hint ? <p className="mt-2 text-xs">{hint}</p> : null}

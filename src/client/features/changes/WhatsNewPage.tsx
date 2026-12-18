@@ -160,7 +160,8 @@ export function WhatsNewPage() {
             'Nothing in these areas lately. Pick another area or show everything.'
           )}
         </p>
-        <ol>
+        {/* On a phone each day's rule runs to the screen's edges, its text kept on the gutter. */}
+        <ol className="phone-bleed">
           {days.map(({ date, releases }) => (
             <Day
               key={dayKey(date)}
@@ -219,7 +220,7 @@ function Day({
   const { day } = useDateFormatting()
   const id = `released-${date ?? 'earlier'}`
   return (
-    <li aria-labelledby={id} className="border-t border-edge first:mt-6">
+    <li aria-labelledby={id} className="border-t border-edge bleed-px-0 first:mt-6">
       <details open={open} onToggle={(event) => onOpenChange(event.currentTarget.open)} className="group/day">
         <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1 py-6 [&::-webkit-details-marker]:hidden">
           <h2 id={id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xl leading-none text-bone">

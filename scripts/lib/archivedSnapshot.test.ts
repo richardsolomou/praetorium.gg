@@ -14,13 +14,12 @@ describe('archivedSnapshot', () => {
   }
   afterEach(() => directories.splice(0).forEach((directory) => fs.rmSync(directory, { recursive: true, force: true })))
 
-  it('reads a snapshot that holds BSData and Game Datacards', () => {
-    const directory = snapshot('definitions', 'datacards')
+  it('reads a snapshot that holds BSData', () => {
+    const directory = snapshot('definitions')
     expect(archivedSnapshot(directory)).toBe(path.resolve(directory))
   })
 
   it('refuses a VS Data-only snapshot, naming what it lacks', () => {
-    expect(() => archivedSnapshot(snapshot())).toThrow(/holds no BSData snapshot \(no definitions or datacards folder\)/)
-    expect(() => archivedSnapshot(snapshot('definitions'))).toThrow(/\(no datacards folder\)/)
+    expect(() => archivedSnapshot(snapshot())).toThrow(/holds no BSData snapshot \(no definitions folder\)/)
   })
 })

@@ -24,7 +24,7 @@ import { type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDat
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsShelfKeywords } from '../core/vsDataShelf'
 import { vsOnlySearchFields } from './vsOnlySheet'
-import { isNonMatchedPlayIn, isOfferedDatasheet, listPriceOf, nonMatchedPlayKindIn, rosterPrices, seedListPrice } from './catalogueUnit'
+import { isNonMatchedPlayIn, isOfferedDatasheetIn, listPriceOf, nonMatchedPlayKindIn, rosterPrices, seedListPrice } from './catalogueUnit'
 import { completeSteps, type Steps, type Stepwise, stepwise } from './steps'
 
 /** Derived from one immutable catalogue snapshot. Search filters this list in memory. */
@@ -123,18 +123,13 @@ export function detachmentUnitFacts(loaded: LoadedCatalogue, catalogueId: string
  */
 export function unitsIn(loaded: LoadedCatalogue, catalogueId: string, query: string, options: UnitListOptions = {}): UnitSummary[] {
   return searchDatasheetEntries(unitSummaries(loaded, catalogueId, options).get(), query.trim().toLowerCase(), (unit) =>
-    searchFieldsOf(loaded, catalogueId, unit.id, true),
+    searchFieldsOf(loaded, catalogueId, unit.id),
   )
 }
 
 /** What search reads of a datasheet, and of a unit only VS Data defines, by its records (`vsOnlySearchFields`). */
-export function searchFieldsOf(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  entryId: string,
-  effects = false,
-): DatasheetSearchFields | null {
-  return datasheetSearchFieldsIn(loaded, catalogueId, entryId, effects) ?? vsOnlySearchFields(loaded, catalogueId, entryId)
+export function searchFieldsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetSearchFields | null {
+  return datasheetSearchFieldsIn(loaded, catalogueId, entryId) ?? vsOnlySearchFields(loaded, catalogueId, entryId)
 }
 
 export type UnitListOptions = {
@@ -157,22 +152,15 @@ export function listedDatasheets(
   { factionCards, nonMatchedPlay = false }: Pick<UnitListOptions, 'factionCards' | 'nonMatchedPlay'> = {},
 ) {
   const included = narrowsToFaction(loaded, catalogueId, factionCards)
-  const allied = loaded.index.alliedDatasheets.get(catalogueId)
   const offer = vsDataOffer(loaded, catalogueId)
   return [...datasheetsOf(loaded.index, catalogueId)].flatMap((id) => {
     const entry = loaded.index.definitions.get(id)
     if (!entry || offer?.refused.has(id)) return []
-    const name = nameOf(entry, loaded.index.definitions)
-    const marked = isNonMatchedPlayIn(loaded, catalogueId, id, name)
-    if (!isOfferedDatasheet(loaded.index, entry, nonMatchedPlay, marked)) return []
+    if (!isOfferedDatasheetIn(loaded, catalogueId, id, entry, nonMatchedPlay)) return []
     // A faction page lists the datasheets VS Data files under the book's own faction, so an ally such as an Imperial
     // Knight is left to the builder's allies. Legends and Crucible datasheets stay listed.
-    if (included && !marked && offer?.allies.get(id) !== null) return []
-    // Unaligned Forces is the shared shelf for Legends fortifications and
-    // mission-only battlefield assets. A few assets (including Sentry Gun) lack
-    // the suffix even though they are not matched-play roster choices.
-    if (allied?.get(id)?.name === 'Unaligned Forces' && !marked) return []
-    return [{ id, entry, name }]
+    if (included && !isNonMatchedPlayIn(loaded, catalogueId, id) && offer?.allies.get(id) !== null) return []
+    return [{ id, entry, name: nameOf(entry, loaded.index.definitions) }]
   })
 }
 
@@ -197,12 +185,12 @@ export function detachmentsUnlocking(
     { catalogueId, detachmentIds: taken.ids },
     { entryId, name: entry.name ?? '' },
   )
-  if (offering)
-    return (loaded.detachments.get(catalogueId)?.options ?? []).flatMap((option) =>
-      offering.includes(loaded.vsRoster?.detachments[option.id] ?? '') ? [option.name] : [],
-    )
-  // An ally entry that names no Detachment leaves the lock to the catalogue's rules, which agree with VS Data's records
-  // wherever both name one. A download from before VS Data named Deathwatch Support keeps its lock that way.
+  if (offering !== undefined)
+    return offering
+      ? (loaded.detachments.get(catalogueId)?.options ?? []).flatMap((option) =>
+          offering.includes(loaded.vsRoster?.detachments[option.id] ?? '') ? [option.name] : [],
+        )
+      : null
   const options = { primaryCatalogueId: catalogueId, mustering: true }
   const roster = taken.selections
   if (!hiddenByRules(entry, loaded.index, { ...options, roster })) return null
@@ -283,8 +271,8 @@ function* listUnits(
     alliedFaction: string | null
     alliedOrder: number
   }[] = []
-  // Allied books come in the order the current rules version's faction record lists them; on an earlier one they keep
-  // the catalogue's order, and one only VS Data names an ally comes after them.
+  // Allied books come in the order the faction record lists them; where VS Data places no book they keep the
+  // catalogue's order, and one only VS Data names an ally comes after them.
   const orders =
     vsDataOffer(loaded, catalogueId)?.alliedOrder ??
     new Map([...(loaded.index.alliedDatasheets.get(catalogueId)?.values() ?? [])].map(({ name, order }) => [name, order]))
@@ -357,7 +345,7 @@ function* summarizeUnits(loaded: LoadedCatalogue, catalogueId: string, options: 
   const summaries: UnitSummary[] = []
   for (const unit of units) {
     yield
-    const kind = nonMatchedPlayKindIn(loaded, catalogueId, unit.id, unit.name)
+    const kind = nonMatchedPlayKindIn(loaded, catalogueId, unit.id)
     const { points, laterCopyPoints } =
       size || detachments.length
         ? rosterPrices(loaded, catalogueId, unit.id, detachments, size)

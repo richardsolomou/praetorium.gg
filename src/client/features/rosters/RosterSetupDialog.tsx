@@ -214,7 +214,7 @@ export function RosterSetupDialog({
   const editions = rulesVersionChoices(factionOptions, draft.catalogueId, sourceCatalogueId, value.catalogueId)
 
   const toggleDetachment = (id: string) => {
-    advanceOnboarding('roster', 'roster-detachment', 'roster-create')
+    advanceOnboarding('roster', 'roster-detachment', 'roster-optional-rules')
     const ids = toggled(id)
     const offered = dispositionsFor(faction?.detachments ?? [], ids)
     changeDraft({
@@ -393,21 +393,23 @@ export function RosterSetupDialog({
       />
 
       {offeredOptionalRules.length ? (
-        <div>
+        <div data-onboarding="setup-optional-rules">
           <h3 className="rubric">Optional rules</h3>
-          <button
-            type="button"
-            onClick={() => setEditingOptionalRules(true)}
-            className="mt-2 flex min-h-12 w-full items-center justify-between gap-3 border-y border-edge px-2 py-2 text-left hover:bg-raised"
-          >
-            <span className="min-w-0">
-              <span className="block text-sm font-medium text-bone">
-                {pickedRules.length ? pickedRules.map((rule) => rule.label).join(', ') : 'None'}
+          <div className="phone-bleed mt-2">
+            <button
+              type="button"
+              onClick={() => setEditingOptionalRules(true)}
+              className="flex min-h-12 w-full items-center justify-between gap-3 border-y border-edge bleed-px-2 py-2 text-left hover:bg-raised"
+            >
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-bone">
+                  {pickedRules.length ? pickedRules.map((rule) => rule.label).join(', ') : 'None'}
+                </span>
+                <span className="mt-0.5 block text-xs text-dim">{offeredOptionalRules.length} available at this battle size</span>
               </span>
-              <span className="mt-0.5 block text-xs text-dim">{offeredOptionalRules.length} available at this battle size</span>
-            </span>
-            <span className="shrink-0 text-xs text-info">Choose</span>
-          </button>
+              <span className="shrink-0 text-xs text-info">Choose</span>
+            </button>
+          </div>
           {borrowedError ? <Problem className="mt-2">{borrowedError}</Problem> : null}
         </div>
       ) : null}
@@ -420,7 +422,7 @@ export function RosterSetupDialog({
               ? 'Your detachments offer these. You choose one before each battle, or when you seal the list for an event. Pick one now to have it chosen already.'
               : 'Your Force disposition helps decide your primary mission in battle.'}
           </p>
-          <div className="mt-2 grid border-t border-edge sm:grid-cols-2 sm:gap-x-4">
+          <div className="phone-bleed mt-2 grid border-t border-edge sm:grid-cols-2 sm:gap-x-4">
             {dispositions.map((entry) => {
               const chosen = selectedDisposition === entry.id
               return (
@@ -431,7 +433,7 @@ export function RosterSetupDialog({
                     if (dispositions.length > 1) changeDraft({ ...draft, disposition: chosen ? null : entry.id })
                   }}
                   aria-pressed={chosen}
-                  className={`flex min-h-12 items-center gap-3 border-b border-edge px-2 text-left transition-colors ${chosen ? 'bg-parchment/6' : 'hover:bg-raised'}`}
+                  className={`flex min-h-12 items-center gap-3 border-b border-edge bleed-px-2 text-left transition-colors ${chosen ? 'bg-parchment/6' : 'hover:bg-raised'}`}
                 >
                   <ChoiceMark chosen={chosen} />
                   <span className={dispositionTag(entry.id)}>{entry.name}</span>

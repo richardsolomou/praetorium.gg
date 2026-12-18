@@ -1,6 +1,8 @@
+import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { summaryBlocks } from '../core/summaryMarkdown'
 import { type VsDataConstruction, vsDataConstructionSchema } from '../core/vsDataConstruction'
 import { abilityKey } from '../shared/vsDataAbilities'
+import { servedOptions } from '../shared/vsDataServedOptions'
 import {
   EFFECT_BLOCKS,
   triggeredBattleShockBlock,
@@ -129,7 +131,7 @@ const MISSION_PACKS = 'mission-packs'
 const MISSION_OBJECTIVES = 'mission-objectives'
 const TERRAIN = 'terrain'
 const STRATAGEM_RULE_TYPES = new Set(['stratagem', 'core-stratagem'])
-const KEYWORD_KINDS = new Set(['weapon-ability', 'core-ability'])
+const KEYWORD_KINDS: ReadonlySet<string> = new Set(KEYWORD_RECORD_KINDS)
 const IDENTITY = 'identity.json'
 
 /** The release's manifest, or null where the folder holds no VS Data catalogue release. */
@@ -313,76 +315,14 @@ function compactUnits(
     const data = modelDataSchema.parse(record.data)
     unitOf(data.unit).models.push({ name: model(record.id), min: data.min, max: data.max, wargear: counted(data.wargear, wargear) })
   }
-  const options = new Map<string, VsDataUnit['options'][number]>()
-  const optionData: { data: z.infer<typeof optionDataSchema>; option: VsDataUnit['options'][number] }[] = []
+  // Each unit's options together, in the release's order, so each is named and limited as its own unit's records say.
+  const optionRecords = new Map<string, { id: string; data: z.infer<typeof optionDataSchema> }[]>()
   for (const record of recordsOf('rosters', 'roster-option')) {
     const data = optionDataSchema.parse(record.data)
-    const option: VsDataUnit['options'][number] = {
-      ...(data.carrier ? { carrier: model(data.carrier) } : {}),
-      ...(data.per && data.per !== 'carrier' ? { perModels: data.per.models } : {}),
-      choose: data.choose,
-      choices: data.choices.map(wargear),
-      ...(data.replaces ? { replaces: counted(data.replaces, wargear) } : {}),
-      ...(data.caps
-        ? {
-            caps: data.caps.map((cap) => ({
-              choices: cap.choices.map(wargear),
-              max: cap.max,
-              ...(cap.per && cap.per !== 'carrier' ? { perModels: cap.per.models } : {}),
-            })),
-          }
-        : {}),
-    }
-    options.set(record.id, option)
-    optionData.push({ data, option })
-    unitOf(data.unit).options.push(option)
+    optionRecords.set(data.unit, [...(optionRecords.get(data.unit) ?? []), { id: record.id, data }])
   }
-  // An option whose choices a fuller option of the same models also offers, replacing what it replaces and more, also takes
-  // the place of what that option gives every model, as a Voidreaver's blaster takes a shuriken rifle's: a choice its caps
-  // hold back is a swap of its own.
-  for (const { data, option } of optionData) {
-    const via = optionData.flatMap(({ data: fuller }) => {
-      const replaced = Object.entries(data.replaces ?? {})
-      const more = Object.entries(fuller.replaces ?? {})
-      const covers =
-        fuller !== data &&
-        fuller.unit === data.unit &&
-        fuller.carrier === data.carrier &&
-        replaced.length > 0 &&
-        more.length > replaced.length &&
-        replaced.every(([id, count]) => fuller.replaces?.[id] === count) &&
-        data.choices.every((choice) => fuller.choices.includes(choice))
-      if (!covers) return []
-      const capped = new Set((fuller.caps ?? []).flatMap((cap) => cap.choices))
-      const given = fuller.choices.filter((choice) => !data.choices.includes(choice) && !capped.has(choice))
-      return given.length ? [{ choices: given.map(wargear), replaces: counted(fuller.replaces!, wargear) }] : []
-    })
-    if (via.length) option.via = via
-  }
-  // A limit for every so many of the unit's models on choices across its options, as a Voidreaver squad's one blaster or
-  // shredder in five, is each option's cap, marked as shared where it counts the others' choices too.
-  for (const { data } of unitData)
-    for (const group of data.optionGroups ?? []) {
-      if (!group.per || group.per === 'carrier') continue
-      for (const member of group.options) {
-        const option = options.get(member.option)
-        if (!option) continue
-        option.caps = [
-          ...(option.caps ?? []),
-          {
-            choices: member.choices?.map(wargear) ?? option.choices,
-            max: group.max,
-            perModels: group.per.models,
-            ...(group.options.length > 1 ? { shared: true as const } : {}),
-          },
-        ]
-      }
-    }
-  for (const { data } of unitData)
-    for (const [id, defaults] of Object.entries(data.defaults ?? {})) {
-      const option = options.get(id)
-      if (option) option.defaults = counted(defaults, wargear)
-    }
+  const unitDataById = new Map(unitData.map(({ id, data }) => [id, data]))
+  for (const [unit, records] of optionRecords) unitOf(unit).options = servedOptions(records, unitDataById.get(unit), { model, wargear })
   // A condition's summary is kept as the profile's own record, so it is served and withheld as any other summary is.
   const conditions: { kind: string; id: string; summary: string; source?: z.infer<typeof vsDataSourceSchema> }[] = []
   for (const record of recordsOf('profiles', 'unit-profile')) {
@@ -416,8 +356,17 @@ function compactUnits(
   }
   for (const record of recordsOf('profiles', 'transport-profile')) {
     const data = transportDataSchema.parse(record.data)
+    const whenEquipped = data.capacity?.whenEquipped?.map((condition) => ({
+      ...(condition.wargear ? { wargear: wargear(condition.wargear) } : {}),
+      ...(condition.model ? { model: model(condition.model) } : {}),
+      pool: condition.pool,
+    }))
     if (data.capacity || data.firingDeck !== undefined)
-      unitOf(data.unit).transport = { ...data.capacity, ...(data.firingDeck !== undefined ? { firingDeck: data.firingDeck } : {}) }
+      unitOf(data.unit).transport = {
+        ...data.capacity,
+        ...(whenEquipped ? { whenEquipped } : {}),
+        ...(data.firingDeck !== undefined ? { firingDeck: data.firingDeck } : {}),
+      }
   }
   for (const entry of identity)
     if (entry.kind === 'unit' && !entry.retired && entry.aliases?.some((alias) => alias.startsWith('bsdata.'))) unitOf(entry.id)
@@ -829,6 +778,20 @@ export function compactVsDataRelease(directory: string, file: string) {
     for (const name of [vsDataKey(entry), entry.id, ...(entry.aliases ?? [])])
       if (!active.has(name) && !(name in redirects)) redirects[name] = successor
   }
+  // A BSData profile only a record retired with no successor names is a rule the rules version no longer prints: the
+  // loader withholds it wherever BSData gives it, as no record stands for it (`withoutAbsentAbilities`).
+  const named = new Set(current.flatMap((entry) => entry.aliases ?? []))
+  const retiredAbilities = [
+    ...new Set(
+      identity.flatMap((entry) =>
+        entry.kind === 'ability' && retiredSchema.safeParse(entry.retired).data?.replacedBy.length === 0
+          ? (entry.aliases ?? []).flatMap((alias) =>
+              alias.startsWith('bsdata.') && !named.has(alias) ? [alias.slice('bsdata.'.length).replaceAll('.', '-')] : [],
+            )
+          : [],
+      ),
+    ),
+  ].toSorted()
   const absent = absentAbilitiesOf(current)
   // Every category names the app data build it was converted from; a release built from several names the latest.
   const builds = manifest.categories.flatMap((category) =>
@@ -853,6 +816,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     ...(absent.profiles.length ? { absentAbilities: absent.profiles } : {}),
     ...(absent.names.length ? { absentAbilityNames: absent.names } : {}),
     ...(absent.detachments.length ? { absentDetachmentRules: absent.detachments } : {}),
+    ...(retiredAbilities.length ? { retiredAbilities } : {}),
     units,
     names,
     factions: Object.fromEntries(
@@ -923,6 +887,7 @@ export function writeVsDataConstruction(directory: string, file: string) {
   // identity entry referencing that wargear, as releases before VS Data's wargear `rules` do.
   const abilityWargear = new Map<string, string[]>()
   const unitAbilities = new Set<string>()
+  const provisionalAbilities = new Set<string>()
   const detachmentRules = new Map<string, string>()
   const armyRules: string[] = []
   // An Enhancement is a rule summary whose typed `enhancement` facts say who may take it.
@@ -933,8 +898,9 @@ export function writeVsDataConstruction(directory: string, file: string) {
     if (ruled.success && ruled.data.rulesVersion.update === manifest.rulesVersion.update) {
       const { ruleType, detachment, provisional } = ruled.data.data
       // A provisional unit ability, copied without an official source, may be a choice VS Data does not state yet, so only
-      // an app-printed one counts as the unit's own; one tied to wargear is held with it through the wargear's `rules`.
-      if (ruleType === 'unit-ability' && !provisional) unitAbilities.add(ruled.data.id)
+      // an app-printed one counts as the unit's own, but for a Crucible datasheet's (below); one tied to wargear is held
+      // with it through the wargear's `rules`.
+      if (ruleType === 'unit-ability') (provisional ? provisionalAbilities : unitAbilities).add(ruled.data.id)
       // A Detachment's rule names its Detachment as a Stratagem does (vs-data#233).
       if (ruleType === 'detachment-rule' && detachment) detachmentRules.set(ruled.data.id, detachment.id)
       if (ruleType === 'army-rule') armyRules.push(ruled.data.id)
@@ -966,12 +932,21 @@ export function writeVsDataConstruction(directory: string, file: string) {
       definition.data = { ...definition.data, rules: [...new Set([...rules, entry.id])].toSorted() }
     }
   }
-  // A unit's own abilities are the unit abilities whose identity entries reference it (vs-data#223).
+  // A unit's own abilities are the unit abilities whose identity entries reference it (vs-data#223), and the army rules
+  // its datasheet prints those army rules whose entries reference it (vs-data#359). A Crucible datasheet's abilities are
+  // all provisional, as only the Crucible book prints them, so one that names no wargear is its own too.
+  const printedArmyRules = new Set(armyRules)
   for (const entry of identity.entries) {
-    if (entry.kind !== 'ability' || entry.absent || entry.retired !== undefined || !unitAbilities.has(entry.id)) continue
+    if (entry.kind !== 'ability' || entry.absent || entry.retired !== undefined) continue
+    const crucibleOnly =
+      provisionalAbilities.has(entry.id) &&
+      !abilityWargear.get(entry.id)?.length &&
+      !entry.references?.some((reference) => reference.kind === 'wargear')
+    const field = unitAbilities.has(entry.id) || crucibleOnly ? 'abilities' : printedArmyRules.has(entry.id) ? 'armyRules' : null
+    if (!field) continue
     for (const reference of entry.references ?? []) {
       const unit = reference.kind === 'unit' ? definitions.unit?.[reference.id] : undefined
-      if (unit) unit.data = { ...unit.data, abilities: addSorted(unit.data.abilities, entry.id) }
+      if (unit && (!crucibleOnly || unit.data.crucible)) unit.data = { ...unit.data, [field]: addSorted(unit.data[field], entry.id) }
     }
   }
   for (const [rule, id] of detachmentRules) {

@@ -136,7 +136,7 @@ export function SquadMeeting({
   const side = viewerSquadId === match.aId ? 0 : viewerSquadId === match.bId && match.bId ? 1 : null
   return (
     <li data-meeting={match.table} className="min-w-0">
-      <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-edge px-2 py-2 sm:px-3">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-edge bleed-px-2 py-2 sm:px-3">
         <span className="part-tag">{match.table}</span>
         <span className="min-w-0 flex-[1_1_10rem] font-display text-base font-bold break-words">
           {teamName(match.aId)}
@@ -227,7 +227,7 @@ function PairingProcess({
       </span>
     ))
   return (
-    <div data-pairing-process className="space-y-3 px-3 py-3">
+    <div data-pairing-process className="space-y-3 bleed-px-3 py-3">
       <p className="text-sm text-dim">
         <span className="font-semibold text-bone">{`Step ${step.index + 1} of ${steps}: `}</span>
         {`each team chooses ${ask}. `}

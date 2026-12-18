@@ -685,17 +685,8 @@ export const detachmentRulesSchema = z
     return { ...data, catalogueId: current.catalogueId, ...(detachmentIds ? { detachmentIds: current.detachmentIds } : {}) }
   })
 export const detachmentDetailSchema = z.object({ catalogueId, slug })
-/** A source file as rules-text tokens name it. */
-export const TEXT_HOMES_MAX = 50
-export const textHomesSchema = z.object({
-  hashes: z
-    .array(z.string().regex(/^[0-9a-f]{16}$/))
-    .min(1)
-    .max(TEXT_HOMES_MAX),
-})
-export const textFileSchema = z.object({
-  file: z.union([z.string().regex(/^[0-9a-f]{8}$/), z.literal(MISSION_SUMMARIES), z.literal(RULE_SUMMARIES)]),
-})
+/** The summaries the app asks for whole: the mission pack's or the rules documents'. */
+export const textFileSchema = z.object({ file: z.union([z.literal(MISSION_SUMMARIES), z.literal(RULE_SUMMARIES)]) })
 
 export const rosterIdSchema = z.object({ id })
 /** A roster whose variant group is compared, and the list of the group it is compared with, always among those read. */
@@ -778,7 +769,7 @@ export const favouriteDetachmentSchema = z.object({ catalogueId: id, detachmentI
 export const terrainReferencesSchema = z.object({
   matchupIds: z.array(slug).min(1).max(2),
   geometryVersion: z
-    .union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8), z.literal(TERRAIN_GEOMETRY_VERSION)])
+    .union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8), z.literal(9), z.literal(TERRAIN_GEOMETRY_VERSION)])
     .optional(),
 })
 /** One section of one rules document, which is as much as a rules page reads. */

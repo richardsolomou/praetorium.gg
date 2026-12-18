@@ -160,7 +160,7 @@ export function FactionDatasheets() {
                 )
                 return rows.length ? (
                   <Section key={group.id} title={group.plural} count={rows.length}>
-                    <div className="grid sm:grid-cols-2 sm:gap-x-6">
+                    <div className="phone-bleed grid sm:grid-cols-2 sm:gap-x-6">
                       {rows.map((unit) => (
                         <FactionDatasheetRow key={unit.id} catalogueId={faction.slug} unit={unit} query={listQuery} />
                       ))}
@@ -204,12 +204,12 @@ const FactionDatasheetRow = memo(function FactionDatasheetRow({
   return (
     <div
       data-datasheet={unit.name}
-      className="flex w-full min-w-0 items-center border-b border-edge pr-1 transition-colors [contain:layout_style] hover:bg-raised"
+      className="flex w-full min-w-0 items-center border-b border-edge pr-[max(--spacing(1),var(--phone-bleed,0px))] transition-colors [contain:layout_style] hover:bg-raised"
     >
       <FactionReferenceLink
         to="/factions/$catalogueId/datasheets/$entryId"
         params={{ catalogueId, entryId: unit.slug }}
-        className="flex min-h-12 min-w-0 flex-1 items-center py-2.5 pr-1 pl-2"
+        className="flex min-h-12 min-w-0 flex-1 items-center py-2.5 pr-1 pl-[max(--spacing(2),var(--phone-bleed,0px))]"
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{unit.name}</span>

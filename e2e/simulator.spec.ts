@@ -738,14 +738,18 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
       }
     }
   })
-  // The Emperor's Shield is the Lion's one defender switch: MFM 1.7 retired The Watchers. It ends on, as the numbers below assume.
-  const shield = defender.getByRole('switch', { name: "Defender The Emperor's Shield", exact: true })
-  await expect(shield).toBeChecked()
-  await shield.click()
-  await expect(shield).toBeVisible()
-  await shield.click()
-  await expect(shield).toBeChecked()
-  await expect(defender.getByRole('switch')).toHaveCount(1)
+  // The Emperor's Shield is the Lion's one defender rule control: MFM 1.7 retired The Watchers, so no switch is left. VS Data
+  // v0.1.6 adds its activated 3+ invulnerable save as a second choice, and v0.1.9 makes it last one phase, so in this
+  // shooting-then-melee matchup the player picks the phase it is used in. It ends on Active, as the numbers below assume.
+  const shield = defender.getByRole('combobox', { name: "Defender The Emperor's Shield", exact: true })
+  await expect(shield).toContainText('Active')
+  for (const choice of ['Used in the fight', 'Used in shooting', 'Active']) {
+    await shield.click()
+    await expect(page.getByRole('option')).toHaveText(['Off', 'Active', 'Used in the fight', 'Used in shooting'])
+    await page.getByRole('option', { name: choice, exact: true }).click()
+    await expect(shield).toContainText(choice)
+  }
+  await expect(defender.getByRole('switch')).toHaveCount(0)
   await openCombatBreakdown(page)
   await expect(page.getByRole('region', { name: 'Shooting estimate' })).toContainText('alone')
   await expect(summary).toContainText('what survives shooting')
@@ -817,12 +821,16 @@ test('folded rules keep saved selections through reload', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Combined estimate' })).toContainText('17.3%')
   const defender = page.getByRole('region', { name: 'Defender buffs', exact: true })
   const rules = page.locator('[data-combat-buffs]')
-  const shield = defender.getByRole('switch', { name: "Defender The Emperor's Shield", exact: true })
+  const shield = defender.getByRole('combobox', { name: "Defender The Emperor's Shield", exact: true })
+  const choose = async (choice: string) => {
+    await shield.click()
+    await page.getByRole('option', { name: choice, exact: true }).click()
+  }
   await expect(rules).not.toHaveAttribute('open')
   await rules.locator('summary').click()
   await expect(rules).toHaveAttribute('open')
-  await expect(shield).toBeChecked()
-  await shield.click()
+  await expect(shield).toContainText('Active')
+  await choose('Off')
   await expect.poll(() => Object.values(simulatorState(page)?.sides[1]?.rules ?? {})).toEqual([0])
   await rules.locator('summary').click()
   await expect(shield).toBeHidden()
@@ -832,8 +840,8 @@ test('folded rules keep saved selections through reload', async ({ page }) => {
   ).toBeEnabled()
   await expect(rules).not.toHaveAttribute('open')
   await rules.locator('summary').click()
-  await expect(shield).not.toBeChecked()
-  await shield.click()
+  await expect(shield).toContainText('Off')
+  await choose('Active')
   await rules.locator('summary').click()
   await expect(page.getByRole('region', { name: 'Combined estimate' })).toContainText('17.3%')
 })
@@ -857,6 +865,23 @@ test('Deathwing Knights optimize against Mortarion', async ({ page }) => {
   await atWidths(page, [1440, 390], async (width) => {
     await screenshot(page, `simulator-deathwing-optimized-${width}.png`)
   })
+})
+
+test('a weapon switched off stays off once Optimize applies the loadout it found without it', async ({ page }) => {
+  await page.goto('/simulator')
+  await chooseCombatUnit(page, 'Attacker', 'Space Marines', 'Intercessor Squad')
+  await chooseCombatUnit(page, 'Defender', 'Necrons', 'Necron Warriors')
+  const attacker = page.getByRole('region', { name: 'Attacker', exact: true })
+  const knives = page.getByRole('switch', { name: 'Include Knives and Fists in melee calculation', exact: true })
+  await knives.click()
+  await expect(knives).not.toBeChecked()
+  const optimize = attacker.getByRole('button', { name: 'Optimize', exact: true })
+  await optimize.click()
+  await expect(optimize).toBeVisible({ timeout: 120_000 })
+  await expect(attacker.getByRole('alert')).toHaveCount(0)
+  // The sergeant's new pistol and chainsword show the search's loadout was applied; the rest keep their knives, still off.
+  await expect(page.getByRole('region', { name: 'Melee results' })).toContainText('Chainsword')
+  await expect(knives).not.toBeChecked()
 })
 
 test('the headline retains results when weapon phases are empty', async ({ page }) => {

@@ -46,6 +46,14 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('two SUPREM
     expect(cawlMustLead(vsThulia)).toBe(false)
   })
 
+  it('leave one bound to be the Warlord while a Warlord who is no SUPREME COMMANDER holds it', () => {
+    const dominus = 'adeptus-mechanicus.tech-priest-dominus.tech-priest-dominus'
+    const entryId = [...loaded.index.datasheets.get(mechanicus)!].find(
+      (id) => loaded.index.definitions.get(id)?.name === 'Tech-Priest Dominus',
+    )!
+    expect(cawlMustLead({ entryId, models: 1, vs: { models: { [dominus]: 1 }, options: {}, warlord: dominus } })).toBe(true)
+  })
+
   it('count a VS pick of one as the Warlord the list needs', () => {
     expect(pricedBeside(vsThulia).errors.filter((error) => error.entryName === 'Warlord')).toEqual([])
   })

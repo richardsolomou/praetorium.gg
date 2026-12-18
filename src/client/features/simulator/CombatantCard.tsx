@@ -38,13 +38,11 @@ import { DropdownMenuItem } from '../../components/Menu'
 export function CombatantCard({
   side,
   combatant,
-  armyControl,
   rosters,
   headingAction,
 }: {
   side: string
   combatant: Combatant
-  armyControl?: ReactNode
   rosters?: RosterNavigation
   headingAction?: ReactNode
 }) {
@@ -231,7 +229,7 @@ export function CombatantCard({
             </span>
           )}
           {optimizer.available ? (
-            <div className="flex items-center">
+            <div data-onboarding={side === 'Attacker' ? 'simulator-optimize' : undefined} className="flex items-center">
               <ControlTooltip
                 label={
                   optimizer.busy
@@ -273,7 +271,6 @@ export function CombatantCard({
           ) : null}
         </div>
       </div>
-      {armyControl}
       {/* A saved roster's caption under the unit names it instead. */}
       {combatant.roster && !(rosters && combatant.rosterName && combatant.shared) ? (
         <div className="mb-3 flex h-8 min-w-0 items-center gap-2 text-sm text-dim" aria-label={`${side} faction`}>
@@ -405,6 +402,7 @@ export function CombatantCard({
                     onPointerEnter={() => warmLoadout(member.index)}
                     onFocus={() => warmLoadout(member.index)}
                     aria-label={member.index === pickIndex ? 'Loadout' : `${side} ${member.name} loadout`}
+                    data-onboarding={side === 'Attacker' && member.index === pickIndex ? 'simulator-loadout' : undefined}
                     onClick={() => setLoadoutIndex(member.index)}
                   >
                     <Settings className="size-4" aria-hidden />
@@ -623,6 +621,7 @@ function CombatMemberLoadout({ combatant, index, busy }: { combatant: Combatant;
     space: !primary && loadouts.data ? namespaceLoadoutSpace(loadouts.data, prefix) : null,
     scoring: !primary && memberIndex && context?.scoring ? { ...context.scoring, memberIndex } : null,
     expected: context?.expected ?? { ranged: null, melee: null },
+    pending: !combatant.ready && !combatant.price.isError && !combatant.sheets.isError,
   })
   return (
     <LoadoutOddsContext.Provider value={primary ? mainOdds : memberOdds}>

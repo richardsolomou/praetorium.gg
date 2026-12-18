@@ -49,7 +49,7 @@ const HELP: readonly MoreLink[] = [
   { Icon: Smartphone, label: 'Apps', to: '/apps' },
 ]
 
-const rowClass = 'flex min-h-12 w-full items-center gap-3 px-1 py-2 text-left text-bone transition-colors hover:bg-raised'
+const rowClass = 'flex min-h-12 w-full items-center gap-3 bleed-px-1 py-2 text-left text-bone transition-colors hover:bg-raised'
 
 function Row({
   icon: Icon,
@@ -79,7 +79,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
       <h2 id={id} className="eyebrow mb-1 px-1">
         {title}
       </h2>
-      <div className="divide-y divide-edge border-y border-edge">{children}</div>
+      <div className="phone-bleed divide-y divide-edge border-y border-edge">{children}</div>
     </section>
   )
 }
@@ -98,12 +98,12 @@ function Tools() {
       <h2 id="more-tools-heading" className="sr-only">
         Tools
       </h2>
-      <div className="grid border-t border-edge sm:grid-cols-2 sm:gap-x-6">
+      <div className="phone-bleed grid border-t border-edge sm:grid-cols-2 sm:gap-x-6">
         {TOOLS.map(({ to, Icon, label, description }) => (
           <Link
             key={to}
             to={to}
-            className="flex flex-col gap-0.5 border-b border-edge px-1 py-3 text-bone transition-colors hover:bg-raised"
+            className="flex flex-col gap-0.5 border-b border-edge bleed-px-1 py-3 text-bone transition-colors hover:bg-raised"
           >
             <span className="flex items-start gap-2">
               <Icon className="mt-px size-4.5 shrink-0 text-parchment" aria-hidden />
@@ -131,7 +131,7 @@ export function NativeMorePage() {
         {me ? (
           <Link
             to="/profile"
-            className="flex items-center gap-3 border-y border-edge px-1 py-3 text-bone transition-colors hover:bg-raised"
+            className="phone-bleed flex items-center gap-3 border-y border-edge bleed-px-1 py-3 text-bone transition-colors hover:bg-raised"
           >
             <PlayerAvatar name={me.name} image={me.image} className="size-11 shrink-0 text-base" />
             <span className="min-w-0 flex-1">

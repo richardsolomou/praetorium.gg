@@ -81,7 +81,7 @@ export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => v
               if (!notice.read) markRead.mutate([notice.id])
               onOpen?.()
             }}
-            className="flex gap-2.5 px-3 py-2.5 transition-colors hover:bg-raised focus-visible:bg-raised"
+            className="flex gap-2.5 bleed-px-3 py-2.5 transition-colors hover:bg-raised focus-visible:bg-raised"
           >
             <span
               aria-hidden

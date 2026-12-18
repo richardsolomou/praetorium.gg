@@ -208,13 +208,13 @@ function AreaTile({ section, docs }: { section: (typeof DOC_SECTIONS)[number]; d
           {section}
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-dim">{summary}</p>
-        <ol aria-label={`${section} docs`} className="mt-3 divide-y divide-edge border-t border-edge pb-3 text-[0.9375rem]">
+        <ol aria-label={`${section} docs`} className="phone-bleed mt-3 divide-y divide-edge border-t border-edge pb-3 text-[0.9375rem]">
           {topics.map((doc, at) => (
             <li key={doc.slug}>
               <Link
                 to="/docs/$docId"
                 params={{ docId: doc.slug }}
-                className="group flex min-h-10 items-center gap-3 px-1 py-2 text-bone transition-colors hover:bg-raised"
+                className="group flex min-h-10 items-center gap-3 bleed-px-1 py-2 text-bone transition-colors hover:bg-raised"
               >
                 <span className="w-4 shrink-0 text-right text-xs text-faint tabular-nums" aria-hidden>
                   {at + 1}
@@ -226,7 +226,7 @@ function AreaTile({ section, docs }: { section: (typeof DOC_SECTIONS)[number]; d
           ))}
         </ol>
       </div>
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-edge px-1 py-2">
+      <div className="phone-bleed flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-edge bleed-px-1 py-2">
         {fixes ? (
           <Link
             to="/docs/$docId"
@@ -309,7 +309,7 @@ export function DocPage({ doc }: { doc: ProductDoc }) {
               </Markdown>
             ))}
           </article>
-          <nav aria-label="More docs" className="mt-14 grid max-w-[42rem] border-t border-edge sm:grid-cols-2 sm:gap-x-6">
+          <nav aria-label="More docs" className="phone-bleed mt-14 grid max-w-[42rem] border-t border-edge sm:grid-cols-2 sm:gap-x-6">
             {previous ? (
               <Pager doc={previous} label="Previous">
                 <ArrowLeft className="size-3.5" aria-hidden />
@@ -341,7 +341,7 @@ function Pager({ doc, label, alignEnd, children }: { doc: ProductDoc; label: str
     <Link
       to="/docs/$docId"
       params={{ docId: doc.slug }}
-      className={`group block border-b border-edge px-1 py-3 transition-colors hover:bg-raised ${alignEnd ? 'sm:text-right' : ''}`}
+      className={`group block border-b border-edge bleed-px-1 py-3 transition-colors hover:bg-raised ${alignEnd ? 'sm:text-right' : ''}`}
     >
       <span className={`eyebrow flex items-center gap-1.5 text-faint ${alignEnd ? 'sm:justify-end' : ''}`}>
         {alignEnd ? null : children}

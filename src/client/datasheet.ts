@@ -108,9 +108,16 @@ export function referenceAbilities<T extends Ability>(abilities: readonly T[], a
   return abilities.filter((ability) => !roles.has(attachmentRole(ability)) || !['datasheet', 'rule'].includes(ability.kind))
 }
 
-/** The printed transport rule, unless a TRANSPORT ability already shows it among the abilities. */
-export const separateTransport = ({ transport, abilities }: { transport: string | null; abilities: readonly Pick<Ability, 'name'>[] }) =>
-  abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT') ? null : transport
+/**
+ * Whether the card prints a transport rule. A sheet says so in `transportRule`, as its `transport` states VS Data's
+ * capacity instead; a sheet an older server sent holds the printed rule itself in `transport`.
+ */
+export const printsTransportRule = (sheet: Pick<Datasheet, 'transport'> & { transportRule?: boolean }) =>
+  sheet.transportRule ?? Boolean(sheet.transport)
+
+/** Whether the sheet states its printed transport rule apart, as no TRANSPORT ability among its abilities already shows it. */
+export const separateTransportRule = (sheet: Pick<Datasheet, 'transport' | 'transportRule' | 'abilities'>) =>
+  !sheet.abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT') && printsTransportRule(sheet)
 
 type AttachmentSheet = Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
 

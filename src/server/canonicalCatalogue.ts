@@ -4,7 +4,7 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { replaceFileSync } from './replaceFile'
 import { z } from 'zod'
 import { completeSteps, type Steps } from '../shared/steps'
-import { profileBaseSize, structureDatasheetProfiles } from '../core/datasheetStructure'
+import { structureDatasheetProfiles } from '../core/datasheetStructure'
 import { compareText } from '../core/text'
 import type {
   CanonicalCatalogue,
@@ -16,29 +16,28 @@ import type {
 } from '../contracts/catalogue'
 import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf } from '../shared/catalogue'
-import { vsLoadoutOf } from '../shared/vsDataLoadout'
-import { hasTextTokens } from '../core/sourceText'
+import { vsLoadoutOf, vsWargearOptionsOf } from '../shared/vsDataLoadout'
+import { vsDatasheetTransportLinesOf, vsDecidesJoining, vsPrintsTransportRule } from '../shared/vsDatasheetReference'
+import { vsReferenceKeywordsOf, vsReferenceProfilesOf, withVsReferenceKeywords, withVsReferenceProfiles } from '../shared/vsReferenceSheet'
+import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
-import { buildUnit } from '../core/roster'
-import { DATACARDS_ATTRIBUTION } from '../shared/datacards'
-import { datacardOf } from '../shared/datasheetJoin'
-import { describeDatasheetAbilitiesWithContributions } from '../shared/datasheetDescriptions'
+import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { detachmentReference } from '../shared/detachmentReference'
 import { factionsFor } from '../shared/factionReferences'
-import { factionContentOf, factionDisplayName } from '../shared/factionNames'
+import { factionDisplayName } from '../shared/factionNames'
 import { loadRules } from './rules'
 import { type LoadedRules } from '../shared/rules'
-import { mfmAttribution, mfmCopyLabel, mfmCostRows } from '../shared/mfm'
+import { mfmCopyLabel, mfmCostRows } from '../shared/mfm'
 import { readSharedJson } from './sharedJson'
 import { readRevisions } from './catalogueSources'
-import { mfmUnitFor, vsDataPriced } from '../shared/unitPoints'
+import { mfmUnitFor } from '../shared/unitPoints'
 import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 70 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 88 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -66,6 +65,7 @@ const characteristicSchema = z.object({
   ]),
 })
 
+const keywordRuleSchema = z.object({ name: z.string(), description: z.string(), vsDataId: z.string().optional() })
 const relationshipSchema = z.object({
   kind: z.enum(['leader', 'support']).optional(),
   nonMatchedPlay: z.enum(['legends', 'crucible']).nullable().optional(),
@@ -124,6 +124,7 @@ const canonicalDatasheetSchema = z.object({
   wargearGroups: z.array(z.object({ instruction: z.string(), options: z.array(z.string()) })).optional(),
   baseSize: z.string().nullable(),
   transport: z.string().nullable(),
+  transportRule: z.boolean().optional(),
   costs: z.array(
     z.object({
       models: z.string(),
@@ -140,10 +141,8 @@ const canonicalDatasheetSchema = z.object({
   leadsBeside: z.array(z.object({ hosts: z.array(z.string()), beside: z.array(z.string()).optional() })).optional(),
   leaders: z.array(relationshipSchema),
   supporters: z.array(relationshipSchema),
-  keywordRules: z.array(z.object({ name: z.string(), description: z.string() })),
+  keywordRules: z.array(keywordRuleSchema),
   provenance: z.object({
-    definitions: z.object({ revision: z.string(), entryId: z.string() }),
-    datacards: z.object({ revision: z.string(), resolution: z.enum(['external-reference', 'normalized-name']) }).nullable(),
     rules: z.object({ revision: z.string(), unitId: z.string(), resolution: z.literal('external-reference') }).nullable(),
     fields: z.object({
       identity: fieldResolutionSchema,
@@ -188,18 +187,14 @@ const canonicalDetachmentSchema = z.object({
       type: z.string().nullable(),
       phases: z.array(z.string()),
       turn: z.string().nullable(),
-      description: z.string().nullable(),
     }),
   ),
-  keywordRules: z.array(z.object({ name: z.string(), description: z.string() })),
+  keywordRules: z.array(keywordRuleSchema),
   attribution: z.string(),
-  provenance: z.object({
-    definitions: z.object({ revision: z.string(), detachmentId: z.string() }),
-    datacards: z.object({ revision: z.string() }),
-  }),
 })
 
 const issueSchema = z.object({
+  // The compile reports neither join kind since compiler 83; an audit still reads older artifacts that do.
   kind: z.enum([
     'missing-source-record',
     'source-name-fallback',
@@ -262,6 +257,24 @@ const canonicalCatalogueSchema = z.object({
     z.literal(67),
     z.literal(68),
     z.literal(69),
+    z.literal(70),
+    z.literal(71),
+    z.literal(72),
+    z.literal(73),
+    z.literal(74),
+    z.literal(75),
+    z.literal(76),
+    z.literal(77),
+    z.literal(78),
+    z.literal(79),
+    z.literal(80),
+    z.literal(81),
+    z.literal(82),
+    z.literal(83),
+    z.literal(84),
+    z.literal(85),
+    z.literal(86),
+    z.literal(87),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -271,11 +284,7 @@ const canonicalCatalogueSchema = z.object({
   issues: z.array(issueSchema),
 })
 
-export function compileCanonicalDetachments(
-  loaded: LoadedCatalogue,
-  revisions: Record<string, string>,
-  rules: LoadedRules | null,
-): CanonicalDetachment[] {
+export function compileCanonicalDetachments(loaded: LoadedCatalogue, rules: LoadedRules | null): CanonicalDetachment[] {
   if (!rules) return []
   return factionsFor(loaded, rules)
     .factions.flatMap((faction) =>
@@ -291,10 +300,6 @@ export function compileCanonicalDetachments(
             factionSlug: faction.slug,
             id: detachment.id,
             slug: detachment.slug,
-            provenance: {
-              definitions: { revision: revisions.definitions ?? loaded.index.revision, detachmentId: detachment.id },
-              datacards: { revision: revisions.datacards ?? 'unknown' },
-            },
           },
         ]
       }),
@@ -307,8 +312,8 @@ const resolution = (sources: readonly CanonicalSourceName[], strategy: Canonical
   strategy,
 })
 
-const sourceOrUnresolved = (source: CanonicalSourceName | null, fallback = false) =>
-  source ? resolution([source], fallback ? 'fallback' : 'single-source') : resolution([], 'unresolved')
+const sourceOrUnresolved = (source: CanonicalSourceName | null) =>
+  source ? resolution([source], 'single-source') : resolution([], 'unresolved')
 
 const uniqueSources = (sources: readonly CanonicalSourceName[]) => [...new Set(sources)]
 
@@ -318,31 +323,8 @@ function singleUnqualifiedPoint(costs: readonly CanonicalDatasheet['costs'][numb
   return Number(unqualified[0]!.cost)
 }
 
-function issuesFor(
-  sheet: CanonicalDatasheet,
-  joined: ReturnType<typeof datacardOf>,
-  definitionsPoints: number | null,
-): CanonicalCatalogueIssue[] {
+function issuesFor(sheet: CanonicalDatasheet, definitionsPoints: number | null): CanonicalCatalogueIssue[] {
   const issues: CanonicalCatalogueIssue[] = []
-  if (!joined) {
-    issues.push({
-      kind: 'missing-source-record',
-      severity: 'warning',
-      catalogueId: sheet.catalogueId,
-      entryId: sheet.id,
-      path: '/provenance/datacards',
-      message: `${sheet.name} has no matching Game Datacards record`,
-    })
-  } else {
-    issues.push({
-      kind: 'source-name-fallback',
-      severity: 'notice',
-      catalogueId: sheet.catalogueId,
-      entryId: sheet.id,
-      path: '/provenance/datacards',
-      message: `${sheet.name} joins Game Datacards by normalized name`,
-    })
-  }
   if (sheet.points !== null && definitionsPoints !== null && sheet.points !== definitionsPoints) {
     issues.push({
       kind: 'source-field-conflict',
@@ -350,7 +332,7 @@ function issuesFor(
       catalogueId: sheet.catalogueId,
       entryId: sheet.id,
       path: '/points',
-      message: `${sheet.name} uses Game Datacards ${sheet.points} points for reference display over BSData ${definitionsPoints}`,
+      message: `${sheet.name} uses VS Data ${sheet.points} points for reference display over BSData ${definitionsPoints}`,
     })
   }
   for (const [profileIndex, profile] of sheet.profiles.entries()) {
@@ -378,6 +360,31 @@ function issuesFor(
     }
   }
   return issues
+}
+
+/**
+ * A Transport profile's values as programs read them: a value that is only rules text publishes nothing, so it states
+ * the VS Data capacity instead (`capacity`), or is left out where there is none, as is a profile with no value left.
+ */
+function withTransportCapacity(profiles: CanonicalDatasheet['profiles'], capacity: string | null): CanonicalDatasheet['profiles'] {
+  return profiles.flatMap((profile) => {
+    if (profile.kind !== 'transport') return [profile]
+    const values = profile.values.flatMap((value) =>
+      !hasTextTokens(value.value) || publishedFacts(value.value) ? [value] : capacity ? [{ ...value, value: capacity }] : [],
+    )
+    return values.length ? [{ ...profile, values }] : []
+  })
+}
+
+/**
+ * Where a sheet's profiles come from: VS Data's lines (`vsProfiles`), BSData's, or both, where a profile VS Data prints no
+ * line for, as a Transport's, stays BSData's or VS Data's capacity fills it in.
+ */
+function profilesResolution(vsProfiles: boolean, profiles: CanonicalDatasheet['profiles'], transport: string | null) {
+  const kept = profiles.some((profile) => !['unit', 'ranged-weapon', 'melee-weapon'].includes(profile.kind))
+  const filled = Boolean(transport) && profiles.some((profile) => profile.kind === 'transport')
+  if (vsProfiles) return kept ? resolution(['definitions', 'summaries'], 'merged') : sourceOrUnresolved('summaries')
+  return filled ? resolution(['definitions', 'summaries'], 'merged') : sourceOrUnresolved('definitions')
 }
 
 /** A compile that pauses before each datasheet; a driver decides whether other work runs in between. */
@@ -416,115 +423,94 @@ export function* canonicalCatalogueSteps(
         continue
       const projected = datasheetIn(loaded, faction.id, entryId)
       if (!projected) continue
-      const joined = datacardOf(loaded, faction.id, entryId)
-      const description = describeDatasheetAbilitiesWithContributions(loaded, faction.id, projected, rules, { reference: true })
-      if (!description) continue
-      const { datasheet: described, contributions: abilityContributions } = description
-      // VS Data types every base an official source prints; BSData's profile stands in for the Warhammer Legends ones
-      // no source prints, until VS Data or a decision covers them (#2009).
-      const vsDataBaseSize = described.baseSize
-      const baseSize = vsDataBaseSize || profileBaseSize(described.profiles)
-      // Count lines VS Data fields; a card's lines are its own words, published only as tokens, so they say nothing here.
+      // Its Unit and weapon profiles are its VS Data unit's, its other profiles, as a Transport's, staying the catalogue's;
+      // described after, so its weapon keyword rules are those of the weapons it prints.
+      const vsProfiles = vsReferenceProfilesOf(loaded, faction.id, entryId)
+      const cardDescribed = describeDatasheetAbilities(
+        loaded,
+        faction.id,
+        withVsReferenceProfiles(loaded, faction.id, entryId, projected),
+        rules,
+        { reference: true },
+      )
+      if (!cardDescribed) continue
+      // A card's wargear groups are its own option words; the sheet's wargear is VS Data's alone (`wargearOptions`).
+      const { wargearGroups: _cardWargearGroups, ...cardless } = cardDescribed
+      // Its keywords are its VS Data unit's, read by the frozen entry ID it keeps, as it keeps its name and route.
+      const vsKeywords = vsReferenceKeywordsOf(loaded, faction.id, entryId)
+      const described = withVsReferenceKeywords(loaded, faction.id, entryId, cardless)
+      // Costs, base, loadout and wargear are VS Data's alone: where its release has none, the sheet shows none and lists the
+      // field unresolved, a VS Data gap, rather than BSData's or a card's value.
+      const baseSize = described.baseSize || null
+      // Count lines VS Data fields, as every sheet's are: none where VS Data enrols no unit for the datasheet.
       const vsComposition = vsCompositionOf(loaded, faction.id, entryId)
-      // The loadout in the reference page's words, from VS Data, where it covers the card's (`vsLoadoutOf`).
-      const vsLoadout = vsLoadoutOf(loaded, faction.id, entryId, joined?.details ?? null)
-      const cardsComposition = vsComposition ? [] : described.composition.filter((line) => !hasTextTokens(line))
-      const cardsCosts = described.costs
-      const mfmUnit = mfmUnitFor(loaded, faction.id, entryId)
-      // Most Legends units have no field manual or card price, so the catalogue's own price for the smallest unit stands in.
-      const smallest = buildUnit(entryId, loaded.index, undefined, undefined, { primaryCatalogueId: faction.id, mustering: true })?.size
-        .models
-      const definitionCosts =
-        described.points === null || smallest === undefined
-          ? []
-          : [{ models: String(smallest), cost: String(described.points), keyword: null, faction: null, detachment: null }]
-      const pricedCosts = mfmUnit ? mfmCostRows(mfmUnit) : cardsCosts.length ? cardsCosts : definitionCosts
+      // The loadout in the reference page's words, from VS Data (`vsLoadoutOf`).
+      const vsLoadout = vsLoadoutOf(loaded, faction.id, entryId)
+      // The wargear options in the reference page's words, from VS Data; a card's own option words are rules text, published
+      // only as tokens that agents read as nothing, so none is kept.
+      const vsWargearOptions = vsWargearOptionsOf(loaded, faction.id, entryId)
+      // What the transport carries in Praetorium's words, from VS Data: the card's transport rule and BSData's Capacity are
+      // rules texts, published only as tokens that agents and the reference index read as nothing.
+      const transport = vsDatasheetTransportLinesOf(loaded, faction.id, entryId)?.join(' ') ?? null
+      const profiles = withTransportCapacity(structureDatasheetProfiles(described.profiles), transport)
+      // VS Data's prices in the field manual's shape, where it prices the datasheet.
+      const vsUnit = mfmUnitFor(loaded, faction.id, entryId)
+      const pricedCosts = vsUnit ? mfmCostRows(vsUnit) : []
       // VS Data's rows for other armies and Detachments print too, labelled, beside the one its own list pays.
-      const vsDataCosts = vsDataPriced(loaded, faction.id, entryId)
+      const vsDataCosts = vsUnit
         ? vsCostRows(loaded.vsPoints, faction.id, entryId)?.map((row) => (row.copies ? { ...row, copies: mfmCopyLabel(row.copies) } : row))
         : undefined
       const sourceCosts = vsDataCosts ?? pricedCosts
-      const costSource: CanonicalSourceName = mfmUnit
-        ? vsDataPriced(loaded, faction.id, entryId)
-          ? 'summaries'
-          : 'points'
-        : cardsCosts.length
-          ? 'datacards'
-          : 'definitions'
       const costPoint = singleUnqualifiedPoint(pricedCosts)
-      const points = sourceCosts.length ? costPoint : described.points
-      const usesDatacards = Boolean(
-        cardsComposition.length ||
-        cardsCosts.length ||
-        (described.loadout && !vsLoadout) ||
-        described.transport ||
-        joined?.details.wargear.length ||
-        joined?.details.wargearGroups?.length ||
-        abilityContributions.datacards,
-      )
-      const attribution =
-        [
-          usesDatacards || abilityContributions.rules
-            ? (factionContentOf(loaded, faction.name)?.attribution ?? DATACARDS_ATTRIBUTION)
-            : null,
-          mfmUnit && !vsDataPriced(loaded, faction.id, entryId) ? mfmAttribution(loaded.mfm) : null,
-        ]
-          .filter(Boolean)
-          .join('. ') || null
-      const abilitySources = uniqueSources([
-        'definitions',
-        ...(abilityContributions.datacards || abilityContributions.rules ? (['datacards'] as const) : []),
-      ])
-      const costsResolution = sourceOrUnresolved(sourceCosts.length ? costSource : null)
+      const points = sourceCosts.length ? costPoint : null
+      const costsResolution = sourceOrUnresolved(sourceCosts.length ? 'summaries' : null)
       const pointSources = uniqueSources([
         ...(described.points === null ? [] : (['definitions'] as const)),
-        ...(sourceCosts.length ? ([costSource] as const) : []),
+        ...(sourceCosts.length ? (['summaries'] as const) : []),
       ])
       const pointsResolution = !sourceCosts.length
-        ? sourceOrUnresolved(described.points === null ? null : 'definitions')
+        ? sourceOrUnresolved(null)
         : costPoint === null
           ? resolution(pointSources, 'unresolved')
           : described.points === null
-            ? sourceOrUnresolved(costSource)
+            ? sourceOrUnresolved('summaries')
             : resolution(pointSources, described.points === costPoint ? 'sources-agree' : 'source-priority')
       const sheet: CanonicalDatasheet = {
         ...described,
         catalogueId: faction.id,
         faction: factionDisplayName(faction.name, rules?.factionNames),
-        attribution: attribution || null,
+        // No card's words reach a sheet, so none needs its credit.
+        attribution: null,
         points,
-        profiles: structureDatasheetProfiles(described.profiles),
+        profiles,
         baseSize,
-        composition: vsComposition ?? cardsComposition,
-        loadout: vsLoadout ?? described.loadout,
+        composition: vsComposition ?? [],
+        loadout: vsLoadout,
+        wargearOptions: vsWargearOptions ?? [],
+        transport,
+        transportRule: vsPrintsTransportRule(loaded, faction.id, entryId),
         costs: sourceCosts,
         provenance: {
-          definitions: { revision: revisions.definitions ?? loaded.index.revision, entryId },
-          datacards: joined
-            ? {
-                revision: revisions.datacards ?? 'unknown',
-                resolution: 'normalized-name',
-              }
-            : null,
           rules: null,
           fields: {
             identity: sourceOrUnresolved('definitions'),
             points: pointsResolution,
-            keywords: sourceOrUnresolved('definitions'),
-            profiles: sourceOrUnresolved('definitions'),
-            abilities: resolution(abilitySources, abilitySources.length > 1 ? 'merged' : 'single-source'),
-            composition: sourceOrUnresolved(vsComposition?.length ? 'summaries' : cardsComposition.length ? 'datacards' : null),
-            loadout: sourceOrUnresolved(vsLoadout ? 'summaries' : joined && described.loadout ? 'datacards' : null),
-            wargear: sourceOrUnresolved(joined?.details.wargear.length ? 'datacards' : 'definitions', !joined?.details.wargear.length),
-            baseSize: sourceOrUnresolved(vsDataBaseSize ? 'summaries' : baseSize ? 'definitions' : null),
-            transport: sourceOrUnresolved(joined && described.transport ? 'datacards' : null),
+            keywords: sourceOrUnresolved(vsKeywords ? 'summaries' : 'definitions'),
+            profiles: profilesResolution(Boolean(vsProfiles), profiles, transport),
+            abilities: resolution(['definitions'], 'single-source'),
+            composition: sourceOrUnresolved(vsComposition?.length ? 'summaries' : null),
+            loadout: sourceOrUnresolved(vsLoadout ? 'summaries' : null),
+            wargear: sourceOrUnresolved(vsWargearOptions ? 'summaries' : null),
+            baseSize: sourceOrUnresolved(baseSize ? 'summaries' : null),
+            transport: sourceOrUnresolved(transport ? 'summaries' : null),
             costs: costsResolution,
-            relationships: sourceOrUnresolved('definitions'),
+            // Who it joins and who joins it: VS Data's record alone, or the catalogue's reading where none decides (`datasheetAttachmentOf`).
+            relationships: sourceOrUnresolved(vsDecidesJoining(loaded, faction.id, entryId) ? 'summaries' : 'definitions'),
           },
         },
       }
       datasheets.push(sheet)
-      issues.push(...issuesFor(sheet, joined, described.points))
+      issues.push(...issuesFor(sheet, described.points))
     }
   }
   const canonicalRoutes = new Set(
@@ -550,7 +536,7 @@ export function* canonicalCatalogueSteps(
     datasheets: routedDatasheets.toSorted(
       (left, right) => compareText(left.faction, right.faction) || compareText(left.name, right.name) || compareText(left.id, right.id),
     ),
-    detachments: compileCanonicalDetachments(loaded, revisions, rules),
+    detachments: compileCanonicalDetachments(loaded, rules),
     ruleDocuments: compileCanonicalRuleDocuments(rules?.ruleDocuments ?? [], revisions.summaries ?? 'unknown'),
     issues: issues.toSorted(
       (left, right) =>

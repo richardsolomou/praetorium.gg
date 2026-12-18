@@ -229,7 +229,12 @@ export function GroupHiddenListGame({
   const revealedGroups = useEntrantGroups(record ?? undefined, revealedEntries, (entry) => nameOf(entry.userId))
   const sharing =
     viewerId && latestHiddenListGameSealedBy(group.games, viewerId)?.token === game.token ? (
-      <SealedEventRosterSharing className="px-4 pb-3" token={game.token} eventToken={game.token} userId={viewerId} />
+      <SealedEventRosterSharing
+        className="px-4 max-sm:px-(--phone-bleed) pb-3"
+        token={game.token}
+        eventToken={game.token}
+        userId={viewerId}
+      />
     ) : null
   const revealedLists = (
     <RevealedLists
@@ -281,14 +286,14 @@ export function GroupHiddenListGame({
           const seated = entry.players.some((player) => player.userId === viewerId)
           return (
             <section key={entry.key} data-side={entry.title} aria-label={entry.title} className="min-w-0 bg-panel">
-              <div className="flex min-h-8 items-center gap-2 pt-2 pr-2 pl-4">
+              <div className="flex min-h-8 items-center gap-2 pt-2 pr-2 pl-4 max-sm:pl-(--phone-bleed)">
                 <h4 className="eyebrow flex-1 text-dim">{entry.title}</h4>
               </div>
               <ul className="divide-y divide-edge">
                 {entry.players.map(row)}
                 {!revealed && entry.side
                   ? Array.from({ length: Math.max(0, entry.places - entry.players.length) }, (_, index) => (
-                      <li key={`open-${index}`} className="flex min-w-0 items-center gap-3 px-4 py-1.5">
+                      <li key={`open-${index}`} className="flex min-w-0 items-center gap-3 px-4 max-sm:px-(--phone-bleed) py-1.5">
                         <span aria-hidden className="size-8 shrink-0 rounded-full border border-runner" />
                         <span className="min-w-0 flex-1 text-sm text-faint">Open seat</span>
                         {index === 0 && mayTakeSeat && !seated ? (
@@ -311,7 +316,7 @@ export function GroupHiddenListGame({
         })}
       </div>
       {picking.length ? (
-        <p className="border-t border-edge px-4 py-2.5 text-sm text-dim">
+        <p className="border-t border-edge px-4 max-sm:px-(--phone-bleed) py-2.5 text-sm text-dim">
           Picking a side: {namesPhrase(picking.map((player) => (player.userId === viewerId ? 'you' : nameOf(player.userId))))}
         </p>
       ) : null}
@@ -319,12 +324,12 @@ export function GroupHiddenListGame({
   ) : (
     <ul className="divide-y divide-edge border-t border-edge">
       {players.map(row)}
-      {!players.length ? <li className="px-4 py-2.5 text-sm text-dim">Nobody has sealed a list yet.</li> : null}
+      {!players.length ? <li className="px-4 max-sm:px-(--phone-bleed) py-2.5 text-sm text-dim">Nobody has sealed a list yet.</li> : null}
     </ul>
   )
   const gameBattles = battles.length ? (
-    <section aria-label={`Battles of ${gameName}`} className="border-t border-edge px-4 py-3">
-      {embedded ? null : <p className="eyebrow pb-2 text-dim">Battles</p>}
+    // The cards draw their own rules, so they lie over the rule above them and the game's closing one, as a card stack does.
+    <section aria-label={`Battles of ${gameName}`} className="-my-px">
       <BattleLines battles={battles} viewerId={viewerId ?? undefined} />
     </section>
   ) : null
@@ -334,12 +339,14 @@ export function GroupHiddenListGame({
       id={`game-${game.token}`}
       data-hidden-list-game={game.token}
       aria-label={`Hidden-list game: ${gameName}`}
-      // Each block below the title draws the rule above it, so the game closes with one beneath.
-      className="border-b border-edge"
+      // Each block below the title draws the rule above it, so the game closes with one beneath. On a phone its rules run
+      // to the screen's edges and each block trades its own inset for the gutter (`max-sm:px-(--phone-bleed)`), so its text
+      // lines up with the title's.
+      className="phone-bleed border-b border-edge"
     >
       {embedded ? (
         <>
-          <div className="flex min-w-0 items-center gap-3 py-2 pr-2">
+          <div className="flex min-w-0 items-center gap-3 py-2 pr-[max(--spacing(2),var(--phone-bleed,0px))] pl-(--phone-bleed)">
             <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-3">
               <span className="min-w-0 truncate font-semibold sm:flex-1">{gameName}</span>
               <span className="text-sm text-dim sm:shrink-0">
@@ -363,7 +370,7 @@ export function GroupHiddenListGame({
         </>
       ) : (
         <>
-          <div className="flex min-w-0 items-start gap-3 pr-2 pb-3">
+          <div className="flex min-w-0 items-start gap-3 pr-[max(--spacing(2),var(--phone-bleed,0px))] pb-3 pl-(--phone-bleed)">
             <div className="min-w-0 flex-1">
               <p className="eyebrow">Hidden-list game</p>
               <h3 className="mt-1 text-xl leading-tight break-words">{gameName}</h3>
@@ -386,12 +393,12 @@ export function GroupHiddenListGame({
               organizes={group.organizer}
               battles={battles}
               noun="game"
-              className="border-t border-edge p-4"
+              className="border-t border-edge px-4 max-sm:px-(--phone-bleed) py-4"
             />
           ) : null}
           {revealed ? (
             team && toPlay.length ? (
-              <div className="flex flex-wrap items-center gap-2 border-t border-edge p-4">
+              <div className="flex flex-wrap items-center gap-2 border-t border-edge px-4 max-sm:px-(--phone-bleed) py-4">
                 <Button disabled={play.isPending} onClick={() => play.mutate(toPlay[0]!.userId)}>
                   <Swords /> Start battle
                 </Button>
@@ -399,7 +406,7 @@ export function GroupHiddenListGame({
               </div>
             ) : null
           ) : (
-            <div className="space-y-3 border-t border-edge p-4">
+            <div className="space-y-3 border-t border-edge px-4 max-sm:px-(--phone-bleed) py-4">
               {canSeal || canReveal || canLeave ? (
                 <div className="flex flex-wrap items-center gap-2">
                   {canSeal ? (
@@ -433,7 +440,7 @@ export function GroupHiddenListGame({
           {gameBattles}
         </>
       )}
-      {play.error ? <Problem error={play.error} className="px-4 pb-3" /> : null}
+      {play.error ? <Problem error={play.error} className="px-4 max-sm:px-(--phone-bleed) pb-3" /> : null}
 
       {simulating && revealed && member && own?.sealed && viewerId ? (
         <SealedEventCombatDialog

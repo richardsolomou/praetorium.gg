@@ -30,6 +30,7 @@ import {
   favouriteFactionsKey,
   fieldedDatasheetsKey,
   wishlistSuggestionsKey,
+  ownRosterSuggestionsKey,
   friendInviteKey,
   friendshipsKey,
   sealedEventKey,
@@ -59,6 +60,7 @@ export const collectionWishes = () => accountRead(collectionWishesKey(), () => s
 export const collectionCountsAs = () => accountRead(collectionCountsAsKey(), () => server.collectionCountsAs())
 export const fieldedDatasheets = () => cachedRead(fieldedDatasheetsKey(), () => server.fieldedDatasheets())
 export const wishlistSuggestions = () => cachedRead(wishlistSuggestionsKey(), () => server.wishlistSuggestions())
+export const ownRosterSuggestions = () => cachedRead(ownRosterSuggestionsKey(), () => server.ownRosterSuggestions())
 export const recentMatchups = () => accountRead(recentMatchupsKey(), () => server.recentMatchups())
 export const abilityReminders = () => accountRead(abilityRemindersKey(), () => server.abilityReminders())
 /** The alerts a list fielded on this device carries: the ones it last read or set, and none if it never read them. */

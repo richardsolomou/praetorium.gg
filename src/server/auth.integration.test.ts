@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { createEmailVerificationToken } from 'better-auth/api'
 import { account, deletedUser, twoFactor, user } from '../db/authSchema'
-import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/oauthSchema'
+import { mcpClientUse, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/oauthSchema'
 import { AccountRepository } from './accountRepository'
 import type { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
@@ -794,13 +794,40 @@ it('lists a player’s MCP connections and revokes one with every token it issue
       createdAt: now,
     })
   }
+  const lastUsed = async () => (await auth.mcpConnectionsFor(player.user.id)).map((connection) => connection.lastUsedAt)
+  const [granted] = await local.database
+    .select({ clientId: oauthConsent.clientId })
+    .from(oauthConsent)
+    .where(eq(oauthConsent.id, consents[0]!))
+  const minutes = (count: number) => new Date(now.getTime() + count * 60_000)
+  // A use left from an earlier grant, such as a call still in flight while it was revoked, isn't this grant's.
+  await local.database.insert(mcpClientUse).values({ userId: player.user.id, clientId: granted!.clientId, lastUsedAt: minutes(-60) })
+  const unused = await lastUsed()
+  // A use within five minutes of the recorded one leaves it; a later one moves it.
+  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(0))
+  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(4))
+  const recorded = await lastUsed()
+  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(6))
+  const moved = await lastUsed()
   const listed = (await auth.mcpConnectionsFor(player.user.id)).map((connection) => connection.name)
   await auth.revokeMcpConsent(player.user.id, consents[0]!)
   expect({
+    unused,
+    recorded,
+    moved,
     listed,
     after: await auth.mcpConnectionsFor(player.user.id),
+    uses: (await local.database.select().from(mcpClientUse).where(eq(mcpClientUse.userId, player.user.id))).length,
     tokens: (await local.database.select().from(oauthAccessToken).where(eq(oauthAccessToken.userId, player.user.id))).length,
-  }).toEqual({ listed: ['Granted client'], after: [], tokens: 1 })
+  }).toEqual({
+    unused: [null],
+    recorded: [minutes(0)],
+    moved: [minutes(6)],
+    listed: ['Granted client'],
+    after: [],
+    uses: 0,
+    tokens: 1,
+  })
 })
 
 const githubEnvironment = {
@@ -1125,6 +1152,87 @@ it('finds no sponsorship for a player who has not linked the sponsoring GitHub a
   await accounts.replaceGithubSponsors([{ githubId: '9003', public: true }])
 
   expect(await accounts.githubSponsorship(userId)).toBeNull()
+})
+
+async function playerWithDiscord(email: string, discordId: string) {
+  const userId = await playerWithGithub(email, null)
+  await local.database
+    .insert(account)
+    .values({ id: randomUUID(), accountId: discordId, providerId: 'discord', userId, createdAt: new Date(), updatedAt: new Date() })
+  return userId
+}
+
+it('reads Ko-fi support through the linked Discord account only until it expires', async () => {
+  const accounts = new AccountRepository(local.database)
+  const userId = await playerWithDiscord('kofi-supporter@example.com', '7001')
+  await accounts.recordKofiSupporter({ discordId: '7001', public: true, paidAt: 0, expiresAt: 2_000 })
+
+  expect([await accounts.kofiSupport(userId, 1_999), await accounts.kofiSupport(userId, 2_000)]).toEqual([
+    { public: true, expiresAt: 2_000 },
+    null,
+  ])
+})
+
+it('keeps the later expiry when a newer, shorter Ko-fi payment arrives, and takes its visibility', async () => {
+  const accounts = new AccountRepository(local.database)
+  const userId = await playerWithDiscord('kofi-member@example.com', '7002')
+  await accounts.recordKofiSupporter({ discordId: '7002', public: true, paidAt: 1_000, expiresAt: 5_000 })
+  await accounts.recordKofiSupporter({ discordId: '7002', public: false, paidAt: 2_000, expiresAt: 3_000 })
+
+  expect(await accounts.kofiSupport(userId, 0)).toEqual({ public: false, expiresAt: 5_000 })
+})
+
+it('keeps the visibility of the newer payment when Ko-fi delivers an older one late or again', async () => {
+  const accounts = new AccountRepository(local.database)
+  const userId = await playerWithDiscord('kofi-retry@example.com', '7004')
+  await accounts.recordKofiSupporter({ discordId: '7004', public: false, paidAt: 2_000, expiresAt: 6_000 })
+  await accounts.recordKofiSupporter({ discordId: '7004', public: true, paidAt: 1_000, expiresAt: 5_000 })
+
+  expect(await accounts.kofiSupport(userId, 0)).toEqual({ public: false, expiresAt: 6_000 })
+})
+
+it('finds no Ko-fi support through a GitHub account with the same ID', async () => {
+  const accounts = new AccountRepository(local.database)
+  const userId = await playerWithGithub('kofi-github@example.com', '7003')
+  await accounts.recordKofiSupporter({ discordId: '7003', public: true, paidAt: 0, expiresAt: 5_000 })
+
+  expect(await accounts.kofiSupport(userId, 0)).toBeNull()
+})
+
+it('lists the Discord IDs of public supporters by either route, for the Discord role', async () => {
+  const accounts = new AccountRepository(local.database)
+  const publicSponsor = await playerWithDiscord('role-public-sponsor@example.com', '8001')
+  const privateSponsor = await playerWithDiscord('role-private-sponsor@example.com', '8002')
+  await playerWithDiscord('role-not-sponsor@example.com', '8003')
+  for (const [userId, githubId] of [
+    [publicSponsor, '8101'],
+    [privateSponsor, '8102'],
+  ] as const)
+    await local.database
+      .insert(account)
+      .values({ id: randomUUID(), accountId: githubId, providerId: 'github', userId, createdAt: new Date(), updatedAt: new Date() })
+  await accounts.replaceGithubSponsors([
+    { githubId: '8101', public: true },
+    { githubId: '8102', public: false },
+  ])
+  await accounts.recordKofiSupporter({ discordId: '8201', public: true, paidAt: 0, expiresAt: 2_000 })
+  await accounts.recordKofiSupporter({ discordId: '8202', public: false, paidAt: 0, expiresAt: 2_000 })
+  await accounts.recordKofiSupporter({ discordId: '8203', public: true, paidAt: 0, expiresAt: 1_000 })
+
+  const ids = new Set(await accounts.publicSupporterDiscordIds(1_000))
+  expect(['8001', '8002', '8003', '8201', '8202', '8203'].filter((id) => ids.has(id))).toEqual(['8001', '8201'])
+})
+
+it('keeps a Discord role grant another sync renewed after this one read it', async () => {
+  const accounts = new AccountRepository(local.database)
+  await accounts.recordDiscordSupporterGrant({ discordId: '8301', grantedAt: 1 })
+  const read = (await accounts.discordSupporterGrants()).find((grant) => grant.discordId === '8301')
+  await accounts.recordDiscordSupporterGrant({ discordId: '8301', grantedAt: 2 })
+  await accounts.forgetDiscordSupporterGrant(read!)
+
+  expect((await accounts.discordSupporterGrants()).filter((grant) => grant.discordId === '8301')).toEqual([
+    { discordId: '8301', grantedAt: 2 },
+  ])
 })
 
 it('recognizes administrators without depending on their GitHub link', async () => {

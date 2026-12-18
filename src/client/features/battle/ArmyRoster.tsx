@@ -133,16 +133,19 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
   const list = units.length ? (
     <div>
       {armyShelves(units, leads).map(({ id, plural, count, entries }) => (
+        // The dialog's body names its padding as `--gutter`, so on a phone the shelves' rules run to its edges, as on a page.
         <Section key={id} title={plural} count={count}>
-          {entries.map(([host, ...joined]) =>
-            joined.length ? (
-              <AttachedUnitBlock key={host!.key} name={host!.name} nickname={host!.unit.nickname} bodyguard={card(host!.unit, true)}>
-                {joined.map((member) => card(member.unit, true))}
-              </AttachedUnitBlock>
-            ) : (
-              card(host!.unit)
-            ),
-          )}
+          <div className="phone-bleed">
+            {entries.map(([host, ...joined]) =>
+              joined.length ? (
+                <AttachedUnitBlock key={host!.key} name={host!.name} nickname={host!.unit.nickname} bodyguard={card(host!.unit, true)}>
+                  {joined.map((member) => card(member.unit, true))}
+                </AttachedUnitBlock>
+              ) : (
+                card(host!.unit)
+              ),
+            )}
+          </div>
         </Section>
       ))}
       {/*
@@ -152,7 +155,7 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
        */}
       {lost.length ? (
         <Section title="Destroyed" count={lost.length} open={destroyedOpen} onOpenChange={setDestroyedOpen}>
-          {lost.map((unit) => card(unit))}
+          <div className="phone-bleed">{lost.map((unit) => card(unit))}</div>
         </Section>
       ) : null}
     </div>

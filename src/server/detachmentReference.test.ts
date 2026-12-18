@@ -1,288 +1,10 @@
 import { expect, it } from 'vitest'
 import type { LoadedRules } from '../shared/rules'
-import { bookOf, bookWithFacts, fixtureToken, withCards } from './catalogue.fixtures'
+import { bookOf } from './catalogue.fixtures'
 import { detachmentReference } from '../shared/detachmentReference'
 import { vsRosterData } from '../shared/vsDataLegality'
 
-it('appends catalogue-only keyword definitions to detachment rule cards', () => {
-  const loaded = bookOf({
-    sharedSelectionEntries: [
-      {
-        id: 'wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          {
-            id: 'choices',
-            name: 'Detachment',
-            selectionEntries: [
-              {
-                id: 'armoured-infantry',
-                name: 'Armoured Infantry',
-                type: 'upgrade',
-                rules: [
-                  { id: 'command', name: 'Squadron Command', description: 'Catalogue command.' },
-                  { id: 'keywords', name: 'Keywords', description: 'Units gain the Armoured Skirmisher keyword.' },
-                ],
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  })
-  const detail = {
-    id: 'armoured-infantry',
-    name: 'Armoured Infantry',
-    points: 2,
-    dispositions: [],
-    rules: [
-      { name: 'Squadron Command', description: 'Card command.' },
-      { name: 'Order', description: 'On My Signal.' },
-    ],
-    enhancements: [],
-    upgrades: [],
-    stratagems: [],
-  }
-  const rules = {
-    attribution: 'Community data',
-    factionKeys: new Map(),
-    detachmentReferences: new Map([
-      ['test-catalogue', new Map([['armoured-infantry', { enhancements: 0, upgrades: 0, stratagems: 0, points: 2, dispositions: [] }]])],
-    ]),
-    detachmentDetails: new Map([['test-catalogue', new Map([['armoured-infantry', detail]])]]),
-    dispositions: new Map(),
-  } as Partial<LoadedRules> as LoadedRules
-
-  expect(detachmentReference(loaded, rules, 'cat', 'armoured-infantry')?.rules).toEqual([
-    { name: 'Squadron Command', description: 'Card command.' },
-    { name: 'Order', description: 'On My Signal.' },
-    { bsdataId: 'keywords', name: 'Keywords', description: 'Units gain the Armoured Skirmisher keyword.' },
-  ])
-})
-
-it('leaves core rules and respelt card rules out of the detachment rules', () => {
-  const loaded = bookOf({
-    sharedSelectionEntries: [
-      {
-        id: 'wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          {
-            id: 'choices',
-            name: 'Detachment',
-            selectionEntries: [
-              {
-                id: 'invasion-fleet',
-                name: 'Invasion Fleet',
-                type: 'upgrade',
-                infoLinks: [{ id: 'lethal-link', name: 'Lethal Hits', targetId: 'lethal', type: 'rule' }],
-                rules: [{ id: 'adaptions', name: 'Hyper Adaptions', description: 'Catalogue adaptations.' }],
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  })
-  loaded.index.rules.set('lethal', { id: 'lethal', name: 'Lethal Hits', description: 'Core lethal hits.' })
-  loaded.index.ruleCatalogueOf.set('lethal', 'gs')
-  const detail = {
-    id: 'invasion-fleet',
-    name: 'Invasion Fleet',
-    points: 3,
-    dispositions: [],
-    rules: [{ name: 'Hyper-adaptations', description: 'Card adaptations.' }],
-    enhancements: [],
-    upgrades: [],
-    stratagems: [],
-  }
-  const rules = {
-    attribution: 'Community data',
-    factionKeys: new Map(),
-    detachmentReferences: new Map([
-      ['test-catalogue', new Map([['invasion-fleet', { enhancements: 0, upgrades: 0, stratagems: 0, points: 3, dispositions: [] }]])],
-    ]),
-    detachmentDetails: new Map([['test-catalogue', new Map([['invasion-fleet', detail]])]]),
-    dispositions: new Map(),
-  } as Partial<LoadedRules> as LoadedRules
-
-  expect(detachmentReference(loaded, rules, 'cat', 'invasion-fleet')?.rules).toEqual([
-    { name: 'Hyper-adaptations', description: 'Card adaptations.' },
-  ])
-})
-
-it('shows unit upgrade eligibility when the catalogue only describes the effect', () => {
-  const loaded = bookOf({
-    sharedSelectionEntries: [
-      {
-        id: 'wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          {
-            id: 'choices',
-            name: 'Detachment',
-            selectionEntries: [{ id: 'skyshroud', name: 'Skyshroud Spearhead', type: 'upgrade' }],
-          },
-        ],
-      },
-      ...[
-        { id: 'madness', name: 'Deepening Madness', effect: 'This unit’s ranged attacks have [ASSAULT].' },
-        { id: 'reanimation', name: 'Recursive Reanimation', effect: 'When this unit reanimates, +1 to the roll.' },
-      ].map(({ id, name, effect }) => ({
-        id,
-        name,
-        type: 'upgrade' as const,
-        profiles: [{ id: `${id}-ability`, name, characteristics: [{ name: 'Description', $text: effect }] }],
-      })),
-    ],
-  })
-  const rules = {
-    attribution: 'Community data',
-    factionKeys: new Map(),
-    detachmentReferences: new Map([
-      ['test-catalogue', new Map([['skyshroud-spearhead', { enhancements: 0, upgrades: 2, stratagems: 0, points: 1, dispositions: [] }]])],
-    ]),
-    detachmentDetails: new Map([
-      [
-        'test-catalogue',
-        new Map([
-          [
-            'skyshroud-spearhead',
-            {
-              id: 'skyshroud-spearhead',
-              name: 'Skyshroud Spearhead',
-              points: 1,
-              dispositions: [],
-              rules: [],
-              enhancements: [],
-              upgrades: [
-                {
-                  name: 'Deepening Madness',
-                  points: 20,
-                  description: '**Destroyer Cult Mounted** unit only. This unit’s ranged attacks have **[ASSAULT]**.',
-                },
-                {
-                  name: 'Recursive Reanimation',
-                  points: 5,
-                  description: '**Tomb Blades** unit only. When this unit reanimates, +1 to the roll.',
-                },
-              ],
-              stratagems: [],
-            },
-          ],
-        ]),
-      ],
-    ]),
-    dispositions: new Map(),
-  } as Partial<LoadedRules> as LoadedRules
-
-  // VS Data prices neither, so neither shows points.
-  expect(detachmentReference(loaded, rules, 'cat', 'skyshroud-spearhead')?.upgrades).toEqual([
-    {
-      name: 'Deepening Madness',
-      points: null,
-      description: '**Destroyer Cult Mounted** unit only. This unit’s ranged attacks have [ASSAULT].',
-    },
-    {
-      name: 'Recursive Reanimation',
-      points: null,
-      description: '**Tomb Blades** unit only. When this unit reanimates, +1 to the roll.',
-    },
-  ])
-})
-
-it('shows the linked weapon profile when an enhancement ends by naming its weapon', () => {
-  const loaded = bookWithFacts(
-    {
-      sharedSelectionEntries: [
-        {
-          id: 'wrapper',
-          name: 'Detachment',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'assault', name: 'Assault Brethren', type: 'upgrade' }] },
-          ],
-        },
-        {
-          id: 'imperiums-sword',
-          name: "Imperium's Sword",
-          type: 'upgrade',
-          profiles: [
-            {
-              id: 'sword-ability',
-              name: "Imperium's Sword",
-              characteristics: [{ name: 'Description', $text: 'This model has the following weapon:' }],
-            },
-          ],
-          entryLinks: [{ id: 'sword-weapon-link', name: "Imperium's Sword", type: 'selectionEntry', targetId: 'sword-weapon' }],
-        },
-        {
-          id: 'sword-weapon',
-          name: "Imperium's Sword",
-          type: 'upgrade',
-          profiles: [
-            {
-              id: 'sword-profile',
-              name: "Imperium's Sword",
-              typeName: 'Melee Weapons',
-              characteristics: [
-                { name: 'Range', $text: 'Melee' },
-                { name: 'A', $text: '6' },
-                { name: 'WS', $text: '2+' },
-                { name: 'S', $text: '7' },
-                { name: 'AP', $text: '-3' },
-                { name: 'D', $text: '3' },
-              ],
-            },
-          ],
-        },
-      ],
-    },
-    { 'This model has the following weapon:': { upgradesWeapon: true } },
-  )
-  const rules = {
-    attribution: 'Community data',
-    factionKeys: new Map(),
-    detachmentReferences: new Map(),
-    detachmentDetails: new Map([
-      [
-        'test-catalogue',
-        new Map([
-          [
-            'assault-brethren',
-            {
-              id: 'assault',
-              name: 'Assault Brethren',
-              points: 1,
-              dispositions: [],
-              rules: [],
-              enhancements: [
-                {
-                  name: "Imperium's Sword",
-                  points: 20,
-                  description: 'This model has the following weapon:',
-                  eligibility: { anyOf: [[]], excluded: [] },
-                },
-              ],
-              upgrades: [],
-              stratagems: [],
-            },
-          ],
-        ]),
-      ],
-    ]),
-    dispositions: new Map(),
-  } as Partial<LoadedRules> as LoadedRules
-
-  expect(detachmentReference(loaded, rules, 'cat', 'assault-brethren')?.enhancements[0]?.description).toBe(
-    `${fixtureToken('This model has the following weapon:')}\n\n**Imperium's Sword** — Range Melee · A 6 · WS 2+ · S 7 · AP -3 · D 3`,
-  )
-})
-
-it("shows offered catalogue rules and VS Data's points when the chapter has no detachment card", () => {
+it("lists no rows a card or the catalogue prints for a Detachment VS Data has no record of, at VS Data's points", () => {
   const loaded = bookOf({
     sharedSelectionEntries: [
       {
@@ -312,64 +34,37 @@ it("shows offered catalogue rules and VS Data's points when the chapter has no d
     units: {},
     detachments: { anvil: { faction: 'host', name: 'Anvil Siege Force', dp: 2, enhancements: [] } },
   }
-  const rules = {
-    attribution: 'Community data',
-    factionKeys: new Map(),
-    detachmentReferences: new Map(),
-    detachmentDetails: new Map(),
-    dispositions: new Map(),
-  } as Partial<LoadedRules> as LoadedRules
-
-  expect(detachmentReference(loaded, rules, 'cat', 'anvil-siege-force')).toMatchObject({
-    name: 'Anvil Siege Force',
-    points: 2,
-    rules: [{ name: 'Shield of the Imperium', description: 'Hold the line.' }],
-    enhancements: [],
-    stratagems: [],
-  })
-})
-
-it('shows a faction-scoped shared card for an offered chapter copy', () => {
-  const loaded = bookOf({
-    sharedSelectionEntries: [
-      {
-        id: 'wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          {
-            id: 'choices',
-            name: 'Detachment',
-            selectionEntries: [{ id: 'gladius', name: 'Gladius Task Force', type: 'upgrade' }],
-          },
-        ],
-      },
-    ],
-  })
-  loaded.factionContents.set('test-catalogue', withCards('Test catalogue', []))
   const detail = {
-    id: 'gladius',
-    name: 'Gladius Task Force',
+    id: 'anvil-siege-force',
+    name: 'Anvil Siege Force',
     points: 1,
     dispositions: [],
-    rules: [{ name: 'Combat Doctrines', description: 'Card rule.' }],
-    enhancements: [],
-    upgrades: [],
+    rules: [],
+    enhancements: [{ name: 'Artificer Armour', points: 10, description: 'Card enhancement.', eligibility: null }],
+    upgrades: [{ name: 'Siege Shield', points: 5, description: 'Card upgrade.' }],
     stratagems: [],
   }
   const rules = {
     attribution: 'Community data',
     factionKeys: new Map(),
     detachmentReferences: new Map(),
-    detachmentDetails: new Map([['test-catalogue', new Map([['gladius-task-force', detail]])]]),
+    detachmentDetails: new Map([['test-catalogue', new Map([['anvil-siege-force', detail]])]]),
     dispositions: new Map(),
   } as Partial<LoadedRules> as LoadedRules
 
-  expect(detachmentReference(loaded, rules, 'cat', 'gladius-task-force')?.rules).toEqual(detail.rules)
+  expect(detachmentReference(loaded, rules, 'cat', 'anvil-siege-force')).toMatchObject({
+    name: 'Anvil Siege Force',
+    points: 2,
+    rules: [],
+    enhancements: [],
+    upgrades: [],
+    keywordRules: [],
+  })
 })
 
 it('shows an enhancement VS Data prices under another name once, by its VS Data id', () => {
-  const loaded = bookOf({
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const book = bookOf({
     sharedSelectionEntries: [
       {
         id: 'wrapper',
@@ -386,96 +81,57 @@ it('shows an enhancement VS Data prices under another name once, by its VS Data 
     ],
   })
   const thief = 'deathwatch.black-spear-task-force.the-thief-of-secrets'
-  loaded.vsPoints = {
-    books: {},
-    factions: {},
-    units: {},
-    detachments: {
-      'black-spear': {
-        faction: 'deathwatch',
-        name: 'Black Spear Task Force',
-        dp: 1,
-        enhancements: [{ name: 'Thief of Secrets', points: 10, id: thief }],
-        enhancementIds: { 'thief-option': thief },
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { deathwatch: record('Deathwatch', {}) },
+        detachment: {
+          'deathwatch.black-spear-task-force': record('Black Spear Task Force', {
+            faction: 'deathwatch',
+            rules: [],
+            enhancements: [thief],
+          }),
+        },
+        enhancement: { [thief]: record('The Thief of Secrets', { detachment: 'deathwatch.black-spear-task-force', type: 'model' }) },
       },
     },
-  }
-  const detail = {
-    id: 'black-spear-task-force',
-    name: 'Black Spear Task Force',
-    points: 1,
-    dispositions: [],
-    rules: [],
-    enhancements: [{ name: 'The Thief of Secrets', points: 15, description: null, eligibility: null, vsDataId: thief }],
-    upgrades: [],
-    stratagems: [],
+    { books: { cat: 'deathwatch' }, detachments: { 'black-spear': 'deathwatch.black-spear-task-force' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const loaded = {
+    ...book,
+    vsRoster,
+    vsPoints: {
+      books: {},
+      factions: {},
+      units: {},
+      detachments: {
+        'black-spear': {
+          faction: 'deathwatch',
+          name: 'Black Spear Task Force',
+          dp: 1,
+          enhancements: [{ name: 'Thief of Secrets', points: 10, id: thief }],
+          enhancementIds: { 'thief-option': thief },
+        },
+      },
+    },
   }
   const rules = {
     attribution: 'Community data',
     factionKeys: new Map(),
     detachmentReferences: new Map(),
-    detachmentDetails: new Map([['test-catalogue', new Map([['black-spear-task-force', detail]])]]),
+    detachmentDetails: new Map(),
     dispositions: new Map(),
   } as Partial<LoadedRules> as LoadedRules
 
   expect(detachmentReference(loaded, rules, 'cat', 'black-spear-task-force')?.enhancements).toEqual([
     { name: 'The Thief of Secrets', points: 10, description: null, vsDataId: thief },
   ])
-})
-
-it('shows no points for an Enhancement VS Data does not price, never the field manual’s or the card’s', () => {
-  const loaded = bookOf({
-    sharedSelectionEntries: [
-      {
-        id: 'wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          {
-            id: 'choices',
-            name: 'Detachment',
-            selectionEntries: [{ id: 'black-spear', name: 'Black Spear Task Force', type: 'upgrade' }],
-          },
-        ],
-      },
-    ],
-  })
-  loaded.vsPoints = {
-    books: {},
-    factions: {},
-    units: {},
-    detachments: { 'black-spear': { faction: 'deathwatch', name: 'Black Spear Task Force', dp: 1, enhancements: [] } },
-  }
-  loaded.mfm = new Map([
-    [
-      'test-catalogue',
-      {
-        slug: 'test-catalogue',
-        version: '1.6',
-        units: [],
-        detachments: [{ name: 'Black Spear Task Force', dp: 1, enhancements: [{ name: 'Thief of Secrets', points: 20 }] }],
-      },
-    ],
-  ])
-  const detail = {
-    id: 'black-spear-task-force',
-    name: 'Black Spear Task Force',
-    points: 1,
-    dispositions: [],
-    rules: [],
-    enhancements: [{ name: 'Thief of Secrets', points: 15, description: null, eligibility: null }],
-    upgrades: [],
-    stratagems: [],
-  }
-  const rules = {
-    attribution: 'Community data',
-    factionKeys: new Map(),
-    detachmentReferences: new Map(),
-    detachmentDetails: new Map([['test-catalogue', new Map([['black-spear-task-force', detail]])]]),
-    dispositions: new Map(),
-  } as Partial<LoadedRules> as LoadedRules
-
-  expect(detachmentReference(loaded, rules, 'cat', 'black-spear-task-force')?.enhancements[0]?.points).toBeNull()
 })
 
 it("suggests an empty alert for a rule held under another Army Faction, so the editor doesn't read the card's words", () => {
@@ -521,13 +177,12 @@ it("suggests an empty alert for a rule held under another Army Faction, so the e
     () => undefined,
   )
   const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
-  // The card's Oath names a record the Detachment's VS Data rules do not list, held under another Army Faction.
   const card = {
     id: 'shield-host',
     name: 'Shield Host',
     points: null,
     dispositions: [],
-    rules: [{ name: 'Oath', description: 'At the start of your Command phase, swear an oath.', vsDataId: 'other.oath' }],
+    rules: [],
     enhancements: [],
     upgrades: [],
     stratagems: [],
@@ -539,7 +194,7 @@ it("suggests an empty alert for a rule held under another Army Faction, so the e
     detachmentDetails: new Map([['test-catalogue', new Map([['shield-host', card]])]]),
     dispositions: new Map(),
   } as Partial<LoadedRules> as LoadedRules
-  const reminderOf = (armyFaction: string, name = 'Ward') => {
+  const reminderOf = (armyFaction: string) => {
     const found = detachmentReference(
       {
         ...book,
@@ -547,26 +202,21 @@ it("suggests an empty alert for a rule held under another Army Faction, so the e
           ...vsRoster,
           facts: {
             'ability:host.shield.ward': { reminder: { timings }, armyFaction },
-            'ability:other.oath': { reminder: { timings }, armyFaction: 'Other Host' },
           },
-          abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward', 'other.oath': 'Oath' } },
+          abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward' } },
         },
       },
       rules,
       'cat',
       'shield-host',
-    )?.rules.find((rule) => rule.name === name)
+    )?.rules.find((rule) => rule.name === 'Ward')
     return found && 'reminder' in found ? found.reminder : undefined
   }
 
-  expect([reminderOf('Host'), reminderOf('Other Host'), reminderOf('Host', 'Oath')]).toEqual([
-    { timings },
-    { timings: [] },
-    { timings: [] },
-  ])
+  expect([reminderOf('Host'), reminderOf('Other Host')]).toEqual([{ timings }, { timings: [] }])
 })
 
-it("lists a Detachment's rows by its VS Data record: a rule no card prints, and an Upgrade no option offers at its record's points", () => {
+it("lists a Detachment's rows by its VS Data record: rules the catalogue doesn't print, and an Upgrade no option offers at its record's points and without its card's words", () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const book = bookOf({
     sharedSelectionEntries: [
@@ -615,15 +265,16 @@ it("lists a Detachment's rows by its VS Data record: a rule no card prints, and 
     null,
     () => undefined,
   )
-  // The card prints Ward only; VS Data's record also lists Vigil and the Aegis Upgrade, which no catalogue option offers.
+  // VS Data's record lists Ward and Vigil, which the catalogue prints no rule for, and the Aegis Upgrade, which no catalogue
+  // option offers. The card prints Aegis, but it shows its record's summary, so its card's words go.
   const card = {
     id: 'shield-host',
     name: 'Shield Host',
     points: null,
     dispositions: [],
-    rules: [{ name: 'Ward', description: 'card words', vsDataId: 'host.shield.ward' }],
+    rules: [],
     enhancements: [],
-    upgrades: [],
+    upgrades: [{ name: 'Aegis', points: 5, description: 'card words' }],
     stratagems: [],
   }
   const rules = {
@@ -649,13 +300,177 @@ it("lists a Detachment's rows by its VS Data record: a rule no card prints, and 
   expect({
     rules: reference?.rules.map((rule) => [rule.name, rule.vsDataId ?? null]),
     enhancements: reference?.enhancements,
-    upgrades: reference?.upgrades.map((upgrade) => [upgrade.name, upgrade.points, upgrade.vsDataId ?? null]),
+    upgrades: reference?.upgrades.map((upgrade) => [upgrade.name, upgrade.points, upgrade.vsDataId ?? null, upgrade.description]),
   }).toEqual({
     rules: [
       ['Ward', 'host.shield.ward'],
       ['Vigil', 'host.shield.vigil'],
     ],
     enhancements: [],
-    upgrades: [['Aegis', 10, 'host.shield.aegis']],
+    upgrades: [['Aegis', 10, 'host.shield.aegis', null]],
   })
+})
+
+it('says who may take each Enhancement as its keyword selectors admit, where `nonCharacters` still names CHARACTER in each', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const book = bookOf({
+    sharedSelectionEntries: [
+      {
+        id: 'wrapper',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'shield', name: 'Shield Host', type: 'upgrade' }] },
+        ],
+      },
+    ],
+  })
+  const enhancement = (name: string, eligibility: Record<string, unknown>) =>
+    record(name, { detachment: 'host.shield', type: 'model', eligibility })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [
+        {
+          id: 'test',
+          factions: [
+            {
+              id: 'host',
+              detachments: [
+                {
+                  id: 'host.shield',
+                  dp: 2,
+                  enhancements: [
+                    { id: 'host.shield.raider', points: 10 },
+                    { id: 'host.shield.banner', points: 15 },
+                  ],
+                },
+              ],
+              units: [],
+            },
+          ],
+        },
+      ],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: {
+          'host.shield': record('Shield Host', { faction: 'host', rules: [], enhancements: ['host.shield.raider', 'host.shield.banner'] }),
+        },
+        enhancement: {
+          // As Archraider: `nonCharacters` lifts the implicit CHARACTER, but its one selector names CHARACTER again.
+          'host.shield.raider': enhancement('Raider', {
+            anyOf: [{ keywords: ['INFANTRY', 'CHARACTER'] }],
+            nonCharacters: true,
+            epicHeroes: true,
+          }),
+          'host.shield.banner': enhancement('Banner', { anyOf: [{ keywords: ['INFANTRY'] }], nonCharacters: true }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { shield: 'host.shield' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const card = {
+    id: 'shield-host',
+    name: 'Shield Host',
+    points: null,
+    dispositions: [],
+    rules: [],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [],
+  }
+  const rules = {
+    attribution: 'Community data',
+    factionKeys: new Map(),
+    detachmentReferences: new Map(),
+    detachmentDetails: new Map([['test-catalogue', new Map([['shield-host', card]])]]),
+    dispositions: new Map(),
+  } as Partial<LoadedRules> as LoadedRules
+  const reference = detachmentReference({ ...book, vsRoster }, rules, 'cat', 'shield-host')
+
+  expect(reference?.enhancements.map((listed) => [listed.name, listed.bearer])).toEqual([
+    ['Banner', 'any unit, CHARACTER or not, that is not an EPIC HERO'],
+    ['Raider', 'a CHARACTER, EPIC HEROES included'],
+  ])
+})
+
+it('links the rules a Detachment rule’s and a Stratagem’s VS Data records reference', () => {
+  const book = bookOf({
+    sharedRules: [
+      { id: 'lethal-hits', name: 'Lethal Hits', description: 'Critical Hits wound automatically.' },
+      { id: 'sustained-hits', name: 'Sustained Hits', description: 'Critical Hits score extra hits.' },
+    ],
+    sharedSelectionEntries: [
+      {
+        id: 'wrapper',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'shield', name: 'Shield Host', type: 'upgrade' }] },
+        ],
+      },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: { name: 'Host', data: { formatVersion: 2 } } },
+        detachment: {
+          'host.shield': {
+            name: 'Shield Host',
+            data: { formatVersion: 2, faction: 'host', rules: ['host.shield.ward'], stratagems: ['host.shield.strike'] },
+          },
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { shield: 'host.shield' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  // The Stratagem holds no words: the rules it names are its record's.
+  const strike = { id: 'host.shield.strike', name: 'Strike', cp: 1, type: 'Battle Tactic', phases: [], turn: null }
+  const card = {
+    id: 'shield-host',
+    name: 'Shield Host',
+    points: null,
+    dispositions: [],
+    rules: [],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [strike],
+  }
+  const rules = {
+    attribution: 'Community data',
+    factionKeys: new Map(),
+    byDetachment: new Map(),
+    detachmentReferences: new Map(),
+    detachmentDetails: new Map([['test-catalogue', new Map([['shield-host', card]])]]),
+    dispositions: new Map(),
+  } as Partial<LoadedRules> as LoadedRules
+  const reference = detachmentReference(
+    {
+      ...book,
+      vsRoster: {
+        ...vsRoster,
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward' } },
+        facts: {
+          'ability:host.shield.ward': { references: ['Sustained Hits'] },
+          'ability:host.shield.strike': { references: ['Lethal Hits'] },
+        },
+      },
+    },
+    rules,
+    'cat',
+    'shield-host',
+  )
+
+  expect(reference?.keywordRules.map((rule) => rule.name).toSorted()).toEqual(['Lethal Hits', 'Sustained Hits'])
 })

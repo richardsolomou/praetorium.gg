@@ -29,7 +29,7 @@ import {
 } from './loadoutModel'
 import type { WeaponProfileData } from './loadoutModel'
 import { type OptionNote, PickControl, PoolStepper, type StandingWargear, WargearRow } from './LoadoutControls'
-import { unitOption } from '../../../components/UnitFromVsData'
+import { unitOption } from '../../../../shared/vsDataUnitLines'
 import { blocksText } from '../../../components/RuleSummaryText'
 import type { VsDataUnit } from '../../../../shared/vsData'
 import { sameWargear } from '../../../../core/wargearNames'

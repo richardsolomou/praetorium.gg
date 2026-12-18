@@ -7,6 +7,8 @@ type NativeTabState = { rosterPane?: unknown; rosterSnapshotPane?: unknown }
 
 type NativeTabMemory = {
   href: string
+  /** The history entry the screen was left on, which the tab goes back to while it is still there. */
+  key?: string
   scrollY: number
   regions: Record<string, number>
   state?: NativeTabState
@@ -34,6 +36,7 @@ function stored(section: NativeSection): NativeTabMemory | null {
     const state = rememberedState(parsed.state)
     return {
       href: parsed.href,
+      ...(typeof parsed.key === 'string' ? { key: parsed.key } : {}),
       scrollY: typeof parsed.scrollY === 'number' ? parsed.scrollY : 0,
       regions:
         parsed.regions && typeof parsed.regions === 'object'
@@ -52,8 +55,11 @@ export function rememberTab(href: string, options: { scrollY?: number; regions?:
   const previous = stored(location.section)
   const sameLocation = previous?.href === location.href
   const state = rememberedState(options.state)
+  const historyKey = (options.state as { __TSR_key?: unknown } | undefined)?.__TSR_key
+  const key = typeof historyKey === 'string' ? historyKey : sameLocation ? previous.key : undefined
   const memory: NativeTabMemory = {
     href: location.href,
+    ...(key ? { key } : {}),
     scrollY: options.scrollY ?? (sameLocation ? previous.scrollY : 0),
     regions: options.regions ?? (sameLocation ? previous.regions : {}),
     ...(state ? { state } : {}),
@@ -70,6 +76,13 @@ export function forgetTab(href: string) {
 
 export function recallTab(section: NativeSection) {
   return stored(section)
+}
+
+/** Whether opening this address puts its tab back down a page it was scrolled down, which the page's full height has to be there for. */
+export function returnsToScroll(href: string) {
+  const location = tabLocation(href)
+  const memory = location && stored(location.section)
+  return Boolean(memory && memory.href === location.href && memory.scrollY > 0)
 }
 
 const MORE_TAB = `${TAB_PREFIX}more`

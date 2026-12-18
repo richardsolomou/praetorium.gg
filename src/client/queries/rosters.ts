@@ -1,14 +1,13 @@
 import { currentReference, loadOfflineDatasheets, offlineDatasheets, referenceData } from '../offline/runtime'
-import { attemptLocalSync, hasLocalChanges, hasSyncableChanges } from '../offline/localRuntime'
 import { infiniteQueryOptions, keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query'
 import type { FormatRuleId, OptionalRuleId } from '../../core/battle'
 import type { RosterPick } from '../../core/roster'
 import type { FactionDatasheet } from '../../contracts/catalogue'
-import { assessmentRequest, type AssessmentTarget } from '../../contracts/rosterAssessment'
 import type { PlayedArmyFilter, RosterAudience, RosterDiscoveryCursor, RosterDiscoveryFilter } from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
 import type { TournamentDiscoveryCursor, TournamentDiscoveryFilter } from '../../core/tournamentDiscovery'
 import type { TrendingCursor, TrendingFilters } from '../../core/rosterTrending'
+import type { SavedListCursor } from '../../core/savedLists'
 import {
   collection,
   collectionCounts,
@@ -20,6 +19,7 @@ import {
   datasheetPhotos,
   fieldedDatasheets,
   wishlistSuggestions,
+  ownRosterSuggestions,
   datasheet,
   datasheetOfferedBy,
   discoverRosters,
@@ -32,11 +32,12 @@ import {
   winningLists,
   rosterViewCounts,
   discoverCounts,
+  savedListKeys,
+  savedLists,
   factionDatasheets,
   homeRosters,
   loadoutDatasheets,
   priceRoster,
-  readRosterAssessment,
   unitBattleDetails,
   rosterAccess,
   rosterBootstrap,
@@ -68,6 +69,7 @@ import {
   factionDatasheetsKey,
   fieldedDatasheetsKey,
   wishlistSuggestionsKey,
+  ownRosterSuggestionsKey,
   homeRostersKey,
   rosterAccessKey,
   rosterBootstrapKey,
@@ -77,6 +79,8 @@ import {
   sharedRosterKey,
   unitLoadoutsKey,
   rosterPriceKey,
+  savedListKeysKey,
+  savedListsKey,
 } from './queryKeys'
 
 /** The player's saved unit loadouts, which the builder offers to every roster of the same army. */
@@ -144,6 +148,23 @@ export const trendingRostersQuery = (filters: TrendingFilters) =>
     staleTime: SSR_STALE_TIME,
   })
 
+/**
+ * The player's saved Discover lists, newest save first, each read through its source now. Never kept for offline reading:
+ * a list its owner hides since must read as unavailable.
+ */
+export const savedListsQuery = () =>
+  infiniteQueryOptions({
+    queryKey: savedListsKey(),
+    queryFn: ({ pageParam }) => savedLists({ data: { before: pageParam } }),
+    initialPageParam: null as SavedListCursor | null,
+    getNextPageParam: (page) => page.nextCursor,
+    staleTime: SSR_STALE_TIME,
+  })
+
+/** The key (`discoverListKey`) of every list the player has saved, which turns each Save button on. */
+export const savedListKeysQuery = () =>
+  queryOptions({ queryKey: savedListKeysKey(), queryFn: () => savedListKeys(), staleTime: SSR_STALE_TIME })
+
 /** Where published tournament lists come from. */
 export const TOURNAMENT_LIST_SOURCES = [
   { name: 'Listhammer', url: 'https://listhammer.info/' },
@@ -201,6 +222,8 @@ export const fieldedDatasheetsQuery = () =>
   queryOptions({ queryKey: fieldedDatasheetsKey(), queryFn: () => fieldedDatasheets(), staleTime: SSR_STALE_TIME })
 export const wishlistSuggestionsQuery = () =>
   queryOptions({ queryKey: wishlistSuggestionsKey(), queryFn: () => wishlistSuggestions(), staleTime: SSR_STALE_TIME })
+export const ownRosterSuggestionsQuery = () =>
+  queryOptions({ queryKey: ownRosterSuggestionsKey(), queryFn: () => ownRosterSuggestions(), staleTime: SSR_STALE_TIME })
 export const collectionCountsQuery = () =>
   queryOptions({ queryKey: collectionCountsKey(), queryFn: () => collectionCounts(), staleTime: SSR_STALE_TIME })
 /** Only datasheets with built models appear; the rest have none built or painted. */
@@ -451,27 +474,6 @@ export const unitBattleDetailsQuery = (catalogueId: string, entryIds: readonly s
     queryFn: ({ signal }) => unitBattleDetails({ data, signal }),
     enabled: Boolean(catalogueId) && data.entryIds.length > 0,
     staleTime: referenceStaleTime,
-  })
-}
-
-export const rosterAssessmentQuery = (source: AssessmentTarget, client: QueryClient, ready: boolean) => {
-  const queryKey = ['roster-assessment', 2, source.source, source.id]
-  return queryOptions({
-    queryKey,
-    queryFn: async ({ signal }) => {
-      const resource = source.source === 'public' ? `roster:${source.id}` : null
-      if (resource && (await hasSyncableChanges(resource))) await attemptLocalSync()
-      const status = await readRosterAssessment({ data: await assessmentRequest(source), signal })
-      if (status?.current || (status && 'disabled' in status && status.disabled)) return status
-      const previous = client.getQueryData<typeof status>(queryKey)
-      if (!status && resource && (await hasLocalChanges(resource))) {
-        return { review: previous?.review ?? null, current: false, waitingForSave: true, quotaSpent: false }
-      }
-      return status && { ...status, review: previous?.review ?? null }
-    },
-    enabled: ready,
-    staleTime: 0,
-    gcTime: 60 * 60_000,
   })
 }
 

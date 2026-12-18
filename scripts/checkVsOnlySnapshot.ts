@@ -1,6 +1,6 @@
 /**
- * Checks the manifest of a snapshot packed without the BSData, Game Datacards and MFM sources
- * (`catalogue-vs-only.yml`): none of their files, revisions or source entries, and every retained input present.
+ * Checks the manifest of a snapshot packed without the BSData source (`catalogue-vs-only.yml`): none of its files,
+ * revisions or source entries, nor those of the retired Game Datacards and MFM sources, and every retained input present.
  * The packer's verifier has already checked the archive against its pointer.
  *
  *   pnpm exec tsx scripts/checkVsOnlySnapshot.ts <manifest.json>

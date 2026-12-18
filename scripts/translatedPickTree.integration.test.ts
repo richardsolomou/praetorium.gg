@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import type { Selection } from '../src/core/evaluate'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
+import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import type { LoadedRules } from '../src/shared/rules'
 import { buildPick } from '../src/shared/vsDataBuild'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -14,27 +15,48 @@ const heavyWraithcannon = '45fe-f9a6-a991-a2d1'
 
 describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved pick read through its translation', () => {
   let loaded: LoadedCatalogue
+  let rules: LoadedRules | null
 
   beforeAll(() => {
-    ;({ catalogue: loaded } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
   })
 
-  it('arms its tree with its own choices, so a Wraithknight that swapped its scattershield keeps none', () => {
-    const vs = {
-      models: {},
-      options: { 'aeldari.wraithknight.wraithknight-scattershield': { 'aeldari.wraithknight.heavy-wraithcannon': 1 } },
+  const list = { catalogueId: aeldari, detachmentIds: [] }
+  const vs = {
+    models: {},
+    options: { 'aeldari.wraithknight.wraithknight-scattershield': { 'aeldari.wraithknight.heavy-wraithcannon': 1 } },
+  }
+  const translated = {
+    entryId: wraithknight,
+    choices: { [leftArm]: heavyWraithcannon },
+    spreads: { [leftArm]: { [heavyWraithcannon]: 1 } },
+    vs,
+  }
+  // VS Data arms a VS pick, so the catalogue choices a translation kept beside its `vs` arm none of its tree.
+  it('builds a Wraithknight from its VS Data choices alone, whatever catalogue choices it kept', () => {
+    const fresh = { entryId: wraithknight, vs }
+    expect(buildPick(loaded, translated, list, {})!.selection).toEqual(buildPick(loaded, fresh, list, {})!.selection)
+  })
+
+  // Its kept catalogue choices change nothing it fights with, down to the order it lists its weapons in.
+  it('fights a translated War Dog Moirax exactly as the same pick picked today', () => {
+    const chaosKnights = { catalogueId: '46d8-abc8-ef3a-9f85', detachmentIds: [] }
+    const moirax = 'ac91-fe54-bd09-4145'
+    const picked = {
+      entryId: moirax,
+      vs: {
+        models: { 'chaos-knights.war-dog-moirax.war-dog-moirax': 1 },
+        options: {
+          'chaos-knights.war-dog-moirax.war-dog-moirax-graviton-pulsar': { 'chaos-knights.war-dog-moirax.conversion-beam-cannon': 1 },
+        },
+      },
     }
-    const built = buildPick(
-      loaded,
-      { entryId: wraithknight, choices: { [leftArm]: heavyWraithcannon }, vs },
-      { catalogueId: aeldari, detachmentIds: [] },
-      {},
-      'priced',
-    )
-    const names = (selection: Selection): string[] => [
-      loaded.index.definitions.get(selection.id)?.name ?? '',
-      ...(selection.selections ?? []).flatMap(names),
-    ]
-    expect(names(built!.selection!)).not.toContain('Scattershield')
+    // The catalogue choice the options map files that conversion beam cannon under.
+    const kept = { ...picked, choices: { '8429-5740-f1fd-0046/f9a1-251a-ee9f-707f': 'cf3a-bab9-317c-17d6' } }
+    const fought = (pick: typeof picked) =>
+      rosterCombatant(loaded, rules, { ...chaosKnights, picks: [pick], pickIndex: 0 })!.carriers.map(
+        (carrier) => `${carrier.name}: ${carrier.weapons.map((weapon) => weapon.name).join(', ')}`,
+      )
+    expect(fought(kept)).toEqual(fought(picked))
   })
 })
