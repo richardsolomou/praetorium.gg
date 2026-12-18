@@ -803,14 +803,12 @@ const RULED: {
     why: 'the Space Wolves Faction Pack equips the Pack Leader with Jump Pack with a bolt pistol and an Astartes chainsword and prints no close combat weapon or boltgun on its sheet, and equips the Pack Leader in Terminator Armour with a storm bolter and a power weapon, either swappable for 1 twin lightning claws, as VS Data types them',
   },
   ruledItems(
-    'the Space Wolves Faction Pack starts no Wolf Guard Pack Leader with a storm shield, so VS Data gives the shield’s 4+ invulnerable save, or W 4 in Terminator Armour, only to a Pack Leader that takes it, where BSData’s default loadout carries one; and VS Data reads the Terminator Armour sheet’s printed 4+ invulnerable save into its profile, not as an ability, where BSData states it only in an ability’s words, which nothing reads',
+    'the Space Wolves Faction Pack starts no Wolf Guard Pack Leader with a storm shield, so VS Data gives the shield’s 4+ invulnerable save, or W 4 in Terminator Armour, only to a Pack Leader that takes it, where BSData’s default loadout carries one; and VS Data reads the Terminator Armour sheet’s printed 4+ invulnerable save into its profile, not as an ability',
     {
       'space-wolves.wolf-guard-pack-leader': ['invulnerable save: BSData 4+, VS Data none'],
       'space-wolves.wolf-guard-pack-leader-with-jump-pack': ['invulnerable save: BSData 4+, VS Data none'],
       'space-wolves.wolf-guard-pack-leader-in-terminator-armour': [
-        'invulnerable save: BSData none, VS Data 4+',
         'Wolf Guard Pack Leader in Terminator Armour W: BSData 4, VS Data 3',
-        'no VS build reaches Wolf Guard Pack Leader in Terminator Armour:5"/5/2+/4/6+/1/40mm (VS builds show 5"/5/2+/3/6+/1/4+/40mm or 5"/5/2+/4/6+/1/4+/40mm)',
         'no VS build reaches invulnerablesave',
       ],
     },

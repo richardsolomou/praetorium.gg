@@ -184,14 +184,12 @@ it('finds a downloaded datasheet by keyword with the same match reasons as onlin
 })
 
 it.each(['PraetoriumOffline', 'PraetoriumReferenceCache'])(
-  'finds a datasheet by its ability effect in the faction filter with %s',
+  'matches a datasheet by its ability name alone in the faction filter, as online, with %s',
   async (key) => {
     const index = structuredClone(search)
     index.datasheets[0]!.fields.abilityDescriptions = [{ name: 'Reanimation', description: 'Each destroyed model returns.' }]
     vi.stubGlobal('window', { [key]: download(`ability-${key}`, index) })
-    expect((await loadOfflineDatasheets('necrons', 'returns'))?.map((unit) => unit.matchReasons)).toEqual([
-      [{ kind: 'ability', value: 'Reanimation' }],
-    ])
+    expect(await loadOfflineDatasheets('necrons', 'returns')).toEqual([])
   },
 )
 

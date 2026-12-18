@@ -45,8 +45,11 @@ export function definitionTexts(files: readonly { file: CatalogueFile; path: str
     if (!tokens.has(raw)) tokens.set(raw, token)
     if (!rules) return
     const key = textKey(textTokensIn(tokens.get(raw)!)[0]!)
-    keys.add(key)
-    if (restoresIn(raw)) restoring.add(key)
+    // A text's words are read once, the first time a holder prints it.
+    if (!keys.has(key)) {
+      keys.add(key)
+      if (restoresIn(raw)) restoring.add(key)
+    }
     if (holder && !holders.get(key)?.some((held) => held.id === holder.id)) remember(holders, key, () => []).push(holder)
     if (holder && whole) {
       const held = remember(holderTexts, holder.id, () => ({ texts: new Set<string>(), within: new Set<string>() }))

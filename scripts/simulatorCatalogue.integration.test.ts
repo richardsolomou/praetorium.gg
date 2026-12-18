@@ -344,9 +344,8 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     })
   })
 
-  it("lists Cronos's Pain Parasite, which its record reads no combat for", () => {
-    const rule = side('Drukhari', ['Cronos']).rules.find((candidate) => candidate.name === 'Pain Parasite (Pain)')
-    expect(rule && combatRuleChoices(rule).filter((choice) => choice.effects.length)).toEqual([])
+  it("leaves out Cronos's Pain Parasite, which its record reads no combat for", () => {
+    expect(side('Drukhari', ['Cronos']).rules.find((candidate) => candidate.name === 'Pain Parasite (Pain)')).toBeUndefined()
   })
 
   it("keeps a Canoptek Reanimator's Feel No Pain 4+ among the defender's rules", () => {

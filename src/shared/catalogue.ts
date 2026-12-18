@@ -60,7 +60,6 @@ import { deploymentAbilities, heldPerModel, onBearers, parseAbilityGrants, parse
 import { grantedDeployment, type GrantedAbility } from './rosterDeployment'
 import {
   abilityGrantsIn,
-  bareValueOf,
   invulnerableSaveOf,
   ledWeaponGrantOf,
   normalizedAbilityGrantsIn,
@@ -790,7 +789,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     ? []
     : context
       ? invulnerableSavesWithDetachments(context, loaded, catalogueId)
-      : invulnerableSavesOnDatasheet(root, loaded.index)
+      : invulnerableSavesOnDatasheet(root, loaded.index, vsLinesSave(loaded, catalogueId, entryId))
   const removedAbilities = new Set(context ? removedAbilitiesIn(loaded, context).map(abilityKey) : [])
   // What the unit's leaders, its own selections and its wargear give it, the keywords among it apart.
   const granted = splitGrantedKeywords(
@@ -2862,6 +2861,7 @@ function invulnerableSavesInSelectedUnit(
     absentIn(selections, [unitSelectionIndex], index),
     index,
     factsAt(loaded, context, unitSelectionIndex),
+    vsLinesSave(loaded, catalogueId, selections[unitSelectionIndex]!.id),
     holding?.counts,
   )
   // A save VS Data types for an ability a profile stands for holds as one no profile shows does, which a VS pick no
@@ -3658,7 +3658,11 @@ export function withGrantedCharacteristics(
  * The saves a datasheet's own abilities give each model it can field, as its page shows them with no roster around it:
  * its units' and models', never wargear's, which only a roster that takes it has.
  */
-function invulnerableSavesOnDatasheet(root: Definition, index: LoadedCatalogue['index']): GrantedInvulnerableSave[] {
+function invulnerableSavesOnDatasheet(
+  root: Definition,
+  index: LoadedCatalogue['index'],
+  linesSave: string | null,
+): GrantedInvulnerableSave[] {
   const found = new Map<string, Definition>()
   const visit = (definition: Definition) => {
     if (found.has(definition.id) || targetOf(definition, index.definitions).type === 'upgrade') return
@@ -3668,7 +3672,20 @@ function invulnerableSavesOnDatasheet(root: Definition, index: LoadedCatalogue['
         visit(child)
   }
   visit(root)
-  return invulnerableSavesIn([...found.values()], root.absentAbilities, index, factsOnSheet(index.textFacts, root.id))
+  return invulnerableSavesIn([...found.values()], root.absentAbilities, index, factsOnSheet(index.textFacts, root.id), linesSave)
+}
+
+/**
+ * The save every VS Data stat line of the datasheet's unit that has one holds against every attack, where they agree:
+ * what an ability named for the save stands for when its record types none, as a Legends datasheet's that prints the
+ * value alone. Null where VS Data has no lines for the datasheet or its lines save differently.
+ */
+function vsLinesSave(loaded: LoadedCatalogue, catalogueId: string, entryId: string): string | null {
+  // A Legends datasheet's own unit too, which battles read only through the printed datasheet (`vsUnitOf`): its save is the same.
+  const unit = inBook(loaded.vsProfiles?.units, catalogueId, entryId)
+  const lines = unit ? (loaded.vsProfiles?.lines[unit]?.unit ?? []) : []
+  const rolls = new Set(lines.flatMap((line) => line.saves.flatMap((save) => (save.against || save.conditional ? [] : [save.roll]))))
+  return rolls.size === 1 ? `${[...rolls][0]}+` : null
 }
 
 function invulnerableSavesIn(
@@ -3676,6 +3693,7 @@ function invulnerableSavesIn(
   absent: AbsentAbilities,
   index: LoadedCatalogue['index'],
   facts: TextFactsByKey | undefined,
+  linesSave: string | null,
   counts: (profileId: string) => boolean = () => true,
 ) {
   const found = new Map<string, GrantedInvulnerableSave>()
@@ -3683,11 +3701,11 @@ function invulnerableSavesIn(
     for (const source of definitionAndTarget(definition, index)) {
       for (const profile of abilityProfilesOf(source, index, absent)) {
         const description = profileDescription(profile)
-        // An ability named for the save may hold its value alone, as a Legends datasheet's does.
+        // An ability named for the save whose record types none, as a Legends datasheet's that prints the value alone,
+        // stands for the save VS Data's stat lines give the unit.
         const value =
           description &&
-          (invulnerableSaveOf(description, facts, profile.id) ??
-            (isWrittenInvulnerableSave(profile.name) ? bareValueOf(description, facts, profile.id) : null))
+          (invulnerableSaveOf(description, facts, profile.id) ?? (isWrittenInvulnerableSave(profile.name) ? linesSave : null))
         if (!value || !counts(profile.id)) continue
         // A save is its own model's alone, by id rather than by its type or keywords, which every model shares.
         const granted = {
