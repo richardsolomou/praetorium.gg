@@ -440,7 +440,7 @@ export function* canonicalCatalogueSteps(
       // Costs, base, loadout and wargear are VS Data's alone: where its release has none, the sheet shows none and lists the
       // field unresolved, a VS Data gap, rather than BSData's or a card's value.
       const baseSize = described.baseSize || null
-      // Count lines VS Data fields, and none where its release has none: a VS Data gap.
+      // Count lines VS Data fields, as every sheet's are: none where VS Data enrols no unit for the datasheet.
       const vsComposition = vsCompositionOf(loaded, faction.id, entryId)
       // The loadout in the reference page's words, from VS Data (`vsLoadoutOf`).
       const vsLoadout = vsLoadoutOf(loaded, faction.id, entryId)
@@ -477,7 +477,7 @@ export function* canonicalCatalogueSteps(
         ...described,
         catalogueId: faction.id,
         faction: factionDisplayName(faction.name, rules?.factionNames),
-        // A sheet credits no card: the reference adds VS Data's credit wherever a field comes from it (`datasheetAttribution`).
+        // No card's words reach a sheet, so none needs its credit.
         attribution: null,
         points,
         profiles,

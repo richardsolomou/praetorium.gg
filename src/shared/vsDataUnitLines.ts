@@ -47,15 +47,25 @@ export function unitComposition(
   }
   const lines = [...counts].map(([name, { min, max }]) => line(modelLine(name, min, max)))
   if (!unit.sizes.length) return lines
-  const sizes = [...new Set(unit.sizes)].toSorted((left, right) => left - right)
-  const [fewest, most] = [sizes[0]!, sizes.at(-1)!]
-  // A unit fielded at 10 or 20 models only says so, or its lines would read as allowing any size between.
-  const gaps = sizes.length !== most - fewest + 1
+  const { size, fewest, most, gaps } = unitSize(unit)
   const low = unit.models.reduce((total, model) => total + model.min, 0)
   const high = unit.models.reduce((total, model) => total + model.max, 0)
-  const size = gaps ? listed(sizes.map(String)).join('') : range(fewest, most)
   const sized = low === fewest && high === most && !gaps ? lines : [...lines, line(`${size} models in all`)]
   return unit.defaultModels ? [...sized, line('It starts as ', listed(counted(unit.defaultModels), 'and'), '.')] : sized
+}
+
+/**
+ * How many models a unit fields, as its composition counts them ("5–10", "10 or 20"): its sizes, else its model lines'
+ * fewest and most together.
+ */
+export function unitSize(unit: Pick<VsDataUnit, 'sizes'> & { models: readonly Pick<VsDataUnit['models'][number], 'min' | 'max'>[] }) {
+  const sizes = unit.sizes.length
+    ? [...new Set(unit.sizes)].toSorted((left, right) => left - right)
+    : [unit.models.reduce((total, model) => total + model.min, 0), unit.models.reduce((total, model) => total + model.max, 0)]
+  const [fewest, most] = [sizes[0]!, sizes.at(-1)!]
+  // A unit fielded at 10 or 20 models only says so, or its lines would read as allowing any size between.
+  const gaps = unit.sizes.length > 0 && new Set(sizes).size !== most - fewest + 1
+  return { size: gaps ? listed(sizes.map(String)).join('') : range(fewest, most), fewest, most, gaps }
 }
 
 /** `unitComposition` as plain lines, which is how agents, the reference index and the canonical catalogue print it. */

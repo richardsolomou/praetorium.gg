@@ -129,7 +129,10 @@ export type Datasheet = {
   wargearOptions: string[]
   wargearGroups?: { instruction: string; options: string[] }[]
   baseSize: string | null
+  /** VS Data's capacity in Praetorium's words; a sheet an older server sent, or a frozen one, holds the printed rule. */
   transport: string | null
+  /** Whether the datasheet prints a Transport rule, as its VS Data unit holds a Transport ability, which `transport` can't say. */
+  transportRule?: boolean
   /** How many models `composition` prints, for pages that cannot read its lines. */
   modelCount?: string
   /** What `transport` states, for rules that cannot read its text. */
