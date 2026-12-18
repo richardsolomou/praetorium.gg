@@ -15,7 +15,7 @@ import { FactionMark } from '../../components/FactionMark'
 import { useArmyFaction } from './sideRules'
 
 /** The guide's name for the scoreboard, which a seated player's tour and a replay's each point at. */
-type Props = { view: BattleView; clock: BattleClock; sides: Side[]; onboarding: 'battle-live-score' | 'replay-scoreboard' }
+type Props = { view: BattleView; clock: BattleClock; sides: Side[]; onboarding?: 'battle-live-score' }
 
 /**
  * The one line worth glancing at mid-turn: who is ahead, whose turn it is, and how

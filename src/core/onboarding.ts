@@ -12,7 +12,6 @@ export const onboardingTaskIds = [
   'roster-editor',
   'discover-lists',
   'data-updates',
-  'battle-replay',
   'league',
   'leaderboard',
 ] as const
@@ -30,7 +29,6 @@ export const tourTaskIds = [
   'roster-editor',
   'discover-lists',
   'data-updates',
-  'battle-replay',
   'league',
   'leaderboard',
 ] as const

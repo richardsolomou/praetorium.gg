@@ -136,7 +136,7 @@ export function Spectator({
       <main className="w-full space-y-2 px-3 pb-28 [--gutter:--spacing(3)]">
         {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
         <RoundSummary mark={roundSummary.mark} view={currentView} sides={liveTable} onClose={roundSummary.close} />
-        <Scoreboard view={view} clock={clock} sides={table} onboarding="replay-scoreboard" />
+        <Scoreboard view={view} clock={clock} sides={table} />
         {/*
          * A finished game is when a reader is most likely to want their own, so it leads there and waits beside the facts
          * while play goes on. On a phone it runs to the screen's edges, the scoreboard's rule just above it its top rule.
@@ -194,7 +194,7 @@ export function Spectator({
             {currentView.status === 'finished' ? null : (
               <SpectatorInvite view={currentView} className="phone-bleed border-t border-edge bleed-px-0 pt-3" />
             )}
-            <div data-onboarding="replay-events" className="phone-bleed border-t border-edge bleed-px-0 pt-4">
+            <div className="phone-bleed border-t border-edge bleed-px-0 pt-4">
               <BattleEvents token={view.token} players={reportPlayers(view.players)} sides={table} entries={report} clock={clock} />
             </div>
           </section>
@@ -250,7 +250,6 @@ function ReplayTimeline({
   return (
     <nav
       data-replay-timeline
-      data-onboarding="replay-timeline"
       aria-label="Battle replay timeline"
       className="fixed right-0 bottom-0 left-(--app-chrome-left) z-40 border-t border-edge bg-panel/95 px-3 py-1.5 shadow-xl backdrop-blur"
     >
