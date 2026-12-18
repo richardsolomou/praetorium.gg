@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.343.15 (2026-12-18)
+
+### Patch Changes
+
+- a8489d2: [battles] A unit picked from VS Data now carries the Scouts or Infiltrators move its leader grants in battle setup, such as a Ministorum Priest's Battlefield Blessing or a Shadowseer's Mistweave.
+
 ## 0.343.14 (2026-12-18)
 
 ### Patch Changes
