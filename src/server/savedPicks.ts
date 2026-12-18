@@ -202,10 +202,11 @@ export const armyReadDigest = ({
 
 /**
  * A battle's log with each army the battle gate translated given its picks' frozen translations as their own `vs`, so
- * every read of the army, the simulator's included, reads them as VS picks. The fold reads no pick's `vs`, so the
- * battle it folds is the same; a pick with none, refused or not yet published, keeps its catalogue choices. An army
- * takes only the translation kept for its own battle and place in the log, and only while it reads as the gate read it,
- * so fielding a guessed pick never takes one and can't reveal whether some army held it.
+ * every read of the army reads them as VS picks. The simulator reads them only for an army with no combat freeze: a
+ * freeze, the command's own or the battle's cache, still answers it (`fieldedCombat`). The fold reads no pick's `vs`,
+ * so the battle it folds is the same; a pick with none, refused or not yet published, keeps its catalogue choices. An
+ * army takes only the translation kept for its own battle and place in the log, and only while it reads as the gate
+ * read it, so fielding a guessed pick never takes one and can't reveal whether some army held it.
  */
 export function servedBattleLog<T extends LoggedCommand>(battleId: string, log: readonly T[]): readonly T[] {
   const armies = battleStore?.current()
