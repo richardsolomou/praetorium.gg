@@ -614,6 +614,8 @@ it('keeps the old snapshot when a downloaded shared object has the wrong hash', 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-pool-corrupt-'))
   roots.push(root)
   const source = completeCatalogue(root)
+  // An unchanged file whose object the next snapshot still holds, served in place of the changed one.
+  fs.writeFileSync(path.join(source, 'points/kept.json'), '{"catalogue":true}\n')
   const archive = path.join(root, 'snapshot.zip')
   const pointerFile = path.join(root, 'pointer.json')
   const prior = packCatalogueSnapshot(source, archive, pointerFile)
