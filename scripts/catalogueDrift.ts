@@ -392,6 +392,7 @@ function compareSheets(faction: string, subject: string, sides: Sides): Finding[
 // ---- Run
 
 const gdcSource = catalogueSources.datacards
+if (!gdcSource) throw new Error('catalogue/sources.json pins no Game Datacards to compare')
 const [gdcHead, kdcHead] = [upstreamHead(gdcSource.repository, gdcSource.branch), upstreamHead(KDC.repository, KDC.branch)]
 console.log(`Game Datacards ${gdcSource.revision} pinned, ${gdcHead} at HEAD; 40kdc-data ${kdcHead} at HEAD`)
 const pinCards = cardsIn(path.join(directory, 'datacards', '11th', 'gdc'), loaded.datacards)

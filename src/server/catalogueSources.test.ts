@@ -9,7 +9,7 @@ it('rejects a branch name where an immutable source revision is required', () =>
 
 it('rejects a source path outside its repository', () => {
   expect(() =>
-    catalogueSourcesSchema.parse({ ...catalogueSources, datacards: { ...catalogueSources.datacards, path: '../11th/gdc' } }),
+    catalogueSourcesSchema.parse({ ...catalogueSources, datacards: { ...catalogueSources.datacards!, path: '../11th/gdc' } }),
   ).toThrow('expected a relative source path')
 })
 
