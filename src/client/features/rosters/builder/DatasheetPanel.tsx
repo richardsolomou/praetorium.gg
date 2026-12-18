@@ -456,10 +456,10 @@ export function AbilitySummary({
     </ChipRow>
   ) : null
   // As on a printed datasheet: one Abilities block, its CORE: and FACTION: chips over the datasheet's own abilities, then
-  // the keywords, and here the list's detachment rules the unit plays under.
-  const above = sections.flatMap((part) => (part && 'row' in part ? [part.row] : []))
+  // the keywords. The list's detachment rules the unit plays under sit with the army-wide rules, under FACTION:.
+  const above = [...sections.flatMap((part) => (part && 'row' in part ? [part.row] : [])), detachment].filter(Boolean)
   const cards = sections.find((part) => part && 'cards' in part)?.cards
-  const below = [keywords, detachment].filter(Boolean)
+  const below = [keywords].filter(Boolean)
   const block =
     above.length || cards || below.length ? (
       <section key="abilities" data-ruled-rows={cards && !below.length ? '' : undefined}>
