@@ -116,7 +116,9 @@ export function withoutAbsentAbilities(
       (retiredHere ||
         (active &&
           (('typeName' in fields && typeof fields.id === 'string' && (active.ids.has(fields.id) || (isAbilityProfile(fields) && byName))) ||
-            (fields.type === 'profile' && ((typeof fields.targetId === 'string' && active.ids.has(fields.targetId)) || byName)))))
+            (fields.type === 'profile' && ((typeof fields.targetId === 'string' && active.ids.has(fields.targetId)) || byName)) ||
+            // A link to a shared rule, as Lion El'Jonson's Feel No Pain 4+* to the core rule, is absent by its own id.
+            (fields.type === 'rule' && typeof fields.id === 'string' && active.ids.has(fields.id)))))
     const marked = typeof fields.id === 'string' ? datasheets.get(fields.id) : undefined
     if (marked) (changed ??= { ...fields }).absentAbilities = { profiles: [...marked.ids], keys: [...marked.keys] }
     return absentHere ? { ...(changed ?? fields), hidden: true } : (changed ?? node)
