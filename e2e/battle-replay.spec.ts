@@ -162,9 +162,9 @@ test('a spectator scrubs back through a live battle and returns to the latest ev
   await expect(slider).toHaveValue(latest!)
   const events = await recordEvents(page)
   await rewind(slider)
-  await expect(page.getByText('Battle setup')).toBeVisible()
+  await expect(slider).toHaveAttribute('aria-valuetext', /^Setup,/)
   await slider.press('End')
-  await expect(page.getByText('Watching live')).toBeVisible()
+  await expect(slider).toHaveValue(latest!)
   await expect
     .poll(() => events.filter(({ name }) => name === 'battle_replay_used'))
     .toEqual([{ name: 'battle_replay_used', properties: { status: 'playing' } }])
