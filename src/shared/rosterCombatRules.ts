@@ -1182,13 +1182,13 @@ function rosterRecovery(
       abilities: [...sheet.abilities, ...(sheet.enhancements ?? [])],
     },
     ...others
-      .flatMap(({ unit, source }) =>
+      .flatMap(({ unit, sheet: entryId, source }) =>
         source
           ? [
               {
                 scope: scopeOf(unit.pickIndex),
                 pickIndex: unit.pickIndex,
-                sheet: source.id,
+                sheet: entryId,
                 name: source.name,
                 abilities: [...source.abilities, ...(source.enhancements ?? [])],
               },
@@ -1300,7 +1300,14 @@ function rosterNeighbours(
     const read = source ?? (keywords ? { name: pick.entryId, abilities: [], enhancements: [], keywords } : null)
     // A unit only VS Data defines has no catalogue words to read, so its rules read by VS Data's facts even in a unit the
     // catalogue builds the rest of, as a Ministorum Priest's Holy Hatred reaches the Sisters of Battle Squad it leads.
-    return [{ unit, vs: vs || isVsOnlyEntry(pick.entryId) || Boolean(own), source: read && keywords ? { ...read, keywords } : read }]
+    return [
+      {
+        unit,
+        sheet: pick.entryId,
+        vs: vs || isVsOnlyEntry(pick.entryId) || Boolean(own),
+        source: read && keywords ? { ...read, keywords } : read,
+      },
+    ]
   })
   const unitKeywords = [
     ...new Set([
