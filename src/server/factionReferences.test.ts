@@ -25,7 +25,7 @@ describe('joining catalogue detachments to their rules reference', () => {
     expect(detachmentNamed(new Map([['haloscreed-battle-clade', stratagems]]), 'Haloscreed Battleclade')).toBe(stratagems)
   })
 
-  it('keeps a reference when the catalogue compacts the Game Datacards name', () => {
+  it('keeps a reference when the catalogue compacts the rules’ name', () => {
     const loaded = bookOf({
       name: 'Adeptus Mechanicus',
       selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
@@ -44,25 +44,38 @@ describe('joining catalogue detachments to their rules reference', () => {
         },
       ],
     })
-    const content = withCards('Adeptus Mechanicus', [])
-    content.detachments.add('Haloscreed Battle Clade')
-    loaded.factionContents.set('adeptus-mechanicus', content)
+    const rules = {
+      factionKeys: new Map(),
+      detachmentReferences: new Map([['adeptus-mechanicus', new Map([['haloscreed-battle-clade', { points: 3 }]])]]),
+    } as Partial<LoadedRules> as LoadedRules
     const faction = loaded.factions[0]!
     const detachment = loaded.detachments.get(faction.id)!.options[0]!
 
-    expect(isReferenceDetachment(loaded, null, faction, detachment)).toBe(true)
+    expect(isReferenceDetachment(loaded, rules, faction, detachment)).toBe(true)
   })
 
   it.each([
-    ['Gladius Task Force', 'Adeptus Astartes', true],
-    ["Forgefather's Seekers", 'Salamanders', false],
-  ])('uses declared ownership for %s in the parent reference', (name, owner, expected) => {
+    ['Gladius Task Force', 'space-marines', true],
+    ["Forgefather's Seekers", 'salamanders', false],
+  ])('links %s to the book that plays its VS Data record’s faction', (name, owner, expected) => {
     const loaded = bookOf({ name: 'Space Marines', selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }] })
-    const content = withCards('Adeptus Astartes', [])
-    content.detachments.add(name)
-    content.detachmentFactions = new Map([[name, owner]])
-    loaded.factionContents.set('space-marines', content)
-    expect(isReferenceDetachment(loaded, null, loaded.factions[0]!, { id: 'detachment', name })).toBe(expected)
+    const record = (recordName: string, data: Record<string, unknown>) => ({ name: recordName, data: { formatVersion: 2, ...data } })
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { 'space-marines': record('Space Marines', {}), salamanders: record('Salamanders', { parent: 'space-marines' }) },
+          detachment: { [`${owner}.detachment`]: record(name, { faction: owner }) },
+        },
+      },
+      { books: { cat: 'space-marines' }, detachments: { detachment: `${owner}.detachment` }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    expect(isReferenceDetachment({ ...loaded, vsRoster }, null, loaded.factions[0]!, { id: 'detachment', name })).toBe(expected)
   })
 
   it('tolerates accents omitted by an upstream id', () => {
