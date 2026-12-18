@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.343.27 (2026-12-18)
+
+### Patch Changes
+
+- 1edbfb5: [battles] The scoreboard at the top of a battle shows each side's faction emblem faintly behind it, as battle cards do.
+- 7333443: [battles] Replays and battles you watch now use the same page margins as battles you play, so the scoreboard runs edge to edge, and they drop the label row above it and the replay guide with it.
+
 ## 0.343.26 (2026-12-18)
 
 ### Patch Changes
