@@ -949,11 +949,12 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         // A linked rule with no words of its own is still one where the glossary knows its name (`rulesNamed`), as a core
         // or weapon keyword VS Data has a record of, or the record of its name the sheet's VS Data unit holds
         // (`unitRecordNamed`), as a Crucible character's Crucible or a Kill Team's Kill Team: either summary explains it.
+        const name = link.name
         const unitRecord = () => {
-          const vsDataId = unitRecordNamed(loaded, catalogueId, entryId, link.name)
+          const vsDataId = unitRecordNamed(loaded, catalogueId, entryId, name)
           return vsDataId ? { vsDataId } : undefined
         }
-        const known = linkedRule.description ? undefined : (rulesNamed(loaded, [link.name])[0] ?? unitRecord())
+        const known = linkedRule.description ? undefined : (rulesNamed(loaded, [name])[0] ?? unitRecord())
         if (linkedRule.description || known)
           keywordRules.set(link.name.toLowerCase(), {
             name: link.name,
