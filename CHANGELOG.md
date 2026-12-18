@@ -1,5 +1,24 @@
 # praetorium
 
+## 0.343.21 (2026-12-18)
+
+### Patch Changes
+
+- 9955786: [battles] Legends transports now show their Transport rule when you embark units during setup.
+- 9955786: [reference] Datasheet model counts now come from VS Data, so units such as Boyz read "10 or 20 models" and Legends datasheets show their count too.
+
+## 0.343.20 (2026-12-18)
+
+### Patch Changes
+
+- 8e0b9f5: [app] The navigation rail now clearly fades its last visible link when more links are below, so it no longer looks like the list ends.
+
+## 0.343.19 (2026-12-18)
+
+### Patch Changes
+
+- 8d3ff5e: [app] The roster editor's datasheet now lists the detachment's rules right under the faction abilities instead of after the keywords.
+
 ## 0.343.18 (2026-12-18)
 
 ### Patch Changes

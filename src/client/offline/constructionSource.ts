@@ -6,6 +6,7 @@ import { unpackRuntimeData } from '../../contracts/runtimeData'
 import { catalogueFromIndex, type LoadedCatalogue } from '../../shared/catalogueIndex'
 import type { LoadedRules } from '../../shared/rules'
 import { vsCurrentOf } from '../../shared/vsCurrent'
+import { noDatacards } from '../../shared/datacards'
 import { buildsRulesVersion } from '../../shared/vsDataPicks'
 import type { TextFacts } from '../../core/textFacts'
 import {
@@ -36,7 +37,8 @@ const sharedSources = new WeakMap<OfflineConstructionBase | OfflineConstructionS
  */
 export function buildConstruction(saved: OfflineConstructionSource, data?: OfflineConstructionData) {
   const files = saved.edition ? editionCatalogueFiles(saved.files, saved.edition) : saved.files
-  const datacards = unpackRuntimeData<LoadedCatalogue['datacards']>(saved.datacards)
+  // A download carries only the cards a device still reads (`deviceDatacards`); one saved before carries them all.
+  const datacards = saved.datacards ? unpackRuntimeData<LoadedCatalogue['datacards']>(saved.datacards) : noDatacards()
   const definitionFacts = saved.definitionFacts
     ? textFactsByKey(unpackRuntimeData<DownloadedTextFacts | ReadonlyMap<string, TextFacts>>(saved.definitionFacts))
     : undefined
@@ -49,9 +51,8 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     : undefined
   // A download saved before roster definitions carried attachments has none, and its lists read the catalogue's alone.
   const index = {
-    ...buildIndex(files, saved.revision, {
-      get: (key) => definitionFacts?.get(key) ?? datacards.textFacts?.get(key),
-    }),
+    // Every download since 25 Nov 2026 holds the cards' facts among the definitions' (`downloadedDefinitionFacts`).
+    ...buildIndex(files, saved.revision, { get: (key) => definitionFacts?.get(key) }),
     ...(vsRoster?.attachments ? { attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } : {}),
   }
   const catalogue = {
@@ -136,7 +137,7 @@ export function constructionSource(source: OfflineConstructionData | undefined, 
         ...(selected.definitionFacts
           ? { definitionFacts: restoreRuntimeData(selected.definitionFacts, source.definitionFacts!, budget) }
           : {}),
-        datacards: restoreRuntimeData(selected.datacards, source.datacards, budget),
+        ...(selected.datacards && source.datacards ? { datacards: restoreRuntimeData(selected.datacards, source.datacards, budget) } : {}),
         mfm: restoreRuntimeData(selected.mfm, source.mfm, budget),
         ...(selected.vsPoints && source.vsPoints ? { vsPoints: restoreRuntimeData(selected.vsPoints, source.vsPoints, budget) } : {}),
         ...(selected.vsRoster && source.vsRoster ? { vsRoster: restoreRuntimeData(selected.vsRoster, source.vsRoster, budget) } : {}),

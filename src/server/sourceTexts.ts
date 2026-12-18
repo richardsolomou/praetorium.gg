@@ -79,7 +79,7 @@ export function upstreamUrl(
   const name = source as 'definitions'
   const overlaid = (overlays: CatalogueComposition['overlays']) =>
     overlays.find((overlay) => overlay.source === name && overlay.files.includes(file))
-  const root = (): Origin => overlaid(composition?.overlays ?? []) ?? base[name]
+  const root = (): Origin | null => overlaid(composition?.overlays ?? []) ?? base[name] ?? null
   let origin: Origin | null = root()
   if (editionId) {
     const edition = composition?.editions.find((candidate) => candidate.edition.id === editionId)

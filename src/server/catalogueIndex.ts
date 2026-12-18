@@ -8,7 +8,7 @@ import path from 'node:path'
 import { buildIndex, type CatalogueFile, editionCatalogueFiles } from '../core/catalogue'
 import type { CatalogueEdition } from '../core/catalogueEdition'
 import { catalogueReferencePolicySchema, datacardExclusions } from '../core/catalogueReferencePolicy'
-import { NO_DATACARDS } from '../shared/datacards'
+import { noDatacards } from '../shared/datacards'
 import { remember } from '../core/collections'
 import {
   baseRulesVersionIn,
@@ -90,7 +90,7 @@ export function* loadCatalogueSteps(
   const vsRoster = vsRosterDefinitionsIn(directory, names, edition?.id) ?? undefined
   const ownTexts: LoadedCatalogue = {
     // The catalogue reads no Game Datacards card: its rules and sheets are VS Data's and the definitions'.
-    ...catalogueFromIndex(index, selected, NO_DATACARDS, vsRoster),
+    ...catalogueFromIndex(index, selected, noDatacards(), vsRoster),
     definitions: texts,
     keywords: Object.values(release?.keywords ?? {}),
     // Each datasheet's base is its VS Data unit's, joined as its stat lines are, by the frozen units map too.

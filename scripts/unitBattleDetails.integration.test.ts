@@ -72,6 +72,16 @@ it.skipIf(!read)(
   120_000,
 )
 
+it.skipIf(!read)('freezes the Wave Serpent capacity VS Data records, with its VS Data Transport ability', () => {
+  const [aeldari, serpent] = ['34a5-8c7e-f468-82d1', 'c302-5769-871e-853b']
+  const unit = read!.vs!.saved.unit(aeldari, serpent)!
+  // Earlier VS Data releases recorded this capacity as a gap; MFM 1.7's record carries any AELDARI INFANTRY.
+  expect(vsDefinitionsOf(read!)?.get('transport-profile', unit)?.data.gaps ?? []).toEqual([])
+  const [details] = unitBattleDetailsIn(read!, aeldari, [serpent])
+  expect(details?.transportCapacity?.main).toEqual({ capacity: 12, carries: 'AELDARI INFANTRY' })
+  expect(read!.vsRoster?.abilities?.names[details?.transportAbility ?? '']?.toLowerCase()).toBe('transport')
+})
+
 it.skipIf(!read)(
   'freezes VS Data’s wounds and capacity for a transport whose Transport ability VS Data links none of, with no printed rule',
   () => {
