@@ -20,5 +20,5 @@
 ## Publishing
 
 - MCP registry: `mcp-publisher login github`, then `mcp-publisher publish`, keeping `server.json` and the server version aligned.
-- ChatGPT: after any plugin change, `just plugin-zip`, upload `dist/praetorium-plugin.zip` with Upload new version on the Praetorium plugin at platform.openai.com/plugins, and submit it for review. ChatGPT's own Upload plugin archive creates a separate personal plugin instead.
+- ChatGPT: the zip is `plugin/` without `.claude-plugin/`, plus `chatgpt/mcp.json`, which holds ChatGPT's OAuth declaration outside `plugin/` because Claude's directory refuses that file from an unverified organization. After any plugin change, `just plugin-zip`, upload `dist/praetorium-plugin.zip` with Upload new version on the Praetorium plugin at platform.openai.com/plugins, and submit it for review. ChatGPT's own Upload plugin archive creates a separate personal plugin instead.
 - Claude: bump `version` in both `plugin/.claude-plugin/plugin.json` and `plugin/plugin.json`, then run `claude plugin validate ./plugin`.
