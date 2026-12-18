@@ -3,14 +3,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { saveRosterSchema } from '../contracts/schemas'
-import type { Roster } from '../core/battle'
+import type { LoggedCommand, Roster } from '../core/battle'
 import type { RosterPick } from '../core/roster'
 import { lockedRosterRefusal, storedRosterContent } from '../core/rosterLock'
 import { app } from './app'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { rosterFromRow, rosterRow } from './rosterPersistence'
 import { rosterForUse } from './rosterUsage'
-import { savedPicks, servedLoadout, servedRoster, servedSealedRoster } from './savedPicks'
+import { battlePicksPin, savedPicks, servedBattleLog, servedLoadout, servedRoster, servedSealedRoster } from './savedPicks'
 import { RosterService } from './services/rosterService'
 import { SealedEventService } from './services/sealedEventService'
 import type { RepositoryPort } from './productRepository'
@@ -24,6 +24,7 @@ const fixture = vi.hoisted(() => ({
   retired: { entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff' } as RosterPick,
   replacement: { entryId: '287a-5c60-5a7e-80a8' } as RosterPick,
   text: '',
+  battleText: '',
 }))
 
 vi.mock('../shared/savedPicks.pin.json', async () => {
@@ -41,6 +42,15 @@ vi.mock('../shared/savedPicks.pin.json', async () => {
       rulesVersion: 'older',
     },
   }
+})
+// A battle's translations, apart from the saved lists', hold the same pick as its army fielded it.
+vi.mock('../shared/battlePicks.pin.json', async () => {
+  const { hash } = await import('node:crypto')
+  const { savedPickKey } = await import('../core/savedPicks')
+  const key = savedPickKey({ rulesVersion: 'codex', catalogueId: fixture.catalogueId, detachmentIds: [] }, fixture.pick)
+  fixture.battleText = JSON.stringify({ format: 'praetorium.saved-picks.v1', picks: { [key]: fixture.vs } })
+  const pin = { format: 'praetorium.saved-picks-pin.v1', copiedAt: fixture.copiedAt, rulesVersion: 'older' }
+  return { default: { ...pin, sha256: hash('sha256', fixture.battleText) } }
 })
 vi.mock('./app', () => ({ app: vi.fn() }))
 // A plain book ID reads on the base rules version, which these tests name `codex`, while its translations key in `older`.
@@ -93,6 +103,15 @@ const sealed = {
     units: [],
   },
 } as Roster
+/** A battle's log of one army, fielded at `at`, its picks as `sealed` holds them and as fielded on their printed defaults. */
+const battleLog = (at: number) => {
+  const fielded = { ...sealed, built: { ...sealed.built!, printedDefaults: true } }
+  return [{ seq: 1, by: 'player-1', at, command: { kind: 'attach-roster', roster: fielded } }] as LoggedCommand[]
+}
+const fieldedVs = (log: readonly LoggedCommand[]) => {
+  const command = log[0]!.command
+  return command.kind === 'attach-roster' ? command.roster.built?.picks?.[0]?.vs : undefined
+}
 const service = (updatedAt: number) =>
   new RosterService(
     {
@@ -116,9 +135,11 @@ beforeAll(async () => {
   fs.mkdirSync(path.join(directory, 'saved-picks'))
   const { savedPicksPin } = await import('./savedPicks')
   fs.writeFileSync(path.join(directory, 'saved-picks', `${savedPicksPin.sha256}.json`), fixture.text)
+  fs.mkdirSync(path.join(directory, 'battle-picks'))
+  fs.writeFileSync(path.join(directory, 'battle-picks', `${battlePicksPin!.sha256}.json`), fixture.battleText)
   vi.stubEnv('DATA_DIR', directory)
   await vi.waitFor(() => {
-    if (!savedPicks()) throw new Error('the translations are still loading')
+    if (!savedPicks() || !fieldedVs(servedBattleLog(battleLog(before)))) throw new Error('the translations are still loading')
   })
 })
 
@@ -270,4 +291,14 @@ it('waits for translations still loading before a write moves a list past them',
   const repository = { roster: vi.fn().mockResolvedValue(row(before)), keepRosterTranslations }
   await keepServedTranslations(repository as unknown as RepositoryPort, 'roster-1', 'user-1')
   expect(keepRosterTranslations.mock.calls[0]?.[2]?.[0]?.vs).toEqual(fixture.vs)
+})
+
+describe('a served battle log', () => {
+  it('gives an army fielded before the copy its picks’ translations as their own', () => {
+    expect(fieldedVs(servedBattleLog(battleLog(before)))).toEqual(fixture.vs)
+  })
+
+  it('gives an army fielded since the copy none', () => {
+    expect(fieldedVs(servedBattleLog(battleLog(after)))).toBeUndefined()
+  })
 })

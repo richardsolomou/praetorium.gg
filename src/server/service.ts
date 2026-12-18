@@ -71,6 +71,7 @@ import { actingSeatIn, foldHistory, mayWatch, mustFindBattle, isSeated, refereeI
 import { StandingsRefresh } from './standingsRefresh'
 import type { ScoringDraft } from '../core/scoringDraft'
 import type { BattleCard, BattleHistory, RepositoryPort } from './productRepository'
+import { servedBattleLog } from './savedPicks'
 
 /**
  * `mission` is the viewer's, for the screens that are about them. `missions` is every
@@ -820,7 +821,7 @@ export class PraetoriumService {
     if (history.log.length > 10_000) return undefined
     return {
       ...history,
-      log: visibleBattleLog(history.players, history.log, userId),
+      log: visibleBattleLog(history.players, servedBattleLog(history.log), userId),
       serverSeq: history.log.at(-1)?.seq ?? 0,
       serverNow: this.clock(),
       ...(refereeName ? { refereeName } : {}),
@@ -989,7 +990,7 @@ export class PraetoriumService {
     rules?: BattleReadRules | null,
     refereeName: string | null = null,
   ): { screen: SeatedScreen; state: BattleState } {
-    const fold = battleFoldArgs(history.players, history.log)
+    const fold = battleFoldArgs(history.players, servedBattleLog(history.log))
     const state = reduceBattle(...fold)
     if (rules) hydrateAuthoritativeAwards(state, rules)
     const view = battleView(history.battle, history.players, state, userId, refereeName)

@@ -17,6 +17,8 @@ export type SavedPicks = z.infer<typeof savedPicksSchema>
 
 /** The published translations' object in the players' private bucket, by their SHA-256. */
 export const savedPicksKey = (sha256: string) => `saved-picks/${sha256}.json`
+/** The published translations of the picks battles fielded, apart from the saved lists', in the same bucket. */
+export const battlePicksKey = (sha256: string) => `battle-picks/${sha256}.json`
 
 /** The published translations' address: the object `saved-picks/<sha256>.json` in the players' private bucket. */
 export const savedPicksPinSchema = z.strictObject({

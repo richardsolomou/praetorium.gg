@@ -30,3 +30,20 @@ export const SAVED_PICKS_RUN = 'data-dev/saved-picks.json'
 
 /** A run's translations by pick key, from the file `translateSavedPicks.ts` writes. */
 export const runTranslations = (raw: unknown) => savedPickTranslations(savedPicksRunSchema.parse(raw).translations)
+
+const pickKey = z.string().regex(/^[0-9a-f]{16}$/)
+/**
+ * One battle translator run's local output (`scripts/translateBattlePicks.ts`): the copy's capture time, every key a
+ * fielded army's catalogue pick of an enrolled unit holds, and two sets of translations, the gate's strict one and the
+ * one that also takes the changes `accepts` names, for the publish step to choose between. It names no battle, but is
+ * derived from players' armies, so it stays in `data-dev`.
+ */
+export const battlePicksRunSchema = z.strictObject({
+  copiedAt: savedPicksPinSchema.shape.copiedAt,
+  rulesVersion: savedPicksPinSchema.shape.rulesVersion,
+  held: z.array(pickKey),
+  accepts: z.array(z.string()),
+  strict: savedPicksSchema,
+  accepted: savedPicksSchema,
+})
+export const BATTLE_PICKS_RUN = 'data-dev/battle-picks.json'
