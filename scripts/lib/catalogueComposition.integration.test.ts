@@ -146,7 +146,7 @@ beforeEach(() => {
             gameSystem: { ...system.gameSystem, costTypes: [...system.gameSystem!.costTypes!, { id: 'dp', name: 'DP' }] },
           }),
         })
-      if (target.includes(`/${catalogueSources.points.repository}/`))
+      if (target.includes(`/${catalogueSources.points!.repository}/`))
         return archive({ 'data/empty.yaml': 'faction: Unknown\nslug: unknown\nversion: test\nunits: []\n' })
       return archive({ '11th/gdc/core.json': '{}' })
     }),
@@ -326,7 +326,7 @@ it('keeps explicitly pinned preview points and army-rule text out of the release
   )
   const manifest = composition()
   manifest.editions[0]!.sources = {
-    points: { ...catalogueSources.points, repository: 'preview/points', revision: pin },
+    points: { ...catalogueSources.points!, repository: 'preview/points', revision: pin },
     datacards: { ...catalogueSources.datacards, repository: 'preview/cards', revision: pin },
   }
   const directory = await materialize(manifest)

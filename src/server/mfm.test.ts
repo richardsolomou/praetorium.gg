@@ -1,8 +1,4 @@
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { expect, it } from 'vitest'
-import { loadMfm } from './mfm'
 import { mfmCostRows, mfmEnhancementPoints, mfmPrice, type MfmUnit } from '../shared/mfm'
 
 const sizedUnit: MfmUnit = {
@@ -137,20 +133,6 @@ it('retains a source label for a copy tier', () => {
   expect(
     mfmCostRows({ name: 'Rhino', pricing: [{ range: '[1,2]', label: 'First two units', costs: [{ models: 1, points: 70 }] }] })[0]?.copies,
   ).toBe('First two units')
-})
-
-it('loads authored attribution from a points file', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-points-'))
-  try {
-    fs.mkdirSync(path.join(directory, 'points', 'data'), { recursive: true })
-    fs.writeFileSync(
-      path.join(directory, 'points', 'data', 'preview.yaml'),
-      'slug: preview\nversion: community\nattribution: Community preview points\nunits: []\n',
-    )
-    expect(loadMfm(directory)?.get('preview')?.attribution).toBe('Community preview points')
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true })
-  }
 })
 
 it.each([

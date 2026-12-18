@@ -46,7 +46,8 @@ const releaseSourceSchema = releasePinSchema.extend({
 
 export const catalogueSourcesSchema = z.object({
   definitions: repositorySourceSchema,
-  points: repositorySourceSchema,
+  // Optional so a catalogue composed without the MFM fork reads here too, as the next one is.
+  points: repositorySourceSchema.optional(),
   datacards: repositorySourceSchema,
   icons: repositorySourceSchema.extend({
     icons: z
