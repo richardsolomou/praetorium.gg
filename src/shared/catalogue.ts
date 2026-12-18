@@ -381,6 +381,8 @@ export function contextualAbilitiesIn(
   // Without its own rules, a datasheet still holds a rule it links only in this list, as a Detachment switches one on.
   const bare = ownRules ? [] : linkedIn(selected ? [selected] : [])
   const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
+  // A unit only VS picks make is granted what VS Data's records say, as its sheet shows (`walk`).
+  const vsOnly = vsOnlyAt(context, context.unitSelectionIndex)
   return distinct([
     ...[
       ...(ownRules ? linked : linked.filter((name) => !bare.includes(name))),
@@ -402,6 +404,8 @@ export function contextualAbilitiesIn(
       catalogueId,
       context.keywordIds,
       context.rosterKeywordIds,
+      vsOnly ? (at) => vsHoldingAt(loaded, context, at) : undefined,
+      vsOnly ? (at) => factsAt(loaded, context, at) : undefined,
     ),
     // A Detachment's grant counts only where it holds outright: one under a condition is no deployment ability yet.
     ...detachmentGrants().filter(({ name }) => !removed.has(abilityKey(name))),

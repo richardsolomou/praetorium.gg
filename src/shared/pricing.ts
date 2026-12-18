@@ -1554,6 +1554,14 @@ function calculateRoster(
         selections,
         unitSelectionIndex,
         companions,
+        // The unit's VS picks, so one only VS picks make holds and is granted what VS Data's records say (`vsOnlyAt`).
+        vsAtSelection: Object.fromEntries(
+          (attachedByHost.get(host) ?? []).flatMap((key) => {
+            const pick = pickedByKey.get(key)
+            const at = pick?.vs ? placeOf(pick) : undefined
+            return at === undefined ? [] : [[at, pick!.vs!.unit] as const]
+          }),
+        ),
         ...(hostSelectionIndex === undefined ? {} : { host: hostSelectionIndex }),
         // It leads by the role the list's check gives it in this army, as the card shows it.
         leads: () => joinRole === 'leader',
