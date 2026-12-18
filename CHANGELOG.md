@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.343.23 (2026-12-18)
+
+### Patch Changes
+
+- b1bf08a: [reference] The core rules listed beside a datasheet now come from VS Data alone, so some datasheets no longer list Stealth, Damaged, Lance, Fights First, Heavy or Mobile until VS Data names them.
+- 41747be: [rosters] BSData's Captain Sicarius and Lieutenant Titus and the Legends Sanguinary Priest on Bike and Iron Priest on Thunderwolf, which VS Data has no unit for, no longer join any unit, and Captain Sicarius no longer shows a 4+ invulnerable save.
+- b1bf08a: [rosters] The unit picker and a faction's datasheet list now match abilities by name only, not by what they say; site search still finds units by what their abilities do.
+- b1bf08a: [simulator] The list of rules the simulator couldn't calculate now leaves out rules VS Data reads as taking no part in combat, such as a Vyper's Harassment Fire, and rules VS Data has no record of yet.
+
 ## 0.343.22 (2026-12-18)
 
 ### Patch Changes
