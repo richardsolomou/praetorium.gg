@@ -23,11 +23,10 @@ import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
-import { DATACARDS_ATTRIBUTION } from '../shared/datacards'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { detachmentReference } from '../shared/detachmentReference'
 import { factionsFor } from '../shared/factionReferences'
-import { factionContentOf, factionDisplayName } from '../shared/factionNames'
+import { factionDisplayName } from '../shared/factionNames'
 import { loadRules } from './rules'
 import { type LoadedRules } from '../shared/rules'
 import { mfmCopyLabel, mfmCostRows } from '../shared/mfm'
@@ -38,7 +37,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 84 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 85 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -461,8 +460,6 @@ export function* canonicalCatalogueSteps(
       const sourceCosts = vsDataCosts ?? pricedCosts
       const costPoint = singleUnqualifiedPoint(pricedCosts)
       const points = sourceCosts.length ? costPoint : null
-      const usesDatacards = Boolean(cardsComposition.length)
-      const attribution = usesDatacards ? (factionContentOf(loaded, faction.name)?.attribution ?? DATACARDS_ATTRIBUTION) : null
       const costsResolution = sourceOrUnresolved(sourceCosts.length ? 'summaries' : null)
       const pointSources = uniqueSources([
         ...(described.points === null ? [] : (['definitions'] as const)),
@@ -479,7 +476,8 @@ export function* canonicalCatalogueSteps(
         ...described,
         catalogueId: faction.id,
         faction: factionDisplayName(faction.name, rules?.factionNames),
-        attribution: attribution || null,
+        // A sheet credits no card: the reference adds VS Data's credit wherever a field comes from it (`datasheetAttribution`).
+        attribution: null,
         points,
         profiles,
         baseSize,

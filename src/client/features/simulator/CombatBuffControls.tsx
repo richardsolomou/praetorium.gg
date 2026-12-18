@@ -31,13 +31,14 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
     return unit.choices.flatMap((choice) => {
       if (choice.kind !== 'enhancement' && choice.kind !== 'upgrade') return []
       const options = choice.options.filter((option) => {
-        if (typeof option.description !== 'string') return false
+        // One without words, as an Enhancement only its VS Data record describes, is judged by that record's combat alone.
+        if (typeof option.description !== 'string' && option.combat === undefined) return false
         const rule: CombatRule = {
           id: option.id,
           name: option.name,
           source: choice.name,
           scope: 'unit',
-          description: option.description,
+          description: option.description ?? '',
           included: sheet?.profiles.some((profile) => profile.values.some((value) => value.modifiers?.includes(option.name))),
           models: unit.size.models,
           keywords: sheet?.keywords,
