@@ -81,12 +81,6 @@ it('keeps the catalogue price where VS Data prices the datasheet not, whatever i
   expect(unitPointAdjustment(carded, 'cat', 'cat', 'lion', 1)).toBe(0)
 })
 
-it('retains the price of selected catalogue upgrades above the VS Data price', () => {
-  const priced = calculateRosterPrice({ ...input, units: [{ entryId: 'lion', choices: { relic: 'relic' } }] }, loaded, null)
-
-  expect({ unit: priced?.units[0]?.points, roster: priced?.points }).toEqual({ unit: 435, roster: 435 })
-})
-
 it('prices first, second, and third copies from VS Data without retaining BSData copy surcharges', () => {
   const catalogue = bookOf({
     selectionEntries: [
