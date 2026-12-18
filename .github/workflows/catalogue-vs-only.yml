@@ -1,6 +1,6 @@
 name: Catalogue VS-only snapshot
 
-# Stages the snapshot the catalogue becomes once the BSData, Game Datacards and MFM pins go: the base rules version
+# Stages the snapshot the catalogue becomes once the BSData and Game Datacards pins go: the base rules version
 # built from VS Data and the other retained inputs alone, packed and verified by the same code as catalogue.yml's, and
 # checks its manifest. Nothing publishes, pins or serves it: catalogue-publish.yml follows only catalogue.yml, and reads
 # only the catalogue-release artifact.
@@ -62,14 +62,14 @@ jobs:
         env:
           CATALOGUE_SNAPSHOT_FILE: ${{ github.workspace }}/build/pinned/snapshot.zip
         run: mkdir -p build/pinned && pnpm catalogue:snapshot download
-      - name: Materialize without the BSData, Game Datacards and MFM sources
+      - name: Materialize without the BSData and Game Datacards sources
         env:
-          CATALOGUE_DISABLED_SOURCES: definitions,points,datacards
+          CATALOGUE_DISABLED_SOURCES: definitions,datacards
         run: CATALOGUE_BATTLEMASTER_CACHE=build/battlemaster-cache pnpm catalogue:materialize --base-only
-      # With the three sources disabled, verifying refuses a snapshot that names any of them.
+      # With the two sources disabled, verifying refuses a snapshot that names any of them.
       - name: Pack, verify and check the manifest
         env:
-          CATALOGUE_DISABLED_SOURCES: definitions,points,datacards
+          CATALOGUE_DISABLED_SOURCES: definitions,datacards
         run: |
           set -euo pipefail
           pnpm catalogue:snapshot pack

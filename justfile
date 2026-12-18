@@ -144,7 +144,7 @@ descriptions:
 drift:
     pnpm exec tsx scripts/catalogueDrift.ts
 
-# Price every datasheet against the Munitorum. A ratchet: it may not go down
+# Check the synced catalogue's restrictions, card joins and VS Data coverage
 points:
     pnpm catalogue:points
 
