@@ -11,17 +11,21 @@ import { resolvedText, textTokensIn } from '../core/sourceText'
 const base = {
   ...catalogueSources,
   definitions: { ...catalogueSources.definitions, repository: 'owner/definitions', revision: 'd'.repeat(40) },
-  datacards: { ...catalogueSources.datacards!, repository: 'owner/datacards', revision: 'c'.repeat(40) },
 }
 const fork = { repository: 'owner/fork', branch: 'codex', revision: 'f'.repeat(40), license: null }
 const composition = {
   format: 'praetorium.catalogue-composition.v1',
   baseSources: base,
-  overlays: [{ source: 'datacards', ...fork, files: ['11th/gdc/custodes.json'] }],
+  overlays: [{ source: 'definitions', ...fork, files: ['Custodes.json'] }],
   editions: [
     {
       edition: { id: 'codex', name: 'Codex', status: 'released', default: false, catalogueIds: ['a'], releases: [] },
       sources: { definitions: { ...fork, revision: 'e'.repeat(40) } },
+      overlays: [],
+    },
+    {
+      edition: { id: 'dataslate', name: 'Dataslate', status: 'released', default: false, catalogueIds: ['c'], releases: [] },
+      sources: {},
       overlays: [],
     },
     {
@@ -37,13 +41,11 @@ const raw = (repository: string, revision: string, file: string) => `https://raw
 
 describe('where a snapshot file lives upstream', () => {
   it('reads a root file from the root source', () => {
-    expect(upstreamUrl('datacards/11th/gdc/necrons.json', composition)).toBe(
-      raw('owner/datacards', 'c'.repeat(40), '11th/gdc/necrons.json'),
-    )
+    expect(upstreamUrl('definitions/Necrons.json', composition)).toBe(raw('owner/definitions', 'd'.repeat(40), 'Necrons.json'))
   })
 
   it('reads an overlaid file from the overlay', () => {
-    expect(upstreamUrl('datacards/11th/gdc/custodes.json', composition)).toBe(raw('owner/fork', 'f'.repeat(40), '11th/gdc/custodes.json'))
+    expect(upstreamUrl('definitions/Custodes.json', composition)).toBe(raw('owner/fork', 'f'.repeat(40), 'Custodes.json'))
   })
 
   it('reads an edition file from the source that edition replaces', () => {
@@ -51,13 +53,13 @@ describe('where a snapshot file lives upstream', () => {
   })
 
   it('reads an edition file it does not replace from the root', () => {
-    expect(upstreamUrl('editions/codex/datacards/11th/gdc/custodes.json', composition)).toBe(
-      raw('owner/fork', 'f'.repeat(40), '11th/gdc/custodes.json'),
+    expect(upstreamUrl('editions/dataslate/definitions/Custodes.json', composition)).toBe(
+      raw('owner/fork', 'f'.repeat(40), 'Custodes.json'),
     )
   })
 
   it('finds no upstream for an edition kept whole from an older snapshot', () => {
-    expect(upstreamUrl('editions/retained/datacards/11th/gdc/necrons.json', composition)).toBeNull()
+    expect(upstreamUrl('editions/retained/definitions/Necrons.json', composition)).toBeNull()
   })
 
   it('finds no upstream for a file outside the text sources', () => {
@@ -66,7 +68,7 @@ describe('where a snapshot file lives upstream', () => {
 })
 
 describe('the tokens a parser publishes', () => {
-  const upstream = raw('owner/datacards', 'c'.repeat(40), '11th/gdc/necrons.json')
+  const upstream = raw('owner/definitions', 'd'.repeat(40), 'Necrons.json')
   const texts = sourceTexts(upstream)
   const token = texts('Re-roll a Hit roll of 1.', 'prose')
 
@@ -95,15 +97,15 @@ describe('the tokens a parser publishes', () => {
 
 describe('the files a reader can load', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-text-files-'))
-  for (const file of ['datacards/11th/gdc/necrons.json', 'editions/codex/definitions/Necrons.json', 'battlemaster/layouts.json']) {
+  for (const file of ['definitions/Necrons.json', 'editions/codex/definitions/Necrons.json', 'battlemaster/layouts.json']) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
     fs.writeFileSync(path.join(root, file), '{}')
   }
   const files = Object.fromEntries(textSourcePaths(root, composition).map(({ url, source }) => [textFileId(url), { url, source }]))
 
   it('lists a root file at its upstream address', () => {
-    const url = raw('owner/datacards', 'c'.repeat(40), '11th/gdc/necrons.json')
-    expect(files[textFileId(url)]).toEqual({ url, source: 'game-datacards' })
+    const url = raw('owner/definitions', 'd'.repeat(40), 'Necrons.json')
+    expect(files[textFileId(url)]).toEqual({ url, source: 'bsdata' })
   })
 
   it('lists a rules version’s own file', () => {
@@ -143,12 +145,12 @@ describe('the tokens a snapshot file publishes', () => {
   const token = (file: string) => publishedTexts(path.join(root, file))('Re-roll a Hit roll of 1.', 'prose')
 
   it('is the same for a rules version’s unchanged copy of a file, so the copies share one text', () => {
-    expect(token('editions/codex/datacards/11th/gdc/necrons.json')).toBe(token('datacards/11th/gdc/necrons.json'))
+    expect(token('editions/codex/definitions/Necrons.json')).toBe(token('definitions/Necrons.json'))
   })
 
   it('names the file by its upstream address', () => {
-    expect(textTokensIn(token('datacards/11th/gdc/necrons.json'))[0]?.file).toBe(
-      textFileId(raw(catalogueSources.datacards!.repository, catalogueSources.datacards!.revision, '11th/gdc/necrons.json')),
+    expect(textTokensIn(token('definitions/Necrons.json'))[0]?.file).toBe(
+      textFileId(raw(catalogueSources.definitions.repository, catalogueSources.definitions.revision, 'Necrons.json')),
     )
   })
 })

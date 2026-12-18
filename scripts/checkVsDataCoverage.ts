@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../src/core/ruleReference'
-import { textTokensIn } from '../src/core/sourceText'
 import { loadCanonicalCatalogue } from '../src/server/canonicalCatalogue'
 import { readVsDataRelease, type VsDataSummaries, vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { absentDetachmentRule } from '../src/server/absentAbilities'
@@ -12,17 +11,19 @@ import { catalogueEditionId } from '../src/core/catalogueEdition'
 import { routeSlug } from '../src/core/slug'
 import { canonicalDetachmentName } from '../src/core/detachmentName'
 import { weaponGrantsIn } from '../src/shared/textFacts'
-import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
-import { recordsPrinting } from '../src/shared/ruleSummaries'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { completeSteps } from '../src/shared/steps'
+import { vsDataTextFacts } from '../src/server/vsDataEffects'
 import { baselineShortfall } from './lib/baselines'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 
 /**
- * How many Game Datacards records of each summarized rules version show a VS Data summary, by kind, how many of the cards,
- * awards, actions and twists its VS Data mission packs hold do, and how many of the current catalogue's weapon ability
- * keywords a datasheet's tooltip shows one for. A ratchet: a count may not fall
- * below `catalogue/vs-data-coverage.json`. Add `--write` to raise it, `--details` to list misses.
+ * How many of the cards, awards, actions and twists each summarized rules version's VS Data mission packs hold show a
+ * VS Data summary, how many of the current catalogue's weapon ability keywords a datasheet's tooltip shows one for, and
+ * how many of the current catalogue's rules texts join a VS Data record VS Data has read through the rules or profiles
+ * holding them (`holder join`), which is what every rule, reference and reminder reads. A ratchet: a count may not fall
+ * below `catalogue/vs-data-coverage.json`, so a pin or a change that loses a record's join fails rather than silently
+ * dropping what it read. Add `--write` to raise it, `--details` to list misses.
  */
 const baselineFile = path.resolve(import.meta.dirname, '..', 'catalogue', 'vs-data-coverage.json')
 const counts = z.record(z.string(), z.record(z.string(), z.number().int()))
@@ -31,10 +32,7 @@ const baseline = counts.parse(JSON.parse(fs.readFileSync(baselineFile, 'utf8')))
 const directory = catalogueDataDirectory()
 const summaries = completeSteps(vsDataSummariesSteps(directory, []))
 
-/**
- * Each weapon ability keyword the current catalogue's datasheets print, parameters dropped, and whether its tooltip
- * shows a summary: of the rule text it links to, as the tooltip reads first, or of the ability it names.
- */
+/** Each weapon ability keyword the current catalogue's datasheets print, parameters dropped, and whether its tooltip shows a summary. */
 function weaponKeywords(read: VsDataSummaries) {
   const shown = new Map<string, boolean>()
   for (const sheet of loadCanonicalCatalogue(directory)?.datasheets ?? [])
@@ -46,20 +44,11 @@ function weaponKeywords(read: VsDataSummaries) {
             .toSorted((left, right) => right.name.length - left.name.length)[0]
           const name = rule?.name ?? keyword
           if (shown.get(name)) continue
-          const tokens = rule ? textTokensIn(rule.description) : []
-          const ofFile = new Map(tokens.map((token) => [token.file, read.summariesIn(token.file)]))
           const slug = name
             .toLowerCase()
             .replaceAll(/[^a-z0-9]+/g, '-')
             .replaceAll(/^-|-$/g, '')
-          shown.set(
-            name,
-            Boolean(
-              (tokens.length && recordsPrinting(tokens, ofFile).length) ||
-              read.abilities()[`weapon-ability:${slug}`] ||
-              read.abilities()[`core-ability:${slug}`],
-            ),
-          )
+          shown.set(name, Boolean(read.abilities()[`weapon-ability:${slug}`] || read.abilities()[`core-ability:${slug}`]))
         }
   return shown
 }
@@ -103,7 +92,7 @@ function absentWeaponGrants(editions: readonly string[]) {
     return release?.absentDetachmentRules?.length ? [{ edition, absent: absentDetachmentRule(release) }] : []
   })
   if (!marked.length) return []
-  const { catalogue, rules } = loadSnapshotWithRules(directory)
+  const { catalogue, rules } = sharedSnapshot(directory)
   const versions = catalogueEditionLoaders(
     directory,
     () => catalogue,
@@ -136,14 +125,25 @@ function absentWeaponGrants(editions: readonly string[]) {
   })
 }
 
+/**
+ * How many of the current catalogue's rules texts that a rule or profile holds join a record VS Data has read, as the
+ * loader reads every rule's facts (`vsDataTextFacts`): by the ids of the rules or profiles holding them, never by words.
+ */
+function textsJoiningRecords() {
+  const { catalogue } = sharedSnapshot(directory)
+  const texts = catalogue.definitions
+  const effects = texts && vsDataTextFacts(directory, undefined, texts)
+  if (!texts || !effects) return { held: 0, joined: 0 }
+  const held = [...texts.keys()].filter((key) => texts.holders?.(key).length)
+  return { held: held.length, joined: held.filter((key) => effects.get(key)).length }
+}
+
 if (!summaries) {
   baselineShortfall('the snapshot has no VS Data summaries for any of its rules versions')
 } else {
   const served: Record<string, Record<string, number>> = {}
   for (const edition of summaries.editions) {
-    // Missions are read from VS Data's own packs, not Game Datacards' mission cards, which the app no longer reads.
-    const missionKinds = new Set<string>(Object.values(MISSION_KINDS))
-    const joins = [...summaries.joins(edition).filter((join) => !missionKinds.has(join.kind)), ...missionJoins(edition)]
+    const joins = missionJoins(edition)
     const ofEdition: Record<string, number> = (served[edition] = {})
     console.log(`VS Data summaries for ${edition}`)
     for (const kind of new Set(joins.map((join) => join.kind))) {
@@ -165,6 +165,9 @@ if (!summaries) {
   served[summaries.editions[0]!]!['weapon keyword'] = keywords.size - unshown.length
   console.log(`weapon ability keywords in the catalogue: ${keywords.size - unshown.length} of ${keywords.size} show a summary`)
   for (const name of unshown) console.log(`  no summary | ${name}`)
+  const holderJoins = textsJoiningRecords()
+  served[summaries.editions[0]!]!['holder join'] = holderJoins.joined
+  console.log(`rules texts in the catalogue: ${holderJoins.joined} of ${holderJoins.held} join a VS Data record through their holders`)
   if (process.argv.includes('--write')) fs.writeFileSync(baselineFile, `${JSON.stringify(served, null, 2)}\n`)
   for (const [edition, kinds] of Object.entries(baseline))
     for (const [kind, count] of Object.entries(kinds)) {

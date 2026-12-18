@@ -140,11 +140,7 @@ catalogue-history-seed *args:
 descriptions:
     pnpm catalogue:descriptions
 
-# List where the snapshot's datasheets disagree with Game Datacards (pin and HEAD) and 40kdc-data (HEAD), into data-dev/drift/
-drift:
-    pnpm exec tsx scripts/catalogueDrift.ts
-
-# Check the synced catalogue's restrictions, card joins and VS Data coverage
+# Check the synced catalogue's error restrictions and VS Data coverage
 points:
     pnpm catalogue:points
 

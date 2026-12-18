@@ -7,15 +7,6 @@
     "revision": "6fd981b3da1e4079804c1224d844d12ca8ec6ced",
     "attribution": "Community catalogue data from BSData."
   },
-  "datacards": {
-    "repository": "game-datacards/datasources",
-    "branch": "main",
-    "path": "11th/gdc",
-    "license": null,
-    "attribution": "Data provided by game-datacards",
-    "description": "Game Datacards data for Warhammer 40,000 11th edition, including factions, core rules, missions, and layouts.",
-    "revision": "ebcd0cbedb197fd8246b7cff580fde3625c6f3f1"
-  },
   "icons": {
     "repository": "Certseeds/wh40k-icon",
     "branch": "master",

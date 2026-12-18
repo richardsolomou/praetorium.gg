@@ -60,11 +60,11 @@ export async function composeCatalogue(
   try {
     await overlayInto(directory, composition.overlays)
     const rootRevisions = revisions(directory)
-    for (const name of ['definitions', 'datacards'] as const) {
+    for (const name of ['definitions'] as const) {
       const overlays = composition.overlays.filter((overlay) => overlay.source === name)
       if (overlays.length) rootRevisions[name] = revisionOf({ base: sources[name], overlays })
     }
-    for (const name of ['definitions', 'datacards'] as const) {
+    for (const name of ['definitions'] as const) {
       if (!disabled.has(name)) {
         const corrections = applyPatches(directory, path.join(patches, name), name)
         if (corrections) rootRevisions[name] = revisionOf({ base: rootRevisions[name], corrections })
@@ -79,8 +79,7 @@ export async function composeCatalogue(
       }
       const target = path.join(directory, 'editions', edition.id)
       if (snapshot) {
-        if (['definitions', 'datacards'].some((name) => disabled.has(name as SnapshotSourceName)))
-          throw new Error(`edition ${edition.id} requires definitions and datacards`)
+        if (disabled.has('definitions')) throw new Error(`edition ${edition.id} requires definitions`)
         const retained = retainedDirectory && path.join(retainedDirectory, 'editions', edition.id)
         const retainedPin = retainedDirectory
           ? readCatalogueComposition(retainedDirectory)?.editions.find((entry) => entry.edition.id === edition.id)?.snapshot
@@ -100,7 +99,7 @@ export async function composeCatalogue(
       fs.mkdirSync(target, { recursive: true })
       execFileSync('git', ['init', '--quiet', target], { stdio: 'pipe' })
       const editionRevisions = { ...rootRevisions }
-      for (const name of ['definitions', 'datacards'] as const) {
+      for (const name of ['definitions'] as const) {
         if (disabled.has(name)) throw new Error(`edition ${edition.id} requires disabled source ${name}`)
         const replacement = replacements[name]
         if (replacement) {
@@ -111,7 +110,7 @@ export async function composeCatalogue(
         }
       }
       await overlayInto(target, overlays)
-      for (const name of ['definitions', 'datacards'] as const) {
+      for (const name of ['definitions'] as const) {
         const selected = overlays.filter((overlay) => overlay.source === name)
         if (selected.length) editionRevisions[name] = revisionOf({ base: replacements[name] ?? rootRevisions[name], overlays: selected })
         const corrections = applyPatches(target, path.join(patches, 'editions', edition.id, name), name)

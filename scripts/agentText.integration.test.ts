@@ -76,7 +76,7 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
       searchIndexFor: async () => searchIndex,
       vsDataSummaries: async () => summaries,
     }
-    prose = sourceProse(root, ['definitions', 'datacards'])
+    prose = sourceProse(root, ['definitions'])
 
     const tools = createAgentTools(null)
     const call = async (name: string, input: Record<string, unknown>) =>
