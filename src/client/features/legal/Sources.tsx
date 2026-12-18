@@ -51,13 +51,6 @@ export function Sources() {
             .
           </li>
           <li>
-            Prices for the Warhammer Legends and Crucible units VS Data does not yet price, from{' '}
-            <a href="https://github.com/richardsolomou/wh40k-11e-mfm" className={linkClass}>
-              BSData Munitorum Field Manual
-            </a>
-            .
-          </li>
-          <li>
             Terrain geometry from{' '}
             <a href="https://battlemaster.online" className={linkClass}>
               Battlemaster
