@@ -83,15 +83,6 @@ export const invulnerableSaveOf = (text: string, facts: TextFactsByKey | undefin
     holder,
   )
 
-export const bareValueOf = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
-  readText(
-    text,
-    facts,
-    (words) => /^\s*(\d+\+)\s*$/.exec(words)?.[1] ?? null,
-    (found) => found.bareValue ?? null,
-    holder,
-  )
-
 /**
  * A catalogue text's combat facts, as the rule or profile `holder` holds it, null where its words take no part; undefined
  * for words, and tokens the catalogue records none for.

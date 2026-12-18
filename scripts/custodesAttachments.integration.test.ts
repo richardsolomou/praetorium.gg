@@ -102,8 +102,13 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
     },
   )
 
+  // In VS Data's order, which no longer follows the order a Leader's printed text names its hosts in.
   it.each(attachments)('offers exactly the accepted $kind targets for $name', ({ name, kind, targets }) => {
-    expect(attachmentOf(unit(name), loaded.index)).toEqual({ kind, targets })
+    const offered = attachmentOf(unit(name), loaded.index)
+    expect(offered && { ...offered, targets: offered.targets.toSorted(compareText) }).toEqual({
+      kind,
+      targets: targets.toSorted(compareText),
+    })
   })
 
   it.each(attachments)('keeps $name reference attachments in the current rules version', ({ name, kind, targets }) => {
