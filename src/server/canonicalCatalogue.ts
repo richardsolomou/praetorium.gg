@@ -23,10 +23,11 @@ import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
+import { DATACARDS_ATTRIBUTION } from '../shared/datacards'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { detachmentReference } from '../shared/detachmentReference'
 import { factionsFor } from '../shared/factionReferences'
-import { factionDisplayName } from '../shared/factionNames'
+import { factionContentOf, factionDisplayName } from '../shared/factionNames'
 import { loadRules } from './rules'
 import { type LoadedRules } from '../shared/rules'
 import { mfmCopyLabel, mfmCostRows } from '../shared/mfm'
@@ -271,6 +272,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(81),
     z.literal(82),
     z.literal(83),
+    z.literal(84),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -460,6 +462,8 @@ export function* canonicalCatalogueSteps(
       const sourceCosts = vsDataCosts ?? pricedCosts
       const costPoint = singleUnqualifiedPoint(pricedCosts)
       const points = sourceCosts.length ? costPoint : null
+      const usesDatacards = Boolean(cardsComposition.length)
+      const attribution = usesDatacards ? (factionContentOf(loaded, faction.name)?.attribution ?? DATACARDS_ATTRIBUTION) : null
       const costsResolution = sourceOrUnresolved(sourceCosts.length ? 'summaries' : null)
       const pointSources = uniqueSources([
         ...(described.points === null ? [] : (['definitions'] as const)),
@@ -476,8 +480,7 @@ export function* canonicalCatalogueSteps(
         ...described,
         catalogueId: faction.id,
         faction: factionDisplayName(faction.name, rules?.factionNames),
-        // A sheet credits no card: the reference adds VS Data's credit wherever a field comes from it (`datasheetAttribution`).
-        attribution: null,
+        attribution: attribution || null,
         points,
         profiles,
         baseSize,

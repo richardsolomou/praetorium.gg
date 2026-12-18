@@ -17,7 +17,7 @@ import {
   referenceCatalogue,
   writeCanonicalCatalogue,
 } from './canonicalCatalogue'
-import { type DatasheetDetails } from '../shared/datacards'
+import { DATACARDS_ATTRIBUTION, type DatasheetDetails } from '../shared/datacards'
 import type { SelectionEntry } from '../core/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -181,7 +181,7 @@ describe('canonical catalogue', () => {
       catalogueId: 'cat',
       faction: 'Test catalogue',
       name: 'Squad',
-      attribution: null,
+      attribution: DATACARDS_ATTRIBUTION,
       composition: ['1 Squad'],
       profiles: [
         {
@@ -202,6 +202,10 @@ describe('canonical catalogue', () => {
         },
       },
     })
+  })
+
+  it('attributes Game Datacards when it solely supplies composition', () => {
+    expect(compileCanonicalCatalogue(catalogue(), revisions).datasheets[0]?.attribution).toBe(DATACARDS_ATTRIBUTION)
   })
 
   // Costs, loadout and wargear are VS Data's alone, so a card's print nothing and credit no one.
@@ -639,7 +643,7 @@ describe('canonical catalogue', () => {
     }
   })
 
-  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78, 79, 80, 81, 82, 83])(
+  it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84])(
     'keeps compiler %s artifacts readable for audits while serving recompiles them',
     (compilerVersion) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
@@ -885,9 +889,9 @@ describe('canonical catalogue', () => {
   }
   it.each([
     ['VS Data defines, its card adding nothing', withVsSquad, null],
-    ['its card supplies', catalogue, null],
-    ['VS Data prices, its card supplying the rest', () => vsPriced(catalogue()), null],
-  ])('credits no card, for a datasheet %s', (_, loaded, expected) => {
+    ['its card supplies', catalogue, DATACARDS_ATTRIBUTION],
+    ['VS Data prices, its card supplying the rest', () => vsPriced(catalogue()), DATACARDS_ATTRIBUTION],
+  ])('credits only the sources it prints from, for a datasheet %s', (_, loaded, expected) => {
     expect(compileCanonicalCatalogue(loaded(), revisions).datasheets[0]?.attribution).toBe(expected)
   })
 
