@@ -20,8 +20,8 @@ const VERSION_1 =
   'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place. Version 1.5.0 states a datasheet’s transport from VS Data and adds its optional transportRule, whether its card prints a transport rule. Version 1.6.0 deprecates provenance.definitions and provenance.datacards on datasheets and detachments, the upstream catalogue and datacard revisions a record was compiled from: version 1 keeps publishing them with the same values, and /api/reference/v2 drops them once the reference reads VS Data alone. Version 1.7.0 adds each keyword rule’s optional vsDataId, the VS Data army or Detachment rule record of its name.'
 
 const DESCRIPTIONS: Record<ReferenceApiVersion, string> = {
-  1: `${VERSION_1} Version 1.8.0 follows the reference’s compile from VS Data: a datasheet’s provenance.datacards is null, as no datacard is joined by name any more, and revisions name VS Data where a record reads it, never the upstream catalogue or datacards. A detachment’s provenance lists only the definitions and datacards it publishes. /api/reference/v2 drops provenance.definitions and provenance.datacards. Version 1.9.0 publishes a detachment’s provenance.datacards as null too, as no snapshot pins Game Datacards any more.`,
-  2: 'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 2.0.0 answers as version 1.9.0 under /api/reference/v1 does, without a datasheet’s and a detachment’s provenance.definitions and provenance.datacards, the upstream catalogue and datacard revisions the reference no longer compiles from. A minor version only adds optional fields, so ignore properties you don’t know.',
+  1: `${VERSION_1} Version 1.8.0 follows the reference’s compile from VS Data: a datasheet’s provenance.datacards is null, as no datacard is joined by name any more, and revisions name VS Data where a record reads it, never the upstream catalogue or datacards. A detachment’s provenance lists only the definitions and datacards it publishes. /api/reference/v2 drops provenance.definitions and provenance.datacards.`,
+  2: 'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 2.0.0 answers as version 1.8.0 under /api/reference/v1 does, without a datasheet’s and a detachment’s provenance.definitions and provenance.datacards, the upstream catalogue and datacard revisions the reference no longer compiles from. A minor version only adds optional fields, so ignore properties you don’t know.',
 }
 
 export function referenceOpenApi(request: Request, version: ReferenceApiVersion) {
@@ -29,7 +29,7 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
   const base = `/api/reference/v${version}`
   return {
     openapi: '3.1.0',
-    info: { title: 'Praetorium game reference API', version: version === 1 ? '1.9.0' : '2.0.0', description: DESCRIPTIONS[version] },
+    info: { title: 'Praetorium game reference API', version: version === 1 ? '1.8.0' : '2.0.0', description: DESCRIPTIONS[version] },
     servers: [{ url: origin }],
     paths: withFormat(base, {
       '/about': {
@@ -395,7 +395,7 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
                   definitions: deprecatedSource(
                     objectSchema({ revision: { type: 'string' }, detachmentId: { type: 'string' } }, ['revision', 'detachmentId']),
                   ),
-                  datacards: deprecatedSource(nullable(objectSchema({ revision: { type: 'string' } }, ['revision']))),
+                  datacards: deprecatedSource(objectSchema({ revision: { type: 'string' } }, ['revision'])),
                 },
                 ['definitions', 'datacards'],
               ),
