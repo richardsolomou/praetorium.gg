@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import { wordsFrom } from '../../src/server/sourceTexts.fixtures'
 import os from 'node:os'
 import path from 'node:path'
 import { zipSync } from 'fflate'
@@ -298,26 +297,9 @@ it('never falls back to current data for an unknown preview', async () => {
   ).toBeNull()
 })
 
-it("keeps a preview's pinned army-rule text and prices out of the released data", async () => {
-  const original = fetch
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string | URL) => {
-      if (String(url).includes('/preview/cards/'))
-        return archive({
-          '11th/gdc/Custodes.json': JSON.stringify({
-            name: 'Custodes',
-            datasheets: [],
-            detachments: [],
-            rules: {
-              army: [{ name: { en: 'Test army rule' }, rules: [{ order: 1, type: 'text', text: { en: 'Preview-only rule text.' } }] }],
-            },
-          }),
-        })
-      return original(url)
-    }),
-  )
+it("keeps a preview's prices out of the released data", async () => {
   const manifest = composition()
+  // The loader reads no cards, so the preview's pinned card source changes nothing it loads; its prices stay its own.
   manifest.editions[0]!.sources = {
     datacards: { ...catalogueSources.datacards!, repository: 'preview/cards', revision: pin },
   }
@@ -338,14 +320,7 @@ it("keeps a preview's pinned army-rule text and prices out of the released data"
   expect({
     currentPoints: price(current, 'cat'),
     previewPoints: price(preview, 'custodes-codex~cat'),
-    currentText: current.datacards.armyRules.get('test-army-rule'),
-    previewText: wordsFrom(directory)(preview.datacards.armyRules.get('test-army-rule') ?? ''),
-  }).toEqual({
-    currentPoints: 110,
-    previewPoints: 120,
-    currentText: undefined,
-    previewText: 'Preview-only rule text.',
-  })
+  }).toEqual({ currentPoints: 110, previewPoints: 120 })
 })
 
 it('applies root overlays when materializing one source for patch verification', async () => {

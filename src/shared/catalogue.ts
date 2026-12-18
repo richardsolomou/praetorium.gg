@@ -51,7 +51,6 @@ import { matchesKeywordSelector, normalizeKeywordSelector } from '../core/keywor
 import { datasheetIdBySlug, datasheetSlug, datasheetsOf, referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
 import { listPriceOf } from './catalogueUnit'
-import { datacardOf } from './datasheetJoin'
 import { vsLoadoutOf, vsWargearOptionsOf } from './vsDataLoadout'
 import { vsSheetCosts } from './unitPoints'
 import { catalogueDetachmentRules } from './catalogueDescriptions'
@@ -74,6 +73,7 @@ import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import { baseSizeOf } from './vsDataBaseSizes'
 import { readsVsUnit, type VsStatValues, vsStatLineModelsOf, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { datacardOf } from './datasheetJoin'
 import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
 import { vsDataBook, vsPickFacts, vsRecordFactsOf } from './vsDataLegality'
@@ -668,13 +668,11 @@ export function datasheetAbilitiesIn(loaded: LoadedCatalogue, catalogueId: strin
 
 /**
  * What the datasheet's transport carries: VS Data's typed capacity, by the VS Data unit its book names in the current
- * rules version and by its datasheet in an earlier one, or the printed rule's where VS Data records it as a gap.
+ * rules version and by its datasheet in an earlier one. None where VS Data records the capacity as a gap it can't yet type
+ * (vs-data#385), until it does.
  */
 function transportCapacityOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const capacity =
-    vsDatasheetTransportOf(loaded, catalogueId, entryId) ??
-    loaded.vsProfiles?.transports?.[entryId] ??
-    printedCapacityForVsGap(loaded, catalogueId, entryId)
+  const capacity = vsDatasheetTransportOf(loaded, catalogueId, entryId) ?? loaded.vsProfiles?.transports?.[entryId]
   return capacity ? { transportCapacity: capacity } : {}
 }
 

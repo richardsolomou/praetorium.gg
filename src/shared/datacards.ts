@@ -47,9 +47,8 @@ export type RuleCard = {
  * asking under — the card and the section it headed, as the catalogue names the entry
  * holding them — and a title nothing answers for keeps its heading and nothing beneath
  * it. A card that prints part of itself as an image asks for its own name under the
- * detachment holding it, or under no entry for an army rule. `catalogueSections` is the
- * only thing that can answer, because those words are in the community catalogue rather
- * than here.
+ * detachment holding it, or under no entry for an army rule. Nothing answers it now that
+ * the catalogue reads no card.
  */
 export type SectionProse = (section: { faction: string; entry: string | null; titles: readonly string[] }) => ReadonlyMap<string, string>
 export type ConstructionDetachment = {
@@ -113,7 +112,10 @@ export type LoadedDatacards = {
   /** A card rule's words by `factsKey`, read from its file when asked; the server's alone. */
   textWords?: (key: string) => string | undefined
 }
-/** No cards, in the shape a tab on an earlier release requires of the offline download's cards part. */
+/**
+ * No cards: the server loads no Game Datacards file, so it and a device's download carry these, in the shape a tab on an
+ * earlier release requires of the download's cards part. A download saved before then still restores its own cards.
+ */
 export const noDatacards = (): LoadedDatacards => ({
   factions: new Map(),
   detachmentRules: new Map(),

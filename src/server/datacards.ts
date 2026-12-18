@@ -18,7 +18,6 @@ import {
   integerField,
   transformed,
 } from '../shared/datacards'
-import { completeSteps, type Steps } from '../shared/steps'
 import { type SourceTexts, comparableText, resolvedText, textKey, textTokensIn } from '../core/sourceText'
 import { textFactsOf } from '../shared/textFacts'
 import { factsKey, type TextFacts } from '../core/textFacts'
@@ -28,15 +27,6 @@ const NO_SECTIONS: SectionProse = () => new Map()
 
 /** How each file's strings are published: tokens, except for checks that read the source's words directly. */
 export type TextsFor = (file: string) => SourceTexts
-
-export function loadDatacards(
-  directory: string,
-  sections: SectionProse = NO_SECTIONS,
-  strings?: Map<string, string>,
-  textsFor: TextsFor = publishedTexts,
-): LoadedDatacards {
-  return completeSteps(loadDatacardsSteps(directory, sections, strings, textsFor))
-}
 
 /**
  * Tokens that record, as each is made, what the roster rules read from its words, so
@@ -100,12 +90,16 @@ function* descriptionsIn(value: unknown): Generator<string> {
     }
 }
 
-export function* loadDatacardsSteps(
+/**
+ * Game Datacards' cards, which only the catalogue checks still read (`checkRestrictions.ts`, `catalogueDrift.ts`): the
+ * catalogue itself reads none.
+ */
+export function loadDatacards(
   directory: string,
   sections: SectionProse = NO_SECTIONS,
   strings?: Map<string, string>,
   textsFor: TextsFor = publishedTexts,
-): Steps<LoadedDatacards> {
+): LoadedDatacards {
   const textFacts = new Map<string, TextFacts>()
   const textReadings = new Map<string, string>()
   const textFiles = new Map<string, string>()
@@ -138,13 +132,11 @@ export function* loadDatacardsSteps(
     const parsed = readSharedJson(file, strings) as DatacardsFaction
     if (typeof parsed.name === 'string' && Array.isArray(parsed.datasheets) && Array.isArray(parsed.detachments))
       files.push({ ...(parsed as DatacardsFaction & { name: string }), texts: textsOf(file) })
-    yield
   }
   const datasheetNames = [
     ...new Set(files.flatMap((parsed) => records(parsed, 'datasheets').flatMap((entry) => localizedField(entry, 'name') ?? []))),
   ]
   for (const parsed of files) {
-    yield
     const content = factionContent(parsed.name, parsed, sections, datasheetNames, parsed.texts)
     for (const key of datacardsFactionKeys(parsed.name)) factions.set(key, content)
     for (const rule of content.armyRules) remember(armyRules, routeSlug(rule.name), rule.description)
