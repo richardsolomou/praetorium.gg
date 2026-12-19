@@ -264,13 +264,14 @@ export async function moveCollectionWishes(
   const onShelf = owned.includes(input.entryId) ? (counts[input.entryId] ?? 1) : 0
   const moved = wishMove({ onShelf, wanted: wishes[input.entryId] ?? 0 }, input.models)
   if ('refusal' in moved) throw new Error(moved.refusal)
-  await queueLocal('moveCollectionWishes', { input, identifiers: {} }, countsResource, {
+  // Queued on the wishlist so later wishlist edits, built on the lowered count, wait behind it and go with it when it is
+  // discarded. That order needs no field an older mobile shell would drop from the saved queue.
+  await queueLocal('moveCollectionWishes', { input, identifiers: {} }, wishesResource, {
     owner,
-    update: (current) => ({ ...(current ?? counts), [input.entryId]: moved.onShelf }),
+    update: (current) => withWanted((current as typeof wishes | undefined) ?? wishes, { entryId: input.entryId, wanted: moved.wanted }),
     relatedUpdates: {
       [ownedResource]: (current) => withMember((current as typeof owned | undefined) ?? owned, input.entryId, true),
-      [wishesResource]: (current) =>
-        withWanted((current as typeof wishes | undefined) ?? wishes, { entryId: input.entryId, wanted: moved.wanted }),
+      [countsResource]: (current) => ({ ...(current ?? counts), [input.entryId]: moved.onShelf }),
     },
   })
 }
