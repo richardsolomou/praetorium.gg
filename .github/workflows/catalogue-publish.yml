@@ -99,6 +99,11 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add catalogue.json
+          # A forced rebuild of the snapshot the branch already pins leaves nothing to commit.
+          if git diff --cached --quiet; then
+            echo "::notice::$BRANCH already pins snapshot ${id:0:12}"
+            exit 0
+          fi
           git commit --message "chore(catalogue): pin snapshot ${id:0:12}"
           # A release or merge can land on the branch while the snapshot publishes; the pin
           # touches only catalogue.json, so it replays onto the new tip, and a conflict there fails.
