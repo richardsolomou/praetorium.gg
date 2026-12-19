@@ -28,14 +28,21 @@ describe('initial launch', () => {
   })
 
   it.each(links)('treats $url as sign-in ($signIn) on a cold start and in the running shell alike', async ({ url, signIn }) => {
-    const coldPage = vi.fn()
-    await initialLaunch(url, Promise.resolve(null), coldPage, async () => undefined)
+    const seen: string[] = []
+    await initialLaunch(
+      url,
+      Promise.resolve(null),
+      (opened) => void seen.push(`cold page ${opened}`),
+      async (resumed) => void seen.push(`cold resume ${resumed}`),
+    )
+    incomingLink(
+      url,
+      (opened) => void seen.push(`warm page ${opened}`),
+      (callback) => void seen.push(`warm sign-in ${callback}`),
+    )
 
-    const warmPage = vi.fn()
-    const finishSignIn = vi.fn()
-    incomingLink(url, warmPage, finishSignIn)
-
-    expect({ cold: coldPage.mock.calls.length === 0, warm: finishSignIn.mock.calls.length === 1 }).toEqual({ cold: signIn, warm: signIn })
-    expect(warmPage).toHaveBeenCalledTimes(signIn ? 0 : 1)
+    expect(seen).toEqual(
+      signIn ? [`cold resume ${url}`, `warm sign-in ${url}`] : [`cold page ${url}`, `cold resume ${url}`, `warm page ${url}`],
+    )
   })
 })
