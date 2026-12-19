@@ -3,7 +3,8 @@ import { type Catalogue, type CatalogueFile, type CatalogueIndex, type Definitio
 import { hiddenByRules } from '../core/evaluate'
 import { routeSlug } from '../core/slug'
 import { type DatasheetPage, datasheetPageBySlug, datasheetSlugFor } from '../core/datasheetSlug'
-import { compareText, sameText } from '../core/text'
+import { compareText } from '../core/text'
+import { normalizedName } from '../core/name'
 import type { FactionContent, LoadedDatacards } from './datacards'
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { VsRosterData } from './vsDataLegality'
@@ -296,20 +297,33 @@ export function referenceDatasheetRoute(loaded: LoadedCatalogue, name: string, p
   return cachedIn(referenceDatasheetRouteCache, loaded, name, () => namedDatasheetRoute(loaded, name))
 }
 function namedDatasheetRoute(loaded: LoadedCatalogue, name: string) {
-  const matches = loaded.factions.flatMap((faction) =>
-    [...datasheetsOf(loaded.index, faction.id)].flatMap((entryId) => {
-      const entry = loaded.index.definitions.get(entryId)
-      if (!entry || !sameText(nameOf(entry, loaded.index.definitions), name)) return []
-      return isReferenceDatasheet(loaded, faction.id, entryId)
-        ? [
-            {
-              catalogueId: loaded.edition ? faction.id : routeSlug(factionDisplayName(faction.name)),
-              slug: datasheetSlug(loaded, faction.id, entryId),
-            },
-          ]
-        : []
-    }),
+  const matches = (datasheetsByName(loaded).get(normalizedName(name)) ?? []).flatMap(({ catalogueId, entryId, faction }) =>
+    isReferenceDatasheet(loaded, catalogueId, entryId)
+      ? [
+          {
+            catalogueId: loaded.edition ? catalogueId : routeSlug(factionDisplayName(faction)),
+            slug: datasheetSlug(loaded, catalogueId, entryId),
+          },
+        ]
+      : [],
   )
   return matches.length === 1 ? matches[0]! : null
 }
+/**
+ * Every book's datasheets by their normalized name, in book order, built once per catalogue: a route asked for by name
+ * would otherwise walk every datasheet of every book, and a list's first price asks for each of its units'.
+ */
+const datasheetsByName = (loaded: LoadedCatalogue) =>
+  remember(datasheetNameIndexes, loaded, () => {
+    const byName = new Map<string, { catalogueId: string; entryId: string; faction: string }[]>()
+    for (const faction of loaded.factions)
+      for (const entryId of datasheetsOf(loaded.index, faction.id)) {
+        const entry = loaded.index.definitions.get(entryId)
+        if (!entry) continue
+        const key = normalizedName(nameOf(entry, loaded.index.definitions))
+        remember(byName, key, () => []).push({ catalogueId: faction.id, entryId, faction: faction.name })
+      }
+    return byName
+  })
+const datasheetNameIndexes = new WeakMap<LoadedCatalogue, Map<string, { catalogueId: string; entryId: string; faction: string }[]>>()
 const referenceDatasheetRouteCache = new WeakMap<LoadedCatalogue, Map<string, { catalogueId: string; slug: string } | null>>()

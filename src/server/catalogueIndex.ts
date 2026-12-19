@@ -88,6 +88,7 @@ export function* loadCatalogueSteps(
   const release = compactReleaseIn(directory, edition?.id)
   const names = frozenNameIn(edition?.id ?? baseRulesVersionIn(snapshotDirectory))
   const vsRoster = vsRosterDefinitionsIn(directory, names, edition?.id) ?? undefined
+  yield
   const ownTexts: LoadedCatalogue = {
     // The catalogue reads no Game Datacards card: its rules and sheets are VS Data's and the definitions'.
     ...catalogueFromIndex(index, selected, noDatacards(), vsRoster),
@@ -100,6 +101,7 @@ export function* loadCatalogueSteps(
     ...(policy ? { datacardExcludedCatalogueIds: datacardExclusions(policy.datacardExcludedCatalogueIds, edition) } : {}),
     ...loadedEditionIn(snapshotDirectory, edition),
   }
+  yield
   // What every rule does is read from VS Data's effect blocks, where the snapshot keeps them; a text joining no record
   // VS Data has read takes no part in anything the rules read.
   const effects = vsDataTextFacts(snapshotDirectory, edition?.id, texts)
