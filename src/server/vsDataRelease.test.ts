@@ -351,6 +351,49 @@ it('keeps what a datasheet shows of a unit, its models and wargear named, under 
   ])
 })
 
+// A datasheet prints the capacity as "or 6 with an Explorator Augury Web", so the served unit names what changes it.
+it('names the wargear and model a transport carries less with, as a Land Raider Proteus with an Explorator Augury Web', () => {
+  const unit = 'adeptus-astartes.land-raider-proteus'
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const pool = (limit: number) => ({ count: 'models', limit, selectors: ['ADEPTUS ASTARTES INFANTRY'] })
+  const files = vsDataReleaseFiles([
+    record,
+    roster('unit', unit, { sizes: [1] }),
+    roster('model', `${unit}.land-raider-proteus`, { unit, min: 1, max: 1 }, 'Land Raider Proteus'),
+    roster('model', `${unit}.command-crew`, { unit, min: 0, max: 1 }, 'Command crew'),
+    roster('wargear', `${unit}.explorator-augury-web`, {}, 'Explorator Augury Web'),
+    {
+      kind: 'transport-profile',
+      id: unit,
+      aliases: [],
+      category: 'profiles',
+      data: {
+        unit,
+        capacity: {
+          loads: [[pool(12)]],
+          whenEquipped: [
+            { wargear: `${unit}.explorator-augury-web`, pool: pool(6) },
+            { model: `${unit}.command-crew`, pool: pool(10) },
+          ],
+        },
+      },
+    },
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].transport).toEqual({
+    loads: [[pool(12)]],
+    whenEquipped: [
+      { wargear: 'Explorator Augury Web', pool: pool(6) },
+      { model: 'Command crew', pool: pool(10) },
+    ],
+  })
+})
+
 it('keeps every spelling the localisation gives a unit, its pieces, a Detachment and a force disposition, English first', () => {
   fs.rmSync(directory, { recursive: true })
   const entries = [

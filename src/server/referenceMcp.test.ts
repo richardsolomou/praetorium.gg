@@ -45,8 +45,9 @@ const corpus: ReferenceCorpus = {
   summaries: ruleSummaryFinder(null),
 }
 
-const { hasMcpConsent, importCollection, ownRoster, rateLimit, recordMcpUse } = vi.hoisted(() => ({
+const { hasMcpConsent, importCollection, ownRoster, rateLimit, recordMcpUse, reportFixtureResult } = vi.hoisted(() => ({
   importCollection: vi.fn(),
+  reportFixtureResult: vi.fn(async () => {}),
   // The signed-in collector's one saved roster, which is private.
   ownRoster: async (userId: string, id: string) =>
     userId === 'collector' && id === 'collectors-roster'
@@ -72,7 +73,11 @@ vi.mock('./app', () => ({
     searchIndexFor: async () => null,
     catalogueFor: async () => null,
     rulesFor: async () => null,
-    service: { rosterService: { importCollection, rosterAccess: async () => null }, sealedEventService: { ownRoster } },
+    service: {
+      rosterService: { importCollection, rosterAccess: async () => null },
+      sealedEventService: { ownRoster },
+      reportFixtureResult,
+    },
     telemetry: { posthog: { capture: vi.fn() } },
     auth: {
       $context: Promise.resolve({ baseURL: 'https://praetorium.gg/api/auth', internalAdapter: {}, getPlugin: () => undefined }),
@@ -91,6 +96,7 @@ beforeEach(() => {
   rateLimit.mockReturnValue(null)
   hasMcpConsent.mockResolvedValue(true)
   importCollection.mockReset()
+  reportFixtureResult.mockClear()
   recordMcpUse.mockClear()
 })
 
@@ -625,11 +631,33 @@ it('publishes no tuple-form items, which ChatGPT refuses for the whole server', 
   const tuples = (node: unknown, path: string): string[] =>
     node && typeof node === 'object'
       ? Object.entries(node).flatMap(([key, value]) => [
-          ...(key === 'items' && Array.isArray(value) ? [path] : []),
+          ...((key === 'items' && Array.isArray(value)) || key === 'prefixItems' || key === 'additionalItems' ? [`${path}.${key}`] : []),
           ...tuples(value, `${path}.${key}`),
         ])
       : []
   expect(tools.flatMap((tool) => [...tuples(tool.inputSchema, tool.name), ...tuples(tool.outputSchema, tool.name)])).toEqual([])
+})
+
+// Tools publish a pair as one `items` schema, so only the parse holds a score to two numbers.
+it.each([
+  { vp: [80], reported: false },
+  { vp: [80, 45], reported: true },
+  { vp: [80, 45, 10], reported: false },
+])('reports a league result only for a score of two numbers: $vp', async ({ vp, reported }) => {
+  try {
+    const call = { token: 'league', fixture: 'round-1', vp, missionPackId: null }
+    const response = await handleReferenceMcp(await signedRequest(toolRequest('report_league_result', call), 'mcp:manage'))
+    const { result } = (await response.json()) as { result: { isError?: boolean; content: { text: string }[] } }
+    expect({
+      refused: result.isError === true && result.content[0]!.text.includes('vp'),
+      reported: reportFixtureResult.mock.calls,
+    }).toEqual({
+      refused: !reported,
+      reported: reported ? [['league', 'round-1', [80, 45], null, 'collector']] : [],
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('keeps every published tool and argument', async () => {

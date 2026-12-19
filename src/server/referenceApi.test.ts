@@ -1,5 +1,5 @@
 import { hash } from 'node:crypto'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GLOBAL_SEARCH_INDEX_VERSION } from './globalSearch'
 import { PRAETORIUM_GUIDE } from './referenceGuide'
 import { fixedWindowRateLimit } from './rateLimit'
@@ -22,7 +22,24 @@ const { document, corpus, state } = vi.hoisted(() => {
       catalogue: {
         revisions: { datacards: 'revision' },
         datasheets: [],
-        detachments: [],
+        detachments: [
+          {
+            catalogueId: 'orks',
+            faction: 'Orks',
+            factionSlug: 'orks',
+            id: 'war-horde-id',
+            slug: 'war-horde',
+            name: 'War Horde',
+            points: null,
+            dispositions: [],
+            rules: [],
+            enhancements: [],
+            upgrades: [],
+            stratagems: [],
+            keywordRules: [],
+            attribution: 'Community data',
+          },
+        ],
         ruleDocuments: ['legends-orks', 'legends-space-marines'].map((slug) => ({
           id: slug,
           slug,
@@ -55,9 +72,11 @@ vi.mock('./app', () => ({
   }),
 }))
 
+import { ruleSummaryFinder } from './referenceSummaries'
 import {
   parseReferenceSearch,
   referenceDatasheetHome,
+  referenceDetachmentResponse,
   referenceDocumentResponse,
   referenceGuideResponse,
   referenceIndexResponse,
@@ -163,6 +182,38 @@ it('serves product guidance, discovery, and the structured record behind a docum
   expect(guide).toMatchObject({ agentWorkflow: expect.arrayContaining([expect.stringContaining('list_units')]) })
   expect(index).toMatchObject({ corpusRevision: 'snapshot', kinds: { rule: 1 } })
   expect(record).toMatchObject({ document, data: document })
+})
+
+describe('a Detachment read by API version', () => {
+  const read = async (version: 1 | 2) =>
+    (
+      await referenceDetachmentResponse(
+        new Request(`https://praetorium.gg/api/reference/v${version}/factions/orks/detachments/war-horde`, {
+          headers: { 'X-Forwarded-For': '203.0.113.44' },
+        }),
+        'orks',
+        'war-horde',
+        version,
+      )
+    ).json()
+  const revisions = corpus.catalogue.revisions
+  beforeEach(() => {
+    // No snapshot pins a Game Datacards revision any more, and a Detachment's answer reads its rules' summaries.
+    Object.assign(corpus.catalogue, { revisions: { definitions: 'definitions-revision', summaries: 'summaries-revision' } })
+    Object.assign(corpus, { summaries: ruleSummaryFinder(null) })
+  })
+  afterEach(() => {
+    Object.assign(corpus.catalogue, { revisions })
+  })
+
+  // OpenAPI 1.8.0 requires both sources on a Detachment, its datacards an object with a revision; 2.0.0 drops them.
+  it('publishes its upstream provenance sources under version 1 only, its datacards revision unknown', async () => {
+    const [one, two] = await Promise.all([read(1), read(2)])
+    expect({ one: one.data.provenance, two: two.data.provenance }).toEqual({
+      one: { definitions: { revision: 'definitions-revision', detachmentId: 'war-horde-id' }, datacards: { revision: 'unknown' } },
+      two: undefined,
+    })
+  })
 })
 
 it('changes an ETag when the active snapshot changes', async () => {
