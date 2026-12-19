@@ -16,10 +16,8 @@ import { isVsOnlyEntry } from './vsDataPoints'
 import { vsOnlyUnitOf } from './vsDataOffers'
 
 /**
- * One pick built the way the roster around it builds it. A VS pick's tree here is the catalogue's build of it
- * (`buildVsUnit`), so what reads the tree, as the simulator, the loadout search and the BattleScribe export do, reads its
- * catalogue choices and its size until each reads VS Data's. It takes each choice the options map files (`loadout`),
- * which pricing never does.
+ * One pick built the way the roster around it builds it. A VS pick's tree here is its datasheet's default at its size
+ * (`buildVsUnit`), so what reads the tree, as the BattleScribe export does, reads none of its choices; its `vs` holds them.
  */
 export function buildRosterPick(
   loaded: LoadedCatalogue,
@@ -31,7 +29,7 @@ export function buildRosterPick(
   unitCatalogueId?: string,
 ) {
   const list = { catalogueId, detachmentIds, ...(unitCatalogueId ? { unitCatalogueId } : {}) }
-  return buildPick(loaded, pick, list, { primaryCatalogueId: catalogueId, roster: detachments }, 'loadout')
+  return buildPick(loaded, pick, list, { primaryCatalogueId: catalogueId, roster: detachments })
 }
 
 export function rosterDatasheetSelections(
@@ -53,10 +51,12 @@ export function rosterDatasheetSelections(
   // The list buys its Detachments from its own book, whichever book a pick's sheet is read with.
   const listCatalogueId = data.listCatalogueId ?? data.catalogueId
   const detachments = rosterDetachments(loaded, listCatalogueId, data.detachmentIds).selections
-  const builtUnits = data.picks.flatMap((pick, index) => {
-    const unit = picksInOwnBook
+  const build = (pick: RosterPick) =>
+    picksInOwnBook
       ? buildRosterPick(loaded, listCatalogueId, detachments, pick, data.detachmentIds, pick.catalogueId)
       : buildRosterPick(loaded, data.catalogueId, detachments, pick, data.detachmentIds)
+  const builtUnits = data.picks.flatMap((pick, index) => {
+    const unit = build(pick)
     if (!unit) return []
     // A VS pick is sized by its `vs`, so only a catalogue build can be asked for a size it does not field.
     const refused = !unit.vs && pick.models !== undefined && pick.models !== unit.size.models ? pick.models : undefined

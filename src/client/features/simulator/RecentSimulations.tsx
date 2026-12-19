@@ -28,8 +28,8 @@ export function RecentSimulations({ onOpen }: { onOpen?: (shared: string) => voi
   return (
     <section aria-label="Recent simulations" className="min-w-0">
       <SectionHeading title="Recent simulations" count={recent.length} />
-      {/* A row bleeds to the window on a phone, so the cut-off card reads as a scroller. */}
-      <ul className="-mx-3 flex snap-x overflow-x-auto border-y border-edge px-3 sm:mx-0 sm:px-0">
+      {/* A row bleeds to the window on a phone, so the cut-off card reads as a scroller, and a card snapped to its edge has its text on the gutter. */}
+      <ul className="phone-bleed flex snap-x overflow-x-auto border-y border-edge">
         {recent.map((entry) => {
           const [attacker, defender] = decodeSimulatorState(entry.shared)?.sides ?? []
           return (

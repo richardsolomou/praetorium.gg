@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bookOf, card, points, withCards } from './catalogue.fixtures'
-import { datacardJoinReport, datacardOf } from '../shared/datasheetJoin'
+import { datacardOf } from '../shared/datasheetJoin'
 
 const book = () =>
   bookOf({
@@ -73,56 +73,5 @@ describe('the join from a datasheet to its card', () => {
     loaded.factionContents.set('test-catalogue', withCards('Test catalogue', new Map([['Blitza‑bommer', card({ transport: 'Twelve.' })]])))
 
     expect(datacardOf(loaded, 'cat', 'bommer')?.details.transport).toBe('Twelve.')
-  })
-
-  it('names every datasheet and card the join could not carry across', () => {
-    const loaded = book()
-    loaded.factionContents.set('test-catalogue', withCards('Test catalogue', ['Rhino', 'Land Raider']))
-
-    expect(datacardJoinReport(loaded, () => true)).toEqual({
-      catalogueOnly: [
-        { faction: 'Test catalogue', name: "Transcendent C'tan" },
-        { faction: 'Test catalogue', name: 'Plague Walker' },
-      ],
-      datacardsOnly: [{ faction: 'Test catalogue', name: 'Land Raider' }],
-      factionsWithoutArmyRules: ['Test catalogue'],
-      nameJoins: [{ faction: 'Test catalogue', name: 'Rhino' }],
-      nonMatchedPlayCatalogueOnly: [],
-    })
-  })
-
-  it('does not report a card that only a Legends datasheet answers to', () => {
-    const loaded = bookOf({
-      selectionEntries: [
-        { id: 'rhino', name: 'Rhino', type: 'model', costs: points(75) },
-        { id: 'trakk', name: 'Big Trakk [Legends]', type: 'model', costs: points(100) },
-      ],
-    })
-    loaded.factionContents.set('test-catalogue', withCards('Test catalogue', ['Rhino', 'Big Trakk']))
-
-    expect(datacardJoinReport(loaded, () => true).datacardsOnly).toEqual([])
-  })
-
-  it('reports an unjoined Legends datasheet', () => {
-    const loaded = bookOf({
-      selectionEntries: [
-        { id: 'rhino', name: 'Rhino', type: 'model', costs: points(75) },
-        { id: 'trakk', name: 'Big Trakk [Legends]', type: 'model', costs: points(100) },
-      ],
-    })
-    loaded.factionContents.set('test-catalogue', withCards('Test catalogue', ['Rhino', 'Big Trakk']))
-
-    expect(datacardJoinReport(loaded, () => true).nonMatchedPlayCatalogueOnly).toEqual([
-      { faction: 'Test catalogue', name: 'Big Trakk [Legends]' },
-    ])
-  })
-
-  it('does not report a faction file with an army-rule card', () => {
-    const loaded = book()
-    const content = withCards('Test catalogue', ['Rhino'])
-    content.armyRules = [{ name: 'Test rule', description: 'Rule text.' }]
-    loaded.factionContents.set('test-catalogue', content)
-
-    expect(datacardJoinReport(loaded, () => true).factionsWithoutArmyRules).toEqual([])
   })
 })

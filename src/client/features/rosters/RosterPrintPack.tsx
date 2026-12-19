@@ -460,7 +460,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
           </section>
         </div>
         {/* A printed pack leaves the app and its sources page, so it names where its words and prices came from. */}
-        <p>Rules summaries from VS Data; prices from VS Data and the BSData Munitorum Field Manual. Data sources: praetorium.gg/sources</p>
+        <p>Rules summaries from VS Data; prices from VS Data and BSData. Data sources: praetorium.gg/sources</p>
       </div>
     </div>
   )
@@ -546,8 +546,9 @@ type PackUnit = { catalogueId: string; sheets: { selected?: Datasheet | null } }
 function appendixRules(
   pack: {
     groups: readonly { host: PackUnit; joined: readonly PackUnit[] }[]
-    cards: { keywordRules: readonly { name: string; description: string }[] }
-    detachments: readonly { keywordRules: readonly { name: string; description: string }[] }[]
+    faction: { armyRules: readonly { vsDataId?: string }[] }
+    cards: { keywordRules: readonly Datasheet['keywordRules'][number][] }
+    detachments: readonly { keywordRules: readonly Datasheet['keywordRules'][number][]; rules: readonly { vsDataId?: string }[] }[]
   },
   catalogueId: string,
   has: (key: string) => boolean,
@@ -562,8 +563,17 @@ function appendixRules(
   }
   // A record is one rule within its rules version, as two versions can word one ability differently.
   const recordKey = (book: string, record: string) => `${catalogueEditionId(book) ?? ''}:${record}`
-  const keyword = (book: string, { name, description }: { name: string; description: string }) => {
+  // The army and Detachment rules the pack prints in their own sections, which the appendix doesn't repeat.
+  const sectioned = new Set(
+    [...pack.faction.armyRules, ...pack.detachments.flatMap((detachment) => detachment.rules)].flatMap((rule) => rule.vsDataId ?? []),
+  )
+  const keyword = (book: string, { name, description, vsDataId }: Datasheet['keywordRules'][number]) => {
     const record = keywordRecordKey(name, has)
+    // An army or Detachment rule the glossary names by its record prints that record, as the rule's tooltip reads it.
+    if (!record && vsDataId) {
+      if (!sectioned.has(vsDataId)) add(name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
+      return
+    }
     const key = record ? recordKey(book, record) : `text:${name}\0${description}`
     add(name, key, record && !description ? { record } : { text: description })
   }
@@ -580,15 +590,15 @@ function appendixRules(
       for (const ability of sheet.abilities) {
         if (ability.kind !== 'core' && ability.kind !== 'faction') continue
         const record = abilityRecordKey(ability) ?? (ability.kind === 'core' ? keywordRecordKey(ability.name, has) : null)
-        if (ability.description) {
+        // A granted chip reads the record its grant links, as Cursed Legion's Strategic Commander.
+        const vsDataId = ability.vsDataId ?? ability.grantRecord ?? ability.grantStatedIn
+        // An ability VS Data gives the unit by its record, as a Canis Rex's Super-heavy Walker, reads that record before
+        // its words, which name it only by a Game Datacards token, as the datasheet's chip does.
+        if (!record && vsDataId) add(ability.name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
+        else if (ability.description) {
           const key = record ? recordKey(book, record) : `text:${ability.name}\0${ability.description}`
           add(ability.name, key, { text: ability.description })
         } else if (record) add(ability.name, recordKey(book, record), { record })
-        else {
-          // A granted chip reads the record its grant links, as Cursed Legion's Strategic Commander.
-          const vsDataId = ability.vsDataId ?? ability.grantRecord ?? ability.grantStatedIn
-          if (vsDataId) add(ability.name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
-        }
       }
     }
   for (const rule of [...pack.cards.keywordRules, ...pack.detachments.flatMap((detachment) => detachment.keywordRules)])

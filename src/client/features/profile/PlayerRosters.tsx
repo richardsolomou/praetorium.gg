@@ -86,13 +86,14 @@ export function PlayerRosters({
     })),
     facets,
   )
+  // Each list under the faction it is filed under now, so one saved on an older book still finds its faction.
+  const filed = rosters.map((roster) => ({
+    catalogueId: factionOf(roster)?.id ?? roster.catalogueId,
+    detachmentIds: roster.detachmentIds,
+  }))
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(
-      rosters.map((roster) => ({ catalogueId: factionOf(roster)?.id ?? roster.catalogueId })),
-      factions,
-      favourites,
-    ),
-    rosterDetachmentDimension(rosters, factions),
+    rosterFactionDimension(filed, factions, favourites),
+    rosterDetachmentDimension(filed, factions),
     {
       key: 'size',
       label: 'Battle size',
@@ -128,7 +129,9 @@ export function PlayerRosters({
         />
       ) : null}
       {shown.length ? (
-        <div className={ROSTER_ROWS}>
+        // On a phone the stack runs to the screen's edges, each card's text on the gutter. With no filter bar above it, the
+        // tab rail's rule tops the stack there, so the first card drops its own rather than doubling it.
+        <div className={`phone-bleed ${ROSTER_ROWS} ${rosters.length > 1 ? '' : 'max-sm:[&>:first-child]:border-t-0'}`}>
           {shown.map((roster) => (
             <article key={roster.id} data-roster={roster.name} className={ROSTER_ROW} style={rosterCardStyle(factionOf(roster))}>
               <Link to="/rosters/$id" params={{ id: roster.id }} className={ROSTER_ROW_LINK}>

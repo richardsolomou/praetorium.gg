@@ -1,5 +1,8 @@
 export const normalizedName = (value: string) => value.normalize('NFC').toLowerCase().replaceAll(/\s+/g, ' ').trim()
 
+/** A unit's name to find it by, whichever apostrophe it is spelled with, as VS Data prints "Von Ryan’s Leapers" and the catalogue "Von Ryan's Leapers". */
+export const unitNameKey = (value: string) => normalizedName(value).replaceAll('’', "'")
+
 /** A keyword without the "Faction:" the data prefixes faction keywords with. */
 export const withoutFactionPrefix = (keyword: string) => keyword.replace(/^faction:\s*/i, '')
 

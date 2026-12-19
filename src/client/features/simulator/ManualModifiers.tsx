@@ -317,7 +317,7 @@ export const ManualModifiers = memo(function ManualModifiers({
             )
           })}
         </Tabs>
-        <div className="mt-3 space-y-2.5 border-t border-edge pt-3">
+        <div className="phone-bleed mt-3 space-y-2.5 border-t border-edge bleed-px-0 pt-3">
           <h3 className="rubric">Defender</h3>
           <ChipRow label="Stats">
             {(

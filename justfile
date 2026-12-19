@@ -40,10 +40,6 @@ rosters-audit *args:
 rosters-normalise *args:
     node --env-file-if-exists=.env.local --import tsx scripts/productionRosters.ts normalise {{ args }}
 
-# Rebuild roster grade percentiles from fetched tournament lists (build --since --until), or check their age (check)
-rosters-calibrate *args:
-    pnpm exec tsx scripts/calibrateRosterGrades.ts {{ args }}
-
 # The native application against this worktree's running preview
 mobile *args:
     url="${EXPO_PUBLIC_APP_URL:-$(node --import tsx scripts/mobileAppUrl.ts ios)}" && EXPO_PUBLIC_APP_URL="$url" pnpm mobile {{ args }}
@@ -144,11 +140,7 @@ catalogue-history-seed *args:
 descriptions:
     pnpm catalogue:descriptions
 
-# List where the snapshot's datasheets disagree with Game Datacards (pin and HEAD) and 40kdc-data (HEAD), into data-dev/drift/
-drift:
-    pnpm exec tsx scripts/catalogueDrift.ts
-
-# Price every datasheet against the Munitorum. A ratchet: it may not go down
+# Check the synced catalogue's error restrictions and VS Data coverage
 points:
     pnpm catalogue:points
 
@@ -164,10 +156,11 @@ reference-evaluate:
 reference-verify origin:
     pnpm reference:verify "{{ origin }}"
 
-# Zip the ChatGPT directory plugin into dist/ for upload
+# Zip the ChatGPT directory plugin into dist/ for upload; its manifest, mcp.json and logo stay outside plugin/ because Claude's directory refuses an OAuth-bearing server list there and any text naming an image
 plugin-zip:
     mkdir -p dist && rm -f dist/praetorium-plugin.zip
     cd plugin && zip -qr ../dist/praetorium-plugin.zip . -x '.claude-plugin/*'
+    cd chatgpt && zip -qr ../dist/praetorium-plugin.zip .
 
 e2e-install:
     pnpm exec playwright install chromium --only-shell

@@ -1,5 +1,6 @@
 import { withArticle } from '../../../text'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
+import { factionArmyRuleAnchor } from '../../../../core/factionReferenceRoute'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
@@ -23,9 +24,12 @@ import { NextStep } from '../NextStep'
 import { ContinueGuestDraft } from '../../rosters/ContinueGuestDraft'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 
-/** One figure of the faction's reference, a cell of the ruled strip under the header. */
+/**
+ * One figure of the faction's reference, a cell of the ruled strip under the header. On a phone the strip runs to the
+ * screen's edges, so the outer side of the first and last cells takes the bleed to keep their text on the gutter.
+ */
 const STAT_LINK =
-  'flex min-h-16 flex-col justify-between gap-1.5 px-2 py-2.5 transition-colors hover:bg-raised sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:py-3'
+  'flex min-h-16 flex-col justify-between gap-1.5 px-2 py-2.5 transition-colors hover:bg-raised max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed) sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:py-3'
 
 export function FactionPage({ catalogueId }: { catalogueId: string }) {
   const { data: faction } = useQuery(factionQuery(catalogueId))
@@ -56,7 +60,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
       <PageContent className="space-y-6">
         <BackLink to="/factions">Factions</BackLink>
         <ContinueGuestDraft surface="faction" />
-        <section className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5rem),1fr))] divide-x divide-edge border-y border-edge">
+        <section className="phone-bleed grid grid-cols-[repeat(auto-fit,minmax(min(100%,5rem),1fr))] divide-x divide-edge border-y border-edge">
           <FactionReferenceLink to="/factions/$catalogueId/datasheets" params={{ catalogueId: faction.slug }} className={STAT_LINK}>
             <span className="eyebrow">Datasheets</span>
             <span className="flex items-center gap-2">
@@ -81,7 +85,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
           ) : !detachments.length ? (
             <p className="py-2 text-sm text-dim">No detachment rules are available for this faction.</p>
           ) : null}
-          <div className="grid md:grid-cols-2 md:gap-x-6">
+          <div className="phone-bleed grid md:grid-cols-2 md:gap-x-6">
             {detachments.map((detachment) => {
               const content = (
                 <>
@@ -117,18 +121,24 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
                 </>
               )
               return detachment.reference ? (
-                <div key={detachment.id} className="flex items-center border-t border-edge pr-1 transition-colors hover:bg-raised">
+                <div
+                  key={detachment.id}
+                  className="flex items-center border-t border-edge pr-[max(--spacing(1),var(--phone-bleed,0px))] transition-colors hover:bg-raised"
+                >
                   <FactionReferenceLink
                     to="/factions/$catalogueId/detachments/$detachmentId"
                     params={{ catalogueId: faction.slug, detachmentId: detachment.slug }}
-                    className="flex min-w-0 flex-1 items-center gap-3 self-stretch py-2.5 pr-1 pl-2"
+                    className="flex min-w-0 flex-1 items-center gap-3 self-stretch py-2.5 pr-1 pl-[max(--spacing(2),var(--phone-bleed,0px))]"
                   >
                     {content}
                   </FactionReferenceLink>
                   <FavouriteDetachmentToggle catalogueId={faction.id} detachmentId={detachment.id} name={detachment.name} />
                 </div>
               ) : (
-                <div key={detachment.id} className="flex items-center gap-1 border-t border-edge py-2.5 pr-1 pl-2">
+                <div
+                  key={detachment.id}
+                  className="flex items-center gap-1 border-t border-edge py-2.5 pr-[max(--spacing(1),var(--phone-bleed,0px))] pl-[max(--spacing(2),var(--phone-bleed,0px))]"
+                >
                   <div className="flex min-w-0 flex-1 items-center gap-3">{content}</div>
                   <FavouriteDetachmentToggle catalogueId={faction.id} detachmentId={detachment.id} name={detachment.name} />
                 </div>
@@ -138,7 +148,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
         </section>
         <FactionGames faction={faction} />
         {faction.edition ? (
-          <details className="group border-y border-edge px-2 py-3">
+          <details className="group phone-bleed border-y border-edge bleed-px-2 py-3">
             <summary className="rubric flex cursor-pointer items-center gap-2 hover:text-bone">
               <DisclosureChevron />
               Rules history
@@ -188,14 +198,20 @@ export function FactionAbilities({
     <DatasheetUnit.Provider value={owner}>
       <section>
         <SectionHeading title="Faction abilities" />
-        <div className="divide-y divide-edge border-y border-edge">
+        <div className="phone-bleed divide-y divide-edge border-y border-edge">
           {rules.map((rule) => (
-            <details key={rule.name} className="group">
-              <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-2 py-2.5 hover:bg-raised">
+            <details key={rule.name} id={factionArmyRuleAnchor(rule.name)} className="group scroll-mt-header">
+              <summary className="flex min-h-12 cursor-pointer items-center gap-2 bleed-px-2 py-2.5 hover:bg-raised">
                 <DisclosureChevron />
                 <h3 className="min-w-0 flex-1 text-base">{rule.name}</h3>
               </summary>
-              <RuleText text={rule.description} name={rule.name} vsDataId={rule.vsDataId} catalogueId={faction.id} className="px-2 pb-3" />
+              <RuleText
+                text={rule.description}
+                name={rule.name}
+                vsDataId={rule.vsDataId}
+                catalogueId={faction.id}
+                className="bleed-px-2 pb-3"
+              />
             </details>
           ))}
         </div>

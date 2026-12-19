@@ -5,6 +5,7 @@ import {
   type IndexedDatasheet,
   type IndexedDetachment,
   type IndexedResult,
+  type IndexedRule,
   type OwnSearchData,
 } from '../core/referenceSearch'
 
@@ -12,6 +13,7 @@ export type { GlobalSearchIndex, GlobalSearchResult }
 import { nameOf, targetOf } from '../core/catalogue'
 import type { RuleSummary } from '../contracts/rules'
 import { datasheetIn, datasheetSearchFieldsIn } from '../shared/catalogue'
+import { withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
 import { datasheetSlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
@@ -20,12 +22,9 @@ import { factionsFor } from '../shared/factionReferences'
 import { detachmentReference } from '../shared/detachmentReference'
 import { gameReferencesFor } from '../shared/gameReferences'
 import { abilityKeysNamed, summaryPlainText } from '../shared/ruleSummaries'
-import { datasheetAbilitySummary, unitsInBook } from '../shared/vsDataAbilities'
-import { detachmentOwner, ruleSummaryFinder, type RuleSummaryFinder } from './referenceSummaries'
-import { ruleIndexOf } from './rulesCore'
+import { ruleSummaryFinder, type RuleSummaryFinder } from './referenceSummaries'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { factionReferenceHref } from '../core/factionReferenceRoute'
-import { catalogueEditionId } from '../core/catalogueEdition'
 import { uniqueBy } from '../core/collections'
 import type { CoreAbility } from '../core/vsDataConstruction'
 import { vsCoreAbilitiesOf } from '../shared/vsDataCoreAbilities'
@@ -35,7 +34,7 @@ import type { LoadedRules } from '../shared/rules'
  * Moves whenever what the index reads or how it ranks changes, so a cached search answer (`referenceSearchResponse`'s
  * ETag) is not served past a release that would answer it otherwise.
  */
-export const GLOBAL_SEARCH_INDEX_VERSION = 'vs-data-ids-1'
+export const GLOBAL_SEARCH_INDEX_VERSION = 'rule-summaries-1'
 
 type Sources = {
   catalogue: LoadedCatalogue | null
@@ -150,17 +149,12 @@ function globalSearchIndexFor(
         href: factionReferenceHref(faction),
       },
     })
-    // The book's view of its rules version's records, whose aliases name the record a BSData id stands for.
-    const units = summaries && unitsInBook(summaries.unitsIn(catalogueEditionId(faction.id)), faction.id)
     for (const detachment of faction.detachments) {
       if (!faction.referenceDetachmentIds.includes(detachment.id)) continue
-      // The cards its page lists (`detachmentDetail`), so search finds no card the page it links to does not show.
+      // The rows its page lists (`detachmentReference`), so search finds no row the page it links to does not show.
       const detail = rules ? detachmentReference(loaded, rules, faction.id, detachment.slug) : null
-      const owner = detachmentOwner({ catalogueId: faction.id, factionSlug: faction.slug, slug: detachment.slug })
-      // A card's summary by the VS Data id its Detachment's record lists it under, else, for a rule only the catalogue
-      // prints beside it, the record VS Data keeps its BSData id as an alias of; never by its words or name.
-      const card = (part: { name: string; vsDataId?: string; bsdataId?: string }) =>
-        effectOf(part.vsDataId ? finder.byId(faction.id, part.vsDataId) : datasheetAbilitySummary(units, owner.subject, part.bsdataId, []))
+      // A row's summary by the VS Data id its Detachment's record lists it under; never by its words or name.
+      const card = (part: { vsDataId?: string }) => effectOf(part.vsDataId ? finder.byId(faction.id, part.vsDataId) : null)
       detachments.push({
         search: detachment.name.toLowerCase(),
         cards: [
@@ -194,7 +188,9 @@ function globalSearchIndexFor(
       const found = datasheetSearchFieldsIn(loaded, faction.id, entryId)
       if (!found) continue
       const effects = abilityEffects(loaded, rules, finder, coreSummaries, faction.id, entryId)
-      const fields = effects.length ? { ...found, abilityDescriptions: effects } : found
+      // Found by the keywords and weapons its page prints, its VS Data unit's.
+      const keyworded = withVsReferenceSearchFields(loaded, faction.id, entryId, found)
+      const fields = effects.length ? { ...keyworded, abilityDescriptions: effects } : keyworded
       const name = nameOf(entry, loaded.index.definitions)
       datasheets.push({
         targetId: targetOf(entry, loaded.index.definitions).id,
@@ -212,7 +208,7 @@ function globalSearchIndexFor(
       })
     }
   }
-  const index = { factions, detachments, datasheets, missions: indexedMissions(rules), rules: indexedRules(rules) }
+  const index = { factions, detachments, datasheets, missions: indexedMissions(rules), rules: indexedRules(rules, finder) }
   if (!catalogueIds) globalSearchIndexes.set(loaded, { rules, summaries, index })
   return index
 }
@@ -238,6 +234,7 @@ export const publishedSearchIndex = (index: GlobalSearchIndex): GlobalSearchInde
     ...detachment,
     cards: detachment.cards?.map((card) => ({ ...card, description: null })),
   })),
+  rules: index.rules.map(({ summary: _summary, ...rule }) => rule),
 })
 
 export async function searchEverything(query: string, sources: Sources): Promise<GlobalSearchResult[]> {
@@ -250,7 +247,7 @@ export async function searchEverything(query: string, sources: Sources): Promise
       datasheets: [],
       detachments: [],
       missions: indexedMissions(sources.rules),
-      rules: indexedRules(sources.rules),
+      rules: indexedRules(sources.rules, ruleSummaryFinder(sources.summaries ?? null)),
     },
     await sources.own(),
   )
@@ -317,17 +314,19 @@ function indexedMissions(rules: LoadedRules | null): IndexedResult[] {
 }
 
 /**
- * Any rule in any of the documents, by its name or by the number it is printed under.
+ * Any rule in any of the documents, by its name or by the number it is printed under, and by what its summary says.
  *
  * The number is searched as well as the name because that is how one rule quotes
  * another, so a player reading `(10.05)` on a card can type it straight in.
  */
-function indexedRules(rules: LoadedRules | null): IndexedResult[] {
+function indexedRules(rules: LoadedRules | null, finder: RuleSummaryFinder): IndexedRule[] {
   if (!rules) return []
-  return ruleIndexOf(rules.ruleDocuments).documents.flatMap((document) =>
+  // The documents themselves, not `ruleIndexOf`'s outline of them, which leaves out the VS Data id a summary is keyed by.
+  return rules.ruleDocuments.flatMap((document) =>
     document.sections.flatMap((section) =>
       section.entries.map((entry) => ({
         search: `${entry.code ?? ''} ${entry.title}`.toLowerCase(),
+        summary: effectOf(finder.coreRule(entry.id)),
         result: {
           id: `rule:${document.slug}:${entry.anchor}`,
           group: 'Rules' as const,

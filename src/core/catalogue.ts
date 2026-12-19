@@ -205,8 +205,11 @@ export type Profile = {
 /** A named bundle of profiles hanging off an entry — "Leader" is one. */
 export type InfoGroup = { id: string; name?: string; hidden?: boolean; profiles?: Profile[]; infoLinks?: InfoLink[] }
 
-/** Display text defined once and referenced by a detachment or datasheet. */
-type Rule = { id: string; name?: string; description?: string; hidden?: boolean }
+/**
+ * Display text defined once and referenced by a detachment or datasheet. `alias` holds the keywords a weapon ability's
+ * definition is printed as on a profile, as `SUSTAINED HITS`, which only those definitions carry.
+ */
+type Rule = { id: string; name?: string; description?: string; hidden?: boolean; alias?: string[] }
 
 /** A reference to a profile or info group defined once at the catalogue's top level. */
 export type InfoLink = {
@@ -340,7 +343,7 @@ export type CatalogueIndex = {
   textFacts?: TextFactsByKey
   /** Who each datasheet may join by VS Data's attachment records, by the entry IDs saved lists hold. */
   attachments?: Readonly<Record<string, VsAttachment>>
-  /** The names of the datasheets VS Data defines a unit for, which it alone decides as hosts of a joiner it has a record for. */
+  /** The names of the datasheets VS Data defines a unit for, whose bodyguard limits it decides (one Leader, one Support). */
   attachmentHosts?: readonly string[]
 }
 

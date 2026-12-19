@@ -151,8 +151,7 @@ const unresolvedKinds = (release: Release, id: string) =>
  * `reminder` by `detachmentReference`, `invulnerableSave` by `invulnerableSavesWithDetachments`, `reserves` by
  * `calculateRoster`'s Strategic Reserves exemptions, `armyFaction` by `outsideArmyFaction`, which `vsDetachmentRules`
  * and `rosterCombatRules` leave a rule out by, `options` by `battleChoiceAllowancesFor`, which matches the group a rule
- * offers to the allowances that widen its battle choice, `movement` by `measureRosterUnits`, which grades the
- * keyword-scoped moves `scopedMovementTools` reads, and `grants`: abilities by `abilitiesFromDetachments`, the units
+ * offers to the allowances that widen its battle choice, and `grants`: abilities by `abilitiesFromDetachments`, the units
  * the player picks as the battle begins by `calculateRoster`, and keywords by `detachmentKeywordsOf`, and `cpGain` in
  * its event form by `detachmentEventCpGains`, which freezes it with a fielded list for its side to claim by the rule's
  * name; a gain at a fixed moment has no holder there, so `detachmentKinds` names that form apart and it stays unread. A PR that moves
@@ -166,7 +165,6 @@ const DETACHMENT_KINDS_READ_BY_ID = new Set([
   'reserves',
   'armyFaction',
   'options',
-  'movement',
   'grants',
   'cpGain',
 ])
@@ -467,15 +465,8 @@ const ROOTS: Record<Source, string[]> = {
     ...CANONICAL,
     ...PIPELINE,
   ],
-  gdc: [
-    'src/shared/datacards.ts',
-    'src/shared/datasheetJoin.ts',
-    'src/server/datacards.ts',
-    'src/server/datacardFactions.ts',
-    ...CANONICAL,
-    ...PIPELINE,
-  ],
-  mfm: ['src/shared/mfm.ts', 'src/server/mfm.ts', 'src/shared/unitPoints.ts', ...PIPELINE],
+  gdc: ['src/shared/datacards.ts', 'src/shared/datasheetJoin.ts', ...CANONICAL, ...PIPELINE],
+  mfm: ['src/shared/mfm.ts', 'src/shared/unitPoints.ts', ...PIPELINE],
 }
 /**
  * What #2007 names that is VS Data's side and stays, so the cross-check leaves it out: the pins and checks VS Data's own

@@ -45,7 +45,8 @@ export function frozenArmyRules(faction: Faction, selected: ReturnType<typeof se
       ...selected.stratagems.map((stratagem) => frozen(stratagem, false)),
       ...selected.core.map((stratagem) => frozen(stratagem, true)),
     ],
-    keywordRules: selected.keywordRules.map(({ name }) => ({ name })),
+    // A Stratagem's words are its VS Data summary, which names no keyword rule here; a battle frozen earlier keeps its own.
+    keywordRules: [],
     dataslate: selected.dataslate,
   }
 }

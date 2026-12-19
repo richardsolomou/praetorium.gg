@@ -25,7 +25,7 @@ export type SavedIds = {
   factions: Named
   datasheets: ReadonlyMap<string, Named>
   detachments: ReadonlyMap<string, Named>
-  /** Every enhancement name the cards print, normalized, which tells an enhancement from other options. */
+  /** Every VS Data Enhancement record's name, normalized, which tells an enhancement from other options. */
   enhancements: ReadonlySet<string>
   /** Every ID a saved choice, spread or toggle under this datasheet can hold, whole or as a key segment. */
   options: (entryId: string) => Named
@@ -90,10 +90,9 @@ export function savedIdsOf(loaded: LoadedCatalogue): SavedIds {
     detachments: new Map(
       [...loaded.detachments].map(([catalogueId, held]) => [catalogueId, new Map(held.options.map((option) => [option.id, option.name]))]),
     ),
+    // Named as VS Data's Enhancement records are, which the catalogue's Enhancement options are.
     enhancements: new Set(
-      [...loaded.factionContents.values()].flatMap((content) =>
-        [...content.enhancements.values()].flatMap((cards) => cards.map((card) => normalized(card.name))),
-      ),
+      Object.values(loaded.vsRoster?.construction.definitions.enhancement ?? {}).map((record) => normalized(record.name)),
     ),
     options: (entryId) => {
       let found = options.get(entryId)

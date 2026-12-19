@@ -10,6 +10,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities, grantedArmyRuleOf } from './datasheetDescriptions'
 import { bookNameIn } from './factionNames'
 import { placedUnits, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
+import { rosterLoadoutDatasheets, savedPickRead } from './rosterReads'
 import { vsDataUnitXml } from './vsDataBattleScribeRoster'
 import { vsDefinitionsOf, vsListOf } from './vsDataBuild'
 import { isVsOnlyEntry } from './vsDataPoints'
@@ -75,26 +76,40 @@ export function battleScribeRosterFile(
         name: ability.name,
         ...(vsDataId ? { vsDataId } : {}),
         ...(record ? { record } : {}),
+        ...(ability.condition ? { condition: ability.condition } : {}),
       })
     }
+  }
+  // The list read with each pick in its own book, once per book a VS pick is read with, as each VS pick's sheet reads it.
+  const ownBookRosters = new Map<string, ReturnType<typeof rosterDatasheetSelections>>()
+  const ownBookRoster = (read: NonNullable<ReturnType<typeof savedPickRead>>) => {
+    const known = ownBookRosters.get(read.catalogueId)
+    if (known) return known
+    const built = rosterDatasheetSelections(loaded, read, { picksInOwnBook: true })
+    ownBookRosters.set(read.catalogueId, built)
+    return built
   }
   const units = priced.units.flatMap((unit) => {
     const pick = data.units[unit.key]
     const context = rosterDatasheetContext(loaded, { ...roster, pickIndex: unit.key }, prepared)
     if (!pick || !context || !placed.has(unit.key)) return []
     const catalogueId = pick.catalogueId ?? data.catalogueId
-    const sheet = describeDatasheetAbilities(loaded, catalogueId, selectedDatasheetIn(loaded, catalogueId, pick.entryId, context), rules)
     const nickname = textNickname(pick.nickname ?? '')
-    // A VS pick needs no catalogue tree, and is written without abilities rather than left out where no sheet describes it.
+    // A VS pick is written from VS Data with the abilities its sheet in the list shows (`rosterLoadoutDatasheets`), read
+    // from its VS unit rather than its catalogue tree; it is written without abilities rather than left out where no sheet
+    // describes it.
     const picked = vsUnits.get(unit.key)
     if (picked && definitions) {
-      const abilities = sheet ? [...sheet.abilities, ...(sheet.enhancements ?? [])] : []
+      const read = savedPickRead({ catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks: data.units }, unit.key)
+      const own = read && rosterLoadoutDatasheets(loaded, read, rules, ownBookRoster(read)).selected
+      const abilities = own ? [...own.abilities, ...(own.enhancements ?? [])] : []
       const xml = vsDataUnitXml({ picked, entryId: pick.entryId, points: unit.points, nickname, abilities }, vsRoster, definitions)
       if (xml) {
         described(catalogueId, pick.entryId, abilities)
         return [xml]
       }
     }
+    const sheet = describeDatasheetAbilities(loaded, catalogueId, selectedDatasheetIn(loaded, catalogueId, pick.entryId, context), rules)
     const selection = context.selections[context.unitSelectionIndex]
     if (!sheet || !selection) return []
     described(catalogueId, selection.id, [...sheet.abilities, ...(sheet.enhancements ?? [])])

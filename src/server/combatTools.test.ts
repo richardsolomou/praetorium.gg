@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ruleSummaryFinder } from './referenceSummaries'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import { decodeSimulatorState } from '../contracts/simulatorState'
-import { categories, shelfOf } from './catalogue.fixtures'
+import { categories, points, shelfOf } from './catalogue.fixtures'
 import { combatUnitsFor } from '../shared/combatUnits'
 import type { ReferenceCorpus } from './referenceCorpus'
 
@@ -42,6 +42,7 @@ const loaded = shelfOf(
         name: 'Squad',
         type: 'unit',
         categoryLinks: categories('Infantry'),
+        costs: points(90),
         selectionEntries: [
           {
             id: 'trooper',
@@ -102,6 +103,7 @@ const loaded = shelfOf(
         id: 'duellist',
         name: 'Duellist',
         type: 'model',
+        costs: points(50),
         profiles: [
           profile('duellist-stats', 'Duellist', 'Unit', { T: '4', Sv: '3+', W: '5' }),
           profile('claw', 'Claw', 'Melee Weapons', { A: '4', WS: '3+', S: '4', AP: '0', D: '1' }),
@@ -123,6 +125,7 @@ const loaded = shelfOf(
         id: 'beast',
         name: 'Beast',
         type: 'model',
+        costs: points(150),
         profiles: [
           profile('beast-stats', 'Beast', 'Unit', { T: '8', Sv: '3+', W: '12' }),
           profile('claws', 'Claws', 'Melee Weapons', { A: '6', WS: '3+', S: '8', AP: '-2', D: 'D6+2' }),
@@ -184,6 +187,7 @@ const loaded = shelfOf(
         id: 'oddity',
         name: 'Oddity',
         type: 'model',
+        costs: points(40),
         profiles: [
           profile('oddity-stats', 'Oddity', 'Unit', { T: '4', Sv: '4+', W: '3' }),
           profile('warp-gun', 'Warp gun', 'Ranged Weapons', { A: '1', BS: '3+', S: '4', AP: '0', D: '1', Keywords: 'Unheard Of' }),
@@ -273,18 +277,47 @@ vi.mock('./referenceApi', () => ({
   activeReferenceCorpus: async () => reference.corpus,
   currentFactionIds: async () => new Set(['cat', 'cat-1']),
 }))
+const SAVED_ROSTER = 'saved-roster'
+const savedRoster = {
+  name: 'Saved',
+  catalogueId: 'cat',
+  detachmentIds: [],
+  disposition: null,
+  limit: 2000,
+  picks: [{ entryId: 'squad', models: 10, note: 'Hold the left flank' }, { entryId: 'leader', attachedTo: 0 }, { entryId: 'beast' }],
+  prep: null,
+}
+// A list saved before its rules changed: Gunners with more Specialists than they now take, and a Squad past its size.
+const STALE_ROSTER = 'stale-roster'
+const staleRoster = {
+  ...savedRoster,
+  picks: [
+    { entryId: 'gunners', spreads: { 'gunner-models': { gunner: 1, specialist: 2 } } },
+    { entryId: 'squad', models: 12 },
+  ],
+}
+const sharedRosters: Record<string, object> = { [SAVED_ROSTER]: savedRoster, [STALE_ROSTER]: staleRoster }
+const PRIVATE_ROSTER = 'private-roster'
+const OWNER = 'owner'
 vi.mock('./app', () => ({
   app: () => ({
     catalogueFor: async () => loaded,
     rulesFor: async () => null,
     combatUnitsFor: async () => combatUnitsFor(loaded, null),
+    service: {
+      rosterService: { rosterAccess: async (id: string) => (sharedRosters[id] ? { roster: sharedRosters[id] } : null) },
+      sealedEventService: {
+        ownRoster: async (userId: string, id: string) => (userId === OWNER && id === PRIVATE_ROSTER ? savedRoster : null),
+      },
+    },
   }),
 }))
 
 // Their invulnerable saves are the catalogue's, as these units have no VS Data unit.
 vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
 
-import { compareEnhancements, optimizationSlots, optimizeCombatLoadout, simulateCombat, simulateRosterMatchup } from './combatTools'
+import { compareEnhancements, optimizationSlots, optimizeCombatLoadout, simulateCombat } from './combatTools'
+import { compareUnits } from './compareUnitsTools'
 import { unitOptionsFor } from './rosterTools'
 
 beforeEach(() => {
@@ -293,41 +326,6 @@ beforeEach(() => {
 
 const squad = { faction: 'test', unit: 'squad' }
 const beast = { faction: 'Test', unit: 'Beast' }
-
-it('uses the saved squad and attachment in a roster matchup and respects the selected range', async () => {
-  const roster = {
-    catalogueId: 'cat',
-    detachmentIds: [],
-    limit: 2000,
-    disposition: null,
-    units: [
-      { entryId: 'squad', models: 10 },
-      { entryId: 'leader', attachedTo: 0 },
-    ],
-  }
-  const scenario = {
-    entry: 1,
-    role: 'attacker',
-    opponentFaction: beast.faction,
-    opponentUnit: beast.unit,
-    phase: 'shooting',
-    distance: 18,
-    cover: true,
-  } as const
-  const result = await simulateRosterMatchup(roster, scenario)
-  expect(result.structuredContent).toMatchObject({
-    status: 'estimated',
-    phase: 'shooting',
-    conditions: { distance: 18, cover: true },
-    rosterUnit: [
-      { name: 'Squad', models: 10 },
-      { name: 'Leader', models: 1 },
-    ],
-    expectedWoundsLost: expect.any(Number),
-  })
-  expect((await simulateRosterMatchup(roster, { ...scenario, distance: 30 })).structuredContent).toMatchObject({ status: 'no attacks' })
-  expect((await simulateRosterMatchup(roster, { ...scenario, entry: 2 })).structuredContent).toMatchObject({ status: 'refused' })
-})
 
 it('estimates each phase and the sequence for an attached unit and cites both datasheets', async () => {
   const result = await simulateCombat({ attacker: { ...squad, models: 10, attached: [{ unit: 'Leader' }] }, defender: beast })
@@ -419,6 +417,17 @@ it('refuses a detachment the faction cannot take, naming those it can', async ()
   expect(result).toMatchObject({
     isError: true,
     structuredContent: { refused: ['This faction has no detachment named Gladius. Its detachments are: Vanguard Spearhead.'] },
+  })
+})
+
+it('refuses a Detachment named twice, or named in both detachment and detachments', async () => {
+  const refusal = async (side: { detachment?: string; detachments?: string[] }) =>
+    (await simulateCombat({ attacker: { ...squad, ...side }, defender: beast })).structuredContent
+  expect(await refusal({ detachments: ['Vanguard Spearhead', 'vanguard'] })).toEqual({
+    refused: ['detachments names the same Detachment twice.'],
+  })
+  expect(await refusal({ detachment: 'vanguard', detachments: ['vanguard'] })).toEqual({
+    refused: ['Give detachment or detachments, not both.'],
   })
 })
 
@@ -517,6 +526,72 @@ describe('comparing enhancements', () => {
   })
 })
 
+describe('comparing units', () => {
+  type Row = {
+    name: string
+    points: number
+    outcome: { status: string; expectedModelsDestroyed?: number; expectedWoundsLost?: number; reasons?: string[] }
+    modelsDestroyedPer100?: number
+    woundsPer100?: number
+  }
+  type Compared = { mode: string; defenders: { name: string; points: number; rows: Row[] }[] }
+  // The Oddity's weapons carry a rule the simulator cannot calculate, so each of its pairs is refused.
+  const compared = async () =>
+    (
+      await compareUnits({
+        attackers: [{ faction: 'test', unit: 'Oddity' }, squad],
+        defenders: [beast, { faction: 'test', unit: 'Duellist' }],
+        mode: 'combined',
+      })
+    ).structuredContent as Compared
+
+  it('answers every pair by defender, best first, keeping a refused pair in its own row', async () => {
+    const answer = await compared()
+    expect(answer).toMatchObject({
+      mode: 'combined',
+      defenders: [
+        {
+          name: 'Beast',
+          points: 150,
+          rows: [
+            { name: 'Squad', points: 90, outcome: { status: 'estimated' } },
+            {
+              name: 'Oddity',
+              points: 40,
+              outcome: { status: 'refused', reasons: [expect.stringContaining('Warp gun'), expect.stringContaining('Warp blade')] },
+            },
+          ],
+        },
+        {
+          name: 'Duellist',
+          points: 50,
+          rows: [
+            { name: 'Squad', points: 90, outcome: { status: 'estimated' } },
+            { name: 'Oddity', points: 40, outcome: { status: 'refused' } },
+          ],
+        },
+      ],
+    })
+  })
+
+  it('names a shared modifier that changes nothing for a pair, as simulate_combat does', async () => {
+    const modifiers = { all: { hitReroll: 'failed', commandReroll: 'hit' } } as const
+    const pair = { attacker: squad, defender: beast, modifiers }
+    const single = (await simulateCombat(pair)).structuredContent as { ignoredModifiers?: unknown[] }
+    const answer = (await compareUnits({ attackers: [squad], defenders: [beast], modifiers, mode: 'combined' })).structuredContent as {
+      defenders: { rows: { ignoredModifiers?: unknown[] }[] }[]
+    }
+    expect(single.ignoredModifiers?.length).toBeGreaterThan(0)
+    expect(answer.defenders[0]!.rows[0]!.ignoredModifiers).toEqual(single.ignoredModifiers)
+  })
+
+  it('gives what an attacker does per 100 points', async () => {
+    const [row] = (await compared()).defenders[0]!.rows
+    expect(row!.modelsDestroyedPer100).toBeCloseTo((row!.outcome.expectedModelsDestroyed! * 100) / 90, 3)
+    expect(row!.woundsPer100).toBeCloseTo((row!.outcome.expectedWoundsLost! * 100) / 90, 3)
+  })
+})
+
 it("offers a nearby unit's aura as a rule choice", async () => {
   const result = await simulateCombat({ attacker: { ...squad, nearby: [{ unit: 'Banner' }] }, defender: beast })
   expect((result.structuredContent as Rules).attacker.rules.find((rule) => rule.name === 'Rallying Banner (Aura)')?.options).toEqual([
@@ -549,8 +624,16 @@ describe('a weapon ability the simulator cannot calculate', () => {
 
   it('names the ability in each refused phase', async () => {
     expect((await unsupported()).structuredContent).toMatchObject({
-      shooting: { status: 'refused', reasons: ['Warp gun: Unsupported: Unheard Of.'] },
-      melee: { status: 'refused', reasons: ['Warp blade: Unsupported: Unheard Of.'] },
+      shooting: {
+        status: 'refused',
+        reasons: ['Warp gun: Unsupported: Unheard Of. Pass "Warp gun" in the attacker\'s excludedWeapons to estimate the unit without it.'],
+      },
+      melee: {
+        status: 'refused',
+        reasons: [
+          'Warp blade: Unsupported: Unheard Of. Pass "Warp blade" in the attacker\'s excludedWeapons to estimate the unit without it.',
+        ],
+      },
     })
   })
 })
@@ -675,10 +758,129 @@ describe('a damaged unit', () => {
     })
   })
 
-  it('refuses losing models when its models carry different wargear', async () => {
-    const defender = { faction: 'test', unit: 'gunners', spreads: { 'gunner-models': { gunner: 2, specialist: 1 } }, modelsLost: 1 }
-    expect((await simulateCombat({ attacker: squad, defender })).structuredContent).toEqual({
-      refused: ['Gunners cannot lose models: its models carry different wargear, so which ones fell is unknown.'],
+  const gunners = { faction: 'test', unit: 'gunners', spreads: { 'gunner-models': { gunner: 2, specialist: 1 } } }
+  const refusedCount = async () =>
+    ((await simulateCombat({ attacker: squad, defender: { ...gunners, modelsLost: 1 } })).structuredContent as { refused: string[] })
+      .refused[0]!
+
+  it('refuses losing a count of models when its models carry different wargear', async () => {
+    expect(await refusedCount()).toMatch(
+      /^Gunners cannot lose models by count: its models carry different wargear, so which ones fell is unknown\. Name how many of each loadout fell instead/,
+    )
+  })
+
+  it('loses the models of the loadout named', async () => {
+    const specialist = (await refusedCount()).match(/"([^"]+)" \(1 model\)/)![1]!
+    const result = await simulateCombat({ attacker: { ...gunners, modelsLost: [{ loadout: specialist, models: 1 }] }, defender: beast })
+    expect(result.structuredContent).toMatchObject({
+      attacker: { units: [{ models: 2 }] },
+      shooting: { weapons: [{ name: 'Gun', count: 2 }] },
+    })
+  })
+
+  it('refuses a loadout the unit does not have, naming its loadouts', async () => {
+    const result = await simulateCombat({ attacker: squad, defender: { ...gunners, modelsLost: [{ loadout: 'Veteran', models: 1 }] } })
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: { refused: [expect.stringMatching(/^Gunners has no loadout named Veteran\. Its loadouts are: /)] },
+    })
+  })
+
+  it('refuses a loadout named twice, even within its models', async () => {
+    const twice = [
+      { loadout: 'Gunner', models: 1 },
+      { loadout: 'Gunner', models: 1 },
+    ]
+    const result = await simulateCombat({ attacker: squad, defender: { ...gunners, modelsLost: twice } })
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: { refused: [expect.stringMatching(/^modelsLost names Gunners's loadout Gunner twice; give each loadout once\./)] },
+    })
+  })
+})
+
+describe('a unit of a saved roster', () => {
+  const fielded = (entry: number) => simulateCombat({ attacker: { roster: SAVED_ROSTER, entry }, defender: beast })
+
+  it('fields the entry with the units attached to it, keeping its note out of the shared link', async () => {
+    const answer = (await fielded(1)).structuredContent as { simulatorUrl: string }
+    expect(answer).toMatchObject({
+      attacker: {
+        units: [
+          { name: 'Squad', entry: 1, models: 10 },
+          { name: 'Leader', entry: 2 },
+        ],
+      },
+    })
+    const side = decodeSimulatorState(new URL(answer.simulatorUrl, 'https://praetorium.gg').searchParams.get('s') ?? undefined)?.sides[0]
+    expect(side).toMatchObject({ roster: { id: SAVED_ROSTER, pickIndex: 0 }, pick: { entryId: 'squad' } })
+    expect(side?.pick).not.toHaveProperty('note')
+  })
+
+  it('refuses an attached entry, naming the unit it joins', async () => {
+    expect((await fielded(2)).structuredContent).toEqual({
+      refused: [
+        'Entry 2, Leader, is attached to entry 1, Squad; pass entry 1 to field them together. Its main units are entries 1 (Squad), 3 (Beast).',
+      ],
+    })
+  })
+
+  it('refuses naming the unit beside the roster', async () => {
+    const result = await simulateCombat({ attacker: { roster: SAVED_ROSTER, entry: 1, unit: 'Squad' }, defender: beast })
+    expect(result).toMatchObject({ isError: true })
+  })
+
+  it('refuses saved wargear the unit can no longer take', async () => {
+    expect((await simulateCombat({ attacker: { roster: STALE_ROSTER, entry: 1 }, defender: beast })).structuredContent).toEqual({
+      refused: [expect.stringMatching(/^Gunners cannot take these wargear choices/)],
+    })
+  })
+
+  it('refuses a saved unit size its rules no longer field', async () => {
+    expect((await simulateCombat({ attacker: { roster: STALE_ROSTER, entry: 2 }, defender: beast })).structuredContent).toEqual({
+      refused: ['Entry 2, Squad, cannot field 12 models; check_roster says why.'],
+    })
+  })
+
+  it('reads a private roster for its owner alone, answering anyone else as for a missing roster', async () => {
+    const side = { roster: PRIVATE_ROSTER, entry: 1 }
+    const owned = await simulateCombat({ attacker: side, defender: beast }, async () => OWNER)
+    expect(owned.structuredContent).toMatchObject({
+      attacker: {
+        units: [
+          { name: 'Squad', entry: 1 },
+          { name: 'Leader', entry: 2 },
+        ],
+      },
+    })
+    const [stranger, unsigned, missing] = await Promise.all([
+      simulateCombat({ attacker: side, defender: beast }, async () => 'stranger'),
+      simulateCombat({ attacker: side, defender: beast }),
+      simulateCombat({ attacker: { roster: 'no-such-roster', entry: 1 }, defender: beast }, async () => OWNER),
+    ])
+    expect(stranger).toMatchObject({ isError: true, _meta: { 'gg.praetorium/errorType': 'not_found' } })
+    expect([stranger, unsigned]).toEqual([missing, missing])
+  })
+})
+
+describe('leaving weapons out', () => {
+  const attacker = { ...squad, attached: [{ unit: 'Leader' }] }
+
+  it('estimates the attack without them and lists them', async () => {
+    const result = await simulateCombat({ attacker: { ...attacker, excludedWeapons: ['Pistol'] }, defender: beast })
+    expect(result.structuredContent).toMatchObject({
+      attacker: { excludedWeapons: ['Pistol'] },
+      shooting: { weapons: [{ name: 'Rifle' }], excludedWeapons: [{ name: 'Pistol', count: 1 }] },
+    })
+  })
+
+  it('refuses a weapon the attacker does not field, listing its weapons', async () => {
+    const result = await simulateCombat({ attacker: { ...attacker, excludedWeapons: ['Lance'] }, defender: beast })
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: {
+        refused: [expect.stringMatching(/^The attacker fields no weapon named Lance; excludedWeapons takes one of its weapons: .*Pistol/)],
+      },
     })
   })
 })
@@ -702,6 +904,14 @@ describe('the best loadout', () => {
 
   it('gives the specialist his plasma gun against a tough target', async () => {
     expect((await optimized()).best.units[0]!.spreads['gunner-models']).toMatchObject({ gunner: 2, specialist: 1 })
+  })
+
+  it('scores every loadout without the weapons left out', async () => {
+    const attacker = { ...gunners, spreads: { 'gunner-models': { gunner: 2, specialist: 1 } }, excludedWeapons: ['Plasma gun'] }
+    const result = (await optimizeCombatLoadout({ attacker, defender: beast, mode: 'ranged' })).structuredContent as {
+      best: { units: { spreads: Record<string, Record<string, number>> }[] }
+    }
+    expect(result.best.units[0]!.spreads['gunner-models']).toMatchObject({ gunner: 3 })
   })
 
   it('claims an optimum only after checking every loadout', async () => {

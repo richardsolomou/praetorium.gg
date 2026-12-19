@@ -157,33 +157,6 @@ it('keeps an offline download saved before battles were gated apart reading Cruc
   }).toEqual({ unit: undefined, lines: [null, null] })
 })
 
-it('keeps the catalogue’s lines, for print and battle, on a Chaos Daemons unit whose gods’ weapons VS Data collapses', () => {
-  const champion = 'chaos-daemons.immortal-champion'
-  const index = vsProfilesIndex(
-    vsDataDefinitions({
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        unit: { [champion]: record('Immortal Champion', { faction: 'chaos-daemons', keywords: [], sizes: [1] }) },
-        wargear: { [`${champion}.infernal-cannon`]: record('Infernal cannon', {}) },
-        'weapon-profile': {
-          [`${champion}.infernal-cannon`]: record('Infernal cannon', { unit: champion, wargear: `${champion}.infernal-cannon`, ...RIFLE }),
-        },
-      },
-    }),
-    { entry: champion },
-    null,
-    [],
-    () => 'Immortal Champion [Crucible]',
-  )
-  expect([
-    vsStatLinesOf(index, 'book', 'entry', 'Immortal Champion [Crucible]', [printed('Infernal cannon', 'Ranged Weapons')]),
-    vsUnitOf(index, 'book', 'entry'),
-  ]).toEqual([[null], undefined])
-})
-
 it('keeps the catalogue’s lines where it prints two models apart that one VS Data line describes', () => {
   const index = indexOf({ 'unit-profile': { [unit]: record('Squad', { unit, ...STATS }) } })
   const lines = vsStatLinesOf(index, 'book', 'entry', 'Squad', [
@@ -267,7 +240,7 @@ it('explains a keyword VS Data prints on a weapon by its ability, where the cata
 
 const SQUAD = { movement: '6"', toughness: '4', save: '3+', wounds: '2', leadership: '6+', 'objective-control': '2' } as const
 
-// A Move VS Data states as none, which Threats and grades would read as 0", leaves the profile the catalogue's, and its
+// A Move VS Data states as none, which Threats would read as 0", leaves the profile the catalogue's, and its
 // models and save with it.
 it('hands nothing from a line the readers can’t take, its save neither', () => {
   const index = indexOf({ 'unit-profile': { [unit]: record('Squad', { unit, ...STATS, movement: null }) } })
@@ -281,7 +254,7 @@ it('hands nothing from a line the readers can’t take, its save neither', () =>
 // Combat refuses an ability it can't parse wherever it's printed, so a VS Data line holding one never stands in.
 it('keeps the catalogue’s weapon where combat would refuse an ability of VS Data’s', () => {
   const index = indexOf({
-    'weapon-profile': { [`${unit}.rifle`]: record('Rifle', { unit, wargear: `${unit}.rifle`, ...RIFLE, keywords: ['HARPOONED'] }) },
+    'weapon-profile': { [`${unit}.rifle`]: record('Rifle', { unit, wargear: `${unit}.rifle`, ...RIFLE, keywords: ['UNHEARD OF'] }) },
   })
   expect(
     vsStatLinesOf(index, 'book', 'entry', 'Squad', [
@@ -292,7 +265,7 @@ it('keeps the catalogue’s weapon where combat would refuse an ability of VS Da
         strength: '4',
         'armour-penetration': '0',
         damage: '1',
-        keywords: 'Harpooned',
+        keywords: 'Unheard Of',
       }),
     ])[0],
   ).toBeNull()

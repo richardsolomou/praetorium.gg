@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { factionIndexQuery } from '../../queries'
 import { Link } from '@tanstack/react-router'
-import { Star } from 'lucide-react'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { DisclosureChevron } from '../../components/DisclosureChevron'
+import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import type { CollectionGroup } from '../../../core/collection'
 import { collectionPhotoPath } from '../../../contracts/collection'
 import { countLabel } from '../../text'
@@ -46,19 +48,8 @@ export function PlayerCollection({
           </Link>
         ) : null}
       </div>
-      {!groups.length ? (
-        <p className="text-sm text-dim">Your shelf is empty. Add the models you own to your collection.</p>
-      ) : (
-        <CollectionGroups groups={groups} unit="models" onPhoto={viewing.open} />
-      )}
-      {wishlist.length ? (
-        <section aria-labelledby="player-wishlist-heading" className="space-y-3">
-          <h2 id="player-wishlist-heading" className="rubric flex items-center gap-2 border-b border-edge pb-2">
-            <Star className="size-4 text-info" aria-hidden /> Wishlist
-          </h2>
-          <CollectionGroups groups={wishlist} unit="wanted" />
-        </section>
-      ) : null}
+      {!groups.length ? <p className="text-sm text-dim">Your shelf is empty. Add the models you own to your collection.</p> : null}
+      <CollectionArmies groups={groups} wishlist={wishlist} onPhoto={viewing.open} />
       <PhotoViewer
         entryId={viewing.current?.entryId ?? ''}
         name={viewing.current?.name ?? ''}
@@ -71,24 +62,35 @@ export function PlayerCollection({
   )
 }
 
-function CollectionGroups({
+/**
+ * Each army lists its shelf, then what the player wants for it in a fold under the shelf, as the collection page does. A
+ * visitor has no device choice to remember, so every fold starts open.
+ */
+function CollectionArmies({
   groups,
-  unit,
+  wishlist,
   onPhoto,
 }: {
   groups: readonly CollectionGroup[]
-  unit: 'models' | 'wanted'
-  onPhoto?: (photoId: string) => void
+  wishlist: readonly CollectionGroup[]
+  onPhoto: (photoId: string) => void
 }) {
   const factions = useQuery(factionIndexQuery())
+  const wishes = new Map(wishlist.map((group) => [group.catalogueId, group]))
+  const armies = [
+    ...groups.map((group) => ({ key: group.catalogueId, name: group.name, owned: group, wanted: wishes.get(group.catalogueId) })),
+    ...wishlist
+      .filter((group) => !groups.some((owned) => owned.catalogueId === group.catalogueId))
+      .map((group) => ({ key: group.catalogueId, name: group.name, owned: undefined, wanted: group })),
+  ].toSorted((a, b) => a.name.localeCompare(b.name))
   return (
     <div className="space-y-8">
-      {groups.map((group) => {
-        const icon = factions.data?.factions.find((entry) => entry.id === group.catalogueId)?.icon ?? null
-        const totals =
-          unit === 'wanted'
-            ? { wanted: group.models }
-            : group.entries.reduce(
+      {armies.map(({ key, name, owned, wanted }) => {
+        const icon = factions.data?.factions.find((entry) => entry.id === key)?.icon ?? null
+        const onShelf = new Map(owned?.entries.map((entry) => [entry.entryId, entry.models]))
+        const totals = {
+          ...(owned
+            ? owned.entries.reduce(
                 (total, entry) => ({
                   owned: total.owned + entry.models,
                   built: total.built + (entry.built ?? 0),
@@ -96,39 +98,107 @@ function CollectionGroups({
                 }),
                 { owned: 0, built: 0, painted: 0 },
               )
+            : {}),
+          ...(wanted ? { wanted: wanted.models } : {}),
+        }
         return (
-          <section key={group.catalogueId ?? 'retired'} aria-label={group.name} className="@container/army space-y-3">
+          <section key={key ?? 'retired'} aria-label={name} className="@container/army space-y-3">
             <ArmyHeader
-              name={group.name}
-              faction={group.catalogueId ? { slug: group.catalogueId, displayName: group.name, icon } : undefined}
-              datasheets={group.entries.length}
+              name={name}
+              faction={key ? { slug: key, displayName: name, icon } : undefined}
+              detail={
+                owned ? countLabel(owned.entries.length, 'datasheet') : `${countLabel(wanted?.entries.length ?? 0, 'datasheet')} wanted`
+              }
               totals={totals}
             />
-            <CollectionCardGrid>
-              {group.entries.map((entry) => (
-                <CollectionCard
-                  key={entry.entryId}
-                  data-collection-unit={entry.name}
-                  name={entry.name}
-                  sheet={group.catalogueId && entry.slug ? { catalogueId: group.catalogueId, slug: entry.slug } : undefined}
-                  photo={entry.photoIds && onPhoto ? <EntryPhotos name={entry.name} photoIds={entry.photoIds} onOpen={onPhoto} /> : null}
-                >
-                  {unit === 'models' ? <ShelfLine owned={entry.models} built={entry.built ?? 0} painted={entry.painted ?? 0} /> : null}
-                  <Counts
-                    label={entry.name}
-                    counts={
-                      unit === 'wanted'
-                        ? { wanted: entry.models }
-                        : { owned: entry.models, built: entry.built ?? 0, painted: entry.painted ?? 0 }
-                    }
-                  />
-                </CollectionCard>
-              ))}
-            </CollectionCardGrid>
+            {owned ? (
+              <CollectionCardGrid>
+                {owned.entries.map((entry) => (
+                  <CollectionCard
+                    key={entry.entryId}
+                    data-collection-unit={entry.name}
+                    name={entry.name}
+                    sheet={key && entry.slug ? { catalogueId: key, slug: entry.slug } : undefined}
+                    photo={entry.photoIds ? <EntryPhotos name={entry.name} photoIds={entry.photoIds} onOpen={onPhoto} /> : null}
+                  >
+                    <ShelfLine owned={entry.models} built={entry.built ?? 0} painted={entry.painted ?? 0} />
+                    <Counts label={entry.name} counts={{ owned: entry.models, built: entry.built ?? 0, painted: entry.painted ?? 0 }} />
+                  </CollectionCard>
+                ))}
+              </CollectionCardGrid>
+            ) : null}
+            {wanted ? <Wishlist army={name} catalogueId={key} wanted={wanted} onShelf={onShelf} /> : null}
           </section>
         )
       })}
     </div>
+  )
+}
+
+/** An army's wanted datasheets under its shelf, read-only: each name, how many are on the shelf and how many more are wanted. */
+function Wishlist({
+  army,
+  catalogueId,
+  wanted,
+  onShelf,
+}: {
+  army: string
+  catalogueId: string | null
+  wanted: CollectionGroup
+  onShelf: ReadonlyMap<string, number>
+}) {
+  return (
+    <Collapsible defaultOpen render={<div data-player-wishlist />} className="border-t border-edge">
+      <h3 className="text-sm font-semibold">
+        <CollapsibleTrigger className="group flex w-full flex-wrap items-center gap-x-1 py-2 text-left text-bone">
+          <span className="-ml-1.5 flex size-6 shrink-0 items-center justify-center">
+            <DisclosureChevron />
+          </span>
+          <span className="mr-auto">Wishlist</span>
+          <span className="ml-auto pl-3 text-xs font-normal text-dim">{wanted.models} wanted</span>
+        </CollapsibleTrigger>
+      </h3>
+      <CollapsibleContent>
+        <ul
+          aria-label={`${army} datasheets wanted`}
+          className="phone-bleed grid grid-cols-1 gap-x-6 border-t border-edge @2xl/army:grid-cols-2"
+        >
+          {wanted.entries.map((entry) => {
+            const shelf = onShelf.get(entry.entryId) ?? 0
+            return (
+              <li
+                key={entry.entryId}
+                data-wish={entry.name}
+                className="flex items-center gap-x-3 border-b border-edge bleed-px-0 py-2 text-sm"
+              >
+                <span className="min-w-0 flex-1">
+                  {catalogueId && entry.slug ? (
+                    <FactionReferenceLink
+                      to="/factions/$catalogueId/datasheets/$entryId"
+                      params={{ catalogueId, entryId: entry.slug }}
+                      className="block font-semibold break-words text-bone underline-offset-4 hover:text-info hover:underline"
+                    >
+                      {entry.name}
+                    </FactionReferenceLink>
+                  ) : (
+                    <span className="block font-semibold break-words text-bone">{entry.name}</span>
+                  )}
+                  <span className="block text-xs text-dim">{shelf ? `${shelf} on the shelf` : 'None on the shelf yet'}</span>
+                </span>
+                <span className="flex items-baseline gap-x-1.5" aria-label={`${entry.name}: ${entry.models} wanted`}>
+                  <span className="text-xs text-dim" aria-hidden>
+                    Wanted
+                  </span>
+                  <span className="figure text-lg text-info" aria-hidden>
+                    {entry.models}
+                  </span>
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 

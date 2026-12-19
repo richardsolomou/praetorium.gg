@@ -4,7 +4,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from '../realtime.ts'
 import { valkeyArguments, valkeyImage, valkeyPort } from '../valkey.ts'
 
-const POSTGRES_IMAGE = 'postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f'
+// Docker Hub throttles anonymous pulls from shared CI runners, so the stack pulls the same digests from mirrors without
+// that limit. Dokploy keeps the Docker Hub references in realtime.ts and valkey.ts; Centrifugo has no copy on public ECR.
+const POSTGRES_IMAGE =
+  'public.ecr.aws/docker/library/postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f'
+const CENTRIFUGO_IMAGE = `mirror.gcr.io/${centrifugoImage}`
+const VALKEY_IMAGE = `public.ecr.aws/${valkeyImage}`
 const execute = promisify(execFile)
 
 /** Labels every container and volume a stack starts, so teardown finds them by the directory that owns them. */
@@ -110,7 +115,7 @@ async function runServices(services: LocalServices, signal: AbortSignal) {
         '--env',
         `${name}=${value}`,
       ]),
-      centrifugoImage,
+      CENTRIFUGO_IMAGE,
       'centrifugo',
     ],
     signal,
@@ -124,7 +129,7 @@ async function runServices(services: LocalServices, signal: AbortSignal) {
       ...label,
       '--publish',
       `127.0.0.1:${services.valkeyPort}:${valkeyPort}`,
-      valkeyImage,
+      VALKEY_IMAGE,
       ...valkeyArguments(),
     ],
     signal,

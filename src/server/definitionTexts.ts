@@ -1,12 +1,12 @@
 import type { CatalogueFile } from '../core/catalogue'
 import { datasheetCharacteristicKind, datasheetProfileKind, weaponShaped } from '../core/datasheetStructure'
-import { resolvedText, textKey, textToken, textTokensIn } from '../core/sourceText'
-import { heldFactsKey, type TextFacts } from '../core/textFacts'
+import { textKey, textTokensIn } from '../core/sourceText'
+import { restoresIn } from '../core/combatRecovery'
+import { heldFactsKey, holderFactsKey, sheetHolderFactsKey } from '../core/textFacts'
 import { remember } from '../core/collections'
 import { paragraphsOf } from '../shared/datacards'
 import type { DefinitionTexts, LoadedCatalogue } from '../shared/catalogueIndex'
 import { rulesNamed } from '../shared/catalogueRules'
-import { definitionFactsOf } from '../shared/textFacts'
 import { publishedTexts } from './sourceTexts'
 
 /** Profiles whose characteristics are numbers and keywords; every other profile's are its rules text. */
@@ -25,25 +25,37 @@ type Node = Record<string, unknown>
 
 /**
  * The definitions with every rules text — a rule's description, a rule-like profile's characteristics, and a
- * modifier that rewrites one — swapped for its token, and what the rules read from each.
+ * modifier that rewrites one — swapped for its token, and who holds each. The words are not kept: what a rule does is
+ * its VS Data record's (`vsDataTextFacts`).
  *
  * A string several files hold is published as the token of the first file read that holds it, as reference
  * pages always published it. A paragraph of a text has a token of its own, as a card that prints a table as
  * an image quotes the catalogue's paragraphs for it.
  */
-export function definitionTexts(
-  files: readonly { file: CatalogueFile; path: string }[],
-): DefinitionTexts & { withTwins: (twins: ReadonlyMap<string, { own: string; token: string; references: string[] }>) => TwinnedTexts } {
+export function definitionTexts(files: readonly { file: CatalogueFile; path: string }[]): DefinitionTexts {
   const tokens = new Map<string, string>()
-  const words = new Map<string, string>()
+  const keys = new Set<string>()
+  // TODO(vs-data#391): the texts whose words restore wounds or models, which VS Data types no heal for yet.
+  const restoring = new Set<string>()
   const holders = new Map<string, TextHolder[]>()
+  // Each rule or profile's whole texts, as it prints them rather than a paragraph of one, and every entry it sits within.
+  const holderTexts = new Map<string, { texts: Set<string>; within: Set<string> }>()
   // A statline's string takes part in which file names a string first, as published tokens always chose, but has no words to keep.
-  const register = (raw: string, token: string, rules: boolean, holder: TextHolder | undefined) => {
+  const register = (raw: string, token: string, rules: boolean, holder: TextHolder | undefined, whole = false) => {
     if (!tokens.has(raw)) tokens.set(raw, token)
     if (!rules) return
     const key = textKey(textTokensIn(tokens.get(raw)!)[0]!)
-    words.set(key, raw)
+    // A text's words are read once, the first time a holder prints it.
+    if (!keys.has(key)) {
+      keys.add(key)
+      if (restoresIn(raw)) restoring.add(key)
+    }
     if (holder && !holders.get(key)?.some((held) => held.id === holder.id)) remember(holders, key, () => []).push(holder)
+    if (holder && whole) {
+      const held = remember(holderTexts, holder.id, () => ({ texts: new Set<string>(), within: new Set<string>() }))
+      held.texts.add(key)
+      for (const entry of holder.within) held.within.add(entry)
+    }
   }
   const textTypes = new Set<string>()
   for (const { file, path } of files) {
@@ -53,7 +65,7 @@ export function definitionTexts(
       file,
       (raw, rules, found) => {
         const holder = found && typeof catalogue === 'string' ? { ...found, catalogue } : found
-        register(raw, texts(raw, 'plain'), rules, holder)
+        register(raw, texts(raw, 'plain'), rules, holder, true)
         for (const [at, paragraph] of paragraphsOf(raw).entries())
           if (paragraph !== raw) register(paragraph, texts(raw, `para${at}`), rules, holder)
       },
@@ -65,85 +77,18 @@ export function definitionTexts(
     visitModifiers(file, textTypes, (raw) => register(raw, texts(raw, 'plain'), true, undefined))
   }
   const token = (raw: string) => tokens.get(raw) ?? null
-  const facts = new Map<string, TextFacts>()
-  const factsOf = (key: string) => {
-    let found = facts.get(key)
-    const raw = words.get(key)
-    if (!found && raw !== undefined) facts.set(key, (found = definitionFactsOf(raw)))
-    return found
-  }
   const tokenized = files.map(({ file, path }) => ({ file: withRulesTokens(file, textTypes, (raw) => tokens.get(raw) ?? raw), path }))
-  /**
-   * The definitions with each text that has a card twin showing the card's token instead. The card token reads back
-   * into the catalogue's words and carries the catalogue's facts, so every rule answers as it did from its own text.
-   */
-  const withTwins = (twins: ReadonlyMap<string, { own: string; token: string; references: string[] }>): TwinnedTexts => {
-    const twinOf = new Map([...twins].map(([key, twin]) => [textKey(textTokensIn(twin.token)[0]!), key]))
-    const ownKey = (key: string) => twinOf.get(key) ?? key
-    const twinFacts = new Map<string, TextFacts>()
-    const factOf = (key: string) => {
-      const own = twinOf.get(key)
-      if (own === undefined) return factsOf(key)
-      return remember(twinFacts, key, () => {
-        // Copied by descriptor so combat stays read only when asked.
-        const found = Object.defineProperties({}, Object.getOwnPropertyDescriptors(factsOf(own)!)) as TextFacts
-        const references = twins.get(own)!.references
-        if (references.length) found.references = references
-        else delete found.references
-        // A reader suggests a reminder from the words it shows where none is recorded, and those are the card's.
-        found.reminder ??= { timings: [] }
-        return found
-      })
-    }
-    const twinTokens = new Map([...twins.values()].map((twin) => [twin.own, twin.token]))
-    const shown = <T>(value: T): T => (twinTokens.size ? withTokensSwapped(value, twinTokens) : value)
-    let shownFiles: DefinitionTexts['files'] | undefined
-    return {
-      get files() {
-        return (shownFiles ??= shown(tokenized))
-      },
-      token,
-      words: (text) => resolvedText(text, (found) => words.get(ownKey(textKey(found))) ?? null, textToken),
-      facts: () => new Map([...words.keys(), ...twinOf.keys()].map((key) => [key, factOf(key)!])),
-      fact: factOf,
-      said: (key) => words.get(ownKey(key)),
-      holders: (key) => holders.get(ownKey(key)) ?? [],
-      shown,
-    }
+  return {
+    files: tokenized,
+    token,
+    keys: () => keys,
+    restores: (key) => restoring.has(key),
+    holders: (key) => holders.get(key) ?? [],
+    held: (id) => {
+      const held = holderTexts.get(id)
+      return held && { texts: [...held.texts], within: [...held.within] }
+    },
   }
-  const own = withTwins(new Map())
-  return { files: own.files, token, words: own.words, facts: own.facts, fact: own.fact, holders: own.holders, withTwins }
-}
-
-/** Definitions that show card twins' tokens, and the same swap for files already built from the definitions. */
-type TwinnedTexts = DefinitionTexts & {
-  shown: <T>(value: T) => T
-  /** A text's words by `textKey`, the catalogue's where a card twin stands in for it. */
-  said: (key: string) => string | undefined
-}
-
-/** A value with every string `swaps` names replaced, sharing every part that holds none. */
-function withTokensSwapped<T>(value: T, swaps: ReadonlyMap<string, string>): T {
-  const visit = (entry: unknown): unknown => {
-    if (typeof entry === 'string') return swaps.get(entry) ?? entry
-    if (!entry || typeof entry !== 'object') return entry
-    if (Array.isArray(entry)) {
-      let next: unknown[] | undefined
-      for (let at = 0; at < entry.length; at++) {
-        const visited = visit(entry[at])
-        if (visited !== entry[at]) (next ??= [...entry])[at] = visited
-      }
-      return next ?? entry
-    }
-    let next: Node | undefined
-    for (const key in entry) {
-      const child = (entry as Node)[key]
-      const visited = visit(child)
-      if (visited !== child) (next ??= { ...(entry as Node) })[key] = visited
-    }
-    return next ?? entry
-  }
-  return visit(value) as T
 }
 
 /**
@@ -230,14 +175,21 @@ function withRulesTokens(file: CatalogueFile, textTypes: ReadonlySet<string>, sw
 }
 
 /**
- * The facts a device downloads: what the catalogue's rules read of every text its definitions and cards hold, and for
- * each rule or profile holding one where they read differently (`heldFactsKey`), as the server reads them. A reference that names no rule the catalogue holds matches nothing, and bold text can mark a whole
+ * The facts a device downloads: what the catalogue's rules read of every text its definitions hold, for each
+ * rule or profile holding one where they read differently (`heldFactsKey`), and for each by its id (`holderFactsKey`),
+ * and on each datasheet it sits on where those are different records (`sheetHolderFactsKey`), as the server reads them. A reference that names no rule the catalogue holds matches nothing, and bold text can mark a whole
  * sentence, so only references to known rules travel.
  */
 export function downloadedDefinitionFacts(loaded: LoadedCatalogue) {
-  const texts = [...loaded.definitions!.facts().keys(), ...(loaded.datacards.textFacts ? [...loaded.datacards.textFacts.keys()] : [])]
-  const held = texts.flatMap((key) => (loaded.definitions!.holders?.(key) ?? []).map((holder) => heldFactsKey(key, holder.id)))
-  const keys = new Set([...texts, ...held])
+  const texts = [...loaded.definitions!.keys(), ...(loaded.datacards.textFacts ? [...loaded.datacards.textFacts.keys()] : [])]
+  const holders = texts.flatMap((key) => (loaded.definitions!.holders?.(key) ?? []).map((holder) => [key, holder] as const))
+  const held = holders.map(([key, holder]) => heldFactsKey(key, holder.id))
+  // A shared profile sits within a shared entry, not the datasheets the frozen map files it under, so those are asked too.
+  const onSheets = [
+    ...holders.flatMap(([, holder]) => holder.within.map((sheet) => sheetHolderFactsKey(sheet, holder.id))),
+    ...Object.keys(loaded.vsRoster?.abilities?.records.bySheet ?? {}).map((key) => `@${key}`),
+  ]
+  const keys = new Set([...texts, ...held, ...holders.map(([, holder]) => holderFactsKey(holder.id)), ...onSheets])
   return new Map(
     [...keys].flatMap((key) => {
       const facts = loaded.index.textFacts?.get(key)

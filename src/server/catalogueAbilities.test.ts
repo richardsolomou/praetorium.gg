@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { rulesReferencedIn } from '../shared/catalogueRules'
-import { abilityNamesIn, contextualAbilityNamesIn, datasheetIn, detachmentAbilitiesIn, heldOnlyWhileChosen } from '../shared/catalogue'
+import { abilityNamesIn, contextualAbilityNamesIn, datasheetIn, heldOnlyWhileChosen, referenceAbilitiesIn } from '../shared/catalogue'
 import { calculateRosterPrice } from '../shared/pricing'
-import { describeDatasheetAbilities, describeDatasheetAbilitiesWithContributions } from '../shared/datasheetDescriptions'
+import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
-import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
-import { rosterLoadoutDatasheets } from '../shared/rosterReads'
+import { rosterDatasheet, rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { keywordsOf as vsKeywordsOf } from '../core/vsDataRoster'
-import { type CombatProjection, defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
+import { type CombatProjection, defaultSnapshot, unitTotal } from '../shared/combatSnapshots'
 import { frozenCombatants, frozenCombatIn } from '../shared/frozenCombat'
 import { combatUnitTarget } from '../core/combatUnit'
 import type { CombatRuleEffect } from '../core/combatRules'
@@ -114,11 +114,8 @@ describe('the abilities and wargear a datasheet lists', () => {
       'My Will Be Done',
       'Resurrection Orb',
     ])
-    const described = describeDatasheetAbilitiesWithContributions(book, 'cat', datasheetIn(book, 'cat', 'lord'), null, {
-      reference: true,
-    })
-    expect(described?.datasheet.abilities).toContainEqual(expect.objectContaining({ name: 'Resurrection Orb', kind: 'wargear' }))
-    expect(described?.contributions).toEqual({ datacards: false, rules: false })
+    const described = describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', 'lord'), null, { reference: true })
+    expect(described?.abilities).toContainEqual(expect.objectContaining({ name: 'Resurrection Orb', kind: 'wargear' }))
     expect(datasheetIn(book, 'cat', 'lord', { selections: [{ id: 'lord' }], unitSelectionIndex: 0 })?.abilities).not.toContainEqual(
       expect.objectContaining({ name: 'Resurrection Orb' }),
     )
@@ -197,10 +194,7 @@ describe('the abilities and wargear a datasheet lists', () => {
         ({ name }) => name,
       )
 
-    expect(detachmentAbilitiesIn(book, 'cat', 'squad').abilities.map(({ name }) => name)).toEqual([
-      'Defenders of the Faith',
-      'Simulacrum Imperialis',
-    ])
+    expect(referenceAbilitiesIn(book, 'cat', 'squad').map(({ name }) => name)).toEqual(['Defenders of the Faith', 'Simulacrum Imperialis'])
     expect(abilitiesWith([{ id: 'sister' }])).toEqual(['Defenders of the Faith'])
     expect(abilitiesWith([{ id: 'sister' }, { id: 'bearer', selections: [{ id: 'simulacrum' }] }])).toEqual([
       'Defenders of the Faith',
@@ -337,9 +331,6 @@ describe('the abilities and wargear a datasheet lists', () => {
     expect(abilityNames('pantheon')).toEqual(['Distortion Fields (Aura)'])
     const reference = describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', 'nightbringer'), null, { reference: true })
     expect(reference?.abilities.map(({ name }) => name)).toEqual(['Resurrection Orb'])
-    expect(reference?.detachments.map(({ name, abilities }) => [name, abilities.map((entry) => entry.name)])).toEqual([
-      ['Pantheon of Woe', ['Distortion Fields (Aura)']],
-    ])
   })
 
   it.each(['Death in the Dark', 'Death in the Dark (Upgrade)'])(
@@ -352,6 +343,14 @@ describe('the abilities and wargear a datasheet lists', () => {
             name: catalogueName,
             type: 'upgrade',
             profiles: [ability('upgrade-ability', catalogueName)],
+          },
+          {
+            id: 'wrapper',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'subversion', name: 'Subversion Assets', type: 'upgrade' }] },
+            ],
           },
         ],
         selectionEntries: [
@@ -370,228 +369,37 @@ describe('the abilities and wargear a datasheet lists', () => {
         ],
       })
       const selections = [{ id: 'incursors', selections: [{ id: 'enhancements', selections: [{ id: 'selected-upgrade' }] }] }]
-      const rules = {
-        abilityDescriptions: new Map(),
-        factionKeys: new Map(),
-        detachmentDetails: new Map([
-          [
-            'test-catalogue',
-            new Map([
-              [
-                'subversion-assets',
-                {
-                  id: 'subversion-assets',
-                  name: 'Subversion Assets',
-                  points: null,
-                  dispositions: [],
-                  rules: [],
-                  enhancements: [],
-                  upgrades: [{ name: 'Death in the Dark', points: 15, description: 'Strike from concealment.' }],
-                  stratagems: [],
-                },
-              ],
-            ]),
-          ],
-        ]),
-      } as Partial<LoadedRules> as LoadedRules
+      // VS Data's record of the Detachment types Death in the Dark an Upgrade, which a unit takes.
+      const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+      const vsRoster = vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            detachment: { 'host.subversion': record('Subversion Assets', { faction: 'host', enhancements: ['host.subversion.death'] }) },
+            enhancement: {
+              'host.subversion.death': record('Death in the Dark (Upgrade)', {
+                detachment: 'host.subversion',
+                type: 'upgrade',
+                eligibility: { anyOf: [] },
+              }),
+            },
+          },
+        },
+        { books: { cat: 'host' }, detachments: { subversion: 'host.subversion' }, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      )
       const sheet = datasheetIn(book, 'cat', 'incursors', { selections, unitSelectionIndex: 0 })
 
       expect(datasheetIn(book, 'cat', 'incursors', { selections: [{ id: 'incursors' }], unitSelectionIndex: 0 })?.abilities).toEqual([])
-      const described = describeDatasheetAbilitiesWithContributions(book, 'cat', sheet, rules)
-      expect(described?.datasheet.abilities).toContainEqual(expect.objectContaining({ name: 'Death in the Dark', kind: 'upgrade' }))
-      expect(described?.contributions.rules).toBe(true)
+      const described = describeDatasheetAbilities({ ...book, vsRoster }, 'cat', sheet, null)
+      expect(described?.abilities).toContainEqual(expect.objectContaining({ name: 'Death in the Dark', kind: 'upgrade' }))
     },
   )
-
-  it('does not offer an enhancement when its eligibility semantics are unavailable', () => {
-    const book = bookOf({
-      categoryEntries: [{ id: 'character', name: 'Character' }],
-      selectionEntries: [
-        { id: 'captain', name: 'Captain', type: 'unit', categoryLinks: [{ id: 'character-link', targetId: 'character', primary: true }] },
-      ],
-    })
-    const rules = {
-      abilityDescriptions: new Map(),
-      factionKeys: new Map(),
-      detachmentDetails: new Map([
-        [
-          'test-catalogue',
-          new Map([
-            [
-              'detachment',
-              {
-                id: 'detachment',
-                name: 'Detachment',
-                points: 1,
-                dispositions: ['disruption'],
-                rules: [],
-                enhancements: [
-                  { name: 'Known', points: 10, description: 'Known.', eligibility: { anyOf: [[]], excluded: [] } },
-                  { name: 'Unknown', points: 10, description: 'Unknown.', eligibility: null },
-                ],
-                upgrades: [],
-                stratagems: [],
-              },
-            ],
-          ]),
-        ],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
-
-    expect(
-      describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', 'captain'), rules)?.detachments[0]?.enhancements.map(
-        ({ name }) => name,
-      ),
-    ).toEqual(['Known'])
-  })
-
-  it('offers an enhancement to either allowed keyword but excludes the barred one', () => {
-    const categories = ['Character', 'Infantry', 'Mounted', 'Damned']
-    const book = bookOf({
-      categoryEntries: categories.map((name) => ({ id: name.toLowerCase(), name })),
-      selectionEntries: [
-        { id: 'captain', name: 'Captain', keyword: 'Infantry' },
-        { id: 'rider', name: 'Rider', keyword: 'Mounted' },
-        { id: 'fallen', name: 'Fallen', keyword: 'Damned' },
-      ].map(({ id, name, keyword }) => ({
-        id,
-        name,
-        type: 'unit' as const,
-        categoryLinks: ['Character', keyword, ...(keyword === 'Damned' ? ['Infantry'] : [])].map((category) => ({
-          id: `${name}-${category}`,
-          targetId: category.toLowerCase(),
-        })),
-      })),
-    })
-    const rules = {
-      abilityDescriptions: new Map(),
-      factionKeys: new Map(),
-      detachmentDetails: new Map([
-        [
-          'test-catalogue',
-          new Map([
-            [
-              'detachment',
-              {
-                id: 'detachment',
-                name: 'Detachment',
-                points: 1,
-                dispositions: [],
-                rules: [],
-                enhancements: [
-                  {
-                    name: 'Restricted',
-                    points: 10,
-                    description: 'Restricted.',
-                    eligibility: { anyOf: [['Infantry'], ['Mounted']], excluded: ['Damned'] },
-                  },
-                ],
-                upgrades: [],
-                stratagems: [],
-              },
-            ],
-          ]),
-        ],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
-    const offered = (id: string) =>
-      describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', id), rules)?.detachments[0]?.enhancements.map(({ name }) => name)
-    expect([offered('captain'), offered('rider'), offered('fallen')]).toEqual([['Restricted'], ['Restricted'], []])
-  })
-
-  it('requires a printed ability before offering its enhancement', () => {
-    const book = bookOf({
-      categoryEntries: ['Character', 'Heretic Astartes'].map((name) => ({ id: name.toLowerCase(), name })),
-      selectionEntries: ['striker', 'walker'].map((id) => ({
-        id,
-        name: id,
-        type: 'unit' as const,
-        categoryLinks: ['Character', 'Heretic Astartes'].map((name) => ({ id: `${id}-${name}`, targetId: name.toLowerCase() })),
-        profiles: id === 'striker' ? [ability('deep-strike', 'Deep Strike')] : [],
-      })),
-    })
-    const rules = {
-      abilityDescriptions: new Map(),
-      factionKeys: new Map(),
-      detachmentDetails: new Map([
-        [
-          'test-catalogue',
-          new Map([
-            [
-              'detachment',
-              {
-                id: 'detachment',
-                name: 'Detachment',
-                points: 1,
-                dispositions: [],
-                rules: [],
-                enhancements: [
-                  {
-                    name: 'Warpstrike',
-                    points: 10,
-                    description: 'Warpstrike.',
-                    eligibility: { anyOf: [['Heretic Astartes']], excluded: [], requiredAbilities: ['Deep Strike'] },
-                  },
-                ],
-                upgrades: [],
-                stratagems: [],
-              },
-            ],
-          ]),
-        ],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
-    const offered = (id: string) =>
-      describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', id), rules)?.detachments[0]?.enhancements.map(({ name }) => name)
-    expect([offered('striker'), offered('walker')]).toEqual([['Warpstrike'], []])
-  })
-
-  it('offers a weapon-dependent enhancement only to a datasheet with that weapon', () => {
-    const book = bookOf({
-      categoryEntries: [{ id: 'character', name: 'Character' }],
-      selectionEntries: [{ id: 'leader', name: 'Leader', type: 'unit', categoryLinks: [{ id: 'character-link', targetId: 'character' }] }],
-    })
-    const rules = {
-      abilityDescriptions: new Map(),
-      factionKeys: new Map(),
-      detachmentDetails: new Map([
-        [
-          'test-catalogue',
-          new Map([
-            [
-              'detachment',
-              {
-                id: 'detachment',
-                name: 'Detachment',
-                points: 1,
-                dispositions: [],
-                rules: [],
-                enhancements: [
-                  {
-                    name: 'Iron Ambassador',
-                    points: 5,
-                    description: 'Requires the Autoch-pattern combi-bolter.',
-                    eligibility: { anyOf: [[]], excluded: [], requiredWargear: ['Autoch‑pattern combi‑bolter'] },
-                  },
-                ],
-                upgrades: [],
-                stratagems: [],
-              },
-            ],
-          ]),
-        ],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
-    const sheet = datasheetIn(book, 'cat', 'leader')!
-    const offered = (weapon: string) =>
-      describeDatasheetAbilities(
-        book,
-        'cat',
-        { ...sheet, profiles: [{ id: 'weapon', name: weapon, type: 'Ranged Weapons', values: [] }] },
-        rules,
-      )?.detachments[0]?.enhancements.map(({ name }) => name)
-    expect([offered('Autoch-pattern combi-bolter'), offered('Autoch-pattern bolter')]).toEqual([['Iron Ambassador'], []])
-  })
 
   it('classifies game-system rules linked by a datasheet as core abilities', () => {
     const loaded = shelfOf({
@@ -806,6 +614,72 @@ describe('the abilities and wargear a datasheet lists', () => {
     ])
   })
 
+  it('names the rules a wordless ability’s VS Data record references', () => {
+    const book = bookOf({
+      sharedRules: [{ id: 'lethal', name: 'Lethal Hits', description: 'Critical hits wound automatically.' }],
+      selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
+    })
+    const sheet = {
+      ...datasheetIn(book, 'cat', 'unit')!,
+      abilities: [{ id: 'hunters', name: 'Hunters', description: null, kind: 'datasheet' as const, vsDataId: 'host.hunters' }],
+    }
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const vsRoster = {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: { faction: { host: record('Host', {}) } },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      ),
+      facts: { 'ability:host.hunters': { references: ['Lethal Hits'] } },
+    }
+    expect(describeDatasheetAbilities({ ...book, vsRoster }, 'cat', sheet, null)?.keywordRules).toEqual([
+      { name: 'Lethal Hits', description: 'Critical hits wound automatically.' },
+    ])
+  })
+
+  // A text many sheets share joins no one record, so its words alone would name none of the rules each sheet's record does.
+  it('names the rules a worded ability’s own VS Data record references, but not the one its name states', () => {
+    const book = bookOf({
+      sharedRules: [
+        { id: 'pistol', name: 'Pistol', description: 'Shoot while in Engagement Range.' },
+        { id: 'damaged', name: 'Damaged', description: 'Worse while wounded.' },
+      ],
+      selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
+    })
+    const sheet = {
+      ...datasheetIn(book, 'cat', 'unit')!,
+      abilities: [
+        { id: 'fort', name: 'Fortification', description: 'Its own words.', kind: 'datasheet' as const, vsDataId: 'host.fort' },
+        { id: 'hurt', name: 'Damaged: 1-5 wounds remaining', description: 'Its words.', kind: 'datasheet' as const, vsDataId: 'host.hurt' },
+      ],
+    }
+    const vsRoster = {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: { faction: { host: { name: 'Host', data: { formatVersion: 2 } } } },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      ),
+      facts: { 'ability:host.fort': { references: ['Pistol'] }, 'ability:host.hurt': { references: ['Damaged'] } },
+    }
+    expect(describeDatasheetAbilities({ ...book, vsRoster }, 'cat', sheet, null)?.keywordRules).toEqual([
+      { name: 'Pistol', description: 'Shoot while in Engagement Range.' },
+    ])
+  })
+
   it('describes a granted core ability from its parameterized rule definition', () => {
     const book = bookOf({
       sharedRules: [{ id: 'fnp', name: 'Feel No Pain', description: 'Ignore lost wounds.' }],
@@ -859,6 +733,126 @@ describe('the abilities and wargear a datasheet lists', () => {
     ])
     // Parity with the catalogue leaves the chosen-only chip off the default datasheet, never the standing one.
     expect(granted?.filter(heldOnlyWhileChosen).map((shown) => shown.name)).toEqual(['Feel No Pain 6+*'])
+  })
+
+  // Two datasheets can print one text for different records, as a Bannernob's Waaagh! Banner prints the words of the
+  // World Eaters' Blessings of Khorne: each profile reads its own record, by its id, never the one its words join.
+  it("reads a profile's facts by its id, not by the words another datasheet's record prints alike", () => {
+    const words = 'This model’s unit has the Feel No Pain 5+ ability.'
+    const unit = (id: string, profile: string) => ({
+      id,
+      name: id,
+      type: 'model' as const,
+      profiles: [{ id: profile, name: 'Banner', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: words }] }],
+    })
+    const book = bookWithFacts(
+      { selectionEntries: [unit('berzerker', 'blessings'), unit('bannernob', 'banner')] },
+      { [words]: { grants: { abilities: [{ ability: 'Feel No Pain 5+', to: 'unit', named: true }] } } },
+      { banner: {} },
+    )
+    const granted = (entry: string) =>
+      datasheetIn(book, 'cat', entry, { selections: [{ id: entry }], unitSelectionIndex: 0 })
+        ?.abilities.filter((shown) => shown.id.startsWith('granted:'))
+        .map((shown) => shown.name)
+
+    expect(granted('berzerker')).toEqual(['Feel No Pain 5+'])
+    expect(granted('bannernob')).toEqual([])
+  })
+
+  // Deadly Demise holds model by model, so the models bearing what gives it have it though the rest do not, while Stealth
+  // holds for a unit only where every model has it (#3246).
+  it('shows a per-model ability only some models bear as theirs alone, and a unit-wide one only once every model bears it', () => {
+    const mantle = 'The bearer has the Stealth and Deadly Demise D3 abilities.'
+    const book = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'pack',
+            name: 'Pack',
+            type: 'unit',
+            selectionEntries: [
+              {
+                id: 'hound',
+                name: 'Hound',
+                type: 'model',
+                selectionEntries: [
+                  {
+                    id: 'mantle',
+                    name: 'Mantle',
+                    type: 'upgrade',
+                    profiles: [
+                      {
+                        id: 'mantle-rule',
+                        name: 'Mantle',
+                        typeName: 'Abilities',
+                        characteristics: [{ name: 'Description', $text: mantle }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        [mantle]: {
+          grants: {
+            abilities: [
+              { ability: 'Stealth', to: 'bearer', named: true },
+              { ability: 'Deadly Demise D3', to: 'bearer', named: true },
+            ],
+          },
+        },
+      },
+    )
+    const granted = (hounds: { id: string; count?: number; selections?: { id: string; count?: number }[] }[]) =>
+      datasheetIn(book, 'cat', 'pack', { selections: [{ id: 'pack', selections: hounds }], unitSelectionIndex: 0 })?.abilities.flatMap(
+        (shown) => (shown.id.startsWith('granted:') ? [{ name: shown.name, condition: shown.condition }] : []),
+      )
+
+    expect(
+      granted([
+        { id: 'hound', count: 2 },
+        { id: 'hound', selections: [{ id: 'mantle' }] },
+      ]),
+    ).toEqual([{ name: 'Deadly Demise D3', condition: 'on 1 of 3 models' }])
+    expect(granted([{ id: 'hound', count: 3, selections: [{ id: 'mantle', count: 3 }] }])).toEqual([
+      { name: 'Stealth', condition: undefined },
+      { name: 'Deadly Demise D3', condition: undefined },
+    ])
+  })
+
+  // A Marker Drone gives its unit the MARKERLIGHT keyword, which has no ability text of its own to show.
+  it('shows a keyword wargear grants among the keywords, not as an ability', () => {
+    const drone = "The bearer's unit has the MARKERLIGHT keyword."
+    const book = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'suits',
+            name: 'Suits',
+            type: 'unit',
+            selectionEntries: [
+              {
+                id: 'drone',
+                name: 'Drone',
+                type: 'upgrade',
+                profiles: [
+                  { id: 'drone-rule', name: 'Drone', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: drone }] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      { [drone]: { grants: { keywords: [{ keyword: 'MARKERLIGHT', to: 'unit' }] } } },
+    )
+    const sheet = datasheetIn(book, 'cat', 'suits', { selections: [{ id: 'suits', selections: [{ id: 'drone' }] }], unitSelectionIndex: 0 })
+
+    expect(sheet?.abilities.filter((shown) => shown.id.startsWith('granted:'))).toEqual([])
+    expect(sheet?.keywords).toContain('Markerlight')
+    expect(sheet?.grantedKeywords).toEqual([{ keyword: 'Markerlight', sources: ['Drone'] }])
   })
 
   /**
@@ -925,67 +919,6 @@ describe('the abilities and wargear a datasheet lists', () => {
       { name: 'Lethal Hits', description: 'Critical hits wound automatically.' },
     ])
   })
-})
-
-describe('the Enhancements a datasheet VS Data defines lists', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-  const enhancement = (detachment: string) =>
-    record('Gift', { detachment: `host.${detachment}`, type: 'model', eligibility: { anyOf: [{ factionKeywords: ['HOST'] }] } })
-  const book = {
-    ...bookOf({ selectionEntries: [{ id: 'walker', name: 'Walker', type: 'unit' }] }),
-    vsRoster: vsRosterData(
-      {
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: {
-          faction: { host: record('Host', {}) },
-          detachment: { 'host.lance': record('Lance', { faction: 'host' }), 'host.court': record('Court', { faction: 'host' }) },
-          unit: {
-            'host.walker': record('Walker', {
-              faction: 'host',
-              keywords: ['VEHICLE', 'HOST'],
-              sizes: [1],
-              conditionalKeywords: [{ keywords: ['CHARACTER'], when: { allegiance: 'host.lance.character' } }],
-              allegiances: [{ choices: ['host.lance.character'], detachment: 'host.lance' }],
-            }),
-          },
-          model: { 'host.walker.walker': record('Walker', { unit: 'host.walker', min: 1, max: 1, wargear: {} }) },
-          enhancement: { 'host.lance.gift': enhancement('lance'), 'host.court.gift': enhancement('court') },
-        },
-      },
-      { books: { cat: 'host' }, detachments: {}, units: { walker: 'host.walker' }, enhancements: {} },
-      null,
-      () => 'Walker',
-    ),
-  }
-  const detachment = (id: string) => ({
-    id,
-    name: id,
-    points: 1,
-    dispositions: [],
-    rules: [],
-    enhancements: [{ name: 'Gift', points: 10, description: null, eligibility: null, vsDataId: `host.${id}.gift` }],
-    upgrades: [],
-    stratagems: [],
-  })
-  const rules = {
-    abilityDescriptions: new Map(),
-    factionKeys: new Map(),
-    detachmentDetails: new Map([['test-catalogue', new Map(['lance', 'court'].map((id) => [id, detachment(id)]))]]),
-  } as Partial<LoadedRules> as LoadedRules
-
-  it('offers a Detachment Character upgrade only under its own Detachment', () =>
-    expect(
-      describeDatasheetAbilities(book, 'cat', datasheetIn(book, 'cat', 'walker'), rules)?.detachments.map(({ id, enhancements }) => [
-        id,
-        enhancements.length,
-      ]),
-    ).toEqual([
-      ['lance', 1],
-      ['court', 0],
-    ]))
 })
 
 describe('the abilities a rules version’s VS Data release replaces or adds', () => {
@@ -1219,6 +1152,32 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
   const icon = 'host.squad.icon'
   const allegiance = 'host.prince.allegiance'
   const craft = 'host.cadre.craft'
+  const synapse = 'host.synapse'
+  // An army rule of another Army Faction, which this list never holds.
+  const rival = 'host.rival'
+  // As VS Data's effect block states the army rule: +1 Strength in melee always for a SYNAPSE unit, which is in its own
+  // Synapse Range, and only within range for any other.
+  const synapseBlocks = {
+    combat: {
+      readings: [
+        {
+          choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', add: 1 } }] }],
+          default: 1,
+        },
+        {
+          choices: [
+            {
+              conditions: [{ kind: 'stated', label: 'Within Synapse Range' }],
+              effects: [{ role: 'attacker', attacks: ['melee'], characteristic: { name: 'strength', add: 1 } }],
+            },
+          ],
+          default: 0,
+        },
+      ],
+      trees: [[{ ask: { unitHas: 'SYNAPSE' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 1 }]],
+      contexts: { 'own.many.known': 0, 'army.many.known': 0 },
+    },
+  }
   const mistshield = 'host.band.mistshield'
   const rage = 'host.spawn.rage'
   const field = 'host.jet.field'
@@ -1302,6 +1261,27 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         type: 'unit',
         categoryLinks: [{ id: 'suit-battlesuit', targetId: 'keyword-battlesuit', name: 'battlesuit' }],
         selectionEntries: [modelOf('suit-model', 'Suit', [weaponOf('burst', 'Burst cannon', 'Ranged Weapons', '')])],
+      },
+      {
+        id: 'tyrant',
+        name: 'Tyrant',
+        type: 'unit',
+        categoryLinks: [{ id: 'tyrant-synapse', targetId: 'keyword-synapse', name: 'synapse' }],
+        selectionEntries: [modelOf('tyrant-model', 'Tyrant', [weaponOf('talons', 'Talons', 'Melee Weapons', '')])],
+      },
+      {
+        id: 'stranger',
+        name: 'Stranger',
+        type: 'unit',
+        categoryLinks: [{ id: 'stranger-synapse', targetId: 'keyword-synapse', name: 'synapse' }],
+        selectionEntries: [modelOf('stranger-model', 'Stranger', [weaponOf('stranger-talons', 'Talons', 'Melee Weapons', '')])],
+      },
+      {
+        id: 'hive',
+        name: 'Hive',
+        type: 'unit',
+        categoryLinks: [{ id: 'hive-synapse', targetId: 'keyword-synapse', name: 'synapse' }],
+        selectionEntries: [modelOf('hive-model', 'Hive', [weaponOf('hive-talons', 'Talons', 'Melee Weapons', '')])],
       },
       {
         id: 'guard',
@@ -1430,13 +1410,18 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           unavailable: [],
           points: [],
           definitions: {
-            faction: { host: record('Host', {}) },
+            faction: { host: record('Host', { armyRules: [synapse, rival] }), stranger: record('Stranger', {}) },
             detachment: { 'host.cadre': record('Prototype Cadre', { faction: 'host', rules: [craft] }) },
             allegiance: { 'host.khorne': record('Khorne', {}), 'host.nurgle': record('Nurgle', {}) },
             unit: {
               'host.squad': record('Squad', { faction: 'host', keywords: [], sizes: [5] }),
               'host.prince': record('Prince', { faction: 'host', keywords: [], sizes: [1], abilities: [allegiance] }),
               'host.suit': record('Suit', { faction: 'host', keywords: ['BATTLESUIT'], sizes: [1] }),
+              // A SYNAPSE unit prints Synapse as its army's rule, which VS Data files apart from its own abilities.
+              'host.tyrant': record('Tyrant', { faction: 'host', keywords: ['SYNAPSE'], sizes: [1], armyRules: [synapse] }),
+              // A SYNAPSE ally, filed under a faction the book does not own, and one holding Synapse as its own ability.
+              'host.stranger': record('Stranger', { faction: 'stranger', keywords: ['SYNAPSE'], sizes: [1] }),
+              'host.hive': record('Hive', { faction: 'host', keywords: ['SYNAPSE'], sizes: [1], abilities: [synapse] }),
               'host.band': record('Band', { faction: 'host', keywords: [], sizes: [5] }),
               // A Guard sworn to Khorne is a CHARACTER, as an allegiance makes a unit one.
               'host.guard': record('Guard', {
@@ -1461,6 +1446,9 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.squad.sorcerer': record('Sorcerer', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.pistol': 1 } }),
               'host.prince.prince': record('Prince', { unit: 'host.prince', min: 1, max: 1, wargear: {} }),
               'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
+              'host.tyrant.tyrant': record('Tyrant', { unit: 'host.tyrant', min: 1, max: 1, wargear: {} }),
+              'host.stranger.stranger': record('Stranger', { unit: 'host.stranger', min: 1, max: 1, wargear: {} }),
+              'host.hive.hive': record('Hive', { unit: 'host.hive', min: 1, max: 1, wargear: {} }),
               'host.guard.guard': record('Guard', { unit: 'host.guard', min: 5, max: 5, wargear: { 'host.guard.rifle': 1 } }),
               'host.mob.mob': record('Mob', { unit: 'host.mob', min: 5, max: 5, wargear: {} }),
               'host.riders.rider': record('Rider', { unit: 'host.riders', min: 2, max: 2, wargear: {} }),
@@ -1518,6 +1506,9 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
             squad: 'host.squad',
             prince: 'host.prince',
             suit: 'host.suit',
+            tyrant: 'host.tyrant',
+            stranger: 'host.stranger',
+            hive: 'host.hive',
             band: 'host.band',
             spawn: 'host.spawn',
             jet: 'host.jet',
@@ -1767,6 +1758,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           ],
           statChanges: [{ scope: 'own', option: 'NURGLE', bearerOnly: true, kind: 'toughness', add: 1, inCombat: true }],
         },
+        [`ability:${synapse}`]: textFactsOfVsData(synapseBlocks),
+        [`ability:${rival}`]: textFactsOfVsData({ ...synapseBlocks, armyFaction: 'STRANGERS' }),
         [`ability:${craft}`]: {
           weaponChanges: [
             {
@@ -1784,6 +1777,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           [icon]: 'Icon of Flame',
           [allegiance]: 'Daemonic Allegiance',
           [craft]: 'Superior Craftsmanship',
+          [synapse]: 'Synapse',
+          [rival]: 'Rival Swarm',
           [mistshield]: 'Mistshield',
           [rage]: 'Relentless Rage',
           [field]: 'Force Field',
@@ -2030,6 +2025,24 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
     expect(
       profilesOf('suit', {}, [{ id: 'cadre' }, { id: 'suit', selections: [{ id: 'suit-model', selections: [{ id: 'burst' }] }] }])?.[1],
     ).toEqual(['Burst cannon', 'Range 24", A 3, S 4']))
+
+  // A unit its army's rule reaches shows the change once: on the roster's sheet, never on an ally, never from a rule
+  // another Army Faction holds, never twice for a unit holding it itself, and not on the simulator's sheet, which counts it.
+  it.each([
+    ['a unit of the army, by its own Army Faction’s rule alone', 'tyrant', 'talons', {}, 'S 5'],
+    ['a unit of the army on the simulator’s sheet, which counts the rule itself', 'tyrant', 'talons', { forCombat: true }, 'S 4'],
+    ['an ally', 'stranger', 'stranger-talons', {}, 'S 4'],
+    ['a unit holding the rule as its own', 'hive', 'hive-talons', {}, 'S 5'],
+  ])('shows an army rule’s change to the weapons of %s once', (_, unit, weapon, extra, strength) =>
+    expect(
+      profilesOf(
+        unit,
+        { models: { [`host.${unit}.${unit}`]: 1 } },
+        [{ id: unit, selections: [{ id: `${unit}-model`, selections: [{ id: weapon }] }] }],
+        extra,
+      )?.[1],
+    ).toEqual(['Talons', `Range Melee, A 3, ${strength}`]),
+  )
 })
 
 it('offers a wargear rule the sheet prints once, whichever apostrophe VS Data spells its name with', () => {
@@ -2269,7 +2282,7 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
         pickIndex: 0,
       })!
 
-    it('counts the wounds its sheet prints, as grades and roster comparisons read them', () =>
+    it('counts the wounds its sheet prints, as roster comparisons read them', () =>
       expect(unitTotal(defaultSnapshot(fielded()), 'wounds')).toBe(9))
 
     it('defends its bearer on a line of its own', () =>
@@ -2280,6 +2293,154 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
         { models: 1, wounds: 5 },
       ]))
   })
+})
+
+describe('the invulnerable saves a VS pick’s list gives it on its builder sheet', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const synaptoprescience = 'host.swarm.synaptoprescience'
+  const shield = 'host.pack.scattershield'
+  const [leader, rider, hound] = ['host.pack.leader', 'host.pack.rider', 'host.pack.hound']
+  const book = bookOf({
+    selectionEntries: [
+      { id: 'prime', name: 'Prime', type: 'unit' },
+      { id: 'pack', name: 'Pack', type: 'unit' },
+    ],
+  })
+  const held = {
+    ...book,
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            detachment: { 'host.swarm': record('Swarm', { faction: 'host' }) },
+            unit: {
+              'host.prime': record('Prime', { faction: 'host', keywords: ['MONSTER'], sizes: [1] }),
+              'host.pack': record('Pack', { faction: 'host', keywords: ['MOUNTED'], sizes: [4] }),
+            },
+            model: {
+              'host.prime.prime': record('Prime', { unit: 'host.prime', min: 1, max: 1, wargear: {} }),
+              // The Riders and the Hound carry the shield; their Pack Leader doesn't.
+              [leader]: record('Pack Leader', { unit: 'host.pack', min: 1, max: 1, wargear: {} }),
+              [rider]: record('Rider', { unit: 'host.pack', min: 2, max: 2, wargear: { [shield]: 1 } }),
+              [hound]: record('Hound', { unit: 'host.pack', min: 1, max: 1, wargear: { [shield]: 1 } }),
+            },
+            wargear: { [shield]: record('Scattershield', { rules: [shield] }) },
+            enhancement: {
+              [synaptoprescience]: record('Synaptoprescience', {
+                detachment: 'host.swarm',
+                type: 'model',
+                eligibility: { anyOf: [{ keywords: ['MONSTER'] }] },
+              }),
+            },
+          },
+        },
+        {
+          books: { cat: 'host' },
+          detachments: { swarm: 'host.swarm' },
+          units: { prime: 'host.prime', pack: 'host.pack' },
+          enhancements: {},
+        },
+        null,
+        (entryId) => (entryId === 'prime' ? 'Prime' : entryId === 'pack' ? 'Pack' : undefined),
+      ),
+      facts: {
+        // As VS Data's effect blocks state it: a 4+ invulnerable save its bearer's unit always has.
+        [`ability:${synaptoprescience}`]: textFactsOfVsData({
+          invulnerableSave: { roll: 4 },
+          combat: {
+            readings: [
+              {
+                choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4 }] }],
+                default: 1,
+                roles: ['defender'],
+              },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.one.known': 0, 'own.many.known': 0 },
+          },
+        }),
+        // A save VS Data's combat reading gives the models bearing the shield alone.
+        [`ability:${shield}`]: {
+          invulnerableSave: '4+',
+          combat: {
+            judging: { target: null },
+            readings: {},
+            leaves: [
+              {
+                compiled: {
+                  choices: [
+                    { label: 'Active', effects: [{ role: 'defender', phases: ['ranged', 'melee'], invulnerable: 4, bearerOnly: true }] },
+                  ],
+                  defaultChoice: 1,
+                },
+                legacy: [],
+                legacyDefault: 0,
+                roles: ['defender'],
+              },
+            ],
+          },
+        },
+      },
+      abilities: {
+        records: { byId: {}, bySheet: {} },
+        names: { [synaptoprescience]: 'Synaptoprescience', [shield]: 'Scattershield' },
+      },
+    },
+    // VS Data's stat lines, which print no save: the Prime's one line, and the Pack's line its Pack Leader shares with the
+    // Riders, named for them, beside the Hound's own.
+    vsProfiles: {
+      units: { prime: 'host.prime', pack: 'host.pack' },
+      lines: {
+        'host.prime': { models: [], unit: [{ id: 'host.prime.line', name: 'Prime', values: { toughness: '10' }, saves: [] }], weapons: [] },
+        'host.pack': {
+          models: [],
+          unit: [
+            {
+              id: 'host.pack.rider-line',
+              name: 'Rider',
+              models: ['Pack Leader', 'Rider'],
+              modelIds: [leader, rider],
+              values: { toughness: '5' },
+              saves: [],
+            },
+            { id: 'host.pack.hound-line', name: 'Hound', models: ['Hound'], modelIds: [hound], values: { toughness: '4' }, saves: [] },
+          ],
+          weapons: [],
+        },
+      },
+    },
+  } as typeof book
+  // The Prime's list buys Swarm, so it may take Swarm's Enhancement.
+  const loaded = { ...held, vs: vsCurrentOf(held.vsRoster!, 'test') }
+  /** The InSv each Unit line of the pick's sheet prints as the builder reads it in its list (`rosterDatasheet`). */
+  const savesOf = (pick: RosterPick) => {
+    const data = { catalogueId: 'cat', entryId: pick.entryId, detachmentIds: ['swarm'], picks: [pick], pickIndex: 0 }
+    return rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)
+      ?.profiles.filter((profile) => profile.type === 'Unit')
+      .map((profile) => [profile.name, profile.values.find((value) => value.name === 'InSv') ?? null])
+  }
+
+  it('shows the invulnerable save its Enhancement gives it, credited to the Enhancement', () => {
+    const prime = (enhancement?: string): RosterPick => ({
+      entryId: 'prime',
+      vs: { models: { 'host.prime.prime': 1 }, options: {}, ...(enhancement ? { enhancement } : {}) },
+    })
+    expect([savesOf(prime(synaptoprescience)), savesOf(prime())]).toEqual([
+      [['Prime', { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Synaptoprescience'] }]],
+      [['Prime', null]],
+    ])
+  })
+
+  it('puts a save only some models bear on the line whose every model bears it, not on one they share with a model that doesn’t', () =>
+    expect(savesOf({ entryId: 'pack', vs: { models: { [leader]: 1, [rider]: 2, [hound]: 1 }, options: {} } })).toEqual([
+      ['Rider', null],
+      ['Hound', { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Scattershield'] }],
+    ]))
 })
 
 describe('a catalogue pick’s shield bearer on the line the catalogue prints for it', () => {
@@ -3266,11 +3427,11 @@ describe('the abilities a datasheet lists once for the VS Data ability they stan
   it('lists once on the reference page the wargear abilities that stand for one VS Data ability', () =>
     expect(
       named(
-        detachmentAbilitiesIn(
+        referenceAbilitiesIn(
           sheetBook(shieldOptions, shieldRecords('host.sheet.relic-shield', 'host.sheet.relic-shield')),
           'cat',
           'sheet',
-        ).abilities.filter((shown) => shown.kind === 'wargear'),
+        ).filter((shown) => shown.kind === 'wargear'),
       ),
     ).toEqual(['Relic Shield']))
 
@@ -3370,7 +3531,16 @@ describe('the alert a datasheet ability suggests', () => {
         null,
         () => undefined,
       ),
-      facts: { 'ability:host.volley': { reminder: { timings } }, 'ability:host.vigil': { reminder: { timings: [] } } },
+      facts: {
+        'ability:host.volley': { reminder: { timings } },
+        'ability:host.vigil': { reminder: { timings: [] } },
+        'core-ability:deadly-demise': { reminder: { timings: [], whileDestroyed: true as const } },
+        'ability:host.ward': { reminder: { timings } },
+        'ability:host.oath': {
+          reminder: { timings: [] },
+          abilityGrants: { matched: true, grants: [{ written: 'Ward', recipient: 'unit' as const }] },
+        },
+      },
       abilities: { records: { byId: { vigil: 'ability:host.vigil' }, bySheet: {} }, names: {} },
     },
   }
@@ -3389,6 +3559,26 @@ describe('the alert a datasheet ability suggests', () => {
       ['Volley', { timings }],
       ['Vigil', { timings: [] }],
       ['Watch', { timings: [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }] }],
+    ])
+  })
+
+  // A row with no words reads its core ability's record, and a granted chip the record of its own ability, never the
+  // timing of the rule granting it, as VS Data's are the only facts such rows have.
+  it('suggests a wordless core row’s or granted chip’s timing from its own record, never the granting rule’s', () => {
+    const granted = { description: null, kind: 'core' as const, source: 'Oath' }
+    const abilities = [
+      { id: 'demise', name: 'Deadly Demise D6', description: null, kind: 'core' as const },
+      { ...granted, id: 'granted:ward', name: 'Ward', grantStatedIn: 'host.ward' },
+      { ...granted, id: 'granted:shield', name: 'Shield', grantRecord: 'host.ward', grantStatedIn: 'host.oath' },
+      { ...granted, id: 'granted:aegis', name: 'Aegis', grantStatedIn: 'host.oath' },
+    ]
+    const sheet = { ...datasheetIn(book, 'cat', 'trooper')!, abilities }
+
+    expect(describeDatasheetAbilities(loaded, 'cat', sheet, null)?.abilities.map(({ name, reminder }) => [name, reminder])).toEqual([
+      ['Deadly Demise D6', { timings: [], whileDestroyed: true }],
+      ['Ward', { timings }],
+      ['Shield', { timings }],
+      ['Aegis', undefined],
     ])
   })
 })

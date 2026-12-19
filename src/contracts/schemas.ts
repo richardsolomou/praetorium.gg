@@ -7,7 +7,7 @@ import { BCP_ID } from '../core/bcpBattle'
 import { battleChoicePicksSchema, battleChoiceScopeSchema } from '../core/battleChoicePicks'
 import { REPLAY_BATCH_SIZE } from './battles'
 import { TERRAIN_GEOMETRY_VERSION } from './terrainReference'
-import { tourTaskIds } from '../core/onboarding'
+import { retiredTourTaskIds, tourTaskIds } from '../core/onboarding'
 import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
 import { MAX_COLLECTION_DATASHEETS, MAX_COUNTS_AS } from '../core/collection'
 import { collectionCount, collectionModels } from './collection'
@@ -218,7 +218,16 @@ export const setRoundTimerSchema = z.object({
 export const checkInSchema = z.object({ ...sealedEvent, userId: id, checkedIn: z.boolean() })
 export const dropNoShowsSchema = z.object(sealedEvent)
 export const setTiebreakSchema = z.object({ ...sealedEvent, scheduleFirst: z.boolean() })
-export const swapTableSeatsSchema = z.object({ ...sealedEvent, players: z.tuple([id, id]) })
+/**
+ * Two values of one schema, typed as a pair. A z.tuple publishes draft-07 `items: [a, b]`, which ChatGPT's tool
+ * validator refuses, so agent tools publish one `items` schema with exactly two items instead.
+ */
+export const pair = <T extends z.ZodType>(item: T) =>
+  z
+    .array(item)
+    .length(2)
+    .transform((value) => value as [z.output<T>, z.output<T>])
+export const swapTableSeatsSchema = z.object({ ...sealedEvent, players: pair(id) })
 /** Starts a team by name, joins one by id, or leaves the reader's team with null. */
 export const setSquadSchema = z.object({
   ...sealedEvent,
@@ -241,7 +250,7 @@ export const pickSquadSchema = z.object({
 /** Each seat's final score, by the pairing's two players in order. */
 export const reportTableResultSchema = z.object({
   ...eventTable,
-  vp: z.tuple([z.number().int().min(0).max(999), z.number().int().min(0).max(999)]),
+  vp: pair(z.number().int().min(0).max(999)),
 })
 /** A layout to fix, `roll` to draw one of the table's layouts, or null to let the players choose. */
 export const setTableBattlefieldSchema = z.object({
@@ -323,7 +332,7 @@ export const groupLeagueClockSchema = z.object({ token, minutes: clockLimitMinut
 export const reportFixtureResultSchema = z.object({
   token,
   fixture: z.string().max(300),
-  vp: z.tuple([z.number().int().min(0).max(999), z.number().int().min(0).max(999)]),
+  vp: pair(z.number().int().min(0).max(999)),
   missionPackId: id.nullable(),
 })
 export const groupLeagueDeadlineSchema = z.object({
@@ -416,7 +425,7 @@ export const userSchema = z.object({ userId: id })
 export const playerSearchSchema = z.object({ query: z.string().trim().max(PLAYER_SEARCH_MAX_LENGTH) })
 export const friendSchema = z.object({ userId: id })
 /** Only a tour can be completed by saying so; every other task is folded from what the player did. */
-export const onboardingUpdateSchema = z.object({ operation: z.literal('complete'), task: z.enum(tourTaskIds) })
+export const onboardingUpdateSchema = z.object({ operation: z.literal('complete'), task: z.enum([...tourTaskIds, ...retiredTourTaskIds]) })
 export const friendInviteSchema = z.object({ token })
 /** A BattleBase username, as its profile URLs spell them. */
 export const battlebaseUsernameSchema = z.object({
@@ -676,17 +685,8 @@ export const detachmentRulesSchema = z
     return { ...data, catalogueId: current.catalogueId, ...(detachmentIds ? { detachmentIds: current.detachmentIds } : {}) }
   })
 export const detachmentDetailSchema = z.object({ catalogueId, slug })
-/** A source file as rules-text tokens name it. */
-export const TEXT_HOMES_MAX = 50
-export const textHomesSchema = z.object({
-  hashes: z
-    .array(z.string().regex(/^[0-9a-f]{16}$/))
-    .min(1)
-    .max(TEXT_HOMES_MAX),
-})
-export const textFileSchema = z.object({
-  file: z.union([z.string().regex(/^[0-9a-f]{8}$/), z.literal(MISSION_SUMMARIES), z.literal(RULE_SUMMARIES)]),
-})
+/** The summaries the app asks for whole: the mission pack's or the rules documents'. */
+export const textFileSchema = z.object({ file: z.union([z.literal(MISSION_SUMMARIES), z.literal(RULE_SUMMARIES)]) })
 
 export const rosterIdSchema = z.object({ id })
 /** A roster whose variant group is compared, and the list of the group it is compared with, always among those read. */
@@ -769,7 +769,7 @@ export const favouriteDetachmentSchema = z.object({ catalogueId: id, detachmentI
 export const terrainReferencesSchema = z.object({
   matchupIds: z.array(slug).min(1).max(2),
   geometryVersion: z
-    .union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8), z.literal(TERRAIN_GEOMETRY_VERSION)])
+    .union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8), z.literal(9), z.literal(TERRAIN_GEOMETRY_VERSION)])
     .optional(),
 })
 /** One section of one rules document, which is as much as a rules page reads. */

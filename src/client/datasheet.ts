@@ -108,22 +108,40 @@ export function referenceAbilities<T extends Ability>(abilities: readonly T[], a
   return abilities.filter((ability) => !roles.has(attachmentRole(ability)) || !['datasheet', 'rule'].includes(ability.kind))
 }
 
-/** The printed transport rule, unless a TRANSPORT ability already shows it among the abilities. */
-export const separateTransport = ({ transport, abilities }: { transport: string | null; abilities: readonly Pick<Ability, 'name'>[] }) =>
-  abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT') ? null : transport
+/**
+ * Whether the card prints a transport rule. A sheet says so in `transportRule`, as its `transport` states VS Data's
+ * capacity instead; a sheet an older server sent holds the printed rule itself in `transport`.
+ */
+export const printsTransportRule = (sheet: Pick<Datasheet, 'transport'> & { transportRule?: boolean }) =>
+  sheet.transportRule ?? Boolean(sheet.transport)
 
-type AttachmentSheet = Pick<Datasheet, 'attachments' | 'leaders' | 'supporters'>
+/** Whether the sheet states its printed transport rule apart, as no TRANSPORT ability among its abilities already shows it. */
+export const separateTransportRule = (sheet: Pick<Datasheet, 'transport' | 'transportRule' | 'abilities'>) =>
+  !sheet.abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT') && printsTransportRule(sheet)
+
+type AttachmentSheet = Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
+
+const orList = (items: readonly string[]) => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(items)
+
+/** The Leader rule's note that a unit joins these bodyguards even with one other Leader attached, never two of itself. */
+export const leadsBesideNotes = (sheet: Pick<Datasheet, 'leadsBeside'>) =>
+  (sheet.leadsBeside ?? []).map(({ hosts, beside }) =>
+    beside?.length
+      ? `Can join ${orList(hosts)} even if one other Leader is attached, if that Leader is ${orList(beside)}.`
+      : `Can join ${orList(hosts)} even if one other Leader is attached, but not two of the same Leader.`,
+  )
 
 export function attachmentGroups(sheet: AttachmentSheet, hiddenSources?: ReadonlySet<DatasheetSource>) {
-  const groups = [
-    { title: 'Can lead', relationships: sheet.attachments.filter((entry) => entry.kind === 'leader') },
+  const groups: { title: string; relationships: Datasheet['attachments']; notes?: string[] }[] = [
+    { title: 'Can lead', relationships: sheet.attachments.filter((entry) => entry.kind === 'leader'), notes: leadsBesideNotes(sheet) },
     { title: 'Can support', relationships: sheet.attachments.filter((entry) => entry.kind === 'support') },
     { title: 'Can be led by', relationships: sheet.leaders },
     { title: 'Can be supported by', relationships: sheet.supporters },
   ]
   return groups
-    .map(({ title, relationships }) => ({
+    .map(({ title, relationships, notes }) => ({
       title,
+      ...(notes?.length ? { notes } : {}),
       relationships: hiddenSources
         ? relationships.filter((relationship) => showsOptionalDatasheet(relationship, hiddenSources))
         : relationships,

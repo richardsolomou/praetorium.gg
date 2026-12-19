@@ -15,7 +15,7 @@ import { replayBattleBatch } from '../../functions'
 import { deploymentFor } from '../../battleSummary'
 import { replayPreloadBatches } from '../../replayPrefetch'
 import { missionCardsByKey } from './missionDeck'
-import { battleGroupsQuery, battleReplayKey, deploymentsQuery, gameReferencesQuery, meQuery, replayAtQuery } from '../../queries'
+import { battleGroupsQuery, battleReplayKey, deploymentsQuery, gameReferencesQuery, replayAtQuery } from '../../queries'
 import { formatName, sides, takesPart, type Side, type SideMission } from '../../sides'
 import { ArmyIdentity } from './ArmyIdentity'
 import { PlayerName } from './PlayerName'
@@ -118,7 +118,6 @@ export function Spectator({
   const report = frame?.report ?? currentReport
   const [combatSelection, setCombatSelection] = useState<BattleCombatSelection | null>(null)
   const table = useMemo(() => sides(view, missions), [missions, view])
-  const { data: me } = useQuery(meQuery())
   const { data: deployments } = useQuery(deploymentsQuery())
   const { data: references } = useQuery(gameReferencesQuery())
   const deployment = deploymentFor(view.deploymentId, deployments)
@@ -133,30 +132,20 @@ export function Spectator({
 
   return (
     <>
-      <main className="w-full space-y-2 px-3 pb-28 sm:px-6">
-        {/* On a phone the sticky scoreboard leads the page, so this row only shows there when it offers a sign-in. */}
-        <div className={`mx-auto h-8 max-w-7xl items-center justify-between gap-3 ${me ? 'hidden lg:flex' : 'flex'}`}>
-          <p className="hidden shrink-0 text-sm font-medium text-dim lg:block">
-            {currentView.status === 'finished' ? 'Battle replay' : view.status === 'playing' ? 'Watching live' : 'Battle setup'}
-          </p>
-          {!me ? (
-            <Link
-              to="/sign-in"
-              search={{ next: `/battles/${view.token}` }}
-              rel="nofollow"
-              className="ml-auto shrink-0 text-xs text-info hover:text-bone"
-            >
-              Sign in to play
-            </Link>
-          ) : null}
-        </div>
-
+      {/* Its phone gutter is named, so the sides' rules can run out over it to the screen's edges. */}
+      <main className="w-full space-y-2 px-3 pb-28 [--gutter:--spacing(3)]">
         {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
         <RoundSummary mark={roundSummary.mark} view={currentView} sides={liveTable} onClose={roundSummary.close} />
         <Scoreboard view={view} clock={clock} sides={table} />
-        {/* A finished game is when a reader is most likely to want their own, so it leads there and waits beside the facts while play goes on. */}
+        {/*
+         * A finished game is when a reader is most likely to want their own, so it leads there and waits beside the facts
+         * while play goes on. On a phone it runs to the screen's edges, the scoreboard's rule just above it its top rule.
+         */}
         {currentView.status === 'finished' ? (
-          <SpectatorInvite view={currentView} className="mx-auto max-w-7xl border-y border-edge py-3" />
+          <SpectatorInvite
+            view={currentView}
+            className="phone-bleed max-w-7xl border-y border-edge bleed-px-0 py-3 max-sm:border-t-0 sm:mx-auto"
+          />
         ) : null}
         {currentView.status === 'finished' && lead ? <div className="mx-auto w-full max-w-7xl">{lead}</div> : null}
 
@@ -202,8 +191,10 @@ export function Spectator({
               {view.referee ? <Fact label="Referee" value={view.referee.name} /> : null}
             </dl>
             {view.settings.manual ? <p className="text-xs text-dim">{MANUAL_TRACKING_LIMITS}</p> : null}
-            {currentView.status === 'finished' ? null : <SpectatorInvite view={currentView} className="border-t border-edge pt-3" />}
-            <div className="border-t border-edge pt-4">
+            {currentView.status === 'finished' ? null : (
+              <SpectatorInvite view={currentView} className="phone-bleed border-t border-edge bleed-px-0 pt-3" />
+            )}
+            <div className="phone-bleed border-t border-edge bleed-px-0 pt-4">
               <BattleEvents token={view.token} players={reportPlayers(view.players)} sides={table} entries={report} clock={clock} />
             </div>
           </section>
@@ -357,7 +348,8 @@ function SpectatorSide({
   }
 
   return (
-    <section className={cn('min-w-0 space-y-5 border-t-2 pt-3', colours.edge, className)}>
+    // On a phone the side's rule runs to the screen's edges, as the players' own panels' do, its contents kept on the gutter.
+    <section className={cn('phone-bleed min-w-0 space-y-5 border-t-2 bleed-px-0 pt-3', colours.edge, className)}>
       <div className="space-y-3">
         {side.armies.map((army) => (
           <div key={army.playerId} className="min-w-0">
@@ -384,14 +376,14 @@ function SpectatorSide({
       ) : (
         <>
           {/* Drawn like the players' own panels, so the same numbers read the same to a spectator. */}
-          <dl className="grid grid-cols-2 divide-x divide-edge border-y border-edge">
-            <div className="min-w-0 py-2.5 pr-3">
+          <dl className="phone-bleed grid grid-cols-2 divide-x divide-edge border-y border-edge">
+            <div className="min-w-0 py-2.5 pr-3 max-sm:pl-(--phone-bleed)">
               <dt className="text-xs text-dim">Victory points</dt>
               <dd key={side.total} className="figure animate-figure mt-1 text-4xl leading-none">
                 {side.total}
               </dd>
             </div>
-            <div className="min-w-0 py-2.5 pl-3">
+            <div className="min-w-0 py-2.5 pl-3 max-sm:pr-(--phone-bleed)">
               <dt className="text-xs text-dim">Command points</dt>
               <dd key={side.cp} className={`figure animate-figure mt-1 text-4xl leading-none ${colours.score}`}>
                 {side.cp}
@@ -405,11 +397,11 @@ function SpectatorSide({
       {side.stratagems.some((stratagem) => stratagem.uses > 0) ? (
         <div>
           <h3 className="text-base font-semibold text-bone">Stratagems used</h3>
-          <ul className="mt-1.5 divide-y divide-edge border-y border-edge text-sm text-dim">
+          <ul className="phone-bleed mt-1.5 divide-y divide-edge border-y border-edge text-sm text-dim">
             {side.stratagems
               .filter((stratagem) => stratagem.uses > 0)
               .map((stratagem) => (
-                <li key={stratagem.key} className="flex justify-between gap-2 py-1.5">
+                <li key={stratagem.key} className="flex justify-between gap-2 bleed-px-0 py-1.5">
                   <span className="text-bone">{stratagem.name}</span>
                   <span className="readout">{stratagem.uses}×</span>
                 </li>

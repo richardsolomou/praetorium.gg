@@ -25,8 +25,11 @@ const COMMUNITY_PAGES = 400
 
 type Faction = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionIndexFor']>>>['factions'][number]
 type CommunityRow = DiscoverRow & { ownerId: string; name: string; inRange: boolean }
-/** Every public roster read, and whether each was priced: a warm-up leaves some unpriced, which Discover counts from a reader's read. */
-type CommunityRead = { rows: CommunityRow[]; whole: boolean }
+/**
+ * The public rosters read, whether each was priced (a warm-up leaves some unpriced, which Discover counts from a reader's read),
+ * and whether the read stopped at its page cap with more left, so the rows are only the most recently saved.
+ */
+type CommunityRead = { rows: CommunityRow[]; whole: boolean; capped: boolean }
 type PlayedRow = DiscoverRow & { seated: readonly string[] }
 
 /** How long one read of every public battle's armies serves every reader's counts, as the community read does. */
@@ -93,10 +96,11 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: Sum
         matches: (q) => words.some((word) => word !== undefined && matchesSearch(word, q)),
       })
     }
-    if (!nextCursor) return { rows, whole }
+    if (!nextCursor) return { rows, whole, capped: false }
     before = nextCursor
   }
-  return null
+  // Too many to count, but the most recent still serve a reader that can do with some, such as wishlist suggestions.
+  return { rows, whole: false, capped: true }
 }
 
 function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryReading) {
@@ -198,13 +202,33 @@ export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: 
   const factions = (await app().factionIndexFor())?.factions ?? []
   const indexed = await listedFactions(factions)
   const now = Date.now()
-  const [community, played] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now)])
-  // The community read can outlast the Played read's minute, so the Played rows are checked against it once more here.
-  if (!community || !played || Date.now() >= played.until) return null
-  // Counted as Discover shows them: only community lists that spend their points.
-  const rows = [...community.rows.filter((row) => row.inRange && row.ownerId !== viewerId), ...played.rows, ...tournamentRows(indexed)]
+  const { rows, whole } = await discoverRowsFor(viewerId, indexed, reading, now)
+  if (!whole) return null
   const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
   return discoverCounts(rows, read, indexed, now)
+}
+
+/**
+ * Every list Discover could show this reader, as `discoverCountsFor` counts them, and whether that is all of them: false
+ * while the public rosters are too many to read whole, or when the battles' read this reader joined finished after its
+ * minute. A reader that can do with some of them, such as wishlist suggestions, takes the rows either way.
+ */
+export async function discoverRowsFor(
+  viewerId: string | null,
+  indexed: ReadonlyMap<string, Faction>,
+  reading: SummaryReading = {},
+  now = Date.now(),
+) {
+  const [community, played] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now)])
+  // The community read can outlast the Played read's minute, so the Played rows are checked against it once more here.
+  const playedCurrent = played && Date.now() < played.until ? played.rows : null
+  // As Discover shows them: only community lists that spend their points.
+  const rows: DiscoverRow[] = [
+    ...(community?.rows.filter((row) => row.inRange && row.ownerId !== viewerId) ?? []),
+    ...(playedCurrent ?? []),
+    ...tournamentRows(indexed),
+  ]
+  return { rows, whole: Boolean(community && !community.capped && playedCurrent) }
 }
 
 /**

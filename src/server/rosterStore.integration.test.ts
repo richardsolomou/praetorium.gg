@@ -459,6 +459,22 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     now,
   })
 
+  it('refuses a save written against an older version of the roster and leaves the roster as it is', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const input = lockedInput(userId)
+    // A roster not saved yet takes any expected version.
+    expect(await store.saveRoster({ ...input, expectedUpdatedAt: 0 })).toBe('inserted')
+    const read = (await store.roster(input.id))!.updatedAt
+    // The player's own save sends none, as the app's do.
+    expect(await store.saveRoster({ ...input, name: 'Player edit', now: input.now + 1 })).toBe('updated')
+    expect(await store.saveRoster({ ...input, name: 'Agent edit', expectedUpdatedAt: read, now: input.now + 2 })).toBe('stale')
+    expect((await store.roster(input.id))?.name).toBe('Player edit')
+    const current = (await store.roster(input.id))!.updatedAt
+    expect(await store.saveRoster({ ...input, name: 'Agent edit', expectedUpdatedAt: current, now: input.now + 3 })).toBe('updated')
+    expect((await store.roster(input.id))?.name).toBe('Agent edit')
+  })
+
   it('refuses direct content saves to a locked roster while visibility and deletion stay available', async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
@@ -648,6 +664,22 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.removeFavouriteDetachment(userId, catalogueId, detachmentId)
     await store.removeFavouriteDatasheet(userId, entryId)
     expect(await store.collectionByUser(userId)).toEqual([])
+  })
+
+  it('saves a list once per player and removes it once', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const list = { source: 'played' as const, id: randomUUID(), playerId: randomUUID() }
+    expect(await store.saveList(userId, list)).toBe('saved')
+    expect(await store.saveList(userId, list)).toBe('already')
+    expect(await store.saveList('other', list)).toBe('saved')
+    const [saved, ...more] = await store.savedListsByUser(userId)
+    expect(more).toEqual([])
+    expect(JSON.parse(saved!.list)).toEqual(list)
+    expect(await store.unsaveList(userId, saved!.listKey)).toBe(true)
+    expect(await store.unsaveList(userId, saved!.listKey)).toBe(false)
+    expect(await store.savedListsByUser(userId)).toEqual([])
+    expect(await store.savedListsByUser('other')).toHaveLength(1)
   })
 
   it('replaces and removes favourites and recent pairings saved under an earlier rules version’s IDs by the current ones they read as', async () => {

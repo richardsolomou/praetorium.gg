@@ -6,7 +6,15 @@ import { combatUnitTarget, type CombatMember } from '../core/combatUnit'
 import { combatSurvivors } from '../core/combatSurvivors'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { vsBearerLineId } from '../core/vsDataBuild'
-import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring, vsDefenderLines, withBearerLines } from './vsCarrierProfiles'
+import {
+  onVsLines,
+  vsCarriersFiring,
+  vsCarriersOnBearerLines,
+  vsDataFiring,
+  vsDefenderLines,
+  vsGivenWeaponProfile,
+  withBearerLines,
+} from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
 
 const profile = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
@@ -158,6 +166,15 @@ it('gives a VS Data weapon what the catalogue adds to the profile it stands for'
   ])
 })
 
+it('keeps the keyword records a VS Data weapon line reads on the profile it fires', () => {
+  const variant: VsProfilesIndex = {
+    ...index,
+    lines: { unit: { models: [], unit: [], weapons: [{ ...blade, keywordRecords: { CONVERSION: 'conversion-12-without-success' } }] } },
+  }
+  const fired = vsDataFiring(variant, 'book', 'entry', holding('trooper'), [printed('trooper', 'Lethal Hits')])
+  expect(fired?.weapons[0]?.keywordRecords).toEqual({ CONVERSION: 'conversion-12-without-success' })
+})
+
 it('leaves a unit to the catalogue where its models print one VS Data weapon differently', () => {
   const profiles = [printed('trooper', 'Lethal Hits'), printed('leader', '')]
   expect(vsDataFiring(index, 'book', 'entry', holding('trooper', 'leader'), profiles)).toBeNull()
@@ -177,7 +194,21 @@ it('fires a Hunter mode VS Data limits to some targets against those targets alo
   ]
   const huntingProfile = { ...printed('hunt', 'Devastating Wounds'), name: '➤ Blade - Hunter (Hunter: MONSTER/VEHICLE)' }
   const fired = vsDataFiring(modes, 'book', 'entry', carriers, [printed('trooper', 'Lethal Hits'), huntingProfile])
-  expect(fired?.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['MONSTER', 'VEHICLE']])
+  // Named as the datasheet names a Hunter profile, its targets as it prints them; combat reads them in any case.
+  expect(fired?.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['Monster', 'Vehicle']])
+})
+
+it('leaves out a Hunter mode VS Data names no targets for when the pick fights on VS Data alone', () => {
+  const hunter = { ...blade, id: 'vs-hunter', name: '➤ Blade - Hunter', values: { keywords: 'Devastating Wounds' } }
+  const modes: VsProfilesIndex = { units: { entry: 'unit' }, lines: { unit: { models: [], unit: [], weapons: [blade, hunter] } } }
+  const carriers = [
+    { name: 'trooper', models: 1, weapons: [{ name: 'Blade', count: 1, profileIds: ['trooper', 'hunt'], wargear: ['vs-wargear'] }] },
+  ]
+  const profiles = [printed('trooper', 'Lethal Hits'), { ...printed('hunt', 'Devastating Wounds'), name: '➤ Blade - Hunter' }]
+  expect(vsDataFiring(modes, 'book', 'entry', carriers, profiles)).toBeNull()
+  const alone = vsDataFiring(modes, 'book', 'entry', carriers, profiles, true)
+  expect(alone?.weapons.map((weapon) => weapon.name)).toEqual(['Blade'])
+  expect(alone?.carriers[0]?.weapons[0]?.profileIds).toEqual(['vs-blade'])
 })
 
 describe('a weapon whose VS Data profiles in a phase share a name, as a Deathwing chainfist’s', () => {
@@ -215,7 +246,7 @@ describe('a weapon whose VS Data profiles in a phase share a name, as a Deathwin
   it('fires VS Data’s profiles where VS Data limits one of them to its targets', () =>
     expect(firedFrom([fist('vs-standard'), fist('vs-hunter', { onlyAgainst: ['MONSTER', 'VEHICLE'] })])).toEqual([
       ['Chainfist', null],
-      ['Chainfist (Hunter: MONSTER/VEHICLE)', ['MONSTER', 'VEHICLE']],
+      ['Chainfist HUNTER:Monster/Vehicle', ['Monster', 'Vehicle']],
     ]))
 })
 
@@ -249,6 +280,11 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
     return target.error ?? target.target?.groups.map(({ models, wounds, invulnerable }) => ({ models, wounds, invulnerable }))
   }
   const carrier = (model: string, models: number): CombatCarrier => ({ name: `VS ${model}`, model, models, weapons: [] })
+
+  it('prints each line under the names a datasheet’s Unit profile gives its characteristics, its Leadership LD', () =>
+    expect(
+      vsDefenderLines(withLines([line('a', ['a'], '2')]), 'book', 'entry', [carrier('a', 1)])?.profiles[0]?.values.map(({ name }) => name),
+    ).toEqual(['M', 'T', 'Sv', 'W', 'LD', 'OC']))
 
   it('places a model VS Data names apart from the catalogue, as Celestine is Saint Celestine', () =>
     expect(
@@ -326,8 +362,7 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
       carriers: [carrier('a', 2), carrier('b', 1)],
     })
 
-    it('keeps the catalogue’s lines, which the datasheet, grades and summary read', () =>
-      expect(fielded.sheet.profiles).toEqual(catalogueLines))
+    it('keeps the catalogue’s lines, which the datasheet and summary read', () => expect(fielded.sheet.profiles).toEqual(catalogueLines))
 
     it('defends on VS Data’s lines', () =>
       expect(
@@ -391,6 +426,50 @@ describe('a VS pick whose wargear changes the characteristics of some of a line�
     expect(groups({ sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles, catalogueLines), rules: [drone] })).toEqual([
       { models: 2, toughness: 5, save: 3, wounds: 4 },
       { models: 1, toughness: 5, save: 3, wounds: 5 },
+    ])
+  })
+})
+
+describe('the weapon a VS Data record gives', () => {
+  const givenBlade = {
+    range: 'melee' as const,
+    attacks: 4,
+    skill: 2,
+    strength: 5,
+    armourPenetration: -2,
+    damage: 'D3',
+    keywords: ['lance'],
+  }
+  const printing = (given: ReturnType<typeof vsGivenWeaponProfile>) => [
+    given.type,
+    ...given.values.map(({ name, value }) => `${name} ${value}`),
+  ]
+
+  it('prints a melee weapon as the datasheet does', () => {
+    expect(printing(vsGivenWeaponProfile('given:blade', { weapon: 'Blade', profile: givenBlade }, ['Lance']))).toEqual([
+      'Melee Weapons',
+      'Range Melee',
+      'A 4',
+      'WS 2+',
+      'S 5',
+      'AP -2',
+      'D D3',
+      'Keywords Lance',
+    ])
+  })
+
+  // A ranged weapon's skill is its Ballistic Skill.
+  it('prints a ranged weapon with its range and Ballistic Skill', () => {
+    const gun = { ...givenBlade, range: 24, skill: 3 }
+    expect(printing(vsGivenWeaponProfile('given:gun', { weapon: 'Gun', profile: gun }, ['Lance']))).toEqual([
+      'Ranged Weapons',
+      'Range 24"',
+      'A 4',
+      'BS 3+',
+      'S 5',
+      'AP -2',
+      'D D3',
+      'Keywords Lance',
     ])
   })
 })

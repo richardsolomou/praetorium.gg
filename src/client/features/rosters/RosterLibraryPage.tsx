@@ -1,4 +1,5 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
+import { useLightFirstPaint } from '../shell/useLightFirstPaint'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
@@ -74,7 +75,6 @@ import { tagKey } from '../../../core/rosterTags'
 import { matchesSearch } from '../../text'
 import { RosterRow, rosterMenus } from './RosterRow'
 import { RosterLoanDialog } from './RosterLoanDialog'
-import { SavedRosterGradesDialog } from './RosterGradesDialog'
 import { useNewBattle } from '../battles/NewBattle'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
 import { ROSTER_CARD_STILL, rosterCardStyle, rosterTitle } from './RosterSummary'
@@ -133,6 +133,8 @@ type FilterableFaction =
 type EditingSession = { rosterId: string; draft: RosterSetup }
 
 const WORKSPACE_PATH = '/rosters/'
+/** How many rows a phone draws before it first paints the library, enough to fill its screen; the rest of the batch follows. */
+const FIRST_PAINT_ROWS = 6
 
 /**
  * A visitor's one list on this device, read once the page is in the browser; `pending` holds its row's place until then.
@@ -224,8 +226,11 @@ export function RosterLibraryPage({
   }, [droppedTag])
   const facets = facetsOf(search, LIBRARY_FACETS)
   const pageKey = JSON.stringify([search, selectedSort, selectedGrouping])
-  const [page, setPage] = useState({ key: pageKey, visibleCount: ROSTER_LIBRARY_BATCH_SIZE })
-  const visibleCount = page.key === pageKey ? page.visibleCount : ROSTER_LIBRARY_BATCH_SIZE
+  const staging = useLightFirstPaint()
+  const [page, setPage] = useState({ key: pageKey, visibleCount: staging ? FIRST_PAINT_ROWS : ROSTER_LIBRARY_BATCH_SIZE })
+  // Raised in the same render staging ends, so no render checks the whole batch's prices against the first rows alone.
+  const visibleCount =
+    page.key !== pageKey ? ROSTER_LIBRARY_BATCH_SIZE : staging ? page.visibleCount : Math.max(page.visibleCount, ROSTER_LIBRARY_BATCH_SIZE)
   /** How many lists, variants included, carry each tag, as the picker and Manage tags count them. */
   const tagUsage = countBy(saved.flatMap(tagActions.namesOf), (name) => name)
   // Only a search, a period or a facet narrows the lists; the new-roster flags say where the player is.
@@ -359,8 +364,9 @@ export function RosterLibraryPage({
   )
   const pageResults = pages.results
   const pricingFailed = pageResults.some((result) => result.isError) || guestRow.failed
-  // Before hydration the rows are held back, so an empty page must not count as every visible row priced.
-  if (!rowsSettled && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
+  // Before hydration the rows are held back, so an empty page must not count as every visible row priced, nor may the
+  // first rows a phone draws alone count for the batch they start.
+  if (!rowsSettled && !staging && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
   const pageById = guest
     ? new Map([
         [
@@ -427,7 +433,7 @@ export function RosterLibraryPage({
   }, [noticesKnown, olderLists, changedLists])
   // A filtered address shows a different count, so only the plain library teaches the skeleton its size.
   const unfiltered = Object.values(search).every((value) => value === undefined)
-  const shownRows = !libraryPending && !libraryError && unfiltered ? groups.length : undefined
+  const shownRows = !staging && !libraryPending && !libraryError && unfiltered ? groups.length : undefined
   useEffect(() => {
     if (shownRows !== undefined) setRosterCookie(ROSTER_ROWS_COOKIE, shownRows === DEFAULT_ROSTER_ROWS ? null : String(shownRows))
   }, [shownRows])
@@ -469,7 +475,6 @@ export function RosterLibraryPage({
   const sharing = saved.find((roster) => roster.id === sharingId) ?? null
   const [lendingId, setLendingId] = useState<string | null>(null)
   const startBattle = useNewBattle()
-  const [grading, setGrading] = useState<string | null>(null)
   const [session, setEditing] = useWorkspaceState<EditingSession>(WORKSPACE_PATH, SETUP_STATE)
   const editing = saved.find((roster) => roster.id === session?.rosterId) ?? null
   // Only a signed-in player's own rosters can be changed together; rosters a filter hides stay out of the action.
@@ -493,6 +498,11 @@ export function RosterLibraryPage({
           onCheckedChange: (checked: boolean) => setSelectedIds((current) => toggled(current, roster.id, checked)),
         }
       : undefined
+  const canSelect = Boolean(me && !libraryPending && !libraryError && shown.length && !selecting)
+  const startSelecting = (roster: SavedRoster) => {
+    setSelectedIds(new Set([roster.id]))
+    setSelecting(true)
+  }
 
   // A visitor's list lives on this device, so choosing who can open it asks them to sign up first.
   const libraryShare = (roster: SavedRoster, title: string): RosterShareChoices => ({
@@ -552,10 +562,10 @@ export function RosterLibraryPage({
         onShare={() => setSharingId(roster.id)}
         onLend={() => setLendingId(roster.id)}
         onStartBattle={() => startBattle.mutate({ rosterId: roster.id })}
-        onGrade={() => setGrading(roster.id)}
         onDelete={() => setDeleting({ rosters: [roster], together: false })}
         onNeedsAccount={guest ? account.ask : undefined}
         selection={selectionOf(roster)}
+        onSelect={canSelect ? () => startSelecting(roster) : undefined}
         onEditTags={
           guest
             ? undefined
@@ -581,13 +591,21 @@ export function RosterLibraryPage({
         {row(head, 'base')}
         {/*
          * Its variants sit under the base as a leader sits under its squad in the editor, the line dropping from the middle
-         * of the base's faction mark: the row's and link's padding and half the mark, less half the line.
+         * of the base's faction mark: the row's and link's padding and half the mark, less half the line, and whatever a
+         * `phone-bleed` widens the base's padding by.
          */}
-        <div className={cn(NESTED_ROWS, 'pb-1 ml-[calc(1.375rem-0.5px)] sm:ml-[calc(1.625rem-0.5px)]')}>
+        <div
+          className={cn(
+            NESTED_ROWS,
+            'pb-1 ml-[calc(1.375rem-0.5px+max(0px,var(--phone-bleed,0px)-var(--spacing)*2))] sm:ml-[calc(1.625rem-0.5px)]',
+          )}
+        >
           {numbered.map((variant) => row(variant, 'variant'))}
         </div>
         {detachingFrom === head.roster.id ? (
-          <p className="border-t border-edge px-3 py-2 text-xs text-dim">Drop it anywhere outside this card to make it its own roster.</p>
+          <p className="border-t border-edge bleed-px-3 py-2 text-xs text-dim">
+            Drop it anywhere outside this card to make it its own roster.
+          </p>
         ) : null}
       </div>
     ) : (
@@ -698,7 +716,7 @@ export function RosterLibraryPage({
               <span className="readout font-sans text-sm font-semibold text-faint">{libraryError ? '—' : listCount}</span>
             )}
             <span className="mr-auto" />
-            {me && !libraryPending && !libraryError && shown.length && !selecting ? (
+            {canSelect ? (
               // The negative margin keeps the header its text's height, so the button arriving with the rosters moves nothing below it.
               <Button
                 variant="ghost"
@@ -735,6 +753,7 @@ export function RosterLibraryPage({
               onSelectAll={(all) => setSelectedIds(new Set(all ? selectable : []))}
               onDone={stopSelecting}
               allSelected={selectable.length > 0 && selectable.every((id) => selectedIds.has(id))}
+              someSelected={selectable.some((id) => selectedIds.has(id))}
             />
           ) : null}
           {/* Only areas that render take part in the gap, so an absent strip leaves no space behind. */}
@@ -768,7 +787,7 @@ export function RosterLibraryPage({
                   }
                 />
               ) : libraryPending ? (
-                <div className="grid gap-2">
+                <div className="phone-bleed card-stack">
                   <output className="sr-only">Loading your rosters…</output>
                   <RosterLibrarySkeleton rows={unfiltered ? rows : DEFAULT_ROSTER_ROWS} />
                 </div>
@@ -791,7 +810,7 @@ export function RosterLibraryPage({
                             </CollapsibleTrigger>
                           </h3>
                           <CollapsibleContent>
-                            <rosterMenus.List render={<div className="grid gap-2" />}>
+                            <rosterMenus.List render={<div className="phone-bleed card-stack" />}>
                               {groups.filter((card) => runOf.get(card.head.roster) === group.key).map(renderCard)}
                             </rosterMenus.List>
                           </CollapsibleContent>
@@ -799,7 +818,7 @@ export function RosterLibraryPage({
                       ))}
                     </div>
                   ) : (
-                    <rosterMenus.List render={<div className="grid gap-2" />}>{groups.map(renderCard)}</rosterMenus.List>
+                    <rosterMenus.List render={<div className="phone-bleed card-stack" />}>{groups.map(renderCard)}</rosterMenus.List>
                   )}
                   {pricingFailed ? (
                     <Button
@@ -816,6 +835,8 @@ export function RosterLibraryPage({
                   {more && !pricingFailed ? (
                     <MoreRosters
                       loading={pageResults.some((result) => result.isPending)}
+                      // While the first rows paint, the rest of their batch is already on its way.
+                      held={staging}
                       onLoad={() => setPage({ key: pageKey, visibleCount: visibleCount + ROSTER_LIBRARY_BATCH_SIZE })}
                     />
                   ) : null}
@@ -856,7 +877,7 @@ export function RosterLibraryPage({
             <h2 className="rubric flex items-baseline gap-3 pb-1">
               Lent to you <span className="readout font-sans text-sm font-semibold text-faint">{lent.length}</span>
             </h2>
-            <div className="mt-2">
+            <div className="mt-2 phone-bleed">
               <LentRosterList rosters={lent} />
             </div>
           </section>
@@ -869,10 +890,12 @@ export function RosterLibraryPage({
               <span className="readout font-sans text-sm font-semibold text-faint">{archived.length}</span>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <rosterMenus.List render={<div className="mt-2 grid gap-2" />}>{archivedGroups.map(renderCard)}</rosterMenus.List>
+              <rosterMenus.List render={<div className="mt-2 phone-bleed card-stack" />}>{archivedGroups.map(renderCard)}</rosterMenus.List>
             </CollapsibleContent>
           </Collapsible>
         ) : null}
+        {/* Room under the last roster for the floating selection bar, so it never covers one. */}
+        {selecting ? <div aria-hidden className="h-16" /> : null}
       </PageContent>
 
       {/* Keyed by the account, so another signing in drops anything half done, a confirmation included. */}
@@ -990,34 +1013,22 @@ export function RosterLibraryPage({
         />
       ) : null}
       {lendingId ? <RosterLoanDialog rosterId={lendingId} open onClose={() => setLendingId(null)} /> : null}
-      {grading ? (
-        <SavedRosterGradesDialog
-          id={grading}
-          guest={guest}
-          onClose={() => setGrading(null)}
-          makePublic={
-            guest
-              ? undefined
-              : {
-                  start: () => actions.access.mutate({ id: grading, visibility: 'public' }),
-                  pending: actions.access.isPending && actions.access.variables?.id === grading,
-                  error: actions.access.isError && actions.access.variables?.id === grading ? actions.access.error : undefined,
-                }
-          }
-        />
-      ) : null}
       <RosterExportDialog exported={actions.exportText} onClose={actions.clearExport} />
       <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.clearExchange} />
     </main>
   )
 }
 
-/** The rosters still to show, as rows the library adds once they come within reach of the screen. */
-function MoreRosters({ loading, onLoad }: { loading: boolean; onLoad: () => void }) {
+/**
+ * The rosters still to show, as rows the library adds once they come within reach of the screen. `held` holds them
+ * back without saying so, so the status a screen reader follows stays as it is.
+ */
+function MoreRosters({ loading, held, onLoad }: { loading: boolean; held: boolean; onLoad: () => void }) {
   const [rows, setRows] = useState<HTMLDivElement | null>(null)
-  useLoadNear(rows, loading, onLoad)
+  useLoadNear(rows, loading || held, onLoad)
   return (
-    <div ref={setRows} aria-busy={loading} className="divide-y divide-edge border-y border-edge">
+    // Rows of the same stack as the cards above: pulled up past the section's gap so they meet the last card's rule.
+    <div ref={setRows} aria-busy={loading} className="-mt-[calc(0.75rem+1px)] phone-bleed card-stack">
       <output className="sr-only">{loading ? 'Loading more rosters…' : 'More rosters to show'}</output>
       <RosterLibrarySkeleton rows={3} />
     </div>
@@ -1029,7 +1040,7 @@ function RosterLibrarySkeleton({ rows }: { rows: number }) {
   return Array.from({ length: rows }, (_, index) => (
     <div
       key={index}
-      className={`flex min-h-[5.25rem] items-center gap-3 px-2 py-3 ${ROSTER_CARD_STILL}`}
+      className={`flex min-h-[5.25rem] items-center gap-3 bleed-px-2 py-3 ${ROSTER_CARD_STILL}`}
       style={rosterCardStyle()}
       aria-hidden
     >
@@ -1076,13 +1087,14 @@ function RosterLibraryFilters({
   const references = useHydrated() ? loaded : undefined
   // The choices are what the library holds, and each says how many lists it would leave beside the other filters.
   const held = new Set(rosters.flatMap((roster) => roster.disposition ?? []))
+  // Each list under the faction it is filed under now, so one saved on an older book still finds its faction.
+  const filed = rosters.map((roster) => ({
+    catalogueId: factionOf(roster)?.id ?? roster.catalogueId,
+    detachmentIds: roster.detachmentIds,
+  }))
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(
-      rosters.map((roster) => ({ catalogueId: factionOf(roster)?.id ?? roster.catalogueId })),
-      factions,
-      favourites,
-    ),
-    rosterDetachmentDimension(rosters, factions),
+    rosterFactionDimension(filed, factions, favourites),
+    rosterDetachmentDimension(filed, factions),
     {
       key: 'limit',
       label: 'Battle size',

@@ -4,6 +4,8 @@ To start one, press **New group** on [Groups](/groups), then use **Copy invite l
 
 ![A group page header with the group's name, members and organizers, and New game and Copy invite link beside it.](screenshot:groups-page 'Copy invite link, beside New game')
 
+Each group on the page shows the armies of its latest games faint behind it. Under **Your groups**, each also shows your place on its leaderboard and the league game you owe with its due date.
+
 ## Set up a group
 
 Under **Who can find it**, **Public** lists the group on the groups page. **Private link** keeps it to people you send the link to, and only members can see its leaderboard.
@@ -38,7 +40,7 @@ Ratings work as on the site-wide [leaderboard](/leaderboard): everyone starts at
 
 **Up next for you**, on the **Overview** tab beside the page on a computer and at its top on a phone, shows the one thing waiting on you: a battle you're playing, a list to seal, revealed lists to play, or your next league game. It's hidden when nothing is waiting.
 
-The **Overview** tab shows what's on now: the current hidden-list games and your unfinished group battles, a running league's progress in one line, the top three of the leaderboard with each player's latest results, the last three **Recent results**, the latest past hidden-list game, and the members. Each links to its tab for the rest. **Battles** lists the latest five games played for the group, with [filters](/docs/filter-lists) and the rest a click away, then the past hidden-list games with their lists. **Leaderboard** rates every game played for the group, then shows how much the group plays, its most played armies and **Head to head** records between members. **League** has the round robin: its own table, then any sealed lists and past leagues, folded until opened, then the fixtures. The current round and any round with a game of yours still to play are open; the others fold to their heading.
+The **Overview** tab shows what's on now: the current hidden-list games and your unfinished group battles, a running league's progress in one line, the top three of the leaderboard with each player's latest results, the last three **Recent results**, the latest past hidden-list game, and the members. Each links to its tab for the rest. **League** has the round robin: its own table, then any sealed lists and past leagues, folded until opened, then the fixtures. The current round and any round with a game of yours still to play are open; the others fold to their heading. **Battles** lists every game played for the group, newest first, with [filters](/docs/filter-lists). **Hidden-list games** has the past hidden-list games, each with its lists and battles. **Leaderboard** rates every game played for the group, then shows how much the group plays, its most played armies and **Head to head** records between members.
 
 ## Hidden-list games
 
@@ -70,7 +72,7 @@ When a game has exactly two sides, an organizer can press **Set battlefield** af
 
 ### When a game ends
 
-Starting a new hidden-list game moves the previous one to **Past hidden-list games** on the **Battles** tab, below the group's latest five battles. The most recent past game also stays on the **Overview**, with its battles and lists. A scheduled game also moves there after its scheduled day ends, at midnight in the timezone of the organizer who created it. A game without a date stays open, revealed or not, until a new game replaces it.
+Starting a new hidden-list game moves the previous one to the **Hidden-list games** tab. The most recent past game also stays on the **Overview**, with its battles and lists. A scheduled game also moves there after its scheduled day ends, at midnight in the timezone of the organizer who created it. A game without a date stays open, revealed or not, until a new game replaces it.
 
 A game with a battle still being played stays under **Up next** until that battle ends. Past games keep their results, and you can still resume battles already underway. View or simulate revealed armies under **Lists**. You can't start another battle or change lists in a past game.
 
@@ -85,7 +87,7 @@ A league is a round robin: everyone who joins plays every other player once, one
 
 ![A league round with a finished game and its score, your fixture with Start battle, and a bye.](screenshot:groups-league 'Start battle, on your fixture')
 
-Only organizers see the draft fixtures. **Draw again** shuffles them, and the same draw stays until someone joins, leaves or it's drawn again. With an odd number of players, each player has one bye, which scores nothing. Tracked fixture games also count on the group's leaderboard.
+Only organizers see the draft fixtures. **Draw again**, in the draft league's menu (**⋮**), shuffles them, and the same draw stays until someone joins, leaves or it's drawn again. With an odd number of players, each player has one bye, which scores nothing. Tracked fixture games also count on the group's leaderboard.
 
 Once the league is published, an organizer can set each round's deadline from the **Fixtures** menu (**⋮**). A game not finished by then shows as **Overdue**. Nothing is scored for it, and it stays open to play late. A league game counts when its battle is tracked here and finished, or when an organizer presses **Enter score** on it and types both scores for a game that wasn't tracked here. An entered score counts for the league table but not the leaderboard. About a day before a deadline, both players of each game in that round that isn't finished get a notification. A moved deadline sends a new one. To see the deadlines in your own calendar app, see [Add dates to your calendar](/docs/calendar).
 

@@ -37,6 +37,7 @@ export function BattleShelf({
   onDelete,
   label,
   lead = false,
+  limit,
 }: {
   title?: string
   name?: string
@@ -47,13 +48,15 @@ export function BattleShelf({
   label?: (battle: Battle) => string
   /** Each battle as the larger plate a page leads with, with the way back into it. */
   lead?: boolean
+  /** How many of the battles to draw, for a page that draws its first cards before the rest; the heading still counts them all. */
+  limit?: number
 }) {
   if (!battles.length) return null
   return (
     <section data-battle-shelf={name ?? ''}>
       {title ? <SectionHeading title={title} count={battles.length} /> : null}
-      <battleMenus.List render={<div className="grid gap-2.5" />}>
-        {battles.map((battle) => {
+      <battleMenus.List render={<div className="card-stack" />}>
+        {battles.slice(0, limit).map((battle) => {
           const canDelete = Boolean(viewerId && onDelete && battle.playerIds[0] === viewerId)
           const actions = { battle, onDelete: canDelete && onDelete ? () => onDelete(battle) : undefined }
           return (
@@ -70,7 +73,7 @@ export function BattleShelf({
                       variant="ghost"
                       size="icon-sm"
                       // In the footer's corner, beside what the battle was played at.
-                      className="absolute right-1 bottom-0.5 z-[3] size-7 opacity-60 group-hover:opacity-100"
+                      className="absolute right-[calc(--spacing(1)+var(--card-bleed,0px))] bottom-0.5 z-[3] size-7 opacity-60 group-hover:opacity-100"
                       aria-label={`Actions for ${battle.players.join(' versus ')}`}
                     />
                   }

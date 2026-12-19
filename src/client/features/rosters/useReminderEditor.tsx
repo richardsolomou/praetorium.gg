@@ -5,7 +5,7 @@ import {
   fieldedReminders,
   reminderKey,
   reminderTimingCountsByUnit,
-  savedAbilityReminder,
+  subjectReminder,
   type ReminderSubject,
   type ReminderSuggestion,
 } from '../../../core/reminders'
@@ -37,14 +37,15 @@ export function useReminderEditor({
   const [editing, setEditing] = useState<{ draft: ReminderDraft; rule: ReactNode } | null>(null)
   const resetAbilityAlert = abilityAlerts.reset
   const controls = {
-    active: (subject: ReminderSubject) => savedAbilityReminder(abilityAlerts.settings, reminderKey(subject)) !== undefined,
+    active: (subject: ReminderSubject) => subjectReminder(abilityAlerts.settings, subject) !== undefined,
     onSelect: (subject: ReminderSubject, rule: ReactNode) => {
       const key = reminderKey(subject)
       // What the rule's producer suggests from its VS Data record or its text's facts (`reminderSuggestionOf`): an empty
       // list it records stays empty, and the editor never reads the rule's words itself.
       const suggested: ReminderSuggestion = subject.reminder ?? { timings: [] }
       resetAbilityAlert()
-      const saved = savedAbilityReminder(abilityAlerts.settings, key)
+      // An alert saved on a copy the sheet merged into this one opens under its own key, so saving it replaces it.
+      const saved = subjectReminder(abilityAlerts.settings, subject)
       const draft: ReminderDraft = saved
         ? { ...saved, description: subject.description ?? saved.description }
         : {

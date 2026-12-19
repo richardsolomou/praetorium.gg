@@ -1,3 +1,4 @@
+import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 import { routeSlug } from '../core/slug'
 import type { LoadedCatalogue } from './catalogueIndex'
 
@@ -37,6 +38,15 @@ export function factionDisplayName(catalogueName: string, names?: ReadonlyMap<st
  */
 export const bookNameIn = (loaded: Pick<LoadedCatalogue, 'factions'>, catalogueId: string) =>
   loaded.factions.find((book) => book.id === catalogueId)?.name
+
+const frozenBookNames: Readonly<Record<string, readonly string[]>> = rawBookNames.names
+
+/**
+ * The name BSData last gave a book, frozen (`catalogue/legacy-ids/book-names.json`): under a rules version's own ID where
+ * that version named it apart, else under its plain ID. It names a library or the game system too, which hold no datasheets.
+ */
+export const frozenBookName = (catalogueId: string) =>
+  (frozenBookNames[catalogueId] ?? frozenBookNames[catalogueId.slice(catalogueId.indexOf('~') + 1)])?.at(-1)
 
 /** The VS Data faction a book plays, through the frozen book map, by its ID and English name; none without a VS Data release. */
 export function vsFactionOf(loaded: Pick<LoadedCatalogue, 'vsPoints'>, catalogueId: string): { id: string; name: string } | null {

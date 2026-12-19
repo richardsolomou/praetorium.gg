@@ -31,7 +31,15 @@ const saved = vi.hoisted(
     ]),
 )
 for (const row of saved.values()) row.roster = roster()
-saved.get('public-pair')!.roster = roster([{ entryId: 'gunner' }, { entryId: 'trooper' }])
+saved.get('public-pair')!.roster = { ...roster([{ entryId: 'gunner' }, { entryId: 'trooper' }]), updatedAt: 1000 }
+// A squad holding a model ID its unit doesn't have, as a pick saved before VS Data renamed it would. Its book is VS Data's
+// alone, so the pick isn't built at all.
+const strayPick = { entryId: intercessorSquad.entryId, vs: { models: { [`${intercessorSquad.unit}.x`]: 5 }, options: {} } }
+saved.set('public-stray', {
+  userId: 'player-2',
+  visibility: 'public',
+  roster: { ...roster([strayPick]), ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] },
+})
 
 vi.mock('./app', () => ({
   app: () => ({
@@ -54,19 +62,8 @@ vi.mock('./app', () => ({
     },
   }),
 }))
-vi.mock('./publishedTextFiles', () => ({
-  publishedTextLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [] }),
-}))
-vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null, answerRuleSummary: async () => () => null }))
+vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null }))
 
-// The simulator runs on shared workers this test has none of; this grade names the units it was asked to grade.
-vi.mock('./rosterGrades', () => ({
-  calculateRosterGrades: async (input: { units: { entryId: string }[] }) => ({
-    score: null,
-    missing: [],
-    units: input.units.map(({ entryId }) => ({ name: entryId })),
-  }),
-}))
 // Comparisons refused before any pairing runs never reach the simulator's workers.
 vi.mock('./combatCalculationPool', () => ({ combatCalculationPool: {} }))
 
@@ -157,9 +154,21 @@ it('renumbers a pick that joins an added entry past the 100th position before re
   ])
 })
 
-it('grades a saved roster with its patch applied', async () => {
-  const answer = await tools().execute('grade_roster', { roster: 'public-pair', patch: { remove: [1] } })
-  expect((answer.structuredContent as { grades: { units: { name: string }[] } }).grades.units).toEqual([{ name: 'trooper' }])
+// A patch written against an older read of a saved roster may name other units by now, so it is refused; one that applies
+// names the units it took out, so an agent sees a patch land on entries it did not mean.
+it('refuses a patch against a stale read of a saved roster and names the entries a patch changes', async () => {
+  const [stale, current] = await Promise.all([
+    tools().execute('check_roster', { roster: 'public-pair', patch: { remove: [1], baseUpdatedAt: 999 } }),
+    tools().execute('check_roster', {
+      roster: 'public-pair',
+      patch: { remove: [1], replace: [{ entry: 2, pick: { entryId: 'beast' } }], baseUpdatedAt: 1000 },
+    }),
+  ])
+  expect(stale).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^The saved roster has changed since/) }] })
+  expect(current.structuredContent).toMatchObject({
+    updatedAt: 1000,
+    patched: { removed: [{ entry: 1, name: 'Gunner' }], replaced: [{ entry: 2, name: 'Trooper' }] },
+  })
 })
 
 // An agent can name the VS Data records a summary's facts read, as it names a rule's: the list's Detachment, and the
@@ -175,5 +184,22 @@ it('names the Detachment and points snapshot records a roster summary reads', as
   expect((answer.structuredContent as { summary: { records?: unknown } }).summary.records).toEqual([
     { kind: 'detachment', id: gladiusTaskForce.id },
     { kind: 'points-snapshot', id: VS_ONLY_RULES_VERSION },
+  ])
+})
+
+// A saved pick the data can no longer build asks the player for another unit; the same ID in a pick the caller adds is
+// the caller's to correct, so the answer names it and the IDs to use instead.
+it('names a stray VS Data ID only in a pick the caller adds', async () => {
+  const problems = async (patch?: object) => {
+    const answer = await tools().execute('check_roster', { roster: 'public-stray', ...(patch ? { patch } : {}) })
+    return (answer.structuredContent as { summary: { problems: string[] } }).summary.problems
+  }
+  const [stored, added] = await Promise.all([problems(), problems({ remove: [1], add: [strayPick] })])
+  expect(stored).toEqual([
+    'Intercessor Squad: this saved datasheet is no longer available; choose a current unit',
+    '1 unit is missing from the current army data',
+  ])
+  expect(added).toEqual([
+    `Intercessor Squad: it has no model ${intercessorSquad.unit}.x under vs.models; it takes ${intercessorSquad.intercessor}, ${intercessorSquad.sergeant}`,
   ])
 })

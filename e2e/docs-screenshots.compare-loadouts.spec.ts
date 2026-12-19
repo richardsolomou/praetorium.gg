@@ -1,6 +1,6 @@
 import { expect, test } from './test'
-import { addUnit, seededRoster, signUp, chooseOption } from './account'
-import { closeCombatBreakdown, openCombatBreakdown, openCombatControls, combatSettled } from './combat'
+import { addUnit, seededRoster, signUp } from './account'
+import { closeCombatBreakdown, compareWholeRoster, openCombatBreakdown, openCombatControls, combatSettled } from './combat'
 import { capture, docsScreenshots } from './docsScreenshots'
 
 docsScreenshots()
@@ -73,8 +73,7 @@ test('compare a roster against benchmark targets', async ({ page }) => {
   await addUnit(page, 'Skorpekh Destroyers')
   await page.goto('/simulator')
   await page.waitForLoadState('networkidle')
-  await chooseOption(page, 'Attacking with', 'Necron strike force')
-  await page.getByRole('option', { name: 'The whole roster', exact: true }).click()
+  await compareWholeRoster(page, 'Attacker', 'Necron strike force')
   const comparison = page.getByRole('region', { name: 'Roster comparison' })
   await expect(comparison.getByRole('group', { name: 'Defending with', exact: true })).toContainText('Benchmark targets')
   await expect(comparison).toContainText('18 / 18 matchups · Complete')

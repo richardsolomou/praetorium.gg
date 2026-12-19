@@ -3,7 +3,7 @@ import {
   type Command,
   fieldedUnits,
   reduceBattle,
-  startingEmbarkRefusal,
+  startingEmbarkRefusals,
   startingEmbarks,
   type SubmittedUnit,
   type UnitState,
@@ -150,14 +150,14 @@ describe('starting embark refusal', () => {
   }
 
   it('counts the units already starting aboard', () => {
-    expect(startingEmbarkRefusal(units(8, { u0: 'rhino' }), 'u1', 'rhino')?.message).toBe('this transport can carry at most 8 models')
+    expect(startingEmbarkRefusals(units(8, { u0: 'rhino' }), 'u1')('rhino')?.message).toBe('this transport can carry at most 8 models')
   })
 
   it('does not count the unit being asked about against itself', () => {
-    expect(startingEmbarkRefusal(units(5, { u0: 'rhino' }), 'u0', 'rhino')).toBeNull()
+    expect(startingEmbarkRefusals(units(5, { u0: 'rhino' }), 'u0')('rhino')).toBeNull()
   })
 
   it('refuses a transport as a passenger', () => {
-    expect(startingEmbarkRefusal(units(10, {}), 'rhino', 'rhino')?.message).toBe('a transport cannot embark in another transport')
+    expect(startingEmbarkRefusals(units(10, {}), 'rhino')('rhino')?.message).toBe('a transport cannot embark in another transport')
   })
 })

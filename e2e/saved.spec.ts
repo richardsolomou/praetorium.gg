@@ -264,7 +264,7 @@ test('on the narrowest phone, a selection takes tags through Actions and the pic
   await page.getByRole('checkbox', { name: 'Select Another list' }).check()
   await page.getByRole('toolbar', { name: 'Selected rosters' }).getByRole('button', { name: 'Actions' }).click()
   await page.getByRole('menuitem', { name: 'Tags…', exact: true }).click()
-  const search = page.getByLabel('Find or add a tag')
+  const search = page.getByLabel('Find or create a tag')
   await expect(search).toBeFocused()
   const picker = await page.getByRole('dialog', { name: 'Tags', exact: true }).boundingBox()
   expect(picker!.x).toBeGreaterThanOrEqual(0)

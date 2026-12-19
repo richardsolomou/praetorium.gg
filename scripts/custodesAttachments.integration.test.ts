@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
-import { wordsFrom } from '../src/server/sourceTexts.fixtures'
+import { snapshotWords } from '../src/server/sourceTexts'
 import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { attachmentErrors, attachmentOf } from '../src/core/attach'
 import { nameOf } from '../src/core/catalogue'
@@ -9,6 +8,7 @@ import { battleSizeSelection, rosterLimit } from '../src/core/evaluate'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { type LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { routeSlug } from '../src/core/slug'
+import { compareText } from '../src/core/text'
 import { datasheetIn } from '../src/shared/catalogue'
 import { isMatchedPlayDatasheet } from '../src/shared/catalogueUnit'
 import { rosterDetachments } from '../src/shared/rosterDetachments'
@@ -94,7 +94,7 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
     (name) => {
       expect(
         digest(
-          loaded.definitions!.words(
+          snapshotWords(source)(
             datasheetIn(loaded, catalogueId, unit(name).id)!.abilities.find((ability) => ability.name === 'Anathema Psykana')!.description!,
           ),
         ),
@@ -102,18 +102,13 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
     },
   )
 
-  it('includes Anathema Psykana in the army rules', () => {
-    // Army rules are published as tokens; a reader's browser reads them back from the same files.
-    const published = [...loaded.factionContents.values()]
-      .find((content) => content.name === 'Adeptus Custodes')!
-      .armyRules.find((rule) => rule.name === 'Anathema Psykana')?.description
-    expect(digest(published && wordsFrom(path.join(source, 'datacards', '11th', 'gdc', 'adeptuscustodes.json'))(published))).toBe(
-      anathemaPsykana,
-    )
-  })
-
+  // In VS Data's order, which no longer follows the order a Leader's printed text names its hosts in.
   it.each(attachments)('offers exactly the accepted $kind targets for $name', ({ name, kind, targets }) => {
-    expect(attachmentOf(unit(name), loaded.index)).toEqual({ kind, targets })
+    const offered = attachmentOf(unit(name), loaded.index)
+    expect(offered && { ...offered, targets: offered.targets.toSorted(compareText) }).toEqual({
+      kind,
+      targets: targets.toSorted(compareText),
+    })
   })
 
   it.each(attachments)('keeps $name reference attachments in the current rules version', ({ name, kind, targets }) => {
@@ -122,19 +117,15 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
       entry.name,
       entry.route?.catalogueId,
     ])
-    const onlyVs = pageOnlyHosts[name] ?? []
-    expect({
-      count: shown.length,
-      catalogue: shown.slice(0, targets.length),
-      onlyVs: shown
-        .slice(targets.length)
-        .map(([shownKind, shownName]) => `${shownKind} ${shownName}`)
-        .toSorted(),
-    }).toEqual({
-      count: targets.length + onlyVs.length,
-      catalogue: targets.map((target) => [kind, target, route]),
-      onlyVs: onlyVs.map((host) => `${kind} ${host}`).toSorted(),
-    })
+    // A page lists the hosts in name order: the catalogue's linked, the VS-only sodalities unlinked among them.
+    const byName = (entries: readonly (readonly [string, string, string | undefined])[]) =>
+      entries.toSorted(([, a], [, b]) => compareText(a.toLowerCase(), b.toLowerCase()))
+    expect(shown).toEqual(
+      byName([
+        ...targets.map((target) => [kind, target, route] as const),
+        ...(pageOnlyHosts[name] ?? []).map((host) => [kind, host, undefined] as const),
+      ]),
+    )
   })
 
   it.each(attachments.flatMap(({ name, targets }) => targets.map((target) => ({ name, target }))))(
@@ -187,7 +178,7 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
   it.each(['Aleya [Legends]', 'Valerian [Legends]', 'Venerable Contemptor Dreadnought [Legends]', 'Venerable Land Raider [Legends]'])(
     'keeps %s out of matched play',
     (name) => {
-      expect(isMatchedPlayDatasheet(loaded.index, unit(name))).toBe(false)
+      expect(isMatchedPlayDatasheet(loaded, catalogueId, unit(name).id, unit(name))).toBe(false)
     },
   )
 

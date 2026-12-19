@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { battleFilterSchema } from '../core/battleFilter'
 import { facetSchema } from '../core/listFilter'
 import { battleOutcome } from '../core/standings'
@@ -8,7 +9,7 @@ import { resultOf, WRITE } from './accountToolResult'
 import { additionalAccountScopes } from './additionalAccountTools'
 import type { McpAccountScope } from '../shared/mcpConsent'
 import { rosterActions } from './rosterActions'
-import { reusableRoster, rosterSaveCheck, rosterSummary } from './rosterTools'
+import { reusableRoster, rosterSaveCheck, rosterSummary, unsavedEntries } from './rosterTools'
 import { agentRosterSchema } from './rosterSources'
 import type { PraetoriumService } from './service'
 import { BATTLES_PAGE } from './services/battleFeedService'
@@ -114,6 +115,17 @@ export function agentBattle(battle: BattleSummary, userId: string | null) {
     }),
   }
 }
+
+/** A roster an agent saves, with the version of the saved roster its edit was written against. */
+const saveRosterInputSchema = agentRosterSchema.safeExtend({
+  baseUpdatedAt: z
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      "For an edit of a saved roster, its updatedAt as the read this save is written against gave it: get_my_roster's roster.updatedAt, check_roster's updatedAt, or the updatedAt an earlier save_roster returned. The save is refused, and nothing saved, when the roster has changed since, as when the player edits it in the app. Omit it to save over whatever is stored; a new roster ignores it.",
+    ),
+})
 
 const myStatsSchema = playerProfileSchema.omit({ userId: true }).extend({
   faction: playerProfileSchema.shape.faction.describe('A faction slug you fielded, from facets.factions or list_factions.'),
@@ -252,11 +264,11 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
     {
       title: 'Create or edit my roster',
       description:
-        'Saves a complete roster. Pass its id to edit an owned roster; omit id to create one. Send an empty name to have Praetorium title the list from its army and keep that title current as the list changes; send a name only when the player chooses one, since any name stops the automatic title. limit is the battle size (1000, 2000 or 3000 points, or 600 for King of the Colosseum), which sets detachment points, enhancement and unit limits. pointsBudget optionally replaces only its points total (500 to 10000, not King of the Colosseum); omit it to keep a saved budget, or send null for the standard total. Save each pick in the format get_unit_options gives its unit: a unit returned with vs as {entryId, vs}, with its models in vs.models, wargear in vs.options, an Enhancement in vs.enhancement and the Warlord in vs.warlord; models, choices, spreads and toggles beside vs set nothing, so leave them out of a new pick and keep them as get_my_roster returns them; any other unit by models, choices, spreads and toggles. Nothing is saved when a pick holds a field it doesn’t take or a choice its datasheet doesn’t offer, since the saved list would leave it out; the error names the unit. problems lists what stops the saved list being fielded, as check_roster words it, such as a missing Warlord, and is null while army data is unavailable. Requires mcp:write.',
-      inputSchema: agentRosterSchema,
+        'Saves a complete roster. Pass its id to edit an owned roster; omit id to create one. Send an empty name to have Praetorium title the list from its army and keep that title current as the list changes; send a name only when the player chooses one, since any name stops the automatic title. limit is the battle size (1000, 2000 or 3000 points, or 600 for King of the Colosseum), which sets detachment points, enhancement and unit limits. pointsBudget optionally replaces only its points total (500 to 10000, not King of the Colosseum); omit it to keep a saved budget, or send null for the standard total. Save each pick in the format get_unit_options gives its unit: a unit returned with vs as {entryId, vs}, with its models in vs.models, wargear in vs.options, an Enhancement in vs.enhancement and the Warlord in vs.warlord; models, choices, spreads and toggles beside vs set nothing, so leave them out of a new pick and keep them as get_my_roster returns them; any other unit by models, choices, spreads and toggles. Nothing is saved when a pick holds a field it doesn’t take or a choice its datasheet doesn’t offer, since the saved list would leave it out; the error names the unit. problems lists what stops the saved list being fielded, as check_roster words it, such as a missing Warlord, and is null while army data is unavailable. To edit, pass baseUpdatedAt from the read the edit is written against, so a save over changes the player made since is refused; the answer’s updatedAt is the next edit’s baseUpdatedAt. Requires mcp:write.',
+      inputSchema: saveRosterInputSchema,
       annotations: WRITE,
     },
-    (data) =>
+    ({ baseUpdatedAt, ...data }) =>
       resultOf(async () => {
         const dropped = await rosterSaveCheck(data)
         if (dropped.length)
@@ -264,11 +276,28 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
             `Not saved: ${dropped.join('; ')} ${dropped.length === 1 ? 'holds' : 'each hold'} a choice this list can’t give it, such as an id its datasheet doesn’t offer or an Enhancement from a Detachment the list doesn’t take, which the saved list would leave out. Read the unit with get_unit_options: a unit returned with vs is saved as {entryId, vs} with ids from its choices and toggles, any other by models, choices, spreads and toggles.`,
             { status: 422 },
           )
-        const { id, updatedAt } = await rosterActions.save(owner(), { ...data, printedDefaults: true })
+        // Checked in the save's transaction (`saveRoster`): an edit written against an older read would undo the player's
+        // changes since, and the refusal is a 409 that comes back as refused.
+        const { id, updatedAt, created } = await rosterActions.save(owner(), {
+          ...data,
+          printedDefaults: true,
+          expectedUpdatedAt: baseUpdatedAt,
+        })
         // Read back as get_my_roster reads it, so problems count the translations the save kept beside unchanged picks.
         const saved = await app().service.sealedEventService.ownRoster(owner(), id)
-        const summary = saved && (await rosterSummary(saved))
-        return { id, updatedAt, url: `/rosters/${encodeURIComponent(id)}`, problems: summary ? summary.problems : null }
+        if (!saved)
+          throw new Response(
+            'Saved, but the roster can’t be read back, so another change may have deleted it. Check list_my_rosters before saving it again.',
+            { status: 409 },
+          )
+        const unsaved = unsavedEntries(data, saved.picks)
+        if (unsaved) throw new Response(unsaved, { status: 409 })
+        // Worded as check_roster words the roster it is sent, since the caller wrote every pick.
+        const summary = await rosterSummary(
+          saved,
+          data.picks.map((_, at) => at),
+        )
+        return { id, created, updatedAt, url: `/rosters/${encodeURIComponent(id)}`, problems: summary ? summary.problems : null }
       }),
   )
   server.registerTool(

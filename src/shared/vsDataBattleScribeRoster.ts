@@ -126,10 +126,15 @@ const inches = (value: number | { atLeast: number } | null | undefined) =>
   value === null || value === undefined ? '-' : typeof value === 'number' ? `${value}"` : `${value.atLeast}+"`
 const plain = (value: number | string | null | undefined) => (value === null || value === undefined ? '-' : String(value))
 
-/** A stat line under BattleScribe's characteristic names, the invulnerable save only where it holds against every attack. */
+/**
+ * A stat line under BattleScribe's characteristic names. Its invulnerable save is plain where it holds against every
+ * attack; one that holds only against some attacks or under a condition is marked as BSData marks it ("5+*"), its
+ * scope in the ability the datasheet prints for it, so a reader never takes it for a save against every attack.
+ */
 function statlineXml({ id, name, data: profile }: Definition<'unit-profile'>) {
   const saves = profile.invulnerableSave === undefined ? [] : [profile.invulnerableSave].flat()
-  const invulnerable = saves.length === 1 && !saves[0]!.against && !saves[0]!.conditional ? saves[0]!.roll : undefined
+  const only = saves.length === 1 ? saves[0]! : undefined
+  const invulnerable = only && (only.against || only.conditional ? `${only.roll}+*` : roll(only.roll))
   return profileXml(id, name, 'Unit', [
     { name: 'M', value: inches(profile.movement) },
     { name: 'T', value: plain(profile.toughness) },
@@ -137,7 +142,7 @@ function statlineXml({ id, name, data: profile }: Definition<'unit-profile'>) {
     { name: 'W', value: plain(profile.wounds) },
     { name: 'LD', value: roll(profile.leadership) },
     { name: 'OC', value: plain(profile.objectiveControl) },
-    ...(invulnerable === undefined ? [] : [{ name: 'InSv', value: roll(invulnerable) }]),
+    ...(invulnerable ? [{ name: 'InSv', value: invulnerable }] : []),
   ])
 }
 

@@ -1,14 +1,18 @@
 import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import type { z } from 'zod'
 import rawPin from '../shared/savedPicks.pin.json' with { type: 'json' }
-import type { Roster } from '../core/battle'
+import rawBattlePin from '../shared/battlePicks.pin.json' with { type: 'json' }
+import { fieldedPicks, type LoggedCommand, type Roster } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { historyList } from '../core/historyIds'
 import type { RosterPick } from '../core/roster'
 import {
-  type SavedPickTranslations,
+  battleArmyKey,
+  battlePicksKey,
+  battlePicksSchema,
   savedPickTranslations,
   savedPicksKey,
   savedPicksPinSchema,
@@ -18,53 +22,69 @@ import {
 } from '../core/savedPicks'
 import { canonicalJson } from '../core/text'
 import { rosterFromRow } from './rosterPersistence'
-import { privateR2Client, r2Objects } from './r2Client'
+import { objectsIn, privateR2Client } from './r2Client'
 
 /**
  * The pinned translations: their SHA-256 names their object in the players' private bucket, which previews and CI hold
  * no key to, and the bytes it must hold.
  */
 export const savedPicksPin = savedPicksPinSchema.parse(rawPin)
-
-/** The pinned translations' bytes, verified against the pin: from this server's copy, else the bucket, then kept. */
-export async function savedPicksBytes(dataDirectory = process.env.DATA_DIR ?? '/data'): Promise<Uint8Array> {
-  const file = path.join(path.resolve(dataDirectory), 'saved-picks', `${savedPicksPin.sha256}.json`)
-  const verified = (bytes: Uint8Array) => hash('sha256', bytes) === savedPicksPin.sha256
-  if (fs.existsSync(file)) {
-    const bytes = fs.readFileSync(file)
-    if (verified(bytes)) return bytes
-    fs.rmSync(file)
-  }
-  const store = privateR2Client()
-  if (!store) throw new Error('saved-pick translations are unavailable without the private bucket')
-  const bytes = await r2Objects(store).get(savedPicksKey(savedPicksPin.sha256))
-  if (!bytes) throw new Error('saved-pick translations are missing from the private bucket')
-  if (!verified(bytes)) throw new Error('saved-pick translations do not match their pin')
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
-  fs.writeFileSync(file, bytes, { mode: 0o600 })
-  return bytes
-}
-
-let loading: Promise<unknown> | undefined
-let loaded: SavedPickTranslations | undefined
-let retryAt = 0
+/**
+ * The pinned translations of the armies battles fielded, apart from the saved lists', as their own gate decides them
+ * (`scripts/translateBattlePicks.ts`); null until they are published.
+ */
+export const battlePicksPin = savedPicksPinSchema.nullable().parse(rawBattlePin)
 
 /**
- * The frozen translations once loaded, else none while they load: a pick then reads as its catalogue choices, as one
- * saved before VS Data did, so nothing waits on the bucket. The first call starts the load; a failed one retries a
- * minute later.
+ * One pinned set of frozen translations, `pin` naming its object in the players' private bucket (`objectKey`). Its bytes
+ * come verified from this server's copy, else the bucket, then are kept; once loaded it answers by key, and while it
+ * loads, none, so a pick then reads as its catalogue choices and nothing waits on the bucket. The first read starts the
+ * load; a failed one retries a minute later.
  */
-export function savedPicks(): SavedPickTranslations | undefined {
-  if (!loaded && !loading && Date.now() >= retryAt)
-    loading = savedPicksBytes()
-      .then((bytes) => (loaded = savedPickTranslations(JSON.parse(new TextDecoder().decode(bytes)))))
-      .catch((error: unknown) => {
-        console.error('saved-pick translations failed to load', error)
-        retryAt = Date.now() + 60_000
-      })
-      .finally(() => (loading = undefined))
-  return loaded
+function translationStore<T>(pin: z.infer<typeof savedPicksPinSchema>, objectKey: (sha256: string) => string, parse: (raw: unknown) => T) {
+  let loading: Promise<unknown> | undefined
+  let loaded: T | undefined
+  let retryAt = 0
+  async function bytesOf(dataDirectory = process.env.DATA_DIR ?? '/data'): Promise<Uint8Array> {
+    const file = path.join(path.resolve(dataDirectory), objectKey(pin.sha256))
+    const verified = (bytes: Uint8Array) => hash('sha256', bytes) === pin.sha256
+    if (fs.existsSync(file)) {
+      const bytes = fs.readFileSync(file)
+      if (verified(bytes)) return bytes
+      fs.rmSync(file)
+    }
+    // A local stack reads its own object store, where `scripts/publishBattlePicks.ts` publishes to it.
+    const objects = objectsIn(process.env, privateR2Client)
+    if (!objects) throw new Error(`${objectKey(pin.sha256)} is unavailable without the private bucket`)
+    const bytes = await objects.get(objectKey(pin.sha256))
+    if (!bytes) throw new Error(`${objectKey(pin.sha256)} is missing from the private bucket`)
+    if (!verified(bytes)) throw new Error(`${objectKey(pin.sha256)} does not match its pin`)
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+    fs.writeFileSync(file, bytes, { mode: 0o600 })
+    return bytes
+  }
+  const current = () => {
+    if (!loaded && !loading && Date.now() >= retryAt)
+      loading = bytesOf()
+        .then((bytes) => (loaded = parse(JSON.parse(new TextDecoder().decode(bytes)))))
+        .catch((error: unknown) => {
+          console.error(`${objectKey(pin.sha256)} failed to load`, error)
+          retryAt = Date.now() + 60_000
+        })
+        .finally(() => (loading = undefined))
+    return loaded
+  }
+  return { bytesOf, current, loading: () => loading }
 }
+
+const savedStore = translationStore(savedPicksPin, savedPicksKey, savedPickTranslations)
+const battleStore = battlePicksPin && translationStore(battlePicksPin, battlePicksKey, (raw) => battlePicksSchema.parse(raw).armies)
+
+/** The pinned saved-list translations' bytes, verified against the pin. */
+export const savedPicksBytes = savedStore.bytesOf
+
+/** The saved-list translations once loaded, else none while they load (`translationStore`). */
+export const savedPicks = savedStore.current
 
 /** The translations a record saved (or last changed) at `savedAt` may take: none for one saved after the copy they read. */
 const savedPicksFor = (savedAt: number) => (translatesSavedAt(savedPicksPin.copiedAt, savedAt) ? savedPicks() : undefined)
@@ -76,7 +96,10 @@ const savedPicksFor = (savedAt: number) => (translatesSavedAt(savedPicksPin.copi
  */
 async function savedPicksForWrite(savedAt: number, waitMs: number) {
   if (!translatesSavedAt(savedPicksPin.copiedAt, savedAt)) return undefined
-  if (savedPicks() || !loading) return savedPicks()
+  // `savedPicks()` starts the load, so the wait reads the load only after it: read first, a cold start finds none to wait on.
+  if (savedPicks()) return savedPicks()
+  const loading = savedStore.loading()
+  if (!loading) return savedPicks()
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([loading, new Promise((resolve) => (timer = setTimeout(resolve, waitMs)))])
   clearTimeout(timer)
@@ -100,7 +123,7 @@ const withTranslationsFrom = <T extends RosterPick>(picks: readonly T[], transla
  * The served readers below attach a frozen translation, as a pick's `translatedVs`, which no save keeps, only inside a
  * read the caller is already allowed, to the record it returns, and only where that record was last saved before the
  * copy the translations read: a record saved later never takes one, so saving a guessed pick can't reveal whether some
- * list held it. Battle reads never call them.
+ * list held it. A battle's armies take their own translations (`servedBattleLog`).
  */
 
 /** A saved roster, as `rosterFromRow` reads it, with its picks' frozen translations. */
@@ -164,4 +187,39 @@ export function servedSealedRoster(roster: Roster, submittedAt: number | null): 
   const rulesVersion = rulesVersionOf(read.catalogueId)
   const translated = rulesVersion ? withVsPicks(read, rulesVersion, translations) : read
   return translated === read ? roster : { ...roster, built: { ...built, picks: withTranslationsFrom(built.picks, translated.picks) } }
+}
+
+/** An army as the battle gate read it, through the history reader, digested as `battlePicksSchema`'s `of`. */
+export const armyReadDigest = ({
+  catalogueId,
+  detachmentIds,
+  picks,
+}: {
+  catalogueId: string
+  detachmentIds: readonly string[]
+  picks: readonly RosterPick[]
+}) => hash('sha256', canonicalJson({ catalogueId, detachmentIds, picks }))
+
+/**
+ * A battle's log with each army the battle gate translated given its picks' frozen translations as their own `vs`, so
+ * every read of the army reads them as VS picks. The simulator reads them only for an army with no combat freeze: a
+ * freeze, the command's own or the battle's cache, still answers it (`fieldedCombat`). The fold reads no pick's `vs`,
+ * so the battle it folds is the same; a pick with none, refused or not yet published, keeps its catalogue choices. An
+ * army takes only the translation kept for its own battle and place in the log, and only while it reads as the gate
+ * read it, so fielding a guessed pick never takes one and can't reveal whether some army held it.
+ */
+export function servedBattleLog<T extends LoggedCommand>(battleId: string, log: readonly T[]): readonly T[] {
+  const armies = battleStore?.current()
+  if (!armies) return log
+  return log.map((entry) => {
+    const army = armies[battleArmyKey(battleId, entry.seq)]
+    if (!army || entry.command.kind !== 'attach-roster') return entry
+    const built = entry.command.roster.built
+    const picks = built && fieldedPicks(built)
+    if (!built?.picks || !picks) return entry
+    if (armyReadDigest(historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })) !== army.of)
+      return entry
+    const own = built.picks.map((pick, at) => (pick.vs || !army.picks[at] ? pick : { ...pick, vs: army.picks[at] }))
+    return { ...entry, command: { ...entry.command, roster: { ...entry.command.roster, built: { ...built, picks: own } } } }
+  })
 }

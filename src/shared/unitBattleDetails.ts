@@ -41,6 +41,14 @@ function transportOf(loaded: LoadedCatalogue, unit: string): PrintedTransport | 
   return vsTransport(capacity, named) ?? undefined
 }
 
+/** The VS Data unit's Transport ability, which VS Data names Transport on some units and TRANSPORT on others. */
+function transportAbilityOf(loaded: LoadedCatalogue, unit: string) {
+  const names = loaded.vsRoster?.abilities?.names
+  return vsDefinitionsOf(loaded)
+    ?.get('unit', unit)
+    ?.data.abilities?.find((id) => names?.[id]?.toLowerCase() === 'transport')
+}
+
 /**
  * A fielded datasheet's details from VS Data: every model's wounds on its unit's stat lines, null where they differ, and a
  * transport's typed capacity and the Transport ability whose summary stands for its rule; undefined where VS Data prints
@@ -62,9 +70,7 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   if (!data?.keywords?.includes('TRANSPORT')) return details
   // By the unit its book names in the current rules version, as a datasheet several books share is a different unit in each.
   const transportCapacity = transportOf(loaded, unit) ?? loaded.vsProfiles?.transports?.[entryId]
-  const names = loaded.vsRoster?.abilities?.names
-  // VS Data names the ability Transport on some units and TRANSPORT on others.
-  const transportAbility = data.abilities?.find((id) => names?.[id]?.toLowerCase() === 'transport')
+  const transportAbility = transportAbilityOf(loaded, unit)
   if (transportCapacity && transportAbility) return { ...details, transportCapacity, transportAbility }
   // A catalogue datasheet's transport VS Data has no capacity for keeps the catalogue's reading.
   if (!transportCapacity && !isVsOnlyEntry(entryId)) return undefined

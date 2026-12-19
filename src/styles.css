@@ -1368,6 +1368,39 @@ html:active-view-transition-type(page) {
   @apply rounded-xl border border-edge bg-panel shadow-part;
 }
 
+/*
+ * Roster and battle cards stacked as one ruled list, as a list's rows are. Each card draws its own top and bottom rule
+ * in its armies' colours, so each one after the first lies over the rule above rather than doubling it.
+ */
+@utility card-stack {
+  display: grid;
+  /* One column no wider than the stack, so a card's long name truncates instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
+
+  & > * + * {
+    margin-top: -1px;
+  }
+}
+
+/*
+ * A ruled list or grid that runs to the screen's edges on a phone, as the header's and the band's rules do, rather than
+ * stopping at the page's gutter. It reaches out by the gutter below `sm`, which a page column names as `--gutter` (the
+ * home page's `px-5` when none does), and hands that width to its rows as `--phone-bleed`, which `bleed-px-*` takes as a
+ * row's inline padding when it is the wider, so each row's text lines up with the section's heading on the gutter. From
+ * `sm` the page has the room to frame it, and rows keep their own padding.
+ */
+@utility phone-bleed {
+  @media (width < 40rem) {
+    --phone-bleed: var(--gutter, --spacing(5));
+    margin-inline: calc(-1 * var(--phone-bleed));
+  }
+}
+
+/** A row's inline padding, widened to the gutter inside a `phone-bleed`. */
+@utility bleed-px-* {
+  padding-inline: max(--spacing(--value(number)), var(--phone-bleed, 0px));
+}
+
 /**
  * The small lozenge that labels a rank, a round or a table; `part-tag-ghost` for one not yet placed.
  */

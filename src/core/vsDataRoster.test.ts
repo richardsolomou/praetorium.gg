@@ -105,6 +105,13 @@ const construction: VsDataConstruction = {
       'court.crew.hand': record('Hand', { unit: 'court.crew', min: 1, max: 1, keywords: ['CREW'], wargear: {} }),
     },
     'roster-option': {
+      // Vows only a chapter's army takes, as a Crucible character's in a Black Templars army.
+      'host.envoy.vows': record('Vows', {
+        unit: 'host.envoy',
+        choose: { min: 0, max: 1 },
+        choices: ['host.envoy.vow'],
+        requires: { factions: ['chapter'] },
+      }),
       'host.rider.mount': record('Mount', { unit: 'host.rider', choose: { min: 0, max: 1 }, choices: ['host.rider.bike'] }),
       'host.walker.cannons': record('Cannons', {
         unit: 'host.walker',
@@ -117,6 +124,7 @@ const construction: VsDataConstruction = {
     },
     wargear: {
       'host.walker.claw': record('Claw', {}),
+      'host.envoy.vow': record('Vow', {}),
       'host.rider.bike': record('Bike', { rules: ['host.rider.charge'] }),
       'host.walker.cannon': record('Cannon', {}),
       'host.walker.lance': record('Lance', { rules: ['host.walker.skewer'] }),
@@ -241,6 +249,11 @@ describe('priceVsRoster', () => {
   it('charges a priced item for each one a bundle the unit takes holds', () => {
     const walker = { unit: 'host.walker', options: { 'host.walker.cannons': { 'host.walker.two-lances': 1 } } }
     expect(priceVsRoster(definitions, roster([walker])).points).toBe(110)
+  })
+
+  it('offers a bundle at what taking it charges, though only its parts have a price', () => {
+    const offered = vsUnitChoices(definitions, { unit: 'host.walker' }).find((choice) => choice.key === 'host.walker.cannons')
+    expect(offered?.options).toEqual([expect.objectContaining({ id: 'host.walker.two-lances', points: 10 })])
   })
 
   it('charges a priced item a model carries by default', () => {
@@ -373,6 +386,12 @@ describe('checkVsRoster', () => {
         { unit: 'host.captain', enhancement: 'host.guard.crown' },
       ]),
     ).toEqual(['enhancement-limit'])
+  })
+
+  it('refuses an option only another army takes', () => {
+    const sworn = { unit: 'host.envoy', models: { 'host.envoy.envoy': 1 }, options: { 'host.envoy.vows': { 'host.envoy.vow': 1 } } }
+    expect(codes([sworn])).toContain('option-unavailable')
+    expect(checkVsRoster(definitions, roster([sworn], 'chapter', [])).map((problem) => problem.code)).not.toContain('option-unavailable')
   })
 
   it('refuses a parent’s Detachment the faction excludes', () => {

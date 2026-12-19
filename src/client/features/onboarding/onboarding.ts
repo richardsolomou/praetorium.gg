@@ -17,6 +17,7 @@ export const storedOnboardingFocus = (userId: string): OnboardingFocus | undefin
 type OnboardingPage =
   | 'home'
   | 'rosters'
+  | 'rosters-discover'
   | 'roster'
   | 'friends'
   | 'battles'
@@ -27,11 +28,15 @@ type OnboardingPage =
   | 'groups'
   | 'group'
   | 'collection'
+  | 'data-updates'
+  | 'leaderboard'
 
 export const onboardingStepIds = [
   'simulator-attacker',
   'simulator-defender',
   'simulator-results',
+  'simulator-loadout',
+  'simulator-optimize',
   'tools-input',
   'tools-review',
   'tools-finished',
@@ -48,16 +53,41 @@ export const onboardingStepIds = [
   'battle-live-score',
   'battle-live-turn',
   'battle-live-side',
+  'battle-live-options',
   'battle-live-report',
   'roster-start',
   'roster-faction',
   'roster-size',
   'roster-detachment',
+  'roster-optional-rules',
   'roster-create',
   'roster-picker',
   'roster-search',
   'roster-add',
   'roster-list',
+  'roster-format-restrictions',
+  'roster-unit-card',
+  'roster-attach',
+  'roster-loadout',
+  'roster-enhancements',
+  'roster-datasheet',
+  'roster-actions',
+  'discover-filters',
+  'discover-sort',
+  'discover-results',
+  'discover-views',
+  'updates-outcome',
+  'updates-sections',
+  'updates-list',
+  'updates-nav',
+  'league-start',
+  'league-draft',
+  'league-table',
+  'league-fixtures',
+  'league-section',
+  'leaderboard-faction',
+  'leaderboard-standings',
+  'leaderboard-rules',
   'friend-start',
   'friend-requests',
   'friend-list',
@@ -119,6 +149,11 @@ export const FIRST_ONBOARDING_STEP: Record<OnboardingTaskId, OnboardingStepId> =
   'roster-tools': 'tools-import',
   group: 'group-start',
   collection: 'collection-add',
+  'roster-editor': 'roster-format-restrictions',
+  'discover-lists': 'discover-filters',
+  'data-updates': 'updates-outcome',
+  league: 'league-start',
+  leaderboard: 'leaderboard-faction',
 }
 
 export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
@@ -151,6 +186,29 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     description:
       'Chance to destroy means removing the whole target unit. Average wounds and models lost describe expected damage. Breakdown separates shooting, melee, and shooting followed by melee.',
     placement: 'top',
+    next: 'simulator-loadout',
+    nextLabel: 'Next',
+  },
+  'simulator-loadout': {
+    task: 'simulator',
+    target: 'simulator-loadout',
+    page: 'simulator',
+    href: '/simulator',
+    title: 'Compare wargear',
+    description: 'Open the attacker’s loadout to change its weapons and wargear. Each option shows its odds against this defender.',
+    placement: 'bottom',
+    next: 'simulator-optimize',
+    nextLabel: 'Next',
+  },
+  'simulator-optimize': {
+    task: 'simulator',
+    target: 'simulator-optimize',
+    page: 'simulator',
+    href: '/simulator',
+    title: 'Optimize the loadout',
+    description:
+      'The wand searches the whole unit’s legal wargear for the best chance to destroy this defender. Its arrow optimizes for ranged or melee only.',
+    placement: 'bottom-end',
     final: true,
   },
   'tools-import': {
@@ -194,7 +252,8 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     page: 'battle',
     href: '/battles',
     title: 'Set the battlefield',
-    description: 'Choose the deployment and terrain layout for this matchup, then arrange the table.',
+    description:
+      'Choose the deployment and terrain layout for this matchup, then arrange the table. A King of the Colosseum battle lists its own battlefields here.',
     placement: 'bottom',
     next: 'battle-setup-defender',
     nextLabel: 'Next',
@@ -300,6 +359,18 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     description:
       'Your side holds mission scoring, CP, and stratagems. Open a unit to record wounds or lost models, or simulate an attack without changing the battle. On a phone, Your side and Opponent switch armies.',
     placement: 'bottom',
+    next: 'battle-live-options',
+    nextLabel: 'Next',
+  },
+  'battle-live-options': {
+    task: 'battle',
+    target: 'battle-live-options',
+    page: 'battle',
+    href: '/battles',
+    title: 'Reminders and battle options',
+    description:
+      'Alerts you set on your roster’s abilities show up during the battle. Battle options turns action reminders on or off for this device, pauses the timer, records a missed action, and ends the battle.',
+    placement: 'bottom-end',
     next: 'battle-live-report',
     nextLabel: 'Next',
   },
@@ -310,7 +381,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/battles',
     title: 'Read the battle back',
     description:
-      'Battle events records what happened; Turn times shows how long each side took. Battle options, beside Battle details, holds the timer and the ways the battle ends. A finished battle opens as a replay; use its timeline to revisit earlier rounds and actions.',
+      'Battle events records what happened; Turn times shows how long each side took. A finished battle opens as a replay; use its timeline to revisit earlier rounds and actions.',
     placement: 'bottom',
     final: true,
   },
@@ -353,7 +424,20 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     description:
       'Each detachment brings rules, enhancements, and stratagems. Take one at any DP cost, or combine detachments within your DP budget. Its icon opens the reference.',
     placement: 'right',
+    next: 'roster-optional-rules',
+  },
+  'roster-optional-rules': {
+    task: 'roster',
+    target: 'setup-optional-rules',
+    page: 'rosters',
+    href: '/rosters',
+    title: 'Optional rules',
+    description:
+      'At battle sizes that offer them, such as King of the Colosseum, this control turns on the optional rules for that format.',
+    placement: 'right',
     next: 'roster-create',
+    nextLabel: 'Next',
+    optional: true,
   },
   'roster-create': {
     task: 'roster',
@@ -408,6 +492,277 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     description:
       'Your first unit is in the army. Keep adding units here; select one to change its equipment. Your edits are kept as you build.',
     placement: 'right',
+    final: true,
+  },
+  'roster-format-restrictions': {
+    task: 'roster-editor',
+    target: 'picker-format-restrictions',
+    page: 'roster',
+    href: '/rosters',
+    title: 'Format restrictions',
+    description:
+      'This menu lists the checks the battle size applies to the roster, such as King of the Colosseum’s. Untick one for a house-rules game; the roster says what it switched off.',
+    placement: 'right',
+    next: 'roster-unit-card',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'roster-unit-card': {
+    task: 'roster-editor',
+    target: 'roster-unit-card',
+    page: 'roster',
+    href: '/rosters',
+    title: 'Unit cards',
+    description:
+      'Each card shows a unit’s models, wargear, enhancements and points. Its menu can duplicate the unit, save its loadout or remove it. Select a card to open its loadout.',
+    placement: 'bottom',
+    next: 'roster-attach',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'roster-attach': {
+    task: 'roster-editor',
+    target: 'roster-unit-attach',
+    page: 'roster',
+    href: '/rosters',
+    title: 'Leaders and transports',
+    description:
+      'Attach a leader to a unit, or embark a unit in a transport, straight from its card. Pick a unit already in the roster or add a new one.',
+    placement: 'bottom',
+    next: 'roster-loadout',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'roster-loadout': {
+    task: 'roster-editor',
+    target: 'roster-loadout',
+    page: 'roster',
+    href: '/rosters',
+    title: 'Loadout',
+    description: 'Set how many models the unit has, then choose its weapons and wargear, model by model or for the whole unit.',
+    placement: 'left',
+    next: 'roster-enhancements',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'roster-enhancements': {
+    task: 'roster-editor',
+    target: 'roster-enhancements',
+    page: 'roster',
+    href: '/rosters',
+    title: 'Enhancements and upgrades',
+    description: 'Give the unit its enhancements and upgrades here.',
+    placement: 'left',
+    next: 'roster-datasheet',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'roster-datasheet': {
+    task: 'roster-editor',
+    target: 'roster-datasheet',
+    page: 'roster',
+    href: '/rosters',
+    title: 'Datasheet and alerts',
+    description:
+      'The unit’s abilities and keywords follow its loadout. On your own roster, the bell beside an ability sets an alert for it in your battles.',
+    placement: 'left',
+    next: 'roster-actions',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'roster-actions': {
+    task: 'roster-editor',
+    target: 'roster-actions',
+    page: 'roster',
+    href: '/rosters',
+    title: 'Test and share',
+    description:
+      'Open Roster actions to test targets in the simulator, plan deployment, share or export the roster, and change how it is shown.',
+    placement: 'bottom-end',
+    final: true,
+  },
+  'discover-filters': {
+    task: 'discover-lists',
+    target: 'discover-filters',
+    page: 'rosters-discover',
+    href: '/rosters?view=discover',
+    title: 'Filter lists',
+    description: 'Search and filter community rosters, played armies and tournament lists by faction, detachment, unit and more.',
+    placement: 'bottom',
+    next: 'discover-sort',
+    nextLabel: 'Next',
+  },
+  'discover-sort': {
+    task: 'discover-lists',
+    target: 'discover-sort',
+    page: 'rosters-discover',
+    href: '/rosters?view=discover',
+    title: 'Trending or recent',
+    description: 'Sort by Trending, ranked by recent opens and copies, or by Recent activity.',
+    placement: 'bottom-end',
+    next: 'discover-results',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'discover-results': {
+    task: 'discover-lists',
+    target: 'discover-results',
+    page: 'rosters-discover',
+    href: '/rosters?view=discover',
+    title: 'Open, save or duplicate',
+    description: 'Open a list to read its units. Save keeps it under Saved, and Duplicate makes a copy you can edit.',
+    placement: 'top',
+    next: 'discover-views',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'discover-views': {
+    task: 'discover-lists',
+    target: 'discover-views',
+    page: 'rosters-discover',
+    href: '/rosters?view=discover',
+    title: 'Roster views',
+    description: 'Move between your own rosters, Discover, your friends’ public rosters and the lists you saved.',
+    placement: 'bottom',
+    final: true,
+  },
+  'updates-outcome': {
+    task: 'data-updates',
+    target: 'updates-outcome',
+    page: 'data-updates',
+    href: '/data-updates',
+    title: 'Narrow by change',
+    description: 'Show everything, only points changes, or only what was added or removed.',
+    placement: 'bottom',
+    next: 'updates-sections',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'updates-sections': {
+    task: 'data-updates',
+    target: 'updates-sections',
+    page: 'data-updates',
+    href: '/data-updates',
+    title: 'Pick sections',
+    description: 'Show only datasheets, detachments, enhancements or upgrades, or several of them.',
+    placement: 'bottom',
+    next: 'updates-list',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'updates-list': {
+    task: 'data-updates',
+    target: 'updates-list',
+    page: 'data-updates',
+    href: '/data-updates',
+    title: 'Read each update',
+    description: 'Each update says when it landed and which armies it changed. Open one to see every change, or use Expand all.',
+    placement: 'top',
+    next: 'updates-nav',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'updates-nav': {
+    task: 'data-updates',
+    target: 'updates-nav',
+    page: 'data-updates',
+    href: '/data-updates',
+    title: 'Data and app updates',
+    description: 'Data updates follows changes to army data. What’s new covers changes to Praetorium itself.',
+    placement: 'bottom',
+    final: true,
+  },
+  'league-start': {
+    task: 'league',
+    target: 'league-start',
+    page: 'group',
+    href: '/groups',
+    title: 'Start a league',
+    description: 'An organizer starts a round robin here: every member who joins plays every other member once.',
+    placement: 'bottom',
+    next: 'league-draft',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'league-draft': {
+    task: 'league',
+    target: 'league-draft',
+    page: 'group',
+    href: '/groups',
+    title: 'Join and publish',
+    description:
+      'While the league is a draft, members join it, or seal a list when it asks for one. Organizers publish once enough players are in, and draw the fixtures again or set a chess clock from the ⋮ menu.',
+    placement: 'bottom',
+    next: 'league-table',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'league-table': {
+    task: 'league',
+    target: 'league-table',
+    page: 'group',
+    href: '/groups',
+    title: 'League table',
+    description: 'Players rank by their league results. When lists are sealed, each player’s list shows under their name.',
+    placement: 'bottom',
+    next: 'league-fixtures',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'league-fixtures': {
+    task: 'league',
+    target: 'league-fixtures',
+    page: 'group',
+    href: '/groups',
+    title: 'Fixtures',
+    description:
+      'Play the rounds in any order and start each battle from its fixture. Organizers set round deadlines and a chess clock from the menu.',
+    placement: 'top',
+    next: 'league-section',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'league-section': {
+    task: 'league',
+    target: 'league-section',
+    page: 'group',
+    href: '/groups',
+    title: 'Part of your group',
+    description: 'Tracked league games count on the group leaderboard too, and ended leagues stay readable under Past leagues.',
+    placement: 'top',
+    final: true,
+  },
+  'leaderboard-faction': {
+    task: 'leaderboard',
+    target: 'leaderboard-faction',
+    page: 'leaderboard',
+    href: '/leaderboard',
+    title: 'Pick a faction',
+    description: 'Show everyone, or only the players of one faction. The address follows, so you can share that table.',
+    placement: 'bottom-end',
+    next: 'leaderboard-standings',
+    nextLabel: 'Next',
+    optional: true,
+  },
+  'leaderboard-standings': {
+    task: 'leaderboard',
+    target: 'leaderboard-standings',
+    page: 'leaderboard',
+    href: '/leaderboard',
+    title: 'The standings',
+    description: 'Players rank by rating, beside their battles, win rate and average points. Open a name to see that player’s profile.',
+    placement: 'top',
+    next: 'leaderboard-rules',
+    nextLabel: 'Next',
+  },
+  'leaderboard-rules': {
+    task: 'leaderboard',
+    target: 'leaderboard-rules',
+    page: 'leaderboard',
+    href: '/leaderboard',
+    title: 'How ratings work',
+    description: 'This note says how ratings move and which battles count.',
+    placement: 'top',
     final: true,
   },
   'friend-start': {
@@ -719,8 +1074,8 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/collection',
     title: 'Plan what to buy',
     description:
-      'The wishlist keeps models you mean to buy apart from those you own. When they arrive, Move to collection puts them on your shelf.',
-    placement: 'top',
+      'Want a datasheet… adds models you mean to buy, and Want more on a datasheet you own adds more of it. Each army keeps them in its wishlist line, with suggestions from your battles, and Move to shelf puts them on your shelf when they arrive.',
+    placement: 'bottom',
     next: 'collection-exchange',
     nextLabel: 'Next',
   },
@@ -771,7 +1126,7 @@ export function onboardingStepPastAbsentTarget(step: OnboardingStepId): Onboardi
 }
 
 /**
- * Whether the compact prompt belongs at the top of the screen.
+ * Whether the compact prompt would rather sit at the top of the screen.
  *
  * A phone puts the card at the foot of the window, which is exactly where the roster
  * keeps its points and its Add units button — so a card describing one of those would
@@ -779,6 +1134,55 @@ export function onboardingStepPastAbsentTarget(step: OnboardingStepId): Onboardi
  */
 export function onboardingPromptAtTop(targetBottom: number | undefined, viewportHeight: number) {
   return targetBottom !== undefined && targetBottom > viewportHeight * 0.6
+}
+
+/** A stretch of the screen from top to bottom, in pixels from the top of the window. */
+export type OnboardingSpan = { top: number; bottom: number }
+
+/**
+ * Where a prompt goes so it stays on screen without covering the control it describes,
+ * and how far that control first scrolls (negative moves it down the screen).
+ *
+ * `screen` is where the prompt may sit, below the header. An `attached` prompt sits `gap`
+ * above or below its control, as a popover does; a card sits at the top or the foot of `screen`.
+ * A side the prompt would leave the screen or cover the control on gives way to the other. A control
+ * too tall for either, such as a list longer than the screen, scrolls as far as `slack` lets it (the
+ * distance its page can still scroll up and down) and the prompt takes the side that covers the least of it,
+ * above first: a list that moves down until the prompt fits above it is read from its start.
+ */
+export function onboardingPromptRoom({
+  target,
+  height,
+  screen,
+  gap,
+  attached,
+  above,
+  slack,
+}: {
+  target: OnboardingSpan
+  height: number
+  screen: OnboardingSpan
+  gap: number
+  attached: boolean
+  above: boolean
+  slack: { up: number; down: number }
+}): { above: boolean; scroll: number } {
+  const spans = attached
+    ? {
+        above: { top: target.top - gap - height, bottom: target.top - gap },
+        below: { top: target.bottom + gap, bottom: target.bottom + gap + height },
+      }
+    : { above: { top: screen.top, bottom: screen.top + height }, below: { top: screen.bottom - height, bottom: screen.bottom } }
+  const fits = (span: OnboardingSpan) =>
+    span.top >= screen.top && span.bottom <= screen.bottom && (span.bottom + gap <= target.top || span.top >= target.bottom + gap)
+  if (fits(above ? spans.above : spans.below)) return { above, scroll: 0 }
+  if (fits(above ? spans.below : spans.above)) return { above: !above, scroll: 0 }
+  // Above, the control's top has to clear the prompt; below, its foot does, without its top leaving the screen.
+  const lift = Math.min(Math.max(0, screen.top + height + gap - target.top), slack.up)
+  const down = Math.max(0, Math.min(target.bottom - (screen.bottom - height - gap), slack.down, target.top - screen.top))
+  const coveredAbove = Math.max(0, screen.top + height + gap - (target.top + lift))
+  const coveredBelow = Math.max(0, target.bottom - down - (screen.bottom - height - gap))
+  return coveredAbove <= coveredBelow ? { above: true, scroll: lift ? -lift : 0 } : { above: false, scroll: down }
 }
 
 /** The address a step needs, which is nothing at all when the player is already reading its page. */
@@ -799,13 +1203,19 @@ export function onboardingStepEntry(step: OnboardingStepId): OnboardingStepId {
   return entry
 }
 
-export function onboardingPage(pathname: string): OnboardingPage | undefined {
+/** The rosters views that read other players' lists, where the discovery guide runs; `winning` is the old name links still carry. */
+const DISCOVERY_VIEWS = new Set(['discover', 'tournament-lists', 'winning'])
+
+/** The guide's name for an address, its path and, on the rosters page, the view its search names. */
+export function onboardingPage(href: string): OnboardingPage | undefined {
+  const { pathname, searchParams } = new URL(href, 'https://praetorium.invalid')
   if (pathname === '/') return 'home'
   if (pathname === '/simulator' || pathname === '/simulator/') return 'simulator'
   if (/^\/battles\/[^/]+\/?$/.test(pathname)) return 'battle'
   if (pathname === '/friends') return 'friends'
-  if (pathname === '/rosters' || pathname === '/rosters/') return 'rosters'
-  if (/^\/rosters\/[^/]+\/?$/.test(pathname)) return 'roster'
+  if (pathname === '/rosters' || pathname === '/rosters/')
+    return DISCOVERY_VIEWS.has(searchParams.get('view') ?? '') ? 'rosters-discover' : 'rosters'
+  if (/^\/rosters\/(?:winning\/)?[^/]+\/?$/.test(pathname)) return 'roster'
   if (pathname === '/battles' || pathname === '/battles/') return 'battles'
   if (pathname === '/tournaments' || pathname === '/tournaments/') return 'tournaments'
   // The sample is not a tournament the tour can run on.
@@ -814,5 +1224,7 @@ export function onboardingPage(pathname: string): OnboardingPage | undefined {
   if (pathname === '/groups' || pathname === '/groups/') return 'groups'
   if (/^\/groups\/[^/]+\/?$/.test(pathname)) return 'group'
   if (pathname === '/collection' || pathname === '/collection/') return 'collection'
+  if (/^\/data-updates(?:\/[^/]+)?\/?$/.test(pathname)) return 'data-updates'
+  if (pathname === '/leaderboard' || pathname === '/leaderboard/') return 'leaderboard'
   return undefined
 }

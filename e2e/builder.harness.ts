@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { seededRoster, signUp, waitForRosterSave, type Army } from './account'
+import { fitsBesideBleed, seededRoster, signUp, waitForRosterSave, type Army } from './account'
 import { screenshot } from './screenshots'
 
 /** The narrowest window that opens a unit beside the roster rather than over it: `roster-split` in styles.css. */
@@ -20,9 +20,9 @@ export async function shot(element: Locator, name: string) {
   }).toPass({ timeout: 10_000 })
 }
 
+/** The one element the locator matches fits its own width, beyond a `phone-bleed` list's run to the screen's edge. */
 export async function expectNoHorizontalOverflow(element: Locator) {
-  const width = await element.evaluate((node) => ({ client: node.clientWidth, scroll: node.scrollWidth }))
-  expect(width.scroll).toBe(width.client)
+  expect(await element.evaluate(fitsBesideBleed)).toBe(true)
 }
 
 export async function expectInsideHorizontalBounds(container: Locator, elements: Locator) {
@@ -73,7 +73,17 @@ export async function closePicker(page: Page) {
 /** Opens the selected unit's custom name and note, which wait behind a button among the unit pane's tools. */
 export async function openUnitAnnotations(page: Page) {
   const fields = page.getByRole('dialog', { name: 'Custom name and note' })
-  if (!(await fields.isVisible())) await page.getByRole('button', { name: 'Custom name and note' }).click()
+  if (!(await fields.isVisible())) {
+    // On a phone, a long unit name folds the button behind the pane's ⋯ menu.
+    const button = page.getByRole('button', { name: 'Custom name and note' })
+    const more = page.getByRole('button', { name: /^More unit tools/ })
+    await expect(button.or(more).first()).toBeVisible()
+    if (await button.isVisible()) await button.click()
+    else {
+      await more.click()
+      await page.getByRole('menuitem', { name: 'Custom name and note' }).click()
+    }
+  }
   await expect(fields).toBeVisible()
   return fields
 }

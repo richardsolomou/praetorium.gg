@@ -230,6 +230,15 @@ it('leaves unrelated units and attachment identities unchanged when applying a r
   ])
 })
 
+it('keeps the size a loadout was scored at when its pick named none', () => {
+  // Spreads on a pick without a size grow the unit by the models they hold, so the size must come back with them.
+  const [applied] = applyOptimizedLoadout(
+    [{ entryId: 'gunners' }],
+    [{ pickIndex: 0, pick: { entryId: 'gunners', models: 5, spreads: { 'gunner-models': { gunner: 1, specialist: 4 } } } }],
+  )
+  expect(applied).toMatchObject({ models: 5, spreads: { 'gunner-models': { gunner: 1, specialist: 4 } } })
+})
+
 it('stops discovery without emitting candidates after cancellation', async () => {
   const controller = new AbortController()
   const search = combatLoadoutCandidates(book, request, controller.signal)
@@ -319,6 +328,50 @@ it('searches only the loadouts one edit from a random walk’s legal start', asy
     local: batches.every((batch) => batch.local),
     edits: near.map((loadout) => loadout.filter((weapon, at) => weapon !== start![at]).length),
   }).toEqual({ local: true, edits: [1, 1, 1] })
+})
+
+// The catalogue lets no Squad take its strong weapon. The search still offers it, so only its legality check rules it out.
+const limitedSquad = unit('squad', 'Squad')
+limitedSquad.selectionEntryGroups![0]!.selectionEntries![1]!.constraints = [
+  { id: 'squad-strong-limit', type: 'max', field: 'selections', scope: 'parent', value: 0 },
+]
+const limited = bookOf({ selectionEntries: [limitedSquad, unit('leader', 'Leader', 'Leader'), unit('support', 'Support', 'Support')] })
+const limitedRequest = { ...request, picks: request.picks.slice(0, 3) }
+const limitedWeapons = async (data: Parameters<typeof combatLoadoutCandidates>[1]) => {
+  const found = []
+  for await (const batch of combatLoadoutCandidates(limited, data, new AbortController().signal)) found.push(...batch.candidates)
+  return found.map((candidate) => candidate.members.map((member) => member.carriers[0]!.weapons[0]!.name).join(','))
+}
+
+it('leaves out every loadout the catalogue refuses', async () => {
+  expect((await limitedWeapons(limitedRequest)).toSorted()).toEqual([
+    'Squad weak,Leader strong,Support strong',
+    'Squad weak,Leader strong,Support weak',
+    'Squad weak,Leader weak,Support strong',
+    'Squad weak,Leader weak,Support weak',
+  ])
+})
+
+it('keeps the loadouts that break only what the requested loadout already breaks', async () => {
+  const [squad, ...rest] = limitedRequest.picks
+  const breaking = { ...limitedRequest, picks: [{ ...squad!, choices: { 'squad-weapons': 'squad-strong' } }, ...rest] }
+  expect(await limitedWeapons(breaking)).toHaveLength(8)
+})
+
+it('walks on past a loadout the catalogue refuses to a legal start', async () => {
+  const starts = []
+  for (let seed = 0; seed < 8; seed++) starts.push((await limitedWeapons({ ...limitedRequest, walk: { seed, steps: 1 } }))[0])
+  // Seeds 0, 2, 4 and 6 first step to the refused Squad strong.
+  expect(starts).toEqual([
+    'Squad weak,Leader strong,Support weak',
+    'Squad weak,Leader strong,Support weak',
+    'Squad weak,Leader weak,Support strong',
+    'Squad weak,Leader strong,Support weak',
+    'Squad weak,Leader weak,Support weak',
+    'Squad weak,Leader strong,Support weak',
+    'Squad weak,Leader weak,Support weak',
+    'Squad weak,Leader strong,Support weak',
+  ])
 })
 
 it('counts the ways a squad can split a weapon choice among its models', () => {
@@ -428,6 +481,26 @@ const vsRequest = { catalogueId: 'cat', detachmentIds: [], pickIndex: 0, picks: 
 it('searches a VS pick’s own options, not its catalogue choices', async () => {
   const found = []
   for await (const batch of combatLoadoutCandidates(vsBook, vsRequest, new AbortController().signal)) found.push(...batch.candidates)
+  expect(found.map((candidate) => JSON.stringify(candidate.members[0]!.pick.vs?.options)).toSorted()).toEqual([
+    '{"host.squad.weapon":{"host.squad.strong":1}}',
+    '{}',
+  ])
+})
+
+it('searches a mapped VS choice the catalogue would refuse, as VS Data checks it', async () => {
+  // The options map files the strong weapon under a catalogue option the catalogue caps at none; VS Data allows it.
+  const squad = unit('squad', 'Squad')
+  const strong = squad.selectionEntryGroups![0]!.selectionEntries![1]!
+  strong.constraints = [{ id: 'squad-strong-none', type: 'max', field: 'selections', scope: 'parent', value: 0 }]
+  const mapped = {
+    ...bookOf({ selectionEntries: [squad, pair] }),
+    vsRoster: {
+      ...vsBook.vsRoster,
+      shell: { squad: { 'host.squad.weapon': { 'host.squad.strong': [['squad-weapons', 'squad-strong'] as [string, string]] } } },
+    },
+  }
+  const found = []
+  for await (const batch of combatLoadoutCandidates(mapped, vsRequest, new AbortController().signal)) found.push(...batch.candidates)
   expect(found.map((candidate) => JSON.stringify(candidate.members[0]!.pick.vs?.options)).toSorted()).toEqual([
     '{"host.squad.weapon":{"host.squad.strong":1}}',
     '{}',

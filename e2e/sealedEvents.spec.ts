@@ -671,12 +671,17 @@ async function expectWithinPage(page: Page, ...elements: Locator[]) {
   for (const element of elements) {
     const visibleOverflow = await element.evaluate((node) => {
       const container = node.getBoundingClientRect()
+      // A phone-bleed list and its rows run past the container to the screen's edge on purpose, never past it.
+      const screen = { left: 0, right: document.documentElement.clientWidth }
       return [...node.querySelectorAll('*')]
         .map((child) => {
-          const bounds = child.getBoundingClientRect()
-          return { className: child.className, height: bounds.height, left: bounds.left, right: bounds.right, width: bounds.width }
+          const { height, left, right, width } = child.getBoundingClientRect()
+          return { className: child.className, height, left, right, width, bled: child.closest('.phone-bleed') !== null }
         })
-        .filter((child) => child.height > 1 && child.width > 1 && (child.left < container.left || child.right > container.right))
+        .filter(({ bled, height, left, right, width }) => {
+          const edge = bled ? screen : container
+          return height > 1 && width > 1 && (left < edge.left || right > edge.right)
+        })
         .slice(0, 12)
     })
     expect(visibleOverflow).toEqual([])

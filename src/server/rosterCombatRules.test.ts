@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { battleChoices } from '../core/battleChoices'
-import { combatRuleAppliesTo, combatRuleChoices } from '../core/combatRules'
+import { combatRuleAppliesTo, combatRuleChoices, combatRuleRecord } from '../core/combatRules'
 import { bookOf, bookWithFacts, categories } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { datasheetAbilitiesIn, datasheetIn } from '../shared/catalogue'
-import { datasheetCombatant, rosterCombatant } from '../shared/rosterCombatRules'
+import { datasheetCombatant, rosterCombatant, type RosterRecoveryRule } from '../shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
+import type { CombatFacts } from '../core/combatReading'
 import { vsRosterData } from '../shared/vsDataLegality'
 
 const aura =
@@ -141,25 +142,200 @@ describe('roster support rules', () => {
 })
 
 const commandRules = {
-  abilityDescriptions: new Map(),
   factionKeys: new Map(),
   byDetachment: new Map(),
-  factionRules: new Map(),
   detachmentDetails: new Map(),
-  core: [{ key: 'resurgent', name: 'Resurgent', cp: 1, limit: 'phase', phases: ['command'] }],
-  coreDetails: [
-    {
-      id: 'resurgent',
-      type: null,
-      description:
-        '**Target:** One **INFANTRY** unit from your army.\n\n**Effect:** Until the start of your next Command phase, each time a model in your unit makes an attack, you can re-roll the Hit roll.',
-    },
-  ],
+  core: [{ key: 'core.command-re-roll', name: 'Command Re-roll', cp: 1, limit: 'phase', phases: ['command'] }],
+  coreDetails: [],
 } as Partial<LoadedRules> as LoadedRules
+const shooting = {
+  combat: {
+    judging: { target: null },
+    readings: {},
+    leaves: [
+      {
+        compiled: { choices: [{ label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'] }] }], defaultChoice: 1 },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['attacker'],
+      },
+    ],
+  } as unknown as CombatFacts,
+}
 
-it('offers a Command-phase stratagem in both combat phases', () => {
-  const rule = rosterCombatant(book, commandRules, input)?.rules.find((candidate) => candidate.id === 'stratagem:resurgent')
-  expect(rule?.phases).toEqual(['ranged', 'melee'])
+it('fights a core Stratagem in the phases its VS Data record reaches, whatever phase its card is used in', () => {
+  const vsRoster = vsRosterData(
+    { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+    { books: {}, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const loaded = { ...book, vsRoster: { ...vsRoster, facts: { 'ability:core.command-re-roll': shooting } } } as typeof book
+  const rule = rosterCombatant(loaded, commandRules, input)?.rules.find((candidate) => candidate.id === 'stratagem:core.command-re-roll')
+  expect([rule?.phases, rule?.vsDataId]).toEqual([['ranged'], 'core.command-re-roll'])
+})
+
+describe("the rules a list's army, its bought Detachment and their Stratagems bring by their VS Data records", () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const hostBook = bookOf({
+    sharedSelectionEntries: [
+      {
+        id: 'detachment',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'cartel', name: 'Cartel', type: 'upgrade' }] },
+        ],
+      },
+    ],
+    selectionEntries: [{ id: 'warrior', name: 'Warrior', type: 'model', categoryLinks: categories('Faction: Host', 'Infantry') }],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', { armyRules: ['host.creed', 'host.oath'] }) },
+        detachment: {
+          'host.cartel': record('Cartel', {
+            faction: 'host',
+            rules: ['host.cartel.agenda', 'host.cartel.muster'],
+            stratagems: ['host.cartel.volley', 'host.cartel.feint', 'host.cartel.withdraw'],
+          }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { cartel: 'host.cartel' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  // Oath, Muster and Withdraw act wholly outside a fight, and Feint's record holds no facts yet. Of the core Stratagems,
+  // Rapid Ingress's record writes no combat and Fire Overwatch has none.
+  const outside = textFactsOfVsData({ combat: null })
+  const loaded = {
+    ...hostBook,
+    vsRoster: {
+      ...vsRoster,
+      facts: {
+        'ability:host.creed': shooting,
+        'ability:host.oath': outside,
+        'ability:host.cartel.agenda': shooting,
+        'ability:host.cartel.muster': outside,
+        'ability:host.cartel.volley': shooting,
+        'ability:host.cartel.withdraw': outside,
+        'ability:core.command-re-roll': shooting,
+        'ability:core.rapid-ingress': textFactsOfVsData({}),
+      },
+      abilities: {
+        records: { byId: {}, bySheet: {} },
+        names: {
+          'host.creed': 'Creed',
+          'host.oath': 'Oath',
+          'host.cartel.agenda': 'Agenda',
+          'host.cartel.muster': 'Muster',
+          'host.cartel.feint': 'Feint',
+          'host.cartel.withdraw': 'Withdraw',
+        },
+      },
+    },
+  } as typeof hostBook
+  // The rules version types Volley alone, at 1 CP; VS Data names the Detachment's other Stratagems.
+  const rules = {
+    ...commandRules,
+    byDetachment: new Map([['host', new Map([['cartel', [{ key: 'host.cartel.volley', name: 'Volley', cp: 1, limit: 'phase' }]]])]]),
+    core: [
+      ...commandRules.core,
+      { key: 'core.rapid-ingress', name: 'Rapid Ingress', cp: 1, limit: 'phase', phases: ['movement'] },
+      { key: 'core.fire-overwatch', name: 'Fire Overwatch', cp: 1, limit: 'turn', phases: ['movement', 'charge'] },
+    ],
+  } as Partial<LoadedRules> as LoadedRules
+  // Read in each test, so a mutation run attributes what it reaches to that test.
+  const fought = () =>
+    rosterCombatant(loaded, rules, { catalogueId: 'cat', detachmentIds: ['cartel'], picks: [{ entryId: 'warrior' }], pickIndex: 0 })!.rules
+
+  it("fields the army rule and the Detachment's rule under their cards, without words, leaving out those outside a fight", () =>
+    expect(
+      fought()
+        .filter((rule) => rule.scope === 'detachment')
+        .map(({ id, name, source, description, appliedAs, vsDataId }) => ({ id, name, source, description, appliedAs, vsDataId })),
+    ).toEqual([
+      { id: 'army:host.creed', name: 'Creed', source: 'Army rule', description: '', appliedAs: undefined, vsDataId: 'host.creed' },
+      {
+        id: 'detachment:cartel:Agenda',
+        name: 'Agenda',
+        source: 'Cartel',
+        description: '',
+        appliedAs: ['Cartel'],
+        vsDataId: 'host.cartel.agenda',
+      },
+    ]))
+
+  it('names each Stratagem by its cost, or as a Stratagem where the rules version types none, leaving out those no fight reads', () =>
+    expect(
+      fought()
+        .filter((rule) => rule.scope === 'stratagem')
+        .map(({ name, source }) => [name, source]),
+    ).toEqual([
+      ['Volley', '1 CP'],
+      ['Feint', 'Stratagem'],
+      ['Command Re-roll', '1 CP'],
+    ]))
+
+  it('lists a Stratagem its record reads nothing for in both phases, as not calculated', () => {
+    const read = fought()
+    const feint = read.find((rule) => rule.name === 'Feint')
+    expect([feint?.phases, combatRuleRecord([read], {}).unsupported.includes('Feint')]).toEqual([['ranged', 'melee'], true])
+  })
+})
+
+// T'au Drones: no datasheet prints it, as each drone a unit fits prints its own rule, and its record reads only roles.
+describe('an army rule no datasheet prints, whose record reads nothing but roles', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const hostBook = bookOf({
+    selectionEntries: [{ id: 'warrior', name: 'Warrior', type: 'model', categoryLinks: categories('Faction: Host', 'Infantry') }],
+  })
+  const rolesOnly = {
+    combat: {
+      judging: { target: null },
+      readings: {},
+      leaves: [{ compiled: null, legacy: [], legacyDefault: 0, roles: ['attacker', 'defender'] }],
+    } as unknown as CombatFacts,
+  }
+  const armyRuleIds = (printing: readonly string[]) => {
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', { armyRules: ['host.creed', 'host.drones'] }) },
+          unit: { 'host.scout': record('Scout', { faction: 'host', keywords: [], sizes: [1], armyRules: printing }) },
+        },
+      },
+      { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const loaded = {
+      ...hostBook,
+      vsRoster: {
+        ...vsRoster,
+        facts: { 'ability:host.creed': shooting, 'ability:host.drones': rolesOnly },
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.creed': 'Creed', 'host.drones': 'Drones' } },
+      },
+    } as typeof hostBook
+    return rosterCombatant(loaded, commandRules, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'warrior' }], pickIndex: 0 })!
+      .rules.filter((rule) => rule.id.startsWith('army:'))
+      .map((rule) => rule.id)
+  }
+
+  it('is left to what the datasheets print', () => expect(armyRuleIds(['host.creed'])).toEqual(['army:host.creed']))
+
+  it('stays listed where the release records no datasheet printing any army rule', () =>
+    expect(armyRuleIds([])).toEqual(['army:host.creed', 'army:host.drones']))
 })
 
 describe('an enhancement from a shared list', () => {
@@ -227,6 +403,63 @@ describe("a unit's own Feel No Pain", () => {
   // The simulator applies it however the book cases or brackets its name, so it offers no switch for it as well.
   it('counts it as projected whatever case or brackets its name prints', () =>
     expect([ruleNamed('Feel No Pain 5+')?.included, ruleNamed('[FEEL NO PAIN 5+]')?.included]).toEqual([true, true]))
+
+  // VS Data keeps no record of core Feel No Pain, so a row whose rule prints no words reads as the words did: the
+  // defender's, nothing calculated, with the roll applied by its name.
+  it.each(['Feel No Pain 5+', '[FEEL NO PAIN 5+]'])('lists %s by its name where its rule prints no words', (name) => {
+    const rule = rosterCombatant(
+      bookWithFacts(
+        {
+          sharedRules: [{ id: 'fnp', name: 'Feel No Pain' }],
+          selectionEntries: [
+            {
+              id: 'brute',
+              name: 'Brute',
+              type: 'model',
+              infoGroups: [{ id: 'core', name: 'Core', infoLinks: [{ id: 'fnp-link', targetId: 'fnp', type: 'rule', name }] }],
+            },
+          ],
+        },
+        {},
+      ),
+      null,
+      { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'brute' }], pickIndex: 0 },
+    )?.rules.find((candidate) => candidate.name === name)
+    expect([rule?.included, rule?.reading?.roles, rule?.reading?.compiled]).toEqual([true, ['defender'], null])
+  })
+})
+
+// The Twin Lance links Sustained Hits so its sheet explains what Exemplars of Mont'ka gives; the unit itself has no such rule.
+it("shows a weapon ability's definition a sheet links without fielding it as the unit's rule", () => {
+  const text = 'Each time a critical hit is scored with a weapon with this ability, that attack scores 1 additional hit.'
+  // Any reading the rule's words have, which a rule of the unit's own would field.
+  const combat = {
+    readings: [{ choices: [{ effects: [{ role: 'defender', attacks: ['ranged', 'melee'], feelNoPain: 5 }] }], default: 0 }],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+  }
+  const combatant = rosterCombatant(
+    bookWithFacts(
+      {
+        sharedRules: [{ id: 'sustained', name: 'Sustained Hits', description: text, alias: ['SUSTAINED HITS'] }],
+        selectionEntries: [
+          {
+            id: 'lance',
+            name: 'Lance',
+            type: 'model',
+            infoGroups: [{ id: 'core', name: 'Core', infoLinks: [{ id: 'sustained-link', targetId: 'sustained', type: 'rule' }] }],
+          },
+        ],
+      },
+      { [text]: { combat } },
+    ),
+    null,
+    { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'lance' }], pickIndex: 0 },
+  )
+  expect({
+    shown: combatant?.selected.abilities.map((ability) => ability.name),
+    fielded: combatant?.rules.map((rule) => rule.name),
+  }).toEqual({ shown: ['Sustained Hits'], fielded: [] })
 })
 
 describe('a Feel No Pain a rule gives models only under one of its options', () => {
@@ -273,6 +506,73 @@ describe('a Feel No Pain a rule gives models only under one of its options', () 
     expect(stances({ ...grant, option: 'Shield Wall' })?.included).toBe(false))
 
   it('still counts a conditional grant with no option as projected', () => expect(stances(grant)?.included).toBe(true))
+})
+
+// A granted chip prints no words, so the simulator reads the core rule it names by that name, as core.stealth gives the
+// Benefit of Cover; one a rule grants only while an option is chosen holds only then, which the rule's own reading of
+// that option applies, so the core rule's record read by the chip's name would apply it always. One a rule grants while
+// it applies reads it, as the catalogue types it.
+describe('a core ability a rule grants its unit only while one of its options is chosen', () => {
+  // core.stealth as VS Data records it: the unit has the Benefit of Cover against ranged attacks.
+  const cover = textFactsOfVsData({
+    combat: {
+      readings: [
+        { choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged'], rolls: { cover: true } }] }], default: 1 },
+      ],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+    },
+  })
+  const fielded = (text: string, grant: Record<string, unknown>) => {
+    const priestBook = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'priest',
+            name: 'Priest',
+            type: 'model',
+            profiles: [{ id: 'psalms', name: 'Psalms', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: text }] }],
+          },
+        ],
+      },
+      { [text]: { grants: { abilities: [grant] } } },
+    )
+    const vsRoster = vsRosterData(
+      { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+      { books: {}, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const loaded = { ...priestBook, vsRoster: { ...vsRoster, facts: { 'ability:core.stealth': cover } } } as typeof priestBook
+    return rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'priest' }], pickIndex: 0 })
+      ?.rules.map((rule) => rule.name)
+      .filter((name) => name.startsWith('Stealth'))
+  }
+
+  it('fields the core rule under a chip the rule grants always', () =>
+    expect(fielded('This unit has the Stealth ability.', { ability: 'Stealth', to: 'unit', named: true })).toEqual(['Stealth']))
+
+  // The catalogue types such a chip's core where VS Data types its grant, which the simulator then applies whole.
+  it('fields the core rule under a chip the rule grants while it applies', () =>
+    expect(
+      fielded('While this model is on the battlefield, this unit has the Stealth ability.', {
+        ability: 'Stealth',
+        to: 'unit',
+        named: true,
+        conditional: true,
+      }),
+    ).toEqual(['Stealth']))
+
+  it('fields no core rule under a chip only a chosen option gives', () =>
+    expect(
+      fielded('Pick a psalm: while Shroudpsalm is chosen, this unit has the Stealth ability.', {
+        ability: 'Stealth',
+        to: 'unit',
+        named: true,
+        option: 'Shroudpsalm',
+        conditional: true,
+      }),
+    ).toEqual([]))
 })
 
 describe('the options a bought Detachment rule offers by its VS Data record', () => {
@@ -405,6 +705,23 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
       { options: 'Contracts', extra: 3, rules: ['Agenda'] },
     ])
   })
+
+  // Ambitious fights too, by its record, but offers no Contract, so the allowance leaves it be.
+  it('widens only the rules that offer its options', () => {
+    const fighting = textFactsOfVsData({
+      options: { allowances: [{ options: 'Contracts', extra: 1 }] },
+      combat: {
+        readings: [{ choices: [{ effects: [{ role: 'attacker', attacks: ['melee'], weaponAbility: 'LETHAL HITS' }] }], default: 0 }],
+        trees: [[{ reading: 0 }]],
+        contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+      },
+    })
+    const combatant = cartelOf(undefined, fighting)
+    expect([combatant.rules.map((rule) => rule.name), combatant.battleChoiceAllowances]).toEqual([
+      ['Ambitious', 'Agenda'],
+      [{ options: 'Contracts', extra: 1, rules: ['Agenda'] }],
+    ])
+  })
 })
 
 describe('a switch from a profile VS Data no longer holds for the unit', () => {
@@ -470,4 +787,266 @@ describe('a switch from a profile VS Data no longer holds for the unit', () => {
   it('offers none for a unit VS Data defines', () => expect(switches(recorded)).toEqual(['Ward']))
 
   it('keeps every switch of a unit VS Data does not define', () => expect(switches(wardenBook)).toEqual(['Watch', 'Ward']))
+})
+
+describe('the recovery a unit fields between turns', () => {
+  const protocols =
+    "At the end of your Command phase, each friendly unit with this ability that is on the battlefield activates its Reanimation Protocols: - When a unit's Reanimation Protocols activate, that unit heals D3 wounds."
+  const repair =
+    'At the end of your Movement phase, select one friendly CULT model within 6" of this model. That model regains up to D3 lost wounds.'
+  const orb =
+    "(Once per battle) At the end of any phase, you can use this ability. If you do, this unit resurrects: - When a unit resurrects, that unit's Reanimation Protocols activate, but that unit heals D6 wounds (instead of D3 wounds). You cannot resurrect more than one unit per turn."
+  const beam =
+    'While a friendly CULT unit is within 3" of this model, each time that unit\'s Reanimation Protocols activate, that unit heals an additional D3 wounds.'
+  const legion = "Each time this unit's Reanimation Protocols activate, it heals one additional wound."
+  const named = (id: string, name: string, description: string) => ({ ...profile(id, description), name })
+  const leads = (id: string) => named(`${id}-leader`, 'Leader', 'This model can be attached to the following units:\n■ Warriors')
+  const recoveryBook = bookOf({
+    selectionEntries: [
+      {
+        id: 'warriors',
+        name: 'Warriors',
+        type: 'model',
+        categoryLinks: categories('Infantry', 'Cult'),
+        profiles: [
+          named('warriors-protocols', 'Reanimation Protocols', protocols),
+          named('warriors-legion', 'Their Number is Legion', legion),
+        ],
+      },
+      {
+        id: 'engineer',
+        name: 'Engineer',
+        type: 'model',
+        categoryLinks: categories('Character', 'Cult'),
+        profiles: [
+          leads('engineer'),
+          named('engineer-protocols', 'Reanimation Protocols', protocols),
+          named('engineer-repair', 'Repair', repair),
+          named('engineer-orb', 'Orb', orb),
+          named('engineer-legion', 'Engineer Legion', legion),
+        ],
+      },
+      {
+        id: 'lord',
+        name: 'Lord',
+        type: 'model',
+        categoryLinks: categories('Character', 'Cult'),
+        profiles: [leads('lord'), named('lord-orb', 'Orb', orb), named('lord-beam', 'Beam', beam)],
+      },
+      {
+        id: 'reanimator',
+        name: 'Reanimator',
+        type: 'model',
+        categoryLinks: categories('Vehicle', 'Cult'),
+        profiles: [
+          named('reanimator-beam', 'Beam', beam),
+          named('reanimator-protocols', 'Reanimation Protocols', protocols),
+          named('reanimator-repair', 'Field Repair', repair),
+          named('reanimator-legion', 'Reanimator Legion', legion),
+        ],
+      },
+      { id: 'outsider', name: 'Outsider', type: 'model', categoryLinks: categories('Infantry') },
+    ],
+  })
+  const d3 = { dice: 1, sides: 3, bonus: 0 }
+  /** The member each heal of a rule lasts only while it stands. */
+  const standsWith = (rule: RosterRecoveryRule) =>
+    rule.recovery.flatMap((effect) => ('heals' in effect && effect.source ? [effect.source] : []))
+  const recoveryOf = (
+    picks: { entryId: string; attachedTo?: number }[],
+    options: { inactivePicks?: number[]; sourcePicks?: boolean } = {},
+  ) =>
+    rosterCombatant(
+      recoveryBook,
+      null,
+      { catalogueId: 'cat', detachmentIds: [], picks, pickIndex: 0, inactivePicks: options.inactivePicks },
+      undefined,
+      { sourcePicks: options.sourcePicks },
+    )?.recovery
+  const led = [{ entryId: 'warriors' }, { entryId: 'engineer', attachedTo: 0 }, { entryId: 'reanimator' }]
+
+  it("offers the unit's own heals, its leader's, and a nearby unit's aura off, but no nearby unit's own heal", () =>
+    expect(recoveryOf(led)).toEqual({
+      rules: [
+        {
+          name: 'Reanimation Protocols',
+          source: 'Warriors',
+          scope: 'unit',
+          active: true,
+          recovery: [
+            {
+              heals: 'unit',
+              wounds: d3,
+              moment: { at: 'phase-end', phase: 'command', turn: 'own' },
+              reach: { to: 'own' },
+              activates: 'Reanimation Protocols',
+            },
+          ],
+        },
+        {
+          name: 'Repair',
+          source: 'Engineer',
+          scope: 'attached',
+          active: true,
+          recovery: [
+            {
+              heals: 'model',
+              wounds: d3,
+              moment: { at: 'phase-end', phase: 'movement', turn: 'own' },
+              reach: expect.objectContaining({ to: 'selected', withinInches: 6 }),
+              source: 'Engineer',
+            },
+          ],
+        },
+        {
+          name: 'Orb',
+          source: 'Engineer',
+          scope: 'attached',
+          active: true,
+          recovery: [
+            {
+              heals: 'unit',
+              wounds: { dice: 1, sides: 6, bonus: 0 },
+              moment: { at: 'phase-end', phase: 'any', turn: 'any' },
+              reach: { to: 'own' },
+              activates: 'Reanimation Protocols',
+              oncePerBattle: true,
+              source: 'Engineer',
+            },
+          ],
+        },
+        {
+          name: 'Beam',
+          source: 'Reanimator',
+          scope: 'nearby',
+          active: false,
+          recovery: [{ extra: 'Reanimation Protocols', wounds: d3, reach: expect.objectContaining({ to: 'aura', withinInches: 3 }) }],
+        },
+      ],
+      unread: [
+        { name: 'Their Number is Legion', source: 'Warriors' },
+        { name: 'Engineer Legion', source: 'Engineer' },
+      ],
+    }))
+
+  it('reads only its own rules once its leader and neighbours are gone', () =>
+    expect(recoveryOf(led, { inactivePicks: [1, 2] })?.rules.map((rule) => ({ name: rule.name, standsWith: standsWith(rule) }))).toEqual([
+      { name: 'Reanimation Protocols', standsWith: [] },
+    ]))
+
+  it("offers no aura to a unit without the aura's keywords", () =>
+    expect(recoveryOf([{ entryId: 'outsider' }, { entryId: 'reanimator' }])).toEqual({ rules: [], unread: [] }))
+
+  it('counts a once-per-battle heal once for each member that brings it', () =>
+    expect(
+      recoveryOf([{ entryId: 'warriors' }, { entryId: 'engineer', attachedTo: 0 }, { entryId: 'lord', attachedTo: 0 }])
+        ?.rules.filter((rule) => rule.name === 'Orb')
+        .flatMap(standsWith),
+    ).toEqual(['Engineer', 'Lord']))
+
+  it("keeps a leader's copy of an aura, which is on, over a nearby unit's listed before it", () =>
+    expect(
+      recoveryOf([{ entryId: 'warriors' }, { entryId: 'reanimator' }, { entryId: 'lord', attachedTo: 0 }])
+        ?.rules.filter((rule) => rule.name === 'Beam')
+        .map(({ source, scope, active }) => ({ source, scope, active })),
+    ).toEqual([{ source: 'Lord', scope: 'attached', active: true }]))
+
+  it('applies an aura several units bring once, and a freeze keeps each copy marked with its unit and one key', () => {
+    const picks = [{ entryId: 'warriors' }, { entryId: 'reanimator' }, { entryId: 'reanimator' }]
+    expect(recoveryOf(picks)?.rules.map((rule) => rule.name)).toEqual(['Reanimation Protocols', 'Beam'])
+    const frozen = recoveryOf(picks, { sourcePicks: true })!.rules
+    expect(frozen.map(({ name, sourcePicks }) => ({ name, sourcePicks }))).toEqual([
+      { name: 'Reanimation Protocols', sourcePicks: undefined },
+      { name: 'Beam', sourcePicks: [1] },
+      { name: 'Beam', sourcePicks: [2] },
+    ])
+    expect(frozen[1]!.dedupeKey).toBe(frozen[2]!.dedupeKey)
+    expect(frozen[0]!.dedupeKey).not.toBe(frozen[1]!.dedupeKey)
+  })
+})
+
+// A Captain leading Warriors, who prints the army's rules on its own datasheet, as an officer prints Orders.
+describe("a leader's own copies of the army's rules, and what it allows the unit it leads", () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const hostBook = bookOf({
+    selectionEntries: [
+      { id: 'warrior', name: 'Warrior', type: 'model', categoryLinks: categories('Faction: Host', 'Infantry') },
+      {
+        id: 'captain',
+        name: 'Captain',
+        type: 'model',
+        categoryLinks: categories('Faction: Host', 'Character', 'Infantry'),
+        profiles: [
+          profile('Leader', 'This model can be attached to the following units:\n■ Warrior'),
+          profile('Creed', 'Each time a model in this unit makes a ranged attack, it fights by the Creed.'),
+          profile('Voice', 'In your Command phase, this model can issue one Order.'),
+          profile('Inspiring', 'While this model is leading a unit, that unit can be under one more Contract at once.'),
+        ],
+      },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: { faction: { host: record('Host', { armyRules: ['host.creed', 'host.voice'] }) } },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  // Each record reads its shooting bonus for the unit's own copy and for the army's; the Voice's is an Order.
+  const placements = ['unit', 'detachment'].flatMap((scope) => ['1:1', '1:0', '0:1', '0:0'].map((key) => [`${scope}:${key}`, [0]]))
+  const read = (judging: Record<string, unknown>) => ({
+    combat: { ...shooting.combat, judging, readings: Object.fromEntries(placements) } as unknown as CombatFacts,
+  })
+  const loaded = {
+    ...hostBook,
+    vsRoster: {
+      ...vsRoster,
+      facts: {
+        'ability:host.creed': read({ target: null }),
+        'ability:host.voice': read({ target: null, orders: { target: null } }),
+        'ability:host.inspiring': textFactsOfVsData({ options: { allowances: [{ options: 'Contracts', extra: 1, whileLeading: true }] } }),
+      },
+      abilities: {
+        records: {
+          byId: { Inspiring: 'ability:host.inspiring' },
+          bySheet: { 'captain/Creed': 'ability:host.creed', 'captain/Voice': 'ability:host.voice' },
+        },
+        names: { 'host.creed': 'Creed', 'host.voice': 'Voice' },
+      },
+    },
+  } as typeof hostBook
+  const fielded = (picks: { entryId: string; attachedTo?: number }[]) =>
+    datasheetCombatant(loaded, commandRules, { catalogueId: 'cat', detachmentIds: [], picks, pickIndex: 0 })!
+  const armyRules = (picks: { entryId: string; attachedTo?: number }[]) =>
+    fielded(picks)
+      .rules.filter((rule) => rule.id.startsWith('army:'))
+      .map(({ id, scope }) => [id, scope])
+
+  // The Captain's copy reaches the whole unit it leads, so the army's copy would count the Creed twice.
+  it('leaves an army rule to the copy of the leader that leads the unit, and not to a leader that stands apart', () =>
+    expect([
+      armyRules([{ entryId: 'warrior' }, { entryId: 'captain', attachedTo: 0 }]),
+      armyRules([{ entryId: 'warrior' }, { entryId: 'captain' }]),
+    ]).toEqual([
+      [['army:host.voice', 'unit']],
+      [
+        ['army:host.creed', 'detachment'],
+        ['army:host.voice', 'unit'],
+      ],
+    ]))
+
+  // The Captain's own copies of both read by their records; only the Creed's stands in for the army's.
+  it("fields Orders as the army's own beside an officer's copy, which any other army rule's copy stands in for", () =>
+    expect(armyRules([{ entryId: 'captain' }])).toEqual([['army:host.voice', 'unit']]))
+
+  it('allows the unit one more Contract only while the Captain leads it', () =>
+    expect([
+      fielded([{ entryId: 'warrior' }, { entryId: 'captain', attachedTo: 0 }]).battleChoiceAllowances,
+      fielded([{ entryId: 'captain' }]).battleChoiceAllowances,
+    ]).toEqual([[{ options: 'Contracts', extra: 1, rules: [] }], []]))
 })

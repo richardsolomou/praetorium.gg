@@ -121,13 +121,14 @@ it('keeps each Stratagem’s typed facts, naming the Detachment it references', 
   expect([kept.detachment, kept.limit, kept.windows.length]).toEqual(['Shadowkeepers', 'battle', 2])
 })
 
-it('keeps the name of each weapon and core ability, the keywords datasheets print', () => {
+it('keeps the name of each weapon and core ability and core keyword, the keywords datasheets print', () => {
   fs.rmSync(directory, { recursive: true, force: true })
   writeFiles(
     directory,
     vsDataReleaseFiles([record], 'MFM 1.6', [
       { kind: 'weapon-ability', id: 'sustained-hits', name: 'Sustained Hits' },
       { kind: 'core-ability', id: 'deep-strike', name: 'Deep Strike' },
+      { kind: 'core-keyword', id: 'mobile', name: 'Mobile' },
       { kind: 'detachment', id: 'space-marines.gladius', name: 'Gladius Task Force' },
     ]),
   )
@@ -136,6 +137,7 @@ it('keeps the name of each weapon and core ability, the keywords datasheets prin
   expect(JSON.parse(fs.readFileSync(file, 'utf8')).keywords).toEqual({
     'weapon-ability:sustained-hits': 'Sustained Hits',
     'core-ability:deep-strike': 'Deep Strike',
+    'core-keyword:mobile': 'Mobile',
   })
 })
 
@@ -739,17 +741,51 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   })
 })
 
+// A Stratagem's Battle-shock entry may leave out its trigger only where VS Data types the When it then takes (vs-data#337).
+it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is typed, its after too', () => {
+  fs.rmSync(directory, { recursive: true })
+  const battleShock = { tests: [{ to: 'hit' }], clears: [{ to: 'unit', after: 'shooting' }] }
+  const withFields = (id: string, fields: Record<string, unknown>) => ({
+    ...record,
+    id: `necrons.test.${id}`,
+    data: { facts: { format: 'vs-data-facts', version: '1', fields: { ...fields, battleShock } } },
+  })
+  const stratagem = (when: unknown) => ({ stratagem: { limit: 'phase', when, target: { unresolved: 'Not typed.' } } })
+  writeFiles(
+    directory,
+    vsDataReleaseFiles([
+      withFields('typed', stratagem({ at: 'phase', after: 'enemy-shot' })),
+      withFields('typed-no-after', stratagem({ at: 'phase-start' })),
+      withFields('untyped-after', stratagem({ at: 'phase', after: { unresolved: 'Not typed.' } })),
+      withFields('untyped-when', stratagem({ unresolved: 'Not typed.' })),
+      withFields('ability', {}),
+    ]),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  const unresolved = { unresolved: 'Praetorium cannot read this battleShock block' }
+  const ids = ['typed', 'typed-no-after', 'untyped-after', 'untyped-when', 'ability']
+  expect(ids.map((id) => effects[`ability:necrons.test.${id}`].battleShock)).toEqual([
+    battleShock,
+    battleShock,
+    unresolved,
+    unresolved,
+    unresolved,
+  ])
+})
+
 // A rule may act in a fight through a field Praetorium does not know, so compaction keeps a marker of it beside the
 // blocks it reads, and the simulator never takes such a rule as acting only outside a fight.
 it('keeps a field it cannot read as a marker beside the blocks it reads', () => {
   fs.rmSync(directory, { recursive: true })
-  const fields = { roster: { movement: ['advance-and-charge'] }, givenWeapon: { name: 'Spectral blade' }, detail: 'Words.' }
+  const fields = { roster: { movement: ['advance-and-charge'] }, restores: { entries: [{ kind: 'return' }] }, detail: 'Words.' }
   writeFiles(directory, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
   const file = `${directory}.json`
   compactVsDataRelease(directory, file)
   expect(JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']).toEqual({
     roster: { movement: ['advance-and-charge'] },
-    unread: ['givenWeapon'],
+    unread: ['restores'],
   })
 })
 
@@ -978,6 +1014,77 @@ it('gives a faction each army rule filed under its id', () => {
   expect(
     vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions.faction?.['necrons']?.data.armyRules,
   ).toEqual(['necrons.command-protocols', 'necrons.reanimation-protocols'])
+})
+
+// A faction's army rules aren't all printed on each of its datasheets, so a unit holds only those whose entries name it.
+it('gives a unit the army rules whose identity entries reference it, and none of its faction’s others', () => {
+  fs.rmSync(directory, { recursive: true })
+  const blades = { kind: 'unit', id: 'necrons.blades', name: 'Blades', aliases: [], category: 'rosters', data: { faction: 'necrons' } }
+  const armyRule = (id: string) => ({ kind: 'ability', id, name: id, aliases: [], data: { ruleType: 'army-rule' } })
+  const linked = {
+    kind: 'ability',
+    id: 'necrons.reanimation-protocols',
+    name: 'Reanimation Protocols',
+    references: [{ kind: 'unit', id: 'necrons.blades' }],
+  }
+  writeFiles(
+    directory,
+    vsDataReleaseFiles([blades, armyRule('necrons.reanimation-protocols'), armyRule('necrons.command-protocols')], 'MFM 1.6', [linked]),
+  )
+  const file = `${directory}.construction.json`
+  writeVsDataConstruction(directory, file)
+  const unit = vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions.unit?.['necrons.blades']?.data
+  expect([unit?.armyRules, unit?.abilities]).toEqual([['necrons.reanimation-protocols'], undefined])
+})
+
+it('gives a Crucible unit the provisional abilities that reference it and name no wargear, and no other unit any', () => {
+  fs.rmSync(directory, { recursive: true })
+  const unit = (id: string, data = {}) => ({
+    kind: 'unit',
+    id,
+    name: id,
+    aliases: [],
+    category: 'rosters',
+    data: { faction: 'necrons', ...data },
+  })
+  const provisional = (id: string) => ({
+    kind: 'ability',
+    id,
+    name: id,
+    aliases: [],
+    data: { ruleType: 'unit-ability', provisional: true },
+  })
+  const referencing = (id: string, ...references: { kind: string; id: string }[]) => ({ kind: 'ability', id, name: id, references })
+  writeFiles(
+    directory,
+    vsDataReleaseFiles(
+      [
+        unit('necrons.champion', { crucible: true }),
+        unit('necrons.blades'),
+        provisional('necrons.champion.duel'),
+        provisional('necrons.champion.blade-rite'),
+        provisional('necrons.blades.duel'),
+      ],
+      'MFM 1.6',
+      [
+        referencing('necrons.champion.duel', { kind: 'unit', id: 'necrons.champion' }),
+        // One tied to wargear may be a choice VS Data does not state yet.
+        referencing(
+          'necrons.champion.blade-rite',
+          { kind: 'unit', id: 'necrons.champion' },
+          { kind: 'wargear', id: 'necrons.champion.blade' },
+        ),
+        referencing('necrons.blades.duel', { kind: 'unit', id: 'necrons.blades' }),
+      ],
+    ),
+  )
+  const file = `${directory}.construction.json`
+  writeVsDataConstruction(directory, file)
+  const units = vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions.unit
+  expect([units?.['necrons.champion']?.data.abilities, units?.['necrons.blades']?.data.abilities]).toEqual([
+    ['necrons.champion.duel'],
+    undefined,
+  ])
 })
 
 it('names the units the identity marks absent from the rules version as unavailable', () => {

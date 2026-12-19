@@ -12,10 +12,7 @@ import { selectionModelCount } from './vsDataRosters'
 
 type Bag = Map<string, number>
 type Entry = LegacyOptions[string]
-export type KeyReading =
-  | { status: 'match' | 'fielded' | 'unread' }
-  | { status: 'copies'; size: number }
-  | { status: 'differs'; size: number; vs: string; bsdata: string }
+export type KeyReading = { status: 'match' | 'fielded' | 'unread' } | { status: 'differs'; size: number; vs: string; bsdata: string }
 export type BaseReading =
   | { status: 'match' | 'unread' }
   | { status: 'differs' | 'ruled'; size: number; vs: string; bsdata: string; detail: string; why?: string }
@@ -80,31 +77,12 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     return counts
   }
 
-  /** The copies a unit holds of the entry nearest above a choice. */
-  const copiesAbove = (unit: CatalogueUnit, choiceKey: string) => {
-    const entryId = choiceKey
-      .split('/')
-      .slice(0, -1)
-      .findLast((id) => {
-        const definition = index.definitions.get(id)
-        return definition !== undefined && resolve(definition, index).type !== undefined
-      })
-    let copies = 0
-    const walk = (node: Selection) => {
-      if (node.id === entryId) copies += node.count ?? 1
-      for (const child of node.selections ?? []) walk(child)
-    }
-    walk(unit.selection)
-    return copies || 1
-  }
-
   /**
    * The BSData pick that takes a key on `at`, the datasheet's fielding at one size: the option its choice sits under is
    * taken first where `at` holds none of it (a choice another opens, or a model a squad fields none of, which a real
    * pick's squad spread fields), then the key's option, one more of it in a group of several. A group beneath a model the
    * pick fields that way is full at what she holds, as a group several such models share holds room for all of them
-   * (the Dominions' special weapons), so her option takes the place of her fill. A single pick on an entry of several
-   * copies is made for every copy, which one key cannot say, so it is not taken there and the reading says so.
+   * (the Dominions' special weapons), so her option takes the place of her fill.
    */
   const taking = (entryId: string, at: CatalogueUnit, key: string) => {
     const choiceKey = key.slice(0, key.lastIndexOf('|'))
@@ -126,10 +104,8 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     const from = offering(at.size.models) ?? (opened ? offering() : null)
     const choice = from?.choices.find((candidate) => candidate.key === choiceKey)
     if (!from || !choice) return null
-    if (choice.room === 1) {
-      if (copiesAbove(from, choiceKey) > 1) return 'copies' as const
-      choices[choiceKey] = optionId
-    } else
+    if (choice.room === 1) choices[choiceKey] = optionId
+    else
       spreads[choiceKey] = oneMore(
         choice,
         optionId,
@@ -160,6 +136,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
       pick,
       (group, option) => first.choices.find((held) => held.key === group)?.options.find((held) => held.id === option)?.count ?? 0,
       built.choices,
+      built,
     )
     const models = vsFielding(entry.unit, built.size.models)
     if (!reading || !models) return null
@@ -179,12 +156,10 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
    * gear moves from BSData's by other than the fielding's own difference, the base's to answer for. `fielded` where the
    * pick changes nothing, as the key's option is the fielding's own; such a key must map to nothing, or a value the base
    * cancels would pass, so one that maps something differs, as does a key that is the default weapon of a model the pick
-   * fields. `copies` where the key is a single pick on an entry of several copies: the app takes it for every copy while
-   * the reader applies the key once, a reader miscount the gate shows rather than reads.
+   * fields.
    */
   const keyAt = (entry: Entry, mapKey: string, key: string, first: CatalogueUnit, at: CatalogueUnit): KeyReading => {
     const taken = taking(datasheetOf(mapKey), at, key)
-    if (taken === 'copies') return { status: 'copies', size: at.size.models }
     if (!taken) return { status: 'unread' }
     const translation = entry.choices[key]
     const mapsSomething = translation !== undefined && 'options' in translation && Object.keys(translation.options).length > 0
@@ -251,6 +226,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
         { choices, spreads },
         (group, option) => first.choices.find((held) => held.key === group)?.options.find((held) => held.id === option)?.count ?? 0,
         built.choices,
+        built,
       )
       const models = vsFielding(entry.unit, built.size.models)
       if (!reading || !models) continue
@@ -286,7 +262,6 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     const readings = [first, ...(second ? [second] : [])].map((at) => keyAt(entry, mapKey, key, first, at))
     return (
       readings.find(({ status }) => status === 'differs') ??
-      readings.find(({ status }) => status === 'copies') ??
       readings.find(({ status }) => status === 'match') ??
       readings.find(({ status }) => status === 'fielded') ?? { status: 'unread' }
     )
@@ -319,7 +294,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
   const confirm = (entry: Entry, mapKey: string, key: string) => {
     const base = baseOf(mapKey)
     const taken = base && taking(datasheetOf(mapKey), base, key)
-    if (!taken || taken === 'copies') return { reading: { status: 'unread' } as KeyReading, firstFills: {} }
+    if (!taken) return { reading: { status: 'unread' } as KeyReading, firstFills: {} }
     const optionId = key.slice(key.lastIndexOf('|') + 1)
     const path = new Set(key.slice(0, key.lastIndexOf('|')).split('/'))
     const copies: Record<string, string[]> = {}

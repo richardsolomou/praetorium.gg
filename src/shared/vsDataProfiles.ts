@@ -29,6 +29,8 @@ export type WeaponLine = {
   name: string
   wargear?: string
   onlyAgainst?: string[]
+  /** The weapon ability record each keyword reads where it is a variant, as `WeaponProfileData.keywordRules`. */
+  keywordRecords?: Record<string, string>
 }
 /**
  * One rules version's VS Data stat lines, by the BSData entry IDs saved lists hold: each datasheet's VS Data unit, and
@@ -103,7 +105,11 @@ function spelledKeyword(keyword: string, glossary: readonly string[]) {
   return named ? `${named}${keyword.slice(named.length)}` : keyword
 }
 
-function weaponValue(kind: keyof typeof WEAPON_FIELDS, data: WeaponProfileData, glossary: readonly string[]): string | undefined {
+function weaponValue(
+  kind: keyof typeof WEAPON_FIELDS,
+  data: Omit<WeaponProfileData, 'unit'>,
+  glossary: readonly string[],
+): string | undefined {
   const field = WEAPON_FIELDS[kind]
   if (data.gaps?.some((gap) => gap.field === field)) return undefined
   if (field === 'keywords') {
@@ -116,6 +122,16 @@ function weaponValue(kind: keyof typeof WEAPON_FIELDS, data: WeaponProfileData, 
   // A skill no roll can make, as the 7 some flamers carry in place of none, reads as no value VS Data prints.
   if (field === 'skill') return value === null ? 'N/A' : (value as number) > 6 ? undefined : roll(value as number)
   return String(value)
+}
+
+/** A VS Data weapon profile's characteristics as a datasheet prints them, its keywords spelled as `glossary` names them. */
+export function vsWeaponValues(data: Omit<WeaponProfileData, 'unit'>, glossary: readonly string[]): VsStatValues {
+  const values: VsStatValues = {}
+  for (const kind of Object.keys(WEAPON_FIELDS) as (keyof typeof WEAPON_FIELDS)[]) {
+    const value = weaponValue(kind, data, glossary)
+    if (value !== undefined) values[kind] = value
+  }
+  return values
 }
 
 /**
@@ -205,13 +221,6 @@ const printedWeaponKey = (name: string) =>
   ).replace(/(hunter)+$/, 'hunter')
 
 /**
- * VS Data units whose lines a datasheet never reads, for print or battle, in any book. VS Data collapses each god's
- * weapons on these to the Slaanesh lines (one Infernal cannon, one Hellforged strike and sweep), where the catalogue
- * prints the god's own by the unit's god choice. Held until upstream ties per-god wargear to that choice (Slice 1).
- */
-export const HELD_UNITS = new Set(['chaos-daemons.daemonic-charioteer', 'chaos-daemons.immortal-champion'])
-
-/**
  * Whether a datasheet of this name may read a VS Data unit's records: a Legends datasheet only its own Legends unit's,
  * never a current unit VS Data names alike, as the current Captain on Bike's for its Legends namesake.
  */
@@ -260,11 +269,7 @@ export function vsProfilesIndex(
         profiles.set(data.wargear, (profiles.get(data.wargear) ?? 0) + 1)
       }
     const weaponLines = weapons.map(({ id, name, data }): WeaponLine => {
-      const values: VsStatValues = {}
-      for (const kind of Object.keys(WEAPON_FIELDS) as (keyof typeof WEAPON_FIELDS)[]) {
-        const value = weaponValue(kind, data, glossary)
-        if (value !== undefined) values[kind] = value
-      }
+      const values = vsWeaponValues(data, glossary)
       const wargear = data.wargear ? named('wargear', data.wargear) : undefined
       const count = data.wargear ? (modes.get(phased(data)) ?? 1) : 1
       return {
@@ -287,6 +292,7 @@ export function vsProfilesIndex(
               : name,
         ...(data.wargear ? { wargear: data.wargear } : {}),
         ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
+        ...(data.keywordRules && Object.keys(data.keywordRules).length ? { keywordRecords: data.keywordRules } : {}),
       }
     })
     return {
@@ -302,9 +308,7 @@ export function vsProfilesIndex(
     const name = nameOf(datasheetOf(entryId))
     const kind = name && nonMatchedPlayKind(name)
     const found =
-      definition && name && readsVsUnit(name, definition) && !definitions.unavailable.has(unit) && !HELD_UNITS.has(unit)
-        ? (lines[unit] ?? linesOf(unit))
-        : undefined
+      definition && name && readsVsUnit(name, definition) && !definitions.unavailable.has(unit) ? (lines[unit] ?? linesOf(unit)) : undefined
     if (found && (found.unit.length || found.weapons.length)) {
       joined[entryId] = unit
       lines[unit] = found
@@ -316,7 +320,7 @@ export function vsProfilesIndex(
   // A unit no datasheet stands for is fielded by its own ID (`VS_ONLY_ENTRY`), whose lines `vsUnitOf` reads as VS Data
   // prints them, a Legends unit's too, since no printed datasheet stands for it.
   for (const { id, data } of definitions.all('unit')) {
-    if (Object.hasOwn(lines, id) || definitions.unavailable.has(id) || HELD_UNITS.has(id) || !definitions.modelsOf(id).length) continue
+    if (Object.hasOwn(lines, id) || definitions.unavailable.has(id) || !definitions.modelsOf(id).length) continue
     if (!unitCostRows(definitions.points, data.faction, id)?.length) continue
     const found = linesOf(id)
     if (found.unit.length || found.weapons.length) lines[id] = found

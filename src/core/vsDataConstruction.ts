@@ -100,6 +100,8 @@ export type UnitData = {
   faction: string
   /** Its datasheet's own unit abilities, by VS Data id, where the release links them. */
   abilities?: string[]
+  /** The army rules its datasheet prints, by VS Data id, where the release links them (vs-data#359). */
+  armyRules?: string[]
   keywords: string[]
   /** Those of `keywords` the datasheet prints as faction keywords. */
   factionKeywords?: string[]
@@ -116,6 +118,8 @@ export type UnitData = {
   legends?: true
   /** A Crucible copy, which matched-play lists leave out as they do Legends; a roster holds `CRUCIBLE_UNITS_PER_ROSTER` at most. */
   crucible?: true
+  /** Whether the release's copy of the datasheet takes exactly the loadouts its source does; `false` where it leaves some out. */
+  exact?: boolean
   enhancements?: false
   allegiances?: AllegianceOffer[]
   wargear?: Counts
@@ -123,6 +127,8 @@ export type UnitData = {
   defaultModels?: Record<string, number>
   /** The datasheet's core abilities; `[]` where it prints none, and absent where VS Data could not read them. */
   coreAbilities?: CoreAbility[]
+  /** Every wargear any of its models can carry with a weapon profile, in the order its datasheet prints them (v0.1.19). */
+  weapons?: string[]
 }
 /** `keywords` are those the model has beyond its unit's, as when a squad's leader is a Character. */
 /**
@@ -130,7 +136,13 @@ export type UnitData = {
  * `warlord: 'required'` makes it the Warlord whenever it is in the army.
  */
 export type ModelData = ModelCountBounds & { unit: string; wargear: Counts; keywords?: string[]; warlord?: false | 'required' }
-export type Requirement = { option: string; choices: string[] }
+export type OptionRequirement = { option: string; choices: string[] }
+/**
+ * Holds in a roster whose `faction`, the army the unit is taken in, is one of `factions`, or none of `excludedFactions`
+ * (VS Data's `docs/roster-definitions.md`): an option it closes is not offered, takes nothing, and has no minimum.
+ */
+export type ArmyRequirement = { factions: string[] } | { excludedFactions: string[] }
+export type Requirement = OptionRequirement | ArmyRequirement
 export type OptionData = {
   unit: string
   carrier?: string
@@ -150,7 +162,12 @@ export type OptionData = {
  * A piece of wargear, or a bundle of the wargear in `includes`; `rules` are the unit abilities a unit gains while it
  * carries it, its record's own and every ability naming it as the wargear it is the rule of.
  */
-export type WargearData = { includes?: Counts; rules?: string[] }
+export type WargearData = {
+  includes?: Counts
+  rules?: string[]
+  /** Its weapon profiles, in the order its datasheet prints its modes (v0.1.19). */
+  profiles?: string[]
+}
 
 // The profile shapes mirror VS Data's profiles.v1.schema.json: a field a gap names is left out, never guessed.
 /** A field VS Data leaves out, and why: `unrepresentable`, `no-source` or `no-target`. */
@@ -181,6 +198,8 @@ export type WeaponProfileData = {
   armourPenetration?: number
   damage?: number | string
   keywords?: string[]
+  /** The weapon ability record each keyword reads where it is a variant, by the keyword as `keywords` prints it (vs-data#409). */
+  keywordRules?: Record<string, string>
   /** The target keywords, any one of which a target must hold for the profile to be used, as a Hunter mode's. */
   onlyAgainst?: string[]
   gaps?: Gap[]

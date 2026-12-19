@@ -67,9 +67,8 @@ export type CanonicalDatasheet = Omit<Datasheet, 'profiles'> & {
   faction: string
   attribution: string | null
   profiles: StructuredDatasheetProfile[]
+  /** Where each field comes from. No upstream catalogue or datacard revision: the reference names VS Data's in `revisions`. */
   provenance: {
-    definitions: { revision: string; entryId: string }
-    datacards: { revision: string; resolution: 'external-reference' | 'normalized-name' } | null
     rules: { revision: string; unitId: string; resolution: 'external-reference' } | null
     fields: {
       identity: CanonicalFieldResolution
@@ -100,7 +99,11 @@ export type CanonicalDetachment = {
   /** A card's `vsDataId` is the VS Data ability whose summary it shows, as a published Stratagem's `id` is. */
   /** A rule only the catalogue prints carries its `bsdataId`, by which VS Data's alias names its record. */
   rules: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[]
-  enhancements: { name: string; points: number | null; description: string | null; vsDataId?: string }[]
+  /**
+   * `bearer` says who may take it beyond the keywords its summary's Bearer line names (`enhancementBearerOf`). Served only:
+   * it is added as the reference is read, never compiled into the catalogue.
+   */
+  enhancements: { name: string; points: number | null; description: string | null; vsDataId?: string; bearer?: string }[]
   upgrades: { name: string; points: number | null; description: string | null; vsDataId?: string }[]
   stratagems: {
     id: string
@@ -112,17 +115,13 @@ export type CanonicalDetachment = {
     turn: string | null
     /** Each phase with its own turn, where they differ; then it decides over `phases` and `turn`. */
     windows?: StratagemWindow[]
-    description: string | null
   }[]
-  keywordRules: { name: string; description: string }[]
+  keywordRules: { name: string; description: string; vsDataId?: string }[]
   attribution: string
-  provenance: {
-    definitions: { revision: string; detachmentId: string }
-    datacards: { revision: string }
-  }
 }
 
 export type CanonicalCatalogueIssue = {
+  // Compilers before 83 also reported each datasheet's Game Datacards join; an audit still reads those artifacts.
   kind:
     | 'missing-source-record'
     | 'source-name-fallback'
@@ -208,6 +207,25 @@ export type CanonicalCatalogue = {
     | 67
     | 68
     | 69
+    | 70
+    | 71
+    | 72
+    | 73
+    | 74
+    | 75
+    | 76
+    | 77
+    | 78
+    | 79
+    | 80
+    | 81
+    | 82
+    | 83
+    | 84
+    | 85
+    | 86
+    | 87
+    | 88
   revisions: Record<string, string>
   datasheets: CanonicalDatasheet[]
   detachments: CanonicalDetachment[]

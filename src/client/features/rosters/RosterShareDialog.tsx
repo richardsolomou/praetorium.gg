@@ -149,7 +149,7 @@ export function RosterShareDialog({ open, onClose, ...share }: RosterShareChoice
             <h3 id="share-copy" className="eyebrow">
               Take a copy
             </h3>
-            <div className="divide-y divide-edge border-y border-edge">
+            <div className="phone-bleed divide-y divide-edge border-y border-edge">
               <CopyTile
                 icon={Download}
                 label="Export"
@@ -202,7 +202,7 @@ function CopyTile({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="group flex w-full items-center gap-3 px-1 py-2.5 text-left transition-colors duration-150 hover:bg-raised disabled:opacity-60"
+      className="group flex w-full items-center gap-3 bleed-px-1 py-2.5 text-left transition-colors duration-150 hover:bg-raised disabled:opacity-60"
     >
       <Icon aria-hidden className="size-4 shrink-0 text-faint transition-colors group-hover:text-info" />
       <span className="grid min-w-0 gap-0.5">

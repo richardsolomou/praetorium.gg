@@ -9,14 +9,39 @@ export const onboardingTaskIds = [
   'roster-tools',
   'group',
   'collection',
+  'roster-editor',
+  'discover-lists',
+  'data-updates',
+  'league',
+  'leaderboard',
 ] as const
 
 export type OnboardingTaskId = (typeof onboardingTaskIds)[number]
 
 /** Tours that only a finished walkthrough can complete; every other task is folded from what the player has actually done. */
-export const tourTaskIds = ['reference', 'community', 'simulator', 'roster-tools', 'group', 'collection'] as const
+export const tourTaskIds = [
+  'reference',
+  'community',
+  'simulator',
+  'roster-tools',
+  'group',
+  'collection',
+  'roster-editor',
+  'discover-lists',
+  'data-updates',
+  'league',
+  'leaderboard',
+] as const
 
 type TourTaskId = (typeof tourTaskIds)[number]
+
+/**
+ * Tours that no longer exist. A device can still hold a queued completion of one from before its release, so writes
+ * accept it and store nothing: refusing it would block every later onboarding write queued behind it.
+ */
+export const retiredTourTaskIds = ['battle-replay'] as const
+
+export const isRetiredTourTask = (task: string) => (retiredTourTaskIds as readonly string[]).includes(task)
 
 const factTaskIds = ['roster', 'friend', 'battle', 'tournament'] as const
 
@@ -30,7 +55,7 @@ export type OnboardingProgress = { completedTasks: OnboardingTaskId[] }
 
 export const EMPTY_ONBOARDING_PROGRESS: OnboardingProgress = { completedTasks: [] }
 
-export type OnboardingProgressOperation = { operation: 'complete'; task: TourTaskId }
+export type OnboardingProgressOperation = { operation: 'complete'; task: TourTaskId | (typeof retiredTourTaskIds)[number] }
 
 export function isTourTask(task: OnboardingTaskId): task is TourTaskId {
   return (tourTaskIds as readonly string[]).includes(task)

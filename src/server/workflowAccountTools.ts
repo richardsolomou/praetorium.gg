@@ -21,8 +21,8 @@ const dropNoShowsInput = forms.dropNoShowsSchema.extend({
 
 const swapSeatsInput = forms.swapTableSeatsSchema.extend({
   round: forms.tableBattlefieldsSchema.shape.round.min(1).describe('The current Swiss round from get_my_event.'),
-  tables: z
-    .tuple([forms.tableBattlefieldsSchema.shape.table.min(1), forms.tableBattlefieldsSchema.shape.table.min(1)])
+  tables: forms
+    .pair(forms.tableBattlefieldsSchema.shape.table.min(1))
     .describe('The table numbers of the two players, in the same order as players.'),
 })
 

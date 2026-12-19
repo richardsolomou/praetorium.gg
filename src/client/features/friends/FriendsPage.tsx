@@ -106,7 +106,7 @@ export function FriendsPage() {
                 clearLabel="Empty the player search"
                 maxLength={PLAYER_SEARCH_MAX_LENGTH}
               />
-              <div className="mt-3 border-t border-edge empty:border-0">
+              <div className="mt-3 phone-bleed border-t border-edge empty:border-0">
                 {found.map((person) => (
                   <PersonRow
                     key={person.id}
@@ -124,9 +124,11 @@ export function FriendsPage() {
                   </>
                 ) : null}
                 {typed && tooShort ? (
-                  <p className="py-2 text-sm text-dim">Type at least {PLAYER_SEARCH_MIN_LENGTH} letters of a player’s name.</p>
+                  <p className="bleed-px-0 py-2 text-sm text-dim">Type at least {PLAYER_SEARCH_MIN_LENGTH} letters of a player’s name.</p>
                 ) : null}
-                {!tooShort && !searching && !found.length ? <p className="py-2 text-sm text-dim">No players match that name.</p> : null}
+                {!tooShort && !searching && !found.length ? (
+                  <p className="bleed-px-0 py-2 text-sm text-dim">No players match that name.</p>
+                ) : null}
               </div>
             </section>
             <InviteFriend />
@@ -136,13 +138,15 @@ export function FriendsPage() {
             <section data-onboarding="friend-list">
               <SectionHeading title="Friends" count={data.friends.length} />
               {data.friends.length ? (
-                <div className="mt-1 border-t border-edge">
+                <div className="mt-1 phone-bleed border-t border-edge">
                   {data.friends.map((friend) => (
                     <FriendCard
                       key={friend.id}
                       friend={friend}
                       viewerId={me.id}
                       played={played.get(friend.id)}
+                      // Every row: until the battle's page draws, this page stays up, and another start is a second invite.
+                      starting={startBattle.isPending}
                       onBattle={() => startBattle.mutate({ friendId: friend.id })}
                       onRemove={() => setConfirming({ kind: 'remove', person: friend })}
                     />
@@ -214,17 +218,19 @@ function FriendCard({
   friend,
   viewerId,
   played,
+  starting,
   onBattle,
   onRemove,
 }: {
   friend: Person
   viewerId: string
   played?: Facet
+  starting: boolean
   onBattle: () => void
   onRemove: () => void
 }) {
   return (
-    <article data-person={friend.name} className="flex items-center gap-3 border-b border-edge px-1 py-2.5 hover:bg-raised">
+    <article data-person={friend.name} className="flex items-center gap-3 border-b border-edge bleed-px-1 py-2.5 hover:bg-raised">
       <Link to="/users/$userId" params={{ userId: friend.id }} className="shrink-0" tabIndex={-1} aria-hidden>
         <PlayerAvatar name={friend.name} image={friend.image} className="size-10 text-xs" />
       </Link>
@@ -250,7 +256,14 @@ function FriendCard({
           <p className="truncate text-xs text-faint">No games played yet</p>
         )}
       </div>
-      <Button variant="outline" size="sm" className="shrink-0" aria-label={`New battle with ${friend.name}`} onClick={onBattle}>
+      <Button
+        variant="outline"
+        size="sm"
+        className="shrink-0"
+        aria-label={`New battle with ${friend.name}`}
+        disabled={starting}
+        onClick={onBattle}
+      >
         <Swords /> Battle
       </Button>
       <DropdownMenu>
@@ -337,7 +350,7 @@ function People({
   return (
     <section data-onboarding={onboarding}>
       <SectionHeading title={title} count={people.length} />
-      <div className="mt-1 border-t border-edge">
+      <div className="mt-1 phone-bleed border-t border-edge">
         {people.map((person) => (
           <PersonRow
             key={person.id}
@@ -356,7 +369,7 @@ function People({
 
 function PersonRowSkeleton() {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-edge px-1 py-2.5">
+    <div className="flex items-center justify-between gap-3 border-b border-edge bleed-px-1 py-2.5">
       <div className="flex min-w-0 items-center gap-3">
         <Skeleton className="size-9 rounded-full" />
         <Skeleton className="h-4 w-32" />
@@ -382,7 +395,7 @@ function PersonRow({
   onSecondaryAction?: () => void
 }) {
   return (
-    <div data-person={person.name} className="flex items-center justify-between gap-3 border-b border-edge px-1 py-2.5">
+    <div data-person={person.name} className="flex items-center justify-between gap-3 border-b border-edge bleed-px-1 py-2.5">
       <Link to="/users/$userId" params={{ userId: person.id }} className="flex min-w-0 items-center gap-3 hover:text-info">
         <PlayerAvatar name={person.name} image={person.image} className="size-9 text-xs" />
         <span className="truncate font-semibold" style={nameColour(person)}>

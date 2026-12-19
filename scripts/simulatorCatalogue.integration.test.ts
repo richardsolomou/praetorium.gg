@@ -14,7 +14,7 @@ import {
 import { combatAttacks } from '../src/core/combatScenario'
 import { combatUnitKeywords, combatUnitTarget } from '../src/core/combatUnit'
 import { buildUnit, type RosterPick } from '../src/core/roster'
-import { combatantSnapshot } from '../src/shared/rosterGradeMeasures'
+import { combatantSnapshot } from '../src/shared/combatSnapshots'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { combatLoadoutCandidates, EXHAUSTIVE_STATES } from '../src/shared/combatLoadouts'
 import { calculateRosterPrice } from '../src/shared/pricing'
@@ -239,23 +239,28 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
   })
 
   // A record stating no combat block is no word that the rule takes no part: the simulator keeps listing it as not calculated.
-  it("lists Eagle's Eye on a Shield-Captain on Dawneagle Jetbike leading Vertus Praetors, which its record reads no combat for", () => {
+  // VS Data v0.1.6 states Eagle's Eye's extra Wound, so the test drops that block to stand for a record without one.
+  it("lists Eagle's Eye on a Shield-Captain on Dawneagle Jetbike leading Vertus Praetors when its record states no combat", () => {
+    const key = 'ability:adeptus-custodes.guardians-of-the-throne.eagles-eye'
+    const { combat: _dropped, ...eaglesEye } = snapshot.catalogue.vsRoster!.facts![key]!
+    const loaded = {
+      ...snapshot.catalogue,
+      vsRoster: { ...snapshot.catalogue.vsRoster!, facts: { ...snapshot.catalogue.vsRoster!.facts!, [key]: eaglesEye } },
+    }
     const book = index.find((candidate) => candidate.name === 'Adeptus Custodes')!
-    const detachment = snapshot.catalogue.detachments
-      .get(book.catalogueId)!
-      .options.find((option) => option.name === 'Guardians of the Throne')!
+    const detachment = loaded.detachments.get(book.catalogueId)!.options.find((option) => option.name === 'Guardians of the Throne')!
     const list = { catalogueId: book.catalogueId, detachmentIds: [detachment.id] }
     const entry = (name: string) => book.units.find((candidate) => candidate.name === name)!.id
     const [praetors, captain] = [entry('Vertus Praetors'), entry('Shield-Captain on Dawneagle Jetbike')]
     const picks = [
-      { entryId: praetors, vs: vsFirstPickOf(snapshot.catalogue, list, praetors) },
+      { entryId: praetors, vs: vsFirstPickOf(loaded, list, praetors) },
       {
         entryId: captain,
-        vs: { ...vsFirstPickOf(snapshot.catalogue, list, captain)!, enhancement: 'adeptus-custodes.guardians-of-the-throne.eagles-eye' },
+        vs: { ...vsFirstPickOf(loaded, list, captain)!, enhancement: 'adeptus-custodes.guardians-of-the-throne.eagles-eye' },
         attachedTo: 0,
       },
     ]
-    const projection = rosterCombatant(snapshot.catalogue, snapshot.rules, { ...list, picks, pickIndex: 1 })!
+    const projection = rosterCombatant(loaded, snapshot.rules, { ...list, picks, pickIndex: 1 })!
     const rule = projection.rules.find((candidate) => candidate.name === 'Eagle’s Eye')
     expect(rule && combatRuleChoices(rule).filter((choice) => choice.effects.length)).toEqual([])
   })
@@ -314,9 +319,33 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     }).toEqual({ read: true, unread: false })
   })
 
-  it("lists Cronos's Pain Parasite, which its record reads no combat for", () => {
-    const rule = side('Drukhari', ['Cronos']).rules.find((candidate) => candidate.name === 'Pain Parasite (Pain)')
-    expect(rule && combatRuleChoices(rule).filter((choice) => choice.effects.length)).toEqual([])
+  // Death's Heads reaches a Death Guard Plague Drones pick through its own VS Data record, which v0.1.12 left out.
+  it("calculates Death's Heads for Plague Drones picked as the builder adds them, and it adds to their damage", () => {
+    const book = index.find((candidate) => candidate.name === 'Death Guard')!
+    const list = { catalogueId: book.catalogueId, detachmentIds: [snapshot.catalogue.detachments.get(book.catalogueId)!.options[0]!.id] }
+    const entryId = book.units.find((candidate) => candidate.name === 'Plague Drones')!.id
+    const projection = rosterCombatant(snapshot.catalogue, snapshot.rules, {
+      ...list,
+      picks: [{ entryId, vs: vsFirstPickOf(snapshot.catalogue, list, entryId) }],
+      pickIndex: 0,
+    })!
+    const rule = projection.rules.find((candidate) => candidate.name === 'Death’s Heads' && candidate.scope === 'unit')
+    const dealt = (on: boolean) => {
+      const drones = {
+        snapshot: combatantSnapshot(projection, combatRuleSelections(projection.rules, rule ? { [rule.id]: on ? 1 : 0 } : {})),
+        rules: projection.rules,
+      }
+      const { answer } = fight(drones, marines())
+      return (answer.ranged?.result?.meanDamage ?? 0) + (answer.melee?.result?.meanDamage ?? 0)
+    }
+    expect({ calculates: rule && calculates(combatRuleChoices(rule)), adds: dealt(true) > dealt(false) }).toEqual({
+      calculates: true,
+      adds: true,
+    })
+  })
+
+  it("leaves out Cronos's Pain Parasite, which its record reads no combat for", () => {
+    expect(side('Drukhari', ['Cronos']).rules.find((candidate) => candidate.name === 'Pain Parasite (Pain)')).toBeUndefined()
   })
 
   it("keeps a Canoptek Reanimator's Feel No Pain 4+ among the defender's rules", () => {

@@ -317,7 +317,8 @@ export const POSTHOG_BROWSER_OPTIONS = {
   capture_dead_clicks: true,
   mask_personal_data_properties: true,
   custom_personal_data_properties: PRIVATE_URL_PARAMS,
-  session_recording: { maskAllInputs: true },
+  // `false` keeps request and response headers and bodies out of replay even if the project setting turns payload capture on.
+  session_recording: { maskAllInputs: true, recordHeaders: false, recordBody: false },
   before_send: [dropWhileImpersonating, dropUnactionableExceptions, maskPrivateUrls, browserEventContext],
   // Browser logs and metrics have always reported as `praetorium`, which saved log views and alerts filter on.
   logs: { ...POSTHOG_SERVICE, beforeSend: [dropBotLogs, maskLogUrls] },

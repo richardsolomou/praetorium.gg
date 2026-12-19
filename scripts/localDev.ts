@@ -7,8 +7,7 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { assertSavedDevData, localControlPort, localDevPreviewFile, readLocalDevPreview, type LocalDevPreview } from './localDevPreview.ts'
-import { sql } from 'drizzle-orm'
-import { connect } from '../src/db/database.ts'
+import { connect, signedUpCount } from '../src/db/database.ts'
 import { closeServer, reserveLocalPort, startLocalChild, stopLocalChildren } from './lib/localStack.ts'
 import { servicesEnvironment, startServices, stopServices, type LocalServices } from './lib/localServices.ts'
 import { TEST_STACK_NAME } from './lib/testStacks.ts'
@@ -124,7 +123,7 @@ async function waitForSeed(url: string) {
   try {
     const deadline = Date.now() + 240_000
     for (;;) {
-      const [row] = await database.execute<{ players: number }>(sql`select count(*) as players from "user"`).catch(() => [{ players: 0 }])
+      const [row] = await database.execute<{ players: number }>(signedUpCount).catch(() => [{ players: 0 }])
       if (row && row.players > 0) return
       if (Date.now() > deadline) throw new Error('Local preview seed timed out')
       await delay(500, undefined, { signal: abort.signal })

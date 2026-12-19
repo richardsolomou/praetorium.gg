@@ -218,6 +218,44 @@ it('reads objectives from the matching layout-specific source', () => {
   })
 })
 
+it('reads a source-pinned objective role correction, and refuses it once the source marker changes', () => {
+  const file = path.join(directory, 'layouts', `${id}.json`)
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const slot = { archetypeA: 'priority-assets', archetypeB: 'priority-assets', slotIndex: 1 }
+  raw.layout = { id, layoutKey: 'layout-key', chapterApprovedSlot: slot, chapterApprovedDeploymentKey: 6 }
+  fs.writeFileSync(file, JSON.stringify(raw))
+  const writeLite = (code: string) =>
+    fs.writeFileSync(
+      path.join(directory, 'layouts', `${id}.lite.json`),
+      JSON.stringify({
+        format: 'battlemaster.tts.chapter-approved-layout-lite',
+        layout: { id, chapterApprovedSlot: slot, chapterApprovedDeploymentKey: 6 },
+        litePayload: {
+          v: 1,
+          k: 'bml',
+          id,
+          b: 'sf60x44',
+          a: 'c',
+          s: ['priority-assets', 'priority-assets', 1, 6],
+          i: [[0, 0.5, 5.5, 90, 0, code]],
+        },
+      }),
+    )
+  fs.writeFileSync(path.join(directory, 'catalog.json'), JSON.stringify({ catalogKey: 'catalog-key' }))
+  fs.writeFileSync(
+    path.join(directory, 'terrain-objective-codes.json'),
+    JSON.stringify({
+      format: 'praetorium.terrain-objective-code-corrections.v1',
+      battlemasterRevision: createHash('sha256').update('catalog-key').digest('hex'),
+      entries: [{ layoutId: id, layoutKey: 'layout-key', area: 'area-1', name: 'Area AB', from: 'n', to: 'c' }],
+    }),
+  )
+  writeLite('n')
+  expect(battlemasterGeometry(directory, id)?.areas[0]?.objective).toEqual({ position: { x: 30.5, y: 16.5 }, group: null, central: true })
+  writeLite('hb')
+  expect(() => battlemasterGeometry(directory, id)).toThrow(`terrain objective code correction does not match ${id}`)
+})
+
 it('rejects a detail with the wrong identity', () => {
   const file = path.join(directory, 'layouts', `${id}.json`)
   const value = JSON.parse(fs.readFileSync(file, 'utf8'))

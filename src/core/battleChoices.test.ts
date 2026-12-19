@@ -245,6 +245,13 @@ describe('rules a player chooses between during the battle', () => {
       ]).profiles[0]!.values[1]!.value,
     ).toBe('9'))
 
+  it('draws no Toughness bonus that holds only against some attackers, which the sheet cannot judge', () =>
+    expect(
+      battleChoiceSheet(sheet, [
+        { name: 'Wardings', effects: [{ role: 'defender', phases: ['ranged', 'melee'], toughness: 1, attackerKeywords: ['DAEMON'] }] },
+      ]).profiles[0]!.values[1]!.value,
+    ).toBe('9'))
+
   it('keeps the options another rule always makes active together', () =>
     expect(
       battleChoices([stances, rule('The Hold Stance and Advance Stance are both active for this unit.', { name: 'Steadfast' })])[0]!

@@ -1,3 +1,4 @@
+import type { OnboardingTarget } from '../onboardingTargets'
 import { Ban, Check, ChevronDown, ListFilter, Minus, SlidersHorizontal, X } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
@@ -164,6 +165,7 @@ export function FilterBar({
   onClear,
   sort,
   summary,
+  onboarding,
 }: {
   /** Which list's preferences these are; different tabs offer different filters. */
   scope: ListFilterScope
@@ -181,6 +183,8 @@ export function FilterBar({
   onClear: () => void
   sort?: ReactNode
   summary?: ReactNode
+  /** The guide step that points at these filters, where a page has one. */
+  onboarding?: OnboardingTarget
 }) {
   const [preferences, save] = usePreferences(scope)
   const periodActive = Boolean(period && periodLabel(period.value))
@@ -203,7 +207,7 @@ export function FilterBar({
   }
 
   return (
-    <fieldset data-filter-bar={scope} aria-label={`${label} filters`} className="min-w-0 space-y-2">
+    <fieldset data-filter-bar={scope} data-onboarding={onboarding} aria-label={`${label} filters`} className="min-w-0 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <SettledSearch
           value={query}
@@ -398,21 +402,24 @@ function FilterSheet({
             </Button>
           ) : null}
         </DrawerHeader>
-        <div className="min-h-0 flex-1 divide-y divide-edge overflow-y-auto px-4 py-2">
-          {dimensions.map((dimension) => (
-            <SheetSection
-              key={dimension.key}
-              label={dimension.label}
-              chosen={<FacetSummary dimension={dimension} facet={value[dimension.key]} />}
-            >
-              <FacetChoices dimension={dimension} facet={value[dimension.key]} onChange={(facet) => onChange(dimension.key, facet)} />
-            </SheetSection>
-          ))}
-          {period ? (
-            <SheetSection label={period.label} chosen={periodLabel(period.value)}>
-              <PeriodChoices {...period} />
-            </SheetSection>
-          ) : null}
+        {/* Its rules run to the drawer's edges, each filter's text kept on the drawer's padding. */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-(--gutter) py-2 [--gutter:--spacing(4)]">
+          <div className="phone-bleed divide-y divide-edge">
+            {dimensions.map((dimension) => (
+              <SheetSection
+                key={dimension.key}
+                label={dimension.label}
+                chosen={<FacetSummary dimension={dimension} facet={value[dimension.key]} />}
+              >
+                <FacetChoices dimension={dimension} facet={value[dimension.key]} onChange={(facet) => onChange(dimension.key, facet)} />
+              </SheetSection>
+            ))}
+            {period ? (
+              <SheetSection label={period.label} chosen={periodLabel(period.value)}>
+                <PeriodChoices {...period} />
+              </SheetSection>
+            ) : null}
+          </div>
         </div>
         <DrawerFooter className="pt-2">
           <DrawerClose render={<Button />}>Done</DrawerClose>
@@ -424,7 +431,7 @@ function FilterSheet({
 
 function SheetSection({ label, chosen, children }: { label: string; chosen: ReactNode; children: ReactNode }) {
   return (
-    <Collapsible>
+    <Collapsible className="bleed-px-0">
       <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold text-bone">
         <DisclosureChevron />
         <span className="shrink-0">{label}</span>

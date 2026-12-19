@@ -156,16 +156,15 @@ test('the native app keeps the replay timeline above the application tabs', asyn
 
 test('a spectator scrubs back through a live battle and returns to the latest event', async ({ page }) => {
   await page.goto('/battles/preview-casual-strike-force')
-  await expect(page.getByText('Watching live')).toBeVisible()
 
   const slider = page.getByRole('navigation', { name: 'Battle replay timeline' }).getByRole('slider', { name: 'Replay event' })
   const latest = await slider.getAttribute('max')
   await expect(slider).toHaveValue(latest!)
   const events = await recordEvents(page)
   await rewind(slider)
-  await expect(page.getByText('Battle setup')).toBeVisible()
+  await expect(slider).toHaveAttribute('aria-valuetext', /^Setup,/)
   await slider.press('End')
-  await expect(page.getByText('Watching live')).toBeVisible()
+  await expect(slider).toHaveValue(latest!)
   await expect
     .poll(() => events.filter(({ name }) => name === 'battle_replay_used'))
     .toEqual([{ name: 'battle_replay_used', properties: { status: 'playing' } }])

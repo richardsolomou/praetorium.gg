@@ -9,7 +9,6 @@ import type { MissionTwist } from '../contracts/missions'
 import type { RuleDocument } from '../contracts/rules'
 import type { Deployment, TerrainLayout, TerrainTemplate } from '../contracts/terrain'
 export type LoadedRules = {
-  abilityDescriptions: ReadonlyMap<string, string>
   /** Every name a faction answers to, against the one its rules are filed under. */
   factionKeys: Map<string, string>
   /** Each child faction against the parent whose shared construction cards it may use. */
@@ -27,14 +26,12 @@ export type LoadedRules = {
   /** Player-facing faction names, separate from BSData's technical catalogue labels. */
   factionNames: Map<string, string>
   factionIcons: Map<string, string>
-  factionRules: Map<string, { name: string; description: string }>
-  supplementalArmyRules: ReadonlyMap<string, { name: string; description: string }[]>
   /** Stratagems every army has, offered alongside whatever the detachment brings. */
   core: Stratagem[]
   /** The rules documents the datacards source writes out, for the pages that read them. */
   ruleDocuments: RuleDocument[]
-  /** Each core Stratagem's type label and wording as tokens, by its key. */
-  coreDetails: { id: string; type: string | null; description: string }[]
+  /** Each core Stratagem's type label, by its key. Its words are its VS Data summary. */
+  coreDetails: { id: string; type: string | null }[]
   secondaries: MissionCard[]
   primaries: MissionCard[]
   /** Which mission a pair of force dispositions plays, with pack-qualified keys and an unqualified legacy fallback. */

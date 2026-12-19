@@ -27,7 +27,8 @@ export function rosterXml(roster: { name: string; catalogueId: string; catalogue
  * The record a description in the file stands for, in the order the file writes descriptions: the book the unit is in,
  * whose rules version its records are read in, the entry it is written under, and the ability's own id, name, VS Data
  * ability (`vsDataId`) and core or weapon ability (`kind:id`). A reader swaps each description for its summary by these,
- * so an ability two units both print reads each unit's own record.
+ * so an ability two units both print reads each unit's own record. The ability's `condition`, as "on 1 of 3 models",
+ * leads the description written for it: the name stays the ability's own, which other readers may match by.
  */
 export type RosterFileDescription = {
   catalogueId: string
@@ -36,6 +37,7 @@ export type RosterFileDescription = {
   name: string
   vsDataId?: string
   record?: string
+  condition?: string
 }
 
 const isShared = (ability: RosterAbility) => ability.kind === 'core' || ability.kind === 'faction'

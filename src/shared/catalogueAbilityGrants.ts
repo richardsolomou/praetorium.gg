@@ -1,6 +1,7 @@
 import { normalizeRuleReference, ruleReferenceMatches } from '../core/ruleReference'
 import { escapeRegExp } from '../core/text'
 import type { AbilityGrantStatement } from '../core/textFacts'
+import type { CoreAbility } from '../core/vsDataConstruction'
 
 type AbilityGrant = {
   name: string
@@ -15,7 +16,19 @@ type AbilityGrant = {
   statedIn?: string
   /** A keyword the rule grants rather than an ability, which a unit has where any of its models has it. */
   keyword?: true
+  /** The core ability granted, with its value, where VS Data types it. */
+  core?: CoreAbility
 }
+
+/**
+ * Whether a core ability holds model by model, so the models of a unit that bear the wargear granting it have it though
+ * the rest do not: Feel No Pain and Deadly Demise. Any other, as Stealth, Deep Strike, Infiltrators, Scouts, Fights First
+ * or Lone Operative, holds for a unit only where every model has it.
+ */
+export const heldPerModel = (name: string) => /^(?:feel no pain|deadly demise)\b/iu.test(name.trim())
+
+/** When an ability only some of a unit's models bear holds, which its chip's asterisk stands for: on 1 of 3 models. */
+export const onBearers = ({ bearers, models }: { bearers: number; models: number }) => `on ${bearers} of ${models} models`
 
 /** Exact catalogue phrases that grant a named ability to a bearer or every model in its unit. */
 export function parseAbilityGrants(
@@ -33,7 +46,7 @@ export function parseAbilityGrants(
     written: string,
     recipient: Exclude<AbilityGrant['recipient'], 'models'>,
     explicitDeployment = false,
-    limits: Pick<AbilityGrant, 'condition' | 'conditional' | 'option' | 'record' | 'statedIn' | 'keyword'> = {},
+    limits: Pick<AbilityGrant, 'condition' | 'conditional' | 'option' | 'record' | 'statedIn' | 'keyword' | 'core'> = {},
   ): AbilityGrant[] => {
     // An invulnerable save is a characteristic the save collectors read, never a named ability.
     if (/\binvulnerable save\b/iu.test(written)) return []
@@ -83,6 +96,7 @@ export function parseAbilityGrants(
         ...(written.record ? { record: written.record } : {}),
         ...(written.statedIn ? { statedIn: written.statedIn } : {}),
         ...(written.keyword ? { keyword: written.keyword } : {}),
+        ...(written.core ? { core: written.core } : {}),
       })
     }),
   }

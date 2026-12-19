@@ -1,19 +1,21 @@
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import type { RuleSummary } from '../contracts/rules'
-import type { VsAttachment } from '../core/attach'
-import { cachedIn, remember } from '../core/collections'
+import type { Attachment, VsAttachment } from '../core/attach'
+import { cachedIn, remember, uniqueBy } from '../core/collections'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
-import { normalizedName } from '../core/name'
+import { profileBaseSize } from '../core/datasheetStructure'
+import { unitNameKey } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { loadoutSheet } from '../core/combatLoadouts'
-import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
-import type { CoreAbility, Definition } from '../core/vsDataConstruction'
+import { vsAbilityId, vsBearerLineId, type VsBuiltUnit } from '../core/vsDataBuild'
+import type { CoreAbility, Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
-import type { VsDataInvulnerableSave } from './vsData'
+import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
+import { baseSizeOf, lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
@@ -22,8 +24,11 @@ import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
 import { unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
 
-/** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
-const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const
+/**
+ * The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them, so a VS pick's panel
+ * labels its Leadership LD, as the datasheet page beside it does.
+ */
+const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'LD', 'objective-control': 'OC' } as const
 
 /** A core ability VS Data types for the whole unit, by the name a datasheet prints it under; none for one it prints otherwise. */
 function coreName(core: CoreAbility): string | undefined {
@@ -34,8 +39,12 @@ function coreName(core: CoreAbility): string | undefined {
       return `Scouts ${core.inches}"`
     case 'deadly-demise':
       return `Deadly Demise ${core.mortalWounds}`
+    // A distance is printed with it, as a Ravenwing Darkshroud's Lone Operative 15" is.
     case 'lone-operative':
-      return 'Lone Operative'
+      return core.inches ? `Lone Operative ${core.inches}"` : 'Lone Operative'
+    // As the Core Rules name it, which a word-by-word capital splits otherwise.
+    case 'super-heavy-walker':
+      return 'Super-Heavy Walker'
     case 'damaged':
       return undefined
     default:
@@ -46,10 +55,14 @@ function coreName(core: CoreAbility): string | undefined {
   }
 }
 
+/** The core abilities VS Data types with no value, as `coreName` names them, which a shared rule of that name stands for. */
+const PLAIN_CORE = ['deep-strike', 'fights-first', 'hover', 'infiltrators', 'leader', 'stealth', 'super-heavy-walker', 'support'] as const
+const isPlainCore = (rule: string): rule is (typeof PLAIN_CORE)[number] => (PLAIN_CORE as readonly string[]).includes(rule)
+
 /** The unit only VS Data defines that a book offers under a name, as an attachment record names its hosts. */
 export function vsOnlyEntryNamed(loaded: LoadedCatalogue, catalogueId: string, name: string) {
-  const wanted = normalizedName(name)
-  return vsOnlyUnitsIn(loaded, catalogueId).find(({ unit }) => normalizedName(vsUnitName(unit)) === wanted)?.entryId
+  const wanted = unitNameKey(name)
+  return vsOnlyUnitsIn(loaded, catalogueId).find(({ unit }) => unitNameKey(vsUnitName(unit)) === wanted)?.entryId
 }
 
 /** Whether a record lets its unit join hosts by no name, by their keywords or who leads them, as an X-101 joins any unit a Tech-Priest leads. */
@@ -68,29 +81,71 @@ const roleOf = (record: VsAttachment) => record.kind ?? (record.joins ? 'support
  * whose records let them join hosts they don't name. The list's own check still judges each.
  */
 export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name: string, unnamed = false): DatasheetRelationship[] {
-  const wanted = normalizedName(name)
+  const wanted = unitNameKey(name)
   const records = attachmentIndexFor(loaded, catalogueId).attachments ?? {}
   return vsOnlyUnitsIn(loaded, catalogueId).flatMap(({ entryId, unit }) => {
     const record = records[entryId]
-    if (!record || !(record.named.some((host) => normalizedName(host) === wanted) || (unnamed && joinsUnnamed(record)))) return []
+    if (!record || !(record.named.some((host) => unitNameKey(host) === wanted) || (unnamed && joinsUnnamed(record)))) return []
     return [{ kind: roleOf(record), name: vsUnitName(unit), entryId, route: null }]
   })
 }
 
-/** The hosts a unit's attachment record names, each the catalogue's datasheet of that name or a unit only VS Data defines. */
+/**
+ * The hosts a unit's attachment record names, each the catalogue's datasheet of that name or a unit only VS Data defines,
+ * in each role the record gives it: the role its entries for some armies give, as a Master of Executions supports Chosen
+ * outside Pactbound Zealots, else the record's. Hosts it joins by keywords are named by them too, as an Inquisitor
+ * leads BATTLELINE IMPERIUM INFANTRY units.
+ */
 function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetRelationship[] {
   const record = attachmentIndexFor(loaded, catalogueId).attachments?.[entryId]
-  return (record?.named ?? []).map((target) => {
-    const related = relationshipFor(loaded, catalogueId, target, record ? roleOf(record) : 'leader')
+  if (!record) return []
+  const host = (target: string, kind: Attachment['kind']) => {
+    const related = relationshipFor(loaded, catalogueId, target, kind)
     return related.entryId ? related : { ...related, entryId: vsOnlyEntryNamed(loaded, catalogueId, target) ?? null }
-  })
+  }
+  const conditional = record.conditional ?? []
+  // A host the record names outright takes the record's role, and one an entry names the entry's too, so a host named
+  // both ways shows in both.
+  const rolesOf = (target: string) => {
+    const roles = new Set(conditional.flatMap((entry) => (entry.targets?.includes(target) ? [entry.kind] : [])))
+    return [...new Set([...(record.targets.includes(target) || !roles.size ? [roleOf(record)] : []), ...roles])]
+  }
+  // Each word of a keyword capitalised, as "Jump Pack units".
+  const titled = (keyword: string) =>
+    keyword
+      .split(' ')
+      .map((word) => word[0]!.toUpperCase() + word.slice(1).toLowerCase())
+      .join(' ')
+  // VS Data names the units holding the keywords too, which print among the named hosts.
+  const byKeywords = conditional.flatMap((entry) =>
+    entry.keywords?.length && !entry.excludedKeywords?.length && !entry.shared
+      ? [host(`${entry.keywords.map(titled).join(' ')} units`, entry.kind)]
+      : [],
+  )
+  return uniqueBy(
+    [...record.named.flatMap((target) => rolesOf(target).map((kind) => host(target, kind))), ...byKeywords],
+    (related) => `${related.kind}:${unitNameKey(related.name)}`,
+  )
+}
+
+/** The hosts its attachment record lets it lead beside another Leader, and which Leaders, as a datasheet's Leader rule notes them. */
+function vsLeadsBeside(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Pick<Datasheet, 'leadsBeside'> {
+  const beside = attachmentIndexFor(loaded, catalogueId).attachments?.[entryId]?.besideAnother ?? []
+  return beside.length
+    ? {
+        leadsBeside: beside.map(({ targets, besideNames = [], besideKeywords = [] }) => ({
+          hosts: targets,
+          ...(besideNames.length || besideKeywords.length ? { beside: [...besideNames, ...besideKeywords] } : {}),
+        })),
+      }
+    : {}
 }
 
 /**
- * The datasheet a unit only VS Data defines fights from, which no catalogue tree prints: its name and keywords, a Unit
- * profile for each of its stat lines, and the abilities the pick holds by their VS Data records (`vsDataId`), its core
- * abilities by name. Its weapons and defence lines are VS Data's, which `vsFielding` reads by its `vs:` entry ID. Null
- * for any other pick, and for one whose unit VS Data prints no lines for.
+ * The datasheet a VS pick fights from, a unit only VS Data defines or one a catalogue tree stands for alike: its name and
+ * keywords, a Unit profile for each of its stat lines, and the abilities the pick holds by their VS Data records
+ * (`vsDataId`), its core abilities by name. Its weapons and defence lines are VS Data's, which `vsFielding` reads by its
+ * entry ID. Null for a pick with no VS build, and for one whose unit VS Data prints no lines for.
  */
 export function vsOnlySheet(
   loaded: LoadedCatalogue,
@@ -98,8 +153,8 @@ export function vsOnlySheet(
   entryId: string,
   picked: VsRosterUnit | undefined,
 ): Datasheet | null {
-  const unit = vsOnlyUnitOf(loaded, catalogueId, entryId)
-  const lines = vsOnlyLines(loaded, catalogueId, entryId)
+  const unit = vsPickUnitOf(loaded, catalogueId, entryId, picked?.unit)
+  const lines = vsOnlyLines(loaded, catalogueId, entryId, picked?.unit)
   return unit && picked && lines ? vsUnitSheet(loaded, catalogueId, entryId, unit, picked, lines, false) : null
 }
 
@@ -128,9 +183,15 @@ function vsUnitSheet(
   ]
   const names = loaded.vsRoster?.abilities?.names ?? {}
   const carried = offered ? vsOfferedAbilities(definitions, unit.id) : vsCarriedAbilities(definitions, picked)
+  // Its Damaged ability by the name a datasheet prints it under, with the wounds VS Data types it at.
+  const wounds = unit.data.coreAbilities?.flatMap((typed) => (typed.ability === 'damaged' ? [typed.wounds] : []))[0]
+  const damaged = wounds === undefined ? undefined : `Damaged: 1-${wounds} Wounds Remaining`
+  // The unit's own Damaged record, by its ID or by a name VS Data may already give a bracket in any spelling.
+  const isDamaged = (id: string) => id.endsWith('.damaged') || /^damaged\b/i.test(names[id] ?? id)
+  const nameOf = (id: string) => (damaged && isDamaged(id) ? damaged : (names[id] ?? id))
   const ability = (id: string, kind: AbilityKind): Datasheet['abilities'][number] => ({
     id: vsAbilityId(id),
-    name: names[id] ?? id,
+    name: nameOf(id),
     description: null,
     kind,
     vsDataId: id,
@@ -144,41 +205,88 @@ function vsUnitSheet(
     const name = !typed.models && coreName(typed)
     return name && !recorded.has(name.toLowerCase()) ? [{ id: `core-ability:${typed.ability}`, name, description: null, kind: 'core' }] : []
   })
+  // The shared rules VS Data gives the unit (`unitRules`), as Strategic Commander, which a treed sheet prints among its
+  // faction abilities (`vsReleasedAbilities`); one that is a core ability, as Super-heavy Walker on a Knight, among its core
+  // abilities, once. The unit's own typing or record of it wins, as for its typed core abilities: a typing for some of
+  // its models only doesn't become the whole unit's.
+  const unitRules = loaded.vsRoster?.abilities?.unitRules?.[unit.id] ?? []
+  const shared = unitRules.flatMap((id): Datasheet['abilities'] => {
+    if (held.includes(id)) return []
+    const rule = id.slice(id.indexOf('.') + 1)
+    if (!isPlainCore(rule)) return [ability(id, 'faction')]
+    const name = coreName({ ability: rule })!
+    const typed = unit.data.coreAbilities?.some((each) => each.ability === rule)
+    return typed || recorded.has(name.toLowerCase()) ? [] : [{ id: `core-ability:${rule}`, name, description: null, kind: 'core' }]
+  })
+  // The army rules its datasheet prints (vs-data#359), among its faction abilities as a treed sheet prints them, once.
+  const armyRules = (unit.data.armyRules ?? []).flatMap((id) =>
+    held.includes(id) || unitRules.includes(id) ? [] : [ability(id, 'faction')],
+  )
+  // Its transport's Firing Deck, which VS Data types on the transport profile rather than among its core abilities.
+  const firingDeck = definitions.get('transport-profile', unit.id)?.data.firingDeck
+  if (firingDeck && !recorded.has(`firing deck ${firingDeck}`)) {
+    core.push({ id: 'core-ability:firing-deck', name: `Firing Deck ${firingDeck}`, description: null, kind: 'core' })
+  }
+  const factionKeywords = new Set(unit.data.factionKeywords)
+  const profiles = lines.map((line) => vsUnitLineProfile(definitions, line))
   return {
     id: entryId,
     slug: '',
     referenceRoute: null,
     name: unitName,
     points: null,
-    keywords: unit.data.keywords ?? [],
-    profiles: lines.map((line) => {
-      // A save that holds against every attack, as `vsDefenderLines` reads one.
-      const save = Math.min(...line.saves.flatMap((each) => (each.against || each.conditional ? [] : [each.roll])))
-      return {
-        id: `vs:${line.id}`,
-        name: line.name,
-        type: 'Unit',
-        values: [
-          ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
-            const value = line.values[kind as keyof typeof UNIT_NAMES]
-            return value === undefined ? [] : [{ name, value }]
-          }),
-          ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
-        ],
-      }
-    }),
-    abilities: [...core, ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet'))],
+    vsUnitId: unit.id,
+    // Its faction keywords as a datasheet prints them, apart from the others.
+    keywords: (unit.data.keywords ?? []).map((keyword) => (factionKeywords.has(keyword) ? `Faction: ${keyword}` : keyword)),
+    profiles,
+    abilities: [
+      ...core,
+      ...shared,
+      ...armyRules,
+      ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet')),
+      // A Damaged VS Data types with no record of the unit's own to read it by.
+      ...(damaged && !held.some(isDamaged)
+        ? [{ id: 'core-ability:damaged', name: damaged, description: null, kind: 'datasheet' as const }]
+        : []),
+    ],
     ...(picked.enhancement ? { enhancements: [ability(picked.enhancement, 'upgrade')] } : {}),
     composition: [],
     loadout: null,
     wargearOptions: [],
-    baseSize: null,
+    // VS Data's base for each of the unit's models, as a catalogue datasheet shows it, where its release keys one to the
+    // entry and the entry stands for this unit, as an alias for another unit's never does; else its stat lines', as for a
+    // unit only VS Data defines.
+    baseSize:
+      (vsUnitOf(loaded.vsProfiles, catalogueId, entryId) === unit.id ? baseSizeOf(loaded, entryId) : null) ?? profileBaseSize(profiles),
     transport: null,
     costs: [],
     attachments: vsOnlyHosts(loaded, catalogueId, entryId),
+    ...vsLeadsBeside(loaded, catalogueId, entryId),
     leaders: relatedBy('leader', related.leaders),
     supporters: relatedBy('support', related.supporters),
     keywordRules: [],
+  }
+}
+
+/** A VS Data stat line as a datasheet's Unit profile prints it, under `vs:<line>`, with its invulnerable save and base. */
+export function vsUnitLineProfile(definitions: VsDataDefinitions, line: UnitLines[number]): Datasheet['profiles'][number] {
+  // A save that holds against every attack, as `vsDefenderLines` reads one.
+  const save = Math.min(...line.saves.flatMap((each) => (each.against || each.conditional ? [] : [each.roll])))
+  const base = vsDataBaseSizeSchema.safeParse(definitions.get('unit-profile', line.id)?.data.baseSize)
+  const baseText = base.success ? lineBaseText(base.data, line.modelIds) : null
+  return {
+    id: `vs:${line.id}`,
+    name: line.name,
+    type: 'Unit',
+    values: [
+      ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
+        const value = line.values[kind as keyof typeof UNIT_NAMES]
+        return value === undefined ? [] : [{ name, value }]
+      }),
+      ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
+      // Its models' base, as a datasheet's Unit profile prints it in its Base column.
+      ...(baseText ? [{ name: 'Base', value: baseText }] : []),
+    ],
   }
 }
 
@@ -275,10 +383,21 @@ export function vsOnlyLoadout(loaded: LoadedCatalogue, catalogueId: string, entr
   }
 }
 
-/** The stat lines a unit only VS Data defines fights on, as `vsOnlySheet` prints them; none for any other pick. */
-export function vsOnlyLines(loaded: LoadedCatalogue, catalogueId: string, entryId: string): UnitLines | undefined {
-  const unit = vsOnlyUnitOf(loaded, catalogueId, entryId)
-  return unit && vsUnitOf(loaded.vsProfiles, catalogueId, entryId) === unit.id ? loaded.vsProfiles?.lines[unit.id]?.unit : undefined
+/** A VS pick's unit: the one a `vs:` entry stands for, else the one its build `vsUnit` names. */
+const vsPickUnitOf = (loaded: LoadedCatalogue, catalogueId: string, entryId: string, vsUnit: string | undefined) =>
+  vsOnlyUnitOf(loaded, catalogueId, entryId) ?? (vsUnit ? vsDefinitionsOf(loaded)?.get('unit', vsUnit) : undefined)
+
+/**
+ * The stat lines a VS pick fights on, as `vsOnlySheet` prints them: a unit only VS Data defines, or the unit its build
+ * `vsUnit` names; none for any other pick. A build's unit stands whatever the index joins its entry to, since it is the
+ * unit the pick is priced and armed as: a Legends or Crucible datasheet's, whose catalogue picks keep to the printed
+ * datasheet (`battleFromDatasheet`), and a datasheet the catalogue still names `[Legends]` whose VS unit is a current one,
+ * which the index won't join to it (`readsVsUnit`), as Damned Legionnaires.
+ */
+export function vsOnlyLines(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vsUnit?: string): UnitLines | undefined {
+  const unit = vsPickUnitOf(loaded, catalogueId, entryId, vsUnit)
+  const index = loaded.vsProfiles
+  return unit && (unit.id === vsUnit || vsUnitOf(index, catalogueId, entryId) === unit.id) ? index?.lines[unit.id]?.unit : undefined
 }
 
 /**
@@ -287,14 +406,19 @@ export function vsOnlyLines(loaded: LoadedCatalogue, catalogueId: string, entryI
  * also holds its line's name among its keywords, which a save only that line holds is limited to (`vsOnlySaves`). A
  * carrier already placed, or of a model no line names, stays as it is.
  */
-export function vsOnlyCarriers(lines: UnitLines, carriers: CombatCarrier[]) {
+export function vsOnlyCarriers(lines: UnitLines, carriers: CombatCarrier[], profiles: readonly Datasheet['profiles'][number][] = []) {
   const lineOf = (model: string | undefined) =>
     lines.length === 1 && !lines[0]!.modelIds ? lines[0] : lines.find((line) => model !== undefined && line.modelIds?.includes(model))
+  const printed = new Set(profiles.map((profile) => profile.id))
   return carriers.map((carrier) => {
     const line = carrier.modelProfileIds || carrier.unitWide ? undefined : lineOf(carrier.model)
     if (!line) return carrier
     const keywords = lines.length > 1 ? { keywords: [...(carrier.keywords ?? []), line.name] } : {}
-    return { ...carrier, modelProfileIds: [`vs:${line.id}`], ...keywords }
+    // A model bearing a piece its line prints a line of its own for, as a Tomb Blade's Shieldvanes, stands on that line
+    // (`withVsShownCharacteristics`).
+    const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => (count > 0 ? [ability] : []))
+    const bearing = held.map((ability) => vsBearerLineId(`vs:${line.id}`, ability)).find((id) => printed.has(id))
+    return { ...carrier, modelProfileIds: [bearing ?? `vs:${line.id}`], ...keywords }
   })
 }
 

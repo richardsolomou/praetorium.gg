@@ -38,7 +38,13 @@ export type CombatRecovery =
       /** The member of an attached unit whose rule it is, by its datasheet's name: it heals only while that member stands. */
       source?: string
     }
-  | { extra: string; wounds: DiceExpression; reach: RecoveryReach }
+  | {
+      extra: string
+      wounds: DiceExpression
+      reach: RecoveryReach
+      /** It adds to one heal of the round only, as a Nanoscarab Projector's wound: the first that resolves. */
+      oncePerRound?: true
+    }
 
 export type CombatHeal = Extract<CombatRecovery, { heals: string }>
 
@@ -98,6 +104,9 @@ const READERS: { pattern: RegExp; read: (match: RegExpExecArray) => CombatRecove
   },
 ]
 
+/** Whether a rule's words restore wounds or models at all, however they do it. */
+export const restoresIn = (words: string) => RECOVERS.test(normalizeCombatText(words))
+
 /**
  * The recovery a rule's words state, read only from whole texts of the shapes above, so a rule restoring wounds in any other
  * way is reported unread rather than half applied; null where the words restore nothing.
@@ -152,8 +161,9 @@ export type CombatRecovered = {
  * the one it returns are the ones attacks reach next. A destroyed unit recovers nothing, and nor does a Bodyguard unit
  * whose last model is destroyed while its Leader stands, as they are separate units from then on (19.01.01). A heal at
  * the end of any phase resolves first, as the enemy's turn ends, before the unit's own turn can take more from it.
- * Each heal and extra given resolves once, so a caller passes one copy of each rule, as the roster's recovery lists
- * them, and only the once-per-battle heals it spends in this gap.
+ * Each heal resolves once, with every extra that adds to it, but for an extra that adds once a round, which adds to the
+ * first only. So a caller passes one copy of each rule, as the roster's recovery lists them, and only the once-per-battle
+ * heals it spends in this gap.
  */
 export function recoverBetweenTurns(
   target: CombatInput['target'],
@@ -183,11 +193,12 @@ export function recoverBetweenTurns(
     !target.groups.some((group) => group.unit === source) ||
     target.groups.some((group, index) => group.unit === source && index >= layout.group[at]!)
   let state = [...lost]
+  const spent = new Set<(typeof extras)[number]>()
   for (const step of heals) {
     const activation = step.activates && combatTextKey(step.activates)
-    const weights = extras
-      .filter((effect) => combatTextKey(effect.extra) === activation)
-      .reduce((total, effect) => convolve(total, diceWeights(effect.wounds)), diceWeights(step.wounds))
+    const given = extras.filter((effect) => !spent.has(effect) && combatTextKey(effect.extra) === activation)
+    for (const effect of given) if (effect.oncePerRound) spent.add(effect)
+    const weights = given.reduce((total, effect) => convolve(total, diceWeights(effect.wounds)), diceWeights(step.wounds))
     const next = state.map(() => 0)
     state.forEach((chance, at) => {
       if (!chance) return

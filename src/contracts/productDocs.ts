@@ -35,12 +35,6 @@ export const PRODUCT_DOCS = [
     description: 'Points, validation messages, and switching format restrictions off.',
   },
   {
-    slug: 'roster-grades',
-    section: 'Army lists',
-    title: 'Read your roster grades',
-    description: 'How the scores work, what each category measures, and where they stop.',
-  },
-  {
     slug: 'change-setup',
     section: 'Army lists',
     title: 'Change setup and rules version',
@@ -232,6 +226,12 @@ export const PRODUCT_DOCS = [
     section: 'Account and app',
     title: 'Privacy and deleting your account',
     description: 'Who sees your battles, rosters and collection, data requests and permanent deletion.',
+  },
+  {
+    slug: 'support-praetorium',
+    section: 'Account and app',
+    title: 'Support Praetorium',
+    description: 'GitHub Sponsors and Ko-fi, the Supporter badge, how long Ko-fi support counts and keeping it private.',
   },
   {
     slug: 'when-things-change',

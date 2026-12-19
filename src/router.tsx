@@ -1,4 +1,4 @@
-import { createRouter, type RouteComponent } from '@tanstack/react-router'
+import { createBrowserHistory, createRouter, type RouteComponent } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { RouteError } from './client/components/RouteError'
 import { createQueryClient } from './client/queryClient'
@@ -6,28 +6,37 @@ import { writesPending } from './client/pendingWrites'
 import { staleBuildRelease } from './client/releaseUpdate'
 import { completedRouteRecovery, reloadStaleBuild, reportRouteError, routeRecoveryPending } from './client/routeErrors'
 import { prefersReducedMotion } from './client/useMediaQuery'
+import { freezeOnHistory, frozenScreenShown } from './client/features/shell/frozenScreen'
 import { siteOrigin } from './server/requestOrigin'
 import { routeTree } from './routeTree.gen'
 import type { DiscoverList } from './core/rosterTrending'
 
 export function getRouter() {
   const queryClient = createQueryClient()
+  // The router's own, made here so frozen screens can hold a move through history until its copy has painted.
+  const history = typeof window === 'undefined' ? undefined : createBrowserHistory()
   const router = createRouter({
     routeTree,
+    history,
     // Read once per request on the server, so every page's metadata can print absolute links.
     context: { queryClient, origin: siteOrigin() },
     defaultPreload: 'intent',
     // A transition holds input until it ends, so it runs only between pages: never for a filter rewriting the address.
-    // Nor going back, which a back swipe has already animated; fading after it flashes the page being left.
+    // Nor going back, which a back swipe has already animated; fading after it flashes the page being left. Nor under a
+    // frozen copy, which has already taken the page's place.
     defaultViewTransition: {
       types: ({ pathChanged, fromLocation, toLocation }) =>
-        pathChanged && !(fromLocation && toLocation.state.__TSR_index < fromLocation.state.__TSR_index) && !prefersReducedMotion()
+        pathChanged &&
+        !(fromLocation && toLocation.state.__TSR_index < fromLocation.state.__TSR_index) &&
+        !prefersReducedMotion() &&
+        !frozenScreenShown()
           ? ['page']
           : false,
     },
     defaultErrorComponent: RouteError,
     defaultOnCatch: reportRouteError,
   })
+  if (history) freezeOnHistory(history, router)
   if (typeof window !== 'undefined') {
     // A blocker sees the destination's history state before the router commits it, which a reload in place then keeps.
     // Once reloading, a second tap must not push another entry onto the back stack.

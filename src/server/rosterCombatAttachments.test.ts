@@ -3,6 +3,8 @@ import { bookOf, categories } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { combatRuleChoices } from '../core/combatRules'
+import type { CombatFacts } from '../core/combatReading'
+import { vsRosterData } from '../shared/vsDataLegality'
 
 const profile = (id: string, name: string, typeName: string, values: Record<string, string>) => ({
   id,
@@ -136,39 +138,89 @@ it('reports illegal attachments restored from a link', () => {
   ).toEqual([{ entryId: 'other', entryName: 'Other', message: 'cannot be attached to another unit' }])
 })
 
+it('offers no unit the list already holds, even standing apart', () => {
+  expect(
+    rosterCombatant(loaded, null, { ...request, picks: [...request.picks, { entryId: 'leader' }] })?.attachmentOptions?.map(
+      (option) => option.entryId,
+    ),
+  ).toEqual(['alternate', 'support'])
+})
+
+it('offers replacements for the members attached to the unit alone, never for the unit they join', () => {
+  const result = rosterCombatant(loaded, null, {
+    ...request,
+    picks: [...request.picks, { entryId: 'leader', attachedTo: 0 }, { entryId: 'support', attachedTo: 0 }],
+  })!
+  expect(Object.keys(result.attachmentReplacements)).toEqual(['1', '2'])
+})
+
+// A loadout search reads no attachments, a member already attached has its own place, and a list of eight units offers
+// none; a Leader alone picks its bodyguard, never once the list holds another unit.
+it('offers no attachments to a loadout search, an attached member, a list of eight units, or a Leader beside another unit', () => {
+  const offered = (picks: { entryId: string; attachedTo?: number }[], pickIndex = 0, attachmentChoices?: boolean) =>
+    rosterCombatant(loaded, null, { ...request, picks, pickIndex }, undefined, { attachmentChoices })
+  const searched = offered(request.picks, 0, false)
+  expect([
+    searched?.attachmentOptions,
+    searched?.attachmentReplacements,
+    offered([...request.picks, { entryId: 'leader', attachedTo: 0 }], 1)?.attachmentOptions,
+    offered([...request.picks, ...Array.from({ length: 7 }, () => ({ entryId: 'other' }))])?.attachmentOptions,
+    offered([{ entryId: 'leader' }, { entryId: 'other' }])?.attachmentOptions,
+  ]).toEqual([[], {}, [], [], []])
+})
+
 it('reports an attached member that cannot be projected instead of omitting it silently', () => {
   expect(
     rosterCombatant(loaded, null, { ...request, picks: [...request.picks, { entryId: 'missing', attachedTo: 0 }] })?.attachmentErrors,
   ).toContainEqual({ entryId: 'missing', entryName: 'missing', message: 'attached unit could not be loaded', unloaded: true })
 })
 
+// A list places a pick of an entry its book holds, though not as a datasheet, as a saved pick of one a catalogue update
+// turned into wargear; it has no datasheet to field.
+it('reports an attached member its book holds no datasheet for as one that cannot be loaded', () => {
+  const book = bookOf({ selectionEntries: [unit('squad', 'Squad'), { id: 'kit', name: 'Kit', type: 'upgrade' }] })
+  expect(
+    rosterCombatant(book, null, { ...request, picks: [...request.picks, { entryId: 'kit', attachedTo: 0 }] })?.attachmentErrors,
+  ).toContainEqual({ entryId: 'kit', entryName: 'kit', message: 'attached unit could not be loaded', unloaded: true })
+})
+
 const characterRules = {
-  abilityDescriptions: new Map(),
   factionKeys: new Map(),
   byDetachment: new Map(),
-  factionRules: new Map(),
   detachmentDetails: new Map(),
-  core: [{ key: 'precision', name: 'Accuracy', cp: 1, limit: 'phase' }],
-  coreDetails: [
-    {
-      id: 'precision',
-      type: null,
-      description:
-        '**Target:** One **CHARACTER** unit from your army.\n\n**Effect:** Each time a model in your unit makes an attack, re-roll a Hit roll of 1.',
-    },
-  ],
+  core: [{ key: 'core.epic-challenge', name: 'Epic Challenge', cp: 1, limit: 'phase' }],
+  coreDetails: [],
 } as Partial<LoadedRules> as LoadedRules
+// A core Stratagem reads its VS Data record, as a Detachment's does; this one admits a CHARACTER unit alone.
+const epicChallenge: { combat: CombatFacts } = {
+  combat: { judging: { target: { allowed: [['CHARACTER']], excluded: [] } }, readings: {}, leaves: [] },
+}
+const withRecords = {
+  ...loaded,
+  vsRoster: {
+    ...vsRosterData(
+      { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+      { books: {}, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    ),
+    facts: { 'ability:core.epic-challenge': epicChallenge },
+  },
+} as typeof loaded
 
 it('uses the attached unit’s Character keyword for stratagem eligibility without changing model keywords', () => {
-  const result = rosterCombatant(loaded, characterRules, { ...request, picks: [...request.picks, { entryId: 'leader', attachedTo: 0 }] })!
-  expect(result.rules.some((rule) => rule.id === 'stratagem:precision')).toBe(true)
+  const result = rosterCombatant(withRecords, characterRules, {
+    ...request,
+    picks: [...request.picks, { entryId: 'leader', attachedTo: 0 }],
+  })!
+  expect(result.rules.find((rule) => rule.id === 'stratagem:core.epic-challenge')?.vsDataId).toBe('core.epic-challenge')
   expect(result.selected.keywords).not.toContain('Character')
 })
 
 it('does not gain Character stratagem eligibility from an unattached model', () => {
   expect(
-    rosterCombatant(loaded, characterRules, { ...request, picks: [...request.picks, { entryId: 'leader' }] })?.rules.some(
-      (rule) => rule.id === 'stratagem:precision',
+    rosterCombatant(withRecords, characterRules, { ...request, picks: [...request.picks, { entryId: 'leader' }] })?.rules.some(
+      (rule) => rule.id === 'stratagem:core.epic-challenge',
     ),
   ).toBe(false)
 })

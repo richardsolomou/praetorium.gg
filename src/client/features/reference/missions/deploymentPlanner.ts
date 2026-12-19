@@ -1,0 +1,348 @@
+import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
+import { groupBy } from '../../../../core/collections'
+import { baseTouches, type SightInput } from '../../../../core/deploymentSight'
+import { baseFootprint, type BaseNeed } from '../../rosters/builder/baseNeeds'
+import { pointInPolygon, pointToSegmentDistance, SHARED_EDGE } from './terrainGeometry'
+
+const MM = 1 / 25.4
+/** What a model whose base VS Data gives no size for, or whose count it leaves open, is drawn on. */
+const STAND_IN_MM = 32
+/** Room left between a unit's own bases, in inches. */
+const GAP = 0.1
+/** Room auto-placement leaves between one unit's block and the next, in inches, so each unit reads as its own. */
+const UNIT_GAP = 1
+const PER_ROW = 5
+/** How finely auto-placement searches the zone for a free spot, in inches. */
+const STEP = 0.5
+
+/** A model's base as the planner draws it: `key` as a plan stores it, sizes in inches, width along the board's width. */
+export type PlannedBase = { key: string; width: number; depth: number; standIn: boolean }
+
+const STAND_IN: PlannedBase = { key: 'stand-in', width: STAND_IN_MM * MM, depth: STAND_IN_MM * MM, standIn: true }
+
+/** The base a stored key names: `r32`, `o60x35.5` or `stand-in`, read back to its size. */
+export function baseOfKey(key: string): PlannedBase {
+  const [width, depth = width] = key.slice(1).split('x').map(Number)
+  if (key === 'stand-in' || !width || !depth) return STAND_IN
+  return { key, width: width * MM, depth: depth * MM, standIn: false }
+}
+
+function drawnBase(sizes: BaseNeed['sizes']): PlannedBase {
+  // A hull, a unique base or a choice of sizes has no one footprint to draw.
+  const footprint = sizes.length === 1 ? baseFootprint(sizes[0]!) : null
+  if (!footprint) return STAND_IN
+  const { width, depth } = footprint
+  return { key: width === depth ? `r${width}` : `o${width}x${depth}`, width: width * MM, depth: depth * MM, standIn: false }
+}
+
+/**
+ * Every model of a pick in order, on its base: each base row's models in row order. Where VS Data leaves a size or a
+ * row's count open, nothing is guessed: the pick's whole model count stands on stand-ins. Null where that count isn't
+ * known either, so the pick can't be placed.
+ */
+export function plannedBases(needs: readonly BaseNeed[] | null, models: number): PlannedBase[] | null {
+  const counted = needs?.every((need) => need.count !== null)
+  if (needs && counted) return needs.flatMap((need) => Array.from({ length: need.count! }, () => drawnBase(need.sizes)))
+  return Number.isInteger(models) && models > 0 ? Array.from({ length: models }, () => STAND_IN) : null
+}
+
+/**
+ * Whether a base centred on `at` lies wholly within the zone, its edge touching the zone's edge at most. An oval is
+ * squashed into a circle, zone and all, which keeps what lies inside what.
+ */
+export function whollyWithin(at: Point, base: PlannedBase, zone: readonly Point[]) {
+  const squash = base.width / base.depth
+  const centre = { x: at.x, y: at.y * squash }
+  const squashed = zone.map((point) => ({ x: point.x, y: point.y * squash }))
+  const radius = base.width / 2 - 1e-9
+  return (
+    pointInPolygon(centre, squashed) &&
+    squashed.every((point, index) => pointToSegmentDistance(centre, point, squashed[(index + 1) % squashed.length]!) >= radius)
+  )
+}
+
+/**
+ * `delta` cut short so no moved model's centre leaves the board. The models move together, so a unit dragged
+ * against an edge stops there in formation rather than piling up along it.
+ */
+export function boardShift(models: readonly Point[], delta: Point, board: { width: number; height: number }): Point {
+  const along = (move: number, values: number[], size: number) => Math.min(size - Math.max(...values), Math.max(-Math.min(...values), move))
+  return {
+    x: along(
+      delta.x,
+      models.map((model) => model.x),
+      board.width,
+    ),
+    y: along(
+      delta.y,
+      models.map((model) => model.y),
+      board.height,
+    ),
+  }
+}
+
+/** A model already down, for a new unit to keep clear of. */
+export type PlacedBase = { at: Point; base: PlannedBase }
+
+const reach = (base: PlannedBase) => Math.max(base.width, base.depth) / 2
+
+/** A wall as a dragged model bumps into it: its centre line and how thick it stands. */
+export type Wall = { points: readonly Point[]; thickness: number }
+
+/** Every wall of the layout's terrain, whatever it is made of: no model stands in one. */
+export const layoutWalls = (geometry: TerrainGeometry): Wall[] => geometry.areas.flatMap((area) => area.parts.flatMap((part) => part.walls))
+
+/** The centre lines of the dense walls, which `deploymentSight` stops sight at. */
+export const denseWalls = (geometry: TerrainGeometry): Point[][] =>
+  geometry.areas.flatMap((area) =>
+    area.parts.filter((part) => part.material === 'dense').flatMap((part) => part.walls.map((wall) => wall.points)),
+  )
+
+/**
+ * How close, in inches, a base may come to another base or a wall and still count as only touching it: a drag lands a
+ * hair off where it was aimed, and no player sees a gap this small.
+ */
+const CONTACT = 0.01
+/** Points round a base's rim that overlaps are checked at; the arc between two misses far less than `CONTACT`. */
+const RIM_SAMPLES = 64
+
+/** A base as drawn, shrunk by half of `CONTACT`, with its bounding box and points round its rim. */
+function baseShape({ at, base }: PlacedBase) {
+  const radius = { x: base.width / 2 - CONTACT / 2, y: base.depth / 2 - CONTACT / 2 }
+  const rim = Array.from({ length: RIM_SAMPLES }, (_, index) => {
+    const angle = (index / RIM_SAMPLES) * Math.PI * 2
+    return { x: at.x + Math.cos(angle) * radius.x, y: at.y + Math.sin(angle) * radius.y }
+  })
+  return { at, radius, rim, box: { minX: at.x - radius.x, maxX: at.x + radius.x, minY: at.y - radius.y, maxY: at.y + radius.y } }
+}
+
+type BaseShape = ReturnType<typeof baseShape>
+type Box = { minX: number; minY: number; maxX: number; maxY: number }
+
+const apart = (one: Box, two: Box) => one.maxX <= two.minX || two.maxX <= one.minX || one.maxY <= two.minY || two.maxY <= one.minY
+const within = (point: Point, { at, radius }: BaseShape) => ((point.x - at.x) / radius.x) ** 2 + ((point.y - at.y) / radius.y) ** 2 < 1
+
+/** Two bases overlap where a point of either one's rim lies inside the other. */
+const basesOverlap = (one: BaseShape, two: BaseShape) =>
+  !apart(one.box, two.box) && (one.rim.some((point) => within(point, two)) || two.rim.some((point) => within(point, one)))
+
+type WallBlock = { from: Point; to: Point; along: Point; length: number; half: number; corners: Point[]; box: Box }
+
+/** Whether a point lies inside a wall segment's block, the rectangle its square-capped stroke is drawn as. */
+function inBlock(point: Point, { from, along, length, half }: WallBlock) {
+  const dx = point.x - from.x
+  const dy = point.y - from.y
+  const at = dx * along.x + dy * along.y
+  return at > 0 && at < length && Math.abs(dx * along.y - dy * along.x) < half
+}
+
+/**
+ * A base stands partway through a wall where the wall's centre line crosses it, its rim enters the block the wall is
+ * drawn as, or a corner of that block lies inside it, so a corner poking in between two rim points still counts. The base is
+ * squashed into a circle to find where the line crosses it.
+ */
+function throughWall(base: BaseShape, wall: WallBlock) {
+  if (apart(base.box, wall.box)) return false
+  const squash = base.radius.x / base.radius.y
+  const squashed = (point: Point) => ({ x: point.x, y: point.y * squash })
+  return (
+    pointToSegmentDistance(squashed(base.at), squashed(wall.from), squashed(wall.to)) < base.radius.x ||
+    base.rim.some((point) => inBlock(point, wall)) ||
+    wall.corners.some((corner) => within(corner, base))
+  )
+}
+
+/**
+ * The keys of the models that stand where no model may be set up: on another model's base, or partway through a wall.
+ * Footprints are open ground, so a base may stand anywhere inside one.
+ */
+export function clashes(models: readonly (PlacedBase & { key: string })[], walls: readonly Wall[]): Set<string> {
+  const bases = models.map(baseShape)
+  const segments = walls.flatMap((wall) =>
+    wall.points.slice(1).flatMap((end, index): WallBlock[] => {
+      const start = wall.points[index]!
+      const span = Math.hypot(end.x - start.x, end.y - start.y)
+      if (span === 0) return []
+      const half = wall.thickness / 2 - CONTACT / 2
+      const along = { x: (end.x - start.x) / span, y: (end.y - start.y) / span }
+      // Walls are stroked with square caps and mitred joins, so each segment reaches half its thickness past its ends.
+      const from = { x: start.x - along.x * half, y: start.y - along.y * half }
+      const to = { x: end.x + along.x * half, y: end.y + along.y * half }
+      const box = {
+        minX: Math.min(from.x, to.x) - half,
+        maxX: Math.max(from.x, to.x) + half,
+        minY: Math.min(from.y, to.y) - half,
+        maxY: Math.max(from.y, to.y) + half,
+      }
+      const side = { x: -along.y * half, y: along.x * half }
+      const corners = [from, to].flatMap((tip) => [
+        { x: tip.x + side.x, y: tip.y + side.y },
+        { x: tip.x - side.x, y: tip.y - side.y },
+      ])
+      return [{ from, to, along, length: span + half * 2, half, corners, box }]
+    }),
+  )
+  return new Set(
+    models
+      .filter((_, index) => {
+        const base = bases[index]!
+        return (
+          bases.some((other, otherIndex) => otherIndex !== index && basesOverlap(base, other)) ||
+          segments.some((wall) => throughWall(base, wall))
+        )
+      })
+      .map((model) => model.key),
+  )
+}
+
+/** `perRow` bases to a row, the rows stacked, centred on `centre`; rows run along x, or along y where `upright`. */
+function formation(bases: readonly PlannedBase[], centre: Point, upright: boolean, perRow: number): Point[] {
+  const cell = Math.max(...bases.map((base) => Math.max(base.width, base.depth))) + GAP
+  const rows = Math.ceil(bases.length / perRow)
+  return bases.map((_, index) => {
+    const along = ((index % perRow) - (perRow - 1) / 2) * cell
+    const across = (Math.floor(index / perRow) - (rows - 1) / 2) * cell
+    return upright ? { x: centre.x + across, y: centre.y + along } : { x: centre.x + along, y: centre.y + across }
+  })
+}
+
+const boxOf = (points: readonly Point[]): Box => {
+  const xs = points.map((point) => point.x)
+  const ys = points.map((point) => point.y)
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) }
+}
+
+/**
+ * Whether a base centred on `at` stays off a terrain footprint, its rim touching the footprint's edge at most. Most
+ * footprints lie nowhere near a given spot, so their bounding box rules them out before their outline is walked.
+ */
+const offFootprint = (at: Point, base: PlannedBase, footprint: { points: readonly Point[]; box: Box }) => {
+  const rim = reach(base)
+  const { box, points } = footprint
+  if (at.x + rim <= box.minX || at.x - rim >= box.maxX || at.y + rim <= box.minY || at.y - rim >= box.maxY) return true
+  return (
+    !pointInPolygon(at, points) &&
+    points.every((point, index) => pointToSegmentDistance(at, point, points[(index + 1) % points.length]!) >= rim)
+  )
+}
+
+/**
+ * Where a new unit's models go: its own block, as square as the zone lets it be, at the free spot nearest the zone's
+ * middle where every base lies wholly in the zone, an inch clear of the units already down and off every terrain
+ * footprint. Where the footprints leave no room it may stand on them, and where no spot fits at all, the unit stands in
+ * the zone's middle for the player to move.
+ */
+export function autoPlace(
+  bases: readonly PlannedBase[],
+  zone: readonly Point[],
+  placed: readonly PlacedBase[],
+  footprints: readonly (readonly Point[])[] = [],
+): Point[] {
+  if (!bases.length) return []
+  const xs = zone.map((point) => point.x)
+  const ys = zone.map((point) => point.y)
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+  const upright = maxY - minY > maxX - minX
+  const middle = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 }
+  // Spots on a grid through the middle, so a zone only just deep enough for a base still has a row down its centre.
+  const candidates: Point[] = []
+  for (let x = middle.x - Math.floor((middle.x - minX) / STEP) * STEP; x <= maxX; x += STEP)
+    for (let y = middle.y - Math.floor((middle.y - minY) / STEP) * STEP; y <= maxY; y += STEP) candidates.push({ x, y })
+  candidates.sort((one, two) => Math.hypot(one.x - middle.x, one.y - middle.y) - Math.hypot(two.x - middle.x, two.y - middle.y))
+  const clear = (at: Point, base: PlannedBase) =>
+    placed.every((other) => Math.hypot(other.at.x - at.x, other.at.y - at.y) >= reach(other.base) + reach(base) + UNIT_GAP)
+  const terrain = footprints.map((points) => ({ points, box: boxOf(points) }))
+  const inBox = (at: Point, base: PlannedBase) =>
+    at.x - base.width / 2 >= minX && at.x + base.width / 2 <= maxX && at.y - base.depth / 2 >= minY && at.y + base.depth / 2 <= maxY
+  // The squarest block first, then longer rows for a zone too shallow for it.
+  const block = Math.min(PER_ROW, Math.ceil(Math.sqrt(bases.length)))
+  const shapes = Array.from({ length: Math.max(1, Math.min(PER_ROW, bases.length) - block + 1) }, (_, extra) => block + extra)
+  for (const avoid of [terrain, []])
+    for (const perRow of shapes)
+      for (const candidate of candidates) {
+        const spots = formation(bases, candidate, upright, perRow)
+        const fits = spots.every((at, index) => {
+          const base = bases[index]!
+          // The cheap tests first: most spots fail on the zone's box or a unit already down.
+          return (
+            inBox(at, base) &&
+            clear(at, base) &&
+            avoid.every((footprint) => offFootprint(at, base, footprint)) &&
+            whollyWithin(at, base, zone)
+          )
+        })
+        if (fits) return spots
+      }
+  return formation(bases, middle, upright, block)
+}
+
+/**
+ * The terrain areas that block a viewer's sight, as `deploymentSight` reads them, for the viewer given. A footprint is
+ * hand-traced with a couple of hundred points, so it keeps only the points it needs to stay within `SHARED_EDGE` of its
+ * tracing, which makes sight quick enough to work out on a phone. Footprints of one area are traced up to `SHARED_EDGE`
+ * apart where they meet, and sight stops where it leaves its area, so each of them grows by that much: the seam between
+ * them never stops sight.
+ *
+ * Whether the viewer's base stands on an area, so that it never blocks, is read from the tracing. Where it stands off
+ * an area, a footprint whose grown or trimmed outline would touch its base falls back to its plain then traced outline,
+ * since `deploymentSight` lets an area that touches the base through; its neighbours still grow across the seam.
+ */
+export function sightAreas(geometry: TerrainGeometry): (viewer: SightInput['viewer']) => Point[][][] {
+  const areas = [...groupBy(geometry.areas, (area) => area.group ?? area.id).values()].map((footprints) => {
+    const traced = footprints.map((footprint) => footprint.points)
+    const plain = traced.map((points) => outlineWithin(points, SHARED_EDGE))
+    return { traced, plain, wide: traced.length > 1 ? plain.map((outline) => grown(outline, SHARED_EDGE)) : plain }
+  })
+  return (viewer) =>
+    areas.flatMap(({ traced, plain, wide }) => {
+      if (traced.some((points) => baseTouches(viewer, points))) return []
+      return [traced.map((points, index) => [wide[index]!, plain[index]!].find((outline) => !baseTouches(viewer, outline)) ?? points)]
+    })
+}
+
+/** The outline with each edge moved `by` outwards and each corner where its two edges meet again, at most `4 × by` out. */
+function grown(outline: readonly Point[], by: number): Point[] {
+  const turn = Math.sign(outline.reduce((sum, a, index) => sum + cross(a, outline[(index + 1) % outline.length]!), 0))
+  const outward = (from: Point, to: Point) => {
+    const length = Math.hypot(to.x - from.x, to.y - from.y) || 1
+    return { x: ((to.y - from.y) / length) * turn, y: (-(to.x - from.x) / length) * turn }
+  }
+  return outline.map((corner, index) => {
+    const before = outward(outline.at(index - 1)!, corner)
+    const after = outward(corner, outline[(index + 1) % outline.length]!)
+    const bisector = { x: before.x + after.x, y: before.y + after.y }
+    const out = Math.min(by / Math.max(bisector.x * before.x + bisector.y * before.y, 1e-6), 4 * by)
+    return { x: corner.x + bisector.x * out, y: corner.y + bisector.y * out }
+  })
+}
+
+const cross = (one: Point, two: Point) => one.x * two.y - one.y * two.x
+
+/** The fewest of a closed outline's points that keep every point of it within `tolerance` of the outline they make. */
+function outlineWithin(points: readonly Point[], tolerance: number): Point[] {
+  const at = (index: number) => points[index % points.length]!
+  const kept = new Set<number>()
+  // The farthest point between two kept ones stays while it lies beyond the tolerance, until none does.
+  const keep = (from: number, to: number) => {
+    let farthest = { index: -1, distance: tolerance }
+    for (let index = from + 1; index < to; index++) {
+      const distance = pointToSegmentDistance(at(index), at(from), at(to))
+      if (distance > farthest.distance) farthest = { index, distance }
+    }
+    if (farthest.index < 0) return
+    kept.add(farthest.index)
+    keep(from, farthest.index)
+    keep(farthest.index, to)
+  }
+  // Split the outline at its first point and the point farthest from it, then keep what each half needs.
+  const opposite = points.reduce(
+    (best, point, index) =>
+      Math.hypot(point.x - at(0).x, point.y - at(0).y) > Math.hypot(at(best).x - at(0).x, at(best).y - at(0).y) ? index : best,
+    0,
+  )
+  if (opposite === 0) return [...points]
+  kept.add(0).add(opposite)
+  keep(0, opposite)
+  keep(opposite, points.length)
+  return [...kept].toSorted((one, two) => one - two).map(at)
+}

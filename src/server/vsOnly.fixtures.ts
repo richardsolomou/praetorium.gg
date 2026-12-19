@@ -22,6 +22,7 @@ import type { PointsSnapshot, VsDataConstruction } from '../core/vsDataConstruct
 import { type LoadedCatalogue, vsOnlyBooks } from '../shared/catalogueIndex'
 import type { LoadedDatacards } from '../shared/datacards'
 import type { VsLoaded } from '../shared/vsLoaded'
+import { vsCurrentOf } from '../shared/vsCurrent'
 import { CATALOGUE_COMPOSITION_FILE } from './pricesRevisions'
 import { frozenNameIn, vsPointsIn, vsRosterDefinitionsIn } from './vsDataPoints'
 
@@ -223,7 +224,6 @@ export function vsOnlyCatalogue(loaded: VsLoaded = vsOnlyLoaded()): LoadedCatalo
     factions: new Map(),
     detachmentRules: new Map(),
     enhancements: new Map(),
-    stratagemTexts: new Map(),
     armyRules: new Map(),
     constructionDetachments: new Map(),
   }
@@ -234,6 +234,8 @@ export function vsOnlyCatalogue(loaded: VsLoaded = vsOnlyLoaded()): LoadedCatalo
     characteristicNames: new Map(),
     // Its books and Detachments are VS Data's, as a catalogue with no BSData books reads them (`vsOnlyBooks`).
     ...(loaded.vsRoster ? vsOnlyBooks(loaded.vsRoster) : { factions: [], detachments: new Map() }),
+    // Its rules version reads its release as the service loads one (`loadCatalogue`).
+    ...(loaded.vsRoster ? { vs: vsCurrentOf(loaded.vsRoster, loaded.vsRoster.rulesVersion ?? VS_ONLY_RULES_VERSION) } : {}),
     factionContents: datacards.factions,
     datacards,
   }

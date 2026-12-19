@@ -14,10 +14,7 @@ const { ownRoster, saveOwnedRoster, setRosterVisibility, capture, shelf, battles
   playerRankings: vi.fn(),
 }))
 vi.mock('./saveOwnedRoster', () => ({ saveOwnedRoster }))
-vi.mock('./publishedTextFiles', () => ({
-  publishedTextLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [] }),
-}))
-vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null, answerRuleSummary: async () => () => null }))
+vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null }))
 vi.mock('./app', () => ({
   app: () => ({
     service: {
@@ -46,7 +43,11 @@ import { gladiusList, intercessorSquad, vsOnlyCatalogue } from './vsOnly.fixture
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 
-beforeEach(() => capture.mockReset())
+beforeEach(() => {
+  capture.mockReset()
+  // A save reads back the roster it stored unless a test says otherwise.
+  ownRoster.mockImplementation(async (_userId: string, id: string) => ({ ...saveOwnedRoster.mock.lastCall?.[1], id }))
+})
 
 const events = () => capture.mock.calls.map(([, event]) => event)
 const roster = { name: '', catalogueId: 'necrons', detachmentIds: [], disposition: null, limit: 1_000, picks: [], prep: null }
@@ -131,7 +132,9 @@ describe('a roster an agent saves by VS Data IDs', () => {
   it('refuses wargear its datasheet does not offer, naming the unit, rather than saving a list that drops it', async () => {
     const response = await call('player-1', 'save_roster', { ...list, picks: [withWargear(`${intercessorSquad.unit}.missing`)] })
     expect(response.result.isError).toBe(true)
-    expect(response.result.content[0].text).toContain('Intercessor Squad (entry 1)')
+    expect(response.result.content[0].text).toContain(
+      `Intercessor Squad (entry 1: it has no wargear ${intercessorSquad.unit}.missing under vs.options.${intercessorSquad.wargearOption};`,
+    )
     expect(saveOwnedRoster).not.toHaveBeenCalled()
   })
 
@@ -199,16 +202,42 @@ it('does not return a roster the player does not own', async () => {
   expect(response.result.isError).toBe(true)
 })
 
-it('counts a roster an agent creates', async () => {
+it('answers a save whose roster reads back without one of three identical units as an error naming where, never as saved', async () => {
+  saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', created: false, updatedAt: 1 })
+  const squad = { entryId: 'strike-squad' }
+  ownRoster.mockResolvedValueOnce({ ...roster, id: 'roster-1', picks: [squad, squad] })
+  const response = await call('player-1', 'save_roster', { ...roster, id: 'roster-1', picks: [squad, squad, squad] })
+  expect(response.result.isError).toBe(true)
+  expect(response.result.content[0].text).toContain('holds 2 entries, not the 3 you sent, differing from entry 3')
+})
+
+it('answers a save whose roster no longer reads back as an error, never as saved', async () => {
+  saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', created: false, updatedAt: 1 })
+  ownRoster.mockResolvedValueOnce(null)
+  const response = await call('player-1', 'save_roster', { ...roster, id: 'roster-1' })
+  expect(response.result.isError).toBe(true)
+  expect(response.result.content[0].text).toContain('can’t be read back')
+})
+
+it('counts a roster an agent creates, and tells the agent it made a new one', async () => {
   saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', created: true, updatedAt: 1 })
-  await call('player-1', 'save_roster', roster)
+  const response = await call('player-1', 'save_roster', roster)
   expect(events()).toEqual(['roster_created'])
+  expect(response.result.structuredContent.created).toBe(true)
 })
 
 it('does not count an agent’s edit of a saved roster as a creation', async () => {
   saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', created: false, updatedAt: 1 })
-  await call('player-1', 'save_roster', { ...roster, id: 'roster-1' })
+  const response = await call('player-1', 'save_roster', { ...roster, id: 'roster-1' })
   expect(events()).toEqual([])
+  expect(response.result.structuredContent.created).toBe(false)
+})
+
+// An edit written against an older read of the list would undo what the player changed in the app since.
+it('sends an agent’s baseUpdatedAt with its save, which refuses it over a roster saved since', async () => {
+  saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 3 })
+  await call('player-1', 'save_roster', { ...roster, id: 'roster-1', baseUpdatedAt: 2 })
+  expect(saveOwnedRoster).toHaveBeenLastCalledWith('player-1', expect.objectContaining({ expectedUpdatedAt: 2 }))
 })
 
 it('reports a visibility change an agent makes', async () => {

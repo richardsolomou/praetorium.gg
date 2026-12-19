@@ -6,6 +6,8 @@ import { unpackRuntimeData } from '../../contracts/runtimeData'
 import { catalogueFromIndex, type LoadedCatalogue } from '../../shared/catalogueIndex'
 import type { LoadedRules } from '../../shared/rules'
 import { vsCurrentOf } from '../../shared/vsCurrent'
+import { noDatacards } from '../../shared/datacards'
+import { buildsRulesVersion } from '../../shared/vsDataPicks'
 import type { TextFacts } from '../../core/textFacts'
 import {
   isConstructionData,
@@ -35,7 +37,8 @@ const sharedSources = new WeakMap<OfflineConstructionBase | OfflineConstructionS
  */
 export function buildConstruction(saved: OfflineConstructionSource, data?: OfflineConstructionData) {
   const files = saved.edition ? editionCatalogueFiles(saved.files, saved.edition) : saved.files
-  const datacards = unpackRuntimeData<LoadedCatalogue['datacards']>(saved.datacards)
+  // A download carries no card now, only the empty part a tab on an earlier release requires; one saved before carries its own.
+  const datacards = saved.datacards ? unpackRuntimeData<LoadedCatalogue['datacards']>(saved.datacards) : noDatacards()
   const definitionFacts = saved.definitionFacts
     ? textFactsByKey(unpackRuntimeData<DownloadedTextFacts | ReadonlyMap<string, TextFacts>>(saved.definitionFacts))
     : undefined
@@ -48,9 +51,8 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     : undefined
   // A download saved before roster definitions carried attachments has none, and its lists read the catalogue's alone.
   const index = {
-    ...buildIndex(files, saved.revision, {
-      get: (key) => definitionFacts?.get(key) ?? datacards.textFacts?.get(key),
-    }),
+    // Every download since 25 Nov 2026 holds the cards' facts among the definitions' (`downloadedDefinitionFacts`).
+    ...buildIndex(files, saved.revision, { get: (key) => definitionFacts?.get(key) }),
     ...(vsRoster?.attachments ? { attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } : {}),
   }
   const catalogue = {
@@ -58,13 +60,12 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     ...(saved.keywords ? { keywords: saved.keywords } : {}),
     ...(saved.baseSizes ? { baseSizes: saved.baseSizes } : {}),
     datacardExcludedCatalogueIds: datacardExclusions(saved.datacardExcludedCatalogueIds, saved.edition),
-    mfm: unpackRuntimeData<LoadedCatalogue['mfm']>(saved.mfm),
     ...(saved.vsPoints ? { vsPoints: unpackRuntimeData<NonNullable<LoadedCatalogue['vsPoints']>>(saved.vsPoints) } : {}),
     ...(vsProfiles ? { vsProfiles } : {}),
     ...(saved.edition ? { edition: saved.edition } : {}),
-    // The current rules version, whether a list names it or not; a download published before its roster data carried the
-    // release's construction has no definitions to read.
-    ...(vsRoster?.construction && vsRoster.rulesVersion && isBase(saved, data) ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
+    // The rules version by VS Data's own IDs, base or not, as each one offered has its release; a download whose base
+    // carries none is refused before it is built (`OutdatedDownload`).
+    ...(vsRoster?.construction && vsRoster.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
     ...(data && !saved.edition ? { vsRosterIn: (rulesVersion: string) => savedVersionRoster(data, rulesVersion) } : {}),
   }
   const rules = unpackRuntimeData<LoadedRules>(saved.rules)
@@ -75,15 +76,6 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     catalogue,
     rules: entryNames && rules.importNames ? { ...rules, importNames: { ...rules.importNames, entryNames } } : rules,
   }
-}
-
-/**
- * Whether a download is the released base rules version's: one naming no rules version, or naming the one the download
- * marks as base, where that base is released. A base still in preview, or a download that marks none, is no current one.
- */
-const isBase = (saved: OfflineConstructionSource, data: OfflineConstructionData | undefined) => {
-  const base = data?.editions?.find((entry) => 'base' in entry)?.edition
-  return base?.status === 'released' && (!saved.edition || saved.edition.id === base.id)
 }
 
 type SavedRoster = NonNullable<LoadedCatalogue['vsRoster']> & { downloadedFacts?: DownloadedTextFacts }
@@ -145,7 +137,7 @@ export function constructionSource(source: OfflineConstructionData | undefined, 
         ...(selected.definitionFacts
           ? { definitionFacts: restoreRuntimeData(selected.definitionFacts, source.definitionFacts!, budget) }
           : {}),
-        datacards: restoreRuntimeData(selected.datacards, source.datacards, budget),
+        ...(selected.datacards && source.datacards ? { datacards: restoreRuntimeData(selected.datacards, source.datacards, budget) } : {}),
         mfm: restoreRuntimeData(selected.mfm, source.mfm, budget),
         ...(selected.vsPoints && source.vsPoints ? { vsPoints: restoreRuntimeData(selected.vsPoints, source.vsPoints, budget) } : {}),
         ...(selected.vsRoster && source.vsRoster ? { vsRoster: restoreRuntimeData(selected.vsRoster, source.vsRoster, budget) } : {}),
@@ -160,6 +152,41 @@ export function constructionSource(source: OfflineConstructionData | undefined, 
     sharedSources.set(selected, complete)
   }
   return complete
+}
+
+/**
+ * A download whose current rules this release doesn't read by VS Data: any whose roster data carries no release's
+ * construction, its base in preview or not, any saved before MFM 1.7 (10 Dec 2026), which takes in every one saved before
+ * VS Data named the Detachment that offers Deathwatch, and one saved before VS Data marked which copies are exact. Readers
+ * take a datasheet's Legends or Crucible mark, whether a list may take it and its Detachment lock from VS Data's records
+ * alone, so such a download answers no read: the service answers them online, offline the player is asked to download the
+ * rules again, and the next online launch replaces it, as it does any download older than the one published.
+ */
+export class OutdatedDownload extends Error {}
+
+/**
+ * Whether the base rules version's VS Data carries its construction, marking which copies are exact, and, once released,
+ * is a rules version this release builds lists of. A base still in preview comes only from a preview deployment, which
+ * carries current releases, so its rules version is read as it was saved. Every download the device's store keeps marks
+ * a base.
+ */
+function readsVsData(data: OfflineConstructionData) {
+  const base = data.editions?.find((entry): entry is OfflineConstructionBase => 'base' in entry)?.edition
+  // Packed roster data keeps an object's fields as they are, so neither needs the roster data unpacked.
+  const roster = data.vsRoster as { construction?: MarkedConstruction; rulesVersion?: unknown } | null | undefined
+  if (!marksExactCopies(roster?.construction)) return false
+  if (base?.status !== 'released') return true
+  return buildsRulesVersion(typeof roster?.rulesVersion === 'string' ? roster.rulesVersion : base.id)
+}
+
+type MarkedConstruction = { definitions?: { unit?: Record<string, { data?: { exact?: unknown } } | undefined> } }
+
+/**
+ * Whether a construction marks which of its units are exact copies, as every VS Data release since `rules-mfm-1-7-v0.1.6`
+ * does: the picker leaves out a copy marked not exact (`isVsUnoffered`), so one saved before would offer them all.
+ */
+function marksExactCopies(construction: MarkedConstruction | undefined) {
+  return Object.values(construction?.definitions?.unit ?? {}).some((unit) => typeof unit?.data?.exact === 'boolean')
 }
 
 const assembled = new WeakMap<OfflineConstructionCatalogue, OfflineConstructionData>()
@@ -186,6 +213,7 @@ export async function loadConstructionData(
   const edition = catalogueId ? catalogueEditionId(catalogueId) : null
   const asset = edition && parts.editions[edition]
   if (!isConstructionData(data)) throw new Error('The saved construction data is invalid')
+  if (!readsVsData(data)) throw new OutdatedDownload('The saved construction data predates the current rules')
   const loaded = () => data.editions!.some((source) => source.edition?.id === edition)
   if (asset && !loaded()) {
     const part = (await read(asset, MAX_CONSTRUCTION_PART_BYTES)) as OfflineConstructionSource

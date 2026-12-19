@@ -1,16 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import {
+  admitsHost,
+  armyIds,
   attachmentErrors,
   attachmentLimitsOf,
   attachmentOf,
+  attachmentPartyOf,
+  attachmentRefusals,
+  attachmentRoleInArmy,
+  attachmentRoles,
+  beforeHostChoices,
+  catalogueHostNames,
   inArmy,
   listAttachmentErrors,
-  ownByName,
+  type OwnSelections,
+  type UpgradeClaim,
+  type VsAttachment,
   referenceAttachmentOf,
+  referenceTargetsOf,
   vsDecidesHost,
 } from './attach'
 import { attachedUnit } from './attachedUnits'
-import { buildIndex, type Catalogue, type CatalogueFile, type Condition, type Modifier } from './catalogue'
+import {
+  type Association,
+  buildIndex,
+  type Catalogue,
+  type CatalogueFile,
+  type Condition,
+  type ConditionGroup,
+  type Constraint,
+  type Modifier,
+} from './catalogue'
 import { textToken } from './sourceText'
 import { factsKey, type TextFacts } from './textFacts'
 
@@ -20,6 +40,32 @@ const indexOf = (catalogue: Partial<Catalogue>) =>
   buildIndex([system, { catalogue: { id: 'cat', name: 'Test catalogue', ...catalogue } }], 'test-revision')
 
 const ability = (name: string, text: string) => ({ id: `${name}-profile`, name, characteristics: [{ name: 'Description', $text: text }] })
+
+// A model whose ability, titled after its role, names the units it can be attached to.
+const character = (id: string, name: string, hosts: string, role = 'Leader') => ({
+  id,
+  name,
+  type: 'model' as const,
+  profiles: [ability(role, `This model can be attached to the following units: ${hosts}`)],
+})
+
+const unit = (id: string, name: string) => ({ id, name, type: 'unit' as const })
+
+// A bodyguard that takes one Leader, or two once a unit of each given id or category is attached.
+const raisedBy = (id: string, name: string, ...childIds: string[]) => ({
+  id,
+  name,
+  type: 'unit' as const,
+  constraints: [{ id: `${id}-limit`, childName: 'Leader', field: 'associations', scope: 'self', type: 'max' as const, value: 1 }],
+  modifiers: [
+    {
+      field: `${id}-limit`,
+      type: 'set' as const,
+      value: 2,
+      conditions: childIds.map((childId) => ({ childId, field: 'associations', scope: 'self', type: 'atLeast' as const, value: 1 })),
+    },
+  ],
+})
 
 describe('a character that can join a unit', () => {
   it('is a leader when the ability is titled Leader', () => {
@@ -54,23 +100,6 @@ describe('a character that can join a unit', () => {
       ],
     })
     expect(attachmentOf(index.definitions.get('plasmancer')!, index)).toEqual({ kind: 'support', targets: ['IMMORTALS'] })
-  })
-
-  it('reads a single attachment target', () => {
-    const index = indexOf({
-      sharedSelectionEntries: [
-        {
-          id: 'ancient',
-          name: 'Bladeguard Ancient',
-          type: 'model',
-          profiles: [ability('Support', 'This model can be attached to the following unit:\n■ BLADEGUARD VETERAN SQUAD')],
-        },
-      ],
-    })
-    expect(attachmentOf(index.definitions.get('ancient')!, index)).toEqual({
-      kind: 'support',
-      targets: ['BLADEGUARD VETERAN SQUAD'],
-    })
   })
 
   it('reads a leader requirement before an inline target list', () => {
@@ -210,7 +239,7 @@ describe('a character that can join a unit', () => {
           type: 'model',
           profiles: [ability('Leader', 'This model can be attached to the following units: IMPERIUM BATTLELINE INFANTRY')],
         },
-        { id: 'scions', name: 'Tempestus Scions', type: 'unit' },
+        unit('scions', 'Tempestus Scions'),
       ],
     })
 
@@ -327,8 +356,8 @@ describe('a character that can join a unit', () => {
             },
           ],
         },
-        { id: 'immortals', name: 'Immortals', type: 'unit' },
-        { id: 'heavy-destroyers', name: 'Lokhust Heavy Destroyers', type: 'unit' },
+        unit('immortals', 'Immortals'),
+        unit('heavy-destroyers', 'Lokhust Heavy Destroyers'),
       ],
       entryLinks: [
         { id: 'immortals-link', name: 'Immortals', type: 'selectionEntry', targetId: 'immortals' },
@@ -345,13 +374,6 @@ describe('a character that can join a unit', () => {
       'IMMORTALS',
       'Lokhust Heavy Destroyers',
     ])
-  })
-
-  it('gives a host its catalogue association and a VS Data rule both give once, unchanged', () => {
-    const index = murdermindIndex()
-    const chronomancer = index.definitions.get('chronomancer')!
-    const held = ownByName(chronomancer, index, ['Murdermind'], 1, [{ claim: { names: ['Lokhust Heavy Destroyers'] } }])
-    expect(attachmentOf(chronomancer, index, held)?.targets).toEqual(['IMMORTALS', 'Lokhust Heavy Destroyers'])
   })
 
   it("keeps a host its own selection unlocks where VS Data's record says nothing of that selection", () => {
@@ -384,7 +406,7 @@ describe('a character that can join a unit', () => {
             },
           ],
         },
-        { id: 'heavy-destroyers', name: 'Lokhust Heavy Destroyers', type: 'unit' },
+        unit('heavy-destroyers', 'Lokhust Heavy Destroyers'),
       ],
       entryLinks: [{ id: 'heavy-link', name: 'Lokhust Heavy Destroyers', type: 'selectionEntry', targetId: 'heavy-destroyers' }],
     })
@@ -392,7 +414,7 @@ describe('a character that can join a unit', () => {
     expect(referenceAttachmentOf(index.definitions.get('chronomancer')!, index)?.targets).toEqual(['IMMORTALS'])
   })
 
-  it("shows a datasheet page without ability text its associations beside VS Data's hosts", () => {
+  it("shows only VS Data's hosts on a datasheet page whose associations name one it has no unit for", () => {
     const index = {
       ...indexOf({
         sharedSelectionEntries: [
@@ -409,14 +431,14 @@ describe('a character that can join a unit', () => {
               },
             ],
           },
-          { id: 'tacticals', name: 'Tactical Squad', type: 'unit' },
+          unit('tacticals', 'Tactical Squad'),
         ],
         entryLinks: [{ id: 'tactical-link', name: 'Tactical Squad', type: 'selectionEntry', targetId: 'tacticals' }],
       }),
       attachments: { agent: { kind: 'leader' as const, targets: ['Crusaders'], named: ['Crusaders'] } },
     }
 
-    expect(referenceAttachmentOf(index.definitions.get('agent')!, index)?.targets).toEqual(['Tactical Squad', 'Crusaders'])
+    expect(referenceAttachmentOf(index.definitions.get('agent')!, index)?.targets).toEqual(['Crusaders'])
   })
 
   it('leaves a host ruled out of a datasheet off its page, however the catalogue spells it', () => {
@@ -429,8 +451,8 @@ describe('a character that can join a unit', () => {
             type: 'model',
             profiles: [ability('Leader', 'This model can be attached to the following units:\n■ CHOSEN\n■ RAIDERS')],
           },
-          { id: 'chosen', name: 'Chosen', type: 'unit' },
-          { id: 'raider', name: 'Raider', type: 'unit' },
+          unit('chosen', 'Chosen'),
+          unit('raider', 'Raider'),
         ],
         entryLinks: [
           { id: 'chosen-link', name: 'Chosen', type: 'selectionEntry', targetId: 'chosen' },
@@ -454,7 +476,7 @@ describe('a character that can join a unit', () => {
           type: 'model',
           profiles: [ability('Support', 'This model can be attached to the following unit:\n■ CRUSADER SQUAD')],
         },
-        { id: 'crusaders', name: 'Crusader Squad', type: 'unit' },
+        unit('crusaders', 'Crusader Squad'),
       ],
       entryLinks: [{ id: 'crusader-link', name: 'Crusader Squad', type: 'selectionEntry', targetId: 'crusaders' }],
     })
@@ -486,8 +508,8 @@ describe('a character that can join a unit', () => {
           type: 'model',
           profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ ACOLYTE HYBRIDS')],
         },
-        { id: 'pistols', name: 'Acolyte Hybrids with Autopistols', type: 'unit' },
-        { id: 'flamers', name: 'Acolyte Hybrids with Hand Flamers', type: 'unit' },
+        unit('pistols', 'Acolyte Hybrids with Autopistols'),
+        unit('flamers', 'Acolyte Hybrids with Hand Flamers'),
       ],
       entryLinks: [
         { id: 'pistols-link', name: 'Acolyte Hybrids with Autopistols', type: 'selectionEntry', targetId: 'pistols' },
@@ -599,6 +621,66 @@ describe('a character that can join a unit', () => {
     expect(attachmentOf(index.definitions.get('champion')!, index, { id: 'champion' })?.targets).toEqual(['Intercessor Squad'])
   })
 
+  describe('through an association that counts the keywords a unit holds', () => {
+    const keywords = ['vanguard', 'veteran', 'elite']
+    const units = [
+      { id: 'levy', name: 'Levy', holding: [] },
+      { id: 'vanguard-squad', name: 'Vanguard Squad', holding: ['vanguard'] },
+      { id: 'veteran-vanguard', name: 'Veteran Vanguard', holding: ['vanguard', 'veteran'] },
+      { id: 'elite-vanguard', name: 'Elite Veteran Vanguard', holding: keywords },
+    ]
+    const hostsOf = (association: Partial<Association>) => {
+      const index = indexOf({
+        categoryEntries: keywords.map((id) => ({ id, name: id })),
+        sharedSelectionEntries: [
+          {
+            id: 'warden',
+            name: 'Warden',
+            type: 'model',
+            associations: [{ name: 'Leading', childId: 'unit', action: 'group', ...association }],
+          },
+          ...units.map(({ id, name, holding }) => ({
+            id,
+            name,
+            type: 'unit' as const,
+            categoryLinks: holding.map((keyword) => ({ id: `${id}-${keyword}`, name: keyword, targetId: keyword })),
+          })),
+        ],
+        entryLinks: units.map(({ id, name }) => ({ id: `${id}-link`, name, type: 'selectionEntry', targetId: id })),
+      })
+      return attachmentOf(index.definitions.get('warden')!, index, { id: 'warden' })?.targets ?? []
+    }
+    const held = keywords.map((childId) => ({ type: 'instanceOf' as const, value: 1, field: 'selections', scope: 'self', childId }))
+
+    it.each<[string, ConditionGroup, string[]]>([
+      ['exactly two, between a minimum and a maximum', { type: 'count', min: 2, max: 2, conditions: held }, ['Veteran Vanguard']],
+      ['at least two, with no maximum', { type: 'count', min: 2, conditions: held }, ['Veteran Vanguard', 'Elite Veteran Vanguard']],
+      ['at most one, with no minimum', { type: 'count', max: 1, conditions: held }, ['Levy', 'Vanguard Squad']],
+      ['at least two, by value', { type: 'atLeast', value: 2, conditions: held }, ['Veteran Vanguard', 'Elite Veteran Vanguard']],
+      ['at most one, by value', { type: 'atMost', value: 1, conditions: held }, ['Levy', 'Vanguard Squad']],
+      ['exactly two, by value', { type: 'equalTo', value: 2, conditions: held }, ['Veteran Vanguard']],
+      [
+        'at least one, with no value',
+        { type: 'atLeast', conditions: held },
+        ['Vanguard Squad', 'Veteran Vanguard', 'Elite Veteran Vanguard'],
+      ],
+      ['none, at most with no value', { type: 'atMost', conditions: held }, ['Levy']],
+      [
+        'every nested group, in a group of groups alone',
+        { type: 'and', conditionGroups: [{ type: 'or', conditions: held }] },
+        ['Vanguard Squad', 'Veteran Vanguard', 'Elite Veteran Vanguard'],
+      ],
+      ['nothing, in a group that asks nothing', { type: 'and' }, []],
+      ['nothing, in a group of a type it does not know', { type: 'unknown', conditions: held } as unknown as ConditionGroup, []],
+    ])('takes the units holding %s', (_, group, hosts) => {
+      expect(hostsOf({ conditionGroups: [group] })).toEqual(hosts)
+    })
+
+    it('takes no unit when the association asks nothing', () => {
+      expect(hostsOf({})).toEqual([])
+    })
+  })
+
   describe('through an association named after its own ability', () => {
     const indexWithJoin = (min: number) =>
       indexOf({
@@ -706,53 +788,31 @@ describe('a character that can join a unit', () => {
 })
 
 describe('attachment legality', () => {
+  // A Captain leads SQUAD; an Ancient supports a SQUAD that already has a Leader.
+  const squadIndex = indexOf({
+    sharedSelectionEntries: [
+      character('captain', 'Captain', 'SQUAD'),
+      {
+        id: 'ancient',
+        name: 'Ancient',
+        type: 'model',
+        profiles: [ability('Support', 'This model can be attached to the following units (which already have a Leader): SQUAD')],
+      },
+      unit('squad', 'SQUAD'),
+      unit('tank', 'Tank'),
+    ],
+  })
+
   it('requires a valid attached leader even when support precedes it', () => {
-    const index = indexOf({
-      sharedSelectionEntries: [
-        {
-          id: 'captain',
-          name: 'Captain',
-          type: 'model',
-          profiles: [ability('Leader', 'This model can be attached to the following units: SQUAD')],
-        },
-        {
-          id: 'ancient',
-          name: 'Ancient',
-          type: 'model',
-          profiles: [ability('Support', 'This model can be attached to the following units (which already have a Leader): SQUAD')],
-        },
-        { id: 'squad', name: 'SQUAD', type: 'unit' },
-        { id: 'tank', name: 'Tank', type: 'unit' },
-      ],
-    })
     const support = { entryId: 'ancient', attachedTo: 3 }
     const host = { entryId: 'squad' }
 
-    expect(attachmentErrors([support, { entryId: 'captain', attachedTo: 3 }, { entryId: 'tank' }, host], index)).toEqual([])
-    expect(attachmentErrors([support, { entryId: 'captain' }, { entryId: 'tank' }, host], index)[0]?.message).toBe(
+    expect(attachmentErrors([support, { entryId: 'captain', attachedTo: 3 }, { entryId: 'tank' }, host], squadIndex)).toEqual([])
+    expect(attachmentErrors([support, { entryId: 'captain' }, { entryId: 'tank' }, host], squadIndex)[0]?.message).toBe(
       'cannot support SQUAD without an attached Leader',
     )
-    expect(attachmentErrors([support, { entryId: 'captain', attachedTo: 2 }, { entryId: 'tank' }, host], index)[0]?.message).toBe(
+    expect(attachmentErrors([support, { entryId: 'captain', attachedTo: 2 }, { entryId: 'tank' }, host], squadIndex)[0]?.message).toBe(
       'cannot support SQUAD without an attached Leader',
-    )
-  })
-
-  it('rejects an incompatible host', () => {
-    const index = indexOf({
-      sharedSelectionEntries: [
-        {
-          id: 'leader',
-          name: 'Leader',
-          type: 'model',
-          infoGroups: [
-            { id: 'g', name: 'Leader', profiles: [ability('Leader', 'This model can be attached to the following units:\n■ SQUAD')] },
-          ],
-        },
-        { id: 'tank', name: 'Tank', type: 'unit' },
-      ],
-    })
-    expect(attachmentErrors([{ entryId: 'leader', attachedTo: 1 }, { entryId: 'tank' }], index)[0]?.message).toBe(
-      'cannot be attached to Tank',
     )
   })
 
@@ -780,7 +840,7 @@ describe('attachment legality', () => {
             { id: 'g', name: 'Leader', profiles: [ability('Leader', 'This model can be attached to the following units:\n■ SQUAD')] },
           ],
         },
-        { id: 'squad', name: 'SQUAD', type: 'unit' },
+        unit('squad', 'SQUAD'),
       ],
     })
     expect({
@@ -792,64 +852,52 @@ describe('attachment legality', () => {
     })
   })
 
-  describe('a Support unit on its own', () => {
-    const index = indexOf({
-      sharedSelectionEntries: [
-        {
-          id: 'captain',
-          name: 'Captain',
-          type: 'model',
-          profiles: [ability('Leader', 'This model can be attached to the following units: SQUAD')],
-        },
-        {
-          id: 'ancient',
-          name: 'Ancient',
-          type: 'model',
-          profiles: [ability('Support', 'This model can be attached to the following units: SQUAD')],
-        },
-        { id: 'squad', name: 'SQUAD', type: 'unit' },
+  describe('a character the data never fields alone, by its constraint', () => {
+    const aloneErrors = (constraint: Partial<Constraint>) => {
+      const index = indexOf({
+        sharedSelectionEntries: [
+          {
+            id: 'judiciar',
+            name: 'Judiciar',
+            type: 'model',
+            constraints: [{ id: 'joined', type: 'min', value: 1, field: 'associations', scope: 'self', ...constraint }],
+            profiles: [ability('Leader', 'This model can be attached to the following units:\n■ SQUAD')],
+          },
+          unit('squad', 'SQUAD'),
+        ],
+      })
+      return attachmentErrors([{ entryId: 'judiciar' }, { entryId: 'squad' }], index).map((error) => error.message)
+    }
+
+    it.each<[string, Partial<Constraint>, string]>([
+      ['a plain sentence when the constraint gives none', {}, 'must be attached to another unit'],
+      ['its own name wherever the message names it', { message: 'Each {this} must lead a unit.' }, 'Each Judiciar must lead a unit'],
+      [
+        'only the final full stop',
+        { message: '{this} must be attached. A lone {this} is illegal.' },
+        'must be attached. A lone Judiciar is illegal',
       ],
+      ['every space after a leading name', { message: '{this}  must be attached.' }, 'must be attached'],
+    ])('says %s', (_, constraint, said) => {
+      expect(aloneErrors(constraint)).toEqual([said])
     })
 
-    it('is illegal, because every Support unit joins a Bodyguard unit', () => {
-      expect(attachmentErrors([{ entryId: 'ancient' }, { entryId: 'squad' }], index)).toEqual([
-        { entryId: 'ancient', entryName: 'Ancient', message: 'must be attached to a Bodyguard unit' },
-      ])
-    })
-
-    it('is legal once attached', () => {
-      expect(attachmentErrors([{ entryId: 'ancient', attachedTo: 1 }, { entryId: 'squad' }], index)).toEqual([])
-    })
-
-    it('differs from a Leader, which may stand alone', () => {
-      expect(attachmentErrors([{ entryId: 'captain' }, { entryId: 'squad' }], index)).toEqual([])
+    it('stands alone where the constraint is no minimum of one on associations', () => {
+      expect({
+        zero: aloneErrors({ value: 0 }),
+        selections: aloneErrors({ field: 'selections', message: '{this} must take one model.' }),
+      }).toEqual({ zero: [], selections: [] })
     })
   })
 
-  it('accepts a named host', () => {
-    const index = indexOf({
-      sharedSelectionEntries: [
-        {
-          id: 'leader',
-          name: 'Leader',
-          type: 'model',
-          infoGroups: [
-            { id: 'g', name: 'Leader', profiles: [ability('Leader', 'This model can be attached to the following units:\n■ SQUAD')] },
-          ],
-        },
-        { id: 'squad', name: 'SQUAD', type: 'unit' },
-      ],
-    })
-    expect(attachmentErrors([{ entryId: 'leader', attachedTo: 1 }, { entryId: 'squad' }], index)).toEqual([])
+  it('says a Support unit on its own is illegal, because every Support unit joins a Bodyguard unit', () => {
+    expect(attachmentErrors([{ entryId: 'ancient' }, { entryId: 'squad' }], squadIndex)).toEqual([
+      { entryId: 'ancient', entryName: 'Ancient', message: 'must be attached to a Bodyguard unit' },
+    ])
   })
 
   it('allows the number of leaders declared by the bodyguard', () => {
-    const leader = (id: string, name: string) => ({
-      id,
-      name,
-      type: 'model' as const,
-      profiles: [ability('Leader', 'This model can be attached to the following unit: CADIAN SHOCK TROOPS')],
-    })
+    const leader = (id: string, name: string) => character(id, name, 'CADIAN SHOCK TROOPS')
     const index = indexOf({
       entryLinks: [{ id: 'shock-troops-link', name: 'Cadian Shock Troops', type: 'selectionEntry', targetId: 'shock-troops' }],
       sharedSelectionEntries: [
@@ -963,13 +1011,31 @@ describe('attachment legality', () => {
     })
   })
 
+  it('reads the Support limit apart from the Leader one, and raises or grows a limit only by a number', () => {
+    const models = { childId: 'model', field: 'selections', scope: 'self', type: 'atLeast' as const, value: 10 }
+    const attached = { childId: 'painboy-category', field: 'associations', scope: 'self', type: 'atLeast' as const, value: 1 }
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'boyz',
+          name: 'Boyz',
+          type: 'unit',
+          constraints: [{ id: 'support', childName: 'Support', field: 'associations', scope: 'self', type: 'max', value: 2 }],
+          modifiers: [
+            { field: 'support', type: 'set', value: 3, conditions: [models] },
+            { field: 'support', type: 'set', value: '3', conditions: [attached] },
+            { field: 'support', type: 'increment', value: '1', conditions: [models] },
+          ],
+        },
+      ],
+    })
+    expect(attachmentLimitsOf(index.definitions.get('boyz')!, index)).toEqual({ leader: 1, support: 2, categories: {} })
+  })
+
   it('refuses every attachment of a datasheet whose catalogue allows it none', () => {
     const leader = (id: string, name: string, constraints: { type: 'max'; field: string; scope: string; value: number }[]) => ({
-      id,
-      name,
-      type: 'model' as const,
+      ...character(id, name, 'SQUAD'),
       constraints: constraints.map((constraint, at) => ({ id: `${id}-${at}`, ...constraint })),
-      profiles: [ability('Leader', 'This model can be attached to the following units: SQUAD')],
     })
     const index = indexOf({
       sharedSelectionEntries: [
@@ -981,7 +1047,7 @@ describe('attachment legality', () => {
           { type: 'max', field: 'associations', scope: 'self', value: 1 },
           { type: 'max', field: 'selections', scope: 'roster', value: 0 },
         ]),
-        { id: 'squad', name: 'SQUAD', type: 'unit' },
+        unit('squad', 'SQUAD'),
       ],
     })
     expect(
@@ -993,16 +1059,6 @@ describe('attachment legality', () => {
   })
 
   it('refuses a unit attached to itself or to a unit the list does not hold', () => {
-    const index = indexOf({
-      sharedSelectionEntries: [
-        {
-          id: 'captain',
-          name: 'Captain',
-          type: 'model',
-          profiles: [ability('Leader', 'This model can be attached to the following units: SQUAD')],
-        },
-      ],
-    })
     // A unit no catalogue datasheet stands for is named by its entry where the list gives no name.
     expect(
       attachmentErrors(
@@ -1010,7 +1066,7 @@ describe('attachment legality', () => {
           { entryId: 'vs:ghost', attachedTo: 0 },
           { entryId: 'captain', attachedTo: 5 },
         ],
-        index,
+        squadIndex,
       ),
     ).toEqual([
       { entryId: 'vs:ghost', entryName: 'vs:ghost', message: 'cannot be attached to itself' },
@@ -1067,25 +1123,9 @@ describe('attachment legality', () => {
   })
 
   it('tells a unit that must be attached from a link the list refuses', () => {
-    const index = indexOf({
-      sharedSelectionEntries: [
-        {
-          id: 'captain',
-          name: 'Captain',
-          type: 'model',
-          profiles: [ability('Leader', 'This model can be attached to the following units: SQUAD')],
-        },
-        {
-          id: 'ancient',
-          name: 'Ancient',
-          type: 'model',
-          profiles: [ability('Support', 'This model can be attached to the following units: SQUAD')],
-        },
-      ],
-    })
     // A grouped import drops only the links the list refuses, not a unit left on its own.
     expect(
-      listAttachmentErrors([{ entryId: 'ancient' }, { entryId: 'captain', attachedTo: 0 }], index).map(({ position, kind }) => ({
+      listAttachmentErrors([{ entryId: 'ancient' }, { entryId: 'captain', attachedTo: 0 }], squadIndex).map(({ position, kind }) => ({
         position,
         kind,
       })),
@@ -1116,14 +1156,9 @@ describe('attachment legality', () => {
             },
           ],
         },
-        {
-          id: 'konorius',
-          name: 'Kaius Konorius',
-          type: 'model',
-          profiles: [ability('Support', 'This model can be attached to the following units: VICTRIX HONOUR GUARD')],
-        },
+        character('konorius', 'Kaius Konorius', 'VICTRIX HONOUR GUARD', 'Support'),
         { id: 'calgar', name: 'Marneus Calgar', type: 'model', categoryLinks: [{ id: 'calgar-link', targetId: 'calgar-keyword' }] },
-        { id: 'victrix', name: 'VICTRIX HONOUR GUARD', type: 'unit' },
+        unit('victrix', 'VICTRIX HONOUR GUARD'),
       ],
     })
     const together = [{ entryId: 'cato', attachedTo: 2 }, { entryId: 'konorius', attachedTo: 2 }, { entryId: 'victrix' }]
@@ -1137,19 +1172,30 @@ describe('attachment legality', () => {
         'cannot support VICTRIX HONOUR GUARD, which is already supported by Cato Sicarius',
       ])
     })
+
+    it('takes every role some army gives it, and in a host the one its army gives it', () => {
+      const victrix = { name: 'VICTRIX HONOUR GUARD' }
+      const recorded = {
+        ...index,
+        attachments: { 'vs:aspirant': { kind: 'leader' as const, targets: ['Victrix Honour Guard'], named: [] } },
+      }
+      const role = (...entryIds: string[]) => attachmentRoleInArmy('cato', index, undefined, armyIds(entryIds, index), victrix)
+      expect([
+        attachmentRoles(attachmentOf(index.definitions.get('cato')!, index)!),
+        attachmentRoles(attachmentOf(index.definitions.get('konorius')!, index)!),
+        role('cato'),
+        role('cato', 'calgar'),
+        attachmentRoleInArmy('victrix', index, undefined, new Set(), victrix),
+        attachmentRoleInArmy('vs:aspirant', recorded, undefined, new Set(), victrix),
+      ]).toEqual([['support', 'leader'], ['support'], 'leader', 'support', null, 'leader'])
+    })
   })
 
   describe('a unit that takes a second leader at full strength', () => {
-    const shaper = (id: string) => ({
-      id,
-      name: id,
-      type: 'model' as const,
-      profiles: [ability('Leader', 'This model can be attached to the following units: KROOT CARNIVORES')],
-    })
     const index = indexOf({
       sharedSelectionEntries: [
-        shaper('war-shaper'),
-        shaper('flesh-shaper'),
+        character('war-shaper', 'war-shaper', 'KROOT CARNIVORES'),
+        character('flesh-shaper', 'flesh-shaper', 'KROOT CARNIVORES'),
         {
           id: 'carnivores',
           name: 'KROOT CARNIVORES',
@@ -1182,12 +1228,7 @@ describe('attachment legality', () => {
   })
 
   describe('a unit whose second leader takes a pair or alternatives', () => {
-    const leader = (id: string) => ({
-      id,
-      name: id,
-      type: 'model' as const,
-      profiles: [ability('Leader', 'This model can be attached to the following units: GUARDIAN DEFENDERS')],
-    })
+    const leader = (id: string) => character(id, id, 'GUARDIAN DEFENDERS')
     const attached = (childId: string) => ({ childId, field: 'associations', scope: 'self', type: 'atLeast' as const, value: 1 })
     const index = indexOf({
       sharedSelectionEntries: [
@@ -1248,36 +1289,17 @@ describe('attachment legality', () => {
   })
 
   describe('a leader that joins a unit already led', () => {
-    const leader = (id: string, name: string, categoryLinks?: { id: string; targetId: string; name: string }[]) => ({
-      id,
-      name,
-      type: 'model' as const,
-      ...(categoryLinks ? { categoryLinks } : {}),
-      profiles: [ability('Leader', 'This model can be attached to the following units: POXWALKERS, PLAGUE MARINES')],
-    })
-    const raisedBy = (childId: string) => ({
-      id: 'poxwalkers',
-      name: 'POXWALKERS',
-      type: 'unit' as const,
-      constraints: [{ id: 'leader-limit', childName: 'Leader', field: 'associations', scope: 'self', type: 'max' as const, value: 1 }],
-      modifiers: [
-        {
-          field: 'leader-limit',
-          type: 'set' as const,
-          value: 2,
-          conditions: [{ childId, field: 'associations', scope: 'self', type: 'atLeast' as const, value: 1 }],
-        },
-      ],
-    })
+    const leader = (id: string, name: string) => character(id, name, 'POXWALKERS, PLAGUE MARINES')
     const index = indexOf({
       sharedSelectionEntries: [
         leader('typhus', 'Typhus'),
-        leader('blightbringer', 'Noxious Blightbringer', [
-          { id: 'blightbringer-category-link', targetId: 'blightbringer-category', name: 'Noxious Blightbringer' },
-        ]),
+        {
+          ...leader('blightbringer', 'Noxious Blightbringer'),
+          categoryLinks: [{ id: 'blightbringer-category-link', targetId: 'blightbringer-category', name: 'Noxious Blightbringer' }],
+        },
         leader('plaguecaster', 'Malignant Plaguecaster'),
-        raisedBy('blightbringer'),
-        { ...raisedBy('blightbringer-category'), id: 'plague-marines', name: 'PLAGUE MARINES' },
+        raisedBy('poxwalkers', 'POXWALKERS', 'blightbringer'),
+        raisedBy('plague-marines', 'PLAGUE MARINES', 'blightbringer-category'),
       ],
     })
     const messages = (units: { entryId: string; attachedTo?: number }[]) =>
@@ -1325,47 +1347,13 @@ describe('attachment legality', () => {
   })
 
   it('allows one leader and one support, then refuses another of either kind', () => {
-    const leader = (id: string, name: string) => ({
-      id,
-      name,
-      type: 'model' as const,
-      infoGroups: [
-        {
-          id: `${id}-g`,
-          name: 'Leader',
-          profiles: [ability('Leader', 'This model can be attached to the following units:\n■ SQUAD')],
-        },
-      ],
-    })
     const index = indexOf({
       sharedSelectionEntries: [
-        leader('overlord', 'Overlord'),
-        leader('lord', 'Lord'),
-        {
-          id: 'ancient',
-          name: 'Ancient',
-          type: 'model',
-          infoGroups: [
-            {
-              id: 'ancient-g',
-              name: 'Ancient',
-              profiles: [ability('Ancient', 'This model can be attached to the following units:\n■ SQUAD')],
-            },
-          ],
-        },
-        {
-          id: 'apothecary',
-          name: 'Apothecary',
-          type: 'model',
-          infoGroups: [
-            {
-              id: 'apothecary-g',
-              name: 'Apothecary',
-              profiles: [ability('Apothecary', 'This model can be attached to the following units:\n■ SQUAD')],
-            },
-          ],
-        },
-        { id: 'squad', name: 'SQUAD', type: 'unit' },
+        character('overlord', 'Overlord', 'SQUAD'),
+        character('lord', 'Lord', 'SQUAD'),
+        character('ancient', 'Ancient', 'SQUAD', 'Ancient'),
+        character('apothecary', 'Apothecary', 'SQUAD', 'Apothecary'),
+        unit('squad', 'SQUAD'),
       ],
     })
 
@@ -1429,9 +1417,9 @@ describe('a datasheet VS Data records the hosts of', () => {
     ...indexOf({
       sharedSelectionEntries: [
         { id: 'lord', name: 'Chaos Lord', type: 'model', infoGroups: [{ id: 'g', name: 'Leader', profiles: [lord] }] },
-        { id: 'chosen', name: 'Chosen', type: 'unit' },
-        { id: 'cultists', name: 'Cultist Mob', type: 'unit' },
-        { id: 'terminators', name: 'Chaos Terminator Squad', type: 'unit' },
+        unit('chosen', 'Chosen'),
+        unit('cultists', 'Cultist Mob'),
+        unit('terminators', 'Chaos Terminator Squad'),
       ],
     }),
     attachments: {
@@ -1449,14 +1437,6 @@ describe('a datasheet VS Data records the hosts of', () => {
   const leading = (host: string) => [{ entryId: 'lord', attachedTo: 1 }, { entryId: host }]
   const messages = (host: string, keywords: (string[] | undefined)[] = [], detachments: string[] = []) =>
     attachmentErrors(leading(host), index, [], keywords, detachments).map((error) => error.message)
-
-  it('joins a host VS Data adds', () => {
-    expect(messages('terminators')).toEqual([])
-  })
-
-  it('joins a host only the catalogue names', () => {
-    expect(messages('cultists')).toEqual([])
-  })
 
   it('joins a host outside the Detachment that limits it', () => {
     expect(messages('chosen', [[], []])).toEqual([])
@@ -1479,11 +1459,7 @@ describe('a datasheet VS Data records the hosts of', () => {
   })
 
   it('shows every host some army lets it join', () => {
-    expect(referenceAttachmentOf(index.definitions.get('lord')!, index)?.targets).toEqual([
-      'CULTIST MOB',
-      'Chaos Terminator Squad',
-      'Chosen',
-    ])
+    expect(referenceAttachmentOf(index.definitions.get('lord')!, index)?.targets).toEqual(['Chaos Terminator Squad', 'Chosen'])
   })
 })
 
@@ -1498,8 +1474,8 @@ describe('a Leader whose own wargear VS Data says changes its hosts', () => {
           type: 'model',
           profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ STRIKE SQUAD')],
         },
-        { id: 'strike', name: 'Strike Squad', type: 'unit' },
-        { id: 'paladins', name: 'Paladin Squad', type: 'unit' },
+        unit('strike', 'Strike Squad'),
+        unit('paladins', 'Paladin Squad'),
         { id: 'armour', name: 'Terminator Armour', type: 'upgrade' },
       ],
     }),
@@ -1530,7 +1506,7 @@ describe('a Leader whose own wargear VS Data says changes its hosts', () => {
   })
 
   it("reads a VS pick's own carried wargear", () => {
-    const carrying = (names: string[]) => ownByName(index.definitions.get('champion')!, index, [], 1, [], names)
+    const carrying = (names: string[]) => ({ models: () => 1, carries: () => names })
     expect([messages('paladins', carrying(['Terminator Armour'])), messages('strike', carrying(['Terminator Armour']))]).toEqual([
       [],
       ['cannot be attached to Strike Squad'],
@@ -1558,6 +1534,80 @@ it('admits a host whose condition the army or the unit meets through any one of 
   ]).toEqual([['Chosen', 'Termagants', 'Paladin Squad'], []])
 })
 
+describe('an attachment settled in its army', () => {
+  const cultists = { kind: 'support' as const, targets: ['Cultist Mob'] }
+
+  it('keeps its own role where it names hosts or keywords of its own, whatever role the conditions that hold give', () => {
+    expect([
+      inArmy({ kind: 'leader' as const, targets: ['Chosen'], conditional: [cultists] }, new Set()),
+      inArmy({ kind: 'leader' as const, targets: [], keywords: ['BATTLELINE'], conditional: [cultists] }, new Set()),
+    ]).toEqual([
+      { kind: 'leader', targets: ['Chosen'] },
+      { kind: 'leader', targets: [], keywords: ['BATTLELINE'] },
+    ])
+  })
+
+  it("keeps its own role where it names no hosts and a condition of that role holds, taking only that condition's hosts", () => {
+    const chosen = { kind: 'leader' as const, targets: ['Chosen'] }
+    expect(inArmy({ kind: 'leader' as const, targets: [], conditional: [cultists, chosen] }, new Set())).toEqual({
+      kind: 'leader',
+      targets: ['Chosen'],
+    })
+  })
+
+  it('admits hosts by keywords, or beside a keyword both units share, only through the conditions that name them', () => {
+    const attachment = {
+      kind: 'leader' as const,
+      targets: ['Chosen'],
+      conditional: [
+        { kind: 'leader' as const, keywords: ['INFANTRY'], excludedKeywords: ['VEHICLE'] },
+        { kind: 'leader' as const, targets: ['Legionaries'], keywords: ['CULTISTS'], shared: 'KHORNE' },
+      ],
+    }
+    expect(inArmy(attachment, new Set())).toEqual({
+      kind: 'leader',
+      targets: ['Chosen'],
+      holding: [{ keywords: ['INFANTRY'], excluded: ['VEHICLE'] }],
+      sharing: [{ keyword: 'KHORNE', targets: ['Legionaries'], keywords: ['CULTISTS'] }],
+    })
+  })
+
+  it('admits, before a host is fielded, the keywords a shared condition names though it names no hosts', () => {
+    const settled = inArmy(
+      {
+        kind: 'leader' as const,
+        targets: ['Chosen'],
+        conditional: [
+          { kind: 'leader' as const, keywords: ['CULTISTS'], shared: 'KHORNE' },
+          { kind: 'leader' as const, targets: ['Legionaries'], shared: 'SLAANESH' },
+        ],
+      },
+      new Set(),
+    )
+    expect([settled, beforeHostChoices(settled)]).toEqual([
+      {
+        kind: 'leader',
+        targets: ['Chosen'],
+        sharing: [
+          { keyword: 'KHORNE', targets: [], keywords: ['CULTISTS'] },
+          { keyword: 'SLAANESH', targets: ['Legionaries'] },
+        ],
+      },
+      { kind: 'leader', targets: ['Chosen', 'Legionaries'], holding: [{ keywords: ['CULTISTS'] }] },
+    ])
+  })
+
+  it('admits, before its army is known, a host holding every keyword a condition names and none it excludes', () => {
+    const conditional = [{ kind: 'leader' as const, keywords: ['IMPERIUM', 'INFANTRY'], excludedKeywords: ['VEHICLE'] }]
+    const inquisitor = { kind: 'leader' as const, targets: [], conditional }
+    expect([
+      admitsHost(inquisitor, 'Cadian Shock Troops', ['Faction: Imperium', 'Infantry']),
+      admitsHost(inquisitor, 'Sentinels', ['Imperium', 'Infantry', 'Vehicle']),
+      admitsHost(inquisitor, 'Boyz', ['Infantry']),
+    ]).toEqual([true, false, false])
+  })
+})
+
 describe('the hosts a VS Data rule a unit holds adds, with no catalogue association to give them', () => {
   // Each bearer's VS Data attachment record names its role and hosts, as v0.18.29's do: the Warboss leads Boyz, the
   // Technomancer supports Necron Warriors and the Lokhust Lord leads Lokhust Destroyers. No catalogue association gives the
@@ -1569,12 +1619,12 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
         { id: 'det-warboss', name: 'Kult Warboss', type: 'model' },
         { id: 'technomancer', name: 'Technomancer', type: 'model' },
         { id: 'lokhust-lord', name: 'Lokhust Lord', type: 'model' },
-        { id: 'boyz', name: 'Boyz', type: 'unit' },
-        { id: 'gitz', name: 'Flash Gitz', type: 'unit' },
-        { id: 'warriors', name: 'Necron Warriors', type: 'unit' },
-        { id: 'destroyers', name: 'Lokhust Destroyers', type: 'unit' },
+        unit('boyz', 'Boyz'),
+        unit('gitz', 'Flash Gitz'),
+        unit('warriors', 'Necron Warriors'),
+        unit('destroyers', 'Lokhust Destroyers'),
         { id: 'overlord', name: 'Overlord', type: 'model' },
-        { id: 'servitors', name: 'Servitors', type: 'unit' },
+        unit('servitors', 'Servitors'),
         { id: 'plasmancer', name: 'Plasmancer', type: 'model' },
         // A Support unit that joins only a unit with a Leader, by its catalogue text, as VS Data names no such need.
         {
@@ -1613,35 +1663,34 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
     },
     attachmentHosts: ['Boyz', 'Flash Gitz', 'Necron Warriors', 'Lokhust Destroyers'],
   }
-  const holding = (entryId: string, claims: Parameters<typeof ownByName>[4]) =>
-    ownByName(index.definitions.get(entryId)!, index, [], 1, claims)
+  const holding = (claims: readonly UpgradeClaim[]) => ({ models: () => 1, claims: () => claims })
   const errors = (units: Parameters<typeof attachmentErrors>[0], held: Parameters<typeof attachmentErrors>[2]) =>
     attachmentErrors(units, index, held).map((error) => error.message)
 
   it("leads the units a held Enhancement's rule adds, beside those its record gives (Kaptin's Hat)", () => {
-    const hat = holding('warboss', [{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
+    const hat = holding([{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
     expect([
       errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [hat]),
       errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'boyz' }], [hat]),
-      errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [holding('warboss', [])]),
+      errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [holding([])]),
     ]).toEqual([[], [], ['cannot be attached to Flash Gitz']])
   })
 
   it("adds no host for a held rule that isn't the unit's selected Enhancement's", () => {
     // A unit ability adding hosts its attachment record allows only in some armies leaves them to that record.
-    const unitRule = holding('warboss', [{ claim: { names: ['Flash Gitz'] } }])
+    const unitRule = holding([{ claim: { names: ['Flash Gitz'] } }])
     expect(errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [unitRule])).toEqual(['cannot be attached to Flash Gitz'])
   })
 
   it("keeps the condition on a host the bearer's record names only in some armies, though its Enhancement adds it", () => {
-    const hat = holding('det-warboss', [{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
+    const hat = holding([{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
     expect(errors([{ entryId: 'det-warboss', attachedTo: 1 }, { entryId: 'gitz' }], [hat])).toEqual(['cannot be attached to Flash Gitz'])
   })
 
   it("keeps that condition though a replacing rule clears the bearer's hosts first", () => {
     // A replacing rule (Boyz only) sets aside the record's conditional Flash Gitz; the Enhancement's Flash Gitz is still
     // checked against the record's own conditions, so it can't make them a host outside the Detachment.
-    const replacedWithHat = holding('det-warboss', [
+    const replacedWithHat = holding([
       { claim: { names: ['Boyz'], replaces: true } },
       { claim: { names: ['Flash Gitz'] }, enhancement: true },
     ])
@@ -1654,12 +1703,12 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
   it('joins the units a held rule names in the role it names, beside their Leader (Murdermind)', () => {
     // The Lokhust Lord's record makes it a Leader; a rule naming its role lets it support Necron Warriors, as Murdermind's
     // `supports` does, so it takes their Support place beside the Overlord leading them, and is refused as their Support.
-    const mind = holding('lokhust-lord', [{ kind: 'support', claim: { names: ['Necron Warriors'], kind: 'support' } }])
+    const mind = holding([{ kind: 'support', claim: { names: ['Necron Warriors'], kind: 'support' } }])
     const beside = (entryId: string) => [{ entryId: 'warriors' }, { entryId, attachedTo: 0 }, { entryId: 'lokhust-lord', attachedTo: 0 }]
     expect([
       errors(beside('overlord'), [undefined, undefined, mind]),
       errors(beside('technomancer'), [undefined, undefined, mind]),
-      errors([{ entryId: 'warriors' }, { entryId: 'lokhust-lord', attachedTo: 0 }], [undefined, holding('lokhust-lord', [])]),
+      errors([{ entryId: 'warriors' }, { entryId: 'lokhust-lord', attachedTo: 0 }], [undefined, holding([])]),
     ]).toEqual([
       [],
       ['cannot support Necron Warriors, which is already supported by Technomancer'],
@@ -1668,9 +1717,9 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
   })
 
   it('counts a Support unit holding a rule that makes it Leader of the unit as the Leader another Support unit needs', () => {
-    const leading = holding('technomancer', [{ kind: 'leader', claim: { names: ['Necron Warriors'], kind: 'leader' } }])
+    const leading = holding([{ kind: 'leader', claim: { names: ['Necron Warriors'], kind: 'leader' } }])
     const units = [{ entryId: 'warriors' }, { entryId: 'technomancer', attachedTo: 0 }, { entryId: 'warden', attachedTo: 0 }]
-    expect([errors(units, [undefined, leading]), errors(units, [undefined, holding('technomancer', [])])[0]]).toEqual([
+    expect([errors(units, [undefined, leading]), errors(units, [undefined, holding([])])[0]]).toEqual([
       [],
       'cannot support Necron Warriors without an attached Leader',
     ])
@@ -1679,7 +1728,7 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
   it('keeps the role a conditional unit takes in its army, though a held rule names other hosts in its default role', () => {
     // The Plasmancer's first condition makes it Support by default; a held `supports` rule for Boyz must not stop it
     // leading Necron Warriors in an army without an Overlord, as its record lets it.
-    const held = holding('plasmancer', [{ kind: 'support', claim: { names: ['Boyz'], kind: 'support' } }])
+    const held = holding([{ kind: 'support', claim: { names: ['Boyz'], kind: 'support' } }])
     expect([
       errors([{ entryId: 'warriors' }, { entryId: 'plasmancer', attachedTo: 0 }], [undefined, held]),
       errors([{ entryId: 'boyz' }, { entryId: 'plasmancer', attachedTo: 0 }], [undefined, held]),
@@ -1687,7 +1736,7 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
   })
 
   it('keeps the one-Leader limit for a joining unit holding a rule that makes it Leader of the unit', () => {
-    const leading = holding('servitors', [{ kind: 'leader', claim: { names: ['Necron Warriors'], kind: 'leader' } }])
+    const leading = holding([{ kind: 'leader', claim: { names: ['Necron Warriors'], kind: 'leader' } }])
     expect([
       errors(
         [{ entryId: 'warriors' }, { entryId: 'overlord', attachedTo: 0 }, { entryId: 'servitors', attachedTo: 0 }],
@@ -1696,9 +1745,24 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
       errors([{ entryId: 'warriors' }, { entryId: 'servitors', attachedTo: 0 }], [undefined, leading]),
       errors(
         [{ entryId: 'warriors' }, { entryId: 'overlord', attachedTo: 0 }, { entryId: 'servitors', attachedTo: 0 }],
-        [undefined, undefined, holding('servitors', [])],
+        [undefined, undefined, holding([])],
       ),
     ]).toEqual([['cannot lead Necron Warriors, which is already led by Overlord'], [], []])
+  })
+
+  it('gives a unit with no attachment of its own the role of the first held rule naming one, else the Leader role', () => {
+    const gitz = index.definitions.get('gitz')!
+    const named = holding([
+      { claim: { names: ['Boyz'] }, enhancement: true },
+      { kind: 'support', claim: { names: ['Necron Warriors'], kind: 'support' } },
+    ])
+    expect([
+      attachmentOf(gitz, index, named),
+      attachmentOf(gitz, index, holding([{ claim: { names: ['Boyz'] }, enhancement: true }])),
+    ]).toEqual([
+      { kind: 'support', targets: ['Boyz'], roles: [{ kind: 'support', targets: ['Necron Warriors'] }] },
+      { kind: 'leader', targets: ['Boyz'] },
+    ])
   })
 })
 
@@ -1708,7 +1772,7 @@ describe('a datasheet VS Data gives a role only in some armies', () => {
       sharedSelectionEntries: [
         { id: 'cato', name: 'Cato Sicarius', type: 'model' },
         { id: 'calgar', name: 'Marneus Calgar', type: 'model' },
-        { id: 'victrix', name: 'Victrix Honour Guard', type: 'unit' },
+        unit('victrix', 'Victrix Honour Guard'),
         {
           id: 'lieutenant',
           name: 'Lieutenant',
@@ -1759,7 +1823,7 @@ it("takes VS Data's role over the catalogue's", () => {
 })
 
 describe('a joiner VS Data has a record for', () => {
-  const captain = (vsData: Record<string, unknown>) => {
+  const captainWith = (record: VsAttachment) => {
     const index = {
       ...indexOf({
         sharedSelectionEntries: [
@@ -1771,22 +1835,41 @@ describe('a joiner VS Data has a record for', () => {
           },
         ],
       }),
-      attachments: { captain: { kind: 'leader' as const, targets: ['Intercessor Squad'], named: ['Intercessor Squad'], ...vsData } },
+      attachments: { captain: record },
       attachmentHosts: ['Intercessor Squad', 'Assault Squad'],
     }
-    return attachmentOf(index.definitions.get('captain')!, index)?.targets
+    return attachmentOf(index.definitions.get('captain')!, index)
   }
+  const captain = (vsData: Partial<VsAttachment>) =>
+    captainWith({ kind: 'leader' as const, targets: ['Intercessor Squad'], named: ['Intercessor Squad'], ...vsData })?.targets
 
-  it("leaves out a host VS Data defines but does not name for it, and keeps the catalogue's others", () => {
-    expect(captain({})).toEqual(['TACTICAL SQUAD', 'Intercessor Squad'])
-  })
-
-  it("keeps the catalogue's reading of the hosts VS Data is not settled on for a joiner", () => {
-    expect(captain({ catalogueHosts: ['Assault Squad'] })).toEqual(['TACTICAL SQUAD', 'ASSAULT SQUAD', 'Intercessor Squad'])
+  it("keeps the catalogue's reading of only the hosts the record keeps for it", () => {
+    expect(captain({ catalogueHosts: ['Assault Squad'] })).toEqual(['ASSAULT SQUAD', 'Intercessor Squad'])
   })
 
   it("keeps the catalogue's hosts for a joiner whose VS Data hosts are not settled", () => {
     expect(captain({ catalogueHosts: true })).toEqual(['TACTICAL SQUAD', 'ASSAULT SQUAD', 'Intercessor Squad'])
+  })
+
+  it('leaves VS Data to decide a host its unsettled record names only in some armies', () => {
+    const someArmies = [{ kind: 'leader' as const, targets: ['Tactical Squad'], requires: [['crusade']] }]
+    expect(captain({ catalogueHosts: true, targets: [], named: ['Tactical Squad'], conditional: someArmies })).toEqual(['ASSAULT SQUAD'])
+  })
+
+  it("keeps the catalogue's reading for a joiner whose record names no hosts of its own", () => {
+    expect(captainWith({ targets: [], named: [] })).toEqual({ kind: 'leader', targets: ['TACTICAL SQUAD', 'ASSAULT SQUAD'] })
+  })
+
+  it("joins as part of its hosts where the record says so, beside only the catalogue's hosts it keeps, under its exclusivity", () => {
+    const joins = [{ anyHost: true as const, exclusive: ['SCOUTS'] }, { keywords: ['INFANTRY'] }]
+    const hostUnits = { 'assault squad': ['marines.assault'] }
+    expect([
+      captainWith({ targets: [], named: [], joins }),
+      captainWith({ targets: [], named: [], joins, catalogueHosts: ['Assault Squad'], hostUnits }),
+    ]).toEqual([
+      { kind: 'support', targets: [], joins },
+      { kind: 'support', targets: [], joins: [...joins, { targets: ['ASSAULT SQUAD'], exclusive: ['SCOUTS'] }], hostUnits },
+    ])
   })
 })
 
@@ -1805,13 +1888,153 @@ describe('whether VS Data decides a host', () => {
     expect(vsDecidesHost(index, 'captain', 'Assault Squad', [])).toBe(false)
   })
 
-  it('leaves the catalogue a host VS Data has no unit for', () => {
-    expect(vsDecidesHost(index, 'captain', 'Tactical Squad', [])).toBeUndefined()
+  it('refuses a host VS Data has no unit for, and leaves the catalogue only one the record keeps for it', () => {
+    const keeping = { ...index, attachments: { captain: { ...index.attachments.captain, catalogueHosts: ['Tactical Squad'] } } }
+    expect([vsDecidesHost(index, 'captain', 'Tactical Squad', []), vsDecidesHost(keeping, 'captain', 'Tactical Squad', [])]).toEqual([
+      false,
+      undefined,
+    ])
+  })
+
+  it('leaves every host but those it refuses to the catalogue for a joiner whose VS Data hosts are not settled', () => {
+    const unsettled = (more: object) => ({
+      ...index,
+      attachments: { captain: { ...index.attachments.captain, catalogueHosts: true as const, ...more } },
+    })
+    const refusing = unsettled({ refused: ['Assault Squad', 'Devastator Squad'] })
+    expect([
+      ...['Intercessor Squad', 'ASSAULT SQUAD', 'Tactical Squad'].map((host) => vsDecidesHost(refusing, 'captain', host, [])),
+      vsDecidesHost(unsettled({}), 'captain', 'Intercessor Squad', []),
+    ]).toEqual([undefined, false, undefined, undefined])
+  })
+
+  it("takes only its record's hosts for a datasheet with no text of its own, though the record keeps the catalogue's", () => {
+    const unsettled = (record: object) => {
+      const keeping = { ...index, attachments: { captain: { ...index.attachments.captain, catalogueHosts: true as const, ...record } } }
+      return attachmentOf(keeping.definitions.get('captain')!, keeping)
+    }
+    const joins = [{ anyHost: true as const }]
+    expect([unsettled({}), unsettled({ targets: [], named: [], joins })]).toEqual([
+      { kind: 'leader', targets: ['Intercessor Squad'] },
+      { kind: 'support', targets: [], joins },
+    ])
   })
 })
 
+describe('a catalogue host printed apart from its datasheet', () => {
+  const index = {
+    ...indexOf({
+      selectionEntries: [
+        unit('vanguard', 'Vanguard Veteran Squad [Legends]'),
+        unit('sternguard', 'Sternguard Veteran Squad [Crucible]'),
+        unit('plaguebearers', 'Plaguebearers'),
+        // Two datasheets one loose name stands for, so a host printed loosely names neither.
+        unit('wolf-scouts', 'Wolf Scouts'),
+        unit('wolfscout', 'Wolfscout'),
+      ],
+      sharedSelectionEntries: [
+        {
+          id: 'sergeant',
+          name: 'Sergeant',
+          type: 'model',
+          profiles: [ability('Leader', 'This model can be attached to the following units:\n■ VANGUARD VETERAN SQUAD\n■ WOLF SCOUT')],
+        },
+      ],
+    }),
+    attachments: {
+      sergeant: { kind: 'leader' as const, targets: ['Vanguard Veteran Squad [Legends]'], named: ['Vanguard Veteran Squad [Legends]'] },
+    },
+  }
+  const printed = ['VANGUARD VETERAN SQUAD', 'STERNGUARD VETERAN SQUAD', 'PLAGUE BEARERS', 'WOLF SCOUT']
+
+  it('goes by the name of the datasheet it names, with its Legends or Crucible mark or loosely, beside its own', () => {
+    expect(printed.map((host) => catalogueHostNames(host, index))).toEqual([
+      ['vanguard veteran squad', 'vanguard veteran squad [legends]'],
+      ['sternguard veteran squad', 'sternguard veteran squad [crucible]'],
+      ['plague bearers', 'plaguebearers'],
+      ['wolf scout'],
+    ])
+    expect(referenceTargetsOf({ kind: 'leader', targets: [] }, printed, index)).toEqual([
+      'Vanguard Veteran Squad [Legends]',
+      'Sternguard Veteran Squad [Crucible]',
+      'Plaguebearers',
+      'WOLF SCOUT',
+    ])
+  })
+
+  it('stays a host where VS Data names the datasheet it names by its mark', () => {
+    expect(attachmentOf(index.definitions.get('sergeant')!, index)?.targets).toEqual([
+      'VANGUARD VETERAN SQUAD',
+      'Vanguard Veteran Squad [Legends]',
+    ])
+  })
+})
+
+it("keeps the keywords, Leader need and army swap of a datasheet's text beside its associations or VS Data's hosts", () => {
+  const associated = (kind: string) => [
+    {
+      name: kind,
+      childId: 'unit',
+      action: 'group',
+      conditions: [{ type: 'instanceOf' as const, value: 1, field: 'selections', scope: 'self', childId: 'squad' }],
+    },
+  ]
+  const calgar = { childId: 'calgar', field: 'selections', scope: 'force', type: 'atLeast' as const, value: 1 }
+  const plain = indexOf({
+    selectionEntries: [unit('squad', 'Squad')],
+    sharedSelectionEntries: [
+      {
+        id: 'inquisitor',
+        name: 'Inquisitor',
+        type: 'model',
+        profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ BATTLELINE IMPERIUM INFANTRY')],
+        associations: associated('Leading'),
+      },
+      {
+        id: 'ancient',
+        name: 'Ancient',
+        type: 'model',
+        profiles: [ability('Support', 'This model can be attached to the following units (which already have a Leader):\n■ ASSAULT SQUAD')],
+        associations: associated('Supporting'),
+      },
+      {
+        id: 'cato',
+        name: 'Cato Sicarius',
+        type: 'model',
+        profiles: [
+          {
+            ...ability('Support', 'This model can be attached to the following unit:\n■ VICTRIX HONOUR GUARD'),
+            modifiers: [{ field: 'name', type: 'set' as const, value: 'Leader', conditions: [calgar] }],
+          },
+        ],
+        associations: associated('Supporting'),
+      },
+    ],
+  })
+  const recorded = {
+    ...plain,
+    attachments: {
+      inquisitor: { kind: 'leader' as const, targets: ['Acolytes'], named: ['Acolytes'] },
+      ancient: { kind: 'support' as const, targets: ['Assault Squad'], named: ['Assault Squad'] },
+      cato: { kind: 'support' as const, targets: ['Victrix Honour Guard'], named: ['Victrix Honour Guard'] },
+    },
+  }
+  const ids = ['inquisitor', 'ancient', 'cato']
+  const keywords = ['battleline imperium infantry']
+  const swap = { kind: 'leader', id: 'calgar', present: true }
+  expect(ids.map((id) => attachmentOf(plain.definitions.get(id)!, plain, { id }))).toEqual([
+    { kind: 'leader', targets: ['BATTLELINE IMPERIUM INFANTRY', 'Squad'], keywords },
+    { kind: 'support', targets: ['ASSAULT SQUAD', 'Squad'], requiresLeader: true },
+    { kind: 'support', targets: ['VICTRIX HONOUR GUARD', 'Squad'], swap },
+  ])
+  expect(ids.map((id) => attachmentOf(recorded.definitions.get(id)!, recorded))).toEqual([
+    { kind: 'leader', targets: ['Acolytes'], keywords },
+    { kind: 'support', targets: ['ASSAULT SQUAD'], requiresLeader: true },
+    { kind: 'support', targets: ['VICTRIX HONOUR GUARD'], swap },
+  ])
+})
+
 describe("VS Data's attachment rules", () => {
-  const unit = (id: string, name: string) => ({ id, name, type: 'unit' as const })
   const index = {
     ...indexOf({
       sharedSelectionEntries: [
@@ -1828,6 +2051,8 @@ describe("VS Data's attachment rules", () => {
         unit('shocks', 'Cadian Shock Troops'),
         unit('command', 'Cadian Command Squad'),
         unit('castellan', 'Cadian Castellan'),
+        unit('immortals', 'Immortals'),
+        unit('plasmancer', 'Plasmancer'),
       ],
     }),
     attachments: {
@@ -1847,6 +2072,8 @@ describe("VS Data's attachment rules", () => {
       command: { kind: 'leader' as const, targets: ['Cadian Shock Troops'], named: ['Cadian Shock Troops'] },
       castellan: { kind: 'leader' as const, targets: ['Cadian Shock Troops'], named: ['Cadian Shock Troops'] },
       shocks: { targets: [], named: [], capacity: { leader: 2, limits: [{ keywords: ['COMMAND SQUAD'], maximum: 1 }] } },
+      plasmancer: { kind: 'support' as const, targets: ['Immortals'], named: ['Immortals'] },
+      immortals: { targets: [], named: [], capacity: { support: 2 } },
     },
   }
   const messages = (units: { entryId: string; attachedTo?: number }[], keywords: Record<string, string[]> = {}) =>
@@ -1858,24 +2085,10 @@ describe("VS Data's attachment rules", () => {
     ).map((error) => `${error.entryName}: ${error.message}`)
   const at = (entryId: string, host?: number) => ({ entryId, ...(host === undefined ? {} : { attachedTo: host }) })
 
-  it('lets a unit join any unit the character its rule names is attached to', () => {
-    expect(messages([at('warriors'), at('cryptek', 0), at('thralls', 0)], { cryptek: ['Cryptek'] })).toEqual([])
-  })
-
   it('refuses a joining unit without the leader it needs', () => {
     expect(messages([at('warriors'), at('overlord', 0), at('thralls', 0)], { overlord: ['Overlord'] })).toEqual([
       'Cryptothralls: cannot join Necron Warriors without the character it needs',
     ])
-  })
-
-  it('refuses a second unit an exclusive join shuts out', () => {
-    expect(
-      messages([at('warriors'), at('cryptek', 0), at('thralls', 0), at('crawlers', 0)], {
-        cryptek: ['Cryptek'],
-        thralls: ['Cryptothralls'],
-        crawlers: ['Tomb Crawlers'],
-      }),
-    ).toEqual(['Canoptek Tomb Crawlers: cannot join Necron Warriors, which Cryptothralls has already joined'])
   })
 
   it('refuses a joining unit an earlier join shuts out', () => {
@@ -1915,26 +2128,10 @@ describe("VS Data's attachment rules", () => {
     ).toEqual(['Overlord: cannot lead Plague Marines, which is already led by Overlord'])
   })
 
-  it('lets a leader lead beside another leader of the keyword it names', () => {
-    expect(messages([at('marines'), at('overlord', 0), at('bearer', 0)], { overlord: ['Character'], bearer: ['Character'] })).toEqual([])
-  })
-
   it('refuses a leader beside another leader without the keyword it names', () => {
     expect(messages([at('marines'), at('overlord', 0), at('bearer', 0)], { overlord: ['Monster'], bearer: ['Character'] })).toEqual([
       'Icon Bearer: cannot lead Plague Marines, which is already led by Overlord',
     ])
-  })
-
-  it("takes the leaders a bodyguard's capacity allows", () => {
-    expect(
-      messages([at('shocks'), at('command', 0), at('castellan', 0)], { command: ['Command Squad'], castellan: ['Character'] }),
-    ).toEqual([])
-  })
-
-  it('refuses more attached units of a keyword than its capacity allows', () => {
-    expect(messages([at('shocks'), at('command', 0), at('command', 0)], { command: ['Command Squad'] }).at(-1)).toBe(
-      'Cadian Command Squad: cannot be attached to Cadian Shock Troops, which already has 1 Command Squad',
-    )
   })
 
   it('counts towards a keyword limit only the attached units known to hold the keyword', () => {
@@ -1959,6 +2156,143 @@ describe("VS Data's attachment rules", () => {
       'Trail Shaper: cannot lead Kroot Carnivores, which is already led by Trail Shaper',
     ])
   })
+
+  it("counts a Leader the host refuses as holding the host's Leader place", () => {
+    expect(messages([at('marines'), at('shaper', 0), at('overlord', 0)])).toEqual([
+      'Trail Shaper: cannot be attached to Plague Marines',
+      'Overlord: cannot lead Plague Marines, which is already led by Trail Shaper',
+    ])
+  })
+
+  it('refuses a third Leader, even one that leads beside another, once two lead a host that takes one', () => {
+    expect(
+      messages([at('marines'), at('overlord', 0), at('bearer', 0), at('bearer', 0)], { overlord: ['Character'], bearer: ['Character'] }),
+    ).toEqual(['Icon Bearer: cannot lead Plague Marines, which is already led by Overlord'])
+  })
+
+  it("names how many Support units a bodyguard's capacity takes once they are all attached", () => {
+    expect(messages([at('immortals'), at('plasmancer', 0), at('plasmancer', 0), at('plasmancer', 0)])).toEqual([
+      'Plasmancer: cannot support Immortals, which already has 2 Support units',
+    ])
+  })
+})
+
+describe('why a unit may not join a host, as the attach menus ask', () => {
+  const leader = (name: string, keywords?: string[], more: object = {}) => ({
+    name,
+    attachment: { kind: 'leader' as const, targets: ['Boyz'], ...more },
+    ...(keywords ? { keywords } : {}),
+  })
+  const boyz = (limits: object = {}) => ({
+    name: 'Boyz',
+    attachment: null,
+    attachmentLimits: { leader: 1, support: 1, categories: {}, ...limits },
+  })
+  const joining = (name: string, keywords: string[], ...joins: object[]) => ({
+    name,
+    keywords,
+    attachment: { kind: 'support' as const, targets: [], joins: joins.length ? joins : [{ anyHost: true as const }] },
+  })
+  const warriors = { name: 'Necron Warriors', attachment: null }
+
+  it("raises only its own role's limit, and refuses two of the same Leader only where a raise makes the room", () => {
+    const warboss = leader('Warboss')
+    expect([
+      attachmentRefusals(leader('Big Mek'), boyz({ raises: [{ kind: 'support', maximum: 2, when: [] }] }), [warboss]),
+      attachmentRefusals(leader('Warboss'), boyz({ leader: 2, raises: [{ kind: 'leader', maximum: 2, when: [] }] }), [warboss]),
+    ]).toEqual([[{ rule: 'full', limit: 1, holder: warboss }], []])
+  })
+
+  it('leads beside the other Leader its record names, by any name or keyword it gives, on any bodyguard it names', () => {
+    const mek = (beside: object) => leader('Big Mek', undefined, { besideAnother: [{ targets: ['Gretchin', 'Boyz'], ...beside }] })
+    const judge = (beside: object, partner = leader('Warboss', ['Character'])) => attachmentRefusals(mek(beside), boyz(), [partner])
+    expect([
+      judge({}),
+      judge({ besideNames: ['Warboss'] }),
+      judge({ besideKeywords: ['PSYKER', 'CHARACTER'] }),
+      judge({ besideNames: ['Weirdboy'] }, leader('Warboss')),
+    ]).toEqual([[], [], [], [{ rule: 'full', limit: 1, holder: leader('Warboss') }]])
+  })
+
+  it('counts against a keyword limit only the Leaders and Support units holding every keyword, for a unit holding every one', () => {
+    const limited = boyz({ leader: 3, keywordLimits: [{ keywords: ['CHARACTER', 'COMMAND SQUAD'], maximum: 1 }] })
+    const both = ['Character', 'Command Squad']
+    expect([
+      attachmentRefusals(leader('Castellan', ['Character']), limited, [leader('Command Squad', both)]),
+      attachmentRefusals(leader('Command Squad', both), limited, [leader('Castellan', ['Character'])]),
+      attachmentRefusals(leader('Command Squad', both), limited, [joining('Gretchin', both)]),
+      attachmentRefusals(leader('Command Squad', both), limited, [leader('Command Squad', both)]),
+    ]).toEqual([[], [], [], [{ rule: 'category', name: 'Character Command Squad', maximum: 1 }]])
+  })
+
+  it('counts against a category limit only the attached units the category names', () => {
+    const painboy = { name: 'Painboy', attachment: { kind: 'support' as const, targets: ['Boyz'] }, attachmentCategories: ['id:painboy'] }
+    const limited = boyz({ categories: { 'id:painboy': { name: 'Painboy', maximum: 1 } } })
+    expect([
+      attachmentRefusals(painboy, limited, [leader('Warboss')]),
+      attachmentRefusals(painboy, limited, [{ ...leader('Mad Dok'), attachmentCategories: ['id:painboy'] }]),
+    ]).toEqual([[], [{ rule: 'category', name: 'Painboy', maximum: 1 }]])
+  })
+
+  it('joins a host its join names only where the host is one of the units its record says that name stands for', () => {
+    const wraiths = {
+      name: 'Canoptek Wraiths',
+      attachment: {
+        kind: 'support' as const,
+        targets: [],
+        joins: [{ targets: ['Necron Warriors'] }],
+        hostUnits: { 'necron warriors': ['necrons.warriors'] },
+      },
+    }
+    expect([
+      attachmentRefusals(wraiths, { ...warriors, vsUnit: 'necrons.warriors' }, []),
+      attachmentRefusals(wraiths, { ...warriors, vsUnit: 'other.warriors' }, []),
+    ]).toEqual([[], [{ rule: 'host' }]])
+  })
+
+  it('joins as part of a host only once a Leader or Support unit there holds every keyword its join asks for', () => {
+    const thralls = joining('Cryptothralls', ['Cryptothralls'], { anyHost: true, ledBy: ['CRYPTEK', 'CHARACTER'] })
+    const cryptek = {
+      name: 'Cryptek',
+      keywords: ['Cryptek', 'Character'],
+      attachment: { kind: 'support' as const, targets: ['Necron Warriors'] },
+    }
+    expect([
+      attachmentRefusals(thralls, warriors, [], [{ ...cryptek, keywords: ['Cryptek'] }]),
+      attachmentRefusals(thralls, warriors, [], [joining('Canoptek Scarabs', cryptek.keywords), { ...cryptek, attachment: null }]),
+      attachmentRefusals(thralls, warriors, [], [cryptek]),
+    ]).toEqual([[{ rule: 'leaderless' }], [{ rule: 'leaderless' }], []])
+  })
+
+  it('keeps out a unit that a joined unit shuts out by one keyword either names, unless another of its joins is clear', () => {
+    const crawlers = joining(
+      'Tomb Crawlers',
+      ['Tomb Crawlers'],
+      { anyHost: true },
+      { targets: ['Necron Warriors'], exclusive: ['SCARABS'] },
+    )
+    expect([
+      attachmentRefusals(
+        joining('Cryptothralls', ['Cryptothralls'], { anyHost: true, exclusive: ['TOMB CRAWLERS', 'WRAITHS'] }),
+        warriors,
+        [crawlers],
+      ),
+      attachmentRefusals(joining('Canoptek Scarabs', ['Scarabs']), warriors, [crawlers]),
+      attachmentRefusals(
+        joining('Cryptothralls', ['Cryptothralls'], { anyHost: true, exclusive: ['TOMB CRAWLERS'] }, { targets: ['Necron Warriors'] }),
+        warriors,
+        [crawlers],
+      ),
+    ]).toEqual([[{ rule: 'exclusive', holder: crawlers }], [{ rule: 'exclusive', holder: crawlers }], []])
+  })
+
+  it('refuses a joining unit whose datasheet allows no attachments, beside a host none of its joins names', () => {
+    const gretchin = { ...joining('Gretchin', ['Gretchin'], { targets: ['Boyz'] }), unattachable: true as const }
+    expect([attachmentRefusals(gretchin, boyz(), []), attachmentRefusals(gretchin, warriors, [])]).toEqual([
+      [{ rule: 'unattachable' }],
+      [{ rule: 'host' }, { rule: 'unattachable' }],
+    ])
+  })
 })
 
 describe('a bodyguard VS Data defines', () => {
@@ -1967,20 +2301,6 @@ describe('a bodyguard VS Data defines', () => {
     name,
     type: 'unit' as const,
     categoryLinks: [{ id: `${id}-link`, targetId: `${id}-category`, name }],
-  })
-  const raisedBy = (id: string, name: string, ...childIds: string[]) => ({
-    id,
-    name,
-    type: 'unit' as const,
-    constraints: [{ id: `${id}-limit`, childName: 'Leader', field: 'associations', scope: 'self', type: 'max' as const, value: 1 }],
-    modifiers: [
-      {
-        field: `${id}-limit`,
-        type: 'set' as const,
-        value: 2,
-        conditions: childIds.map((childId) => ({ childId, field: 'associations', scope: 'self', type: 'atLeast' as const, value: 1 })),
-      },
-    ],
   })
   const leads = (...targets: string[]) => ({ kind: 'leader' as const, targets, named: targets })
   const index = {
@@ -2038,6 +2358,30 @@ describe('a bodyguard VS Data defines', () => {
   })
 })
 
+it("takes a VS bodyguard's second Leader only at the starting strength its capacity names, beside the catalogue's raises", () => {
+  const plain = indexOf({
+    selectionEntries: [
+      { id: 'shaper', name: 'Trail Shaper', type: 'unit', categoryLinks: [{ id: 'shaper-link', targetId: 'shaper-category' }] },
+      raisedBy('carnivores', 'Kroot Carnivores', 'shaper-category'),
+    ],
+  })
+  const limits = (capacity: VsAttachment['capacity'], models?: number) => {
+    const index = { ...plain, attachments: { carnivores: { targets: [], named: [], capacity } }, attachmentHosts: ['Kroot Carnivores'] }
+    const selection = models === undefined ? undefined : { models: () => models }
+    return attachmentPartyOf(index.definitions.get('carnivores')!, index, selection).attachmentLimits
+  }
+  const raises = [{ kind: 'leader', maximum: 2, when: ['id:shaper-category'] }]
+  const growths = [{ kind: 'leader', models: 20, more: 1 }]
+  const grows = { leader: 2, startingStrength: 20 }
+  expect([limits(grows, 20), limits(grows, 19), limits(grows), limits({ startingStrength: 20 }, 20), limits({ leader: 2 })]).toEqual([
+    { leader: 2, support: 1, categories: {}, raises, growths },
+    { leader: 1, support: 1, categories: {}, raises, growths },
+    { leader: 1, support: 1, categories: {}, raises, growths },
+    { leader: 1, support: 1, categories: {}, raises },
+    { leader: 2, support: 1, categories: {}, raises },
+  ])
+})
+
 describe("an upgrade's VS Data attachment claim", () => {
   const mounted = (facts: TextFacts) => {
     const rule = textToken({ file: 'rules', transform: 'prose', hash: '0123456789abcdef' })
@@ -2082,12 +2426,61 @@ describe("an upgrade's VS Data attachment claim", () => {
       ],
     })
     const organism = index.definitions.get('organism')!
-    const own = ownByName(organism, index, [], 1, [{ claim: { names: ['RAVENERS'], replaces: true } }])
+    const own: OwnSelections = { models: () => 1, claims: () => [{ claim: { names: ['RAVENERS'], replaces: true } }] }
     expect(attachmentOf(organism, index, own)?.targets).toEqual(['RAVENERS'])
   })
 
   it('refuses its hosts to a bearer without the keywords it asks for', () => {
     const attachment = mounted({ attachment: { names: ['NEUROGAUNTS'], bearerKeywords: ['INFANTRY'] } })
     expect(inArmy(attachment, new Set(), ['MOUNTED'])?.targets).toEqual(['TERMAGANTS'])
+  })
+
+  it("lays a VS pick's held claims over its hosts in its own role, or the role a claim names where it has none", () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'organism',
+          name: 'Node Organism',
+          type: 'model',
+          profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ TERMAGANTS')],
+        },
+        { id: 'spawn', name: 'Spawn', type: 'model' },
+      ],
+    })
+    const holding = (id: string, ...claims: UpgradeClaim[]) =>
+      attachmentOf(index.definitions.get(id)!, index, { models: () => 1, claims: () => claims })
+    const replacing = { names: ['GARGOYLES'], replaces: true as const }
+    expect([
+      holding('organism', { claim: replacing }, { claim: { names: ['NEUROGAUNTS'], bearerKeywords: ['INFANTRY'] } }),
+      holding('spawn', { kind: 'support', claim: replacing }),
+      holding('spawn', { claim: replacing }),
+    ]).toEqual([
+      {
+        kind: 'leader',
+        targets: ['GARGOYLES'],
+        conditional: [{ kind: 'leader', targets: ['NEUROGAUNTS'], bearerKeywords: ['INFANTRY'] }],
+      },
+      { kind: 'support', targets: ['GARGOYLES'] },
+      { kind: 'leader', targets: ['GARGOYLES'] },
+    ])
+  })
+
+  it("keeps a Leader's own need for a Leader where its text names hosts only for a bearer of some keywords", () => {
+    const rule = textToken({ file: 'rules', transform: 'prose', hash: 'fedcba9876543210' })
+    const facts: TextFacts = { attachment: { names: ['NEUROGAUNTS'], bearerKeywords: ['INFANTRY'], requiresLeader: true } }
+    const beast = { id: 'beast', name: 'Leader-beast', type: 'model' as const, profiles: [ability('Leader', rule)] }
+    const index = buildIndex(
+      [system, { catalogue: { id: 'cat', name: 'Test catalogue', sharedSelectionEntries: [beast] } }],
+      'test-revision',
+      {
+        get: (key: string) => (key === factsKey(rule) ? facts : undefined),
+      },
+    )
+    expect(attachmentOf(index.definitions.get('beast')!, index)).toEqual({
+      kind: 'leader',
+      targets: [],
+      conditional: [{ kind: 'leader', targets: ['NEUROGAUNTS'], bearerKeywords: ['INFANTRY'] }],
+      requiresLeader: true,
+    })
   })
 })

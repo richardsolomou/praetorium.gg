@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { zipSync } from 'fflate'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { catalogueSources } from '../../src/server/catalogueSources'
 import { packCatalogueSnapshot } from '../../src/server/catalogueSnapshot'
 import { materializeCatalogue } from './catalogueMaterialize'
@@ -55,11 +56,6 @@ function downloads() {
     const target = String(url)
     if (target.includes(`/${catalogueSources.definitions.repository}/zip/`))
       return new Response(archive({ 'unit.json': '{"name":"Unit"}\n' }))
-    if (target.includes(`/${catalogueSources.points.repository}/zip/`))
-      return new Response(archive({ 'data/points.yaml': 'points: 100\n' }))
-    if (target.includes(`/${catalogueSources.datacards.repository}/zip/`)) {
-      return new Response(archive({ '11th/gdc/core.json': '{}', '10th/gdc/core.json': '{}' }))
-    }
     if (target.includes(`/${catalogueSources.icons.repository}/zip/`)) {
       return new Response(
         archive({
@@ -110,17 +106,16 @@ it('builds from the committed pins', async () => {
       .mock.calls.map(([url]) => (typeof url === 'string' ? url : url instanceof URL ? url.href : url.url))
       .filter((url) => url.includes('codeload.github.com')),
   ).toEqual(
-    ['definitions', 'points', 'datacards', 'icons', 'translations'].map((name) => {
+    ['definitions', 'icons', 'translations'].map((name) => {
       const source = config[name as keyof typeof config]!
       return `https://codeload.github.com/${'repository' in source ? source.repository : ''}/zip/${source.revision}`
     }),
   )
 })
 
-it('includes only the configured Game Datacards edition and selected icons', async () => {
+it('includes only the selected icons', async () => {
   await materializeCatalogue(directory, sources(), { patchesDirectory: path.join(root, 'patches') })
 
-  expect(fs.existsSync(path.join(directory, 'datacards', '10th'))).toBe(false)
   expect(fs.readdirSync(path.join(directory, 'icons'))).toEqual(['test-faction.svg'])
 })
 
@@ -130,7 +125,7 @@ it('omits disabled sources without fetching or retaining old files', async () =>
   const download = vi.fn()
   vi.stubGlobal('fetch', download)
   await materializeCatalogue(directory, sources(), {
-    disabled: new Set(['definitions', 'points', 'datacards', 'battlemaster', 'icons', 'translations', 'summaries']),
+    disabled: new Set(['definitions', 'battlemaster', 'icons', 'translations', 'summaries']),
     patchesDirectory: path.join(root, 'patches'),
   })
 
@@ -189,12 +184,31 @@ it('refuses to replace an activated shared snapshot symlink', async () => {
 })
 
 it('materializes one source separately without claiming a complete catalogue', async () => {
-  await materializeCatalogue(directory, sources(), { source: 'datacards', patchesDirectory: path.join(root, 'patches') })
+  await materializeCatalogue(directory, sources(), { source: 'icons', patchesDirectory: path.join(root, 'patches') })
 
-  expect(fs.readdirSync(directory).toSorted()).toEqual(['datacards', 'revision.json'])
+  expect(fs.readdirSync(directory).toSorted()).toEqual(['icons', 'revision.json'])
   expect(() => packCatalogueSnapshot(directory, path.join(root, 'snapshot.zip'), path.join(root, 'current.json'))).toThrow(
     'no definitions revision',
   )
+})
+
+// Every rules version reads VS Data, so one composed without a pinned release would offer no datasheet at all. A version
+// other than the base loads only its own release, so naming the base's release as its summaries pins it none.
+it('refuses to compose a rules version no pinned VS Data release describes', async () => {
+  const configured = readCatalogueComposition(path.resolve('catalogue'))!
+  const { base: _base, ...base } = configured.editions.find((entry) => entry.base)!
+  const preview = {
+    ...base,
+    summaries: base.edition.id,
+    edition: { ...base.edition, id: 'mfm-preview', slug: 'mfm-preview', default: false },
+  }
+  await expect(
+    materializeCatalogue(directory, sources(), {
+      source: 'summaries',
+      composition: { ...configured, editions: [...configured.editions, preview] },
+      patchesDirectory: path.join(root, 'patches'),
+    }),
+  ).rejects.toThrow('rules version mfm-preview has no pinned VS Data release')
 })
 
 it('preserves a snapshot symlink activated while sources are downloading', async () => {
@@ -204,12 +218,12 @@ it('preserves a snapshot symlink activated while sources are downloading', async
     'fetch',
     vi.fn(async () => {
       fs.symlinkSync(cache, directory)
-      return new Response(archive({ '11th/gdc/core.json': '{}' }))
+      return new Response(archive({ 'unit.json': '{"name":"Unit"}\n' }))
     }),
   )
 
   await expect(
-    materializeCatalogue(directory, sources(), { source: 'datacards', patchesDirectory: path.join(root, 'patches') }),
+    materializeCatalogue(directory, sources(), { source: 'definitions', patchesDirectory: path.join(root, 'patches') }),
   ).rejects.toThrow('snapshot symlink')
   expect(fs.readlinkSync(directory)).toBe(cache)
 })
@@ -218,7 +232,7 @@ it('rejects an explicitly requested source that is disabled', async () => {
   const download = vi.fn()
   vi.stubGlobal('fetch', download)
 
-  await expect(materializeCatalogue(directory, sources(), { source: 'datacards', disabled: new Set(['datacards']) })).rejects.toThrow(
+  await expect(materializeCatalogue(directory, sources(), { source: 'definitions', disabled: new Set(['definitions']) })).rejects.toThrow(
     'is disabled',
   )
   expect(download).not.toHaveBeenCalled()

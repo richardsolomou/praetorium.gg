@@ -3,8 +3,8 @@ import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind, datasheetProfilesByKind, defendingSheet } from './datasheetStructure'
 import { carrierModelProfiles, combatEquipmentMatches, defendingCarrier, type CombatCarrier } from './combatLoadout'
 import { hunterTargets, wargearBaseName, wargearKey } from './wargearNames'
-import { combatSchema, diceExpression, type CombatInput, type CombatWeapon, type CombatPhase } from './combat'
-import { combatKeyword, combatKeywordApplies, normalizeCombatKeyword as normalized } from './combatKeywords'
+import { combatSchema, diceExpression, printedArmourPenetration, type CombatInput, type CombatWeapon, type CombatPhase } from './combat'
+import { combatKeyword, combatKeywordApplies, KEYWORD_EFFECTS_NOT_MODELLED, normalizeCombatKeyword as normalized } from './combatKeywords'
 import { splitWeaponKeywords } from './ruleReference'
 import { joinKey } from './text'
 
@@ -144,7 +144,7 @@ function parseWeapon(profile: Profile, targetKeywords: readonly string[], phase:
     attacks: diceExpression(value(profile, 'attacks') ?? '') ?? { dice: 0, sides: 6, bonus: 0 },
     skill: integer(value(profile, phase === 'ranged' ? 'ballistic-skill' : 'weapon-skill')) ?? 0,
     strength: integer(value(profile, 'strength')) ?? 0,
-    ap: integer(value(profile, 'armour-penetration')) ?? 1,
+    ap: integer(printedArmourPenetration(value(profile, 'armour-penetration') ?? '')) ?? 1,
     damage: diceExpression(value(profile, 'damage') ?? '') ?? { dice: 0, sides: 6, bonus: 0 },
     torrent: false,
     lethal: false,
@@ -234,6 +234,7 @@ function parseWeapon(profile: Profile, targetKeywords: readonly string[], phase:
       case 'extra attacks':
       case 'hazardous':
       case 'precision':
+      case 'harpooned':
         break
     }
   }
@@ -245,8 +246,19 @@ function parseWeapon(profile: Profile, targetKeywords: readonly string[], phase:
   }
 }
 
-// Only this printing omits "successful", so a 4 a penalty would fail still crits; sheets hold keyword rule text as tokens, so its name identifies it.
-const conversionIgnoresFailure = (sheet: Datasheet) =>
+/** What a profile's keywords do that its calculated attacks leave out (`KEYWORD_EFFECTS_NOT_MODELLED`), each by its printed keyword. */
+export const keywordEffectsNotModelled = (profile: Profile) =>
+  splitWeaponKeywords(value(profile, 'keywords')).flatMap((keyword) => {
+    const kind = combatKeyword(keyword)?.kind
+    const effect = kind && KEYWORD_EFFECTS_NOT_MODELLED[kind]
+    return effect ? [{ keyword, effect }] : []
+  })
+
+// The Conversion that omits "successful", so a 4 a penalty would fail still crits: VS Data's variant record a line's keyword
+// reads, else the catalogue's printing, whose keyword rule text sheets hold as tokens, so its name identifies it.
+const CONVERSION_WITHOUT_SUCCESS = 'conversion-12-without-success'
+const conversionIgnoresFailure = (sheet: Datasheet, profile: Profile) =>
+  profile.keywordRecords?.CONVERSION === CONVERSION_WITHOUT_SUCCESS ||
   sheet.keywordRules.some(({ name }) => joinKey(name) === joinKey('Conversion (Thunderkyn)'))
 
 export function combatWeapons(sheet: Datasheet, targetKeywords: readonly string[], phase: CombatPhase) {
@@ -258,7 +270,11 @@ export function combatWeapons(sheet: Datasheet, targetKeywords: readonly string[
       profile,
       weapon:
         valid && !unsupported.length
-          ? { ...weapon, count, ...(weapon.conversion && conversionIgnoresFailure(sheet) ? { conversion: 'criticalHit' as const } : {}) }
+          ? {
+              ...weapon,
+              count,
+              ...(weapon.conversion && conversionIgnoresFailure(sheet, profile) ? { conversion: 'criticalHit' as const } : {}),
+            }
           : null,
       error: unsupported.length
         ? `Unsupported: ${unsupported.join(', ')}.`
@@ -353,8 +369,9 @@ export function combatPlan(
   const counts = new Map<string, number>()
   const choices: CombatWeaponChoice[] = []
   const errors: string[] = []
-  const choose = (key: string, label: string, options: CombatWeaponChoice['options']) => {
-    const selected = options.find((option) => option.value === preferences[key]) ?? options[0]
+  const asOption = (entry: { profile: Profile } | undefined) => entry && { value: entry.profile.id, label: entry.profile.name }
+  const choose = (key: string, label: string, options: CombatWeaponChoice['options'], fallback = options[0]) => {
+    const selected = options.find((option) => option.value === preferences[key]) ?? fallback
     if (selected && options.length > 1) choices.push({ key, label, options, value: selected.value })
     return selected?.value
   }
@@ -396,8 +413,10 @@ export function combatPlan(
   const idleModes = new Set<string>()
   for (const [at, carrier] of carriers.entries()) {
     const equipment = carrier.weapons.flatMap((piece) => {
-      // A weapon fires its first mode unless the player picks another, in the order its carrier holds them.
-      // A profile the carrier does not list keeps its sheet order after those it does.
+      // A weapon's modes are offered in the order its carrier holds them, and a profile the carrier does not list keeps
+      // its sheet order after those it does. Until the player or `strongestWeaponPreferences` picks one, it fires the
+      // first Hunter mode for this target, else its first mode. Never the first by name or ID: those differ between a
+      // unit's catalogue and VS Data builds, and its order of modes does not.
       const held = (id: string) => {
         const listed = piece.profileIds?.indexOf(id) ?? -1
         return listed < 0 ? (piece.profileIds?.length ?? 0) : listed
@@ -413,6 +432,8 @@ export function combatPlan(
         modeKey,
         `${carrier.name} · ${piece.name}`,
         modes.map(({ profile }) => ({ value: profile.id, label: profile.name })),
+        // A Hunter mode left here names this target, so it is the mode made for it.
+        asOption(modes.find(({ profile }) => hunterTargets(profile.name)) ?? modes[0]),
       )
       const mode = modes.find(({ profile }) => profile.id === selected)!
       return [{ ...mode, count: piece.count, modeKey }]
@@ -454,17 +475,18 @@ export function combatPlan(
       const normal = equipment.filter(({ profile }) => !has(profile, 'extra attacks'))
       const partial = normal.filter((entry) => entry.count < carrier.models)
       if (partial.length > 1) errors.push(`${carrier.name}: melee allocation needs individual model ownership.`)
-      const ordered = [...partial, ...normal.filter((entry) => entry.count >= carrier.models)]
+      const everyModel = normal.filter((entry) => entry.count >= carrier.models)
+      // A weapon only some models carry is theirs to fight with; else the carrier's first.
       const selected = choose(
         `melee:${at}:weapon`,
         `${carrier.name} melee`,
-        ordered.map(({ profile }) => ({ value: profile.id, label: profile.name })),
+        [...partial, ...everyModel].map(({ profile }) => ({ value: profile.id, label: profile.name })),
       )
       const main = normal.find(({ profile }) => profile.id === selected)
       if (main) {
         add(main, Math.min(main.count, carrier.models))
         const remainder = carrier.models - main.count
-        const fallback = normal.find((entry) => entry.count >= carrier.models)
+        const fallback = everyModel[0]
         if (remainder > 0 && fallback) add(fallback, remainder)
       }
       equipment.filter(({ profile }) => has(profile, 'extra attacks')).forEach((entry) => add(entry))

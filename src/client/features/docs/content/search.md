@@ -8,7 +8,7 @@ Datasheets match by name, keyword, ability, weapon, weapon keyword or wargear. W
 
 Detachments match by name, or by their rules, enhancements and stratagems. Rules match by name or by the number they're printed under, so you can type a number you see quoted on a card.
 
-If no datasheet matches, search offers **Close matches** for a misspelt name. Each faction's datasheet list matches the same way, and the unit picker in the roster builder matches everything but what abilities do.
+If no datasheet matches, search offers **Close matches** for a misspelt name. Each faction's datasheet list and the unit picker in the roster builder match everything but what abilities do.
 
 ## Read a rule
 

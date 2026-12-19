@@ -116,7 +116,7 @@ export function SealedEventReadiness({
       data-onboarding="sealed-event-rosters"
       data-sealed-event-readiness
       aria-labelledby="sealed-event-readiness-heading"
-      className={`space-y-4 border-y py-4 ${ready ? 'border-parchment/50' : 'border-edge'}`}
+      className={`phone-bleed space-y-4 border-y bleed-px-0 py-4 ${ready ? 'border-parchment/50' : 'border-edge'}`}
     >
       <div>
         <h2 id="sealed-event-readiness-heading" className="text-2xl leading-tight">

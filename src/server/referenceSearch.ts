@@ -8,7 +8,7 @@ import {
 } from '../contracts/reference'
 import { distance } from 'fastest-levenshtein'
 import { capitalised, foldedText } from '../core/text'
-import type { ReferenceCorpus } from './referenceCorpus'
+import { publishedRevisions, type ReferenceCorpus } from './referenceCorpus'
 import { remember } from '../core/collections'
 import { referenceFaction } from './referenceService'
 import { searchReference as searchCatalogue, type GlobalSearchIndex } from '../core/referenceSearch'
@@ -121,7 +121,6 @@ function rankEffectPart(
           title: section.title,
           url: section.url,
           ...(section.ruleSummary ? { ruleSummary: section.ruleSummary } : {}),
-          ...(section.textSources ? { textSources: section.textSources } : {}),
         },
         excerpt: `${reasons.map((reason) => `${capitalised(reason.kind)}: ${reason.value}`).join('; ')} says what was searched for.`,
         revisions: document.revisions,
@@ -150,7 +149,7 @@ export function finishReferenceSearch(
   return {
     query: input.query.trim(),
     results,
-    revisions,
+    revisions: publishedRevisions(revisions),
     nextCursor: offset + limit < ranked.length ? encodeCursor(offset + limit) : null,
   }
 }
@@ -168,8 +167,10 @@ export function rankReferencePart(corpus: ReferenceCorpus, input: ReferenceSearc
       const { document } = indexed
       if (kinds && !kinds.has(document.kind)) return []
       if (faction && normalize(document.faction ?? '') !== faction) return []
+      // A chapter's copy of its parent's army rule answers a search for the chapter alone; the parent's answers any other.
+      if (!faction && corpus.repeatedArmyRules?.has(document.id)) return []
       if (pack && !missionPackOf(document).some((candidate) => normalize(candidate) === pack)) return []
-      if (ruleDocument && !(document.kind === 'rule' && normalize(document.id.split(':')[1] ?? '') === ruleDocument)) return []
+      if (ruleDocument && !(document.id.startsWith('rule:') && normalize(document.id.split(':')[1] ?? '') === ruleDocument)) return []
       const match = bestSection(indexed, wanted, tokens)
       return match ? [{ document, ...match }] : []
     })
@@ -184,7 +185,6 @@ export function rankReferencePart(corpus: ReferenceCorpus, input: ReferenceSearc
         title: section.title,
         url: section.url,
         ...(section.ruleSummary ? { ruleSummary: section.ruleSummary } : {}),
-        ...(section.textSources ? { textSources: section.textSources } : {}),
       },
       excerpt: excerpt(section.text, query, tokens),
       revisions: document.revisions,

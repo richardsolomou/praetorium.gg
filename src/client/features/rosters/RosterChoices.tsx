@@ -22,6 +22,11 @@ import {
 } from './RosterSummary'
 
 /**
+ * A choice's inline padding: `px-2`, widened inside the stack's `phone-bleed` by what its summary's own `p-1` leaves of
+ * the gutter, so each roster's text sits on the dialog's padding while its rules run to the dialog's edges.
+ */
+const CHOICE_PX = 'px-[max(--spacing(2),calc(var(--phone-bleed,0px)-var(--spacing)))]'
+/**
  * Saved lists to choose one of, drawn the way the library draws them: each base on a
  * card with its variants and what they change, and each list's points and legality,
  * because two variants of one list are otherwise easy to mistake for each other.
@@ -78,7 +83,7 @@ export function RosterChoices({
         disabled={disabled}
         onClick={() => onSelect(roster, summary.problem)}
         data-selected={selected || undefined}
-        className={`relative flex w-full items-center gap-2 p-2 text-left disabled:cursor-wait disabled:opacity-70 ${rosterRowFrame[layout]} ${
+        className={`relative flex w-full items-center gap-2 py-2 ${CHOICE_PX} text-left disabled:cursor-wait disabled:opacity-70 ${rosterRowFrame[layout]} ${
           layout === 'card' ? `overflow-hidden ${ROSTER_CARD}` : `hover:bg-raised ${selected ? 'bg-parchment/5' : ''}`
         }`}
         style={layout === 'card' ? rosterCardStyle(faction) : undefined}
@@ -97,21 +102,23 @@ export function RosterChoices({
 
   return (
     <div className="grid gap-2">
-      {variantCards(shown).map(({ head, variants }) =>
-        variants.length ? (
-          <div
-            key={head.roster.id}
-            data-roster-group
-            className={`relative overflow-hidden ${ROSTER_CARD_STILL}`}
-            style={rosterCardStyle(factions.factionOf(head.roster.catalogueId))}
-          >
-            {choice(head, 'base', head.roster.visibility)}
-            {variants.map((variant) => choice(variant, 'variant', head.roster.visibility))}
-          </div>
-        ) : (
-          choice(head, 'card', head.roster.visibility)
-        ),
-      )}
+      <div className="phone-bleed card-stack">
+        {variantCards(shown).map(({ head, variants }) =>
+          variants.length ? (
+            <div
+              key={head.roster.id}
+              data-roster-group
+              className={`relative overflow-hidden ${ROSTER_CARD_STILL}`}
+              style={rosterCardStyle(factions.factionOf(head.roster.catalogueId))}
+            >
+              {choice(head, 'base', head.roster.visibility)}
+              {variants.map((variant) => choice(variant, 'variant', head.roster.visibility))}
+            </div>
+          ) : (
+            choice(head, 'card', head.roster.visibility)
+          ),
+        )}
+      </div>
       {shown.length < rosters.length ? (
         <Button
           variant="outline"

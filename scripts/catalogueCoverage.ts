@@ -9,7 +9,8 @@
 import { vsDataWithoutDetachments } from '../src/shared/vsDataLegality'
 import fs from 'node:fs'
 import { parseArgs } from 'node:util'
-import { abilityNamesIn, datasheetIn, datasheetSearchFieldsIn } from '../src/shared/catalogue'
+import { abilityNamesIn, datasheetAbilitiesIn, datasheetIn, datasheetSearchFieldsIn } from '../src/shared/catalogue'
+import { defaultSelection } from '../src/core/expand'
 import { datasheetsOf, isReferenceDatasheet } from '../src/shared/catalogueIndex'
 import { describeDatasheetAbilities } from '../src/shared/datasheetDescriptions'
 import { detachmentReference } from '../src/shared/detachmentReference'
@@ -20,6 +21,9 @@ import { compareCatalogueCoverage, readAcceptedLosses } from './lib/catalogueCov
 import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 import { parsePart } from './lib/part'
+import { ruleSummaryFinder } from '../src/server/referenceSummaries'
+import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
+import { completeSteps } from '../src/shared/steps'
 
 process.env.CATALOGUE_DIR = catalogueDataDirectory()
 
@@ -33,11 +37,41 @@ const accepted = readAcceptedLosses(values.accept)
 const shard = values.shard === undefined ? null : parsePart(values.shard, '--shard')
 
 const { catalogue: loaded, rules } = loadSnapshotWithRules(process.env.CATALOGUE_DIR)
+// A Stratagem's words are its VS Data summary, found by its id as its Detachment page finds it.
+const summaries = ruleSummaryFinder(completeSteps(vsDataSummariesSteps(catalogueDataDirectory(), [])))
 
 type Described = { name: string; described: boolean }
 const described = (entries: readonly { name: string; description: string | null }[]): Described[] =>
   entries.map((entry) => ({ name: entry.name, described: Boolean(entry.description) })).toSorted(byName)
 const byName = (left: { name: string }, right: { name: string }) => left.name.localeCompare(right.name)
+
+/**
+ * The abilities each of the book's Detachments adds to the datasheet's default unit, holding every wargear ability, as a
+ * list shows them once that Detachment is chosen, each described as the datasheet describes its own.
+ */
+function detachmentAbilitiesOf(catalogueId: string, entryId: string, sheet: NonNullable<ReturnType<typeof datasheetIn>>) {
+  const detachment = loaded.detachments.get(catalogueId)
+  const abilitiesUnder = (detachmentId?: string) => {
+    const roster =
+      detachment && detachmentId
+        ? [{ id: detachment.wrapperId, selections: [{ id: detachment.groupId, selections: [{ id: detachmentId }] }] }]
+        : []
+    const unit = defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId, roster })
+    if (!unit) return []
+    const context = { selections: [...roster, unit], unitSelectionIndex: roster.length, everyWargearAbility: true }
+    return datasheetAbilitiesIn(loaded, catalogueId, entryId, context)?.abilities ?? []
+  }
+  const signature = (ability: (typeof sheet.abilities)[number]) =>
+    JSON.stringify({ id: ability.id, name: ability.name, source: ability.source, description: ability.description, kind: ability.kind })
+  const base = new Set(abilitiesUnder().map(signature))
+  return (detachment?.options ?? []).flatMap((option) => {
+    const added = abilitiesUnder(option.id).filter((ability) => !base.has(signature(ability)))
+    const abilities = added.length
+      ? (describeDatasheetAbilities(loaded, catalogueId, { ...sheet, abilities: added }, rules)?.abilities ?? [])
+      : []
+    return abilities.length ? [{ name: option.name, abilities }] : []
+  })
+}
 
 const factions = factionsFor(loaded, rules).factions
 const snapshotFactions = loaded.factions.toSorted(byName).filter((_, index) => !shard || index % shard.count === shard.index)
@@ -53,7 +87,9 @@ const snapshot = snapshotFactions.map((faction) => {
         rules: reference?.rules.map((rule) => rule.name).toSorted() ?? [],
         enhancements: described(reference?.enhancements ?? []),
         upgrades: described(reference?.upgrades ?? []),
-        stratagems: described(reference?.stratagems ?? []),
+        stratagems: (reference?.stratagems ?? [])
+          .map((stratagem) => ({ name: stratagem.name, described: Boolean(summaries.byId(faction.id, stratagem.id)) }))
+          .toSorted(byName),
       }
     })
     .toSorted(byName)
@@ -84,12 +120,10 @@ const snapshot = snapshotFactions.map((faction) => {
       const context = at < 0 ? undefined : { selections, unitSelectionIndex: at, everyWeapon: true }
       const rawSheet = datasheetIn(loaded, faction.id, entryId, context)
       const sheet = describeDatasheetAbilities(loaded, faction.id, rawSheet, rules)
-      const reference = describeDatasheetAbilities(loaded, faction.id, rawSheet, rules, {
-        reference: true,
-      })
-      if (!sheet || !reference) return []
+      if (!sheet || !rawSheet) return []
+      const detachmentAbilities = detachmentAbilitiesOf(faction.id, entryId, rawSheet)
       const allAbilities = new Map(
-        [...sheet.abilities, ...reference.detachments.flatMap((detachment) => detachment.abilities)].map((ability) => [
+        [...sheet.abilities, ...detachmentAbilities.flatMap((detachment) => detachment.abilities)].map((ability) => [
           `${ability.kind}:${ability.id}`,
           ability,
         ]),
@@ -106,10 +140,8 @@ const snapshot = snapshotFactions.map((faction) => {
             ...ability,
             kind: abilities.find((candidate) => candidate.name === ability.name)?.kind,
           })),
-          detachmentAbilities: reference.detachments
-            .flatMap((detachment) =>
-              detachment.abilities.length ? [{ name: detachment.name, abilities: described(detachment.abilities) }] : [],
-            )
+          detachmentAbilities: detachmentAbilities
+            .map((detachment) => ({ name: detachment.name, abilities: described(detachment.abilities) }))
             .toSorted(byName),
           keywordRules: sheet.keywordRules.map((rule) => rule.name).toSorted(),
           composition: sheet.composition.length,

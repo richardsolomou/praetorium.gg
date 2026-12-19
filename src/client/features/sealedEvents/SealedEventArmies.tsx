@@ -288,7 +288,11 @@ export function RevealedLists({
     const faction = factionOf(entry)
     const droppable = !sample && !entry.dropped && (dropBy === 'organizer' || (dropBy === 'player' && entry.userId === viewerId))
     return (
-      <li key={entry.userId} data-army={entry.name} className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
+      <li
+        key={entry.userId}
+        data-army={entry.name}
+        className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 bleed-px-3 py-2"
+      >
         <PlayerAvatar name={entry.name} image={entry.image} className="size-8 text-2xs" />
         <span className="min-w-0 flex-1 basis-24">
           <span className="flex min-w-0 items-baseline gap-1.5">
@@ -319,14 +323,14 @@ export function RevealedLists({
   }
   return (
     <div
-      className={`grid grid-cols-1 gap-px bg-edge ${groups.length > 1 ? 'sm:grid-cols-2' : ''} ${bare ? 'border-t border-edge' : 'border-y border-edge'}`}
+      className={`grid grid-cols-1 gap-px bg-edge ${groups.length > 1 ? 'sm:grid-cols-2' : ''} ${bare ? 'border-t border-edge' : 'phone-bleed border-y border-edge'}`}
     >
       {groups.map((group) => {
         const opponent = group.entries.find((entry) => entry.army)
         return (
           <section key={group.key} data-group={group.key} aria-label={group.title} className="min-w-0 bg-void">
             {group.title ? (
-              <div className="flex min-h-8 items-center gap-2 pt-2 pr-2 pl-3">
+              <div className="flex min-h-8 items-center gap-2 pt-2 pr-[max(--spacing(2),var(--phone-bleed,0px))] pl-[max(--spacing(3),var(--phone-bleed,0px))]">
                 <div className="min-w-0 flex-1">
                   <h3 className="eyebrow text-dim">{group.title}</h3>
                   {group.detail ? <p className="text-xs text-faint">{group.detail}</p> : null}

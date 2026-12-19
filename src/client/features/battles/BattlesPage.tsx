@@ -12,6 +12,7 @@ import type { BattleOrder } from '../../../core/battleFilter'
 import { battleFilterOf, type BattleListSearch, type BattlesView } from './battleSearch'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { BattleShelf } from './BattleShelf'
+import { SectionHeading } from '../../components/SectionHeading'
 import { MoreBattles } from './BattleFeedList'
 import { NewBattle } from './NewBattle'
 import { DraftResume } from './DraftResume'
@@ -22,12 +23,16 @@ import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { battlesFrom, battlesQuery, friendBattlesQuery, meQuery, publicBattlesQuery } from '../../queries'
 import { SavedCopyNotice } from '../../offline/SavedCopyNotice'
+import { useLightFirstPaint } from '../shell/useLightFirstPaint'
 
 const VIEWS: readonly [BattlesView, string][] = [
   ['mine', 'Mine'],
   ['friends', 'Friends'],
   ['public', 'Public'],
 ]
+
+/** How many cards each shelf draws before a phone first paints the page: enough to fill its screen. */
+const FIRST_PAINT_CARDS = 3
 
 export function BattlesPage({ view: asked, search, order }: { view: BattlesView; search: BattleListSearch; order?: BattleOrder }) {
   const { data: me } = useQuery(meQuery())
@@ -44,6 +49,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
   const feed = useInfiniteQuery({ ...feedQuery, placeholderData: keepPreviousData })
   const battles = battlesFrom(feed.data)
   const [deleting, setDeleting] = useState<Battle | null>(null)
+  const limit = useLightFirstPaint() ? FIRST_PAINT_CARDS : undefined
   const navigate = useNavigate()
   const go = (next: BattleListSearch, nextOrder: BattleOrder | undefined) =>
     void navigate({
@@ -121,18 +127,20 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
           (view === 'mine' ? (
             battles.length ? (
               <>
-                <BattleShelf
+                <TitledShelf
                   title="In progress"
                   battles={battles.filter((battle) => battle.status !== 'finished')}
                   viewerId={me?.id}
                   onDelete={setDeleting}
+                  limit={limit}
                 />
                 <div>
-                  <BattleShelf
+                  <TitledShelf
                     title="Finished"
                     battles={battles.filter((battle) => battle.status === 'finished')}
                     viewerId={me?.id}
                     onDelete={setDeleting}
+                    limit={limit}
                   />
                   {more}
                 </div>
@@ -149,7 +157,9 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
           ) : view === 'friends' ? (
             battles.length ? (
               <div>
-                <BattleShelf name="Friends' games" battles={battles} />
+                <div className="phone-bleed">
+                  <BattleShelf name="Friends' games" battles={battles} limit={limit} />
+                </div>
                 {more}
               </div>
             ) : (
@@ -169,7 +179,9 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
             )
           ) : battles.length ? (
             <div>
-              <BattleShelf name="Public games" battles={battles} />
+              <div className="phone-bleed">
+                <BattleShelf name="Public games" battles={battles} limit={limit} />
+              </div>
               {more}
             </div>
           ) : (
@@ -187,5 +199,30 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
       </PageContent>
       <DeleteBattleDialog battle={deleting} onClose={() => setDeleting(null)} />
     </main>
+  )
+}
+
+/** A titled shelf whose cards run to a phone's edges, under a heading that stays on the gutter. */
+function TitledShelf({
+  title,
+  battles,
+  viewerId,
+  onDelete,
+  limit,
+}: {
+  title: string
+  battles: readonly Battle[]
+  viewerId?: string
+  onDelete: (battle: Battle) => void
+  limit?: number
+}) {
+  if (!battles.length) return null
+  return (
+    <div>
+      <SectionHeading title={title} count={battles.length} />
+      <div className="phone-bleed">
+        <BattleShelf name={title} battles={battles} viewerId={viewerId} onDelete={onDelete} limit={limit} />
+      </div>
+    </div>
   )
 }

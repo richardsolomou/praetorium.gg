@@ -11,7 +11,7 @@ import { carrierGuess } from './carrierGuess'
 import type { UnplacedChoice } from './importMismatch'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
-import { isVsNative } from './vsDataPicks'
+import { isVsNative, vsArmyOf } from './vsDataPicks'
 import { vsSwornIn } from './vsDataShell'
 import {
   add,
@@ -355,7 +355,9 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
   const enhancement = found[0]
 
   const read = { unit: id, models }
-  const valid = (selections: Selections) => !vsUnitProblems(definitions, { ...read, options: joined(defaults, selections) }).length
+  // The list's army closes the options it gates, so a choice only an option of another army offers reads one way.
+  const faction = vsArmyOf(loaded, list.catalogueId) ?? ''
+  const valid = (selections: Selections) => !vsUnitProblems(definitions, { ...read, options: joined(defaults, selections) }, faction).length
   // A list spelled in BSData's names reads through the per-choice map first, where the map gives the unit exactly what
   // the list states; the fewest selections are found only where it does not.
   const mapped = map && bsData ? mappedSelections(map, bsData.entryNames, lines) : null
@@ -385,7 +387,6 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
     ...(fewest?.guessed ? { carrierGuessed: fewest.guessed } : {}),
   }
   // VS Data's checker must accept its Enhancement, allegiance and Warlord in the list's Detachments.
-  const faction = loaded.vsRoster?.books[list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)] ?? ''
   const said = (candidate: VsRosterUnit) =>
     new Set(
       checkVsRoster(definitions, { faction, detachments: [...vsDetachments], units: [candidate] })

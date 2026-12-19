@@ -5,6 +5,7 @@ import { Switch } from '@/components/ui/switch'
 import { browserSubscription, supportsWebPush, turnOffWebPush, turnOnWebPush } from '../../webPush'
 import { notificationSettingsQuery } from '../../queries'
 import { Problem } from '../../components/Problem'
+import { SettingsSection } from './SettingsSection'
 
 /** Whether this browser gets notices, and the taps that change it. Null until the browser has answered, or where it never can. */
 export function useBrowserNotifications(surface: 'home' | 'profile') {
@@ -50,11 +51,7 @@ export function BrowserNotificationSettings() {
   if (!browser) return null
   const blocked = browser.permission === 'denied'
   return (
-    <section className="grid gap-3 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-8">
-      <div>
-        <h3 className="text-base">Notifications</h3>
-        <p className="mt-1 text-sm text-dim">New battles, friend requests, and group and tournament updates.</p>
-      </div>
+    <SettingsSection title="Notifications" description="New battles, friend requests, and group and tournament updates.">
       <div className="space-y-3">
         <label htmlFor="browser-notifications" className="flex items-start justify-between gap-3">
           <span>
@@ -74,6 +71,6 @@ export function BrowserNotificationSettings() {
         </label>
         {browser.error ? <Problem error={browser.error} /> : null}
       </div>
-    </section>
+    </SettingsSection>
   )
 }

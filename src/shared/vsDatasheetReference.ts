@@ -1,26 +1,18 @@
-import {
-  type Attachment,
-  catalogueHostNames,
-  looseName,
-  referenceAttachmentOf,
-  referenceHostsOf,
-  referenceReadingOf,
-  referenceTargetsOf,
-} from '../core/attach'
-import { type CatalogueIndex, type Definition, nameOf } from '../core/catalogue'
+import { type Attachment, attachmentRoles, type BesideAnother, referenceAttachmentOf } from '../core/attach'
+import { type Definition, nameOf } from '../core/catalogue'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import { normalizedName } from '../core/name'
+import { compareText } from '../core/text'
 import { type PrintedTransport, vsTransport } from '../core/transport'
-import { listsEveryHost } from './vsAttachmentView'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
+import { listsEveryHost } from './vsAttachmentView'
 import { vsUnitName } from './vsDataOffers'
+import { transportLines } from './vsDataUnitLines'
 
 const ROLE = { leads: 'leader', supports: 'support' } as const
 
 const namesCache = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, readonly string[]>>>()
 const everyNameCache = new WeakMap<LoadedCatalogue, ReadonlyMap<string, readonly string[]>>()
-const definedHostCache = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
-const catalogueOnlyCache = new WeakMap<CatalogueIndex, CatalogueIndex>()
 
 /** Each VS Data unit's datasheet names in one book, as the book's own keys name its datasheets (`vs.saved.unit`). */
 const bookNamesOf = (loaded: LoadedCatalogue, catalogueId: string) =>
@@ -48,18 +40,49 @@ const everyNameOf = (loaded: LoadedCatalogue) =>
     return names
   })
 
+/** Who a datasheet page says a unit joins: the hosts of each role it takes, and the bodyguards it leads beside another leader. */
+export type DatasheetJoining = { roles: { kind: Attachment['kind']; targets: string[] }[]; besideAnother?: BesideAnother[] }
+
 /**
- * Who a datasheet joins in the current rules version, read from its VS Data unit as its book names it, with each host
- * named as the datasheets of that unit are (`named`). Undefined where the catalogue's
- * reading stands: no current rules version, no VS Data unit or record, a record that doesn't say who the unit joins
- * (`listsEveryHost`), and, for now, a unit that joins others as part of them or takes another role in some armies.
+ * The VS Data attachment record that decides who a datasheet joins, if any, as it decides a list's (`listsEveryHost`): a
+ * record with a gap where it names hosts, of a unit VS Data has no roster definition for yet, that both leads and supports,
+ * or that names no host is left to the catalogue's reading.
  */
-function vsDatasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+function vsJoiningOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const unit = loaded.vs?.saved.unit(catalogueId, entryId)
+  const read = unit ? loaded.vs!.attachment(unit) : undefined
+  return read && listsEveryHost(read) ? read : undefined
+}
+
+/** Whether VS Data alone names who a datasheet joins and who joins it (`datasheetAttachmentOf`). */
+export const vsDecidesJoining = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
+  Boolean(vsJoiningOf(loaded, catalogueId, entryId))
+
+/**
+ * Who a datasheet page says a unit joins, read from its VS Data unit's attachment record as its book names the unit,
+ * with each host named as the datasheets of that unit are (`named`): the hosts of the role it takes in any army and those
+ * only some armies give it, in the role they give, and the units it joins as part of them, which a page lists as those it
+ * supports. A host the record takes by keyword is listed by the units holding it, not by the keyword. VS Data alone
+ * decides them, as it does a list's (`withVsData`). Where no record decides (`vsJoiningOf`), the catalogue's reading
+ * stands, as it does for a list.
+ */
+export function datasheetAttachmentOf(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  definition: Definition,
+): DatasheetJoining | null {
   const vs = loaded.vs
-  const unit = vs?.saved.unit(catalogueId, entryId)
-  const read = unit ? vs!.attachment(unit) : undefined
-  if (!vs || !read || !listsEveryHost(read) || read.joins || !read.role) return undefined
-  if (read.conditional.some((entry) => entry.role !== read.role)) return undefined
+  const read = vsJoiningOf(loaded, catalogueId, entryId)
+  if (!vs || !read) {
+    const catalogue = referenceAttachmentOf(definition, loaded.index)
+    return (
+      catalogue && {
+        roles: attachmentRoles(catalogue).map((kind) => ({ kind, targets: catalogue.targets })),
+        ...(catalogue.besideAnother?.length ? { besideAnother: catalogue.besideAnother } : {}),
+      }
+    )
+  }
   const names = bookNamesOf(loaded, catalogueId)
   const everyName = everyNameOf(loaded)
   // A host is named as this book's datasheets of it are, then as every book's are, then as VS Data names it (`vsUnitName`).
@@ -67,17 +90,27 @@ function vsDatasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, e
     const found = [...(names.get(host) ?? []), ...(everyName.get(host) ?? [])]
     if (found.length) return found
     // A unit no catalogue datasheet stands for is labelled as the picker and search label it, Legends and Crucible marked.
-    const definition = vs.definitions.get('unit', host)
-    return [definition ? vsUnitName(definition) : host]
+    const record = vs.definitions.get('unit', host)
+    return [record ? vsUnitName(record) : host]
   }
-  // The hosts it takes in any army, and those only some armies give it, apart, as the served reading orders them.
-  return {
-    kind: ROLE[read.role],
-    plain: uniqueBy(read.hosts.flatMap(named), normalizedName),
-    conditional: uniqueBy(read.conditional.flatMap((entry) => entry.units).flatMap(named), normalizedName),
-    // Hosts ruled out from the datasheet, which the catalogue's reading never adds back however its text spells them.
-    refused: new Set(read.refused.flatMap(named).map(looseName)),
-  }
+  const hosts = new Map<Attachment['kind'], string[]>()
+  const add = (kind: Attachment['kind'], units: readonly string[]) => hosts.set(kind, [...(hosts.get(kind) ?? []), ...units])
+  if (read.role) add(ROLE[read.role], read.hosts)
+  for (const entry of read.conditional) add(ROLE[entry.role], entry.units)
+  for (const join of read.joins ?? []) add('support', join.units)
+  // In name order, as VS Data's follows record IDs, which mean nothing to a player.
+  const roles = [...hosts].flatMap(([kind, units]) => {
+    const targets = uniqueBy(units.flatMap(named), normalizedName).toSorted((left, right) =>
+      compareText(left.toLowerCase(), right.toLowerCase()),
+    )
+    return targets.length ? [{ kind, targets }] : []
+  })
+  const besideAnother = read.besideAnother.map((entry) => ({
+    targets: uniqueBy(entry.units.flatMap(named), normalizedName),
+    ...(entry.besideUnits.length ? { besideNames: uniqueBy(entry.besideUnits.flatMap(named), normalizedName) } : {}),
+    ...(entry.besideKeywords?.length ? { besideKeywords: entry.besideKeywords } : {}),
+  }))
+  return { roles, ...(besideAnother.length ? { besideAnother } : {}) }
 }
 
 /**
@@ -85,46 +118,38 @@ function vsDatasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, e
  * book names the unit; undefined where it has none, or there is no current rules version.
  */
 export function vsDatasheetTransportOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): PrintedTransport | undefined {
+  const read = vsDatasheetCapacityOf(loaded, catalogueId, entryId)
+  return (read && vsTransport(read.capacity, read.named)) ?? undefined
+}
+
+/**
+ * What a datasheet's transport carries in the current rules version, as plain lines in Praetorium's words
+ * (`transportLines`), for agents and the reference index, which cannot read the printed rule; undefined where VS Data
+ * has no capacity for it, as for a record with a capacity gap.
+ */
+export function vsDatasheetTransportLinesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): string[] | undefined {
+  const read = vsDatasheetCapacityOf(loaded, catalogueId, entryId)
+  const lines = read ? transportLines(read.capacity, read.named).map((runs) => runs.map((run) => run.text).join('')) : []
+  return lines.length ? lines : undefined
+}
+
+/**
+ * Whether a datasheet prints a Transport rule: its VS Data unit, as its book names it, holds the ability VS Data names
+ * Transport (on some units TRANSPORT), whether or not VS Data could type what it carries.
+ */
+export function vsPrintsTransportRule(loaded: LoadedCatalogue, catalogueId: string, entryId: string): boolean {
+  const unit = loaded.vs?.saved.unit(catalogueId, entryId)
+  const names = loaded.vsRoster?.abilities?.names
+  const abilities = unit ? loaded.vs?.definitions.get('unit', unit)?.data.abilities : undefined
+  return Boolean(abilities?.some((id) => names?.[id]?.toLowerCase() === 'transport'))
+}
+
+function vsDatasheetCapacityOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const definitions = loaded.vs?.definitions
   const unit = loaded.vs?.saved.unit(catalogueId, entryId)
   if (!definitions || !unit || definitions.unavailable.has(unit) || !definitions.get('unit', unit)) return undefined
   const capacity = definitions.get('transport-profile', unit)?.data.capacity
   const named = ({ wargear, model }: { wargear?: string; model?: string }) =>
-    wargear ? definitions.get('wargear', wargear)?.name : definitions.get('model', model!)?.name
-  return (capacity && vsTransport(capacity, named)) ?? undefined
-}
-
-/**
- * Who a datasheet page says a unit joins: in the current rules version, the hosts VS Data defines as its record reads
- * them (`vsDatasheetAttachmentOf`), with the catalogue's reading standing for the hosts VS Data defines no unit for, as a
- * list's legality reads them (`withVsData`); elsewhere, the catalogue's reading alone.
- */
-export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, definition: Definition) {
-  const read = vsDatasheetAttachmentOf(loaded, catalogueId, entryId)
-  if (!read) return referenceAttachmentOf(definition, loaded.index)
-  // The catalogue's own reading, its text and associations without the served VS Data index, which holds one record per
-  // datasheet and so another book's for one several books share: a host neither it nor the book's record names stays off.
-  const catalogueIndex = remember(catalogueOnlyCache, loaded.index, () => ({
-    ...loaded.index,
-    attachments: undefined,
-    attachmentHosts: undefined,
-  }))
-  const own = referenceReadingOf(definition, catalogueIndex)
-  const defined = remember(definedHostCache, loaded, () => new Set((loaded.index.attachmentHosts ?? []).map(normalizedName)))
-  const granted = new Set(read.plain.map(normalizedName))
-  // In the served reading's order (`withVsData`): the catalogue's hosts as its datasheets print them, those VS Data
-  // defines no unit for and those its record grants, then the hosts only VS Data gives, then those only some armies give.
-  // Each catalogue host is judged as list legality judges it, by the name it prints and the datasheet that name names
-  // (`catalogueHostNames`): VANGUARD VETERAN SQUAD names the Vanguard Veteran Squad [Legends], a unit VS Data defines, so
-  // Ferren Areios [Legends]'s complete record, which leaves it out, drops it from the page as from the list.
-  const decides = (host: string, names: ReadonlySet<string>) => catalogueHostNames(host, loaded.index).some((name) => names.has(name))
-  const kept = own
-    ? referenceTargetsOf(
-        own,
-        referenceHostsOf(own).filter((host) => (!decides(host, defined) || decides(host, granted)) && !read.refused.has(looseName(host))),
-        loaded.index,
-      )
-    : []
-  const targets = uniqueBy([...kept, ...read.plain, ...read.conditional], normalizedName)
-  return { kind: read.kind, targets, ...(own?.swap ? { swap: own.swap } : {}) } satisfies Attachment
+    wargear ? definitions.get('wargear', wargear)?.name : model ? definitions.get('model', model)?.name : undefined
+  return capacity ? { capacity, named } : undefined
 }

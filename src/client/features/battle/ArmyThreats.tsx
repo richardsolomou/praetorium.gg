@@ -69,40 +69,43 @@ export function ArmyThreats({ army, side, token }: { army: Army; side: Side; tok
             ) : error ? (
               <Problem className="mb-2 text-xs">The datasheets could not be loaded. Try again shortly.</Problem>
             ) : null}
-            <table className="w-full border-collapse border-y border-edge text-sm">
-              <thead>
-                <tr className="border-b border-edge text-left text-xs text-dim">
-                  <th scope="col" className="px-2 py-1.5 font-normal">
-                    Unit
-                  </th>
-                  <th scope="col" className="w-14 px-2 py-1.5 text-right font-normal">
-                    Move
-                  </th>
-                  <th scope="col" className="w-14 px-2 py-1.5 text-right font-normal">
-                    Range
-                  </th>
-                  <th scope="col" className="w-14 px-2 py-1.5 text-right font-medium text-bone">
-                    Total
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {threats.map((threat) => (
-                  <tr key={threat.key} data-threat={threat.name} className="border-b border-edge last:border-0 hover:bg-raised">
-                    <th scope="row" className="px-2 py-2 text-left font-normal">
-                      <span className="mr-1.5">{threat.name}</span>
-                      {/* Off the table it reaches nothing until it arrives, so it shows where it is in place of a total. */}
-                      {threat.formation === 'battlefield' ? null : (
-                        <span className={`${OUTLINE_TAG} border-edge text-dim`}>{formationLabel(threat.formation)}</span>
-                      )}
+            {/* On a phone the table runs to the dialog's edges, its first and last columns' text on the dialog's padding. */}
+            <div className="phone-bleed">
+              <table className="w-full border-collapse border-y border-edge text-sm">
+                <thead>
+                  <tr className="border-b border-edge text-left text-xs text-dim">
+                    <th scope="col" className="bleed-px-2 py-1.5 font-normal">
+                      Unit
                     </th>
-                    <Inches value={threat.move} loading={loading} />
-                    <Inches value={threat.range} loading={loading} />
-                    <Inches value={threatReach(threat)} loading={loading} strong />
+                    <th scope="col" className="w-14 px-2 py-1.5 text-right font-normal">
+                      Move
+                    </th>
+                    <th scope="col" className="w-14 px-2 py-1.5 text-right font-normal">
+                      Range
+                    </th>
+                    <th scope="col" className="w-14 bleed-px-2 py-1.5 text-right font-medium text-bone">
+                      Total
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {threats.map((threat) => (
+                    <tr key={threat.key} data-threat={threat.name} className="border-b border-edge last:border-0 hover:bg-raised">
+                      <th scope="row" className="bleed-px-2 py-2 text-left font-normal">
+                        <span className="mr-1.5">{threat.name}</span>
+                        {/* Off the table it reaches nothing until it arrives, so it shows where it is in place of a total. */}
+                        {threat.formation === 'battlefield' ? null : (
+                          <span className={`${OUTLINE_TAG} border-edge text-dim`}>{formationLabel(threat.formation)}</span>
+                        )}
+                      </th>
+                      <Inches value={threat.move} loading={loading} />
+                      <Inches value={threat.range} loading={loading} />
+                      <Inches value={threatReach(threat)} loading={loading} strong />
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </DialogBody>
         </BattleDialogContent>
       </BattlePromptDialog>
@@ -112,7 +115,7 @@ export function ArmyThreats({ army, side, token }: { army: Army; side: Side; tok
 
 function Inches({ value, loading, strong = false }: { value: number | null; loading: boolean; strong?: boolean }) {
   return (
-    <td className={`readout px-2 py-2 text-right ${strong ? 'font-medium text-bone' : 'text-dim'}`}>
+    <td className={`readout px-2 py-2 text-right last:bleed-px-2 ${strong ? 'font-medium text-bone' : 'text-dim'}`}>
       {value === null ? (loading ? '…' : '–') : `${value}"`}
     </td>
   )

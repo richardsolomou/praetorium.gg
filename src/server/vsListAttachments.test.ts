@@ -5,6 +5,9 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
 import { sealedTextFacts } from '../shared/rosterFiles'
 import { rosterCombatant } from '../shared/rosterCombatRules'
+import { datasheetIn } from '../shared/catalogue'
+import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
+import { rosterDatasheet, rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
@@ -22,12 +25,14 @@ const units: Record<string, [name: string, keywords: string[]]> = {
   'host.apothecary': ['Apothecary', ['CHARACTER', 'INFANTRY']],
   'host.guard': ['Guard', ['INFANTRY']],
   'host.squad': ['Squad', ['INFANTRY']],
+  'host.troopers': ['Troopers', ['BATTLELINE', 'INFANTRY']],
   'host.technomancer': ['Technomancer', ['CHARACTER', 'INFANTRY', 'CRYPTEK']],
   'host.chronomancer': ['Chronomancer', ['CHARACTER', 'INFANTRY', 'CRYPTEK']],
   'host.warriors': ['Warriors', ['INFANTRY']],
   'host.destroyers': ['Lokhust Destroyers', ['INFANTRY', 'DESTROYER CULT']],
   'host.inquisitor': ['Inquisitor', ['CHARACTER', 'INFANTRY']],
   'host.prime': ['Prime', ['CHARACTER', 'INFANTRY']],
+  'host.executioner': ['Executioner', ['CHARACTER', 'INFANTRY']],
   'host.sanctifiers': ['Sanctifiers', ['INFANTRY']],
   'other.sanctifiers': ['Sanctifiers', ['INFANTRY', 'RETINUE']],
   'host.agent': ['Agent', ['CHARACTER', 'INFANTRY']],
@@ -95,6 +100,30 @@ const vsRoster = vsRosterData(
         'host.chronomancer': { name: 'Chronomancer', data: { unit: 'host.chronomancer', leads: ['host.warriors'] } },
         // An Agent leads another army's Sanctifiers, not this book's, as Inquisitors lead the Agents' and not the Sisters'.
         'host.agent': { name: 'Agent', data: { unit: 'host.agent', leads: ['other.sanctifiers'] } },
+        // A Prime leads the Squad, beside the Lord too, and supports the Guard outside Bridgehead, as a Master of Executions
+        // supports Chosen outside Pactbound Zealots.
+        'host.prime': {
+          name: 'Prime',
+          data: {
+            unit: 'host.prime',
+            leads: ['host.squad'],
+            conditional: [{ role: 'supports', units: ['host.guard'], when: { withoutDetachment: 'host.bridgehead' } }],
+            withAnotherLeader: [{ units: ['host.squad'], besideUnits: ['host.lord'] }],
+          },
+        },
+        // An Executioner leads the Guard and supports it outside Bridgehead too, as a Master of Executions leads Chosen, and
+        // leads units of a keyword of two words.
+        'host.executioner': {
+          name: 'Executioner',
+          data: {
+            unit: 'host.executioner',
+            leads: ['host.guard'],
+            conditional: [
+              { role: 'supports', units: ['host.guard'], when: { withoutDetachment: 'host.bridgehead' } },
+              { role: 'leads', keywords: ['JUMP PACK'] },
+            ],
+          },
+        },
         // An Inquisitor leads BATTLELINE INFANTRY units, as Inquisitor Greyfax does.
         'host.inquisitor': {
           name: 'Inquisitor',
@@ -295,6 +324,32 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     ])
   })
 
+  // A battle reads the threat of a unit only VS picks make from its rules, and one the catalogue builds in part from its sheet.
+  it('fields a unit as VS-only only where it and every unit attached to it are VS picks', () => {
+    const vsOnly = (guard: RosterPick) =>
+      rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [guard, picked('host.lord', 0)], pickIndex: 0 })?.vsOnly
+    expect([vsOnly({ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }), vsOnly({ entryId: 'guard' })]).toEqual([
+      true,
+      false,
+    ])
+  })
+
+  it('prints each host in the role its record gives it in some armies, a host it joins by keywords, and who it leads beside', () => {
+    const sheet = (unit: string) =>
+      rosterLoadoutDatasheets(
+        loaded,
+        { catalogueId: 'cat', entryId: `vs:${unit}`, detachmentIds: [], picks: [picked(unit)], pickIndex: 0 },
+        null,
+      ).selected
+    const hosts = (unit: string) => sheet(unit)?.attachments.map(({ kind, name }) => `${kind}: ${name}`)
+    expect([hosts('host.prime'), sheet('host.prime')?.leadsBeside, hosts('host.inquisitor'), hosts('host.executioner')]).toEqual([
+      ['leader: Squad', 'support: Guard'],
+      [{ hosts: ['Squad'], beside: ['Lord'] }],
+      ['leader: Troopers', 'leader: Battleline Infantry units'],
+      ['leader: Guard', 'support: Guard', 'leader: Jump Pack units'],
+    ])
+  })
+
   it('lets a VS-only Leader join a bodyguard picked from its catalogue datasheet', () => {
     expect(problems([{ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }, picked('host.lord', 0)])).toEqual([])
   })
@@ -309,4 +364,17 @@ it("keeps a VS-only transport's capacity and Transport ability for a battle, rea
       transportAbility: 'host.rhino.transport',
     },
   ])
+})
+
+it("keeps a treed VS pick's printed page on its panel's sheet, which its keywords and full datasheet link read", () => {
+  const data = {
+    catalogueId: 'cat',
+    entryId: 'guard',
+    detachmentIds: [],
+    picks: [{ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }],
+    pickIndex: 0,
+  }
+  const sheet = rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)
+  expect([sheet?.vsUnitId, sheet?.referenceRoute]).toEqual(['host.guard', datasheetIn(loaded, 'cat', 'guard')?.referenceRoute])
+  expect(sheet?.referenceRoute).not.toBeNull()
 })

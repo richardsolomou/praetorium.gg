@@ -25,6 +25,7 @@ vi.mock('./app', () => ({
           mocks.capture(message.distinctId, message.event, message.properties),
       },
     },
+    factionsFor: async () => null,
     catalogueFor: async () => seal.catalogue,
     rulesFor: async () => seal.rules,
   }),

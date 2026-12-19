@@ -372,7 +372,8 @@ function InviteFriend({
           to="/tournaments/$token"
           params={{ token: match.token }}
           search={{ event: match.eventToken, start: true }}
-          className="flex items-center gap-3 border-y border-edge px-1 py-3 hover:bg-raised"
+          // On a phone its rules run to the screen's edges, its text and chevron where they were.
+          className="phone-bleed flex items-center gap-3 border-y border-edge px-[calc(--spacing(1)+var(--phone-bleed,0px))] py-3 hover:bg-raised"
         >
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold">{match.name}</span>

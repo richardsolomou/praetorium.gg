@@ -116,9 +116,10 @@ function GroupScreen({
   const past = group.games.filter((game) => !hiddenListGameOpen(game, now) && !playing.has(game.token))
   const tabs: { value: GroupTab; label: string; count?: number }[] = [
     { value: 'overview', label: 'Overview' },
-    { value: 'battles', label: 'Battles' },
-    { value: 'leaderboard', label: 'Leaderboard', count: table?.table.rows.length || undefined },
     ...(league || group.organizer ? [{ value: 'league' as const, label: 'League' }] : []),
+    { value: 'battles', label: 'Battles' },
+    ...(past.length ? [{ value: 'games' as const, label: 'Hidden-list games', count: past.length }] : []),
+    { value: 'leaderboard', label: 'Leaderboard', count: table?.table.rows.length || undefined },
   ]
   const current: GroupTab = tabs.some((candidate) => candidate.value === tab) ? tab! : 'overview'
   const showTab = (next: GroupTab, game?: string) =>
@@ -196,11 +197,13 @@ function GroupScreen({
           </>
         }
         help={
-          member ? (
+          !member ? null : current === 'league' ? (
+            <GuideHelp task="league">League guide</GuideHelp>
+          ) : (
             <GuideHelp task="group" step="group-invite">
               Group guide
             </GuideHelp>
-          ) : null
+          )
         }
       >
         <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-dim">
@@ -266,7 +269,7 @@ function GroupScreen({
                   games={overviewPast}
                   viewerId={viewerId}
                   highlight={highlight}
-                  onAll={past.length > overviewPast.length ? () => showTab('battles') : undefined}
+                  onAll={past.length > overviewPast.length ? () => showTab('games') : undefined}
                 />
               </TabsContent>
               <TabsContent value="battles" className="mt-6 space-y-8">
@@ -288,6 +291,8 @@ function GroupScreen({
                     }
                   />
                 ) : null}
+              </TabsContent>
+              <TabsContent value="games" className="mt-6 space-y-8">
                 <PastHiddenListGames group={group} games={past} viewerId={viewerId} highlight={highlight} />
               </TabsContent>
               <TabsContent value="leaderboard" className="mt-6 space-y-8">
@@ -295,8 +300,8 @@ function GroupScreen({
                 {table ? <GroupAtAGlance token={group.token} table={table} /> : null}
                 {table ? <HeadToHead summary={table.summary} members={group.members} /> : null}
               </TabsContent>
-              <TabsContent value="league" className="mt-6 space-y-4">
-                {league ? <Intro>Everyone plays everyone once. Tracked league games count on the leaderboard too.</Intro> : null}
+              <TabsContent value="league" data-onboarding="league-section" className="mt-6 space-y-4">
+                {league?.published ? <Intro>Everyone plays everyone once. Tracked league games count on the leaderboard too.</Intro> : null}
                 <GroupLeague group={group} viewerId={viewerId} member={member} />
               </TabsContent>
             </Tabs>
@@ -509,7 +514,12 @@ function JoinGroup({
       ? 'An organizer accepts each request. Once you’re in, your games against members go on the leaderboard.'
       : 'Once you’re in, your games against members go on the leaderboard.'
   return (
-    <section data-group-status aria-labelledby="group-status" className="border-y border-edge py-4">
+    // First under the page's header on a phone, it sits on the header's bottom rule rather than drawing a second one under it.
+    <section
+      data-group-status
+      aria-labelledby="group-status"
+      className="phone-bleed border-y border-edge bleed-px-0 py-4 max-sm:-mt-4 max-sm:border-t-0"
+    >
       <h2 id="group-status" className="text-2xl leading-tight">
         {own ? 'Request sent' : 'Join this group'}
       </h2>
@@ -563,8 +573,18 @@ function UpNext({
   return (
     <section className="space-y-3">
       <SectionHeading title="Up next" />
-      <CurrentGames group={group} open={open} live={live} viewerId={viewerId} />
-      {active.length ? <BattleShelf name="Your group battles" battles={active} viewerId={viewerId ?? undefined} label={label} /> : null}
+      {/* The reader's other battles follow straight on from the games' own, one battle under another as on the Battles tab. */}
+      <div>
+        <div className="space-y-3">
+          <CurrentGames group={group} open={open} live={live} viewerId={viewerId} />
+        </div>
+        {active.length ? (
+          // Its first card lies over the game's closing rule rather than doubling it.
+          <div className={`phone-bleed ${shown.size ? '-mt-px' : ''}`}>
+            <BattleShelf name="Your group battles" battles={active} viewerId={viewerId ?? undefined} label={label} />
+          </div>
+        ) : null}
+      </div>
     </section>
   )
 }
@@ -704,8 +724,9 @@ function GroupNext({
     }
   } else return null
   return (
-    <section data-group-next aria-labelledby="group-next" className="border-y border-edge">
-      <div className="space-y-3 py-4">
+    // First under the page's header on a phone, it sits on the header's bottom rule rather than drawing a second one under it.
+    <section data-group-next aria-labelledby="group-next" className="phone-bleed border-y border-edge max-sm:-mt-4 max-sm:border-t-0">
+      <div className="space-y-3 bleed-px-0 py-4">
         <div className="min-w-0">
           <p className="eyebrow flex flex-wrap gap-x-1.5">
             <span>Up next for you</span>
@@ -765,7 +786,6 @@ function PastHiddenListGames({
     <section>
       <SectionHeading
         title="Past hidden-list games"
-        count={onAll ? undefined : past.length}
         action={
           onAll ? (
             <Button variant="ghost" size="sm" onClick={onAll}>
@@ -804,12 +824,12 @@ function JoinRequests({ group }: { group: Group }) {
   return (
     <section>
       <SectionHeading title="Asking to join" count={pending.length} />
-      <ul className="divide-y divide-edge border-y border-edge">
+      <ul className="phone-bleed divide-y divide-edge border-y border-edge">
         {pending.map((member) => (
           <li
             key={member.userId}
             data-person={member.name}
-            className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-2 py-2"
+            className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-2 bleed-px-2 py-2"
           >
             <Link to="/users/$userId" params={{ userId: member.userId }} className="group flex min-w-0 flex-1 items-center gap-2.5">
               <PlayerAvatar name={member.name} image={member.image} className="size-8 text-xs" />
@@ -871,13 +891,17 @@ function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string 
   return (
     <section>
       <SectionHeading title="Members" count={accepted.length} />
-      <ul className="divide-y divide-edge border-y border-edge">
+      <ul className="phone-bleed divide-y divide-edge border-y border-edge">
         {accepted.map((member) => {
           const role = member.userId === group.ownerId ? 'Owner' : member.role === 'admin' ? 'Admin' : null
           const removable =
             group.organizer && member.userId !== group.ownerId && member.userId !== viewerId && (member.role !== 'admin' || isOwner)
           return (
-            <li key={member.userId} data-person={member.name} className="flex min-h-12 min-w-0 items-center gap-2 py-1.5 pr-1 pl-2">
+            <li
+              key={member.userId}
+              data-person={member.name}
+              className="flex min-h-12 min-w-0 items-center gap-2 py-1.5 pr-[max(--spacing(1),var(--phone-bleed,0px))] pl-[max(--spacing(2),var(--phone-bleed,0px))]"
+            >
               <Link to="/users/$userId" params={{ userId: member.userId }} className="group flex min-w-0 flex-1 items-center gap-2.5">
                 <PlayerAvatar name={member.name} image={member.image} className="size-8 text-xs" />
                 <span className="truncate font-bold group-hover:underline" style={nameColour({ id: member.userId, colour: member.colour })}>

@@ -47,10 +47,11 @@ export function GroupAtAGlance({ token, table }: { token: string; table: GroupTa
   return (
     <section aria-labelledby="group-glance" data-group-glance>
       <SectionHeading id="group-glance" title="Group stats" />
-      <div className="border-y border-edge">
+      <div className="phone-bleed border-y border-edge">
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5rem),1fr))] divide-x divide-edge">
           {figures.map(([label, value]) => (
-            <div key={label} className="px-2 py-3 sm:px-4">
+            // The outer figures take the gutter as their outer padding inside a `phone-bleed`, so they line up with the heading.
+            <div key={label} className="px-2 py-3 max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed) sm:px-4">
               <dt className="eyebrow">{label}</dt>
               <dd className="figure mt-1.5 text-3xl leading-none text-bone">{value}</dd>
             </div>
@@ -61,7 +62,7 @@ export function GroupAtAGlance({ token, table }: { token: string; table: GroupTa
             to="/groups/$token"
             params={{ token }}
             search={{ tab: 'battles', status: 'playing', period: '7d' }}
-            className="flex min-h-11 items-center justify-between gap-3 border-t border-edge px-2 py-2 text-sm transition-colors hover:bg-raised sm:px-4"
+            className="flex min-h-11 items-center justify-between gap-3 border-t border-edge bleed-px-2 py-2 text-sm transition-colors hover:bg-raised sm:px-4"
           >
             <span className="flex items-center gap-2 font-bold text-parchment">
               <span aria-hidden className="size-2 shrink-0 rounded-full bg-current" />
@@ -73,7 +74,7 @@ export function GroupAtAGlance({ token, table }: { token: string; table: GroupTa
           </Link>
         ) : null}
         {summary.factions.length ? (
-          <div className="border-t border-edge px-2 py-3 sm:px-4">
+          <div className="border-t border-edge bleed-px-2 py-3 sm:px-4">
             <p className="eyebrow">Most played</p>
             <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
               {summary.factions.map(({ faction, seats }) => (
@@ -102,7 +103,7 @@ export function StandingsSnapshot({ table, viewerId, onAll }: { table: GroupTabl
   return (
     <section data-group-standings>
       <SectionHeading title="Standings" action={<AllLink onClick={onAll}>Leaderboard</AllLink>} />
-      <ol className="divide-y divide-edge border-y border-edge">
+      <ol className="phone-bleed divide-y divide-edge border-y border-edge">
         {shown.map((row) => (
           <StandingRow key={row.id} row={row} place={place.get(row.id)} form={table.summary.form[row.id] ?? []} you={row.id === viewerId} />
         ))}
@@ -113,7 +114,7 @@ export function StandingsSnapshot({ table, viewerId, onAll }: { table: GroupTabl
 
 function StandingRow({ row, place, form, you }: { row: Standing; place?: number; form: readonly BattleOutcome[]; you: boolean }) {
   return (
-    <li className={cn('flex min-h-15 min-w-0 items-center gap-3 px-2 py-2.5', you && 'bg-parchment/8')}>
+    <li className={cn('flex min-h-15 min-w-0 items-center gap-3 bleed-px-2 py-2.5', you && 'bg-parchment/8')}>
       <RankFigure place={place} placed={place !== undefined} />
       <Link to="/users/$userId" params={{ userId: row.id }} className="group flex min-w-0 flex-1 items-center gap-2.5">
         <PlayerAvatar name={row.name} image={row.image} className="size-7 shrink-0 text-3xs" />
@@ -189,7 +190,7 @@ export function LeagueStatus({ league, now, onShow }: { league: League | null | 
     <section
       data-group-league-overview
       aria-label="League"
-      className="flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-edge py-1.5 pl-2"
+      className="phone-bleed flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-edge py-1.5 pr-(--phone-bleed) pl-[max(--spacing(2),var(--phone-bleed,0px))]"
     >
       <p className="min-w-0 text-sm text-dim">
         <span className="font-semibold text-bone">League</span> · {status}
@@ -222,11 +223,11 @@ export function HeadToHead({ summary, members }: { summary: GroupSummary; member
   return (
     <section data-group-rivalries>
       <SectionHeading title="Head to head" />
-      <ul className="divide-y divide-edge border-y border-edge">
+      <ul className="phone-bleed divide-y divide-edge border-y border-edge">
         {summary.rivalries.map((rivalry) => (
           <li
             key={`${rivalry.a}-${rivalry.b}`}
-            className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-2 py-2.5"
+            className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bleed-px-2 py-2.5"
           >
             {player(rivalry.a)}
             <span className="text-center">
@@ -278,7 +279,9 @@ export function RecentResults({
         title="Recent results"
         action={table.finished > RESULTS_SHOWN ? <AllLink onClick={onAll}>All battles</AllLink> : null}
       />
-      <BattleLines battles={table.recent.slice(0, RESULTS_SHOWN)} label={label} />
+      <div className="phone-bleed">
+        <BattleLines battles={table.recent.slice(0, RESULTS_SHOWN)} label={label} />
+      </div>
     </section>
   )
 }

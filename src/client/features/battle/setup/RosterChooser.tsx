@@ -84,7 +84,9 @@ export function RosterChooser({
           {playerLists.length && forPlayer ? (
             <>
               <SectionHeading title={`${forPlayer}’s public rosters`} count={playerLists.length} className="mb-0" />
-              <LentRosterList rosters={playerLists} selectedId={selectedId} disabled={pending} onChoose={onChoose} />
+              <div className="phone-bleed">
+                <LentRosterList rosters={playerLists} selectedId={selectedId} disabled={pending} onChoose={onChoose} />
+              </div>
             </>
           ) : null}
           {loading ? null : filter.bar}
@@ -92,9 +94,9 @@ export function RosterChooser({
             <Problem>Some rosters’ points and legality could not be checked, so this filter leaves them out.</Problem>
           ) : null}
           {loading || filter.pending ? (
-            <div className="space-y-2" aria-label="Loading rosters">
+            <div className="phone-bleed space-y-2" aria-label="Loading rosters">
               {Array.from({ length: 3 }, (_, index) => (
-                <div key={index} className="flex min-h-20 items-center gap-3 border-b border-edge p-3" aria-hidden>
+                <div key={index} className="flex min-h-20 items-center gap-3 border-b border-edge bleed-px-3 py-3" aria-hidden>
                   <div className="flex-1 space-y-2">
                     <Skeleton className="h-4 w-1/3" />
                     <Skeleton className="h-5 w-28" />
@@ -106,7 +108,7 @@ export function RosterChooser({
           ) : !rosters.length ? (
             <>
               <SectionHeading title="Rosters" count={0} className="mb-0" />
-              <div className="space-y-3 border-y border-edge py-4">
+              <div className="phone-bleed space-y-3 border-y border-edge bleed-px-0 py-4">
                 <p className="text-sm text-dim">
                   {savedCount
                     ? `None of your ${savedCount} saved rosters is built for ${pointsLabel(requiredLimit!)}${orSmaller ? ' or fewer' : ''}.`
@@ -147,7 +149,9 @@ export function RosterChooser({
           {filter.lent.length && !filter.pending ? (
             <>
               <SectionHeading title="Lent by friends" count={filter.lent.length} className="mb-0" />
-              <LentRosterList rosters={filter.lent} selectedId={selectedId} disabled={pending} onChoose={onChoose} />
+              <div className="phone-bleed">
+                <LentRosterList rosters={filter.lent} selectedId={selectedId} disabled={pending} onChoose={onChoose} />
+              </div>
             </>
           ) : null}
         </DialogBody>

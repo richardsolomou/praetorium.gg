@@ -94,8 +94,8 @@ describe('a fielded unit whose wargear fills a named place', () => {
       units: [priced],
     } as never)
     queryClient.setQueryData(loadoutDatasheetsQuery('host', 'tank', [], picks, 0, undefined, { at: undefined }).queryKey, {
-      selected: { ...sheet, detachments: [], attribution: null },
-      available: { ...sheet, detachments: [], attribution: null },
+      selected: sheet,
+      available: sheet,
       carriers: [],
     } as never)
 
@@ -244,8 +244,8 @@ describe('the picks a battle datasheet is read with', () => {
       units: [pricedUnit(0, 'wraiths'), pricedUnit(1, 'technomancer')],
     } as never)
     queryClient.setQueryData(loadoutDatasheetsQuery('necrons', 'technomancer', [], standing, 1, undefined, { at: undefined }).queryKey, {
-      selected: { ...sheet, detachments: [], attribution: null },
-      available: { ...sheet, detachments: [], attribution: null },
+      selected: sheet,
+      available: sheet,
       carriers: [],
     } as never)
     queryClient.setQueryData(combatantDatasheetQuery('necrons', 'technomancer', [], standing, 1, [], { at: undefined }).queryKey, {

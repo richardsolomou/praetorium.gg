@@ -35,6 +35,8 @@ export type IndexedResult = { search: string; result: GlobalSearchResult }
 export type IndexedDetachment = IndexedResult & {
   cards?: { kind: 'detachment rule' | 'enhancement' | 'upgrade' | 'stratagem'; name: string; description: string | null }[]
 }
+/** A rule of the rules documents, with what its summary says, which only the server searches. */
+export type IndexedRule = IndexedResult & { summary?: string | null }
 export type IndexedDatasheet = {
   targetId: string
   allied: boolean
@@ -47,7 +49,7 @@ export type GlobalSearchIndex = {
   detachments: IndexedDetachment[]
   datasheets: IndexedDatasheet[]
   missions: IndexedResult[]
-  rules: IndexedResult[]
+  rules: IndexedRule[]
 }
 
 export function searchReference(query: string, index: GlobalSearchIndex): GlobalSearchResult[] {
@@ -58,10 +60,25 @@ export function searchReference(query: string, index: GlobalSearchIndex): Global
       wanted,
       index.missions.filter((entry) => entry.search.includes(wanted)).map((entry) => entry.result),
     ),
+    ...ruleResults(wanted, index.rules),
+  ]
+}
+
+/**
+ * Rules by their name or number, then rules whose summary mentions the query, matched as a card's effect is, as "towering" finds
+ * Plunging Fire: a keyword is often named only in the rules that treat it differently.
+ */
+function ruleResults(wanted: string, rules: readonly IndexedRule[]) {
+  const named = rules.filter((entry) => entry.search.includes(wanted))
+  const mentioned = rules.filter(
+    (entry) => !entry.search.includes(wanted) && entry.summary && matchSearchText(wanted, entry.summary) !== null,
+  )
+  return [
     ...namedFirst(
       wanted,
-      index.rules.filter((entry) => entry.search.includes(wanted)).map((entry) => entry.result),
+      named.map((entry) => entry.result),
     ),
+    ...mentioned.map((entry) => entry.result),
   ]
 }
 
@@ -175,13 +192,17 @@ export const SEARCH_MIN_LENGTH = 2
 /** Search offers a player's recently active battles, not every battle the account has played. */
 export const OWN_SEARCH_BATTLES = 50
 
+/**
+ * The order of groups whose results are named alike for the query. Rules lead the reference groups: a word nothing is
+ * named for, as "towering", is usually a keyword many datasheets carry and a few rules explain.
+ */
 const SEARCH_GROUPS: GlobalSearchResult['group'][] = [
   'Pages',
   'Factions',
+  'Rules',
   'Datasheets',
   'Detachments',
   'Missions',
-  'Rules',
   'Your rosters',
   'Your battles',
 ]

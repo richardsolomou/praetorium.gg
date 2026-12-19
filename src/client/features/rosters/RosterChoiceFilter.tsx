@@ -87,13 +87,14 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
     ],
     facets,
   )
+  // Each list under the faction it is filed under now, so one saved on an older book still finds its faction.
+  const filed = all.map((roster) => ({
+    catalogueId: factionOf(roster)?.id ?? roster.catalogueId,
+    detachmentIds: roster.detachmentIds,
+  }))
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(
-      all.map((roster) => ({ catalogueId: factionOf(roster)?.id ?? roster.catalogueId })),
-      factions,
-      favourites,
-    ),
-    rosterDetachmentDimension(all, factions),
+    rosterFactionDimension(filed, factions, favourites),
+    rosterDetachmentDimension(filed, factions),
     {
       key: 'size',
       label: 'Battle size',

@@ -73,13 +73,14 @@ function PastLeagues({ group }: { group: Group }) {
   const moment = useMoment()
   if (!leagues?.length) return null
   return (
-    <details data-past-leagues className="group/past mt-6 border-y border-edge">
+    <details data-past-leagues className="group/past mt-6 phone-bleed border-y border-edge">
       <summary className={FOLD}>
         <DisclosureChevron />
         <span className="rubric">Past leagues</span>
         <span className="readout text-sm text-faint">{leagues.length}</span>
       </summary>
-      <ul className="space-y-1 pb-2">
+      {/* Inside a `phone-bleed` the entries and their tables keep to the gutter, as the page's other content does. */}
+      <ul className="space-y-1 px-(--phone-bleed) pb-2">
         {leagues.map((past) => (
           <li key={past.id}>
             <Button
@@ -122,7 +123,7 @@ function LeagueTable({
 }) {
   const lists = useLeagueLists({ group, game: league.game, viewerId, playerIds })
   return (
-    <div data-league-lists className="space-y-3">
+    <div data-league-lists data-onboarding="league-table" className="space-y-3">
       {lists?.own}
       <SealedEventResults
         event={`${group.name} league`}
@@ -143,7 +144,7 @@ function LeagueTable({
 }
 
 /** A folded section's heading row, opened with the same chevron as every other disclosure. */
-const FOLD = 'flex min-h-12 cursor-pointer items-center gap-2 px-2 py-2 hover:bg-raised'
+const FOLD = 'flex min-h-12 cursor-pointer items-center gap-2 bleed-px-2 py-2 hover:bg-raised'
 
 function NoLeague({ group }: { group: Group }) {
   const [starting, setStarting] = useState(false)
@@ -153,7 +154,7 @@ function NoLeague({ group }: { group: Group }) {
       <p className="text-sm text-dim">
         Run a round robin: every member who joins plays every other member once. You review the draw before you publish it.
       </p>
-      <Button variant="outline" className="mt-3" onClick={() => setStarting(true)}>
+      <Button variant="outline" className="mt-3" data-onboarding="league-start" onClick={() => setStarting(true)}>
         <Trophy /> Start a league
       </Button>
       {starting ? <StartLeagueDialog group={group} open={starting} onClose={() => setStarting(false)} /> : null}
@@ -180,26 +181,43 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
   const ready = count >= GROUP_LEAGUE_PLAYERS_MIN
   const pending = join.isPending || leave.isPending || draw.isPending
   const error = join.error ?? leave.error ?? draw.error
-  return (
-    <section data-group-league>
-      <SectionHeading title="League" action={<span className={`${OUTLINE_TAG} border-edge text-dim`}>Draft</span>} />
-      <p className="text-sm text-dim">
-        {league.game
-          ? `Lists are sealed to ${leaguePoints(league.game)} and revealed when the league is published. ${count ? '' : 'Nobody has sealed a list yet. '}`
-          : count
-            ? `${formatList(league.players.map((player) => player.name))} ${count === 1 ? 'has joined' : 'have joined'}. `
-            : 'Nobody has joined yet. '}
-        {!league.organizer
-          ? 'Everyone who joins before the organizers publish the league plays every other player once.'
-          : !ready
-            ? `At least ${GROUP_LEAGUE_PLAYERS_MIN} players need to join before you can publish.`
-            : `${countLabel(rounds, 'round')}: each player meets every other once${count % 2 ? ' and sits out one round' : ''}. Only organizers see the draw until it’s published.`}
-      </p>
-      {league.game && count ? <LeagueSealing group={group} league={league} game={league.game} viewerId={viewerId} /> : null}
-      <div className="mt-3 flex flex-wrap gap-2">
+  const [clocking, setClocking] = useState(false)
+  const menu = league.organizer ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for the league" />}>
+        <EllipsisVertical />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem onClick={() => setClocking(true)}>
+          <Timer /> {league.clockLimitMinutes ? 'Change chess clock' : 'Set chess clock'}
+        </DropdownMenuItem>
+        {ready ? (
+          <DropdownMenuItem disabled={pending} onClick={() => draw.mutate()}>
+            <Shuffle /> Draw again
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
+          <Trash2 /> Discard league
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null
+  const hint = [
+    !league.organizer
+      ? 'Everyone who joins before the organizers publish the league plays every other player once.'
+      : !ready
+        ? `At least ${GROUP_LEAGUE_PLAYERS_MIN} players need to join before you can publish.`
+        : `${countLabel(rounds, 'round')}: each player meets every other once${count % 2 ? ' and sits out one round' : ''}. Only organizers see the draw until it’s published.`,
+    league.clockLimitMinutes ? `Chess clock: ${clockLimitLabel(league.clockLimitMinutes)}.` : null,
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const actions =
+    member || league.organizer ? (
+      <div data-onboarding="league-draft" className="flex flex-wrap items-center gap-2">
         {member && league.game ? <SealLeagueList group={group} game={league.game} sealed={joined} primary={!league.organizer} /> : null}
         {member && joined ? (
-          <Button variant="outline" disabled={pending} onClick={() => leave.mutate()}>
+          <Button variant="ghost" disabled={pending} onClick={() => leave.mutate()}>
             <LogOut /> Leave league
           </Button>
         ) : member && !league.game ? (
@@ -208,24 +226,41 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
           </Button>
         ) : null}
         {league.organizer ? (
-          <>
-            {ready ? (
-              <Button variant="outline" disabled={pending} onClick={() => draw.mutate()}>
-                <Shuffle /> Draw again
-              </Button>
-            ) : null}
-            <Button disabled={pending || !ready} onClick={() => (publish.reset(), setConfirming('publish'))}>
-              <Send /> Publish
-            </Button>
-            <Button variant="ghost" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
-              <Trash2 /> Discard
-            </Button>
-          </>
+          <Button disabled={pending || !ready} onClick={() => (publish.reset(), setConfirming('publish'))}>
+            <Send /> Publish
+          </Button>
         ) : null}
       </div>
-      {error ? <Problem error={error} className="mt-2" /> : null}
-      <LeagueClock group={group} league={league} />
-      {league.organizer && ready ? <Rounds group={group} league={league} viewerId={viewerId} now={0} /> : null}
+    ) : null
+  return (
+    <section data-group-league>
+      <SectionHeading title="League" detail={<span className={`${OUTLINE_TAG} border-edge text-dim`}>Draft</span>} action={menu} />
+      <p className="mb-3 text-sm text-dim">
+        {league.game
+          ? `Lists are sealed to ${leaguePoints(league.game)} and revealed when the league is published.`
+          : count
+            ? `${formatList(league.players.map((player) => player.name))} ${count === 1 ? 'has joined' : 'have joined'}.`
+            : 'Nobody has joined yet.'}
+      </p>
+      {/* Laid out as a hidden-list game is: its players as ruled rows, then what the reader can do and what it waits on. */}
+      <div className="phone-bleed border-y border-edge">
+        {league.game && count ? (
+          <LeagueSealing group={group} league={league} game={league.game} viewerId={viewerId} />
+        ) : league.game ? (
+          <p className="px-4 py-2.5 text-sm text-dim max-sm:px-(--phone-bleed)">Nobody has sealed a list yet.</p>
+        ) : null}
+        <div className={`space-y-3 px-4 py-4 max-sm:px-(--phone-bleed) ${league.game ? 'border-t border-edge' : ''}`}>
+          {actions}
+          <p className="text-xs text-dim">{hint}</p>
+          {error ? <Problem error={error} /> : null}
+        </div>
+      </div>
+      {clocking ? <ClockDialog group={group} minutes={league.clockLimitMinutes} onClose={() => setClocking(false)} /> : null}
+      {league.organizer && ready ? (
+        <div className="mt-6">
+          <Rounds group={group} league={league} viewerId={viewerId} now={0} />
+        </div>
+      ) : null}
       <ConfirmDialog
         open={confirming === 'publish'}
         title="Publish the league?"
@@ -311,7 +346,7 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
         viewerId={viewerId}
         playerIds={league.complete ? undefined : league.players.map((player) => player.userId)}
       />
-      <div>
+      <div data-onboarding="league-fixtures">
         <SectionHeading title="Fixtures" action={menu} />
         <p className="text-sm text-dim">
           {finished} of {countLabel(games.length, 'game')} played
@@ -380,7 +415,7 @@ function LeagueComplete({ group, league }: { group: Group; league: League }) {
   const members = new Set(group.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
   const staying = league.players.filter((player) => !player.withdrawn && members.has(player.userId))
   return (
-    <div data-league-complete className="flex flex-wrap items-center gap-x-4 gap-y-3 border-y border-edge px-2 py-4">
+    <div data-league-complete className="phone-bleed flex flex-wrap items-center gap-x-4 gap-y-3 border-y border-edge bleed-px-2 py-4">
       <Trophy aria-hidden className="size-6 shrink-0 text-parchment" />
       <div className="min-w-0 flex-1 basis-56">
         <h2 className="text-2xl leading-tight break-words">{leagueOutcome(league)}</h2>
@@ -446,7 +481,7 @@ function Rounds({ group, league, viewerId, now }: { group: Group; league: League
   return (
     <div className="mt-4 space-y-3">
       {play.error ? <Problem error={play.error} /> : null}
-      <div className="border-t border-edge">
+      <div className="phone-bleed border-t border-edge">
         {rounds.map((round) => {
           const deadline = league.deadlines[round - 1] ?? null
           const live = gate(round) === 'current'
@@ -528,7 +563,7 @@ function FixtureRow({
   return (
     <li
       data-fixture={fixture.table}
-      className={`flex min-h-13 min-w-0 flex-wrap items-center gap-x-2 gap-y-2 px-2 py-2 sm:gap-x-3 sm:px-3 ${own ? 'bg-parchment/5' : ''} ${status === 'void' ? 'text-faint' : ''}`}
+      className={`flex min-h-13 min-w-0 flex-wrap items-center gap-x-2 gap-y-2 bleed-px-2 py-2 sm:gap-x-3 sm:px-3 ${own ? 'bg-parchment/5' : ''} ${status === 'void' ? 'text-faint' : ''}`}
     >
       <span
         className={`min-w-0 flex-[1_1_8rem] text-[0.9375rem] font-semibold break-words ${status === 'void' ? 'line-through decoration-discarded' : ''}`}

@@ -1,6 +1,6 @@
 import { countBy, groupBy, remember } from '../core/collections'
 import { version } from '../../package.json'
-import { admitsHost, referenceAttachmentOf, type Attachment, type HostRole, vsDecidesHost } from '../core/attach'
+import { admitsHost, referenceAttachmentOf, type Attachment, type HostRole } from '../core/attach'
 import { vsDecidesUnitHost } from './vsAttachmentView'
 import { attachmentRows } from '../core/attachmentRows'
 import { fromBattleBaseText, isPraetoriumFamilyText } from '../core/battlebase'
@@ -93,11 +93,10 @@ import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
 import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
 import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsPrintReading, vsTextPick } from './importedVsText'
-import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsDataEnhancementOptions } from './vsDataLegality'
 import { keywordsIn } from './catalogue'
-import { fieldManualDetachment, isUpgrade, withoutUpgrade } from './mfm'
+import { withoutUpgrade } from './mfm'
 import { rosterDetachments } from './rosterDetachments'
 import { importRosterSchema, type ExportRosterInput, type ImportRosterInput } from '../contracts/schemas'
 import { calculateRosterExportPrice, calculateRosterPrice, rosterAttachmentErrors, unavailablePriceSelections } from './pricing'
@@ -454,7 +453,7 @@ export function importParsedRoster(
         built,
         { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
         loaded,
-        (entryId) => buildUnit(entryId, loaded.index),
+        (entryId, models, choices, context) => buildUnit(entryId, loaded.index, models, choices, context),
         vsMaps,
         priced,
         price,
@@ -861,7 +860,7 @@ function importTextRoster(
   // the picker, one VS Data refuses the list's book or Detachments stays out; a Legends or Crucible unit comes in as a
   // catalogue Legends datasheet does, for the list's check to judge.
   const offeredVs =
-    !holdsNoBsdataBooks(loaded) && spellings.vsMaps && loaded.vs && (!loaded.edition || loaded.edition.default)
+    !holdsNoBsdataBooks(loaded) && spellings.vsMaps && (!loaded.edition || loaded.edition.default)
       ? (() => {
           const refused = vsDataRefused(loaded, faction.id, detachmentIds)
           return vsOnlyUnitsIn(loaded, faction.id).filter(
@@ -979,7 +978,7 @@ function importTextRoster(
   const markedBare = (name: string, ally?: string | null) => {
     const kind = nonMatchedPlayKind(name)
     const bare = kind ? namedInAnyLanguage(normalized(matchedPlayName(name)), ally) : undefined
-    return bare && nonMatchedPlayKindIn(loaded, faction.id, bare, matchedPlayName(name)) === kind ? bare : undefined
+    return bare && nonMatchedPlayKindIn(loaded, faction.id, bare) === kind ? bare : undefined
   }
   const units = parsed.units.flatMap((written, sourceIndex): RosterPick[] => {
     // An allegiance the list states apart is read as the line other lists print it on.
@@ -1085,8 +1084,7 @@ function importTextRoster(
     const hostName = nameOf(bodyguard, loaded.index.definitions)
     const hostKeywords = keywordsIn(loaded, faction.id, host.entryId)
     const attachment = referenceAttachmentOf(leader, loaded.index)
-    const decided = loaded.vs ? undefined : vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords)
-    return decided ?? Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
+    return Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
   }
   // The links pricing refuses among those `linked` makes, in the whole list as imported so far, each unit with the loadout
   // it came in with, as a Leader's own wargear gives or takes away hosts (`withWargear`, `withoutWargear`). Each refusal is
@@ -1659,37 +1657,33 @@ function textRosterPick(
     const name = option && normalized(nameOf(option, loaded.index.definitions))
     return name && (respelled.get(spellingKey(name)) ?? name)
   }
-  let manualNames: ReadonlyMap<string, string> | undefined
   const modelFor = new Map<string, string>()
   const defaultMelee = new Map<string, string | null>()
-  const resolved = (label: string, enhancement: boolean) => {
+  const resolved = (label: string) => {
     // A list can add a qualifier the catalogue does not, as "Icon of Despair (Aura)" or "Pulsa Rokkit (Once per battle, per unit)".
     const key =
       [spellingKey(normalized(label)), spellingKey(normalized(withoutQualifier(label)))].find((candidate) => respelled.has(candidate)) ??
       spellingKey(normalized(label))
-    const known = respelled.has(key)
-    if (enhancement && !known) manualNames ??= enhancementRespellings(entryId, catalogueId, detachmentIds, loaded, context)
     return (
       (respelled.has(key) ? respelled.get(key) : (unprefixed(label) ?? bearer(label))) ??
-      (enhancement ? manualNames?.get(normalized(label)) : undefined) ??
       (key === GENERIC_MELEE ? remember(defaultMelee, key, () => soleDefaultMelee(entryId, loaded.index, context)) : null) ??
       loadoutModel(label) ??
       appEnhancement(label)
     )
   }
   // A list exported in another language names its wargear and enhancements in it, as the Spanish "Talismán del tormento".
-  const translated = (label: string, enhancement: boolean) =>
+  const translated = (label: string) =>
     [...new Set([label, withoutQualifier(label)])]
       .flatMap((name) => englishNames(name, translations))
-      .map((english) => resolved(english, enhancement))
+      .map((english) => resolved(english))
       .find(Boolean)
   // The official app prints its own names, which can be another spelling of the catalogue's in any language.
   const printedGroups = inBook(appNames.pieces, catalogueId, entryId) ?? []
   const printedAs = (label: string) => printedGroups.filter((names) => names.some((name) => normalized(name) === normalized(label)))
-  const printed = (label: string, enhancement: boolean) =>
+  const printed = (label: string) =>
     printedAs(label)
       .flatMap((names) => names.filter((name) => normalized(name) !== normalized(label)))
-      .map((name) => resolved(name, enhancement))
+      .map((name) => resolved(name))
       .find(Boolean)
   // A name only the card knows reads as its English one, so a French "Chef de Meute de Cavalerie sur Loups Tonnerre" is
   // the "Thunderwolf Cavalry Pack Leader" its datasheet titles.
@@ -1701,16 +1695,16 @@ function textRosterPick(
     entryId,
     new Set([...respelled.values()].filter((name): name is string => name !== null)),
   )
-  const appSpelled = (label: string, enhancement: boolean) => {
+  const appSpelled = (label: string) => {
     const name = appSpellings.get(normalized(label))
-    return name ? (resolved(name, enhancement) ?? name) : undefined
+    return name ? (resolved(name) ?? name) : undefined
   }
-  const nameFor = (label: string, enhancement = false) =>
-    (appFirst ? appSpelled(label, enhancement) : undefined) ??
-    resolved(label, enhancement) ??
-    translated(label, enhancement) ??
-    printed(label, enhancement) ??
-    appSpelled(label, enhancement) ??
+  const nameFor = (label: string) =>
+    (appFirst ? appSpelled(label) : undefined) ??
+    resolved(label) ??
+    translated(label) ??
+    printed(label) ??
+    appSpelled(label) ??
     normalized(printedAs(label)[0]?.[0] ?? vsSpelled(label) ?? label)
   const unitEnhancements = new Map<string, number>()
   const countedLines = new Set(
@@ -1719,7 +1713,7 @@ function textRosterPick(
   for (const selection of unit.selections) {
     const enhancement = /^(?:Enhancements?|Upgrade):/i.test(selection.name)
     const label = selection.name.replace(/^(?:Enhancements?|Upgrade):\s*(.+)$/i, (_, name: string) => upgradeName(name)).trim()
-    const name = nameFor(label, enhancement)
+    const name = nameFor(label)
     // A piece named as the model line it sits under, as a Chaos Terminator's "Paired accursed weapons", is that model's
     // own wargear, which its line already counts: counted again, it would read as one more model of that kind. A list
     // that scopes pieces to models without printing the model lines, as Battlebase's, has no such line, so its piece counts.
@@ -2192,17 +2186,11 @@ function textRosterPick(
       ? opened
       : buildUnit(entryId, loaded.index, pick.models, pick.choices, { ...context, spreads: pick.spreads })
   const carried = imported ? carriedNames(imported.selection, loaded.index) : new Set<string>()
-  // What VS Data's unit carries that no option takes away, else what the datasheet's card says every model starts with,
-  // is carried where the catalogue names it nowhere, as a Solitaire's flip belt; a piece the catalogue does name was
-  // placed or lost with its option.
+  // What VS Data's unit carries that no option takes away is carried where the catalogue names it nowhere, as a
+  // Solitaire's flip belt; a piece the catalogue does name was placed or lost with its option.
   const vsUnit = vsUnitIdOf(loaded, catalogueId, entryId)
   const definitions = vsDefinitionsOf(loaded)
-  const startsWith =
-    vsUnit && definitions
-      ? vsFixedWargearNames(definitions, vsUnit)
-      : (datacardOf(loaded, catalogueId, entryId)?.details.wargearGroups ?? []).flatMap((group) =>
-          /^default wargear$/i.test(group.instruction) ? group.options : [],
-        )
+  const startsWith = vsUnit && definitions ? vsFixedWargearNames(definitions, vsUnit) : []
   for (const option of startsWith) if (!respelled.has(spellingKey(normalized(option)))) carried.add(withoutArticle(option))
   const unplaced = [...stated.keys()]
     .filter(
@@ -2677,39 +2665,6 @@ function countsForChoice(
     undecided.delete(best.option.id)
     distinctiveCounts.set(best.option.id, Math.min(free, ...best.names.map(([name, each]) => Math.floor(leftOver(name) / each))))
   }
-}
-
-/**
- * The catalogue's name for each enhancement the Munitorum Field Manual spells differently in a Detachment VS Data does
- * not record, as its "Biomorph Adaptation" is BSData's "Biomorph Adaption": the one option this unit is offered that the
- * manual names nowhere in the list's detachments, at the same points. VS Data's own spellings are read by their IDs.
- */
-function enhancementRespellings(
-  entryId: string,
-  catalogueId: string,
-  detachmentIds: readonly string[],
-  loaded: LoadedCatalogue,
-  context: { primaryCatalogueId: string; roster: readonly Selection[] },
-) {
-  const names = new Map<string, string>()
-  const detachments =
-    loaded.detachments
-      .get(catalogueId)
-      ?.options.filter((option) => detachmentIds.includes(option.id) && !loaded.vsRoster?.detachments[option.id]) ?? []
-  const manual = detachments.flatMap(
-    (detachment) =>
-      fieldManualDetachment(loaded, catalogueId, detachment.name)?.enhancements?.filter((entry) => !isUpgrade(entry.name)) ?? [],
-  )
-  const built = buildUnit(entryId, loaded.index, undefined, {}, context)
-  if (!manual.length || !built) return names
-  const offered = unitChoices(entryId, built.selection, loaded.index, context).flatMap((choice) => choice.options)
-  const inManual = (name: string) => manual.some((entry) => normalized(entry.name) === normalized(name))
-  for (const entry of manual) {
-    if (offered.some((option) => normalized(option.name) === normalized(entry.name))) continue
-    const unnamed = offered.filter((option) => !inManual(option.name) && option.points === entry.points)
-    if (unnamed.length === 1) names.set(normalized(entry.name), normalized(unnamed[0]!.name))
-  }
-  return names
 }
 
 /** The wargear an option brings, each piece under its one catalogue name. */

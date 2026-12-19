@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { AbilitySummary, TransportRule } from './DatasheetPanel'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
-import { ruleSummariesQuery, ruleUnitsQuery } from '../../../queries/references'
+import { ruleUnitsQuery } from '../../../queries/references'
 import type { VsDataUnits } from '../../../../shared/vsData'
 
 it('explains a unit’s ability that the list’s detachment gives it by that detachment’s rule', () => {
@@ -17,7 +17,6 @@ it('explains a unit’s ability that the list’s detachment gives it by that de
     },
   }
   client.setQueryData(ruleUnitsQuery(null).queryKey, units)
-  client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
   const text = '⟦2df30069:plain:47ec78527ac7a330⟧'
   const markup = renderToStaticMarkup(
     createElement(
@@ -46,7 +45,6 @@ it('explains a unit’s ability by the VS Data record it is before the words its
     abilities: { 'world-eaters.blessings-of-khorne': { blocks: [{ paragraph: [{ text: 'Roll eight dice.' }] }], questions: [] } },
   }
   client.setQueryData(ruleUnitsQuery(null).queryKey, units)
-  client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
   const markup = renderToStaticMarkup(
     createElement(
       QueryClientProvider,
@@ -105,7 +103,6 @@ describe('a unit’s ability the list’s detachment gives it', () => {
       abilities: { [fury]: summary('The detachment’s fury.') },
     }
     client.setQueryData(ruleUnitsQuery(null).queryKey, units)
-    client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
     const markup = render(
       client,
       {
@@ -146,7 +143,7 @@ describe('the transport section of a unit VS Data both types the capacity of and
       createElement(
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'blackstar') },
-        createElement(TransportRule, { text: 'Carries twelve models.', catalogueId: 'cat', entryId: 'blackstar', abilities: [] }),
+        createElement(TransportRule, { rule: true, catalogueId: 'cat', entryId: 'blackstar', abilities: [] }),
       ),
     ),
   )
@@ -184,7 +181,7 @@ function impulsorTransport(abilities: { name: string }[]) {
       createElement(
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'impulsor') },
-        createElement(TransportRule, { text: null, catalogueId: 'cat', entryId: 'impulsor', abilities }),
+        createElement(TransportRule, { rule: false, catalogueId: 'cat', entryId: 'impulsor', abilities }),
       ),
     ),
   ).replaceAll(/<[^>]+>/g, '')
@@ -222,7 +219,7 @@ it('states a Firing Deck VS Data and the unit’s own rule agree on once across 
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'impulsor') },
         createElement(AbilitySummary, { abilities, rules: [] }),
-        createElement(TransportRule, { text: null, catalogueId: 'cat', entryId: 'impulsor', abilities }),
+        createElement(TransportRule, { rule: false, catalogueId: 'cat', entryId: 'impulsor', abilities }),
       ),
     ),
   ).replaceAll(/<[^>]+>/g, '')
@@ -254,7 +251,7 @@ it('keeps VS Data’s Firing Deck in the transport section where the Transport s
       createElement(
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'doomhammer') },
-        createElement(TransportRule, { text: 'Transport', catalogueId: 'cat', entryId: 'doomhammer', abilities: [] }),
+        createElement(TransportRule, { rule: true, catalogueId: 'cat', entryId: 'doomhammer', abilities: [] }),
       ),
     ),
   ).replaceAll(/<[^>]+>/g, '')

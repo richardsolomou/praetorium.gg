@@ -10,8 +10,8 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 
 /**
  * Report-only, for P07a: what players finally see of the current rules version's datasheets, so two checkouts can be
- * compared. For every book it records the builder's units as the picker serves them (`pickerUnitsFor`, after the 31-unit
- * gate, Legends and Crucible included as the builder fetches them) and the faction reference list's (after
+ * compared. For every book it records the builder's units as the picker serves them (`pickerUnitsFor`, after the
+ * `isOfferedToLists` gate, Legends and Crucible included as the builder fetches them) and the faction reference list's (after
  * `isReferenceDatasheet`), each with the Legends or Crucible kind its filter reads (units only VS Data defines included).
  * It also holds each VS Data record's Legends and Crucible flags against the suffix of every catalogue name that reads as
  * it. Prints JSON and writes only `--out`.

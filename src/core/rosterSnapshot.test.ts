@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { commandSchema } from './commands'
 import type { RosterPick } from './roster'
 import { rosterSnapshot } from './rosterSnapshot'
 
@@ -242,6 +243,14 @@ it('freezes a custom points budget and halves it for the strategic reserve limit
     750,
     '0 / 1500 pts',
   ])
+})
+
+it('fields a list with an odd custom points budget, its reserve limit rounded down to whole points', () => {
+  const roster = rosterSnapshot(saved({ limit: 1_000, pointsBudget: 1_001 }), priced({ strategicReserveFactsComplete: true }), [])
+
+  const command = commandSchema.parse({ kind: 'attach-roster', roster })
+
+  expect(command.kind === 'attach-roster' && command.roster.built?.strategicReserveLimit).toBe(500)
 })
 
 it('freezes two identical units with their own nicknames and notes, unaffected by later edits to the saved list', () => {

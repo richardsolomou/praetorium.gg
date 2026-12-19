@@ -12,4 +12,4 @@
 
 - [ ] `just check`
 - [ ] `just e2e <affected specs>`
-- [ ] `just points` (points or roster validation changed — state the percentage)
+- [ ] `just points` (points, roster validation or a VS Data pin changed — name any count that fell)

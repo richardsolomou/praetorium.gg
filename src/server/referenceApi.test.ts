@@ -43,7 +43,6 @@ vi.mock('./referenceCorpus', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./referenceCorpus')>()),
   referenceCorpusCooperatively: () => (state.available ? corpus : null),
 }))
-vi.mock('./servedVsData', () => ({ answerRuleSummary: async () => () => null }))
 vi.mock('./app', () => ({
   app: () => ({
     searchIndexFor: async () => null,
@@ -53,7 +52,6 @@ vi.mock('./app', () => ({
     rulesFor: async () => null,
     factionsFor: async () => null,
     vsDataSummaries: async () => null,
-    textLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [], scanFilesNamedIn: async () => {} }),
   }),
 }))
 
@@ -294,6 +292,7 @@ it(
     const units = await referenceUnitsResponse(
       new Request('https://praetorium.gg/api/reference/v1/units?battleSize=0', { headers }),
       'faction',
+      1,
     )
     expect(units.status).toBe(400)
   },

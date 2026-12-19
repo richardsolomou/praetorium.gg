@@ -15,6 +15,7 @@ import { packRuntimeData } from '../../src/contracts/runtimeData'
 import { bookOf } from '../../src/server/catalogue.fixtures'
 import { detachmentReference } from '../../src/shared/detachmentReference'
 import type { LoadedRules } from '../../src/shared/rules'
+import { offlineRoster } from '../../src/client/offline/offlineRoster.fixtures'
 
 const edition = catalogueEditionSchema.parse({
   id: 'preview',
@@ -137,6 +138,7 @@ it('restores another rules version’s construction data from its own part and t
     files,
     datacards: packRuntimeData(new Map([['army', 'Released']])),
     mfm: null,
+    vsRoster: packRuntimeData(offlineRoster()),
     rules: { common: [description] },
   }
   const selected = {

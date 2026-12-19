@@ -1,5 +1,6 @@
 import { baselineShortfall } from './lib/baselines'
 import { detachmentCatalogueDetail } from '../src/shared/catalogueDescriptions'
+import { vsDetachmentRules } from '../src/shared/catalogue'
 import { routeSlug } from '../src/core/slug'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
@@ -28,13 +29,14 @@ const detachments = Array.from(rules.detachmentDetails, ([faction, details]) =>
       )
       return found ? [found] : []
     })
-    return { faction, detail, catalogueDetails }
+    // A Detachment's rules are its VS Data record's, each with its summary, and the catalogue's, with their words.
+    const vsRules = options.some(({ book, option }) => vsDetachmentRules(catalogue, book.id, option.id)?.length)
+    return { faction, detail, catalogueDetails, vsRules }
   }),
 ).flat()
 const missing = {
   detachmentRules: detachments.filter(
-    ({ detail, catalogueDetails }) =>
-      !detail.rules.length && !catalogueDetails.some((candidate) => candidate.rules.some((rule) => rule.description)),
+    ({ vsRules, catalogueDetails }) => !vsRules && !catalogueDetails.some((candidate) => candidate.rules.some((rule) => rule.description)),
   ),
   enhancements: detachments.flatMap(({ faction, detail, catalogueDetails }) =>
     [...detail.enhancements, ...detail.upgrades]
@@ -49,16 +51,10 @@ const missing = {
       )
       .map((enhancement) => ({ faction, detachment: detail.name, name: enhancement.name })),
   ),
-  stratagems: detachments.flatMap(({ faction, detail }) =>
-    detail.stratagems
-      .filter((stratagem) => !stratagem.description)
-      .map((stratagem) => ({ faction, detachment: detail.name, name: stratagem.name })),
-  ),
 }
 
 console.log(`detachment rules without descriptions: ${missing.detachmentRules.length}`)
 console.log(`enhancements without descriptions: ${missing.enhancements.length}`)
-console.log(`stratagems without descriptions: ${missing.stratagems.length}`)
 
 if (process.argv.includes('--details')) {
   const print = (heading: string, entries: readonly { faction: string; detachment: string; name: string }[]) => {
@@ -70,18 +66,16 @@ if (process.argv.includes('--details')) {
     missing.detachmentRules.map(({ faction, detail }) => ({ faction, detachment: detail.name, name: 'Detachment rule' })),
   )
   print('Enhancements', missing.enhancements)
-  print('Stratagems', missing.stratagems)
 }
 
-if (missing.detachmentRules.length || missing.enhancements.length || missing.stratagems.length) {
+if (missing.detachmentRules.length || missing.enhancements.length) {
   baselineShortfall('description coverage fell below the pinned catalogue baseline')
 }
 
 for (const name of ['Hand of the Dynasty', 'Skyshroud Spearhead', 'The Phaeron’s Armoury']) {
   if (
     missing.detachmentRules.some(({ detail }) => detail.name === name) ||
-    missing.enhancements.some((entry) => entry.detachment === name) ||
-    missing.stratagems.some((entry) => entry.detachment === name)
+    missing.enhancements.some((entry) => entry.detachment === name)
   ) {
     baselineShortfall(`${name} is missing description data`)
   }

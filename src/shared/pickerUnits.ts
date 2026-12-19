@@ -72,9 +72,9 @@ export function pickerUnitsFor(
       pickerSearchFields(loaded, catalogueId, entryId, detachments, unmetIn({ entryId, catalogueId }), given),
     )
   const listed = unitSummaries(loaded, catalogueId, { battleSize, waivedRules, detachmentIds, nonMatchedPlay: true }).get()
-  // A query matches the keywords the list leaves a datasheet (`searchFor`), and its abilities' descriptions as before.
+  // A query matches the keywords the list leaves a datasheet (`searchFor`).
   const units = searchDatasheetEntries(listed, query.trim().toLowerCase(), (unit) => {
-    const fields = searchFieldsOf(loaded, catalogueId, unit.id, true)
+    const fields = searchFieldsOf(loaded, catalogueId, unit.id)
     const listAware = searchFor(unit.id)
     return fields && listAware ? { ...fields, keywords: listAware.keywords } : fields
   })

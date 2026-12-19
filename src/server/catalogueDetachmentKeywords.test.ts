@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
+import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
@@ -113,5 +114,12 @@ describe('a keyword a Detachment rule gives the units it names', () => {
       holds(cardKeywords(vsPick('ogryns'), ['auxiliaries'])),
       holds(sheetKeywords({ entryId: 'ogryns' }, ['auxiliaries'])),
     ]).toEqual([1, 1, 0])
+  })
+
+  it('reaches each unit the simulator fields from the list, a VS pick by the keywords VS Data fields it with', () => {
+    const list = [{ entryId: 'ratlings' }, vsPick('ogryns'), { entryId: 'ogryns' }]
+    const fielded = (pickIndex: number) =>
+      rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: ['auxiliaries'], picks: list, pickIndex })?.selected.keywords
+    expect([0, 1, 2].map(fielded)).toEqual([['Infantry', 'Ratlings', 'Abhuman'], ['Infantry', 'Ogryn', 'Abhuman'], ['Infantry']])
   })
 })

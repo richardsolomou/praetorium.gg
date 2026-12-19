@@ -58,36 +58,20 @@ export function abilitySummaryIn<T = RuleSummary>(units: UnitsOf<T>, subject: st
 }
 
 /**
- * A datasheet ability's summary: the record its BSData id is, else the first of the records its printed text names that is
- * its own owner's or one VS Data shares with it, any faction's or the detachment's rule, or no ability at all, as a core rule, else its owner's or its owner's
- * faction's own record of its exact `name`, as a detachment's Enhancement or an army rule whose text names none.
+ * A datasheet ability's summary: the record its BSData id is, else its owner's or its owner's faction's own record of its
+ * exact `name`, as a detachment's Enhancement or an army rule.
  */
 export function datasheetAbilitySummary<T = RuleSummary>(
   units: UnitsOf<T> | null,
   subject: string,
   id: string | undefined,
-  printed: readonly { id: string; summary: T }[],
   name?: string,
 ): T | null {
-  const own = units ? aliased(units, subject, id) : undefined
+  if (!units) return null
+  const own = aliased(units, subject, id)
   if (own) return own
-  if (!units) return printed[0]?.summary ?? null
   const owner = ownerOf(units, subject)
-  // A faction's rule (`<faction>.<rule>`), or the owner's own record, whatever catalogue owns the detachment.
-  const detachment = subject.startsWith('@') && owner?.includes('.') ? owner.slice(owner.indexOf('.')) : null
-  const shared = units.units[subject]?.shared ?? []
-  const reaches = ({ id: record }: { id: string }) => {
-    if (!record.startsWith('ability:')) return true
-    const held = record.slice('ability:'.length, record.lastIndexOf('.'))
-    return (
-      !held.includes('.') ||
-      held === owner ||
-      (detachment !== null && held.endsWith(detachment)) ||
-      shared.includes(record.slice('ability:'.length))
-    )
-  }
-  const found = printed.find(reaches)?.summary
-  if (found || !name || !owner) return found ?? null
+  if (!name || !owner) return null
   const rule = unitAbilitySlug(name)
   return units.abilities[`${owner}.${rule}`] ?? units.abilities[`${owner.split('.')[0]}.${rule}`] ?? null
 }

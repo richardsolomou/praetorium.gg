@@ -17,7 +17,9 @@ import { ability, bookOf, bookWithFacts, shelfOf } from '../server/catalogue.fix
 import { MODEL_LINES_MAX } from '../core/commands'
 import { battleSizeSelection } from '../core/evaluate'
 import { buildUnit } from '../core/roster'
-import { vsRosterData } from './vsDataLegality'
+import { vsPickFacts, vsRosterData } from './vsDataLegality'
+import { factsKey } from '../core/textFacts'
+import { textToken } from '../core/sourceText'
 
 const unitProfile = (name: string, wounds: string) => ({ id: name, name, type: 'Unit', values: [{ name: 'W', value: wounds }] })
 const rifle = { id: 'rifle', name: 'Rifle', type: 'Ranged Weapons', values: [{ name: 'A', value: '2' }] }
@@ -96,6 +98,18 @@ describe('the model lines a battle names casualties by', () => {
     it('are nothing where the card says the unit has it', () => {
       const sheet = datasheetFixture({ wargearOptions: ['This unit can have 1 Signal drone.'] })
       expect(modelLinesOf(troopers, wargear, 5, sheet)).toBeUndefined()
+    })
+
+    // A VS pick reads a card only by the VS Data records its IDs join, which hold no wargear a unit has, never by the
+    // facts recorded for the card's words; a catalogue pick keeps reading those until M3 migrates it.
+    it('read the card’s recorded words for a catalogue pick, but not for a VS pick', () => {
+      const words = textToken({ file: '0123abcd', transform: 'prose', hash: '0123456789abcdef' })
+      const sheet = datasheetFixture({ wargearOptions: [words] })
+      const textFacts = new Map([[factsKey(words), { unitHeldWargear: ['Signal drone'] }]])
+      expect({
+        catalogue: modelLinesOf(troopers, wargear, 5, sheet, textFacts),
+        vs: modelLinesOf(troopers, wargear, 5, sheet, vsPickFacts({}, sheet.id))?.length,
+      }).toEqual({ catalogue: undefined, vs: 2 })
     })
   })
 })
@@ -247,6 +261,46 @@ describe('the characteristics wargear changes on a model', () => {
         wounds('4', { baseValue: '3', modifiers: ['Bulwark'] }),
       )
     })
+  })
+
+  // A Crucible Exalted Champion's catalogue line is "Exalted Champion (Crucible)"; VS Data's bearer is its Exalted Champion.
+  it('is the bearer’s on a line that alone stands for its bearers, whatever the catalogue names it', () => {
+    const armour = grant({
+      source: 'Terminator',
+      changes: [{ kind: 'wounds', set: 5, bearerOnly: true }],
+      bearers: ['Exalted Champion'],
+      bearerIds: ['vs-champion'],
+    })
+    const line = { models: ['vs-champion'], values: {}, alone: ['vs-champion'] }
+    expect(withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', line)).toEqual(
+      wounds('5', { baseValue: '4', modifiers: ['Terminator'] }),
+    )
+    expect(
+      withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', { models: ['vs-champion'], values: {} }),
+    ).toEqual(wounds('4'))
+    expect(
+      withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', {
+        models: ['vs-champion', 'vs-other'],
+        values: {},
+        alone: ['vs-champion', 'vs-other'],
+      }),
+    ).toEqual(wounds('4'))
+  })
+
+  // A "Terminator w/ Storm Shield" line beside a "Terminator" one shares VS Data's Terminator but stands for none of them.
+  it('is never the bearer’s by ID on a line that stands for none of its models, or prints their value apart', () => {
+    const halo = grant({
+      source: 'Iron Halo',
+      ability: 'Iron Halo',
+      piece: 'Iron Halo',
+      changes: [{ kind: 'wounds', set: 5, bearerOnly: true }],
+      bearers: ['Terminator'],
+      bearerIds: ['vs-terminator'],
+    })
+    const line = { models: ['vs-terminator'], values: {}, alone: [] }
+    expect(withGrantedCharacteristics(wounds('4'), [halo], 'Terminator w/ Storm Shield', '', line)).toEqual(wounds('4'))
+    const apart = { models: ['vs-terminator'], values: { wounds: '3' }, alone: ['vs-terminator'] }
+    expect(withGrantedCharacteristics(wounds('4'), [halo], 'Terminator (Relic)', '', apart)).toEqual(wounds('4'))
   })
 
   it('stays as printed where the catalogue already credits the piece, in whatever case it writes it', () => {
@@ -473,16 +527,6 @@ describe('what a datasheet is found by', () => {
 
   it('names only the keywords its weapons print', () => {
     expect(datasheetSearchFieldsIn(book, 'cat', 'unit')?.weaponKeywords).toEqual(['Assault', 'Lethal Hits'])
-  })
-
-  it('says what its datasheet and wargear abilities do only when asked for their effects', () => {
-    expect(datasheetSearchFieldsIn(book, 'cat', 'unit')).not.toHaveProperty('abilityDescriptions')
-    expect(
-      datasheetSearchFieldsIn(book, 'cat', 'unit', true)?.abilityDescriptions?.toSorted((one, other) => one.name.localeCompare(other.name)),
-    ).toEqual([
-      { name: 'Gear ability', description: 'Gear ability text' },
-      { name: 'Own', description: 'Own text' },
-    ])
   })
 })
 

@@ -86,14 +86,17 @@ export function FaceOff({
                 vs
               </span>
             ) : null}
-            {/* A fieldset so a screen reader announces where each side starts, which matters most in 2v1 and 2v2. */}
+            {/*
+             * A fieldset so a screen reader announces where each side starts, which matters most in 2v1 and 2v2. On a phone
+             * its rules run to the screen's edges, each part of it kept on the gutter.
+             */}
             <fieldset
               data-face-off-side={index}
               aria-label={sideLabel}
-              className={cn('flex min-w-0 flex-col gap-1.5 border-t-2 pt-3', tint(index).edge)}
+              className={cn('phone-bleed flex min-w-0 flex-col gap-1.5 border-t-2 pt-3', tint(index).edge)}
             >
               {/* Each place is its own row, so a player's name sits over their own list rather than everyone's. */}
-              <div className="flex flex-col divide-y divide-edge">
+              <div className="flex flex-col divide-y divide-edge *:bleed-px-0">
                 {armies.map((army, at) => {
                   const removePlayer = controls?.onRemovePlayer(army.playerId)
                   const mine = controls && canChooseFor(view, army) ? controls : undefined
@@ -256,14 +259,19 @@ export function FaceOff({
                 ))}
               </div>
               {shared !== null ? (
-                <span className={cn('readout mt-3 border-t border-edge pt-2 text-xs', spent > shared ? 'text-discarded' : 'text-dim')}>
+                <span
+                  className={cn(
+                    'readout mt-3 border-t border-edge bleed-px-0 pt-2 text-xs',
+                    spent > shared ? 'text-discarded' : 'text-dim',
+                  )}
+                >
                   {points(spent)} of {points(shared)} pts shared{spent > shared ? ` · ${points(spent - shared)} over` : ''}
                 </span>
               ) : null}
-              {problem ? <p className="text-xs text-discarded">{problem}</p> : null}
+              {problem ? <p className="bleed-px-0 text-xs text-discarded">{problem}</p> : null}
               {/* What the side's places can still change, in one bar at the foot of the side. */}
               {addAlly || inviteInstead ? (
-                <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-edge/60 pt-2.5">
+                <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-edge/60 bleed-px-0 pt-2.5">
                   {addAlly ? (
                     <Button variant="outline" size="sm" disabled={controls?.busy} onClick={addAlly}>
                       <UserRoundPlus /> Add ally

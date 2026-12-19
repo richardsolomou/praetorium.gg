@@ -4,7 +4,7 @@ import { hash } from 'node:crypto'
 import { currentMissionId } from '../core/legacyIds'
 import { currentRulePage } from '../core/legacyRuleIds'
 import { awardsOnce } from '../core/scoring'
-import { hasTextTokens, textPointersIn, type TextLocations } from '../core/sourceText'
+import { hasTextTokens } from '../core/sourceText'
 import type { CanonicalCatalogue, CanonicalDatasheet, CanonicalDetachment } from '../contracts/catalogue'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { isFull, type ServingCatalogue, withVersionRecords } from './referenceLookups'
@@ -22,12 +22,14 @@ import { byId, remember } from '../core/collections'
 import type { MissionSelectionKind } from '../core/missionSelections'
 import { compileCanonicalDetachments, completeStepsCooperatively } from './canonicalCatalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { withEnhancementBearers } from '../shared/detachmentRecords'
+import { enhancementTakenBy } from '../core/vsDataRoster'
 import { dispositionMatchups, gameReferencesFor } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import type { LoadedRules } from '../shared/rules'
 import { COMBAT_PATROL_MATCHUP_ID, KOTC_MATCHUP_ID, type MissionObjective } from '../contracts/terrain'
 import { referenceText } from './referenceText'
-import { factionReferenceHref, type ReferenceFaction } from '../core/factionReferenceRoute'
+import { factionArmyRuleAnchor, factionReferenceHref, type ReferenceFaction } from '../core/factionReferenceRoute'
 import { completeSteps, type Steps } from '../shared/steps'
 import { ruleSummaryBlocks, type RuleSummaryCitation } from '../contracts/rules'
 import type { VsDataSummaries } from './vsDataSummaries'
@@ -40,9 +42,6 @@ import {
   ruleSummaryFinder,
   servedRuleSummary,
 } from './referenceSummaries'
-
-/** Text locations that can read the files some values name without holding the event loop. */
-export type ScannableTextLocations = TextLocations & { scanFilesNamedIn: (values: readonly unknown[]) => Promise<void> }
 
 export type ReferenceSources = {
   /** The reference the corpus keeps, which keys its cache. */
@@ -61,13 +60,17 @@ export type ReferenceSources = {
    * is built from that version's own reference, which holds none of them.
    */
   baseCatalogue?: () => ServingCatalogue | null
-  /** Where each file a token names lives upstream; without it, withheld words say only that they are withheld. */
-  textLocations?: TextLocations | ScannableTextLocations
   /**
    * Each faction's route and detachments, which file detachments under their pages and say which offer a force disposition,
    * and the VS Data faction it plays, which an agent can name it by.
    */
-  factions?: readonly (ReferenceFaction & DispositionFaction & { vsFaction?: { id: string; name: string } | null; isDefault?: boolean })[]
+  factions?: readonly (ReferenceFaction &
+    DispositionFaction & {
+      vsFaction?: { id: string; name: string } | null
+      isDefault?: boolean
+      /** The army rules its page lists (`vsArmyRules`), a parent faction's among them, each a document of its own. */
+      armyRules?: readonly { name: string; description: string; vsDataId?: string }[]
+    })[]
   /** The VS Data summaries the pages show, which stand in for the words they withhold. */
   summaries?: VsDataSummaries | null
 }
@@ -103,15 +106,25 @@ export type ReferenceCorpus = {
   summaries: RuleSummaryFinder
   /** The factions it was built with, which answer to their VS Data faction's names. */
   factions?: ReferenceSources['factions']
+  /** A Detachment with who may take each of its Enhancements, by the rules version it was built with (`withEnhancementBearers`). */
+  bearers?: EnhancementBearers
+  /**
+   * The army rule documents that repeat another faction's of the same rules version, as each Space Marine chapter's
+   * Combat Doctrines repeats the Space Marines': a search naming no faction finds only that one.
+   */
+  repeatedArmyRules?: ReadonlySet<string>
 }
 
-const NO_LOCATIONS: TextLocations = { files: {}, holds: () => false, recordsHolding: () => [] }
-/** Where a corpus's withheld words live upstream, and the summaries that stand in for them. */
-type CorpusFiles = { locations: TextLocations; summaries: RuleSummaryFinder }
+export type EnhancementBearers = (detachment: CanonicalDetachment) => CanonicalDetachment
+
+/**
+ * The summaries that stand in for a corpus's withheld words, who may take each Enhancement, and the VS Data revision a
+ * record that reads VS Data names.
+ */
+type CorpusFiles = { summaries: RuleSummaryFinder; bearers: EnhancementBearers; vsData: Record<string, string> }
 type CachedCorpus = {
   catalogue: LoadedCatalogue | null
   rules: LoadedRules | null
-  files: TextLocations
   factions: ReferenceSources['factions']
   summaries: ReferenceSources['summaries']
   base: ServingCatalogue | null
@@ -122,7 +135,6 @@ const corpora = new WeakMap<ServingCatalogue, CachedCorpus>()
 const isCurrent = (cached: CachedCorpus, sources: ReferenceSources, loaded: LoadedCatalogue | null, rules: LoadedRules | null) =>
   cached.catalogue === loaded &&
   cached.rules === rules &&
-  cached.files === (sources.textLocations ?? NO_LOCATIONS) &&
   cached.factions === sources.factions &&
   cached.summaries === sources.summaries &&
   cached.base === (sources.baseCatalogue?.() ?? null)
@@ -172,13 +184,12 @@ export async function referenceCorpusCooperatively(sources: ReferenceSources): P
   const rules = sources.rules()
   const cached = corpora.get(canonical)
   if (cached && isCurrent(cached, sources, loaded, rules)) return cached.corpus
-  // Read once: a catalogue published mid-build would name files this build never scanned.
+  // Read once, so a catalogue published mid-build doesn't mix into the corpus kept under this one.
   const held = { ...sources, canonicalCatalogue: () => canonical, catalogue: () => loaded, rules: () => rules }
   return remember(building, canonical, async () => {
     try {
       const full = completeCatalogue(sources, canonical)
       const built = { ...held, fullCatalogue: () => full }
-      if (held.textLocations && 'scanFilesNamedIn' in held.textLocations) await held.textLocations.scanFilesNamedIn([full, rules])
       return await completeStepsCooperatively(referenceCorpusSteps(built))
     } finally {
       building.delete(canonical)
@@ -191,11 +202,14 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
   if (!canonical) return null
   const loaded = sources.catalogue()
   const rules = sources.rules()
-  const files: CorpusFiles = { locations: sources.textLocations ?? NO_LOCATIONS, summaries: ruleSummaryFinder(sources.summaries ?? null) }
+  const files: CorpusFiles = {
+    summaries: ruleSummaryFinder(sources.summaries ?? null),
+    bearers: (detachment) => (loaded ? withEnhancementBearers(loaded, detachment) : detachment),
+    vsData: definedRevisions({ summaries: canonical.revisions.summaries }),
+  }
   const cached = corpora.get(canonical)
   if (cached && isCurrent(cached, sources, loaded, rules)) return cached.corpus
-  const compiled =
-    canonical.detachments.length || !loaded || !rules ? null : compileCanonicalDetachments(loaded, canonical.revisions, rules)
+  const compiled = canonical.detachments.length || !loaded || !rules ? null : compileCanonicalDetachments(loaded, rules)
   const full = completeCatalogue(sources, canonical)
   // Documents and the revision read every record in full; the corpus keeps the reference it was given.
   const catalogue = compiled ? { ...full, detachments: compiled } : full
@@ -211,11 +225,14 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
     unsorted.push(detachmentDocument(files, detachment, pageFor(detachment.factionSlug, 'detachments', detachment.slug)))
     yield
   }
+  const armyRules = armyRuleDocuments(files, sources.factions ?? [], catalogue)
+  unsorted.push(...armyRules.documents)
+  yield
   if (rules) {
     const references = gameReferencesFor(rules)
     unsorted.push(...gameReferenceDocuments(files, references, rules, catalogue.revisions))
     for (const disposition of references.dispositions) {
-      unsorted.push(dispositionDocument(files, references, disposition, sources.factions ?? [], catalogue.revisions))
+      unsorted.push(dispositionDocument(references, disposition, sources.factions ?? [], catalogue.revisions))
       yield
     }
   }
@@ -244,11 +261,12 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
     revision,
     summaries: files.summaries,
     factions: sources.factions,
+    bearers: files.bearers,
+    repeatedArmyRules: armyRules.repeated,
   }
   corpora.set(canonical, {
     catalogue: loaded,
     rules,
-    files: sources.textLocations ?? NO_LOCATIONS,
     factions: sources.factions,
     summaries: sources.summaries,
     base: sources.baseCatalogue?.() ?? null,
@@ -269,8 +287,8 @@ function gameReferenceDocuments(
   return [
     ...references.packs.flatMap((pack) => missionDocuments(files, pack, references, revisions)),
     ...secondaryDocuments(files, references, revisions),
-    ...deploymentDocuments(files, references, rules, revisions),
-    ...terrainDocuments(files, references, rules, revisions),
+    ...deploymentDocuments(references, rules, revisions),
+    ...terrainDocuments(references, rules, revisions),
   ]
 }
 
@@ -288,7 +306,6 @@ function missionDocuments(
     attribution: [VS_DATA_ATTRIBUTION],
   }
   const matrix = section(
-    files,
     url,
     'matrix',
     'Force disposition mission matrix',
@@ -297,13 +314,12 @@ function missionDocuments(
     ),
   )
   const dispositions = section(
-    files,
     url,
     'force-dispositions',
     'Force dispositions',
     references.dispositions.flatMap((disposition) => [disposition.name, disposition.text]),
   )
-  const limits = section(files, url, 'mission-limits', 'Mission limits', [
+  const limits = section(url, 'mission-limits', 'Mission limits', [
     pack.fixedSecondaryCap === null ? null : `Each fixed secondary mission can score at most ${pack.fixedSecondaryCap} VP.`,
     ...pack.missions.flatMap((mission) => [
       mission.roundCap === null ? null : `${mission.name}: at most ${mission.roundCap} primary VP per battle round.`,
@@ -314,12 +330,10 @@ function missionDocuments(
   ])
   const twists = pack.twists.map((twist) =>
     section(
-      files,
       url,
       `twist-${twist.id}`,
       twist.name,
       [`A mission twist${twist.changesPrimary ? ' that changes the primary missions' : ''}.`],
-      twist.id,
       files.summaries.mission('mission-twist', twist.id),
     ),
   )
@@ -341,12 +355,10 @@ function missionDocuments(
         url: `${missionUrl}#mission-${mission.id}`,
         sections: present([
           section(
-            files,
             missionUrl,
             `mission-${mission.id}`,
             mission.name,
             missionReferenceLines(mission),
-            mission.id,
             missionCardSummary(files.summaries, mission.card),
           ),
         ]),
@@ -373,15 +385,7 @@ function secondaryDocuments(
       revisions: missionRevisions(revisions),
       attribution: [VS_DATA_ATTRIBUTION],
       sections: present([
-        section(
-          files,
-          url,
-          `secondary-${card.key}`,
-          card.name,
-          missionCardLines(card),
-          card.key,
-          missionCardSummary(files.summaries, card),
-        ),
+        section(url, `secondary-${card.key}`, card.name, missionCardLines(card), missionCardSummary(files.summaries, card)),
       ]),
     }
   })
@@ -400,7 +404,6 @@ function objectiveLines(objectives: readonly MissionObjective[] | null | undefin
 }
 
 function deploymentDocuments(
-  files: CorpusFiles,
   references: GameReferences,
   rules: LoadedRules,
   revisions: CanonicalCatalogue['revisions'],
@@ -425,31 +428,19 @@ function deploymentDocuments(
           (deployment.zones.length > 0 && layout?.matchupId !== COMBAT_PATROL_MATCHUP_ID),
       ),
       sections: present([
-        section(
-          files,
-          pageUrl,
-          `deployment-${deployment.id}`,
-          deployment.name,
-          [
-            deployment.description,
-            ...deployment.zones.map((zone) => `${zone.name} (${zone.player}): ${zone.points.length} boundary points.`),
-            ...(objectiveLayouts.length
-              ? objectiveLayouts.flatMap((candidate) => [`### ${candidate.name}`, ...objectiveLines(candidate.objectives)])
-              : [`${deployment.objectives.length} objective markers.`]),
-          ],
-          deployment.id,
-        ),
+        section(pageUrl, `deployment-${deployment.id}`, deployment.name, [
+          deployment.description,
+          ...deployment.zones.map((zone) => `${zone.name} (${zone.player}): ${zone.points.length} boundary points.`),
+          ...(objectiveLayouts.length
+            ? objectiveLayouts.flatMap((candidate) => [`### ${candidate.name}`, ...objectiveLines(candidate.objectives)])
+            : [`${deployment.objectives.length} objective markers.`]),
+        ]),
       ]),
     }
   })
 }
 
-function terrainDocuments(
-  files: CorpusFiles,
-  references: GameReferences,
-  rules: LoadedRules,
-  revisions: CanonicalCatalogue['revisions'],
-): ReferenceDocument[] {
+function terrainDocuments(references: GameReferences, rules: LoadedRules, revisions: CanonicalCatalogue['revisions']): ReferenceDocument[] {
   const deployments = byId(rules.deployments)
   return rules.terrainLayouts.map((layout) => {
     const url = terrainUrl(references, layout.matchupId, layout.id)
@@ -462,7 +453,7 @@ function terrainDocuments(
       url,
       ...battlefieldSources(revisions, layout.matchupId, Boolean(layout.geometry)),
       sections: present([
-        section(files, url.split('#')[0]!, `terrain-${layout.id}`, layout.name, [
+        section(url.split('#')[0]!, `terrain-${layout.id}`, layout.name, [
           layout.description,
           matchup ? `Matchup: ${matchup.you.name} vs ${matchup.opponent.name}` : null,
           layout.variant === null ? null : `Variant: ${layout.variant}`,
@@ -479,7 +470,6 @@ function terrainDocuments(
 }
 
 function dispositionDocument(
-  files: CorpusFiles,
   references: GameReferences,
   disposition: GameReferences['dispositions'][number],
   factions: readonly DispositionFaction[],
@@ -492,13 +482,12 @@ function dispositionDocument(
     title: disposition.name,
     faction: null,
     url,
-    revisions: definedRevisions({ summaries: revisions.summaries, definitions: revisions.definitions }),
+    revisions: missionRevisions(revisions),
     attribution: [VS_DATA_ATTRIBUTION],
     sections: present([
-      section(files, url, 'summary', 'Summary', [disposition.text], disposition.id),
+      section(url, 'summary', 'Summary', [disposition.text]),
       ...dispositionMatchups(references, disposition.id).map(({ pack, matchups }) =>
         section(
-          files,
           url,
           `${DISPOSITION_PACK_SECTION}${pack.id}`,
           `Primary missions: ${pack.name}`,
@@ -506,7 +495,6 @@ function dispositionDocument(
         ),
       ),
       section(
-        files,
         url,
         'detachments',
         'Detachments',
@@ -540,6 +528,15 @@ function battlefieldSources(revisions: CanonicalCatalogue['revisions'], matchupI
     revisions: definedRevisions({ summaries: revisions.summaries, battlemaster: revisions.battlemaster }),
     attribution: [VS_DATA_ATTRIBUTION, 'Terrain geometry provided by Battlemaster'],
   }
+}
+
+/**
+ * The revisions an answer publishes: every source's but the upstream catalogue's and datacards', which answers stopped
+ * naming once the reference compiled from VS Data. The catalogue keeps them, as its snapshot pins them.
+ */
+export function publishedRevisions(revisions: Record<string, string>) {
+  const { definitions: _definitions, datacards: _datacards, ...published } = revisions
+  return published
 }
 
 /** The sources that pinned a revision, in the order given. */
@@ -584,13 +581,12 @@ function missionReferenceLines(mission: GameReferencePack['missions'][number]): 
  * A mission card's summary with each award's and action's beneath it, as the card's page shows them: an award under
  * what it pays, an action under its name.
  */
-function missionCardSummary(finder: RuleSummaryFinder, card: GameReferencePack['missions'][number]['card'] | null): Summaries | null {
+function missionCardSummary(finder: RuleSummaryFinder, card: GameReferencePack['missions'][number]['card'] | null): RecordSummary | null {
   if (!card) return null
   const own = finder.mission('mission-card', card.key)
   const awards = awardsOnce(card.awards).map(({ award }) => ({
     name: `${award.vp} VP${award.per ? ` per ${award.per}` : ''}`,
     summary: awardSummary(finder, award),
-    text: award.criteria,
   }))
   const actions = (card.actions ?? []).map((action) => ({
     name: `Action: ${action.name}`,
@@ -604,7 +600,6 @@ function missionCardSummary(finder: RuleSummaryFinder, card: GameReferencePack['
   return {
     blocks,
     questions: [...own.questions, ...parts.questions],
-    unsummarized: parts.unsummarized,
     ...(source ? { source } : {}),
     ...(citations?.length ? { citations } : {}),
     ...(provisional ? { provisional } : {}),
@@ -662,40 +657,30 @@ function missionTiming(trigger: NonNullable<GameReferencePack['missions'][number
 }
 
 /** Said where a section's only words are rules text, which Praetorium publishes as names and numbers alone. */
-export const TEXT_NOT_PUBLISHED = 'Rules text not published here; read it upstream at this section’s textSources.'
+export const TEXT_NOT_PUBLISHED = 'Rules text not published here, and VS Data has no summary of it yet.'
 
-/**
- * A section, with Praetorium's own wording of the rule it names where VS Data summarizes it; else any withheld words
- * say where to read them upstream, located by `record`: the id the record holding them carries in its source file.
- */
+/** A section, with VS Data's summary of the rule it names where it has one. */
 const section = (
-  files: CorpusFiles,
   baseUrl: string,
   id: string,
   title: string,
   lines: (string | null | undefined)[],
-  record?: string,
-  summary?: Summaries | null,
+  summary?: RecordSummary | null,
 ): ReferenceSection | null => {
   const text = lines
     .map((line) => (line ? referenceText(line) : ''))
     .filter(Boolean)
     .join('\n')
   const url = `${baseUrl}#${id}`
-  // A rule whose words are withheld is still a rule an agent can find by name and be told where its words are.
-  const textSources = textPointersIn(summary ? (summary.unsummarized ?? []) : lines, files.locations, record)
-  const pointers = textSources.length ? { textSources } : {}
-  if (summary) return { id, title, text, url, ruleSummary: servedRuleSummary(summary), ...pointers }
+  if (summary) return { id, title, text, url, ruleSummary: servedRuleSummary(summary) }
+  // A rule whose words are withheld is still a rule an agent can find by name.
   const withheld = !text && lines.some((line) => line && hasTextTokens(line))
   if (!text && !withheld) return null
-  return { id, title, text: text || TEXT_NOT_PUBLISHED, url, ...pointers }
+  return { id, title, text: text || TEXT_NOT_PUBLISHED, url }
 }
 
-/** Summaries a section shows, and the words of the rules it lists that have none, which it still points at. */
-type Summaries = RecordSummary & { unsummarized?: (string | null | undefined)[] }
-
 /** Several rules' summaries as one, each under its name, for a section that lists them. */
-export function summariesUnder(named: readonly { name: string; summary: RecordSummary | null; text?: string | null }[]): Summaries | null {
+export function summariesUnder(named: readonly { name: string; summary: RecordSummary | null }[]): RecordSummary | null {
   const found = named.filter((entry): entry is { name: string; summary: RecordSummary } => Boolean(entry.summary))
   if (!found.length) return null
   // Each grouped rule keeps what its own summary was checked against, by its name, as one summary's would.
@@ -703,7 +688,6 @@ export function summariesUnder(named: readonly { name: string; summary: RecordSu
   return {
     blocks: found.flatMap(({ name, summary }) => [{ paragraph: [{ text: name, bold: true as const }] }, ...ruleSummaryBlocks(summary)]),
     questions: found.flatMap(({ summary }) => summary.questions),
-    unsummarized: named.filter((entry) => !entry.summary).map((entry) => entry.text),
     ...(grouped.length ? { grouped } : {}),
   }
 }
@@ -760,7 +744,6 @@ function referencePages(factions: readonly (ReferenceFaction & { slug: string })
 function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: string): ReferenceDocument {
   const route = datasheetRoute(sheet)
   const relationships = [...sheet.attachments, ...sheet.leaders, ...sheet.supporters].map((entry) => entry.name)
-  const { entryId } = sheet.provenance.definitions
   const summaries = datasheetSummaries(files.summaries, sheet)
   return {
     id: `datasheet:${route.catalogueId}:${route.slug}`,
@@ -768,27 +751,19 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: s
     title: sheet.name,
     faction: sheet.faction,
     url,
-    revisions: revisionsForDatasheet(sheet),
-    attribution: attribution(sheet.attribution),
+    revisions: revisionsForDatasheet(files, sheet),
+    attribution: datasheetAttribution(sheet),
     sections: present([
-      section(
-        files,
-        url,
-        'summary',
-        'Summary',
-        [
-          sheet.faction,
-          sheet.points === null ? null : `${sheet.points} points`,
-          sheet.keywords.join(', '),
-          ...sheet.composition,
-          sheet.baseSize ? `Base size: ${sheet.baseSize}` : null,
-          sheet.transport,
-        ],
-        entryId,
-      ),
+      section(url, 'summary', 'Summary', [
+        sheet.faction,
+        sheet.points === null ? null : `${sheet.points} points`,
+        sheet.keywords.join(', '),
+        ...sheet.composition,
+        sheet.baseSize ? `Base size: ${sheet.baseSize}` : null,
+        sheet.transport,
+      ]),
       ...sheet.profiles.map((profile) =>
         section(
-          files,
           url,
           `profile-${profile.id}`,
           profile.name,
@@ -800,46 +775,45 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: s
       // An ability with no printed text that VS Data summarizes, as a VS pick's wargear rule, says only its summary.
       ...sheet.abilities.map((ability, at) =>
         section(
-          files,
           url,
           `ability-${ability.id}`,
           ability.name,
           [ability.source, ability.description ?? (summaries.abilities[at] ? null : 'Description unavailable.')],
-          ability.id,
           summaries.abilities[at],
         ),
       ),
-      keywordRulesSection(files, url, sheet.keywordRules, summaries.keywordRules),
-      section(files, url, 'loadout', 'Loadout', [sheet.loadout], entryId),
+      keywordRulesSection(url, sheet.keywordRules, summaries.keywordRules),
+      section(url, 'loadout', 'Loadout', [sheet.loadout]),
+      section(url, 'wargear', 'Wargear', [
+        ...sheet.wargearOptions,
+        ...(sheet.wargearGroups ?? []).flatMap((group) => [group.instruction, ...group.options]),
+      ]),
       section(
-        files,
-        url,
-        'wargear',
-        'Wargear',
-        [...sheet.wargearOptions, ...(sheet.wargearGroups ?? []).flatMap((group) => [group.instruction, ...group.options])],
-        entryId,
-      ),
-      section(
-        files,
         url,
         'points',
         'Points',
         sheet.costs.map((cost) => [cost.models, 'models', cost.cost, 'points', ...costConditions(cost)].join(' ')),
       ),
-      section(files, url, 'relationships', 'Attachments', relationships),
+      section(url, 'relationships', 'Attachments', relationships),
     ]),
   }
 }
 
-function revisionsForDatasheet(sheet: CanonicalDatasheet) {
-  return definedRevisions({
-    definitions: sheet.provenance.definitions.revision,
-    datacards: sheet.provenance.datacards?.revision,
-    rules: sheet.provenance.rules?.revision,
-  })
+const readsVsData = (sheet: CanonicalDatasheet) =>
+  Object.values(sheet.provenance.fields).some((field) => field.sources.includes('summaries'))
+
+/** VS Data's credit wherever a field of the sheet comes from it, as its costs, base, loadout and wargear now only do, then the sheet's own. */
+function datasheetAttribution(sheet: CanonicalDatasheet) {
+  return [...(readsVsData(sheet) ? [VS_DATA_ATTRIBUTION] : []), ...attribution(sheet.attribution)]
 }
 
-function detachmentDocument(files: CorpusFiles, detachment: CanonicalDetachment, url: string): ReferenceDocument {
+/** VS Data's revision where the sheet reads it, as its credit does, and never the upstream catalogue's or datacards'. */
+function revisionsForDatasheet(files: CorpusFiles, sheet: CanonicalDatasheet) {
+  return definedRevisions({ ...(readsVsData(sheet) ? files.vsData : {}), rules: sheet.provenance.rules?.revision })
+}
+
+function detachmentDocument(files: CorpusFiles, stored: CanonicalDetachment, url: string): ReferenceDocument {
+  const detachment = files.bearers(stored)
   const summaries = detachmentSummaries(files.summaries, detachment)
   return {
     id: `detachment:${detachment.factionSlug}:${detachment.slug}`,
@@ -847,53 +821,51 @@ function detachmentDocument(files: CorpusFiles, detachment: CanonicalDetachment,
     title: detachment.name,
     faction: detachment.faction,
     url,
-    revisions: {
-      definitions: detachment.provenance.definitions.revision,
-      datacards: detachment.provenance.datacards.revision,
-    },
+    revisions: files.vsData,
     attribution: [detachment.attribution],
     sections: present([
-      section(files, url, 'summary', 'Summary', [
+      section(url, 'summary', 'Summary', [
         detachment.faction,
         detachment.points === null ? null : `${detachment.points} detachment points`,
         detachment.dispositions.join(', '),
       ]),
       ...detachment.rules.map((rule, index) =>
         section(
-          files,
           url,
           `rule-${routeSlug(rule.name) || index + 1}`,
           rule.name,
           [rule.description ?? 'Description unavailable.'],
-          detachment.id,
           summaries.rules[index],
         ),
       ),
       ...detachment.enhancements.map((enhancement, index) =>
         section(
-          files,
           url,
           `enhancement-${routeSlug(enhancement.name) || index + 1}`,
           enhancement.name,
-          [enhancement.points === null ? null : `${enhancement.points} points`, enhancement.description ?? 'Description unavailable.'],
-          detachment.id,
+          // One VS Data keeps a record of has no words of its own: its summary says what it does, and its bearer who takes it.
+          [
+            enhancement.points === null ? null : `${enhancement.points} points`,
+            enhancement.bearer ? enhancementTakenBy(enhancement.bearer) : null,
+            enhancement.description ?? (summaries.enhancements[index] ? null : 'Description unavailable.'),
+          ],
           summaries.enhancements[index],
         ),
       ),
       ...detachment.upgrades.map((upgrade, index) =>
         section(
-          files,
           url,
           `upgrade-${routeSlug(upgrade.name) || index + 1}`,
           upgrade.name,
-          [upgrade.points === null ? null : `${upgrade.points} points`, upgrade.description ?? 'Description unavailable.'],
-          detachment.id,
+          [
+            upgrade.points === null ? null : `${upgrade.points} points`,
+            upgrade.description ?? (summaries.upgrades[index] ? null : 'Description unavailable.'),
+          ],
           summaries.upgrades[index],
         ),
       ),
       ...detachment.stratagems.map((stratagem, index) =>
         section(
-          files,
           url,
           `stratagem-${routeSlug(stratagem.name) || index + 1}`,
           stratagem.name,
@@ -901,31 +873,85 @@ function detachmentDocument(files: CorpusFiles, detachment: CanonicalDetachment,
             stratagem.cp === null ? null : `${stratagem.cp} CP`,
             stratagem.type,
             ...(stratagem.windows ? [stratagemWindowsLabel(stratagem.windows)] : [stratagem.phases.join(', '), stratagem.turn]),
-            stratagem.description ?? 'Description unavailable.',
           ],
-          stratagem.id,
           summaries.stratagems[index],
         ),
       ),
-      keywordRulesSection(files, url, detachment.keywordRules, summaries.keywordRules),
+      keywordRulesSection(url, detachment.keywordRules, summaries.keywordRules),
     ]),
   }
 }
 
+/**
+ * Each faction's army rules as documents of their own, its parent faction's among them, as its page lists them, so a search
+ * by faction finds a chapter's Combat Doctrines. Each is read at its rule on its faction's page, with the summary that
+ * page shows. A rule several factions of one rules version play by one VS Data record is `repeated` on all but one: the
+ * faction whose record it is, else the first by name, so a search naming no faction finds it once.
+ */
+function armyRuleDocuments(files: CorpusFiles, factions: NonNullable<ReferenceSources['factions']>, catalogue: CanonicalCatalogue) {
+  // A faction's name as its records give it, which a search's faction filter matches; one with no records here is of
+  // another rules version's corpus.
+  const names = new Map<string, string>()
+  for (const record of [...catalogue.datasheets, ...catalogue.detachments])
+    if (!names.has(record.catalogueId)) names.set(record.catalogueId, record.faction)
+  const documents: ReferenceDocument[] = []
+  const ids = new Set<string>()
+  const repeated = new Set<string>()
+  const playing = new Map<string, { id: string; own: boolean }[]>()
+  const named = factions.flatMap((faction) => {
+    const name = names.get(faction.id)
+    return name ? [{ faction, name }] : []
+  })
+  for (const { faction, name } of named.toSorted(
+    (left, right) => left.name.localeCompare(right.name) || left.faction.id.localeCompare(right.faction.id),
+  )) {
+    const page = factionReferenceHref(faction)
+    const owner = { catalogueId: faction.id, subject: `@${routeSlug(faction.displayName)}` }
+    for (const rule of faction.armyRules ?? []) {
+      const slug = routeSlug(rule.name)
+      const id = `army-rule:${faction.slug}:${slug}`
+      if (!slug || ids.has(id)) continue
+      ids.add(id)
+      const anchor = factionArmyRuleAnchor(rule.name)
+      // Read as `FactionAbilities` reads it: by its record first, else by its words or name under the faction's records.
+      const summary =
+        (rule.vsDataId && files.summaries.byId(faction.id, rule.vsDataId)) ||
+        files.summaries.rule(rule.description, { name: rule.name, owner })
+      documents.push({
+        id,
+        kind: 'rule',
+        title: rule.name,
+        faction: name,
+        url: `${page}#${anchor}`,
+        revisions: files.vsData,
+        attribution: [VS_DATA_ATTRIBUTION],
+        sections: present([section(page, anchor, rule.name, [name, 'Army rule', rule.description], summary)]),
+      })
+      if (rule.vsDataId) {
+        const key = `${catalogueEditionId(faction.id) ?? ''}\0${rule.vsDataId}`
+        const own = faction.vsFaction?.id === rule.vsDataId.slice(0, rule.vsDataId.indexOf('.'))
+        playing.set(key, [...(playing.get(key) ?? []), { id, own }])
+      }
+    }
+  }
+  for (const players of playing.values()) {
+    const kept = players.find((player) => player.own) ?? players[0]!
+    for (const player of players) if (player !== kept) repeated.add(player.id)
+  }
+  return { documents, repeated }
+}
+
 function keywordRulesSection(
-  files: CorpusFiles,
   url: string,
   rules: readonly { name: string; description: string }[],
   summaries: readonly (RecordSummary | null)[],
 ) {
-  const summary = summariesUnder(rules.map((rule, at) => ({ name: rule.name, summary: summaries[at] ?? null, text: rule.description })))
+  const summary = summariesUnder(rules.map((rule, at) => ({ name: rule.name, summary: summaries[at] ?? null })))
   return section(
-    files,
     url,
     'keyword-rules',
     'Keyword rules',
     rules.flatMap((rule) => [rule.name, rule.description]),
-    undefined,
     summary,
   )
 }
@@ -954,26 +980,16 @@ function ruleDocument(
     attribution: [VS_DATA_ATTRIBUTION],
     sections: present([
       section(
-        files,
         baseUrl,
         entry.anchor,
         entry.title,
         [entry.code, entry.cost === null ? null : `${entry.cost} CP`],
-        undefined,
         files.summaries.coreRule(entry.id),
       ),
       ...entry.clarifications.map((clarification) =>
-        section(
-          files,
-          baseUrl,
-          clarification.anchor,
-          clarification.title,
-          [clarification.code],
-          undefined,
-          files.summaries.coreRule(clarification.id),
-        ),
+        section(baseUrl, clarification.anchor, clarification.title, [clarification.code], files.summaries.coreRule(clarification.id)),
       ),
-      section(files, baseUrl, `context-${entry.anchor}`, 'Context', [document.title, sectionTitle]),
+      section(baseUrl, `context-${entry.anchor}`, 'Context', [document.title, sectionTitle]),
     ]),
   }
 }
@@ -1008,12 +1024,10 @@ export function referenceDocumentMarkdown(document: ReferenceDocument): string {
   const context = [document.faction, document.kind].filter(Boolean).join(' · ')
   const sections = document.sections
     .map((entry) => {
-      const upstream = (entry.textSources ?? []).map((pointer) => `- ${pointer.url}${pointer.id ? ` (id ${pointer.id})` : ''}`)
       const body = [
         entry.text,
-        entry.ruleSummary ? `Summary in Praetorium’s own words:\n\n${entry.ruleSummary.text}` : null,
+        entry.ruleSummary ? `VS Data’s summary:\n\n${entry.ruleSummary.text}` : null,
         entry.ruleSummary ? summaryProvenance(entry.ruleSummary) : null,
-        upstream.length ? `Rules text upstream:\n${upstream.join('\n')}` : null,
       ]
       return `## ${entry.title}\n\n${body.filter(Boolean).join('\n\n')}`
     })

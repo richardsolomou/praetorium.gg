@@ -6,8 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import httpProxy from 'http-proxy'
-import { sql } from 'drizzle-orm'
-import { databaseUrl, openDatabase } from '../src/db/database.ts'
+import { databaseUrl, openDatabase, signedUpCount } from '../src/db/database.ts'
 import { localPublicObject } from '../src/server/localPublicObject.ts'
 import { localObjectStore } from '../src/server/localObjectStore.ts'
 import { nodeLifecycle } from './lib/nodeLifecycle.ts'
@@ -92,7 +91,7 @@ async function migrateAndSeed() {
   const database = await openDatabase(databaseUrl())
   try {
     if (process.env.PRAETORIUM_SEED_PREVIEW !== 'true') return
-    const [counted] = await database.execute<{ players: number }>(sql`select count(*) as players from "user"`)
+    const [counted] = await database.execute<{ players: number }>(signedUpCount)
     if (counted && counted.players > 0) return
     const seed = await execFile(process.execPath, [path.join(nodeBuildDirectory(), 'server/seed-preview.mjs')], {
       env: process.env,

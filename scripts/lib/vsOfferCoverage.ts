@@ -1,6 +1,6 @@
 import { vsFirstPick, vsUnitChoices } from '../../src/core/unitChoices'
 import type { VsDataDefinitions } from '../../src/core/vsDataConstruction'
-import type { VsRosterUnit } from '../../src/core/vsDataRoster'
+import { optionRequirements, type VsRosterUnit } from '../../src/core/vsDataRoster'
 import { vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../../src/core/vsDataUnit'
 
 /**
@@ -73,7 +73,9 @@ export function vsOfferCoverage(definitions: VsDataDefinitions, search: { maxPic
   const opened = (pick: VsRosterUnit, optionId: string): { picks: VsRosterUnit[]; cut: boolean } => {
     let picks = [pick]
     let cut = false
-    for (const requirement of [definitions.get('roster-option', optionId)?.data.requires ?? []].flat()) {
+    const data = definitions.get('roster-option', optionId)?.data
+    // An army gate opens nothing a pick can take; it is read against the army the unit is built in.
+    for (const requirement of data ? optionRequirements(data) : []) {
       const next: VsRosterUnit[] = []
       expanding: for (const current of picks) {
         const inner = opened(current, requirement.option)

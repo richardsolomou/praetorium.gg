@@ -34,6 +34,19 @@ async function savedState(page: Page) {
   )
 }
 
+/**
+ * Once both armies are in, the battle screen writes each side's mission cards (`set-prep`) in the background, and a
+ * side's deck reads ready only when the service answers that write. Leaving the page before then aborts the request,
+ * so the device keeps the write to replay, and the replay conflicts with the copy the service already took: a battle
+ * to review, which holds sign-out.
+ */
+async function settledPracticeBattle(page: Page, roster: string) {
+  const url = await practiceBattle(page, roster)
+  await expect(page.locator('[data-secondary-deck-ready]').first()).toBeAttached()
+  await expect(page.locator('[data-secondary-deck-ready="false"]')).toHaveCount(0)
+  return url
+}
+
 test(
   'Home, rosters and battles launch from saved state and update without replacing the app',
   { tag: '@catalogue' },
@@ -45,7 +58,7 @@ test(
     const roster = await createRoster(page, { faction: 'Necrons', detachment: /Awakened Dynasty/, name: 'Saved army' })
     const rosterPath = new URL(page.url()).pathname
     // Home and Battles list a battle once every army is in.
-    const battlePath = new URL(await practiceBattle(page, roster)).pathname
+    const battlePath = new URL(await settledPracticeBattle(page, roster)).pathname
     await expect(page.getByText(roster, { exact: true }).first()).toBeVisible()
     await expect.poll(() => savedState(page)).toContain(JSON.stringify(['battle', lastPathSegment(page.url())]))
     await page.goto('/')
@@ -116,7 +129,7 @@ test(
       detachment: /Awakened Dynasty/,
       name: 'New army from another device',
     })
-    const newBattlePath = new URL(await practiceBattle(other, newRoster)).pathname
+    const newBattlePath = new URL(await settledPracticeBattle(other, newRoster)).pathname
     await reopened.evaluate(() => {
       ;(window as Window & { navigationMarker?: string }).navigationMarker = 'same app'
       window.dispatchEvent(new Event('online'))

@@ -30,8 +30,8 @@ describe('postHogOptions', () => {
     expect([options.mask_personal_data_properties, options.custom_personal_data_properties]).toEqual([true, ['token']])
   })
 
-  it('masks every input in session replay', () => {
-    expect(options.session_recording).toEqual({ maskAllInputs: true })
+  it('masks every input and records no network headers or bodies in session replay', () => {
+    expect(options.session_recording).toEqual({ maskAllInputs: true, recordHeaders: false, recordBody: false })
   })
 
   it('adds tracing headers only to requests to this application', () => {

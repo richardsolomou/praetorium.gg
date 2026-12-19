@@ -28,6 +28,8 @@ export type Datasheet = {
   keywords: string[]
   /** Keywords only some models have, such as a command squad's CHARACTER officer; `keywords` also lists them. */
   modelKeywords?: { models: string[]; keywords: string[] }[]
+  /** Keywords the unit's selections or wargear give it, with the rules that do, as a Marker Drone's MARKERLIGHT; `keywords` also lists them. */
+  grantedKeywords?: { keyword: string; sources: string[] }[]
   profiles: {
     id: string
     name: string
@@ -35,6 +37,8 @@ export type Datasheet = {
     count?: number
     equipmentName?: string
     values: { name: string; value: string; baseValue?: string; modifiers?: string[] }[]
+    /** On a VS Data line, the weapon ability record each keyword reads where it is a variant, by the keyword as VS Data prints it. */
+    keywordRecords?: Record<string, string>
   }[]
   abilities: {
     id: string
@@ -60,6 +64,8 @@ export type Datasheet = {
     /**
      * The VS Data record whose summary states a granted chip's ability where it has no record of its own, as Master of
      * Wolves states Encircling Jaws: the chip's text alone reads it, never its CP gain, as its facts are the granting rule's.
+     * A chip that a unit's or its leader's rule grants holds its ability's own record here too, as Mortal Sorcery (Aura)'s
+     * Mortal Sorcery does, for its text alone, and its alert's suggested timing where that record grants nothing.
      */
     grantStatedIn?: string
     /**
@@ -70,11 +76,30 @@ export type Datasheet = {
     /** What its text suggests for a reminder, recorded where the text is a token. */
     reminder?: ReminderSuggestion
     /**
-     * VS Data's typed core ability the row stands for, which the whole unit holds, as a Feel No Pain and its roll
-     * (`withVsCoreValues`). Combat reads the value from it, and from the name only on a row without it, as on a sheet VS
-     * Data could not read, or one a battle froze before rows held it.
+     * The IDs of the other copies a pick's shown sheet merged into this one (`shownPickSheet`), as a Captain's second Relic
+     * Shield, under whose keys an alert a player saved before the merge stays this chip's.
+     */
+    mergedIds?: string[]
+    /**
+     * The alert keys of the granted chips a pick's shown sheet dropped as repeats of this one (`shownPickSheet`), as the
+     * core chip of Condemnatory Psalms beside Seraphim's own copy, whose saved alerts stay this chip's; on a VS pick's
+     * sheet, also the keys its entry's catalogue profiles of the same VS Data record had (`catalogueAlertKeys`).
+     */
+    mergedKeys?: string[]
+    /**
+     * VS Data's typed core ability the row stands for, as a Feel No Pain and its roll: one the whole unit holds
+     * (`withVsCoreValues`), or one a rule grants it outright, as a leader's Feel No Pain or Deep Strike. Combat and
+     * deployment read the value from it, and from the name only on a row without it, as on a sheet VS Data could not read,
+     * a grant VS Data leaves untyped, or one a battle froze before rows held it.
      */
     core?: CoreAbility
+    /**
+     * Set on a link to a weapon ability's definition (a rule carrying the keywords profiles print it as), as The Twin
+     * Lance's Sustained Hits and Ignores Cover: the catalogue links them so the sheet explains what its own rules give, as
+     * Exemplars of Mont'ka gives both, and the unit has neither itself. The sheet shows it as any other; combat reads no
+     * rule for it.
+     */
+    weaponRule?: true
   }[]
   /** For a VS pick, VS Data's own stat lines its models defend on in place of the Unit profiles, which the sheet still shows. */
   defence?: Datasheet['profiles']
@@ -104,7 +129,10 @@ export type Datasheet = {
   wargearOptions: string[]
   wargearGroups?: { instruction: string; options: string[] }[]
   baseSize: string | null
+  /** VS Data's capacity in Praetorium's words; a sheet an older server sent, or a frozen one, holds the printed rule. */
   transport: string | null
+  /** Whether the datasheet prints a Transport rule, as its VS Data unit holds a Transport ability, which `transport` can't say. */
+  transportRule?: boolean
   /** How many models `composition` prints, for pages that cannot read its lines. */
   modelCount?: string
   /** What `transport` states, for rules that cannot read its text. */
@@ -122,9 +150,15 @@ export type Datasheet = {
     copies?: string
   }[]
   attachments: DatasheetRelationship[]
+  /**
+   * Bodyguards it leads even with one other Leader attached, as a Biologus Putrifier joins Plague Marines, by the names
+   * `attachments` gives them; `beside` names what that other Leader must be, where the rule limits it.
+   */
+  leadsBeside?: { hosts: string[]; beside?: string[] }[]
   leaders: DatasheetRelationship[]
   supporters: DatasheetRelationship[]
-  keywordRules: { name: string; description: string }[]
+  /** The rules its keywords and abilities name: words where the catalogue prints them, and the VS Data army or Detachment rule record of that name, whose summary explains it. */
+  keywordRules: { name: string; description: string; vsDataId?: string }[]
 }
 
 export type DatasheetProfileKind = 'unit' | 'ranged-weapon' | 'melee-weapon' | 'transport' | 'rule' | 'other'
@@ -165,8 +199,11 @@ export const costConditions = (cost: CostRow) =>
     (condition): condition is string => Boolean(condition),
   )
 
-/** The kinds of VS Data record a weapon keyword or a core ability chip is, whose summary its tooltip shows. */
-export const KEYWORD_RECORD_KINDS = ['weapon-ability', 'core-ability'] as const
+/**
+ * The kinds of VS Data record a weapon keyword or a core ability chip is, whose summary its tooltip shows: a core keyword
+ * with no rule of its own, as MOBILE, is the record naming the core rules that read it.
+ */
+export const KEYWORD_RECORD_KINDS = ['weapon-ability', 'core-ability', 'core-keyword'] as const
 
 /** A weapon keyword as a profile prints it, with the VS Data ability it is by `kind:id`, or null where VS Data has none. */
 export type ProfileKeyword = { key: string | null; label: string }

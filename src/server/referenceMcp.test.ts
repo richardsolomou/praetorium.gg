@@ -24,7 +24,7 @@ const absoluteDocument = {
 const catalogue: CanonicalCatalogue = {
   format: 'praetorium.canonical-catalogue.v1',
   compilerVersion: 1,
-  revisions: { datacards: 'revision' },
+  revisions: { summaries: 'revision' },
   datasheets: [
     {
       id: 'move',
@@ -45,7 +45,7 @@ const corpus: ReferenceCorpus = {
   summaries: ruleSummaryFinder(null),
 }
 
-const { hasMcpConsent, importCollection, ownRoster, rateLimit } = vi.hoisted(() => ({
+const { hasMcpConsent, importCollection, ownRoster, rateLimit, recordMcpUse } = vi.hoisted(() => ({
   importCollection: vi.fn(),
   // The signed-in collector's one saved roster, which is private.
   ownRoster: async (userId: string, id: string) =>
@@ -53,6 +53,7 @@ const { hasMcpConsent, importCollection, ownRoster, rateLimit } = vi.hoisted(() 
       ? { name: 'Army', catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2000, prep: null, picks: [{ entryId: 'unit' }] }
       : null,
   hasMcpConsent: vi.fn(async () => true),
+  recordMcpUse: vi.fn(async () => {}),
   rateLimit: vi.fn(() => null as Response | null),
 }))
 
@@ -65,10 +66,7 @@ vi.mock('./referenceApi', async () => {
     referenceRateLimit: rateLimit,
   }
 })
-vi.mock('./publishedTextFiles', () => ({
-  publishedTextLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [] }),
-}))
-vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null, answerRuleSummary: async () => () => null }))
+vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null }))
 vi.mock('./app', () => ({
   app: () => ({
     searchIndexFor: async () => null,
@@ -81,16 +79,19 @@ vi.mock('./app', () => ({
       mcpResource: 'https://praetorium.gg/mcp',
       issuer: 'https://praetorium.gg/api/auth',
       hasMcpConsent,
+      recordMcpUse,
     },
   }),
 }))
 
 import { handleReferenceMcp, referenceMcpOptions } from './referenceMcp'
+import { PRAETORIUM_GUIDE } from './referenceGuide'
 
 beforeEach(() => {
   rateLimit.mockReturnValue(null)
   hasMcpConsent.mockResolvedValue(true)
   importCollection.mockReset()
+  recordMcpUse.mockClear()
 })
 
 const toolRequest = (name: string, args: object = {}) =>
@@ -173,13 +174,14 @@ it('declares which tools need an account', async () => {
   const schemes = Object.fromEntries(tools.map((tool) => [tool.name, tool._meta?.securitySchemes]))
   // The roster tools are public, and read the caller's own private roster once signed in.
   const readsOwn = [{ type: 'noauth' }, { type: 'oauth2', scopes: ['mcp:read'] }]
-  expect([schemes.get_my_roster, schemes.get_reference, schemes.check_roster, schemes.grade_roster, schemes.compare_rosters]).toEqual([
-    [{ type: 'oauth2', scopes: ['mcp:read'] }],
-    [{ type: 'noauth' }],
-    readsOwn,
-    readsOwn,
-    readsOwn,
-  ])
+  expect([
+    schemes.get_my_roster,
+    schemes.get_reference,
+    schemes.check_roster,
+    schemes.compare_rosters,
+    schemes.simulate_combat,
+    schemes.simulate_focus_fire,
+  ]).toEqual([[{ type: 'oauth2', scopes: ['mcp:read'] }], [{ type: 'noauth' }], readsOwn, readsOwn, readsOwn, readsOwn])
 })
 
 describe('a signed-in call while the signing keys cannot be read', () => {
@@ -391,6 +393,30 @@ it('serves reference discovery and structured records through MCP', async () => 
   })
 })
 
+it('returns only the record sections asked for, still citing the record, and refuses an unknown one with the options', async () => {
+  const filtered = await handleReferenceMcp(toolRequest('get_reference_record', { id: document.id, sections: ['faction'] }))
+  const refused = await handleReferenceMcp(toolRequest('get_reference_record', { id: document.id, sections: ['profiles'] }))
+
+  // The SDK checks structuredContent against the published outputSchema, so this also guards that a filtered answer stays valid.
+  const answer = await filtered.json()
+  expect(answer.result.structuredContent.data).not.toHaveProperty('sections')
+  expect(answer).toMatchObject({
+    result: {
+      structuredContent: {
+        document: { ...absoluteDocument, sections: [] },
+        data: { id: document.id, url: absoluteDocument.url, faction: 'Space Marines', attribution: document.attribution },
+        filter: { sections: ['id', 'kind', 'title', 'faction', 'url', 'revisions', 'attribution'], omitted: ['sections'], layout: null },
+      },
+    },
+  })
+  expect(await refused.json()).toMatchObject({
+    result: {
+      isError: true,
+      content: [{ text: expect.stringContaining('Its sections are: id, kind, title, faction, url, sections, revisions, attribution.') }],
+    },
+  })
+})
+
 it('tells every client to load the matching skill before planning a list', async () => {
   const initialized = await handleReferenceMcp(
     rpcRequest('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1.0.0' } }),
@@ -484,6 +510,8 @@ it('accepts a large collection replacement in one management call', async () => 
     const response = await handleReferenceMcp(await signedRequest(toolRequest('import_collection', { rows, replace: true }), 'mcp:manage'))
     expect(response.status).toBe(200)
     expect(importCollection).toHaveBeenCalledWith('collector', rows, true)
+    // Connected apps shows when the app last called, so a granted call records its use.
+    expect(recordMcpUse).toHaveBeenCalledWith('collector', 'review-client')
   } finally {
     vi.unstubAllGlobals()
   }
@@ -528,6 +556,7 @@ it('refuses a management token when the required grant is gone', async () => {
     const response = await handleReferenceMcp(await signedRequest(toolRequest('import_collection', { rows, replace: false }), 'mcp:manage'))
     expect(response.status).toBe(401)
     expect(importCollection).not.toHaveBeenCalled()
+    expect(recordMcpUse).not.toHaveBeenCalled()
   } finally {
     vi.unstubAllGlobals()
   }
@@ -590,6 +619,19 @@ it('offers battle invites, organizer actions and collection edits as signed-in t
   ])
 })
 
+it('publishes no tuple-form items, which ChatGPT refuses for the whole server', async () => {
+  const response = await handleReferenceMcp(rpcRequest('tools/list'))
+  const { tools } = (await response.json()).result as { tools: { name: string; inputSchema: unknown; outputSchema?: unknown }[] }
+  const tuples = (node: unknown, path: string): string[] =>
+    node && typeof node === 'object'
+      ? Object.entries(node).flatMap(([key, value]) => [
+          ...(key === 'items' && Array.isArray(value) ? [path] : []),
+          ...tuples(value, `${path}.${key}`),
+        ])
+      : []
+  expect(tools.flatMap((tool) => [...tuples(tool.inputSchema, tool.name), ...tuples(tool.outputSchema, tool.name)])).toEqual([])
+})
+
 it('keeps every published tool and argument', async () => {
   const response = await handleReferenceMcp(rpcRequest('tools/list'))
   const { tools } = ((await response.json()) as { result: { tools: { name: string; inputSchema: { properties?: object } }[] } }).result
@@ -606,4 +648,13 @@ it('keeps every published tool and argument', async () => {
       served.has(name) ? args.filter((arg) => !served.get(name)!.includes(arg)).map((arg) => `${name}.${arg}`) : [name],
     ),
   ).toEqual([])
+})
+
+// Roster grades were removed, so an assistant reading the tools or the guide must not be told it can grade a list.
+it('offers no roster grading in any tool description or the guide', async () => {
+  const response = await handleReferenceMcp(rpcRequest('tools/list'))
+  const { tools } = ((await response.json()) as { result: { tools: { name: string; description?: string }[] } }).result
+  const grading = /\bgrad(e|es|ed|ing)\b/i
+  expect(tools.filter((tool) => grading.test(tool.description ?? '')).map((tool) => tool.name)).toEqual([])
+  expect(JSON.stringify(PRAETORIUM_GUIDE)).not.toMatch(grading)
 })

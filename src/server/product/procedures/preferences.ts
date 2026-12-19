@@ -1,4 +1,7 @@
+import { hash } from 'node:crypto'
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { deletedUser } from '../../../db/authSchema'
 import {
   DEFAULT_PUSH_NOTIFICATIONS,
   NOTICE_ID,
@@ -30,6 +33,11 @@ import {
 } from '../../../core/reminders'
 import { isGuestSeat } from '../../../core/newBattle'
 import { UNIT_LOADOUTS_MAX, unitLoadoutNameSchema, unitLoadoutSchema } from '../../../core/unitLoadouts'
+import { discoverListKey, discoverListSchema } from '../../../core/rosterTrending'
+import { SAVED_LISTS_MAX } from '../../../core/savedLists'
+import { DEPLOYMENT_PLANS_MAX, deploymentPlanSaveSchema } from '../../../contracts/deploymentPlans'
+import { picksSchema } from '../../../contracts/schemas'
+import { withoutUnitNotes } from '../../../core/unitNotes'
 import { SenderError, t, type Context, procedure, readProcedure } from '../runtime'
 import {
   addFavouriteDatasheetIn,
@@ -91,19 +99,188 @@ export const removeFavouriteDatasheet = procedure({ userId: t.string(), entryId:
   await removeFavouriteDatasheetIn(ctx, [input.userId, input.entryId])
 })
 
+/** A player's saved Discover lists, newest save first; a tie, saved in one instant, follows the list key's code units. */
+export const savedListsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
+  return (await tx.db.savedLists.userId.filter(userId))
+    .toSorted((left, right) =>
+      left.savedAt === right.savedAt ? (left.listKey < right.listKey ? -1 : 1) : left.savedAt > right.savedAt ? -1 : 1,
+    )
+    .map(({ listKey, list, savedAt }) => ({ listKey, list, savedAt }))
+})
+
+/** Saves a Discover list once, keeping the first save's time; `already` and `full` change nothing. */
+export const saveList = procedure({ userId: t.string(), list: t.string() }, async (ctx, input) => {
+  const [userId, payload] = z.tuple([idInput, z.string().max(400)]).parse([input.userId, input.list])
+  const list = decodePayload(discoverListSchema, payload, 'Invalid saved list')
+  const listKey = discoverListKey(list)
+  const key = JSON.stringify([userId, listKey])
+  // A save that resolved its list before the account's deletion began keeps no row behind: deleting the data records
+  // the deletion in its own transaction, so a save racing it conflicts and reads it on retry.
+  const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, userId)).limit(1)
+  if (deleted) throw new SenderError('Invalid user ID')
+  if (await ctx.db.savedLists.key.find(key)) return 'already'
+  if ((await ctx.db.savedLists.userId.filter(userId)).length >= SAVED_LISTS_MAX) return 'full'
+  await ctx.db.savedLists.insert({ key, userId, listKey, list: JSON.stringify(list), savedAt: nowMs(ctx) })
+  await touchProduct(ctx, userId, 'saved-lists')
+  return 'saved'
+})
+
+export const unsaveList = procedure({ userId: t.string(), listKey: t.string() }, async (ctx, input) => {
+  const [userId, listKey] = z.tuple([idInput, z.string().max(400)]).parse([input.userId, input.listKey])
+  const removed = await ctx.db.savedLists.key.delete(JSON.stringify([userId, listKey]))
+  if (removed) await touchProduct(ctx, userId, 'saved-lists')
+  return removed
+})
+
+/**
+ * A fingerprint of a roster's units as stored, in the picks schema's key order, so a plan reads as stale once a unit is
+ * added, removed, reordered or re-equipped, and never for a change that leaves the units alone, such as a lock or a
+ * note. Readers of a shared roster read this fingerprint, so it hashes the picks as they read them, without the owner's
+ * unit notes: a hash over the notes would let a reader confirm a guess at one.
+ */
+const rosterUnits = (picks: string) => hash('sha256', JSON.stringify(withoutUnitNotes(picksSchema.parse(JSON.parse(picks)))), 'base64url')
+
+/** Whether the roster's units are no longer those the plan was saved on; true once the roster is gone. */
+const unitsChangedOf = (roster: { picks: string } | null) => {
+  const units = roster ? rosterUnits(roster.picks) : null
+  return (plan: { rosterUnits: string }) => plan.rosterUnits !== units
+}
+
+/** A plan's battlefield fingerprint as stored; null for one saved before fingerprints were. */
+const layoutFingerprintOf = (plan: { layoutFingerprint?: string | null }) => plan.layoutFingerprint ?? null
+
+/** A player's plans for one roster on one layout, newest save first, without their placements. */
+export const deploymentPlansByRoster = readProcedure(
+  { userId: t.string(), rosterId: t.string(), layoutId: t.string() },
+  async (tx, { userId, rosterId, layoutId }) => {
+    const plans = (await tx.db.deploymentPlans.userId.filter(userId)).filter(
+      (plan) => plan.rosterId === rosterId && plan.layoutId === layoutId,
+    )
+    if (!plans.length) return []
+    const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId))
+    return plans
+      .toSorted((left, right) => Number(right.savedAt - left.savedAt) || left.id.localeCompare(right.id))
+      .map((plan) => ({
+        id: plan.id,
+        name: plan.name,
+        side: plan.side,
+        savedAt: plan.savedAt,
+        unitsChanged: unitsChanged(plan),
+        layoutFingerprint: layoutFingerprintOf(plan),
+      }))
+  },
+)
+
+/** The layout of the player's newest plan for a roster, which the planner reopens on; null before their first. */
+export const lastDeploymentPlanLayout = readProcedure({ userId: t.string(), rosterId: t.string() }, async (tx, { userId, rosterId }) => {
+  const plans = (await tx.db.deploymentPlans.userId.filter(userId)).filter((plan) => plan.rosterId === rosterId)
+  return plans.toSorted((left, right) => Number(right.savedAt - left.savedAt) || left.id.localeCompare(right.id))[0]?.layoutId ?? null
+})
+
+/** The fingerprint of a roster's units as stored now, which a plan's save is checked against; null once it's gone. */
+export const deploymentPlanUnits = readProcedure({ rosterId: t.string() }, async (tx, { rosterId }) => {
+  const roster = await tx.db.rosters.id.find(rosterId)
+  return roster ? rosterUnits(roster.picks) : null
+})
+
+/** How many plans the player keeps on each roster, which the plan limit is counted from. */
+export const deploymentPlanRosterCounts = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
+  const counts = new Map<string, number>()
+  for (const plan of await tx.db.deploymentPlans.userId.filter(userId)) counts.set(plan.rosterId, (counts.get(plan.rosterId) ?? 0) + 1)
+  return [...counts].map(([rosterId, plans]) => ({ rosterId, plans }))
+})
+
+/** One of the player's plans with its placements, as stored; null for a plan that isn't theirs. */
+export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
+  const plan = await tx.db.deploymentPlans.id.find(id)
+  if (plan?.userId !== userId) return null
+  const { rosterId, layoutId, name, side, savedAt, placements } = plan
+  const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId))(plan)
+  const layoutFingerprint = layoutFingerprintOf(plan)
+  return { id, rosterId, layoutId, layoutFingerprint, name, side, savedAt, unitsChanged, placements: JSON.parse(placements) as unknown }
+})
+
+// Unbounded: hidden plans don't count toward the limit, so a player can keep plans on more hidden rosters than it allows.
+const hiddenRosterIdsSchema = z.array(z.string().max(128))
+
+/**
+ * Writes a new plan, or the player's own again on its roster and layout, on the roster's units as they are now. `full`,
+ * `changed`, for units that changed since the planner read them, and `refused`, for another player's plan, one moved to
+ * another roster or layout, or a roster that's gone, change nothing. Plans on `hiddenRosterIds`, rosters the player can
+ * no longer open, don't count towards the limit: they can't see them to delete them.
+ */
+export const saveDeploymentPlan = procedure(
+  { userId: t.string(), payload: t.string(), hiddenRosterIds: t.string() },
+  async (ctx, input) => {
+    if (!validId(input.userId)) throw new SenderError('Invalid deployment plan')
+    const plan = decodePayload(deploymentPlanSaveSchema, input.payload, 'Invalid deployment plan')
+    const hidden = new Set(decodePayload(hiddenRosterIdsSchema, input.hiddenRosterIds, 'Invalid deployment plan'))
+    // The service checked access before this transaction; the account's and the roster's deletion each run in their own,
+    // so a save racing either conflicts and reads it here on retry, and leaves no plan behind. The units are read here too,
+    // so they're the roster's units this plan is written against.
+    const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, input.userId)).limit(1)
+    if (deleted) throw new SenderError('Invalid user ID')
+    const roster = await ctx.db.rosters.id.find(plan.rosterId)
+    if (!roster) return 'refused'
+    const current = await ctx.db.deploymentPlans.id.find(plan.id)
+    if (current && (current.userId !== input.userId || current.rosterId !== plan.rosterId || current.layoutId !== plan.layoutId))
+      return 'refused'
+    const units = rosterUnits(roster.picks)
+    if (plan.rosterUnits !== units) return 'changed'
+    const now = nowMs(ctx)
+    const row = {
+      id: plan.id,
+      userId: input.userId,
+      rosterId: plan.rosterId,
+      rosterUnits: units,
+      layoutId: plan.layoutId,
+      // The service checked it against the battlefield served now; a release from before it leaves it out.
+      layoutFingerprint: plan.layoutFingerprint,
+      side: plan.side,
+      name: plan.name,
+      placements: JSON.stringify(plan.placements),
+      savedAt: now,
+    }
+    if (current) await ctx.db.deploymentPlans.id.update({ ...row, createdAt: current.createdAt })
+    else if (
+      (await ctx.db.deploymentPlans.userId.filter(input.userId)).filter((kept) => !hidden.has(kept.rosterId)).length >= DEPLOYMENT_PLANS_MAX
+    )
+      return 'full'
+    else await ctx.db.deploymentPlans.insert({ ...row, createdAt: now })
+    await touchProduct(ctx, input.userId, 'deployment-plans')
+    return 'saved'
+  },
+)
+
+/** Whether the player had this plan. */
+export const deleteDeploymentPlan = procedure({ id: t.string(), userId: t.string() }, async (ctx, { id, userId }) => {
+  if ((await ctx.db.deploymentPlans.id.find(id))?.userId !== userId) return false
+  await ctx.db.deploymentPlans.id.delete(id)
+  await touchProduct(ctx, userId, 'deployment-plans')
+  return true
+})
+
 export const recentMatchupsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await recentMatchupsOf(tx, userId)).map(({ shared, attacker, defender, at }) => ({ shared, attacker, defender, at }))
 })
 
 export const rememberMatchup = procedure(
-  { userId: t.string(), pairing: t.string(), shared: t.string(), attacker: t.string(), defender: t.string(), at: t.u64() },
+  {
+    userId: t.string(),
+    pairing: t.string(),
+    shared: t.string(),
+    attacker: t.string(),
+    defender: t.string(),
+    at: t.u64(),
+    previews: t.array(t.string()),
+  },
   async (ctx, input) => {
-    await rememberMatchupIn(ctx, [input.userId, input.pairing, input.shared, input.attacker, input.defender, input.at])
+    await rememberMatchupIn(ctx, [input.userId, input.pairing, input.shared, input.attacker, input.defender, input.at, input.previews])
   },
 )
 
-export const forgetMatchup = procedure({ userId: t.string(), pairing: t.string() }, (ctx, input) =>
-  forgetMatchupIn(ctx, [input.userId, input.pairing]),
+export const forgetMatchup = procedure({ userId: t.string(), pairing: t.string(), previews: t.array(t.string()) }, (ctx, input) =>
+  forgetMatchupIn(ctx, [input.userId, input.pairing, input.previews]),
 )
 
 export const abilityRemindersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
@@ -190,9 +367,12 @@ export const addFavouriteFaction = procedure({ userId: t.string(), catalogueId: 
   await addFavouriteFactionIn(ctx, [input.userId, input.catalogueId, input.at])
 })
 
-export const removeFavouriteFaction = procedure({ userId: t.string(), catalogueId: t.string() }, async (ctx, input) => {
-  await removeFavouriteFactionIn(ctx, [input.userId, input.catalogueId])
-})
+export const removeFavouriteFaction = procedure(
+  { userId: t.string(), catalogueId: t.string(), previews: t.array(t.string()) },
+  async (ctx, input) => {
+    await removeFavouriteFactionIn(ctx, [input.userId, input.catalogueId, input.previews])
+  },
+)
 
 export const unitLoadoutsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await tx.db.unitLoadouts.userId.filter(userId))
@@ -265,9 +445,9 @@ export const addFavouriteDetachment = procedure(
 )
 
 export const removeFavouriteDetachment = procedure(
-  { userId: t.string(), catalogueId: t.string(), detachmentId: t.string() },
+  { userId: t.string(), catalogueId: t.string(), detachmentId: t.string(), previews: t.array(t.string()) },
   async (ctx, input) => {
-    await removeFavouriteDetachmentIn(ctx, [input.userId, input.catalogueId, input.detachmentId])
+    await removeFavouriteDetachmentIn(ctx, [input.userId, input.catalogueId, input.detachmentId, input.previews])
   },
 )
 

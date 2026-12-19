@@ -62,12 +62,29 @@ it('labels a roster with its faction, detachments and points', () => {
   )
 })
 
-const rule = (title: string) => ({
+const rule = (title: string, summary?: string) => ({
   search: title.toLowerCase(),
+  summary,
   result: { id: `rule:${title}`, group: 'Rules' as const, label: title, detail: 'Core Rules', href: `/rules#${title}` },
 })
 
 it('leads with the rules named for the query ahead of a datasheet whose name only contains it', () => {
   const searched = { ...index(0), datasheets: [datasheet('Recovery Vehicle')], rules: [rule('Taking Cover'), rule('Cover')] }
   expect(searchAll('cover', searched, null).map((result) => result.label)).toEqual(['Cover', 'Taking Cover', 'Recovery Vehicle'])
+})
+
+it('finds a rule by a keyword its summary names, after the rules named for it', () => {
+  const searched = {
+    ...index(0),
+    rules: [
+      rule('Plunging Fire', 'Improve BS by 1 when the attacker is TOWERING.'),
+      rule('Cover', 'Uncovered units are not towering.'),
+      rule('Towering'),
+    ],
+  }
+  expect(searchAll('towering', searched, null).map((result) => result.label)).toEqual(['Towering', 'Plunging Fire', 'Cover'])
+  // With nothing named for it, the rules that explain a keyword lead the many datasheets that carry it.
+  const keyworded = { ...datasheet('Knight Paladin'), fields: { ...datasheet('Knight Paladin').fields, keywords: ['Towering'] } }
+  const mentioned = { ...searched, datasheets: [keyworded], rules: [rule('Plunging Fire', 'The attacker is TOWERING.')] }
+  expect(searchAll('towering', mentioned, null).map((result) => result.label)).toEqual(['Plunging Fire', 'Knight Paladin'])
 })

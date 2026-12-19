@@ -12,6 +12,7 @@ import { datacardOf } from '../../shared/datasheetJoin'
 import { datasheetIn } from '../../shared/catalogue'
 import { attachmentErrors } from '../../core/attach'
 import { vsRosterData } from '../../shared/vsDataLegality'
+import { offlineRoster } from './offlineRoster.fixtures'
 import { vsCurrentOf } from '../../shared/vsCurrent'
 import { textFactsOfVsData } from '../../shared/vsDataEffects'
 import type { LoadedCatalogue } from '../../shared/catalogueIndex'
@@ -19,6 +20,7 @@ import type { RosterPick } from '../../core/roster'
 import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
 import type { RuntimeData } from '../../contracts/runtimeData'
 import type { TerrainLayout } from '../../contracts/terrain'
+import { PREVIOUS_TERRAIN_GEOMETRY_VERSION, TERRAIN_GEOMETRY_VERSION } from '../../contracts/terrainReference'
 import type { BattleState } from '../../core/battle'
 
 const mocks = vi.hoisted(() => ({ reference: vi.fn(), device: vi.fn(), parts: new Map<string, unknown>(), read: vi.fn() }))
@@ -91,6 +93,7 @@ function source(cost: number, versioned = false): OfflineConstructionSource {
     ],
     datacards: packRuntimeData(loaded.datacards),
     mfm: packRuntimeData(null),
+    vsRoster: packRuntimeData(offlineRoster()),
     rules: packRuntimeData(rules),
     ...(versioned
       ? {
@@ -175,7 +178,7 @@ it('reconstructs shared archived construction only when selected and keeps its o
     files: archived.files.map((file, index) =>
       shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)]),
     ),
-    datacards: shareRuntimeData(archived.datacards, base.datacards),
+    datacards: shareRuntimeData(archived.datacards!, base.datacards!),
     mfm: shareRuntimeData(archived.mfm, base.mfm),
     rules: shareRuntimeData(archived.rules, base.rules),
   } as OfflineConstructionSource
@@ -194,41 +197,44 @@ it('builds nothing from a shared source whose base reference is missing', async 
   expect(await localConstruction('codex~cat')).toBeNull()
 })
 
-it.each([8, 9])('loads terrain version %i for the offline battle’s matchup', async (version) => {
-  saveDownload(source(80))
-  const layout: TerrainLayout = {
-    id: 'layout-a',
-    name: 'Layout A',
-    description: null,
-    matchupId: 'purge-vs-take',
-    variant: 1,
-    deploymentId: 'deployment',
-    pieces: [],
-    geometry: { board: { width: 60, height: 44 }, areas: [] },
-  }
-  const download = mocks.reference().download
-  const asset = `/${download.revision}/terrain`
-  download.reference.parts['terrain:purge-vs-take,take-vs-purge'] = asset
-  mocks.parts.set(asset, [
-    { key: ['terrain-references', version, 'purge-vs-take', 'take-vs-purge'], data: { layouts: [layout], templates: [] } },
-  ])
-  const state = {
-    players: [
-      { id: 'one', side: 0, roster: { built: { disposition: 'purge' } } },
-      { id: 'two', side: 1, roster: { built: { disposition: 'take' } } },
-    ],
-    sideDispositions: {},
-    status: 'playing',
-  } as unknown as BattleState
-  const loaded = await battleRules(state)
-  expect({
-    layouts: loaded?.rules.terrainLayouts,
-    revision: loaded?.revision,
-  }).toEqual({
-    layouts: [layout],
-    revision: 'base-revision',
-  })
-})
+it.each([PREVIOUS_TERRAIN_GEOMETRY_VERSION, TERRAIN_GEOMETRY_VERSION])(
+  'loads terrain version %i for the offline battle’s matchup',
+  async (version) => {
+    saveDownload(source(80))
+    const layout: TerrainLayout = {
+      id: 'layout-a',
+      name: 'Layout A',
+      description: null,
+      matchupId: 'purge-vs-take',
+      variant: 1,
+      deploymentId: 'deployment',
+      pieces: [],
+      geometry: { board: { width: 60, height: 44 }, areas: [] },
+    }
+    const download = mocks.reference().download
+    const asset = `/${download.revision}/terrain`
+    download.reference.parts['terrain:purge-vs-take,take-vs-purge'] = asset
+    mocks.parts.set(asset, [
+      { key: ['terrain-references', version, 'purge-vs-take', 'take-vs-purge'], data: { layouts: [layout], templates: [] } },
+    ])
+    const state = {
+      players: [
+        { id: 'one', side: 0, roster: { built: { disposition: 'purge' } } },
+        { id: 'two', side: 1, roster: { built: { disposition: 'take' } } },
+      ],
+      sideDispositions: {},
+      status: 'playing',
+    } as unknown as BattleState
+    const loaded = await battleRules(state)
+    expect({
+      layouts: loaded?.rules.terrainLayouts,
+      revision: loaded?.revision,
+    }).toEqual({
+      layouts: [layout],
+      revision: 'base-revision',
+    })
+  },
+)
 
 it('reads the battle rules again after a failed read instead of refusing every later command', async () => {
   saveDownload(source(80))
@@ -490,7 +496,7 @@ it("judges a list's attachments and the place each unit takes in the unit it joi
   expect(verdicts(device)).toEqual(onServer)
 })
 
-it('reads the current rules version by VS Data IDs, as the server does', () => {
+it('reads each rules version by VS Data IDs, as the server does', () => {
   const vsRoster = vsRosterData(
     {
       release: 'test',
@@ -521,8 +527,8 @@ it('reads the current rules version by VS Data IDs, as the server does', () => {
     'Host',
   ])
 
-  // A list that names the base rules version reads it as its own download; an earlier rules version has no read model,
-  // and neither has a base still in preview, named or not.
+  // Every rules version a download holds reads its own release, base or not, and a base still in preview too, named or
+  // not, as a rules version without one is not offered.
   const read = (id: string | null, base = data) =>
     buildConstruction(
       { ...source(80), ...(id ? { edition: edition(id) } : {}), vsRoster: packRuntimeData({ ...vsRoster, rulesVersion: id ?? 'mfm-1-6' }) },
@@ -530,9 +536,9 @@ it('reads the current rules version by VS Data IDs, as the server does', () => {
     ).catalogue.vs?.rulesVersion
   expect([read('mfm-1-6'), read('earlier'), read('mfm-1-6', marked('preview')), read(null, marked('preview'))]).toEqual([
     'mfm-1-6',
-    undefined,
-    undefined,
-    undefined,
+    'earlier',
+    'mfm-1-6',
+    'mfm-1-6',
   ])
 })
 

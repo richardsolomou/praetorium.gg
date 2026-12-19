@@ -183,6 +183,9 @@ export const DEFAULT_COMBAT_OPTIONS: CombatOptions = {
   lethal: true,
 }
 
+/** A printed Armour Penetration as combat reads it: a dash, which a few cards print for none, is 0. */
+export const printedArmourPenetration = (value: string) => (value.trim() === '-' ? '0' : value)
+
 export function diceExpression(value: string): DiceExpression | null {
   const text = value.replaceAll(/\s/g, '').toUpperCase()
   const match = /^(?:(\d*)D([36])(?:\+(\d+))?|(\d+))$/.exec(text)
@@ -377,6 +380,14 @@ export function halfRangeMatters(input: CombatInput) {
 export type Weights = number[]
 
 const MAX_COMBAT_WORK = 2_000_000_000
+
+/**
+ * Work several calculations share, so one caller bounds them together. Each is still refused above `each`, as a number
+ * bounds a calculation alone; one within that but above what is `left` is refused too and marks the budget `exhausted`,
+ * so the caller can tell a calculation too large in itself from one the others left no room for. Calculations that share
+ * a budget leave out the uncapped means, which would spend it on nothing they are compared by.
+ */
+export type CombatWorkBudget = { each: number; left: number; exhausted?: boolean }
 
 export function convolve(left: Weights, right: Weights) {
   const result: Weights = Array.from({ length: left.length + right.length - 1 }, () => 0)
@@ -695,6 +706,9 @@ const sum = (...terms: [Polynomial, number][]) => {
   return result
 }
 
+/** Sustained Hits a weapon can score. Torrent hits automatically, so it rolls no critical hit to trigger them. */
+const sustainedHits = (weapon: Pick<CombatWeapon, 'torrent' | 'sustained'>) => (weapon.torrent ? 0 : weapon.sustained)
+
 const extraAttacks = (weapon: Pick<CombatWeapon, 'blast' | 'cleave'>, models: number) =>
   (weapon.blast + (weapon.cleave ?? 0)) * Math.floor(models / 5)
 
@@ -785,7 +799,7 @@ function weaponPlan(weapon: CombatWeapon, input: CombatInput, toughness: number,
       return { unrerolled: unrerolledFailures(again, succeeds), fresh: unrerolledFailures(() => false, succeeds) }
     })
   }
-  const sustained = diceWeights(weapon.sustained)
+  const sustained = diceWeights(sustainedHits(weapon))
   const attacks = attackCounts(weapon, models, halfRange)
   const events = (attacks.length - 1) * sustained.length + 1
   const dimensions = [
@@ -1149,7 +1163,7 @@ function checkedCombat(scenario: CombatInput) {
     )
   if (input.options.commandReroll === 'damage')
     throw new Error(
-      'A Command Re-roll on a damage roll is not calculated, since which damage roll is worth re-rolling depends on how damage is allocated.',
+      'A Command Re-roll on a damage roll is not calculated, since which damage roll is worth re-rolling depends on how damage is allocated. Spend it on a Hit or Wound roll instead.',
     )
   if (input.options.commandReroll === 'attacks' && input.weapons.some((weapon) => weapon.attacks.dice > 1))
     throw new Error(
@@ -1262,7 +1276,7 @@ function mostKills(input: CombatInput, models: number) {
   const attacks = input.weapons.reduce((total, weapon) => {
     const each =
       maximum(weapon.attacks) + extraAttacks(weapon, models) + (atHalfRange(weapon, input.options) ? maximum(weapon.rapidFire) : 0)
-    return total + weapon.count * each * (1 + maximum(weapon.sustained))
+    return total + weapon.count * each * (1 + maximum(sustainedHits(weapon)))
   }, 0)
   const mortals = (input.mortalWounds ?? []).reduce((total, ability) => total + mostMortalWounds(ability), 0)
   return attacks + mortals
@@ -1320,10 +1334,29 @@ export type CombatBetweenPhases = (lost: number[]) => number[]
  */
 export function calculateCombatSequence(
   scenarios: readonly CombatInput[],
-  maxWork = MAX_COMBAT_WORK,
+  maxWork: number | CombatWorkBudget = MAX_COMBAT_WORK,
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
   { uncapped = true, between = [] }: { uncapped?: boolean; between?: readonly (CombatBetweenPhases | undefined)[] } = {},
 ): CombatResult {
+  const { inputs, variants } = sequenceInputs(scenarios, afterLosses)
+  const target = inputs[0]!.target
+  const differs = [...inputs, ...variants.flatMap((phase) => phase?.map(({ input }) => input) ?? [])].some(
+    (input) => !sameStart(input.target, target),
+  )
+  if (differs) throw new Error(SAME_START)
+  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, between), target)
+  // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip, and
+  // which a step between phases, built for this target's allocation, cannot follow.
+  return uncapped && typeof maxWork === 'number' && !between.some(Boolean)
+    ? { ...result, ...uncappedMeans(inputs, result, maxWork) }
+    : result
+}
+
+const SAME_START = 'Every phase must attack the same target with the same starting wounds.'
+const TOO_LARGE = 'This attack is too large to simulate. Select fewer weapons or models.'
+
+/** The scenarios checked, with each phase's `afterLosses` that change something for the survivors. */
+function sequenceInputs(scenarios: readonly CombatInput[], afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[]) {
   if (!scenarios.length) throw new Error('Select an attack to simulate.')
   const inputs = scenarios.map(checkedCombat)
   const survivors = (input: CombatInput, units: readonly string[]) =>
@@ -1335,26 +1368,69 @@ export function calculateCombatSequence(
       return inputs[index] && survivors(checked, units) === survivors(inputs[index], units) ? [] : [{ units, input: checked }]
     }),
   )
-  const target = inputs[0]!.target
-  if ([...inputs, ...variants.flatMap((phase) => phase?.map(({ input }) => input) ?? [])].some((input) => !sameStart(input.target, target)))
-    throw new Error('Every phase must attack the same target with the same starting wounds.')
-  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, between), target)
-  // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip, and
-  // which a step between phases, built for this target's allocation, cannot follow.
-  return uncapped && !between.some(Boolean) ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
+  return { inputs, variants }
 }
 
-/** `attackModels` is the target size Blast and Cleave count, before this sequence's losses. */
+/**
+ * Successive phases as `calculateCombatSequence` resolves them, with the exact result once each phase has resolved, so
+ * the last equals the whole sequence's. A phase that cannot be resolved, by its input, its target or the work it would
+ * take, ends the sequence there: `failed` names it, and `results` holds the phases before it.
+ */
+export function calculateCombatSteps(
+  scenarios: readonly CombatInput[],
+  maxWork: number | CombatWorkBudget = MAX_COMBAT_WORK,
+  afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
+): { results: CombatResult[]; failed?: { phase: number; error: string } } {
+  const results: CombatResult[] = []
+  const message = (error: unknown) => (error instanceof Error ? error.message : 'The simulation failed.')
+  // Each phase is checked alone first, so a refusal names the phase at fault rather than the sequence, and the phases
+  // before it still resolve.
+  let failed: { phase: number; error: string } | undefined
+  for (const [phase, scenario] of scenarios.entries()) {
+    try {
+      sequenceInputs([scenario], [afterLosses[phase]])
+    } catch (error) {
+      failed = { phase, error: message(error) }
+      break
+    }
+  }
+  const valid = failed?.phase ?? scenarios.length
+  if (!valid) return { results, failed }
+  const checked = sequenceInputs(scenarios.slice(0, valid), afterLosses.slice(0, valid))
+  const target = checked.inputs[0]!.target
+  const differs = checked.inputs.findIndex(
+    (input, phase) =>
+      !sameStart(input.target, target) || checked.variants[phase]?.some((variant) => !sameStart(variant.input.target, target)),
+  )
+  if (differs >= 0) failed = { phase: differs, error: SAME_START }
+  const end = failed?.phase ?? scenarios.length
+  if (!end) return { results, failed }
+  try {
+    resolveSequence(checked.inputs.slice(0, end), maxWork, targetModels(target), checked.variants.slice(0, end), [], (state, layout) =>
+      results.push(combatResult(state, layout, target)),
+    )
+  } catch (error) {
+    return { results, failed: { phase: results.length, error: message(error) } }
+  }
+  return failed ? { results, failed } : { results }
+}
+
+/**
+ * `attackModels` is the target size Blast and Cleave count, before this sequence's losses; `resolved` is told the state
+ * once each phase has resolved.
+ */
 function resolveSequence(
   inputs: readonly CombatInput[],
-  maxWork: number,
+  maxWork: number | CombatWorkBudget,
   attackModels = targetModels(inputs[0]!.target),
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
   between: readonly (CombatBetweenPhases | undefined)[] = [],
+  resolved?: (state: State, layout: Allocation) => void,
 ) {
   const layout = allocation(inputs[0]!.target)
   let state: State = new Float64Array(layout.total + 1)
   state[0] = 1
+  const budget: CombatWorkBudget = typeof maxWork === 'number' ? { each: maxWork, left: maxWork } : maxWork
   let work = 0
   for (const [phase, base] of inputs.entries()) {
     const step = between[phase]
@@ -1398,17 +1474,25 @@ function resolveSequence(
     }
     // A variant can change a group's defences, so each part needs the layout of its own target.
     const parts = [...byModels.values()].map((part) => ({ ...part, layout: allocation(part.input.target) }))
-    for (const part of parts) work += workOf(part.input, part.layout)
-    if (work > maxWork) throw new Error('This attack is too large to simulate. Select fewer weapons or models.')
+    const cost = parts.reduce((total, part) => total + workOf(part.input, part.layout), 0)
+    work += cost
+    if (work > budget.each) throw new Error(TOO_LARGE)
+    // Refused before it is spent, so a phase the others left no room for leaves what is left to a smaller calculation.
+    if (cost > budget.left) {
+      budget.exhausted = true
+      throw new Error(TOO_LARGE)
+    }
+    budget.left -= cost
     const next = new Float64Array(state.length)
     next[layout.total] = state[layout.total]!
     for (const part of parts) addInto(next, resolveCombat(part.input, part.layout, part.state, part.models))
     state = next
+    resolved?.(state, layout)
   }
   return [state, layout] as const
 }
 
 /** The exact distribution of wounds lost and models destroyed after every attack resolves. */
-export function calculateCombat(scenario: CombatInput, maxWork?: number): CombatResult {
+export function calculateCombat(scenario: CombatInput, maxWork?: number | CombatWorkBudget): CombatResult {
   return calculateCombatSequence([scenario], maxWork)
 }

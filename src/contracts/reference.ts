@@ -1,8 +1,10 @@
-import type { TextPointer } from '../core/sourceText'
 import type { RuleSummaryCitation, RuleSummaryProvenance, RuleSummarySource } from './rules'
 
 export const REFERENCE_KINDS = ['datasheet', 'deployment', 'detachment', 'disposition', 'mission', 'rule', 'terrain'] as const
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number]
+
+/** The path a reference API answer is read under: `/api/reference/v1` or `/api/reference/v2`. Both read the same corpus. */
+export type ReferenceApiVersion = 1 | 2
 
 /** The anchor prefix of a force disposition's primary missions in one pack, which a pack filter finds it by. */
 export const DISPOSITION_PACK_SECTION = 'missions-'
@@ -14,7 +16,7 @@ export type VsDataRecordRef = { kind: string; id: string }
 export type ServedRuleProvenance = RuleSummaryProvenance & { record?: VsDataRecordRef }
 
 /**
- * A VS Data summary as agents read it: Praetorium's own wording of a rule, never the official text, in Markdown, with a
+ * A VS Data summary as agents read it: its original wording of a rule, never the official text, in Markdown, with a
  * Stratagem's parts apart where its summary is written in them.
  */
 export type ServedRuleSummary = {
@@ -40,10 +42,8 @@ export type ReferenceSection = {
   title: string
   text: string
   url: string
-  /** Praetorium's own wording of the rule this section names, where VS Data summarizes it. */
+  /** VS Data's summary of the rule this section names, where it has one. */
   ruleSummary?: ServedRuleSummary
-  /** Where the rules text this section withholds lives upstream, where no summary stands in for it. */
-  textSources?: TextPointer[]
 }
 
 export type ReferenceDocument = {
@@ -63,7 +63,7 @@ export type ReferenceSearchResult = {
   title: string
   faction: string | null
   url: string
-  section: Pick<ReferenceSection, 'id' | 'title' | 'url' | 'ruleSummary' | 'textSources'>
+  section: Pick<ReferenceSection, 'id' | 'title' | 'url' | 'ruleSummary'>
   excerpt: string
   revisions: Record<string, string>
   attribution: string[]

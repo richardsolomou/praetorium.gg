@@ -13,7 +13,6 @@ const anvil = card('space-marines.anvil-siege-force.wall')
 
 // A book whose own cards print Gladius and Anvil, and which holds two Detachments another faction's rules file.
 const data: BattleDetachmentData = {
-  index: { rules: new Map() },
   options: {
     blood: 'Blood Legion',
     plague: 'Plague Legion',
@@ -21,7 +20,7 @@ const data: BattleDetachmentData = {
     anvil: 'Anvil Siege Force',
   },
   records: {
-    blood: { stratagems: [shroud, rage], written: [{ id: shroud.key, type: 'Battle Tactic', description: null }] },
+    blood: { stratagems: [shroud, rage], written: [{ id: shroud.key, type: 'Battle Tactic' }] },
     plague: { stratagems: [rot], written: [] },
     gladius: { stratagems: [oath], written: [] },
   },
@@ -32,15 +31,14 @@ const data: BattleDetachmentData = {
   details: new Map(),
   core: [],
   coreDetails: [],
+  keywordRules: {},
   dataslate: null,
 }
 const offered = (names: string[], detachmentIds?: string[]) => selectedBattleDetachmentData(data, names, detachmentIds).stratagems
 
 it('plays a bought borrowed Detachment’s recorded Stratagems with their typed limits and windows', () => {
   expect(offered(['Blood Legion'], ['blood'])).toEqual([shroud, rage])
-  expect(selectedBattleDetachmentData(data, ['Blood Legion'], ['blood']).written).toEqual([
-    { key: shroud.key, type: 'Battle Tactic', description: null },
-  ])
+  expect(selectedBattleDetachmentData(data, ['Blood Legion'], ['blood']).written).toEqual([{ key: shroud.key, type: 'Battle Tactic' }])
 })
 
 it('offers nothing from a Detachment the list stores but did not buy', () => {

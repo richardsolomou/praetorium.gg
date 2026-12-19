@@ -51,10 +51,6 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     if (environment[name]) entries[name] = requiredEnv(name, environment)
   }
   if (target === 'production') {
-    if (environment.ROSTER_AI_ACCOUNT_ID && environment.ROSTER_AI_TOKEN) {
-      entries.ROSTER_AI_ACCOUNT_ID = requiredEnv('ROSTER_AI_ACCOUNT_ID', environment)
-      entries.ROSTER_AI_TOKEN = requiredEnv('ROSTER_AI_TOKEN', environment)
-    }
     entries.R2_ACCESS_KEY_ID = requiredEnv('R2_ACCESS_KEY_ID', environment)
     entries.R2_SECRET_ACCESS_KEY = requiredEnv('R2_SECRET_ACCESS_KEY', environment)
     // The private bucket's key reaches nothing else, so snapshots and the live archive it publishes need their own.
@@ -70,6 +66,12 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     if (!entries.APPLE_PRIVATE_KEY_BASE64) throw new Error('APPLE_PRIVATE_KEY is required')
     // A GitHub OAuth app answers one callback URL, which is production's.
     for (const name of ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'GITHUB_SPONSORS_TOKEN']) {
+      if (environment[name]) entries[name] = requiredEnv(name, environment)
+    }
+    // Ko-fi posts payments to one webhook URL, which is production's.
+    if (environment.KOFI_VERIFICATION_TOKEN) entries.KOFI_VERIFICATION_TOKEN = requiredEnv('KOFI_VERIFICATION_TOKEN', environment)
+    // Previews' seeded players must not hand out roles in the real server.
+    for (const name of ['DISCORD_BOT_TOKEN', 'DISCORD_GUILD_ID', 'DISCORD_SUPPORTER_ROLE_ID']) {
       if (environment[name]) entries[name] = requiredEnv(name, environment)
     }
     // Android verifies app links only on production's domain.

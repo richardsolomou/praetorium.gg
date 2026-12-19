@@ -6,12 +6,10 @@ import { type DatasheetPage, datasheetPageBySlug, datasheetSlugFor } from '../co
 import { compareText, sameText } from '../core/text'
 import type { FactionContent, LoadedDatacards } from './datacards'
 import { catalogueFactionName, factionDisplayName } from './factionNames'
-import type { MfmIndex } from './mfm'
 import type { VsRosterData } from './vsDataLegality'
 import { vsCurrentOf } from './vsCurrent'
 import { recordedDetachments } from './vsDataOffers'
 import type { VsLoaded } from './vsLoaded'
-import type { TextFacts } from '../core/textFacts'
 import type { CatalogueEdition } from '../core/catalogueEdition'
 import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 type CatalogueReference = { id: string; name: string; datasheets: number; detachments: number }
@@ -24,34 +22,39 @@ export type LoadedCatalogue = VsLoaded & {
   factions: { id: string; name: string; references: CatalogueReference[] }[]
   detachments: Map<string, DetachmentOptions>
   factionContents: Map<string, FactionContent>
-  mfm?: MfmIndex | null
   /**
    * The base rules version a catalogue loaded without its own `edition` serves, which its plain book IDs read as: its
    * factions are named for it rather than for the field manual its points source was scraped from.
    */
   servedEdition?: Pick<CatalogueEdition, 'id' | 'name'>
-  /** Game Datacards, read once here and handed to the rules loader. */
+  /**
+   * Game Datacards' cards: none on the server, which reads no card (`noDatacards`), and a device's own where its
+   * download was saved before then.
+   */
   datacards: LoadedDatacards
   /** The catalogue's own texts as the server read them from its files; a device's catalogue has none. */
   definitions?: DefinitionTexts
 }
 /**
- * The definitions' rules texts, which the catalogue holds as tokens: the files as read, each text's token and
- * words, and what the rules read from them. Only the server holds them, and no answer carries the words.
+ * The definitions' rules texts, which the catalogue holds as tokens: the files as read, each text's token, and the rules
+ * and profiles holding it. Only the server holds them; what a text does is its VS Data record's, never its words'.
  */
 export type DefinitionTexts = {
   /** Each file as the catalogue reads it, by where it was read from. */
   files: readonly { file: CatalogueFile; path: string }[]
   /** The token a string of the definitions, or a paragraph of one, is published as. */
   token: (raw: string) => string | null
-  /** A text with the definitions' tokens read back into words, for what the server searches. */
-  words: (text: string) => string
-  /** What the rules read from one of the definitions' texts, by `textKey`, read when first asked. */
-  fact: (key: string) => TextFacts | undefined
-  /** The facts of every text the definitions hold, for a device that will hold no words. */
-  facts: () => ReadonlyMap<string, TextFacts>
+  /** Every rules text the definitions hold, by `textKey`, whose facts a device downloads. */
+  keys: () => Iterable<string>
+  /**
+   * Whether a text's words restore wounds or models, by `textKey`, so a rule VS Data types no heal for is reported as
+   * healing the simulator leaves out rather than as none. TODO(vs-data#391): drop once VS Data types every heal.
+   */
+  restores: (key: string) => boolean
   /** The rules and profiles that hold a text, by `textKey`: each by its id and name, the entries it sits within and its catalogue. */
   holders?: (key: string) => readonly { id: string; name: string; within: readonly string[]; catalogue?: string }[]
+  /** The whole texts a rule or profile prints, by `textKey` as they are shown, and every entry it sits within, by its id. */
+  held?: (id: string) => { texts: readonly string[]; within: readonly string[] } | undefined
 }
 export const DISPOSITIONS = new Set(['take-and-hold', 'disruption', 'purge-the-foe', 'priority-assets', 'reconnaissance'])
 const DETACHMENT_ENTRY = 'detachment'

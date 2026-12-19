@@ -27,7 +27,6 @@ import { keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../dat
 import { SaveLoadoutDialog } from './builder/SaveLoadoutDialog'
 import { Pane } from './builder/Pane'
 import { useRosterPanes } from './builder/useRosterPanes'
-import { UnitAnnotations } from './builder/UnitAnnotations'
 import { UnitPhoto } from './builder/UnitPhoto'
 import { detachmentRuleOwners, useDetachmentRules } from './builder/useDetachmentRules'
 import { canAddCopy, draftModelKinds, draftModels, unitLimitMessage, usePicks } from './builder/usePicks'
@@ -37,15 +36,14 @@ import { RosterExchangeDialog } from './RosterExchangeDialog'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
 import { useOrigin } from '../../useOrigin'
 import { RosterLoanDialog } from './RosterLoanDialog'
-import { RosterBody, RosterHeader, RosterOutline, RosterShell } from './RosterPresentation'
+import { SaveListToggle } from './SaveListToggle'
+import { type PresentedFaction, RosterBody, RosterHeader, RosterOutline, RosterShell } from './RosterPresentation'
 import { type AttachDirection, useCardRelationships } from './RosterUnitCard'
 import type { AttachChoice } from './builder/UnitCard'
-import { RosterGradesDialog } from './RosterGradesDialog'
-import type { AssessmentTarget } from '../../../contracts/rosterAssessment'
 import { currentRulesFor } from '../../../core/currentRules'
 import { OutdatedSealedEventRosters } from './OutdatedSealedEventRosters'
 import { DueSealedEventRosters } from './DueSealedEventRosters'
-import { type RosterDraft, rosterSetupOf } from './rosterDraft'
+import { draftKey, type RosterDraft, rosterSetupOf, savedDraft } from './rosterDraft'
 import { RosterBuilderFooter } from './RosterBuilderFooter'
 import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
 import { CompareStrip, VariantsPanel } from './VariantsPanel'
@@ -68,13 +66,16 @@ import { useRosterPrice } from './useRosterPrice'
 import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
 import { RosterActionsMenu } from './RosterActionsMenu'
+import { PlanDeploymentDialog } from './PlanDeploymentDialog'
+import { useDeploymentPlans } from './useDeploymentPlans'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
+import { GuideHelp } from '../onboarding/GuideHelp'
+import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from '../onboarding/onboarding'
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
 import type { PickBases } from './builder/BaseSizes'
-import { CompactLoadoutToggle } from './CompactLoadoutToggle'
 import { useCompactLoadout, useRosterArrangement, useRosterLayout } from './rosterArrangement'
 import { FieldedUnit } from './FieldedUnit'
 import { useRosterSetupEditor } from './useRosterSetupEditor'
@@ -114,6 +115,12 @@ type Props = {
    * at all.
    */
   frozen?: FrozenRoster
+  /**
+   * The faction a battle froze with an army whose rules version has since retired. The header names it, unlinked, since
+   * its reference pages left with the version; the catalogue now serves the army's IDs on the current rules, so an opened
+   * unit is read there, and the pane says so.
+   */
+  retiredFaction?: PresentedFaction
   /** The owner's variant group this list belongs to, the base first. */
   variants?: readonly RosterVariant[]
   /** How this variant's saved row differs from its base's. */
@@ -128,8 +135,6 @@ type Props = {
   fielded?: boolean
   /** Another player's list, which the standalone simulator can reopen, so Simulate defends with it there. */
   simulatorSource?: SimulatorRosterSource
-  /** Public tournament example read directly from the tournament catalogue. */
-  assessmentSource?: AssessmentTarget
   /** Resolve read-only details by saved id; false when the supplied picks are themselves the snapshot. */
   resolvePersistedRoster?: boolean
   /**
@@ -175,6 +180,7 @@ export function ListBuilder({
   initialFaction,
   snapshotEdition,
   frozen,
+  retiredFaction,
   variants = NO_VARIANTS,
   differences = null,
   lentBy = null,
@@ -183,7 +189,6 @@ export function ListBuilder({
   print = false,
   fielded = false,
   simulatorSource,
-  assessmentSource,
   resolvePersistedRoster = true,
   guest,
   requested,
@@ -213,7 +218,7 @@ export function ListBuilder({
   const [compareTargets, setCompareTargets] = useState(false)
   const [reference, setReference] = useState<{ entryId: string; route: Datasheet['referenceRoute'] | undefined } | null>(null)
   const [lending, setLending] = useState(false)
-  const [grading, setGrading] = useState(false)
+  const [planning, setPlanning] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
   const automaticPrint = useRef(false)
@@ -234,6 +239,16 @@ export function ListBuilder({
     openPicker,
     updateLoadoutHistory,
   } = useRosterPanes({ path, workspacePath, picks })
+  // A phone's pane covers the roster's header, where the roster guide ends on the actions menu, so the guide reaching it
+  // puts the pane away, as the battle screen turns to the side its guide points at.
+  useEffect(() => {
+    if (wideWorkspace || showing === null) return
+    const reveal = (event: Event) => {
+      if ((event as CustomEvent<OnboardingFocus | undefined>).detail?.step === 'roster-actions') closeAllPanes()
+    }
+    window.addEventListener(ONBOARDING_FOCUS_EVENT, reveal)
+    return () => window.removeEventListener(ONBOARDING_FOCUS_EVENT, reveal)
+  }, [closeAllPanes, showing, wideWorkspace])
   const [pickerQuery, setPickerQuery] = useState('')
   const [localPickerFilters, setLocalPickerFilters] = useState<Set<PickerFilter>>(new Set())
   const hiddenSources = useHiddenDatasheetSources()
@@ -263,6 +278,13 @@ export function ListBuilder({
   const pickerEnabled = workspaceMeasured && pickerOpen
 
   const savedId = initial.id
+  // Plans are saved to the signed-in player's account against a saved roster; a draft or a guest plans in memory only.
+  const { plans: deploymentPlans, ownSave: keepPlansThroughSave } = useDeploymentPlans(
+    savedId && me && !guest ? savedId : undefined,
+    planning,
+    picks,
+    takenIn,
+  )
   // An unsaved list has no id, so its in-battle picks belong to this open builder alone.
   const draftId = useId()
 
@@ -296,6 +318,9 @@ export function ListBuilder({
     discoverySource,
     remindersPending: abilityAlerts.pending,
     reload: () => {
+      // The roster's own setup save, written to this device, can arrive here before the save returns: its units are still
+      // the ones the planner placed. Any other row, such as another tab's save in the meantime, starts the plans over.
+      if (pendingSetupKey === draftKey(savedDraft(initial, prep))) keepPlansThroughSave()
       resetPicks(initial.picks)
       adoptSetup(rosterSetupOf(initial))
       setSavedPrep(prep)
@@ -451,6 +476,8 @@ export function ListBuilder({
       setPreview(null)
       setSelected(index)
       setShowing('loadout')
+      // The roster guide's loadout steps need a unit open, so choosing one is how its unit card step carries on.
+      advanceOnboarding('roster-editor', 'roster-unit-card', 'roster-attach')
       const { picks: currentPicks, updateLoadoutHistory: updateHistory, workspacePath: currentWorkspace } = selection.current
       const selectedKey = currentPicks[index]?.key
       if (selectedKey !== undefined) updateHistory({ workspace: currentWorkspace, pane: 'loadout', selectedKey })
@@ -497,7 +524,7 @@ export function ListBuilder({
     [attachCandidates, pickerFilters, held, limitUnlocks, unitLimits, room],
   )
   const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, embarks)
-  const { openSetup, convertSetup, setupDialog } = useRosterSetupEditor({
+  const { openSetup, convertSetup, setupDialog, pendingSetupKey } = useRosterSetupEditor({
     workspacePath,
     editable,
     guest,
@@ -512,6 +539,7 @@ export function ListBuilder({
     saving,
     markSaved,
     adopt: (saved, nextPicks, nextPrep) => {
+      keepPlansThroughSave()
       resetPicks(nextPicks)
       adoptSetup(saved)
       setSavedPrep(nextPrep)
@@ -572,8 +600,6 @@ export function ListBuilder({
   // Frozen selections are what a datasheet is applied to; a log written without them
   // leaves cards that say what was fielded and nothing to open behind them.
   const loadoutAvailable = !frozen || picks.length > 0
-  // Frozen battle armies show what was recorded, never a fresh judgement of the list.
-  const gradesAvailable = !frozen && !print
   const selectedPick = selected === null ? null : (picks[selected] ?? null)
   // A frozen unit its rules version can no longer build reads as the battle recorded it.
   const fieldedFallback = frozenSelected && (priceFailed || (!priceLoading && !pricePending && !selectedUnit)) ? frozenSelected : null
@@ -784,9 +810,10 @@ export function ListBuilder({
           onNameChange={editable ? (event) => setName(event.target.value) : undefined}
           maxLength={ROSTER_NAME_MAX_LENGTH}
           placeholder={label || 'Named from what is in it'}
-          faction={faction}
+          faction={retiredFaction ?? faction}
+          factionLinked={!retiredFaction}
           edition={snapshotEdition}
-          factionLoading={factionLoading}
+          factionLoading={!retiredFaction && factionLoading}
           limit={limit}
           pointsBudget={pointsBudget}
           unitCount={fieldedUnitCount}
@@ -808,38 +835,46 @@ export function ListBuilder({
           disposition={frozen ? disposition : priced?.disposition}
           dispositions={frozen ? undefined : priced?.dispositions}
           actions={
-            <RosterActionsMenu
-              editable={editable}
-              locked={locked}
-              guest={Boolean(guest)}
-              signedIn={Boolean(me)}
-              savedId={savedId}
-              saving={saving}
-              building={building}
-              hasUnits={positioned.length > 0}
-              frozen={Boolean(frozen)}
-              pricing={pricePending || priceLoading}
-              gradesAvailable={gradesAvailable}
-              hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
-              arrangement={arrangement}
-              layout={layout}
-              compactLoadout={compactLoadout}
-              ownsSaved={ownsSaved}
-              discoverySource={discoverySource}
-              archived={initial.archived}
-              visibility={visibility}
-              variantCount={variants.length}
-              actions={actions}
-              variantMenu={variantMenu}
-              onAsk={account.ask}
-              onSetup={openSetup}
-              onShare={() => setSharing(true)}
-              onLend={() => setLending(true)}
-              onGrade={() => setGrading(true)}
-              onDelete={() => setDeleting(true)}
-              onTestTargets={() => openCombat(0, true)}
-              onReadOnlyMode={setReadOnlyMode}
-            />
+            <>
+              <GuideHelp task="roster-editor">Roster guide</GuideHelp>
+              <RosterActionsMenu
+                editable={editable}
+                locked={locked}
+                guest={Boolean(guest)}
+                signedIn={Boolean(me)}
+                savedId={savedId}
+                saving={saving}
+                building={building}
+                hasUnits={positioned.length > 0}
+                frozen={Boolean(frozen)}
+                pricing={pricePending || priceLoading}
+                hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
+                arrangement={arrangement}
+                layout={layout}
+                compactLoadout={compactLoadout}
+                ownsSaved={ownsSaved}
+                discoverySource={discoverySource}
+                archived={initial.archived}
+                visibility={visibility}
+                variantCount={variants.length}
+                actions={actions}
+                variantMenu={variantMenu}
+                saveToggle={
+                  // Someone else's list, opened from its link rather than as a battle or event fielded it.
+                  savedId && resolvePersistedRoster && !editable && !locked && !frozen && !fielded && !guest ? (
+                    <SaveListToggle list={{ source: 'community', id: savedId }} name={shownName || 'Roster'} />
+                  ) : undefined
+                }
+                onAsk={account.ask}
+                onSetup={openSetup}
+                onShare={() => setSharing(true)}
+                onLend={() => setLending(true)}
+                onDelete={() => setDeleting(true)}
+                onTestTargets={() => openCombat(0, true)}
+                onPlanDeployment={() => setPlanning(true)}
+                onReadOnlyMode={setReadOnlyMode}
+              />
+            </>
           }
         >
           <RosterHeaderNotices
@@ -1026,19 +1061,15 @@ export function ListBuilder({
                     showReference={Boolean(inspectedEntryId)}
                     referenceRoute={referenceRoute}
                     unitName={preview?.name ?? frozenSelected?.name ?? selectedUnit?.name}
-                    extra={
-                      building && !preview && selected !== null ? (
-                        <>
-                          <CompactLoadoutToggle compact={compactLoadout} />
-                          {selectedPick ? (
-                            <UnitAnnotations
-                              nickname={selectedPick.nickname}
-                              note={selectedPick.note}
-                              onChange={(field, value) => edit.annotate(selected, field, value)}
-                            />
-                          ) : null}
-                        </>
-                      ) : null
+                    compactLoadout={building && !preview && selected !== null ? compactLoadout : undefined}
+                    annotations={
+                      building && !preview && selected !== null && selectedPick
+                        ? {
+                            nickname: selectedPick.nickname,
+                            note: selectedPick.note,
+                            onChange: (field, value) => edit.annotate(selected, field, value),
+                          }
+                        : undefined
                     }
                   />
                 )
@@ -1074,6 +1105,13 @@ export function ListBuilder({
               ) : building && selected !== null && checks[selected] ? (
                 <>
                   <CarrierCheckStrip check={checks[selected]} onKeep={() => edit.keepCarrier(selected)} />
+                  {loadout}
+                </>
+              ) : retiredFaction && selectedUnit ? (
+                <>
+                  <p className="border-b border-edge px-3 py-2 text-xs text-dim">
+                    Datasheet shown on the current rules{faction?.edition ? ` (${faction.edition.name})` : ''}
+                  </p>
                   {loadout}
                 </>
               ) : (
@@ -1123,22 +1161,6 @@ export function ListBuilder({
         <RosterShareDialog open={sharing} onClose={() => setSharing(false)} {...rosterShare} />
         <RosterExportDialog exported={actions.exportText} onClose={actions.closeExport} />
         <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.closeExchange} />
-        {gradesAvailable ? (
-          <RosterGradesDialog
-            open={grading}
-            onClose={() => setGrading(false)}
-            assessment={
-              assessmentSource ??
-              (savedId && !guest && !fielded && visibility !== 'private' ? { source: 'public', id: savedId, roster: draft } : undefined)
-            }
-            makePublic={
-              ownsSaved && !guest && visibility === 'private'
-                ? { start: () => access.mutate('public'), pending: access.isPending, error: access.isError ? access.error : undefined }
-                : undefined
-            }
-            assessmentReady={!editable || (!save.isPending && applied())}
-          />
-        ) : null}
         {account.prompt}
         {savedId && (editable || locked) && !guest ? (
           <>
@@ -1172,6 +1194,19 @@ export function ListBuilder({
         ) : null}
         {combatRoster ? (
           <RosterCombatDialog roster={combatRoster} startWithRosters={compareTargets} onClose={() => setCombatRoster(null)} />
+        ) : null}
+        {planning ? (
+          <PlanDeploymentDialog
+            // A placeholder price stands for picks by datasheet alone, so a squad can wear a deleted squad's bases until the
+            // list is repriced: the planner waits for the real price rather than prune a placement against them.
+            roster={{ catalogueId, detachmentIds, picks: positioned, units: priced && !pricePending ? units : undefined }}
+            priceFailed={priceFailed}
+            disposition={priced?.disposition ?? disposition}
+            dispositions={priced?.dispositions}
+            plans={deploymentPlans}
+            synced={!save.isPending && applied()}
+            onClose={() => setPlanning(false)}
+          />
         ) : null}
         {reminders.dialog}
       </RosterShell>

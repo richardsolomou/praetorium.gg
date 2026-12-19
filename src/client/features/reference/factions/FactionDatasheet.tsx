@@ -5,27 +5,10 @@ import { MessageSquareWarning } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Link, useParams } from '@tanstack/react-router'
 import { FactionBreadcrumb } from './FactionBreadcrumb'
-import {
-  datasheetCharacteristicKindOf,
-  datasheetProfileKindOf,
-  datasheetProfilesByKind,
-  isWrittenInvulnerableSave,
-  NON_STATLINE_KINDS,
-  statlineValues,
-} from '../../../../core/datasheetStructure'
+import { datasheetProfilesByKind, isWrittenInvulnerableSave, NON_STATLINE_KINDS, statlineValues } from '../../../../core/datasheetStructure'
 import { abilityRecordKey, costConditions } from '../../../../core/datasheet'
-import type { Datasheet, DatasheetCharacteristicKind, StructuredDatasheetProfile } from '../../../../contracts/catalogue'
-import {
-  abilitySections,
-  attachmentGroups,
-  profileTableColumns,
-  profileTableValue,
-  referenceAbilities,
-  separateTransport,
-  weaponProfileGroupName,
-  weaponProfileGroups,
-  weaponProfileMode,
-} from '../../../datasheet'
+import type { Datasheet, StructuredDatasheetProfile } from '../../../../contracts/catalogue'
+import { abilitySections, attachmentGroups, printsTransportRule, referenceAbilities } from '../../../datasheet'
 import { useHiddenDatasheetSources } from '../../../datasheetSources'
 import { datasheetSlugQuery, referenceChangesQuery, topFourUnitListsQuery } from '../../../queries'
 import { baseFootprints } from './hobbyKitBases'
@@ -39,7 +22,8 @@ import { AddToRoster } from '../../rosters/ReferenceRosterActions'
 import { DatasheetPhotos } from './DatasheetPhotos'
 import { SimulateDatasheet } from '../../simulator/SimulateDatasheet'
 import { ModelPhotosLink } from '../../../components/ModelPhotosLink'
-import { Keyword, KEYWORD_TAG_CLASS, KeywordList, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
+import { GRANTED_TAG_CLASS, Keyword, KEYWORD_TAG_CLASS, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
+import { characteristicProfileGroups, ProfileTable, ReferenceAnchors } from '../../../components/DatasheetProfiles'
 import { ProfileRules } from '../../rosters/ProfileRules'
 import { RuleText, SummaryById } from '../../../components/RuleText'
 import { Blocks, blocksText, RuleSummarySkeleton, Runs, textOf } from '../../../components/RuleSummaryText'
@@ -58,12 +42,15 @@ import { FactionGames } from './FactionGames'
 import { NextStep } from '../NextStep'
 import { ContinueGuestDraft } from '../../rosters/ContinueGuestDraft'
 import { datasheetMatchup } from '../../../../contracts/simulatorState'
+import { useLightFirstPaint } from '../../shell/useLightFirstPaint'
 
 export function FactionDatasheet() {
   const params = useParams({ strict: false })
   const faction = useReferenceFaction()
   const { data: sheet } = useQuery(datasheetSlugQuery(faction?.id ?? '', params.entryId ?? ''))
   const vsDataSaves = useVsDataUnit(faction?.id ?? '', sheet?.id ?? '', Boolean(faction && sheet), sheet?.vsUnitId)?.invulnerableSaves
+  // A phone draws the sheet down to its weapons, which fill its screen, and adds the sections below once that has painted.
+  const staging = useLightFirstPaint()
   if (!sheet || !faction) return null
   const structured = datasheetProfilesByKind(sheet)
   const unitGroups = characteristicProfileGroups(structured.unit)
@@ -138,23 +125,27 @@ export function FactionDatasheet() {
           {saves.length ? <InvulnerableSaves saves={saves} /> : null}
           {ranged.length ? <ProfileTable title="Ranged weapons" profiles={ranged} keywordRules={sheet.keywordRules} /> : null}
           {melee.length ? <ProfileTable title="Melee weapons" profiles={melee} keywordRules={sheet.keywordRules} /> : null}
-          <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} />
-          <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
-          <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
-          <TransportReference
-            transport={sheet.transport}
-            profiles={structured.transport}
-            abilities={abilities}
-            catalogueId={faction.id}
-            entryId={sheet.id}
-            vsUnitId={sheet.vsUnitId}
-          />
-          <Relationships sheet={sheet} abilityIds={relationshipAbilityIds} />
-          <TopFourLists faction={faction} entryId={sheet.id} name={sheet.name} />
-          <PointsChanges faction={faction} slug={sheet.slug} />
-          <DatasheetPhotos entryId={sheet.id} name={sheet.name} />
-          <FactionGames faction={faction} />
-          <DatasheetNextStep faction={faction} sheet={sheet} />
+          {staging ? null : (
+            <>
+              <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} />
+              <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
+              <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
+              <TransportReference
+                rule={printsTransportRule(sheet)}
+                profiles={structured.transport}
+                abilities={abilities}
+                catalogueId={faction.id}
+                entryId={sheet.id}
+                vsUnitId={sheet.vsUnitId}
+              />
+              <Relationships sheet={sheet} abilityIds={relationshipAbilityIds} />
+              <TopFourLists faction={faction} entryId={sheet.id} name={sheet.name} />
+              <PointsChanges faction={faction} slug={sheet.slug} />
+              <DatasheetPhotos entryId={sheet.id} name={sheet.name} />
+              <FactionGames faction={faction} />
+              <DatasheetNextStep faction={faction} sheet={sheet} />
+            </>
+          )}
         </PageContent>
       </main>
     </DatasheetUnit.Provider>
@@ -178,9 +169,9 @@ export function Abilities({
     const found = abilities.filter((ability) => ability.kind === kind)
     if (!found.length) return null
     const cards = (
-      <div className="grid border-t border-edge md:grid-cols-2 md:gap-x-6">
+      <div className="phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6">
         {found.map((ability) => (
-          <article id={`ability-${ability.id}`} key={ability.id} className="border-b border-edge py-3">
+          <article id={`ability-${ability.id}`} key={ability.id} className="border-b border-edge bleed-px-0 py-3">
             <h3 className="text-sm">{ability.source ?? ability.name}</h3>
             {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
             {ability.description ? (
@@ -209,11 +200,7 @@ export function Abilities({
                 <Keyword
                   name={ability.name}
                   rules={ability.description ? [{ name: ability.name, description: ability.description }] : []}
-                  className={
-                    ability.source
-                      ? 'chip inline-flex min-h-6 items-center justify-center border-info/50 bg-info/10 py-0.5 leading-none !text-info hover:!text-bone'
-                      : KEYWORD_TAG_CLASS
-                  }
+                  className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
                   note={ability.source ? `Added by ${ability.source}` : undefined}
                   condition={ability.condition}
                   grantSource={ability.source}
@@ -312,7 +299,7 @@ function TopFourLists({
           </>
         ) : null}
       </dl>
-      <ul className="mt-3 border-t border-edge">
+      <ul className="mt-3 phone-bleed border-t border-edge">
         {lists.slice(0, SHOWN_LISTS).map((list) => (
           <li key={list.id}>
             {/* Opening a list imports it on the server, so passing a pointer or a finger over links must not ask for each. */}
@@ -320,7 +307,7 @@ function TopFourLists({
               to="/rosters/winning/$listId"
               params={{ listId: list.id }}
               preload={false}
-              className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-edge px-2 py-2.5 text-sm transition-colors hover:bg-raised"
+              className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-edge bleed-px-2 py-2.5 text-sm transition-colors hover:bg-raised"
             >
               <span className="chip shrink-0">{placingLabel(list.placing)}</span>
               <span className="min-w-0 flex-1 truncate font-semibold">{list.event.name}</span>
@@ -351,9 +338,9 @@ function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogue
   return (
     <section>
       <SectionHeading title="Unit configuration" />
-      <div className="overflow-hidden border-y border-edge">
+      <div className="phone-bleed overflow-hidden border-y border-edge">
         <div className="grid md:grid-cols-2 md:divide-x md:divide-edge">
-          <div className="space-y-2 p-3">
+          <div className="space-y-2 bleed-px-3 py-3">
             <h3 className="eyebrow">Composition</h3>
             {unit === undefined ? <RuleSummarySkeleton className="mt-0" /> : null}
             {composition.map((line) => (
@@ -363,7 +350,7 @@ function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogue
             ))}
             {sheet.baseSize ? <p className="text-sm whitespace-pre-line text-dim">Base size: {sheet.baseSize}</p> : null}
           </div>
-          <div id="points" className="border-t border-edge p-3 md:border-t-0">
+          <div id="points" className="border-t border-edge bleed-px-3 py-3 md:border-t-0">
             <h3 className="eyebrow mb-2">Points</h3>
             <div className="divide-y divide-edge">
               {sheet.costs
@@ -383,7 +370,7 @@ function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogue
           </div>
         </div>
         {loadout.length ? (
-          <div id="loadout" className="border-t border-edge p-3">
+          <div id="loadout" className="border-t border-edge bleed-px-3 py-3">
             <h3 className="eyebrow mb-2">Loadout</h3>
             {loadout.map((line) => (
               <p key={textOf(line)} className="text-sm text-dim">
@@ -393,7 +380,7 @@ function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogue
           </div>
         ) : null}
         {options.length ? (
-          <div id="wargear" className="border-t border-edge p-3">
+          <div id="wargear" className="border-t border-edge bleed-px-3 py-3">
             <h3 className="eyebrow mb-2">Wargear options</h3>
             <ul className="list-disc space-y-1.5 pl-5 text-sm text-dim">
               {options.map((option) => (
@@ -417,8 +404,10 @@ function PrintTheBases({ sheet }: { sheet: Datasheet }) {
   const size = (footprint: string) => `${footprint.replace('x', '×')}mm`
   const several = footprints.length > 1
   return (
+    // On a phone both run to the screen's edges, so the card sits on the configuration's bottom rule rather than drawing
+    // a second one just under it.
     <HobbyKitCard
-      className="mt-3"
+      className="mt-3 phone-bleed bleed-px-0 max-sm:mt-0 max-sm:border-t-0"
       title={several ? 'Need bases for this unit?' : `Need a ${size(first)} base?`}
       description="A free, open-source companion to Praetorium for your 3D printer."
       links={footprints.map((footprint) => ({ label: several ? size(footprint) : 'Open in HobbyKit', to: `/#base=${footprint}` }))}
@@ -434,11 +423,11 @@ function PointsChanges({ faction, slug }: { faction: { slug: string; displayName
   return (
     <section id="points-changes">
       <SectionHeading title="Points changes" />
-      <ul className="border-t border-edge">
+      <ul className="phone-bleed border-t border-edge">
         {changes.map(({ recordedAt, change }) => (
           <li
             key={`${recordedAt}${JSON.stringify(change)}`}
-            className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-edge px-2 py-2.5 text-sm"
+            className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-edge bleed-px-2 py-2.5 text-sm"
           >
             <span className="readout font-semibold">{date(recordedAt)}</span>
             <span className="readout text-xs text-bone">{changeDetail(change)}</span>
@@ -463,7 +452,7 @@ export function Relationships({
   sheet,
   abilityIds = noAnchorIds,
 }: {
-  sheet: Pick<Datasheet, 'attachments' | 'leaders' | 'supporters'>
+  sheet: Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
   abilityIds?: readonly string[]
 }) {
   const hidden = useHiddenDatasheetSources()
@@ -474,7 +463,7 @@ export function Relationships({
       <ReferenceAnchors prefix="ability" ids={abilityIds} />
       <SectionHeading title="Attachments" />
       <div className="grid gap-y-4 md:grid-cols-2 md:gap-x-6">
-        {groups.map(({ title, relationships }) => (
+        {groups.map(({ title, relationships, notes }) => (
           <div key={title}>
             <h3 className="eyebrow mb-2">{title}</h3>
             <div className="flex flex-wrap gap-1">
@@ -495,6 +484,11 @@ export function Relationships({
                 ),
               )}
             </div>
+            {notes?.map((note) => (
+              <p key={note} className="mt-2 text-sm text-dim">
+                {note}
+              </p>
+            ))}
           </div>
         ))}
       </div>
@@ -509,9 +503,14 @@ function UnitCharacteristics({ profile, anchorIds = noAnchorIds }: { profile: Di
   return (
     <section id={`profile-${profile.id}`}>
       <ReferenceAnchors prefix="profile" ids={anchorIds.filter((id) => id !== profile.id)} />
-      <div className="grid grid-cols-6 divide-x divide-edge border-y border-edge">
+      <div className="phone-bleed grid grid-cols-6 divide-x divide-edge border-y border-edge">
         {values.map((value) => (
-          <div key={value.name} className="min-w-0 px-1 pt-2.5 pb-3 text-center">
+          // The outer cells take the gutter as their outer padding, so the strip's rules run to a phone's edges and its
+          // figures stay inside the page.
+          <div
+            key={value.name}
+            className="min-w-0 px-1 pt-2.5 pb-3 text-center max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed)"
+          >
             <p className="eyebrow">{value.name}</p>
             <p className="figure mt-1 text-2xl leading-none font-semibold sm:text-3xl">{value.value}</p>
           </div>
@@ -521,107 +520,16 @@ function UnitCharacteristics({ profile, anchorIds = noAnchorIds }: { profile: Di
   )
 }
 
-function characteristicProfileGroups(profiles: DisplayProfile[]) {
-  return [
-    ...groupBy(profiles, (profile) =>
-      JSON.stringify(
-        profile.values.filter((value) => datasheetCharacteristicKindOf(value) !== 'base-size').map(({ name, value }) => ({ name, value })),
-      ),
-    ).values(),
-  ]
-}
-
-const noColumns: readonly DatasheetCharacteristicKind[] = []
-const noProfileAnchorIds: ReadonlyMap<string, readonly string[]> = new Map()
-
-export function ProfileTable({
-  title,
-  profiles,
-  omit = noColumns,
-  keywordRules,
-  anchorIds = noProfileAnchorIds,
-}: {
-  title: string
-  profiles: DisplayProfile[]
-  omit?: readonly DatasheetCharacteristicKind[]
-  keywordRules: KeywordRule[]
-  anchorIds?: ReadonlyMap<string, readonly string[]>
-}) {
-  const columns = profileTableColumns(profiles).filter(
-    ({ characteristic }) => !omit.includes(datasheetCharacteristicKindOf(characteristic)),
-  )
-  const groups =
-    profiles[0] && ['ranged-weapon', 'melee-weapon'].includes(datasheetProfileKindOf(profiles[0]))
-      ? weaponProfileGroups(profiles)
-      : profiles.map((profile) => [profile])
-  return (
-    <section>
-      <SectionHeading title={title} count={groups.length} />
-      <div className="overflow-x-auto border-y border-edge">
-        <table className="w-full min-w-max text-left text-sm">
-          <thead className="eyebrow border-b border-edge">
-            <tr>
-              <th className="px-3 py-2">Name</th>
-              {columns.map(({ key, characteristic }) => (
-                <th key={key} className="px-3 py-2 text-center">
-                  {characteristic.name}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          {groups.map((group) => (
-            <tbody
-              key={group[0]!.id}
-              aria-label={group.length > 1 ? `${weaponProfileGroupName(group)} profiles` : undefined}
-              className="divide-y divide-edge border-t border-edge"
-            >
-              {group.length > 1 ? (
-                <tr>
-                  <th colSpan={columns.length + 1} className="px-3 py-2">
-                    <span className="font-semibold">{weaponProfileGroupName(group)}</span>
-                    <span className="ml-3 text-xs font-normal text-faint">{group.length} profiles</span>
-                  </th>
-                </tr>
-              ) : null}
-              {group.map((profile) => (
-                <tr id={`profile-${profile.id}`} key={profile.id}>
-                  <th
-                    className={group.length > 1 ? 'border-l border-runner py-2 pr-3 pl-10 font-normal text-dim' : 'px-3 py-2 font-semibold'}
-                  >
-                    <ReferenceAnchors prefix="profile" ids={(anchorIds.get(profile.id) ?? []).filter((id) => id !== profile.id)} />
-                    {group.length > 1 ? weaponProfileMode(profile, group) : profile.name}
-                  </th>
-                  {columns.map((column) => {
-                    const value = profileTableValue(profile, column)
-                    return (
-                      <td key={column.key} className="readout px-3 py-2 text-center text-bone">
-                        {datasheetCharacteristicKindOf(column.characteristic) === 'keywords' && value?.value ? (
-                          <KeywordList value={value.value} rules={keywordRules} className="text-bone" />
-                        ) : (
-                          (value?.value ?? '—')
-                        )}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          ))}
-        </table>
-      </div>
-    </section>
-  )
-}
-
 export function TransportReference({
-  transport,
+  rule,
   profiles,
   abilities,
   catalogueId = '',
   entryId = '',
   vsUnitId,
 }: {
-  transport: string | null
+  /** Whether the card prints a transport rule (`printsTransportRule`). */
+  rule: boolean
   profiles: readonly Pick<DisplayProfile, 'id'>[]
   abilities: readonly { name: string; description?: string | null; vsDataId?: string }[]
   catalogueId?: string
@@ -629,19 +537,15 @@ export function TransportReference({
   /** The sheet's own VS Data unit, read where its entry names none. */
   vsUnitId?: string
 }) {
-  const shown = transport && separateTransport({ transport, abilities })
-  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(shown), abilities, vsUnitId)
+  const shown = rule && !abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT')
+  const capacity = useTransportCapacity(catalogueId, entryId, shown, abilities, vsUnitId)
   const anchors = <ReferenceAnchors prefix="profile" ids={profiles.map((profile) => profile.id)} />
-  if (!capacity) return transport ? anchors : null
+  if (!capacity) return rule ? anchors : null
   return (
     <section>
       {anchors}
       <SectionHeading title="Transport" />
-      <div className="space-y-1 border-y border-edge py-3">{capacity}</div>
+      <div className="phone-bleed space-y-1 border-y border-edge bleed-px-0 py-3">{capacity}</div>
     </section>
   )
-}
-
-function ReferenceAnchors({ prefix, ids }: { prefix: 'ability' | 'profile'; ids: readonly string[] }) {
-  return ids.map((id) => <span id={`${prefix}-${id}`} key={id} className="block scroll-mt-header" />)
 }

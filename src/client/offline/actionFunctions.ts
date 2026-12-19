@@ -10,7 +10,7 @@ import { rosterSnapshot } from '../../core/rosterSnapshot'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
 import { matchingSealedEventBattles } from '../../shared/sealedEventBattleOptions'
-import { onboardingProgress as foldOnboarding, type OnboardingTaskId, type StoredOnboarding } from '../../core/onboarding'
+import { onboardingProgress as foldOnboarding, type StoredOnboarding } from '../../core/onboarding'
 import * as server from '../../server/functions'
 import { offlineActionSchemas, type OfflineActionKind } from '../../contracts/offlineActions'
 import { localClient, localOwner, localDocument, localEngine, hasLocalChanges, hasSyncableChanges, queueLocal } from './localRuntime'
@@ -30,6 +30,7 @@ import {
   favouriteFactionsKey,
   fieldedDatasheetsKey,
   wishlistSuggestionsKey,
+  ownRosterSuggestionsKey,
   friendInviteKey,
   friendshipsKey,
   sealedEventKey,
@@ -59,6 +60,7 @@ export const collectionWishes = () => accountRead(collectionWishesKey(), () => s
 export const collectionCountsAs = () => accountRead(collectionCountsAsKey(), () => server.collectionCountsAs())
 export const fieldedDatasheets = () => cachedRead(fieldedDatasheetsKey(), () => server.fieldedDatasheets())
 export const wishlistSuggestions = () => cachedRead(wishlistSuggestionsKey(), () => server.wishlistSuggestions())
+export const ownRosterSuggestions = () => cachedRead(ownRosterSuggestionsKey(), () => server.ownRosterSuggestions())
 export const recentMatchups = () => accountRead(recentMatchupsKey(), () => server.recentMatchups())
 export const abilityReminders = () => accountRead(abilityRemindersKey(), () => server.abilityReminders())
 /** The alerts a list fielded on this device carries: the ones it last read or set, and none if it never read them. */
@@ -595,7 +597,10 @@ export async function updateOnboardingProgress(
     tournament: current.completedTasks.includes('tournament'),
   }
   const stored: StoredOnboarding = {
-    tasks: [...new Set<OnboardingTaskId>([...current.completedTasks, input.task])].map((task) => ({ task, state: 'completed' as const })),
+    tasks: [...new Set<string>([...current.completedTasks, input.task])].map((task) => ({
+      task,
+      state: 'completed' as const,
+    })),
   }
   const next = onboardingAnswer(foldOnboarding(stored, facts))
   await defer('updateOnboardingProgress', input, queryResource(onboardingKey()), next)

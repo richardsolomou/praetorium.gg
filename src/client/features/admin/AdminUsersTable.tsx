@@ -45,6 +45,9 @@ const features = tableFeatures({
 })
 
 type AdminColumnMeta = { label: string; numeric?: true }
+
+/** A row's end cells inside the table's `phone-bleed`: widened by the gutter, so their text and sort buttons stay put. */
+const BLED_ENDS = 'max-sm:first:pl-[calc(--spacing(2)+var(--phone-bleed))] max-sm:last:pr-[calc(--spacing(2)+var(--phone-bleed))]'
 const columns: (ColumnDef<typeof features, AdminUser> & { meta: AdminColumnMeta })[] = [
   {
     id: 'name',
@@ -209,7 +212,10 @@ export function AdminUsersTable({
         </DropdownMenu>
       </div>
 
-      <div className="min-w-0 border-y border-edge">
+      {/*
+       * On a phone the table runs to the screen's edges, and scrolls to them, its end columns widened by the gutter.
+       */}
+      <div className="phone-bleed min-w-0 border-y border-edge">
         <Table aria-label="Players" aria-busy={pending}>
           <TableHeader>
             {table.getHeaderGroups().map((group) => (
@@ -220,7 +226,7 @@ export function AdminUsersTable({
                   return (
                     <TableHead
                       key={header.id}
-                      className={cn('px-2 text-[0.8rem] text-dim', numeric(column) && 'text-right')}
+                      className={cn('px-2 text-[0.8rem] text-dim', BLED_ENDS, numeric(column) && 'text-right')}
                       aria-sort={sorted ? (sorted === 'desc' ? 'descending' : 'ascending') : undefined}
                     >
                       {column.getCanSort() ? (
@@ -253,7 +259,7 @@ export function AdminUsersTable({
               ? Array.from({ length: 5 }, (_, index) => (
                   <TableRow key={index} className="border-edge" aria-hidden>
                     {visibleColumns.map((column) => (
-                      <TableCell key={column.id} className="h-12 px-2">
+                      <TableCell key={column.id} className={cn('h-12 px-2', BLED_ENDS)}>
                         <Skeleton className="h-4 w-full min-w-8" />
                       </TableCell>
                     ))}
@@ -267,7 +273,7 @@ export function AdminUsersTable({
                     onClick={() => onOpen(row.original)}
                   >
                     {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id} className={cn('h-12 px-2', numeric(cell.column) && 'text-right')}>
+                      <TableCell key={cell.id} className={cn('h-12 px-2', BLED_ENDS, numeric(cell.column) && 'text-right')}>
                         <table.FlexRender cell={cell} />
                       </TableCell>
                     ))}
@@ -275,7 +281,7 @@ export function AdminUsersTable({
                 ))}
             {!pending && !users.length ? (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={visibleColumns.length} className="h-24 text-center text-dim">
+                <TableCell colSpan={visibleColumns.length} className={cn('h-24 text-center text-dim', BLED_ENDS)}>
                   No players match this search.
                 </TableCell>
               </TableRow>

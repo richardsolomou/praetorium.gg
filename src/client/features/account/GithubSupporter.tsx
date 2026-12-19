@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { checkGithubSponsorship } from '../../functions'
 import { SPONSOR } from '../../projectLinks'
 import { githubSponsorshipQuery, userProfileKey } from '../../queries'
 import { Problem } from '../../components/Problem'
+import { SupporterStatus } from './SupporterStatus'
 
 const SPONSORSHIP_TEXT = {
   public: 'Public sponsor. Your profile shows the Supporter badge.',
@@ -13,6 +13,7 @@ const SPONSORSHIP_TEXT = {
   none: 'No active sponsorship found. Sponsors get a Supporter badge on their profile.',
 }
 
+/** GitHub sponsorship, beside the GitHub sign-in method. */
 export function GithubSupporter() {
   const queryClient = useQueryClient()
   const { data: status } = useQuery(githubSponsorshipQuery())
@@ -24,45 +25,25 @@ export function GithubSupporter() {
   }
   const check = useMutation({ mutationFn: () => checkGithubSponsorship(), onSuccess: refresh })
   if (!status?.available) return null
-  const { linked } = status
+  const state = (status.linked && status.sponsorship) || 'none'
+  const sponsorLink = (
+    <a href={SPONSOR} className="text-info underline-offset-4 hover:underline" rel="noreferrer noopener" target="_blank">
+      Sponsor Praetorium
+    </a>
+  )
   return (
-    <div data-github-supporter className="space-y-2 rounded-lg border border-edge bg-sunken px-3 py-2.5">
-      <div className="flex items-center gap-2">
-        {linked ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="text-info pointer-coarse:size-11"
-                  aria-label="Refresh sponsorship status"
-                  disabled={check.isPending}
-                  onClick={() => check.mutate()}
-                />
-              }
-            >
-              <RefreshCw className={check.isPending ? 'animate-spin' : ''} aria-hidden />
-            </TooltipTrigger>
-            <TooltipContent role="tooltip" side="top">
-              Refresh GitHub sponsorship status
-            </TooltipContent>
-          </Tooltip>
+    <SupporterStatus label="GitHub sponsorship" state={state}>
+      <p data-github-supporter>{status.linked ? SPONSORSHIP_TEXT[state] : 'Link GitHub to check your sponsorship.'}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        {status.linked ? (
+          <Button variant="outline" size="sm" disabled={check.isPending} onClick={() => check.mutate()}>
+            <RefreshCw className={check.isPending ? 'animate-spin' : ''} aria-hidden />
+            <span>Check again</span>
+          </Button>
         ) : null}
-        <p className="min-w-0 text-xs text-dim">
-          {linked ? (
-            SPONSORSHIP_TEXT[status.sponsorship ?? 'none']
-          ) : (
-            <>
-              Link GitHub to check your sponsorship.{' '}
-              <a href={SPONSOR} className="text-info underline-offset-4 hover:underline" rel="noreferrer noopener" target="_blank">
-                Sponsor Praetorium
-              </a>
-            </>
-          )}
-        </p>
+        {state === 'none' ? sponsorLink : null}
       </div>
       {check.error ? <Problem error={check.error} /> : null}
-    </div>
+    </SupporterStatus>
   )
 }

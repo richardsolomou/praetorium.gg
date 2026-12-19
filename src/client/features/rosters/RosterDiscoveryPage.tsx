@@ -1,7 +1,8 @@
+import { GuideHelp } from '../onboarding/GuideHelp'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Copy, Eye, ScrollText, Swords, Users } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Bookmark, Copy, Eye, ScrollText, Swords, Users, X } from 'lucide-react'
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
@@ -37,6 +38,7 @@ import {
   type QueryData,
   rosterViewCountsQuery,
   discoverCountsQuery,
+  savedListsQuery,
   trendingRostersQuery,
   unitsQuery,
 } from '../../queries'
@@ -66,6 +68,8 @@ import {
   SkeletonText,
 } from './RosterSummary'
 import { RosterViews } from './RosterViews'
+import { SaveListToggle } from './SaveListToggle'
+import { useSavedLists } from '../../savedLists'
 import { useAccountPrompt } from './AccountPrompt'
 import { peekGuestDraft } from './guestDraft'
 import { copyPlayedArmyToDevice, copyRosterToDevice, useNewRoster } from './newRoster'
@@ -100,9 +104,14 @@ import { isLoadout } from '../../../core/fieldedUnits'
 import { UnitLikeDialog } from './UnitLikeDialog'
 import { unitAddressing } from './unitAddress'
 
+/** The page's stacks of lists run to a phone's edges, each card's text on the gutter. */
+const BLED_ROWS = `phone-bleed ${ROSTER_ROWS}`
+
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
-type Discovered = Omit<DiscoveredPage['rosters'][number], 'activity'>
+type DiscoveredEntry = DiscoveredPage['rosters'][number]
+/** A Discover row, or a saved one whose owner stays unnamed because only its unlisted link reaches it. */
+type Discovered = Omit<DiscoveredEntry, 'activity' | 'owner'> & { owner: DiscoveredEntry['owner'] | null }
 type PlayedArmy = Omit<QueryData<typeof playedArmiesQuery>['armies'][number], 'activityAt' | 'activity'>
 
 /** Rows enough to fill a tall screen, so neither placeholders nor a fresh answer leave a gap below them. */
@@ -116,9 +125,19 @@ const RESULT_GROUPS = ungrouped([
   { label: 'Drawn', value: 'drawn' },
 ])
 
-/** Other players' public rosters, a signed-in player's friends' public rosters, or armies from finished public battles. */
-export function RosterDiscoveryPage({ view, search: address }: { view: RosterAudience | 'played' | 'discover'; search: DiscoverSearch }) {
+/**
+ * Other players' public rosters, a signed-in player's friends' public rosters, armies from finished public battles, or the
+ * lists a player saved from any of them.
+ */
+export function RosterDiscoveryPage({
+  view,
+  search: address,
+}: {
+  view: RosterAudience | 'played' | 'discover' | 'saved'
+  search: DiscoverSearch
+}) {
   const discover = view === 'discover'
+  const saved = view === 'saved'
   const sources = discoverSources(address)
   const trending = discover && address.order === 'trending'
   const played = view === 'played'
@@ -311,7 +330,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
     ...rosterViewCountsQuery(
       view === 'played' ? { view, ...playedFilter(search, factions) } : { view: view === 'friends' ? view : 'public', ...filter },
     ),
-    enabled: !discover && !signedOutFriends && ready,
+    enabled: !discover && !saved && !signedOutFriends && ready,
   })
   const counts: Partial<Record<string, Record<string, number>>> | null | undefined = discover ? wholeTally(discoverTally) : viewTally
   // Faction choices are slugs, and a tab counts the family, whichever rules version each list used.
@@ -349,7 +368,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
 
   const result = useInfiniteQuery({
     ...discoveredRostersQuery(filter, view === 'friends' ? 'friends' : 'public', sort, discover || undefined),
-    enabled: !played && (!discover || sources.community) && !signedOutFriends && ready,
+    enabled: !played && !saved && (!discover || sources.community) && !signedOutFriends && ready,
     placeholderData: keepPreviousData,
   })
   const playedResult = useInfiniteQuery({
@@ -415,6 +434,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
             ? 'Explore community rosters, armies fielded in battles, and tournament lists.'
             : 'Build, import, organize, and share your armies, or find one your friends and other players made public.'
         }
+        help={discover ? <GuideHelp task="discover-lists">Discover guide</GuideHelp> : null}
         actions={
           <>
             <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
@@ -425,66 +445,80 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
         <RosterViews view={view} />
       </PageHeader>
       <PageContent className="space-y-6">
-        <FilterBar
-          scope={`rosters:${view}`}
-          label="Roster"
-          query={search.q ?? ''}
-          onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
-          placeholder={
-            discover
-              ? 'Search lists…'
-              : played
-                ? 'Search armies, players, factions, opponents…'
-                : 'Search rosters, players, factions, detachments…'
-          }
-          maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
-          dimensions={counted}
-          value={facets}
-          onChange={(key, facet) =>
-            choose({
-              ...search,
-              [key]: facetText(facet),
-              // A detachment belongs to the factions chosen, so it goes when they do.
-              ...(key === 'faction' && !facet?.in.length ? { detachment: undefined } : {}),
-            })
-          }
-          period={
-            played
-              ? {
-                  label: 'Played',
-                  value: dates,
-                  onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
-                }
-              : undefined
-          }
-          onClear={() => choose({})}
-          sort={
-            discover ? (
-              <DiscoverSortMenu trending={trending} onChange={(ranked) => choose(search, ranked)} />
-            ) : played ? null : (
-              <RosterSortMenu
-                value={sort}
-                onChange={(chosen) => choose({ ...search, sort: chosen === 'updated-desc' ? undefined : chosen })}
-              />
-            )
-          }
-          summary={
-            // Only feeds these filters read can be updating; one they leave out keeps its last results until it is read again.
-            (discover
-              ? [sources.community && result, sources.played && playedResult, sources.tournament && tournament, trending && trendingRows]
-              : [played ? playedResult : result]
-            ).some((query) => query && query.isPlaceholderData)
-              ? 'Updating…'
-              : !discover && !played && active > 0 && total !== null
-                ? countLabel(total, 'roster')
-                : null
-          }
-        />
+        {saved ? null : (
+          <FilterBar
+            scope={`rosters:${view}`}
+            onboarding="discover-filters"
+            label="Roster"
+            query={search.q ?? ''}
+            onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
+            placeholder={
+              discover
+                ? 'Search lists…'
+                : played
+                  ? 'Search armies, players, factions, opponents…'
+                  : 'Search rosters, players, factions, detachments…'
+            }
+            maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
+            dimensions={counted}
+            value={facets}
+            onChange={(key, facet) =>
+              choose({
+                ...search,
+                [key]: facetText(facet),
+                // A detachment belongs to the factions chosen, so it goes when they do.
+                ...(key === 'faction' && !facet?.in.length ? { detachment: undefined } : {}),
+              })
+            }
+            period={
+              played
+                ? {
+                    label: 'Played',
+                    value: dates,
+                    onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
+                  }
+                : undefined
+            }
+            onClear={() => choose({})}
+            sort={
+              discover ? (
+                <DiscoverSortMenu trending={trending} onChange={(ranked) => choose(search, ranked)} />
+              ) : played ? null : (
+                <RosterSortMenu
+                  value={sort}
+                  onChange={(chosen) => choose({ ...search, sort: chosen === 'updated-desc' ? undefined : chosen })}
+                />
+              )
+            }
+            summary={
+              // Only feeds these filters read can be updating; one they leave out keeps its last results until it is read again.
+              (discover
+                ? [sources.community && result, sources.played && playedResult, sources.tournament && tournament, trending && trendingRows]
+                : [played ? playedResult : result]
+              ).some((query) => query && query.isPlaceholderData)
+                ? 'Updating…'
+                : !discover && !played && active > 0 && total !== null
+                  ? countLabel(total, 'roster')
+                  : null
+            }
+          />
+        )}
         {duplicate.isError ? <Problem>Could not duplicate that roster: {errorMessage(duplicate.error)}</Problem> : null}
         {copyPlayed.isError ? <Problem>Could not copy that army: {errorMessage(copyPlayed.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
 
-        {discover ? (
+        {saved ? (
+          <SavedLists
+            signedIn={Boolean(me)}
+            path={path}
+            factions={factions}
+            dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
+            duplicating={duplicate.isPending ? duplicate.variables : null}
+            copying={copyPlayed.isPending ? copyPlayed.variables : null}
+            onDuplicate={(entry) => duplicate.mutate(entry)}
+            onCopy={(army) => copyPlayed.mutate(army)}
+          />
+        ) : discover ? (
           <DiscoverResults
             search={address}
             factions={factions}
@@ -549,7 +583,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
                   }
                 />
               ) : result.isPending ? (
-                <div aria-busy="true" className={ROSTER_ROWS}>
+                <div aria-busy="true" className={BLED_ROWS}>
                   <output className="sr-only">Loading {listed}…</output>
                   <DiscoveredRosterSkeleton />
                 </div>
@@ -557,7 +591,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
                 <>
                   {shown.length ? null : <NoFilterMatches>None of the rosters searched so far match.</NoFilterMatches>}
                   {shown.length ? (
-                    <div className={ROSTER_ROWS}>
+                    <div className={BLED_ROWS}>
                       {shown.map((entry) => (
                         <DiscoveredRoster
                           key={entry.roster.id}
@@ -783,7 +817,7 @@ function DiscoverResults({
   ].filter(({ enabled, query }) => enabled && query.isError && !query.isFetchNextPageError)
 
   return (
-    <section ref={results} className="space-y-3">
+    <section ref={results} data-onboarding="discover-results" className="space-y-3">
       <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
       <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p>
       {failures.map(({ label, query }) => (
@@ -796,7 +830,7 @@ function DiscoverResults({
       ))}
       {importing.isError ? <Problem>Could not open that list: {errorMessage(importing.error)}</Problem> : null}
       {pending || (!filled && !ordered.length && !next.isFetchNextPageError) ? (
-        <div aria-busy="true" className={ROSTER_ROWS}>
+        <div aria-busy="true" className={BLED_ROWS}>
           <output className="sr-only">Loading lists…</output>
           <DiscoveredRosterSkeleton />
         </div>
@@ -873,6 +907,261 @@ function DiscoverResults({
   )
 }
 
+const SAVED_SOURCE: Record<DiscoverList['source'], { label: string; gone: string }> = {
+  community: { label: 'Community', gone: 'Its owner made it private or deleted it.' },
+  played: { label: 'Battle', gone: 'Its battle is no longer shown publicly.' },
+  tournament: { label: 'Tournament list', gone: 'It has left the tournament lists.' },
+}
+
+/**
+ * Keeps keyboard focus in Saved when the row that held it goes, as a removed list's does: on the row that took its
+ * place, else the one above, else the section's heading. A removal disables its button first, which drops focus to the
+ * page, so the row is remembered from the last focus inside the list.
+ *
+ * The row is remembered by its key, not by how many rows there were: with more lists than one page holds, the refetch
+ * after a removal fills the page back up, so the count stays the same while the row is gone.
+ */
+function useFocusAfterRemoval(section: RefObject<HTMLElement | null>, list: RefObject<HTMLDivElement | null>, keys: readonly string[]) {
+  const last = useRef<{ key: string; index: number } | null>(null)
+  const shown = useRef(keys)
+  useEffect(() => {
+    shown.current = keys
+  }, [keys])
+  useEffect(() => {
+    const element = section.current
+    if (!element) return
+    const remember = (event: FocusEvent) => {
+      const rows = list.current
+      const row = rows && event.target instanceof Element ? event.target.closest('article') : null
+      const index = rows && row?.parentElement === rows ? [...rows.children].indexOf(row) : -1
+      const key = shown.current[index]
+      last.current = key === undefined ? null : { key, index }
+    }
+    // Focus that moves elsewhere on purpose is the player's own, so it is never pulled back.
+    const forget = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && !element.contains(event.relatedTarget)) last.current = null
+    }
+    element.addEventListener('focusin', remember)
+    element.addEventListener('focusout', forget)
+    return () => {
+      element.removeEventListener('focusin', remember)
+      element.removeEventListener('focusout', forget)
+    }
+  }, [section, list])
+  useEffect(() => {
+    const removed = last.current
+    if (!removed || keys.includes(removed.key)) return
+    last.current = null
+    const active = document.activeElement
+    if (active && active !== document.body && document.contains(active)) return
+    const rows = list.current?.children ?? []
+    const next = rows[Math.min(removed.index, rows.length - 1)]?.querySelector<HTMLElement>('a[href], button:not(:disabled)')
+    const heading = section.current?.querySelector<HTMLElement>('h2')
+    if (!next && heading) heading.tabIndex = -1
+    const target = next ?? heading
+    target?.focus()
+  }, [keys, section, list])
+}
+
+/**
+ * The lists a player saved from Discover, newest save first, each drawn as Discover draws its source and read as that
+ * source shows it now. One its source no longer shows them stays as a row they can remove, so they can see it went.
+ */
+function SavedLists({
+  signedIn,
+  path,
+  factions,
+  dispositionName,
+  duplicating,
+  copying,
+  onDuplicate,
+  onCopy,
+}: {
+  signedIn: boolean
+  path: string
+  factions: IndexedFactions
+  dispositionName: (id: string) => string | undefined
+  duplicating: Discovered | null
+  copying: PlayedArmy | null
+  onDuplicate: (entry: Discovered) => void
+  onCopy: (army: PlayedArmy) => void
+}) {
+  const navigate = useNavigate()
+  const result = useInfiniteQuery({ ...savedListsQuery(), enabled: signedIn })
+  const { remove, pendingKey } = useSavedLists(signedIn)
+  const rows = result.data?.pages.flatMap((page) => page.rows) ?? []
+  const rowFactions = useListFactions(
+    { factions },
+    rows.flatMap((row) =>
+      row.source === 'community'
+        ? [row.entry.roster.catalogueId]
+        : row.source === 'played'
+          ? [row.army.catalogueId]
+          : row.source === 'tournament'
+            ? [row.list.catalogueId]
+            : [],
+    ),
+  )
+  const open = () => posthog.capture('roster_discovery_opened', { source: 'saved' })
+  const importing = useMutation({
+    mutationFn: async (list: WinningList) =>
+      openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { view: 'saved' }),
+  })
+  const sectionRef = useRef<HTMLElement>(null)
+  const rowsRef = useRef<HTMLDivElement>(null)
+  useFocusAfterRemoval(
+    sectionRef,
+    rowsRef,
+    rows.map((row) => row.key),
+  )
+  return (
+    // Saved can list unlisted rosters' links, which grant read access, so replay and autocapture leave it out; opens
+    // still send their own event.
+    <section ref={sectionRef} className="ph-no-capture space-y-3">
+      <div>
+        <SectionHeading title="Saved" className="mb-1" />
+        <p className="text-xs text-dim">
+          Lists you saved, as their owners keep them now. Saving makes no copy; duplicate one to change it.
+        </p>
+      </div>
+      {importing.isError ? <Problem>Could not open that list: {errorMessage(importing.error)}</Problem> : null}
+      {!signedIn ? (
+        <PageState
+          headingLevel={2}
+          title="Keep lists to come back to"
+          explanation="With a free account, the lists you save from Discover appear here without filling your own rosters."
+          icon={Bookmark}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Link to="/sign-in" search={{ next: path, join: true }} className={buttonClass()}>
+                Create an account
+              </Link>
+              <Link to="/sign-in" search={{ next: path }} className={buttonClass({ variant: 'ghost' })}>
+                I already have an account
+              </Link>
+            </div>
+          }
+        />
+      ) : result.isError && !rows.length ? (
+        <PageState
+          headingLevel={2}
+          title="Could not load saved lists"
+          explanation="Your saved lists could not be loaded. Try again."
+          action={
+            <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
+              Try again
+            </Button>
+          }
+        />
+      ) : result.isPending ? (
+        <div aria-busy="true" className={BLED_ROWS}>
+          <output className="sr-only">Loading saved lists…</output>
+          <DiscoveredRosterSkeleton />
+        </div>
+      ) : rows.length ? (
+        <>
+          <div ref={rowsRef} className={BLED_ROWS}>
+            {rows.map((row) => {
+              switch (row.source) {
+                case 'community':
+                  return (
+                    <DiscoveredRoster
+                      key={row.key}
+                      entry={row.entry}
+                      faction={rowFactions.factionOf(row.entry.roster.catalogueId)}
+                      duplicating={duplicating?.roster.id === row.entry.roster.id}
+                      disabled={duplicating !== null}
+                      onDuplicate={() => onDuplicate(row.entry)}
+                      onOpen={open}
+                      showSource
+                      activity={null}
+                    />
+                  )
+                case 'played':
+                  return (
+                    <PlayedArmyRow
+                      key={row.key}
+                      army={row.army}
+                      faction={rowFactions.factionOf(row.army.catalogueId)}
+                      copying={copying}
+                      onCopy={() => onCopy(row.army)}
+                      onOpen={open}
+                      showSource
+                      activity={null}
+                    />
+                  )
+                case 'tournament':
+                  return (
+                    <WinningListCard
+                      key={row.key}
+                      list={row.list}
+                      faction={rowFactions.factionOf(row.list.catalogueId)}
+                      dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
+                      opening={importing.isPending && importing.variables.id === row.list.id}
+                      disabled={importing.isPending}
+                      onImport={() => importing.mutate(row.list)}
+                      discoverySearch={{}}
+                      fromSaved
+                      onOpen={open}
+                      activity={null}
+                    />
+                  )
+                case 'unavailable': {
+                  const source = SAVED_SOURCE[row.saved.source]
+                  return (
+                    <article key={row.key} data-saved-unavailable className={ROSTER_ROW} style={rosterCardStyle()}>
+                      <div className={ROSTER_ROW_LINK}>
+                        <p className="font-semibold text-dim">No longer available</p>
+                      </div>
+                      <div className={ROSTER_ROW_FOOT}>
+                        <span className="chip shrink-0">{source.label}</span>
+                        <span className="min-w-0">{source.gone}</span>
+                        <span className={ROSTER_ROW_ACTIONS}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={pendingKey === row.key}
+                            onClick={() => remove(row.saved)}
+                            aria-label="Remove this list from Saved"
+                          >
+                            <X /> Remove
+                          </Button>
+                        </span>
+                      </div>
+                    </article>
+                  )
+                }
+              }
+            })}
+          </div>
+          {result.isFetchNextPageError ? <Problem>Could not load more saved lists: {errorMessage(result.error)}</Problem> : null}
+          {result.hasNextPage ? (
+            <Button variant="outline" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
+              {result.isFetchingNextPage
+                ? 'Loading…'
+                : result.isFetchNextPageError
+                  ? 'Retry loading more saved lists'
+                  : 'Show more saved lists'}
+            </Button>
+          ) : null}
+        </>
+      ) : (
+        <PageState
+          headingLevel={2}
+          title="No saved lists yet."
+          explanation="Press Save on a list in Discover to keep it here without making a copy."
+          icon={Bookmark}
+          action={
+            <Link to="/rosters" search={{ view: 'discover' }} className={buttonClass({ variant: 'outline' })}>
+              Discover lists
+            </Link>
+          }
+        />
+      )}
+    </section>
+  )
+}
+
 /**
  * Armies as their finished battles fielded them, under the rules version recorded then.
  *
@@ -917,14 +1206,14 @@ function PlayedArmies({
             }
           />
         ) : result.isPending ? (
-          <div aria-busy="true" className={ROSTER_ROWS}>
+          <div aria-busy="true" className={BLED_ROWS}>
             <output className="sr-only">Loading played armies…</output>
             <DiscoveredRosterSkeleton />
           </div>
         ) : armies.length || result.hasNextPage ? (
           <>
             {armies.length ? null : <NoFilterMatches>None of the battles searched so far match.</NoFilterMatches>}
-            <div className={`${ROSTER_ROWS} empty:hidden`}>
+            <div className={`${BLED_ROWS} empty:hidden`}>
               {armies.map((army) => (
                 <PlayedArmyRow
                   key={`${army.battle}:${army.player.id}`}
@@ -971,7 +1260,8 @@ function PlayedArmyRow({
   onCopy: () => void
   onOpen?: () => void
   showSource?: boolean
-  activity?: RosterActivity
+  /** Null leaves the counts out, for a row shown outside Discover's feed. */
+  activity?: RosterActivity | null
 }) {
   // Frozen armies keep the status their rules version had when they were fielded.
   const faction = indexed && {
@@ -993,6 +1283,7 @@ function PlayedArmyRow({
         />
       </Link>
       <PlayedOutcome outcome={army.outcome} token={army.battle} owner={army.player} showSource={showSource} activity={activity}>
+        <SaveListToggle list={{ source: 'played', id: army.battle, playerId: army.player.id }} name={army.name} />
         <Button variant="ghost" size="sm" disabled={copying !== null} onClick={onCopy} aria-label={`Duplicate ${army.name}`}>
           <Copy /> {copying?.battle === army.battle && copying.player.id === army.player.id ? 'Duplicating…' : 'Duplicate'}
         </Button>
@@ -1015,7 +1306,7 @@ function PlayedOutcome({
   owner: PlayedArmy['player']
   children: ReactNode
   showSource: boolean
-  activity?: RosterActivity
+  activity?: RosterActivity | null
 }) {
   const stage = battleOutcomeStage(outcome.result)
   return (
@@ -1042,7 +1333,8 @@ function PlayedOutcome({
         {showSource ? 'Fielded by' : 'By'} <OwnerLink owner={owner} />
       </span>
       <span className={ROSTER_ROW_ACTIONS}>
-        {/* Kept together, so Open battle stays beside Duplicate when a phone wraps the line. */}
+        {/* Kept together, so Open battle stays beside Duplicate when a phone wraps the line. A phone shows only its icon,
+            so the three buttons fit beside the counts, as a community card's two do. */}
         <span className="flex items-center gap-1">
           <Link
             to="/battles/$token"
@@ -1050,11 +1342,11 @@ function PlayedOutcome({
             className={buttonClass({ variant: 'ghost', size: 'sm' })}
             onClick={showSource ? () => posthog.capture('roster_discovery_battle_opened') : undefined}
           >
-            <Eye /> Open battle
+            <Eye /> <span className="max-sm:sr-only">Open battle</span>
           </Link>
           {children}
         </span>
-        {showSource ? <RosterActivityCounts activity={activity} /> : null}
+        {showSource && activity !== null ? <RosterActivityCounts activity={activity} /> : null}
       </span>
     </div>
   )
@@ -1077,7 +1369,8 @@ function DiscoveredRoster({
   onDuplicate: () => void
   onOpen?: () => void
   showSource?: boolean
-  activity?: RosterActivity
+  /** Null leaves the counts out, for a row shown outside Discover's feed. */
+  activity?: RosterActivity | null
 }) {
   const { roster, owner } = entry
   const title = rosterTitle(roster, faction)
@@ -1088,14 +1381,17 @@ function DiscoveredRoster({
       </Link>
       <div className={ROSTER_ROW_FOOT}>
         {showSource ? <span className="chip shrink-0">Community</span> : null}
-        <span className="min-w-0 truncate">
-          {showSource ? 'Shared by' : 'By'} <OwnerLink owner={owner} />
-        </span>
+        {owner ? (
+          <span className="min-w-0 truncate">
+            {showSource ? 'Shared by' : 'By'} <OwnerLink owner={owner} />
+          </span>
+        ) : null}
         <span className={ROSTER_ROW_ACTIONS}>
+          <SaveListToggle list={{ source: 'community', id: roster.id }} name={title} />
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onDuplicate} aria-label={`Duplicate ${title}`}>
             <Copy /> {duplicating ? 'Duplicating…' : 'Duplicate'}
           </Button>
-          {showSource ? <RosterActivityCounts activity={activity} /> : null}
+          {showSource && activity !== null ? <RosterActivityCounts activity={activity} /> : null}
         </span>
       </div>
     </article>
@@ -1135,8 +1431,8 @@ function MoreLists({ loading, onLoad, first }: { loading: boolean; onLoad: () =>
   const [rows, setRows] = useState<HTMLDivElement | null>(null)
   useLoadNear(rows, loading, onLoad)
   return (
-    // Below loaded rows they share the list's rule; on their own they draw the divider the first row would.
-    <div ref={setRows} aria-busy={loading} className={first ? ROSTER_ROWS : `mt-2 ${ROSTER_ROWS}`}>
+    // Below loaded rows they are rows of the same stack, pulled up past the section's gap to meet the last card's rule.
+    <div ref={setRows} aria-busy={loading} className={first ? BLED_ROWS : `-mt-[calc(0.75rem+1px)] ${BLED_ROWS}`}>
       <output className="sr-only">{loading ? 'Loading more lists…' : 'More lists to load'}</output>
       <DiscoveredRosterSkeleton />
     </div>

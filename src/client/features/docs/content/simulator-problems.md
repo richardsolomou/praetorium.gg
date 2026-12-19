@@ -42,7 +42,7 @@ It has a five-minute limit and can be cancelled. Completed pairings are kept. Pr
 
 ### "Search other players' rosters or paste a roster link…"
 
-You have no rosters of your own to pick yet. Type in **Attacking with** or **Defending with** to find other players' public rosters and armies from finished battles, or paste a roster link. To use your own lists, sign in, then save or [import](/docs/import-a-list) them.
+You have no rosters of your own to pick yet. Under **From a roster** in a side's unit picker, type to find other players' public rosters and armies from finished battles, or paste a roster link. To use your own lists, sign in, then save or [import](/docs/import-a-list) them.
 
 ## Limits
 

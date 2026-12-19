@@ -54,7 +54,12 @@ export function RosterReadiness({
   const toWish = unwished.reduce((sum, row) => sum + row.short - row.wanted, 0)
   const nameOf = (entryId: string) => sheets.data?.get(entryId)?.name
   return (
-    <Collapsible render={<section aria-label="Your collection" data-roster-readiness />} className="border-t border-edge pt-1.5">
+    // On a phone its rules run to the screen's edges with its text kept on the gutter, and the last shelf's rule, which
+    // reaches them too, is its top rule rather than a second one a few pixels below.
+    <Collapsible
+      render={<section aria-label="Your collection" data-roster-readiness />}
+      className="phone-bleed border-t border-edge bleed-px-0 pt-1.5 max-sm:border-t-0"
+    >
       {/* The whole row opens the section, since players tap the heading or the summary as often as the chevron. Its visible
           text names the button, so the summary is read with it. */}
       <h2 className={list ? 'eyebrow text-dim' : 'rubric'}>
@@ -95,7 +100,7 @@ export function RosterReadiness({
               </Button>
             ) : null}
           </div>
-          <ul className="divide-y divide-edge border border-edge">
+          <ul className="phone-bleed divide-y divide-edge border border-edge max-sm:border-x-0">
             {pending.map((row) => (
               <ReadinessRow key={row.entryId} row={row} nameOf={nameOf} />
             ))}
@@ -149,7 +154,7 @@ function ReadinessRow({ row, nameOf }: { row: Row; nameOf: (entryId: string) => 
     <Collapsible render={<li data-readiness-unit={row.name} />}>
       {/* The name keeps a readable width and the chips drop below it instead, so a long name with three steps never breaks
           into a column of syllables on a narrow phone. */}
-      <CollapsibleTrigger className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-left text-sm hover:bg-raised">
+      <CollapsibleTrigger className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 bleed-px-3 py-2 text-left text-sm hover:bg-raised">
         <DisclosureChevron className="-ml-1" />
         <span className="min-w-32 flex-1 font-semibold break-words text-bone">
           {row.name}
@@ -165,7 +170,7 @@ function ReadinessRow({ row, nameOf }: { row: Row; nameOf: (entryId: string) => 
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="space-y-0.5 bg-panel px-3 pt-1 pb-2 pl-9 text-xs text-dim">
+        <div className="space-y-0.5 bg-panel pt-1 pr-[max(--spacing(3),var(--phone-bleed,0px))] pb-2 pl-[calc(max(--spacing(3),var(--phone-bleed,0px))+--spacing(6))] text-xs text-dim">
           <p className="readout">
             {row.needed} needed · {row.owned} owned · {row.built} built · {row.painted} painted
           </p>
@@ -185,7 +190,7 @@ function ReadinessRow({ row, nameOf }: { row: Row; nameOf: (entryId: string) => 
 function ReadyRows({ rows, more, nameOf }: { rows: Row[]; more: boolean; nameOf: (entryId: string) => string | undefined }) {
   return (
     <Collapsible render={<li />}>
-      <CollapsibleTrigger className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-dim hover:bg-raised hover:text-bone">
+      <CollapsibleTrigger className="flex w-full items-center gap-2 bleed-px-3 py-2 text-left text-sm text-dim hover:bg-raised hover:text-bone">
         <DisclosureChevron className="-ml-1" />
         <span className="flex-1">
           {more ? `${countLabel(rows.length, 'more datasheet')} ready` : `All ${countLabel(rows.length, 'datasheet')} ready`}

@@ -71,6 +71,7 @@ import { actingSeatIn, foldHistory, mayWatch, mustFindBattle, isSeated, refereeI
 import { StandingsRefresh } from './standingsRefresh'
 import type { ScoringDraft } from '../core/scoringDraft'
 import type { BattleCard, BattleHistory, RepositoryPort } from './productRepository'
+import { servedBattleLog } from './savedPicks'
 
 /**
  * `mission` is the viewer's, for the screens that are about them. `missions` is every
@@ -161,6 +162,8 @@ export class PraetoriumService {
     private readonly freezeLater: (battleId: string, rosterSeq?: number) => void = () => {},
     /** A sealed list with its units' books, where it was sealed before they were frozen (`withCurrentAlliedBooks`). */
     alliedBooks: (roster: Roster) => Promise<Roster> = async (roster) => roster,
+    /** The fingerprint of the battlefield a deployment plan's layout key serves now (`planBattlefieldDigest`). */
+    planBattlefield: (layoutKey: string) => Promise<string | null> = async () => null,
   ) {
     const standingsRefresh = new StandingsRefresh(repository, battleFactions)
     this.sealedEventService = new SealedEventService(
@@ -173,7 +176,7 @@ export class PraetoriumService {
       alliedBooks,
     )
     this.groupService = new GroupService(repository, clock, notifier)
-    this.rosterService = new RosterService(repository, clock, archived)
+    this.rosterService = new RosterService(repository, clock, archived, planBattlefield)
     this.socialService = new SocialService(repository, clock, notifier)
     this.battleFeedService = new BattleFeedService(repository, clock, standingsRefresh)
     this.sealedEventResultsService = new SealedEventResultsService(
@@ -185,7 +188,7 @@ export class PraetoriumService {
     )
     this.groupResultsService = new GroupResultsService(repository, clock, this.groupService, this.battleFeedService)
     this.standingsService = new StandingsService(repository, clock, battleFactions, standingsRefresh, this.sealedEventResultsService)
-    this.profileService = new ProfileService(repository, this.battleFeedService)
+    this.profileService = new ProfileService(repository, this.battleFeedService, clock)
     this.preferencesService = new PreferencesService(repository, clock)
   }
 
@@ -818,7 +821,7 @@ export class PraetoriumService {
     if (history.log.length > 10_000) return undefined
     return {
       ...history,
-      log: visibleBattleLog(history.players, history.log, userId),
+      log: visibleBattleLog(history.players, servedBattleLog(history.battle.id, history.log), userId),
       serverSeq: history.log.at(-1)?.seq ?? 0,
       serverNow: this.clock(),
       ...(refereeName ? { refereeName } : {}),
@@ -987,7 +990,7 @@ export class PraetoriumService {
     rules?: BattleReadRules | null,
     refereeName: string | null = null,
   ): { screen: SeatedScreen; state: BattleState } {
-    const fold = battleFoldArgs(history.players, history.log)
+    const fold = battleFoldArgs(history.players, servedBattleLog(history.battle.id, history.log))
     const state = reduceBattle(...fold)
     if (rules) hydrateAuthoritativeAwards(state, rules)
     const view = battleView(history.battle, history.players, state, userId, refereeName)

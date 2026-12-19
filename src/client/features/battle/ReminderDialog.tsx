@@ -41,9 +41,9 @@ export function ReminderDialog({
         </DialogHeader>
 
         <DialogBody>
-          <div className="divide-y divide-edge border-y border-edge">
+          <div className="phone-bleed divide-y divide-edge border-y border-edge">
             {groups.map(({ reminder, members, units }) => (
-              <article key={reminder.key} className="py-3">
+              <article key={reminder.key} className="bleed-px-0 py-3">
                 <div className="flex items-start justify-between gap-3">
                   <h3 className="text-sm font-semibold text-bone">{reminder.ability}</h3>
                   {groups.length > 1 ? <HideFor ability={reminder.ability} onHide={(scope) => onDismiss(members, scope)} /> : null}
@@ -76,14 +76,7 @@ function ReminderRule({ reminder, source }: { reminder: RosterReminder; source: 
   if (source.vsDataId) return <RecordedRule reminder={reminder} source={source} />
   return (
     <DatasheetUnit.Provider value={source.owner}>
-      <RuleText
-        text={reminder.description}
-        rules={[]}
-        name={reminder.ability}
-        abilityId={source.abilityId}
-        anyOwner={source.anyOwner}
-        className="mt-2 text-xs"
-      />
+      <RuleText text={reminder.description} rules={[]} name={reminder.ability} abilityId={source.abilityId} className="mt-2 text-xs" />
     </DatasheetUnit.Provider>
   )
 }

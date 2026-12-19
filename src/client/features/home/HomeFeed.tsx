@@ -38,7 +38,9 @@ export function FriendTables({ battles }: { battles: readonly Battle[] }) {
     return (
       <section data-battle-shelf="Friends' games">
         <SectionHeading title="Friends' games" />
-        <BattleLines battles={battles} full />
+        <div className="phone-bleed">
+          <BattleLines battles={battles} full />
+        </div>
         <AllGames view="friends">All friends' games</AllGames>
       </section>
     )
@@ -71,10 +73,18 @@ export function PublicTables({ battles, signedIn }: { battles: readonly Battle[]
       {signedIn ? (
         <section data-battle-shelf="Public games">
           <SectionHeading title="Public games" />
-          <BattleLines battles={battles} full />
+          <div className="phone-bleed">
+            <BattleLines battles={battles} full />
+          </div>
         </section>
       ) : (
-        <BattleShelf title="Public games" battles={battles} />
+        // The heading stays on the gutter while the shelf's cards run to a phone's edges.
+        <div>
+          <SectionHeading title="Public games" count={battles.length} />
+          <div className="phone-bleed">
+            <BattleShelf name="Public games" battles={battles} />
+          </div>
+        </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <AllGames view="public">All public games</AllGames>

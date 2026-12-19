@@ -1,6 +1,6 @@
 {
   "name": "praetorium.gg",
-  "version": "0.324.8",
+  "version": "0.343.27",
   "private": true,
   "description": "Build Warhammer 40,000 armies and track games from setup to final score.",
   "license": "AGPL-3.0-only",
@@ -40,7 +40,7 @@
     "catalogue:coverage:compare": "tsx scripts/compareCatalogueCoverage.ts",
     "reference:evaluate": "tsx scripts/evaluateReference.ts",
     "reference:verify": "tsx scripts/verifyReferenceDeployment.ts",
-    "catalogue:points": "node --max-old-space-size=8192 --import tsx scripts/checkPoints.ts && tsx scripts/checkRestrictions.ts && tsx scripts/checkJoins.ts && tsx scripts/checkVsDataCoverage.ts",
+    "catalogue:points": "tsx scripts/checkRestrictions.ts && tsx scripts/checkVsDataCoverage.ts",
     "mobile": "pnpm --dir mobile start",
     "changesets:check": "tsx scripts/checkChangesets.ts",
     "db:generate": "drizzle-kit generate",

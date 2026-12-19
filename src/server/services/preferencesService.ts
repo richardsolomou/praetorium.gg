@@ -52,15 +52,16 @@ export class PreferencesService {
     return read.filter((_entry, at) => pairings.indexOf(pairings[at]!) === at)
   }
 
-  rememberMatchup(userId: string, matchup: RecentMatchup) {
+  /** `previews` (`previewFactionIds`) keep a pairing on one rules version from replacing or removing another's. */
+  rememberMatchup(userId: string, matchup: RecentMatchup, previews: readonly string[] = []) {
     const pairing = simulatorPairing(matchup.shared)
     if (!pairing) throw new Error('Choose both units before remembering a matchup.')
-    return this.repository.rememberMatchup({ userId, pairing, ...matchup, now: this.clock() })
+    return this.repository.rememberMatchup({ userId, pairing, ...matchup, now: this.clock() }, previews)
   }
 
-  async forgetMatchup(userId: string, shared: string) {
+  async forgetMatchup(userId: string, shared: string, previews: readonly string[] = []) {
     const pairing = simulatorPairing(shared)
-    return pairing ? this.repository.forgetMatchup(userId, pairing) : false
+    return pairing ? this.repository.forgetMatchup(userId, pairing, previews) : false
   }
 
   async setAbilityReminder(userId: string, reminder: AbilityReminder) {
