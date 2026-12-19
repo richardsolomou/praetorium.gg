@@ -32,9 +32,12 @@ import { recentReferenceChanges } from '../../src/server/catalogueChangeLog'
 import { loadSnapshotWithRules } from './catalogueSnapshotLoad'
 import {
   encodeReferencePart,
+  isSlicedQuery,
   MAX_CONSTRUCTION_PART_BYTES,
   MAX_REFERENCE_PART_BYTES,
+  QUERY_SLICE_BYTES,
   referencePart,
+  sliceAnswer,
   type OfflineConstructionBase,
   type OfflineConstructionImportNames,
   type OfflineConstructionSource,
@@ -64,9 +67,9 @@ export function constructionFilesForEdition(files: CatalogueFile[], edition?: Ca
 }
 
 /** Gzips one part of the offline download, named by its content, refusing one a device should not decode at once. */
-export function encodeOfflinePart(value: unknown, limit = MAX_REFERENCE_PART_BYTES) {
+export function encodeOfflinePart(value: unknown, limit = MAX_REFERENCE_PART_BYTES, name = 'An offline part') {
   const json = Buffer.from(encodeReferencePart(value))
-  if (json.length > limit) throw new Error(`An offline part exceeds its size limit (${json.length} of ${limit} bytes)`)
+  if (json.length > limit) throw new Error(`${name} exceeds its size limit (${json.length} of ${limit} bytes)`)
   const compressed = gzipSync(json, { level: 9 })
   // Gzip's OS byte varies by build platform; deployed assets use the Unix marker.
   compressed[9] = 3
@@ -307,15 +310,26 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
       terrainTemplates: [],
     }),
   })
-  const write = async (kind: 'reference' | 'construction', value: unknown, limit?: number) => {
-    const part = encodeOfflinePart(value, limit)
+  const write = async (kind: 'reference' | 'construction', value: unknown, limit?: number, name?: string) => {
+    const part = encodeOfflinePart(value, limit, name && `The offline ${kind} part ${name}`)
     const asset = `/assets/${kind}-${part.revision}.bin`
     await writeFile(path.join(outDir, 'assets', path.basename(asset)), part.compressed)
     return asset
   }
   const grouped = groupBy(queries, (query) => referencePart(query.key))
   const parts: Record<string, string> = {}
-  for (const [name, entries] of grouped) if (name) parts[name] = await write('reference', entries)
+  for (const [name, entries] of grouped) {
+    if (!name) continue
+    const [{ key, data }] = entries as [ReferenceQuery]
+    if (entries.length > 1 || !isSlicedQuery(key)) {
+      parts[name] = await write('reference', entries, undefined, name)
+      continue
+    }
+    // Sliced however small, so a device reads one form of it whatever its size.
+    const count = Math.max(1, Math.ceil(encodeReferencePart(data).length / QUERY_SLICE_BYTES))
+    for (const [at, slice] of sliceAnswer(data as Record<string, unknown>, count).entries())
+      parts[`${name}/${at}`] = await write('reference', [{ key, data: slice }], undefined, `${name}/${at}`)
+  }
   const reference = {
     core: await write('reference', grouped.get(null) ?? []),
     search: await write('reference', publishedSearchIndex(versions.searchIndex()!)),
