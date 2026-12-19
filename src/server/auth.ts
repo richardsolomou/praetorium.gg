@@ -178,7 +178,6 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
       await transaction.delete(oauthRefreshToken).where(eq(oauthRefreshToken.userId, reset.id))
       await transaction.delete(oauthAccessToken).where(eq(oauthAccessToken.userId, reset.id))
       await transaction.delete(oauthConsent).where(eq(oauthConsent.userId, reset.id))
-      await transaction.delete(mcpClientUse).where(eq(mcpClientUse.userId, reset.id))
       await transaction.update(user).set({ emailVerified: true, twoFactorEnabled: false }).where(eq(user.id, reset.id))
     })
     await options.endStandingAccess?.(reset.id)
