@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { session, user } from '../db/authSchema'
-import { pushTokens } from '../db/schema'
+import { achievementChecks, pushTokens } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { SIGN_IN_REQUIRED } from '../core/session'
 import type { PushPlatform } from '../core/notificationConfig'
@@ -63,17 +63,24 @@ function webViewHeaders(origin: string | null, sessionCookie = cookie) {
   return headers
 }
 
+const authWith = (hooks: Pick<Parameters<typeof createAuth>[2], 'forgetSession' | 'endStandingAccess' | 'disconnectUser'>) =>
+  createAuth(local.database, 'praetorium-push-device-test-secret', {
+    environment: { APP_URL: ORIGIN, AUTH_RATE_LIMIT: 'off' },
+    deleteUserData: async () => {},
+    ...hooks,
+    storeSocialAvatar: async () => null,
+    updateProfile: async (data) => ({ ok: true, data }),
+  })
+
+/** How many times the player's medals were due a recheck, which forgetting a device asks for. */
+const rechecks = async (userId: string) =>
+  (await local.database.select().from(achievementChecks).where(eq(achievementChecks.userId, userId)))[0]?.revision ?? 0n
+
 describe.skipIf(!process.env.DATABASE_URL)('push device registration from the WebView', () => {
   beforeAll(async () => {
     local = await freshDatabase()
     operator = new ProductOperator(local.database)
-    auth = createAuth(local.database, 'praetorium-push-device-test-secret', {
-      environment: { APP_URL: ORIGIN, AUTH_RATE_LIMIT: 'off' },
-      deleteUserData: async () => {},
-      ...deviceAccess(operator),
-      storeSocialAvatar: async () => null,
-      updateProfile: async (data) => ({ ok: true, data }),
-    })
+    auth = authWith(deviceAccess(operator))
     const credentials = { email: `admin-${randomUUID()}@example.com`, password: 'password1234' }
     const admin = await auth.api.signUpEmail({ body: { ...credentials, name: 'Admin' } })
     await local.database.update(user).set({ role: 'admin' }).where(eq(user.id, admin.user.id))
@@ -168,8 +175,10 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
       .update(session)
       .set({ expiresAt: new Date(Date.now() - 1_000) })
       .where(eq(session.userId, playerId))
+    const before = await rechecks(playerId)
     await deviceAccess(operator).endStandingAccess(playerId)
     expect(await local.database.select().from(pushTokens).where(eq(pushTokens.userId, playerId))).toEqual([])
+    expect(await rechecks(playerId)).toBeGreaterThan(before)
     expect(await operator.webPushTargets([playerId])).toEqual([])
     expect(await operator.calendarFeedByUser(playerId)).toBeNull()
   })
@@ -197,7 +206,27 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
 
   it('forgets the device its session registered once notifications are turned off and the shell gives no token', async () => {
     await register()
+    const before = await rechecks(playerId)
     await unregisterPushDeviceRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(ORIGIN) }))
     expect(await targets()).toEqual([])
+    expect(await rechecks(playerId)).toBeGreaterThan(before)
+  })
+
+  it('signs out and disconnects the player’s live updates even when forgetting the session’s device fails', async () => {
+    const disconnectUser = vi.fn()
+    const failing = authWith({
+      disconnectUser,
+      forgetSession: async () => {
+        throw new Error('the product database is down')
+      },
+    })
+    expect(await failing.api.signOut({ headers: new Headers({ cookie }) })).toEqual({ success: true })
+    expect(disconnectUser).toHaveBeenCalledWith(playerId)
+  })
+
+  it('refuses to record a device against a session id that is not an id', async () => {
+    await expect(
+      operator.registerPushToken({ userId: playerId, token: DEVICE.token, platform: 'ios', sessionId: '', now: Date.now() }),
+    ).rejects.toThrow()
   })
 })
