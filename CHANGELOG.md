@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.344.8 (2026-12-19)
+
+### Patch Changes
+
+- 8c81d07: [reference] Links to the core rules inside a rule's summary are now underlined, so they read as links without relying on colour.
+- b35b794: [reference] Datasheet pages now show what each ability does, and assistants get the same summaries for Enhancements and upgrades in search, unit options, unit lists and enhancement comparisons, and are told which argument names a tool takes when a call gets one wrong.
+
 ## 0.344.7 (2026-12-19)
 
 ### Patch Changes
