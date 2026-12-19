@@ -20,7 +20,8 @@
 - Only the proof-bound exchange and consume endpoints accept a missing or null `Origin`; every other mutation keeps its origin check.
 - Remounting clears `sessionStorage`; keep the visitor roster in `localStorage`.
 - The browser the shell opens for a provider is never signed in to Praetorium and links nothing: anyone can send an address that opens it. `answerShell` in `src/server/nativeAuthToken.ts` takes the provider's answer itself, ahead of Better Auth's callback, and keeps a session (sign-in) or a proof of identity (link) under the shell's challenge; only the shell's verifier collects it, in its own WebView. The endpoints that sign a caller in or link to them from a token alone refuse a request from any other site.
-- The app claims the whole `praetorium.gg` host as Android App Links and iOS universal links, so `src/server/mobileAssociations.ts` keeps `/native-auth` and the provider callbacks out of them: opened in the app's WebView, they lose the provider sign-in. Android 14 and earlier, and devices without Google Play services, ignore these rules: where they verified the app's links, those pages still open in the app.
+- The app claims the `praetorium.gg` pages as Android App Links and iOS universal links, and `src/server/mobileAssociations.ts` keeps `/native-auth` and the provider callbacks out of them: opened in the app's WebView, they lose the provider sign-in. Android 14 and earlier, and devices without Google Play services, ignore those rules, so the manifest in `mobile/app.json` claims each page route's prefix and the two email links instead of the whole host. A new top-level page needs its prefix there; `src/server/mobileAssociations.test.ts` fails until it has one.
+- The callback scheme lives in `src/contracts/nativeAuth.ts`, which `mobile/app.json` registers. The shell routes a launch link and a link it receives while running with `isNativeAuthCallback`, never a string prefix.
 
 ## Saved application data
 

@@ -10,6 +10,7 @@ import { localControlPort } from '../scripts/localDevPreview'
 import { localTestEnvironment, reserveLocalPort } from '../scripts/lib/localStack'
 import { nativeSignInProof, productOperator, sqlIn, userIdFor } from './storage'
 import { parseAppSnapshot } from '../src/contracts/appSnapshot'
+import { nativeAuthCallbackUrl } from '../src/contracts/nativeAuth'
 import { parseSavedReference } from '../mobile/src/offlineReference'
 import { catalogueDataDirectory } from '../scripts/lib/catalogueFiles'
 
@@ -173,11 +174,8 @@ async function nativeAuth(requestUrl: URL, response: ServerResponse) {
   expectedAuthenticatedDestination = destination
   events.push('native-auth-start')
   const exchange = await nativeSignInProof(fixtureUserId, { challenge, next, provider }, dataDirectory)
-  const callback = new URL('praetorium://auth')
-  for (const [name, value] of Object.entries({ action, challenge, next, provider, version: '3', ...exchange })) {
-    callback.searchParams.set(name, value)
-  }
-  response.writeHead(302, { location: callback.toString(), 'cache-control': 'no-store' }).end()
+  const callback = nativeAuthCallbackUrl({ action, next, provider, version: 3 }, exchange, challenge)
+  response.writeHead(302, { location: callback, 'cache-control': 'no-store' }).end()
 }
 
 async function closeProxy() {

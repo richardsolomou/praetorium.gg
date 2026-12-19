@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { posthog } from 'posthog-js'
 import type { SocialAuthProvider } from '../../../authConfig'
 import { startNativeAuth, type NativeAuthAction } from '../../nativeAuth'
+import { nativeAuthCallbackUrl } from '../../../contracts/nativeAuth'
 import { captureAuthFailure } from './authFailureReason'
-
-const NATIVE_AUTH_CALLBACK = 'praetorium://auth'
 
 export type NativeAuthSearch = {
   action?: NativeAuthAction
@@ -31,17 +30,8 @@ function returnToApplication(
   exchange?: { id?: string; token: string },
   challenge?: string,
 ) {
-  const callback = new URL(NATIVE_AUTH_CALLBACK)
-  callback.searchParams.set('action', search.action)
-  callback.searchParams.set('next', search.next)
-  callback.searchParams.set('provider', search.provider)
-  callback.searchParams.set('version', String(search.bridge))
-  if (challenge) callback.searchParams.set('challenge', challenge)
-  if (exchange) {
-    callback.searchParams.set('token', exchange.token)
-    if (exchange.id) callback.searchParams.set('id', exchange.id)
-  } else callback.searchParams.set('error', 'authentication_failed')
-  window.location.replace(callback.toString())
+  const { action, bridge, next, provider } = search
+  window.location.replace(nativeAuthCallbackUrl({ action, next, provider, version: bridge }, exchange, challenge))
 }
 
 /** The request a native shell sent, or null when it lacks the challenge its answer is kept under. */
