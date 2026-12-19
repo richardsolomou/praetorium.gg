@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
-import { initialLaunch } from './initialLaunch'
+import { incomingLink, initialLaunch } from './initialLaunch'
+
+// A link is a sign-in callback by its scheme and host alone; a lookalike is an ordinary link.
+const links = [
+  { url: 'praetorium://auth?token=receipt', signIn: true },
+  { url: 'PRAETORIUM://auth?token=receipt', signIn: true },
+  { url: 'praetorium://auth/?token=receipt', signIn: true },
+  { url: 'praetorium://authority?token=receipt', signIn: false },
+  { url: 'praetorium://auth.example?token=receipt', signIn: false },
+  { url: 'https://praetorium.gg/rosters/abc', signIn: false },
+]
 
 describe('initial launch', () => {
   it('opens an ordinary page before secure storage responds', async () => {
@@ -17,11 +27,22 @@ describe('initial launch', () => {
     await launch
   })
 
-  it('waits for secure storage before opening an authentication callback', async () => {
-    const openPage = vi.fn()
+  it.each(links)('treats $url as sign-in ($signIn) on a cold start and in the running shell alike', async ({ url, signIn }) => {
+    const seen: string[] = []
+    await initialLaunch(
+      url,
+      Promise.resolve(null),
+      (opened) => void seen.push(`cold page ${opened}`),
+      async (resumed) => void seen.push(`cold resume ${resumed}`),
+    )
+    incomingLink(
+      url,
+      (opened) => void seen.push(`warm page ${opened}`),
+      (callback) => void seen.push(`warm sign-in ${callback}`),
+    )
 
-    await initialLaunch('praetorium://auth?token=receipt', Promise.resolve(null), openPage, async () => undefined)
-
-    expect(openPage).not.toHaveBeenCalled()
+    expect(seen).toEqual(
+      signIn ? [`cold resume ${url}`, `warm sign-in ${url}`] : [`cold page ${url}`, `cold resume ${url}`, `warm page ${url}`],
+    )
   })
 })

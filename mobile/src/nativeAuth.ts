@@ -1,8 +1,7 @@
 import { APP_URL } from './navigation'
 import { SOCIAL_PROVIDERS, type SocialAuthProvider } from '../../src/authConfig'
-import { NATIVE_AUTH_ERROR_QUERY, NATIVE_AUTH_SUCCESS_QUERY, PKCE_VALUE } from '../../src/contracts/nativeAuth'
+import { isNativeAuthCallback, NATIVE_AUTH_ERROR_QUERY, NATIVE_AUTH_SUCCESS_QUERY, PKCE_VALUE } from '../../src/contracts/nativeAuth'
 
-export const NATIVE_AUTH_CALLBACK_URL = 'praetorium://auth'
 const NATIVE_AUTH_EXCHANGE_KEY = 'praetorium.native-auth.exchange'
 
 const PROVIDERS = new Set<string>(SOCIAL_PROVIDERS)
@@ -98,8 +97,7 @@ export function parseNativeAuthCallback(value: string, proof?: NativeAuthProof):
     const id = url.searchParams.get('id')
     const token = url.searchParams.get('token')
     if (
-      url.protocol !== 'praetorium:' ||
-      url.hostname !== 'auth' ||
+      !isNativeAuthCallback(value) ||
       (url.searchParams.get('version') !== '2' && url.searchParams.get('version') !== '3') ||
       url.searchParams.has('error') ||
       !next ||

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isNativeAuthCallback, nativeAuthCallbackUrl } from '../../src/contracts/nativeAuth'
 import { nativeAuthConsumeScript, nativeAuthStartUrl, parseNativeAuthCallback, parseNativeAuthRequest } from './nativeAuth'
 
 describe('native authentication bridge', () => {
@@ -104,6 +105,16 @@ describe('native authentication bridge', () => {
         { ...proof, challenge: 'x'.repeat(43) },
       ),
     ).toEqual({ kind: 'error' })
+  })
+
+  it('reads back the address the sign-in page hands the shell, success or failure', () => {
+    const handoff = { action: 'sign-in', next: '/rosters', provider: 'google', version: 3 }
+    const success = nativeAuthCallbackUrl(handoff, { id: 'i'.repeat(32), token: 't'.repeat(32) }, proof.challenge)
+    const failure = nativeAuthCallbackUrl(handoff, undefined, proof.challenge)
+
+    expect([isNativeAuthCallback(success), isNativeAuthCallback(failure)]).toEqual([true, true])
+    expect(parseNativeAuthCallback(success, proof)).toMatchObject({ kind: 'success', id: 'i'.repeat(32), next: '/rosters' })
+    expect(parseNativeAuthCallback(failure, proof)).toEqual({ kind: 'error' })
   })
 
   it('acknowledges the same exchange proof after native persistence succeeds', () => {

@@ -55,7 +55,7 @@ import {
   type AppShellState,
 } from './src/appShellState'
 import { appStateChanged, initialAppLifecycle, WEB_RESUME_SCRIPT } from './src/lifecycle'
-import { initialLaunch } from './src/initialLaunch'
+import { incomingLink, initialLaunch } from './src/initialLaunch'
 import {
   NATIVE_BRIDGE_SCRIPT,
   nativeCapabilityScript,
@@ -65,7 +65,6 @@ import {
 } from './src/nativeActions'
 import { applicationNavigationScript, classifyNavigation, externalOpenStrategies, isMainFrameHttpError } from './src/navigation'
 import {
-  NATIVE_AUTH_CALLBACK_URL,
   nativeAuthCompletionScript,
   nativeAuthConsumeScript,
   nativeAuthExchangeScript,
@@ -77,6 +76,7 @@ import { completedPendingNativeAuth, parsePendingNativeAuth, pendingNativeAuth, 
 import { notificationNoticeId, notificationUrl } from './src/notifications'
 import { pushAnswer } from './src/pushDevice'
 import { NATIVE_USER_AGENT } from './src/version'
+import { isNativeAuthCallback, NATIVE_AUTH_CALLBACK_URL } from '../src/contracts/nativeAuth'
 import { deleteSecureValue, getSecureValue, setSecureValue } from './src/secureStorage'
 import { NATIVE_EVENTS } from '../src/contracts/nativeBridge'
 import { playHaptic } from './src/haptics'
@@ -475,15 +475,14 @@ function AppShell() {
   }
 
   const handleIncomingUrl = useCallback(
-    (url: string) => {
-      if (url.startsWith(NATIVE_AUTH_CALLBACK_URL)) {
+    (url: string) =>
+      incomingLink(url, navigateApplication, (callbackUrl) => {
         setOfflineView(null)
-        void handleAuthCallback(url).catch((error) => {
+        void handleAuthCallback(callbackUrl).catch((error) => {
           captureNativeException('native_auth_callback', error)
           Alert.alert('Sign-in did not finish', 'The secure sign-in result could not be saved. Try again.')
         })
-      } else navigateApplication(url)
-    },
+      }),
     [handleAuthCallback, navigateApplication],
   )
 
@@ -539,7 +538,7 @@ function AppShell() {
             if (!active) return
             if (storageError) throw storageError
             const pending = parsePendingNativeAuth(stored)
-            if (initialUrl?.startsWith(NATIVE_AUTH_CALLBACK_URL)) {
+            if (initialUrl && isNativeAuthCallback(initialUrl)) {
               const callback = parseNativeAuthCallback(initialUrl, pending ?? undefined)
               if (callback.kind === 'success' && pending && !handledAuthTokens.current.has(callback.token)) {
                 await rememberAuthCallback(handledAuthTokens.current, callback.token, pending, initialUrl)

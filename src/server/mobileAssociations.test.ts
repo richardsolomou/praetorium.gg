@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { androidAssetLinks, appleAppSiteAssociation, mobileAssociationResponse } from './mobileAssociations'
 
@@ -44,6 +45,34 @@ const sharedPaths = [
   '/native-auth-help',
 ]
 
+type AndroidLinkData = { scheme?: string; host?: string; path?: string; pathPrefix?: string }
+const androidLinks = (
+  JSON.parse(readFileSync(new URL('../../mobile/app.json', import.meta.url), 'utf8')) as {
+    expo: { android: { intentFilters: { autoVerify?: boolean; data: AndroidLinkData[] }[] } }
+  }
+).expo.android.intentFilters
+  .filter((filter) => filter.autoVerify)
+  .flatMap((filter) => filter.data)
+
+const androidPaths = androidLinks.filter((data) => data.path !== undefined || data.pathPrefix !== undefined)
+/** Whether Android opens `path` in the app from the manifest alone, as Android 14 and earlier do; a filter naming no path claims every one. */
+const androidClaims = (path: string) =>
+  !androidPaths.length ||
+  androidPaths.some((data) => data.path === path || (data.pathPrefix !== undefined && path.startsWith(data.pathPrefix)))
+
+/** An address of each page route, with `x` for every parameter: `battles.$token_.overlay.tsx` is `/battles/x/overlay`. */
+const pagePaths = readdirSync(new URL('../routes', import.meta.url), { recursive: true, encoding: 'utf8' })
+  .filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx') && !/(^|\/)(-|__)/.test(file))
+  .map(
+    (file) =>
+      `/${file
+        .replace(/\.tsx$/, '')
+        .split(/[./]/)
+        .filter((segment) => segment !== 'index')
+        .map((segment) => (segment.startsWith('$') ? 'x' : segment.replace(/_$/, '')))
+        .join('/')}`,
+  )
+
 describe('mobile application associations', () => {
   it('builds the Apple association from a real release identifier', () => {
     expect(appleAppSiteAssociation('abcde12345')).toEqual({
@@ -75,6 +104,19 @@ describe('mobile application associations', () => {
       expect(signInPaths.filter((path) => opensApp(components, path))).toEqual([])
       expect(sharedPaths.filter((path) => !opensApp(components, path))).toEqual([])
     }
+  })
+
+  it('claims on Android exactly the pages the associations open in the app, for devices that ignore them', () => {
+    const apple = appleAppSiteAssociation('abcde12345')!.applinks.details[0]!.components
+
+    expect(androidLinks[0]).toMatchObject({ scheme: 'https', host: 'praetorium.gg' })
+    expect(pagePaths).toContain('/rosters/x/edit')
+    expect(pagePaths.filter((path) => androidClaims(path) !== opensApp(apple, path))).toEqual([])
+    expect(signInPaths.filter(androidClaims)).toEqual([])
+    expect(['/api/auth/verify-email', '/api/auth/reset-password/token', '/b/abc', '/r/abc'].filter((path) => !androidClaims(path))).toEqual(
+      [],
+    )
+    expect(['/t/flags', '/api/realtime/token', '/mcp', '/robots.txt'].filter(androidClaims)).toEqual([])
   })
 
   it('fails closed when release identity is absent or malformed', () => {

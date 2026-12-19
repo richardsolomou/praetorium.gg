@@ -6,6 +6,8 @@ const ANDROID_PACKAGE = 'gg.praetorium'
 /**
  * Which pages open the app instead of the browser, first match wins. A provider sign-in the app starts runs in the system
  * browser and only finishes there: opened in the app, the sign-in page and the provider's callback strand the player.
+ * Devices that ignore these rules go by the Android manifest in `mobile/app.json`, which claims each page's prefix
+ * instead of the host; `mobileAssociations.test.ts` checks that both open the same pages.
  */
 const APP_LINK_COMPONENTS = [
   { '/': '/native-auth', exclude: true },
@@ -34,7 +36,7 @@ export function androidAssetLinks(fingerprints: string | undefined) {
     {
       relation: ['delegate_permission/common.handle_all_urls'],
       target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: normalized },
-      // Android 15 and later with Google Play services apply these over the manifest's whole-host filter; other devices ignore them.
+      // Android 15 and later with Google Play services apply these within the manifest's page prefixes; other devices ignore them.
       relation_extensions: {
         'delegate_permission/common.handle_all_urls': { dynamic_app_link_components: APP_LINK_COMPONENTS },
       },
