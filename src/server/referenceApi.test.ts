@@ -406,35 +406,60 @@ const servedDetachment = {
   attribution: 'Community data',
 } satisfies CanonicalDetachment
 
-it.each([1, 2] as const)('answers datasheets and Detachments as version %i’s OpenAPI document describes them', async (version) => {
-  const original = corpus.catalogue
-  Object.assign(corpus, {
-    catalogue: { ...original, datasheets: [servedSheet], detachments: [servedDetachment] },
-    summaries: ruleSummaryFinder(null),
-    // Who may take an Enhancement is added as the reference is read, never stored.
-    bearers: (detachment: CanonicalDetachment) => ({
-      ...detachment,
-      enhancements: detachment.enhancements.map((enhancement) => ({ ...enhancement, bearer: 'a CHARACTER that is not an EPIC HERO' })),
-    }),
-  })
-  try {
-    const at = (path: string) =>
-      new Request(`https://praetorium.gg/api/reference/v${version}/factions/served/${path}`, {
-        headers: { 'X-Forwarded-For': '203.0.113.44' },
-      })
-    const answers = [
-      ['DatasheetRecord', await referenceDatasheetResponse(at('datasheets/captain'), 'served', 'captain', version)],
-      ['DetachmentRecord', await referenceDetachmentResponse(at('detachments/host'), 'served', 'host', version)],
-    ] as const
-    const mismatches = await Promise.all(
-      answers.map(async ([name, response]) => {
-        const checked = documented(version, name).safeParse(await response.json())
-        return [response.status, ...(checked.error?.issues.map((issue) => `${name} ${issue.path.join('.')}: ${issue.message}`) ?? [])]
-      }),
-    )
+const servedSection = {
+  id: 'battle-rounds',
+  slug: 'battle-rounds',
+  title: 'Battle Rounds',
+  entries: [
+    {
+      id: 'vs-command-phase',
+      code: null,
+      anchor: 'command-phase',
+      formerAnchors: [],
+      title: 'Command Phase',
+      clarifications: [{ id: 'vs-command-phase-faq', code: null, anchor: 'command-phase-faq', title: 'Command Phase FAQ' }],
+      cost: null,
+    },
+  ],
+}
 
-    expect(mismatches).toEqual([[200], [200]])
-  } finally {
-    Object.assign(corpus, { catalogue: original })
-  }
-})
+it.each([1, 2] as const)(
+  'answers datasheets, Detachments and rules sections as version %i’s OpenAPI document describes them',
+  async (version) => {
+    const original = corpus.catalogue
+    const ruleDocument = { ...original.ruleDocuments[0], sections: [servedSection] }
+    Object.assign(corpus, {
+      catalogue: { ...original, datasheets: [servedSheet], detachments: [servedDetachment], ruleDocuments: [ruleDocument] },
+      summaries: ruleSummaryFinder(null),
+      // Who may take an Enhancement is added as the reference is read, never stored.
+      bearers: (detachment: CanonicalDetachment) => ({
+        ...detachment,
+        enhancements: detachment.enhancements.map((enhancement) => ({ ...enhancement, bearer: 'a CHARACTER that is not an EPIC HERO' })),
+      }),
+    })
+    try {
+      const at = (path: string) =>
+        new Request(`https://praetorium.gg/api/reference/v${version}/${path}`, {
+          headers: { 'X-Forwarded-For': '203.0.113.44' },
+        })
+      const answers = [
+        ['DatasheetRecord', await referenceDatasheetResponse(at('factions/served/datasheets/captain'), 'served', 'captain', version)],
+        ['DetachmentRecord', await referenceDetachmentResponse(at('factions/served/detachments/host'), 'served', 'host', version)],
+        [
+          'RuleSectionRecord',
+          await referenceRuleSectionResponse(at(`rules/${ruleDocument.slug}/${servedSection.slug}`), ruleDocument.slug, servedSection.slug),
+        ],
+      ] as const
+      const mismatches = await Promise.all(
+        answers.map(async ([name, response]) => {
+          const checked = documented(version, name).safeParse(await response.json())
+          return [response.status, ...(checked.error?.issues.map((issue) => `${name} ${issue.path.join('.')}: ${issue.message}`) ?? [])]
+        }),
+      )
+
+      expect(mismatches).toEqual([[200], [200], [200]])
+    } finally {
+      Object.assign(corpus, { catalogue: original })
+    }
+  },
+)
