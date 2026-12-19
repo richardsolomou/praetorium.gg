@@ -5,6 +5,7 @@ import { session, user } from '../db/authSchema'
 import { pushTokens } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { SIGN_IN_REQUIRED } from '../core/session'
+import type { PushPlatform } from '../core/notificationConfig'
 import { createAuth } from './auth'
 import { ProductOperator } from './productOperator'
 
@@ -28,7 +29,7 @@ let playerId: string
 let email: string
 let administrator: Headers
 
-const register = (sessionCookie = cookie, device = DEVICE) =>
+const register = (sessionCookie = cookie, device: { token: string; platform: PushPlatform } = DEVICE) =>
   registerPushDeviceRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(ORIGIN, sessionCookie) }), device)
 
 /** The devices a notice for the player would go to now. */
@@ -81,7 +82,7 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
       auth,
       service: {
         preferencesService: {
-          registerPushDevice: (userId: string, device: typeof DEVICE, sessionId: string) =>
+          registerPushDevice: (userId: string, device: { token: string; platform: PushPlatform }, sessionId: string) =>
             operator.registerPushToken({ userId, ...device, sessionId, now: Date.now() }),
         },
       },
