@@ -32,7 +32,7 @@ Some older lists recorded an item such as an Icon of Khorne, a Helix Gauntlet or
 
 ### A points value or datasheet looks wrong
 
-Choose **Something wrong?** on the datasheet page, or in the unit's menu in the builder. Feedback opens with the datasheet, faction and rules version filled in, so you only need to say what looks wrong and what your source says. Nothing else from your roster is sent.
+Choose **Something wrong?**: the warning bubble at the top of the datasheet page, or the item in the unit's menu in the builder. Feedback opens with the datasheet, faction and rules version filled in, so you only need to say what looks wrong and what your source says. Nothing else from your roster is sent.
 
 ## Limits
 

@@ -169,7 +169,7 @@ export function LoadoutPaneTools({
         <>
           {compactLoadout === undefined ? null : <CompactLoadoutToggle compact={compactLoadout} />}
           {annotations ? <UnitAnnotations {...annotations} /> : null}
-          {unitName ? <ModelPhotosLink name={unitName} compact /> : null}
+          {unitName ? <ModelPhotosLink name={unitName} /> : null}
         </>
       )}
       {!frozen && !preview && selected !== null ? (

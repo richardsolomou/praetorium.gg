@@ -7,23 +7,9 @@ export function modelPhotosUrl(name: string) {
   return `https://www.google.com/search?${new URLSearchParams({ q: `Warhammer 40k ${name} miniature`, udm: '2' })}`
 }
 
-/** Opens an image search for the unit's models in a new tab: a labelled button in a page header, an icon in a pane's tools. */
-export function ModelPhotosLink({ name, compact = false }: { name: string; compact?: boolean }) {
+/** Opens an image search for the unit's models in a new tab, as an icon button named by its tooltip. */
+export function ModelPhotosLink({ name }: { name: string }) {
   const label = `Model photos of ${name}, opens in a new tab`
-  if (!compact) {
-    return (
-      <a
-        href={modelPhotosUrl(name)}
-        target="_blank"
-        rel="noreferrer noopener"
-        aria-label={label}
-        className={buttonClass({ variant: 'ghost', size: 'sm' })}
-      >
-        <Camera />
-        <span>Model photos</span>
-      </a>
-    )
-  }
   return (
     <Tooltip>
       <TooltipTrigger
