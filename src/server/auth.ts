@@ -260,6 +260,9 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
       '/admin/remove-user',
       '/admin/ban-user',
       '/admin/unban-user',
+      // These end or change a consent without the app's tokens; Connected apps revokes through `revokeMcpConsent` instead.
+      '/oauth2/delete-consent',
+      '/oauth2/update-consent',
     ],
     databaseHooks: {
       user: {
@@ -622,7 +625,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     }
   }
 
-  // Better Auth's consent deletion does not remove previously issued tokens.
+  // Ends every consent the player holds for the app with all its tokens; Better Auth's own consent endpoints are disabled.
   const revokeMcpConsent = async (userId: string, id: string) => {
     const revoked = await database.transaction(async (transaction) => {
       const [consent] = await transaction

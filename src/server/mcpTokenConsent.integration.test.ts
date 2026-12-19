@@ -103,14 +103,28 @@ async function connect(auth: ReturnType<typeof createAuth>, cookie: string, clie
 }
 
 async function refresh(auth: ReturnType<typeof createAuth>, clientId: string, refreshToken: string) {
-  const token = await auth.handler(
+  const token = await refreshResponse(auth, clientId, refreshToken)
+  return ((await token.json()) as { access_token: string }).access_token
+}
+
+function refreshResponse(auth: ReturnType<typeof createAuth>, clientId: string, refreshToken: string) {
+  return auth.handler(
     new Request(`${origin}/api/auth/oauth2/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'refresh_token', client_id: clientId, refresh_token: refreshToken, resource }),
     }),
   )
-  return ((await token.json()) as { access_token: string }).access_token
+}
+
+/** Adds a second consent for the app, as two approvals at once can leave, newer than the first. */
+async function addConsent(playerId: string, clientId: string, scopes: string[]) {
+  const id = randomUUID()
+  const later = new Date(Date.now() + 60_000)
+  await local.database
+    .insert(oauthConsent)
+    .values({ id, clientId, userId: playerId, resources: [resource], scopes, createdAt: later, updatedAt: later })
+  return id
 }
 
 async function signUp(auth: ReturnType<typeof createAuth>) {
@@ -197,17 +211,7 @@ it('names the consent that covers a refreshed token, though a newer consent for 
     .select({ id: oauthConsent.id })
     .from(oauthConsent)
     .where(and(eq(oauthConsent.userId, player.id), eq(oauthConsent.clientId, clientId)))
-  // Two approvals at once can leave a second consent for the app, here a newer read-only one.
-  const later = new Date(Date.now() + 60_000)
-  await local.database.insert(oauthConsent).values({
-    id: randomUUID(),
-    clientId,
-    userId: player.id,
-    resources: [resource],
-    scopes: ['mcp:read', 'offline_access'],
-    createdAt: later,
-    updatedAt: later,
-  })
+  await addConsent(player.id, clientId, ['mcp:read', 'offline_access'])
 
   const refreshed = await refresh(auth, clientId, managing.refresh_token)
 
@@ -228,4 +232,53 @@ it('refuses an MCP access token that names no consent, such as one issued before
     named: 200,
     claimless: 401,
   })
+})
+
+it.each([
+  ['the consent the earlier token names', 'first'],
+  ['the newer consent the refreshed token names', 'newer'],
+] as const)('ending %s ends both consents for the app and every token under either', async (_, ended) => {
+  const auth = servedAuth()
+  const clientId = await registerClient(auth)
+  const player = await signUp(auth)
+  const earlier = await connect(auth, player.cookie, clientId)
+  const first = String(decodeJwt(earlier.access_token).consent_id)
+  const newer = await addConsent(player.id, clientId, ['mcp:read', 'offline_access'])
+  const refreshed = await refresh(auth, clientId, earlier.refresh_token)
+  const before = {
+    refreshedNames: decodeJwt(refreshed).consent_id,
+    earlier: await mcpStatus(earlier.access_token),
+    refreshed: await mcpStatus(refreshed),
+  }
+
+  await auth.revokeMcpConsent(player.id, ended === 'first' ? first : newer)
+
+  expect({
+    before,
+    earlier: await mcpStatus(earlier.access_token),
+    refreshed: await mcpStatus(refreshed),
+    refresh: (await refreshResponse(auth, clientId, earlier.refresh_token)).ok,
+  }).toEqual({ before: { refreshedNames: newer, earlier: 200, refreshed: 200 }, earlier: 401, refreshed: 401, refresh: false })
+})
+
+it("refuses Better Auth's own consent endpoints, which would end a consent and keep its tokens", async () => {
+  const auth = servedAuth()
+  const clientId = await registerClient(auth)
+  const player = await signUp(auth)
+  const { access_token: token } = await connect(auth, player.cookie, clientId)
+  const id = String(decodeJwt(token).consent_id)
+  const post = (path: string, body: object) =>
+    auth.handler(
+      new Request(`${origin}/api/auth/oauth2/${path}`, {
+        method: 'POST',
+        headers: { cookie: player.cookie, 'Content-Type': 'application/json', Origin: origin },
+        body: JSON.stringify(body),
+      }),
+    )
+
+  expect({
+    deleted: (await post('delete-consent', { id })).status,
+    updated: (await post('update-consent', { id, update: { scopes: ['offline_access'] } })).status,
+    token: await mcpStatus(token),
+  }).toEqual({ deleted: 404, updated: 404, token: 200 })
 })
