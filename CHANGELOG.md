@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.346.2 (2026-12-19)
+
+### Patch Changes
+
+- 45a0140: [reference] The Orders box on Ciaphas Cain, Sergeant Harker, Iron Hand Straken, Hell's Last, the Front-line Commander and the Sentinel Commander is no longer empty: it says how many Orders each can give, and to which units.
+- 45a0140: [simulator] Fangs of the Brood, Touch of the Arkifane and the Death Guard Plague Drones' Death's Heads now count in the simulator.
+
 ## 0.346.1 (2026-12-19)
 
 ### Patch Changes
