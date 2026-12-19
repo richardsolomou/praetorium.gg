@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   remember: vi.fn(),
   sync: vi.fn(),
   operations: vi.fn(),
+  loaded: vi.fn(),
+  send: vi.fn(),
+  settle: vi.fn(),
 }))
 vi.mock('../../server/functions', () => ({ submit: mocks.submit, openBattle: mocks.open }))
 vi.mock('../../server/functions/offline', () => ({ battleWorkspace: mocks.workspace }))
@@ -28,11 +31,15 @@ vi.mock('./construction', () => ({
   localConstruction: async () => mocks.construction(),
   battleRules: async () => mocks.construction(),
   loadLocalRules: async () => mocks.construction(),
-  localRules: () => mocks.construction(),
+  localRules: () => mocks.loaded(),
   hasLocalConstruction: mocks.hasConstruction,
 }))
 vi.mock('./localRuntime', () => ({
-  localEngine: () => ({ storage: { read: async () => ({ operations: mocks.operations() ?? [] }) } }),
+  localEngine: () => ({
+    storage: { read: async () => ({ operations: mocks.operations() ?? [] }) },
+    send: mocks.send,
+    settle: mocks.settle,
+  }),
   localOwner: () => ({ id: 'alice' }),
   localDocument: mocks.document,
   queueLocal: mocks.queue,
@@ -82,7 +89,7 @@ function prepare(cost: number, copies = 1, alerts?: AbilityReminder[]) {
     prep: null,
   })
   mocks.hasConstruction.mockReturnValue(true)
-  mocks.construction.mockReturnValue({
+  const local = {
     revision: catalogue.index.revision,
     catalogue,
     rules: {
@@ -92,7 +99,10 @@ function prepare(cost: number, copies = 1, alerts?: AbilityReminder[]) {
       missions: new Map(),
       deployments: [],
     },
-  })
+  }
+  // Building the rules and reading the ones already built are told apart, so a connected press can avoid the first.
+  mocks.construction.mockReturnValue(local)
+  mocks.loaded.mockReturnValue(local)
   const documents: Record<string, unknown> = {
     'battle:battle': workspace,
     'roster:roster': roster,
@@ -408,6 +418,27 @@ it('saves a connected write the service never answered under the operation ID it
   // The service may have taken it, and knows it by that ID, so the replay is acknowledged rather than a conflict.
   const sent = mocks.submit.mock.calls[0]?.[0].data.operationId
   expect({ sent: typeof sent, queued: mocks.queue.mock.calls.map((call) => call[3].id) }).toEqual({ sent: 'string', queued: [sent] })
+})
+
+it('saves a connected press on the device before the service answers it', async () => {
+  const input = settlement()
+  mocks.send.mockResolvedValue(true)
+  vi.stubGlobal('navigator', { onLine: true })
+  let answer!: (value: unknown) => void
+  mocks.submit.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  const pressing = submit(input)
+  await vi.waitFor(() => expect(mocks.submit).toHaveBeenCalled())
+  // The app can close now, and the next launch syncs the press under the ID the service may already hold it by.
+  const sent = mocks.submit.mock.calls[0]?.[0].data.operationId
+  expect(mocks.send.mock.calls[0]?.[0]).toMatchObject({
+    id: sent,
+    resource: 'battle:battle',
+    kind: 'battleCommand',
+    input: { expectedSeq: input.data.expectedSeq, command: input.data.command },
+  })
+  answer({ result: { outcome: 'stale', seq: input.data.expectedSeq + 1 }, screen: null })
+  await pressing
+  expect(mocks.settle).toHaveBeenCalledWith(sent)
 })
 
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {
