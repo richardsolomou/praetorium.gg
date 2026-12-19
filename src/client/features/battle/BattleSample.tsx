@@ -118,14 +118,9 @@ export function BattleSample() {
         title="The sample battle isn’t available"
         explanation="It couldn’t be set up just now. Try again in a little while."
         action={
-          <div className="flex flex-wrap justify-center gap-2">
-            <button type="button" className={buttonClass()} onClick={() => void opening.refetch()} disabled={opening.isFetching}>
-              <RotateCcw /> Try again
-            </button>
-            <Link to="/battles" className={buttonClass({ variant: 'outline' })}>
-              Back to battles
-            </Link>
-          </div>
+          <Link to="/battles" className={buttonClass({ variant: 'outline' })}>
+            Back to battles
+          </Link>
         }
       />
     )

@@ -3,7 +3,6 @@ import { activeTacticalSecondaries } from '../core/battleSecondaries'
 import type { BattleView } from '../core/battleView'
 import { localBattleState } from '../core/offlineBattle'
 import { rosterUseError } from '../core/rosterLegality'
-import { seededRandom } from '../core/swiss'
 import { rosterSnapshot } from '../core/rosterSnapshot'
 import { SAMPLE_BATTLE_TOKEN, SAMPLE_SEATS } from '../contracts/battles'
 import { terrainMatchupIds } from '../contracts/terrainReference'
@@ -79,8 +78,11 @@ const COMMAND_GAP_MS = 47_000
 
 /** A fixed sequence from `seed`, so a command replays to the same card draw every time it is sent. */
 function seededIndex(seed: number) {
-  const random = seededRandom(seed)
-  return (limit: number) => Math.floor(random() * limit)
+  let value = seed
+  return (limit: number) => {
+    value = (value * 1_103_515_245 + 12_345) % 2_147_483_648
+    return value % limit
+  }
 }
 
 async function fieldedArmy(army: (typeof SAMPLE_ARMIES)[number]) {
