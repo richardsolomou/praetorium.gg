@@ -7,34 +7,28 @@ import display700 from '@fontsource/sofia-sans-semi-condensed/files/sofia-sans-s
 import display700Extended from '@fontsource/sofia-sans-semi-condensed/files/sofia-sans-semi-condensed-latin-ext-700-normal.woff?inline'
 import heading700 from '@fontsource/barlow/files/barlow-latin-700-normal.woff?inline'
 import heading700Extended from '@fontsource/barlow/files/barlow-latin-ext-700-normal.woff?inline'
-import logo from '../../public/logo.svg?raw'
-import { PREVIEW_SIZE, type PreviewCard, type PreviewFaction, SITE } from '../contracts/linkPreview'
-import { relativeLuminance } from '../core/factionColours'
+import { PREVIEW_SIZE, type PreviewCard, type PreviewFaction, type PreviewScreen, SITE } from '../contracts/linkPreview'
 import { notFound } from './notFound'
+import {
+  clip,
+  COLOR,
+  column,
+  drawable,
+  EXTENDED,
+  FactionIcon,
+  FAMILY,
+  heading,
+  HEADING,
+  HEADING_EXTENDED,
+  LOGO,
+  row,
+  visible,
+} from './previewParts'
+import { Phone } from './previewScreens'
 
 /** Renders at once, and renders waiting behind them, before a request is turned away. */
 const RENDERS_AT_ONCE = 2
 const RENDERS_WAITING = 16
-
-const COLOR = {
-  void: '#0f1113',
-  edge: '#28323a',
-  bone: '#e7ece9',
-  dim: '#a6b0ae',
-  faint: '#86918f',
-  sides: ['#f57a7a', '#5fc8ea'],
-} as const
-
-/**
- * Satori draws only static faces, so the card uses the interface fonts' static instances. Fontsource splits a
- * face by script, and satori falls back between families rather than within one.
- */
-const FAMILY = 'Sofia Sans Semi Condensed'
-const EXTENDED = 'Sofia Sans Semi Condensed Extended'
-const HEADING = 'Barlow'
-const HEADING_EXTENDED = 'Barlow Extended'
-/** Headings, figures and the wordmark, as the interface sets them. */
-const heading = { fontFamily: `${HEADING}, ${HEADING_EXTENDED}`, fontWeight: 700 } as const
 
 const bytes = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
 
@@ -62,7 +56,7 @@ function prepare() {
 
 /** The card as SVG. Text is drawn as glyph outlines, so nothing a player typed reaches the markup as text. */
 export async function previewSvg(card: PreviewCard) {
-  return satori(<Frame card={card} />, { ...PREVIEW_SIZE, fonts: await prepare() })
+  return satori(<Card card={card} />, { ...PREVIEW_SIZE, fonts: await prepare() })
 }
 
 export async function renderPreview(card: PreviewCard) {
@@ -127,8 +121,6 @@ export async function previewResponse(load: () => Promise<{ card: PreviewCard; m
   }
 }
 
-const LOGO = `data:image/svg+xml;base64,${Buffer.from(logo).toString('base64')}`
-
 const svgUrl = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
 
 /** One inch of table at the card's scale: the battle mat's square. */
@@ -153,66 +145,18 @@ const RING = svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"
   <circle cx="32" cy="32" r="4.6" stroke-width="1.4"/>
 </svg>`)
 
-const clip: CSSProperties = { display: 'block', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }
-
 /** A colour faded towards nothing, for glows. */
 const faded = (colour: string, percent: number) => `color-mix(in srgb, ${colour} ${percent}%, transparent)`
 const glow = (colour: string, percent: number, at: string, reach: string) =>
   `radial-gradient(circle at ${at}, ${faded(colour, percent)} 0%, transparent ${reach})`
 
 type BattleCard = Extract<PreviewCard, { kind: 'battle' }>
-
-const mix = (hex: string, towards: string, share: number) =>
-  `#${[1, 3, 5]
-    .map((at) => {
-      const from = Number.parseInt(hex.slice(at, at + 2), 16)
-      const to = Number.parseInt(towards.slice(at, at + 2), 16)
-      return Math.round(from + (to - from) * share)
-        .toString(16)
-        .padStart(2, '0')
-    })
-    .join('')}`
-
-/**
- * A faction's colour lifted towards Bone until it holds 3:1 against the card's background, as the interface edges a dark
- * mark, so Raven Guard's near-black still draws a rule and an icon a reader can see.
- */
-function visible(colour: string) {
-  if (relativeLuminance(colour) === null) return COLOR.bone
-  let lifted = colour
-  for (let share = 0.1; (relativeLuminance(lifted) ?? 1) < 0.12 && share <= 1; share += 0.1) lifted = mix(colour, COLOR.bone, share)
-  return lifted
-}
+/** A card about one thing a page holds, drawn in the frame; the general card and the site's own pages show a phone instead. */
+type FramedCard = Exclude<PreviewCard, { kind: 'site' }>
 
 /** The faction a card is about, for a list, a reference card, or a faction's own page. */
 const cardFaction = (card: PreviewCard): PreviewFaction | null =>
   card.kind === 'roster' || card.kind === 'reference' || card.kind === 'page' ? card.mark : null
-
-/** Whether the card can draw a faction's icon: only one the instance holds as markup, since a remote address would have the renderer fetch it. */
-const drawable = (mark: PreviewFaction | null | undefined) => mark?.icon?.startsWith('data:image/svg+xml') ?? false
-
-/**
- * A faction's icon filled with one colour, as the interface's mask paints it, whatever colours its source drew it in.
- */
-function FactionIcon({ mark, size, style }: { mark: PreviewFaction | null | undefined; size: number; style?: CSSProperties }) {
-  if (!mark || !drawable(mark)) return null
-  return (
-    <div
-      style={{
-        display: 'flex',
-        flexShrink: 0,
-        width: size,
-        height: size,
-        backgroundColor: visible(mark.colour),
-        maskImage: `url(${mark.icon})`,
-        maskSize: 'contain',
-        maskPosition: 'center',
-        maskRepeat: 'no-repeat',
-        ...style,
-      }}
-    />
-  )
-}
 
 /** A side's colour: its first player's, as the battle page paints it, or the stock side colour while it is empty. */
 const sideAccent = (side: BattleCard['sides'][number] | undefined, index: 0 | 1) => side?.armies[0]?.colour ?? COLOR.sides[index]
@@ -232,9 +176,9 @@ function backdrop(card: PreviewCard, [first, second]: [string, string]) {
   return `${glow(second, 10, '100% 100%', '55%')}, ${glow(first, 10, '100% 0%', '45%')}`
 }
 
-const KIND_LABEL = { roster: 'Army list', player: 'Player', site: null } as const
+const KIND_LABEL = { roster: 'Army list', player: 'Player' } as const
 
-function label(card: PreviewCard) {
+function label(card: FramedCard) {
   if (card.kind === 'battle') return card.stage
   if (card.kind === 'reference') return `${card.label} · ${card.faction}`
   if (card.kind === 'page') return card.section
@@ -242,7 +186,14 @@ function label(card: PreviewCard) {
   return KIND_LABEL[card.kind]
 }
 
-function Frame({ card }: { card: PreviewCard }) {
+function Card({ card }: { card: PreviewCard }) {
+  if (card.kind === 'site') return <PhoneFrame title={card.title} description={card.description} screen="battle" />
+  if (card.kind === 'page' && card.screen)
+    return <PhoneFrame section={card.section} title={card.title} description={card.description} screen={card.screen} mark={card.mark} />
+  return <Frame card={card} />
+}
+
+function Frame({ card }: { card: FramedCard }) {
   const tag = label(card)
   const colours = accents(card)
   const faction = cardFaction(card)
@@ -280,8 +231,7 @@ function Frame({ card }: { card: PreviewCard }) {
             />
           ))
         : null}
-      {/* The site card already shows the logo whole. */}
-      {card.kind === 'battle' || card.kind === 'site' ? null : drawable(faction) ? (
+      {card.kind === 'battle' ? null : drawable(faction) ? (
         <FactionIcon mark={faction} size={640} style={{ ...watermark, opacity: 0.09 }} />
       ) : (
         <img src={RING} width={640} height={640} alt="" style={{ ...watermark, opacity: 0.045 }} />
@@ -320,7 +270,7 @@ function Frame({ card }: { card: PreviewCard }) {
   )
 }
 
-function Body({ card }: { card: PreviewCard }) {
+function Body({ card }: { card: FramedCard }) {
   if (card.kind === 'battle') return <Battle card={card} />
   if (card.kind === 'roster')
     return (
@@ -335,14 +285,61 @@ function Body({ card }: { card: PreviewCard }) {
     )
   if (card.kind === 'player') return <Headline title={card.name} colour={card.colour} lead={card.record} detail={card.rank} />
   if (card.kind === 'reference') return <Headline title={card.name} figure={card.points} />
-  if (card.kind === 'page') return <Headline title={card.title} detail={card.description} wrap />
+  return <Headline title={card.title} detail={card.description} wrap />
+}
+
+const TEXT_WIDTH = 620
+
+/**
+ * The general card, or a site page's, as the App Store screenshots show the app: words on the left, and a phone on the
+ * right, tilted and cut off by the bottom edge, showing the screen the page is about.
+ */
+function PhoneFrame({
+  section = null,
+  title,
+  description,
+  screen,
+  mark = null,
+}: {
+  section?: string | null
+  title: string
+  description: string
+  screen: PreviewScreen
+  mark?: PreviewFaction | null
+}) {
+  const [red, blue] = COLOR.sides
+  // A faction's screen glows in its own colour; every other screen in the logo's blue and red.
+  const [near, far] = screen === 'faction' && mark ? [visible(mark.colour), visible(mark.colour)] : [blue, red]
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 56 }}>
-      <img src={LOGO} width={200} height={200} alt="" />
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, width: 780 }}>
-        <span style={{ ...heading, display: 'block', lineClamp: 3, fontSize: 68, lineHeight: 1.02 }}>{card.title}</span>
-        <span style={{ display: 'block', lineClamp: 3, fontSize: 34, fontWeight: 500, color: COLOR.dim }}>{card.description}</span>
+    <div
+      style={{
+        ...PREVIEW_SIZE,
+        ...column,
+        position: 'relative',
+        overflow: 'hidden',
+        padding: '64px 72px',
+        backgroundColor: COLOR.void,
+        backgroundImage: `${glow(near, 18, '78% 40%', '45%')}, ${glow(far, 16, '62% 100%', '45%')}`,
+        color: COLOR.bone,
+        fontFamily: `${FAMILY}, ${EXTENDED}`,
+      }}
+    >
+      <div style={{ ...row, gap: 16 }}>
+        <img src={LOGO} width={44} height={44} alt="" />
+        <span style={{ ...heading, fontSize: 26, letterSpacing: 6, textTransform: 'uppercase' }}>{SITE.name}</span>
       </div>
+      <div style={{ ...column, flexGrow: 1, justifyContent: 'center', gap: 18, width: TEXT_WIDTH }}>
+        {section ? (
+          <span style={{ ...clip, fontSize: 26, fontWeight: 700, letterSpacing: 4, textTransform: 'uppercase', color: COLOR.fieldGreen }}>
+            {section}
+          </span>
+        ) : null}
+        <span style={{ ...heading, display: 'block', lineClamp: 2, fontSize: 72, lineHeight: 1.02, letterSpacing: -1 }}>{title}</span>
+        <span style={{ display: 'block', lineClamp: 2, fontSize: 32, fontWeight: 500, lineHeight: 1.2, color: COLOR.dim }}>
+          {description}
+        </span>
+      </div>
+      <Phone screen={screen} faction={{ name: title, mark }} style={{ left: 760, top: 70, transform: 'rotate(-6deg)' }} />
     </div>
   )
 }
