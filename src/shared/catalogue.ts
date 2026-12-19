@@ -1412,11 +1412,12 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
  * the authority for rules and BSData for structure. An ability standing for a record the release retired another into
  * shows that successor's name, keyed by it (`vsDataId`): BSData's Grand Strategist on Imotekh, aliased on its retired
  * record, and Overlord's My Will Be Done, already joined to the new record, both read as Tactical Leader. Each shared
- * rule the release gives the datasheet's unit that no ability stands for is added as a faction ability, as Strategic
- * Commander, and so is each of the unit's own records of a rule it retires others into that none stands for: Tactical
- * Leader on the Overlord with Translocation Shroud, whose My Will Be Done VS Data keeps for an upgrade, so it stays as
- * printed. Each rules version reads only its own release, so a retired one keeps the errata its battles were played
- * with, as its ability joins (`bsdataRecordsIn`) do.
+ * rule the release gives the datasheet's unit, and each army rule the unit carries, that no ability stands for or names
+ * is added as a faction ability, as Strategic Commander or a World Eaters daemon's Pact of Blood, and so is each of the
+ * unit's own records of a rule it retires others into that none stands for: Tactical Leader on the Overlord with
+ * Translocation Shroud, whose My Will Be Done VS Data keeps for an upgrade, so it stays as printed. Each rules version
+ * reads only its own release, so a retired one keeps the errata its battles were played with, as its ability joins
+ * (`bsdataRecordsIn`) do.
  */
 function vsReleasedAbilities(
   loaded: LoadedCatalogue,
@@ -1452,7 +1453,9 @@ function vsReleasedAbilities(
       ? [{ id: vsAbilityId(id), name, description: null, kind: 'datasheet', vsDataId: id }]
       : []
   })
-  const shared = (unit ? (links.unitRules?.[unit] ?? []) : []).flatMap((id): Datasheet['abilities'] => {
+  // The army rules its datasheet prints (vs-data#359), once, as a VS-only sheet lists them (`vsOnlySheet`).
+  const armyRules = unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.armyRules ?? []) : []
+  const shared = [...new Set([...(unit ? (links.unitRules?.[unit] ?? []) : []), ...armyRules])].flatMap((id): Datasheet['abilities'] => {
     const name = addable(id)
     return name ? [{ id: vsAbilityId(id), name, description: null, kind: 'faction', vsDataId: id }] : []
   })
