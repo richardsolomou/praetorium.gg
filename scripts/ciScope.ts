@@ -10,6 +10,7 @@ const INERT = [
   /^changelog\/[^/]+\.md$/,
   // The server bundles plugin/skills and refuses to start on a malformed one.
   /^plugin\/(?!skills\/)/,
+  /^chatgpt\//,
   /^justfile$/,
   /^\.github\/pull_request_template\.md$/,
 ]

@@ -156,11 +156,11 @@ reference-evaluate:
 reference-verify origin:
     pnpm reference:verify "{{ origin }}"
 
-# Zip the ChatGPT directory plugin into dist/ for upload; its mcp.json stays outside plugin/ because Claude's directory refuses an OAuth-bearing server list there
+# Zip the ChatGPT directory plugin into dist/ for upload; its manifest, logo and mcp.json stay outside plugin/ because Claude's directory refuses an OAuth-bearing server list there, and any image there but its own icon
 plugin-zip:
     mkdir -p dist && rm -f dist/praetorium-plugin.zip
     cd plugin && zip -qr ../dist/praetorium-plugin.zip . -x '.claude-plugin/*'
-    cd chatgpt && zip -q ../dist/praetorium-plugin.zip mcp.json
+    cd chatgpt && zip -qr ../dist/praetorium-plugin.zip plugin.json assets mcp.json
 
 e2e-install:
     pnpm exec playwright install chromium --only-shell
