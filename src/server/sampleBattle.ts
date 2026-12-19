@@ -3,8 +3,9 @@ import { activeTacticalSecondaries } from '../core/battleSecondaries'
 import type { BattleView } from '../core/battleView'
 import { localBattleState } from '../core/offlineBattle'
 import { rosterUseError } from '../core/rosterLegality'
+import { seededRandom } from '../core/swiss'
 import { rosterSnapshot } from '../core/rosterSnapshot'
-import { SAMPLE_BATTLE_TOKEN } from '../contracts/battles'
+import { SAMPLE_BATTLE_TOKEN, SAMPLE_SEATS } from '../contracts/battles'
 import { terrainMatchupIds } from '../contracts/terrainReference'
 import { gameReferencesFor } from '../shared/gameReferences'
 import { calculateRosterPrice } from '../shared/pricing'
@@ -61,8 +62,7 @@ const SAMPLE_ARMIES = [
   },
 ] as const
 
-const VISITOR = '00000000-0000-4000-8000-00000000a001'
-const OPPONENT = '00000000-0000-4000-8000-00000000a002'
+const [VISITOR, OPPONENT] = SAMPLE_SEATS
 
 /** The visitor plays the Space Marines and, as in a practice battle, answers for the Tyranids too. */
 const SAMPLE = {
@@ -79,11 +79,8 @@ const COMMAND_GAP_MS = 47_000
 
 /** A fixed sequence from `seed`, so a command replays to the same card draw every time it is sent. */
 function seededIndex(seed: number) {
-  let value = seed
-  return (limit: number) => {
-    value = (value * 1_103_515_245 + 12_345) % 2_147_483_648
-    return value % limit
-  }
+  const random = seededRandom(seed)
+  return (limit: number) => Math.floor(random() * limit)
 }
 
 async function fieldedArmy(army: (typeof SAMPLE_ARMIES)[number]) {
@@ -270,6 +267,11 @@ export async function sampleBattle(commands: readonly Command[]) {
   let log = start
   let refusal: string | null = null
   for (const command of commands) {
+    // The sample fields its own armies: a list sent in its place would be one nobody built, and costly to fold.
+    if (command.kind === 'attach-roster' || command.kind === 'detach-roster') {
+      refusal = 'The sample battle’s armies are already set. Start a battle of your own to field your lists.'
+      break
+    }
     const next = appended(log, command, rules, (log.at(-1)?.at ?? SAMPLE.battle.createdAt) + COMMAND_GAP_MS)
     if ('refusal' in next) {
       refusal = next.refusal

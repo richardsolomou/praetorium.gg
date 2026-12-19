@@ -36,6 +36,16 @@ test('the sample battle opens mid-game, plays, undoes and starts over without st
   await page.getByRole('alertdialog', { name: 'End practice battle?' }).getByRole('button', { name: 'End practice battle' }).click()
   await expect(page.getByText('That’s the end of the battle')).toBeVisible()
   await expect(page.locator('[data-scoreboard]')).toBeVisible()
+  // A step that fails says so there, and the same press works once the service answers again.
+  let failed = false
+  await page.route('**/_serverFn/**', (route) => {
+    if (failed || !route.request().postData()?.includes('commands')) return route.fallback()
+    failed = true
+    return route.abort()
+  })
+  await page.getByRole('button', { name: 'Undo the last step' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'didn’t answer' })).toBeVisible()
+  await page.unrouteAll()
   await page.getByRole('button', { name: 'Undo the last step' }).click()
   await expect(heading).toContainText('command phase')
 

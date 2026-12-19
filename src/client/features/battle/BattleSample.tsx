@@ -9,11 +9,12 @@ import { sampleBattle } from '../../functions'
 import { keepInPage } from '../../storedValue'
 import type { Command } from '../../../core/battle'
 import { SAMPLE_BATTLE_TOKEN, SAMPLE_COMMAND_LIMIT } from '../../../contracts/battles'
-import { sides } from '../../sides'
+import { sideName, sides } from '../../sides'
+import { asSentence } from '../../text'
 import { PaintedBattle } from './battleColours'
 import { Scoreboard } from './Scoreboard'
 import { Tracker } from './Tracker'
-import type { SendCommand } from './useCommand'
+import { DOUBLE_TAP_MS, type SendCommand } from './useCommand'
 
 type Answer = Awaited<ReturnType<typeof sampleBattle>>
 
@@ -37,6 +38,11 @@ export function BattleSample() {
   const [played, setPlayed] = useState<Answer | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [sending, setSending] = useState(0)
+  // Held briefly after each answer, as the tracker holds its controls: the next screen puts a control under the same
+  // finger, so a double tap would act twice.
+  const [settling, setSettling] = useState(false)
+  const settled = useRef<number>(undefined)
+  useEffect(() => () => window.clearTimeout(settled.current), [])
   // Each start over is a new tracker, so nothing it held on to carries into the fresh game.
   const [game, setGame] = useState(0)
   useEffect(() => forgetSample, [])
@@ -62,7 +68,10 @@ export function BattleSample() {
         try {
           const answer = await sampleBattle({ data: { commands: next } })
           if (queuedOn === basis.current) {
-            setProblem(answer.refusal)
+            setProblem(answer.refusal && asSentence(answer.refusal))
+            setSettling(true)
+            window.clearTimeout(settled.current)
+            settled.current = window.setTimeout(() => setSettling(false), DOUBLE_TAP_MS)
             if (answer.refusal) basis.current += 1
             else {
               accepted.current = next
@@ -91,7 +100,15 @@ export function BattleSample() {
     setPlayed(null)
     setProblem(null)
     setGame((current) => current + 1)
+    // Its clock counts from when the opening was read, so it is read again to start from now.
+    void opening.refetch()
   }
+  const finished = (played ?? opening.data)?.screen.view.status === 'finished'
+  // Ending the battle takes away the tracker and the control that had focus, so focus moves to the end page.
+  const endPage = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (finished) endPage.current?.focus()
+  }, [finished])
 
   const answer = played ?? opening.data
   if (opening.isError)
@@ -100,9 +117,14 @@ export function BattleSample() {
         title="The sample battle isn’t available"
         explanation="It couldn’t be set up just now. Try again in a little while."
         action={
-          <Link to="/battles" className={buttonClass({ variant: 'outline' })}>
-            Back to battles
-          </Link>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button type="button" className={buttonClass()} onClick={() => void opening.refetch()} disabled={opening.isFetching}>
+              <RotateCcw /> Try again
+            </button>
+            <Link to="/battles" className={buttonClass({ variant: 'outline' })}>
+              Back to battles
+            </Link>
+          </div>
         }
       />
     )
@@ -123,9 +145,20 @@ export function BattleSample() {
         </Link>
       </div>
       {screen.view.status === 'finished' ? (
-        <>
+        <section ref={endPage} tabIndex={-1} aria-label="The end of the battle" className="outline-none">
           <div className="w-full px-3 pt-3 sm:px-6">
             <Scoreboard view={screen.view} clock={screen.clock} sides={sides(screen.view, screen.missions)} />
+            {/* A phone's scoreboard gives its strip to the result and leaves the totals to side panels the end page doesn't have. */}
+            <p className="mt-2 text-center text-sm font-semibold sm:hidden">
+              {sides(screen.view, screen.missions)
+                .map((side) => `${sideName(side)} ${side.total}`)
+                .join(' · ')}
+            </p>
+            {problem ? (
+              <p role="alert" className="mt-2 text-center text-sm text-destructive">
+                {problem}
+              </p>
+            ) : null}
           </div>
           <FullPageState
             icon={Swords}
@@ -133,7 +166,7 @@ export function BattleSample() {
             explanation="Undo the last step to go back into it, start over to play it again, or head to Battles to track one of your own."
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                <button type="button" className={buttonClass({ variant: 'outline' })} onClick={undoLast} disabled={sending > 0}>
+                <button type="button" className={buttonClass({ variant: 'outline' })} onClick={undoLast} disabled={sending > 0 || settling}>
                   <Undo2 /> Undo the last step
                 </button>
                 <button type="button" className={buttonClass()} onClick={startOver}>
@@ -142,7 +175,7 @@ export function BattleSample() {
               </div>
             }
           />
-        </>
+        </section>
       ) : (
         <Tracker
           key={game}
@@ -150,7 +183,7 @@ export function BattleSample() {
           clock={screen.clock}
           missions={screen.missions}
           send={send}
-          pending={sending > 0}
+          pending={sending > 0 || settling}
           problem={problem}
           sampleReport={report}
         />
