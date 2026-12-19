@@ -17,10 +17,10 @@ export const runtimeManifestSchema = z.object({
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   files: z
     .record(
-      z.string().regex(/^(startup|construction|[a-z0-9][a-z0-9-]{0,19}\.canonical)$/),
+      z.string().regex(/^(startup|construction|shells|[a-z0-9][a-z0-9-]{0,19}\.canonical)$/),
       z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), bytes: z.number().int().min(1).max(MAX_RUNTIME_FILE_BYTES) }),
     )
-    .refine((files) => Object.keys(files).length <= 18 && 'startup' in files && 'construction' in files),
+    .refine((files) => Object.keys(files).length <= 19 && 'startup' in files && 'construction' in files && 'shells' in files),
 })
 
 export type RuntimeStartup = {
@@ -30,7 +30,7 @@ export type RuntimeStartup = {
   searchIndex: GlobalSearchIndex
   combatUnits: ReturnType<typeof combatUnitsFor>
 }
-type RuntimeKey = 'startup' | 'construction' | `${string}.canonical`
+type RuntimeKey = 'startup' | 'construction' | 'shells' | `${string}.canonical`
 /**
  * A default rules version's reference as indexes into the startup reference, which holds its records in full; any other
  * version's carries its own records, since the startup reference keeps only lookups of them.
@@ -43,20 +43,27 @@ export type RuntimeCanonical =
       issues: number[]
     })
   | CanonicalCatalogue
+/**
+ * Whether each partly matched VS Data datasheet's shell holds (`vsShellDecided`), for the base catalogue and for each rules
+ * version, by its ID: a load that takes them skips seconds of deciding.
+ */
+export type RuntimeShells = { base: Record<string, boolean>; editions: Record<string, Record<string, boolean>> }
 /** Each book's construction summaries as indexes into one table of the distinct rows. */
 export type RuntimeConstruction = { rows: UnitSummary[]; books: Record<string, Record<keyof ConstructionSummaries, number[]>> }
 type RuntimeValue<K extends RuntimeKey> = K extends 'startup'
   ? RuntimeStartup
   : K extends 'construction'
     ? Map<string, ConstructionSummaries>
-    : CanonicalCatalogue
+    : K extends 'shells'
+      ? RuntimeShells
+      : CanonicalCatalogue
 
 export type CatalogueRuntime = {
   read: <K extends RuntimeKey>(key: K) => RuntimeValue<K>
 }
 
 export function catalogueRuntimeFingerprint(directory: string) {
-  const fingerprint = createHash('sha256').update(`runtime-v7:canonical-${CANONICAL_CATALOGUE_COMPILER_VERSION}`)
+  const fingerprint = createHash('sha256').update(`runtime-v8:canonical-${CANONICAL_CATALOGUE_COMPILER_VERSION}`)
   for (const file of ['revision.json', 'composition.json', 'reference-policy.json']) {
     const target = path.join(directory, file)
     fingerprint.update(file).update(fs.existsSync(target) ? fs.readFileSync(target) : 'absent')
@@ -71,7 +78,7 @@ export function readCatalogueRuntime(directory: string, output: string): Catalog
   if (manifest.fingerprint !== catalogueRuntimeFingerprint(directory))
     throw new Error('Catalogue runtime does not match its snapshot/compiler')
   let startup: RuntimeStartup | undefined
-  const read = (key: RuntimeKey): RuntimeStartup | Map<string, ConstructionSummaries> | CanonicalCatalogue => {
+  const read = (key: RuntimeKey): RuntimeStartup | Map<string, ConstructionSummaries> | RuntimeShells | CanonicalCatalogue => {
     const entry = manifest.files[key]
     if (!entry) throw new Error(`Catalogue runtime is missing ${key}`)
     const target = path.join(output, `${key}.json`)
@@ -81,6 +88,7 @@ export function readCatalogueRuntime(directory: string, output: string): Catalog
       throw new Error(`Catalogue runtime verification failed for ${key}`)
     const parsed = parseSharedJson(content)
     if (key === 'startup') return (startup = parsed as RuntimeStartup)
+    if (key === 'shells') return parsed as RuntimeShells
     const restore = <T>(indexes: number[], records: T[]) =>
       indexes.map((index) => {
         if (!Number.isInteger(index) || index < 0 || index >= records.length)

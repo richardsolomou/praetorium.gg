@@ -65,10 +65,23 @@ describe('unitTotal', () => {
     expect(unitTotal(mixedUnit(), 'objective-control')).toBe(11)
   })
 
+  it('counts the objective control of every model in a unit of one model type', () => {
+    const unit = mixedUnit()
+    unit.sheet.profiles.splice(1, 1)
+    unit.carriers = [{ name: 'Light model', modelProfileIds: ['light'], models: 8, weapons: [] }]
+    expect(unitTotal(unit, 'objective-control')).toBe(8)
+  })
+
   it('leaves an unmatched model type uncalculated', () => {
     const unit = mixedUnit()
     unit.carriers[0]!.modelProfileIds = ['missing']
     expect(unitTotal(unit, 'wounds')).toBeNull()
+  })
+
+  it('leaves a mixed unit uncalculated where its loadouts leave some models uncounted', () => {
+    const unit = mixedUnit()
+    unit.models = 9
+    expect(unitTotal(unit, 'objective-control')).toBeNull()
   })
 
   it('includes attached models with their own characteristics', () => {

@@ -394,6 +394,9 @@ const movementSchema = z
         models: selectors.optional(),
         excludedModels: selectors.optional(),
         terrainUpToInches: z.int().min(1).optional(),
+        // Every model, and terrain of any height (vs-data#372), which VS Data never gives beside the models or height.
+        anyModel: z.literal(true).optional(),
+        anyTerrain: z.literal(true).optional(),
       }),
       z.strictObject({
         kind: z.literal('transport'),
@@ -432,7 +435,8 @@ const battleShockSchema = z.strictObject({
         .strictObject({
           ...shockTrigger,
           ...shockReach,
-          to: z.enum(['engaged', 'within', 'hit', 'moved-over', 'on-objective']),
+          // `triggering` is the unit a Stratagem's typed `when.after` names, as the charging unit (vs-data#383).
+          to: z.enum(['engaged', 'within', 'hit', 'moved-over', 'on-objective', 'triggering']),
           select: z.enum(['one', 'each']).optional(),
           modifier: z.int().optional(),
           conditions: z.array(conditionSchema).min(1).optional(),
@@ -605,6 +609,14 @@ export type VsDataEffectBlocks = z.infer<typeof vsDataEffectBlocksSchema>
  */
 export const triggeredBattleShockBlock = orUnresolved(
   battleShockSchema.refine((block) => [...(block.tests ?? []), ...(block.clears ?? [])].every((entry) => triggers(entry) === 1)),
+).optional()
+
+/**
+ * A `battleShock` block with no test for the unit a Stratagem's When names (`triggering`), which VS Data gives only a
+ * Stratagem whose `when.after` it types; compaction holds back any other block by it.
+ */
+export const untriggeringBattleShockBlock = orUnresolved(
+  battleShockSchema.refine((block) => !(block.tests ?? []).some((test) => test.to === 'triggering')),
 ).optional()
 
 /**

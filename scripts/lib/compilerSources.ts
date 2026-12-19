@@ -39,9 +39,13 @@ const materializeFiles = [
   'scripts/lib/catalogueComposition.ts',
   'src/server/catalogueComposition.ts',
   'src/server/vsDataRelease.ts',
+  'src/core/vsDataConstruction.ts',
   'src/shared/frozenNames.ts',
   'src/shared/vsData.ts',
   'src/shared/vsDataEffects.ts',
+  // Each served option's taker and limits are worded here at compaction.
+  'src/shared/vsDataOptionLimits.ts',
+  'src/shared/vsDataServedOptions.ts',
 ]
 
 /** Identifies the catalogue configuration a compiler materializes with, and the code that materializes it. */

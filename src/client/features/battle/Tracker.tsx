@@ -37,6 +37,7 @@ import { armyRulesRequest, useArmyRules, writtenStratagem } from './sideRules'
 import { formatName, lostMissionCards, sideName, type Side, type SideMission, sides } from '../../sides'
 import { asSecondary, battleSizeText } from '../../../core/battle'
 import type { BattleClock } from '../../../core/battleClock'
+import type { ReportEntry } from '../../../core/battleReport'
 import type { BattleView, MissionChoiceView } from '../../../core/battleView'
 import {
   phaseName,
@@ -86,6 +87,11 @@ type Props = {
   send: SendCommand
   pending: boolean
   problem: string | null
+  /**
+   * The sample battle's record, for a battle the service does not hold. Its presence also takes away what only a stored
+   * battle has: deleting it and its stream overlay.
+   */
+  sampleReport?: readonly ReportEntry[]
 }
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
@@ -135,7 +141,7 @@ type Focus = (typeof VIEWS)[number]
  * allied pair is one side, because the rules make it one: they share the turn, the
  * command points, the cards and the score, and only the armies are separate.
  */
-export function Tracker({ view, clock, missions, send, pending, problem }: Props) {
+export function Tracker({ view, clock, missions, send, pending, problem, sampleReport }: Props) {
   const [focus, setFocus] = useState<Focus>('yours')
   useEffect(() => {
     advanceOnboarding('battle', 'battle-setup-begin', 'battle-live-score')
@@ -712,11 +718,11 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-base font-semibold text-bone">Battle details</h2>
                   <BattleMenu
-                    canDelete={view.creatorId === view.viewerId}
+                    canDelete={!sampleReport && view.creatorId === view.viewerId}
                     pending={pending || promptMinimized || remove.isPending}
                     actionRemindersEnabled={actionRemindersEnabled}
                     timerPaused={clock.paused}
-                    token={view.token}
+                    token={sampleReport ? null : view.token}
                     onTimerPausedChange={(paused) => sendAction({ kind: paused ? 'pause-clock' : 'resume-clock' })}
                     players={view.players}
                     onActionRemindersChange={view.settings.manual ? undefined : updateActionReminders}
@@ -774,6 +780,7 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
               <div data-onboarding="battle-live-report">
                 <BattleEvents
                   token={view.token}
+                  entries={sampleReport}
                   players={reportPlayers(view.players)}
                   sides={table}
                   clock={clock}

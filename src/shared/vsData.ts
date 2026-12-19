@@ -317,6 +317,16 @@ export const vsDataUnitSchema = z.object({
         .optional(),
       /** How many of the carrier's models take each choice before any change, where the models' defaults differ. */
       defaults: countedSchema.optional(),
+      /**
+       * Who takes it where its carrier's name would say otherwise: one of several models, or each model of a unit no model
+       * carries it for (`vsOptionStatements`).
+       */
+      taker: z.string().optional(),
+      /**
+       * Every limit on it as agents read it (`vsOptionStatements`), which a page words in place of `caps`: absent from a
+       * release compacted before they were kept, and for an option whose limits those words can't say faithfully.
+       */
+      limits: z.array(z.string()).optional(),
     }),
   ),
   /**

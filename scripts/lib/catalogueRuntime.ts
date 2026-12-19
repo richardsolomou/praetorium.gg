@@ -11,11 +11,15 @@ import {
   MAX_RUNTIME_FILE_BYTES,
   type RuntimeCanonical,
   type RuntimeConstruction,
+  type RuntimeShells,
 } from '../../src/server/catalogueRuntime'
 import { loadSnapshot } from './catalogueSnapshotLoad'
 import { replaceDirectory } from '../../src/server/replaceDirectory'
 import { remember } from '../../src/core/collections'
+import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { ConstructionSummaries } from '../../src/shared/pickerUnits'
+import { completeSteps } from '../../src/shared/steps'
+import { vsShellDecided, vsShellDecisions } from '../../src/shared/vsDataShell'
 
 export function writeCatalogueRuntime(directory: string, output: string) {
   const { catalogue, rules } = loadSnapshot(directory)
@@ -62,6 +66,19 @@ export function writeCatalogueRuntime(directory: string, output: string) {
       combatUnits: versions.combatUnits(),
     })
     write('construction', constructionTable(versions.constructionSummaries()))
+    const decided = (loaded: LoadedCatalogue) => {
+      completeSteps(vsShellDecisions(loaded))
+      return vsShellDecided(loaded)
+    }
+    write('shells', {
+      base: decided(catalogue),
+      editions: Object.fromEntries(
+        (readCatalogueComposition(directory)?.editions ?? []).map(({ edition }) => [
+          edition.id,
+          decided(versions.catalogueFor(editionCatalogueId(edition.id, edition.catalogueIds[0]!))!),
+        ]),
+      ),
+    } satisfies RuntimeShells)
     for (const { edition } of readCatalogueComposition(directory)?.editions ?? []) {
       const id = editionCatalogueId(edition.id, edition.catalogueIds[0]!)
       const selected = versions.canonicalFor(id)!

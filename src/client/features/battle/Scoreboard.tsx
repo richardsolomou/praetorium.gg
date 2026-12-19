@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { Pause, Timer } from 'lucide-react'
 import { type BattleClock, latestTurnRound } from '../../../core/battleClock'
+import { isSampleSeat } from '../../../contracts/battles'
 import type { BattleView } from '../../../core/battleView'
 import { battleResult } from '../../battleOutcome'
 import { completedSideRound } from './battleProgress'
@@ -188,7 +189,7 @@ function SideScore({
             )
             return (
               <span key={army.playerId} className={`inline-flex min-w-0 items-center gap-x-1.5 ${end ? 'flex-row-reverse' : ''}`}>
-                {army.automated ? (
+                {army.automated || isSampleSeat(army.playerId) ? (
                   <span className={`inline-flex min-w-0 items-center gap-1.5 ${end ? 'flex-row-reverse' : ''}`}>{name}</span>
                 ) : (
                   <Link

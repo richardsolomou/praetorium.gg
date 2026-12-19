@@ -20,7 +20,7 @@ import {
   weaponProfileGroups,
   weaponProfileMode,
 } from '../datasheet'
-import { wargearKey } from '../../core/wargearNames'
+import { printedWeaponName, wargearKey } from '../../core/wargearNames'
 
 type Profile = Datasheet['profiles'][number]
 
@@ -244,7 +244,9 @@ function WeaponProfile({
         <h3
           className={`${label ? 'font-rules text-xs font-medium normal-case text-dim' : 'text-xs'} ${state?.fallen ? 'line-through' : ''}`}
         >
-          {showCount && carried(weapon, state) > 1 ? `${carried(weapon, state)}× ${weapon.name}` : (label ?? weapon.name)}
+          {showCount && carried(weapon, state) > 1
+            ? `${carried(weapon, state)}× ${printedWeaponName(weapon.name)}`
+            : (label ?? printedWeaponName(weapon.name))}
           {label ? null : <SlotLabel name={weapon.name} />}
         </h3>
       ) : null}
@@ -377,7 +379,7 @@ export function ProfileTable({
                     }
                   >
                     <ReferenceAnchors prefix="profile" ids={(anchorIds.get(profile.id) ?? []).filter((id) => id !== profile.id)} />
-                    {group.length > 1 ? weaponProfileMode(profile, group) : profile.name}
+                    {group.length > 1 ? weaponProfileMode(profile, group) : printedWeaponName(profile.name)}
                   </th>
                   {columns.map((column) => {
                     const value = profileTableValue(profile, column)

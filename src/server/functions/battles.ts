@@ -1,11 +1,15 @@
 import { productActions, signedInAction } from '../productActions'
 import { createServerFn } from '@tanstack/react-start'
+import { getRequest } from '@tanstack/react-start/server'
 import { z } from 'zod'
 import { app } from '../app'
 import { currentUserId, forSignedIn, requireUserId } from '../playerSession'
 import { BATTLES_PAGE } from '../services/battleFeedService'
 import { submitBattleCommand } from '../battleSubmission'
 import { mutationRpc, rpc } from '../rpc'
+import { fixedWindowRateLimit } from '../rateLimit'
+import { commandSchema } from '../../core/commands'
+import { SAMPLE_COMMAND_LIMIT } from '../../contracts/battles'
 import {
   inviteFriendToBattle,
   joinInvitedBattle,
@@ -233,7 +237,8 @@ export const deleteBattle = createServerFn({ method: 'POST' })
   .handler(({ data }) => signedInAction(productActions.deleteBattle, data))
 
 export const submit = createServerFn({ method: 'POST' })
-  .validator(submitSchema.extend({ workspace: z.boolean().optional() }))
+  // A device that may queue the command if the answer is lost names it, so the queued replay lands as this command.
+  .validator(submitSchema.extend({ workspace: z.boolean().optional(), operationId: z.uuid().optional() }))
   .handler(({ data }) => mutationRpc(async () => submitBattleCommand(await requireUserId(), data)))
 
 export const saveScoringDraft = createServerFn({ method: 'POST' })
@@ -301,3 +306,18 @@ export const myDrafts = createServerFn({ method: 'GET' }).handler(() =>
     }),
   ),
 )
+
+// Each request replays every command the visitor played, so one address gets about one a second: more than a player
+// taps, and few enough that nobody can keep the server replaying.
+const sampleRateLimit = fixedWindowRateLimit('too many sample battle moves', 60)
+
+/** The sample battle after the visitor's commands. Nothing is stored and no account is needed. */
+export const sampleBattle = createServerFn({ method: 'POST' })
+  .validator(z.object({ commands: z.array(commandSchema).max(SAMPLE_COMMAND_LIMIT) }))
+  .handler(({ data }) =>
+    rpc(async () => {
+      const limited = sampleRateLimit(getRequest())
+      if (limited) throw limited
+      return (await import('../sampleBattle')).sampleBattle(data.commands)
+    }),
+  )

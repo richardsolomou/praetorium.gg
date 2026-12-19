@@ -2,7 +2,7 @@ import { GuideHelp } from '../onboarding/GuideHelp'
 import { pageLinkTabClass, PageLinkTabs } from '../../components/PageTabs'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Swords, Users } from 'lucide-react'
+import { BookOpen, Swords, Users } from 'lucide-react'
 import { useState } from 'react'
 import { buttonClass } from '../../components/buttonClass'
 import { battleFilterActive } from '../../../core/battleFilter'
@@ -81,13 +81,17 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
         actions={
           me ? (
             <>
+              <SampleLink />
               {view === 'mine' ? <ImportBattles /> : null}
               {view === 'mine' && !battles.length ? null : <NewBattle source="battles" />}
             </>
           ) : (
-            <Link to="/sign-in" search={{ next: '/battles' }} className={buttonClass()}>
-              Sign in to play
-            </Link>
+            <>
+              <SampleLink />
+              <Link to="/sign-in" search={{ next: '/battles' }} className={buttonClass()}>
+                Sign in to play
+              </Link>
+            </>
           )
         }
         help={me ? <GuideHelp task="battle">Battle guide</GuideHelp> : null}
@@ -224,5 +228,13 @@ function TitledShelf({
         <BattleShelf name={title} battles={battles} viewerId={viewerId} onDelete={onDelete} limit={limit} />
       </div>
     </div>
+  )
+}
+
+function SampleLink() {
+  return (
+    <Link to="/battles/sample" className={buttonClass({ variant: 'outline' })}>
+      <BookOpen /> See a sample
+    </Link>
   )
 }

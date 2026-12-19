@@ -68,7 +68,7 @@ import { combatFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
-import { vsShellDecisions } from '../shared/vsDataShell'
+import { seedVsShellDecisions, vsShellDecisions } from '../shared/vsDataShell'
 import { planBattlefieldDigest } from './planBattlefields'
 
 export type App = {
@@ -338,7 +338,12 @@ const hotReloadToken = {}
 
 function catalogueLoaders(directory: string) {
   const runtime = productionCatalogueRuntime(directory)
-  const catalogue = memoize(() => loadCatalogue(directory))
+  const catalogue = memoize(() => {
+    const loaded = loadCatalogue(directory)
+    // The warm-up reads every partly matched datasheet ahead (`vsShellDecisions`); a compiled runtime has decided them.
+    if (loaded && runtime) seedVsShellDecisions(loaded, runtime.read('shells').base)
+    return loaded
+  })
   const baseRules = stepwise(() => loadRulesSteps(directory, { catalogue: catalogue() ?? undefined }))
   const rules = baseRules.get
   // This snapshot's VS Data summaries: what they read of an older version goes when that version unloads, and reading
