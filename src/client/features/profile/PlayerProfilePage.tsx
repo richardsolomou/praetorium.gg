@@ -97,7 +97,9 @@ export function PlayerProfilePage({ userId, search }: { userId: string; search: 
           ...rosterTab,
         ]
       : rosterTab),
-    ...(yourself || collection.data?.entries.length ? [{ value: 'collection' as const, label: 'Collection', count: undefined }] : []),
+    ...(yourself || collection.data?.entries.length || collection.data?.wishes.length
+      ? [{ value: 'collection' as const, label: 'Collection', count: undefined }]
+      : []),
     { value: 'achievements' as const, label: 'Achievements', count: achievements ? Object.keys(achievements.earned).length : undefined },
   ]
   const tab = tabs.some((candidate) => candidate.value === search.tab) ? (search.tab as ProfileTab) : tabs[0]!.value

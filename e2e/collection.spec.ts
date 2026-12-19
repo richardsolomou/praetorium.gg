@@ -314,6 +314,26 @@ test('profiles show a new collection', async ({ page, browser }) => {
   await guestContext.close()
 })
 
+test('a profile with only a wishlist offers visitors its Collection tab', async ({ page, browser }) => {
+  await signUp(page, uniqueName('Profile wishlist'))
+  await page.goto('/collection')
+  await pickDatasheet(page, 'wishlist', 'Immortals', 'Necrons')
+  await expectWorkSynced(page)
+  const owner = (await savedWork(page))!.owner
+  const operator = await productOperator()
+  await expect.poll(async () => (await operator.collectionProfile(owner, null))?.wishes.length).toBe(1)
+  const guestContext = await browser.newContext()
+  const guest = await guestContext.newPage()
+  await guest.goto(new URL(`/users/${owner}`, page.url()).href)
+  await guest.getByRole('tab', { name: 'Collection', exact: true }).click()
+  const shown = guest.locator('[data-player-collection]')
+  await expect(shown.getByRole('region', { name: 'Necrons', exact: true })).toContainText('1 datasheet wanted')
+  // A visitor reads that the shelf is empty, not the owner's prompt to fill it.
+  await expect(shown).toContainText('Nothing is on this shelf yet.')
+  await expect(shown).not.toContainText('Add the models you own')
+  await guestContext.close()
+})
+
 test('collection photos are added together and removed only after confirmation', async ({ page, browser }) => {
   await signUp(page, uniqueName('Collection photo'))
   await page.goto('/collection')
