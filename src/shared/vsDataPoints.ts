@@ -40,7 +40,10 @@ export type VsPointsIndex = {
 }
 
 /** The frozen maps from BSData IDs to VS Data's (`catalogue/legacy-ids/`). */
-export type VsDataIds = Record<'books' | 'detachments' | 'units' | 'enhancements', Readonly<Record<string, string>>>
+export type VsDataIds = Record<'books' | 'detachments' | 'units' | 'enhancements', Readonly<Record<string, string>>> & {
+  /** The BSData Enhancements whose VS Data record the base rules version retires, as `enhancements.json` files them under `retired`. */
+  retiredEnhancements?: Readonly<Record<string, string>>
+}
 
 const priced = (points: PointsCost['points']) => (typeof points === 'number' ? points : null)
 
