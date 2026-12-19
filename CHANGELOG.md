@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.344.1 (2026-12-19)
+
+### Patch Changes
+
+- ac3d2fe: [app] A collection file exported from Praetorium now imports back with the datasheets that are no longer in the rules.
+- f6794be: [app] Moving wanted models onto your shelf now stops at the shelf's 10,000-model limit instead of losing the rest, and says so beside the button when the move fails.
+- bc66a31: [app] A player with only a wishlist now shows a Collection tab to visitors, who read that the shelf is empty rather than a prompt to fill it.
+
 ## 0.344.0 (2026-12-19)
 
 ### Minor Changes
