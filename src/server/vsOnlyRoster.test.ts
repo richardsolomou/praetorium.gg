@@ -417,12 +417,14 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   })
 
   it('lists the keywords a pick kept in the release it was saved in holds by that release, not the current one’s', () => {
-    // The earlier release printed Daemon of Change with no keyword it gives or takes away.
+    // The earlier release fielded the Herald as a model the current one has retired, so only that release holds the pick,
+    // and printed Daemon of Change with no keyword it gives or takes away.
     const plain = sole(herald, 'Test Herald', [], ['SLAANESH', 'LEGIONS OF EXCESS'], { factionKeywords: ['LEGIONS OF EXCESS'] })
+    const retired = `${herald}.retired`
     const earlier = vsOnlyLoaded({
       definitions: {
         unit: plain.unit,
-        model: plain.model,
+        model: { [retired]: record('Test Herald', { unit: herald, min: 1, max: 1, wargear: {} }) },
         'roster-option': {
           [`${herald}.patron`]: record('Patron', { unit: herald, choose: { min: 0, max: 1 }, choices: [`${herald}.change`] }),
         },
@@ -437,11 +439,10 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       ],
     })
     const kept = { ...read, vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null) }
-    const bare = picked(`vs:${herald}`)
     const pick: RosterPick = {
-      ...bare,
+      entryId: `vs:${herald}`,
       rulesVersion: 'earlier',
-      vs: { ...bare.vs!, options: { [`${herald}.patron`]: { [`${herald}.change`]: 1 } } },
+      vs: { models: { [retired]: 1 }, options: { [`${herald}.patron`]: { [`${herald}.change`]: 1 } } },
     }
     const shown = (loadout([pick], 0, kept).selected?.keywords ?? []).map((keyword) => keyword.replace(/^Faction: /, '').toUpperCase())
     expect(shown.toSorted()).toEqual(['INFANTRY', 'LEGIONS OF EXCESS', 'SLAANESH'])
