@@ -741,6 +741,17 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   })
 })
 
+// A transport's `splitsUnit` sits in the same `roster` block as `movement` and `addsUnits` (vs-data#269).
+it('keeps a roster block that splits a transported unit, with the movement beside it', () => {
+  fs.rmSync(directory, { recursive: true })
+  const roster = { movement: ['advance-and-charge'], splitsUnit: { selectors: ['KABALITE WARRIORS'], unsplitOnly: true } }
+  const fields = { roster }
+  writeFiles(directory, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  expect(JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift'].roster).toEqual(roster)
+})
+
 // A Stratagem's Battle-shock entry may leave out its trigger only where VS Data types the When it then takes (vs-data#337).
 it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is typed, its after too', () => {
   fs.rmSync(directory, { recursive: true })
