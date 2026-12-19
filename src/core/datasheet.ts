@@ -53,6 +53,11 @@ export type Datasheet = {
     vsDataId?: string
     /** The keyword a granted ability is limited to, when only some models in the unit have it. */
     models?: string
+    /**
+     * On an army rule named for one of its army's keywords, as Synapse, whether this datasheet holds that keyword
+     * (`withArmyRuleKeywords`): every datasheet repeats its army rules, so the rule alone does not say it.
+     */
+    holdsKeyword?: boolean
     /** When a granted ability holds, as "against Psychic Attacks", which its chip marks with an asterisk. */
     condition?: string
     /**

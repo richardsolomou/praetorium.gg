@@ -1,5 +1,6 @@
 import { stratagemWindowsLabel } from '../core/reminders'
 import { costConditions } from '../core/datasheet'
+import { armyKeywords, withArmyRuleKeywords } from '../core/armyRuleKeywords'
 import { hash } from 'node:crypto'
 import { currentMissionId } from '../core/legacyIds'
 import { currentRulePage } from '../core/legacyRuleIds'
@@ -216,9 +217,13 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
   const kept = compiled ? { ...canonical, detachments: compiled } : canonical
   const pageFor = referencePages(sources.factions ?? [], [catalogue, sources.baseCatalogue?.() ?? null])
   const unsorted: ReferenceDocument[] = []
+  const armies = new Map<string, ReadonlySet<string>>()
+  const armyOf = (catalogueId: string) =>
+    remember(armies, catalogueId, () => armyKeywords(catalogue.datasheets.filter((sheet) => sheet.catalogueId === catalogueId)))
   for (const sheet of catalogue.datasheets) {
     const route = datasheetRoute(sheet)
-    unsorted.push(datasheetDocument(files, sheet, pageFor(route.catalogueId, 'datasheets', route.slug)))
+    const marked = withArmyRuleKeywords(sheet, armyOf(sheet.catalogueId))
+    unsorted.push(datasheetDocument(files, marked, pageFor(route.catalogueId, 'datasheets', route.slug)))
     yield
   }
   for (const detachment of catalogue.detachments) {
@@ -772,13 +777,18 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: s
           ),
         ),
       ),
-      // An ability with no printed text that VS Data summarizes, as a VS pick's wargear rule, says only its summary.
+      // An ability with no printed text that VS Data summarizes, as a VS pick's wargear rule, says only its summary. An army
+      // rule says so, as every datasheet of the army repeats it, and one named for a keyword says whether the unit holds it.
       ...sheet.abilities.map((ability, at) =>
         section(
           url,
           `ability-${ability.id}`,
-          ability.name,
-          [ability.source, ability.description ?? (summaries.abilities[at] ? null : 'Description unavailable.')],
+          ability.kind === 'faction' ? `${ability.name} (army rule)` : ability.name,
+          [
+            ability.source,
+            armyRuleKeywordLine(ability),
+            ability.description ?? (summaries.abilities[at] ? null : 'Description unavailable.'),
+          ],
           summaries.abilities[at],
         ),
       ),
@@ -797,6 +807,15 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: s
       section(url, 'relationships', 'Attachments', relationships),
     ]),
   }
+}
+
+/** Whether the unit holds the keyword an army rule is named for (`withArmyRuleKeywords`), as SYNAPSE for Synapse. */
+function armyRuleKeywordLine({ name, holdsKeyword }: CanonicalDatasheet['abilities'][number]) {
+  if (holdsKeyword === undefined) return null
+  const keyword = name.toUpperCase()
+  return holdsKeyword
+    ? `This unit has the ${keyword} keyword.`
+    : `This unit doesn't have the ${keyword} keyword. Every datasheet of the army lists the ${name} army rule.`
 }
 
 const readsVsData = (sheet: CanonicalDatasheet) =>
