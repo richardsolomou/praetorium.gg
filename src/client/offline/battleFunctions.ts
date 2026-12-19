@@ -91,10 +91,50 @@ export async function openBattle(args: Parameters<typeof server.openBattle>[0]):
   }
 }
 
+/**
+ * Per battle, the history the latest press on this page leaves once saved before its send, or null when it wasn't
+ * saved. A press made while that one waits on its answer is saved against it (`saveWaitingPress`), so the saves follow
+ * the order of the presses. Set before anything yields, so a press made next always finds the one ahead of it.
+ */
+const ahead = new Map<string, Promise<BattleWorkspace | null>>()
+
+/** Per battle, how often the presses saved behind one were taken back, so a save still waiting on that chain is not made. */
+const breaks = new Map<string, number>()
+
+/**
+ * Takes back a send once it is answered or abandoned. One that didn't land takes back the presses saved behind it in
+ * the same write, so a window closed before the page drops them never syncs one against a history that never happened,
+ * and presses made next are not saved against that history either.
+ */
+async function settleSend(engine: SyncEngine, resource: string, operationId: string, landed: boolean) {
+  if (landed) return engine.settle(operationId)
+  breaks.set(resource, (breaks.get(resource) ?? 0) + 1)
+  ahead.set(resource, Promise.resolve(null))
+  return engine.settleFrom(operationId)
+}
+
 export async function submit(args: Parameters<typeof server.submit>[0]): ReturnType<typeof server.submit> {
+  const resource = `battle:${args.data.token}`
+  // A press saved while it waited on the one ahead of it carries that save's operation ID; every other press starts the
+  // chain the presses behind it are saved against.
+  const waiting = args.data.operationId
+  let saved: ((workspace: BattleWorkspace | null) => void) | undefined
+  if (!waiting) ahead.set(resource, new Promise((resolve) => (saved = resolve)))
+  try {
+    return await submitPress(args, resource, waiting, (workspace) => saved?.(workspace))
+  } finally {
+    saved?.(null)
+  }
+}
+
+async function submitPress(
+  args: Parameters<typeof server.submit>[0],
+  resource: string,
+  waiting: string | undefined,
+  saved: (workspace: BattleWorkspace | null) => void,
+): ReturnType<typeof server.submit> {
   const engine = localEngine()
   const owner = localOwner()
-  const resource = `battle:${args.data.token}`
   // A command that does not parse fields no list here, and the service refuses it.
   const sent = submitSchema.safeParse(args.data).data?.command
   const fieldedId =
@@ -119,15 +159,67 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   // A service that never answers is treated like no connection, so the command is saved and synced later under the
   // operation ID it was sent with. If it had landed after all, the service knows that ID and acknowledges the replay
   // as the command it holds, never a second copy or a conflict.
-  const operationId = crypto.randomUUID()
+  const operationId = waiting ?? crypto.randomUUID()
   const connected = !playable || (navigator.onLine && !edited && !(await hasSyncableChanges(resource)))
-  const sending = connected && playable && sent ? await saveBeforeSending(engine, owner.id, args.data, sent, operationId) : false
+  let sending = false
+  let landed = false
   try {
-    return await submitSaved(args, engine, owner.id, { connected, playable, operationId, sending })
+    if (connected && playable && sent) {
+      // A press saved behind the one ahead of it is sent as saved when that one landed; otherwise it is saved again here.
+      sending = !!waiting && (await engine.holds(waiting, args.data.expectedSeq))
+      if (!sending) {
+        if (waiting) await settleSend(engine, resource, waiting, false)
+        const workspace = await localDocument<BattleWorkspace>(resource)
+        const next = workspace && (await saveBeforeSending(engine, owner.id, workspace, args.data, sent, operationId))
+        saved(next || null)
+        sending = !!next
+      }
+    }
+    saved(null)
+    const answer = await submitSaved(args, engine, owner.id, { connected, playable, operationId, sending })
+    landed = answer.result.outcome === 'appended'
+    return answer
   } finally {
     // Whatever answered it, the press is no longer waiting on the service; a lost connection queued it in its place.
-    if (sending) await engine.settle(operationId).catch(() => {})
+    if (sending || waiting) await settleSend(engine, resource, operationId, landed).catch(() => {})
   }
+}
+
+/**
+ * Saves a press made while the one ahead of it waits on its answer, against the history that one leaves, before it
+ * waits in the page's queue (`useCommand`). Its expected sequence is the one after the press ahead, so a page closed
+ * before either answer syncs both in order on the next launch (`SyncEngine.adopt`), and the second goes to review if
+ * the first does not land. The operation ID it was saved under, which its send reuses, or null when it isn't saved: a
+ * press ahead that wasn't, a press the device can't show ahead of the service, or a write that holds only elsewhere.
+ */
+export function saveWaitingPress(token: string, command: unknown, onlyAt?: number): Promise<string | null> {
+  const resource = `battle:${token}`
+  const chain = breaks.get(resource)
+  const saving = (ahead.get(resource) ?? Promise.resolve(null))
+    .then(async (base) => {
+      const engine = localEngine()
+      const owner = localOwner()
+      if (!base || !engine || !owner || !navigator.onLine || (await hasSyncableChanges(resource))) return null
+      if (breaks.get(resource) !== chain) return null
+      const expectedSeq = localBattleState(base.players, base.log).seq
+      const data = { token, expectedSeq, command }
+      const sent = submitSchema.safeParse(data).data?.command
+      if (!sent || (onlyAt !== undefined && onlyAt !== expectedSeq)) return null
+      const operationId = crypto.randomUUID()
+      const workspace = await saveBeforeSending(engine, owner.id, base, data, sent, operationId)
+      return workspace ? { operationId, workspace } : null
+    })
+    .catch(() => null)
+  ahead.set(
+    resource,
+    saving.then((press) => press?.workspace ?? null),
+  )
+  return saving.then((press) => press?.operationId ?? null)
+}
+
+/** Takes back a press `saveWaitingPress` saved that the page dropped unsent, as one behind a refused press is. */
+export async function forgetWaitingPress(operationId: string) {
+  await localEngine()?.settle(operationId)
 }
 
 /**
@@ -139,17 +231,17 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
 async function saveBeforeSending(
   engine: SyncEngine,
   viewerId: string,
-  data: Parameters<typeof server.submit>[0]['data'],
+  workspace: BattleWorkspace,
+  data: { token: string; expectedSeq: number },
   sent: z.infer<typeof submitSchema>['command'],
   operationId: string,
-) {
+): Promise<BattleWorkspace | null> {
   const local = localRules()
-  if (!local || sent.kind === 'attach-roster' || sent.kind === 'attach-saved-roster' || sent.kind === 'attach-army-only') return false
+  if (!local || sent.kind === 'attach-roster' || sent.kind === 'attach-saved-roster' || sent.kind === 'attach-army-only') return null
   const resource = `battle:${data.token}`
-  const workspace = await localDocument<BattleWorkspace>(resource)
-  if (!workspace || workspace.log.length >= 10_000) return false
+  if (workspace.log.length >= 10_000) return null
   const state = localBattleState(workspace.players, workspace.log)
-  if (state.seq !== data.expectedSeq) return false
+  if (state.seq !== data.expectedSeq) return null
   const recordedAt = Date.now()
   let appended: ReturnType<typeof appendOnDevice>
   try {
@@ -157,17 +249,18 @@ async function saveBeforeSending(
       throw new Error('Only the service draws cards.')
     })
   } catch {
-    return false
+    return null
   }
-  if (appended.refused) return false
+  if (appended.refused) return null
   appended.log[appended.log.length - 1]!.operationId = operationId
   const input = { token: data.token, expectedSeq: state.seq, command: appended.command, recordedAt, catalogueRevision: local.revision }
   const operation: LocalOperation = { id: operationId, kind: 'battleCommand', input, resource, createdAt: recordedAt, status: 'pending' }
+  const next = { ...workspace, log: appended.log }
   try {
-    return await engine.send(operation, { ...workspace, log: appended.log })
+    return (await engine.send(operation, next)) ? next : null
   } catch {
     // A press the device can't save is still sent, as before.
-    return false
+    return null
   }
 }
 
@@ -187,7 +280,7 @@ async function submitSaved(
       })
     : null
   if (answer) {
-    if (sending) await engine.settle(operationId)
+    if (sending) await settleSend(engine, resource, operationId, answer.result.outcome === 'appended')
     if (answer.screen?.kind !== 'battle' || answer.screen.view.viewerId !== ownerId) return answer
     const fresh = answer.workspace ?? (await battleWorkspace({ data: { token: args.data.token } })).workspace
     await rememberBattle(fresh, ownerId)
