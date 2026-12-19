@@ -172,8 +172,10 @@ export const oauthClientAssertion = pgTable('oauthClientAssertion', {
 
 /**
  * When each connected app last called the MCP server for a player, to within a few minutes. Ours, not Better Auth's,
- * so it stays out of `oauthSchema`; revoking the connection deletes the row, and deleting the account or the client
- * cascades to it.
+ * so it stays out of `oauthSchema`. The row belongs to the consent that authorized the call: removing that consent
+ * (a revoke, an account recovery, deleting the account or the client) cascades to it, and a call that writes after its
+ * consent is gone fails rather than counting for a later grant. Rows written before `consentId` existed hold none and
+ * count for no grant.
  */
 export const mcpClientUse = pgTable(
   'mcpClientUse',
@@ -184,9 +186,10 @@ export const mcpClientUse = pgTable(
     clientId: text('clientId')
       .notNull()
       .references(() => oauthClient.clientId, { onDelete: 'cascade' }),
+    consentId: text('consentId').references(() => oauthConsent.id, { onDelete: 'cascade' }),
     lastUsedAt: date('lastUsedAt').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.clientId] })],
+  (table) => [primaryKey({ columns: [table.userId, table.clientId] }), index('mcpClientUse_consentId_idx').on(table.consentId)],
 )
 
 export const oauthSchema = {

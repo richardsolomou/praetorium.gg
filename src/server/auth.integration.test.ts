@@ -800,7 +800,7 @@ it('lists a player’s MCP connections and revokes one with every token it issue
     .from(oauthConsent)
     .where(eq(oauthConsent.id, consents[0]!))
   const minutes = (count: number) => new Date(now.getTime() + count * 60_000)
-  // A use left from an earlier grant, such as a call still in flight while it was revoked, isn't this grant's.
+  // A use an older server wrote names no grant, so it isn't this one's, and the next call replaces it at once.
   await local.database.insert(mcpClientUse).values({ userId: player.user.id, clientId: granted!.clientId, lastUsedAt: minutes(-60) })
   const unused = await lastUsed()
   // A use within five minutes of the recorded one leaves it; a later one moves it.
