@@ -3,12 +3,43 @@ import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { deploymentSight, type SightInput } from '../../../../core/deploymentSight'
 import { denseWalls, sightAreas } from './deploymentPlanner'
 
-/** The layout to work sight out on, sent once, then each set of viewers to work it out for. */
-export type SightRequest = { geometry: TerrainGeometry } | { viewers: SightInput['viewer'][]; board: SightInput['board'] }
-/** The sight polygons of every viewer asked about, together what any of them sees, or null where working them out failed. */
-export type SightAnswer = Point[][] | null
+/** One model to work sight out for: its place in the selection's models, and its base. */
+export type SightViewer = { slot: number; viewer: SightInput['viewer'] }
+/**
+ * The layout to work sight out on, sent once, then each set of models to work it out for. A newer set replaces what is
+ * left of the one before it.
+ */
+export type SightRequest = { geometry: TerrainGeometry } | { ask: number; viewers: SightViewer[]; board: SightInput['board'] }
+/** One model's sight polygons, sent as each is done, or null where working them out failed. */
+export type SightAnswer = { ask: number; slot: number; polygons: Point[][] | null }
 
 let layout: { areasFor: ReturnType<typeof sightAreas>; walls: Point[][] } | null = null
+let queue: { ask: number; viewers: SightViewer[]; board: SightInput['board'] } | null = null
+
+// One model's sight takes a while on a slow device, so the worker works out one model, then lets in any newer request
+// before the next. A message through this channel queues behind requests already posted to the worker.
+const tick = new MessageChannel()
+let ticking = false
+tick.port1.onmessage = () => {
+  ticking = false
+  const ask = queue
+  const next = ask?.viewers.shift()
+  if (!ask || !next) return
+  let polygons: Point[][] | null
+  try {
+    polygons = deploymentSight({ board: ask.board, areas: layout!.areasFor(next.viewer), walls: layout!.walls, viewer: next.viewer })
+  } catch {
+    polygons = null
+  }
+  self.postMessage({ ask: ask.ask, slot: next.slot, polygons } satisfies SightAnswer)
+  step()
+}
+
+function step() {
+  if (ticking || !queue?.viewers.length) return
+  ticking = true
+  tick.port2.postMessage(null)
+}
 
 self.onmessage = (event: MessageEvent<SightRequest>) => {
   const { data } = event
@@ -16,14 +47,6 @@ self.onmessage = (event: MessageEvent<SightRequest>) => {
     layout = { areasFor: sightAreas(data.geometry), walls: denseWalls(data.geometry) }
     return
   }
-  try {
-    const { viewers, board } = data
-    self.postMessage(
-      viewers.flatMap((viewer) =>
-        deploymentSight({ board, areas: layout!.areasFor(viewer), walls: layout!.walls, viewer }),
-      ) satisfies SightAnswer,
-    )
-  } catch {
-    self.postMessage(null satisfies SightAnswer)
-  }
+  queue = { ask: data.ask, viewers: [...data.viewers], board: data.board }
+  step()
 }
