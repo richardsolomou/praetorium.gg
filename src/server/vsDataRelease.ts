@@ -1011,7 +1011,10 @@ function vsDataConstructionOf(directory: string): VsDataConstruction {
 
 const retiredSchema = z.object({ replacedBy: z.array(z.string()) })
 
-/** Each unit one kept successor of a retired record references, by unit id, as `unitRedirects` keeps them. */
+/**
+ * Each unit exactly one successor of a retired record references, by unit id, where the release keeps that successor,
+ * as `unitRedirects` keeps them. A successor left out still makes its units shared, so they never join the other one.
+ */
 function successorsByUnit(
   kind: string,
   replacedBy: readonly string[],
@@ -1022,14 +1025,13 @@ function successorsByUnit(
   const shared = new Set<string>()
   for (const id of replacedBy) {
     const successor = vsDataKey({ kind, id })
-    if (!kept.has(successor)) continue
     for (const reference of current.get(successor)?.references ?? []) {
       if (reference.kind !== 'unit') continue
       if (byUnit[reference.id] && byUnit[reference.id] !== successor) shared.add(reference.id)
       byUnit[reference.id] = successor
     }
   }
-  for (const unit of shared) delete byUnit[unit]
+  for (const [unit, successor] of Object.entries(byUnit)) if (shared.has(unit) || !kept.has(successor)) delete byUnit[unit]
   return byUnit
 }
 const constructionRecordSchema = refSchema.extend({
