@@ -136,15 +136,16 @@ export async function rosterSaveCheck(roster: SummarisedRoster) {
  * nickname included, would lose it. Any other served translation is dropped, as the builder drops it.
  */
 export async function withSentTranslations<T extends RosterPick>(roster: SummarisedRoster & { picks: readonly T[] }) {
-  const sent = roster.picks.map(withoutTranslation)
-  if (!roster.picks.some((pick) => pick.translatedVs && !pick.vs)) return sent
+  const picks: readonly T[] = roster.picks
+  const sent = picks.map(withoutTranslation)
+  if (!picks.some((pick) => pick.translatedVs && !pick.vs)) return sent
   const instance = app()
   const [loaded, rules] = await Promise.all([instance.catalogueFor(roster.catalogueId), instance.rulesFor(roster.catalogueId)])
   // Priced as the builder prices a list it edits, each served translation standing in for the `vs` its pick lacks.
-  const held = roster.picks.map(withHeldVs)
-  const priced = loaded && calculateRosterPrice(savedRosterPriceInput({ ...roster, picks: held }), loaded, rules)
+  const read: readonly RosterPick[] = picks
+  const priced = loaded && calculateRosterPrice(savedRosterPriceInput({ ...roster, picks: read.map(withHeldVs) }), loaded, rules)
   const builtByVs = new Set(priced ? priced.units.flatMap((unit) => (unit.vs ? [unit.key] : [])) : [])
-  return roster.picks.map((pick, at) => (pick.translatedVs && !pick.vs && builtByVs.has(at) ? held[at]! : sent[at]!))
+  return picks.map((pick, at) => (pick.translatedVs && !pick.vs && builtByVs.has(at) ? withHeldVs(pick) : sent[at]!))
 }
 
 /**
