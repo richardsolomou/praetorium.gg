@@ -42,6 +42,24 @@ describe('canonical reference boundaries', () => {
     expect(referenceDatasheetBySlug(sources as never, { catalogueId: 'canonical-catalogue', slug: 'canonical-sheet' })).toBe(sheet)
   })
 
+  it('says whether a datasheet holds the keyword an army rule it repeats is named for', () => {
+    const synapse = { id: 'synapse', name: 'Synapse', description: 'Army rule text.', kind: 'faction' }
+    const sheetOf = (slug: string, keywords: string[]) => ({
+      catalogueId: 'tyranids',
+      id: slug,
+      slug,
+      name: slug,
+      keywords,
+      abilities: [synapse],
+    })
+    const sources = {
+      canonicalCatalogue: () => ({ datasheets: [sheetOf('swarmlord', ['Monster', 'Synapse']), sheetOf('trygon', ['Monster'])] }),
+    }
+    const synapseOn = (slug: string) => referenceDatasheetBySlug(sources as never, { catalogueId: 'tyranids', slug })?.abilities[0]
+
+    expect([synapseOn('trygon')?.holdsKeyword, synapseOn('swarmlord')?.holdsKeyword]).toEqual([false, true])
+  })
+
   it('does not fall back when a canonical catalogue lacks a datasheet', () => {
     const { sources } = referenceSources()
 
