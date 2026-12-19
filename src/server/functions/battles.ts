@@ -321,3 +321,8 @@ export const sampleBattle = createServerFn({ method: 'POST' })
       return (await import('../sampleBattle')).sampleBattle(data.commands)
     }),
   )
+
+/** Skips setup on the caller's own new draft with the sample armies, as a practice battle against a seat they play. */
+export const quickStartPractice = createServerFn({ method: 'POST' })
+  .validator(tokenSchema)
+  .handler(({ data }) => mutationRpc(async () => (await import('../sampleBattle')).quickStartPractice(data.token, await requireUserId())))

@@ -55,6 +55,27 @@ export function withCountsAs(
   return withEntry(saved, entryId, links.length ? links : undefined)
 }
 
+/**
+ * Moving `models` wanted models of a datasheet onto the shelf: the counts after the move, or why it can't happen. It never
+ * moves more than are wanted, and never past the shelf's cap, so no model leaves the wishlist without reaching the shelf.
+ */
+export function wishMove(
+  { onShelf, wanted }: { onShelf: number; wanted: number },
+  models: number,
+): { onShelf: number; wanted: number } | { refusal: string } {
+  if (models > wanted) return { refusal: `Only ${wanted} ${wanted === 1 ? 'model is' : 'models are'} on your wishlist.` }
+  const room = MAX_COLLECTION_MODELS - onShelf
+  const cap = MAX_COLLECTION_MODELS.toLocaleString('en')
+  if (models > room)
+    return {
+      refusal:
+        room > 0
+          ? `Only ${room} more ${room === 1 ? 'model fits' : 'models fit'} on your shelf, which counts up to ${cap} of a datasheet.`
+          : `Your shelf already counts ${cap} of these models, the most it holds.`,
+    }
+  return { onShelf: onShelf + models, wanted: wanted - models }
+}
+
 /** The saved wishes after one datasheet's change; wanting none keeps no entry. */
 export const withWanted = (saved: Readonly<Record<string, number>>, { entryId, wanted }: { entryId: string; wanted: number }) =>
   withEntry(saved, entryId, wanted || undefined)

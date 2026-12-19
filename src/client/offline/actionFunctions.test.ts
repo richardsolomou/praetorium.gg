@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { sealedEventRosterFixture } from '../../server/sealedEventRoster.fixtures'
 import { saveRosterSchema } from '../../contracts/schemas'
-import { sealedEventBattleOptions, setPlayerDefaults, submitSealedEventRoster } from './actionFunctions'
+import {
+  moveCollectionWishes,
+  sealedEventBattleOptions,
+  setCollectionWanted,
+  setPlayerDefaults,
+  submitSealedEventRoster,
+} from './actionFunctions'
 
 const runtime = vi.hoisted(() => ({
   owner: 'alice',
@@ -122,4 +128,19 @@ it('names the missing Warlord when a list without one is sealed on this device',
   await expect(submitSealedEventRoster({ data: { token: 'tournament', rosterId: saved.id } })).rejects.toThrow(
     'Choose a Warlord: this list has none',
   )
+})
+
+it('queues a move to the shelf in line with wishlist edits, so a later edit built on it waits for it and goes with it', async () => {
+  runtime.queue.mockClear()
+  runtime.document.mockImplementation(async (resource: string) =>
+    resource.includes('collection-wishes')
+      ? { immortals: 5 }
+      : resource.includes('collection-counts')
+        ? { immortals: 9998 }
+        : ['immortals'],
+  )
+  await moveCollectionWishes({ data: { entryId: 'immortals', models: 2 } })
+  await setCollectionWanted({ data: { entryId: 'immortals', wanted: 4 } })
+  const [move, edit] = runtime.queue.mock.calls
+  expect([move?.[0], edit?.[0], move?.[2]]).toEqual(['moveCollectionWishes', 'setCollectionWanted', edit?.[2]])
 })

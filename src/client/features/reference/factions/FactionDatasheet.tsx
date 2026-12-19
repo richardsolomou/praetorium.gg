@@ -176,6 +176,7 @@ export function Abilities({
           <h3 className="text-sm">{ability.source ?? ability.name}</h3>
           {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
           <AbilityRule ability={ability} rules={rules} catalogueId={catalogueId} summary={summaries?.[ability.id]} />
+          {ability.holdsKeyword === undefined ? null : <ArmyRuleKeyword name={ability.name} held={ability.holdsKeyword} />}
         </article>
       ))}
     </div>
@@ -213,6 +214,11 @@ export function Abilities({
           <>
             {printed.length ? cards(printed) : null}
             {granted.length ? <div className={printed.length ? 'mt-3' : undefined}>{chips(granted)}</div> : null}
+            {granted.flatMap((ability) =>
+              ability.holdsKeyword === undefined
+                ? []
+                : [<ArmyRuleKeyword key={ability.id} name={ability.name} held={ability.holdsKeyword} />],
+            )}
           </>
         ) : (
           cards(found)
@@ -247,6 +253,21 @@ function AbilityRule({
       />
     )
   return ability.vsDataId && catalogueId ? <SummaryById catalogueId={catalogueId} id={ability.vsDataId} /> : null
+}
+
+/**
+ * Whether the unit holds the keyword an army rule is named for, as SYNAPSE for Synapse: every datasheet of the army
+ * repeats the rule, so the rule alone would read as the unit having it.
+ */
+function ArmyRuleKeyword({ name, held }: { name: string; held: boolean }) {
+  const keyword = name.toUpperCase()
+  return (
+    <p className="mt-2 text-xs text-dim">
+      {held
+        ? `This unit has the ${keyword} keyword.`
+        : `This unit doesn't have the ${keyword} keyword. Every datasheet of the army lists the ${name} army rule.`}
+    </p>
+  )
 }
 
 /** The end of a datasheet: this unit in a new or existing list, or the simulator and the tournament lists that take it. */

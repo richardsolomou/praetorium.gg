@@ -1,5 +1,35 @@
 # praetorium
 
+## 0.344.2 (2026-12-19)
+
+### Patch Changes
+
+- 88e6e13: [reference] Datasheets now say whether the unit has the keyword an army rule is named for, so a Trygon listing Synapse no longer reads as a SYNAPSE unit.
+- 2b90f7f: [battles] A Dedicated Transport carrying only units with Scouts now shows Scouts in your list and can make the Scouts move before the first turn.
+
+## 0.344.1 (2026-12-19)
+
+### Patch Changes
+
+- ac3d2fe: [app] A collection file exported from Praetorium now imports back with the datasheets that are no longer in the rules.
+- f6794be: [app] Moving wanted models onto your shelf now stops at the shelf's 10,000-model limit instead of losing the rest, and says so beside the button when the move fails.
+- bc66a31: [app] A player with only a wishlist now shows a Collection tab to visitors, who read that the shelf is empty rather than a prompt to fill it.
+
+## 0.344.0 (2026-12-19)
+
+### Minor Changes
+
+- 8ed3508: [battles] In a guided battle, a rule that gains CP on a roll, after something happens or by your choice can now be claimed by name from the menu beside **+1 CP**, and the battle report credits the rule.
+
+### Patch Changes
+
+- a583cbd: [assistant] Assistants comparing two rosters can now switch on a Detachment rule that reads differently on different units, such as Cold Fervour, by naming its options instead of being refused.
+- fb2f93c: [assistant] Connected apps now shows when a reconnected app was last used from its first request, even straight after an account recovery or a quick disconnect.
+- 6941760: [assistant] Assistants now take an enhancement by any name Praetorium prints for it, such as Dread Majesty or Dread Majesty (Aura), and the roster builder and assistants no longer offer Null Nodules or other enhancements the current rules retired, while lists that already hold one keep it.
+- 9a0e67b: [simulator] Against a single model, a unit's weapons now attack in the order that does the most damage, which can raise its average damage slightly.
+- ff1eb88: [assistant] Assistants now see what each transport carries when reading unit options, and checking a roster flags a unit saved as starting in a transport that can't carry it.
+- 5aa3e90: [simulator] A unit with four or more weapons in a phase now gets the same result however its datasheet lists them, which can move its numbers slightly either way.
+
 ## 0.343.30 (2026-12-19)
 
 ### Patch Changes

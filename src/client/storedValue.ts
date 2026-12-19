@@ -31,13 +31,16 @@ export function readStoredValue(key: string) {
   }
 }
 
-/** Stores `value`, or removes the entry for null, and says whether browser storage kept it beyond this page. */
+/**
+ * Stores `value`, or removes the entry for null, and says whether it was kept as asked: false only when browser storage
+ * refused it. A key `keepInPage` holds is kept as asked, in this page alone, so its callers warn of nothing.
+ */
 export function writeStoredValue(key: string, value: string | null) {
   written.set(key, value)
   let kept = true
   if (keptInPage(key)) {
     window.dispatchEvent(new CustomEvent(STORED_VALUE_EVENT, { detail: key }))
-    return false
+    return true
   }
   try {
     if (value === null) localStorage.removeItem(key)

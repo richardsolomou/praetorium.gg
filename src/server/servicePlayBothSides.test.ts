@@ -16,8 +16,11 @@ const draft: Command = {
   places: [2, 1],
 }
 
-/** Plays every side of a 2v1 draft its creator sits in alone, with `automated` accounts free to seat. */
-async function seatedBy(automated: string[]) {
+/**
+ * Plays every side of a 2v1 draft its creator sits in alone, with `automated` accounts free to seat, and says who was
+ * seated where and whether it was refused.
+ */
+async function seatedBy(automated: string[], places?: number) {
   const history = {
     battle: { id: 'battle', token: 'token', createdAt: 0 },
     players: [{ id: ALICE, name: 'Alice', side: 0, automated: false }],
@@ -34,17 +37,27 @@ async function seatedBy(automated: string[]) {
     () => 10,
     () => 0,
   )
-  await service.playBothSides('token', ALICE)
-  return seatBattlePlayer.mock.calls.map(([seat]) => [seat.userId, seat.side])
+  const refusal = await service.playBothSides('token', ALICE, places).then(
+    () => null,
+    (error: Response) => error.status,
+  )
+  return { refusal, seated: seatBattlePlayer.mock.calls.map(([seat]) => [seat.userId, seat.side]) }
 }
 
 it('fills the ally place beside its creator as well as the place across the table', async () => {
-  expect(await seatedBy(['first', 'second'])).toEqual([
-    ['first', 0],
-    ['second', 1],
-  ])
+  expect(await seatedBy(['first', 'second'])).toEqual({
+    refusal: null,
+    seated: [
+      ['first', 0],
+      ['second', 1],
+    ],
+  })
 })
 
 it('refuses when there are too few accounts to fill every place', async () => {
-  await expect(seatedBy(['first'])).rejects.toMatchObject({ status: 409 })
+  expect((await seatedBy(['first'])).refusal).toBe(409)
+})
+
+it('seats nobody when a quick start checked one place and an ally place was added since', async () => {
+  expect(await seatedBy(['first', 'second'], 1)).toEqual({ refusal: 409, seated: [] })
 })

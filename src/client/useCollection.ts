@@ -8,6 +8,7 @@ import {
   setCollectionCountsAs,
   setCollectionProgress,
   setCollectionWanted,
+  moveCollectionWishes,
   setOwned,
   uploadCollectionPhoto,
 } from './functions'
@@ -130,6 +131,23 @@ export const useCollectionWantedMutation = () =>
     (data) => setCollectionWanted({ data }),
     withWanted,
   )
+
+/** Moves wanted models onto the shelf in one write: the shelf, its counts and the wishlist change together or not at all. */
+export function useCollectionWishMove() {
+  const queryClient = useQueryClient()
+  const queryKeys = [collectionQuery().queryKey, collectionCountsQuery().queryKey, collectionWishesQuery().queryKey]
+  return useMutation({
+    mutationFn: (input: { entryId: string; models: number }) => moveCollectionWishes({ data: input }),
+    onMutate: async () => {
+      await Promise.all(queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })))
+      // On this device the saved action shows at once; a server write shows once it lands.
+      return { durable: Boolean(localEngine()) }
+    },
+    onSettled: (_data, _error, _input, context) => {
+      if (!context?.durable) return Promise.all(queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+    },
+  })
+}
 
 function useInvalidatePhotos() {
   const queryClient = useQueryClient()

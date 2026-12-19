@@ -56,7 +56,7 @@ import {
   usePlayEverySide,
   useShareBattle,
 } from './OpponentStep'
-import { isPracticeSeat } from '../../../../core/newBattle'
+import { isPracticeSeat, mayQuickStartPractice } from '../../../../core/newBattle'
 import { removeBattlePlayer } from '../../../functions'
 import { useHistoryDialog } from '../../../useHistoryDialog'
 import { landOn, SideFocusProvider, useDispositionNames } from './chrome'
@@ -76,7 +76,7 @@ import { FormatStep } from './FormatStep'
 import { MissionStep } from './MissionStep'
 import { SECTION_IDS, STEP_ORDER, type Configure, type SectionId } from './sections'
 import { SetupBar } from './SetupBar'
-import { SetupHeader } from './SetupHeader'
+import { SetupHeader, useQuickStartPractice } from './SetupHeader'
 import { SpineStep } from './SpineStep'
 
 type Props = {
@@ -120,8 +120,11 @@ const ROSTERLESS_OPTIONAL = new Set<SectionId>(['battlefield', 'defender'])
  * Every answer is folded from the battle log, so both devices read the same page and
  * the same list of what is left; where each device is scrolled is its own.
  */
-export function Setup({ view, mission, missions, send: sendCommand, attachRoster, pending = false, problem = null }: Props) {
+export function Setup({ view, mission, missions, send: sendCommand, attachRoster, pending: sending = false, problem = null }: Props) {
   const watching = !sendCommand
+  const quickStart = useQuickStartPractice(view.token)
+  // The server sets the whole table up meanwhile, so this device holds its own writes until it has.
+  const pending = sending || quickStart.isPending
   const table = foldSides(view, missions)
   useSpectated(view, table)
   const manual = view.settings.manual === true
@@ -494,7 +497,12 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
       <SideFocusProvider value={{ side: focusedSide ?? yours?.index ?? 0, show: setFocusedSide }}>
         {/* Its phone gutter is named, so the face-off's and the steps' rules can run out over it to the screen's edges. */}
         <div className="mx-auto w-full max-w-5xl px-3 pt-6 [--gutter:--spacing(3)] sm:px-4">
-          <SetupHeader token={view.token} watching={watching} draft={Boolean(draft?.draft)}>
+          <SetupHeader
+            token={view.token}
+            watching={watching}
+            draft={Boolean(draft?.draft)}
+            quickStart={!watching && (quickStart.isPending || mayQuickStartPractice(view)) ? quickStart : undefined}
+          >
             <FaceOff
               view={view}
               sides={table}

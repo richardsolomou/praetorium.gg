@@ -483,6 +483,11 @@ const rosterSchema = z.strictObject({
     .array(z.enum(['advance-and-charge', 'surge-after-enemy-shooting']))
     .min(1)
     .optional(),
+  // A transport carrying the units it names as two halves (vs-data#269). No reader takes it yet; declaring it keeps the
+  // `addsUnits` and `movement` beside it, which a field this schema did not know held back with the whole block.
+  splitsUnit: z
+    .strictObject({ selectors, unsplitOnly: z.literal(true).optional(), oneHalfKeeps: z.array(z.string().min(1)).min(1).optional() })
+    .optional(),
 })
 const attachmentSchema = z
   .strictObject({
