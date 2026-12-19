@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { PLAYER_FIELDS } from '../core/playerFields'
 import type { Account, GenericEndpointContext } from 'better-auth'
 import { betterAuth } from 'better-auth'
@@ -15,7 +16,15 @@ import { z } from 'zod'
 import { authEmails, type EmailDelivery } from '../adapters/email'
 import { PASSWORD_MIN_LENGTH, SOCIAL_PROVIDERS, type SocialAuthProvider } from '../authConfig'
 import { account, deletedUser, schema, session as sessionTable, twoFactor as twoFactorTable, user } from '../db/authSchema'
-import { mcpClientUse, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, oauthSchema } from '../db/oauthSchema'
+import {
+  mcpAuthorizationConsent,
+  mcpClientUse,
+  oauthAccessToken,
+  oauthClient,
+  oauthConsent,
+  oauthRefreshToken,
+  oauthSchema,
+} from '../db/oauthSchema'
 import type { AdminConnection, AdminSession } from '../admin'
 import { APPLE_AUTH_ORIGIN, appleCredentials, revokeAppleToken } from './appleAuth'
 import { configuredAuthProviderOptions } from './authProviders'
@@ -357,14 +366,15 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         scopes: ['openid', 'profile', 'offline_access', ...MCP_ACCOUNT_SCOPES],
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
+        // Better Auth's own hash, named here so `issuedMcpGrant` finds the rows of a presented code or refresh token.
+        storeTokens: { hash: storedTokenHash },
         // Each access token names the consent it was issued under, which `mcpTokenGrant` then requires on every call.
         extensions: [
           {
             claims: {
-              accessToken: async ({ user: holder, client, scopes }) => {
-                // Two approvals at once can leave two consents with different scopes, so name one that covers this token.
+              accessToken: async ({ ctx, user: holder, client, scopes, grantType }) => {
                 const mcpScopes = scopes.filter((scope) => MCP_ACCOUNT_SCOPES.some((granted) => granted === scope))
-                const grant = holder ? await findMcpGrant(holder.id, client.clientId, mcpScopes) : null
+                const grant = holder ? await issuedMcpGrant(ctx.body, grantType, holder.id, client.clientId, mcpScopes) : null
                 return grant ? { [MCP_CONSENT_CLAIM]: grant.consentId } : {}
               },
             },
@@ -585,6 +595,52 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     return granted ? { consentId: granted.id, userId, clientId } : null
   }
 
+  /**
+   * The consent an access token being issued names, or null. Redeeming a code takes the newest of the player's consents
+   * for the app that covers the token's scopes, as two approvals at once can leave two, and records it against the code.
+   * Each refresh of that authorization's tokens names the same consent while it stands and still covers them, or fails,
+   * whatever other consent the app holds by then.
+   */
+  const issuedMcpGrant = async (
+    body: unknown,
+    grantType: string | undefined,
+    userId: string,
+    clientId: string,
+    scopes: readonly string[],
+  ): Promise<McpGrant | null> => {
+    const presented = (field: string) => {
+      const value = (body as Record<string, unknown> | null | undefined)?.[field]
+      return typeof value === 'string' ? value : undefined
+    }
+    if (grantType === 'authorization_code') {
+      const code = presented('code')
+      const grant = code ? await findMcpGrant(userId, clientId, scopes) : null
+      // The consent's foreign key refuses the row once the consent is gone, which fails the redemption.
+      if (code && grant)
+        await database.insert(mcpAuthorizationConsent).values({ authorizationCodeId: storedTokenHash(code), consentId: grant.consentId })
+      return grant
+    }
+    if (grantType !== 'refresh_token') return null
+    const token = presented('refresh_token')
+    const [authorization] = token
+      ? await database
+          .select({ consentId: mcpAuthorizationConsent.consentId })
+          .from(oauthRefreshToken)
+          .innerJoin(mcpAuthorizationConsent, eq(mcpAuthorizationConsent.authorizationCodeId, oauthRefreshToken.authorizationCodeId))
+          .where(
+            and(
+              eq(oauthRefreshToken.token, storedTokenHash(token)),
+              eq(oauthRefreshToken.userId, userId),
+              eq(oauthRefreshToken.clientId, clientId),
+            ),
+          )
+          .limit(1)
+      : []
+    const grant = authorization ? await findMcpGrant(userId, clientId, scopes, authorization.consentId) : null
+    if (!grant) throw new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'invalid refresh token' })
+    return grant
+  }
+
   /** The player's consent that lets the app call MCP, with `scope` when given, or null. */
   const mcpGrant = (userId: string, clientId: string, scope?: string) => findMcpGrant(userId, clientId, scope ? [scope] : [])
 
@@ -674,6 +730,9 @@ export type McpGrant = { consentId: string; userId: string; clientId: string }
 
 /** The access-token claim naming the consent the token was issued under. */
 const MCP_CONSENT_CLAIM = 'consent_id'
+
+/** How Better Auth stores OAuth codes and tokens: the default SHA-256 in unpadded base64url, so existing rows still match. */
+const storedTokenHash = (token: string) => createHash('sha256').update(token).digest('base64url')
 
 const MCP_CLIENT_NAME_MAX = 64
 const MCP_USE_PRECISION_MS = 5 * 60_000
