@@ -49,6 +49,11 @@ import { datasheetWithSummaries, detachmentWithSummaries, sectionWithSummaries }
 
 export const referenceRateLimit = fixedWindowRateLimit('too many reference requests', 120)
 const unitsRateLimit = fixedWindowRateLimit('too many reference requests', 60)
+/**
+ * Moves with what a units answer carries, such as each Enhancement's ruleSummary, so a cached answer revalidates when it
+ * changes but the data does not.
+ */
+const UNITS_ANSWER_VERSION = 'enhancement-summaries-1'
 
 function rateLimited<A extends unknown[]>(respond: (request: Request, ...args: A) => Promise<Response>, limit = referenceRateLimit) {
   return async (request: Request, ...args: A) => limit(request) ?? respond(request, ...args)
@@ -303,7 +308,7 @@ export const referenceUnitsResponse = rateLimited(async (request: Request, catal
   return referenceResponse(
     request,
     corpus.revision,
-    `v${version}:units:${catalogueId}:${battleSize ?? ''}:${detachment ?? ''}:${nonMatchedPlay}:${query ?? ''}`,
+    `v${version}:units:${UNITS_ANSWER_VERSION}:${catalogueId}:${battleSize ?? ''}:${detachment ?? ''}:${nonMatchedPlay}:${query ?? ''}`,
     data,
     markdown,
   )

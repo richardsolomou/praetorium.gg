@@ -27,6 +27,7 @@ import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentT
 import { app } from './app'
 import { CombatRefusal, detachmentId, namedUnit } from './combatTools'
 import { activeReferenceCorpus } from './referenceApi'
+import { withRecordSummary } from './referenceSummaries'
 import {
   NO_PRIVATE_READER,
   rosterFromSource,
@@ -339,8 +340,14 @@ const vsField = (key: string) =>
         ? 'vs.allegiance'
         : 'vs.options'
 
-/** A priced unit's decisions as a pick sets them: names first, the ids a pick takes beside them, and nothing a rules text says. */
-function unitOptions(unit: PricedUnit, vs?: VsPick) {
+/** The VS Data record an option is, where pricing files one under it: every Enhancement and Detachment upgrade. */
+const optionRecord = (option: object) => ('vsDataId' in option && typeof option.vsDataId === 'string' ? option.vsDataId : undefined)
+
+/**
+ * A priced unit's decisions as a pick sets them: names first, the ids a pick takes beside them, and nothing a rules text
+ * says. Each Enhancement and Detachment upgrade carries what it does (`summarized`), as its Detachment's page says it.
+ */
+function unitOptions(unit: PricedUnit, summarized: <T extends object>(option: T, record: string | undefined) => T, vs?: VsPick) {
   if (vs)
     return {
       name: unit.name,
@@ -367,14 +374,19 @@ function unitOptions(unit: PricedUnit, vs?: VsPick) {
         room: choice.room,
         ...(choice.least ? { least: choice.least } : {}),
         ...(choice.uniform ? { uniform: true } : {}),
-        options: choice.options.map((option) => ({
-          name: option.name,
-          id: option.id,
-          ...(option.points ? { points: option.points } : {}),
-          taken: option.count,
-          min: option.min,
-          max: option.max,
-        })),
+        options: choice.options.map((option) => {
+          const shown = {
+            name: option.name,
+            id: option.id,
+            ...(option.points ? { points: option.points } : {}),
+            taken: option.count,
+            min: option.min,
+            max: option.max,
+          }
+          // A VS pick's Enhancement or upgrade option is its VS Data record.
+          const special = choice.key === VS_ENHANCEMENT || choice.key === VS_UPGRADE
+          return special ? summarized(shown, optionRecord(option) ?? option.id) : shown
+        }),
       })),
     }
   return {
@@ -394,14 +406,17 @@ function unitOptions(unit: PricedUnit, vs?: VsPick) {
         optional: choice.optional,
         room: choice.room,
         ...(choice.least ? { least: choice.least } : {}),
-        options: choice.options.map((option) => ({
-          name: option.name,
-          id: option.id,
-          ...(option.points ? { points: option.points } : {}),
-          taken: option.count,
-          min: option.min,
-          max: option.max,
-        })),
+        options: choice.options.map((option) => {
+          const shown = {
+            name: option.name,
+            id: option.id,
+            ...(option.points ? { points: option.points } : {}),
+            taken: option.count,
+            min: option.min,
+            max: option.max,
+          }
+          return kind === 'enhancement' || kind === 'upgrade' ? summarized(shown, optionRecord(option)) : shown
+        }),
       }
     }),
   }
@@ -434,6 +449,8 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
       rules,
     )
     if (!priced) return unavailable()
+    const summarized = <T extends object>(option: T, record: string | undefined) =>
+      withRecordSummary(corpus.summaries, found.id, option, record)
     return structured({
       roster: {
         catalogueId: found.id,
@@ -446,7 +463,7 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
         if (!unit) return { name: named[index]!.unit.name, entryId: pick.entryId, unavailable: true }
         // What a transport carries, as get_datasheet states it, so a list's embarks need no guess at its capacity.
         const transport = vsDatasheetTransportLinesOf(loaded, found.id, pick.entryId)?.join(' ')
-        return { ...unitOptions(unit, pick.vs), ...(transport ? { transport } : {}) }
+        return { ...unitOptions(unit, summarized, pick.vs), ...(transport ? { transport } : {}) }
       }),
     })
   } catch (error) {
@@ -477,7 +494,7 @@ export function registerRosterTools(server: AgentTools, reader: PrivateRosterRea
     {
       title: 'Read unit options for a roster',
       description:
-        "Lists what each named unit lets a roster pick set, with names first and the ids a pick takes beside them: its sizes, its toggles (key of the Warlord toggle: set toggles {key: 1} on exactly one CHARACTER), and every choice group (wargear, enhancement, detachment upgrade, unit composition) with its options' ids, points, how many the default loadout takes (taken), and per-option min and max. A choice whose set is choices takes {key: optionId}; omit an optional one to decline it. One whose set is spreads takes {key: {optionId: count}}, counts within each option's min and max, totalling no more than room and at least least; for 'every model one option' give the whole room to one option. A group whose key extends another's key and option id applies only while that option is taken. Enhancements and detachment upgrades appear only with a detachment, at their cost; a list takes each enhancement once, on a unit its bearer in list_units admits, mostly a CHARACTER that is not an Epic Hero, and a unit holds at most one, counting the leaders and support units attached to it, which these options can't see; check_roster flags a second. roster gives the catalogueId, detachmentIds and dispositions a save_roster or check_roster roster takes. Leave out a choice to keep the default; check the finished list with check_roster. A unit returned with vs is fielded by VS Data IDs: save its pick as {entryId, vs} with vs as returned and no models, choices, spreads or toggles, and change vs instead. Each choice's set names where: vs.options takes {choice key: {option id: count}}, counts within each option's max and totalling no more than room; uniform gives the whole room to one option; vs.models takes {option id: count} totalling room; vs.enhancement takes one option id from the enhancement or upgrade choice, since a unit holds one; vs.allegiance takes one option id; vs.warlord takes the Warlord toggle's key on exactly one unit. A transport gives transport, what it carries, which a pick's embarkedIn must keep within; check_roster flags a unit that can't start in its transport.",
+        "Lists what each named unit lets a roster pick set, with names first and the ids a pick takes beside them: its sizes, its toggles (key of the Warlord toggle: set toggles {key: 1} on exactly one CHARACTER), and every choice group (wargear, enhancement, detachment upgrade, unit composition) with its options' ids, points, how many the default loadout takes (taken), and per-option min and max. A choice whose set is choices takes {key: optionId}; omit an optional one to decline it. One whose set is spreads takes {key: {optionId: count}}, counts within each option's min and max, totalling no more than room and at least least; for 'every model one option' give the whole room to one option. A group whose key extends another's key and option id applies only while that option is taken. Enhancements and detachment upgrades appear only with a detachment, at their cost, each with its ruleSummary, VS Data's original summary of what it does, where it has one; a list takes each enhancement once, on a unit its bearer in list_units admits, mostly a CHARACTER that is not an Epic Hero, and a unit holds at most one, counting the leaders and support units attached to it, which these options can't see; check_roster flags a second. roster gives the catalogueId, detachmentIds and dispositions a save_roster or check_roster roster takes. Leave out a choice to keep the default; check the finished list with check_roster. A unit returned with vs is fielded by VS Data IDs: save its pick as {entryId, vs} with vs as returned and no models, choices, spreads or toggles, and change vs instead. Each choice's set names where: vs.options takes {choice key: {option id: count}}, counts within each option's max and totalling no more than room; uniform gives the whole room to one option; vs.models takes {option id: count} totalling room; vs.enhancement takes one option id from the enhancement or upgrade choice, since a unit holds one; vs.allegiance takes one option id; vs.warlord takes the Warlord toggle's key on exactly one unit. A transport gives transport, what it carries, which a pick's embarkedIn must keep within; check_roster flags a unit that can't start in its transport.",
       inputSchema: unitOptionsInput,
       annotations: READ_ONLY_TOOL,
     },
