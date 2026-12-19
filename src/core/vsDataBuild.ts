@@ -125,14 +125,24 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
       wargear: [...held].filter(([id, n]) => n > 0 && (definitions.get('wargear', id)?.name ?? id) === weapon.name).map(([id]) => id),
     }))
   const nameOf = (modelId: string) => definitions.get('model', modelId)?.name ?? modelId
-  // A carrier holds the abilities its wargear brings, so an effect only their bearer gains reaches these models alone.
+  // A carrier holds the abilities its wargear brings, so an effect only their bearer gains reaches these models alone, and
+  // how many of the pieces bringing each its bearers carry apiece, as a Coldstar Commander's two Shield Drones.
   const abilitiesOf = (held: ReadonlyMap<string, number>, bearersOf: (id: string, n: number) => number) => {
     const abilities: Record<string, number> = {}
+    const pieces: Record<string, number> = {}
     for (const [id, n] of held)
       if (n > 0)
-        for (const rule of definitions.get('wargear', id)?.data.rules ?? [])
+        for (const rule of definitions.get('wargear', id)?.data.rules ?? []) {
           abilities[vsAbilityId(rule)] = Math.max(abilities[vsAbilityId(rule)] ?? 0, bearersOf(id, n))
-    return Object.keys(abilities).length ? { abilities } : {}
+          pieces[vsAbilityId(rule)] = (pieces[vsAbilityId(rule)] ?? 0) + n
+        }
+    const copies = Object.fromEntries(
+      Object.entries(abilities).flatMap(([ability, bearers]) => {
+        const each = bearers > 0 ? Math.floor(pieces[ability]! / bearers) : 0
+        return each > 1 ? [[ability, each]] : []
+      }),
+    )
+    return Object.keys(abilities).length ? { abilities, ...(Object.keys(copies).length ? { copies } : {}) } : {}
   }
   const carriers: CombatCarrier[] = [
     ...lines.map((line) => ({

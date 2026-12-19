@@ -26,6 +26,8 @@ export type CombatCarrier = {
   keywords?: string[]
   /** How many of these models hold each ability profile their wargear gives, which a rule's bearer-only effects reach. */
   abilities?: Record<string, number>
+  /** How many of the pieces bringing each ability each of these models carries, where more than one, as two Shield Drones. */
+  copies?: Record<string, number>
   unitWide?: boolean
 }
 
