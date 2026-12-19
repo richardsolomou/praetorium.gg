@@ -268,6 +268,9 @@ if (isEntryPoint(import.meta.url)) {
         ]),
       ),
     )
+  } else if (command === 'check-ios-version') {
+    const appVersion = z.string().min(1).parse(process.env.MOBILE_APP_VERSION)
+    checkIosAppVersion(appVersion, await releasedIosVersion(expoConfig(root).ios.bundleIdentifier))
   } else if (command === 'verify') {
     const platform = platformSchema.parse(args[0])
     if (!args[1]) throw new Error('Expected a built archive')
@@ -308,8 +311,6 @@ if (isEntryPoint(import.meta.url)) {
             process.env.FORCE_MOBILE_BUILD === 'true',
           )
         : { build: true, update: false, metadata: false }
-      if (platform === 'ios' && plan.build)
-        checkIosAppVersion(payload.appVersion, await releasedIosVersion(expoConfig(root).ios.bundleIdentifier))
       stepOutput({ ...payload, ...plan })
     } else if (command === 'record') {
       const kind = z.enum(receiptKinds, { error: 'Expected a binary, update or metadata receipt' }).parse(args[2])
@@ -347,7 +348,7 @@ if (isEntryPoint(import.meta.url)) {
       )
     } else {
       throw new Error(
-        'Usage: mobileDeliveryPlan.ts plan|record <ios|android> <canary|stable> [binary|update|metadata], verify <ios|android> <archive>, or validation-builds <base-root>',
+        'Usage: mobileDeliveryPlan.ts plan|record <ios|android> <canary|stable> [binary|update|metadata], verify <ios|android> <archive>, check-ios-version, or validation-builds <base-root>',
       )
     }
   }
