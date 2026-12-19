@@ -428,7 +428,13 @@ it.each([1, 2] as const)(
   'answers datasheets, Detachments and rules sections as version %i’s OpenAPI document describes them',
   async (version) => {
     const original = corpus.catalogue
-    const ruleDocument = { ...original.ruleDocuments[0], sections: [servedSection] }
+    const ruleDocument = {
+      id: 'core-rules',
+      slug: 'core-rules',
+      title: 'Core Rules',
+      sections: [servedSection],
+      provenance: { summaries: { revision: 'revision' } },
+    }
     Object.assign(corpus, {
       catalogue: { ...original, datasheets: [servedSheet], detachments: [servedDetachment], ruleDocuments: [ruleDocument] },
       summaries: ruleSummaryFinder(null),
